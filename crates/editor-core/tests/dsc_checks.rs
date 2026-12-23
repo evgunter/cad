@@ -4,11 +4,12 @@
 //!
 //! Claims pinned here:
 //! - a deliberately disjoint union is ONE finding
-//!   (`actual 2, expected 1`), and stating `expected = 2` in the
-//!   config clears it — the resident's acknowledgment mechanism;
-//! - an interior void is NOT a component (`A ∖ B`, `B` strictly
-//!   inside: no finding at the default expectation) — the load-bearing
-//!   void case;
+//!   (`actual 2, expected 1`), at the union, and the assertion it
+//!   carries quiets it;
+//! - what is counted is a `⊔`'s arrivals and the product, never a cut's
+//!   tool, and a finding sits at the earliest operation that comes out in
+//!   more pieces than its operands state;
+//! - an interior void is NOT a piece (`A ∖ B`, `B` strictly inside);
 //! - severity changes only what is ACCEPTED: `Warn` and `Error`
 //!   produce the identical report, `Error` refuses at
 //!   `enforce_checks` (the ONLY refusing path), `Off` is VISIBLY
@@ -19,12 +20,10 @@
 
 use crate::fixture;
 
-use std::collections::BTreeMap;
-
 use editor_core::{
     Advisory, CancelToken, CheckEvidence, CheckFinding, CheckId, CheckKind, ChecksConfig,
-    ChecksError, ChecksReport, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, Severity,
-    enforce_checks, run_checks, subject_body,
+    ChecksError, ChecksReport, EvalOptions, Evaluation, FindingSubject, Node, PiecesAnswer,
+    ProfileDoc, Quieting, RecipeNodeId, Severity, enforce_checks, run_checks, subject_body,
 };
 use fixture::{insert, len, on_frame, square};
 use geom_core::Tol;
@@ -72,8 +71,7 @@ fn slab_on(
 }
 
 /// Two disjoint unit cubes, deliberately united and placed: one copy,
-/// one body, two components. Answers the placement, the checks'
-/// subject.
+/// one body, two pieces. Answers the union.
 fn disjoint_union() -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("dsc-checks-disjoint", Tol::witness());
     let (doc, a) = slab(doc, 0.0, 0.5, 1.0);
@@ -84,7 +82,8 @@ fn disjoint_union() -> (ProfileDoc, RecipeNodeId) {
             members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
-    fixture::place(doc, result)
+    let (doc, _placement) = fixture::place(doc, result);
+    (doc, result)
 }
 
 /// `A ∖ B` with `B` strictly inside `A`: the void birth — one
@@ -109,56 +108,356 @@ fn checks(doc: &editor_core::ProfileDoc, cfg: &ChecksConfig) -> ChecksReport {
         .expect("checks run over a completed evaluation")
 }
 
-#[test]
-fn disjoint_union_is_one_finding() {
-    let (doc, placement) = disjoint_union();
-    let report = checks(&doc, &ChecksConfig::default());
-    assert_eq!(report.skipped, Vec::new());
-    assert_eq!(
-        report.findings,
-        vec![CheckFinding {
-            check: CheckId::Connectedness,
-            subject: editor_core::FindingSubject::Output {
-                placement,
-                output_ix: 0
-            },
-            evidence: CheckEvidence::Connectedness {
-                actual: 2,
-                expected: 1,
-            },
-            quiet: None,
-        }]
-    );
-    // The finding tells one story with its recourse (the Display
-    // contract): the count, the expectation, and the acknowledgment
-    // mechanism by name.
-    let rendered = report.findings[0].to_string();
-    assert!(rendered.contains("check connectedness"), "{rendered}");
-    assert!(
-        rendered.contains("2 disconnected component(s) where 1 was expected"),
-        "{rendered}"
-    );
-    assert!(rendered.contains("expected_components"), "{rendered}");
+/// A count of pieces, as [`pieces`] reads it.
+type Pieces<'r> = (
+    &'r CheckFinding,
+    (RecipeNodeId, Vec<u32>),
+    (u32, u32),
+    Option<&'r Quieting>,
+);
+
+/// The one finding of `report`, a count of pieces: where it sits, what it
+/// counted against what is stated, and the assertion it carries.
+fn pieces<'r>(doc: &ProfileDoc, report: &'r ChecksReport) -> Pieces<'r> {
+    let [finding] = report.findings.as_slice() else {
+        panic!("one finding: {report}")
+    };
+    let (
+        FindingSubject::Output { read, member },
+        CheckEvidence::Connectedness {
+            actual,
+            expected,
+            answer,
+        },
+    ) = (&finding.subject, &finding.evidence)
+    else {
+        panic!("a count of pieces: {finding:?}")
+    };
+    assert_eq!(finding.check, CheckId::Connectedness);
+    (
+        finding,
+        (operation(doc, *read), member.clone()),
+        (*actual, *expected),
+        match answer {
+            PiecesAnswer::Assert(claim) => Some(claim),
+            _ => None,
+        },
+    )
+}
+
+/// The operation `read` is an output of.
+fn operation(doc: &ProfileDoc, read: editor_core::VarId) -> RecipeNodeId {
+    doc.defined_by(read).expect("an operation's output").0
+}
+
+/// The one body `node` builds.
+fn body_of(
+    doc: &ProfileDoc,
+    ev: &editor_core::Evaluation<f64>,
+    node: RecipeNodeId,
+) -> editor_core::Framed<f64> {
+    let read = doc.output(node, 0).expect("an operation's output");
+    let (body, _) = subject_body(doc, ev, read, &[]).expect("a body");
+    body
 }
 
 #[test]
-fn stated_expectation_clears_the_finding() {
-    let (doc, placement) = disjoint_union();
-    let cfg = ChecksConfig {
-        expected_components: BTreeMap::from([((placement, 0), 2)]),
-        ..ChecksConfig::default()
-    };
-    let report = checks(&doc, &cfg);
-    assert_eq!(report.findings, vec![]);
+fn disjoint_union_is_one_finding() {
+    let (doc, union) = disjoint_union();
+    let report = checks(&doc, &ChecksConfig::default());
     assert_eq!(report.skipped, Vec::new());
+    let (finding, at, counts, quieting) = pieces(&doc, &report);
+    assert_eq!((at, counts), ((union, vec![]), (2, 1)));
+    assert!(finding.quiet.is_none(), "{finding:?}");
+    let claim = quieting.expect("the count can be asserted");
+    assert_eq!(
+        (claim.measure(), claim.bound()),
+        (editor_core::MeasureVerb::Solids, 2)
+    );
+    let doc = fixture::label_every_node(doc, "Pins");
+    let said = checks(&doc, &ChecksConfig::default())
+        .spoken(&doc)
+        .to_string();
+    for words in [
+        "comes out in 2 separate pieces, and nothing in the document says it should",
+        "comes out in one piece, or, if the pieces are meant, assert solids(",
+        ") = 2",
+    ] {
+        assert!(said.contains(words), "{words:?} is not in: {said}");
+    }
+    assert!(!said.contains("ChecksConfig"), "{said}");
+}
+
+/// **The assertion a count of pieces carries quiets it**: authored, the
+/// same finding is quiet, naming the assertion, and offers nothing. A
+/// family's count is quieted member by member.
+///
+/// *Breaks if* the walk reads another body than the one the claim counts.
+#[test]
+fn the_assertion_a_count_carries_quiets_it() {
+    let cfg = ChecksConfig::default();
+    let (row, each) = cut_row(&[0.0, 3.0, 6.0]);
+    let (whole, union) = disjoint_union();
+    for (what, doc, at) in [("one body", whole, union), ("a family", row, each)] {
+        let report = checks(&doc, &cfg);
+        assert!(
+            report.findings.iter().all(CheckFinding::is_loud),
+            "{what}: {report}"
+        );
+        let claim = report
+            .findings
+            .iter()
+            .find_map(CheckFinding::carried_assertion)
+            .unwrap_or_else(|| panic!("{what}: a finding carries its assertion: {report}"));
+        let editor_core::CarriedAssertion::Claim(claim) = claim else {
+            panic!("{what}: a whole claim: {claim:?}")
+        };
+        assert_eq!(claim.held_in(&doc), None, "{what}");
+        let (after, assertion) =
+            crate::a_check_carries_the_assertion_that_quiets_it::authored(what, &doc, claim);
+        assert_eq!(claim.held_in(&after), Some(assertion), "{what}");
+        let told = checks(&after, &cfg);
+        assert_eq!(told.findings.len(), report.findings.len(), "{what}: {told}");
+        for finding in &told.findings {
+            assert_eq!(finding.quiet, Some(assertion), "{what}: {finding:?}");
+            assert!(
+                matches!(finding.subject, FindingSubject::Output { read, .. } if operation(&after, read) == at),
+                "{what}: {finding:?}"
+            );
+            assert!(finding.carried_assertion().is_none(), "{what}");
+        }
+    }
+}
+
+/// **An assertion that fails, or that says another count, quiets
+/// nothing**, and one that holds states its count to what is made from
+/// the body: a union that adds a further stray piece is one of its own,
+/// against the one piece a union states.
+#[test]
+fn an_assertion_speaks_for_its_own_count() {
+    let (doc, union) = disjoint_union();
+    let counted = |doc: ProfileDoc, node: RecipeNodeId, n: i64| {
+        let (doc, solids) = insert(
+            doc,
+            Node::Measure {
+                primitive: editor_core::MeasurePrimitive::Solids { of: node.into() },
+            },
+        );
+        let value = doc.output(solids, 0).expect("a measure's output");
+        let (doc, _) = insert(
+            doc,
+            Node::Assertion(editor_core::Claim::Value {
+                value: editor_core::Formula::var(value, editor_core::Dimension::Count),
+                bound: editor_core::Formula::count(n),
+                relation: editor_core::AssertionRelation::Equal,
+            }),
+        );
+        doc
+    };
+    let wrong = counted(doc.clone(), union, 3);
+    let report = checks(&wrong, &ChecksConfig::default());
+    let (finding, at, counts, _) = pieces(&doc, &report);
+    assert_eq!((at, counts, finding.quiet), ((union, vec![]), (2, 1), None));
+
+    let doc = counted(doc, union, 2);
+    let (doc, stray) = slab_on(doc, union, 9.0, 0.5, 0.0, 1.0);
+    let (doc, more) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(vec![union.into(), stray.into()]),
+        },
+    );
+    let (doc, _) = fixture::place(doc, more);
+    let report = checks(&doc, &ChecksConfig::default());
+    let found: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|f| f.check == CheckId::Connectedness)
+        .map(|f| match (&f.subject, &f.evidence) {
+            (
+                FindingSubject::Output { read, .. },
+                CheckEvidence::Connectedness {
+                    actual, expected, ..
+                },
+            ) => (
+                operation(&doc, *read),
+                *actual,
+                *expected,
+                f.quiet.is_some(),
+            ),
+            _ => panic!("{f:?}"),
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [(more, 3, 1, false), (union, 2, 1, true)],
+        "{report}"
+    );
+}
+
+/// **A cut's tool is no part**: a slab with two pins that stand apart
+/// taken out of it is one piece, and nothing is said of the pins.
+#[test]
+fn a_tool_in_pieces_is_no_finding() {
+    let doc = ProfileDoc::empty_derived("dsc-checks-tool", Tol::witness());
+    let (doc, plate) = slab(doc, 0.0, 4.0, 1.0);
+    let (doc, a) = slab_on(doc, plate, -2.0, 0.5, -0.5, 2.0);
+    let (doc, b) = slab_on(doc, plate, 2.0, 0.5, -0.5, 2.0);
+    let (doc, pins) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
+        },
+    );
+    let (doc, holed) = insert(
+        doc,
+        Node::Subtract {
+            from: plate.into(),
+            tool: pins.into(),
+        },
+    );
+    let (doc, _) = fixture::place(doc, holed);
+    let ev = run(&doc);
+    let solids = |node| body_of(&doc, &ev, node).body().solids().count();
+    assert_eq!((solids(pins), solids(holed)), (2, 1), "the premise");
+    let report = checks(&doc, &ChecksConfig::default());
+    assert_eq!(report.findings, vec![], "{report}");
+}
+
+/// Three copies of a slab two wide, three apart, each less the slabs
+/// standing across at `saws`: the document and the cut, a family.
+fn cut_row(saws: &[f64]) -> (ProfileDoc, RecipeNodeId) {
+    let doc = ProfileDoc::empty_derived("dsc-checks-row", Tol::witness());
+    let (doc, a) = slab(doc, 0.0, 1.0, 1.0);
+    let (doc, _, row) = fixture::row(doc, a, ("k", 3), editor_core::TargetAxis::X, 3.0);
+    let (mut doc, mut across) = (doc, Vec::new());
+    for &x in saws {
+        let (next, saw) = saw_on(doc, a, x);
+        doc = next;
+        across.push(saw.into());
+    }
+    let (doc, saws) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(across),
+        },
+    );
+    let from = fixture::member_here(&doc, row.into());
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from,
+            tool: saws.into(),
+        },
+    );
+    let doc = fixture::yielded(doc, cut);
+    let (doc, _) = fixture::place_each(doc, cut);
+    (doc, cut)
+}
+
+/// **One member of a family no binder yields carries no assertion**: no
+/// read names it, and the one claim over the family would fail at the
+/// others, so the finding refuses nothing at `Error` and says no
+/// assertion.
+#[test]
+fn a_member_no_read_names_carries_no_assertion() {
+    let doc = ProfileDoc::empty_derived("dsc-checks-unyielded", Tol::witness());
+    let (doc, a) = slab(doc, 0.0, 1.0, 1.0);
+    let (doc, _, row) = fixture::row(doc, a, ("k", 3), editor_core::TargetAxis::X, 3.0);
+    let (doc, saw) = saw_on(doc, a, 3.0);
+    let from = fixture::member_here(&doc, row.into());
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from,
+            tool: saw.into(),
+        },
+    );
+    // What the binder yields is a further operation of each cut.
+    let (doc, far) = slab_on(doc, a, 90.0, 0.5, 0.0, 1.0);
+    let (doc, trimmed) = insert(
+        doc,
+        Node::Subtract {
+            from: cut.into(),
+            tool: far.into(),
+        },
+    );
+    let doc = fixture::yielded(doc, trimmed);
+    let (doc, _) = fixture::place_each(doc, trimmed);
+    let report = checks(&doc, &ChecksConfig::default());
+    let (finding, at, counts, claim) = pieces(&doc, &report);
+    assert_eq!((at, counts), ((cut, vec![1]), (2, 1)));
+    assert!(claim.is_none(), "{finding:?}");
+    assert!(finding.evidence.never_refuses());
+    let said = finding.to_string();
+    assert!(!said.contains("assert"), "{said}");
+}
+
+/// **A body copied into place is found once, where it was made**: three
+/// copies of a cut slab are one finding, at the cut.
+#[test]
+fn copies_of_a_body_in_pieces_are_one_finding() {
+    let (doc, cut) = cut_in_two();
+    let (doc, _, row) = fixture::row(doc, cut, ("k", 3), editor_core::TargetAxis::X, 4.0);
+    let (doc, _) = fixture::place_each(doc, row);
+    let report = checks(&doc, &ChecksConfig::default());
+    let (_, at, counts, _) = pieces(&doc, &report);
+    assert_eq!((at, counts), ((cut, vec![]), (2, 1)));
+}
+
+/// A slab standing across `y`, half a unit thick, at `x`, in `root`'s
+/// space.
+fn saw_on(doc: ProfileDoc, root: RecipeNodeId, x: f64) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, across) = on_frame(
+        doc,
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![vec![(-0.25, -2.0), (0.25, -2.0), (0.25, 2.0), (-0.25, 2.0)]],
+    );
+    let (doc, saw) = insert(
+        doc,
+        Node::Extrude {
+            profile: across.into(),
+            distance: len(3.0),
+        },
+    );
+    fixture::slid(doc, root, saw, [x, 0.0, -1.0])
+}
+
+/// A slab cut in two by a slab standing across it, not placed: the cut.
+fn cut_in_two() -> (ProfileDoc, RecipeNodeId) {
+    let doc = ProfileDoc::empty_derived("dsc-checks-cut-in-two", Tol::witness());
+    let (doc, a) = slab(doc, 0.0, 1.0, 1.0);
+    let (doc, saw) = saw_on(doc, a, 0.0);
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from: a.into(),
+            tool: saw.into(),
+        },
+    );
+    (doc, cut)
+}
+
+/// **A cut that leaves its part in two is found at the cut**, whatever
+/// copies the part afterwards: the subtract is the earliest operation
+/// with more pieces than what it reads states.
+#[test]
+fn a_part_cut_in_two_is_found_at_the_cut() {
+    let (doc, cut) = cut_in_two();
+    let (doc, _) = fixture::place(doc, cut);
+    let report = checks(&doc, &ChecksConfig::default());
+    let (_, at, _, _) = pieces(&doc, &report);
+    assert_eq!(at, (cut, vec![]), "{report}");
 }
 
 #[test]
 fn interior_void_is_not_a_component() {
     let (doc, _root) = voided();
     let report = checks(&doc, &ChecksConfig::default());
-    // One Outer shell + one Void shell = ONE component: clean at the
-    // default expectation, at this and every ε row (the count is
+    // One Outer shell + one Void shell = ONE piece, at this and every ε
+    // row (the count is
     // exact; only the per-shell orientation read is decided, and both
     // shells here are decisively signed).
     assert_eq!(report.findings, vec![]);
@@ -166,10 +465,10 @@ fn interior_void_is_not_a_component() {
 
 #[test]
 fn severity_error_refuses_at_enforce_only() {
-    let (doc, _root) = disjoint_union();
+    let (doc, _, _) = two_placements(0.5);
     let warn = ChecksConfig::default();
     let error = ChecksConfig {
-        connectedness: Severity::Error,
+        at_rest: Severity::Error,
         ..ChecksConfig::default()
     };
     // The severity knob changes NOTHING about what is found (DS3):
@@ -180,7 +479,7 @@ fn severity_error_refuses_at_enforce_only() {
     // Warn passes enforcement; Error refuses with the findings.
     assert!(enforce_checks(&report_warn, &warn).is_ok());
     let refusal = enforce_checks(&report_error, &error).unwrap_err();
-    assert_eq!(refusal.findings, report_error.findings);
+    assert_eq!(refusal.findings, at_rest(&report_error));
     assert!(
         refusal
             .to_string()
@@ -189,11 +488,29 @@ fn severity_error_refuses_at_enforce_only() {
     );
 }
 
+/// **A count of pieces reports and never refuses**: loud, and accepted by
+/// the strictest configuration there is.
+#[test]
+fn a_body_in_pieces_never_refuses() {
+    let (doc, _root) = disjoint_union();
+    let strictest = ChecksConfig {
+        at_rest: Severity::Error,
+        ..ChecksConfig::default()
+    };
+    let report = checks(&doc, &strictest);
+    let [finding] = report.findings.as_slice() else {
+        panic!("one finding: {report}")
+    };
+    assert_eq!(finding.check, CheckId::Connectedness);
+    assert!(finding.is_loud(), "{report}");
+    assert!(enforce_checks(&report, &strictest).is_ok(), "{report}");
+}
+
 #[test]
 fn off_is_visibly_skipped() {
     let (doc, _root) = disjoint_union();
     let off = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         ..ChecksConfig::default()
     };
     let report = checks(&doc, &off);
@@ -213,6 +530,65 @@ fn reports_are_deterministic() {
     let a = checks(&doc, &ChecksConfig::default());
     let b = checks(&doc, &ChecksConfig::default());
     assert_eq!(a, b);
+}
+
+/// **An `∩` states the product of what its operands state**: two plates
+/// fused apart meet two posts fused apart in four pieces, each plate in
+/// each post, as the document says.
+///
+/// *Breaks if* an `∩` states the most any one operand does, which is two.
+#[test]
+fn two_bodies_in_pieces_meet_in_every_pair() {
+    let doc = ProfileDoc::empty_derived("dsc-checks-meet", Tol::witness());
+    let fuse = |doc, a: RecipeNodeId, b: RecipeNodeId| {
+        insert(
+            doc,
+            Node::Union {
+                members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
+            },
+        )
+    };
+    let (doc, low) = slab(doc, 0.0, 4.0, 1.0);
+    let (doc, high) = slab_on(doc, low, 0.0, 4.0, 3.0, 1.0);
+    let (doc, left) = slab_on(doc, low, -2.0, 0.5, -0.5, 5.0);
+    let (doc, right) = slab_on(doc, low, 2.0, 0.5, -0.5, 5.0);
+    let (doc, plates) = fuse(doc, low, high);
+    let (doc, posts) = fuse(doc, left, right);
+    let (doc, met) = insert(
+        doc,
+        Node::Intersect {
+            members: editor_core::Bodies::spelled(vec![plates.into(), posts.into()]),
+        },
+    );
+    let (mut doc, _) = fixture::place(doc, met);
+    let cfg = ChecksConfig::default();
+    // Said of each fused operand, two pieces are what the document means.
+    for union in [plates, posts] {
+        let (placed, _) = fixture::place(doc.clone(), union);
+        let report = checks(&placed, &cfg);
+        let claim = report
+            .findings
+            .iter()
+            .find(|f| matches!(f.subject, FindingSubject::Output { read, .. } if operation(&placed, read) == union))
+            .and_then(CheckFinding::carried_assertion)
+            .unwrap_or_else(|| panic!("the fused operand is a finding: {report}"));
+        let editor_core::CarriedAssertion::Claim(claim) = claim else {
+            panic!("a whole claim: {claim:?}")
+        };
+        (doc, _) =
+            crate::a_check_carries_the_assertion_that_quiets_it::authored("meet", &doc, claim);
+    }
+    let ev = run(&doc);
+    let body = body_of(&doc, &ev, met);
+    assert_eq!(body.body().solids().count(), 4, "the premise");
+    let report = checks(&doc, &cfg);
+    assert!(
+        report
+            .findings
+            .iter()
+            .all(|f| f.check != CheckId::Connectedness || !f.is_loud()),
+        "{report}"
+    );
 }
 
 #[test]
@@ -244,65 +620,11 @@ fn annihilated() -> (ProfileDoc, RecipeNodeId) {
 }
 
 #[test]
-fn stale_expectation_on_a_vanished_body() {
-    // Expectations are two-directional: the entry names a placement whose
-    // boolean annihilated, so NO subject consumes it — the entry is
-    // stale, and staleness is a finding, never a silent ignore.
-    let (doc, placement) = annihilated();
-    let cfg = ChecksConfig {
-        expected_components: BTreeMap::from([((placement, 0), 1)]),
-        ..ChecksConfig::default()
-    };
-    let report = checks(&doc, &cfg);
-    assert_eq!(
-        report.findings,
-        vec![CheckFinding {
-            check: CheckId::Connectedness,
-            subject: editor_core::FindingSubject::Output {
-                placement,
-                output_ix: 0
-            },
-            evidence: CheckEvidence::StaleExpectation { expected: 1 },
-            quiet: None,
-        }]
-    );
-    let rendered = report.findings[0].to_string();
-    assert!(rendered.contains("has no subject"), "{rendered}");
-    assert!(rendered.contains("expected_components"), "{rendered}");
-}
-
-#[test]
-fn annihilation_without_a_stated_expectation_is_clean() {
-    // The DEFAULT expectation binds only existing subjects: a
-    // legitimate ∅ result with nothing stated about it stays clean.
+fn an_annihilated_body_is_clean() {
+    // ∅ is no more pieces than anything states.
     let (doc, _root) = annihilated();
     let report = checks(&doc, &ChecksConfig::default());
     assert_eq!(report.findings, vec![]);
-}
-
-#[test]
-fn stale_expectation_on_a_nonexistent_placement() {
-    // The key names no placement output at all (wrong id): same staleness,
-    // attributed at the entry's own key.
-    let (doc, placement) = disjoint_union();
-    let ghost = RecipeNodeId::new(placement.0.ordinal() + 999, placement.0.digest());
-    let cfg = ChecksConfig {
-        expected_components: BTreeMap::from([((placement, 0), 2), ((ghost, 0), 1)]),
-        ..ChecksConfig::default()
-    };
-    let report = checks(&doc, &cfg);
-    assert_eq!(
-        report.findings,
-        vec![CheckFinding {
-            check: CheckId::Connectedness,
-            subject: editor_core::FindingSubject::Output {
-                placement: ghost,
-                output_ix: 0,
-            },
-            evidence: CheckEvidence::StaleExpectation { expected: 1 },
-            quiet: None,
-        }]
-    );
 }
 
 /// The thin row (the review's P9 fixture, promoted): a slab whose `V/A`
@@ -311,7 +633,7 @@ fn stale_expectation_on_a_nonexistent_placement() {
 /// `CAD_AMBIGUITY_K`. For a unit-square slab of thickness `(1 + K)·ε`,
 /// `V/A ≈ dz/2 = ((1 + K)/2)·ε`, strictly inside `(ε, K·ε)` for every
 /// K > 1. Its one shell is its solid's outer shell by arity, so the
-/// count reads one component, the one expected: no finding.
+/// count reads one piece: no finding.
 #[test]
 fn a_thin_slab_counts_as_one_component() {
     let tol = Tol::witness();
@@ -327,7 +649,7 @@ fn a_thin_slab_counts_as_one_component() {
 /// thick, its `V/A` in band on the void side. A ray aimed at one of the
 /// cavity's faces reads it a cavity off its two faces, a definite pair
 /// (D10, Booleans), so the union builds one solid of two shells, and
-/// the count reads one component: no finding.
+/// the count reads one piece: no finding.
 ///
 /// The sheet is what a unit cube cavity leaves when a box filling all
 /// but its top `(1 + K)·ε` is united into it.
@@ -385,14 +707,10 @@ fn a_findings_attribution_resolves_to_its_subject() {
     )
     .expect("checks run");
     let finding = &report.findings[0];
-    let editor_core::FindingSubject::Output {
-        placement: at,
-        output_ix,
-    } = finding.subject
-    else {
-        panic!("a connectedness finding is about a placement output")
+    let FindingSubject::Output { read, member } = &finding.subject else {
+        panic!("a connectedness finding is about an operation's body")
     };
-    let (body, contacts) = subject_body(&ev, at, output_ix)
+    let (body, contacts) = subject_body(&doc, &ev, *read, member)
         .expect("the attribution resolves against the evaluation it came from");
     // The flagged body IS the disjoint union: the two shells the
     // finding counted (their grouping into solids is the kernel's
@@ -410,9 +728,9 @@ fn a_findings_attribution_resolves_to_its_subject() {
     // (`test_checks.py::TestSubjectBodyCarriesItsDeclarations`), which
     // is where the narrowing was measured.
     assert_eq!(*contacts, topo::ContactRecords::default());
-    // An attribution with no subject (a stale expectation's shape)
-    // resolves to None, not to a wrong body.
-    assert!(subject_body(&ev, at, 7).is_none());
+    // An attribution with no subject resolves to None, not to a wrong
+    // body.
+    assert!(subject_body(&doc, &ev, *read, &[7]).is_none());
 }
 
 // ---------------------------------------------------------------------
@@ -511,8 +829,7 @@ fn touching_placements_are_the_lints_contact_and_no_at_rest_finding() {
 }
 
 /// A legitimately disjoint multi-solid body draws no at-rest finding:
-/// `disjoint_union` is ONE placement denoting one solid with two outer
-/// shells, and the census reads nothing inside one arrival.
+/// `disjoint_union` is ONE placement denoting two solids, and the census reads nothing inside one arrival.
 #[test]
 fn a_deliberately_disjoint_body_draws_no_at_rest_finding() {
     let (doc, _) = disjoint_union();
@@ -586,7 +903,7 @@ fn at_rest_off_is_visibly_skipped_and_independent() {
     // dispatch returned early on a single `Off`, which would have
     // silently taken the second one with it.
     let cfg = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         ..ChecksConfig::default()
     };
     let report = checks(&doc, &cfg);
@@ -598,7 +915,7 @@ fn at_rest_off_is_visibly_skipped_and_independent() {
     // gather REFUSES still reports, because with the subject-reading
     // residents off there is nothing to gather for. A placement whose
     // constraint names no face fails, and the gather refuses it.
-    // Connectedness reads every placement's value and would refuse the
+    // Connectedness reads every arrival's value and would refuse the
     // failed one on its own, so it is off here too.
     let (doc, opts, _) = failed_placement_world("dsc-checks-unplaced");
     let ev = fixture::run(&doc, &opts);
@@ -607,7 +924,7 @@ fn at_rest_off_is_visibly_skipped_and_independent() {
         "the premise: this document's gather refuses"
     );
     let off = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         unproven_coincidence: Advisory::Off,
         at_rest: Severity::Off,
         ..ChecksConfig::default()
