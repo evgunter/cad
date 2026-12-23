@@ -1000,47 +1000,46 @@ fn sliver_corner(arm: f64, deg: f64) -> Result<topo::Bar, topo::NotFinished> {
     topo::finish(topo::Built::of(b), tol).map(|done| done.bar())
 }
 
-/// **A sliver corner: one line within the band refuses unrecorded; an
-/// angle the band does not decide finishes at tier 3.** The prism of
-/// [`sliver_corner`], hand-built (the profile door refuses the same
-/// corner `NonSimple` first), its short side leaving the origin decided
-/// the same way as the long side `(0, 0)–(2, 0)`:
+/// **A sliver corner refuses at its wall edge's wedge, zero or in band.**
+/// The prism of [`sliver_corner`], hand-built (the profile door refuses
+/// the same corner `NonSimple` first): the wall on its short side runs
+/// `arm·ε` off the corner's wall edge, so it parts from the long side's
+/// wall by `arm·ε·sin(deg)` and no more.
 ///
-/// - **Its far end within the band of the long side** (15 ε at 3°,
-///   30 ε at 1°, 100 ε at 0.3°, 1000 ε at 0.03°): the two are one line
-///   overlapping along the short side, a coincidence no record backs, and
-///   the gate refuses it `UnrecordedContact` at both ends of the corner's
-///   wall edge. Main finished it at tier 3: a shape that built there
-///   refuses until something records the contact, and no producer makes
-///   it.
-/// - **Its far end in band** (15 ε at 30°, 30 ε at 15°, 100 ε at 4°):
-///   decided the same way, but the census reads no overlap along a
-///   length, so tier 3 passes it as not one line and the gate finishes it
-///   at tier 3.
+/// - **Zero** (15 ε at 3° parts 0.79 ε; 30 ε at 1°, 100 ε at 0.3° and
+///   1000 ε at 0.03°, 0.52 ε): the two walls lie folded on each other
+///   within the band, a lamina's wedge, and the edge is no intersection of
+///   its faces.
+/// - **In band** (15 ε at 30°, 7.5 ε; 30 ε at 15°, 7.8 ε; 100 ε at 4°,
+///   7.0 ε): neither a corner nor smooth.
 ///
-/// Red if the census's line reading is dropped (the in-band corner is
-/// handed on and refuses), or the coincidence passes unrecorded.
+/// Red where the wedge is read over the edge's length, or over the wider
+/// wall: every pose is then a definite corner.
 #[test]
-fn a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_angle() {
+fn a_sliver_corner_refuses_at_its_wall_edges_wedge() {
+    let findings = |arm, deg| match sliver_corner(arm, deg) {
+        Err(refusal) => refusal.into_findings(),
+        Ok(bar) => panic!("arm {arm} ε at {deg}°: finished at {bar:?}"),
+    };
     for (arm, deg) in [(15.0, 3.0), (30.0, 1.0), (100.0, 0.3), (1000.0, 0.03)] {
-        let got = sliver_corner(arm, deg);
+        let got = findings(arm, deg);
         assert!(
-            matches!(&got, Err(f) if !f.as_slice().is_empty()
-            && f.as_slice().iter().all(|f| matches!(
-                f,
-                ValidationError::UnrecordedContact {
-                    contact: CensusContact::EdgeEdgeOverlap { .. },
-                    ..
-                }
-            ))),
-            "one line: arm {arm} ε at {deg}°: {got:?}"
+            got.iter()
+                .any(|f| matches!(f, ValidationError::LaminaWedge { .. })),
+            "folded: arm {arm} ε at {deg}°: {got:?}"
         );
     }
     for (arm, deg) in [(15.0, 30.0), (30.0, 15.0), (100.0, 4.0)] {
-        assert_eq!(
-            sliver_corner(arm, deg).map_err(topo::NotFinished::into_findings),
-            Ok(topo::Bar::Tier3),
-            "in band: arm {arm} ε at {deg}°"
+        let got = findings(arm, deg);
+        assert!(
+            got.iter().any(|f| matches!(
+                f,
+                ValidationError::SliverDihedral {
+                    check: topo::WedgeCheck::Dihedral,
+                    ..
+                }
+            )),
+            "in band: arm {arm} ε at {deg}°: {got:?}"
         );
     }
 }

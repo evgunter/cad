@@ -849,15 +849,15 @@ fn joinable<T: geom_brep::ScalarLanes>(
         [Some(read), None] | [None, Some(read)] => read.bounds(),
         [None, None] => return Ok(None),
     };
-    let class = geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
+    let Some(tangent) = tangent_at(body, d2, w) else {
+        return Ok(None);
+    };
+    let class = geom_brep::classify_dihedral_across(surf_f, surf_g, p, tangent, reach, band)
         .map_err(|e| regularity(e.diag()))?
         .class();
     let regular = match (locus, class) {
         (Locus::Transverse, geom_brep::DihedralClass::Transverse) => true,
         (Locus::Tangent, geom_brep::DihedralClass::Smooth) => {
-            let Some(tangent) = tangent_at(body, d2, w) else {
-                return Ok(None);
-            };
             let verdict =
                 geom_brep::tangent_second_order(surf_f, surf_g, p, tangent, reach, band).verdict;
             verdict.map_err(regularity)?.sign == Sign::Positive

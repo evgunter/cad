@@ -1695,31 +1695,38 @@ fn offset_plane_at_rest_fails_planar_residuals() {
 #[test]
 fn sliver_dihedral_at_rest_is_rejected() {
     let tol = Tol::witness();
-    // Tilt one face's plane by the run-scaled sliver angle 3ε: both
-    // MappedCurve attachments were legal (conventional descriptions
-    // carry no dihedral requirement), but at rest the wedge is
-    // indeterminate — the material wedge-angle predicate escalates.
-    let (mut body, split) = coplanar_pillow(tol);
-    let eps = tol.eps();
-    let theta = 3.0 * eps;
-    let surface_key = body.get_face(split.face).unwrap().surface;
-    *body.surface_mut(surface_key).unwrap() = Surface::Plane {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, theta.sin(), theta.cos()),
-            Vec3::unit_x(),
-        ),
-    };
+    // A prism whose roof is two planes a unit wide, meeting at a ridge
+    // `θ = 3ε` off flat, stated by its conventional chords, which carry no
+    // dihedral requirement. They part by `θ` over their width, in band, and
+    // the material wedge-angle predicate escalates at rest.
+    let theta = 3.0 * tol.eps();
+    let ridge = 1.0 + theta / 2.0;
+    let mut body = Body::<f64>::new();
+    let ops = crate::test_support_fixtures::prism_ops(
+        &mut body,
+        &[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, ridge), (0.0, 1.0)],
+        (0.0, 1.0),
+        crate::test_support_fixtures::identity_map,
+        crate::test_support_fixtures::FaceGeometry::Certified,
+        tol,
+    );
     let errs = validate_geometric(&body, tol).unwrap_err();
+    let sliver = |edge| {
+        errs.iter().any(|e| {
+            matches!(
+                e,
+                ValidationError::SliverDihedral {
+                    edge: at,
+                    check: crate::validate::WedgeCheck::Dihedral,
+                    ..
+                } if *at == edge
+            )
+        })
+    };
+    assert!(sliver(ops.struts[3].edge), "the ridge: {errs:?}");
     assert!(
-        errs.iter().any(|e| matches!(
-            e,
-            ValidationError::SliverDihedral {
-                check: crate::validate::WedgeCheck::Dihedral,
-                ..
-            }
-        )),
-        "{errs:?}"
+        !sliver(ops.struts[2].edge),
+        "a right angle beside it: {errs:?}"
     );
 }
 
