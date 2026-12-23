@@ -6,9 +6,7 @@
 use geom::{NurbsCurve3, Surface};
 use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 
-use super::test_support_end_window::{
-    NEAR, bezier, exact_root, exact_side, ground, power, rational, straight,
-};
+use super::test_support_end_window::{NEAR, bezier, exact_root, ground, power, rational, straight};
 
 /// Over `x = t` at the height `z`.
 fn over(t: f64, z: f64) -> Point3<f64> {
@@ -180,36 +178,36 @@ fn a_kilometre_out(p: i32, top: f64, off: f64) -> (NurbsCurve3<f64>, Surface<f64
 /// `Interval` where the end's arc is the band's escalation alone.
 #[test]
 fn an_end_meetings_arc_holds_the_exact_crossing_a_kilometre_out() {
-    for (p, top, c, zero, exact) in [
-        (5, 1e6, 0.4584, 1e-12, false),
-        (5, 1e6, 0.5079, 1e-12, false),
-        (5, 1e6, 0.6234, 1e-12, false),
-        (5, 1e6, 0.8313, 1e-12, false),
-        (3, 1e2, 0.003, 1e-9, true),
+    let lift = |x: f64| Interval::from_bounds(x, x);
+    for (p, top, zero, offs, exact) in [
+        (5, 1e6, 1e-12, &[0.4584, 0.5079, 0.6234, 0.8313][..], false),
+        (3, 1e2, 1e-9, &[0.003], true),
     ] {
         let band = Band::linear_at(Tol::witness(), zero).unwrap();
-        let (net, wall, stop) = a_kilometre_out(p, top * zero, c * zero);
-        assert_ne!(exact_side(&net, &wall, stop), 0);
-        let root = exact_root(&net, &wall, (stop, 1.0)).unwrap();
-        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
-        let arc = if exact {
-            let lift = |x: f64| Interval::from_bounds(x, x);
-            let carrier = carrier.fixture_at(geom_core::lift::Stated(&lift));
-            let wall = wall.fixture_at(geom_core::lift::Stated(&lift));
-            let span = Span::new(&carrier, (lift(0.0), lift(stop)));
-            the_ends_arc(&super::method(&span, &wall, band)).hi()
-        } else {
-            the_ends_arc(&super::method(
-                &Span::new(&carrier, (0.0, stop)),
-                &wall,
-                band,
-            ))
-        };
-        assert!(
-            arc >= root.1 - stop,
-            "degree {p}, c {c}: the arc {arc:e} is short of the crossing, {:e} past the stop",
-            root.1 - stop
-        );
+        let mut root = None;
+        for c in offs {
+            let (net, wall, stop) = a_kilometre_out(p, top * zero, c * zero);
+            let root = *root.get_or_insert_with(|| exact_root(&net, &wall, (0.55, 0.65)).unwrap());
+            assert!(stop < root.0, "the crossing stands past the stop");
+            let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+            let arc = if exact {
+                let carrier = carrier.fixture_at(geom_core::lift::Stated(&lift));
+                let wall = wall.fixture_at(geom_core::lift::Stated(&lift));
+                let span = Span::new(&carrier, (lift(0.0), lift(stop)));
+                the_ends_arc(&super::method(&span, &wall, band)).hi()
+            } else {
+                the_ends_arc(&super::method(
+                    &Span::new(&carrier, (0.0, stop)),
+                    &wall,
+                    band,
+                ))
+            };
+            assert!(
+                arc >= root.1 - stop,
+                "degree {p}, c {c}: the arc {arc:e} is short of the crossing, {:e} past the stop",
+                root.1 - stop
+            );
+        }
     }
 }
 
