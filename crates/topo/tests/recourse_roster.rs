@@ -108,6 +108,8 @@ const RECHART: Door = Door {
 const VALIDATION: Door = Door {
     prefixes: &[
         "census_",
+        "edge_along_face_",
+        "edge_in_corner_",
         "pinch_corner_",
         "pm_census_",
         "ring_outer_",

@@ -19,7 +19,8 @@
 //!
 //! **Two things are called a tie.** A *kept tie* is a tier-3 fact: two
 //! edges leaving one vertex along one ray ([`crate::TiedVertex`]); a face
-//! with one is not matched. A *record tie* is a contact a record states
+//! with one is not matched, nor one at whose vertex an edge leaves along a
+//! face ([`crate::EdgeAlongFace`]). A *record tie* is a contact a record states
 //! between two cells of one solid, which the question reads as one shared
 //! cell ([`crate::rest_facts::RecordTies`]). A face the operand's question
 //! read under a record tie matches none either
