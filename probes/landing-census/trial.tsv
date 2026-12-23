@@ -200,8 +200,22 @@ mesh::all one_division::the_cells_that_fold_under_the_division_alone_mesh_at_mai
 mesh::all one_division::the_worked_case_half_a_step_from_a_division_point_meshes	TORUS-CUT-SMALL	torus-meridian lane, diagnosis first	still refused	5v1/8v1		Budget/Pairs	same stop		45.7
 sweep::all germ_coplanar_conic::every_op_refuses_or_answers_its_closed_form	TORUS-FITTED	runaway lane is filing the row	still refused			not printed	same stop		20.1
 sweep::all germ_interior_oval::the_corner_bar_builds_its_lenses	TORUS-FITTED	runaway lane is filing the row	still refused	1v11/3v1	Edge 8v5	Departure at Edge	same stop		90.3
+sweep::all germ_plane_torus_frame::a_general_pose_builds_to_its_volume	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	3v1/9v1	Edge 16v1	Departure at Edge	another stop		516.4
 sweep::all germ_plane_torus_frame::the_donuts_corner_bar_builds_at_its_end_squares	TORUS-FITTED	runaway lane is filing the row	still refused	1v11/3v1	Edge 8v5	Departure at Edge	same stop		136.5
 sweep::all germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies	TORUS-FITTED	runaway lane is filing the row	still refused	4v1/5v5	Vertex 2v1	Departure at Vertex	same stop	vertex alone, kinds not read	52.8
 sweep::all germ_torus_doors::subtract_and_intersect_reach_the_doors_union_does	TORUS-FITTED	runaway lane is filing the row	still refused	4v1/7v5	Edge 14v1	Departure at Edge	same stop		85.8
 sweep::all spline_spiric_operands::a_poke_into_the_cavitys_torus_band_builds	TORUS-FITTED	runaway lane is filing the row	still refused	6v1/12v5	Edge 30v1	Departure at Edge	same stop		34.0
+sweep::all germ_plane_torus_frame::two_one_site_loops_on_one_face_pair_pass_the_dispatch	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		55.7
+sweep::all germ_plane_torus_spiric::every_point_of_the_spiric_box_on_the_one_face_torus_reads_its_side	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		2.9
+sweep::all germ_plane_torus_spiric::the_one_face_and_seamed_tori_s_spiric_poses_answer_as_the_donuts	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	2v1/3v3	Edge 3v1	Departure at Edge	same stop		2.1
+sweep::all self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		0.3
+sweep::all self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		7.0
+sweep::all shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		0.5
+editor-core::all union_member_orders_decide_alike::a_pierce_held_in_a_face_is_one_statement_in_every_member_order	UNREAD-REFUSAL	none	passes						1.7
+sweep::all a_pierce_held_in_a_curved_face::a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order	UNREAD-REFUSAL	none	still refused			text: not finished	another stop		0.3
+sweep::all a_pierce_held_in_a_curved_face::a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last	UNREAD-REFUSAL	none	still refused			text: not finished	another stop		0.5
+topo::all a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ	UNRECORDED	none	still refused			not printed	same stop		112.8
+topo::all a_vertex_read_by_two_sector_passes::a_touching_vertex_paired_on_the_face_builds_sound_in_every_op	UNRECORDED	none	still refused			BoundaryMeetsItself	same stop		1.5
+topo::all a_vertex_read_by_two_sector_passes::a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once	UNRECORDED	none	still refused			BoundaryMeetsItself	same stop		2.2
+topo::all a_vertex_read_by_two_sector_passes::every_scene_builds_sound_or_refuses_typed_at_every_pose	UNRECORDED	none	still refused			BoundaryMeetsItself	same stop		3.1
 topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds	CUBIC-NET	none	still refused	1v1/3v1	Edge 7v1	Departure at Edge	another stop		7.2
