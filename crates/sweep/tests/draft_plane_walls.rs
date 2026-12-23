@@ -1,0 +1,757 @@
+//! **`topo::draft_faces` on plane walls** (`docs/DRAFT-DESIGN.md`).
+//!
+//! The closed forms are of the part's sections, and read nothing the
+//! door computes. A wall drafted by `α` from the plane `z = z₀` stands at
+//! height `z` by `(z − z₀)·tan α` further into its material, so the
+//! section of a drafted box is the box's rectangle less twice that on
+//! each side, a pocket's section is its rectangle plus twice that, and a
+//! volume is the integral of the section over the height.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::{Angle, Bounds, Interval, Point2, Point3, Real, Tol, UnitVec3, Vec3};
+use sweep::blend::build::fillet_edges;
+use sweep::test_support::{corners, extruded, finished, sketch_at};
+use topo::splitting::SplitPlane;
+use topo::{
+    Body, CornerFault, Draft, DraftError, DraftQuestion, EdgeKey, FaceKey, Interference,
+    draft_faces,
+};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// The scalars the acceptance rows run at.
+trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {}
+impl Lane for f64 {}
+impl Lane for Interval {}
+
+type Done<T> = <T as topo::AtRestPolicy>::Finished;
+
+const DEG: f64 = core::f64::consts::PI / 180.0;
+/// The acceptance row's angle.
+const TWO: f64 = 2.0 * DEG;
+
+/// A closed loop of straight sides.
+fn ring<T: Lane>(pts: &[(f64, f64)]) -> profile::ProfileLoop<T> {
+    let verts: Vec<(Point2<T>, T)> = corners(pts);
+    profile::test_support::bulge_loop(verts)
+}
+
+/// The rectangle `[x0, x1] × [y0, y1]`, counterclockwise.
+fn rect(x: (f64, f64), y: (f64, f64)) -> [(f64, f64); 4] {
+    [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
+}
+
+/// The loops extruded over `z`, the first the outline.
+fn slab<T: Lane>(loops: &[&[(f64, f64)]], z: (f64, f64)) -> Body<T> {
+    extruded(
+        sketch_at(T::from_f64(z.0)),
+        loops.iter().map(|l| ring(l)).collect(),
+        T::from_f64(z.1 - z.0),
+        tol(),
+    )
+}
+
+/// `base` less `tool`.
+fn less<T: Lane>(base: Body<T>, tool: Body<T>) -> Body<T> {
+    let (base, tool) = (
+        finished::<_>("the cut's base", base, tol()),
+        finished::<_>("the cut's tool", tool, tol()),
+    );
+    let out = topo::subtract(&base, &tool, tol()).expect("the fixture's cut succeeds");
+    let cut: &Body<T> = &out.body().expect("the fixture's cut leaves material").body;
+    cut.clone()
+}
+
+fn at_rest<T: Lane>(body: Body<T>) -> Done<T> {
+    finished("the operand", body, tol())
+}
+
+/// `[0,4] × [0,3] × [0,2]`.
+fn block<T: Lane>() -> Body<T> {
+    slab(&[&rect((0.0, 4.0), (0.0, 3.0))], (0.0, 2.0))
+}
+
+/// The block with the pocket `[1,3] × [1,2]` cut from the top down to
+/// `z = 0.5`.
+fn pocketed<T: Lane>() -> Body<T> {
+    less(block(), slab(&[&rect((1.0, 3.0), (1.0, 2.0))], (0.5, 3.0)))
+}
+
+fn mid<T: Lane>(x: T) -> f64 {
+    0.5 * (x.lo() + x.hi())
+}
+
+fn normal_of<T: Lane>(body: &Body<T>, face: FaceKey) -> Option<[f64; 3]> {
+    topo::face_normal::face_plane(body, face)
+        .map(|p| [mid(p.normal.x), mid(p.normal.y), mid(p.normal.z)])
+}
+
+/// The plane faces whose outward normal has less than `sin` along `z`.
+fn upright<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
+    body.faces()
+        .map(|(f, _)| f)
+        .filter(|&f| normal_of(body, f).is_some_and(|n| n[2].abs() < 0.5))
+        .collect()
+}
+
+/// The one plane face with outward normal `n` through `at`.
+fn facing<T: Lane>(body: &Body<T>, n: [f64; 3], at: [f64; 3]) -> FaceKey {
+    let mut found = body.faces().map(|(f, _)| f).filter(|&f| {
+        topo::face_normal::face_plane(body, f).is_some_and(|p| {
+            let m = [mid(p.normal.x), mid(p.normal.y), mid(p.normal.z)];
+            let o = [mid(p.origin.x), mid(p.origin.y), mid(p.origin.z)];
+            let off: f64 = (0..3).map(|i| m[i] * (at[i] - o[i])).sum();
+            (0..3).all(|i| (m[i] - n[i]).abs() < 1e-6) && off.abs() < 1e-6
+        })
+    });
+    let face = found.next().expect("a face stands there");
+    assert!(found.next().is_none(), "one face stands there");
+    face
+}
+
+/// Pulled along `+z`, from the level plane at `z0`, by `angle`.
+fn from_level<T: Lane>(z0: f64, angle: f64) -> Draft<T> {
+    Draft {
+        pull: UnitVec3::exact_z(),
+        neutral: SplitPlane {
+            origin: Point3::new(T::zero(), T::zero(), T::from_f64(z0)),
+            normal: UnitVec3::exact_z(),
+        },
+        angle: Angle::radians(T::from_f64(angle)),
+    }
+}
+
+/// The body's volume holds `want`, to the rounding the fixture's own
+/// dimensions carry.
+#[track_caller]
+fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
+    let v = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("the drafted body measures")
+        .enclosure
+        .volume;
+    let slack = 1e-10;
+    assert!(
+        v.lo() - slack <= want && want <= v.hi() + slack && v.hi() - v.lo() <= 1e-6,
+        "volume [{}, {}], closed form {want}",
+        v.lo(),
+        v.hi()
+    );
+}
+
+/// The keys of a body's faces, edges and vertices.
+fn keys<T: Real>(body: &Body<T>) -> (Vec<FaceKey>, Vec<EdgeKey>, Vec<topo::VertexKey>) {
+    (
+        body.faces().map(|(k, _)| k).collect(),
+        body.edges().map(|(k, _)| k).collect(),
+        body.vertices().map(|(k, _)| k).collect(),
+    )
+}
+
+/// `∫ (a + p·s)(b + p·s) ds` over `s` in `from..to`: a rectangle
+/// growing by `p` on each side pair with height.
+fn frustum(a: f64, b: f64, p: f64, from: f64, to: f64) -> f64 {
+    let at = |s: f64| a * b * s + (a + b) * p * s * s / 2.0 + p * p * s * s * s / 3.0;
+    at(to) - at(from)
+}
+
+/// The drafted block's volume, all four walls, neutral at `z0`.
+fn block_volume(z0: f64, angle: f64) -> f64 {
+    frustum(4.0, 3.0, -2.0 * angle.tan(), -z0, 2.0 - z0)
+}
+
+// ---- The acceptance rows, at both scalars; the three ε are the run's. ----
+
+/// A box drafted at 2° from its base, its middle, its top and a plane
+/// between, matches its closed form, and every key survives.
+fn a_drafted_box<T: Lane>() {
+    for z0 in [0.0, 0.7, 1.0, 2.0] {
+        for angle in [TWO, -TWO] {
+            let operand = at_rest(block::<T>());
+            let out = draft_faces(&operand, &upright(&operand), from_level(z0, angle), tol())
+                .unwrap_or_else(|e| panic!("z0 = {z0}, {angle}: {e:?}"));
+            volume_is::<T>(&out.body, block_volume(z0, angle));
+            assert_eq!(keys::<T>(&operand), keys::<T>(&out.body));
+        }
+    }
+}
+
+#[test]
+fn a_drafted_box_matches_its_frustum() {
+    a_drafted_box::<f64>();
+}
+
+#[test]
+fn a_drafted_box_matches_its_frustum_at_interval() {
+    a_drafted_box::<Interval>();
+}
+
+/// The pocketed box with every upright wall drafted from the top: the
+/// block widens downward, and the pocket narrows downward to its floor.
+fn a_drafted_pocket<T: Lane>() {
+    for z0 in [2.0, 1.2] {
+        let operand = at_rest(pocketed::<T>());
+        let walls = upright(&operand);
+        assert_eq!(walls.len(), 8);
+        let out = draft_faces(&operand, &walls, from_level(z0, TWO), tol()).unwrap();
+        let hole = frustum(2.0, 1.0, 2.0 * TWO.tan(), 0.5 - z0, 2.0 - z0);
+        volume_is::<T>(&out.body, block_volume(z0, TWO) - hole);
+        assert_eq!(keys::<T>(&operand), keys::<T>(&out.body));
+    }
+}
+
+#[test]
+fn a_drafted_pocket_matches_its_frusta() {
+    a_drafted_pocket::<f64>();
+}
+
+#[test]
+fn a_drafted_pocket_matches_its_frusta_at_interval() {
+    a_drafted_pocket::<Interval>();
+}
+
+/// **The sign, wall by wall**: at a positive angle every drafted wall's
+/// outward normal has `sin α` along the pull, the block's and the
+/// pocket's alike, and the neutral plane's section stands still.
+#[test]
+fn a_positive_angle_turns_every_wall_to_face_the_pull() {
+    for angle in [TWO, -TWO, 30.0 * DEG] {
+        let operand = at_rest(slab::<f64>(
+            &[
+                &rect((0.0, 40.0), (0.0, 30.0)),
+                &rect((10.0, 30.0), (10.0, 20.0)),
+            ],
+            (0.0, 2.0),
+        ));
+        let walls = upright(&operand);
+        let out = draft_faces(&operand, &walls, from_level(1.0, angle), tol()).unwrap();
+        for &wall in &walls {
+            let p = topo::face_normal::face_plane(&out.body, wall).unwrap();
+            assert!((p.normal.z - angle.sin()).abs() < 1e-12);
+            // The wall before met z = 1 where the wall after does.
+            let was = topo::face_normal::face_plane(&operand, wall).unwrap();
+            let edge = was.origin + Vec3::unit_z() * (1.0 - was.origin.z);
+            assert!((edge - p.origin).dot(p.normal).abs() < 1e-12);
+        }
+    }
+}
+
+/// **A fillet rounds an edge of the drafted part**: an edge between two
+/// drafted walls, and the pocket's.
+fn a_fillet_afterwards<T: Lane>() {
+    let operand = at_rest(pocketed::<T>());
+    let walls = upright(&operand);
+    let out = draft_faces(&operand, &walls, from_level(2.0, TWO), tol()).unwrap();
+    let steep: Vec<EdgeKey> = out
+        .body
+        .edges()
+        .map(|(e, _)| e)
+        .filter(|&e| {
+            topo::edge_faces(&out.body, e)
+                .iter()
+                .all(|f| walls.contains(f))
+        })
+        .collect();
+    assert_eq!(steep.len(), 8);
+    for edge in steep {
+        fillet_edges(&out.body, &[edge], T::from_f64(0.1), tol())
+            .map_err(|e| e.error)
+            .unwrap_or_else(|e| panic!("{edge:?}: {e:?}"));
+    }
+}
+
+#[test]
+fn a_drafted_part_can_be_filleted() {
+    a_fillet_afterwards::<f64>();
+}
+
+#[test]
+fn a_drafted_part_can_be_filleted_at_interval() {
+    a_fillet_afterwards::<Interval>();
+}
+
+// ---- The angle and the neutral plane. ----
+
+/// Angle zero leaves an upright wall bit for bit, and stands a leaning
+/// one up: a draft and then a draft by zero gives the box back.
+#[test]
+fn angle_zero_makes_a_wall_parallel_to_the_pull() {
+    let operand = at_rest(block::<f64>());
+    let walls = upright(&operand);
+    let still = draft_faces(&operand, &walls, from_level(0.0, 0.0), tol()).unwrap();
+    let points = |b: &Body<f64>| -> Vec<[u64; 3]> {
+        b.points()
+            .map(|(_, p)| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
+            .collect()
+    };
+    assert_eq!(points(&operand), points(&still.body));
+    let leaning = draft_faces(&operand, &walls, from_level(0.5, TWO), tol()).unwrap();
+    let back = draft_faces(&leaning.body, &walls, from_level(0.5, 0.0), tol()).unwrap();
+    volume_is::<f64>(&back.body, 24.0);
+}
+
+/// The angle is the wall's own with the pull, not a turn added to its
+/// lean: drafting twice is drafting once.
+#[test]
+fn a_leaning_wall_is_set_to_the_angle() {
+    let operand = at_rest(block::<f64>());
+    let walls = upright(&operand);
+    let once = draft_faces(&operand, &walls, from_level(0.5, 5.0 * DEG), tol()).unwrap();
+    let twice = draft_faces(&once.body, &walls, from_level(0.5, TWO), tol()).unwrap();
+    volume_is::<f64>(&twice.body, block_volume(0.5, TWO));
+}
+
+/// An angle at or past 90°, or no number, refuses; one close to it builds
+/// where the walls have the room.
+#[test]
+fn an_angle_near_ninety_degrees() {
+    // 100 across and 1e-2 high: at 88° the walls close by 0.57 in all.
+    let operand = at_rest(slab::<f64>(
+        &[&rect((0.0, 100.0), (0.0, 100.0))],
+        (0.0, 1e-2),
+    ));
+    let walls = upright(&operand);
+    for angle in [
+        90.0 * DEG,
+        -90.0 * DEG,
+        120.0 * DEG,
+        362.0 * DEG,
+        f64::NAN,
+        f64::INFINITY,
+    ] {
+        assert!(matches!(
+            draft_faces(&operand, &walls, from_level(0.0, angle), tol()),
+            Err(DraftError::Angle { .. })
+        ));
+    }
+    let steep = 88.0 * DEG;
+    let out = draft_faces(&operand, &walls, from_level(0.0, steep), tol()).unwrap();
+    volume_is::<f64>(
+        &out.body,
+        frustum(100.0, 100.0, -2.0 * steep.tan(), 0.0, 1e-2),
+    );
+}
+
+/// **A neutral plane that is not square to the pull**: the wall turns
+/// about its line in that plane, and ends at the angle with the pull.
+/// The plane `z = 1 + x/4` cuts the block's `y` walls in lines that lean
+/// on the pull, and its `x` walls in level ones.
+#[test]
+fn a_tilted_neutral_plane_still_sets_the_angle_with_the_pull() {
+    let operand = at_rest(block::<f64>());
+    let walls = upright(&operand);
+    let m = Vec3::new(-0.25, 0.0, 1.0);
+    let draft = Draft {
+        neutral: SplitPlane {
+            origin: Point3::new(0.0, 0.0, 1.0),
+            normal: UnitVec3::new(m, "test_axis", geom_core::Band::linear(tol()).unwrap()).unwrap(),
+        },
+        ..from_level(0.0, 5.0 * DEG)
+    };
+    let out = draft_faces(&operand, &walls, draft, tol()).unwrap();
+    for (at, n) in [
+        ([0.0, 1.5, 1.0], [-1.0, 0.0, 0.0]),
+        ([4.0, 1.5, 2.0], [1.0, 0.0, 0.0]),
+        ([2.0, 0.0, 1.5], [0.0, -1.0, 0.0]),
+        ([1.0, 3.0, 1.25], [0.0, 1.0, 0.0]),
+    ] {
+        let wall = facing(&operand, n, at);
+        let p = topo::face_normal::face_plane(&out.body, wall).unwrap();
+        assert!((p.normal.z - (5.0 * DEG).sin()).abs() < 1e-12);
+        let off = Point3::new(at[0], at[1], at[2]) - p.origin;
+        assert!(
+            off.dot(p.normal).abs() < 1e-12,
+            "the pivot line stands still"
+        );
+    }
+}
+
+/// A pivot line that leans on the pull caps the angle: a wall through a
+/// line at slope `1/4` reaches no angle past the line's own with the
+/// horizontal, `90° − atan(1/4)`.
+#[test]
+fn a_leaning_pivot_line_caps_the_angle() {
+    let operand = at_rest(block::<f64>());
+    let wall = facing(&operand, [0.0, -1.0, 0.0], [2.0, 0.0, 1.0]);
+    let draft = Draft {
+        neutral: SplitPlane {
+            origin: Point3::new(0.0, 0.0, 0.5),
+            normal: UnitVec3::new(
+                Vec3::new(-0.25, 0.0, 1.0),
+                "test_axis",
+                geom_core::Band::linear(tol()).unwrap(),
+            )
+            .unwrap(),
+        },
+        ..from_level(0.0, 80.0 * DEG)
+    };
+    let Err(DraftError::TooSteep {
+        wall: named,
+        steepest_sine,
+    }) = draft_faces(&operand, &[wall], draft, tol())
+    else {
+        panic!("no wall through that line leans 80°");
+    };
+    assert_eq!(named, wall);
+    assert!((steepest_sine - 1.0 / 1.0625_f64.sqrt()).abs() < 1e-12);
+}
+
+// ---- DR2's three failures. ----
+
+/// The neutral plane passes the wall by; one through its end is served.
+#[test]
+fn a_pivot_line_off_the_wall_refuses_naming_it() {
+    let operand = at_rest(block::<f64>());
+    let wall = facing(&operand, [1.0, 0.0, 0.0], [4.0, 1.0, 1.0]);
+    for (z0, gap) in [(-0.25, 0.25), (2.5, 0.5)] {
+        let Err(DraftError::PivotMissesWall {
+            wall: named,
+            gap: g,
+        }) = draft_faces(&operand, &[wall], from_level(z0, TWO), tol())
+        else {
+            panic!("the plane at {z0} misses the wall");
+        };
+        assert_eq!(named, wall);
+        assert!((g - gap).abs() < 1e-12);
+    }
+    let one = draft_faces(&operand, &[wall], from_level(2.0, TWO), tol()).unwrap();
+    volume_is::<f64>(&one.body, 24.0 + 3.0 * 2.0 * 2.0 * TWO.tan() / 2.0);
+}
+
+/// Two opposite walls close on each other: past the apex the edge between
+/// them would run backwards, and the refusal names the two.
+#[test]
+fn walls_that_pass_each_other_refuse_naming_both() {
+    let operand = at_rest(slab::<f64>(&[&rect((0.0, 1.0), (0.0, 10.0))], (0.0, 2.0)));
+    let (a, b) = (
+        facing(&operand, [-1.0, 0.0, 0.0], [0.0, 5.0, 1.0]),
+        facing(&operand, [1.0, 0.0, 0.0], [1.0, 5.0, 1.0]),
+    );
+    // They meet at the top where 2·2·tan α = 1.
+    let apex = 0.25_f64.atan();
+    draft_faces(&operand, &[a, b], from_level(0.0, apex - 1e-3), tol()).unwrap();
+    for angle in [apex, apex + 1e-3, 60.0 * DEG] {
+        match draft_faces(&operand, &[a, b], from_level(0.0, angle), tol()) {
+            Err(DraftError::SweptPast {
+                wall, neighbour, ..
+            }) => assert!((wall, neighbour) == (a, b) || (wall, neighbour) == (b, a)),
+            // At the apex exactly the enclosure of the length is about 0.
+            Err(DraftError::Undecided {
+                question: DraftQuestion::Sweep,
+                ..
+            }) if angle == apex => {}
+            other => panic!("{angle}: {other:?}"),
+        }
+    }
+}
+
+/// A pocket's wall leans out through the block's own wall: no edge
+/// between them loses its length, and the refusal names the two.
+#[test]
+fn a_pocket_wall_that_runs_into_the_outside_refuses_naming_both() {
+    // A pocket 0.1 inside the block's x = 4 wall.
+    let operand = at_rest(less(
+        block::<f64>(),
+        slab(&[&rect((1.0, 3.9), (1.0, 2.0))], (0.5, 3.0)),
+    ));
+    let outside = facing(&operand, [1.0, 0.0, 0.0], [4.0, 1.5, 1.0]);
+    let inside = facing(&operand, [-1.0, 0.0, 0.0], [3.9, 1.5, 1.0]);
+    // From the pocket's floor, 1.5 below the top, the wall reaches the
+    // block's where 1.5·tan α = 0.1.
+    let meets = (0.1_f64 / 1.5).atan();
+    draft_faces(&operand, &[inside], from_level(0.5, meets - 1e-3), tol()).unwrap();
+    let Err(DraftError::Interfere { wall, other, how }) =
+        draft_faces(&operand, &[inside], from_level(0.5, meets + 1e-3), tol())
+    else {
+        panic!("the pocket's wall reaches the block's");
+    };
+    assert_eq!((wall, other, how), (inside, outside, Interference::Cross));
+}
+
+/// The outer wall leans in past a whole shallow pocket and crosses
+/// nothing of it: at every height the pocket has, the wall is beyond it.
+#[test]
+fn a_wall_that_passes_a_whole_pocket_refuses() {
+    // 20 high; the pocket [9.8, 9.9] is 1 deep at the top, by x = 10.
+    let operand = at_rest(less(
+        slab::<f64>(&[&rect((0.0, 10.0), (0.0, 3.0))], (0.0, 20.0)),
+        slab(&[&rect((9.8, 9.9), (1.0, 2.0))], (19.0, 21.0)),
+    ));
+    let wall = facing(&operand, [1.0, 0.0, 0.0], [10.0, 0.5, 1.0]);
+    // By 19 up the wall is 0.95 in, past the pocket's far side.
+    let Err(DraftError::Interfere {
+        wall: named, how, ..
+    }) = draft_faces(&operand, &[wall], from_level(0.0, 0.05_f64.atan()), tol())
+    else {
+        panic!("the wall passed the pocket");
+    };
+    assert_eq!((named, how), (wall, Interference::Pass));
+}
+
+/// The same past a sealed void, which no edge joins to the wall.
+#[test]
+fn a_wall_that_passes_a_whole_void_refuses() {
+    let operand = at_rest(less(
+        slab::<f64>(&[&rect((0.0, 10.0), (0.0, 3.0))], (0.0, 20.0)),
+        slab(&[&rect((9.8, 9.9), (1.0, 2.0))], (18.0, 19.0)),
+    ));
+    assert_eq!(operand.shells().count(), 2);
+    let wall = facing(&operand, [1.0, 0.0, 0.0], [10.0, 0.5, 1.0]);
+    let Err(DraftError::Interfere {
+        wall: named, how, ..
+    }) = draft_faces(&operand, &[wall], from_level(0.0, 0.05_f64.atan()), tol())
+    else {
+        panic!("the wall passed the void");
+    };
+    assert_eq!((named, how), (wall, Interference::Pass));
+    // Leaning the other way it leaves the void where it was.
+    let out = draft_faces(
+        &operand,
+        &[wall],
+        from_level(0.0, -(0.05_f64.atan())),
+        tol(),
+    )
+    .unwrap();
+    volume_is::<f64>(&out.body, 600.0 - 0.1 + 3.0 * 20.0 * 1.0 / 2.0);
+}
+
+// ---- What is a wall, and what may stand beside one. ----
+
+/// A cap, parallel to the neutral plane, has no pivot line.
+#[test]
+fn a_wall_parallel_to_the_neutral_plane_refuses() {
+    let operand = at_rest(block::<f64>());
+    let top = facing(&operand, [0.0, 0.0, 1.0], [1.0, 1.0, 2.0]);
+    for z0 in [1.0, 2.0] {
+        assert!(matches!(
+            draft_faces(&operand, &[top], from_level(z0, TWO), tol()),
+            Err(DraftError::ParallelToNeutral { wall }) if wall == top
+        ));
+    }
+}
+
+/// A wall that faces straight along the pull, crossed by an upright
+/// neutral plane, could turn either way.
+#[test]
+fn a_wall_facing_the_pull_refuses() {
+    let operand = at_rest(block::<f64>());
+    let top = facing(&operand, [0.0, 0.0, 1.0], [1.0, 1.0, 2.0]);
+    let draft = Draft {
+        neutral: SplitPlane {
+            origin: Point3::new(2.0, 0.0, 0.0),
+            normal: UnitVec3::exact_x(),
+        },
+        ..from_level(0.0, TWO)
+    };
+    assert!(matches!(
+        draft_faces(&operand, &[top], draft, tol()),
+        Err(DraftError::FacesPull { wall }) if wall == top
+    ));
+}
+
+/// The block with a round hole, axis `z`, through its middle.
+fn bored() -> Body<f64> {
+    let hole = vec![(Point2::new(1.5, 1.5), 1.0), (Point2::new(2.5, 1.5), 1.0)];
+    extruded(
+        sketch_at(0.0),
+        vec![
+            ring(&rect((0.0, 4.0), (0.0, 3.0))),
+            profile::test_support::bulge_loop(hole),
+        ],
+        2.0,
+        tol(),
+    )
+}
+
+/// A cylinder wall refuses naming its kind, and so does a plane wall that
+/// meets one.
+#[test]
+fn a_curved_wall_and_a_curved_neighbour_refuse_naming_the_kind() {
+    let operand = at_rest(bored());
+    let round = operand
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| topo::face_normal::face_plane(&operand, f).is_none())
+        .unwrap();
+    assert!(matches!(
+        draft_faces(&operand, &[round], from_level(0.0, TWO), tol()),
+        Err(DraftError::NotPlanar { wall, kind: geom::SurfaceKind::Cylinder }) if wall == round
+    ));
+    // A quarter-round on one upright edge: its two walls meet a cylinder.
+    let plain = at_rest(block::<f64>());
+    let edge = plain
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            topo::edge_faces(&plain, e)
+                .iter()
+                .all(|&f| normal_of::<f64>(&plain, f).unwrap()[2].abs() < 0.5)
+        })
+        .unwrap();
+    let rounded = fillet_edges(&plain, &[edge], 0.2, tol())
+        .map_err(|e| e.error)
+        .unwrap()
+        .body;
+    let beside = topo::edge_faces(&plain, edge)[0];
+    assert!(matches!(
+        draft_faces(&rounded, &[beside], from_level(0.0, TWO), tol()),
+        Err(DraftError::NeighbourNotPlanar { wall, kind: geom::SurfaceKind::Cylinder, .. })
+            if wall == beside
+    ));
+}
+
+/// **A curved face that no drafted wall meets is no obstacle**: the bored
+/// block's four walls draft, and a wall that reaches the bore refuses.
+#[test]
+fn a_bore_elsewhere_in_the_part_does_not_stop_a_draft() {
+    let operand = at_rest(bored());
+    let walls = upright(&operand);
+    assert_eq!(walls.len(), 4);
+    let out = draft_faces(&operand, &walls, from_level(0.0, TWO), tol())
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let bore = core::f64::consts::PI * 0.25 * 2.0;
+    volume_is::<f64>(&out.body, block_volume(0.0, TWO) - bore);
+    // From the base the x = 4 wall is in to 2.5 at the top at 36.9°.
+    let near = facing(&operand, [1.0, 0.0, 0.0], [4.0, 1.0, 1.0]);
+    assert!(matches!(
+        draft_faces(&operand, &[near], from_level(0.0, 40.0 * DEG), tol()),
+        Err(DraftError::Interfere { wall, how: Interference::Cross, .. }) if wall == near
+    ));
+}
+
+/// The block with a slot across its `x = 4` wall, which leaves that wall
+/// in two faces, one below the slot and one above.
+fn slotted() -> Body<f64> {
+    less(block(), slab(&[&rect((3.0, 5.0), (-1.0, 4.0))], (0.8, 1.2)))
+}
+
+/// **A wall split in two faces is one wall**: they turn about the one
+/// line, which crosses only the lower, or neither where it lies in the
+/// slot between them. Selected alone, each holds its own.
+#[test]
+fn a_wall_in_two_faces_turns_as_one() {
+    let operand = at_rest(slotted());
+    let halves: Vec<FaceKey> = operand
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| {
+            topo::face_normal::face_plane(&operand, f)
+                .is_some_and(|p| p.normal.x > 0.9 && (p.origin.x - 4.0).abs() < 1e-9)
+        })
+        .collect();
+    assert_eq!(halves.len(), 2);
+    let k = TWO.tan();
+    for z0 in [0.4, 1.0] {
+        let out = draft_faces(&operand, &halves, from_level(z0, TWO), tol()).unwrap();
+        // Less the wedge ∫ 3·k·(z − z0) over the two halves' heights.
+        let wedge = |a: f64, b: f64| 1.5 * k * ((b - z0).powi(2) - (a - z0).powi(2));
+        volume_is::<f64>(
+            &out.body,
+            24.0 - 3.0 * 0.4 - wedge(0.0, 0.8) - wedge(1.2, 2.0),
+        );
+    }
+    let served = halves
+        .iter()
+        .filter(
+            |&&half| match draft_faces(&operand, &[half], from_level(0.4, TWO), tol()) {
+                Ok(out) => {
+                    volume_is::<f64>(&out.body, 24.0 - 1.2 - 1.5 * k * (0.16 - 0.16));
+                    true
+                }
+                Err(DraftError::PivotMissesWall { wall, .. }) => {
+                    assert_eq!(wall, half);
+                    false
+                }
+                other => panic!("{other:?}"),
+            },
+        )
+        .count();
+    assert_eq!(served, 1, "the plane crosses the lower half alone");
+}
+
+/// A square pyramid's frustum has only three-face corners; its full
+/// pyramid's apex has four. Drafted together by one angle the four walls
+/// still meet in one point, and one alone would split the apex.
+#[test]
+fn a_vertex_of_four_faces_moves_whole_or_refuses() {
+    let operand = at_rest(pyramid());
+    let sides: Vec<FaceKey> = operand
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| normal_of::<f64>(&operand, f).unwrap()[2] > 0.1)
+        .collect();
+    assert_eq!(sides.len(), 4);
+    // Base side 2, walls at 45°: at 30° from the pull the apex is √3 up.
+    let out = draft_faces(&operand, &sides, from_level(0.0, 30.0 * DEG), tol()).unwrap();
+    volume_is::<f64>(&out.body, 4.0 * 3.0_f64.sqrt() / 3.0);
+    let Err(DraftError::Corner { walls, fault, .. }) =
+        draft_faces(&operand, &sides[..1], from_level(0.0, 30.0 * DEG), tol())
+    else {
+        panic!("one wall alone splits the apex");
+    };
+    assert_eq!((walls, fault), (vec![sides[0]], CornerFault::Splits));
+}
+
+/// The pyramid over `[-1,1]²` with its apex at `(0,0,1)`: what two roof
+/// prisms have in common.
+fn pyramid() -> Body<f64> {
+    let roof = |x_to_y: bool| {
+        let band = geom_core::Band::linear(tol()).unwrap();
+        let (axis, u) = if x_to_y {
+            (Vec3::unit_y(), Vec3::unit_x())
+        } else {
+            (Vec3::unit_x(), Vec3::unit_y())
+        };
+        let _ = band;
+        let w = Vec3::unit_z();
+        // The sketch's own normal is u × z, so start on the far side.
+        let along = u.cross(w);
+        let origin = Point3::origin() - along * 2.0;
+        assert!((along.dot(axis).abs() - 1.0).abs() < 1e-15);
+        extruded(
+            sweep::test_support::sketch_from_axes(origin, u, w, tol()),
+            vec![ring(&[(-1.0, 0.0), (1.0, 0.0), (0.0, 1.0)])],
+            4.0,
+            tol(),
+        )
+    };
+    let (a, b) = (at_rest(roof(true)), at_rest(roof(false)));
+    let out = topo::intersect(&a, &b, tol()).expect("the roofs meet");
+    let body: &Body<f64> = &out.body().expect("in a pyramid").body;
+    body.clone()
+}
+
+/// The selection's own faults.
+#[test]
+fn an_empty_a_repeated_and_a_stale_selection_refuse() {
+    let operand = at_rest(block::<f64>());
+    let wall = upright(&operand)[0];
+    let draft = |walls: &[FaceKey]| draft_faces(&operand, walls, from_level(0.0, TWO), tol());
+    assert!(matches!(draft(&[]), Err(DraftError::NoWalls)));
+    assert!(matches!(
+        draft(&[wall, wall]),
+        Err(DraftError::WallRepeated { wall: w }) if w == wall
+    ));
+    assert!(matches!(
+        draft(&[FaceKey::default()]),
+        Err(DraftError::WallStale { .. })
+    ));
+}
+
+/// Every refusal a user meets says what to do.
+#[test]
+fn a_refusal_names_its_wall_and_its_recourse() {
+    let operand = at_rest(block::<f64>());
+    let wall = facing(&operand, [1.0, 0.0, 0.0], [4.0, 1.0, 1.0]);
+    let refused = draft_faces(&operand, &[wall], from_level(5.0, TWO), tol()).unwrap_err();
+    let said = refused.render(geom_brep::recourse::Reading::Build);
+    assert_eq!(
+        said,
+        format!(
+            "the neutral plane does not cross face {wall}: it passes 3 m from it. Recourse: move \
+             the neutral plane so that it crosses the wall"
+        )
+    );
+}

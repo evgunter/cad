@@ -186,6 +186,7 @@ mod over_base_delta_rows;
 mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
+mod draft;
 pub mod entity;
 pub mod euler;
 pub mod euler_kill;
@@ -1857,6 +1858,10 @@ pub use containment::{
     Escalation, LoopContainment, LoopDecision, OffPlane, OffPlaneCause, PointInLoopError,
     Uncrossable, UncrossableCarrier, point_in_loop,
 };
+#[cfg(debug_assertions)]
+pub use draft::{
+    CornerFault, Draft, DraftError, DraftQuestion, Drafted, Interference, draft_faces,
+};
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use finish::{
     AssembleError, Assembled, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
@@ -1864,7 +1869,6 @@ pub use finish::{
     FinishedBody, HeldKind, KeptVerdict, KernelOnly, LeafBody, LeafCensus, MoveError, NotFinished,
     Replay, finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
-#[cfg(debug_assertions)]
 pub use finish::{finishes_on_this_thread, gates_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;

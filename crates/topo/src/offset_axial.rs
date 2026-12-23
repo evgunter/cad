@@ -1758,7 +1758,8 @@ fn solve_corner<T: Decide>(
         // The planar solve claims a corner only on a definite
         // transversality and refuses where none is: each reach from below.
         let arms: Vec<Lever<T>> = arms.iter().map(|arm| arm.below()).collect();
-        return crate::offset_together::solve_planar_corner(vertex, here, &planes, &arms, band);
+        return crate::offset_together::solve_planar_corner(here, &planes, &arms, band)
+            .map_err(|miss| miss.at_an_offset(vertex, planes.len()));
     }
 
     let h_old = frame.station(here);

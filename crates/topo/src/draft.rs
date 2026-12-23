@@ -1,0 +1,1490 @@
+//! `draft_faces`: tilting a solid's plane walls away from a pull
+//! direction (`docs/DRAFT-DESIGN.md`, DR1, DR2, DR4, DR5).
+//!
+//! **Draft** gives each selected wall one angle with the **pull
+//! direction**, the way a part leaves its mould. A wall turns about its
+//! **pivot line**, the line it meets the **neutral plane** in, so the
+//! section of the part by the neutral plane does not change.
+//!
+//! # What the angle means
+//!
+//! The angle is the wall's own angle with the pull after the draft, and
+//! not a turn added to the lean it had. A drafted wall's outward unit
+//! normal `n'` satisfies `n' · pull = sin(angle)`. So:
+//!
+//! - **a positive angle turns the wall's outward normal toward the
+//!   pull**, and the wall can be seen from the side the part is pulled
+//!   to. The same is true of every selected wall, so a part whose walls
+//!   are all drafted by a positive angle leaves its mould along the pull;
+//! - **on the pull's side of the neutral plane** such a wall leans into
+//!   its material: the part is narrower there than its section at the
+//!   neutral plane. **On the other side** it leans out of it, and the
+//!   part is wider there. A box drafted from its middle narrows toward
+//!   the pull all the way up;
+//! - **a pocket's wall** follows the same rule. Its outward normal points
+//!   into the pocket, so a positive angle opens the pocket toward the
+//!   pull: wider than its section at the neutral plane on the pull's
+//!   side, and narrower on the other;
+//! - a negative angle is the reverse of each: an undercut;
+//! - **angle zero** makes a wall parallel to the pull. On a wall that
+//!   already is, it changes nothing.
+//!
+//! A wall that was parallel to the pull, with a neutral plane square to
+//! it, turns by exactly the angle. A wall that leaned already turns by
+//! the difference, and a wall already at its angle holds, bit for bit.
+//! Where the neutral plane is not square to the pull, or a wall runs
+//! askew of both, the wall still turns about its pivot line and still
+//! ends at the angle with the pull. A wall whose pivot line leans on the
+//! pull has a steepest angle it can reach, since the line stays in it,
+//! and an angle past that is refused ([`DraftError::TooSteep`]).
+//!
+//! # What it builds
+//!
+//! It is one pass that changes geometry alone. A drafted wall gets a new
+//! plane, the edges and vertices at it new carriers and new points, and
+//! **every key survives**: a drafted face keeps its key and has no birth
+//! row (DR5). Everything is decided before a clone of the body is
+//! written, and the clone is finished once.
+//!
+//! What it does not select holds its surface. A face beside a drafted
+//! wall keeps its plane, and its boundary slides in it.
+//!
+//! # What it serves, and what it refuses
+//!
+//! - A **selected wall** is a plane ([`DraftError::NotPlanar`]).
+//! - A **face that meets a drafted wall**, along an edge or at a vertex,
+//!   is a plane ([`DraftError::NeighbourNotPlanar`]): the line the wall
+//!   would meet a curved face in becomes a conic or a spline this pass
+//!   does not derive. *Not yet*:
+//!   `work/newverbs/a-wall-beside-a-curved-face-cannot-be-drafted.md`.
+//!   A curved face anywhere else in the body is no obstacle: a box with a
+//!   round hole through its top drafts.
+//! - A **wall split in several faces** is one wall: faces on one surface
+//!   with one outward side turn together about one pivot line, and the
+//!   line has to cross one of them, or the span between them. A face on
+//!   that surface that was not selected holds, unless it touches one that
+//!   was ([`DraftError::WallInPart`]).
+//! - A **vertex of more than three faces** drafts where its planes still
+//!   meet in one point, and is refused where they do not
+//!   ([`DraftError::Corner`]): the vertex would have to split in two.
+//!
+//! # The three ways a draft goes wrong
+//!
+//! Each is a predicate over a length, decided before the result is
+//! finished (DR2):
+//!
+//! - **the pivot line does not cross the wall**
+//!   ([`DraftError::PivotMissesWall`]): the heights of the wall's
+//!   vertices over the neutral plane do not reach zero. A neutral plane
+//!   through an end of the wall crosses it;
+//! - **a wall sweeps past its neighbour** ([`DraftError::SweptPast`]): an
+//!   edge would be left with no length, or run backwards, since the walls
+//!   at its two ends have passed each other;
+//! - **two walls interfere** ([`DraftError::Interfere`]): two faces, one
+//!   of them changed, meet away from where they are joined. The question
+//!   is of the faces, never of the planes run on past their edges.
+//!   Two faces also interfere where one has passed the other's whole
+//!   feature, a pocket or a void, without crossing it.
+
+use geom_brep::EdgeCurveSpec;
+use geom_brep::recourse::{ReadAt, read_at};
+use geom_core::k_stats::decide;
+use geom_core::{
+    Angle, Band, BandError, Decide, Indeterminate, Lever, Margin, NOT_YET_ENDING, Point3, Real,
+    RigidMotion, Sign, Tol, UnitVec3, Vec3,
+};
+
+use crate::body::Body;
+use crate::cell::Cell;
+use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, ShellKey, VertexKey};
+use crate::geometry::SurfaceKey;
+use crate::live::proven;
+use crate::offset_together::{CornerMiss, corner_arms, solve_planar_corner};
+use crate::replace_face::ReplaceFaceError;
+use crate::splitting::SplitPlane;
+
+/// **What a draft asks for**: the pull direction, the neutral plane and
+/// the angle (module docs, "What the angle means").
+#[derive(Clone, Copy, Debug)]
+pub struct Draft<T: Real> {
+    /// The direction the part is pulled out of its mould in.
+    pub pull: UnitVec3<T>,
+    /// The plane whose section of the part stays fixed: a point and a
+    /// normal, as a split's plane is (DR4). The draft reads the plane
+    /// alone, so its normal may point either way.
+    pub neutral: SplitPlane<T>,
+    /// The angle each wall makes with the pull afterwards: positive
+    /// turns its outward normal toward the pull.
+    pub angle: Angle<T>,
+}
+
+/// What [`draft_faces`] built.
+#[derive(Debug)]
+pub struct Drafted<T: crate::props::AtRestPolicy> {
+    /// The drafted body, finished. Every key is the operand's.
+    pub body: T::Finished,
+    /// The operand's geometry, which a record is carried by.
+    source: crate::SourceGeometry,
+}
+
+impl<T: crate::props::AtRestPolicy> Drafted<T> {
+    /// **What the draft made of each operand cell**: every one survives
+    /// under its own key, and one whose geometry changed is read as
+    /// changed ([`crate::Lineage::from_source`]).
+    #[must_use]
+    pub fn lineage(&self) -> crate::Lineage {
+        crate::Lineage::new().from_source(self.source.clone())
+    }
+}
+
+/// **The question a draft could not decide** ([`DraftError::Undecided`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DraftQuestion {
+    /// Whether the angle is below a right angle.
+    Angle,
+    /// Whether the pivot line crosses the wall.
+    Pivot,
+    /// Whether the wall faces straight along the pull.
+    FacesPull,
+    /// Whether the wall can lean as far as the angle about its pivot line.
+    Reach,
+    /// Whether the drafted wall is clear of the neutral plane.
+    ClearOfNeutral,
+    /// Whether the planes at a corner still meet in one point.
+    Corner,
+    /// Whether an edge keeps a length.
+    Sweep,
+    /// Whether two faces meet away from where they are joined.
+    Interference,
+}
+
+impl DraftQuestion {
+    /// The question, as the subject of a sentence.
+    const fn subject(self) -> &'static str {
+        match self {
+            Self::Angle => "whether the draft angle is below 90 degrees",
+            Self::Pivot => "whether the neutral plane crosses a wall to draft",
+            Self::FacesPull => "whether a wall to draft faces straight along the pull",
+            Self::Reach => "whether a wall can lean as far as the draft angle",
+            Self::ClearOfNeutral => "whether a drafted wall stays clear of the neutral plane",
+            Self::Corner => "whether the faces at a drafted corner still meet in one point",
+            Self::Sweep => "whether an edge beside a drafted wall keeps a length",
+            Self::Interference => "whether a drafted wall stays clear of the other faces",
+        }
+    }
+
+    /// What the user can change, the same whether the question was
+    /// decided against the draft or not decided.
+    const fn lever(self) -> &'static str {
+        match self {
+            Self::Angle => "use an angle between -90 and 90 degrees",
+            Self::Pivot => "move the neutral plane so that it crosses the wall",
+            Self::FacesPull => {
+                "leave that wall out, or change the pull direction or the neutral plane"
+            }
+            Self::Reach => "use a smaller angle, or a neutral plane closer to square with the pull",
+            Self::ClearOfNeutral => {
+                "use a smaller angle, or a neutral plane closer to square with the pull"
+            }
+            Self::Corner => {
+                "draft every wall at that corner or none of them, or put the neutral plane \
+                 through it"
+            }
+            Self::Sweep | Self::Interference => {
+                "use a smaller angle, or move the neutral plane closer to where the walls come \
+                 together"
+            }
+        }
+    }
+}
+
+/// How two faces interfere ([`DraftError::Interfere`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Interference {
+    /// The two faces meet away from every edge and vertex they share.
+    Cross,
+    /// The wall has moved past the whole feature the other face bounds
+    /// (a pocket, a boss, a void or another solid) without crossing it.
+    Pass,
+}
+
+/// Why planes give a drafted corner no point ([`DraftError::Corner`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CornerFault {
+    /// No three of them meet in one point: two have become one plane, or
+    /// all share a direction.
+    NoPoint,
+    /// Three of them meet in a point that another misses: the vertex
+    /// would split.
+    Splits,
+}
+
+/// Why a draft was refused. Every arm that is about a wall names it.
+#[derive(Debug)]
+pub enum DraftError<T: Real> {
+    /// The committed tolerance admits no ambiguity band.
+    Band {
+        /// The band constructor's refusal.
+        error: BandError,
+    },
+    /// No wall was selected.
+    NoWalls,
+    /// A selected wall is not in the body.
+    WallStale {
+        /// The key given.
+        wall: FaceKey,
+    },
+    /// A wall was selected twice.
+    WallRepeated {
+        /// The wall.
+        wall: FaceKey,
+    },
+    /// A selected wall is not a plane.
+    NotPlanar {
+        /// The wall.
+        wall: FaceKey,
+        /// Its kind.
+        kind: geom::SurfaceKind,
+    },
+    /// A face that meets a selected wall is not a plane.
+    NeighbourNotPlanar {
+        /// The wall.
+        wall: FaceKey,
+        /// The face that meets it.
+        neighbour: FaceKey,
+        /// The neighbour's kind.
+        kind: geom::SurfaceKind,
+    },
+    /// The angle is a right angle or more, or no finite number.
+    Angle {
+        /// The angle given, in radians.
+        angle: T,
+    },
+    /// The wall is parallel to the neutral plane, so it has no pivot
+    /// line.
+    ParallelToNeutral {
+        /// The wall.
+        wall: FaceKey,
+    },
+    /// The neutral plane passes the wall by.
+    PivotMissesWall {
+        /// The wall.
+        wall: FaceKey,
+        /// How far the wall's nearest point stands from the neutral
+        /// plane.
+        gap: T,
+    },
+    /// The wall faces straight along the pull, or against it, seen along
+    /// its pivot line: there is no nearer way to turn it.
+    FacesPull {
+        /// The wall.
+        wall: FaceKey,
+    },
+    /// The wall's pivot line leans on the pull, and the wall holds the
+    /// line, so it cannot reach the angle.
+    TooSteep {
+        /// The wall.
+        wall: FaceKey,
+        /// The sine of the steepest angle a wall through that line makes.
+        steepest_sine: T,
+    },
+    /// At the angle the wall lies in the neutral plane, or has turned
+    /// past it.
+    MeetsNeutral {
+        /// The wall.
+        wall: FaceKey,
+    },
+    /// A face on a selected wall's own surface touches it and was not
+    /// selected.
+    WallInPart {
+        /// The wall.
+        wall: FaceKey,
+        /// The face left out.
+        left_out: FaceKey,
+    },
+    /// The planes at a corner of a drafted wall do not meet in one point.
+    Corner {
+        /// The vertex.
+        vertex: VertexKey,
+        /// The drafted walls at it.
+        walls: Vec<FaceKey>,
+        /// What the planes do instead.
+        fault: CornerFault,
+    },
+    /// An edge would be left with no length: the faces at its ends have
+    /// passed each other.
+    SweptPast {
+        /// The drafted wall.
+        wall: FaceKey,
+        /// The face it swept past.
+        neighbour: FaceKey,
+        /// The edge between them.
+        edge: EdgeKey,
+    },
+    /// Two faces interfere at the angle.
+    Interfere {
+        /// The drafted wall, or the changed face where neither is one.
+        wall: FaceKey,
+        /// The other face.
+        other: FaceKey,
+        /// How they do.
+        how: Interference,
+    },
+    /// Whether two faces interfere could not be certified.
+    InterferenceUncertified {
+        /// The drafted wall, or the changed face where neither is one.
+        wall: FaceKey,
+        /// The other face.
+        other: FaceKey,
+        /// The clearance engine's refusal.
+        refusal: crate::clearance::EngineRefusal,
+    },
+    /// Whether a wall passed a whole feature could not be read.
+    PassUnread {
+        /// The drafted wall.
+        wall: FaceKey,
+        /// A face of the feature.
+        other: FaceKey,
+        /// The containment reading's refusal.
+        error: Box<crate::PointInSolidError>,
+    },
+    /// A touch the body records is on a cell the draft changes.
+    RecordedTouch {
+        /// A drafted wall.
+        wall: FaceKey,
+        /// The cell the record names.
+        cell: Cell,
+    },
+    /// A corner the draft moves shares its point with another vertex.
+    SharedPoint {
+        /// A drafted wall at the corner.
+        wall: FaceKey,
+        /// The vertex the draft moves.
+        vertex: VertexKey,
+        /// The vertex on the same point.
+        other: VertexKey,
+    },
+    /// A margined decision fell in the ambiguity band.
+    Undecided {
+        /// A wall the question is about, where it is about one.
+        wall: Option<FaceKey>,
+        /// The question.
+        question: DraftQuestion,
+        /// The escalation.
+        source: Indeterminate,
+    },
+    /// An edge could not be restated on its two planes.
+    Restate {
+        /// The edge, where the refusal is about one.
+        edge: Option<EdgeKey>,
+        /// The restating step's refusal.
+        error: Box<ReplaceFaceError<T>>,
+    },
+    /// A touch the body records could not be carried onto the result.
+    Carry {
+        /// The carry's refusal.
+        refusal: crate::boolean::CarryRefusal,
+    },
+    /// The drafted body did not finish, so it was discarded.
+    NotValid {
+        /// What the gate found.
+        findings: crate::NotFinished,
+    },
+}
+
+impl<T: Real> DraftError<T> {
+    /// The refusal's sentence, ended at the door `at` reads it.
+    fn write(&self, f: &mut core::fmt::Formatter<'_>, at: Option<ReadAt>) -> core::fmt::Result {
+        use DraftQuestion as Q;
+        let length = |x: &T| geom_core::prose::computed(x, geom_core::Dimension::Length);
+        match self {
+            Self::Band { error } => write!(f, "{error}"),
+            Self::NoWalls => write!(
+                f,
+                "no wall was selected to draft. Recourse: select at least one wall"
+            ),
+            Self::WallStale { wall } => write!(
+                f,
+                "face {wall}, selected to draft, is not in the body. Recourse: select a face of \
+                 this body"
+            ),
+            Self::WallRepeated { wall } => write!(
+                f,
+                "face {wall} was selected to draft twice. Recourse: select each wall once"
+            ),
+            Self::NotPlanar { wall, kind } => write!(
+                f,
+                "face {wall} is {}, and only a flat wall can be drafted. {NOT_YET_ENDING}",
+                kind.adjective()
+            ),
+            Self::NeighbourNotPlanar {
+                wall,
+                neighbour,
+                kind,
+            } => write!(
+                f,
+                "face {wall} meets face {neighbour}, which is {}, and a wall drafts only where \
+                 every face it meets is flat. {NOT_YET_ENDING}",
+                kind.adjective()
+            ),
+            Self::Angle { angle } => write!(
+                f,
+                "a draft angle of {} is not below 90 degrees. Recourse: {}",
+                geom_core::prose::computed(angle, geom_core::Dimension::Angle),
+                Q::Angle.lever()
+            ),
+            Self::ParallelToNeutral { wall } => write!(
+                f,
+                "face {wall} is parallel to the neutral plane, so there is no line for it to \
+                 turn about. Recourse: leave that wall out, or turn the neutral plane"
+            ),
+            Self::PivotMissesWall { wall, gap } => write!(
+                f,
+                "the neutral plane does not cross face {wall}: it passes {} from it. Recourse: {}",
+                length(gap),
+                Q::Pivot.lever()
+            ),
+            Self::FacesPull { wall } => write!(
+                f,
+                "face {wall} faces straight along the pull, so it is not a wall to draft. \
+                 Recourse: {}",
+                Q::FacesPull.lever()
+            ),
+            Self::TooSteep { wall, .. } => write!(
+                f,
+                "face {wall} turns about a line that leans on the pull, and no wall through that \
+                 line reaches the draft angle. Recourse: {}",
+                Q::Reach.lever()
+            ),
+            Self::MeetsNeutral { wall } => write!(
+                f,
+                "at the draft angle face {wall} would lie in the neutral plane or turn past it. \
+                 Recourse: {}",
+                Q::ClearOfNeutral.lever()
+            ),
+            Self::WallInPart { wall, left_out } => write!(
+                f,
+                "face {left_out} touches face {wall} on the same surface and was not selected \
+                 with it, so the draft would tear them apart. Recourse: select both"
+            ),
+            Self::Corner {
+                vertex,
+                walls,
+                fault,
+            } => {
+                write!(f, "drafting ")?;
+                for (i, wall) in walls.iter().enumerate() {
+                    let before = if i == 0 { "" } else { ", " };
+                    write!(f, "{before}face {wall}")?;
+                }
+                write!(
+                    f,
+                    " leaves the faces at vertex {vertex} {}. Recourse: {}",
+                    match fault {
+                        CornerFault::NoPoint => "with no single point in common",
+                        CornerFault::Splits => {
+                            "meeting in more than one point, so the vertex would split"
+                        }
+                    },
+                    Q::Corner.lever()
+                )
+            }
+            Self::SweptPast {
+                wall,
+                neighbour,
+                edge,
+            } => write!(
+                f,
+                "at the draft angle face {wall} sweeps past face {neighbour}, and edge {edge} \
+                 between them has no length left. Recourse: {}",
+                Q::Sweep.lever()
+            ),
+            Self::Interfere { wall, other, how } => write!(
+                f,
+                "at the draft angle face {wall} {} face {other}. Recourse: {}",
+                match how {
+                    Interference::Cross => "runs into",
+                    Interference::Pass => "has moved past the whole feature bounded by",
+                },
+                Q::Interference.lever()
+            ),
+            Self::InterferenceUncertified {
+                wall,
+                other,
+                refusal,
+            } => {
+                write!(
+                    f,
+                    "whether face {wall} stays clear of face {other} at the draft angle could \
+                     not be certified: {refusal}. {}",
+                    crate::shell::embedding_refusal_ending(refusal, Q::Interference.lever())
+                )
+            }
+            Self::PassUnread { wall, other, error } => write!(
+                f,
+                "whether face {wall} has moved past the feature face {other} bounds could not be \
+                 read: {}",
+                read_at(&**error, at)
+            ),
+            Self::RecordedTouch { wall, cell } => write!(
+                f,
+                "the body records a touch at {cell}, which drafting face {wall} moves. \
+                 {NOT_YET_ENDING}"
+            ),
+            Self::SharedPoint {
+                wall,
+                vertex,
+                other,
+            } => write!(
+                f,
+                "drafting face {wall} moves vertex {vertex}, which shares its point with vertex \
+                 {other}. {NOT_YET_ENDING}"
+            ),
+            Self::Undecided {
+                question, source, ..
+            } => write!(
+                f,
+                "{}",
+                source.undecided(question.subject(), source.ending(question.lever()))
+            ),
+            Self::Restate { error, .. } => write!(
+                f,
+                "an edge beside a drafted wall could not be restated: {}",
+                read_at(&**error, at)
+            ),
+            Self::Carry { refusal } => refusal.write_at_a_door(f),
+            Self::NotValid { findings } => write!(
+                f,
+                "the drafted body is not a finished body, so it is discarded: {}",
+                read_at(findings, at)
+            ),
+        }
+    }
+}
+
+geom_brep::ended_by_write!([T: Real] DraftError<T>);
+
+impl<T: Real> std::error::Error for DraftError<T> {}
+
+/// **Drafts `walls` of `body`**: each selected plane wall turned about
+/// the line it meets `draft.neutral` in, to `draft.angle` with
+/// `draft.pull` (module docs). It takes a finished body and returns one,
+/// since the angle's sign is about the side the material is on.
+///
+/// # Errors
+///
+/// [`DraftError`], the operand untouched.
+///
+/// # Panics
+///
+/// On a kernel bug: a link of the operand that does not resolve.
+// bounds: at-rest — 2026-12-23, the certified at-rest validator: the door finishes what it built and
+// asks the clearance verdict door of it; reads no bracket
+// pcurve-posture: Transfers — re-charts and re-describes through `set_face_surfaces_describing`, on
+// that entry's terms
+// tier1: survives — a pipeline of asserting operators on a staging clone, closed gated and finished
+pub fn draft_faces<F: crate::FinishedBody>(
+    body: &F,
+    walls: &[FaceKey],
+    draft: Draft<F::Scalar>,
+    tol: Tol,
+) -> Result<Drafted<F::Scalar>, DraftError<F::Scalar>>
+where
+    F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
+{
+    draft_faces_at(body, walls, draft, tol)
+}
+
+/// One wall as the plan holds it: the selected faces on one surface with
+/// one outward side, and the plane they turn onto.
+struct Wall<T: Real> {
+    faces: Vec<FaceKey>,
+    key: SurfaceKey,
+    /// A point of the pivot line.
+    pivot: Point3<T>,
+    /// The outward normal before.
+    was: Vec3<T>,
+    /// The outward normal after.
+    outward: UnitVec3<T>,
+    /// The plane after, oriented as the stored chart was.
+    surface: geom::Surface<T>,
+}
+
+/// A plane at a corner: its outward normal and a point of it, and what
+/// tells it from another plane at the same corner.
+struct Plane<T: Real> {
+    key: SurfaceKey,
+    /// The drafted wall it is, in the plan's list.
+    wall: Option<usize>,
+    normal: Vec3<T>,
+    at: Point3<T>,
+}
+
+/// [`draft_faces`] at its scalar.
+// bounds: at-rest — 2026-12-23, the certified at-rest validator: the draft door at the certified
+// lanes' bound
+fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    operand: &T::Finished,
+    selected: &[FaceKey],
+    draft: Draft<T>,
+    tol: Tol,
+) -> Result<Drafted<T>, DraftError<T>> {
+    let body: &Body<T> = operand;
+    let band = Band::linear(tol).map_err(|error| DraftError::Band { error })?;
+
+    // ---- Decide: the walls, their neighbours and their new planes. ----
+    let groups = selection(body, selected)?;
+    let mut walls: Vec<Wall<T>> = Vec::new();
+    for (key, faces) in groups {
+        if let Some(wall) = turned(body, key, faces, &draft, band)? {
+            walls.push(wall);
+        }
+    }
+    let plan = Plan::of(body, walls, draft.neutral, band)?;
+    untouched_records(body, crate::FinishedBody::records(operand), &plan)?;
+
+    // ---- Mutation, on a clone. ----
+    let source = crate::SourceGeometry::of(body);
+    let mut staged = body.clone();
+    if !plan.walls.is_empty() {
+        let restate = |error| DraftError::Restate {
+            edge: None,
+            error: Box::new(error),
+        };
+        let mut work = staged.begin_surgery();
+        let mut charts = Vec::with_capacity(plan.walls.len());
+        for wall in &plan.walls {
+            let described = crate::replace_face::exact_offset(wall.faces[0], wall.surface.clone())
+                .map_err(restate)?;
+            charts.push(
+                crate::replace_face::offset_rechart(
+                    &work,
+                    crate::SurfaceSlot::of(described),
+                    &wall.faces,
+                )
+                .map_err(restate)?,
+            );
+        }
+        let moved: Vec<(Vec<VertexKey>, Point3<T>)> =
+            plan.moved.iter().map(|&(v, p)| (vec![v], p)).collect();
+        crate::replace_face::move_points_then_rechart(&mut work, &moved, charts, &plan.specs, tol)
+            .map_err(restate)?;
+        work.close_gated("draft_faces")
+            .map_err(|errors| DraftError::NotValid {
+                findings: crate::NotFinished::new(errors),
+            })?;
+        // The questions below read the stored rows of curved faces, so the
+        // clone is completed first. It holds no record yet.
+        crate::finish::fed(&mut staged, None, tol, |_| {
+            Ok::<(), core::convert::Infallible>(())
+        })
+        .map_err(|fed| match fed {
+            crate::finish::Fed::NotFinished(findings) => DraftError::NotValid { findings },
+            crate::finish::Fed::Read(never) => match never {},
+        })?;
+
+        // ---- Decide: no two faces interfere. ----
+        interference(&staged, &plan, band, tol)?;
+        passed_features(body, &staged, &plan, band, tol)?;
+    }
+
+    // ---- One finish. ----
+    let lineage = crate::Lineage::new().from_source(source.clone());
+    let carried = crate::FinishedBody::records(operand)
+        .carried_through(0, &lineage, &staged, band, T::region_lane())
+        .map_err(|refusal| DraftError::Carry { refusal })?;
+    let body = T::finish(crate::Built::of(staged).recording(carried), tol)
+        .map_err(|findings| DraftError::NotValid { findings })?;
+    Ok(Drafted { body, source })
+}
+
+/// The selected faces grouped into walls: one surface, one outward side.
+/// Every face named is live, named once and a plane, every face at a
+/// vertex of one is a plane, and none on the same surface that touches
+/// one was left out.
+fn selection<T: Decide>(
+    body: &Body<T>,
+    selected: &[FaceKey],
+) -> Result<Vec<(SurfaceKey, Vec<FaceKey>)>, DraftError<T>> {
+    if selected.is_empty() {
+        return Err(DraftError::NoWalls);
+    }
+    let mut groups: Vec<(SurfaceKey, geom_brep::FaceSense, Vec<FaceKey>)> = Vec::new();
+    for (i, &wall) in selected.iter().enumerate() {
+        let Some(face) = body.get_face(wall) else {
+            return Err(DraftError::WallStale { wall });
+        };
+        if selected[..i].contains(&wall) {
+            return Err(DraftError::WallRepeated { wall });
+        }
+        let kind = body.proven_face(wall).expect_described().kind();
+        if kind != geom::SurfaceKind::Plane {
+            return Err(DraftError::NotPlanar { wall, kind });
+        }
+        match groups
+            .iter_mut()
+            .find(|(key, sense, _)| *key == face.surface && *sense == face.sense)
+        {
+            Some((.., faces)) => faces.push(wall),
+            None => groups.push((face.surface, face.sense, vec![wall])),
+        }
+    }
+    for &wall in selected {
+        let key = proven(&body.faces, wall, EntityId::Face).surface;
+        for vertex in vertices_of(body, wall) {
+            for neighbour in body.faces_of_vertex_linked(vertex) {
+                if selected.contains(&neighbour) {
+                    continue;
+                }
+                let kind = body.proven_face(neighbour).expect_described().kind();
+                if kind != geom::SurfaceKind::Plane {
+                    return Err(DraftError::NeighbourNotPlanar {
+                        wall,
+                        neighbour,
+                        kind,
+                    });
+                }
+                if proven(&body.faces, neighbour, EntityId::Face).surface == key {
+                    return Err(DraftError::WallInPart {
+                        wall,
+                        left_out: neighbour,
+                    });
+                }
+            }
+        }
+    }
+    Ok(groups.into_iter().map(|(key, _, f)| (key, f)).collect())
+}
+
+/// The vertices on `face`'s boundary, each once, loop by loop.
+fn vertices_of<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<VertexKey> {
+    let record = proven(&body.faces, face, EntityId::Face);
+    let mut out: Vec<VertexKey> = Vec::new();
+    for lp in core::iter::once(record.outer).chain(record.rings.iter().copied()) {
+        for vertex in loop_vertices(body, lp) {
+            if !out.contains(&vertex) {
+                out.push(vertex);
+            }
+        }
+    }
+    out
+}
+
+/// A loop's vertices: its cycle's, or the lone vertex it is.
+fn loop_vertices<T: Real>(body: &Body<T>, lp: LoopKey) -> Vec<VertexKey> {
+    body.loop_vertices(lp).unwrap_or_else(|| {
+        unreachable!("{lp:?} bounds a face of the body, so it resolves and walks")
+    })
+}
+
+/// The point `vertex` stands on.
+fn point_at<T: Real>(body: &Body<T>, vertex: VertexKey) -> Point3<T> {
+    body.point_of(vertex, proven(&body.vertices, vertex, EntityId::Vertex))
+}
+
+/// **A wall turned to the draft angle**, or `None` where it is there
+/// already.
+///
+/// With `t` the pivot line's direction and `q` the pull's part square to
+/// `t`, of length `ρ`, every plane through the pivot line has a normal in
+/// the plane of `q` and of `h`, the unit vector square to both `t` and
+/// `q`, taken on the side the wall faces. The one with `n' · pull = sin α`
+/// on that side is
+///
+/// ```text
+/// n' = s · q/ρ + √(1 − s²) · h,   s = sin α / ρ
+/// ```
+///
+/// Each margin is the sine of an angle levered by how far the wall
+/// reaches from its pivot line, so it is the distance the wall's far end
+/// would stand from the case the predicate excludes.
+fn turned<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    key: SurfaceKey,
+    faces: Vec<FaceKey>,
+    draft: &Draft<T>,
+    band: Band,
+) -> Result<Option<Wall<T>>, DraftError<T>> {
+    let wall = faces[0];
+    let record = proven(&body.faces, wall, EntityId::Face);
+    let geom::Surface::Plane { frame } = body.proven_face(wall).expect_described().clone() else {
+        unreachable!("{wall:?} was read a plane when the walls were selected")
+    };
+    let n = crate::face_normal::plane_outward_normal(record, frame.axis()).vec();
+    let (p, m, o) = (
+        draft.pull.get(),
+        draft.neutral.normal.get(),
+        draft.neutral.origin,
+    );
+    let undecided = |question| {
+        move |source| DraftError::Undecided {
+            wall: Some(wall),
+            question,
+            source,
+        }
+    };
+
+    // ---- The pivot line crosses the wall. ----
+    let points: Vec<Point3<T>> = faces
+        .iter()
+        .flat_map(|&f| vertices_of(body, f))
+        .map(|v| point_at(body, v))
+        .collect();
+    let mut heights = points.iter().map(|&x| (x - o).dot(m));
+    let first = heights
+        .next()
+        .unwrap_or_else(|| unreachable!("{wall:?} is a bounded plane face, so it has vertices"));
+    let (low, high) = heights.fold((first, first), |(lo, hi), h| (lo.min(h), hi.max(h)));
+    match decide("draft_wall_rise", Margin::of(high - low), band) {
+        Ok(Sign::Positive) => {}
+        Ok(_) => return Err(DraftError::ParallelToNeutral { wall }),
+        Err(source) => return Err(undecided(DraftQuestion::Pivot)(source)),
+    }
+    for past in [low, -high] {
+        match decide("draft_pivot_gap", Margin::of(past), band) {
+            Ok(Sign::Positive) => return Err(DraftError::PivotMissesWall { wall, gap: past }),
+            Ok(_) => {}
+            Err(source) => return Err(undecided(DraftQuestion::Pivot)(source)),
+        }
+    }
+
+    // ---- The pivot line, and how far the wall reaches from it. ----
+    let across = n.cross(m);
+    let square = across.norm_squared();
+    let pivot = points[0] - (m - n * n.dot(m)) * (first / square);
+    let t = across / square.sqrt();
+    let mut arms: Vec<Lever<T>> = Vec::with_capacity(faces.len());
+    for &face in &faces {
+        arms.push(
+            crate::cover::boundary_reach_below(body, face, pivot).unwrap_or_else(|unread| {
+                unreachable!(
+                    "{face:?} is a plane face at rest whose neighbours are planes: {unread}"
+                )
+            }),
+        );
+    }
+    let clears = |name: &'static str, sine: T, question| {
+        farthest_positive(name, sine, &arms, band).map_err(undecided(question))
+    };
+
+    // ---- The angle is one a wall can have. ----
+    let angle = draft.angle.get();
+    if !geom_core::is_finite_length(angle)
+        || !clears(
+            "draft_angle_range",
+            T::pi() / T::integer(2) - angle.abs(),
+            DraftQuestion::Angle,
+        )?
+    {
+        return Err(DraftError::Angle { angle });
+    }
+
+    // ---- The wall can lean that far about that line. ----
+    let along = p.dot(t);
+    let q = p - t * along;
+    let rho = q.norm();
+    let (sin, _) = draft.angle.sin_cos();
+    if !clears("draft_angle_reach", rho - sin.abs(), DraftQuestion::Reach)? {
+        return Err(DraftError::TooSteep {
+            wall,
+            steepest_sine: rho,
+        });
+    }
+    let q = q / rho;
+    let h = q.cross(t);
+    let faced = n.dot(h);
+    if !clears("draft_wall_facing", faced.abs(), DraftQuestion::FacesPull)? {
+        return Err(DraftError::FacesPull { wall });
+    }
+    let h = h.turned_toward(n);
+    let s = sin / rho;
+    let after = q * s + h * ((T::one() - s) * (T::one() + s)).sqrt();
+
+    // ---- The wall is not there already. ----
+    let turn = (after - n).norm();
+    let mut holds = true;
+    for &arm in &arms {
+        holds &= matches!(
+            decide("draft_wall_turn", Margin::levered(turn, arm), band),
+            Ok(Sign::Zero)
+        );
+    }
+    if holds {
+        return Ok(None);
+    }
+
+    // ---- It did not turn into the neutral plane or past it. ----
+    if !clears(
+        "draft_wall_clear_of_neutral",
+        after.cross(m).dot(t),
+        DraftQuestion::ClearOfNeutral,
+    )? {
+        return Err(DraftError::MeetsNeutral { wall });
+    }
+
+    let outward = UnitVec3::checked(after);
+    let axis = if record.sense.same_sense() {
+        outward
+    } else {
+        outward.reversed()
+    };
+    // The chart turns with the wall: its first axis keeps its part along
+    // the pivot line, and its part square to that turns with the normal.
+    let u = frame.u_ref();
+    let turned_u = t * u.dot(t) + axis.get().cross(t) * u.dot(frame.axis().cross(t));
+    let surface = geom::Surface::Plane {
+        frame: geom::Frame::of_motion(&RigidMotion::squared_about_stated(pivot, axis, turned_u)),
+    };
+    Ok(Some(Wall {
+        faces,
+        key,
+        pivot,
+        was: n,
+        outward,
+        surface,
+    }))
+}
+
+/// Whether `sine`, levered by the farthest of `arms`, is decided
+/// positive: positive at any one of them is positive at the farthest.
+///
+/// # Errors
+///
+/// The escalation, where none decides positive and one is in band.
+fn farthest_positive<T: Decide>(
+    name: &'static str,
+    sine: T,
+    arms: &[Lever<T>],
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let mut undecided = None;
+    for &arm in arms {
+        match decide(name, Margin::levered(sine, arm), band) {
+            Ok(Sign::Positive) => return Ok(true),
+            Ok(_) => {}
+            Err(source) => undecided = Some(source),
+        }
+    }
+    undecided.map_or(Ok(false), Err)
+}
+
+/// **Everything the draft writes, decided**: the walls that turn, the
+/// corners at them with their new points, and the edges at those.
+struct Plan<T: Real> {
+    walls: Vec<Wall<T>>,
+    moved: Vec<(VertexKey, Point3<T>)>,
+    specs: Vec<(EdgeKey, EdgeCurveSpec<T>)>,
+    /// Every face whose surface or boundary the draft changes.
+    changed: Vec<FaceKey>,
+}
+
+impl<T: Real> Plan<T> {
+    /// The drafted wall `face` is part of.
+    fn wall_of(&self, face: FaceKey) -> Option<&Wall<T>> {
+        self.walls.iter().find(|w| w.faces.contains(&face))
+    }
+
+    /// The pair as a refusal names it: a drafted wall first where one of
+    /// them is one, and a changed face first otherwise.
+    fn named(&self, a: FaceKey, b: FaceKey) -> (FaceKey, FaceKey) {
+        let first = |f| (self.wall_of(f).is_some(), self.changed.contains(&f));
+        if first(b) > first(a) { (b, a) } else { (a, b) }
+    }
+}
+
+impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
+    /// The plan over `walls`, or the refusal a corner or an edge makes.
+    fn of(
+        body: &Body<T>,
+        walls: Vec<Wall<T>>,
+        neutral: SplitPlane<T>,
+        band: Band,
+    ) -> Result<Self, DraftError<T>> {
+        let mut plan = Self {
+            walls,
+            moved: Vec::new(),
+            specs: Vec::new(),
+            changed: Vec::new(),
+        };
+        let wall_index = |face: FaceKey| plan.walls.iter().position(|w| w.faces.contains(&face));
+        let plane = |face: FaceKey| {
+            let record = proven(&body.faces, face, EntityId::Face);
+            if let Some(i) = wall_index(face) {
+                let wall = &plan.walls[i];
+                return Plane {
+                    key: record.surface,
+                    wall: Some(i),
+                    normal: wall.outward.get(),
+                    at: wall.pivot,
+                };
+            }
+            let geom::Surface::Plane { frame } = body.proven_face(face).expect_described() else {
+                unreachable!("{face:?} meets a drafted wall, and every such face was read a plane")
+            };
+            Plane {
+                key: record.surface,
+                wall: None,
+                normal: crate::face_normal::plane_outward_normal(record, frame.axis()).vec(),
+                at: frame.origin(),
+            }
+        };
+
+        // ---- Every corner of a drafted wall. ----
+        let mut moved: Vec<(VertexKey, Point3<T>)> = Vec::new();
+        for (vertex, _) in body.vertices() {
+            let faces = body.faces_of_vertex_linked(vertex);
+            let drafted: Vec<FaceKey> = faces
+                .iter()
+                .copied()
+                .filter(|&f| wall_index(f).is_some())
+                .collect();
+            if drafted.is_empty() {
+                continue;
+            }
+            let mut planes: Vec<Plane<T>> = Vec::new();
+            for &face in &faces {
+                let p = plane(face);
+                if !planes.iter().any(|q| q.key == p.key && q.wall == p.wall) {
+                    planes.push(p);
+                }
+            }
+            let here = point_at(body, vertex);
+            let arms = corner_arms(body, vertex).unwrap_or_else(|edge| {
+                unreachable!("{edge:?} is an edge of a body at rest, so it has a curve")
+            });
+            let rows: Vec<(Vec3<T>, Point3<T>)> = planes.iter().map(|p| (p.normal, p.at)).collect();
+            let point = solve_planar_corner(here, &rows, &arms, band).map_err(|miss| {
+                let fault = match miss {
+                    CornerMiss::TooFewPlanes | CornerMiss::Unresolved => CornerFault::NoPoint,
+                    CornerMiss::NotConcurrent => CornerFault::Splits,
+                    CornerMiss::Undecided(source) => {
+                        return DraftError::Undecided {
+                            wall: drafted.first().copied(),
+                            question: DraftQuestion::Corner,
+                            source,
+                        };
+                    }
+                };
+                DraftError::Corner {
+                    vertex,
+                    walls: drafted.clone(),
+                    fault,
+                }
+            })?;
+            moved.push((vertex, point));
+        }
+        let after = |v: VertexKey| {
+            moved
+                .iter()
+                .find(|(w, _)| *w == v)
+                .map_or_else(|| point_at(body, v), |&(_, p)| p)
+        };
+
+        // ---- Every edge at one of them. ----
+        let mut specs = Vec::new();
+        let mut changed: Vec<FaceKey> = Vec::new();
+        for view in body.edge_views() {
+            let edge = view.key();
+            let (start, end) = crate::query::edge_ends(body, edge);
+            if !moved.iter().any(|&(v, _)| v == start || v == end) {
+                continue;
+            }
+            let [fa, fb] = crate::edge_faces(body, edge);
+            for face in [fa, fb] {
+                if !changed.contains(&face) {
+                    changed.push(face);
+                }
+            }
+            let (from, to) = (after(start), after(end));
+            let old = point_at(body, end) - point_at(body, start);
+            if !runs_forward(to - from, old, neutral.normal.get(), band).map_err(|source| {
+                DraftError::Undecided {
+                    wall: [fa, fb].into_iter().find(|&f| wall_index(f).is_some()),
+                    question: DraftQuestion::Sweep,
+                    source,
+                }
+            })? {
+                let (wall, neighbour) = passed_at(body, edge, &|f| wall_index(f).is_some());
+                return Err(DraftError::SweptPast {
+                    wall,
+                    neighbour,
+                    edge,
+                });
+            }
+            let (dir, length) = UnitVec3::chord(to - from);
+            let carrier = geom::Curve3::Line(geom::Line { origin: from, dir });
+            let span = (T::zero(), length);
+            let side = |face: FaceKey| {
+                let record = proven(&body.faces, face, EntityId::Face);
+                let surface = wall_index(face).map_or_else(
+                    || body.proven_face(face).expect_described().clone(),
+                    |i| plan.walls[i].surface.clone(),
+                );
+                (record.surface, surface)
+            };
+            let ((ka, sa), (kb, sb)) = (side(fa), side(fb));
+            let description = crate::offset_restate::re_ask_on_pair(
+                edge,
+                [(ka, &sa), (kb, &sb)],
+                &carrier,
+                span,
+                crate::wedge_reach(body, [fa, fb], &carrier, span, band).bounds(),
+                || Ok(None),
+                band,
+            )
+            .map_err(|error| DraftError::Restate {
+                edge: Some(edge),
+                error: Box::new(error),
+            })?;
+            specs.push((
+                edge,
+                EdgeCurveSpec {
+                    description,
+                    carrier,
+                    param_start: span.0,
+                    param_end: span.1,
+                },
+            ));
+        }
+        plan.moved = moved;
+        plan.specs = specs;
+        plan.changed = changed;
+        Ok(plan)
+    }
+}
+
+/// **Whether an edge still runs the way it ran**, from one end's faces to
+/// the other's, with a length: `now` its chord after the draft and `old`
+/// its chord before.
+///
+/// An edge of a drafted wall turns about the point where it meets the
+/// neutral plane, and no wall turns through that plane, so an edge that
+/// climbs from the plane goes on climbing. That reads its way however far
+/// it turned. An edge that runs level with the plane does not turn at
+/// all, and its old chord reads it.
+///
+/// # Errors
+///
+/// The escalation of the length, where it is in the band.
+fn runs_forward<T: Decide>(
+    now: Vec3<T>,
+    old: Vec3<T>,
+    up: Vec3<T>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let climb = old.dot(up);
+    let climbs = |x: T| decide("draft_edge_climb", Margin::of(x), band);
+    let way = match (climbs(climb), climbs(now.dot(up))) {
+        (Ok(a @ (Sign::Positive | Sign::Negative)), Ok(b @ (Sign::Positive | Sign::Negative))) => {
+            if a == b {
+                T::one()
+            } else {
+                -T::one()
+            }
+        }
+        // Level with the plane, before or after, to the band: read along
+        // the old chord.
+        _ => {
+            let (dir, _) = UnitVec3::chord(old);
+            return Ok(
+                decide("draft_edge_length", Margin::of(now.dot(dir.get())), band)?
+                    == Sign::Positive,
+            );
+        }
+    };
+    Ok(decide("draft_edge_length", Margin::of(now.norm() * way), band)? == Sign::Positive)
+}
+
+/// The two faces that pass each other where `edge` lost its length: one
+/// at each of its ends, neither of them a side of it, a drafted one first
+/// where there is one. Where neither end's is drafted, a drafted side of
+/// the edge stands for the first.
+fn passed_at<T: Real>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    drafted: &dyn Fn(FaceKey) -> bool,
+) -> (FaceKey, FaceKey) {
+    let sides = crate::edge_faces(body, edge);
+    let (start, end) = crate::query::edge_ends(body, edge);
+    let at = |v: VertexKey| {
+        let beyond: Vec<FaceKey> = body
+            .faces_of_vertex_linked(v)
+            .into_iter()
+            .filter(|f| !sides.contains(f))
+            .collect();
+        beyond
+            .iter()
+            .copied()
+            .find(|&f| drafted(f))
+            .or_else(|| beyond.first().copied())
+            .unwrap_or(sides[0])
+    };
+    let (a, b) = (at(start), at(end));
+    if drafted(a) {
+        (a, b)
+    } else if drafted(b) {
+        (b, a)
+    } else if drafted(sides[0]) {
+        (sides[0], a)
+    } else {
+        (sides[1], a)
+    }
+}
+
+/// **No recorded touch, and no shared point, is on what the draft
+/// moves.** Whether a touch holds after its wall turned, or two corners
+/// on one point part, is not decided here.
+fn untouched_records<T: Real>(
+    body: &Body<T>,
+    records: &crate::boolean::ContactRecords,
+    plan: &Plan<T>,
+) -> Result<(), DraftError<T>> {
+    let Some(wall) = plan.walls.first().map(|w| w.faces[0]) else {
+        return Ok(());
+    };
+    let changes = |cell: &Cell| match *cell {
+        Cell::Vertex(v) => plan.moved.iter().any(|&(w, _)| w == v),
+        Cell::Edge(e) => plan.specs.iter().any(|(f, _)| *f == e),
+        Cell::Face(f) => plan.changed.contains(&f),
+    };
+    for (a, b) in records.cell_pairs() {
+        if let Some(cell) = [a, b].into_iter().find(changes) {
+            return Err(DraftError::RecordedTouch { wall, cell });
+        }
+    }
+    let groups =
+        crate::replace_face::group_by_point(body, body.vertices().map(|(vertex, _)| vertex));
+    for group in groups.iter().filter(|g| g.len() > 1) {
+        if let Some(&vertex) = group.iter().find(|&&v| changes(&Cell::Vertex(v))) {
+            let other = if group[0] == vertex {
+                group[1]
+            } else {
+                group[0]
+            };
+            let wall = body
+                .faces_of_vertex_linked(vertex)
+                .into_iter()
+                .find(|&f| plan.wall_of(f).is_some())
+                .unwrap_or(wall);
+            return Err(DraftError::SharedPoint {
+                wall,
+                vertex,
+                other,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// **No changed face meets another away from where they are joined**,
+/// over the whole body: two solids that stood apart may be brought
+/// together as two walls of one may.
+///
+/// Two planar faces are read by the shell's own reading
+/// ([`crate::shell::walls_cross`]): each is cut by the line their planes
+/// share, and the two cuts are compared off the edges and vertices they
+/// share. Parallel planes are not read: two faces that came to lie on one
+/// plane and overlap there are crossed by each other's neighbours. A
+/// planar face and a curved one are clear where their loci are proved
+/// apart ([`crate::census::faces_apart`]), and are otherwise asked of the
+/// clearance engine.
+// bounds: at-rest — 2026-12-23, the certified at-rest validator: asks the clearance verdict door of
+// the staged clone; the bound is the door's own and reads no bracket
+fn interference<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    staged: &Body<T>,
+    plan: &Plan<T>,
+    band: Band,
+    tol: Tol,
+) -> Result<(), DraftError<T>> {
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let partition = crate::offset_together::Scope::whole(staged);
+    let faces = crate::shell::moved_walls(staged, &partition);
+    for (i, a) in faces.iter().enumerate() {
+        for b in &faces[i + 1..] {
+            if !(plan.changed.contains(&a.face) || plan.changed.contains(&b.face))
+                || crate::shell::boxes_apart(a, b, band)
+            {
+                continue;
+            }
+            let (wall, other) = plan.named(a.face, b.face);
+            match crate::shell::walls_cross(a, b, band) {
+                Ok(None) => {}
+                Ok(Some(_)) => {
+                    return Err(DraftError::Interfere {
+                        wall,
+                        other,
+                        how: Interference::Cross,
+                    });
+                }
+                Err(source) => {
+                    return Err(DraftError::Undecided {
+                        wall: Some(wall),
+                        question: DraftQuestion::Interference,
+                        source,
+                    });
+                }
+            }
+        }
+    }
+    let pad = crate::boxes::sweep_pad(band);
+    let mut geometric = None;
+    for (curved, _) in staged.faces() {
+        if staged.proven_face(curved).expect_described().kind() == geom::SurfaceKind::Plane {
+            continue;
+        }
+        for &face in &plan.changed {
+            if crate::census::faces_apart((staged, face), (staged, curved), &[], pad, band) {
+                continue;
+            }
+            if geometric.is_none() {
+                geometric = Some(crate::geometric(staged, tol).map_err(|findings| {
+                    DraftError::NotValid {
+                        findings: crate::NotFinished::new(findings),
+                    }
+                })?);
+            }
+            let Some(facts) = &geometric else {
+                unreachable!("read just above")
+            };
+            let budgets = Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: PAIR_MAX_CELL_PAIRS,
+            };
+            let (wall, other) = plan.named(face, curved);
+            match embedded(facts, vec![face, curved], band, budgets).verdict {
+                Embedding::Embedded => {}
+                Embedding::Crosses(_) => {
+                    return Err(DraftError::Interfere {
+                        wall,
+                        other,
+                        how: Interference::Cross,
+                    });
+                }
+                Embedding::Refused(refusal) => {
+                    return Err(DraftError::InterferenceUncertified {
+                        wall,
+                        other,
+                        refusal,
+                    });
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The cell pairs the clearance engine may read for one pair of faces: a
+/// recorded run dial, and exhausting it refuses.
+const PAIR_MAX_CELL_PAIRS: usize = 65_536;
+
+/// **No wall has moved past a whole feature.** Where no two faces cross,
+/// a feature joined to the rest by no edge (a pocket's or a boss's rim in
+/// a face, a void's shell, another solid) lies all on one side of each
+/// wall, so one vertex of it says which. Every ring of a changed face has
+/// to stand inside the face's outer loop and outside its other rings, and
+/// every shell has to stand on the side of a changed shell it stood on.
+fn passed_features<T: crate::props::CertifiedPolicy>(
+    before: &Body<T>,
+    after: &Body<T>,
+    plan: &Plan<T>,
+    band: Band,
+    tol: Tol,
+) -> Result<(), DraftError<T>> {
+    use crate::containment::{LoopContainment, point_in_loop};
+    // The wall that now stands on the other side of `vertex`, or, where
+    // none reads so, the first drafted.
+    let passed_by = |vertex: VertexKey| {
+        let (was, is) = (point_at(before, vertex), point_at(after, vertex));
+        plan.walls
+            .iter()
+            .find(|w| {
+                let side = |n: Vec3<T>, x: Point3<T>| {
+                    decide("draft_feature_side", Margin::of(n.dot(x - w.pivot)), band).ok()
+                };
+                match (side(w.was, was), side(w.outward.get(), is)) {
+                    (Some(a), Some(b)) => a != b,
+                    _ => false,
+                }
+            })
+            .or(plan.walls.first())
+            .map(|w| w.faces[0])
+            .unwrap_or_else(|| unreachable!("a plan that changed the body drafts a wall"))
+    };
+    // A face of the feature `vertex` is on, other than `than`.
+    let feature = |vertex: VertexKey, than: FaceKey| {
+        after
+            .faces_of_vertex_linked(vertex)
+            .into_iter()
+            .find(|&f| f != than)
+            .unwrap_or(than)
+    };
+
+    for &face in &plan.changed {
+        let record = proven(&after.faces, face, EntityId::Face);
+        let geom::Surface::Plane { frame } = after.proven_face(face).expect_described() else {
+            unreachable!("{face:?} meets a drafted wall, and every such face was read a plane")
+        };
+        for &ring in &record.rings {
+            let vertex = loop_vertices(after, ring)[0];
+            let at = point_at(after, vertex);
+            let others = record.rings.iter().filter(|&&other| other != ring);
+            let wants = core::iter::once((record.outer, LoopContainment::In))
+                .chain(others.map(|&other| (other, LoopContainment::Out)));
+            for (lp, want) in wants {
+                let stands = point_in_loop(after, lp, *frame, at, band).map_err(|error| {
+                    DraftError::PassUnread {
+                        wall: passed_by(vertex),
+                        other: feature(vertex, face),
+                        error: Box::new(error.into()),
+                    }
+                })?;
+                if stands != want {
+                    return Err(DraftError::Interfere {
+                        wall: passed_by(vertex),
+                        other: feature(vertex, face),
+                        how: Interference::Pass,
+                    });
+                }
+            }
+        }
+    }
+
+    let mut shells: Vec<ShellKey> = Vec::new();
+    for &face in &plan.changed {
+        let shell = proven(&after.faces, face, EntityId::Face).shell;
+        if !shells.contains(&shell) {
+            shells.push(shell);
+        }
+    }
+    for &shell in &shells {
+        let reads = [before, after].map(|b| (b, crate::SolidFaces::of_shell(b, shell)));
+        for (other, _) in after.shells() {
+            if other == shell {
+                continue;
+            }
+            let Some((face, _)) = after.faces().find(|(_, f)| f.shell == other) else {
+                continue;
+            };
+            let vertex = vertices_of(after, face)[0];
+            let mut stands = Vec::with_capacity(2);
+            for (body, faces) in &reads {
+                stands.push(
+                    crate::point_in_solid_faces(body, faces, point_at(body, vertex), band, tol)
+                        .map_err(|error| DraftError::PassUnread {
+                            wall: passed_by(vertex),
+                            other: face,
+                            error: Box::new(error),
+                        })?,
+                );
+            }
+            if stands[0] != stands[1] {
+                return Err(DraftError::Interfere {
+                    wall: passed_by(vertex),
+                    other: face,
+                    how: Interference::Pass,
+                });
+            }
+        }
+    }
+    Ok(())
+}

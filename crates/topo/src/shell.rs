@@ -761,7 +761,7 @@ impl<T: Real> ShellError<T> {
                 "whether the thin solid's inner walls stay clear of each other could not be \
                  certified: {}. {}",
                 cavity_refusal_said(refusal),
-                cavity_refusal_ending(refusal)
+                embedding_refusal_ending(refusal, WALL_OR_GEOMETRY)
             ),
             Self::ChartSenseMixed { .. } => write!(
                 f,
@@ -948,13 +948,17 @@ fn cavity_refusal_said(
     }
 }
 
-/// The ending of a refusal of the cavity's self-intersection question:
-/// a refinement the band or a budget stopped is the geometry's lever, a
+/// The ending of a refusal of an op's embedding question over
+/// faces it moved (the cavity's here, a drafted wall's in
+/// [`crate::draft`]):
+/// a refinement the band or a budget stopped is ended by the op's
+/// own `lever`, a
 /// carrier or touching pair no certificate reads yet is not yet built,
 /// and a scope with no face or a chart that did not evaluate is the
 /// op's defect, since the op built every chart it hands the engine.
-fn cavity_refusal_ending(
+pub(crate) fn embedding_refusal_ending(
     refusal: &crate::clearance::EngineRefusal,
+    lever: &str,
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
@@ -962,12 +966,12 @@ fn cavity_refusal_ending(
         | R::BandGap { .. }
         | R::BracketBudget { .. }
         | R::Budget { .. }
-        | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
+        | R::WitnessUnverified { .. } => format!("Recourse: {lever}").into(),
         R::Unsupported { .. }
         | R::Uncertified { .. }
         | R::OpensWithinBand { .. }
         | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
-        // The cavity asks the strict question, which has no upper bound
+        // An embedding is the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.
         R::PoisonEnclosure { .. }
         | R::EmptyScope { .. }
@@ -5133,7 +5137,7 @@ fn moved_walls_cross<T: Decide>(
 /// overlap along the line their planes share, away from every moved
 /// edge they share, or `None` when they clear, are parallel to the
 /// band, or meet only where they are joined.
-fn walls_cross<T: Decide>(
+pub(crate) fn walls_cross<T: Decide>(
     a: &MovedWall<T>,
     b: &MovedWall<T>,
     band: Band,
@@ -5238,8 +5242,8 @@ fn walls_cross<T: Decide>(
 
 /// One moved planar face as [`moved_walls_cross`] reads it: its plane,
 /// its boundary edges, its vertices and the box holding its boundary.
-struct MovedWall<T: Real> {
-    face: FaceKey,
+pub(crate) struct MovedWall<T: Real> {
+    pub(crate) face: FaceKey,
     solid: SolidKey,
     origin: geom_core::Point3<T>,
     normal: geom_core::Vec3<T>,
@@ -5565,7 +5569,7 @@ impl<T: Decide> MovedWall<T> {
 /// Every planar face of the moved `cavity`, read for
 /// [`moved_walls_cross`].
 #[track_caller]
-fn moved_walls<T: Decide>(
+pub(crate) fn moved_walls<T: Decide>(
     cavity: &Body<T>,
     partition: &crate::offset_together::Scope,
 ) -> Vec<MovedWall<T>> {
@@ -5699,7 +5703,7 @@ const ARC_SPLIT_BUDGET: usize = 1024;
 
 /// Are the two walls' boxes definitely apart on some axis? `false` on
 /// any ambiguity, which reads the pair.
-fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
+pub(crate) fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
     let apart = |gap: T| {
         matches!(
             decide("shell_moved_walls_apart", Margin::of(gap), band),
