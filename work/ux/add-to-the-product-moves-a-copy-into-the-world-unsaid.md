@@ -2,10 +2,11 @@
 id: add-to-the-product-moves-a-copy-into-the-world-unsaid
 kind: issue
 title: Add to the product places or moves a body into the world, and its button does not say so
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P2
 cost: E
+branch: ux/said-at-the-button
 ---
 
 
