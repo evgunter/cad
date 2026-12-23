@@ -86,7 +86,7 @@ fn body_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> topo::Body<f64> {
         }
         other => panic!(
             "{node:?} reads one body, not {other:?}: {:?}",
-            ev.result(node)
+            ev.stand(node)
         ),
     }
 }
@@ -527,7 +527,7 @@ fn a_cut_drops_the_pieces_it_empties() {
             Some(ValuePayload::Boolean(editor_core::BooleanValue::Empty))
         ),
         "{:?}",
-        ev.result(none)
+        ev.stand(none)
     );
 }
 
@@ -554,7 +554,7 @@ fn a_meet_with_a_seat_meets_each_piece() {
     let reads = [bolt, plate].map(|n| doc.output(n, 0).unwrap());
     for node in [after, before] {
         let body = body_of(&ev, node);
-        assert_eq!(solids(&body), 2, "{:?}", ev.result(node));
+        assert_eq!(solids(&body), 2, "{:?}", ev.stand(node));
         assert!(
             near(bounds(&body), ([-0.1, -0.1, 0.1], [0.1, 0.1, 0.4])),
             "{:?}",
@@ -603,10 +603,10 @@ fn a_seat_as_a_cuts_tool_is_read_as_its_material() {
             Some(ValuePayload::Boolean(editor_core::BooleanValue::Empty))
         ),
         "the post inside the seat's material is cut away: {:?}",
-        ev.result(cut)
+        ev.stand(cut)
     );
     let body = body_of(&ev, capped);
-    assert_eq!(solids(&body), 1, "{:?}", ev.result(capped));
+    assert_eq!(solids(&body), 1, "{:?}", ev.stand(capped));
     assert!(
         near(bounds(&body), ([-0.5, -0.5, 0.2], [0.5, 0.5, 0.4])),
         "{:?}",
@@ -707,7 +707,7 @@ fn a_seat_unioned_with_a_bead_keeps_its_pieces_and_a_bridge_touches_itself() {
             ValuePayload::Boolean(editor_core::BooleanValue::Body { .. })
         )
     }) else {
-        panic!("the union builds: {:?}", ev.result(kept))
+        panic!("the union builds: {:?}", ev.stand(kept))
     };
     let contacts = &value.contacts();
     assert_eq!(
@@ -1657,7 +1657,7 @@ fn a_boolean_over_a_nested_seat_decides_it_as_over_the_seat() {
     let records = |node: RecipeNodeId| {
         let value = ev
             .value(node)
-            .unwrap_or_else(|| panic!("{node:?} evaluates: {:?}", ev.result(node)));
+            .unwrap_or_else(|| panic!("{node:?} evaluates: {:?}", ev.stand(node)));
         let ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) = &value.payload
         else {
             panic!("{node:?} makes a body: {:?}", value.payload);
@@ -1762,7 +1762,7 @@ fn a_census_row_is_cited_only_at_its_own_seat() {
     for cut in cuts {
         let value = ev
             .value(cut)
-            .unwrap_or_else(|| panic!("{cut:?} evaluates: {:?}", ev.result(cut)));
+            .unwrap_or_else(|| panic!("{cut:?} evaluates: {:?}", ev.stand(cut)));
         let ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) = &value.payload
         else {
             panic!("{cut:?} makes a body: {:?}", value.payload);

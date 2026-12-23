@@ -16,13 +16,14 @@ use crate::display::free_move_check;
 use crate::drafts::{NameDraft, RenameDraft, VariableFocus};
 use crate::forms::FieldWriting;
 use crate::frame::Tone;
+use crate::generation::{Settled, Waits};
+use crate::nodes::PickedName;
 use crate::props::{self, Notation, SlotDriver, SlotGroup, SlotRow, SlotValue, VariableRow};
 use crate::session::{
     NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName, admits,
 };
 use crate::theme::Theme;
 use crate::tools::{Edited, ToolKind};
-use crate::tree::PickedName;
 use crate::widgets::{
     CANCEL, DoorPicked, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH,
     commit_row, delete_button, form_door, free_move_gesture, pick_unit, unit_choices,
@@ -31,9 +32,6 @@ use crate::widgets::{
 
 /// What the door that opens the add-variable form says.
 pub(crate) const NEW_VARIABLE: &str = "New variable…";
-
-/// What the product door's button says ([`SessionOp::AddToProduct`]).
-pub(crate) use crate::recourse::ADD_TO_THE_PRODUCT;
 
 /// Why `Add to the product` is greyed on a node its run gave no value.
 pub(crate) const PRODUCT_WAITS_FOR_A_VALUE: &str =
@@ -44,17 +42,26 @@ pub(crate) const PRODUCT_WAITS_FOR_A_VALUE: &str =
 pub(crate) const PRODUCT_WAITS_FOR_A_PICTURE: &str =
     "an operation reads it, so the product has its body through that operation";
 
-/// What the button taking a copy out of the product says.
-pub(crate) const TAKE_OUT_OF_THE_PRODUCT: &str = "Take out of the product";
-
 /// The label on a listed mate's remove button.
 pub(crate) const REMOVE_CONSTRAINT: &str = "remove";
 
 /// The label on the button that opens a placement's editor.
 pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
 
+/// What [`EDIT_PLACEMENT`] says on hover: a person who wants a mate looks
+/// for the word.
+pub(crate) const EDITS_PLACEMENT: &str =
+    "where this copy stands: mates to other parts, offsets and turns";
+
 /// The width of the selected node's name, which is its label field.
 const LABEL_FIELD_WIDTH: f32 = 160.0;
+
+/// The room between a label field's edge and its text.
+const LABEL_FIELD_MARGIN: egui::Margin = egui::Margin::symmetric(4, 2);
+
+/// How many of a body's copies are listed under its name before they
+/// fold into one row that opens them.
+const COPIES_LISTED: usize = 4;
 
 /// What the inspector says of a selected variable, whose row is where
 /// it is edited.
@@ -87,7 +94,7 @@ impl ViewerBehavior<'_> {
         super::hold::reserved(ui);
         let edited = self.tools.edited(self.session.selection());
         if edited != Edited::Tool(ToolKind::Place) {
-            self.drafts.sync_placement_edits(None, &[]);
+            self.drafts.sync_placement_door(None);
         }
         match &edited {
             Edited::Tool(tool) => {
@@ -100,9 +107,9 @@ impl ViewerBehavior<'_> {
         super::hold::settle(ui, &edited, self.tools.edited_node());
     }
 
-    /// **The selected node's failure under an open tool**: its name and
-    /// its status, with the offers it carries, and nothing that edits
-    /// it. Nothing where the node did not fail. This pane is the one
+    /// **The selected node's failure under an open tool**: its name, what
+    /// is shown in its place, and its status, with the offers it carries,
+    /// and nothing that edits it. Nothing where the node did not fail. This pane is the one
     /// place a failure is read whole (GUI-DESIGN G6).
     fn failure_under_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Standing::Node {
@@ -115,11 +122,12 @@ impl ViewerBehavior<'_> {
         if self.failed_row(node).is_none() {
             return;
         }
-        let name = crate::tree::node_label(self.session.doc(), node, self.session.part_files());
+        let name = crate::nodes::node_label(self.session.doc(), node, self.session.part_files());
         super::hold::block(ui, "failed name", |ui| {
             ui.separator();
             ui.strong(name);
         });
+        self.stand_in_ui(ui);
         self.node_status_ui(ui, node);
     }
 
@@ -132,6 +140,8 @@ impl ViewerBehavior<'_> {
         // its Delete.
         let standing = self.session.standing();
         super::hold::block(ui, "name", |ui| self.standing_ui(ui, &standing));
+        self.stands_ui(ui);
+        self.stand_in_ui(ui);
         // Under the node's name, above everything that edits it: what
         // its run said, the one place a failure is put into words.
         // Its status draws each of its pieces as a block of its own
@@ -216,6 +226,74 @@ impl ViewerBehavior<'_> {
         }
     }
 
+    /// **Where the selected body stands, and where each of its copies
+    /// does** ([`crate::spaces`]), in a fixed place under its name. Each
+    /// copy's line names the copy as a link to it. The lines are blocks
+    /// of their own: what shares the space changes when the document
+    /// does, under a pointer that rests on a row below.
+    fn stands_ui(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.doc();
+        let node = self
+            .session
+            .selection()
+            .seat_node()
+            .filter(|&node| doc.node(node).is_some());
+        let line = node.and_then(|node| {
+            let stands = crate::spaces::Stands::of(doc, node)?;
+            Some(stands.line(doc, &self.toggles.groups, node))
+        });
+        let copies = node.map_or_else(Vec::new, |node| crate::spaces::copies(doc, node));
+        let mut followed = super::hold::block(ui, "stands", |ui| {
+            line.and_then(|line| crate::widgets::sentence(ui, &line, doc, None))
+        });
+        let mut listed = |ui: &mut egui::Ui| {
+            for (copy, said) in &copies {
+                let at = super::hold::block(ui, ("copy stands", copy), |ui| {
+                    crate::widgets::sentence(ui, said, doc, None)
+                });
+                followed = followed.take().or(at);
+            }
+        };
+        if copies.len() > COPIES_LISTED {
+            // The fold's own row is held with what it folds.
+            super::hold::block(ui, "copies fold", |ui| {
+                egui::CollapsingHeader::new(format!("{} copies", copies.len()))
+                    .id_salt("copies stand")
+                    .show(ui, listed);
+            });
+        } else {
+            listed(ui);
+        }
+        self.ops.extend(followed.map(SessionOp::Follow));
+    }
+
+    /// **What the picture shows of the selection in place of what**
+    /// ([`crate::pickindex::InPlace`]), where the selection is a stand-in
+    /// or a node one stands in for: the picture's own words, each node
+    /// named a link to it.
+    fn stand_in_ui(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.doc();
+        let node = self.session.selection().seat_node();
+        let said: Vec<_> = self
+            .index
+            .zip(node)
+            .map(|(index, node)| {
+                index
+                    .shown_in_place(self.unseen_display)
+                    .into_iter()
+                    .filter(|one| one.node == node || one.readers.contains(&node))
+                    .filter_map(|one| one.said(doc))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (k, said) in said.iter().enumerate() {
+            let followed = super::hold::block(ui, ("stand-in", k), |ui| {
+                crate::widgets::sentence(ui, said, doc, None)
+            });
+            self.ops.extend(followed.map(SessionOp::Follow));
+        }
+    }
+
     /// **The Variables pane**: the document's variables, each its own
     /// row ([`Self::variables_ui`]), the named sources, and the door to
     /// a new variable. It reads the document, never the selection, so
@@ -251,7 +329,7 @@ impl ViewerBehavior<'_> {
         }
         let placement = doc
             .node(node)
-            .is_some_and(|held| !crate::tree::constraint_rows(node, held).is_empty());
+            .is_some_and(|held| !crate::nodes::constraint_rows(node, held).is_empty());
         let claim = matches!(doc.node(node), Some(Node::Assertion(_)));
         match (placement, groups.is_empty() && !claim) {
             (true, _) => EditSurface::Placement(groups),
@@ -319,7 +397,7 @@ impl ViewerBehavior<'_> {
             // Each node once, however many of its seats reach this one.
             let mut seen: Vec<(Option<Selection>, String)> = Vec::new();
             for entry in rows.iter().flat_map(|row| row.entries.iter()) {
-                let one = (entry.selects(), crate::tree::said(entry.said()));
+                let one = (entry.selects(), crate::nodes::said_in(doc, entry.said()));
                 if !seen.contains(&one) {
                     seen.push(one);
                 }
@@ -415,7 +493,7 @@ impl ViewerBehavior<'_> {
         for row in &free {
             ui.scope_builder(row_scope(row.var), |ui| {
                 let shown = FieldShowing {
-                    name: Some(crate::tree::spelled_var(&row.label)),
+                    name: Some(crate::nodes::spelled_var(&row.label)),
                     ..variable_showing(row, notation)
                 };
                 let pickers = RowPickers {
@@ -430,7 +508,7 @@ impl ViewerBehavior<'_> {
         // A defined variable's dimension is its definition's, and its
         // value has no written unit: it reads in the working notation.
         for row in &defined {
-            let name = crate::tree::spelled_var(&row.label);
+            let name = crate::nodes::spelled_var(&row.label);
             ui.scope_builder(row_scope(row.var), |ui| {
                 let shown = FieldShowing {
                     name: Some(name.clone()),
@@ -449,7 +527,7 @@ impl ViewerBehavior<'_> {
         // `count of k = 3`, where `k = 3` would say the index is 3. A
         // count is a count, so there is no dimension to say.
         for row in &indices {
-            let name = format!("count of {}", crate::tree::spelled_var(&row.label));
+            let name = format!("count of {}", crate::nodes::spelled_var(&row.label));
             ui.scope_builder(row_scope(row.var), |ui| {
                 let shown = FieldShowing {
                     name: Some(name.clone()),
@@ -615,7 +693,7 @@ impl ViewerBehavior<'_> {
                 ui,
                 format!(
                     "{} = {} ({} cop{plural})",
-                    crate::tree::spelled_var(&row.label),
+                    crate::nodes::spelled_var(&row.label),
                     crate::props::variable_label(self.session.committed_doc(), row.body.id()),
                     row.copies
                 ),
@@ -625,7 +703,9 @@ impl ViewerBehavior<'_> {
                 self.ops
                     .push(SessionOp::Follow(Selection::Variable(row.var)));
             }
-            crate::widgets::repoint_button(ui, button, self.ops);
+            if let Some(button) = button {
+                crate::widgets::repoint_button(ui, button, self.ops);
+            }
         });
     }
 
@@ -878,14 +958,29 @@ impl ViewerBehavior<'_> {
                 .map(|label| label.as_str().to_owned())
                 .unwrap_or_default(),
         };
-        let hover = crate::tree::node_label(doc, node, self.session.part_files());
-        let hover = format!("{}\n{hover}", crate::tree::node_hover(&spoken));
+        let hover = crate::nodes::node_label(doc, node, self.session.part_files());
+        let hover = format!("{}\n{hover}", crate::nodes::node_hover(&spoken));
+        let name = crate::nodes::called(doc, &spoken);
+        let edit = egui::TextEdit::singleline(&mut text)
+            .font(egui::TextStyle::Heading)
+            .margin(LABEL_FIELD_MARGIN);
+        // As wide as the name it holds needs, in the pane: a copy's is a
+        // phrase, and it is read here whole.
+        let written = ui
+            .painter()
+            .layout_no_wrap(
+                name.clone(),
+                egui::TextStyle::Heading.resolve(ui.style()),
+                egui::Color32::PLACEHOLDER,
+            )
+            .size()
+            .x;
         let response = ui
             .add(
-                egui::TextEdit::singleline(&mut text)
-                    .hint_text(egui::RichText::new(crate::tree::spelled(&spoken)).heading())
-                    .font(egui::TextStyle::Heading)
-                    .desired_width(LABEL_FIELD_WIDTH),
+                edit.hint_text(egui::RichText::new(name).heading())
+                    .desired_width(
+                        (written.ceil() + LABEL_FIELD_MARGIN.sum().x + 1.0).max(LABEL_FIELD_WIDTH),
+                    ),
             )
             .on_hover_text(hover);
         if response.changed() {
@@ -1027,9 +1122,22 @@ impl ViewerBehavior<'_> {
                     && doc
                         .node(node)
                         .is_some_and(pncad::document::Node::makes_a_copy)
-                    && ui.button("Into a space of its own").clicked()
                 {
-                    self.ops.push(SessionOp::IntoOwnSpace { placement: node });
+                    // Offered only where one press lands and breaks
+                    // nothing; the steps in words where none does.
+                    let held = self.session.own_space_held(node);
+                    match held.answer {
+                        None => {
+                            let button = egui::Button::new("Into a space of its own");
+                            let waits = held.waits.map(Waits::words);
+                            if crate::widgets::gated_button(ui, button, waits, None) {
+                                self.ops.push(SessionOp::IntoOwnSpace { placement: node });
+                            }
+                        }
+                        Some(steps) => {
+                            crate::widgets::trial_words(ui, steps, held.waits, &self.theme);
+                        }
+                    }
                 }
             }
             Some(Ok(key)) => {
@@ -1058,7 +1166,9 @@ impl ViewerBehavior<'_> {
         // label, and how many like it came before): a sentence that
         // changes, or an offer arriving ahead, moves no button.
         let mut seen: Vec<(String, usize)> = Vec::new();
-        for offer in self.session.placement_offers(node) {
+        let offers = self.session.placement_offers(node);
+        let waits = offers.waits.map(Waits::words);
+        for offer in offers.answer {
             let count = match seen.iter_mut().find(|(label, _)| *label == offer.label) {
                 Some((_, count)) => {
                     *count += 1;
@@ -1074,7 +1184,8 @@ impl ViewerBehavior<'_> {
                 crate::widgets::message(ui, offer.said);
             });
             super::hold::block(ui, (key, "act"), |ui| {
-                if ui.button(offer.label).clicked() {
+                let button = egui::Button::new(offer.label);
+                if crate::widgets::gated_button(ui, button, waits, None) {
                     self.ops.push(offer.op);
                 }
             });
@@ -1098,7 +1209,7 @@ impl ViewerBehavior<'_> {
             doc,
             &crate::world::placements_through(doc, node, self.session.selection().entity_name()),
         );
-        let clicks = placement_controls(ui, &crate::tree::constraint_rows(node, held), &doors);
+        let clicks = placement_controls(ui, &crate::nodes::constraint_rows(node, held), &doors);
         let opened = if let Some(mate) = clicks.remove {
             crate::placement::PlacementEditor::edit_striking(doc, mate)
         } else if let Some(placement) = clicks.edit {
@@ -1113,12 +1224,14 @@ impl ViewerBehavior<'_> {
 
     /// **Whether the selected body is in what the document makes**, and
     /// the control that says it is or is not (D10 `[operations]`): a body
-    /// the product slot reads can be taken out of it
-    /// ([`SessionOp::SetProduct`]),
+    /// the product reads, or a member of a group it reads, can be taken
+    /// out of it ([`SessionOp::TakeFromProduct`]),
     /// and any other drawn body the run gave a value added to it through
     /// the one door ([`SessionOp::AddToProduct`]). The body is the one the selection
     /// draws ([`Selection::seat_node`]): under a viewport pick the copy
-    /// the ray met, not the feature that minted the face. Read off the
+    /// the ray met, not the feature that minted the face, and for a piece
+    /// of a group's copy the member it is ([`crate::group::body_picked`]).
+    /// The group's own box is the whole group. Read off the
     /// committed document, the one the ops read.
     fn product_ui(&mut self, ui: &mut egui::Ui) {
         let selection = self.session.selection();
@@ -1127,40 +1240,68 @@ impl ViewerBehavior<'_> {
         };
         let body = selection.seat_body();
         let doc = self.session.committed_doc();
-        let read = crate::world::body_read(doc, node, body)
-            .and_then(|read| crate::world::read_var(doc, &read));
+        let read_of = |node, body| {
+            crate::world::body_read(doc, node, body)
+                .and_then(|read| crate::world::read_var(doc, &read))
+        };
+        // A piece of a group the product holds is that member of it.
+        let whole = read_of(node, body);
+        let (node, body) =
+            if whole.is_some_and(|var| crate::world::product_read_of(doc, var).is_some()) {
+                crate::group::body_picked(doc, node, body, selection.entity_name())
+            } else {
+                (node, body)
+            };
+        let read = read_of(node, body);
         let standing = self.session.run_standing();
-        let in_product = read.filter(|var| crate::world::product_reads(doc).contains(var));
+        // Held itself, or listed by a group the product holds.
+        let held = read.filter(|&var| {
+            crate::world::product_read_of(doc, var).is_some()
+                || crate::group::listed_in_product(doc, var).is_some()
+        });
+        let Settled {
+            answer: act,
+            waits: unread,
+        } = self.session.product_act(node, body);
         // What the body's standing says and the button that changes it
         // are blocks apart (`pane::hold`): the sentence arriving moves
         // no button under the pointer.
         super::hold::block(ui, "product said", |ui| {
-            if in_product.is_some() {
+            if held.is_some() {
                 crate::widgets::message(ui, "in the product");
             }
         });
         // A node that makes a body is offered the door, greyed with what
-        // it waits for until the add would put a body in the product.
-        let op = super::hold::block(ui, "product act", |ui| match in_product {
-            Some(var) => {
-                ui.button(TAKE_OUT_OF_THE_PRODUCT)
-                    .clicked()
-                    .then(|| SessionOp::SetProduct {
-                        bodies: crate::world::product_without(doc, var),
+        // it waits for until the add would put a body in the product. The
+        // product's own are offered it only while the door would bring
+        // more in: a body mated to them since.
+        let op = super::hold::block(ui, "product act", |ui| {
+            let out = held.map(|var| crate::group::take_out_label(doc, var));
+            let taken = out
+                .is_some_and(|label| {
+                    crate::widgets::losing(ui, "take out", (node, body), |ui| {
+                        ui.add(egui::Button::new(label).wrap())
                     })
-            }
-            None if read.is_some() => {
-                let waits = if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
-                    Some(PRODUCT_WAITS_FOR_A_VALUE)
-                } else if !crate::world::is_drawn(doc, &standing, node) {
-                    Some(PRODUCT_WAITS_FOR_A_PICTURE)
-                } else {
-                    None
-                };
-                crate::widgets::gated_button(ui, egui::Button::new(ADD_TO_THE_PRODUCT), waits, None)
-                    .then_some(SessionOp::AddToProduct { node, body })
-            }
-            None => None,
+                })
+                .then_some(SessionOp::TakeFromProduct { node, body });
+            let Some(act) = act.filter(|act| {
+                held.is_none() || (act.joins && (act.held.is_none() || unread.is_some()))
+            }) else {
+                return taken;
+            };
+            let waits = if let Some(unread) = unread {
+                Some(unread.words())
+            } else if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
+                Some(PRODUCT_WAITS_FOR_A_VALUE)
+            } else if held.is_none() && !crate::world::is_drawn(doc, &standing, node) {
+                Some(PRODUCT_WAITS_FOR_A_PICTURE)
+            } else {
+                act.held.as_deref()
+            };
+            let add = egui::Button::new(act.label.as_str()).wrap();
+            let added = crate::widgets::gated_button(ui, add, waits, None)
+                .then_some(SessionOp::AddToProduct { node, body });
+            taken.or(added)
         });
         self.ops.extend(op);
     }
@@ -1294,8 +1435,8 @@ impl ViewerBehavior<'_> {
     /// `thickness * 2` is a parse refusal at best and a DIFFERENT
     /// variable at worst.
     ///
-    /// The number is shown in the unit the slot is WRITTEN in, scrubbed
-    /// at a tick in that same unit, and authored back through the same
+    /// The number is shown in the unit the slot is WRITTEN in, dragged
+    /// to round numbers of that same unit, and authored back through the same
     /// factor ([`FieldWriting`], the text door's one-multiply
     /// semantics), the unit said after the number
     /// ([`FieldShowing::unit`]): the field is where the unit is read,
@@ -1657,6 +1798,7 @@ impl ViewerBehavior<'_> {
         let Some(first) = lines.first() else {
             return;
         };
+        let doc = self.session.doc();
         let height = ui.spacing().interact_size.y;
         // Right to left: the stop's slot stands rightmost, nearest the
         // doors, drawn empty once the run has stopped.
@@ -1672,11 +1814,14 @@ impl ViewerBehavior<'_> {
             },
         );
         let state = if tag.is_empty() {
-            crate::tree::said(first)
+            crate::nodes::said_in(doc, first)
         } else {
-            format!("{tag} {}", crate::tree::said(first))
+            format!("{tag} {}", crate::nodes::said_in(doc, first))
         };
-        let detail: Vec<String> = lines.iter().map(crate::tree::said).collect();
+        let detail: Vec<String> = lines
+            .iter()
+            .map(|line| crate::nodes::said_in(doc, line))
+            .collect();
         let cell = ui.add_sized(
             egui::vec2(RANGE_STATE_WIDTH, height),
             egui::Label::new(crate::app::toned(state, &self.theme, Tone::Advisory)).truncate(),
@@ -1713,7 +1858,7 @@ impl ViewerBehavior<'_> {
             } else {
                 format!("{tag} ▾")
             };
-            ui.menu_button(label, |ui| {
+            crate::widgets::menu(ui, label, |ui| {
                 for offer in offered {
                     let named = self.session.committed_doc().var_name(offer.var).is_some();
                     let hover = if named { OFFER_HOVER } else { SHARE_HOVER };
@@ -1735,11 +1880,8 @@ impl ViewerBehavior<'_> {
                         self.open_name_field(ui.ctx(), node, slot, offer.var, true);
                     }
                 }
-                if ui
-                    .button(KEEP_SEPARATE)
-                    .on_hover_text(DECLINE_HOVER)
-                    .clicked()
-                {
+                let keep = ui.button(KEEP_SEPARATE).on_hover_text(DECLINE_HOVER);
+                if crate::widgets::clicked_away(&keep) {
                     self.ops.push(SessionOp::DeclineOffer { node, slot });
                 }
             });
@@ -2074,7 +2216,7 @@ pub(crate) fn bound_shape_row(ui: &mut egui::Ui, claim: &Claim) -> Option<BoundS
 }
 
 /// **A selected node's heading**: as the landed document holds it
-/// ([`crate::tree::node_label`]) — the document the picture and the
+/// ([`crate::nodes::node_label`]) — the document the picture and the
 /// face header beside it speak — and, where that document does not hold
 /// it (deleted, or not landed yet), as the last document that held it
 /// spoke it (`DocSession::selection_said`).
@@ -2088,7 +2230,7 @@ fn selected_node_heading(
         Some(doc) => crate::relations::Related::node(doc, node, files)
             .said()
             .clone(),
-        None => Sentence::from(crate::tree::spelled(&said.spoken(node))),
+        None => Sentence::from(crate::nodes::spelled(&said.spoken(node))),
     }
 }
 
@@ -2200,7 +2342,7 @@ pub(crate) fn placement_doors(
                 .map(|source| doc.spoken(source.operation));
             let moves = copied.as_ref().map(|body| {
                 let group = match i.checked_sub(own) {
-                    None => return format!("{} within its group", crate::tree::spelled(body)),
+                    None => return format!("{} within its group", crate::nodes::called(doc, body)),
                     Some(0) => "its whole group".to_owned(),
                     Some(1) => "the outer group".to_owned(),
                     Some(out) => format!("the group {out} levels out"),
@@ -2216,7 +2358,7 @@ pub(crate) fn placement_doors(
                     || EDIT_PLACEMENT.to_owned(),
                     |moves| format!("{EDIT_PLACEMENT} of {moves}"),
                 ),
-                hover: copied.as_ref().map(crate::tree::node_hover),
+                hover: copied.as_ref().map(crate::nodes::node_hover),
             }
         })
         .collect()
@@ -2229,7 +2371,7 @@ pub(crate) fn placement_door_buttons(
 ) -> Option<RecipeNodeId> {
     let mut clicked = None;
     for door in doors {
-        let button = ui.small_button(&door.says);
+        let button = ui.small_button(&door.says).on_hover_text(EDITS_PLACEMENT);
         let button = match &door.hover {
             Some(hover) => button.on_hover_text(hover),
             None => button,
@@ -2251,7 +2393,7 @@ pub(crate) fn placement_door_buttons(
 /// no constraint.
 pub(crate) fn placement_controls(
     ui: &mut egui::Ui,
-    constraints: &[crate::tree::ConstraintRow],
+    constraints: &[crate::nodes::ConstraintRow],
     doors: &[PlacementDoor],
 ) -> PlacementClicks {
     let mut clicks = PlacementClicks::default();
@@ -2261,7 +2403,10 @@ pub(crate) fn placement_controls(
     for mate in constraints.iter().filter(|held| held.is_mate) {
         ui.horizontal(|ui| {
             ui.label(&mate.said);
-            if ui.small_button(REMOVE_CONSTRAINT).clicked() {
+            let removes = crate::widgets::losing(ui, "remove mate", mate.mate, |ui| {
+                ui.small_button(REMOVE_CONSTRAINT)
+            });
+            if removes {
                 clicks.remove = Some(mate.mate);
             }
         });
@@ -2371,7 +2516,7 @@ fn drawn_on_ui(
             // Said only on hover, read once per document change.
             let said = || {
                 let moves = session.moved_with(node);
-                crate::combine::moves_line(&moves, pncad::document::Speaker::of(doc))
+                crate::combine::moves_line(&moves, doc)
             };
             if waiting_door(ui, waits, DRAW_FREE, |ui| {
                 ui.label(format!(
@@ -2788,7 +2933,7 @@ pub(crate) fn reading_faults(
             .collect(),
         Err(error) => vec![format!(
             "{subject}: {}",
-            crate::tree::said(&Said(error, Speaker::of(doc)).sentence())
+            crate::nodes::said_in(doc, &Said(error, Speaker::of(doc)).sentence())
         )],
     }
 }
@@ -2881,7 +3026,7 @@ fn edit_doors<'r>(
             if props::listed(doc, id) {
                 if crate::widgets::message_link(
                     ui,
-                    format!("edit {var}", var = crate::tree::spelled_var(var)),
+                    format!("edit {var}", var = crate::nodes::spelled_var(var)),
                 )
                 .clicked()
                 {
@@ -3013,7 +3158,7 @@ const EDIT_DOOR_SEPARATOR: &str = "·";
 /// types them onto `ops`.
 ///
 /// A LENGTH field written in the working notation — so the conversion
-/// and the drag tick are the panel's own ([`FieldWriting`]) and the
+/// and the drag's rate are the panel's own ([`FieldWriting`]) and the
 /// probe reads in the unit every other value nobody wrote reads in.
 /// Three components of one frame, one writing.
 fn free_move_probe(
@@ -3266,7 +3411,7 @@ mod layout_tests {
             &painted,
             &format!(
                 "{label} refused at {k} = 3, 7: {refused}",
-                k = crate::tree::spelled_var(&k)
+                k = crate::nodes::spelled_var(&k)
             ),
         );
         assert_own_lines(region, refusal);
@@ -3353,7 +3498,12 @@ mod layout_tests {
         });
         let doors: Vec<&Landed> = [&l, &w, &b]
             .iter()
-            .map(|var| find(&painted, &format!("edit {}", crate::tree::spelled_var(var))))
+            .map(|var| {
+                find(
+                    &painted,
+                    &format!("edit {}", crate::nodes::spelled_var(var)),
+                )
+            })
             .collect();
         let texts: Vec<&str> = painted.iter().map(|landed| landed.text.as_str()).collect();
         assert_eq!(
@@ -3734,8 +3884,8 @@ mod tests {
     #[test]
     fn a_placements_mates_are_removable_from_the_properties() {
         use super::{EDIT_PLACEMENT, PlacementClicks, REMOVE_CONSTRAINT, placement_controls};
+        use crate::nodes::test_constraint_row;
         use crate::pane::headless::painted_after_clicking_nth;
-        use crate::tree::test_constraint_row;
         use pncad::document::Coord;
 
         let bundle = [
@@ -3812,8 +3962,8 @@ mod tests {
     /// highlights — answers the same node. A classified cap likewise.
     #[test]
     fn the_entity_headers_delete_is_the_feature_its_label_names() {
+        use crate::nodes::PickedName;
         use crate::session::FaceSelection;
-        use crate::tree::PickedName;
         use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
         let node = |n| RecipeNodeId::new(0, test_utils::refusal::tagged(n));
         let (named, drawn) = (node(3), node(5));
@@ -4149,7 +4299,7 @@ mod verdict_tests {
     // Panicking is a test's failure mechanism (workspace lint note).
     #![allow(clippy::expect_used, clippy::panic)]
 
-    use editor_core::RecipeEditRef;
+    use editor_core::resolve::RecipeEditRef;
     use pncad::document::{
         Doc, HeldNodes, Label, NodeStanding, ProfileProgram, RecipeNodeId, SpokenVar, VarId,
         VarName,
@@ -4296,7 +4446,7 @@ mod verdict_tests {
         let gone = face(Resolution::Failed(ResolutionFailure {
             error: ResolveError::Vanished {
                 name: name.clone(),
-                diagnosis: editor_core::Diagnosis::BorderDelta {
+                diagnosis: editor_core::resolve::Diagnosis::BorderDelta {
                     node: block,
                     gone: Vec::new(),
                     new: Vec::new(),
@@ -4487,7 +4637,7 @@ mod verdict_tests {
         );
         session.perform(SessionOp::Select(face));
         assert_eq!(
-            crate::tree::spelled(&session.selection_said().spoken(block)),
+            crate::nodes::spelled(&session.selection_said().spoken(block)),
             "base block",
             "the landed run still held the block, so the pick keeps its label"
         );
@@ -4519,7 +4669,7 @@ mod verdict_tests {
                 .is_some_and(|(landed, _)| landed.node(profile).is_none()),
             "the landed run does not hold the profile yet"
         );
-        let labelled = crate::tree::spelled(&session.doc().spoken(profile));
+        let labelled = crate::nodes::name_of(session.doc(), profile);
         assert_eq!(labelled, "floor");
         session.perform(SessionOp::Select(Selection::Node(profile)));
         let deleted = session.perform(SessionOp::DeleteNode { node: profile });
@@ -4596,7 +4746,7 @@ mod verdict_tests {
         session.perform(SessionOp::Select(Selection::Node(block)));
         assert!(session.perform(label("shown")).refusal.is_none());
         assert_eq!(
-            crate::tree::said(&super::selected_node_heading(
+            crate::nodes::said(&super::selected_node_heading(
                 session.landed_pair().map(|(doc, _)| doc),
                 &crate::parts::PartFiles::default(),
                 session.selection_said(),

@@ -4,8 +4,8 @@
 //! An instance whose part does not evaluate names the part's failed
 //! node and points at it; the part's own refusal is drawn under the
 //! row as a level of its own, and a part inside a part adds one level
-//! per document (`tree::carried_lines`). Each level's line is its node's
-//! refusal exactly as that node's own tree draws it, and the document
+//! per document (`nodes::carried_lines`). Each level's line is its node's
+//! refusal exactly as that node's own graph draws it, and the document
 //! it is in is a label beside it, never words inside it. The rows here
 //! build that from a real directory store and open it through the
 //! session's `Open` door, which is what wires the resolver and the file
@@ -21,16 +21,16 @@ use std::sync::Arc;
 use crate::common;
 
 use pncad::document::{
-    CancelToken, Doc, DocEdit, DocRef, EvalOptions, Formula, Label, Node, NodeResult, ProfileDoc,
+    CancelToken, Doc, DocEdit, DocRef, EvalOptions, Formula, Label, Node, NodeStanding, ProfileDoc,
     RecipeNodeId, content_pin, evaluate,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use pncad::select::{CapEnd, EntityKind, RoleSeg};
 use pncad::workspace::Workspace;
+use viewer::nodes::{CarriedLine, NodeRow, RowStatus};
 use viewer::parts::PartFiles;
 use viewer::session::{DocSession, SessionOp};
-use viewer::tree::{CarriedLine, RowStatus, TreeRow};
 
 fn reference(doc: &ProfileDoc, tol: Tol) -> DocRef {
     DocRef {
@@ -40,26 +40,31 @@ fn reference(doc: &ProfileDoc, tol: Tol) -> DocRef {
 }
 
 /// `node`'s failure as `doc`'s own evaluation, over the store in `dir`,
-/// says it from `doc`: the line `doc`'s own tree draws for it.
+/// says it from `doc`: the line `doc`'s own graph draws for it.
 fn own_line(doc: &ProfileDoc, node: RecipeNodeId, dir: &Path, tol: Tol) -> String {
     let opts = EvalOptions {
         resolver: Some(Arc::new(Workspace::open(dir).expect("the store opens"))),
         ..EvalOptions::default()
     };
     let evaluation = evaluate::<f64>(doc, None, &CancelToken::new(), &opts, tol);
-    match evaluation.result(node) {
-        Some(NodeResult::Failed(error)) => viewer::tree::said(&error.spoken(doc, &evaluation)),
+    match evaluation.usable(node) {
+        Err(NodeStanding::Failed { .. }) => {
+            let error = evaluation
+                .node_error(node)
+                .expect("a failed node's own error");
+            viewer::nodes::said(&error.spoken(doc, &evaluation))
+        }
         other => panic!("{node:?} fails in its own document: {other:?}"),
     }
 }
 
-/// Opens `path` in a fresh session, reads the tree before and after the
+/// Opens `path` in a fresh session, reads the graph before and after the
 /// run lands, and answers `instance`'s row from each.
-fn opened(path: std::path::PathBuf, instance: RecipeNodeId, tol: Tol) -> (TreeRow, TreeRow) {
+fn opened(path: std::path::PathBuf, instance: RecipeNodeId, tol: Tol) -> (NodeRow, NodeRow) {
     let mut session = DocSession::inline(Doc::empty_derived("partroot-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    let row = |session: &DocSession| common::row_of(&session.tree_rows(), instance).clone();
+    let row = |session: &DocSession| common::row_of(&session.node_rows(), instance).clone();
     let before = row(&session);
     session.pump();
     (before, row(&session))
@@ -87,7 +92,7 @@ fn texts(carried: &[CarriedLine]) -> Vec<Text> {
         .iter()
         .map(|level| Text {
             document: level.document.clone(),
-            line: viewer::tree::said(&level.line),
+            line: viewer::nodes::said(&level.line),
         })
         .collect()
 }
@@ -123,7 +128,7 @@ fn hold_to_the_standard(message: &str, carried: &[Text]) {
 /// part by file name, its own line names the bracket's failed node and
 /// points, and under it are two levels: the bracket's node, labelled
 /// `bracket.pncad`, and the boss's extrude, labelled `boss.pncad`. Each
-/// level's line is byte for byte what that part's own tree draws for
+/// level's line is byte for byte what that part's own graph draws for
 /// its node, labels included, no line quotes the line under it, and
 /// every line is within the budget.
 ///
@@ -227,7 +232,7 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
     else {
         panic!("the instance's own operation failed: {:?}", row.status);
     };
-    let (message, carried) = (&viewer::tree::said(&failure.line), &texts(carried));
+    let (message, carried) = (&viewer::nodes::said(&failure.line), &texts(carried));
     eprintln!("DRAWN\n{message}");
     for (level, carried) in carried.iter().enumerate() {
         let indent = "  ".repeat(level + 1);
@@ -247,16 +252,16 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
             },
         ],
         "one level per document below the instance, each labelled with its file and drawn \
-         byte for byte as its part's own tree draws it"
+         byte for byte as its part's own graph draws it"
     );
     let (bracket_node, boss_node) = (bracket.spoken(bracket_piece), boss.spoken(boss_piece));
     assert!(
         message.contains(&format!(
             "repair {bracket_node}",
-            bracket_node = viewer::tree::spelled(&bracket_node)
+            bracket_node = viewer::nodes::spelled(&bracket_node)
         )) && carried[0].line.contains(&format!(
             "repair {boss_node}",
-            boss_node = viewer::tree::spelled(&boss_node)
+            boss_node = viewer::nodes::spelled(&boss_node)
         )),
         "each carrying line points at the node the level under it names, by the label its \
          part holds: {message} / {}",
@@ -265,7 +270,7 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
     assert!(
         message.contains(&format!(
             "the part's {bracket_node} failed",
-            bracket_node = viewer::tree::spelled(&bracket_node)
+            bracket_node = viewer::nodes::spelled(&bracket_node)
         )) && !message.contains("host twin")
             && carried.iter().all(|c| !c.line.contains("host twin")),
         "the bracket's node is said with the bracket's label, never the assembly's for the \
@@ -275,7 +280,7 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
         .line
         .strip_prefix(&format!(
             "{boss_node} failed: ",
-            boss_node = viewer::tree::spelled(&boss_node)
+            boss_node = viewer::nodes::spelled(&boss_node)
         ))
         .expect("the boss's line opens with its node");
     for line in [message, &carried[0].line] {
@@ -364,7 +369,7 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
     else {
         panic!("the instance's own operation failed: {:?}", row.status);
     };
-    let (message, carried) = (&viewer::tree::said(&failure.line), &texts(carried));
+    let (message, carried) = (&viewer::nodes::said(&failure.line), &texts(carried));
     eprintln!("DRAWN\n{message}");
     for (level, carried) in carried.iter().enumerate() {
         let indent = "  ".repeat(level + 1);
@@ -384,7 +389,7 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
             },
         ],
         "one level per document, each at the node that failed, labelled with its file and \
-         drawn as its part's own tree draws it"
+         drawn as its part's own graph draws it"
     );
     // Each carrying line points at the node that failed; where that
     // node poisoned a piece of its part's product — the body's world
@@ -393,10 +398,10 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
     assert!(
         message.contains(&format!(
             "the part's {inner_said} failed",
-            inner_said = viewer::tree::spelled(&inner_said)
+            inner_said = viewer::nodes::spelled(&inner_said)
         )) && message.contains(&format!(
             "repair {inner_said}",
-            inner_said = viewer::tree::spelled(&inner_said)
+            inner_said = viewer::nodes::spelled(&inner_said)
         )),
         "the top line points at the bracket's failed instance: {message}"
     );
@@ -404,10 +409,10 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
     assert!(
         carried[0].line.contains(&format!(
             "poisoned {piece}, which its product reads",
-            piece = viewer::tree::spelled(&piece)
+            piece = viewer::nodes::spelled(&piece)
         )) && carried[0].line.contains(&format!(
             "repair {failed}",
-            failed = viewer::tree::spelled(&failed)
+            failed = viewer::nodes::spelled(&failed)
         )),
         "the broken part's line names the piece it cost and points at the node that failed: \
          {}",
@@ -583,7 +588,7 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
     else {
         panic!("the instance fails: {:?}", row.status);
     };
-    let (message, carried) = (&viewer::tree::said(&failure.line), &texts(carried));
+    let (message, carried) = (&viewer::nodes::said(&failure.line), &texts(carried));
     assert_eq!(
         carried
             .iter()
@@ -600,7 +605,7 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
     assert!(
         message.contains(&format!(
             "repair {}",
-            viewer::tree::spelled(&sub.spoken(pattern))
+            viewer::nodes::spelled(&sub.spoken(pattern))
         )),
         "the instance's line points at the pattern: {message}"
     );

@@ -39,7 +39,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::{
-    BooleanValue, CancelToken, DocEdit, EvalOptions, Evaluation, Node, NodeResult, ProfileDoc,
+    BooleanValue, CancelToken, DocEdit, EvalOptions, Evaluation, Node, NodeStanding, ProfileDoc,
     ProfileProgram, RecipeNodeId, TubeWindow, ValuePayload, apply,
 };
 use geom_core::Decide;
@@ -467,14 +467,17 @@ pub fn eval<T: editor_core::test_support::AnyEvaluate>(doc: &ProfileDoc) -> Eval
 
 /// The per-node failure report of an evaluation (empty when green).
 pub fn failures<T: topo::AtRestPolicy + Decide>(ev: &Evaluation<T>) -> Vec<String> {
-    ev.nodes
-        .iter()
+    ev.stands()
         .filter_map(|(id, r)| match r {
-            NodeResult::Ok(_) | NodeResult::Members(_) => None,
-            NodeResult::Failed(e) => Some(format!("{id:?} FAILED: {e:?}")),
-            NodeResult::Poisoned { through } => {
+            Ok(_) => None,
+            Err(NodeStanding::Failed { .. }) => Some(format!(
+                "{id:?} FAILED: {:?}",
+                ev.node_error(id).expect("a failed node's own error")
+            )),
+            Err(NodeStanding::Poisoned { through, .. }) => {
                 Some(format!("{id:?} poisoned through {through:?}"))
             }
+            Err(other) => unreachable!("a held entry stands as {other:?}"),
         })
         .collect()
 }

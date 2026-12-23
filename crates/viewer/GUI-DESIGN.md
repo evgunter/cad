@@ -66,7 +66,7 @@ for a mated one.
   a string: the entity is highlighted and the feature to act on is
   marked. The payload says which feature that is, so a node a failure
   merely reached draws poisoned and quiet, pointing at the cause
-  (`crate::tree`).
+  (`crate::nodes`).
 - **A preview may coarsen the display tolerance, never ε**, so a preview
   cannot disagree with the commit.
 - **Typing a value mints a variable** (VARIABLES-DESIGN VR6) and offers
@@ -74,10 +74,13 @@ for a mated one.
   Declining is what makes the two distinct. A lone `0` is a constant
   (DESIGN `[variables.literals]`), so it neither draws an offer nor is
   offered.
-- **A node is named by its label alone, or by its kind when it has
-  none**, never by its tag. The name looks like a node and links to it,
-  and its hover gives the kind, the tag and whatever else tells two
-  apart. Plain text outside the viewer keeps DESIGN's `"label" (tag)`.
+- **A node is named by its label alone, or, when it has none, by what
+  tells a reader which node it is**, never by its tag. Today that is a
+  placement's source (`the copy of Extrude 1`, `copy 2 of Extrude 1`
+  where there are several, `the pattern of Extrude 1`) and any other
+  node's kind. The name looks like a node and links to it, and its hover
+  gives the kind, the tag and whatever else tells two apart. Plain text
+  outside the viewer keeps DESIGN's `"label" (tag)`.
 
 ## Colour (G5)
 

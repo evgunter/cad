@@ -21,7 +21,7 @@
 use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
-use editor_core::{CancelToken, EvalOptions, Evaluation, Node, NodeResult, ProfileDoc, evaluate};
+use editor_core::{CancelToken, EvalOptions, Evaluation, Node, NodeStanding, ProfileDoc, evaluate};
 use geom_core::{Interval, Sym, SymRules, Tol};
 
 /// The pad at its certifying width (`m10_9_pins_interval`'s
@@ -39,7 +39,7 @@ fn seamed_extrudes<T: geom_core::Decide + topo::AtRestPolicy>(
     ev.order
         .iter()
         .filter(|&&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
-        .filter_map(|&id| ev.value(id)?.payload.output_body(0).ok())
+        .filter_map(|&id| ev.usable(id).ok()?.payload.output_body(0).ok())
         .filter(|framed| {
             let body = framed.body();
             body.edges().any(|(edge, _)| {
@@ -55,8 +55,11 @@ fn first_refusal<T: geom_core::Decide + topo::AtRestPolicy>(ev: &Evaluation<T>) 
 where
     Evaluation<T>: Sized,
 {
-    ev.order.iter().find_map(|id| match ev.result(*id) {
-        Some(NodeResult::Failed(e)) => Some(format!("node {}: {} — {:?}", id.0, e.kind, e.kind)),
+    ev.order.iter().find_map(|id| match ev.usable(*id) {
+        Err(NodeStanding::Failed { .. }) => {
+            let e = crate::fixture::own_failure(ev, *id)?;
+            Some(format!("node {}: {} — {:?}", id.0, e.kind, e.kind))
+        }
         _ => None,
     })
 }

@@ -5724,7 +5724,7 @@ class Settle:
     @staticmethod
     def sign() -> Settle:
         """The volume's sign: `verdict` is `"outer"` (positive) or
-        `"void"` (negative). Recorded under `py_measure_sign` and
+        `"void"` (negative). Recorded under
         `py_measure_sign_exact`."""
     @staticmethod
     def at_most(bound: float) -> Settle:
@@ -5994,6 +5994,10 @@ class PlacedInstance:
     def transform(self) -> Optional[int]: ...
     @property
     def placement(self) -> Optional[Frame]: ...
+    @property
+    def eps_in(self) -> float:
+        """The input tolerance this solid was read at, in metres: the
+        call's `eps_in`, or the uncertainty the solid's own part declares."""
 
 class ImportReport:
     """What a successful STEP import produced: the body, the gate's own
@@ -8272,6 +8276,12 @@ class CheckFinding:
         never refuses it. A part's carried finding names the part's own
         assertion, an id in the part's document (`CarriedInterference.of`,
         `CarriedCoincidence.of`)."""
+    @property
+    def headline(self) -> str:
+        """What a person acts on, in one line: what was found, of which
+        cells or bodies, and what to do. `str()` is the whole, with what
+        it stands on (the deciding margin, an overlap's bounding faces, a
+        refusal's cause)."""
     def __eq__(self, other: object) -> bool: ...
 
 class ChecksReport:

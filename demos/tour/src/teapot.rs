@@ -1861,9 +1861,8 @@ pub fn wall3_reversed_probe(tol: Tol) {
 ///
 /// Where the union refuses ([`wall3_probe`]), or a body does not
 /// measure at `1024·ε`. At ε = 1e-6
-/// the printed 1.024e-6 m is three orders finer than the run's ε, and
-/// the union's trimmed faces escalate there (a piece's monotone margin,
-/// which shrinks with the round, enters the ambiguity band).
+/// the printed 1.024e-6 m is three orders finer than the run's ε, which
+/// the union's trimmed faces may not reach.
 pub fn spout_union_volumes(tol: Tol) -> [f64; 3] {
     let (r, ev) = evaluated(tol);
     if let Err(e) = join_outcome(&ev, r.spout_union) {
