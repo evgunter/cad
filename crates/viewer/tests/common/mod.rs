@@ -1559,9 +1559,8 @@ pub fn place_and_edit(
 
 /// **The editor's target set to the space its first live row's `to`
 /// reads, where that is not the target**, as one change of the draft
-/// made with the rest of it ([`viewer::placement::PlacementEditor::set_target`]).
-/// A row that wants the panel's two-step "Into <space>" calls
-/// `PlacementEditor::retarget_into` instead.
+/// made with the rest of it ([`viewer::placement::PlacementEditor::set_target`]),
+/// as the panel's "Into <space>" makes it.
 pub fn into_to_space(session: &DocSession, tool: &mut viewer::placement::PlacementEditor) {
     let (doc, ev) = session.landed_pair().expect("landed");
     let &(_, space) = tool
@@ -1606,7 +1605,7 @@ pub fn product_assemble(session: &DocSession) -> RecipeNodeId {
 /// is open, at the document's end otherwise. A pick on the session's
 /// index then names what the person sees.
 pub fn stand_as_the_tool_does(session: &mut DocSession, tools: &viewer::tools::Tools) {
-    if let Some(stand) = tools.standing(session.display().before()) {
+    if let Some(stand) = tools.standing(session.committed_doc(), session.display().before()) {
         let stood = session.perform(stand);
         assert!(stood.refusal.is_none(), "{:?}", stood.refusal);
     }

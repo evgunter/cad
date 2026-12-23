@@ -16,6 +16,21 @@ only, and were left so that this change runs no slow tests: they are listed on
 `tracker-paths-in-crate-doc-comments-rot-on-a-program-re-cut`. Older logs
 and `docs/doc-ledger/` keep the paths they were written with.
 
+## 2026-12-22 — probes are capped, across every branch
+
+From PERF's daily speed job (outside VIGIL's lanes): `probe.yml`'s job takes
+one of fifteen shared slots, five for slow-set probes and ten for the rest,
+chosen by the run number's last digit, and `queue: max` keeps every waiting
+probe. Probes were 46% of the runner-minutes of runs created 20:04Z to
+23:08Z and held 14 to 24 of the account's 40 jobs, while a CI job's median
+wait for a runner was 34 minutes. The alternative weighed was ten shared
+slots, under which quick probes queued behind three-hour ones; the replay is
+on the row. No actionlint release up to 1.7.12 knows `queue`, so `ci.yml`'s
+workflow lint ignores that one message until one does. The P0
+`probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`
+stays open until the latency alarm reads green. Letter **S**. Tier **single
+review, FULL**: a workflow key nobody here has used, and a wrong one cancels
+other programs' probes. (PERF orchestrator)
 ## 2026-12-23: a daily orchestrator takes the track
 
 At Ev's request (in chat, 2026-12-23) one session holds VIGIL from today and
@@ -45,3 +60,8 @@ against both logs and `analysis/speed/daily` first.
 skips, P4 E (the walk is about 22 minutes, so the answer is to say plainly
 that the nightly holds it); the README basename match, P4 E; no corpus
 document holds a datum, P3 M (a node kind no corpus row reads).
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.

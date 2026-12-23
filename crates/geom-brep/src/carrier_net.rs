@@ -415,11 +415,8 @@ fn basis_key(alpha: &Alpha, a: f64, b: f64, n: usize) -> [u64; 10] {
     // (a NaN's bits, never a bracket end) where the datum does not
     // certify.
     let ends = |x: Interval| {
-        use geom_core::CertifiedEnclosure as _;
-        x.certified_bracket()
-            .map_or([u64::MAX, u64::MAX], |(lo, hi)| {
-                [lo.to_bits(), hi.to_bits()]
-            })
+        let (lo, hi) = crate::certify::certified_ends(x);
+        [lo.to_bits(), hi.to_bits()]
     };
     match alpha {
         Alpha::Node => [2, 0, 0, 0, 0, 0, 0, a.to_bits(), b.to_bits(), n as u64],

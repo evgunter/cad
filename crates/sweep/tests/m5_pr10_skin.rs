@@ -274,7 +274,7 @@ fn incompatible_sections_refuse_at_the_skin_door() {
         segment_curve(bulge_arc(Point2::new(0.0, 1.0), Point2::new(1.0, 1.0), 0.3)).expect("arc");
     assert!(matches!(
         skin(&[line.clone(), arc.clone()], 1),
-        Err(SkinError::SectionShapeMismatch { section: 1, .. })
+        Err(SkinError::NotCompatible { section: 1, .. })
     ));
     // And the compatibility pass is exactly the repair.
     let compat = make_compatible(&[line, arc]).expect("compatible");

@@ -3551,3 +3551,265 @@ different words (P2, easy).
 back to a copy that is no longer there and leaves the viewport empty. Ruled:
 the target moves by where the member is drawn in the new picture less where
 it was drawn in the old, and by nothing where the new one doesn't draw it.
+
+**01:40Z. 9819 read on its delta: merge after two small fixes.** The camera
+one is above. The other: "Into" was drawn as a button where the press breaks
+the product, because the try looked only at nodes that lose their value and
+the product is no node. The press is judged by the same faults 9783 compares
+(a node's own failure, the product's, a body nothing uses), so the two checks
+can become one. I read the last delta and merge; 9783 follows. 9810 is back
+with its reviewer at 6ccd8a1683, while its lane merges main with 9792 in it.
+
+**01:41Z. 9818: one MAJOR on its delta, ruled.** A caption could stand under
+a body in the world and say it is not, because it is centred under all of its
+space's bodies together. A caption is now drawn only where the nearest body
+above it, over the caption's own width, is one it captions.
+
+**01:45Z. 9782 (the pane edits one thing) reviewed: no MAJOR, three to fix.**
+Ev's reported case is fixed. Ruled:
+
+- *Picks let go of are said for every tool*, on the way out and beforehand on
+  hover, as the body Ev approved says. The build did it for Place only.
+- *A second press* is taken as part of the first only where it lands within
+  egui's click distance of it and within its double-click time. The guard
+  that was built read where the pointer is now, so a double tap got through
+  and a quick press on a far control could be swallowed.
+
+The reviewer reads those two again. "Draw on…" needing two presses after a
+number is typed is main's too, and is filed.
+
+**01:46Z. 9820 (the loft's refusal) read on its delta: merge after two
+fixes.** Its advice is right for each pair and goes round for ever over three
+sections (a circle first, then a rectangle and a hexagon). Ruled: every
+section of a loft is asked to come to one count, the largest among the loops
+that can't be split, or the largest of all where every loop can. Following
+the advice then always ends. I read the last delta and merge.
+
+**9837 (callouts measured first)** is back with its reviewer at 71e10f489e.
+Docked callouts jump up to 577 points in a frame while panning; if main does
+it as much, it is filed and doesn't hold the PR up.
+
+**9782**: the rule for a second press gained two conditions from its reviewer
+before it was built: an earlier press must have changed what the pane edits,
+and the time runs from that press's release.
+
+My first merge of 9804 onto 9792 did not compile: one line of 9792 read the
+offset buffer in its old shape. The check before the push caught it.
+
+**01:50Z. 9153 (the Boolean tool's button names what it places or moves) read
+on its delta: two small things, then I merge.** 1880 generated presses wrote
+only what they named, and every undo was exact.
+
+- A Boolean tool waiting behind the placement editor was lost without a word
+  when another placement's editor opened. Ruled: it stays waiting while one
+  placement editor replaces another; where anything else opens, the status
+  line says its picks went. 9782 builds one function for what an open tool
+  holds, and the two become one with whichever lands second.
+- "Place 1 is in the product" was said where the product holds a shell of it.
+
+**02:09Z. 9804 merges: in the browser a document can be saved, copied and
+opened.** Closed: `the-web-viewer-cannot-hand-out-the-file-it-makes` (P1)
+and CHROME's `no-file-part-recourse-names-a-save-the-browser-build-lacks`,
+which was deferred until the browser had a save. `loss::losses` is the one
+answer to what would be lost if the document went away, and the browser's
+Open… and closing the tab ask by it; `ux/ask-before-replacing` brings the
+doors that don't ask yet. Run on the merged tree: 2206 of 2206 fast viewer
+tests, the 22 slow ones in the files it edits, clippy, wasm32 clippy,
+`run-gates.sh`, and the page built and driven in Chromium (a document opened
+and saved again, the same bytes). `pages.yml` runs that last check for the
+first time in Actions on the next deploy; I dispatch it and read it.
+**01:54Z. 9818 (which space a body stands in) read on its delta: merge after
+three fixes.** The caption under another body is ruled above. A named space
+must still say whose it is ("in `bench`" never mentioned A). The idle-frame
+table had no captions in its scene; it gets one, and if they cost more than
+2 ms a frame at 100 copies the boxes are kept until the camera or the picture
+changes. Filed by its lane as a design question: a body whose caption finds
+no place looks as if it stands in the world. The reviewer re-reads
+`captions.rs` alone, and I read the rest.
+
+The P1 row `where-a-copy-stands-and-how-to-reach-the-world-is-unseen` is
+answered in parts by 9818 (the picture and the words say the space), 9819
+(what is clicked stays put, and "Into" is offered only where it works) and
+9783 (one press brings mated bodies into the world as a group). I check it
+against Ev's own scene when 9783 lands, and close it then or say what is left.
+
+**02:00Z. 9804, landing.** Its lane had not run the app's rows on its last
+head, and the whole suite on the merged tree found one red my filter had
+missed: `widgets.rs` names its helpers that take no `ui`, and two new ones
+were not named. Fixed in the merge. **For the merges after it: a filter by
+topic does not stand in for the fast suite** (`--profile ci`, a few minutes),
+so each merge runs that. The page is also built from the merged tree and
+opens and saves a document in Chromium before it lands, since nothing in the
+crate reaches the browser's half.
+
+**9816 (how many pieces a body is in), three breaks of "one body has one
+count", ruled:** a family's count is offered only where no member has a count
+of its own; the edit refuses where what is written is no longer what it was
+made over; a count on a copy is a count of what it copies, and the button
+rewrites the failing one wherever it stands.
+
+**02:10Z. 9804 is in main (fbdb9ceb36).** The page's daily deploy at 06:47Z
+runs its new round-trip step for the first time; I read that run rather than
+publish the page early.
+
+**9837 (callouts measured first) read on its delta: two small fixes, then I
+merge.** The line held its place in every scene. Ruled: failures whose place
+is on the model are tried before those that point at nothing, since a callout
+is there to show where the fault is; the hover that names them all is capped
+to the window. Callouts that jump are no worse than main's and have a row.
+
+**9810 (what a pick will give a mate) read on its delta: small fixes, then I
+merge.** Ruled:
+
+- *A mark never lies on an edge of the part it is about.* The plane's circle
+  stood exactly on the bore rim of Ev's elbow, because 0.8 of its reach is
+  its bore. Its radius now comes from the face's own boundary.
+- *A joint of a rim's arcs is no corner* wherever the seat can take the rim;
+  where a side has its rim, the seat asks only for a point and the rim has no
+  corner, its joints are drawn as what the click can take. The button told a
+  person to pick a corner no tube has.
+- What a pick can't be read for is said at the pointer.
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+
+**02:21Z. 9816 (how many pieces a body is in) read on its delta: named fixes,
+then I merge.** "A holding count states exactly n" held in everything tried.
+Ruled: the viewer's button and Python's `assert_quieting` go through one
+kernel edit, which gives back an assertion that already says it and refuses
+as outdated where a count was written since; a note stands on the body its
+assertion counts, not on an earlier cut; `2 = solids(x)` is heard as
+`solids(x) = 2`.
+
+**9836 (a clearance costs what the clearance reads)**: last delta read,
+nothing to change; checks running on the merged tree.
+
+**02:39Z. Five PRs land as one stack, checked once.** 9836, 9819, 9796, 9820
+and 9837 are each read to their last commit with nothing left to change, and
+each is merged onto the one before it. The first three (89d60e2db4) are
+checked on 9796's lane, all five (603cb997c9) here. They then merge in that
+order.
+
+- One seam, 9796 with 9819: both solve a document on scratch. 9796 also
+  refuses one the history could not hold. That check now stands in
+  `DocSession::stood`, which both go through, so "Into" and "Place here"
+  are held to it as well.
+- 9796's row `rv_an_offer_on_a_pattern_member_lands_when_pressed` is
+  dropped: it returned before asserting anything, and the row beside it
+  asserts that no button is drawn there.
+
+**9783 (the group, last P0): its cost is down to main's**, measured frame by
+frame on the die and on 80 boxes. Trying an act moved off the UI thread to a
+service of its own. With its reviewer at 66b614a431 while the lane merges
+main and 9819.
+
+**9153: both fixes read, nothing to change.** It merges main once more, and a
+Boolean tool waiting behind the placement editor joins 9804's list of what
+would be lost.
+
+**02:54Z. The stack did not compile at first, and why.** 9819 and 9796 each
+added a `GenerationMemo::last`, one taking a test on the key and one taking
+the key; git merged them without a conflict. I had pushed the merge before
+compiling it. 9153's lane and 9796's each caught it. One `last` now, for
+both callers (edca6c697c). The rule for me: a merge is compiled before it is
+pushed, also where git reports no conflict. The full check of all five was
+restarted at 02:43Z.
+
+**CI is in busy mode** (main, 02:36Z), and a change is verified once,
+whichever way is faster (main, 02:49Z). This program already ran its own
+gates. So the six PRs still changing (9153, 9782, 9783, 9810, 9816, 9818)
+are drafts until they merge, and I cancelled the program's 25 queued or
+running hosted runs, each one a repeat of a lane's own. `briefs/local-gate.md`
+says the same to the lanes.
+
+**Read this stretch.**
+
+- 9153: the merge of the stack (6a617316ad). A Boolean tool waiting behind
+  the placement editor has its label in 9804's list of what would be lost.
+  Nothing to change; it lands when its gate is in.
+- 9810 (0f7ae53bac to c279afb819): the seven items as ruled. Nothing to
+  change; it takes the stack, runs once and lands.
+- 9816 (28e84934f6): the rulings of 02:21Z as ruled, and one gap. A count
+  whose own number can't be worked out has no verdict, so the check offers a
+  second count and the document refuses it every time. The finding is to
+  point at the count already written.
+- 9782 (12afe63772): with its reviewer again, for the one function that says
+  what an open tool holds and the rule on a second press.
+- 9783: two suspects from its reviewer, still being tested. I ruled one now:
+  a trial of a button that can't be made is a refusal, never a panic.
+
+**03:16Z. 9837 comes out of the stack; the other four are checked again.**
+The whole fast suite over the six crates ran on all five together
+(7de5419890): 11,167 passed and one failed. One more, a sweep of 9836's that
+takes ten minutes in a plain debug build, was stopped still running; it
+passed on main with 9836 at 02:20Z.
+
+- The failure was `gesture_table::the_table_answers_for_every_op`: 9804 and
+  9819 had each taken row 81 of the table. 9819's is 82 now.
+- 9836's two long sweeps move to the slow set (its lane's 103d657ffe). They
+  held up every fast run of the viewer by two minutes.
+- 9837 waits. Its lane measured it against main: at 1600 x 1000 with docked
+  failures it draws as many callouts and jumps twice as often (107 times
+  against 52 in 1000 frames). Its own purpose is stillness, so it is fixed
+  first. The bar: at every size, no more jumps per callout than main.
+
+**Two second reads are in** (`reviews/9782-delta-2.md` and
+`reviews/9818-delta-2.md` on `ux/briefs`).
+
+- 9782: nothing major. The second half of a double click on a menu's entry
+  picks what was behind the menu; that is refused too, or filed if it is
+  more than small. Undo's hover says what it would let go of. No third
+  review.
+- 9818: one MAJOR. A caption could stand under a world body in the hollow of
+  the body it captions, since a face's box reaches lower than the face does.
+  It reads the drawn triangles instead. And a caption no longer stacks under
+  another: it has one place, or it is not drawn.
+
+**9873, the coincidence door, is with 9836's reviewer.** A landing that asks
+the door takes 0.3 to 0.5 s where it took 6 to 7 s, on a mirrored block with
+a fillet, a chamfer and a shell beside it.
+
+**03:18Z. Two lanes have stopped and wait for a person: 9796's since 02:44Z,
+9818's since 03:09Z.** In each, calls that were queued came back as declined
+by the user, with the instruction to stop and wait. No person's message is in
+either session. Each time an interrupting message of mine (`priority: "now"`)
+had arrived under a minute before (02:43:30Z and 03:08:46Z), and 9818's turn
+ended as `aborted_tools`. So the likely cause is my interrupt, which a lane
+cannot tell from a person's stop. That is inferred, not shown.
+
+- Neither lane is told to carry on by me: the user is asked.
+- 9796 needs nothing more from its lane's code. I finish its body and run the
+  two editor-core rows on main's own tree myself.
+- 9818 waits: its caption fixes are the lane's. Its last merge (f7e1bb336d)
+  also has a red of its own,
+  `group_pick::each_offer_names_what_the_document_it_makes_leaves_behind`.
+- From here on I send `priority: "next"`, and `"now"` only where a lane is
+  doing something that has to stop.
+
+**03:19Z. 9783 (the P0) has its merge in, read; its reviewer reads it next.**
+b3397e7f16 merges the stack, 749f6010b4 is the head. One list of faults now
+judges every act tried before it is offered. The united bolt was real: a
+pattern with one member united with the plate left the plate's group. Its
+lane asked whether "Into <space>" and the fault's press should be one press:
+left as two, since "Into" is a button only where it lands with nothing owed.
+
+**03:25Z. 9816's last gap is closed and read** (e36cb8bacc, nothing to
+change): a count whose number cannot be worked out is pointed at, and no
+claim is offered that its own edit would refuse. It merges main once the
+stack is in, then its one run.
+
+**03:28Z. 9782's six rulings are built and read** (2836c1afef, nothing to
+change). The second press of a double click on a menu's entry no longer
+reaches the picture behind it, and Undo's hover says what goes. The question
+about "Each member" found a fault: the offer outlived a pick made after it,
+which was then lost unsaid; the offer now goes first. It merges main once the
+stack is in, then its one run.
+
+**03:46Z. 9836 and 9819 are merged; 9796 and 9820 go in behind them.**
+The tip compiled on current main with every gate script green. 9796's
+reviewer had seen two slow kernel rows red
+(`every_corpus_placement_places_its_body_by_the_pinned_bits` and
+`the_migrated_world_is_the_pre_c_product`). They are main's, not 9796's: the
+values the tip computes are, all 132 placements and the one product, the
+pins that GREEN's PR 9840 put on main at the same hour.

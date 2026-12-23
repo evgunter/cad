@@ -111,7 +111,13 @@ is checked against what was meant.
   construction is its recourse, and its finding never refuses. Where a
   construction could also say it (one variable written for both
   sides), the assertion quiets all the same, and the finding names
-  the edit that would make it one construction. A
+  the edit that would make it one construction. A finding names a
+  particular edit only where the document with that edit made would
+  establish what the finding says is missing, which is checked before
+  the edit is named; where none is found, it names the kind of
+  construction and what an assertion can say. Today the edit is a mate
+  where a placed copy can still carry the relation ([placement]), and
+  otherwise one variable read in place of another. A
   lint reports and never changes a body.
 - **What counts as established.** `[intent.structural]` The principle
   is that an identity the document establishes is one that very likely
@@ -604,10 +610,15 @@ body has either way: a pcurve row's class, an edge's rest locus, a
 section curve's formula where both answers give the same cells, a
 carrier's recognised kind at import. Zero takes the closed form; in
 band and definite take the general lane, whose certificate does not
-rest on the answer, and every class a lane choice reads has one. A
-lane choice records nothing, never ends as a kernel defect at a build,
-and refuses only where its general lane is not yet written, with the
-closed form's pose as its lever and never a tolerance offer. A closed form before the general lane is a stage of the one
+rest on the answer, and every class a lane choice reads has one. A lane
+choice makes no cells one, so it is no coincidence and no finding; but
+the form it takes on a Zero is that form only while the Zero holds, so a
+proof that reads the form rests on that Zero ([coincidence.structural]).
+An edge a chart needs only to close on itself belongs to the form. A
+lane choice never ends as a kernel defect at a build, and refuses only
+where its general lane is not yet written, with the closed form's pose
+as its lever and never a tolerance offer. A closed form before the
+general lane is a stage of the one
 reading, not a fallback: both state one certificate. A **structural
 act** changes which cells the result has on the answer: a boolean's
 glue, a vertex fusion, an edge join, a split's ON verdict, a section
@@ -2065,8 +2076,8 @@ would take a freedom a value sets refuses as well. Where two copies
 meet beyond what their mates fix is a coincidence like any other,
 recorded and linted, and its recourse is an assertion ([assertions]):
 a relation the placement can still carry is a mate, of a richer kind
-where none says it yet, and one the mates already fix is claimed,
-never mated twice.
+where none says it yet, and one the mates already fix is built from a
+shared variable or claimed, never mated twice.
 
 **Mates.** `[placement.mates]` Each mate equates two poses of one
 kind, modulo that kind's symmetry: a pose read off the source's
@@ -2297,7 +2308,18 @@ coincidence is structural there when the kernel's own carrier-pair
 verdict, run on the two cells' symbolic carriers, or the margin that
 decided it, is zero as a polynomial in those symbols with exact
 rational coefficients: a theorem for every value at which the
-construction takes the decisions it took here (E12). The verdicts read
+construction takes the decisions it took here (E12). Such a proof is
+structural only where what it rests on holds across the family. A
+decision that read a definite sign holds at nearby values too; one that
+read Zero holds only where the values make it so. So a proof may rest on
+a Zero only where that Zero is itself such an identity, or is a
+coincidence the lint reads, whose own finding speaks for it. What a
+proof rests on includes every Zero that gave a form it reads, whether or
+not the Zero survives in the margin: two readings of one form can cancel
+it, and a form can have a symmetry its construction lacks. Today the
+form's symbolic data names the Zero it was chosen on, and the door
+answers for each one the row's margin and its cells' carriers reach. The
+verdicts read
 each kind modulo its own symmetry (a plane forgets in-plane motion and
 folds a shift along its normal into its offset; an axis forgets slide
 and spin along itself), so that reduction is written once, and a
@@ -2337,7 +2359,7 @@ the coincidence that backs it. A per-construction table of output
 forms is only ever a cache generated from the symbolic evaluation and
 checked against it, never written by hand. A reading that only chooses
 a cell's form (a lane choice, [verdicts.consumers]) infers no
-coincidence and records nothing; a door that makes cells one on a
+coincidence and is no finding; a door that makes cells one on a
 class it read (the boolean's edge join) records it. A verdict that faces lie on one carrier
 leaves them on one surface record, and the row records why; a verdict
 decided from values moves a face only onto a description it read that
