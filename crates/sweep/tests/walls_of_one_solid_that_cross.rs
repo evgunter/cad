@@ -148,10 +148,9 @@ fn the_embedding_question_names_lofted_holes_that_swap_sides() {
         ("shifted across", shifted((1.0, 3.0), (-3.0, -1.0))),
         ("turned across", turned(2.0, -2.0)),
     ] {
-        match lofted(holes(), top) {
-            Ok(body) => assert!(crosses(name, &body), "{name}: walls that cross"),
-            // The honest twins loft, so a refusal here is of the crossing.
-            Err(_) => {}
+        // The honest twins loft, so a refusal here is of the crossing.
+        if let Ok(body) = lofted(holes(), top) {
+            assert!(crosses(name, &body), "{name}: walls that cross");
         }
     }
 }
@@ -208,7 +207,7 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
             let (low, high) = (parabola(-0.5), parabola(0.5));
             let net = (0..3).flat_map(|i| [low[i], high[i]]).collect();
             let sheet = geom::NurbsSurface::new(knots(2), knots(1), net, vec![1.0; 6]).unwrap();
-            Surface::Nurbs(std::sync::Arc::new(sheet).into())
+            Surface::Nurbs(std::sync::Arc::new(sheet))
         }
     };
     let chart = Rechart::new(surface, wall, sense);
@@ -235,7 +234,7 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
                 }
                 (spec.param_start, spec.param_end) = (0.0, 1.0);
                 let rim = geom::NurbsCurve3::new(knots(2), poles, vec![1.0; 3]).unwrap();
-                Curve3::Nurbs(std::sync::Arc::new(rim).into())
+                Curve3::Nurbs(std::sync::Arc::new(rim))
             }
             Sheet::Cylinder => {
                 // The parameter runs from `(1, 0)` over `y = 1` to
