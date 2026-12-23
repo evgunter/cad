@@ -1984,3 +1984,13 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 9799:** the re-read of its fixes is APPROVE-WITH-FIXES. The certificate that the unit rests on had no row, so two rows land before the merge. The orchestrator has read the whole change.
 - **The reached cap:** the first of two designers has reported.
 - **The dual's value view** runs as a lane on the orchestrator's machine, since the account is at its limit of running sessions and 9957's lane did not wake.
+
+## 2026-12-23 09:18Z — the reached cap: both first reports are in, round 2 sent
+
+- **They agree on the cut:** a refinement that stopped paying is not a cap reached, and work that ran out while it still paid is. They agree too that raising the work allowed never exchanges one answer for another, on one standing with its own recourse, and on one factor for the run. Seven questions are left (`briefs/fork-reached-cap/round-2.md`). Both reports are on `analysis/design-fork/scalar-a-reached-cap`.
+- **The first report's side findings**, for whoever cuts the fork's first unit. Not filed as rows, since each is a reached cap that reads as something else, and the fork decides what it should say. The orchestrator has not checked them, except where it says so:
+  - `pair_section.rs` `whole_reading_refused` and `spline_implicit.rs` `crossing_refused` turn a spent budget into an unaccounted section and into a tangency;
+  - `edge_nurbs.rs` turns a spent surface inversion into an inconclusive foot point with a NaN distance;
+  - `PairBoundaryUnresolved.pieces` reports the face cap whatever the cause;
+  - `pair_section/ruling.rs`'s `COVERAGE_*` walls are read in debug builds only;
+  - `topo/src/validate.rs` exempts a spline face whose side does not read. Checked: the exemption is stated there and on `CurvedSenseInverted`, so it is not silent. A reading that ran out of work is exempt with the rest.
