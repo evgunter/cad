@@ -120,7 +120,13 @@ mod driven {
     const READS: &str = "Reads (Profile 1)";
 
     /// What only the selected extrude's own rows paint.
-    const ROWS: [&str; 5] = ["Delete", "Add to the product", "0.003 m", READS, "Display"];
+    const ROWS: [&str; 5] = [
+        "Delete",
+        "Place Extrude 1 into the world and add to the product",
+        "0.003 m",
+        READS,
+        "Display",
+    ];
 
     /// **Ev's report**: a part placed and mated, its second side clicked
     /// on an elbow, and the elbow's bend radius under the mate's rows, a

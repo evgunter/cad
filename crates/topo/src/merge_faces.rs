@@ -3320,7 +3320,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// [`MergeCoplanarError::PeriodClosure`], naming the last edge the
     /// run killed, where no slot or more than one places every ring: the
-    /// run is left unmerged. A sphere zone whose last meridian the
+    /// run is left unmerged, and a slot that did not settle leaves its
+    /// undecided reading on the log beside the skip, at every scalar
+    /// ([`crate::pcurves::RingPlacementError::Undecided`]). A sphere zone whose last meridian the
     /// absorption killed is one: neither rim closes in the chart
     /// ([`crate::pcurves::RingPlacementError::OuterOpen`]), so no slot
     /// places the other, and the meridian stays.
