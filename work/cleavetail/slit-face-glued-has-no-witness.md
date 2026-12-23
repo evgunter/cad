@@ -55,3 +55,10 @@ and `tip_wraps` on a curved face); a slit in a planar face whose
 outline carries an arc, flush with a face that the op drops.
 
 - 2026-11-03 — moved from CLEAVE to CLEAVETAIL by `git mv` when CLEAVE closed, id and body unchanged (CLEAVE had no dispatchable row above P2 left, and CLEAVETAIL is its own tail on the same ground; Ev, in chat).
+- 2026-12-23 — `RingRun` and `ArcsSeparate` are now both raised by
+  `join::folded_order` (SCALAR,
+  `a-run-that-folds-back-is-known-by-its-zero-area-and-an-errors-text`):
+  `RingRun` on a wall's ring lane, `ArcsSeparate` on every other. A unit
+  row, `folded_run_rows::a_run_that_folds_back_takes_the_records_order`,
+  reaches `ArcsSeparate` on a hand-made ring. No scene through the public
+  doors reaches either.

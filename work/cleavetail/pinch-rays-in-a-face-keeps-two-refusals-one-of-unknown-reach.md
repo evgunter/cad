@@ -37,3 +37,8 @@ the second, a scene that reaches it, or an argument that none can, and
 then the arm retired.
 
 - 2026-11-03 — moved from CLEAVE to CLEAVETAIL by `git mv` when CLEAVE closed, id and body unchanged (CLEAVE had no dispatchable row above P2 left, and CLEAVETAIL is its own tail on the same ground; Ev, in chat).
+- 2026-12-23 — the join's site is now `join::folded_order` (SCALAR,
+  `a-run-that-folds-back-is-known-by-its-zero-area-and-an-errors-text`),
+  asked only of a run whose edges fold back on themselves. A unit row,
+  `folded_run_rows::a_run_that_folds_back_takes_the_records_order`,
+  reaches it on a hand-made ring; no scene through the public doors does.

@@ -45,3 +45,8 @@ true area falls inside the zero band at the finer ε. Either the
 reading is wrong, or a definite Zero here is a degenerate input that
 deserves a typed refusal with a recourse, not a desync.
 
+- 2026-12-23 — `ring_winding_order` no longer asks a tie at a Zero. A run
+  that encloses nothing is known by its edges first (`join::folds_back`),
+  and a Zero on any other run refuses with words of its own, "a ring run
+  reads no area and does not fold back on itself", still a
+  `JoinDesync`. The poses above were not run again; the question stands.
