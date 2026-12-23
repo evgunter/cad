@@ -587,3 +587,4 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Next:** the build row is parked on PR 9707, which rewrites the same reader.
 
 - 2026-12-23 — (SECT orchestrator) **PR 9707 is one of the two fixes that take an everyday boolean back**: ball ∪ rod costs about 21 s on main and about 6 s with PRs 9707 and 9957 (counts and times on `the-whole-edge-contact-readers-turn-bound-runs-curved-cuts-three-times-slower`). If its remaining parts would hold it, SECT would gain from the reader's half landing first.
+- 2026-12-23 (BOXFINISH orchestrator): two rows from the designers on C7: `a-tangency-along-a-found-curve-has-no-method-and-goes-unread` (P3) and `a-found-curve-beside-a-tangency-reads-a-crease-unless-the-tube-refuses-it` (P2).
