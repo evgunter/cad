@@ -2282,6 +2282,15 @@ fn a_horn_whose_arcs_curve_alike_within_the_band_refuses_typed() {
 /// `4e-2` on, `1e-4` deep, so each cap's boundary crosses itself and the
 /// two walls run through each other. Its finish refuses at every ε; the
 /// same prism with no lean finishes.
+///
+/// A control on the body, not the guard of the horn's reading: this lean is
+/// decided at first order, so tier 3 keeps no tie and the prism refuses
+/// without the reading too. No lean of this prism can be the guard: its two
+/// walls meet along the kiss edge at the arcs' own angle, so a lean inside the
+/// band is refused as that edge's description before any tie is read. The
+/// guards are the readings' rows (`injective`'s
+/// `a_plane_horn_whose_arcs_cross_again_is_read_only_within_eps` and
+/// `a_horns_dip_at_a_vertex_alone_is_conceded_only_within_eps`).
 #[test]
 fn a_horn_whose_arcs_cross_again_beside_its_vertex_refuses() {
     let tol = Tol::witness();

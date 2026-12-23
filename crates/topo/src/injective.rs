@@ -220,16 +220,22 @@
 //!   the line within the band goes unread, and where the edge lies above
 //!   the line within the band, the sliver between them, which is no face,
 //!   is presented as face, which costs a certificate, never a wrong one;
+//! - **the slide** ([`slides_within`]): at a corner of two curves at a vertex
+//!   the pair shares alone, each edge's end is read as the vertex where it lies
+//!   within the band of it along the carrier, so a face point that far along
+//!   the carrier from the vertex goes unread;
 //! - **the depth** ([`bends_onto_face`]): at a straight-angle corner,
 //!   where the other edge's rate off the separator (the read edge's curve
-//!   continued) is zero at the vertex but for a rounding, the edge is read on its bend's
+//!   continued) is zero at the vertex but for a rounding, and at a horn of two
+//!   curves, where tier 3's tie leaves that rate undecided up to its band
+//!   ([`horn_beside`], [`HornRay::opens`]), the edge is read on its bend's
 //!   side, and it may stand on the other side beside the vertex by up to
 //!   the depth, decided within the band on its own, beside the vertex's
 //!   gap and not summed with it, so a face point within the depth of the
 //!   separator there goes unread.
 //!
 //! The one-chart reading ([`one_sphere_meets_on_shared`]) presents no
-//! face, so it drops no point in those eight places; it concedes two of
+//! face, so it drops no point in those nine places; it concedes two of
 //! its own, each a few ulps of the chart. **The cluster width**: the
 //! copies of a shared meridian's row meeting a cell merge within
 //! [`chart_slack`] of each other into a cluster no wider than that, and
@@ -11978,7 +11984,7 @@ fn curved_walls<'a>(
                     .map(|(v, l, o, h)| present_vertex_corner(piece, v, l, o, h, band))
                     .or_else(|| {
                         curves_corner(piece, walls, near_edges, near_vertices, band)
-                            .map(|(v, w, h)| present_curves_corner(piece, v, w, h, band))
+                            .map(|(corner, horn)| present_curves_corner(piece, corner, horn, band))
                     })
             };
             let read = match corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices) {
@@ -14794,12 +14800,22 @@ impl Jet {
     }
 }
 
+/// **The second derivative of a curve as a graph** `b` over `a`, from its
+/// rates `τ` and second rates `κ` along the two axes, each `(a, b)`:
+/// `(τ_a·κ_b − τ_b·κ_a)/τ_a³`, the same whichever way the curve is run.
+fn graph_second(
+    (tau_a, tau_b): (Interval, Interval),
+    (kappa_a, kappa_b): (Interval, Interval),
+) -> Interval {
+    (tau_a * kappa_b - tau_b * kappa_a) / tau_a.powi(3)
+}
+
 /// **The read curve's graph over its column axis, to second order**, as
 /// [`leaving`] and [`leaves_curve`] read an other edge's height over it,
 /// `η = h_b − g(h_a)` (`a` the column axis): `slope` encloses `g′` over
 /// the columns (`τ_b/τ_a`, `τ` the curve's chart tangent over `ts`),
 /// `slope_at_end` encloses `g′` at the other edge's end, and `second` encloses `g″`
-/// (`(τ_a·κ_b − τ_b·κ_a)/τ_a³`, `κ` its second derivative over `ts`);
+/// ([`graph_second`], `κ` its second derivative over `ts`);
 /// `orient` turns η onto the face's side (the face's side times the sign
 /// of `τ_a`, decided at [`SELF_INTERSECTION_COLUMN`] over the columns and
 /// at the vertex alike).
@@ -14840,8 +14856,7 @@ impl OverGraph {
         if column_advance(jet.at_vertex.0) != Some(sign) {
             return None;
         }
-        let (kappa_a, kappa_b) = jet.second;
-        let second = (tau_a * kappa_b - tau_b * kappa_a) / tau_a.powi(3);
+        let second = graph_second((tau_a, tau_b), jet.second);
         let sign = if sign == Sign::Positive { 1.0 } else { -1.0 };
         Some(Self {
             slope: tau_b / tau_a,
@@ -15266,7 +15281,10 @@ fn corner_of(
 ///    where its rate off `E`'s line or graph is one sign, and at a straight
 ///    angle, where that rate holds zero at `V`, by its bend at order two,
 ///    standing across beside `V` within the depth, decided within ε
-///    ([`bends_onto_face`]); at a plane's horn read from its curve, where
+///    ([`bends_onto_face`]); at a plane's horn of two curves, where `O` runs
+///    back along `E`'s own ray, by the same bend and depth where tier 3's tie
+///    puts `O` on the face's side ([`horn_beside`]); at a plane's horn read
+///    from its curve, where
 ///    no order of contact decides the line, by tier 3's tie putting the
 ///    curve past the line toward its face, within the tie's conceded
 ///    first-order terms ([`horn_graph`]); over its whole length in `R`, so its far end
@@ -16696,8 +16714,7 @@ fn horn_beside(
         Axis::U => fv,
         Axis::V => fu,
     } * at(if above { 1.0 } else { -1.0 });
-    let toward_face = (tied.tie.parting_dir * at(tied.past)).dot(across);
-    Some(enclosure_sign_as(toward_face, SELF_INTERSECTION_DEPARTURE_SIDE) == Some(Sign::Positive))
+    Some(parts_toward(tied.parting(), across))
 }
 
 /// **What a run's other edge adds to `R`** ([`graph_read`]): its reach
@@ -17929,9 +17946,7 @@ fn present_vertex_corner<'a>(
     let horn = || {
         let end = LensVertex::tied(b, v, vc, (e.key, o.key), [End::of(e, v), Some(end)])?;
         let across = jet.du * n[0] + jet.dv * n[1];
-        let past = (end.tie.parting_dir * at(end.past)).dot(across);
-        (enclosure_sign_as(past, SELF_INTERSECTION_DEPARTURE_SIDE) == Some(Sign::Positive))
-            .then_some(())
+        parts_toward(end.parting(), across).then_some(())
     };
     match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
         Some(Sign::Positive) => {}
@@ -17960,17 +17975,18 @@ fn present_vertex_corner<'a>(
 /// two edges, of lower key first, and their harmonic chart curves, on
 /// a plane or a cylinder ([`quadrant_chart`]; a sphere's is not read,
 /// `work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`);
-/// a lens's corner too ([`alone_pair`]). `None` for anything else, and
-/// for two curves that lean on each other at `v` by no decided amount
-/// ([`curves_lean`]): a sector they bound is held by no quadrant at any
-/// depth.
+/// a lens's corner too ([`alone_pair`]). Two curves that lean on each other
+/// at `v` by no decided amount ([`curves_lean`]) are one only as a horn, with
+/// its ray ([`horn_ray`]): any other sector they bound, a straight angle or
+/// the face all round a horn, is held by no quadrant at any depth. `None` for
+/// that and for anything else.
 fn curves_corner(
     piece: &Piece<'_>,
     walls: &[usize],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
-) -> Option<(VertexKey, [usize; 2], [ChartCurve; 2])> {
+) -> Option<(CurvesCorner, Option<HornRay>)> {
     curves_corner_in(
         piece.surface,
         piece.boundary,
@@ -17992,7 +18008,7 @@ fn curves_corner_in(
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
-) -> Option<(VertexKey, [usize; 2], [ChartCurve; 2])> {
+) -> Option<(CurvesCorner, Option<HornRay>)> {
     let (v, [e, f]) = alone_pair(
         surface,
         b,
@@ -18017,14 +18033,17 @@ fn curves_corner_in(
     } else {
         (v, [f, e], [hf, he])
     };
-    // Leaning by no decided amount, only a horn ([`horn_axes`]).
-    if interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_none() {
-        let (_, [e, f], [he, hf]) = &corner;
-        let pair = [(b.edges.get(*e)?, he), (b.edges.get(*f)?, hf)];
-        horn_axes(surface, b, v, pair).map(drop)?;
+    if interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_some() {
+        return Some((corner, None));
     }
-    Some(corner)
+    let (_, [e, f], [he, _]) = &corner;
+    let horn = horn_ray(surface, b, v, (b.edges.get(*e)?, he), b.edges.get(*f)?)?;
+    Some((corner, Some(horn)))
 }
+
+/// A corner of two curves ([`curves_corner`]): its vertex, its two walls, of
+/// lower key first, and their chart curves.
+type CurvesCorner = (VertexKey, [usize; 2], [ChartCurve; 2]);
 
 /// **The two walls of a corner at a vertex the pair shares alone**: one
 /// shared vertex `v`, neither wall near and both open edges ending at
@@ -18152,11 +18171,16 @@ fn curves_lean(
 /// straight angle, and the face is it. A second tangent on the first's
 /// other side is a reflex corner: a plane through `V` signs no sector
 /// past a straight angle at first order, at any depth (`Structural`).
+///
+/// **At a horn** (`horn`, [`horn_ray`]) the two leave along one ray, which no
+/// lean tells apart, and the quadrant is narrow about it ([`HornRay::axes`]).
+/// Which side of the first the second stands on is tier 3's tie's to say.
+/// That it stands there all over `R` is decided here, at order two
+/// ([`HornRay::opens`]): the tie alone reads nothing.
 fn present_curves_corner<'a>(
     piece: &Piece<'a>,
-    v: VertexKey,
-    walls: [usize; 2],
-    charts: [ChartCurve; 2],
+    (v, walls, charts): CurvesCorner,
+    horn: Option<HornRay>,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
@@ -18166,28 +18190,6 @@ fn present_curves_corner<'a>(
     let ends = [e, f].map(|r| end_param(r, v));
     let [Some(first), Some(second)] = ends else {
         return Err(Unpresented::Local(None));
-    };
-    let [ue] = e.uses.as_slice() else {
-        return Err(Unpresented::Local(None));
-    };
-    let lean = curves_lean(
-        piece.surface,
-        piece.boundary,
-        v,
-        [(e, &charts[0]), (f, &charts[1])],
-    )
-    .ok_or(Unpresented::Local(None))?;
-    // The face's side of the first curve, as the sign its traversal at
-    // `V` turned a quarter toward the interior gives a lean.
-    let traversed = if ue.plus == (first.0 == End::Start) {
-        1.0
-    } else {
-        -1.0
-    };
-    let side = b.orientation().to_interior(traversed);
-    let at_an_angle = match interval_sign_as(lean * at(side), SELF_INTERSECTION_CORNER, band) {
-        Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
-        read => read.is_some(),
     };
     let periodic = periodic_axes(surface);
     let cell_mid = [
@@ -18201,11 +18203,23 @@ fn present_curves_corner<'a>(
         return Err(Unpresented::Local(None));
     }
     let vc = shifted(raw, turns_to(periodic, raw, cell_mid));
-    let horn = horn_axes(surface, b, v, [(e, &charts[0]), (f, &charts[1])]);
-    let [d1, d2] = [
-        tangent_away(&charts[0], first.0, first.1),
-        tangent_away(&charts[1], second.0, second.1),
-    ];
+    let angle = if horn.is_none() {
+        // Of the two sectors the face is the one toward the interior of the
+        // first, where the second leans that way.
+        let lean = curves_lean(surface, b, v, [(e, &charts[0]), (f, &charts[1])])
+            .ok_or(Unpresented::Local(None))?;
+        let side = at(side_leaving(b, e, first.0).ok_or(Unpresented::Local(None))?);
+        match interval_sign_as(lean * side, SELF_INTERSECTION_CORNER, band) {
+            Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
+            Some(_) => {}
+            None => return Err(Unpresented::Local(None)),
+        }
+        let [d1, d2] = [(first, &charts[0]), (second, &charts[1])]
+            .map(|((end, t, _), c)| tangent_away(c, end, t));
+        Some(leaned_axes(surface, vc, d1, d2).ok_or(Unpresented::Local(None))?)
+    } else {
+        None
+    };
     let [c1, c2] = charts;
     let legs = [
         Leg {
@@ -18221,13 +18235,59 @@ fn present_curves_corner<'a>(
             span: second.2,
         },
     ];
-    if at_an_angle {
-        let axes = leaned_axes(surface, vc, d1, d2).ok_or(Unpresented::Local(None))?;
-        present_quadrant(piece, v, &walls, vc, axes, &legs, band)
-    } else {
-        let axes = horn.ok_or(Unpresented::Local(None))?;
-        present_quadrant(piece, v, &walls, vc, axes, &legs, band)
+    match (horn, angle) {
+        (Some(horn), _) => present_horn(piece, v, walls, vc, &horn, &legs, band),
+        (None, Some(axes)) => present_quadrant(piece, v, &walls, vc, axes, &legs, band),
+        (None, None) => Err(Unpresented::Local(None)),
     }
+}
+
+/// **A horn's quadrant** ([`present_quadrant`], about the ray of `horn`), its
+/// two `legs` in `horn`'s order, where the horn is decided to open all over it
+/// ([`HornRay::opens`]).
+fn present_horn<'a>(
+    piece: &Piece<'a>,
+    v: VertexKey,
+    walls: [usize; 2],
+    vc: [Interval; 2],
+    horn: &HornRay,
+    legs: &[Leg; 2],
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
+    let axes = |lean| horn.axes(lean);
+    let read = present_quadrant(piece, v, &walls, vc, axes, legs, band)?;
+    match &read {
+        // `R`'s farthest point along the ray: `x·A + y·B` is `x + y` along it.
+        Presentation::Of(q) if horn.opens(piece.surface, vc, legs, q.x.1 + q.y.1, band) => Ok(read),
+        _ => Err(Unpresented::Local(None)),
+    }
+}
+
+/// **The side of an edge its face is on where it leaves an end** `end`, in a
+/// chart: `+1` left of the way out, `−1` right. The loop's own way along the
+/// edge, turned about where it comes into that end. `None` for an edge the
+/// face runs other than once.
+fn side_leaving(b: &Boundary, e: &Rim, end: End) -> Option<f64> {
+    let [u] = e.uses.as_slice() else {
+        return None;
+    };
+    let out = if u.plus == (end == End::Start) {
+        1.0
+    } else {
+        -1.0
+    };
+    Some(b.orientation().to_interior(out))
+}
+
+/// **Whether a tie's parting points along `across`**: the one reading of which
+/// side of one tied edge the other stands on, by its sign alone, off its
+/// enclosure ([`enclosure_sign_as`]), so no length or scale of either vector
+/// enters. `parting` runs from the edge asked about to the other
+/// ([`LensVertex::parting`]). Tier 3's own word for a horn against its
+/// complement ([`crate::rest_facts::Horn`]) is of the one face whose corner
+/// the tie is, and is not carried onto this lane.
+fn parts_toward(parting: Vec3<Interval>, across: Vec3<Interval>) -> bool {
+    enclosure_sign_as(parting.dot(across), SELF_INTERSECTION_DEPARTURE_SIDE) == Some(Sign::Positive)
 }
 
 /// **A corner's slide along its own carrier from the vertex `at` it is
@@ -18255,42 +18315,43 @@ fn slides_within(
     one_vertex((off - n * (off.dot(n) / n.dot(n))).norm(), band)
 }
 
-/// **A quadrant's axes about a horn's one ray** ([`present_curves_corner`]):
-/// two curves leaving `v` along one ray, tied there by tier 3, the face
-/// between them. `A = d − λm` and `B = d + λm` for a lean `λ`, `d` the
-/// first's tangent away from `v` and `m` square to it, both unit in the
-/// surface's metric, so the ray both leave by is strictly inside `Q`.
+/// **A horn's one ray, and which side of it the second edge is on**
+/// ([`horn_ray`]), in the chart of its face: `d` the first's tangent away from
+/// the vertex and `m` square to it, turned as the chart's `u` to `v`, both unit
+/// in the surface's metric; `side` (`±1`) the side along `m` the face, and by
+/// the tie the second edge, is on from the first.
+struct HornRay {
+    d: [f64; 2],
+    m: [f64; 2],
+    side: f64,
+}
+
+/// **The ray of two edges leaving `v` along one ray, the face between them**:
+/// tied there by tier 3, with the tie's parting putting the second past the
+/// first on the first's face side, the side its traversal has the face on.
+/// Turning from the first that way, the second is met at once. Where the
+/// parting puts it on the other side the face is the sector all round the two,
+/// which no quadrant holds: `None`, as where tier 3 kept no tie.
 ///
-/// **The face is between them, not round them**, where the tie's parting
-/// puts the second past the first on the first's face side, the side its
-/// traversal has the face on: turning from the first that way, the second
-/// is met at once. Where the parting puts it on the other side the face is
-/// the sector all round the two, which no quadrant holds: `None`, as where
-/// tier 3 kept no tie.
-fn horn_axes(
+/// **That side is all the tie gives.** It says how the two part at `v`. Tier 3
+/// leaves the sine between them undecided up to its band, so they may cross
+/// again beside `v`, as deep as that sine and their curvatures let them. What
+/// they do over a cell is [`HornRay::opens`]'s to decide.
+fn horn_ray(
     surface: &Surface<Interval>,
     b: &Boundary,
     v: VertexKey,
-    [(e, ce), (f, _)]: [(&Rim, &ChartCurve); 2],
-) -> Option<impl Fn(f64) -> ([Interval; 2], [Interval; 2]) + use<>> {
+    (e, ce): (&Rim, &ChartCurve),
+    f: &Rim,
+) -> Option<HornRay> {
     let ((e1, t1, _), (e2, _, _)) = (end_param(e, v)?, end_param(f, v)?);
-    let [ue] = e.uses.as_slice() else {
-        return None;
-    };
     let w = ce.at(t1);
     let tied = LensVertex::tied(b, v, w, (e.key, f.key), [Some(e1), Some(e2)])?;
-    let traversed = if ue.plus == (e1 == End::Start) {
-        1.0
-    } else {
-        -1.0
-    };
-    let side = b.orientation().to_interior(traversed);
+    let side = side_leaving(b, e, e1)?;
     let jet = surface.jet(w[0], w[1]);
     let d = tangent_away(ce, e1, t1);
-    // Square to the first's tangent, turned as the chart's `u` to `v`.
     let left = jet.du.cross(jet.dv).cross(jet.du * d[0] + jet.dv * d[1]);
-    let past = (tied.tie.parting_dir * at(tied.past)).dot(left) * at(side);
-    if enclosure_sign_as(past, SELF_INTERSECTION_DEPARTURE_SIDE) != Some(Sign::Positive) {
+    if !parts_toward(tied.parting(), left * at(side)) {
         return None;
     }
     let (du, dv, left) = (vmid(jet.du), vmid(jet.dv), unit(vmid(left))?);
@@ -18301,9 +18362,83 @@ fn horn_axes(
     }
     // `m` in the chart, whose two partials are square to one another on
     // every chart a quadrant is read on ([`quadrant_chart`]).
-    let m = [left.dot(du) / du.dot(du), left.dot(dv) / dv.dot(dv)].map(|x| x * length);
-    let axis = move |lean: f64| core::array::from_fn(|i| at(d[i] + lean * m[i]));
-    Some(move |lean: f64| (axis(-lean), axis(lean)))
+    Some(HornRay {
+        d: d.map(|x| x / length),
+        m: [left.dot(du) / du.dot(du), left.dot(dv) / dv.dot(dv)],
+        side,
+    })
+}
+
+impl HornRay {
+    /// The quadrant's axes for a lean `λ`: `A = d − λm` and `B = d + λm`, so
+    /// the ray is strictly inside `Q`.
+    fn axes(&self, lean: f64) -> ([Interval; 2], [Interval; 2]) {
+        let axis = |by: f64| core::array::from_fn(|i| at(self.d[i] + by * self.m[i]));
+        (axis(-lean), axis(lean))
+    }
+
+    /// **The second leg stands on the first's face side all over a reach
+    /// `far` along the ray, but for a dip within ε** ([`bends_onto_face`], as
+    /// [`leaves_curve`] reads a horn beside a shared arc). Each leg is a graph
+    /// over the ray up to `far`, its advance along it decided one sign. With
+    /// `η` the second's height over the first toward `side`, `η′(0)` is the
+    /// difference of their slopes at the vertex and `η″` that of their graphs'
+    /// second derivatives, each enclosed over its own parameters up to `far`.
+    /// `η″` is decided positive, and the depth `η′(0)²/(2·η″)`, which is how
+    /// far the second can stand on the wrong side beside the vertex, decided
+    /// within ε in metres.
+    ///
+    /// The two enclosures narrow with the cell, so arcs whose curvatures
+    /// differ by little against what each turns over the reach are read in a
+    /// smaller cell, or at none where the walk's depth ends first.
+    fn opens(
+        &self,
+        surface: &Surface<Interval>,
+        vc: [Interval; 2],
+        legs: &[Leg; 2],
+        far: f64,
+        band: Band,
+    ) -> bool {
+        let (d, m) = (self.d.map(at), self.m.map(at));
+        let det = d[0] * m[1] - d[1] * m[0];
+        let lin = |w: [Interval; 2]| {
+            [
+                (w[0] * m[1] - w[1] * m[0]) / det,
+                (d[0] * w[1] - d[1] * w[0]) / det,
+            ]
+        };
+        // A leg's slope at the vertex and its graph's second derivative.
+        let graph = |leg: &Leg| -> Option<(Interval, Interval)> {
+            let k = turns_to(periodic_axes(surface), leg.chart.at(leg.t_v), vc);
+            let c = leg.chart.in_frame(shifted(vc, k.map(|k| -k)), lin);
+            // Up to `far`, or the whole leg where it ends first.
+            let past = |t: f64| c.on(Axis::U, at(t)).lo() >= far;
+            let over = match leg.end {
+                End::Start => (leg.t_v.lo(), halved(leg.span, |t| !past(t)).1),
+                End::Finish => (halved(leg.span, past).0, leg.t_v.hi()),
+            };
+            let over = Interval::from_bounds(over.0, over.1);
+            let rate = |axis, t| c.rate(axis, t);
+            let along = rate(Axis::U, over);
+            if column_advance(along * at(leg.end.away())) != Some(Sign::Positive) {
+                return None;
+            }
+            let bend = graph_second(
+                (along, rate(Axis::V, over)),
+                (c.second_rate(Axis::U, over), c.second_rate(Axis::V, over)),
+            );
+            Some((rate(Axis::V, leg.t_v) / rate(Axis::U, leg.t_v), bend))
+        };
+        let (Some((r1, b1)), Some((r2, b2))) = (graph(&legs[0]), graph(&legs[1])) else {
+            return false;
+        };
+        // Constant over a plane's and a cylinder's chart ([`quadrant_chart`]),
+        // so the vertex's speed across the ray is the reach's.
+        let jet = surface.jet(vc[0], vc[1]);
+        let metres = (jet.du * m[0] + jet.dv * m[1]).norm().hi();
+        let side = at(self.side);
+        bends_onto_face((r2 - r1) * side, (b2 - b1) * side, metres, band)
+    }
 }
 
 /// **A notch's second piece** ([`present_notch`]): the quadrant at the
@@ -18694,8 +18829,9 @@ fn quadrant<'a>(
                 leg.span,
                 leg.end,
                 (held, 1.0),
-                // Two legs at an angle: the quadrant's frame holds no
-                // straight angle.
+                // Two legs at an angle, or both along a horn's ray: either
+                // way strictly between the quadrant's axes, so its frame
+                // holds no straight angle.
                 None,
                 [zero, zero],
                 band,
@@ -19120,6 +19256,12 @@ struct LensVertex {
 }
 
 impl LensVertex {
+    /// The direction the curve (the second edge asked of [`Self::tied`])
+    /// stands past the other: the tie's whole parting, turned to the curve's.
+    fn parting(&self) -> Vec3<Interval> {
+        self.tie.parting_dir * at(self.past)
+    }
+
     /// The end at `vertex` where tier 3 kept a tie between the straight
     /// edge `line` and the curve `curve`, each at its end in `at` where
     /// one is given; `None` where it kept none, which no reading of the
@@ -19236,12 +19378,12 @@ fn lens_leaves(
         .ok_or_else(unread)?;
     let runs = lens_runs(h, span, &legs, periodic, (reach.x, reach.y)).ok_or_else(unread)?;
     let mut read = Vec::with_capacity(ends.len());
-    for ((&LensVertex { tie, past, .. }, &(end, _)), t) in ends.iter().zip(&legs).zip(runs) {
+    for ((vertex, &(end, _)), t) in ends.iter().zip(&legs).zip(runs) {
         read.push(LensEnd {
             t,
             leaving: carrier.deriv(at(end.pick(span))) * at(end.away()),
-            past: tie.parting_dir * at(past),
-            arm: tie.arm,
+            past: vertex.parting(),
+            arm: vertex.tie.arm,
         });
     }
     lens_parts(carrier, (n, face), &read, band)
@@ -19277,8 +19419,7 @@ fn lens_parts(
     let face = at(face.signum());
     !ends.is_empty()
         && ends.iter().all(|end| {
-            enclosure_sign_as(end.past.dot(n) * face, SELF_INTERSECTION_DEPARTURE_SIDE)
-                == Some(Sign::Positive)
+            parts_toward(end.past, n * face)
                 && lens_bends(carrier, n, end.t, end.leaving, face, end.arm, band)
         })
 }
@@ -53194,7 +53335,7 @@ mod presentation_rows {
     }
 
     /// **A cylinder's horn at a vertex the pair shares alone is read about
-    /// its ray** ([`horn_axes`]): two ellipses' arcs, `v = ½ + a·(1 −
+    /// its ray** ([`horn_ray`]): two ellipses' arcs, `v = ½ + a·(1 −
     /// cos(u − 1))` at `a = ∓½`, leaving `(1, ½)` along the parallel, the
     /// face between them, tied by tier 3 along it with the second past the
     /// first up the axis. It is the quadrant with its corner at the vertex,
@@ -77165,7 +77306,7 @@ mod lens_reading_rows {
     }
 
     /// **A plane horn of two arcs at a vertex shared alone is read between
-    /// them, about their one ray** ([`horn_axes`]): `O` (key 1) of curvature
+    /// them, about their one ray** ([`horn_ray`]): `O` (key 1) of curvature
     /// `kappa` and `E` (key 2) of curvature two, both toward `+y`, leaving
     /// `V` along `+x`. The loop runs out along `O` and back along `E`, the
     /// face between them, and the presentation is the quadrant with its
@@ -77407,15 +77548,21 @@ mod lens_reading_rows {
     /// where the dip between them is within ε** ([`leaves_curve`],
     /// `crate::order_two`): tier 3's tie said to hold and put toward the
     /// face all the same, `O` leaves `V` on `E`'s far side by a lean and
-    /// crosses back, `lean²/(2·(2 − kappa))` deep between. A tenth of ε deep
-    /// it is conceded; from three ε on it is not, for there the face `E`'s
+    /// crosses back, `lean²/(2·(2 − kappa))` deep between. Up to ε deep
+    /// it is conceded; past it it is not, for there the face `E`'s
     /// side names is not where the boundary has it. Red if the horn is read
     /// off the tie and the bend without the rate at the vertex.
     #[test]
     fn a_plane_horn_whose_arcs_cross_again_is_read_only_within_eps() {
         use super::margin_rows::key;
         for kappa in [-1.0_f64, 1.0] {
-            for (deep, conceded) in [(0.1, true), (3.0, false), (30.0, false), (300.0, false)] {
+            for (deep, conceded) in [
+                (0.1, true),
+                (0.999, true),
+                (1.001, false),
+                (3.0, false),
+                (300.0, false),
+            ] {
                 let lean = (2.0 * (2.0 - kappa) * deep * band().zero()).sqrt();
                 for shared in [0, 1] {
                     assert_eq!(
@@ -78373,19 +78520,35 @@ mod lens_reading_rows {
         keys: [u64; 2],
         between: bool,
     ) -> Piece<'static> {
-        let (sin, cos) = ray.to_radians().sin_cos();
-        let turned = |(x, y): (f64, f64)| (x * cos - y * sin + off.0, x * sin + y * cos + off.1);
-        let arc = |k: f64| {
+        arc_corner(bends.map(|bend| (ray, bend, off)), keys, between, 1.0)
+    }
+
+    /// [`arc_horn`]'s corner with each arc its own: the ray it leaves along in
+    /// degrees, its bend, and how far it is moved from `V`. Tier 3's tie is
+    /// along the first's ray, the second past the first toward its left times
+    /// `tied`; none at zero.
+    fn arc_corner(
+        arcs: [(f64, f64, (f64, f64)); 2],
+        keys: [u64; 2],
+        between: bool,
+        tied: f64,
+    ) -> Piece<'static> {
+        let arc = |(ray, k, off): (f64, f64, (f64, f64))| {
+            let (sin, cos) = ray.to_radians().sin_cos();
+            let turned =
+                |(x, y): (f64, f64)| (x * cos - y * sin + off.0, x * sin + y * cos + off.1);
             let r = 1.0 / k.abs();
             let c = circle_from(turned((0.0, 1.0 / k)), off, r, k.signum());
             let far = turned((r * 1.0_f64.sin(), (1.0 - 1.0_f64.cos()) / k));
             ((c, (iv0(0.0), iv0(1.0))), far)
         };
-        let [(o, o_far), (e, e_far)] = bends.map(arc);
+        let [(o, o_far), (e, e_far)] = arcs.map(arc);
+        let (sin, cos) = arcs[0].0.to_radians().sin_cos();
+        let left = v3(-sin * tied, cos * tied, 0.0);
         let tie = Tie {
             ray: v3(cos, sin, 0.0),
-            parting: v3(-sin, cos, 0.0) * iv0(bends[1] - bends[0]),
-            parting_dir: v3(-sin, cos, 0.0),
+            parting: left * iv0((arcs[1].1 - arcs[0].1).abs()),
+            parting_dir: left,
             ..tie(keys, 1.0, 1.0, 0.5)
         };
         plane_piece(
@@ -78394,14 +78557,18 @@ mod lens_reading_rows {
                 rim(keys[1], [11, 12], e, !between),
             ],
             &[(11, (0.0, 0.0)), (12, e_far), (13, o_far)],
-            vec![(11, tie)],
+            if tied == 0.0 {
+                Vec::new()
+            } else {
+                vec![(11, tie)]
+            },
             ((-0.01, 0.01), (-0.01, 0.01)),
         )
     }
 
     /// **Two horns of two arcs at a vertex they share alone are parted
     /// where their rays differ and never where they do not**
-    /// ([`horn_axes`]): coplanar, tip to tip and at 30°, by the plane
+    /// ([`horn_ray`]): coplanar, tip to tip and at 30°, by the plane
     /// between their quadrants. Along one ray they are not, one over the
     /// other or one beside the other. Red if a horn's quadrant is too narrow
     /// to hold its arcs, or so wide it holds the other's ray.
@@ -78463,8 +78630,73 @@ mod lens_reading_rows {
         }
     }
 
+    /// **Each edge of a corner of two arcs is held to the shared vertex by
+    /// its own slide** ([`present_curves_corner`]), at a horn and at an angle:
+    /// both 0.9 ε along the plane that parts it from a horn behind it, it is
+    /// read; with either at 1.2 ε and the other within ε of that, it is not.
+    /// Red if one edge's slide is read for both, or a corner at an angle's not
+    /// at all.
+    #[test]
+    fn each_edge_of_a_corner_of_two_arcs_is_held_to_its_vertex() {
+        let behind = arc_horn(180.0, [-1.0, 1.0], [3, 4], true);
+        for (rays, tied, what) in [
+            ([0.0, 0.0], 1.0, "a horn"),
+            ([-20.0, 20.0], 0.0, "an angle"),
+        ] {
+            for (slides, read) in [([0.9, 0.9], true), ([0.5, 1.2], false), ([1.2, 0.5], false)] {
+                let arc = |i: usize| {
+                    let off = (0.0, slides[i] * band().zero());
+                    (rays[i], [-1.0, 1.0][i], off)
+                };
+                let corner = arc_corner([arc(0), arc(1)], [1, 2], true, tied);
+                assert_eq!(
+                    coplanar_at_v(&corner, &behind),
+                    read,
+                    "{what}, slides {slides:?}"
+                );
+            }
+        }
+    }
+
+    /// `p` in the square cell `half` either side of the origin.
+    fn in_cell(p: &Piece<'static>, half: f64) -> Piece<'static> {
+        let u = (-half, half);
+        Piece { u, v: u, ..*p }
+    }
+
+    /// **A horn of two arcs at a vertex alone is read where the dip between
+    /// them is within ε, and no deeper** ([`HornRay::opens`]), from a horn
+    /// behind it: the second leaves on the first's wrong side by a lean and
+    /// comes back, `lean²/(2·Δ)` deep for curvatures `Δ` apart. The lean is
+    /// inside the band at the arcs' length, so nothing at first order tells it
+    /// and tier 3 keeps such a tie; that puts `Δ` at a few tens of ε, told
+    /// apart in a cell some thousandths of `√Δ` wide and not in one a hundred
+    /// times that. Nor is the horn read with the tie put the other way. Red if
+    /// the tie's word is taken for the whole cell.
+    #[test]
+    fn a_horns_dip_at_a_vertex_alone_is_conceded_only_within_eps() {
+        let behind = arc_horn(180.0, [-1.0, 1.0], [3, 4], true);
+        let read = |deep: f64, tied: f64, wide: f64| {
+            let (eps, at_v) = (band().zero(), (0.0, 0.0));
+            let lean = 8.0 * eps;
+            let apart = lean * lean / (2.0 * deep * eps);
+            let half = 2e-3 * apart.sqrt() * wide;
+            let arcs = [(0.0, 1.0, at_v), (-lean.to_degrees(), 1.0 + apart, at_v)];
+            let horn = arc_corner(arcs, [1, 2], true, tied);
+            coplanar_at_v(&in_cell(&horn, half), &in_cell(&behind, half))
+        };
+        for (deep, conceded) in [(0.5, true), (0.99, true), (1.001, false), (2.3, false)] {
+            assert_eq!(read(deep, 1.0, 1.0), conceded, "{deep} eps deep");
+        }
+        assert!(!read(0.5, -1.0, 1.0), "the tie put the other way");
+        assert!(
+            !read(0.5, 1.0, 100.0),
+            "a cell too wide to tell the bends in"
+        );
+    }
+
     /// **Horns of two arcs that overlap are never parted, however their
-    /// rays lie** ([`horn_axes`]): two a hair apart, from a tenth of the band
+    /// rays lie** ([`horn_ray`]): two a hair apart, from a tenth of the band
     /// to a hundredth of a radian; and the complement of a horn, the face
     /// all round the arcs, against a horn it holds. Red if the complement is
     /// read as the horn.
@@ -78486,17 +78718,17 @@ mod lens_reading_rows {
     }
 
     /// **A horn far thinner than its quadrant is read as the quadrant**:
-    /// its arcs' curvatures a ten-thousandth apart, in a cell whose reach
-    /// bends them past the narrower lean ([`LEANS`]), so the quadrant opens
-    /// 14° either side. A coplanar sector off the
+    /// its arcs' curvatures a ten-thousandth apart, in a cell small enough to
+    /// tell them apart ([`HornRay::opens`]), where the quadrant opens 3.6°
+    /// either side ([`LEANS`]). A coplanar sector off the
     /// quadrant is parted from it. One inside the quadrant and off the face
     /// is not: the reading costs that certificate, it does not claim it. One
     /// over the face is not parted. Red if the quadrant is read as the
     /// face, or is narrower than the two arcs' bend over the cell.
     #[test]
     fn a_horn_thinner_than_its_quadrant_is_read_as_the_quadrant() {
-        let thin = arc_horn(0.0, [1.0, 1.0001], [1, 2], true);
-        for (from, to) in [(20.0, 80.0), (100.0, 260.0), (-80.0, -20.0)] {
+        let thin = in_cell(&arc_horn(0.0, [1.0, 1.0001], [1, 2], true), 1e-4);
+        for (from, to) in [(5.0, 80.0), (100.0, 260.0), (-80.0, -5.0)] {
             assert!(
                 horn_against_sector(&thin, from, to),
                 "the sector {from}° to {to}°, off the quadrant: parted"
