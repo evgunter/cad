@@ -17837,7 +17837,8 @@ enum Uncut {
     /// The face is no plane.
     Chart,
     /// Not exactly two edges of the face in the cell end at the vertex, or
-    /// one of them is closed or has more than one use.
+    /// one of them is closed, has more than one use, or has a length between
+    /// its ends that is not certified.
     Walls,
     /// Two lines: [`present_plane`] cuts them.
     Lines,
@@ -17846,7 +17847,8 @@ enum Uncut {
     /// Decided under a straight angle: one quadrant holds it.
     Convex,
     /// The two edges may leave the vertex along one ray, a horn or a slit:
-    /// no ray is decided between them.
+    /// no ray is decided between them, or none stands off the edge whose
+    /// corner is moved by a certified amount.
     OneRay,
     /// A quadrant is not presented over this cell: it holds more of the
     /// face's boundary than the corner, or an edge bends out of its
@@ -17948,7 +17950,7 @@ fn present_cut_corner<'a>(
         let away = unit_chart(away);
         let far = b.vertices.get(&r.ends[usize::from(r.ends[0] == v)]);
         let (far, near) = far.zip(b.vertices.get(&v)).ok_or(Uncut::Walls)?;
-        let chord = (*far - *near).norm();
+        let chord = (*far - *near).norm().ends().ok_or(Uncut::Walls)?;
         Ok((corner, away, into_face(r, u, v, away, b), chord, leg))
     };
     let key = |i: usize| b.edges.get(i).map(|r| r.key);
@@ -17966,7 +17968,8 @@ fn present_cut_corner<'a>(
     // along the first edge's tangent. Where it does not, the quadrants
     // overlap already and hold what is between them, so no corner is moved.
     let gap = [0, 1].map(|k| e.0[k] - f.0[k]);
-    let back = (cross(ray, gap) / cross(ray, e.1)).hi().max(0.0);
+    let short = (cross(ray, gap) / cross(ray, e.1)).ends();
+    let back = short.ok_or(Uncut::OneRay)?.hi().max(0.0);
     e.0 = [0, 1].map(|k| e.0[k] - at(back) * e.1[k]);
     let half = |(corner, away, _, _, leg): (_, [Interval; 2], _, _, Option<Leg>),
                 walls: [usize; 2]| {
