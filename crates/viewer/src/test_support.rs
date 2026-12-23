@@ -927,9 +927,9 @@ impl<S: crate::evalseam::IndexService> crate::evalseam::IndexService for Refusin
 pub fn unnamed_edge(node: RecipeNodeId, body: u32) -> pncad::select::UnnamedEntity {
     pncad::select::UnnamedEntity {
         node,
-        entity: editor_core::EntityRef {
+        entity: editor_core::names::EntityRef {
             body,
-            key: editor_core::EntityKey::Edge(pncad::topo::EdgeKey::default()),
+            key: editor_core::names::EntityKey::Edge(pncad::topo::EdgeKey::default()),
         },
     }
 }

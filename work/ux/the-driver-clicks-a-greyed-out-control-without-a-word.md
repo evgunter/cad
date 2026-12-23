@@ -2,10 +2,13 @@
 id: the-driver-clicks-a-greyed-out-control-without-a-word
 kind: issue
 title: the script driver clicks a greyed-out control, or a row's own label in place of a menu's choice, and says nothing
-status: open
+status: closed
 opened: 2026-12-23
 priority: P4
 cost: E
+branch: ux/keyboard-menu
+closed: 2026-12-23
+pr: 10089
 ---
 
 ## Finding
