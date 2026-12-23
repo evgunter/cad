@@ -1683,7 +1683,7 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
     for (spline, row) in [
         (
             straight_spline(7, 0.0, 3e-7, 1e-3),
-            RuledFaceRegion::<f64>::COMPONENT,
+            RuledFaceRegion::<f64>::COMPONENT.key(),
         ),
         (
             touching_parabola(7),
