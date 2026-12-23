@@ -2521,6 +2521,33 @@ mod tests {
         assert_eq!(got, Ok(Some(0)), "the ray leaves the arc behind");
     }
 
+    /// **A root at the point is listed where the ray's plane joins it to
+    /// the arc's end** ([`arc_crossings`]): a point on the circle thirty
+    /// zeros past the arc, and a ray a thousandth off the tangent. The
+    /// ray crosses the arc nowhere: the root is the end's, thirty zeros
+    /// behind it. Red where the root's own advance grazes the ray.
+    #[test]
+    fn a_ray_near_the_tangent_from_just_past_an_arc_is_counted() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let carrier = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let at = 1.0 + 30.0 * band.zero();
+        let along = at + core::f64::consts::FRAC_PI_2 + 1e-3;
+        let got = arc_crossings(
+            SurfaceKey::default(),
+            (&carrier, (0.0, 1.0)),
+            Vec3::new(0.0, 0.0, 1.0),
+            Point3::new(at.cos(), at.sin(), 0.0),
+            Vec3::new(along.cos(), along.sin(), 0.0),
+            band,
+        );
+        assert_eq!(got, Ok(Some(0)));
+    }
+
     /// A steep ellipse (`a/b = 20`) read at the band's own width in
     /// metres, not in unit coordinates: a point `12ε` off the major
     /// vertex, either side, is not on the conic — the smaller semi-axis

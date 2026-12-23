@@ -1576,6 +1576,49 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     }))
 }
 
+/// **[`read_in_turn_with`] for a question one attempt answers**: the
+/// attempt runs `readings` whole, whatever it reads in what order, and the
+/// record holds the answer and none of them. Where it does not answer, the
+/// reader's own refusal comes back, with whether an escalation was
+/// recorded for it (`ending`'s, or the first the attempt caught).
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn ask<A: Answer, V: Value, E>(
+    name: impl Names,
+    readings: impl FnOnce() -> Result<Answered<A, V>, E>,
+    ending: impl Fn(&E) -> AttemptEnd,
+) -> Result<Answered<A, V>, Refused<E>> {
+    let read = read_in_turn_with(name, [readings], |readings, _| {
+        Ok::<_, core::convert::Infallible>(readings().map_err(|report| Ended {
+            ending: ending(&report),
+            report,
+        }))
+    });
+    let unanswered = match read {
+        Ok(Ok(answered)) => return Ok(answered),
+        Ok(Err(unanswered)) => unanswered,
+        Err(never) => match never {},
+    };
+    let escalated = matches!(unanswered, Unanswered::Escalated { .. });
+    let Some((_, refusal)) = unanswered.into_attempts().pop() else {
+        unreachable!("the question's one attempt ended")
+    };
+    Err(Refused { refusal, escalated })
+}
+
+/// Why a question of [`ask`] was not answered.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Refused<E> {
+    /// The reader's refusal.
+    pub refusal: E,
+    /// Whether the record holds an escalation for it. One that ended on no
+    /// margin leaves none, and the caller says so on the record or argues
+    /// why it need not.
+    pub escalated: bool,
+}
+
 /// The one classification funnel of the kernel: notes `name` for the
 /// recorder, classifies `margin` against `band`, and names any
 /// indeterminate outcome. Every deciding crate routes its predicates
@@ -2609,6 +2652,31 @@ pub fn splice(recording: Detached) {
 /// would read, to the driver, as a node that decided.
 pub fn splice_superseded(recording: Detached) {
     splice_channels(recording, false);
+}
+
+/// **[`splice_superseded`], saying why** the outcome does not rest on what
+/// `recording` left undecided: the form a step of a question asked through
+/// the reader door uses, where the verdicts go with the attempt and an
+/// escalation dropped is all that is left to get wrong.
+pub fn supersede(recording: Detached, why: &'static str) {
+    let _ = why;
+    splice_superseded(recording);
+}
+
+/// **A step whose undecided readings stay unless `settled` says its
+/// outcome does not rest on them**, and then `why` ([`supersede`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a step's run, its escalations kept unless its caller says why not"
+)]
+pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce(&R) -> bool) -> R {
+    let (out, recording) = detached(work);
+    if settled(&out) {
+        supersede(recording, why);
+    } else {
+        splice(recording);
+    }
+    out
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for

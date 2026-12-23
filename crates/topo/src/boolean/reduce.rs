@@ -7457,7 +7457,7 @@ fn split_other_at_point<T: Decide + crate::props::AtRestPolicy>(
     let t = if let circle @ geom::Curve3::Circle(_) = curve.carrier() {
         let (t0, t1) = curve.params();
         match circle.on_carrier(p, geom::mid_param(t0, t1), band) {
-            Ok(geom::OnCarrier::On { t, .. }) => t,
+            Ok(geom::OnCarrier::On { t, .. }) => t.recorded(),
             // The caller placed the event ON this edge; a point
             // definitely off its carrier means two readings disagree,
             // which is a broken invariant, not a frontier.

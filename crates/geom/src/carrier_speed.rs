@@ -187,29 +187,6 @@ pub fn length_hi<T: SpanLocate>(carrier: &crate::Curve3<T>, a: T, b: T) -> T {
         .fold(T::zero(), |acc, x| acc + x)
 }
 
-/// **An upper bound on the carrier's length between `m` and `t`** (either
-/// order), in metres, for two parameters near each other: [`length_hi`],
-/// or the speed at `m` and the most it can grow over the run
-/// (`|C″|`'s bound there), whichever is less. A spline's [`length_hi`]
-/// charges the greatest speed of a whole piece of its net, which beside a
-/// slow end is many times the speed at hand. As [`length_hi`], certified
-/// at `Interval` and the same expression in round-to-nearest at `f64`.
-pub fn arc_hi<T: SpanLocate>(carrier: &crate::Curve3<T>, m: T, t: T) -> T {
-    let run = (t - m).abs();
-    let whole = length_hi(carrier, m, t);
-    let accel = match carrier {
-        crate::Curve3::Nurbs(n) => n.accel_upper_bound_over((m.min(t), m.max(t))),
-        _ => accel_hi(carrier),
-    };
-    let near = run * (speed_at_any(carrier, m) + accel * run);
-    // A crease, or a refused bound, bounds nothing by the speed at hand.
-    if geom_core::is_finite_length(near) {
-        whole.min(near)
-    } else {
-        whole
-    }
-}
-
 /// A sup on `|C′|` over the turn defect of the window that starts at `t0`
 /// and spans `extent` ([`turn_defect`]): [`window_speed`]'s sup about the
 /// defect's middle, over its reach. Never less than the speed anywhere on
@@ -263,6 +240,16 @@ pub fn turn_defect_rate<T: SpanLocate>(
 /// [`speed_range`]'s).
 pub fn accel_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
     Kind::of(carrier).accel_hi()
+}
+
+/// A bound on `|C″|` over the parameters `[t0, t1]`: a spline's over the
+/// run alone ([`crate::NurbsCurve3::accel_upper_bound_over`], infinite
+/// where the run may hold a crease), every other carrier's [`accel_hi`].
+pub fn accel_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> T {
+    match carrier {
+        crate::Curve3::Nurbs(n) => n.accel_upper_bound_over(run),
+        _ => accel_hi(carrier),
+    }
 }
 
 /// A bound on the carrier's curvature over every `t`: zero on a line,

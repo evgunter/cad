@@ -1827,42 +1827,6 @@ fn a_place_that_turns_over_a_box_is_not_recorded_as_its_witness() {
     );
 }
 
-/// **Each place on a span says which it is** ([`Span::read`],
-/// [`Span::place`]): inside, at either end and off, on a line's span at
-/// its middle, its ends and past it. Red where two of them share a
-/// record.
-#[test]
-fn each_place_on_a_span_has_a_record_of_its_own() {
-    let c = line();
-    let span = Span::new(&c, (0.0, 2.0));
-    let said = |t: f64| {
-        let q = c.eval(t);
-        let (_, read) = lane_log(|| span.read(q, t, band()));
-        let (_, placed) = lane_log(|| span.place(q, t, band()));
-        (read, placed)
-    };
-    let with = |on: &str, at: Option<&str>| {
-        let mut log = vec![on.to_owned()];
-        log.extend(at.map(|at| format!("curve_pair_span_at:{at}")));
-        log
-    };
-    for (t, sign, at) in [
-        (1.0, "Zero", Some("Zero")),
-        (0.0, "Zero", Some("Negative")),
-        (2.0, "Zero", Some("Positive")),
-        (3.0, "Positive", None),
-    ] {
-        assert_eq!(
-            said(t),
-            (
-                with(&format!("curve_pair_span_on:{sign}"), at),
-                with(&format!("curve_pair_span_within:{sign}"), at),
-            ),
-            "at {t}"
-        );
-    }
-}
-
 /// **A point read on by a restart is placed by the restart's own
 /// parameter, and its record says a restart answered** ([`Span::read`]).
 /// On the hairpin, a point of the return branch read from a seed on the
@@ -1903,5 +1867,133 @@ fn a_restarts_point_is_placed_by_its_own_parameter() {
     assert!(
         matches!(short.read(q, seed, band()), Ok(super::Reading::Off)),
         "off the short span"
+    );
+}
+
+/// **No member of a box answers otherwise than the box's record says**
+/// (ERROR-DESIGN E6; `Span::place`). An arc of an ellipse and a point
+/// across from it, whose foot over the arc is a far stationary point
+/// inside it. On the ellipse the point is past the arc; off it, its
+/// foot's place stands (`Span::far_inside`). Over a box from on to twelve
+/// zeros off, the carrier is undecided, and so is the place. Red where
+/// `far_inside` reads that as inside: the box's record then equals its
+/// witness's, at `Interval` and `Sym<Interval>`, and the member on the
+/// ellipse reads past.
+#[test]
+fn a_box_whose_member_reads_past_does_not_record_as_its_witness_inside() {
+    use geom_core::{Interval, Sym, SymBudget, sym};
+    fn read<T: geom::StoresFoot>(z: T) -> (Result<Place, geom::CarrierRefusal>, Vec<String>) {
+        let (o, x, f) = (T::zero(), T::one(), T::from_f64);
+        let c = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::new(o, o, o), Vec3::new(o, o, x), Vec3::new(x, o, o)),
+            geom_core::Size::fixture(f(3.0)),
+            geom_core::Size::fixture(x),
+        ));
+        let span = Span::new(&c, (f(0.5), f(2.6)));
+        lane_log(|| span.place(Point3::new(o, -x, z), f(1.55), band()))
+    }
+    let far = 12.0 * ZERO;
+    let witness = read(far);
+    let member = read(0.0);
+    assert_eq!((witness.0, member.0), (Ok(Place::Inside), Ok(Place::Past)));
+    let over = Interval::from_bounds(0.0, far);
+    let boxed = read(over);
+    let budget = SymBudget {
+        max_terms: 512,
+        max_degree: 16,
+    };
+    let (symbolic, _) = sym::with_session(budget, || {
+        read(Sym::param_over(sym::ParamSymbol::new(1), over, 0.0, far))
+    });
+    for (lane, (_, log)) in [("Interval", boxed), ("Sym<Interval>", symbolic)] {
+        assert_ne!(
+            log, witness.1,
+            "{lane}: certified, though a member reads past"
+        );
+    }
+}
+
+/// **A place, and an end, are recorded whole**: inside, at each end and
+/// past record apart, for both of the span's questions; and a point at
+/// one end whose chord to the other is undecided leaves that escalation.
+/// Red where [`Place`]'s record tells no end from inside, no past from
+/// within or no end from the other, or where the other end's chord is
+/// superseded.
+#[test]
+fn a_place_and_an_end_are_recorded_whole() {
+    let c = line();
+    let span = Span::new(&c, (0.0, 1.0));
+    let within = |s: &str| format!("curve_pair_span_within:{s}");
+    let on = |s: &str| format!("curve_pair_span_on:{s}");
+    let at = |s: &str| format!("curve_pair_span_at:{s}");
+    for (t, place, read) in [
+        (
+            0.0,
+            vec![within("Zero"), at("Negative")],
+            vec![on("Zero"), at("Negative")],
+        ),
+        (
+            0.5,
+            vec![within("Zero"), at("Zero")],
+            vec![on("Zero"), at("Zero")],
+        ),
+        (
+            1.0,
+            vec![within("Zero"), at("Positive")],
+            vec![on("Zero"), at("Positive")],
+        ),
+        (1.5, vec![within("Positive")], vec![on("Positive")]),
+    ] {
+        let q = c.eval(t);
+        assert_eq!(
+            lane_log(|| span.place(q, 0.5, band())).1,
+            place,
+            "place at {t}"
+        );
+        assert_eq!(
+            lane_log(|| span.read(q, 0.5, band())).1,
+            read,
+            "read at {t}"
+        );
+    }
+    let short = Span::new(&c, (0.0, 5.0 * ZERO));
+    // The start's own chord decides first, so the stop is the end whose
+    // reading leaves the start's chord behind it.
+    let (got, log) = lane_log(|| short.read(c.eval(5.0 * ZERO), 0.0, band()));
+    assert_eq!(got, Ok(super::Reading::End(SpanEnd::Stop)));
+    assert_eq!(
+        log,
+        [
+            on("Zero"),
+            at("Positive"),
+            "ESC curve_pair_span_end_chord".to_owned()
+        ]
+    );
+}
+
+/// **A span's restarted parameter is said to be one.** Two branches 0.2
+/// apart, read from a seed on the wrong one. Red where the record drops
+/// it.
+#[test]
+fn a_spans_restarted_parameter_is_on_its_record() {
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let c = Curve3::Nurbs(std::sync::Arc::new(
+        geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap(),
+            vec![p(0.0, 0.0), p(1.4, 0.0), p(1.4, 0.2), p(0.0, 0.2)],
+            vec![1.0; 4],
+        )
+        .unwrap(),
+    ));
+    let span = Span::new(&c, (0.0, 1.0));
+    let (got, log) = lane_log(|| span.read(c.eval(0.92), 0.08, band()));
+    assert!(
+        matches!(got, Ok(super::Reading::On { t, .. }) if (t - 0.92).abs() < 1e-6),
+        "{got:?}"
+    );
+    assert!(
+        log.contains(&"curve_pair_span_restarted:Positive".to_owned()),
+        "{log:?}"
     );
 }
