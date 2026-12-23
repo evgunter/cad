@@ -1164,7 +1164,7 @@ fn an_edge_parallel_to_a_spline_faces_boundary_refuses_at_a_dual() {
         matches!(
             &family,
             Err(BooleanError::Escalated { diag, .. })
-                if diag.predicate == Some("curve_face_lift_slope")
+                if diag.predicate == Some(geom_brep::LiftRead::Slope.key())
         ),
         "{family:?}"
     );
