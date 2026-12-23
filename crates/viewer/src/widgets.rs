@@ -4086,6 +4086,28 @@ mod tests {
         );
     }
 
+    /// Review of PR 10092, claim 6: the sweep reads a glyph in each way
+    /// the code can write one.
+    #[test]
+    fn review_10092_the_sweep_reads_every_way_a_glyph_is_written() {
+        let missed: Vec<&str> = [
+            r#"let a = "a → b";"#,
+            r#"let a = "\u{2192}";"#,
+            r#"let a = "\u{21_92}";"#,
+            r#"let a = "press '→' now";"#,
+            r#"text.push('→');"#,
+            r#"const ARROW: char = '\u{2192}';"#,
+        ]
+        .into_iter()
+        .filter(|source| {
+            !written_glyphs(source)
+                .iter()
+                .any(|(glyph, _)| *glyph == '→')
+        })
+        .collect();
+        assert!(missed.is_empty(), "written, and not swept: {missed:#?}");
+    }
+
     /// The sign of the join in the code's own notes, said only where an
     /// invariant broke and the app stops.
     const JOIN: char = '⊔';

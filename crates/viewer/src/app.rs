@@ -6797,6 +6797,46 @@ mod properties_pane_tests {
         assert_eq!(written(&driven).as_deref(), Some("gap + a"));
     }
 
+    /// Review of PR 10092, claim 3: a name alone typed over a pattern's
+    /// count starts at the count, and the pattern keeps its copies.
+    #[test]
+    fn review_10092_a_name_typed_as_a_patterns_count_keeps_it() {
+        let mut driven = Driven::with(vec![SessionOp::AddPattern {
+            input: extrude().into(),
+            count: 4,
+            rule: crate::session::PatternRuleSpec::Linear {
+                direction: crate::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: crate::test_support::len_mm(70.0),
+            },
+        }]);
+        driven.settle();
+        let doc = driven.app.session.committed_doc();
+        let index = doc
+            .vars()
+            .keys()
+            .copied()
+            .find(|&var| {
+                crate::props::index_count_edit(doc, var, pncad::document::Formula::count(3))
+                    .is_some()
+            })
+            .expect("the pattern's index");
+        let op = SessionOp::SetVariableText {
+            var: index,
+            text: "n".to_owned(),
+        };
+        driven.app.perform_batch(vec![op]);
+        driven.quiet();
+        driven.click(crate::pane::properties::NEW_VARIABLE_COMMIT);
+        driven.settle();
+        let doc = driven.app.session.committed_doc();
+        let n = doc.var_named("n").expect("declared");
+        assert_eq!(
+            crate::props::variable_value(doc, n),
+            Some(crate::props::SlotValue::Count(4)),
+            "the name alone changes nothing that is built"
+        );
+    }
+
     /// **The placement editor derives one draft state's bundle once**:
     /// frames drawn over one draft, a value typed into a field and not
     /// yet committed among them, leave the session's one proposal of it
@@ -15562,6 +15602,135 @@ mod properties_pane_tests {
                 mated.driven.app.session.history().len(),
                 states + 1,
                 "one step"
+            );
+        }
+
+        /// The value field of the freedom `coord`, typed into and left by
+        /// Enter.
+        fn type_value(
+            mated: &mut Mated,
+            coord: &pncad::document::Coord<pncad::document::Operand>,
+            text: &str,
+        ) {
+            let painted = mated.painted();
+            let at = painted
+                .windows(2)
+                .find(|pair| pair[0].0.starts_with(&format!("{} =", coord.name())))
+                .map(|pair| pair[1].1.center())
+                .unwrap_or_else(|| panic!("{}: {painted:?}", coord.name()));
+            let key = |key, modifiers| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            };
+            mated.driven.click_at(at);
+            mated
+                .driven
+                .frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+            mated.driven.frame(vec![egui::Event::Text(text.to_owned())]);
+            mated
+                .driven
+                .frame(vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
+            mated.driven.settle();
+        }
+
+        /// Whether any row or value of `copy` reads a variable named `gap`.
+        fn reads_gap(mated: &Mated, copy: RecipeNodeId) -> bool {
+            let doc = mated.driven.app.session.committed_doc();
+            let editor = crate::placement::PlacementEditor::edit(doc, copy).expect("a placement");
+            let door = editor.door().expect("open").base.clone();
+            door.constraints
+                .iter()
+                .filter_map(|constraint| constraint.value())
+                .any(|value| crate::placement::value_text(doc, &value.by).contains("gap"))
+        }
+
+        /// Review of PR 10092, claim 1: a text typed as one copy's value is
+        /// not entered as another copy's, whose editor is open by the time
+        /// the offer is taken.
+        #[test]
+        fn review_10092_an_offer_typed_on_one_copy_is_not_entered_on_another() {
+            let slide = <pncad::document::Coord<pncad::document::Operand>>::slide(
+                pncad::document::TargetAxis::X,
+            );
+            let mut mated = Mated::new();
+            type_value(&mut mated, &slide, "gap");
+            assert_eq!(mated.driven.app.drafts.new_variable_name, "gap", "offered");
+            let other = crate::placement::PlacementEditor::edit(
+                mated.driven.app.session.committed_doc(),
+                mated.copies[0],
+            )
+            .expect("the other copy is a placement");
+            mated.driven.app.tools.open_placement(other);
+            mated.driven.quiet();
+            mated
+                .driven
+                .click(crate::pane::properties::NEW_VARIABLE_COMMIT);
+            mated.driven.settle();
+            assert!(
+                !reads_gap(&mated, mated.copies[0]),
+                "`gap` was typed on the other copy, and entered on this one"
+            );
+        }
+
+        /// Review of PR 10092, claim 1: an offset's row removed above the
+        /// one that asked, in a draft the document has not taken, leaves the
+        /// text with the row it was typed in or nowhere.
+        #[test]
+        fn review_10092_an_offset_offer_does_not_move_to_another_row() {
+            let mut mated = Mated::new();
+            mated.click("add a mate", 0);
+            mated.click("add a mate", 0);
+            let painted = mated.painted();
+            let offsets: Vec<egui::Rect> = painted
+                .iter()
+                .filter(|(run, _)| run == "offset =")
+                .map(|(_, rect)| *rect)
+                .collect();
+            let nth = offsets.len() - 2;
+            let row = mated.editor().rows().len() - 2;
+            let key = mated.editor().rows()[row].key();
+            mated.driven.click_at(egui::pos2(
+                offsets[nth].right() + 30.0,
+                offsets[nth].center().y,
+            ));
+            mated
+                .driven
+                .frame(vec![egui::Event::Text("gap".to_owned())]);
+            mated.driven.frame(vec![egui::Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+            mated.driven.settle();
+            assert_eq!(mated.driven.app.drafts.new_variable_name, "gap", "offered");
+            // The row that asked goes; the row after it takes its number.
+            let painted = mated.painted();
+            let removes = painted
+                .iter()
+                .filter(|(run, _)| run == crate::pane::properties::REMOVE_CONSTRAINT)
+                .count();
+            mated.click(crate::pane::properties::REMOVE_CONSTRAINT, removes - 2);
+            mated.driven.settle();
+            assert!(
+                mated.editor().rows().iter().all(|held| held.key() != key),
+                "premise: the row that asked is gone"
+            );
+            mated
+                .driven
+                .click(crate::pane::properties::NEW_VARIABLE_COMMIT);
+            mated.driven.settle();
+            assert!(
+                mated
+                    .editor()
+                    .rows()
+                    .iter()
+                    .all(|held| held.offset().is_none()),
+                "the offset is entered on a row it was not typed in"
             );
         }
 
