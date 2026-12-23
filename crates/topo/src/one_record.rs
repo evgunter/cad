@@ -704,7 +704,7 @@ pub(crate) fn mint<T: geom_brep::ScalarLanes>(
     if class.iter().all(|w| w.record == first.record) {
         return Ok(None);
     }
-    let kept = &class[chosen(class.len(), |i| read_as_kept(body, class, i, band))?];
+    let kept = &class[first_that_holds(class.len(), |i| read_as_kept(body, class, i, band))?];
     let retired = class
         .iter()
         .filter(|w| w.record != kept.record)
@@ -764,11 +764,21 @@ pub(crate) fn read_as_kept<T: geom_brep::ScalarLanes>(
         })
 }
 
-/// **Which record of a class is kept**, given the class's `n` records
-/// and its reading against each as the kept one (`read`, none where it
-/// holds): the first listed that holds, read in list order and no
-/// further; none holding, the refusal of the first listed.
-fn chosen<R>(n: usize, mut read: impl FnMut(usize) -> Option<R>) -> Result<usize, R> {
+/// **Which record of a class is kept** (`[topo.one-record.kept]`), given
+/// the class's `n` records and its reading against each as the kept one
+/// (`read`, none where it holds): the first listed that holds, read in
+/// list order and no further. The one statement of the rule, for every act
+/// that leaves several records on one: an import takes it over the file's
+/// records, before there is a body.
+///
+/// # Errors
+///
+/// None holding, the refusal of the first listed.
+///
+/// # Panics
+///
+/// Where the class has no record.
+pub fn first_that_holds<R>(n: usize, mut read: impl FnMut(usize) -> Option<R>) -> Result<usize, R> {
     let mut first = None;
     for i in 0..n {
         match read(i) {
@@ -881,7 +891,7 @@ pub(crate) fn mint_across<T: geom_brep::ScalarLanes>(
                 },
             })
     };
-    let k = chosen(class.len(), unheld)?;
+    let k = first_that_holds(class.len(), unheld)?;
     let (kb, kept) = &class[k];
     Ok(Some(Across {
         kept: (*kb, kept.record),

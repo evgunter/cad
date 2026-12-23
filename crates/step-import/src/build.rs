@@ -611,7 +611,12 @@ fn choose(
             (file, eps_band),
         );
     }
-    analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band))
+    // Two faces the file leaves undecided as one locus have no edge the
+    // build can describe unless their surfaces cross definitely: what
+    // would decide it is whether they are one.
+    analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).map_err(|unbuilt| {
+        crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(unbuilt)
+    })
 }
 
 /// [`topo::section_near`] of the pair at `band`, through the printed
