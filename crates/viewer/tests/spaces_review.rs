@@ -673,7 +673,7 @@ mod driven {
         let mut doc = Doc::empty_derived("four", tol);
         for i in 0..4u8 {
             let (next, node) = block(&doc, [0.02 * f64::from(i), 0.0], [0.01; 3], tol);
-            let label = Some(Label::new(&format!("Block {i}")).expect("a label"));
+            let label = Some(Label::new(format!("Block {i}")).expect("a label"));
             doc = super::edited(&next, DocEdit::SetLabel { node, label }, tol).0;
         }
         let mut d = on("review-four", doc);

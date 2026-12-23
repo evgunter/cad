@@ -3047,21 +3047,17 @@ pub fn relating_words(
     for relation in relates {
         let into = match relation {
             Relation::Move { placement, into } => {
-                moved.push(crate::tree::said(&pncad::document::sentence!(
-                    Speaker::of(doc).node(*placement)
-                )));
+                moved.push(crate::tree::name_of(doc, *placement));
                 into
             }
             Relation::Place { body, into } => {
-                placed.push(crate::tree::said(&operand_said(doc, body)));
+                placed.push(crate::tree::said_in(doc, &operand_said(doc, body)));
                 into
             }
         };
         home = Some(*into);
     }
-    let home = crate::tree::said(
-        &pncad::document::Said(&doc.spoken_space(home?), Speaker::of(doc)).sentence(),
-    );
+    let home = crate::spaces::Stands::at(doc, home?).name();
     let acts = [("move", moved), ("place", placed)]
         .into_iter()
         .filter(|(_, named)| !named.is_empty())
