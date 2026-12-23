@@ -31,3 +31,5 @@ Found by both designers of the admitted-fit map fork (`[ev]` PR 9223, rounds 4â€
 - the lift hands out the stored row behind accessors that move what they read in the reader's own tracked arithmetic.
 
 Which one is the representation the admitted-fit arm unit (`an-admitted-fit-is-a-pcurve-arm-of-its-own`) rules at its spec, so this row is closed by that unit or beside it.
+
+**2026-12-23 (PR 9245 landed).** The unit chose the second representation for a fit alone: the stored row beside its deck element, the translation summed at each read (`geom_brep::LiftedImage::Beside`). A stated net and a closed form are still moved as data. Neither sum's rounding is charged that I could find by reading, so this row stays open for all three. `bezier_pieces` has changed since this was written: it no longer enters its control points through `Tracked::exact`.

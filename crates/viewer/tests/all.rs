@@ -179,6 +179,10 @@ mod msolve5_unplaced_read_badge;
 mod node_labels;
 #[path = "offers.rs"]
 mod offers;
+#[path = "one_editor.rs"]
+mod one_editor;
+#[path = "one_editor_review.rs"]
+mod one_editor_review;
 #[path = "one_reader_review.rs"]
 mod one_reader_review;
 #[path = "panel_display.rs"]
