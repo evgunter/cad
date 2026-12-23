@@ -44,7 +44,7 @@ fn posture_over(
     surface: &geom::Surface<f64>,
 ) -> CoveredPosture {
     let span = Span::new(carrier, span);
-    covered_posture(cross(&span, surface, band()), !carrier.is_curved())
+    covered_posture(&cross(&span, surface, band()), !carrier.is_curved())
 }
 
 /// The covered posture of `carrier`'s whole turn against `surface`.
@@ -205,7 +205,7 @@ fn a_method_sign_in_band_is_the_zero_posture() {
 /// The covered posture of a refusal with the one window `why`.
 fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
     covered_posture::<f64>(
-        Err(geom_brep::curve_face::CrossRefusal {
+        &Err(geom_brep::curve_face::CrossRefusal {
             beside_ends: Vec::new(),
             found: Vec::new(),
             windows: vec![geom_brep::curve_face::Undecided {
@@ -367,7 +367,7 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
     let limit = method(MeetFault::Unsettled(Unsettled::Exhausted));
     let read = |whys: &[geom_brep::curve_face::CrossWhy], found: Vec<Meeting<f64>>| {
         covered_posture::<f64>(
-            Err(CrossRefusal {
+            &Err(CrossRefusal {
                 beside_ends: Vec::new(),
                 found,
                 windows: whys

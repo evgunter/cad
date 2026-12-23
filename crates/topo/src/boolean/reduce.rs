@@ -2514,6 +2514,220 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     if touches.is_empty() {
         return Ok(None);
     }
+    first_landing((y, face), touches, band)
+}
+
+/// **Where a covered curve `x`'s edge, an end of it on `face`'s carrier
+/// (`on`), touches `face` strictly inside itself**: a
+/// [`CurvedEvent::Pierce`] the sweep splits the edge at and reads each
+/// fragment again from, or `None` where the ends are the pair's whole
+/// incidence.
+///
+/// The cover holds the edge in one closed side of the carrier, so its
+/// residual there is one-signed. Along a line against a cylinder or a
+/// sphere it is convex too, so its zeros are one point or one interval,
+/// which the end on the carrier accounts for. No other pair has that: a
+/// line touches a torus wherever it meets the tangent circle, and a conic
+/// touches any of these surfaces at several points.
+///
+/// Two readings together find the touches:
+///
+/// - the crossing reading `answer` ([`geom_brep::curve_face::cross()`])
+///   holds, in its touches and windows, every stretch of the edge that
+///   comes within the band of the carrier, and cannot place a touch;
+/// - the curve the two carriers are tangent along ([`touch_locus`]) is
+///   every point where they meet, so the edge's meetings with it are the
+///   touches, placed ([`geom_brep::curve_pair::meet`]).
+///
+/// So a stretch is an end's, or holds a meeting, or is off the face. One
+/// that is none of these comes within the band of the face where the
+/// carriers do not meet, and nothing places it: it refuses.
+///
+/// **Which meetings are an end's.** One at the end is. An end on the
+/// carrier may stand off the locus, within the strip about it where the
+/// two carriers part by less than the band. The one meeting in that end's
+/// stretch is then the same contact, and is not split off it.
+///
+/// # Errors
+///
+/// `frontier`'s, where a stretch is not placed: no locus or no reading of
+/// the edge against it, a stretch nothing accounts for, the edge in band
+/// of the carrier over its whole length and not along the locus, a
+/// crossing, which the cover rules out, or a touch the face's trim does
+/// not place. A landing's or a ball's escalation;
+/// [`BooleanError::ClassificationInvariant`] for a reading's fault.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
+// face_reading::window_off_face; reads no bracket of its own
+#[allow(clippy::too_many_arguments)]
+fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
+    (y, face, surface): (&Body<T>, FaceKey, &geom::Surface<T>),
+    on: [bool; 2],
+    answer: &CrossAnswer<T>,
+    declared: &super::GluedPairs<T>,
+    band: Band,
+    frontier: impl Fn() -> BooleanError,
+) -> Result<Option<CurvedEvent<T>>, BooleanError> {
+    use geom_brep::curve_face::{Crossings, MeetingKind, OnSpan, Pose};
+    use geom_brep::curve_pair::{Hit, Span, SpanEnd, meet};
+    let view = x.proven_edge(edge_key);
+    let curve = certified(view)?;
+    let (t0, t1) = curve.params();
+    let span = Span::new(curve.carrier(), (t0, t1));
+    let mut touches = Vec::new();
+    // Whether the locus is met at each end.
+    let mut met = [false; 2];
+    let mut read = false;
+    if let Some(locus) = touch_locus((x, x_is), view.record(), (y, face), declared, band)?
+        && let Some(window) = locus_window(&locus, x, view)
+        && let Ok(meetings) = meet(&span, &Span::new(&locus, window), band)
+    {
+        // Along the locus the edge lies on the carrier, and touches it at
+        // no point apart from its ends.
+        if meetings.shared.is_some() {
+            return Ok(None);
+        }
+        read = true;
+        for m in meetings.points {
+            match m.on_a {
+                Hit::On { t, .. } => touches.push((t, m.point)),
+                Hit::End(SpanEnd::Start) => met[0] = true,
+                Hit::End(SpanEnd::Stop) => met[1] = true,
+            }
+        }
+    }
+    let mut stretches = Vec::new();
+    let meetings = match answer {
+        Ok(Crossings {
+            pose: Pose::Lies(_) | Pose::Through(_),
+            ..
+        }) => return Err(frontier()),
+        Ok(found) => &found.meetings,
+        Err(refusal) => {
+            for w in &refusal.windows {
+                if let Some(what) = w.why.fault() {
+                    return Err(BooleanError::ClassificationInvariant { what });
+                }
+                stretches.push(w.window);
+            }
+            &refusal.found
+        }
+    };
+    for m in meetings {
+        match (m.kind, m.on_span) {
+            (MeetingKind::Touch { arc }, _) => stretches.push(arc),
+            (MeetingKind::Cross, OnSpan::End(_) | OnSpan::Joined { .. }) => {}
+            (MeetingKind::Cross, OnSpan::Inside) => return Err(frontier()),
+        }
+    }
+    // A parameter is outside a stretch where it is decided past an end of
+    // it: the stretch is a reading of that very touch, so an order the
+    // scalar cannot tell is the touch at the stretch's edge.
+    let past = |s: T, t: T| {
+        geom_core::k_stats::param_order("bool_touch_in_stretch", s, t) == Ok(Sign::Positive)
+    };
+    for (lo, hi) in stretches {
+        let holds = |t: T| !past(lo, t) && !past(t, hi);
+        let mut accounted = false;
+        for (i, t) in [t0, t1].into_iter().enumerate() {
+            if !(read && on[i] && holds(t)) {
+                continue;
+            }
+            accounted = true;
+            if met[i] {
+                continue;
+            }
+            // The end stands off the locus: the stretch's meeting is its.
+            let own: Vec<usize> = (0..touches.len())
+                .filter(|&k| holds(touches[k].0))
+                .collect();
+            match own[..] {
+                [] => {}
+                [k] => {
+                    touches.remove(k);
+                }
+                _ => return Err(frontier()),
+            }
+        }
+        if !accounted
+            && !touches.iter().any(|&(t, _)| holds(t))
+            // question-mark: not-a-search — touch_inside: every stretch is accounted for, or
+            // the pair refuses.
+            && !super::face_reading::window_off_face(y, face, surface, &span, (lo, hi), band)?
+        {
+            return Err(frontier());
+        }
+    }
+    match first_landing((y, face), touches, band)? {
+        Some(CurvedEvent::None) => Ok(None),
+        Some(event) => Ok(Some(event)),
+        None => Err(frontier()),
+    }
+}
+
+/// **The curve an edge's covering parent and `face` are tangent along**,
+/// as a carrier: the locus the glue keeps
+/// ([`super::GluedPairs::tangent_locus`]), the rim of a junction
+/// ([`super::GluedPairs::junction_rim`]), or the rim two faces glued
+/// tangent both end on ([`crate::rim_wedge::shared_rim`]), of which the
+/// glue keeps no locus. A cover along any of them is a global side
+/// ([`super::tangency_certifies_side`]), and the two carriers then meet on
+/// that curve alone.
+///
+/// # Errors
+///
+/// The [`Coincide::Rim`] coincidence where whether the two faces end on
+/// one circle is in band.
+fn touch_locus<T: Decide + crate::props::AtRestPolicy>(
+    (x, x_is): (&Body<T>, Operand),
+    edge: &crate::entity::Edge,
+    (y, face): (&Body<T>, FaceKey),
+    declared: &super::GluedPairs<T>,
+    band: Band,
+) -> Result<Option<geom::Curve3<T>>, BooleanError> {
+    let y_is = x_is.other();
+    let parents: Vec<FaceKey> = covering_parents(x, x_is, edge, face, declared)
+        .map(|(f, _)| f)
+        .collect();
+    let kept = parents.iter().find_map(|&f| {
+        declared
+            .tangent_locus(x_is, f, y_is, face)
+            .or_else(|| Some(declared.junction_rim(x_is, f, y_is, face)?.0.circle()))
+    });
+    if kept.is_some() {
+        return Ok(kept);
+    }
+    for f in parents {
+        if declared.class_of(x_is, f, y_is, face) != Some(super::GlueClass::Tangent) {
+            continue;
+        }
+        let read = edge_face_read(x, x_is, edge, face, declared, Coincide::Rim);
+        // question-mark: not-a-search — touch_locus: a rim in band is the pair's own question,
+        // which another parent's rim does not answer.
+        let rim = crate::rim_wedge::shared_rim(x, f, y, face, band)
+            .map_err(|diag| BooleanError::coincidence(Coincide::Rim, read, diag))?;
+        if let Some((rim, _)) = rim {
+            return Ok(Some(rim.circle()));
+        }
+    }
+    Ok(None)
+}
+
+/// **The event of an edge's touches on the glued locus**, each at its
+/// parameter and point, in the reader's order: every one is placed in
+/// `face`'s trim before any is acted on, and the first that lands in the
+/// face or on its boundary is a [`CurvedEvent::Pierce`];
+/// [`CurvedEvent::None`] where every one lands outside it. `None` where a
+/// landing is unplaced.
+///
+/// # Errors
+///
+/// A landing's escalation ([`landing`]).
+fn first_landing<T: geom_brep::ScalarLanes>(
+    (y, face): (&Body<T>, FaceKey),
+    touches: Vec<(T, Point3<T>)>,
+    band: Band,
+) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     let placed = touches
         .into_iter()
         .map(|(t, p)| landing(y, face, p, band).map(|at| (t, p, at)))
@@ -3570,15 +3784,15 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // typed. So a near miss never builds a different body; where
             // nothing settles it, it refuses where a miss would build
             // (`work/germ/a-covered-near-miss-no-vertex-splits-refuses-where-a-miss-builds.md`).
+            let crossed = (covered && !on_carrier).then(|| {
+                let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+                geom_brep::curve_face::cross(&span, &surface, band)
+            });
             let clearance = if on_carrier {
                 Some(Ok(Sign::Zero))
-            } else if covered {
-                let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+            } else if let Some(answer) = &crossed {
                 Some(
-                    match covered_posture(
-                        geom_brep::curve_face::cross(&span, &surface, band),
-                        !curve.carrier().is_curved(),
-                    ) {
+                    match covered_posture(answer, !curve.carrier().is_curved()) {
                         CoveredPosture::Sign(sign) => Ok(sign),
                         CoveredPosture::InBand(diag) => Err(diag),
                         CoveredPosture::Frontier => return Err(frontier()),
@@ -3668,33 +3882,14 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     if let Interior::Crossing(event) = inside {
                         return Ok(event);
                     }
-                    let side = |p: Point3<T>| {
-                        geom_core::k_stats::decide_reported(
-                            "bool_vertex_face_side",
-                            Margin::of(geom_brep::implicit_residual(&surface, p)),
-                            band,
-                        )
-                    };
-                    let mut ends = [None, None];
-                    for (i, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
-                        let decided = side(pw).map_err(|diag| {
+                    let mut decided = [None, None];
+                    for (i, p) in [pu, pv].into_iter().enumerate() {
+                        let end = side(p).map_err(|diag| {
                             let which = Coincide::VertexOnCoveredFace;
                             BooleanError::coincidence(which, read(which), diag)
                         })?;
-                        match decided.sign {
-                            Sign::Zero => {
-                                ends[i] = Some(vertex_on_curved_face(
-                                    x_is,
-                                    y,
-                                    w,
-                                    pw,
-                                    face,
-                                    decided.margin,
-                                    contacts,
-                                    band,
-                                    tol,
-                                )?);
-                            }
+                        match end.sign {
+                            Sign::Zero => decided[i] = Some(end.margin),
                             // Definitely off at this end, on the side the
                             // certificate puts the parent: honestly
                             // eventless, and not an endpoint the rule
@@ -3703,6 +3898,29 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             // out, and keeps the door.
                             sign if admitted(sign) => {}
                             Sign::Positive | Sign::Negative => return Err(frontier()),
+                        }
+                    }
+                    let on = decided.map(|end| end.is_some());
+                    if let Some(answer) = &crossed
+                        && on != [false; 2]
+                        && let Some(event) = touch_inside(
+                            (x, x_is, edge_key),
+                            (y, face, &surface),
+                            on,
+                            answer,
+                            declared,
+                            band,
+                            frontier,
+                        )?
+                    {
+                        return Ok(event);
+                    }
+                    let mut ends = [None, None];
+                    for (i, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
+                        if let Some(margin) = decided[i] {
+                            ends[i] = Some(vertex_on_curved_face(
+                                x_is, y, w, pw, face, margin, contacts, band, tol,
+                            )?);
                         }
                     }
                     let on = OnCurved {
@@ -3802,6 +4020,27 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     let (d1, d2) = (side(pu).map_err(on_face)?, side(pv).map_err(on_face)?);
     let (s1, s2, m1, m2) = (d1.sign, d2.sign, d1.margin, d2.margin);
+    // What a covered line with the ends `on` the carrier touches strictly
+    // inside itself: nothing on a cylinder or a sphere, where its residual
+    // is convex ([`touch_inside`]).
+    let line_touch_inside = |y: &Body<T>, on| {
+        if matches!(
+            surface,
+            geom::Surface::Cylinder { .. } | geom::Surface::Sphere { .. }
+        ) {
+            return Ok(None);
+        }
+        let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+        touch_inside(
+            (x, x_is, edge_key),
+            (y, face, &surface),
+            on,
+            &geom_brep::curve_face::cross(&span, &surface, band),
+            declared,
+            band,
+            frontier,
+        )
+    };
     match (s1, s2) {
         // The one-sided cover rung: a covered line with endpoint(s) ON
         // the carrier takes the planar sweep's endpoint posture — the
@@ -3859,6 +4098,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if let Interior::Crossing(event) = inside {
                 return Ok(event);
             }
+            if !on_carrier && let Some(event) = line_touch_inside(y, [true, true])? {
+                return Ok(event);
+            }
             let hu = vertex_on_curved_face(x_is, y, u, pu, face, m1, contacts, band, tol)?;
             let hv = vertex_on_curved_face(x_is, y, v, pv, face, m2, contacts, band, tol)?;
             let on = OnCurved {
@@ -3876,6 +4118,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 on_line,
                 "a covered circle keeps the frontier at the circle rung"
             );
+            if let Some(event) = line_touch_inside(y, [true, false])? {
+                return Ok(event);
+            }
             let h = vertex_on_curved_face(x_is, y, u, pu, face, m1, contacts, band, tol)?;
             Placement::declared([Some(h), None], false).ok_or_else(frontier)
         }
@@ -3884,6 +4129,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 on_line,
                 "a covered circle keeps the frontier at the circle rung"
             );
+            if let Some(event) = line_touch_inside(y, [false, true])? {
+                return Ok(event);
+            }
             let h = vertex_on_curved_face(x_is, y, v, pv, face, m2, contacts, band, tol)?;
             Placement::declared([Some(h), None], false).ok_or_else(frontier)
         }
@@ -5733,14 +5981,13 @@ struct SplineRead<T: geom_core::Real> {
     refusal: Option<BooleanError>,
 }
 
-/// `cross`'s answer for a spline span against an analytic face
-/// ([`spline_cross`]).
-type SplineAnswer<T> =
+/// `cross`'s answer for a span against an analytic face.
+type CrossAnswer<T> =
     Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>;
 
 /// How many crossings strictly inside the span `answer` found, and
 /// whether that is every one (an answer with no window).
-fn inside_crossings<T: geom_core::Real>(answer: &SplineAnswer<T>) -> (usize, bool) {
+fn inside_crossings<T: geom_core::Real>(answer: &CrossAnswer<T>) -> (usize, bool) {
     use geom_brep::curve_face::OnSpan;
     let (meetings, complete) = match answer {
         Ok(found) => (&found.meetings, true),
@@ -5768,7 +6015,7 @@ fn spline_cross<T: crate::props::AtRestPolicy>(
     (carrier, net, params): (&geom::Curve3<T>, Option<&geom::NurbsCurve3<T>>, (T, T)),
     site: super::EdgeCarrierSite,
     band: Band,
-) -> Result<SplineAnswer<T>, BooleanError> {
+) -> Result<CrossAnswer<T>, BooleanError> {
     if net.is_none() {
         return Err(BooleanError::EdgeCarrierUnsupported {
             operand: x_is,
@@ -5814,7 +6061,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
     (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
     (y, face, surface): (&Body<T>, FaceKey, &geom::Surface<T>),
     (carrier, params): (&geom::Curve3<T>, (T, T)),
-    answer: SplineAnswer<T>,
+    answer: CrossAnswer<T>,
     band: Band,
     (escalated, nappe_gap): (
         &impl Fn(geom_core::Indeterminate) -> BooleanError,
@@ -6623,10 +6870,7 @@ enum CoveredPosture {
 /// gap stays the coincidence refusal: it reads the pair's class, not one
 /// side of it, and the cover's one-signed residual does not settle the
 /// class.
-fn covered_posture<T: Decide>(
-    answer: Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>,
-    line: bool,
-) -> CoveredPosture {
+fn covered_posture<T: Decide>(answer: &CrossAnswer<T>, line: bool) -> CoveredPosture {
     use geom_brep::curve_face::{Crossings, Meeting, MeetingKind, OnSpan, Pose};
     // A meeting at an end, by its chord or by its run, is that end's: under
     // the cover, the zero posture.
