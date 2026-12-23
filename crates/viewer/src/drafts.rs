@@ -1615,7 +1615,7 @@ impl Drafts {
                         };
                         self.let_go(why);
                         let base = sketch::held_written(doc, node)?;
-                        ProfileEdit::load(node, base, crate::tree::spelled(&doc.spoken(node)))
+                        ProfileEdit::load(node, base, crate::tree::name_of(doc, node))
                     }
                 };
                 if !deferred.is_empty() {
@@ -1729,9 +1729,15 @@ impl Drafts {
     }
 
     /// **What leaving the open editor by `way` lets go of**, whichever
-    /// holds it: the tools of `tools`, said by `by`, or the profile editor.
-    pub(crate) fn opening_loses(&self, tools: &Tools, way: Way, by: Speaker<'_>) -> Vec<Lost> {
-        let mut lost = tools.leaving_loses(way, by);
+    /// holds it: the tools of `tools`, said over `landed`, or the profile
+    /// editor.
+    pub(crate) fn opening_loses(
+        &self,
+        tools: &Tools,
+        way: Way,
+        landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
+    ) -> Vec<Lost> {
+        let mut lost = tools.leaving_loses(way, landed);
         lost.extend(self.leaving_loses(None).map(|said| Lost::Changes {
             said: said.to_owned(),
             editor: Editor::Profile,
@@ -2639,13 +2645,18 @@ impl std::fmt::Display for CommitFault {
 /// Each fault's words; a refusal's through [`crate::tree::said`].
 impl crate::tree::Plain for CommitFault {}
 
-/// **A form's latch row, said**: the held pick by `by` ([`HeldPick`]), a
+/// **A form's latch row, said**: the held pick by `by` ([`HeldPick`]) and
+/// over the document `landed`, a
 /// node `by` no longer holds as the latch kept it; the empty pick's one
 /// spelling ([`crate::seats::NONE_PICKED`]) while nothing is held.
-pub(crate) fn latch_said(held: Option<&HeldPick>, by: Speaker<'_>) -> String {
+pub(crate) fn latch_said(
+    held: Option<&HeldPick>,
+    by: Speaker<'_>,
+    landed: Option<&Doc<ProfileProgram>>,
+) -> String {
     held.map_or_else(
         || crate::seats::NONE_PICKED.to_owned(),
-        |held| crate::tree::said(&pncad::document::Said(held, by).sentence()),
+        |held| crate::tree::said_landed(landed, &pncad::document::Said(held, by).sentence()),
     )
 }
 

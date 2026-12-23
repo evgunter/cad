@@ -2,10 +2,11 @@
 id: remove-loop-keeps-the-keyboard
 kind: issue
 title: Remove loop keeps keyboard focus after a profile is selected, so Enter or Space deletes a loop
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P2
 cost: E
+branch: ux/open-on-the-selection
 ---
 
 
