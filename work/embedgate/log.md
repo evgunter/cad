@@ -1323,3 +1323,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 21:15Z **JUNCTION C's wall half frees its real bodies**: `a_grazed_rim` and `a_split_through_a_hole_walls_strut_vertex` (48 of 48) pass on the gate with PR 9967; two tests and the phase sweep still run. A whole rim is told by its two ends at one vertex lying more than half a turn apart, not by how its row is stored; no concession is added. PR to main next. The review of PR 10210 runs; PR 10207's and the small-balls lane wait on the container limit.
 
 2026-12-23 21:18Z The census's last unheld causes have holders: PIERCE-WIDE's one test (an `EdgeFaceAcrossRim` tie) is queued with the ties-on-a-face lane, CUBIC-NET (two tests) with the spline lane, both diagnosis first.
+
+2026-12-23 21:20Z **PR 10076**: replied to Ev on the PR and took `[ev]` off; Ev's yes is conditional, so it merges only after the logged run over the horn, lemon and football tests shows no reader trusting a made-up normal. If one does, `[ev]` goes back on.
