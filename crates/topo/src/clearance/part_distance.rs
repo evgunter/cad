@@ -1252,9 +1252,62 @@ impl<'a> Feet<'a> {
         let (near, far) = if from_end { (t1, t0) } else { (t0, t1) };
         let level = self.level;
         let held = |foot: Option<Foot>| foot.filter(|f| f.off <= level);
-        let near = held(self.at(near, &[]))?;
-        let far = held(self.at(far, &[near.at]))?;
-        Some(if from_end { [far, near] } else { [near, far] })
+        let first = held(self.at(near, &[]))?;
+        let second = held(self.at(far, &[first.at]))?;
+        let (first, second) = (
+            self.beside(near, first, second),
+            self.beside(far, second, first),
+        );
+        Some(if from_end {
+            [second, first]
+        } else {
+            [first, second]
+        })
+    }
+
+    /// The foot of the edge's point at `t`, on the other end of a closed
+    /// spline's domain where that is nearer the place of `other`: a foot on
+    /// the seam is a point of both ends.
+    fn beside(&self, t: f64, foot: Foot, other: Foot) -> Foot {
+        let apart = |(u, v): (f64, f64)| (u - other.at.0).abs() + (v - other.at.1).abs();
+        self.across(t, foot.at)
+            .filter(|twin| twin.off <= self.level && apart(twin.at) < apart(foot.at))
+            .unwrap_or(foot)
+    }
+
+    /// The place across a spline's domain from one on its end, with the
+    /// distance from the edge's point at `t`; `None` inside the domain, and
+    /// off a spline.
+    fn across(&self, t: f64, (u, v): (f64, f64)) -> Option<Foot> {
+        let net = self.surface.spline_chart()?;
+        let opposite = |x: f64, (lo, hi): (f64, f64)| {
+            if x <= lo {
+                hi
+            } else if x >= hi {
+                lo
+            } else {
+                x
+            }
+        };
+        let at = (
+            opposite(u, net.knots_u_f64_interim().domain()),
+            opposite(v, net.knots_v_f64_interim().domain()),
+        );
+        // One axis at a time, the first that lands near the point.
+        [(at.0, v), (u, at.1)]
+            .into_iter()
+            .filter(|&twin| twin != (u, v))
+            .map(|twin| self.foot_at(t, twin))
+            .find(|foot| foot.off <= self.level)
+    }
+
+    /// A chart place, with the distance from the edge's point at `t` to
+    /// the carrier's point there.
+    fn foot_at(&self, t: f64, at: (f64, f64)) -> Foot {
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
+        let p = self.carrier.eval(Interval::from_f64(t));
+        let off = hi(separation(&p, &self.surface.point_eval(at.0, at.1)));
+        Foot { at, off }
     }
 
     /// The foot of a piece's middle, searched from its ends' feet.
@@ -1274,17 +1327,19 @@ impl<'a> Feet<'a> {
         }
         // from_f64: concrete — a parameter place the reading chose, an exact f64
         let p = self.carrier.eval(Interval::from_f64(t));
+        let found = |guess| chart_place(self.surface, &p, guess).map(|at| self.foot_at(t, at));
+        let nearer = |a: Foot, b: Option<Foot>| b.filter(|b| b.off < a.off).unwrap_or(a);
         let mut best: Option<Foot> = None;
-        let guesses = from.iter().copied().map(Some).chain([None]);
-        for guess in guesses {
-            let Some(at) = chart_place(self.surface, &p, guess) else {
+        for guess in from.iter().copied().map(Some).chain([None]) {
+            let Some(mut foot) = found(guess) else {
                 continue;
             };
-            let off = hi(separation(&p, &self.surface.point_eval(at.0, at.1)));
-            if best.is_none_or(|b| off < b.off) {
-                best = Some(Foot { at, off });
+            // A search held at a seam goes on from its other side.
+            if let Some(twin) = self.across(t, foot.at) {
+                foot = nearer(nearer(foot, Some(twin)), found(Some(twin.at)));
             }
-            if off <= self.level || self.surface.spline_chart().is_none() {
+            best = Some(nearer(foot, best));
+            if foot.off <= self.level || self.surface.spline_chart().is_none() {
                 break;
             }
         }
@@ -1691,37 +1746,17 @@ fn farthest_from_edge(
 /// **Whether every point of a stretch is within `level` of a point of the
 /// face, by a path of the face's chart beside it.**
 ///
-/// Let `c` be the stretch over `[t₀, t₁]`, `S` the face's chart, `q` the
-/// affine map that takes `t₀` and `t₁` to the chart places of `feet`, and
-/// `p = S ∘ q`. What is claimed, for every `t` in the range:
-/// - **`|c(t) − p(t)| ≤ level`.** `D = c − p` differs from the segment
-///   between its two ends by at most `½(t₁ − t₀) · sup|D′ − k|` for any
-///   constant `k` (the argument is [`farthest_from_edge`]'s), so `|D|` is
-///   at most the greater of its lengths at the ends plus that. `D′` is
-///   enclosed over the whole range: `c′` over it, less the chart's
-///   partials over the rectangle between the two places
-///   ([`rect_jet`](crate::injective::rect_jet), a hull over every knot
-///   cell the rectangle meets) along `q`'s constant slope. `c` and `p`
-///   are continuous and piecewise smooth, which is all the argument asks,
-///   so a crease of either is no exception.
-/// - **`p(t)` is a point of the face.** `p` is the image of a connected
+/// Let `c` be the stretch over `[t₀, t₁]` and `p` the path between the
+/// chart places of `feet` ([`path_beside`]). What is claimed, for every `t`
+/// in the range:
+/// - **`|c(t) − p(t)| ≤ level`**: [`path_beside`]'s bound;
+/// - **`p(t)` is a point of the face**: `p` is the image of a connected
 ///   set of the chart that comes no nearer any stop of the trim than the
 ///   trim's error, and one of its points is decided in the face by its
 ///   chart point ([`crate::cell_region::path_on_face`]).
 ///
-/// So it asks nothing of the carrier's shape: a path is connected on any
-/// of them.
-///
-/// **Nothing rests on `feet`.** They are guesses, exact `f64`s, and `q` is
-/// defined by them; how near they lie to the true feet costs length and a
-/// cut. Two an angle's turn apart make a path the whole way round, whose
-/// partials turn as far, and which the bound does not pass; the caller
-/// picks the lift within half a turn ([`chart_place`]). A spline's path
-/// lies in its domain, which is convex, so it never crosses a seam: a
-/// stretch across one is read about its middle. All else is interval
-/// arithmetic on the carrier's own brackets.
-///
-/// Not read through a motion.
+/// It asks nothing of the carrier's shape: a path is connected on any of
+/// them. Not read through a motion.
 #[cfg_attr(
     not(test),
     expect(
@@ -1736,58 +1771,48 @@ fn within_by_path(
     region: &mut Regions<'_>,
     level: f64,
 ) -> bool {
-    let (Some([from, to]), Some((carrier, (t0, t1)))) = (feet, s.over) else {
-        return false;
-    };
-    let far = from.off.max(to.off);
-    if far > level {
-        return false;
-    }
-    let ((u0, v0), (u1, v1)) = (from.at, to.at);
-    // from_f64: concrete — parameter and chart places the reading chose, exact f64s
-    let at = Interval::from_f64;
-    let length = at(t1) - at(t0);
-    let (along_u, along_v) = ((at(u1) - at(u0)) / length, (at(v1) - at(v0)) / length);
-    let (du, dv, _) = crate::injective::rect_jet(
-        w.surface,
-        open_range(w.surface, 0, (u0.min(u1), u0.max(u1))),
-        open_range(w.surface, 1, (v0.min(v1), v0.max(v1))),
-    );
-    let Some(rate) = s.rate() else {
-        return false;
-    };
-    // Each rate less its own at the middle, so that what is left is how
-    // far it turns over the range and not its rounding.
-    let still = w
-        .surface
-        .point_jet(geom::mid_param(u0, u1), geom::mid_param(v0, v1));
-    let path_turns = (du - still.du) * along_u + (dv - still.dv) * along_v;
-    let turns = (rate - carrier.deriv(middle((t0, t1)))) - path_turns;
-    let half = length * at(0.5);
-    if hi(at(far) + turns.norm() * half) > level {
-        return false;
-    }
-    let bow = hi(path_turns.norm() * half);
-    region.path(w, FacePath::between(w.surface, [from.at, to.at], bow))
+    feet.and_then(|feet| path_beside(s, feet, w.surface))
+        .is_some_and(|(off, path)| off <= level && region.path(w, path))
 }
 
-/// A range of a chart's axis with some extent, as a spline's partials are
-/// read over one ([`geom::NurbsSurface::rect_jet`]): a range of one place
-/// takes the next place beside it in the domain.
-fn open_range(
+/// **The path of a carrier's chart between the places of a stretch's two
+/// ends, and how far the stretch stands from it**, from above: at every
+/// `t`, `|c(t) − p(t)|` is at most the bound returned.
+///
+/// `c` is the stretch over `[t₀, t₁]`, `S` the chart, `q` the affine map
+/// that takes `t₀` and `t₁` to the two places, and `p = S ∘ q`. `D = c − p`
+/// differs from the segment between its two ends by at most
+/// `½(t₁ − t₀) · sup|D′ − k|`, for any constant `k` (the argument is
+/// [`farthest_from_edge`]'s), so `|D|` is at most the greater of its
+/// lengths at the ends plus that. `D′` is enclosed over the whole range:
+/// `c′` over it, less the path's ([`FacePath::between`], which bounds the
+/// path's own bow from its chord the same way). `c` and `p` are continuous and piecewise smooth, which is all the
+/// argument asks, so a crease of either is no exception.
+///
+/// **Nothing rests on the places.** They are guesses, exact `f64`s, and
+/// `q` is defined by them: how near they lie to the true feet costs length
+/// and a cut. Two an angle's turn apart make a path the whole way round,
+/// which only lengthens it, and the bound with it; [`chart_place`] picks
+/// the lift within half a turn. A spline's path lies in its domain, which
+/// is convex, so it never crosses a seam: a stretch across one is read
+/// about its middle. All else is interval arithmetic on the carriers' own
+/// brackets.
+///
+/// `None` for a point, and where a spline's derivative does not evaluate.
+fn path_beside(
+    s: &Stretch<'_>,
+    [from, to]: [Foot; 2],
     surface: &geom::Surface<Interval>,
-    axis: usize,
-    (lo, hi): (f64, f64),
-) -> (f64, f64) {
-    let Some(net) = surface.spline_chart().filter(|_| lo >= hi) else {
-        return (lo, hi);
-    };
-    let knots = [net.knots_u_f64_interim(), net.knots_v_f64_interim()][axis];
-    if hi < knots.domain().1 {
-        (lo, hi.next_up())
-    } else {
-        (lo.next_down(), hi)
-    }
+) -> Option<(f64, FacePath)> {
+    let (carrier, (t0, t1)) = s.over?;
+    // from_f64: concrete — parameter places the reading chose, exact f64s
+    let at = Interval::from_f64;
+    let path = FacePath::between(surface, [from.at, to.at]);
+    // The stretch's rate less its own at the middle, so that what is left
+    // is how far it turns over the range and not its rounding.
+    let turns = (s.rate()? - carrier.deriv(middle((t0, t1)))) * (at(t1) - at(t0)) - path.turns;
+    let off = hi(at(from.off.max(to.off)) + turns.norm() * at(0.5));
+    Some((off, path))
 }
 
 /// Whether a carrier is a plane.
@@ -2505,6 +2530,10 @@ pub(super) fn ask(
 }
 
 #[cfg(test)]
+#[path = "path_rows.rs"]
+mod path_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(super) mod rows {
     use geom::{Curve3, Surface};
@@ -2515,7 +2544,7 @@ pub(super) mod rows {
 
     /// The carriers a floor reads, posed about a generic axis and off the
     /// origin: a plane, a sphere, a cylinder, a cone and a ring torus.
-    fn carriers() -> Vec<(&'static str, Surface<f64>)> {
+    pub(super) fn carriers() -> Vec<(&'static str, Surface<f64>)> {
         let o = Point3::new(0.3, -0.2, 0.1);
         let axis = Vec3::new(1.0, 2.0, 3.0);
         let u = Vec3::new(3.0, 0.0, -1.0);
@@ -2989,7 +3018,7 @@ pub(super) mod rows {
     /// (`RegionMemo`, as the asks read it): the face's window, posed by
     /// `motion` where one is given, its boundary by key, and the door, all
     /// handed to `f`.
-    fn on_body<R>(
+    pub(super) fn on_body<R>(
         body: &crate::Body<f64>,
         face: crate::FaceKey,
         motion: Option<&geom_core::RigidMotion<f64>>,
@@ -3075,7 +3104,7 @@ pub(super) mod rows {
     }
 
     /// The described unit cube, and its top face `z = 1`.
-    fn cube_top(tol: Tol) -> (crate::Body<f64>, crate::FaceKey) {
+    pub(super) fn cube_top(tol: Tol) -> (crate::Body<f64>, crate::FaceKey) {
         let mut body = crate::test_support_fixtures::geometric_cube::<f64>(tol).body;
         crate::test_support_fixtures::describe_as_intersections(&mut body, tol);
         let top = body

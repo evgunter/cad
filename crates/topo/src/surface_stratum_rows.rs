@@ -424,11 +424,10 @@ fn posed(patch: Patch, pose: Pose) -> Patch {
 
 /// **A head ends where its edge leaves the level, or past the band**: an
 /// edge that leaves the rectangle's corner over its interior (a sphere's
-/// pole among them), a line as
-/// built and a circle of radius `0.05` turned, at sines 0.1, 0.5 and
-/// 0.85.
+/// pole and a cone's apex among them), a line as built and a circle of
+/// radius `0.05` turned, at sines from `1e-6` to 0.85.
 ///
-/// Up to a sine of 0.5 each head reaches its leave. At 0.85 the edge
+/// Up to a sine of 0.8 each head reaches its leave. At 0.85 the edge
 /// rises close beside the corner's sides. Let `x` be the ratio of its
 /// distance from the carrier to its distance from a side. The side's own
 /// stratum holds the head until the edge is `(K + 1)ε` from the side, so
@@ -439,8 +438,9 @@ fn posed(patch: Patch, pose: Pose) -> Patch {
 ///
 /// Red where a face on any of the three carriers is not read (the head
 /// ends at the corner's reach, inside the band at a half), its station is
-/// placed at the band and not at the trim's error, or a foot near a pole
-/// names no station.
+/// placed at the band and not at the trim's error, a foot near a pole or
+/// an apex names no place, or the trim is cleared from the edge itself and
+/// not from its path.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
 // bracket; the bound carries the row's body to the clearance engine's doors, which read it
 fn heads_reach<
@@ -464,6 +464,10 @@ fn heads_reach<
         v: (0.0, 1.5),
         ..CONE
     };
+    let fan = Patch {
+        u: (-1.4, 1.4),
+        ..tipped
+    };
     // The corner, and the direction into the face there.
     let rows = [
         ("a sphere", SPHERE, (0.25, -0.25), FRAC_PI_4),
@@ -484,41 +488,44 @@ fn heads_reach<
             (1.25, 1.5),
             -3.0 * FRAC_PI_4,
         ),
+        ("a cone, from its apex", fan, (0.0, 0.0), FRAC_PI_2),
+        // A side of the face stands a third of a radian off the edge.
+        ("a cone, from its apex", fan, (0.7, 0.0), FRAC_PI_2),
     ];
     let mut short = Vec::new();
     for (what, patch, corner, phi) in rows {
         for (pose, r) in [(Pose::as_built(), None), (Pose::turned(), Some(0.05))] {
             let patch = posed(patch, pose);
             let (body, [face, _]) = patch.body::<T>();
-            for sine in [0.1, 0.5, 0.85] {
-                {
-                    let edge = patch.leaving(corner, phi, sine, r);
-                    let (curve, per) = edge.curve();
-                    let head: Within =
-                        head_on(&body, face, &curve, (0.0, 0.05 * per), band()).unwrap();
-                    // The leave: the first length where the edge stands
-                    // the level off the carrier, its feet in the face.
-                    let (mut a, mut b) = (0.0, 4.0 * level / sine);
-                    for _ in 0..80 {
-                        let m = 0.5 * (a + b);
-                        if patch.off(edge.at(m)) <= level {
-                            a = m;
-                        } else {
-                            b = m;
-                        }
-                    }
-                    let got = head.reached / per;
-                    let ends = if sine > 0.8 {
-                        got <= a * 1.000_01 && patch.off(edge.at(got)) >= band().escalate()
+            for sine in [1e-6, 1e-4, 1e-2, 0.1, 0.5, 0.8, 0.85] {
+                let edge = patch.leaving(corner, phi, sine, r);
+                let (curve, per) = edge.curve();
+                let head: Within = head_on(&body, face, &curve, (0.0, 0.05 * per), band()).unwrap();
+                // The leave: the first length where the edge stands the
+                // level off the carrier, its feet in the face.
+                let (mut a, mut b) = (0.0, level);
+                while patch.off(edge.at(b)) <= level {
+                    (a, b) = (b, 1.05 * b);
+                }
+                for _ in 0..80 {
+                    let m = 0.5 * (a + b);
+                    if patch.off(edge.at(m)) <= level {
+                        a = m;
                     } else {
-                        (0.999 * a..=a * 1.000_01).contains(&got)
-                    };
-                    if !ends {
-                        short.push(format!(
-                            "{what} {r:?} sine {sine}: {got:e} of {a:e} {:?}",
-                            head.stop
-                        ));
+                        b = m;
                     }
+                }
+                let got = head.reached / per;
+                let ends = if sine > 0.8 {
+                    got <= a * 1.000_01 && patch.off(edge.at(got)) >= band().escalate()
+                } else {
+                    (0.999 * a..=a * 1.000_01).contains(&got)
+                };
+                if !ends {
+                    short.push(format!(
+                        "{what} {r:?} sine {sine}: {got:e} of {a:e} {:?}",
+                        head.stop
+                    ));
                 }
             }
         }

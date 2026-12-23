@@ -193,8 +193,8 @@ use geom_core::{
 use crate::Body;
 use crate::FaceContainment;
 use crate::cell_region::{
-    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, near_region_lifted, path_on_face,
-    station_region,
+    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, near_region_lifted,
+    path_on_face, station_region,
 };
 use crate::census::depth_gap;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -5708,7 +5708,13 @@ impl RegionMemo {
                     .lifted
                     .entry((side_b, index))
                     .or_insert_with(|| lift_boundary(w.body, w.face));
-                path_on_face(w.body, w.face, (stored, boundary), path, self.band)
+                path_on_face(
+                    w.body,
+                    w.face,
+                    (stored, &w.surface, boundary),
+                    path,
+                    self.band,
+                )
             }
             (Region::Trimmed, _) => false,
         }

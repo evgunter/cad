@@ -57,7 +57,7 @@
 
 use geom::Surface;
 use geom_core::interval::Interval;
-use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
+use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign, Vec3};
 
 use crate::Body;
 use crate::clearance::{piece_farthest_from_carrier, piece_off_plane};
@@ -771,6 +771,15 @@ impl NearPiece {
         }
     }
 
+    /// The length of a [`Self::chord`], from below; zero of a point.
+    fn length_floor(&self) -> f64 {
+        match self {
+            Self::Span(arc) => geom_core::CertifiedEnclosure::certified_bracket(arc.1.1 - arc.1.0)
+                .map_or(0.0, |(lo, _)| lo),
+            Self::Point(_) => 0.0,
+        }
+    }
+
     /// The piece a near run is read from.
     fn run_from(&self) -> geom_brep::RunFrom<'_, Interval> {
         match self {
@@ -887,11 +896,13 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     }
     // The station's distance to the piece, from above: the set read is
     // every carrier point within the greater of it and `within`.
-    let Some(off) = NearRun::of(near.piece.run_from(), &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))])
-        .and_then(|run| run.high())
-        .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
-        .map(|(_, hi)| hi)
-    else {
+    let Some(off) = NearRun::of(
+        near.piece.run_from(),
+        &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))],
+    )
+    .and_then(|run| run.high())
+    .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
+    .map(|(_, hi)| hi) else {
         return CellRegion::Undecided;
     };
     let within = near.within.max(off);
@@ -933,44 +944,86 @@ fn clear_of_trim(boundary: &[BoundaryStop], piece: &NearPiece, reach: f64, band:
     })
 }
 
-/// **A path of a face's chart**: the image `S ∘ q` of the segment `q`
-/// between two chart places, read as the chord between its ends and how
-/// far it bows from it. Every point of the path lies within `bow` of the
-/// chord, and both places are points of `q`.
+/// **A path of a face's chart**: the image `p = S ∘ q` of the segment `q`
+/// between two chart places. Both places are points of `q`.
 #[derive(Clone, Debug)]
 pub(crate) struct FacePath {
-    chord: NearPiece,
-    bow: f64,
     places: [(f64, f64); 2],
+    /// The segment between the path's ends.
+    chord: NearPiece,
+    /// Its rate over the whole of `q`, `q` run at unit speed over `[0, 1]`,
+    /// less one constant: how far the path turns.
+    pub(crate) turns: Vec3<Interval>,
+    /// How far any point of the path lies from the chord's at the same
+    /// place of `q`, from above.
+    pub(crate) bow: f64,
 }
 
 impl FacePath {
     /// The path that stays at one chart place.
     pub(crate) fn at(surface: &Surface<Interval>, place: (f64, f64)) -> Self {
         Self {
-            chord: NearPiece::Point(surface.point_eval(place.0, place.1)),
-            bow: 0.0,
             places: [place; 2],
+            chord: NearPiece::Point(surface.point_eval(place.0, place.1)),
+            turns: Vec3::zero(),
+            bow: 0.0,
         }
     }
 
-    /// The path between two chart places of `surface`, which the caller
-    /// has shown to stay within `bow` of its chord. A chord whose length
-    /// is not decided within a factor of two is its two ends' hull, as a
-    /// projection's is (`clearance::part_distance::plane_feet`).
+    /// The path between two chart places of `surface`. Its rate is the
+    /// chart's partials along `q`'s constant step, enclosed over the
+    /// rectangle between the two places ([`crate::injective::rect_jet`], a
+    /// hull over every knot cell the rectangle meets), less the rate at the
+    /// rectangle's middle, so that what is left is how far it turns and not
+    /// its rounding. A curve over `[0, 1]` lies within half its turns of
+    /// its chord (the argument is
+    /// `clearance::part_distance::farthest_from_edge`'s).
     pub(crate) fn between(
         surface: &Surface<Interval>,
-        places: [(f64, f64); 2],
-        bow: f64,
+        [(u0, v0), (u1, v1)]: [(f64, f64); 2],
     ) -> Self {
-        let ends = places.map(|(u, v)| surface.point_eval(u, v));
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let (du, dv, _) = crate::injective::rect_jet(
+            surface,
+            open_range(surface, 0, (u0.min(u1), u0.max(u1))),
+            open_range(surface, 1, (v0.min(v1), v0.max(v1))),
+        );
+        let still = surface.point_jet(geom::mid_param(u0, u1), geom::mid_param(v0, v1));
+        let turns = (du - still.du) * (at(u1) - at(u0)) + (dv - still.dv) * (at(v1) - at(v0));
+        let bow = geom_core::CertifiedEnclosure::certified_bracket(turns.norm() * at(0.5))
+            .map_or(f64::INFINITY, |(_, hi)| hi);
+        let ends = [surface.point_eval(u0, v0), surface.point_eval(u1, v1)];
         Self {
+            places: [(u0, v0), (u1, v1)],
             chord: NearPiece::chord(ends).0,
+            turns,
             bow,
-            places,
         }
     }
 }
+
+/// A range of a chart's axis with some extent, as a spline's partials are
+/// read over one ([`geom::NurbsSurface::rect_jet`]): a range of one place
+/// takes the next place beside it in the domain.
+fn open_range(surface: &geom::Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) -> (f64, f64) {
+    let Some(net) = surface.spline_chart().filter(|_| lo >= hi) else {
+        return (lo, hi);
+    };
+    let knots = [net.knots_u_f64_interim(), net.knots_v_f64_interim()][axis];
+    if hi < knots.domain().1 {
+        (lo, hi.next_up())
+    } else {
+        (lo.next_down(), hi)
+    }
+}
+
+/// **How many times a path is led on** to place it ([`path_on_face`]),
+/// each lead twice as long as the last. The first is about a band long, so
+/// eight reach some hundred bands: the point door's margin is short of the
+/// trim's true distance by how unevenly the chart runs there, and a
+/// station that many times farther off is past it on any chart but one
+/// that all but collapses beside the trim.
+const LEADS: i32 = 8;
 
 /// **Whether a path of a face's chart lies in the face** ([`FacePath`]):
 /// the cell reading's two steps with the path in place of a cell's patch.
@@ -979,7 +1032,12 @@ impl FacePath {
 ///    every point of the path, is clear of every stop past its error
 ///    ([`clear_of_trim`]).
 /// 2. **One of its points is in the face**, read by its chart point: an
-///    end of the path, either.
+///    end of the path, either. Where neither is placed (a station close
+///    beside the trim, which the point door leaves undecided on a spline
+///    chart that runs unevenly), the path is led on: a longer path from one of
+///    its ends, straight on in the chart, that misses the trim too and ends
+///    at a point in the face. The two share that end, so they are one
+///    connected path.
 ///
 /// **Why clearing the stops in space is enough.** The face is the image
 /// of a region of the chart (of its cover, where an axis is periodic),
@@ -1001,10 +1059,11 @@ impl FacePath {
 pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
-    (stored, boundary): (&Surface<T>, &[BoundaryStop]),
+    (stored, surface, boundary): (&Surface<T>, &Surface<Interval>, &[BoundaryStop]),
     path: &FacePath,
     band: Band,
 ) -> bool {
+    let clear = |path: &FacePath| clear_of_trim(boundary, &path.chord, path.bow, band);
     let holds = |uv: (f64, f64)| match stored.spline_chart() {
         Some(_) => {
             let at = placement_band(stored, boundary, band);
@@ -1015,8 +1074,35 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
         }
         None => witness(body, face, (stored, boundary), uv, band) == CellRegion::Inside,
     };
+    if !clear(path) {
+        return false;
+    }
     let [from, to] = path.places;
-    clear_of_trim(boundary, &path.chord, path.bow, band) && (holds(to) || from != to && holds(from))
+    if holds(to) || from != to && holds(from) {
+        return true;
+    }
+    // Straight on from an end, the first lead about a band long.
+    let long = path.chord.length_floor();
+    let Some(net) = surface.spline_chart().filter(|_| long > 0.0) else {
+        return false;
+    };
+    let (us, vs) = (
+        net.knots_u_f64_interim().domain(),
+        net.knots_v_f64_interim().domain(),
+    );
+    let in_domain = |(u, v): (f64, f64)| (us.0..=us.1).contains(&u) && (vs.0..=vs.1).contains(&v);
+    let first = (band.escalate() / long).max(1.0);
+    [(from, to), (to, from)].into_iter().any(|(from, to)| {
+        (0..LEADS)
+            .map(|k| {
+                let on = first * 2.0_f64.powi(k);
+                (to.0 + (to.0 - from.0) * on, to.1 + (to.1 - from.1) * on)
+            })
+            .take_while(|&end| in_domain(end))
+            .map(|end| (end, FacePath::between(surface, [to, end])))
+            .take_while(|(_, lead)| clear(lead))
+            .any(|(end, _)| holds(end))
+    })
 }
 
 /// **Placement's margin is the trim's certified error** ([`StopError`]):
