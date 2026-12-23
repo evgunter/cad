@@ -4012,3 +4012,10 @@ suite of viewer, editor-core and pncad runs once over 9782 and 9873 together.
 fixes (030a594e84), 9783's three (e701d64bdd). 9783 keeps 56 lines where I had
 allowed 40 for one version of a body in a group: the alternative was a refusal
 that sends a person to take the old version out by hand.
+
+**05:34Z. 9810's landing.** Main with 9153, 9901 and 9837 merged in.
+One conflict, the binding census: both it and 9901 listed main's two missing
+names, so main's family stays, beside its own for `entity_pose`, and its
+duplicate row in `work/pydoor/` goes. Closes
+`a-coaxial-mate-has-no-visible-path`; the kind buttons say their joints in
+words, with no picture.
