@@ -324,7 +324,13 @@ impl Interval {
         } else {
             Decoration::Trv
         };
-        Self(DInterval::from_bounds(Bounds::lo(x), Bounds::hi(x)).with_dec_capped(cap))
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "carried: the enclosure is capped below `Def`, so the refusal stays on it"
+        )]
+        let ends = x.unasked_ends();
+        let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
+        Self(DInterval::from_bounds(lo, hi).with_dec_capped(cap))
     }
 
     /// `[lo, hi]` decorated `Def`: the conversion from
@@ -1371,8 +1377,8 @@ impl crate::spline::SpanLocate for Interval {
     /// expression.
     fn homogeneous_step(x: Self, y: Self, t: Self) -> Self {
         let plain = x + (y - x) * t;
-        let (xl, xh, yl, yh) = (Bounds::lo(x), Bounds::hi(x), Bounds::lo(y), Bounds::hi(y));
-        let (tl, th) = (Bounds::lo(t), Bounds::hi(t));
+        let (xl, xh, yl, yh) = (x.0.lo(), x.0.hi(), y.0.lo(), y.0.hi());
+        let (tl, th) = (t.0.lo(), t.0.hi());
         let finite = [xl, xh, yl, yh].iter().all(|v| v.is_finite());
         if !(finite && tl >= 0.0 && th <= 1.0) {
             return plain;
@@ -1404,7 +1410,7 @@ impl crate::spline::SpanLocate for Interval {
         self,
         knots: &'a crate::spline::KnotVector,
     ) -> Option<crate::spline::SpanSet<'a>> {
-        let range = crate::spline::ParamRange::new(Bounds::lo(self), Bounds::hi(self))?;
+        let range = crate::spline::ParamRange::new(self.0.lo(), self.0.hi())?;
         let (first, last) = knots.span_range(range);
         Some(crate::spline::SpanSet { first, last })
     }
@@ -1420,7 +1426,7 @@ impl crate::spline::SpanLocate for Interval {
     fn clip_to(self, lo: f64, hi: f64) -> Self {
         // A narrowing that keeps the decoration: the rebuilt bounds are
         // capped at `self`'s, so an uncertified value stays uncertified.
-        let (l, h) = (Bounds::lo(self).max(lo), Bounds::hi(self).min(hi));
+        let (l, h) = (self.0.lo().max(lo), self.0.hi().min(hi));
         let meets = matches!(
             l.partial_cmp(&h),
             Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)

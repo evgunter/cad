@@ -5,6 +5,35 @@ use crate::{
     Told,
 };
 
+/// **A value's two ends as a row reads them**, whether or not the value
+/// certifies, `NaN` at poison. For assertions alone: production reads
+/// [`Bounds::ends`](crate::Bounds::ends), which answers the refusal.
+pub trait RawEnds: crate::SpanLocate {
+    /// The lower end.
+    fn lo(self) -> f64 {
+        raw_ends(self).0
+    }
+
+    /// The upper end.
+    fn hi(self) -> f64 {
+        raw_ends(self).1
+    }
+}
+
+impl<T: crate::SpanLocate> RawEnds for T {}
+
+fn raw_ends<T: crate::SpanLocate>(x: T) -> (f64, f64) {
+    #[cfg_attr(
+        not(test),
+        expect(
+            clippy::disallowed_methods,
+            reason = "place: a row states what it reads, a clamped value's ends among them"
+        )
+    )]
+    let ends = x.unasked_ends();
+    ends.unwrap_or((f64::NAN, f64::NAN))
+}
+
 /// The upper end of a reporting margin: the point margin, or the
 /// enclosure's upper end; `NaN` for a poisoned reading, which no bound
 /// comparison passes. The rows that pin a refusal's bound against a

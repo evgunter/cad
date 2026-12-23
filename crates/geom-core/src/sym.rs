@@ -5841,7 +5841,9 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
 
     fn door_bracket(self) -> Option<(f64, f64)> {
         let over = read::LaneBox::over_a_box(self.own_number())?;
-        read::bracket(self.node(), over).map(|x| (x.lo(), x.hi()))
+        read::bracket(self.node(), over)?
+            .ends()
+            .map(crate::Ends::pair)
     }
 
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
