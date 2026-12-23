@@ -11276,6 +11276,17 @@ mod properties_pane_tests {
         viewport: egui::Rect,
         /// The dots the drawn callouts' leaders start from.
         dots: Vec<egui::Pos2>,
+        /// Whether a callout is painted before a shadow or a stand-in's
+        /// caption, which then lies over it.
+        words_under: bool,
+    }
+
+    /// Each shape in `shape`, in the order painted.
+    fn each_shape<'a>(shape: &'a egui::Shape, out: &mut Vec<&'a egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| each_shape(shape, out)),
+            shape => out.push(shape),
+        }
     }
 
     /// Draw one frame at `scale`, `dt` seconds after the last, the
@@ -11336,7 +11347,27 @@ mod properties_pane_tests {
                 _ => None,
             })
             .collect();
+        let areas: Vec<egui::Rect> = areas;
+        let mut painted = Vec::new();
+        for clipped in &output.shapes {
+            each_shape(&clipped.shape, &mut painted);
+        }
+        let caption = |shape: &egui::Shape| matches!(shape, egui::Shape::Text(text) if text.galley.text().starts_with("showing "));
+        // A callout's own frame, the picture's own words aside.
+        let first = painted.iter().position(|shape| match shape {
+            egui::Shape::Rect(rect) if rect.blur_width == 0.0 => areas.iter().any(|area| {
+                let off = (rect.rect.min - area.min).abs() + (rect.rect.max - area.max).abs();
+                off.max_elem() < 4.0
+            }),
+            _ => false,
+        });
+        assert_eq!(first.is_some(), !areas.is_empty(), "each area has a frame");
+        let under = painted.iter().rposition(|shape| {
+            caption(shape) || matches!(shape, egui::Shape::Rect(rect) if rect.blur_width > 0.0)
+        });
+        let words_under = first.zip(under).is_some_and(|(first, under)| first < under);
         Shot {
+            words_under,
             passes: driven.ctx.cumulative_pass_nr() - before,
             warned: runs
                 .iter()
@@ -11353,12 +11384,16 @@ mod properties_pane_tests {
         }
     }
 
-    /// What is wrong with one frame's layout: a callout or the line over
+    /// What is wrong with one frame's layout: more than one callout, over
+    /// a third of the viewport; a shadow or a caption over a callout; a callout or the line over
     /// another or past the viewport's edge, a callout over the point a
     /// drawn callout's leader starts from, or the line out of the
     /// viewport's top right corner.
     fn laid_out_faults(drawn: &Shot, at: &str) -> Vec<String> {
         let mut faults = Vec::new();
+        if drawn.words_under {
+            faults.push(format!("{at}: a shadow or a caption over a callout"));
+        }
         // The line's area is the last.
         let line = drawn.line.is_some().then(|| drawn.areas.len() - 1);
         if let Some(line) = line {
@@ -11376,6 +11411,15 @@ mod properties_pane_tests {
                     "{at}: the line is {size:?}, not {wide} wide and a row"
                 ));
             }
+        }
+        let callouts = &drawn.areas[..line.unwrap_or(drawn.areas.len())];
+        let taken: f32 = callouts.iter().map(egui::Rect::area).sum();
+        if callouts.len() > 1 && taken > drawn.viewport.area() / 3.0 + 1.0 {
+            faults.push(format!(
+                "{at}: {} callouts take {taken} of {}",
+                callouts.len(),
+                drawn.viewport.area()
+            ));
         }
         for (i, a) in drawn.areas.iter().enumerate() {
             for b in &drawn.areas[i + 1..] {
@@ -11750,6 +11794,31 @@ mod properties_pane_tests {
         }
     }
 
+    /// **A stand-in's caption lies under every callout by every route**,
+    /// though the caption is drawn first in one and a callout in another.
+    #[test]
+    fn a_caption_lies_under_the_callouts_by_every_route() {
+        let window = egui::vec2(900.0, 500.0);
+        let mut faults = Vec::new();
+        for from in [window, egui::vec2(100.0, 100.0), egui::vec2(300.0, 250.0)] {
+            let mut driven = failing(from, 4, 5);
+            driven.window = window;
+            shot(&mut driven, 1.0, 1.0);
+            let drawn = shot(&mut driven, 1.0, 1.0);
+            faults.extend(laid_out_faults(&drawn, &format!("from {from:?}")));
+            let painted = driven.quiet();
+            assert!(
+                painted.iter().any(|(run, _)| run.starts_with("showing ")),
+                "the premise: a stand-in's caption"
+            );
+        }
+        // The line's row is no wider than a very narrow viewport's room.
+        let mut driven = failing(egui::vec2(110.9, 317.0), 3, 5);
+        let drawn = shot(&mut driven, 0.8, 1.0);
+        faults.extend(laid_out_faults(&drawn, "a narrow viewport"));
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
     /// **The same window says the same failures in the overflow line
     /// whichever window it was reached from.**
     #[test]
@@ -11768,7 +11837,7 @@ mod properties_pane_tests {
                 }
                 driven.window = window;
                 let drawn = shot(&mut driven, 1.0, 1.0);
-                (drawn.line, drawn.areas.len())
+                (drawn.line, drawn.areas)
             };
             let wide = by(&[egui::vec2(1600.0, 1200.0)]);
             let narrow = by(&[egui::vec2(1600.0, 1200.0), egui::vec2(460.0, 400.0)]);

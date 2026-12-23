@@ -557,6 +557,11 @@ const CALLOUT_WIDTH: f32 = 420.0;
 /// about every anchor no callout covers.
 const CALLOUT_CLEARANCE: f32 = 48.0;
 
+/// The most of the viewport the callouts take together, unless one alone
+/// takes more: they leave most of the picture free, as a picture whose
+/// faults hide the thing that is wrong does not help anyone fix it.
+const CALLOUT_SHARE: f32 = 1.0 / 3.0;
+
 /// The gap between two callouts, and between one and the viewport's edge.
 const CALLOUT_GAP: f32 = 8.0;
 
@@ -882,16 +887,52 @@ fn overflow_place(rect: egui::Rect, frame: egui::Frame, style: &egui::Style) -> 
         .then(|| egui::Rect::from_min_size(egui::pos2(room.right() - size.x, room.top()), size))
 }
 
+/// **Which callouts are drawn, and where**: the first of them, in their
+/// order, that together take at most [`CALLOUT_SHARE`] of `rect`, and
+/// the first whatever it takes; where none of those has a place, the
+/// first callout that has one alone. So which are tried is decided by
+/// their sizes and not by where the model is, and one is drawn wherever
+/// one fits. `None` is a callout said in the overflow line instead, whose
+/// rect is `line`.
+fn place_callouts(
+    rect: egui::Rect,
+    wanted: &[CalloutWanted],
+    line: egui::Rect,
+) -> Vec<Option<egui::Rect>> {
+    let mut left = CALLOUT_SHARE * rect.area();
+    let within = wanted
+        .iter()
+        .take_while(|want| {
+            left -= want.size.x * want.size.y;
+            left >= 0.0
+        })
+        .count()
+        .max(1)
+        .min(wanted.len());
+    let mut places = place_each(rect, &wanted[..within], line);
+    places.resize(wanted.len(), None);
+    if places.iter().all(Option::is_none) {
+        for (place, want) in places.iter_mut().zip(wanted) {
+            *place = place_each(rect, std::slice::from_ref(want), line)
+                .pop()
+                .flatten();
+            if place.is_some() {
+                break;
+            }
+        }
+    }
+    places
+}
+
 /// **Where each callout stands, none over another**: one pass over the
 /// callouts sorted docked first, then by where each wants to stand, top
 /// to bottom. Each takes the free place nearest the one it wants
 /// (above its anchor, or under the docked ones already placed), inside
 /// `rect` less a gap, clear by a gap of every callout placed before it
-/// and of the square about every anchor, so what a callout points at
-/// stays pickable, and of the overflow line's rect, `line`, over an
-/// anchor or not. A callout with no such place is `None`: it is said in
-/// the line instead.
-fn place_callouts(
+/// and of the square about each of their anchors, so what a callout
+/// points at stays pickable, and of the overflow line's rect, `line`,
+/// over an anchor or not. `None` is a callout with no such place.
+fn place_each(
     rect: egui::Rect,
     wanted: &[CalloutWanted],
     line: egui::Rect,
@@ -2439,7 +2480,8 @@ impl ViewerBehavior<'_> {
                 crate::tree::spelled(&doc.spoken(reader))
             );
             egui::Area::new(ui.id().with(("stand-in caption", row)))
-                .order(egui::Order::Foreground)
+                // Under every callout, whichever was drawn first.
+                .order(egui::Order::Middle)
                 .fixed_pos(rect.center_bottom() - egui::vec2(0.0, 64.0 + 22.0 * row as f32))
                 .pivot(egui::Align2::CENTER_BOTTOM)
                 .constrain_to(rect)
@@ -2460,10 +2502,12 @@ impl ViewerBehavior<'_> {
     /// failure whose site lights nothing, or stands out of view, docks at
     /// the viewport's top edge. Every callout's size is known before any is
     /// placed ([`laid_out_size`]), then all are placed ([`place_callouts`]),
-    /// none over another nor over an anchor; those with no room are said
-    /// in one row in the top right corner, "and 2 more failures:", naming
-    /// the failed nodes as links to them ([`overflow_contents`]), and that
-    /// corner is kept clear whether the row is drawn or not. Nothing is kept between frames but which are put away.
+    /// none over another nor over the anchor of one drawn, and together
+    /// they leave most of the picture free; the rest are said in one row in
+    /// the top right corner, "and 2 more failures:", naming the failed
+    /// nodes as links to them ([`overflow_contents`]), and that corner is
+    /// kept clear whether the row is drawn or not. Nothing is kept between
+    /// frames but which are put away.
     /// Each can be put away until its failure changes. Every word is the
     /// failure value's, its offers the frame's failed row's
     /// ([`ViewerBehavior::failed_rows`]).
@@ -2481,7 +2525,11 @@ impl ViewerBehavior<'_> {
         let theme = self.theme;
         let ink = crate::app::chrome(theme.site.tint);
         let ctx = ui.ctx().clone();
-        let frame = egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(1.5, ink));
+        // The shadows are painted on the picture, under every callout: egui
+        // stacks areas by when each was first drawn, and a shadow is all
+        // of one callout that reaches another.
+        let popup = egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(1.5, ink));
+        let frame = popup.shadow(egui::Shadow::NONE);
         let Some(line_place) = overflow_place(rect, frame, ui.style()) else {
             return;
         };
@@ -2569,6 +2617,10 @@ impl ViewerBehavior<'_> {
         // Draw: each callout where it was placed, its leader to it.
         let nodes: Vec<RecipeNodeId> = shown.iter().map(|(node, ..)| *node).collect();
         let painter = ui.painter_at(rect);
+        let line_drawn = (!said.is_empty()).then_some(line_place);
+        for place in places.iter().flatten().chain(&line_drawn) {
+            painter.add(popup.shadow.as_shape(*place, popup.corner_radius));
+        }
         for ((node, words, line, id), (place, want)) in
             shown.into_iter().zip(places.into_iter().zip(&wanted))
         {
@@ -6352,6 +6404,53 @@ mod callout_leader_tests {
             assert_eq!(places[0].is_some(), fits, "{height} high: {places:?}");
             assert!(places[0].is_none_or(|at| !at.intersects(line)));
         }
+    }
+
+    /// **One callout is drawn wherever one fits**, though the first has no
+    /// place, and though the one that fits takes more than its share.
+    #[test]
+    fn one_callout_is_drawn_wherever_one_fits() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
+        let docked = |width: f32, height: f32| CalloutWanted {
+            size: egui::vec2(width, height),
+            stands: Stands::Docked,
+        };
+        let (wide, large) = (docked(400.0, 30.0), docked(280.0, 130.0));
+        let drawn = |wanted: &[CalloutWanted]| -> Vec<bool> {
+            place_callouts(rect, wanted, line_in(rect))
+                .iter()
+                .map(Option::is_some)
+                .collect()
+        };
+        assert_eq!(drawn(&[large, large]), [true, false]);
+        assert_eq!(
+            drawn(&[wide, wide, large, large]),
+            [false, false, true, false]
+        );
+        assert_eq!(drawn(&[]), [false; 0]);
+    }
+
+    /// **Nothing an area draws is painted outside the viewport**, though
+    /// its place reaches past it.
+    #[test]
+    fn an_area_reaching_past_the_viewport_is_cut_to_it() {
+        let ctx = egui::Context::default();
+        let within = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0));
+        let place = egui::Rect::from_min_size(egui::pos2(60.0, 10.0), egui::vec2(80.0, 30.0));
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            super::draw_placed(ui.ctx(), egui::Id::new("a callout"), place, within, |ui| {
+                ui.painter().rect_filled(place, 0.0, egui::Color32::RED);
+            });
+        });
+        output.textures_delta.clear();
+        let cuts: Vec<egui::Rect> = output
+            .shapes
+            .iter()
+            .filter(|drawn| drawn.shape.visual_bounding_rect() == place)
+            .map(|drawn| drawn.clip_rect)
+            .collect();
+        assert_eq!(cuts.len(), 1, "the premise: the area's one shape");
+        assert!(within.contains_rect(cuts[0]), "{cuts:?}");
     }
 
     /// Whether the segment `a`–`b` meets `rect`, exactly (Liang–Barsky).
