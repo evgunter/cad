@@ -2315,17 +2315,21 @@ pub(super) fn ask(
 }
 
 /// **The head that stopped short of where its edge leaves the band**, as
-/// the budget it refuses by; `None` where every head finished. A rest
-/// read inside the band after such a head may be the head's own stretch
-/// left unread, so it is a stop of the reading and not a distance found.
+/// the budget it refuses by; `None` where no head did. A rest read inside
+/// the band after such a head may be the head's own stretch left unread, so
+/// it is a stop of the reading and not a distance found.
 ///
-/// A head finished where it stopped at the cutter's floor
-/// ([`RunStop::Floor`]) at a point whose own distance to the face is past
-/// the band: the edge has left the band there, so what its rest finds in
-/// the band is the edge come back. One stopped on its cuts
-/// ([`RunStop::Cuts`]) did not finish. Each of `heads` is the end it was
-/// read from, where it reached and its stop, `None` where no head was read
-/// from that end ([`Split::Rest`]).
+/// A head stopped short where its last point is still within the band, read
+/// from above by the strata it was followed by ([`piece_within`]). Every
+/// point a head reached is within the level it is followed to
+/// ([`head_level`]), which is above the band's top, so one that ran out to
+/// its edge's leave ends past the top: what its rest reads in the band is
+/// then the rest's own, the edge come back or a reading from below that
+/// stalled, and the refusal names the rest. How the head stopped, on its
+/// cuts or at the cutter's floor, says which budget names it and not whether
+/// it was short. Each of `heads` is the end it was read from, where it
+/// reached and its stop, `None` where no head was read from that end
+/// ([`Split::Rest`]).
 fn short_head(
     rest: &Rest<'_, Interval>,
     heads: [(f64, f64, Option<RunStop>); 2],
@@ -2336,32 +2340,29 @@ fn short_head(
 ) -> Option<CellBudget> {
     // from_f64: concrete — parameters of the edge the reading chose, exact f64 places
     let at = |t: f64| rest.carrier.eval(Interval::from_f64(t));
-    for (end, reached, stop) in heads {
-        let Some(stop) = stop else {
-            continue;
-        };
-        let there = at(reached);
-        let reach = || hi(separation(&at(end), &there));
-        match stop {
-            RunStop::Cuts => {
-                return Some(CellBudget::HeadCuts {
-                    edge: rest.key,
-                    reached: reach(),
+    heads.into_iter().find_map(|(end, last, stop)| {
+        let stop = stop?;
+        let within = piece_within(
+            rest.carrier,
+            (last, last),
+            face,
+            theirs,
+            region,
+            band.escalate(),
+            band,
+        );
+        within.then(|| {
+            let (edge, reached) = (rest.key, hi(separation(&at(end), &at(last))));
+            match stop {
+                RunStop::Cuts => CellBudget::HeadCuts {
+                    edge,
+                    reached,
                     max_run_cuts: RUN_CUTS,
-                });
+                },
+                RunStop::Floor => CellBudget::HeadFloor { edge, reached },
             }
-            RunStop::Floor => {
-                let left = distance_to_face(&PartAt::Point(there), face, theirs, region, band);
-                if !matches!(left, Read::Clear) {
-                    return Some(CellBudget::HeadFloor {
-                        edge: rest.key,
-                        reached: reach(),
-                    });
-                }
-            }
-        }
-    }
-    None
+        })
+    })
 }
 
 #[cfg(test)]
@@ -3233,20 +3234,21 @@ pub(super) mod rows {
     }
 
     /// **A head that stopped short of where its edge leaves the band is
-    /// told from one that finished** ([`super::short_head`]), on the
+    /// told from one that ran out to it** ([`super::short_head`]), on the
     /// described unit cube's top face against the segment from its middle
-    /// straight up:
-    /// - stopped at the cutter's floor at the middle itself, on the face: a
-    ///   budget naming the edge at no reach;
-    /// - stopped there half a unit up, past the band: finished, and nothing
-    ///   refuses;
-    /// - stopped on its cuts, wherever it reached: a budget naming the edge
-    ///   and its reach, from either end.
+    /// straight up, whose points stand off the face by their height:
+    /// - stopped on the face, or a thousandth of the band under its top: a
+    ///   budget naming the edge and its reach, by the stop it stopped at,
+    ///   from either end;
+    /// - stopped between the band's top and the level a head is followed
+    ///   to, or far past both, at either stop: no head was short, and what
+    ///   the rest reads is the rest's.
     ///
-    /// Red where a head's stop at the floor is taken as its leave unread,
-    /// or where one stopped on its cuts is taken as finished.
+    /// Red where every head is taken as short that was read within the
+    /// level it is followed to, where one stopped on its cuts is taken as
+    /// short wherever it reached, or where none is.
     #[test]
-    fn a_head_stopped_short_of_its_leave_is_told_from_one_that_finished() {
+    fn a_head_stopped_short_of_its_leave_is_told_from_one_that_ran_out_to_it() {
         use super::RunStop::{Cuts, Floor};
         use crate::clearance::CellBudget;
         let tol = Tol::witness();
@@ -3267,29 +3269,40 @@ pub(super) mod rows {
             })
         };
         let none = (1.0, 1.0, None);
-        assert_eq!(
-            read([(0.0, 0.0, Some(Floor)), none]),
-            Some(CellBudget::HeadFloor { edge, reached: 0.0 }),
-            "stopped at the floor on the face"
-        );
-        assert_eq!(
-            read([(0.0, 0.5, Some(Floor)), none]),
-            None,
-            "stopped at the floor past the band"
-        );
-        for heads in [
-            [(0.0, 0.5, Some(Cuts)), none],
-            [(0.0, 0.25, Some(Floor)), (1.0, 0.5, Some(Cuts))],
-        ] {
-            let got = read(heads);
-            assert!(
-                matches!(
-                    got,
-                    Some(CellBudget::HeadCuts { edge: e, reached, max_run_cuts: super::RUN_CUTS })
-                        if e == edge && (reached - 0.5).abs() < 1e-12
-                ),
-                "stopped on its cuts: {got:?}"
-            );
+        let top_of_band = band.escalate();
+        for height in [0.0, 0.999 * top_of_band] {
+            for stop in [Floor, Cuts] {
+                for (heads, from) in [
+                    ([(0.0, height, Some(stop)), none], 0.0),
+                    ([(0.0, 0.25, Some(Floor)), (1.0, height, Some(stop))], 1.0),
+                ] {
+                    let got = read(heads);
+                    let (named, reached, by) = match got {
+                        Some(CellBudget::HeadFloor { edge, reached }) => (edge, reached, Floor),
+                        Some(CellBudget::HeadCuts {
+                            edge,
+                            reached,
+                            max_run_cuts: super::RUN_CUTS,
+                        }) => (edge, reached, Cuts),
+                        _ => panic!("a head stopped {height:e} up at {stop:?}: {got:?}"),
+                    };
+                    assert!(
+                        named == edge
+                            && by == stop
+                            && (reached - (height - from).abs()).abs() < 1e-12,
+                        "a head stopped {height:e} up at {stop:?}: {got:?}"
+                    );
+                }
+            }
+        }
+        for height in [f64::midpoint(top_of_band, super::head_level(band)), 0.5] {
+            for stop in [Floor, Cuts] {
+                assert_eq!(
+                    read([(0.0, height, Some(stop)), (1.0, height, Some(stop))]),
+                    None,
+                    "heads that ran {height:e} up, stopped at {stop:?}"
+                );
+            }
         }
     }
 

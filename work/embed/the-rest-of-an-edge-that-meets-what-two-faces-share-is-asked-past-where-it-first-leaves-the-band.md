@@ -134,11 +134,10 @@ The fourth group's row updates (the whole turned slab, the band-thin face) ride 
 the wholeness ask, which is asked only of a face with neither.
 - An edge its heads hold whole refuses as a `Sliver` naming it
   (`StrangerPart::WholeEdge`).
-- A rest read in the band refuses as a `Sliver` naming the edge only
-  after heads that finished: a head that stopped at the cutter's floor at
-  a point past the band. After any other head it refuses as a budget
-  naming the edge and how far the head reached (`CellBudget::HeadCuts`,
-  `HeadFloor`).
+- A rest read in the band refuses naming the rest, unless a head stopped
+  short: at a point still within the band, read from above. Then it
+  refuses as a budget naming the edge and how far the head reached
+  (`CellBudget::HeadCuts`, `HeadFloor`).
 - `part_distance::RestAsk::at` decides the stand-down from the scalar
   (`ScalarLanes::ROUNDED`), in one place: `Interval`, and `Sym` and a dual
   over it. A point body at `Interval` stands down with the families,
@@ -183,12 +182,21 @@ The causes, all in the reading and none in the ask:
    the middle decide. Seen on
    `a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64`.
 
+Two bodies are neither the head's nor these causes, each its own row:
+`an-edge-on-a-revolved-faces-own-axis-stalls-at-the-band-where-its-distance-grows-at-once`
+(the cone wedge) and
+`a-circle-edge-on-the-lofted-leafs-spline-face-stalls-with-its-low-end-at-zero`
+(the tour's `lily_leaf_a`).
+
 **The rows red at `f64` with the ask on and green with it off** (43
 `sweep::all` rows, by the refusal each body meets; the measuring build
 above, before PR 9856's last pass). A lower bound: a row stops at its
 first refusal.
-- **A head stopped short, or at a stop not decided past the band
-  (`HeadFloor`), 20.** `a_reflex_corner_on_a_cells_side`:
+- **A head stopped at the cutter's floor (`HeadFloor`), 20.** Sorted when
+  the refusal was still told by a reading from below, which also named by
+  it a rest that stalled after a head at its leave: the torus corners and
+  bars, the one-face torus cut and the pinned corner's wall are that, and
+  now refuse naming the rest. `a_reflex_corner_on_a_cells_side`:
   `the_coaxial_seam_is_embedded_at_f64`, `the_coaxial_seam_off_the_grid…`.
   `a_torus_wall_corner_against_its_cutting_plane`: the narrow notch, the
   wide bar, the pierced ring, the tie bar turned.

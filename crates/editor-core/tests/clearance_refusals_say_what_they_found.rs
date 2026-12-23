@@ -361,17 +361,15 @@ fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
     let head = |stop| EngineRefusal::Budget { stop, a: k, b: k }.to_string();
     let followed = "beside a cell shared by face FaceKey(null) of the first side and face \
                     FaceKey(null) of the second side, the edge EdgeKey(null), which meets it, \
-                    was followed 5e-5 m from it within the band of the other face, ";
+                    was followed 5e-5 m from it, where it is still within the band of the other \
+                    face, ";
     assert_eq!(
         head(CellBudget::HeadCuts {
             edge: e,
             reached: 5e-5,
             max_run_cuts: 4096,
         }),
-        format!(
-            "{followed}in 4096 cuts, its budget, and the rest of the edge is not decided past \
-             the band"
-        )
+        format!("{followed}in 4096 cuts, its budget, and where it leaves the band is not decided")
     );
     assert_eq!(
         head(CellBudget::HeadFloor {
@@ -380,7 +378,7 @@ fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
         }),
         format!(
             "{followed}to a piece that does not halve, so the f64 grid itself is the bound, and \
-             the rest of the edge is not decided past the band"
+             where it leaves the band is not decided"
         )
     );
 }
