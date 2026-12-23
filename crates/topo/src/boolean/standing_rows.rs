@@ -34,7 +34,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         EdgeKey::default(),
         VertexKey::default(),
     );
-    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 18] = [
+    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 20] = [
         (
             "an escalation",
             BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag()),
@@ -143,6 +143,19 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             Ok(Refusal::Limit),
         ),
         ("an edge undescribed", undescribed(false), Err(Aborts)),
+        (
+            "an edge undescribed, its faces' angle in band",
+            uncertified(geom_brep::CertCheck::TransversalityTube),
+            Ok(Refusal::Margin(Indeterminate {
+                predicate: None,
+                ..diag()
+            })),
+        ),
+        (
+            "an exact edge undescribed, its residual in band",
+            uncertified(geom_brep::CertCheck::MappedSource),
+            Err(Aborts),
+        ),
         (
             "an edge in a face, a defect",
             in_face(super::slit::EdgeInFaceGap::Crossed),
@@ -378,6 +391,35 @@ fn undescribed(fitted: bool) -> BooleanError {
         cause: None,
         fitted,
     }
+}
+
+/// An edge on an exact carrier whose description `check` could not decide.
+fn uncertified(check: geom_brep::CertCheck) -> BooleanError {
+    BooleanError::EdgeUndescribed {
+        edge: EdgeKey::default(),
+        failure: crate::merge_faces::EdgeDescribeFailure::Intersection,
+        cause: Some(Box::new(crate::EulerOpError::DescriptionUncertified {
+            edge: crate::EdgeSubject::Keyed(EdgeKey::default()),
+            error: geom_brep::CertifyError::Escalated {
+                check,
+                sample: geom_brep::certify::NOT_A_SAMPLE,
+                cause: diag(),
+            },
+        })),
+        fitted: false,
+    }
+}
+
+/// **An undescribed edge ends in the decision its refusal read**: its
+/// faces' angle in band, on an exact carrier, names the angle's lever and
+/// no defect; a residual there stays the kernel's.
+#[test]
+fn an_undescribed_edges_ending_is_its_faces_or_the_kernels() {
+    let angle = uncertified(geom_brep::CertCheck::TransversalityTube).to_string();
+    let residual = uncertified(geom_brep::CertCheck::MappedSource).to_string();
+    let defect = geom_core::KERNEL_DEFECT_ENDING;
+    assert!(!angle.contains(defect), "{angle}");
+    assert!(residual.ends_with(defect), "{residual}");
 }
 
 fn in_face(gap: super::slit::EdgeInFaceGap) -> BooleanError {

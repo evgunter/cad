@@ -4970,12 +4970,16 @@ pub enum BooleanError {
     /// attachment gate refused its description on a reading no move of
     /// the parts reaches. It ends in the defect ending (a kernel bug,
     /// loudly), or, on a fitted carrier, in the certification's own
-    /// last resort. A line chord read in band of one of its faces is an
+    /// last resort, or, where the refusal is the two faces' own (their
+    /// angle, or the section along the edge not proved one arc,
+    /// [`geom_brep::CertifyError::reads_the_surfaces`]), in the
+    /// certification's ending for that. A line chord read in band of one of its faces is an
     /// [`BooleanError::Escalated`] of
     /// [`BooleanDecision::EdgeOnFaces`].
     ///
-    /// A limit on a fitted carrier, the certification's own last resort (row 1(b)); an abort
-    /// otherwise, a kernel fault (row 4).
+    /// A limit on a fitted carrier, the certification's own last resort (row 1(b)); the
+    /// certification's standing where the refusal is the two faces' own; an abort otherwise,
+    /// a kernel fault (row 4).
     EdgeUndescribed {
         /// The edge, diagnostic only: the result is never returned.
         edge: EdgeKey,
@@ -5874,7 +5878,14 @@ impl BooleanError {
                 // reads-at: build — a known row is certified at the Boolean that built it
                 error.standing(geom_brep::recourse::Reading::Build)
             }
-            Self::EdgeUndescribed { fitted: false, .. } => Err(Aborts),
+            Self::EdgeUndescribed {
+                fitted: false,
+                cause,
+                ..
+            } => crate::merge_faces::surfaces_refusal(cause.as_deref())
+                // reads-at: build — the join described the edge it built
+                .and_then(|error| error.standing(geom_brep::recourse::Reading::Build))
+                .unwrap_or(Err(Aborts)),
             Self::EdgeInFace { gap, .. } if gap.is_defect() => Err(Aborts),
             Self::EdgeInFace { .. } => Ok(Refusal::Limit),
             Self::CrossingAtConeApex { .. }

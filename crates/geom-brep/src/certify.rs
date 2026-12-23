@@ -1316,6 +1316,28 @@ impl CertifyError {
         self.decided()?.check()
     }
 
+    /// **Whether this refusal reads the edge's two surfaces** rather than
+    /// what was stated of them: a decision on a size they have (their
+    /// angle, their curvatures' difference), a crossing's decision left
+    /// open, or limb 3's proof that the section is one arc along the edge.
+    /// Such a refusal is the geometry's whoever built the carrier; a
+    /// residual's is the builder's.
+    #[must_use]
+    pub fn reads_the_surfaces(&self) -> bool {
+        match self.decided() {
+            Some(Decision::Check(
+                CertCheck::Transversality
+                | CertCheck::TransversalityTube
+                | CertCheck::TransversalityArm
+                | CertCheck::TangentSecondOrder
+                | CertCheck::TangentTube,
+                _,
+            )) => true,
+            Some(Decision::SsiUndecided(..) | Decision::OneArc(_)) => true,
+            _ => false,
+        }
+    }
+
     /// **The decision this refusal is a refused arm of**, one per arm
     /// (D4 ¶1 (i)), or `None` for a refusal that is no certification
     /// check's: among them the session box's, whose decisions

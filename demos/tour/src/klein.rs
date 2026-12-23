@@ -110,8 +110,9 @@
 //!    on the rim arc, wall 2).
 //! 4. **Neither join can finish** (walls 3, 4). Both get through the
 //!    join, the bulb's cone sectioned by the loop's spline walls. The
-//!    `union` stops describing a quarter of the neck's rim, whose spline
-//!    wall is tangent to the neck's cylinder at one end of it
+//!    `union` stops at the section of the neck's cylinder and a spline
+//!    wall tangent to it at a corner, which is not listed, or at ε 1e-12
+//!    describing the quarter of the neck's rim between the two
 //!    (`wall3_pinned`); the `subtract` stops sorting its pieces, at a
 //!    cone face the containment door cannot read, or at ε 1e-12 at its
 //!    volume (`wall4_pinned`). So the bottle cannot be one body, and the
@@ -600,15 +601,29 @@ pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
     }
 }
 
-/// Wall 3's pinned refusal: the union is joined and one of its edges
-/// cannot be described. The edge is a quarter of the neck's rim, between
-/// the neck's cylinder and a spline wall of the loop that crosses it
-/// along the quarter and is tangent to it at one end, so the certificate's
-/// transversality tube holds zero there. Shared with
+/// Wall 3's pinned refusal. At 1e-6 and 1e-9 the union is joined and
+/// described, and stops at the guard that no section loop went unseen:
+/// the section of the neck's cylinder and a spline wall of the loop,
+/// tangent to it at a corner of the wall, is not listed. At 1e-12 one edge
+/// is not described: a quarter of the neck's rim between those two, whose
+/// certificate cannot decide one arc beside the tangent end, where
+/// `f64`'s rounding over the sine there is wider than ε. Shared with
 /// `verbs_gate_r1_probes`, so the two cannot drift.
-pub fn wall3_pinned(e: &BooleanError) -> bool {
-    use pncad::geom_brep::{CertCheck, CertifyError};
-    use pncad::topo::EulerOpError;
+pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
+    use pncad::geom::SurfaceKind;
+    use pncad::geom_brep::{CertifyError, PlaneNurbsRefusal};
+    use pncad::topo::{EulerOpError, PairRefusalSite};
+    if tol.eps() > 1e-12 {
+        return matches!(
+            e,
+            BooleanError::CurvedPairUnsupported {
+                site: PairRefusalSite::InteriorLoopGuard,
+                kind: SurfaceKind::Cylinder,
+                other_kind: SurfaceKind::Nurbs,
+                ..
+            }
+        );
+    }
     let BooleanError::EdgeUndescribed {
         edge,
         cause: Some(cause),
@@ -622,10 +637,7 @@ pub fn wall3_pinned(e: &BooleanError) -> bool {
         && matches!(
             **cause,
             EulerOpError::DescriptionUncertified {
-                error: CertifyError::Escalated {
-                    check: CertCheck::TransversalityTube,
-                    ..
-                },
+                error: CertifyError::PlaneNurbs(PlaneNurbsRefusal::TubeNotOneArc { .. }),
                 ..
             }
         )
@@ -1095,14 +1107,13 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
 
     // Wall 3: the bottle is ONE surface. Its two bodies meet on
     // annular faces — the REST mate — and the union refuses past the
-    // join, describing the neck's rim against a wall tangent to it at
-    // one end of the edge.
+    // join, at the neck's cylinder and a wall tangent to it at a corner.
     crate::walls::join_wall(
         "bottle",
         3,
         "join the loop to the bulb (annular mate)",
         pncad::topo::union(&bulb_body, &top, tol),
-        wall3_pinned,
+        |e| wall3_pinned(e, tol),
         "make the bottle a single body",
     );
 

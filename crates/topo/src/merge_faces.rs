@@ -617,10 +617,11 @@ pub enum MergeCoplanarError {
 ///
 /// **Not carried by the façade.** Every refusal it rides ends in the
 /// kernel's own ending ([`undescribed_ending`]): the defect ending, or a
-/// fitted carrier's last resort. Neither is a move of the geometry, so
-/// nothing branches on the arm. Falsifier: an arm a move of the geometry
-/// reaches, which would owe its own decision and lever rather than a
-/// carry.
+/// fitted carrier's last resort; or, where the gate's refusal read the
+/// two faces, in the certification's decision and lever, which ride
+/// `cause` and not this arm. So nothing branches on the arm. Falsifier:
+/// an arm a move of the geometry reaches with no `cause`, which would owe
+/// its own decision and lever rather than a carry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeDescribeFailure {
     /// The edge carries no certified curve to re-describe, or its
@@ -816,18 +817,35 @@ pub(crate) fn refusal_payload(cause: &EulerOpError) -> String {
     }
 }
 
+/// The certification refusal an undescribed edge ends by, where it is
+/// not the kernel's defect: one read off the edge's two surfaces
+/// ([`geom_brep::CertifyError::reads_the_surfaces`]), on any carrier.
+pub(crate) fn surfaces_refusal(cause: Option<&EulerOpError>) -> Option<&geom_brep::CertifyError> {
+    match cause {
+        Some(EulerOpError::DescriptionUncertified { error, .. }) if error.reads_the_surfaces() => {
+            Some(error)
+        }
+        _ => None,
+    }
+}
+
 /// The ending of an edge the describer could not describe, at both
 /// doors: the certification table's own, read at a build, where the
+/// refusal is the two surfaces' ([`surfaces_refusal`]) or the
 /// description was offered on a fitted carrier, whose miss may be the
 /// fit's limit (`geom_brep::recourse::Unsized::Fit`); otherwise the
 /// defect ending, since the kernel constructed an exact carrier, or its
 /// walk broke.
 pub(crate) fn undescribed_ending(cause: Option<&EulerOpError>, fitted: bool) -> String {
     match cause {
-        Some(EulerOpError::DescriptionUncertified { error, .. }) if fitted => error
-            // reads-at: build — the merge built the description, so its ending is a build's
-            .ending(Reading::Build)
-            .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned()),
+        Some(EulerOpError::DescriptionUncertified { error, .. })
+            if fitted || surfaces_refusal(cause).is_some() =>
+        {
+            error
+                // reads-at: build — the merge built the description, so its ending is a build's
+                .ending(Reading::Build)
+                .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned())
+        }
         _ => geom_core::KERNEL_DEFECT_ENDING.to_owned(),
     }
 }

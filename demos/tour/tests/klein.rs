@@ -134,8 +134,8 @@ mod verbs_gate_r1_probes {
             .expect_err("the bottle's pieces still cannot be joined");
         println!("klein wall 3: {joined:?}");
         assert!(
-            wall3_pinned(&joined),
-            "wall 3 must refuse to describe the neck's rim against the loop's wall: {joined:?}"
+            wall3_pinned(&joined, tol),
+            "wall 3 must refuse at its pinned stop: {joined:?}"
         );
 
         let trimmed = pncad::topo::subtract(&bulb_body, &top, tol)
