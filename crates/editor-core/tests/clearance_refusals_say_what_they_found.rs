@@ -20,7 +20,7 @@ use editor_core::clearance::{
 };
 use editor_core::{EntityKind, Entry, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName};
 use geom_core::{BandError, Tol};
-use topo::entity::{EdgeKey, FaceKey, VertexKey};
+use topo::entity::{EdgeKey, FaceKey};
 
 use fixture::{insert, len};
 
