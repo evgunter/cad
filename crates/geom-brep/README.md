@@ -922,11 +922,33 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). The closed shell is made first. Then the
-cavity's side of each chosen face is moved back out to that face, and
-the pair becomes one ring, in which the wall's thickness shows. The
-result is as closed as any body. What opens is the shape, and not the
-topology.
+*Opened* (`shell_open`). The wall belongs to the faces that are kept, and
+an opened face has none. So the cavity is bounded by the kept faces,
+moved inward by `t`, and by the opened ones where they stand. The result
+is as closed as any body. What opens is the shape, and not the topology.
+
+**A wall never ends in a thin wedge.** That decides how a kept face's
+wall ends at an edge where the face meets the opening:
+
+- **In the opened face's own surface**, where the two faces meet at a
+  crease. The wall's inner surface runs on until it reaches the opened
+  face's, and a strip of that surface is left as the rim.
+- **Square**, where that would leave a thin wedge, because the two faces
+  meet smoothly or nearly so, and where the inner surface never gets
+  there. The wall is cut off by its own normals at the edge, and
+  nothing of the opened face is left beside it. A smooth edge is thus no
+  case of its own.
+- **Today a wedge is thin below the angle whose sine is a third**, about
+  19.5°. The angle is read between the two faces at the edge, and
+  between the rim and the wall's inner surface at the rim's inner edge,
+  all along both. One that is in the band of that limit refuses.
+- **An edge between two opened faces bounds no wall**, and is gone from
+  the result.
+
+*Not yet*: a square end, and an opening of several faces that share an
+edge. The cavity is made closed first and the opened face's side of it
+moved back out, so an opened face still needs an offset of its own
+(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, two parallel planar walls closer than `2t`
