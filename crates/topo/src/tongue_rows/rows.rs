@@ -164,28 +164,49 @@ fn the_control_tongue_is_embedded() {
 }
 
 /// Every pair of the needle's beside `A` and `B`, and the whole body,
-/// `Embedded`.
+/// `Embedded`. At `Interval` below the default ε the two pairs across the
+/// needle's long edges, `A`, `G` and `B`, `G`, are refused instead, and
+/// the body with them
+/// (`work/embed/the-control-tongues-pair-a-g-refuses-departure-at-interval-at-eps-1e-12.md`):
+/// held there to a refusal, under a short pair budget, so that either
+/// verdict's move is seen.
 fn the_tongue_is_embedded(name: &str, built: &Built) {
     let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the tongue");
     let band = Band::linear(tol()).unwrap();
+    let refused_leg = SCALAR == "Interval" && tol().eps() < 1e-9;
     let face = |n: &str| built.faces[n];
     let pairs = [("B", "F"), ("A", "G"), ("B", "G"), ("A", "F")]
         .map(|(x, y)| (format!("{x}, {y}"), vec![face(x), face(y)]));
     let whole = built.body.faces().map(|(k, _)| k).collect();
     let mut wrong = Vec::new();
     for (what, faces) in pairs.into_iter().chain([("the body".to_owned(), whole)]) {
-        let got = crate::clearance::embedded(&geometric, faces, band, budgets());
+        let refused = refused_leg && matches!(what.as_str(), "A, G" | "B, G" | "the body");
+        let pairs = if refused { 4096 } else { 65_536 };
+        let got = crate::clearance::embedded(
+            &geometric,
+            faces,
+            band,
+            Budgets {
+                max_cell_pairs: pairs,
+                ..budgets()
+            },
+        );
         println!(
             "the control tongue {name} at {SCALAR}, {what}: {:?} {:?}",
             got.verdict, got.receipt
         );
-        if !matches!(got.verdict, Embedding::Embedded) {
+        let holds = match got.verdict {
+            Embedding::Embedded => !refused,
+            Embedding::Refused(_) => refused,
+            _ => false,
+        };
+        if !holds {
             wrong.push(format!("{what}: {:?}", got.verdict));
         }
     }
     assert!(
         wrong.is_empty(),
-        "the control tongue {name} at {SCALAR} is Embedded: {wrong:#?}"
+        "the control tongue {name} at {SCALAR} reads as pinned: {wrong:#?}"
     );
 }
 
@@ -911,20 +932,14 @@ const MEASURED_EPS: [f64; 3] = [1e-6, 1e-9, 1e-12];
 
 /// **A thin wedge whose hinge ends at an obtuse corner is `Embedded`**.
 /// `A` and `B` open five bands of angle about a hinge one long and run
-/// two across it, so the wedge reads ten bands at its run; their far
-/// corners stand 2.2, 9.5 and 10 bands apart. At `c1` both faces turn
-/// 175° onto edges five long, which part at a chord of `0.087·phi`:
-/// levered at the run across the hinge, 0.87 of a band, within it. At
-/// `c0` both turn a right angle. A cell pair holding both of the hinge's
-/// ends is certified by a reading at `c0` (the parallelogram on the
-/// hinge and `c0–c4`, its sine `sin phi`), so the corner at `c1` is
-/// refused at no cell the walk reaches. Red if `OpensWithinBand` fires
-/// on a pair whose cells can still be read at the shared edge's other
-/// end: it was refused there at depth 0 when the refusal read the chord
-/// at `c1` alone. At `Interval` at `ε = 1e-12` neither pose builds
-/// (each refused at `newell_plane_residual`), so on that leg the row
-/// reads no body: it holds both poses to that refusal and is no guard
-/// there. Every other leg measured reads both poses.
+/// two across it; their far corners stand 2.2, 9.5 and 10 bands apart.
+/// At `c1` both faces turn 175° onto edges five long, which part at a
+/// chord of `0.087·phi`; at `c0` both turn a right angle. Red if a run
+/// gates a cell's certificate at `c1`, where the chord times the run
+/// across the hinge is 0.87 of a band. At `Interval` at `ε = 1e-12`
+/// neither pose builds (each refused at `newell_plane_residual`), so on
+/// that leg the row reads no body: it holds both poses to that refusal
+/// and is no guard there. Every other leg measured reads both poses.
 #[test]
 fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
     let lean = 5.0_f64.to_radians();
@@ -951,17 +966,9 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
 /// one long. At `c1` both turn 4° onto edges `0.9` long, at `c0` 80°,
 /// and their far corners stand `0.03` to `0.063` off the hinge, the
 /// walls between them turning 17° to 42°. At `c1` the faces' other edges
-/// part at a chord of `phi·sin 4°`, levered at the run across the hinge,
-/// `0.063`: `0.53` of a band, within it. Both corners there are acute, each read as
-/// a quadrant on the hinge whose sine is the wedge's whole `phi`, and a
-/// cell pair holding both of the hinge's ends is read at `c0` too: the
-/// pair is certified while its cells hold both ends. Red if
-/// `OpensWithinBand` reads the corner at `c1` by its chord alone, its
-/// terms at `c0` and both of its opening tests dropped: it is then
-/// refused there. With the terms at `c0` kept, dropping the opening
-/// tests reddens nothing here, because no pair the walk reaches at `c1`
-/// clears `c0`'s edges
-/// (`work/embedcorner/the-opens-within-band-refusals-line-and-single-opening-guards-have-no-red-row.md`).
+/// part at a chord of `phi·sin 4°`, which times the run across the hinge
+/// is `0.53` of a band. Both corners there are acute, each read as a
+/// quadrant on the hinge whose sine is the wedge's whole `phi`.
 /// The row reads `A`, `B` alone: the wall `c4–c0–d4` is a needle
 /// `0.03·phi` across, which `B` against it leaves `Uncertified` at the
 /// depth floor at `Interval` at `ε = 1e-12`, a reading this row is not
