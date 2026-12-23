@@ -12,3 +12,8 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 - Reviewer session dispatched 07:27:02Z, report 08:01:56Z. APPROVE-WITH-FIXES, 0 MAJOR / 2 MINOR / 3 NOTE; executed probes and floor variants.
 - Both MINORs TAKEN. NOTE 1 (subnormal normal) TAKEN. NOTE 2 (longer diagonal unpinned) ARGUED DOWN: cost only, either slab is valid. NOTE 3 TAKEN. Ratings 4 / 4 / 4.
 - Fix pass dispatched to the implementer session 08:03Z.
+
+## PR 10002, for the row
+
+- Reviewer session created 09:12:58Z on the drawn arm, not started: refused for the account's session limit. The review's wall-clock runs from the start, not from here.
+- Implementation dispatched 05:00:54Z, report 09:12:15Z; the lane carried the plates' unit as well, so its figures cover both.
