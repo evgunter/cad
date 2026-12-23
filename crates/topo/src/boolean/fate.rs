@@ -347,8 +347,9 @@ pub(super) enum Limit {
     RingOnCurved,
     /// A circular edge, on a face with no one normal to wind it by.
     CircleOnCurved,
-    /// A ring the cut closes holds an edge read by its certified
-    /// enclosure alone, which has none ([`Unwound`]).
+    /// The winding of a ring the cut closes cannot be read: one of its
+    /// edges has an area only as a certified enclosure, and no enclosure
+    /// of it can be built ([`Unwound`]).
     RingUnread,
 }
 

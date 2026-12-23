@@ -59,26 +59,44 @@ reader is editor-core's naming of a split face's pieces
 union. With two posts beside that boss, run into the plate, less the
 plate, the plate's top is left as a piece at each post and the lens under
 the boss, told apart by the walls between each and the discarded rest. No
-recorded discard bordered them, and the node refused: "a
-piece of a face held as several borders no recorded discard between them". No wrong name was seen, so no
-selection or fillet was seen on a wrong edge; neither was driven.
+recorded discard bordered them, and the node refused: "a piece of a face
+held as several borders no recorded discard between them". No wrong name
+was seen, so no selection or fillet was seen on a wrong edge; neither was
+driven.
+
+**It is a class, not one pose.** PR 10130's review subtracted the plate
+from the boss with the shapes varied, turned, mirrored, tilted and scaled:
+the wrong record came for every arc bowing into the hole, for arcs past a
+half turn, for crescents and for holes with no straight side.
 
 **One cause.** With the ring wound by its own edges, every pose above
-builds. With `fate.rs` alone put back as it was, each refuses or records as it
-did.
+builds. With `crates/topo/src/boolean/fate.rs` alone put back as it was,
+each refuses or records as it did.
 
 **The fix.** `fate::chord` winds the ring by
 `Body::planar_run_winding_decided` (`crate::loop_winding`), closed by the
 kept edge's own curve, and `fate::circular`, which wound a closed kept
 edge by eight samples, by the same sum. A ring with an edge that sum does
-not read is a limit of the cut (`fate::Limit::RingUnread`).
+not read is a limit of the cut (`fate::Limit::RingUnread`), which refuses
+in the voice every such limit has
+(`cleavetail/a-fate-cut-placement-limit-refuses-in-the-voice-of-a-kernel-bug`).
 
-Rows: `curved_coincident_fates::a_boss_over_a_holes_arc_discards_the_plates_top_to_its_rim`,
-`…::a_slab_beside_a_holes_arc_meets_its_plate_alike_in_either_order`,
-`…::a_boss_over_a_holes_arc_discards_alike_in_every_pose`,
-`…::a_slab_beside_a_holes_arc_meets_its_plate_in_every_pose`,
-`emit_union_borders::a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls`, and
-`boolean::fate::tests::a_closed_kept_edge_is_wound_by_its_whole_curve`.
+**One pose refuses that built.** Where the piece cut off is thinner than
+the band can part (the review's: a chord of 1e-3, the kept edge 8 ε of
+mean width past the arc, at 1e-9), the winding escalates as
+`CutRingWinding`. The corner reading had measured another region there.
+
+Rows:
+
+- in `crates/sweep/tests/curved_coincident_fates.rs`,
+  `a_boss_over_a_holes_arc_discards_the_plates_top_to_its_rim`,
+  `a_slab_beside_a_holes_arc_meets_its_plate_alike_in_either_order`,
+  `a_boss_over_a_holes_arc_discards_alike_in_every_pose` and
+  `a_slab_beside_a_holes_arc_meets_its_plate_in_every_pose`;
+- in `crates/editor-core/tests/emit_union_borders.rs`, the row
+  `a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls`;
+- in `crates/topo/src/boolean/fate.rs`,
+  `a_closed_kept_edge_is_wound_by_its_whole_curve`.
 
 `fate.rs` has one reading left of a side by a sample, a direction at a
 corner and not a loop's side:

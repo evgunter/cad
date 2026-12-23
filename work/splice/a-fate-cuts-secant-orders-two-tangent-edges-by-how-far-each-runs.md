@@ -26,8 +26,9 @@ not by which side of the other it lies on. `place`'s docs already say so
 of a tie, where the secant is not read.
 
 What follows was not driven. A wrong answer that leaves no corner is
-`Limit::NoCorner` or `SeveralCorners`, a refusal of a valid boolean. Where the
-face has two corners at the vertex the cut could start in the wrong one.
+`Limit::NoCorner` or `SeveralCorners`, a refusal of a valid boolean. Where
+the face has two corners at the vertex the cut could start in the wrong
+one.
 
 **What is owed:** a body that reaches it, or the reason none can; then a
 reading of the two edges over a stretch both run, or a refusal.
