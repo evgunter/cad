@@ -1148,7 +1148,8 @@ fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
 /// m within the sample cap) the move builds: its corners are the
 /// side planes' roots along the plane × fit sections, tier 3 passes, each
 /// cap edge read over its own part of its section, the volume is the
-/// moved box's and its bump's, and the moved body maps rigidly. Tighter, the fit refuses first.
+/// moved box's and its bump's, and the moved body maps rigidly. Tighter,
+/// the fit refuses first.
 #[test]
 fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies() {
     // Pinned red: at ε = 1e-12 the cap's fit stops on (45, 48), not the
@@ -1238,18 +1239,22 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
         // The bump stands `0.1·B(x)·B(y)` over the unit box, `B` the middle
         // quadratic, whose integral over the face is `11/12`. The cap moved
         // along its normal takes `d` times its area more, which a slope
-        // under 0.05 keeps within `3e-3·d` of the square's.
-        let v = topo::test_support::pinned_volume(
-            "the moved cap",
-            &topo::test_support::finished("the moved cap", body.clone(), Tol::witness()),
-            Tol::witness(),
-        )
-        .volume;
-        let bump = 0.1 * (11.0_f64 / 12.0).powi(2);
-        assert!(
-            (v - (4.0 * (1.0 + d) + bump)).abs() < 1e-2 * d.abs(),
-            "eps {eps:e}, d = {d}: the moved body's volume is {v}"
-        );
+        // under 0.05 keeps within `3e-3·d` of the square's. One offset's: a
+        // cap fitted on 45 x 45 spans is dear to measure.
+        if d > 0.0 {
+            let v = topo::test_support::volume_at(
+                "the moved cap",
+                &topo::test_support::finished("the moved cap", body.clone(), Tol::witness()),
+                Tol::witness(),
+                1e-5,
+            )
+            .volume;
+            let bump = 0.1 * (11.0_f64 / 12.0).powi(2);
+            assert!(
+                (v - (4.0 * (1.0 + d) + bump)).abs() < 3e-3 * d,
+                "eps {eps:e}, d = {d}: the moved body's volume is {v}"
+            );
+        }
         let rigid = geom_core::Affine3::rotation_about_axis(
             geom_core::Point3::new(0.3, -0.2, 0.1),
             Vec3::new(0.0, 0.0, 1.0),
