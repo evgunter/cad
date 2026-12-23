@@ -23,11 +23,6 @@
 //! tangent, and past second order the faces go where they go. What the two
 //! do over the whole of an edge is the embedding question's to prove.
 //!
-//! **An open rim beside a crease that closes may read Zero**, over the rim's
-//! own length from above. The crease gives the side, and the fact says that
-//! the rim read Zero ([`crate::SectorRim::Zero`]), so the question holds the
-//! two apart along it for itself.
-//!
 //! **Corners read and left with no side** are kept as that
 //! ([`crate::CornersWithNoSide`]), so that a reader who finds no side can
 //! tell why. Two between the same two edges that share no sector have none to
@@ -37,10 +32,12 @@
 //!
 //! **What refuses** ([`TiedFacesRefused`]) is only what was read and found
 //! wrong: a relative curvature decided of two signs in one sector (the faces
-//! cross), and one decided Zero with no crease to give the side (nothing at
-//! second order parts them there, over the whole of the direction's rims).
-//! So a sector between two open rims each too short to part the faces is
-//! refused, though the body may be valid.
+//! cross), and one decided Zero along an open rim, over the rim's own length
+//! from above, or along a direction inside a sector no crease bounds, over
+//! the longer of its rims (nothing at second order parts them there). A
+//! crease at the other rim gives the side beside itself and does not answer
+//! for an open rim. So a sector with an open rim too short to part the faces
+//! is refused, though the body may be valid.
 //!
 //! **What is not answered keeps no side and refuses nothing**; the embedding
 //! question, finding none, refuses there and names the vertex:
@@ -87,8 +84,8 @@ pub enum TiedFacesRefused {
     /// their relative curvature is decided of two signs there.
     Cross,
     /// Nothing at second order parts the two along a direction they share,
-    /// over the whole of the rims beside it, with no shared crease there to
-    /// say which side the second is on.
+    /// over the whole of an open rim, or of the rims beside a direction inside
+    /// a sector no shared crease bounds.
     Narrow,
 }
 
@@ -390,13 +387,12 @@ fn one_side(reads: &[Answer<RimRead>]) -> Result<Option<Sign>, TiedFacesRefused>
             Some(_) => return Err(TiedFacesRefused::Cross),
         }
     }
-    match (zero || inside, creased) {
-        (true, false) => Err(TiedFacesRefused::Narrow),
-        // A crease gives the side beside it, not past a direction the two
-        // read Zero along.
-        (true, true) if inside => Ok(None),
-        _ => Ok(side),
+    if zero || (inside && !creased) {
+        return Err(TiedFacesRefused::Narrow);
     }
+    // A crease gives the side beside it, not past a direction the two read
+    // Zero along.
+    Ok(if inside { None } else { side })
 }
 
 /// Whether some reading of a sector is a curvature decided off zero.
@@ -611,7 +607,6 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
         };
         let kept = rims.map(|rim| match rim {
             RimRead::Crease(edge, _) => SectorRim::Crease(edge),
-            RimRead::Open(Sign::Zero) => SectorRim::Zero,
             RimRead::Open(_) | RimRead::Inner(_) => SectorRim::Decided,
         });
         Ok(Some((side, kept)))
@@ -1111,17 +1106,17 @@ mod rows {
         let concave = Some((Convexity::Concave, CLOSED));
         let m = curving(0.5 * band().zero()) / (2.0 * to.cos() * to.sin());
         let over = |long| read_between([0.0, m, 0.0], (0.0, to), (1.0, long), [concave, None]);
-        let rims = [SectorRim::Crease(edge(1)), SectorRim::Zero];
-        assert_eq!(over(1.0), Ok(Some((Sign::Positive, rims))));
+        assert_eq!(over(1.0), Err(TiedFacesRefused::Narrow));
         assert_eq!(over(10.0), Ok(None));
     }
 
-    /// **An open rim beside a crease that closes**: read Zero over its edge,
-    /// the crease gives the side and the fact says the rim read Zero; in
-    /// band, nothing is kept; decided the other way, a crossing. Red if a
-    /// Zero rim is kept as decided, or an in-band one as Zero.
+    /// **An open rim beside a crease that closes, read Zero over its edge, is
+    /// refused**: the crease gives the side beside itself and does not answer
+    /// for the rim. Decided on the crease's side, the pair is kept; in band,
+    /// nothing is kept; decided the other way, a crossing. Red if the crease
+    /// stands in for a rim that reads Zero, or an in-band rim is refused.
     #[test]
-    fn an_open_rim_beside_a_crease_may_read_zero_and_says_so() {
+    fn an_open_rim_that_reads_zero_beside_a_crease_is_refused() {
         let to = 0.7_f64;
         let over = |margin: f64| {
             // `2m·xy` along the rim, over a metre.
@@ -1133,12 +1128,15 @@ mod rows {
                 Some((Convexity::Concave, CLOSED)),
             )
         };
-        let crease = SectorRim::Crease(edge(1));
-        let kept = |rim| Ok(Some((Sign::Positive, [crease, rim])));
+        let rims = [SectorRim::Crease(edge(1)), SectorRim::Decided];
         let (zero, escalate) = (band().zero(), band().escalate());
-        assert_eq!(over(2.0 * escalate), kept(SectorRim::Decided));
+        assert_eq!(over(2.0 * escalate), Ok(Some((Sign::Positive, rims))));
         for within in [0.5, -0.5] {
-            assert_eq!(over(within * zero), kept(SectorRim::Zero), "{within}");
+            assert_eq!(
+                over(within * zero),
+                Err(TiedFacesRefused::Narrow),
+                "{within}"
+            );
         }
         for sign in [1.0, -1.0] {
             assert_eq!(over(sign * 0.5 * (zero + escalate)), Ok(None), "{sign}");
@@ -1323,11 +1321,7 @@ mod rows {
             }
             .read(&rims)
         }
-        let kept = Ok(Some((
-            Sign::Positive,
-            [SectorRim::Crease(edge(1)), SectorRim::Zero],
-        )));
-        for (long, want) in [(1.0, kept), (10.0, Ok(None))] {
+        for (long, want) in [(1.0, Err(TiedFacesRefused::Narrow)), (10.0, Ok(None))] {
             assert_eq!(at::<f64>(long), want, "{long} m");
             assert_eq!(at::<Interval>(long), want, "{long} m, interval");
         }

@@ -200,8 +200,7 @@ impl<T: geom_core::Real> TiedVertex<T> {
 /// rim is read but that no curvature is decided against the crease's side.
 ///
 /// **What it says of a size is each rim's alone** ([`SectorRim`]): that the
-/// curvature along it was decided off zero, or read Zero, over that edge's
-/// length. Beside a crease the side is the crease's class, read to within ε.
+/// curvature along it was decided off zero over that edge's length. Beside a crease the side is the crease's class, read to within ε.
 /// Nothing here bounds how far off the second stands, nor how far the wrong
 /// side of the first it could reach: a reader proves both for itself.
 #[derive(Clone, Copy, Debug)]
@@ -248,12 +247,8 @@ pub enum SectorRim {
     /// A crease both faces share, that closes at the vertex: both hold it.
     Crease(EdgeKey),
     /// An edge of one or both along whose tangent the relative curvature, as
-    /// a sagitta over that edge's length, reads Zero. The side is the
-    /// crease's at the other rim. It says nothing of where a bent edge goes
-    /// off its tangent, so a reader that needs the two apart reads it.
-    Zero,
-    /// An edge along whose tangent that sagitta was decided off zero, on the
-    /// kept side.
+    /// a sagitta over that edge's length, was decided off zero, on the kept
+    /// side. It says nothing of where a bent edge goes off its tangent.
     Decided,
 }
 
@@ -636,7 +631,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                     edges: pair.edges.map(|corner| corner.map(edge)),
                     rims: pair.rims.map(|rim| match rim {
                         SectorRim::Crease(e) => SectorRim::Crease(edge(e)),
-                        SectorRim::Zero | SectorRim::Decided => rim,
+                        SectorRim::Decided => rim,
                     }),
                     ..*pair
                 })
