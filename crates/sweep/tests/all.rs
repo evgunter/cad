@@ -86,6 +86,8 @@ mod a_closed_cut_leaves_each_ball_one_face;
 mod a_closed_rider_lying_in_a_face;
 #[path = "a_coaxial_kiss_along_a_circle.rs"]
 mod a_coaxial_kiss_along_a_circle;
+#[path = "a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
+mod a_cone_across_a_lofted_wall_is_joined_on_its_section_value;
 #[path = "a_cone_cavitys_cap_holds_across_its_hyperbola.rs"]
 mod a_cone_cavitys_cap_holds_across_its_hyperbola;
 #[path = "a_cone_on_a_torus_meridian_in_every_order.rs"]
@@ -186,6 +188,8 @@ mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
 mod a_pin_through_a_countersink_reads_both_nappes;
+#[path = "a_pins_gate_decides_over_a_box.rs"]
+mod a_pins_gate_decides_over_a_box;
 #[path = "a_pits_apex_in_the_cut.rs"]
 mod a_pits_apex_in_the_cut;
 #[path = "a_plane_across_a_one_face_wall.rs"]
@@ -256,6 +260,8 @@ mod a_seam_region_covering_the_sphere_twice;
 mod a_shallow_dome_holds_at_its_circle;
 #[path = "a_sheath_grafted_on_its_blade.rs"]
 mod a_sheath_grafted_on_its_blade;
+#[path = "a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs"]
+mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
 #[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 #[path = "a_slit_tip_on_a_curved_face_reads_its_full_turn.rs"]
@@ -604,6 +610,8 @@ mod two_tubes_in_the_zero_band;
 mod two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length;
 #[path = "two_wedge_ends_on_one_line.rs"]
 mod two_wedge_ends_on_one_line;
+#[path = "two_wedges_glued_round_a_hole_keep_one_ringed_face.rs"]
+mod two_wedges_glued_round_a_hole_keep_one_ringed_face;
 #[path = "verbs_offc_consumer.rs"]
 mod verbs_offc_consumer;
 #[path = "verbs_offd.rs"]
