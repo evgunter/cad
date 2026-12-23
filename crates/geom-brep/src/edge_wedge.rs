@@ -3276,7 +3276,7 @@ mod a_crease_within_a_bracketed_reach {
     fn a_crease_between_the_reachs_ends_is_logged_alike() {
         fn over<T: Decide>(
             reach: T,
-            lane: impl crate::NurbsLaneOf<T> + Copy,
+            lane: impl crate::NurbsLaneOf<T>,
         ) -> (String, Vec<String>, usize) {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
             let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
