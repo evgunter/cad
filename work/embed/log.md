@@ -2370,6 +2370,10 @@ still calls the bar less the ring untraced — the carrier moves it.
   - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
   - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+- 2026-12-23 — **Verify once, locally or on CI, whichever is faster; a green local run needs no wait for the hosted one** (prompt review, at Ev's request in chat). The thirteen `brief-*.md` on `embed/w3-briefs` that called hosted CI the verification of record are changed to say so.
+  - **Older text said otherwise**, and lanes were waiting on CI they knew would be green. The rule is `docs/prompts/implementer-discipline.md` §2, with "Merging is your judgement" in `memories/orchestration-model.md`. Tell any running lane whose brief predates this.
+  - **Point at a general rule; do not copy it** into a brief or a plan. The copies are what outlived this one.
+  - `memories/refusal-text-is-not-cause.md` is deleted (Ev, in chat, 2026-12-23). Many briefs on `embed/w3-briefs` list it as reading; leave it out of new ones.
 
 ## 2026-12-23 04:30Z — the section run and the head beside any trim edge are merged; a fourth unit goes before the wiring (orchestrator)
 
