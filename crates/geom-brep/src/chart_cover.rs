@@ -136,9 +136,7 @@ impl<T: Decide> Past<T> {
             [false, false] => copies.map(|x| x.max(self.domain.0).min(self.domain.1)),
         }
     }
-}
 
-impl<T: Decide> Past<T> {
     /// The turns that name the coordinate by one copy: none where it is on
     /// or in the band of the domain's own end, and across another seam
     /// those of the copy that reads in the domain, or the lower where
@@ -251,8 +249,8 @@ fn split<T: Decide>(
 }
 
 /// How far `chart`'s unit normal turns across the seam of its closed
-/// channel `axis` at `beside` of the other, in radians: at most a right
-/// angle times half the chord between the two sides' normals.
+/// channel `axis` at `beside` of the other, in radians: an angle `θ` whose
+/// unit normals' chord is `2 sin(θ/2)` is at most a right angle times it.
 fn turn_across<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, beside: T) -> T {
     use geom::RunSide;
     let knots = match axis {
@@ -418,7 +416,7 @@ pub fn placed_on_net<T: Decide>(
         }
         let from = placed.as_ref().unwrap_or(pcurve);
         placed = match axis {
-            // chart-branch: mover — C4's placement of a stated image, before any joint reads it
+            // chart-branch: mover — the placement of a stated image, before any joint reads it
             ChartAxis::U => from.shift_branch(-k, past.period()),
             ChartAxis::V => from.shift_branch_v(-k, past.period()),
         };

@@ -2073,6 +2073,47 @@ mod tests {
         assert!(both.is_err(), "a box over the whole loop read {both:?}");
     }
 
+    /// **A corner and its boxes are read in the chart's cover**: past the
+    /// seam a corner reads the normal its copy in the domain reads, whatever
+    /// copies its two boxes stand on, and a corner on the seam reads the
+    /// side its box runs on to.
+    #[test]
+    fn a_corner_past_a_seam_reads_as_its_copy_in_the_domain() {
+        // Closed in `v` over `[0, 1]`, a crease at a quarter and one at the
+        // seam.
+        let ring = ruled(
+            KnotVector::clamped(vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0], 1).unwrap(),
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)],
+        );
+        let u = (0.6, 0.7);
+        let near = |v: f64, box_v: [(f64, f64); 2], want: Vec3<f64>| {
+            let copy = |(lo, hi): (f64, f64), k: f64| (lo + k, hi + k);
+            let base = |x: (f64, f64)| {
+                let turns = (0.5 * (x.0 + x.1)).floor();
+                copy(x, -turns)
+            };
+            let chords = convex_in(&ring, (0.65, v - v.floor()), (u, base(box_v[0])));
+            for turns in [[0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [-2.0, 1.0]] {
+                let bounds = [(u, copy(box_v[0], turns[0])), (u, copy(box_v[1], turns[1]))];
+                let got = beside_with(&ring, (0.65, v + turns[0]), bounds, chords)
+                    .unwrap_or_else(|e| panic!("{v}, {box_v:?}, {turns:?}: {e:?}"));
+                assert!(
+                    (got - want).norm() < 1e-9,
+                    "{v}, {box_v:?}, {turns:?}: {got:?}"
+                );
+            }
+        };
+        let (below, right) = (unit(0.0, 0.0, 1.0), unit(0.0, -1.0, 0.0));
+        let left = unit(0.0, 1.0, 0.0);
+        // Off every crease, and on each side of the interior one.
+        near(1.1, [(1.1, 1.2); 2], below);
+        near(1.25, [(1.05, 1.25); 2], below);
+        near(1.25, [(1.25, 1.45); 2], right);
+        // On the seam, running on past it, and back from it.
+        near(1.0, [(1.0, 1.2); 2], below);
+        near(1.0, [(0.8, 1.0); 2], left);
+    }
+
     /// **A reach on the far side of the line, within its band, reads as
     /// not past at either side's speed** (review of 6749, M1): the lower
     /// half is a thousand times faster across the line than the upper, so

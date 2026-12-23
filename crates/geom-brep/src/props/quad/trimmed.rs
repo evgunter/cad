@@ -712,13 +712,15 @@ const TRIM_PAST_SEAM: &str = "a NURBS-face boundary image runs past the seam of 
                               domain, not in the chart's cover, so past the seam it would \
                               integrate over no part of the wall";
 
-/// **How far a trim chord's image runs past the seam of a channel `chart`
-/// closes in**, in metres, decided under `props_trim_past_seam`: the lane
-/// reads the net on its knot domain alone (`span_reads` clamps to it), and
-/// past a seam the chart is the net a period back (C4), so an image there
-/// bounds chart the lane does not integrate. Zero where it stays on the
-/// domain in those channels; a run in the band is answered for the caller
-/// to pad.
+/// **`chord`, held to the domain of each channel `chart` closes in**. The
+/// lane reads the net on its knot domain alone (`span_reads` clamps to it),
+/// and past a seam the chart is the net a period back
+/// ([`crate::eval_in_cover`]), so an image there bounds chart the lane does
+/// not integrate. How far it runs past, in metres, is decided under
+/// `props_trim_past_seam`. A run in the band's zero is read clamped: the
+/// chart past the seam and the lane's reading of it differ over a strip of
+/// area at most the run times the edge's length each, so the pair of them
+/// widens the chord's envelope by twice the run.
 ///
 /// # Errors
 ///
@@ -728,10 +730,10 @@ const TRIM_PAST_SEAM: &str = "a NURBS-face boundary image runs past the seam of 
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reached only through topo's
 // quad_lane, and never formed at a dual
 pub fn trim_past_seam<T: Decide + Bounds + CertifiedEnclosure>(
-    chord: &TrimChord,
+    chord: TrimChord,
     chart: &geom::NurbsSurface<T>,
     band: Band,
-) -> Result<f64, PropsError> {
+) -> Result<TrimChord, PropsError> {
     let channels = |points: &[RPt2]| -> [Vec<Interval>; 2] {
         [
             points.iter().map(|p| p.0).collect(),
@@ -760,7 +762,7 @@ pub fn trim_past_seam<T: Decide + Bounds + CertifiedEnclosure>(
                enclosure — nothing holds it to its chart's knot domain",
     })?;
     if past == 0.0 {
-        return Ok(0.0);
+        return Ok(chord);
     }
     let decided =
         geom_core::k_stats::decide("props_trim_past_seam", Margin::<T>::bound(past), band)
@@ -769,7 +771,10 @@ pub fn trim_past_seam<T: Decide + Bounds + CertifiedEnclosure>(
                 check: PropsCheck::Inventory,
             })?;
     match decided {
-        Sign::Zero | Sign::Negative => Ok(past),
+        Sign::Zero | Sign::Negative => Ok(TrimChord {
+            env: chord.env + Interval::point(2.0) * Interval::point(past),
+            ..chord
+        }),
         Sign::Positive => Err(PropsError::QuadratureUnsupported {
             what: TRIM_PAST_SEAM,
         }),
