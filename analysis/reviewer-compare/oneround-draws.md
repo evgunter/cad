@@ -8,6 +8,7 @@ Protocol `a1a39cc344`. Even is Opus, odd is Fable. Each unit's letter and tier w
 | 2026-12-23 00:54Z | the spline tube check | 9842 | M, single, FULL | 77 | Fable |
 | 2026-12-23 05:41Z | the dual's role | 9907 | M, single, FULL | 128 | Opus |
 | 2026-12-23 09:49Z | the gathered tie (LEVER's) | 10017 | M, single, FULL | 94 | Opus |
+| 2026-12-23 20:29Z | the near-tangent line | none yet | M, single, FULL | 37 | Fable |
 
 Finishing as drawn before this protocol, no row: PRs 9767, 9607, 9599, 9580, 9031.
 
@@ -28,3 +29,4 @@ Finishing as drawn before this protocol, no row: PRs 9767, 9607, 9599, 9580, 903
 - PR 9825: delta read 2 dispatched 2026-12-23T18:10Z to the same reviewer, on `bc69dc2725` (rule 3: the same arm). It also runs half of the unit's slow sets, a relaxation to record: its time and tokens for that phase include a run the other arm would have been given too.
   Implementer totals at 18:03Z: output 293,741 (88,531 thinking), cache write 2,073,963, cache read 123,717,453, uncached 2,999.
 - PR 9825: delta read 2 reported 2026-12-23T19:24:32Z: APPROVE-WITH-FIXES, 0 MAJOR, 3 MINOR, 5 NOTE, 5 style, `da0c7a9929`; executed (1.8M runs, 776 rows). Adjudication (unblinded): TAKEN m1 m2 m3 n4 s1 s2 (conditional) s3 s4 s5; filed n1+n3, n5; no change n2.
+- The near-tangent line: letter and tier logged 2026-12-23T19:30Z (`work/oneround/log.md`). Implementer `session_01EdpJs4rQs38RtdfaieDGSP`, created 19:30:11Z, code reported 20:28:29Z; frozen head `1541ba5339`, base `44f3cb90ad`; reviewed on the branch, before a PR exists (it is stacked on PR 9825).
