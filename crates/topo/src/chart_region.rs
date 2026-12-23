@@ -2641,7 +2641,7 @@ fn declared_chart<T: Decide + Bounds>(
     let s_a = fa
         .surface()
         .map_err(|_| ChartRegionError::PendingFace { face: face_a })?;
-    if std::ptr::eq(body_a, body_b) && fa.record().surface == fb.record().surface {
+    if Body::one_surface_record((body_a, fa.record().surface), (body_b, fb.record().surface)) {
         return Ok(s_a.clone());
     }
     let s_b = fb

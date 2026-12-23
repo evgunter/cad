@@ -69,7 +69,8 @@
 //!
 //! A verdict is loose in two places: the window, read one way, and a
 //! face's part of a cell (a plane face's, a sphere cell's slivers at its
-//! poles, or two faces of one sphere read as one chart), read the other.
+//! poles, or two faces on one sphere record read as one chart), read the
+//! other.
 //!
 //! The inner subdivision runs over each face's **carrier window** — the
 //! rectangle of surface parameters derived in `window_of`. A window
@@ -2263,7 +2264,7 @@ pub struct BoundReport<W> {
     /// **The certified cell pairs whose two cells are on DIFFERENT
     /// faces, per face pair** — departure across an edge or vertex the
     /// two faces share, or, for a pair the departure splits on two faces
-    /// of one sphere, the one-chart reading (`one_sphere`) — keyed by the
+    /// on one sphere record, the one-chart reading (`one_sphere`) — keyed by the
     /// pair's faces in key order. A
     /// sub-count of [`CellReceipt::certified`]. A row that pins a count
     /// for every face pair that shares a vertex goes red when the sweep
@@ -3631,8 +3632,8 @@ where
                             injective::certify_pair_in(&px, &py, near, band, faces)
                         })
                     } else {
-                        // Two faces of one sphere the departure does not
-                        // part may still be read as one chart: where they
+                        // Two faces on one sphere record the departure does
+                        // not part may still be read as one chart: where they
                         // meet only on what they share ([`one_sphere`]),
                         // the pair is certified. A refusal stands.
                         match injective::certify_pair_in(&px, &py, near, band, faces) {
@@ -3790,8 +3791,8 @@ where
         // split has made (`depth` counts the splits above a pair). The
         // injectivity question then reads a plane face's part of its cell,
         // and a sphere cell holding its face at most at its poles as its
-        // slivers there ([`parted_on_faces`]). Then two faces of one
-        // sphere as one chart ([`one_sphere`]), which decides no gap: it
+        // slivers there ([`parted_on_faces`]). Then two faces on one
+        // sphere record as one chart ([`one_sphere`]), which decides no gap: it
         // shows the faces meet in the two cells only on what they share,
         // and sets the reading `Reading::Clear` on that alone. Last, the
         // two cells' depths about a curved carrier's locus
@@ -4305,7 +4306,9 @@ impl LocalMemo {
 
     /// A sphere face's frontier in its chart
     /// ([`injective::sphere_frontier`]), read once per window; `None` off
-    /// a sphere and where that reader reads none.
+    /// a sphere, the one chart that reader's marks are stated in, as
+    /// [`LocalMemo::part`] and [`LocalMemo::poles`] read none off their
+    /// kinds, and where that reader reads none.
     fn frontier<T: Real>(
         &mut self,
         side_b: bool,
@@ -4322,35 +4325,48 @@ impl LocalMemo {
     }
 }
 
-/// **Whether two faces of one sphere meet in the pair's cells only on
-/// what they share** ([`injective::one_sphere_meets_on_shared`], whose
+/// **Whether two faces on one sphere record meet in the pair's cells
+/// only on what they share** ([`injective::one_sphere_meets_on_shared`], whose
 /// docs carry the argument): the injectivity question's reading of two
 /// faces of one body that wear one sphere record, as one chart. One
 /// record is one stored carrier, so `S` is one map of `(u, v)` for both;
 /// faces on two records are two surfaces (DESIGN `[coincidence.door]`),
-/// whatever their values, and are not read. The injectivity question
-/// reads one body through no motion, so each window's carrier is the one
-/// its boundary is lifted on and its point door reads. `false` for one
-/// face, a capped cell (its enclosure holds a cap the chart does not),
-/// two records, and a record that is no sphere.
+/// whatever their values, and are not read. A window read through a
+/// motion holds its record's carrier moved, so two of them on one record
+/// may be on two carriers, and neither is read. `false` for one face, a
+/// capped cell (its enclosure holds a cap the chart does not), a window
+/// read through a motion, two records, and a record that is no sphere.
+///
+/// **Over a parameter box** (a body at `Interval`) the carrier is not one
+/// sphere but one per realization, and its brackets may be wide. The
+/// reading reads none of them. At each realization the record is one
+/// sphere, and the argument holds for it: every mark encloses that
+/// realization's row and joints, and a station the point door places off
+/// a face is off it at every realization. A mark too wide for its cluster
+/// ([`injective`]'s `chart_slack`) refuses the pair, so width costs
+/// verdicts and never grants one.
 fn one_sphere<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
     off: Off<'_>,
 ) -> bool {
-    debug_assert!(
-        x.placed.is_none() && y.placed.is_none(),
-        "the injectivity question reads one body through no motion"
-    );
     let pair = task.pair;
     if x.face == y.face || pair.a.capped || pair.b.capped {
         return false;
     }
-    if x.record != y.record
-        || !core::ptr::eq(x.body, y.body)
-        || !matches!(x.surface, Surface::Sphere { .. })
+    if x.placed.is_some()
+        || y.placed.is_some()
+        || !Body::one_surface_record((x.body, x.record), (y.body, y.record))
     {
+        return false;
+    }
+    // The argument's own premise: off the poles a sphere's chart is one to
+    // one up to whole turns, which no other kind is asked for here.
+    // `LocalMemo::frontier` checks the kind too, for its reader's domain,
+    // so either check alone declines; this one is what the argument rests
+    // on.
+    if !matches!(x.surface, Surface::Sphere { .. }) {
         return false;
     }
     let (Some(fa), Some(fb)) = (
@@ -5379,8 +5395,10 @@ fn mid_of(i: Interval) -> f64 {
 #[derive(Debug, Clone)]
 struct Window<'b, T: Real> {
     face: FaceKey,
-    /// The surface record the face wears: two windows of one body on one
-    /// record are on one carrier ([`one_sphere`]).
+    /// The surface record the face wears. Two windows of one body on one
+    /// record are on one stored carrier, and hold it as `surface` where
+    /// neither is read through a motion (`placed`), whose `surface` is
+    /// the record's carrier moved ([`one_sphere`]).
     record: crate::SurfaceKey,
     /// The cap outset a sphere face's window reaching one pole asks of
     /// its cells ([`Cap`]); `None` on every other window.
@@ -6945,8 +6963,8 @@ fn iso_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoIma
 ///   [`Cell::on`], so a child at the pole is capped again.
 /// - The witness search ([`coincidence`]'s Gauss–Newton steps over the
 ///   cells' station lattices) proposes a candidate and decides nothing.
-/// - The one-chart reading of two faces of one sphere ([`one_sphere`])
-///   reads both rectangles as chart regions, and refuses a capped cell.
+/// - The one-chart reading of two faces on one sphere record
+///   ([`one_sphere`]) reads both rectangles as chart regions, and refuses a capped cell.
 #[derive(Debug, Clone, Copy)]
 struct Cell {
     u: (f64, f64),
@@ -7149,8 +7167,8 @@ fn apart_by_support(
 /// Whether one of the distance path's clears past the box and the
 /// support clears the pair of `task` against `c`: the two faces' depths at
 /// the root ([`parted_in_depth`]), the injectivity question's part of each
-/// cell ([`parted_on_faces`]), two faces of one sphere read as one chart
-/// ([`one_sphere`]), and the cells' depths about a curved carrier's locus
+/// cell ([`parted_on_faces`]), two faces on one sphere record read as one
+/// chart ([`one_sphere`]), and the cells' depths about a curved carrier's locus
 /// ([`parted_about_loci`]): the distance path's own, so a pair it clears
 /// is not routed to the certificate. `search` is the walk's floor, `lift` the scalar's
 /// enclosure and `off` the station test, as there.
@@ -15547,8 +15565,19 @@ mod pole_part_rows {
         let toward = Vec3::new((2.5f64).cos(), (2.5f64).sin(), 0.0);
         let axis = Vec3::unit_z() * tilt.cos() + toward * tilt.sin();
         let frame = geom::Frame::new(Point3::origin(), axis, Vec3::unit_x());
-        let (mut body, face) =
-            crate::boxes::sphere_rect_rows::sphere_lune_sheet_on(frame, (0.3, 1.9), tol);
+        two_sided(crate::boxes::sphere_rect_rows::sphere_lune_sheet_on(
+            frame,
+            (0.3, 1.9),
+            tol,
+        ))
+    }
+
+    /// A lune sheet with its second face's sense turned to the lune's, so
+    /// each face is one side of the loop they share: the body, the lune
+    /// and the rest of the sphere.
+    pub(super) fn two_sided<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        (mut body, face): (crate::Body<T>, crate::FaceKey),
+    ) -> (crate::Body<T>, crate::FaceKey, crate::FaceKey) {
         let other = body
             .faces()
             .map(|(k, _)| k)
@@ -15556,7 +15585,7 @@ mod pole_part_rows {
             .expect("the sheet's second face");
         body.set_face_sense(other, geom_brep::FaceSense::AGAINST)
             .unwrap();
-        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
         (body, face, other)
     }
 
@@ -15587,7 +15616,11 @@ mod pole_part_rows {
     }
 
     /// Whether the face's point door places the station `p` off `face`.
-    pub(super) fn off(body: &crate::Body<f64>, face: crate::FaceKey, p: (f64, f64)) -> bool {
+    pub(super) fn off<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
+        body: &crate::Body<T>,
+        face: crate::FaceKey,
+        p: (f64, f64),
+    ) -> bool {
         matches!(
             station_region(body, face, p, band()),
             Some(FaceContainment::Out)
@@ -16143,7 +16176,7 @@ mod pole_part_rows {
     }
 }
 
-/// **Two faces of one sphere are read as one chart**
+/// **Two faces on one sphere record are read as one chart**
 /// ([`one_sphere`], [`injective::one_sphere_meets_on_shared`]): the lune
 /// sheet's two faces, the lune `u ∈ [0.3, 1.9]` and the rest of the
 /// sphere, sharing both meridians and both poles.
@@ -16152,19 +16185,24 @@ mod pole_part_rows {
 mod one_chart_rows {
     use core::f64::consts::{FRAC_PI_2, TAU};
 
-    use super::pole_part_rows::{lune, lune_tilted, off, south_end, task, walk_one};
+    use geom::{Frame, Surface};
+    use geom_core::interval::Interval;
+    use geom_core::{Bounds, Point3, Tol, Vec3};
+
+    use super::pole_part_rows::{lune, lune_tilted, off, south_end, task, two_sided, walk_one};
     use super::{
         Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, injective, one_sphere,
         window_of,
     };
+    use crate::boxes::sphere_rect_rows::{sphere_lune_sheet_of, sphere_lune_sheet_on};
     use crate::injective::{Axis, Iso};
 
     /// Whether [`one_sphere`] reads the pair `(a of x, b of y)` as
     /// meeting only on what the faces share, the stations placed by
     /// `place(side_b, p)`.
-    fn read(
-        x: &Window<'_, f64>,
-        y: &Window<'_, f64>,
+    fn read<T: geom_core::Real>(
+        x: &Window<'_, T>,
+        y: &Window<'_, T>,
         (a, b): (Cell, Cell),
         place: &mut dyn FnMut(bool, (f64, f64)) -> bool,
     ) -> bool {
@@ -16190,11 +16228,32 @@ mod one_chart_rows {
     /// The lune's cell `[1.85, 1.95] × [−0.5, −0.4]` and the rest's cell
     /// `[1.88, 1.92] × [−0.48, −0.44]`, inside it: both straddle the
     /// meridian `u = 1.9`, across which the two faces continue each other.
-    fn meridian_cells(x: &Window<'_, f64>, y: &Window<'_, f64>) -> (Cell, Cell) {
+    fn meridian_cells<T: geom_core::Real>(x: &Window<'_, T>, y: &Window<'_, T>) -> (Cell, Cell) {
+        meridian_cells_turned(x, y, 0.0)
+    }
+
+    /// [`meridian_cells`] in a chart whose `u` is measured from the
+    /// azimuth `turn`.
+    fn meridian_cells_turned<T: geom_core::Real>(
+        x: &Window<'_, T>,
+        y: &Window<'_, T>,
+        turn: f64,
+    ) -> (Cell, Cell) {
         (
-            Cell::on(x, (1.85, 1.95), (-0.5, -0.4)),
-            Cell::on(y, (1.88, 1.92), (-0.48, -0.44)),
+            Cell::on(x, (1.85 - turn, 1.95 - turn), (-0.5, -0.4)),
+            Cell::on(y, (1.88 - turn, 1.92 - turn), (-0.48, -0.44)),
         )
+    }
+
+    /// Whether every datum of the sphere `surface` is one point.
+    fn is_one_point(surface: &Surface<Interval>) -> bool {
+        let Surface::Sphere { frame, radius } = surface else {
+            panic!("a sphere's window holds a sphere: {surface:?}");
+        };
+        let (o, a, r) = (frame.origin(), frame.axis(), frame.u_ref());
+        [o.x, o.y, o.z, a.x, a.y, a.z, r.x, r.y, r.z, radius.get()]
+            .into_iter()
+            .all(|x| x.lo() == x.hi())
     }
 
     /// The walk on the meridian pair, each window given empty tier-3
@@ -16220,8 +16279,8 @@ mod one_chart_rows {
     ///   `[1.85, 2.0]` from the window's south end, both hold the pole
     ///   and the meridian into it.
     ///
-    /// *Breaks if* two faces of one sphere across a shared meridian, or
-    /// at a shared pole, are not read through their one chart.
+    /// *Breaks if* two faces on one sphere record across a shared
+    /// meridian, or at a shared pole, are not read through their one chart.
     #[test]
     fn a_meridian_pair_of_two_faces_on_one_sphere_is_read() {
         let (body, face, other) = lune();
@@ -16240,6 +16299,67 @@ mod one_chart_rows {
             read(&x, &y, pole, &mut place),
             "the pair at the shared pole"
         );
+    }
+
+    /// **One record is read whatever its lift**, on the meridian pair.
+    /// - The unit sphere charted with its `u` from the azimuth `0.4`: the
+    ///   lift of its frame, whose `u_ref` is no axis, is no point.
+    /// - At `Interval`, a sphere whose radius is a bracket `ε/100` wide.
+    ///
+    /// Two lifts that are no point are never read bit for bit as one
+    /// value, so nothing but the record ties the two faces here.
+    ///
+    /// *Breaks if* the reading compares the two carriers' values, beside
+    /// the record or instead of it.
+    #[test]
+    fn one_record_whose_lift_is_no_point_is_read() {
+        let tol = Tol::witness();
+        let turn = 0.4_f64;
+        let frame = Frame::new(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Vec3::new(turn.cos(), turn.sin(), 0.0),
+        );
+        let (body, face, other) = two_sided(sphere_lune_sheet_on(frame, (0.3, 1.9), tol));
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        assert!(!is_one_point(&x.surface), "the premise: {:?}", x.surface);
+        let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
+        let cells = meridian_cells_turned(&x, &y, turn);
+        assert!(read(&x, &y, cells, &mut place), "a turned chart");
+
+        let frame = Frame::<Interval>::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let radius = Interval::from_bounds(1.0, 1.0 + 1e-2 * tol.eps());
+        let (body, face, other) = two_sided(sphere_lune_sheet_of(frame, radius, (0.3, 1.9), tol));
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        assert!(!is_one_point(&x.surface), "the premise: {:?}", x.surface);
+        let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
+        let cells = meridian_cells(&x, &y);
+        assert!(read(&x, &y, cells, &mut place), "a radius over a box");
+    }
+
+    /// **A window read through a motion is not read**, on the meridian
+    /// pair: either face's window placed, or both. The motion slides the
+    /// sphere, so with one face placed the two are on two spheres, though
+    /// they wear one record; unplaced, the pair is read.
+    ///
+    /// *Breaks if* the reading takes one record for one carrier where a
+    /// window holds it moved.
+    #[test]
+    fn a_window_read_through_a_motion_is_not_read() {
+        let (body, face, other) = lune();
+        let slide = geom_core::RigidMotion::translation(Vec3::new(0.25, 0.0, 0.0));
+        let asked = |at_x, at_y| {
+            let x = window_of(&body, face, Which::First, at_x).unwrap();
+            let y = window_of(&body, other, Which::Second, at_y).unwrap();
+            let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
+            read(&x, &y, meridian_cells(&x, &y), &mut place)
+        };
+        assert!(asked(None, None), "the control: neither placed");
+        assert!(!asked(Some(&slide), None), "the lune placed");
+        assert!(!asked(None, Some(&slide)), "the rest placed");
+        assert!(!asked(Some(&slide), Some(&slide)), "both placed");
     }
 
     /// **The walk certifies the meridian pair unsplit, on the touching
@@ -16289,8 +16409,8 @@ mod one_chart_rows {
     /// does not touch, and the cells overlap on the carrier. Asked of the
     /// walk as one task, it is discharged with nothing split.
     ///
-    /// *Breaks if* the distance path does not read two faces of one
-    /// sphere through their one chart.
+    /// *Breaks if* the distance path does not read two faces on one
+    /// sphere record through their one chart.
     #[test]
     fn the_distance_path_reads_the_one_chart() {
         let (body, face, other) = lune();
@@ -16348,8 +16468,9 @@ mod one_chart_rows {
     /// **Two faces on two records are not read, whatever their values**,
     /// on the meridian pair: the rest of the sphere re-charted onto a
     /// second record of the lune's own stored sphere, its rows, edges and
-    /// cells as they were. Asked of the walk as one task the pair is not
-    /// certified, where the lune sheet's one record is
+    /// cells as they were. Asked of the walk as one task the pair is
+    /// split, neither certified nor refused, where the lune sheet's one
+    /// record is certified unsplit
     /// ([`the_walk_certifies_the_meridian_pair_unsplit`]). Back on the one
     /// record the same two faces are read. A clone of the body holds the
     /// same keys and is another body, so a face of it is not read either.
@@ -16377,10 +16498,15 @@ mod one_chart_rows {
             window.boundary.facts = Some(crate::injective::Facts::default());
         }
         let cells = meridian_cells(&w.of[i], &w.of[j]);
-        let (_, r, _) = walk_one(&w, (i, j), cells);
+        let (went_on, r, queued_none) = walk_one(&w, (i, j), cells);
         assert!(
-            r.certified == 0 && r.discharged == 0,
-            "the walk does not settle two records' pair on the one chart: {r:?}"
+            went_on && !queued_none && r.splits == 1,
+            "the walk splits two records' pair: {r:?}"
+        );
+        assert_eq!(
+            (r.certified, r.discharged, r.refused),
+            (0, 0, 0),
+            "and settles nothing of it: {r:?}"
         );
 
         body.rechart_in_place(other, (one, sense));
