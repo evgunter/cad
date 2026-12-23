@@ -3289,28 +3289,30 @@ fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
     if two || second(was) == second(now) {
         return Some(arg);
     }
-    const TWINS: [(StepArg, StepArg); 10] = [
-        (StepArg::TargetX, StepArg::Target2X),
-        (StepArg::TargetY, StepArg::Target2Y),
-        (StepArg::ViaX, StepArg::Via2X),
-        (StepArg::ViaY, StepArg::Via2Y),
-        (StepArg::CenterX, StepArg::Center2X),
-        (StepArg::CenterY, StepArg::Center2Y),
-        (StepArg::CarrierRadius, StepArg::CarrierRadius2),
-        (StepArg::SweepVal, StepArg::SweepVal2),
-        (StepArg::ArcLenVal, StepArg::ArcLenVal2),
-        (StepArg::Bulge, StepArg::Bulge2),
-    ];
-    Some(
-        TWINS
-            .iter()
-            .find_map(|&(first, arrival)| match arg {
-                _ if arg == first => Some(arrival),
-                _ if arg == arrival => Some(first),
-                _ => None,
-            })
-            .unwrap_or(arg),
-    )
+    Some(match arg {
+        StepArg::TargetX => StepArg::Target2X,
+        StepArg::Target2X => StepArg::TargetX,
+        StepArg::TargetY => StepArg::Target2Y,
+        StepArg::Target2Y => StepArg::TargetY,
+        StepArg::ViaX => StepArg::Via2X,
+        StepArg::Via2X => StepArg::ViaX,
+        StepArg::ViaY => StepArg::Via2Y,
+        StepArg::Via2Y => StepArg::ViaY,
+        StepArg::CenterX => StepArg::Center2X,
+        StepArg::Center2X => StepArg::CenterX,
+        StepArg::CenterY => StepArg::Center2Y,
+        StepArg::Center2Y => StepArg::CenterY,
+        StepArg::CarrierRadius => StepArg::CarrierRadius2,
+        StepArg::CarrierRadius2 => StepArg::CarrierRadius,
+        StepArg::SweepVal => StepArg::SweepVal2,
+        StepArg::SweepVal2 => StepArg::SweepVal,
+        StepArg::ArcLenVal => StepArg::ArcLenVal2,
+        StepArg::ArcLenVal2 => StepArg::ArcLenVal,
+        StepArg::Bulge => StepArg::Bulge2,
+        StepArg::Bulge2 => StepArg::Bulge,
+        // Written once by either verb.
+        arg => arg,
+    })
 }
 
 /// **What a step's leg is written as**: a target alone, or an arc spec.
