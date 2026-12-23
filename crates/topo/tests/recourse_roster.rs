@@ -1095,6 +1095,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("spline_arc.rs: all_as: row", FORWARDS),
     ("spline_arc.rs: short_of_as: row", FORWARDS),
     (
+        "spline_arc.rs: short_of_never_reads_the_band_as_short: ROWS.clear()",
+        ROW_FIELD,
+    ),
+    (
         "spline_arc.rs: short_of_reads_the_whole_arc: ROWS.clear()",
         ROW_FIELD,
     ),
