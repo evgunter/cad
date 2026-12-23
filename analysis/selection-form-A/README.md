@@ -16,3 +16,8 @@ each run alone (`--exact`): `probe` (`KIND`, `SEED`, `N`, `FAM`, `EPS`),
 `ref.py` is the 180-digit reference (needs `python-flint`); `two.py`
 tabulates; `door.py` reads `door`; `zfold.py` finds how much rounding
 separates a tangent answer from a tangent pose.
+
+`graze.py` minimises the move densely at 40 digits, sharing no search
+with `ref.py`, and measures how far it moves per unit of input rounding.
+`far.py` tabulates the form on designer B's breaker poses (`runb.py`,
+`exportA.py` and `zz_b.rs` on `analysis/design-fork/selection-form-B`).

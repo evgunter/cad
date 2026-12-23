@@ -45,7 +45,8 @@
 //!
 //! The turn is cut into cells, and a cell clears on **how far the partner
 //! must be moved, by a shift or by a turn levered at the core radius `R`,
-//! for the two surfaces to be tangent at a core point in it**. A core
+//! for the two surfaces to be tangent at a core point in it**, to first
+//! order in the move and bounded below over the cell. A core
 //! point's offset `D(φ) = |p − q|` is a tangency's where it is square to
 //! the core (`G′ = 2(p − q)·p′ = 0`, `G = D²`, the foot's own variation
 //! dropping out) and as long as a level `L`. Undoing its lean `a` along
@@ -67,9 +68,9 @@
 //! length, since where the cores nearly cross a move of `D` turns the
 //! offset right round.
 //!
-//! A critical value stands no nearer a level than that move, so a turn
-//! whose every cell clears past the band has a critical gap past it:
-//! [`Gap::Transverse`]. The converse fails beside a fold, where two
+//! At a critical point the lean is nothing and the move is `|D − L|`
+//! itself, first order or not, so a turn whose every cell clears past the
+//! band has a critical gap past it: [`Gap::Transverse`]. The converse fails beside a fold, where two
 //! critical points merge: a pair may stand near a tangency that none of
 //! its own critical values shows, and it escalates.
 //!

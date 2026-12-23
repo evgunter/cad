@@ -1396,11 +1396,12 @@ sweep of the torus's core angle (`pair_section::gap`), two tori's on
 either core, the second where the first escalates, so the verdict does
 not depend on the order. A cell clears on how far the partner must be
 moved, by a shift or by a turn levered at the core radius, for the pair
-to be tangent at a core point in it: the offset's lean along the core,
-over how much a metre of move changes it, and what is left of the
-offset against each level, read together as one length. That length
-moves by about a metre per metre the pose moves, so it is decided as
-read, and no critical value stands nearer a level than it, so a turn
+to be tangent at a core point in it, to first order in the move and
+bounded below over the cell: the offset's lean along the core, over how
+much a metre of move changes it, and what is left of the offset against
+each level, read together as one length. That length moves by about a
+metre per metre the pose moves, so it is decided as read. At a critical
+point it is the critical value's own distance from the level, so a turn
 that clears past the band has a gap past it. A turn of `D` read within
 the zero band of a level, or the least distance and `|ρ₁ − ρ₂|` both
 within it (the tube-circle tangency), is `Zero`; anything else at the
