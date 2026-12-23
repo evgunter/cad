@@ -2229,17 +2229,21 @@ impl ViewerApp {
         // notice shown.
         let mut notices = core::mem::take(&mut self.notices);
         let answered = self.tools.take_answered();
-        // An edge or a face a tool's set let go of is not left selected: a
-        // person reads the selection's mark as the tool's own.
+        // An edge or a face a tool's set let go of is not left selected,
+        // since a person reads the selection's mark as the tool's own: the
+        // body it is on is, which marks no edge and no face.
         let let_go = self.tools.take_let_go();
         let picked = ops.iter().rev().find_map(|op| match op {
             // select-pick: admitted — reads what the frame's pick selects
             SessionOp::Select(pick) => Some(pick),
             _ => None,
         });
-        if let_go.contains(picked.unwrap_or_else(|| self.session.selection())) {
-            // select-pick: admitted — unselects, after the tool was fed
-            ops.push(SessionOp::Select(Selection::None));
+        let selected = picked.unwrap_or_else(|| self.session.selection());
+        if let_go.contains(selected)
+            && let Some(body) = selected.seat_node()
+        {
+            // select-pick: admitted — the tool was fed this frame's picks
+            ops.push(SessionOp::Select(Selection::Node(body)));
         }
         self.follow_the_placement_editor(&mut notices);
         // A tool opened, closed or swapped since the last batch — a

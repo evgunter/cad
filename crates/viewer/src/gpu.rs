@@ -491,8 +491,9 @@ enum Cut {
     Solid,
     /// Its middle, this share of its width from the centre line out, in
     /// `(0, 1)`: two rails with a gap between them. The gap is drawn, in
-    /// the body's own colour, so that what lies along the line does not
-    /// show between the rails and pass for the lane.
+    /// the body's colour in full shade, as dark as a face of it gets, so
+    /// that the rails stand out and what lies along the line does not
+    /// show between them.
     Hollow(f32),
     /// Every [`DASH_DRAWN`]-to-one part along it, a dash and its gap
     /// being this many POINTS long, to within a factor of √2 either way:
@@ -2213,8 +2214,8 @@ fn fs_edge(in: EdgeOut) -> @location(0) vec4<f32> {
         base = tint(base, uniforms.probe);
     }
     let lane = in.mark & {{EDGE_LANE_MASK}}u;
-    // A hollow lane's middle is the body's colour, over whatever lies
-    // under it, and a dashed one leaves the gap after each dash undrawn.
+    // A hollow lane's middle is the body's colour in full shade, over
+    // whatever lies under it, and a dashed one leaves the gap after each dash undrawn.
     let cut = uniforms.edge_lanes[lane].z;
     let dot = (in.mark & {{EDGE_FLAG_DOT}}u) != 0u;
     // How far from the middle, as a share of the half width.
@@ -2230,7 +2231,7 @@ fn fs_edge(in: EdgeOut) -> @location(0) vec4<f32> {
     var color: vec3<f32>;
     {{EDGE_LANE_COLOURS}}
     if (off < cut) {
-        color = base;
+        color = base * uniforms.base_color.w;
     }
     // The edging of a lane shown through the solid, in the body's colour.
     if (dot_half(lane) > 0.0) {

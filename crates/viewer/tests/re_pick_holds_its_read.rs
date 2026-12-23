@@ -354,10 +354,6 @@ mod driven {
     fn a_shells_re_pick_opens_on_its_faces() {
         let mut d = plate("re-pick-shell");
         let top = d.in_viewport(0.5, 0.42).expect("the viewport is drawn");
-        // Nothing selected, so that no selected node tints the face.
-        let beside = d.in_viewport(0.03, 0.03).expect("the viewport is drawn");
-        vclick(&mut d, beside);
-        assert_eq!(d.session().selection(), &Selection::None, "the premise");
         let plain = pixels(&mut d, top);
         for at in ["Reshape", "Shell tool…"] {
             click(&mut d, at);
@@ -386,13 +382,15 @@ mod driven {
         for at in ["Reshape", "Blend tool…"] {
             click(&mut d, at);
         }
+        let body = d.session().selection().clone();
+        assert!(matches!(body, Selection::Node(_)), "the premise");
         vclick(&mut d, LEFT);
         vclick(&mut d, NEAR);
         assert!(lit(&mut d, LEFT) && lit(&mut d, NEAR), "the premise");
         vclick(&mut d, LEFT);
         assert!(!lit(&mut d, LEFT), "the edge let go of is lit no more");
         assert!(lit(&mut d, NEAR), "the other is held still");
-        assert_eq!(d.session().selection(), &Selection::None);
+        assert_eq!(d.session().selection(), &body, "its body is selected");
     }
 
     /// How many pixels of the viewport are within `near` of `want`, the

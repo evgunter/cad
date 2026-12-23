@@ -1136,7 +1136,8 @@ edit.
 picked there, so a person changes the picks and does not make them all
 again. The picture lights what is held, as the inserting tool does. In a
 set, there as in the tool that made it, a second click on an entity lets
-it go and unselects it, so that it is lit no longer than it is hovered.
+it go and selects its body in its place, so that it is lit no longer than
+it is hovered.
 A set has the inserting tool's own controls, a blend's `Select all edges` among them
 (`Tools::edges`); where the slot reads one thing, another pick takes its
 place. While what is held is what the slot reads there is nothing to
@@ -1245,7 +1246,7 @@ last run, and never stored. Shows and hides are display state on top.
 
 **A held edge looks held, whatever lies along it.** An outline that is
 selected or hovered is marked under the marks of edges, and a held edge's
-rails are drawn over the body's own colour.
+rails have the body's own colour, in shade, between them.
 
 **What a relation reads is lit by role**: one mark for a plane, an axis
 or a direction, and one for a point. Each looks the same on both bodies,

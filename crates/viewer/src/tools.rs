@@ -1215,8 +1215,8 @@ impl Tools {
     }
 
     /// **The edges and faces a second click, or `Clear picks`, let go of
-    /// since last asked**, handed over: one that is the selection too is
-    /// selected no more, or its mark would pass for a held one's.
+    /// since last asked**, handed over: one that is the selection too gives
+    /// way to its body, or its mark would pass for a held one's.
     pub(crate) fn take_let_go(&mut self) -> Vec<Selection> {
         core::mem::take(&mut self.let_go)
     }
