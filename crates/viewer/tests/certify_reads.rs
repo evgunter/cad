@@ -148,6 +148,55 @@ fn a_document_with_no_clearance_left_keeps_no_run() {
     );
 }
 
+/// **The threaded certify seam goes quiet after it is told to forget, and
+/// answers the next request**: the order to drop the memo is no answer.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn the_threaded_certify_seam_answers_after_it_forgets() {
+    use viewer::evalseam::{CertifyRequest, CertifyService, ThreadCertifier};
+    use viewer::generation::Generation;
+    let tol = Tol::witness();
+    let (doc, _, [left, right]) = two_blocks_apart(tol);
+    let (doc, _) = inserted(
+        &doc,
+        Node::clearance(
+            Operand::Node(left),
+            Operand::Node(right),
+            ClearanceBounds::AtLeast(len(0.005)),
+        ),
+        tol,
+    );
+    let doc = Arc::new(doc);
+    let mut seam = ThreadCertifier::spawn().expect("the worker starts");
+    let mut settled = |act: &mut dyn FnMut(&mut ThreadCertifier)| {
+        act(&mut seam);
+        let mut done = Vec::new();
+        for _ in 0..60_000 {
+            done.extend(seam.poll());
+            if !seam.busy() {
+                return done;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        panic!("the seam settles within a minute");
+    };
+    let mut ask = |seam: &mut ThreadCertifier| {
+        seam.submit(CertifyRequest {
+            generation: Generation::FIRST,
+            doc: Arc::clone(&doc),
+            resolver: None,
+            tol,
+        });
+    };
+    let first = settled(&mut ask);
+    assert_eq!(first.len(), 1, "the request is answered");
+    let forgot = settled(&mut |seam| seam.forget());
+    assert!(forgot.is_empty(), "forgetting answers nothing: {forgot:?}");
+    let again = settled(&mut ask);
+    assert_eq!(again.len(), 1, "and so is the next");
+    assert_eq!(again[0].answers, first[0].answers, "alike");
+}
+
 /// Two copies of one part, the second's slide along `x` standing it off
 /// the first, a requirement of 5 mm between them, and a block neither
 /// reads.
