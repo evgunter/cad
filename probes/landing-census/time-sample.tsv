@@ -1,0 +1,61 @@
+test	stratum	bar s	CI cost s
+sweep::all a_cylinder_split_just_off_its_rim_vertex::a_sliver_just_off_the_rim_vertex_builds_and_the_halves_hold_the_volume	ten slowest	1.0	93.939
+sweep::all tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean	ten slowest	1.0	54.094
+sweep::all a_ring_on_a_sphere_face::a_pierce_ring_beside_a_sphere_island_stays_outside	ten slowest	1.0	41.314
+sweep::all split_tangent_edge_curved::a_near_graze_of_a_cylinder_never_answers_wrongly	ten slowest	1.0	34.532
+sweep::all fillet_h5_r2_probes::two_hostless_rims_on_a_shared_mate_wall_compose_in_one_call	ten slowest	1.0	27.23
+mesh::all review_m2_pr6_walk_shapes::survives_near_full_wedge_pole_junction_unwrap	ten slowest	1.0	26.757
+sweep::all split_through_a_ruling::a_near_tangent_cut_along_a_cylinder_ruling_never_answers_wrongly	ten slowest	1.0	25.069
+sweep::all verbs_shell::the_hand_built_klein_wall_hollows_past_ring_nesting_to_its_measured_volume	ten slowest	1.0	24.456
+sweep::all a_mirrored_body_is_its_image::a_spiric_capped_torus_mirrors_to_its_image	ten slowest	1.0	24.431
+sweep::all a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling::a_plane_grazing_a_convex_cones_short_ruling_reads_the_ruling	ten slowest	1.0	23.218
+topo::all a_seamless_pipe_cut_by_an_oblique_plane_measures::a_seamless_pipe_cut_by_an_oblique_plane_measures_in_its_closed_form	to 2x	1.0	1.761
+mesh::all reach_probes::a_ball_less_a_half_space_under_its_pole_meshes_manifold	to 2x	1.0	1.803
+step-import::all wild::the_band_re_mint_reports_its_normalizations	to 2x	1.0	1.748
+step-import::all the_interpretation_layer_reads_the_file_at_its_band::ftc11s_ambiguity_names_what_decides_it_and_following_it_imports	to 2x	1.0	1.717
+sweep::all a_keel_on_a_bores_ruling::a_keel_with_a_wall_tangent_to_the_bore_refuses_typed	to 2x	1.0	1.324
+sweep::all band_ruled_cap_ring::a_bore_on_the_arc_just_past_a_foot_carves_at_the_closed_form	to 2x	1.0	1.801
+sweep::all join_lever_is_the_joined_edge::a_station_on_the_line_edge_builds_either_side_of_k_eps_and_joins_back	to 2x	1.0	1.242
+editor-core::all emit_curved_rim_chord::the_edge_check_refuses_a_name_for_the_other_piece	to 2x	1.0	1.313
+sweep::all reach_continuation::a_continuation_merges_planar_and_curved_walls	to 2x	1.0	1.032
+editor-core::all m10_4_stackup_interval::a_drift_on_every_parameter_refuses_the_same_in_either_schedule	to 2x	1.0	1.726
+sweep::all m6_5_fillet_naming::the_every_edge_fillet_is_deterministic	to 2x	1.0	1.129
+viewer::all blend_authoring::an_authored_blend_saves_and_reloads	to 2x	1.0	1.291
+editor-core::all intent_literals_d_constants::a_constant_is_its_exact_value	to 2x	1.0	1.408
+mesh::all review_m2_pr6_walk_shapes::survives_sphere_wedges_pole_to_pole_bands	to 2x	1.0	1.488
+sweep::all split_tangent_edge_curved::a_concave_graze_of_a_filleted_hole_refuses	2-5x	1.0	2.365
+sweep::all torus_touch_off_faces::a_point_touch_off_its_exact_pose_refuses	2-5x	1.0	4.92
+sweep::all torax_axial::torax_the_sphere_lune_lifts_its_rims_onto_the_caps	2-5x	1.0	2.492
+sweep::all verbs_arms1_annulus::the_filleted_dome_matches_its_closed_form_volume_with_no_quadrature_pad	2-5x	1.0	3.784
+mesh join::tests::every_lane_reads_the_pieces_of_its_split	2-5x	1.0	4.35
+sweep::all lamina_annulus::a_ruled_band_whose_caps_are_unslit_annuli_carves_at_the_closed_form	2-5x	1.0	2.111
+sweep::all reach_continuation::the_tangent_edge_cover_holds_with_the_fillet_on_either_operand	2-5x	1.0	2.765
+step-import::all probe_review::a4_wrong_outer_designation_refuses	2-5x	1.0	2.15
+sweep::all band_open_mixed_chain_shapes::the_top_and_bottom_runs_on_one_curved_mate_build	2-5x	1.0	2.162
+sweep::all curved_trims_build_at_their_volumes::a_tilted_boss_unions_onto_a_box	2-5x	1.0	3.798
+sweep::all ring_clearance_forms::a_hostless_annulus_ring_in_the_excised_strip_refuses	2-5x	1.0	2.826
+sweep::all m5_s12_curved_ops::finding_row_flipped_containment_fallback_now_sees_the_curved_extent	2-5x	1.0	3.532
+editor-core::all intent_literals_d_constants::two_typed_values_in_formulas_are_two_variables	2-5x	1.0	2.007
+mesh::all reach_probes::a_rod_sliver_between_two_plane_faces_meshes_manifold	5-10x	1.0	6.036
+sweep::all review_blend1_r2_probes::a_cylinder_capped_both_ends_carves_both_seam_split_rims	5-10x	1.0	5.747
+sweep::all session_box_reach::a_free_move_of_a_body_in_the_box_refuses_by_its_faces_region	5-10x	1.0	5.285
+sweep::all tilted_sphere_pair::the_pair_swallowing_a_pole_joins_under_every_op	5-10x	1.0	8.669
+sweep::all crossing_equal_rods::a_rim_lying_in_the_bisector_plane_within_the_band_of_the_partner_builds	5-10x	0.25	1.328
+mesh trimmed::tests::a_cone_faces_window_reads_its_widest_edge	5-10x	1.0	8.216
+sweep::all pi_seam_and_kiss_through_the_boolean::a_puck_and_its_rounding_ring_build_as_a_seam	5-10x	1.0	6.025
+sweep::all blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid	5-10x	1.0	6.929
+editor-core::all band_closed_mixed_chain_names::a_rounded_plate_filleted_by_name_names_each_section_once	5-10x	1.0	5.586
+editor-core::all blend5_r1_probes::the_host_role_moves_when_a_parameter_edit_makes_a_support_planar	5-10x	1.0	5.494
+sweep::all split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal	5-10x	1.0	5.951
+sweep::all a_plane_moved_to_a_cone_apex::a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts	5-10x	1.0	8.572
+sweep::all reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt	over 10x	1.0	22.935
+sweep::all bool3_torus_doors::a_boolean_on_a_torus_decides_no_ring	over 10x	0.25	3.617
+sweep::all review_fillet_h5_r1_probes::r1_two_hostless_rims_of_one_body_compose_in_one_call	over 10x	1.0	11.884
+sweep::all fillet_h5_hostless_rim::a_hostless_rim_composes_with_a_shared_wall_neighbour	over 10x	1.0	11.937
+sweep::all blend_tworims::a_lantern_rim_pair_on_a_shared_wall_composes_in_one_call	over 10x	1.0	11.994
+sweep::all tilted_sphere_pair::a_tip_on_the_partners_seam_joins_under_every_op	over 10x	1.0	14.903
+sweep::all blend2_r2_probes::r2_p2_lantern_triple_equality_off_the_fixture_radius	over 10x	1.0	11.081
+sweep::all a_ring_on_a_sphere_face::a_slab_edge_through_a_ball_face_winds_its_island	over 10x	1.0	12.319
+mesh::all reach_probes::a_ringless_cone_face_near_its_apex_meshes_sound	over 10x	1.0	14.7
+mesh::all reach_probes::a_cone_face_through_its_apex_meshes_on_the_cone_row	over 10x	1.0	12.057
+sweep::all snowman::a_slab_cutting_a_cap_off_a_banded_ball_builds	over 10x	1.0	15.329
