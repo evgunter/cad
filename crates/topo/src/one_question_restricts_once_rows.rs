@@ -9,7 +9,7 @@ use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 use crate::test_support_fixtures::two_cubes_on_one_spline_edge;
 
 /// A unit cube with one vertical edge carried as a spline, asked the
-/// question: embedded, at 13,400 restrictions. Both faces on the edge are
+/// question: embedded, at 13,528 restrictions. Both faces on the edge are
 /// planes, each deriving its image of the edge once
 /// ([`crate::injective::PlaneImage`]): derived again for each presentation
 /// it takes 32,600, and with images that hold nothing 52,768. The edge's
