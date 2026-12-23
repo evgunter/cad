@@ -198,9 +198,14 @@
 //!   `clearance::past_line`): a row whose stored end lies past the line its
 //!   next edge is on, off their vertex, is read up to that line in the
 //!   face's extent, so a cell just past the line is [`Sheets::Missed`] and
-//!   the row's few points there go unread. Here the bound is made: the
-//!   farthest point of the piece left out, from the vertex's stored point,
-//!   is decided zero at the band. The extent alone reads less of the row.
+//!   the row's few points there go unread. **Here the bound is made, and
+//!   for any body**: the farthest point of the piece left out, from the
+//!   vertex's stored point, is decided zero at the question's band, so it
+//!   is within ε of the vertex whatever the row and the carrier; a piece
+//!   that reaches farther is not left out, and the cell is met. It is the ε
+//!   tier 3 holds the edge's end to (`carrier_endpoint_start` / `_end`),
+//!   and nothing is read off that check. The extent alone reads less of the
+//!   row.
 //!   Its image, its clips and its zero are what they were, so a cell on the
 //!   face's side of the line reads it as before.
 //!
@@ -27907,6 +27912,45 @@ mod presentation_rows {
             ],
             (-q, q),
         )
+    }
+
+    /// **A cell just past the seam misses a face whose row ends a little past
+    /// it only where what the row has there is the vertex** ([`sheets`],
+    /// [`Hulls::trimmed`]): the band's stored extent starts `3e-12` rad past
+    /// `u = 0`, more than [`chart_slack`], so on it the cell below `2π` meets
+    /// a copy of the face and is left to be split. Read up to the line, it is
+    /// missed; with the piece left out reaching past the band's zero, it is
+    /// met as before, and the pair is as before not certified there. A cell on
+    /// the face's own side of the seam is on the face either way. Red if the
+    /// piece's reach is not asked at the band, or if the hull ended at the
+    /// line drops a cell of the face.
+    #[test]
+    fn a_cell_just_past_a_seam_is_missed_only_where_a_rows_overrun_is_its_vertex() {
+        let s = ring_torus();
+        let face = |reach: f64| {
+            let extent = |lo: f64| [(lo, 0.3), (0.1, 0.5)];
+            Boundary {
+                unmet: Some(Hulls {
+                    unmet: extent(-3e-12),
+                    trimmed: Some(Trimmed {
+                        extent: extent(0.0),
+                        dropped: vec![iv0(reach)],
+                    }),
+                }),
+                ..closed_torus_face_over(Vec::new(), extent(-3e-12))
+            }
+        };
+        let on = |b: &Boundary, u: (f64, f64)| {
+            matches!(
+                sheets(&s, b, (u, (0.2, 0.3)), band()).expect("read"),
+                Sheets::On(_)
+            )
+        };
+        let (vertex, wide) = (face(0.5 * band().zero()), face(3.0 * band().zero()));
+        let (past, own) = ((TURN - 1e-3, TURN), (0.0, 1e-3));
+        assert!(!on(&vertex, past), "the overrun is the vertex");
+        assert!(on(&wide, past), "it reaches past the band's zero");
+        assert!(on(&vertex, own) && on(&wide, own), "the face's own cell");
     }
 
     /// **A torus band whose outer loop closes in the chart is bounded on
