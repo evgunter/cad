@@ -576,3 +576,6 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Decided here, not asked:** the lever the lean is read at. B wants sin θ·min(R, 1/|κ_rel|), as PR 9727 question 2 reads parallelism. Today's arm serves until RESTFRONT's `check4-meter` lands; the implementing unit then moves to it.
   - **Not run:** the rule on A's cylinders, and any whole body holding that edge. Stations refuting nothing is not prototyped.
   - **Reports:** `analysis/end-concession/` on the branch `embedsmooth/end-concession-analysis`, which never merges.
+- 2026-12-23: Ev answered PR 9884: "yes this sounds good!". A crease's sign is a claim about distance.
+  - **Next:** the build, on the same row, once PR 9707's rework is in, since both rewrite `contact.rs`.
+  - **Filed:** `a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease` (P3).
