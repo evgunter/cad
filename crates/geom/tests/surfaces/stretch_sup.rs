@@ -12,7 +12,8 @@ test_utils::gated_to!["crates/geom/src/surfaces/", "crates/geom-core/src/spline/
 use geom::NurbsSurface;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::{KnotVector, span_derivative_scale};
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Vec3};
 use test_utils::fuzz;
 
 fn surface(

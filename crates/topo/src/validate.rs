@@ -7790,7 +7790,7 @@ macro_rules! construction_facts {
                     return Err(others);
                 }
                 let band = linear_band(tol)?;
-                let near = near_themselves(body, band, &geom_core::Bounds::hi);
+                let near = near_themselves(body, band, &<$t as geom_core::test_support::RawEnds>::hi);
                 for (face, stands) in &near {
                     let reported = errors.iter().any(|e| {
                         matches!(e, ValidationError::LoopSelfMeetingUndecided { face: f, .. }

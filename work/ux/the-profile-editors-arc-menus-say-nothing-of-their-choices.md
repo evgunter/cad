@@ -2,10 +2,11 @@
 id: the-profile-editors-arc-menus-say-nothing-of-their-choices
 kind: issue
 title: The profile editor's arc and target menus say nothing of their choices
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-said
 ---
 
 

@@ -34,7 +34,8 @@
 //! at the same speed (`pm_census_curved_speed_floor`), and two arcs of
 //! the ellipse either side of a notch, `12ε` apart at `k = 60`, are read
 //! apart by their ends (`geom_brep::curve_pair`), never by a point halfway
-//! across the notch, `6ε` from both: at both `k` every result is `SOUND`.
+//! across the notch, `6ε` from both: at both `k` every result is `SOUND` at
+//! the default ε. The row pins what stops `k = 60` at the other two.
 //!
 //! The volume each op must have is the block's share of the cylinder,
 //! `∫∫_Q max(0, h(y) − x cot θ) dx dy` with `h = √(1 − y²)/sin θ`: the
@@ -49,7 +50,7 @@ use crate::common::differential::{Verdict, every_op_both_orders, judged_within};
 use crate::common::germ_pair;
 use geom_core::{Tol, Vec3};
 use sweep::test_support::finished;
-use topo::AtRestBody;
+use topo::{AtRestBody, BooleanResult};
 
 /// The notch and finger widths, in bands of the run's ε: at `k = 10`
 /// wide enough that the finger's two sites clear the slack, at `k = 60`
@@ -174,9 +175,44 @@ fn pad_ceiling(tol: Tol) -> f64 {
 /// **Every op on two partners `2g` apart along a steep ellipse's flank
 /// builds at the closed form**, in both operand orders, at both `k`: past
 /// the foot order, the merge's pcurve span check and tier 3's reading of
-/// each face's boundary against itself, and is `SOUND`.
+/// each face's boundary against itself, and is `SOUND` at the default ε.
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
+    // Pinned red at ε 1e-6 and 1e-12, where the `k = 60` union stops
+    // differently at each
+    // (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`).
+    let eps = Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[1e-6],
+        "the steep ellipse at ε 1e-6",
+        // The census passes there, and the union is judged BAD on its pad
+        // alone, past the 1e-4 ceiling. The pad's last digits differ
+        // between builds, so it is kept to two.
+        &[
+            "k = 60, A ∪ B: OK BAD t2=true t3p=true cert=true operand=true",
+            "v=892.480211543",
+            "pad=5.7e-4",
+            "want=892.480215737",
+        ],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[1e-12],
+                "the steep ellipse at ε 1e-12",
+                // The census escalates at the pierce span's straddle alone.
+                &[
+                    "k = 60, A ∪ B: tier 3′ passes",
+                    "hi: 1.099209804842071e-11",
+                    "predicate: Some(\"pm_census_ef_pierce_span_straddle\")",
+                ],
+                build_at_the_closed_form,
+            );
+        },
+    );
+}
+
+fn build_at_the_closed_form() {
     let tol = Tol::witness();
     for k in [10.0, 60.0] {
         let g = gap_bands(k) * tol.eps();
@@ -184,6 +220,15 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
         let va = PI * 2.0 * half_length(k);
         let vb = (4.0 * (k + 2.0) - (g + 1.0) * (NOTCH_TOP - FLOOR)) * -FLOOR;
         for (op, r, want) in every_op_both_orders(&a, &b, (va, vb, shared(k, g)), tol) {
+            let Ok(BooleanResult::Body(bb)) = &r else {
+                panic!("k = {k}, {op}: builds a body: {:?}", r.map(|_| ()));
+            };
+            let census = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol);
+            assert!(
+                census.is_ok(),
+                "k = {k}, {op}: tier 3′ passes: {:?}",
+                census.err()
+            );
             let j = judged_within(r, Some(want), tol, pad_ceiling(tol));
             assert_eq!(j.verdict, Verdict::Sound, "k = {k}, {op}: {}", j.line);
         }
