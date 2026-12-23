@@ -1244,7 +1244,11 @@ impl ViewerBehavior<'_> {
         let op = super::hold::block(ui, "product act", |ui| {
             let out = held.map(|var| crate::group::take_out_label(doc, var));
             let taken = out
-                .is_some_and(|label| ui.add(egui::Button::new(label).wrap()).clicked())
+                .is_some_and(|label| {
+                    crate::widgets::losing(ui, "take out", (node, body), |ui| {
+                        ui.add(egui::Button::new(label).wrap()).clicked()
+                    })
+                })
                 .then_some(SessionOp::TakeFromProduct { node, body });
             let Some(act) = act.filter(|act| {
                 held.is_none() || (act.joins && (act.held.is_none() || unread.is_some()))
@@ -1397,8 +1401,8 @@ impl ViewerBehavior<'_> {
     /// `thickness * 2` is a parse refusal at best and a DIFFERENT
     /// variable at worst.
     ///
-    /// The number is shown in the unit the slot is WRITTEN in, scrubbed
-    /// at a tick in that same unit, and authored back through the same
+    /// The number is shown in the unit the slot is WRITTEN in, dragged
+    /// to round numbers of that same unit, and authored back through the same
     /// factor ([`FieldWriting`], the text door's one-multiply
     /// semantics), the unit said after the number
     /// ([`FieldShowing::unit`]): the field is where the unit is read,
@@ -1842,11 +1846,8 @@ impl ViewerBehavior<'_> {
                         self.open_name_field(ui.ctx(), node, slot, offer.var, true);
                     }
                 }
-                if ui
-                    .button(KEEP_SEPARATE)
-                    .on_hover_text(DECLINE_HOVER)
-                    .clicked()
-                {
+                let keep = ui.button(KEEP_SEPARATE).on_hover_text(DECLINE_HOVER);
+                if crate::widgets::clicked_away(&keep) {
                     self.ops.push(SessionOp::DeclineOffer { node, slot });
                 }
             });
@@ -2368,7 +2369,10 @@ pub(crate) fn placement_controls(
     for mate in constraints.iter().filter(|held| held.is_mate) {
         ui.horizontal(|ui| {
             ui.label(&mate.said);
-            if ui.small_button(REMOVE_CONSTRAINT).clicked() {
+            let removes = crate::widgets::losing(ui, "remove mate", mate.mate, |ui| {
+                ui.small_button(REMOVE_CONSTRAINT).clicked()
+            });
+            if removes {
                 clicks.remove = Some(mate.mate);
             }
         });
@@ -3120,7 +3124,7 @@ const EDIT_DOOR_SEPARATOR: &str = "·";
 /// types them onto `ops`.
 ///
 /// A LENGTH field written in the working notation — so the conversion
-/// and the drag tick are the panel's own ([`FieldWriting`]) and the
+/// and the drag's rate are the panel's own ([`FieldWriting`]) and the
 /// probe reads in the unit every other value nobody wrote reads in.
 /// Three components of one frame, one writing.
 fn free_move_probe(
