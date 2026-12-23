@@ -1318,7 +1318,8 @@ impl<'a, T: Decide> OnSurface<'a, T> {
 
     /// **The plane the edge's carrier lies in**, as a frame whose axis is
     /// its unit normal: a circle's own frame, at its stored centre; an
-    /// ellipse's stored axis (its direction door, kept bit for bit) and its
+    /// ellipse's stored axis (its direction door, kept bit for bit, as the
+    /// held door keeps a stored frame's axis) and its
     /// seam squared to it, standing at the edge's point at the middle of
     /// its span, which lies on the curve it states; a spiric's cutting
     /// plane with the spiric's `u_ref` kept bit for bit as its axis. A line

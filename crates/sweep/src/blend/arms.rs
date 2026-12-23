@@ -995,9 +995,8 @@ pub(crate) fn carrier_frame() -> &'static str {
 }
 
 /// **A band's or patch's frame about an axis already decided**: `aim`
-/// kept bit for bit where its own length passes the keep (read over its
-/// length where it does not, so a caller that runs a sibling along the
-/// axis reads the frame's own), its seam the part of `reference` off it, decided
+/// kept as [`RigidMotion::from_aim_and_reference`] keeps its aim (so a
+/// caller that runs a sibling along the axis reads the frame's own), its seam the part of `reference` off it, decided
 /// ([`RigidMotion::from_aim_and_reference`] under [`carrier_frame`]).
 ///
 /// # Errors
@@ -1089,8 +1088,8 @@ pub fn plane_plane_blend<T: Decide>(
     let foot_b = b.contact(center, radius);
     let setback = radius * ((one - d) / (one + d)).sqrt();
     // The trims run along the band's own axis, the frame's `w`: the one
-    // copy of the spine's direction (`tau` where its length passes the
-    // keep, read over its length where it does not).
+    // copy of the spine's direction (`tau`, kept as `frame_about` keeps
+    // its aim).
     let frame = frame_about(center, tau, a.foot(center), band)?;
     let dir = frame.axis_unit();
     let trim = |origin| TrimRecord {
@@ -1994,7 +1993,7 @@ impl<T: Real> Ruling<T> {
         let radius = size.get();
         let center = sheet_center(self.rim, self.tau.get(), a, b, radius, branch);
         // The trims run along the band's own axis, the frame's `w` (the
-        // ruling's `tau` where its length passes the keep).
+        // ruling's `tau`, kept as `frame_about` keeps its aim).
         let frame = frame_about(center, self.tau, a.foot(center), band)?;
         let dir = frame.axis_unit();
         let trim = |q: Point3<T>| TrimRecord {

@@ -415,9 +415,9 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
             [&[], &[]],
         ),
         // At `Interval` the plane's circle answers by its enclosure alone,
-        // here and at three and twenty kilometres out: the plane's chart
-        // is read on its stored frame as the rotation it holds, not on a
-        // re-squared twin (PR 9031).
+        // here and at the placements `(3, −3, 3)` km and `(20, 20, 0)` km:
+        // the plane's chart is read on its stored frame, the enclosure of
+        // the rotation it holds.
         (
             (origin, 450.0, 1e-4),
             [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE]],

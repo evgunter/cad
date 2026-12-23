@@ -97,8 +97,8 @@
 //! - [`RigidMotion::squared`] — a stated axis over its length and a
 //!   stated reference's part square to it (`square_part`) over its own, poison where
 //!   either is zero; [`RigidMotion::squared_about`], the same about a
-//!   unit axis the caller already holds, the axis kept bit for bit where
-//!   its own length passes the keep (read over its length where not).
+//!   unit axis the caller already holds, the axis kept as
+//!   `Repair::SquareAboutHeldW` keeps a held axis.
 //!   Both are banned in production (`clippy.toml`): a frame there is a
 //!   decided mint's or the next door's;
 //! - [`RigidMotion::squared_about_stated`] — `squared_about` with
@@ -202,8 +202,8 @@
 //!   repair. Most square about `w`, with the seam posed so it does not
 //!   cancel (`square_part`) and `v` normalized; a mint that formed one
 //!   column as the raw cross of the other two normalizes that column
-//!   first; a mint that keeps the caller's axis keeps its bits where the
-//!   axis's own length passes the keep, and every repair ends, if its
+//!   first; a mint that keeps the caller's axis keeps it as
+//!   `Repair::SquareAboutHeldW` says; and every repair ends, if its
 //!   result still falls past, in the squaring about `w` read over its
 //!   length. That this last squaring passes the keep is measured, not
 //!   argued: its outputs stand under `4u`, with exact Gram entries under
@@ -523,10 +523,18 @@ mod held {
         /// Square about `w` read over its own length (`w` a computed
         /// column): Gram–Schmidt from the axis.
         SquareAboutW,
-        /// Square about `w` as given (`w` a unit the mint holds): its bits
-        /// are kept where the squared frame passes the keep, which needs
-        /// `w`'s own length within it. Past it still, square about `w`
-        /// read over its length, as every repair ends.
+        /// **When a held axis keeps its bits**, the one statement of it
+        /// (each door that keeps a held `w` points here): square about
+        /// `w` as given (`w` a unit the mint holds), and store that frame,
+        /// `w`'s bits with it, where it passes the keep. Where it does
+        /// not, square about `w` read over its length, as every repair
+        /// ends. Never where `w`'s own `w·w − 1` is past nine units (a
+        /// diagonal entry of the frame's Gram), and not always within it:
+        /// `v = w × u` carries `w`'s length, so from eight units some
+        /// frames about a held axis fall past. Axes within seven units
+        /// kept their bits in every draw measured, and the row
+        /// `a_held_axis_within_the_keep_keeps_its_bits_when_its_frame_is_repaired`
+        /// holds six.
         SquareAboutHeldW,
         /// Normalize the named column, the cross of the other two that
         /// the mint formed raw; the others are kept. Past the keep still,
@@ -1748,9 +1756,8 @@ impl<T: Real> RigidMotion<T> {
     }
 
     /// **[`RigidMotion::squared`] about a unit axis the caller holds**:
-    /// `w` kept bit for bit where the frame passes the keep (its own
-    /// length within the keep's nine units; past it, `w` is read over its
-    /// length, `Repair::SquareAboutHeldW`), and `u`'s part square to it normalized
+    /// `w` kept as `Repair::SquareAboutHeldW` keeps a held axis, and
+    /// `u`'s part square to it normalized
     /// (`w × (u × w)` over its length), the one step of the squaring a
     /// witness axis leaves. For a frame derived from an axis and a raw
     /// reference, as a section plane's from its normal and a chord: no
@@ -1838,7 +1845,7 @@ impl<T: Real> RigidMotion<T> {
     /// [`RigidMotion::squared`] reads them, so `w` is then the `f64`
     /// squaring's axis read by its enclosure, not `w`'s own bits;
     /// elsewhere (at `f64`, and where either is a bracket) `squared_about`,
-    /// `w` kept bit for bit where its length passes the keep. The door for a frame about an axis the
+    /// `w` kept as `Repair::SquareAboutHeldW` says. The door for a frame about an axis the
     /// caller holds and a reference square to it by the caller's
     /// construction (a seam, a radial, a ruling in the section plane):
     /// nothing is decided, and a stated frame is no wider at an enclosure
@@ -2246,8 +2253,7 @@ impl RigidMotion<f64> {
 
 impl<T: Decide> RigidMotion<T> {
     /// **The frame aimed along the unit `d`, standing at `origin`**: `w =
-    /// d` (bit for bit where `d`'s own length passes the keep; past it, the
-    /// frame is squared about `d` read over its length), and `u`, `v` the images of `x̂`, `ŷ` under the shortest turn
+    /// d` (kept as `Repair::SquareAboutHeldW` keeps a held axis), and `u`, `v` the images of `x̂`, `ŷ` under the shortest turn
     /// carrying `ẑ` onto `d`, rational in `d = (a, b, c)` with the one
     /// divisor `1 + c`; where `c` reads negative ([`reads_negative`]) it
     /// aims from `−ẑ` instead (divisor `1 − c`), after the half turn about
@@ -2429,9 +2435,9 @@ impl<T: Decide> RigidMotion<T> {
     /// cross product with the aim stands off square by its rounding over
     /// the roll's sine (at an enclosure, `perp_raw` normalized); then
     /// `v = aim × u`, with `w` the aim itself, stored through the keep
-    /// (`v` normalized where the frame would fall past it, and the frame
-    /// squared about the aim read over its length where that does not
-    /// pass either: an aim whose own length is past the keep). A `perp_raw`
+    /// (`v` normalized where the frame would fall past it; past it still,
+    /// squared about the aim read over its length,
+    /// `Repair::NormalizeCross`). A `perp_raw`
     /// on the aim line refuses at the length's decision, as before.
     ///
     /// # Errors
@@ -2489,8 +2495,8 @@ impl<T: Decide> RigidMotion<T> {
     /// normalize and `v = aim × u`; where the aim and the reference are
     /// stated points at an enclosure scalar, `u` and `v` the `f64`
     /// frame's read by its enclosure, as every frame door reads them.
-    /// `w` is the aim verbatim at every scalar (at `f64`, where the aim's
-    /// own length passes the keep; past it, read over its length): the held door's stated
+    /// `w` is the aim verbatim at every scalar (at `f64`, as
+    /// `Repair::SquareAboutHeldW` keeps a held axis): the held door's stated
     /// read would replace it with the `f64` squaring's axis read by its
     /// enclosure, which can stand off the aim's own bits, so the frame's
     /// axis and the one the caller holds beside it would part. The
@@ -6645,8 +6651,9 @@ mod mint_rows {
     /// `w·w − 1` up to past the keep's nine units, either side), through
     /// each door that keeps a held `w` (`squared_about`,
     /// `squared_about_stated`, `aimed`, `from_aim_and_reference`). Every
-    /// frame passes the keep: where the held axis's own length is past
-    /// it, the repair squares about the axis read over its length. Red
+    /// frame passes the keep: where the frame about the axis as given
+    /// falls past it, the repair squares about the axis read over its
+    /// length. Red
     /// with that last squaring dropped (`Repair::SquareAboutHeldW`
     /// returning the frame about `w` as held).
     #[test]
@@ -6675,8 +6682,7 @@ mod mint_rows {
             for (door, m) in frames {
                 let c = held_cols(m);
                 assert!(
-                    super::keeps_its_bits(m.u().get(), m.v().get(), m.w().get())
-                        && super::exact_gram_within(c),
+                    super::keeps_its_bits(m.u().get(), m.v().get(), m.w().get()),
                     "{door} of {what}: past the keep {c:?}"
                 );
             }
@@ -6690,11 +6696,7 @@ mod mint_rows {
             -0.446_616_290_219_475_5,
         );
         let w = UnitVec3::held(reviewed);
-        assert_eq!(
-            w.get().x.to_bits(),
-            reviewed.x.to_bits(),
-            "held keeps the reviewed axis"
-        );
+        assert!(same_bits(w.get(), reviewed), "held keeps the reviewed axis");
         assert!(
             reviewed.dot(reviewed) - 1.0 > 9.0 * crate::UNIT_ROUNDOFF,
             "the reviewed axis is past the keep"
@@ -6720,7 +6722,7 @@ mod mint_rows {
             let s = 1.0 + d.range(-40.0, 40.0) * crate::UNIT_ROUNDOFF;
             let raw = UnitVec3::squared(a).get() * s;
             let w = UnitVec3::held(raw);
-            if w.get().x.to_bits() == raw.x.to_bits() && w.get().z.to_bits() == raw.z.to_bits() {
+            if same_bits(w.get(), raw) {
                 let n = raw.dot(raw) - 1.0;
                 if n > 9.0 * crate::UNIT_ROUNDOFF {
                     kept_long += 1;
@@ -6734,6 +6736,112 @@ mod mint_rows {
         assert!(
             kept_long > 0 && kept_short > 0,
             "held kept {kept_long} axes long and {kept_short} short past the keep: the draws miss a side"
+        );
+    }
+
+    /// Whether two vectors hold the same bits, component by component.
+    fn same_bits(a: Vec3<f64>, b: Vec3<f64>) -> bool {
+        [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+            .iter()
+            .all(|(p, q)| p.to_bits() == q.to_bits())
+    }
+
+    /// **A held axis well within the keep is stored bit for bit when its
+    /// frame is repaired**: over axes whose `w·w − 1` reads within six
+    /// units (turned and squared axes, and unit axes scaled by up to three
+    /// units either side, where `held` keeps them as given), each door that
+    /// keeps a held `w` (`squared_about`, `squared_about_stated`,
+    /// `aimed`, `from_aim_and_reference`) stores the frame with `w`'s own
+    /// bits, against a raw reference the repair squares. The band is
+    /// measured, not the rule (`Repair::SquareAboutHeldW` states that):
+    /// `v = w × u` carries `w`'s length, so from eight units some frames
+    /// about a held axis fall past the keep and are squared about it read
+    /// over its length. Two axes at the keep's edge are pinned through
+    /// `aimed`, whose own columns fall past it. Red there with
+    /// `Repair::SquareAboutHeldW` squaring about `w` read over its length
+    /// alone (the frame about `w` as given dropped); the drawn band is
+    /// held by the keep's first test, the columns as the door formed them.
+    #[test]
+    fn a_held_axis_within_the_keep_keeps_its_bits_when_its_frame_is_repaired() {
+        let o = Point3::origin();
+        let within = |w: Vec3<f64>| (w.dot(w) - 1.0).abs() <= 6.0 * crate::UNIT_ROUNDOFF;
+        let check = |w: UnitVec3<f64>, r: Vec3<f64>, what: &str| {
+            let mut frames = vec![
+                ("squared_about", RigidMotion::squared_about(o, w, r)),
+                (
+                    "squared_about_stated",
+                    RigidMotion::squared_about_stated(o, w, r),
+                ),
+            ];
+            if let Ok(m) = RigidMotion::aimed(o, w) {
+                frames.push(("aimed", m));
+            }
+            if let Ok(m) = RigidMotion::from_aim_and_reference(o, w, r, SITE, band()) {
+                frames.push(("from_aim_and_reference", m));
+            }
+            for (door, m) in frames {
+                assert!(
+                    same_bits(m.w().get(), w.get()),
+                    "{door} of {what}: stored {:?} for the held {:?}",
+                    m.w().get(),
+                    w.get()
+                );
+            }
+        };
+        // Two axes at the keep's edge (`w·w − 1` about nine units short)
+        // whose aimed columns (`aimed`'s rational turn) fall past the
+        // keep and whose frame squared about the axis as given passes:
+        // the repair's first squaring keeps their bits, and the squaring
+        // about the axis read over its length would move them.
+        for w in [
+            Vec3::new(
+                -0.001_543_854_117_665_763_7,
+                -0.999_997_849_024_379_5,
+                -0.001_385_085_223_625_390_6,
+            ),
+            Vec3::new(
+                -0.018_015_676_039_695_01,
+                0.998_114_222_066_692_9,
+                0.058_680_790_085_276_73,
+            ),
+        ] {
+            let held = UnitVec3::held(w);
+            assert!(same_bits(held.get(), w), "held keeps the edge axis");
+            let m = RigidMotion::aimed(o, held).unwrap();
+            assert!(
+                same_bits(m.w().get(), w),
+                "aimed of an edge axis: stored {:?} for the held {w:?}",
+                m.w().get()
+            );
+        }
+        let mut rng = fuzz::start("rigid_motion::mint_rows::held_axis_bits");
+        let mut moved_by_normalizing = 0usize;
+        for _ in 0..fuzz::scaled(20_000) {
+            let d = &mut rng;
+            let (a, b, r) = (vec(d, 1.0), vec(d, 1.0), vec(d, 1.0));
+            if a.norm() < 0.1 || b.norm() < 0.1 || r.norm() < 0.1 {
+                continue;
+            }
+            let m = RigidMotion::squared(o, a, b);
+            let s = 1.0 + d.range(-3.0, 3.0) * crate::UNIT_ROUNDOFF;
+            for (w, what) in [
+                (m.turn(UnitVec3::squared(r)).get(), "a turned axis"),
+                (UnitVec3::squared(a).get(), "a squared axis"),
+                (UnitVec3::squared(a).get() * s, "a scaled axis"),
+            ] {
+                let held = UnitVec3::held(w);
+                if !same_bits(held.get(), w) || !within(w) {
+                    continue;
+                }
+                if !same_bits(UnitVec3::squared(w).get(), w) {
+                    moved_by_normalizing += 1;
+                }
+                check(held, r + a, what);
+            }
+        }
+        assert!(
+            moved_by_normalizing > 0,
+            "no drawn axis moves when normalized: the row would not see a repair that normalizes it"
         );
     }
 
