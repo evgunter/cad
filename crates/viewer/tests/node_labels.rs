@@ -145,7 +145,7 @@ fn a_rows_headline_is_its_node_as_a_sentence_spells_it() {
     let tol = Tol::witness();
     let (doc, extrude) = extruded("viewer-node-labels-headline", tol);
     assert_eq!(
-        headline(&doc.spoken(extrude), None),
+        headline(viewer::tree::name_of(&doc, extrude), None),
         Headline {
             lead: "Extrude".to_owned(),
             muted: None,
@@ -153,7 +153,7 @@ fn a_rows_headline_is_its_node_as_a_sentence_spells_it() {
     );
     let doc = relabelled(&doc, extrude, "base plate", tol);
     assert_eq!(
-        headline(&doc.spoken(extrude), Some("unused pose")),
+        headline(viewer::tree::name_of(&doc, extrude), Some("unused pose")),
         Headline {
             lead: "base plate".to_owned(),
             muted: Some("— unused pose".to_owned()),
@@ -428,6 +428,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
         | SessionOp::SetVariable { .. }
+        | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
@@ -468,6 +469,8 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
+        | SessionOp::ProductIntoWorld
+        | SessionOp::TakeFromProduct { .. }
         | SessionOp::RepointPlacements { .. }
         | SessionOp::CreateLabelled { .. } => false,
     }
@@ -1353,7 +1356,7 @@ fn a_labelled_creation_keeps_its_label_through_save_and_reopen() {
     assert!(opened.refusal.is_none(), "{:?}", opened.refusal);
     assert_eq!(reopened.committed_doc().label(node), Some(&label(text)));
     assert_eq!(
-        headline(&reopened.committed_doc().spoken(node), None).lead,
+        headline(viewer::tree::name_of(reopened.committed_doc(), node), None).lead,
         text,
         "the reopened row leads with the label"
     );

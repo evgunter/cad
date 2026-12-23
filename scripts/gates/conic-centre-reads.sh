@@ -41,7 +41,7 @@
 # sits over it) is read by `scripts/conic_centre_census.py`, which holds
 # those two doors' uses per file at `conic-centre-datum.counts`. Those
 # pins only fall, and this gate holds that: each is compared with the
-# merge base's (`gate_base_file`), and a pin that rose, or a file the
+# base's (`gate_base_pins_compare`), and a pin that rose, or a file the
 # base does not pin, reds. Run the census by hand as its header gives
 # it; with the lint job's arguments it is a replay of clippy's cache.
 #
@@ -145,7 +145,7 @@ gate() {
   gate_ok "the census of a conic's centre reads is wired: the doors and mints, the lint job's one unforced gating clippy and the forced lint on the rest, the census step, and the deny line in every library and binary root; $held"
 }
 
-# The centre doors' pins against the merge base's (`gate_base_file`): a
+# The centre doors' pins against the base's (`gate_base_pins_compare`): a
 # pin that rose, or a file the base does not pin, is a caller added to
 # the closed list, and reds. Prints the clause the green line carries.
 centre_pins_against_base() {
@@ -153,21 +153,26 @@ centre_pins_against_base() {
     printf 'the centre doors pins compared with nothing (GATE_BASE unset)'
     return
   fi
-  if ! git cat-file -e "$GATE_BASE:./$CENTRE_PINS" 2>/dev/null; then
+  if ! gate_base_holder "$CENTRE_PINS" > /dev/null; then
     printf 'the centre doors pins are new against the base (this change sets them)'
     return
   fi
-  gate_base_file "$CENTRE_PINS"
-  local raised
-  raised=$(awk 'NR == FNR { if ($0 !~ /^#/ && NF == 2) base[$1] = $2; next }
-    $0 !~ /^#/ && NF == 2 && $2 + 0 > base[$1] + 0 { printf "RAISED %s %d -> %d\n", $1, base[$1], $2 }' \
-    "$GATE_BASE_FILE" "$CENTRE_PINS")
-  if [ -n "$raised" ]; then
-    printf '%s\n' "$raised" >&2
-    gate_error "a pin of the centre doors rose against the merge base (above): their callers are a closed list, a reporter into a centre-form format or a mint of a new entity's datum, and a pin only falls; a decision reads the conic's position, not its centre"
+  local raised=$GATE_VIEW_FILE.raised
+  gate_base_pins_compare "$CENTRE_PINS" centre_pin_counts "$raised"
+  if [ -s "$raised" ]; then
+    cat "$raised" >&2
+    gate_error "a pin of the centre doors rose (above): their callers are a closed list, a reporter into a centre-form format or a mint of a new entity's datum, and a pin only falls; a decision reads the conic's position, not its centre"
     exit 1
   fi
-  printf 'no pin of the centre doors above the base'
+  printf 'no pin of the centre doors above %s' "$GATE_BASE_READ"
+}
+
+# Each pin as `gate_base_pins_compare` reads it; a line that is no count, or a
+# file pinned twice, is refused, since a sum of two could excuse a rise.
+centre_pin_counts() {
+  awk '/^#/ { next }
+    $0 !~ /^[^ ]+ [0-9]+$/ || $1 in seen { print "not one count of one file: " $0 > "/dev/stderr"; exit 1 }
+    { seen[$1]; print "COUNT centre", $2, $1 }' "$1"
 }
 
 gate_plant_clean() {
@@ -236,8 +241,24 @@ plant_centre_pin_malformed() {
   printf 'crates/geom/src/writer.rs one\n' >> "$1/$CENTRE_PINS"
 }
 
+plant_centre_pin_twice() {
+  printf 'crates/geom/src/writer.rs 1\n' >> "$1/$CENTRE_PINS"
+}
+
+plant_base_pin_malformed() {
+  plant_centre_pin_malformed "$1"
+  git -C "$1" add -A
+  git -C "$1" update-ref refs/gate-base "$(git -C "$1" write-tree)"
+  plant_centre_pin_fell "$1"
+}
+
 plant_centre_pin_raised() {
   printf '# pins\ncrates/geom/src/writer.rs 3\n' > "$1/$CENTRE_PINS"
+}
+
+plant_centre_pin_up() {
+  awk '$1 !~ /^#/ { $2++ } { print }' "$1/$CENTRE_PINS" > "$1/$CENTRE_PINS.new"
+  mv "$1/$CENTRE_PINS.new" "$1/$CENTRE_PINS"
 }
 
 plant_centre_caller_added() {
@@ -272,8 +293,12 @@ gate_selftest() {
   GATE_BASE="" gate_selftest_passes "no base given (an unscoped run)" plant_nothing
   gate_selftest_passes "a fallen pin of the centre doors" plant_centre_pin_fell
   gate_selftest_passes "pins of the centre doors the base does not hold yet" plant_centre_pins_new
-  gate_selftest_case --also "RAISED crates/geom/src/writer.rs 2 -> 3" "a pin of the centre doors rose" plant_centre_pin_raised
-  gate_selftest_case --also "RAISED crates/geom/src/reader.rs 0 -> 1" "a pin of the centre doors rose" plant_centre_caller_added
+  gate_selftest_case --also "RAISED centre crates/geom/src/writer.rs: 2 -> 3" "a pin of the centre doors rose" plant_centre_pin_raised
+  gate_selftest_case --also "RAISED centre crates/geom/src/reader.rs: 0 -> 1" "a pin of the centre doors rose" plant_centre_caller_added
+  gate_selftest_case --also "not one count of one file: crates/geom/src/writer.rs 1" "could not be read" plant_centre_pin_twice
+  gate_selftest_case --also "not one count of one file: crates/geom/src/writer.rs one" "could not be read" plant_base_pin_malformed
+  gate_selftest_main_merge plant_centre_pin_up "a pin of the centre doors rose" \
+    "RAISED centre crates/geom/src/writer.rs: 3 -> 5" "RAISED centre crates/geom/src/writer.rs: 5 -> 6"
   gate_selftest_case "$want" plant_flag_dropped
   gate_selftest_case "$want" plant_gating_forced
   gate_selftest_case "$want" plant_census_dropped
@@ -285,7 +310,7 @@ gate_selftest() {
   gate_selftest_case "$want" plant_centre_door_dropped
   gate_selftest_case "$want" plant_centre_pin_malformed
   python3 "$GATE_REPO_ROOT/$CENSUS" --selftest
-  printf '%s selftest OK: passes a clean fixture; fires on a second clippy invocation without the forced lint, on the gating invocation forced, a missing census step, a library and a binary root without the deny line, a door (the centre doors included) or a frame mint dropped from clippy.toml, a malformed pin of the centre doors, and a pin of the centre doors raised or added against the base (passing one that fell, one the base does not hold yet, and no base); the census script passed its own\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture; fires on a second clippy invocation without the forced lint, on the gating invocation forced, a missing census step, a library and a binary root without the deny line, a door (the centre doors included) or a frame mint dropped from clippy.toml, a malformed pin of the centre doors, a file pinned twice, a malformed pin in the base, and a pin of the centre doors raised or added against the base (passing one that fell, one the base does not hold yet, and no base); the census script passed its own\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

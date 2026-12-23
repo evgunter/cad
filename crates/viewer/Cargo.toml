@@ -221,6 +221,9 @@ web-sys = { version = "0.3.103", optional = true, features = [
 ] }
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+dev-externals = { path = "../dev-externals" }
 # The workspace's shared fuzz harness (seed/effort dial,
 # implementer-discipline §8) — the one place every randomized sweep
 # in this crate's tests draws its seed and its EFFORT from.
@@ -231,13 +234,13 @@ test-utils = { path = "../test-utils" }
 # the differential over every parametric corpus document), and that
 # tree names these crates directly. Dev-only: nothing shipped reaches
 # them through this crate, and none of them is a serde edge.
-geom-core = { path = "../geom-core" }
+geom-core = { path = "../geom-core", features = ["identity-pass-testing", "sym-profile-testing", "sym-revalue-testing"] }
 geom = { path = "../geom" }
 # The unit table: the corpus `kitchen_sink` document names `MM` to
 # exercise the notation edit, which is a display unit and therefore a
 # row of this table rather than anything `editor-core` re-exports.
 quantity = { path = "../quantity" }
-topo = { path = "../topo" }
+topo = { path = "../topo", features = ["sweep-testing"] }
 # `read-pins-testing`: the agreement pin of a certificate read by its
 # support, on in this crate's tests only.
 geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }

@@ -120,7 +120,8 @@ and a family is spliced into a written one as `[a, …xs]`. Every reader
 of a `Bodies` takes either. A list of one builds that body, and an empty
 one builds the typed empty body, so a family whose count reaches 1 or 0
 still builds. *Not yet:* naming a written-out list so that several
-readers share it.
+readers share it
+(`work/selfref/a-written-out-list-of-bodies-cannot-be-named.md`).
 
 ### Why not a chain of pairs
 
