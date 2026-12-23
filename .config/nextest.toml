@@ -1705,11 +1705,11 @@ failure-output = "immediate-final"
 #   0.8 / 0.8 / 0.8 s  step-import::all an_edge_back_within_the_band_of_a_face_it_left::a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor
 #   0.6 / 0.5 / 0.5 s  step-import::all an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_hugs_the_face_it_left_is_not_certified
 # and the bodies tangent at a vertex to a face, a blade tied to an arc in
-# the floor's plane and a rod on two ellipses (default ε alone):
-#   192 s  step-import::all an_edge_back_within_the_band_of_a_face_it_left::an_edge_tied_only_within_the_faces_plane_is_not_certified
-#   179 s  step-import::all an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not
-#   1.9 s  step-import::all a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_that_rises_from_the_vertex_it_touches_the_floor_at_builds
-#   2.5 s  step-import::all a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_lying_along_the_floor_is_not_certified
+# the floor's plane and a rod on two ellipses:
+#   66.1 / 65.5 / 73.0 s  step-import::all an_edge_back_within_the_band_of_a_face_it_left::an_edge_tied_only_within_the_faces_plane_is_not_certified
+#   57.0 / 57.3 / 63.8 s  step-import::all an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not
+#   1.5 / 1.4 / 1.8 s  step-import::all a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_that_rises_from_the_vertex_it_touches_the_floor_at_builds
+#   2.2 / 2.3 / 2.6 s  step-import::all a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_lying_along_the_floor_is_not_certified
 # The thin frustum's wedge, revolved and finished, its cone wall's apex
 # 1e7 off
 # (work/embedgate/a-thin-frustum-revolve-refuses-the-gates-at-rest-question-on-mains-run-cut-budget.md),
