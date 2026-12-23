@@ -15,7 +15,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::clearance::{CertificateArm, Crossing, Embedding, EngineRefusal, SharedCell};
+use topo::clearance::{Crossing, Embedding, EngineRefusal, SharedCell};
 use topo::{Body, Cell, CurvedUnread, EdgeKey, FaceKey, TouchUnread, ValidationError};
 
 fn tol() -> Tol {
@@ -147,7 +147,8 @@ fn two_rings_with_a_gap_between_their_lips_are_embedded_on_their_record() {
 /// is asked of the two lips alone, which share the tied rim and nothing
 /// else (the whole body crosses elsewhere too), and finds a path of one
 /// through the other. **Nothing but the question refuses this pair**: tier 3′
-/// reads the sides at three points of the rim and passes them. *Breaks if* a pair of faces is not asked because a tie
+/// reads the sides at three points of the rim and passes them. *Breaks if* a
+/// pair of faces is not asked because a tie
 /// names an edge of both, or if tier 3′'s sides are taken for the whole of
 /// the tie.
 #[test]
