@@ -4268,3 +4268,22 @@ same finding met twice, and are one row each.
 - **Decided for `a-broken-requirement-is-seen-only-on-its-own-row`**: it is
   counted in the `checks:` badge, first and by name, and not in a badge of its
   own. The row has the reason.
+
+**12:29Z. The assembly drive is in, and the unfinished outline is with Ev.**
+
+- **All three closing drives have reported.** The assembly drive made its four
+  parts and filed nine rows. Two are P1: a new mate opens in the sense that
+  contradicts the mate before it (`ux/mate-sense`, with the placement
+  editor's small ends), and an assembly opened after its part changed says
+  nothing (`ux/part-version`, with how a face of an added part is said). It
+  added evidence to rows of `msolve`, `atrest`, `chrome` and `doors`, and
+  changed no band there.
+- **The outline**: `[ev]` PR 10075 asks whether the document should hold an
+  outline that is not finished yet. Two designers came to the same answer and
+  the same runner-up on their own, so no round was run. The row is parked on
+  the PR.
+- **A gap in the drives**: the first-parts drive did not try a hole through
+  the rounded plate with its boss joined on, because the background check
+  takes 14 to 15 s after each edit there. That is
+  `work/coincide/the-wasm-viewer-runs-the-door-inside-the-landing-pump`,
+  which now has the measurement.
