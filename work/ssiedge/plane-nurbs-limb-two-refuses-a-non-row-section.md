@@ -2,12 +2,11 @@
 id: plane-nurbs-limb-two-refuses-a-non-row-section
 kind: issue
 title: the plane x NURBS certificate's limb 2 refuses every section that is not a wall's row, by micrometres on a polynomial wall and millimetres on a rational one, while the march's own certificate passes
-status: parked
+status: open
 opened: 2026-10-08
 priority: P1
 cost: H
 refs: [plane-nurbs-certificate-bound-does-not-refine-with-eps, shell-of-a-lofted-body-meets-the-oblique-corner-on-a-slanted-spline-seam]
-blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
 ---
 
 
@@ -181,3 +180,7 @@ certifies at ε 1e-6, 1e-9 and 1e-12 (`a_tilted_caps_marched_rim_…`
 rewritten there to `…_certifies_and_the_cap_moves`). This row closes
 when 7537 lands, after a re-check on main. Whether limbs 1–2 are then
 read off the row rather than re-proved is `[ev]` PR 8918's open point.
+
+## Unparked (2026-12-22)
+
+`a-node-arcs-chord-misses-its-at-rest-chart-image` is closed: PR 7537 is on main, so the re-check this row closes on can be run. SECTARMS has not run it.
