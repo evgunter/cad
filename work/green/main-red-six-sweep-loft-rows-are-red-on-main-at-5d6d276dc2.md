@@ -47,3 +47,20 @@ these rows.
 **What done is.** Each row is green on main, at its cause: either the change
 is a defect and is fixed, or it is a correct new reading and the pin is
 re-cut, with the reason recorded on the row.
+
+**2026-12-22 (CIW, from PR 9525's slow set): two `editor-core` rows are red
+on main beside these six, and no row named them.** Probe run 51193949490 on
+main at `cbda3686b2` (default ε) fails both, with the messages PR 9525's slow
+set reads (run 51171477494):
+
+- `m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged`
+  (`crates/editor-core/tests/m10_2_measure.rs:1320`): "the cusp seam is
+  unjudged", `Some(SmoothUnderdetermined)` where `Some(Unmarked)` is pinned.
+  It is the document twin of `a_cusp_loft_passes_with_its_nurbs_seam_unjudged`
+  above, and reads the same value.
+- `m10_4_stackup_interval::a_loft_section_seed_rides_the_section_to_the_measure`
+  (`crates/editor-core/tests/m10_4_stackup_interval.rs:1897`): "a boxed section
+  certifies at Interval", `Receipt { certified: 0, refused: 1, splits: 0 }`
+  where `certified: 1, refused: 0` is pinned. The refusal is a `FlipCrossing`
+  on `pcurve_iso_boundary`, `Positive` to `Zero`. Whether it shares a cause
+  with the others is not traced.

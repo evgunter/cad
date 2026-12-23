@@ -4072,7 +4072,7 @@ impl<T: geom_core::CertifiedEnclosure> Offset<T> {
     pub(crate) fn upper(&self) -> f64 {
         match self {
             Self::Bound(b, _) | Self::Miss { bound: Ok(b), .. } => {
-                b.certified_bracket().map_or(f64::NAN, |(_, hi)| hi)
+                crate::certify::certified_ends(*b).1
             }
             Self::Miss { bound: Err(_), .. } => f64::NAN,
         }

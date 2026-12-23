@@ -1076,7 +1076,7 @@ fn a_placements_constraint_rows_are_its_bundle() {
 
 /// What a row downstream of a refused placement says: the unlabelled
 /// instance by its kind.
-const DOWNSTREAM_AT_INSTANCE: &str = "upstream failure at InstantiatePart — its status says why";
+const DOWNSTREAM_AT_INSTANCE: &str = "upstream failure at Instance — its status says why";
 
 /// One relation as an edge: the reader, the seat, the node it reads.
 type Edge = (
