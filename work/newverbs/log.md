@@ -69,3 +69,24 @@ Nothing dispatched.
   The alternative kept one-region names as they are, and renamed the
   first letter's caps when a second letter came. Every cap name changes
   spelling, and a saved file that holds one refuses typed.
+- 2026-12-23 — **Threads: settled between the designers after five
+  rounds.** A section is carried by a screw motion; a flank is a fit
+  certified to that description (`Surface::Approx`'s second description);
+  no helix or helicoid kind; always geometry; "M6" stored as a row of the
+  standard's table and a fit as a letter or a typed clearance; and a
+  thread is a solid, placed and subtracted. **On the last they crossed
+  over three times**, each moved by the other's newest argument: a start
+  angle and one helix over several faces (for the solid), against a die
+  whose outer diameter must be read off the part (for a statement on a
+  face). I asked both whether the thread's own major diameter gives that
+  number. Both found that it does, one with a small margin above it, and
+  both ended on the solid, at about 70%.
+  **What today's code does**, read by both and not run: two interlocked
+  flanks reach `backstop_face_proximity` (`crates/topo/src/census.rs`)
+  and answer `CensusUndecidable`, which no assertion quiets, whatever the
+  gap. The STEP writer refuses every `Surface::Approx`; the spiric is the
+  precedent for writing a fit and stating its bound. An edge's chart row
+  refuses past one turn (`AzimuthPeriodExceeded`).
+  **Taken by me, not asked:** the fit, STEP by the spiric's rule, the
+  one-turn rule limited to periodic carriers unless its history shows
+  that Ev chose it, `tap` and `die` from one form, flat ends first.
