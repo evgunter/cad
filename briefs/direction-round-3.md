@@ -1,0 +1,18 @@
+# What a moved direction holds: round 3
+
+You ended round 2 on one state, and it went to Ev as PR 9965 (read its body, its diff and Ev's comment there). Each other's round-2 reports are `briefs/direction-round-2/A2.md` and `B2.md`. Ev answered (2026-12-23 07:35Z), in full:
+
+> 1. sounds good! though if we're having the read be normalized, it may be even better to just leave the vector totally unnormalized
+> 2. yeah, this sounds like it works well together with 1, to have something more like "direction object with a 'read unit vector' method" than a stored unit vector. is that what you were thinking of?
+
+**That is a state neither of you weighed.** A type `Direction` stores a nonzero vector as it was made or computed, and is never made unit in storage; its one way out is a read that returns the unit vector along it. A line's parameter stays arc length, since its point is `o + t·unit(v)`. It is not A's alternative E, where a line's parameter is no longer arc length. It is also not what PR 9965 says: there an `f64` reader takes the stored numbers as the unit vector and divides by nothing.
+
+As `docs/prompts/designer.md` §2 says, Ev's question tests the reasons and is not a lean. Hold your answer or change it on an argument you can state without reference to the question.
+
+1. **The state itself.** Weigh it against the agreed one as final states, by §4. Take each kind of direction in turn: a line's, a plane's normal, a cylinder's or cone's axis, a frame's three axes (PR 9007 approved that a frame means the rotation nearest its axes), and one derived in passing that nobody stores. Is it one type for all, or does a frame's axis differ? What does a computed cross product, or a cosine times one axis plus a sine times another, return?
+2. **What each scalar gains or loses.** For `f64`, `Interval`, `Dual` and `Sym`: what is stored, what the read computes, and what a question that needs no length (parallel, perpendicular, which side) can now ask of the stored numbers. Is anything held exactly that is not today, for instance a direction stated as `(3, 4, 0)`, or a STEP file's direction ratios? Measure where a claim turns on it.
+3. **What it costs.** A square root and three divisions at each read at `f64`: where are the hot reads, and what does it cost there? (`Line::at` in a loop, the evaluators, the mesher.) If the answer is to hold the unit vector beside the vector, say why that is or is not one fact stored twice. Two directions that mean the same but store different numbers: who compares stored bits today, and what does each comparison then mean? A vector so long or so short that its length overflows or underflows: is that stated in the type?
+4. **What it does to PR 9965's two decisions.** Does "an operation whose rounding can shift the length makes its result unit again" disappear, with its exception for one that rounds nothing? Does decision 2 change: may a door then take any three numbers that are not all zero, and who decides that they are not? Does the repeated-turn table move, and does the unit still wait for the motion step?
+5. **Your recommendation**, with its confidence, and the README section "A stored direction" as it would read under it (at most 130 words, principle first, details marked as today's means). If you hold the agreed state, give the sentence that tells Ev why this one loses, stated so that Ev could disagree with it.
+
+At most 90 lines, as `design/what-a-moved-direction-holds/round-3.md` on your own branch, probes beside it. Push it, and send me the commit and at most 12 lines. The rules of the first statement stand: no kernel code, no PR, no GitHub comment, no model named, and no branch under `analysis/`. Neither sees the other's round 3 until both are in.
