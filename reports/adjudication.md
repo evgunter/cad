@@ -18,3 +18,17 @@ Style: accepted, except the rename of `SliverLoop` (declined: an area of exactly
 The dispatcher's brief had claim 2 and claim 10 wrong, and both were falsified by running.
 
 Served version: `claude-fable-5-2` (`get_session` `last_served_model`). Dispatched 11:05Z, reported 11:36Z (31 minutes). Tokens: 71,340 out, 9,843,152 cache read, 185,813 cache write; $7.80.
+
+## The re-read, at `eac59250bc6` (2026-12-23 13:34Z)
+
+Asked 13:17Z, reported 13:33Z (16 minutes). Verdict: APPROVE-WITH-FIXES. All eight first findings closed as ruled.
+
+| # | Raised as | Ruling |
+|---|---|---|
+| N1. two of the three corner readings have no row | MINOR, DEMONSTRATED (mutant green) | ACCEPTED, MINOR; row taken |
+| N2. the reading across has no row on a hole | MINOR, DEMONSTRATED (mutant green) | ACCEPTED, MINOR; row taken |
+| N3. the module doc still states the pair's rule | NOTE, BY-INSPECTION | ACCEPTED, NOTE |
+| N4. the fuzz holds a loop of three to 1ε | NOTE, BY-INSPECTION | ACCEPTED, NOTE |
+| N5. 309 of 12,000 shallow triangles refuse at `f64` and validate at `Interval` | NOTE, DEMONSTRATED, main's own | ACCEPTED, to the tracker |
+
+Style: `arcs_lie_along`'s silent answers accepted; the recourse of `LoopOrientation` declined (its kind never offers a tolerance).
