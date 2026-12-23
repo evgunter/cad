@@ -537,6 +537,7 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Ev:** closing an end on a collapsing arm extends the 9374 Q4 ruling, so it gets a one-line `[ev]` question on 9695 before merge.
 - 2026-12-21: PR 9707 (unread refusal) came back with 11 rows red, all caused by the refusal.
   - **Split:** the readings land now. The refusal waits as a patch, and its row reopens, blocked on the residue rows filed there.
+- 2026-12-23 — (GREEN, lane B, PR 9849) Filed two P2 rows from PR 9677's merge: `a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677` (sweep's arc wall and sheath read an arc rim's iso checks more often; both pinned red on it) and `split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677` (the split-edge row's fixtures hold no iso-image edge; pinned red). Re-blessed the two `a_swept_cusp_is_legal_at_rest` seam rows at PR 9514's whole-edge reader.
 - 2026-12-22: PR 9695 (cone arm) finished its fix round at e77abbad29 and is now `[ev]`.
   - **Question to Ev:** may an edge's end at a cone's apex, where the arm closes and not the angle, be read by the 9374 Q4 end rule? On yes, merge as it stands.
   - **CI:** the slow set is red on four rows only. I checked the log against the rows open on main: three `torus_ring_rows` at the filed counts, and `offer_rows`. They don't hold the merge.
@@ -556,3 +557,4 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
   - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+- 2026-12-23 — (GREEN, lane B, PR 9919) Filed `a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677` (P2, M): since PR 9677, editor-core's `m10_4` drive over a loft section's width refuses its one leaf with a `pcurve_iso_boundary` flip; the row is pinned red on it. Re-blessed `m10_2`'s cusp loft document twin at PR 9514's reader.
