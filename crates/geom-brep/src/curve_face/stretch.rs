@@ -238,6 +238,7 @@ mod rows {
     use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
 
     use super::super::{OnBoundary, located_stretched};
+    use super::StretchRead;
     use crate::curve_pair::{Hit, Span, SpanEnd};
 
     fn band() -> Band {
@@ -396,7 +397,7 @@ mod rows {
                     plain
                         .0
                         .iter()
-                        .any(|v| v.predicate == "curve_face_near_surface"),
+                        .any(|v| v.predicate == StretchRead::NearSurface.key()),
                     "slope {slope:?} to {to:e}: a probe reads the plane"
                 );
                 assert_eq!(
