@@ -140,7 +140,7 @@ fn set_appearance_validates_and_applies_purely() {
     let bogus = minted(
         EntityKind::Face,
         RecipeNodeId::new(0, 999),
-        editor_core::test_support::cap_role(&doc, RecipeNodeId::new(0, 999), CapEnd::End),
+        editor_core::test_support::synthetic_cap(CapEnd::End),
     );
     assert_eq!(
         doc.apply(

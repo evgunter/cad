@@ -655,7 +655,7 @@ fn a_repeated_open_entry_is_refused_at_load() {
     }
     let entry = text[start + 1..end].trim().to_owned();
     assert!(
-        entry.contains("\"Cap\": \"End\""),
+        entry.contains("\"Cap\"") && entry.contains("\"End\""),
         "the one designated face is the extrude's end cap: {entry}"
     );
     // Doubling the list's one entry: `[x]` → `[x, x]`.

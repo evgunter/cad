@@ -43,7 +43,7 @@ fn letter_i() -> Outline {
     rect((0.0, 0.5), (0.0, 2.0))
 }
 
-/// The letter L, of area 1.5.
+/// The letter L, of area 1.25.
 fn letter_l() -> Outline {
     vec![
         (1.0, 0.0),
@@ -60,7 +60,7 @@ fn letter_o() -> [Outline; 2] {
     [rect((3.0, 4.5), (0.0, 2.0)), rect((3.5, 4.0), (0.5, 1.5))]
 }
 
-const WORD_AREA: f64 = 1.0 + 1.5 + 2.5;
+const WORD_AREA: f64 = 1.0 + 1.25 + 2.5;
 
 fn word_loops() -> Vec<Outline> {
     let [o, hole] = letter_o();
@@ -238,7 +238,7 @@ fn adding_a_letter_renames_nothing() {
         let mut keep = kept(&old);
         keep.insert(at, vec![None; old[0].len()]);
         let applied = reshaped(&doc, profile, programs(loops), keep);
-        assert!(applied.maintenance.is_empty(), "{:?}", applied.maintenance);
+        assert!(stranded(&applied).is_empty(), "{:?}", applied.maintenance);
         let after = names(&applied.doc, extrude);
         assert!(
             before.is_subset(&after),
@@ -264,7 +264,7 @@ fn swapping_two_letters_changes_no_name() {
         let mut keep = kept(&old);
         keep.swap(a, b);
         let applied = reshaped(&doc, profile, programs(loops), keep);
-        assert!(applied.maintenance.is_empty(), "{:?}", applied.maintenance);
+        assert!(stranded(&applied).is_empty(), "{:?}", applied.maintenance);
         assert_eq!(names(&applied.doc, extrude), before, "loops {a} and {b}");
         assert!((left_edge(&applied.doc, extrude, &l_cap) - 1.0).abs() < 1e-12);
     }

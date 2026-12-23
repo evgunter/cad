@@ -402,11 +402,14 @@ fn sibling_versions_mint_two_node_ids_and_neither_resolves_the_others_names() {
         !a.has_minted(taller) && !b.has_minted(tall),
         "and neither branch has minted the other's"
     );
-    for (what, doc, carried) in [("A's top on B", &b, tall), ("B's top on A", &a, taller)] {
+    for (what, doc, made_in, carried) in [
+        ("A's top on B", &b, &a, tall),
+        ("B's top on A", &a, &b, taller),
+    ] {
         let eval = corpus::eval::<f64>(doc);
         let top = fixture::fname(
             carried,
-            editor_core::test_support::cap_role(doc, carried, editor_core::CapEnd::End),
+            editor_core::test_support::cap_role(made_in, carried, editor_core::CapEnd::End),
         );
         match crate::fixture::resolve_at_mint(editor_core::RunCtx { doc, eval: &eval }, &top) {
             editor_core::Resolution::Failed(f) => assert!(

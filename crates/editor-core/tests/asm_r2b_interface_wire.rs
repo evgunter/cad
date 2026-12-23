@@ -245,11 +245,7 @@ fn a_records_outer_is_held_to_the_log_at_its_host_levels() {
             .into(),
             b: face(
                 RecipeNodeId::new(0, 99999),
-                vec![editor_core::test_support::cap_role(
-                    &doc,
-                    RecipeNodeId::new(0, 99999),
-                    CapEnd::End,
-                )],
+                vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
             )
             .into(),
         }],

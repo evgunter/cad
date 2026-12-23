@@ -372,7 +372,6 @@ fn rest(
 }
 
 fn instance_face(
-    doc: &editor_core::ProfileDoc,
     instance: RecipeNodeId,
     part_body: RecipeNodeId,
 ) -> crate::fixture::resolver::PartName {
@@ -381,11 +380,7 @@ fn instance_face(
         name: StableName {
             kind: EntityKind::Face,
             node: part_body,
-            path: vec![editor_core::test_support::cap_role(
-                doc,
-                part_body,
-                CapEnd::Start,
-            )],
+            path: vec![crate::fixture::resolver::part_cap(part_body, CapEnd::Start)],
         },
     }
 }
@@ -406,11 +401,8 @@ fn a_mates_side_strands_as_a_read() {
     let doc = ProfileDoc::empty(DocumentId::derive("dm7_mate"), Tol::witness());
     let (doc, ia) = insert(doc, crate::fixture::mated_instance(doc_ref));
     let (doc, ib) = insert(doc, fixture::mated_instance(doc_ref));
-    let head_a = instance_face(&doc, ia, part_body);
-    let (doc, mate) = fixture::constrain(
-        doc.clone(),
-        rest(head_a.clone(), instance_face(&doc, ib, part_body)),
-    );
+    let head_a = instance_face(ia, part_body);
+    let (doc, mate) = fixture::constrain(doc, rest(head_a.clone(), instance_face(ib, part_body)));
 
     let applied = delete(&doc, ia);
     let rows = crate::fixture::without_anonymous(&applied.maintenance);
@@ -627,14 +619,14 @@ fn a_delete_reports_its_strands_alone_and_a_constraint_add_reports_nothing() {
     let doc = ProfileDoc::empty(DocumentId::derive("dm7_app_order"), Tol::witness());
     let (doc, ia) = insert(doc, crate::fixture::mated_instance(doc_ref));
     let (doc, ib) = insert(doc, fixture::mated_instance(doc_ref));
-    let head_a = instance_face(&doc, ia, part_body);
+    let head_a = instance_face(ia, part_body);
     let mated = apply(
         &doc,
         // The mate written with a zero on each freedom it leaves, whole:
         // every bundle pins its copy.
         &crate::fixture::squared(
             &doc,
-            rest(head_a.clone(), instance_face(&doc, ib, part_body)),
+            rest(head_a.clone(), instance_face(ib, part_body)),
             &[],
         )
         .write(ib),
@@ -648,7 +640,7 @@ fn a_delete_reports_its_strands_alone_and_a_constraint_add_reports_nothing() {
     );
     let mate = ib;
     let doc = mated.doc;
-    let painted = instance_face(&doc, ia, part_body);
+    let painted = instance_face(ia, part_body);
     let doc = paint(&doc, &painted);
 
     let applied = delete(&doc, ia);

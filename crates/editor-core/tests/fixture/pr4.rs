@@ -182,7 +182,7 @@ where
     let cap_b = minted(
         EntityKind::Face,
         db,
-        editor_core::test_support::cap_role(&doc, db, CapEnd::End),
+        editor_core::test_support::cap_role(&docd, db, CapEnd::End),
     );
     let (docd, _) = step(docd, DocEdit::DeleteNode { id: db });
     let evd = run::<T>(&docd, None);

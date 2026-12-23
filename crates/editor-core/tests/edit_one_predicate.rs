@@ -299,15 +299,11 @@ fn part(label: &str) -> (ProfileDoc, RecipeNodeId) {
 /// start cap of the part's `body`, as `in_part(.., body, CapEnd::Start)`
 /// spells it — so a crossing built here names the same face on both
 /// sides of the seam.
-fn part_face(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> StableName {
+fn part_face(body: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![editor_core::test_support::cap_role(
-            doc,
-            body,
-            editor_core::CapEnd::Start,
-        )],
+        path: vec![fixture::resolver::part_cap(body, CapEnd::Start)],
     }
 }
 
@@ -447,7 +443,7 @@ fn saved_crossing(label: &str) -> (String, RecipeNodeId) {
             // An `outer` is a remainder name: spelled on a node this
             // document holds.
             outer: face(crate::fixture::resolver::in_world(ids[0], CapEnd::Start)),
-            inner: face(part_face(&doc, body)),
+            inner: face(part_face(body)),
         }],
     };
     let (doc, id) = insert(
@@ -585,8 +581,8 @@ fn a_crossings_references_are_bare_names_on_the_wire() {
         serde_json::to_value(&crossing).expect("a crossing serializes"),
         serde_json::json!({
             "Mate": {
-                "outer": { "kind": "Face", "node": "0:0000000000000003", "path": [{ "Cap": "Start" }] },
-                "inner": { "kind": "Face", "node": "0:0000000000000005", "path": [{ "Cap": "Start" }] },
+                "outer": { "kind": "Face", "node": "0:0000000000000003", "path": [{ "Cap": ["Start", "Section"] }] },
+                "inner": { "kind": "Face", "node": "0:0000000000000005", "path": [{ "Cap": ["Start", "Section"] }] },
             }
         })
     );

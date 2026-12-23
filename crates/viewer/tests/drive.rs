@@ -2109,7 +2109,7 @@ mod one_reader {
             d.move_to(at);
             d.step(Vec::new());
             if let Some(viewer::session::Hovered::Face(face)) = d.session().hover()
-                && format!("{:?}", face.name).contains("Cap(End)")
+                && format!("{:?}", face.name).contains("Cap(End, ")
                 && found.iter().all(|(body, _)| *body != face.node)
             {
                 found.push((face.node, at));

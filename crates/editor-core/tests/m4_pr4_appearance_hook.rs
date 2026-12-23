@@ -459,7 +459,7 @@ fn indeterminate_losses_enrich_to_the_matching_indeterminate_arm() {
     let cap = minted(
         EntityKind::Face,
         ext,
-        editor_core::test_support::cap_role(&doc, ext, CapEnd::End),
+        editor_core::test_support::cap_role(&doc2, ext, CapEnd::End),
     );
     let doc2 = set(doc2, cap, red());
     let cancel = CancelToken::new();

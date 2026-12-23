@@ -459,7 +459,7 @@ fn a_face_that_is_no_plane_refuses() {
     // body holds no such name.
     let ghost = fixture::fname(
         RecipeNodeId::new(0, 9999),
-        editor_core::test_support::cap_role(&doc, RecipeNodeId::new(0, 9999), CapEnd::Start),
+        editor_core::test_support::synthetic_cap(CapEnd::Start),
     );
     assert!(matches!(
         select_where(

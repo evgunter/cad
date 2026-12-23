@@ -853,7 +853,7 @@ mod driven {
         d.settle().expect("settles");
         click(&mut d, "Require");
         click(&mut d, "Assertion tool…");
-        let top = seen(&mut d, |name| name.contains("Cap(End)"));
+        let top = seen(&mut d, |name| name.contains("Cap(End, "));
         pick(&mut d, top);
         let first = d.session().selection().clone();
         let viewer::session::Selection::Face(first) = first else {
@@ -873,7 +873,7 @@ mod driven {
         }
         let owner = format!("{:?}", first.name.node);
         let bottom = seen(&mut d, |name| {
-            name.contains("Cap(Start)") && name.contains(&owner)
+            name.contains("Cap(Start, ") && name.contains(&owner)
         });
         pick(&mut d, bottom);
         click(&mut d, "gap");

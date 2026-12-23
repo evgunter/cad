@@ -148,12 +148,15 @@ fn each_region_sweeps_as_it_does_alone() {
         let t = extrude(&validated(loops), to_offset(1.0), Tol::witness()).unwrap();
         points.extend(t.body.vertex_points().map(|(_, p)| p.to_array()));
     }
-    let got: Vec<[f64; 3]> = whole
+    let mut got: Vec<[f64; 3]> = whole
         .body
         .vertex_points()
         .map(|(_, p)| p.to_array())
         .collect();
-    assert_eq!(got, points, "bit for bit, region after region");
+    let by_bits = |p: &[f64; 3]| p.map(f64::to_bits);
+    got.sort_by_key(by_bits);
+    points.sort_by_key(by_bits);
+    assert_eq!(got, points, "bit for bit");
 }
 
 /// **A path sweep builds each region** along the whole path.

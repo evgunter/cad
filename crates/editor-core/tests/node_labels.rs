@@ -1154,11 +1154,13 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         "{}",
         vanished.spoken(&doc, &ev)
     );
+    // With no document to say the profile draws one region, the cap's
+    // own is said.
+    let said = vanished.to_string();
     assert!(
-        vanished
-            .to_string()
-            .starts_with(&format!("the end cap of node {e} no longer resolves")),
-        "{vanished}"
+        said.starts_with("the end cap over the loop the profile step ")
+            && said.contains(&format!(" opens of node {e} no longer resolves")),
+        "{said}"
     );
 
     let (gone, _) = step(doc.clone(), DocEdit::DeleteNode { id: extrude });

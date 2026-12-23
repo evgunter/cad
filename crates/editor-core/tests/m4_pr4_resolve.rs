@@ -381,7 +381,7 @@ fn never_minted_node_reports_foreign_not_deleted() {
     let foreign = minted(
         EntityKind::Face,
         RecipeNodeId::new(0, 9999),
-        editor_core::test_support::cap_role(&doc, RecipeNodeId::new(0, 9999), CapEnd::End),
+        editor_core::test_support::synthetic_cap(CapEnd::End),
     );
     match crate::fixture::resolve_at_mint(
         RunCtx {

@@ -1892,7 +1892,7 @@ pub fn node_error_witnesses(
 /// uniform spread of ±1 mm), measured cap to cap — the thickness, whose
 /// derivative in `depth` is 1.
 pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSlab {
-    use crate::{CapEnd, DocEdit, Formula, Node, RoleSeg, SitedRef, StableName};
+    use crate::{CapEnd, DocEdit, Formula, Node, SitedRef, StableName};
     let push = |doc: &crate::doc::Doc<ProfileProgram>, edit: DocEdit<ProfileProgram>| {
         let applied = crate::apply(doc, &edit, tol).expect("the edit applies");
         (applied.doc, applied.record.minted)
@@ -1948,7 +1948,7 @@ pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSla
             StableName {
                 kind: crate::EntityKind::Face,
                 node: block,
-                path: vec![RoleSeg::Cap(end, crate::RegionRef::Section)],
+                path: vec![cap_role(&doc, block, end)],
             },
         )
     };

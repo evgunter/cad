@@ -175,7 +175,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Profile/DegenerateSegment",
     "Profile/EmptyLoop",
     "Profile/NearFullArc",
-    "Profile/NestingContradicted",
     "Profile/NonSimple",
     "Profile/RayCastingExhausted",
     "Profile/TangencyContradicted",

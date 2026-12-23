@@ -1209,7 +1209,7 @@ fn two_edges_of_one_member_at_the_pinch_are_one_crossing() {
         let names = names_at(&ev, u, top());
         assert!(
             matches!(names.as_slice(), [n] if n.contains("path: [Crossing {")
-                && n.contains("Cap(End)")
+                && n.contains("Cap(End, ")
                 && n.contains("sense: Through")
                 && !n.contains("Seam {")),
             "{members:?}: the pinch is the contact's crossing of the plate's top: {names:?}"

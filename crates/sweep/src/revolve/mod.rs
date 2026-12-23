@@ -1044,8 +1044,8 @@ impl RevolveError {
             } => write!(
                 f,
                 "profile loop {loop_index} vertex {vertex_index} lies definitely on the other \
-                 side of the revolve axis from the profile's widest reach, and a revolve \
-                 takes a profile that stands on one side of its axis. \
+                 side of the revolve axis from the profile's widest reach, so the profile \
+                 crosses the axis, and a revolve takes one that stands on one side of it. \
                  Recourse: move the profile to one side of the axis; if the vertex should \
                  sit exactly on the axis, {}",
                 geom_core::COINCIDENCE_RECOURSE

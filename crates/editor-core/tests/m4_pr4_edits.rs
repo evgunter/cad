@@ -167,17 +167,17 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
     let (doc, _) = step(t.doc.clone(), DocEdit::DeleteNode { id: t.b });
     let ev = run(&doc, None);
     assert!(matches!(
-        crate::fixture::resolve_at_mint(RunCtx { doc: &doc, eval: &ev }, &cap(&doc, t.b)),
+        crate::fixture::resolve_at_mint(RunCtx { doc: &doc, eval: &ev }, &cap(&t.doc, t.b)),
         Resolution::Failed(f) if matches!(f.error, editor_core::ResolveError::NodeGone { .. })
     ));
     // A Rebind keeps a key's read, and that read is gone: the repair is
     // the re-attachment, Set in C's read and Clear in B's (ruling d).
     let c_read = crate::fixture::out(&doc, t.c);
     let (doc, _) = step(
-        doc.clone(),
+        doc,
         DocEdit::SetAppearance {
             body: c_read,
-            name: cap(&doc, t.c),
+            name: cap(&t.doc, t.c),
             attr: red(),
         },
     );
@@ -185,12 +185,12 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
         doc.clone(),
         DocEdit::ClearAppearance {
             body: b_read,
-            name: cap(&doc, t.b),
+            name: cap(&t.doc, t.b),
             kind: editor_core::AttrKind::Color,
         },
     );
-    assert!(doc.appearance_of(b_read, &cap(&doc, t.b)).is_none());
-    assert!(doc.appearance_of(c_read, &cap(&doc, t.c)).is_some());
+    assert!(doc.appearance_of(b_read, &cap(&t.doc, t.b)).is_none());
+    assert!(doc.appearance_of(c_read, &cap(&t.doc, t.c)).is_some());
     let ev = run(&doc, None);
     assert!(ev.appearance.is_lossless(), "{:?}", ev.appearance.losses);
     assert!(matches!(
@@ -199,7 +199,7 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
                 doc: &doc,
                 eval: &ev
             },
-            &cap(&doc, t.c)
+            &cap(&t.doc, t.c)
         ),
         Resolution::Resolved(_)
     ));
