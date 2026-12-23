@@ -336,7 +336,12 @@ fn cone_and_wall(tilt: f64, off: f64) -> Result<ConeCylinderSection<f64>, Sectio
         ),
         radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
     };
-    cone_cylinder_section(&cone, &wall, fixture_lever(1.0), band())
+    cone_cylinder_section(
+        &cone,
+        &wall,
+        ExtentBall::fixture(Point3::origin(), 1.0),
+        band(),
+    )
 }
 
 /// **Cone × cylinder.** At `0.8 + 0.8` a circle at station `0.9` stands
@@ -349,7 +354,7 @@ fn cone_cylinder_decides_the_offset_and_the_tilt_as_one_sum() {
     let z = zero();
     let got = cone_and_wall(INSIDE * z, INSIDE * z);
     assert!(
-        matches!(got, Ok(ConeCylinderSection::CoaxialCircles { .. })),
+        matches!(got, Ok(ConeCylinderSection::CoaxialCircles(_))),
         "inside: the coaxial circles, got {got:?}"
     );
     let row = if 1.6 * z < band().escalate() {
