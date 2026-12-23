@@ -865,7 +865,12 @@ impl Subgroup<f64> {
         // Two axes kept keep the third.
         let unturned =
             || Ok::<_, Indeterminate>(kept(TargetAxis::X.unit())? && kept(TargetAxis::Y.unit())?);
-        let zero = |margin| Ok(decide(super::MateRead::PointHeld, margin, band)? == Sign::Zero);
+        let zero = |margin| {
+            Ok(
+                decide(super::MateRead::PointHeld, margin, band).map_err(Escalation::erased)?
+                    == Sign::Zero,
+            )
+        };
         let moved = |p: Point3<f64>| m.transform_point(p) - p;
         let across =
             |v: geom_core::Vec3<f64>, d: UnitVec3<f64>| Margin::norm3(v - d.get() * v.dot(d.get()));
