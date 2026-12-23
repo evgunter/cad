@@ -73,7 +73,7 @@ use pncad::workspace::{HistoryArea, Missing, Replaces, WorkspaceError};
 use crate::blend::BlendKindChoice;
 use crate::combine::{self, PatternOutputChoice, StepClearFault};
 use crate::display::{DisplayFault, DisplayState, DisplayView};
-use crate::docio::{self, DirResolver, NoFile};
+use crate::docio::{self, DirResolver, HandedDocument, NoFile};
 use crate::evalseam::{
     CertifyDone, CertifyRequest, CertifyService, DoorDone, DoorRequest, DoorService, EvalRequest,
     EvalService, InlineCertifier, InlineEvaluator, InlineProver, InlineRanger, InlineTrier,
@@ -84,8 +84,10 @@ use crate::generation::{Generation, Moment, RunMemo, Settled, Waits};
 use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
+use crate::page::HandedFile;
 use crate::parts::{self, PartFiles};
 use crate::pickcache;
+use crate::platform::Folders;
 use crate::props::{self, Notation, SlotDriver, SlotRow, SlotValue};
 use crate::sketch;
 use crate::tree::{self, TreeRow};
@@ -101,14 +103,15 @@ pub mod select;
 pub use author::{BooleanSpec, EachMember, PartSelectSpec, PatternDirection, PatternRuleSpec};
 pub use delete::DeleteAffordance;
 pub use op::{
-    AssertedClaim, AssertedSeat, CancelDoor, Creation, FreeMoveName, GestureName, OpOutcome,
-    PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp, ToolPlane, ValueGestureName,
+    AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FreeMoveName, GestureName, Kept,
+    OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp, ToolPlane, Unnamed,
+    ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
     AnywayChoice, BundleRefusal, FILE_NAME_BYTES, FileName, FileNameFault, GestureFrameFault,
     HeadChoice, NodeKindWanted, ParseRefusal, RESERVED_FILE_NAMES, Refusal, SaveChoice, Step,
-    admits, admits_read,
+    admits, admits_read, no_document_directory,
 };
 pub use select::{
     EdgeSelection, FaceSelection, Holds, HoldsNothing, Hovered, Selection, Standing,
@@ -550,6 +553,14 @@ pub struct DocSession {
     /// again by its redo. Keyed by the state, never by the space, so an
     /// action that mints the same space id elsewhere inherits nothing.
     inserts: std::collections::BTreeMap<HistoryId, Insert>,
+    /// **The selection each step taken this session replaced**
+    /// ([`Pressed`]), by the history state it made, as
+    /// [`Self::inserts`] is keyed. In memory only: a step read from the
+    /// folder has none, and its undo moves no selection.
+    presses: std::collections::BTreeMap<HistoryId, Pressed>,
+    /// What the last undo or redo left selected: a selection still equal
+    /// to it is no choice the person has made since.
+    stepped: Option<Selection>,
     /// The document seam: the opened file's own directory, consulted
     /// lazily (the directory rule and the scan-at-resolution posture
     /// are [`DirResolver`]'s docs). A session over an in-memory
@@ -563,15 +574,23 @@ pub struct DocSession {
     /// listing, every reference's standing, a new instance's pin and an
     /// accept's are read off.
     store: Arc<parts::StoreRead>,
+    /// **Whether this session's document can have a folder**
+    /// ([`crate::platform::folders`]; [`DocSession::set_folders`]): what
+    /// a part that cannot be found is refused in the words of.
+    folders: Folders,
     /// **The head the session last read at its file**: the version of
     /// the document opened there, or of the session's own last save,
-    /// by pin. A save at the session's file names it as the head it
+    /// by pin, or of the last file handed over by a browser build
+    /// ([`Self::handed_over`]). A save at the session's file names it as the head it
     /// replaces ([`SessionOp::Save`]); `None` for a document no file
     /// has held, whose first save replaces whatever is there. Taken by
     /// the doors that read or write the file, never by a re-read of
     /// the folder ([`Self::store`]), which leaves the session's
     /// document as it was.
     read_head: Option<ContentPin>,
+    /// **The version last handed to the browser as a download**
+    /// ([`DocSession::handed_over`]).
+    handed: Option<ContentPin>,
     /// The working notation ([`props::Notation`]): what a value nobody
     /// wrote reads in, here because the refusals this session answers
     /// read such values. Per person and never in
@@ -1303,6 +1322,7 @@ impl DocSession {
     /// in a state where the document and the picture disagree because
     /// nobody asked.
     pub fn new(doc: Doc<ProfileProgram>, tol: Tol, eval: Box<dyn EvalService>) -> Self {
+        let folders = crate::platform::folders();
         let mut session = Self {
             // A placeholder the `request_eval` below overwrites before
             // anything can read it. It is the empty document rather
@@ -1329,9 +1349,13 @@ impl DocSession {
             held_layout: None,
             landed_layout: Vec::new(),
             inserts: std::collections::BTreeMap::new(),
+            presses: std::collections::BTreeMap::new(),
+            stepped: None,
             resolver: None,
-            store: Arc::new(parts::StoreRead::unbacked()),
+            store: Arc::new(parts::StoreRead::unbacked(folders)),
+            folders,
             read_head: None,
+            handed: None,
             notation: Notation::DEFAULT,
             offers: crate::generation::RunMemo::default(),
             moved: crate::generation::GenerationMemo::default(),
@@ -1350,6 +1374,18 @@ impl DocSession {
         };
         session.request_eval();
         session
+    }
+
+    /// **Give this session `folders`**, in place of this build's
+    /// ([`crate::platform::folders`]): what the app does where its files
+    /// go through a page. The run is taken again where they differ, since
+    /// a part with no folder is refused in their words.
+    pub fn set_folders(&mut self, folders: Folders) {
+        if self.folders != folders {
+            self.folders = folders;
+            self.reread_store(None);
+            self.request_eval();
+        }
     }
 
     /// This session with its coincidence door run through `door`, in
@@ -1977,7 +2013,7 @@ impl DocSession {
     fn resolver_seam(&self) -> Arc<dyn PartResolver> {
         match &self.resolver {
             Some(dir) => Arc::clone(dir) as Arc<dyn PartResolver>,
-            None => NoFile::seam(),
+            None => NoFile::seam(self.folders),
         }
     }
 
@@ -2700,7 +2736,22 @@ impl DocSession {
     /// it at the commit, with the session's selection
     /// ([`Self::create`]).
     pub fn perform_with(&mut self, op: SessionOp, outside: &mut dyn Holds) -> OpOutcome {
-        let outcome = self.perform_op(op, None, outside);
+        let steps = op.replaces_the_document() || matches!(op, SessionOp::Undo | SessionOp::Redo);
+        let selects = op.selects_what_it_makes();
+        let (stood, replaced) = (self.history.current(), self.derived.selection.clone());
+        let mut outcome = self.perform_op(op, None, outside);
+        if selects {
+            outcome.selects = outcome.made.map(Selection::Node);
+        }
+        if !steps && self.history.current() != stood {
+            self.presses.insert(
+                self.history.current(),
+                Pressed {
+                    replaced,
+                    made: outcome.made.filter(|_| selects),
+                },
+            );
+        }
         self.judge_selection();
         // Every document change is an operation, so this is the one
         // place the kept nodes follow the newest document that holds
@@ -2825,7 +2876,7 @@ impl DocSession {
                 OpOutcome::default()
             }
             SessionOp::ReadFolder => {
-                self.reread_store(None);
+                self.take_store_read(None, parts::Reach::Folder);
                 OpOutcome::default()
             }
             SessionOp::Open(path) => self.open(&path),
@@ -2932,6 +2983,7 @@ impl DocSession {
             SessionOp::RemoveConstraint { mate } => self.remove_constraint(mate),
             SessionOp::IntoOwnSpace { placement } => self.own_space(placement),
             SessionOp::NewDocument { name } => self.new_document(&name),
+            SessionOp::OpenHanded(file) => self.open_handed(file),
             SessionOp::EditProfile {
                 node,
                 base,
@@ -3044,12 +3096,7 @@ impl DocSession {
     fn creation_door(&self, op: SessionOp) -> Result<Creating, Refusal> {
         match op {
             SessionOp::AddProfile { loops } => self.add_profile(loops),
-            SessionOp::AddDatum { space } => Ok(creating(move |run| {
-                run.insert(Node::datum(
-                    Operand::Var(space),
-                    pncad::document::stand().bundle(),
-                ))
-            })),
+            SessionOp::AddDatum { space, seat } => Ok(self.add_datum(space, seat.as_deref())),
             SessionOp::DrawOnFace {
                 face,
                 traced,
@@ -3144,12 +3191,18 @@ impl DocSession {
     /// **Read the folder again** ([`parts::StoreRead::taken`]), for the
     /// committed document's references and the part `also`.
     fn reread_store(&mut self, also: Option<DocumentId>) {
-        self.store = Arc::new(parts::StoreRead::taken(
-            self.resolver.as_deref(),
-            self.committed_doc(),
-            also,
-            self.tol,
-        ));
+        self.take_store_read(also, parts::Reach::Referenced);
+    }
+
+    /// **Read the folder as far as `reach` says**, for the committed
+    /// document's references and the part `also`.
+    fn take_store_read(&mut self, also: Option<DocumentId>, reach: parts::Reach) {
+        self.store = Arc::new(match self.resolver.as_deref() {
+            Some(resolver) => {
+                parts::StoreRead::taken(resolver, self.committed_doc(), also, reach, self.tol)
+            }
+            None => parts::StoreRead::unbacked(self.folders),
+        });
     }
 
     /// **What a pick index is built from** ([`pickcache::IndexInputs`]):
@@ -3940,7 +3993,37 @@ impl DocSession {
             .display
             .prune(self.history.doc(), &self.run_standing(), None);
         self.request_eval();
-        OpOutcome::from_prune(pruned)
+        OpOutcome {
+            selects: self.selection_stepped(direction, left),
+            ..OpOutcome::from_prune(pruned)
+        }
+    }
+
+    /// **What a step off `left` leaves selected**, where it moves the
+    /// selection: undo takes back the whole press, its selection
+    /// included, and redo puts it back.
+    ///
+    /// An undo that leaves the selection on what the document no longer
+    /// holds goes back to what the press replaced; a selection the
+    /// document still holds stands. A redo selects what the press made,
+    /// unless something has been selected since the last undo or redo.
+    fn selection_stepped(&mut self, direction: Step, left: HistoryId) -> Option<Selection> {
+        let selection = &self.derived.selection;
+        let selects = match direction {
+            Step::Undo => self
+                .presses
+                .get(&left)
+                .filter(|_| !selection.held_by(self.history.doc()))
+                .map(|press| press.replaced.clone()),
+            Step::Redo => self
+                .presses
+                .get(&self.history.current())
+                .filter(|_| self.stepped.as_ref() == Some(selection))
+                .and_then(|press| press.made)
+                .map(Selection::Node),
+        };
+        self.stepped = Some(selects.clone().unwrap_or_else(|| selection.clone()));
+        selects
     }
 
     /// Refused mid-gesture by BOTH tables
@@ -3972,6 +4055,101 @@ impl DocSession {
             }
             Err(error) => OpOutcome::refused(Refusal::Io(Box::new(error))),
         }
+    }
+
+    /// **The document in a file a browser handed over**
+    /// ([`docio::read_handed`]), for [`SessionOp::OpenHanded`].
+    ///
+    /// # Errors
+    ///
+    /// As [`docio::read_handed`], as the refusal **Open…** answers with.
+    pub fn read_handed(&self, file: &HandedFile) -> Result<HandedDocument, Refusal> {
+        docio::read_handed(file, self.tol).map_err(|error| Refusal::Io(Box::new(error)))
+    }
+
+    /// [`Self::open`] for a document read from a file a browser handed
+    /// over ([`SessionOp::OpenHanded`]): no path, so no resolver, no store
+    /// and no layout, as [`Self::new_document`] leaves them.
+    fn open_handed(&mut self, file: HandedDocument) -> OpOutcome {
+        let HandedDocument { name, doc } = file;
+        let history = match History::new(Arc::unwrap_or_clone(doc), self.tol) {
+            Ok(history) => history,
+            Err(error) => {
+                return OpOutcome::refused(Refusal::Io(Box::new(docio::DocIoError::History(
+                    Box::new(error),
+                ))));
+            }
+        };
+        let (backing, unnamed) = match Refusal::new_document_name(&name) {
+            Ok(name) => (Backing::Named(name), None),
+            Err(refused) => (
+                Backing::Untitled,
+                Some(Unnamed {
+                    file: name,
+                    refused,
+                }),
+            ),
+        };
+        self.resolver = None;
+        self.store = Arc::new(parts::StoreRead::unbacked(self.folders));
+        self.history = history;
+        self.backing = backing;
+        self.read_head = Some(self.committed_pin());
+        self.clear_for_new_document();
+        self.request_eval();
+        OpOutcome {
+            unnamed,
+            ..OpOutcome::default()
+        }
+    }
+
+    /// **The text a file of the committed document holds**
+    /// ([`docio::text`]), for a build that hands it over
+    /// ([`crate::page`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`docio::text`], as the refusal a save answers with.
+    pub fn document_text(&self) -> Result<String, Refusal> {
+        docio::text(self.committed_doc(), self.tol).map_err(Refusal::from)
+    }
+
+    /// **The committed document was handed to the browser as a file**
+    /// ([`Kept::Handed`]). A page is told only that the browser took the
+    /// download, not that the person has it, so this is as much as can be
+    /// known of it.
+    pub fn handed_over(&mut self) {
+        self.handed = Some(self.committed_pin());
+    }
+
+    /// **Who holds the committed document as it stands**: the version
+    /// last read from or written to a file, the version last handed to
+    /// the browser, nobody.
+    ///
+    /// The committed document alone: work undone and not redone is not
+    /// counted, though **Redo** reaches it and replacing the document
+    /// takes it away.
+    #[must_use]
+    pub fn kept(&self) -> Kept {
+        let now = self.committed_pin();
+        if self.read_head == Some(now) {
+            return Kept::File;
+        }
+        if self.read_head.is_none() && self.history.current() == self.history.root() {
+            return Kept::Untouched;
+        }
+        if self.handed == Some(now) {
+            Kept::Handed
+        } else {
+            Kept::Nowhere
+        }
+    }
+
+    /// **Whether the committed document holds changes no file does**
+    /// ([`Self::kept`]).
+    #[must_use]
+    pub fn unsaved(&self) -> bool {
+        self.kept() == Kept::Nowhere
     }
 
     /// **Read the opened document's saved layout** ([`layout::read`]),
@@ -4209,7 +4387,7 @@ impl DocSession {
             .unwrap_or_else(|error| unreachable!("an empty document saves: {error}"));
         self.backing = Backing::Named(name);
         self.resolver = None;
-        self.store = Arc::new(parts::StoreRead::unbacked());
+        self.store = Arc::new(parts::StoreRead::unbacked(self.folders));
         self.read_head = None;
         self.clear_for_new_document();
         self.request_eval();
@@ -4259,6 +4437,7 @@ impl DocSession {
     /// two are the same state under a pointer and now get the same
     /// answer ([`SessionOp::permitted_during_free_move`]).
     fn clear_for_new_document(&mut self) {
+        self.handed = None;
         // The reading goes with `Derived`; its run is stopped here too,
         // so no door that replaces the document can leave the outgoing
         // document's search stepping.
@@ -4272,6 +4451,8 @@ impl DocSession {
         self.landed_layout.clear();
         // History ids are arena positions of the outgoing history.
         self.inserts.clear();
+        self.presses.clear();
+        self.stepped = None;
         self.forget_priced_delete();
         // A bundle's scratch solve names a placement of the outgoing
         // document, which the incoming one may hold by the same id.
@@ -4632,6 +4813,56 @@ impl DocSession {
                 },
             })
         }))
+    }
+
+    /// **A datum at `space`'s origin** ([`SessionOp::AddDatum`]), written
+    /// seated where `seat` lands ([`Self::datum_seated`]).
+    fn add_datum(&self, space: VarId, seat: Option<&DatumSeat>) -> Creating {
+        let seated = seat.and_then(|seat| self.datum_seated(space, seat));
+        creating(move |run| {
+            let datum = run.insert(datum_in(space))?;
+            if let Some(constraints) = seated {
+                bundle_run(run, datum, &PlaceTarget::Space(space), constraints)?;
+            }
+            Ok(datum)
+        })
+    }
+
+    /// **The bundle seating a new datum on `seat`**: the one the
+    /// placement editor writes for that mate, formed and solved over a
+    /// scratch copy the datum is inserted into, where it takes the id the
+    /// commit mints. `None` where the mate does not form or solve.
+    fn datum_seated(
+        &self,
+        space: VarId,
+        seat: &DatumSeat,
+    ) -> Option<Vec<pncad::document::Constraint<Formula>>> {
+        let run_over = |doc: &Doc<ProfileProgram>, memo: Option<&Evaluation<f64>>| {
+            pncad::document::evaluate(
+                doc,
+                memo,
+                &pncad::document::CancelToken::new(),
+                &self.eval_options(),
+                self.tol,
+            )
+        };
+        let mut run = Recording::start(self.committed_doc(), self.tol);
+        let datum = run.insert(datum_in(space)).ok()?;
+        let standing = run_over(run.doc(), self.evaluation());
+        let mut tool = crate::placement::PlacementEditor::edit(run.doc(), datum).ok()?;
+        tool.add_mate(seat.kind);
+        // What a pick does not fill is left out of the bundle, which then
+        // holds no mate.
+        let _ = tool.pick(run.doc(), seat.face.clone());
+        let bundle = tool.proposal(run.doc(), &standing, self.tol).ok()?.bundle;
+        if bundle.iter().all(|constraint| constraint.mate().is_none()) {
+            return None;
+        }
+        let target = PlaceTarget::Space(space);
+        bundle_run(&mut run, datum, &target, bundle.clone()).ok()?;
+        let seated = run_over(run.doc(), Some(&standing));
+        let solved = pncad::document::SolvedPoses::of(run.doc(), &seated);
+        (solved.fault(datum).is_none() && solved.relative(datum).is_some()).then_some(bundle)
     }
 
     /// **The plane a split or a mirror reads** ([`ToolPlane`]): a picked
@@ -6398,6 +6629,15 @@ struct Insert {
     frame: Option<Frame>,
 }
 
+/// **What one step did to the selection**: what was selected when it was
+/// taken, as the document before it held it, and the node it made where
+/// it selects one ([`SessionOp::selects_what_it_makes`]).
+#[derive(Debug, Clone)]
+struct Pressed {
+    replaced: Selection,
+    made: Option<RecipeNodeId>,
+}
+
 /// **A creation's run, decided and not yet staged**: what a creating
 /// door answers once its checks pass, the run answering the node it
 /// made — the one a label or a form is about. The door reads the
@@ -6506,6 +6746,11 @@ fn creating(
     action: impl FnOnce(&mut Recording<'_, ProfileProgram>) -> Result<RecipeNodeId, EditError> + 'static,
 ) -> Creating {
     taking_over(Takeover::nothing(), move |run| action(run).map(Wrote::one))
+}
+
+/// A datum at `space`'s origin, every value zero.
+fn datum_in(space: VarId) -> pncad::document::AuthoredNode {
+    Node::datum(Operand::Var(space), pncad::document::stand().bundle())
 }
 
 /// Insert one solid tube ([`SessionOp::AddTube`]): it reads no node, so
@@ -7816,9 +8061,13 @@ impl core::fmt::Debug for DocSession {
             held_layout: _,
             landed_layout: _,
             inserts: _,
+            presses: _,
+            stepped: _,
             resolver,
             store,
             read_head,
+            handed,
+            folders,
             notation,
             offers: _,
             moved: _,
@@ -7851,6 +8100,8 @@ impl core::fmt::Debug for DocSession {
             )
             .field("store", &format_args!("{}", store.summary()))
             .field("read_head", read_head)
+            .field("handed", handed)
+            .field("folders", folders)
             .field("derived", derived)
             .field("notation", notation)
             .finish_non_exhaustive()

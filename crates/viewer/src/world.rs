@@ -1527,32 +1527,6 @@ pub fn product_without(doc: &Doc<ProfileProgram>, copy: VarId) -> Vec<Operand> {
         .collect()
 }
 
-/// **Why no space is offered to put a new datum in** for a selection
-/// ([`datum_space`]).
-#[derive(Debug, Clone, PartialEq)]
-pub enum DatumSpaceFault {
-    /// The selected node stands in no space (a measure, say).
-    NoSpace {
-        /// The node, as said.
-        node: String,
-    },
-    /// The selected body's space is shown only through copies standing
-    /// in more than one space, so no one place it is drawn names a space.
-    InSpaces(InSpaces),
-}
-
-impl core::fmt::Display for DatumSpaceFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::NoSpace { node } => write!(
-                f,
-                "{node} stands in no space to put a datum in: select a body, or nothing for the world"
-            ),
-            Self::InSpaces(in_spaces) => in_spaces.fmt(f),
-        }
-    }
-}
-
 /// **Where the picture shows the space `space`** — the ONE walk of
 /// the copy chain (DI5): `space` itself where the picture shows it (or
 /// where it is `None`), else each copy out of it, carried on through
@@ -1699,7 +1673,7 @@ pub enum DrawnSpaceFault {
 
 /// **A node drawn through copies in two spaces or more** — the one
 /// refusal a door asking for the space it is drawn in says
-/// ([`drawn_space`]; [`DatumSpaceFault::InSpaces`],
+/// ([`drawn_space`], [`datum_space`],
 /// [`crate::display::AdmissionFault::DrawnInSpaces`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct InSpaces {
@@ -1754,21 +1728,25 @@ impl core::fmt::Display for InSpaces {
 
 /// **The space a new datum goes in for the selected `node`**: the space
 /// it is drawn in ([`drawn_space`]), so the graph's path and the
-/// viewport's agree.
+/// viewport's agree. A `new_space()` is in no space and names one, its
+/// own. Any other node in no space (an assertion, say) says nothing of
+/// where a datum goes, so it is read as nothing selected: the world.
 ///
 /// # Errors
 ///
-/// [`DatumSpaceFault`]: a node in no space, or one drawn in two spaces
-/// or more through copies.
+/// [`InSpaces`]: a node drawn in two spaces or more through copies.
 pub fn datum_space(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     node: RecipeNodeId,
-) -> Result<VarId, DatumSpaceFault> {
-    drawn_space(doc, &shown_spaces(doc, standing), node).map_err(|fault| match fault {
-        DrawnSpaceFault::NoSpace => DatumSpaceFault::NoSpace {
-            node: crate::tree::spelled(&doc.spoken(node)),
-        },
-        DrawnSpaceFault::InSpaces(in_spaces) => DatumSpaceFault::InSpaces(in_spaces),
-    })
+) -> Result<VarId, InSpaces> {
+    match drawn_space(doc, &shown_spaces(doc, standing), node) {
+        Ok(space) => Ok(space),
+        Err(DrawnSpaceFault::NoSpace) => Ok(doc
+            .node(node)
+            .filter(|held| crate::graph::is_new_space(held))
+            .and_then(|_| doc.outputs(node).first().copied())
+            .unwrap_or(VarId::WORLD)),
+        Err(DrawnSpaceFault::InSpaces(in_spaces)) => Err(in_spaces),
+    }
 }

@@ -121,7 +121,7 @@ out with the row that owns it:
   (`pncad/per-op-postcondition`), through `HELD_OUT_FEATURES`. A
   transitive check derives this, and it fails loudly if a held-out
   feature stops existing. Bringing the scalpel back into the row is
-  `work/ciw/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md`,
+  `work/vigil/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md`,
   which now says so.
 - **2 topo rows read the default build** under the scalpel: a
   tier-1-derivation count, and a `should_panic` message. They are now

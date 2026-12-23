@@ -17,7 +17,7 @@ use std::path::PathBuf;
 
 use pncad::document::{
     Coord, Doc, DocEdit, DocumentId, Formula, Frame, FreeVar, Label, LoopProgram, Maintenance,
-    Mate, MateRef, Operand, ProfileProgram, RecipeNodeId, SlotId, StepId, VarId, VarName,
+    Mate, MateRef, Operand, ProfileProgram, RecipeNodeId, SlotId, StepId, VarId, VarKind, VarName,
 };
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
@@ -39,6 +39,16 @@ pub enum SaveAct {
     Overwrite,
     /// [`SessionOp::SaveAsNewDocument`].
     NewDocument,
+}
+
+/// **The face a new datum is seated on**, by one mate of `kind`: its
+/// plane on a flat face, its axis on a turned one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DatumSeat {
+    /// What the mate reads of both sides.
+    pub kind: VarKind,
+    /// The face.
+    pub face: FaceSelection,
 }
 
 /// One typed operation on the session.
@@ -410,14 +420,26 @@ pub enum SessionOp {
     /// **Read the document's folder again** ([`crate::parts::StoreRead`]),
     /// evaluating nothing: the Add part listing and each reference's
     /// standing are read off the new read, so a part saved since the
-    /// last one is offered its accept. Opening the Add part chooser and
-    /// its Rescan push it.
+    /// last one is offered its accept. It reaches every document of the
+    /// folder ([`crate::parts::Reach::Folder`]), for the listing: opening
+    /// the Add part chooser and its Rescan push it, and the open chooser
+    /// pushes it again after a read that reached less.
     ReadFolder,
     /// Replace the session's document with a file's, and restore the
     /// display frames its saved layout holds ([`crate::layout`]); what
     /// of the layout does not restore is the outcome's
     /// [`OpOutcome::layout`], and refuses nothing.
     Open(PathBuf),
+    /// **Replace the session's document with a file handed over by a
+    /// browser** ([`crate::page`]): [`SessionOp::Open`] with no path
+    /// behind it, so no folder's history and no saved layout is read,
+    /// the document's parts have no folder to resolve in, and it is
+    /// named after the file ([`crate::session::Backing::Named`]) where
+    /// that is a name a document may have. What the file holds is
+    /// checked exactly as [`SessionOp::Open`]'s is, and refused in the
+    /// same words where it is read, before this operation
+    /// ([`crate::docio::read_handed`]), the session left as it was.
+    OpenHanded(crate::docio::HandedDocument),
     /// Write the committed document at a path, identity kept (DI4):
     /// through the store of the folder the file lands in, as the
     /// document's state (GQ3). Save and Save As… both push this. The committed
@@ -687,10 +709,16 @@ pub enum SessionOp {
     /// editor then places (create, then edit). A plane or an axis is
     /// read off it through a role; which one the editor's first row
     /// reads is the tool's, not the document's.
+    ///
+    /// With a `seat`, the same step seats it: one press, one undo. A
+    /// seat whose mate does not form or solve is left out, and the
+    /// placement editor, which opens holding it, says why.
     AddDatum {
         /// The space it is placed into: where the selected body is
         /// drawn, or the world.
         space: VarId,
+        /// The face it is seated on, where one is.
+        seat: Option<Box<DatumSeat>>,
     },
     /// **An empty profile drawn on a datum's frame** (D10
     /// `[placement.datums]`): the profile-on-a-face form with a datum
@@ -1645,6 +1673,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::ReadFolder
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -1728,6 +1757,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::ReadFolder
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -1983,6 +2013,7 @@ impl SessionOp {
             | Self::Undo
             | Self::Redo
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(SaveAct::NewDocument, _)
             | Self::NewDocument { .. }
@@ -2047,8 +2078,9 @@ impl SessionOp {
     /// instead of being told to finish a drag they can finish for
     /// nothing.
     ///
-    /// So this table refuses exactly the two doors a prune cannot
-    /// answer for: [`SessionOp::Open`] and [`SessionOp::NewDocument`]
+    /// So this table refuses exactly the doors a prune cannot answer
+    /// for: [`SessionOp::Open`] (from a path or handed over,
+    /// [`SessionOp::OpenHanded`]) and [`SessionOp::NewDocument`]
     /// **replace** the document rather than moving it, and
     /// `DocSession::clear_for_new_document` then drops the whole
     /// display state — the in-flight drag with it, under the pointer
@@ -2096,7 +2128,7 @@ impl SessionOp {
     #[must_use]
     pub fn permitted_during_free_move(&self) -> bool {
         match self {
-            Self::Open(_) | Self::NewDocument { .. } => false,
+            Self::Open(_) | Self::OpenHanded(_) | Self::NewDocument { .. } => false,
             Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -2180,101 +2212,24 @@ impl SessionOp {
         }
     }
 
-    /// **Whether this creation's gesture follows the rule that a
-    /// creation selects the node its noun names**
-    /// (`crates/viewer/README.md`, "A create gesture commits the
-    /// node"): the chrome selects [`OpOutcome::made`] once the op
-    /// lands, so the node's edit surface opens on it. Every operation is
-    /// listed, so a new one is sorted by whoever adds it.
+    /// **Whether this operation is a create gesture, which selects the
+    /// node its noun names** (`crates/viewer/README.md`, "A create
+    /// gesture commits the node"): the chrome selects
+    /// [`OpOutcome::made`] once the op lands, so the node's edit surface
+    /// opens on it. Every creation is one ([`Self::creates_a_node`])
+    /// but two: the one that answers a finding, and Place, whose edit
+    /// surface is the placement editor, open on what it made.
     #[must_use]
     pub fn selects_what_it_makes(&self) -> bool {
         match self {
             Self::CreateLabelled { creation, .. } => creation.op().selects_what_it_makes(),
-            Self::AddProfile { .. }
-            | Self::AddDatum { .. }
-            | Self::DrawOnFace { .. }
-            | Self::DrawOnDatum { .. }
-            | Self::AddExtrude { .. }
-            | Self::AddRevolve { .. }
-            | Self::AddTube { .. }
-            | Self::AddHollowTube { .. }
-            | Self::AddLoft { .. }
-            | Self::AddSplit { .. }
-            | Self::AddMirror { .. }
-            | Self::EachMember(_)
-            // The shell tool is under the create rule (no label field),
-            // and its wall is edited on its slot row next.
-            | Self::AddShell { .. } => true,
-            // Not a creation, or a creation whose gesture keeps the
-            // selection where it was.
-            Self::AddBoolean { .. }
-            | Self::AddAssertion { .. }
-            | Self::AssertQuieting { .. }
-            | Self::AssertSolids { .. }
-            | Self::Place { .. }
-            | Self::AddPattern { .. }
-            | Self::AddFusedPattern { .. }
-            | Self::AddFillet { .. }
-            | Self::AddChamfer { .. }
-            | Self::AddPart { .. }
-            | Self::AddInstance { .. }
-            | Self::AddMate { .. }
-            | Self::SetBundle { .. }
-            | Self::Select(_)
-            | Self::Follow(_)
-            | Self::Hover(_)
-            | Self::DeleteNode { .. }
-            | Self::RemoveConstraint { .. }
-            | Self::IntoOwnSpace { .. }
-            | Self::SetSlot { .. }
-            | Self::SetSlotVariable { .. }
-            | Self::DeclineOffer { .. }
-            | Self::ProveRange { .. }
-            | Self::SetSlotUnit { .. }
-            | Self::SetSlotExpression { .. }
-            | Self::SetVariable { .. }
-            | Self::SetVariableUnit { .. }
-            | Self::SetVariableText { .. }
-            | Self::DeclareVar { .. }
-            | Self::RenameVar { .. }
-            | Self::DeleteVar { .. }
-            | Self::BeginGesture { .. }
-            | Self::BeginVariableGesture { .. }
-            | Self::PreviewGesture { .. }
-            | Self::CommitGesture { .. }
-            | Self::PreviewVariableGesture { .. }
-            | Self::CommitVariableGesture { .. }
-            | Self::CancelGesture
-            | Self::Undo
-            | Self::Redo
-            | Self::CancelEvaluation
-            | Self::StopRange
-            | Self::Reevaluate
-            | Self::ReadFolder
-            | Self::Open(_)
-            | Self::Save(_)
-            | Self::Overwrite(_)
-            | Self::SaveAsNewDocument(_)
-            | Self::SaveAnyway(..)
-            | Self::SetBodyOn { .. }
-            | Self::ShowBefore { .. }
-            | Self::SetSpaceHidden { .. }
-            | Self::BeginFreeMove { .. }
-            | Self::PreviewFreeMove { .. }
-            | Self::CommitFreeMove { .. }
-            | Self::CancelFreeMove
-            | Self::NewDocument { .. }
-            | Self::EditProfile { .. }
-            | Self::AcceptPartVersion { .. }
-            | Self::SetLabel { .. }
-            | Self::SetBoundShape { .. }
-            | Self::DrawFree { .. }
-            | Self::Repick { .. }
-            | Self::SetProduct { .. }
-            | Self::AddToProduct { .. }
-            | Self::ProductIntoWorld
-            | Self::TakeFromProduct { .. }
-            | Self::RepointPlacements { .. } => false,
+            // A finding's button (`crate::recourse`): the person is
+            // reading the finding, and asked for no node.
+            Self::AssertQuieting { .. } => false,
+            // Selected as well, its rows would stand twice in the pane:
+            // in the editor, and under it as the selected node's.
+            Self::Place { .. } => false,
+            op => op.creates_a_node(),
         }
     }
 
@@ -2290,7 +2245,7 @@ impl SessionOp {
     #[must_use]
     pub fn replaces_the_document(&self) -> bool {
         match self {
-            Self::Open(_) | Self::NewDocument { .. } => true,
+            Self::Open(_) | Self::OpenHanded(_) | Self::NewDocument { .. } => true,
             Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -2510,6 +2465,12 @@ pub struct OpOutcome {
     /// `new_space()` the same action minted beside it is never taken for
     /// it. `None` for every operation that is no creation.
     pub made: Option<RecipeNodeId>,
+    /// **The selection this operation asks for**: the node a create
+    /// gesture made ([`SessionOp::selects_what_it_makes`]), or what an
+    /// undo or a redo goes back to. The holder performs it as a
+    /// [`SessionOp::Select`] of its own, where nothing it holds would be
+    /// lost by it.
+    pub selects: Option<Selection>,
     /// Why nothing (or nothing more) happened.
     pub refusal: Option<Refusal>,
     /// What this operation's document transition WITHDREW from the
@@ -2571,6 +2532,45 @@ pub struct OpOutcome {
     /// Neither refuses the open or the action: the head depends on
     /// nothing else (GUI-DESIGN GQ3).
     pub history: Option<crate::history::HistoryNotice>,
+    /// **A handed-over file's name the document could not take**
+    /// ([`SessionOp::OpenHanded`]): it opened untitled.
+    pub unnamed: Option<Unnamed>,
+}
+
+/// **A file's name that no document may have**, and why, in the words
+/// **New…** refuses it in ([`Refusal::new_document_name`]).
+#[derive(Debug)]
+pub struct Unnamed {
+    /// The file's name.
+    pub file: String,
+    /// What refused it.
+    pub refused: Refusal,
+}
+
+impl core::fmt::Display for Unnamed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "{} opened as an untitled document: {}",
+            self.file, self.refused
+        )
+    }
+}
+
+/// **Who holds the committed document as it stands**
+/// ([`super::DocSession::kept`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// Nobody, and there is nothing to hold: the document the session
+    /// began with, as it began.
+    Untouched,
+    /// The file it was read from or written to.
+    File,
+    /// Only a file handed to the browser, which does not say whether
+    /// the person has it.
+    Handed,
+    /// Nobody: it holds changes no file does.
+    Nowhere,
 }
 
 impl OpOutcome {

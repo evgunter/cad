@@ -356,7 +356,14 @@ fn bodies_mated_to_one_datum_are_not_a_group() {
     use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
     let (mut session, plate, bolt) = plate_and_bolt("r9783-datum");
     let home = session.committed_doc().node_space(plate).expect("a space");
-    let datum = did(&mut session, SessionOp::AddDatum { space: home }).expect("a datum");
+    let datum = did(
+        &mut session,
+        SessionOp::AddDatum {
+            space: home,
+            seat: None,
+        },
+    )
+    .expect("a datum");
     let frame = session.committed_doc().output(datum, 0).expect("its frame");
     let mut copies = Vec::new();
     for _ in 0..2 {

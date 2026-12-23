@@ -1333,7 +1333,7 @@ impl ViewerBehavior<'_> {
         if self.drafts.slot_focus == Some((node, row.slot)) {
             self.drafts.slot_focus = None;
             if let Some(field) = &field {
-                field.request_focus();
+                crate::widgets::type_over(&field.ctx, field.id);
             }
         }
         field
@@ -2830,7 +2830,7 @@ impl Bring {
             return;
         }
         match field {
-            Some(field) => field.request_focus(),
+            Some(field) => crate::widgets::type_over(ui.ctx(), field.id),
             None => notices.push(crate::frame::Message::new(
                 crate::frame::Subject::Document,
                 no_field_wording(said),

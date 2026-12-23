@@ -1,0 +1,44 @@
+---
+id: four-sweep-slow-rows-are-red-at-f80a820d87-with-no-row
+kind: issue
+title: Main red (slow set): four sweep rows fail at f80a820d87 in a cloud container and no open row holds them
+status: open
+opened: 2026-12-23
+priority: P2
+cost: M
+---
+
+## Finding
+
+Found by EMBED's section-run lane while it compared PR 9827's slow set
+with its base. All of `sweep`, fast and slow, ran in a cloud session at
+opt level 1 and the default ε. These four are red on the base,
+`f80a820d87` (2026-12-22), and on the PR's head with the same text, so
+they are main's. A search of `work/` found no open row that holds any of
+them as a red. They were not run on the hosted runners, so say first
+whether each is red there.
+
+- `bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order`:
+  "the rim's vertex beyond B's cap, 30000 zeros off" builds in all six
+  cells, where two are pinned `ArcTangent`.
+  `tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order` describes the
+  pinned refusals, not this red.
+- `review_4831_probes::p10_the_sliver_family`: at `h = 1e-4`, A ∪ B is
+  answered where `Refuses(Escalated)` is pinned.
+- `pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates`:
+  "Lbot cyl fib4 psi=0.9 seam cp S" refuses with
+  `Triangulation { face: 7v5 }`.
+  `platform-dependent-test-pins-from-std-transcendentals-in-fixtures`
+  names this case and says it passes.
+- `a_plane_through_a_pole_cuts_a_cap::a_plane_through_the_pole_cuts_each_hemisphere_at_its_cap`:
+  it refuses still, on `props_sphere_loop_turn` where the row pins
+  `props_sphere_loop_cusp`.
+  `nearpoint/a-sphere-face-with-a-zero-angle-corner-refuses-its-measure`
+  covers the refusal and not the changed name.
+
+## Reproduce
+
+```
+cargo nextest run --profile ci -p sweep --ignore-default-filter \
+  -E 'test(a_rim_near_a_node_answers_alike_in_either_operand_order) | test(p10_the_sliver_family) | test(a_face_through_two_vertices_on_one_point_tessellates) | test(a_plane_through_the_pole_cuts_each_hemisphere_at_its_cap)'
+```
