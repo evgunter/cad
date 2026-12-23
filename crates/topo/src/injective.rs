@@ -391,7 +391,7 @@
 //! distance off the separator, or off the other curve, is less than they
 //! add over its distance from the shared cell.
 //!
-//! **Two readings of the carrier arm and the planes concede one distance
+//! **Three readings of the carrier arm and the planes concede one distance
 //! each**, decided within ε. It bounds how deep a crossing they do not see
 //! may be, and not how long:
 //!
@@ -404,6 +404,10 @@
 //!   part is not read there: at the vertex it is tier 3's tie, which the
 //!   reading is held to ([`held_to_ties`]); over the rest of the cell the
 //!   bend's one sign keeps the side rising;
+//! - **from a spindle sheet's apex alone** ([`BesideApex::side`]), how far
+//!   the sheet's axis stands off the other face's plane over the cell. The
+//!   sheet is on its one side of the plane but for that depth, and how far
+//!   the two part is tier 3's tie, as above ([`held_from_apex`]);
 //! - **beside a chart's collapsed side**, where a corner's sine is read one
 //!   chart order down, the reach about the side's point within which the
 //!   chart's mixed partial is not small beside the next derivative
@@ -77273,8 +77277,13 @@ mod crease_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod beside_apex_rows {
     //! A spindle sheet's rectangle beside its apex, its radius cancelled
-    //! ([`BesideApex`]), signed off a plane as [`sign_on`]'s carrier arm
-    //! reads it.
+    //! ([`BesideApex`]), signed off a plane, and the end of the sheet a
+    //! vertex at both its apexes is ([`Boundary::reaches_ends`]).
+    //!
+    //! That a plane off the axis is not read is pinned here and by no body:
+    //! a built cap holds the axis, and one moved off it still shares its
+    //! meridian with the sheet by key, which the moved-face door refuses to
+    //! ask (`clearance::embedded_with_a_face_moved`).
     use super::margin_rows::{band, iv0, key, v3};
     use super::*;
     use core::f64::consts::PI;
@@ -77435,6 +77444,49 @@ mod beside_apex_rows {
         assert!(!beside((-0.01 - v, 0.1 - v)), "past the lower apex");
         assert!(!beside((-v, v)), "at both apexes");
         assert!(!beside((-0.1, 0.1)), "at neither");
+        let turned = Presented {
+            map: Map::Affine {
+                o: [iv0(0.0); 2],
+                a: [iv0(1.0), iv0(0.0)],
+                b: [iv0(0.0), iv0(1.0)],
+            },
+            ..piece(&lemon, (0.0, 0.1), (v - 0.1, v), Zero::None)
+        };
+        assert!(BesideApex::of(&turned).is_none(), "in another frame");
+    }
+
+    /// **A vertex at both apexes of a sheet is the end the face comes to it
+    /// by** ([`singular_ends`], [`Boundary::reaches_ends`]): on the horn,
+    /// whose two apexes are its cusp, a face over `v` up to `π` has it at
+    /// the high end, one down to `−π` at the low, and one over the whole
+    /// sheet at both. A face whose extent stops short of either, and one
+    /// whose extent is unknown, is refused. Red if a face that reaches
+    /// neither is read as having no collapsed side.
+    #[test]
+    fn a_vertex_at_both_apexes_is_the_end_the_face_comes_to() {
+        let horn = sheet(1.0, 1.0);
+        let ends = |extent| {
+            let b = Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: geom_brep::FaceSense::ALONG,
+                edges: Vec::new(),
+                vertices: BTreeMap::new(),
+                extent,
+                walk: None,
+                facts: None,
+            };
+            singular_ends(&horn, &b, origin(), band())
+                .map(|ends| ends.into_iter().map(|(s, ..)| s).collect::<Vec<_>>())
+        };
+        let over = |v| Some([(0.0, 2.0), v]);
+        assert_eq!(ends(over((1.0, PI))), Some(vec![Side::YHi]));
+        assert_eq!(ends(over((-PI, 1.0))), Some(vec![Side::YLo]));
+        assert_eq!(ends(over((-PI, PI))), Some(vec![Side::YHi, Side::YLo]));
+        assert_eq!(ends(over((-1.0, 1.0))), None, "it reaches neither");
+        assert_eq!(ends(None), None, "its extent is unknown");
     }
 }
 

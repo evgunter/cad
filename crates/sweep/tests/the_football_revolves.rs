@@ -1427,8 +1427,20 @@ fn caps_and_sheet(body: &topo::Body<f64>) -> ([topo::FaceKey; 2], topo::FaceKey)
     ([a, b], sheet)
 }
 
-/// The horn's part-way profiles that reach its cusp: the needle tip whose
-/// arc runs through `sweep`, the lower needle, and the horn's circle.
+/// The horn's circle in quarters: its one sheet comes to the cusp from each
+/// side.
+fn horns_circle() -> profile::ProfileLoop<f64> {
+    let quarter = -(PI / 8.0).tan();
+    bulge_loop(vec![
+        (Point2::new(0.0, 0.0), quarter),
+        (Point2::new(1.0, 1.0), quarter),
+        (Point2::new(2.0, 0.0), quarter),
+        (Point2::new(1.0, -1.0), quarter),
+    ])
+}
+
+/// The horn's part-way profiles that reach its cusp: two needle tips, the
+/// lower needle, and the horn's circle.
 fn cusp_profiles() -> [(&'static str, profile::ProfileLoop<f64>); 4] {
     let quarter = -(PI / 8.0).tan();
     [
@@ -1445,15 +1457,7 @@ fn cusp_profiles() -> [(&'static str, profile::ProfileLoop<f64>); 4] {
                 (Point2::new(0.0, 0.0), 0.0),
             ]),
         ),
-        (
-            "the horn's circle in quarters",
-            bulge_loop(vec![
-                (Point2::new(0.0, 0.0), quarter),
-                (Point2::new(1.0, 1.0), quarter),
-                (Point2::new(2.0, 0.0), quarter),
-                (Point2::new(1.0, -1.0), quarter),
-            ]),
-        ),
+        ("the horn's circle", horns_circle()),
     ]
 }
 
@@ -1492,17 +1496,26 @@ fn a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn() {
 /// read until another plane through the axis is
 /// (`work/embed/past-half-a-turn-a-horns-sheet-is-behind-its-cap-at-the-cusp-and-no-reading-parts-them.md`).
 /// Asked of the needle through 1.2 and the horn's circle, turned by 3.6.
-/// Red if one is told it crosses, or is embedded (then that row is
-/// stale).
+/// Refused unread (`Uncertified`, `Departure`) and not for the budget. Red if
+/// one is told it crosses, or is embedded (then that row is stale).
 #[test]
-fn a_sheet_past_half_a_turn_from_its_cap_is_refused_at_the_cusp() {
+fn a_sheet_past_half_a_turn_from_its_cap_is_uncertified_at_the_cusp() {
     let tol = Tol::witness();
-    for (what, lp) in cusp_profiles().into_iter().skip(1).step_by(2) {
+    for (what, lp) in [
+        ("the needle", crate::revolve_common::needle_tip(1.2)),
+        ("the horn's circle", horns_circle()),
+    ] {
         let body = part_way(lp, 3.6, tol);
         let ([cap, _], sheet) = caps_and_sheet(&body);
         let verdict = asked_alone(&body, [(cap.min(sheet), cap.max(sheet))], tol);
         assert!(
-            matches!(verdict, topo::clearance::Embedding::Refused(_)),
+            matches!(
+                verdict,
+                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
+                    arm: topo::clearance::CertificateArm::Departure,
+                    ..
+                })
+            ),
             "{what} turned by 3.6: {verdict:?}"
         );
     }

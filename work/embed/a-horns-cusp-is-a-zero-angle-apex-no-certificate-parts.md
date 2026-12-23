@@ -147,10 +147,12 @@ with `ρ ≥ 0` and zero only at the cusp.
    held zero at every depth. `BesideApex` reads the same side with the
    radius cancelled. Across a meridian the sine is the plane's normal on
    the parallel's direction, exactly. From the cusp alone the side is the
-   normal's on the radial direction, the sheet curving off the plane at
-   second order, levered as a sagitta at the pair's extent. It asks that
-   the rectangle lie on the sheet, beside one apex and clear of the other,
-   and that the plane's value along the axis over it be within ε.
+   sign of the normal on the radial direction, exactly too, and how far the
+   two part is tier 3's fact: the sheet's other meridian must have a tie
+   with an edge of the cap at the cusp, and every such tie must part it
+   from the cap's plane on that side (`held_from_apex`). It asks that the
+   rectangle lie on the sheet, beside one apex and clear of the other, and
+   that the plane's value along the axis over it be within ε.
 
 The third thing in the way was the needles' rim, not the cusp:
 `work/embedgate/a-cell-one-rounding-past-a-sheets-rim-at-its-meridian-corner-reads-local-at-every-depth.md`.
@@ -166,26 +168,17 @@ shares a crease with the sheet, and a separator through a shared edge
 holds both faces to it by the edge's key, which a moved cap breaks
 (`topo::test_support::embedded_with_a_face_moved` panics there).
 
-**Two contacts at the cusp are left.**
+**One contact at the cusp is left**, and one was read elsewhere.
 
-- *Turns past `π`*, no test but its own row:
+- *Turns past `π`*, no test but its own row, left:
   `past-half-a-turn-a-horns-sheet-is-behind-its-cap-at-the-cusp-and-no-reading-parts-them`.
-- *The horn's two caps*, this row's now, and what keeps
-  `a_horns_cusp_revolved_part_way_is_its_lune` red after its two needles
-  build. The caps are discs that share the cusp alone, each with the
-  axis for tangent there. They refuse at `Vertex(1v1)`, `Departure`, at
-  every turn asked (0.5, 2, 3, 3.6, 5). It is the body's own tangency, two
+- *The horn's two caps*, read by PR 10025. The caps are discs that share
+  the cusp alone, each with the axis for tangent there. Before it they
+  refused at `Vertex(1v1)`, `Departure`, at every turn asked (0.5, 2, 3,
+  3.6, 5). It is the body's own tangency, two
   edges leaving a vertex along one ray, and **tier 3 holds it**: two ties
   at the cusp between the caps' one edge each, one along the axis each
   way, `kappa_rel = 2·sin(θ/2)/r` (0.495, 1.683 and 1.995 at turns 0.5, 2
-  and 3), the parting along the chord, the arm 2, and no `horn`. So the
-  fact is there, and what is missing is the question's reading of it. In
-  the smallest cells traced at the cusp each cap is presented with its
-  edge's whole curve for its zero, though the pair shares the vertex
-  alone, and no separator signs it. A
-  plane through the axis between the caps would have each to one side at
-  second order. **`embedgate/pinned-two-face-pair` (PR 10025) reads it**: with that
-  branch merged into this one, the caps asked alone are `Embedded` at
-  turns 0.5, 2, 3, 3.6 and 5 (23 to 29 splits), and
-  `a_horns_cusp_revolved_part_way_is_its_lune` passes whole. So nothing is
-  built for them here, and the row closes when both are in.
+  and 3), the parting along the chord, the arm 2, and no `horn`. The
+  caps asked alone are now `Embedded` at those five turns (23 to 29
+  splits), and `a_horns_cusp_revolved_part_way_is_its_lune` passes whole.

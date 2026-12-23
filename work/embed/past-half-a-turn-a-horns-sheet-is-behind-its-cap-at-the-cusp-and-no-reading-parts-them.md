@@ -24,7 +24,7 @@ At turns 3.6 and 5, each cap against the sheet refuses `Uncertified`,
 `Departure`, on their shared meridian (the needles from above and below,
 the needle through 1.2, the horn's circle; asked alone at 4,096 cell
 pairs). Pinned refused, never told it crosses:
-`sweep::all the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_is_refused_at_the_cusp`.
+`sweep::all the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_is_uncertified_at_the_cusp`.
 
 **Which test needs it.** None but that row: no other test in
 `the_football_revolves` turns a horn's cusp past `π`. Its part-way turns

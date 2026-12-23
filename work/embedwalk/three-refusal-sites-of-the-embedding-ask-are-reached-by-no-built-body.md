@@ -79,6 +79,18 @@ no cell holding the cusp vertex refuses `Structural` there either, so
 the sheet arm of `singular_ends` stays reached by no built body that
 the rows build.
 
+## The second site is reached (2026-12-23, EMBEDGATE, PR 10076)
+
+The two notes above no longer hold of `singular_ends`' sheet arm. A
+horn's lune revolved part way has a cap that meets its sheet at the
+cusp, and with its rim read (PR 9876) the cells there are asked
+(`sweep::all the_football_revolves::a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn`).
+A vertex at both apexes is now read as the end, or ends, the face's own
+`v` extent reaches (`Boundary::reaches_ends`), and refuses only where the
+extent is unknown or reaches neither. That refusal is reached by no
+built body, and is pinned at the engine
+(`injective::beside_apex_rows::a_vertex_at_both_apexes_is_the_end_the_face_comes_to`).
+
 ## Moved by the share-nothing bracket (2026-12-15, `embedwalk/slab-caps`)
 
 The two bricks' facing faces share nothing. On `embedwalk/slab-caps`
