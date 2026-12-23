@@ -2,9 +2,12 @@
 id: an-interval-pierce-of-a-spline-face-reads-its-arm-over-a-reach-that-is-no-point
 kind: issue
 title: An Interval pierce of a spline face refuses its lever as Poisoned: the arm is read over a reach that is no point
-status: open
+status: closed
 opened: 2026-12-13
 priority: P2
+closed: 2026-12-23
+branch: boxfinish/contact-crossing-splits-the-lanes
+pr: 9839
 ---
 
 
@@ -41,3 +44,13 @@ Read the arm at an enclosure scalar over the reach's upper end (and the
 point's enclosure, if the door can take one), or say why a point is
 required; then the `Interval` row above answers as `f64` does. The row
 compares `Dual<Interval>` with `Interval`, so it moves with this fix.
+
+## Closed
+
+The arm is read outward from the reach's and the point's brackets
+(`ChartArmCells::arm_outward`, BOXFINISH's
+`a-spline-walls-crossing-arm-is-read-only-where-the-reach-is-an-exact-number-so-a-lofts-finish-parts-the-lanes`).
+The chart is walked to the reach's upper end, as this row proposed, so that a crease any member's
+reach takes in refuses; the arm itself is cut at the lower end, since it is the largest radius
+within the reach that the curvature bound allows and so only grows with the reach. The `Interval`
+row above answers as `f64` does.

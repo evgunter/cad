@@ -34,5 +34,5 @@ stands alone.
 
 ## Review posture
 
-OPEN, for this program's first dispatch, under
-`docs/DUAL-REVIEW-PROTOCOL.md` as SSI's was.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.

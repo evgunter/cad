@@ -41,11 +41,10 @@ designers before it is built.
 
 ## Review posture
 
-As FORMS: no duals and no `docs/MODEL-AB-LOG.md` row (Ev, in chat,
-2026-09-04, reaffirmed 2026-09-22: *"no AB protocol"*). Use a style
-review against `docs/prompts/reviewer-style-lane.md`, plus a
-correctness arm where a unit's failure mode is a confident wrong
-answer.
+As FORMS: no duals (Ev, in chat, 2026-09-04, reaffirmed 2026-09-22: *"no
+AB protocol"*). Use a style review against
+`docs/prompts/reviewer-style-lane.md`, plus a correctness arm where a
+unit's failure mode is a confident wrong answer.
 
 ## From FORMS (merged 2026-11-20)
 
@@ -127,8 +126,8 @@ their owners' slates.
 
 ### Review posture
 
-No duals and no `docs/MODEL-AB-LOG.md` row (Ev, in chat, 2026-09-04,
-reaffirmed 2026-09-22: *"no AB protocol"*). Each unit gets a full
-review: a style review against `docs/prompts/reviewer-style-lane.md`,
-plus claims to falsify. Deleting a form while undo has to reach the
-edits made during creation carries a real chance of correctness bugs.
+No duals (Ev, in chat, 2026-09-04, reaffirmed 2026-09-22: *"no AB
+protocol"*). Each unit gets a full review: a style review against
+`docs/prompts/reviewer-style-lane.md`, plus claims to falsify. Deleting
+a form while undo has to reach the edits made during creation carries a
+real chance of correctness bugs.
