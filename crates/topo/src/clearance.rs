@@ -7412,7 +7412,7 @@ fn apart_by_support(
         )
     };
     support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
-        apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
+        apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart).1))
     })
 }
 
@@ -7849,6 +7849,56 @@ impl Hull {
     }
 }
 
+/// **How far a piece of an edge stands from a spline face's cell, from
+/// below** (the part reading beside a spline): the gap between the piece's
+/// cover and the cell's net restricted to it along a direction
+/// ([`support_gap`]), each a set that holds every point of its own, so
+/// the gap along any direction is a distance from every point of the piece
+/// to every point of the cell. It asks nothing of the carrier's shape: a
+/// second sheet in the cell is in the net, and a crease is a knot line
+/// whose two sides are both in it.
+///
+/// The direction is searched ([`searched_separation`]) from the best of the
+/// cell's normal at its middle, the line between the two boxes' middles,
+/// and `from`, the direction that served the pair this one was cut from,
+/// until the gap is past `band`. Two boxes on the world's axes that overlap
+/// part so where the piece leaves the cell at a slant, or runs beside it.
+/// Answers the gap and the direction it was read along; `None` where no
+/// direction reads one.
+fn piece_off_cell(
+    surface: &Surface<Interval>,
+    cell: Cell,
+    piece: &Hull,
+    (enc, from): (Point3<Interval>, Option<Vec3<f64>>),
+    band: Band,
+) -> Option<(Vec3<f64>, f64)> {
+    let hull = Hull::of(surface, cell);
+    let (u, v) = centre(cell.u, cell.v);
+    let normal = surface.point_normal(u, v).map(mid_of);
+    let centres = Vec3::new(
+        mid_of(enc.x) - mid_of(cell.enc.x),
+        mid_of(enc.y) - mid_of(cell.enc.y),
+        mid_of(enc.z) - mid_of(cell.enc.z),
+    );
+    let first = [normal, centres]
+        .into_iter()
+        .chain(from)
+        .filter_map(|n| support_gap(piece, &hull, n).map(|gap| (n, gap)))
+        .reduce(further)?;
+    let apart = |gap: Interval| {
+        matches!(
+            crate::validate::decide(SELF_INTERSECTION_GAP, Margin::of(gap), band),
+            Ok(Sign::Positive)
+        )
+    };
+    let (n, gap) = if apart(first.1) {
+        first
+    } else {
+        searched_separation(piece, &hull, first, apart)
+    };
+    gap.is_certified().then(|| (n, gap.lo().max(0.0)))
+}
+
 /// **How far the box `enc` stands from a plane face's part of `cell`,
 /// from below** (the part reading's ask, [`RegionAsk::Part`]): the
 /// face's part of the cell as the walk reads it
@@ -7907,7 +7957,7 @@ fn part_gap<T: Real>(
     let gap = if apart(from.1) {
         from.1
     } else {
-        searched_separation(&piece, &hull, from, apart)
+        searched_separation(&piece, &hull, from, apart).1
     };
     // A gap whose bracket refuses certifies nothing: unread, the
     // pair keeps its own low end.
@@ -8028,7 +8078,7 @@ fn searched_separation(
     hb: &Hull,
     from: (Vec3<f64>, Interval),
     apart: impl Fn(Interval) -> bool,
-) -> Interval {
+) -> (Vec3<f64>, Interval) {
     let (mut n, mut best) = (from.0.normalize(), from.1);
     // The coordinate axis least along `n`, crossed with it: a tangent.
     let least = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
@@ -8062,7 +8112,7 @@ fn searched_separation(
             None => step *= 0.5,
         }
     }
-    best
+    (n, best)
 }
 
 /// **The distance lane's split rule**, one of three, each fixed and
@@ -12337,7 +12387,7 @@ mod support_rows {
             "the best of the five reads no gap: {five:?}"
         );
         let decided = |d: Interval| d.lo() >= band.escalate();
-        let searched = searched_separation(&ha, &hb, five, decided);
+        let (_, searched) = searched_separation(&ha, &hb, five, decided);
         assert!(
             decided(searched),
             "the searched gap {searched:?} is decided positive at the band"

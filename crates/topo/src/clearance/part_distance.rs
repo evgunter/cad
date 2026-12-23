@@ -62,9 +62,10 @@ use geom_brep::{NearRun, RunFrom, RunPart};
 use geom_core::{CertifiedEnclosure as _, Real as _};
 
 use super::{
-    Band, Cell, CellBudget, CellRegion, EngineRefusal, FaceContainment, FaceRead, Interval, Margin,
+    Band, Cell, CellBudget, CellRegion, EngineRefusal, FaceContainment, FaceRead, Hull, Interval,
+    Margin,
     NearPart, PartGap, Point3, Regions, SELF_INTERSECTION_GAP, Shared, SharedCell, Sign,
-    StrangerPart, Which, separation,
+    StrangerPart, Vec3, Which, separation,
 };
 use crate::cell_region::{FacePath, centre, spline_domain};
 use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
@@ -185,7 +186,7 @@ pub(crate) enum RunStop {
 
 /// A piece of a part: its parameter range (`None` for a point), its
 /// enclosure, and a point of the part in it.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct Piece {
     t: Option<(f64, f64)>,
     enc: Point3<Interval>,
@@ -193,14 +194,20 @@ struct Piece {
     /// Its distance from the other face's whole carrier, from below:
     /// zero where no reading holds one.
     floor: f64,
+    /// What holds its points tighter than its box, read against a spline
+    /// face's cells ([`super::piece_off_cell`]): its cover, or its box
+    /// where the cover refuses. `None` beside any other face.
+    hull: Option<std::rc::Rc<Hull>>,
 }
 
 /// A live pair: a piece and a kept cell, and their separation's low end.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct Pair {
     piece: Piece,
     cell: Cell,
     low: f64,
+    /// The direction its hulls were read along, where they were.
+    along: Option<Vec3<f64>>,
 }
 
 /// The low end of a distance's enclosure, from below: zero where it is
@@ -783,16 +790,17 @@ fn piece_of(
         }
     });
     let (enc, on) = (stretch.enc, stretch.mid);
-    let along = carrier
+    let cover = carrier
         .cover_over(geom::cover::ParamWindow::new(
             // from_f64: concrete — a parameter place the reading chose, an exact f64
             Interval::from_f64(t0),
             // from_f64: concrete — a parameter place the reading chose, an exact f64
             Interval::from_f64(t1),
         ))
-        .map_or(0.0, |piece| {
-            off_level(surface, &piece).max(off_flat(surface, &piece, &on))
-        });
+        .ok();
+    let along = cover.as_ref().map_or(0.0, |piece| {
+        off_level(surface, piece).max(off_flat(surface, piece, &on))
+    });
     let floor = carrier_floor(surface, &enc)
         .max(along)
         .max(geom::cover::arc_off_cone_or_torus(
@@ -806,6 +814,9 @@ fn piece_of(
         enc,
         on,
         floor,
+        hull: surface.spline_chart().map(|_| {
+            std::rc::Rc::new(cover.map_or(Hull::Box(enc), |c| Hull::Chart(Box::new(c))))
+        }),
     }
 }
 
@@ -855,6 +866,10 @@ pub(super) fn read_to_face(
                 enc: *p,
                 on: *p,
                 floor: carrier_floor(w.surface, p),
+                hull: w
+                    .surface
+                    .spline_chart()
+                    .map(|_| std::rc::Rc::new(Hull::Box(*p))),
             },
         ),
     };
@@ -911,7 +926,7 @@ pub(super) fn read_to_face(
     let mut live: Vec<Pair> = Vec::new();
     let place = |cell: Cell,
                  piece: &Piece,
-                 floor: f64,
+                 (floor, from): (f64, Option<Vec3<f64>>),
                  region: &mut Regions<'_>,
                  high: &mut Option<Interval>,
                  live: &mut Vec<Pair>| {
@@ -959,13 +974,24 @@ pub(super) fn read_to_face(
                 PartGap::Unread => {}
             }
         }
+        // Off a spline face's cell the piece is read hull against hull.
+        let mut along = from;
+        if let Some(hull) = &piece.hull
+            && !past_the_band(low, band)
+            && let Some((n, gap)) =
+                super::piece_off_cell(w.surface, cell, hull, (piece.enc, from), band)
+        {
+            along = Some(n);
+            low = low.max(gap);
+        }
         live.push(Pair {
             piece: piece.clone(),
             cell,
             low,
+            along,
         });
     };
-    place(root, &first, 0.0, region, &mut high, &mut live);
+    place(root, &first, (0.0, None), region, &mut high, &mut live);
     let mut cuts = 0u32;
     // The idle cuts in a row ([`STALL_CUTS`]).
     let mut idle = 0u32;
@@ -1014,7 +1040,7 @@ pub(super) fn read_to_face(
                 } else {
                     for half in [(*t0, tm), (tm, *t1)] {
                         let piece = piece_of(carrier, half, w.surface);
-                        place(pair.cell, &piece, pair.low, region, &mut high, &mut live);
+                        place(pair.cell, &piece, (pair.low, pair.along), region, &mut high, &mut live);
                     }
                     true
                 }
@@ -1032,7 +1058,7 @@ pub(super) fn read_to_face(
                     Some(halves) => {
                         for (u, v) in halves {
                             let cell = (w.cell_on)(u, v);
-                            place(cell, &pair.piece, pair.low, region, &mut high, &mut live);
+                            place(cell, &pair.piece, (pair.low, pair.along), region, &mut high, &mut live);
                         }
                         true
                     }
@@ -2633,6 +2659,10 @@ mod path_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod feet_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod spline_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
