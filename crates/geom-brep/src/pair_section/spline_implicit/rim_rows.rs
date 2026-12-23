@@ -330,10 +330,6 @@ fn a_rim_tangent_to_a_shallow_wall_certifies() {
 /// off the node and stands far more than ε from the rim beside it. The rim is within
 /// ε of both either way. 1.5 ε off refuses, at limb 2. Red against a side
 /// read by the locus's distance from it, and against one read by its sign.
-///
-/// At a band of 1e-6 the shallow wall is not asked: the curve leaves the
-/// tube beside the node, whose windows are narrower there than the curve
-/// stands off.
 #[test]
 fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
     let (eps, at_rest) = (band().zero(), RigidMotion::identity());
@@ -343,9 +339,6 @@ fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
         standing_off(&c, far, o)
     };
     for far in [LEAN, SHALLOW] {
-        if far == SHALLOW && eps > 1e-7 {
-            continue;
-        }
         let lean = from_the_start(far);
         for k in [0.5, -0.5, 0.9, -0.9] {
             for o in [[k * eps; 3], [0.0, 0.0, k * eps]] {

@@ -3057,15 +3057,15 @@ mod tests {
     }
 
     /// **A side within the band is the piece of a carrier along it, and of
-    /// no other, in a window its zeros end short of.** `z = 10⁻³x + h(y)`
-    /// with `h` zero at both ends of the side `u = 0` and up to `3·10⁻⁴`
-    /// below between: `|φ| ≤ ε` along the side (ε = 10⁻³), and the locus
-    /// is two arcs, each `|h|/10⁻³` deep into the wall and back. A carrier
-    /// on the side is the side, joined to both through wall within ε. One
-    /// at `x = 0.1` joins them across a gap and is tied to neither. And a
-    /// window narrower than the arcs are deep does not hold them. Red under
-    /// limb 3 taking a side within the band for a carrier that does not run
-    /// along it, and under a window taken whose zeros reach its far face.
+    /// no other.** `z = 10⁻³x + h(y)` with `h` zero at both ends of the side
+    /// `u = 0` and up to `3·10⁻⁴` below between: `|φ| ≤ ε` along the side
+    /// (ε = 10⁻³), and the locus is two arcs, each `|h|/10⁻³` deep into the
+    /// wall and back. A carrier on the side is the side, joined to both
+    /// through wall within ε, in a window narrower than the arcs are deep as
+    /// in a wider one. One at `x = 0.1` joins them across a gap and is tied
+    /// to neither. Red under limb 3 taking a side within the band for a
+    /// carrier that does not run along it, and under a window that refuses
+    /// for its own depth.
     #[test]
     fn a_side_within_the_band_is_the_piece_of_a_carrier_along_it_alone() {
         let b = 1e-4;
@@ -3089,7 +3089,7 @@ mod tests {
             (0.5e-3, wide, Some(side)),
             (2e-3, wide, None),
             (0.1, wide, None),
-            (0.0, narrow, None),
+            (0.0, narrow, Some(side)),
         ] {
             let held = (r, on_line(at, r));
             assert_eq!(
@@ -3120,5 +3120,44 @@ mod tests {
             .is_err(),
             "the window holding two arcs certified"
         );
+    }
+
+    /// **A strip whose slope turns before its zeros are held is no side's.**
+    /// `z = 10⁻²·x(1 − 10x) + c`, `c = ±½·10⁻³` within ε = 10⁻³: the wall
+    /// climbs from the side `u = 0` to a ridge at `x = 0.05` and falls past
+    /// it, crossing the plane again, for `c > 0`, at `x = 0.14`. A window
+    /// short of the ridge bounds its zeros deeper than the ridge, and past
+    /// it `φ` is not monotone, so nothing joins what lies there to the side.
+    /// With the wall climbing all the way the same window is the side's.
+    /// Red under the deeper strip taken unread.
+    #[test]
+    fn a_strip_whose_slope_turns_before_its_zeros_end_holds_no_piece() {
+        let side = super::SIDES[0];
+        let whole = rect((0.0, 1.0), (0.0, 1.0));
+        let r = rect((0.0, 0.02), whole.v);
+        for c in [0.5e-3, -0.5e-3] {
+            for (bend, want) in [(10.0, None), (0.0, Some(side))] {
+                let k = 1e-2;
+                let control = [(0.0, c), (0.5, c + 0.5 * k), (1.0, c + k * (1.0 - bend))]
+                    .into_iter()
+                    .flat_map(|(x, z)| [Point3::new(x, 0.0, z), Point3::new(x, 1.0, z)])
+                    .collect();
+                let wall = NurbsSurface::new(
+                    KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                    KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                    control,
+                    vec![1.0; 6],
+                )
+                .unwrap();
+                let boxes = NurbsBoxes::new(&wall);
+                let readers = super::side_readers(&boxes, &ground());
+                let held = (r, on_line(0.0, r));
+                assert_eq!(
+                    super::side_piece(&boxes, &ground(), (whole, &readers), held, coarse()),
+                    want,
+                    "c {c}, bend {bend}"
+                );
+            }
+        }
     }
 }

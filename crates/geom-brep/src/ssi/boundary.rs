@@ -1301,8 +1301,7 @@ pub(crate) fn side_row_parts<T: CertifiedBounds>(
 /// `φ` along it certified on one side of the plane, and the wall's
 /// slope across it, `across`, certified to move it further that way
 /// inward, so the region `across` was read over holds no zero. The pass
-/// reads it over a rung's strip along the whole side, the side arm over
-/// the pieces of a window ([`closed_beside`]). A side
+/// reads it over a rung's strip along the whole side. A side
 /// whose distance is in band is decided by it; one decided Zero is never
 /// refused by it, and reads it only as the proof that no zero beside it
 /// reads apart from it ([`Pass::side_region`]).
@@ -1407,30 +1406,66 @@ pub(crate) fn side_stretch(
     eps: f64,
 ) -> bool {
     match read_stretch_by(reader, (side, r), eps) {
-        Reading::Within(sup) => closed_beside(across, reader, (side, domain), r, sup),
+        Reading::Within(sup) => closed_beside(across, (side, domain), r, sup),
         Reading::Unread => false,
     }
 }
 
 /// Whether the wall's slope across `side` is one-signed all through `r`,
-/// and every zero of `φ` in `r` stands short of `r`'s far face, `|φ| ≤ sup`
-/// along the side's edge of `r`: a zero lies at most `sup` over the slope
-/// in from the side; or the far face is the domain's own opposite side and
-/// no zero lies past it; or no zero stands beside the side at all
-/// ([`clears`]). The last says only that a box is empty, which the bound
-/// `sup` over the slope cannot where the slope is shallow: the side's own
-/// distance is decided Zero already, and its sign decides nothing of it.
-/// Read over `r` cut along the side into `2^j` pieces, `j` up to
-/// [`STRIP_PIECES_LOG2`]; neighbouring pieces share an edge, so one-signed
-/// on each they are of one sign.
+/// and every zero of `φ` it holds is joined to the side: read over `r` cut
+/// along the side into `2^j` pieces, `j` up to [`STRIP_PIECES_LOG2`], each
+/// of which closes ([`closes`]) as `r` cuts it, or as deep a strip of the
+/// wall beside it as twice its zeros' bound asks. Neighbouring pieces share
+/// an edge, so one-signed on each they are of one sign.
+///
+/// `r` is as deep as the tube's ladder laid it, narrow beside a node, and
+/// a zero can leave it through its far face where the slope is shallow. How
+/// deep the box is is the ladder's choice and no part of what is claimed:
+/// the wall past it, read here, holds the rest of that coincidence. Where a
+/// deep piece meets a shallower one, `φ` is monotone across from their
+/// shared edge through both, so a zero there is the one zero of both.
 fn closed_beside(
     across: Across<'_>,
-    reader: &super::section::SectionReader,
     (side, domain): (ChartSide, UvRect),
     r: UvRect,
     sup: f64,
 ) -> bool {
-    let across_u = side.fixed == ChartAxis::U;
+    (0..=STRIP_PIECES_LOG2).any(|j| {
+        let count = 1u32 << j;
+        (0..count).all(|k| {
+            let piece = cut_along(side, r, nth_piece(along(side, r), count, k));
+            match closes(across, (side, domain), piece, sup) {
+                Strip::Closed => true,
+                Strip::Reaches(depth) => {
+                    let deep = to_depth((side, domain), piece, 2.0 * depth);
+                    closes(across, (side, domain), deep, sup) == Strip::Closed
+                }
+                Strip::Unsigned => false,
+            }
+        })
+    })
+}
+
+/// How a strip beside a side reads ([`closes`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Strip {
+    /// The slope across it is one-signed, and every zero in it stands short
+    /// of its far face, or that face is the domain's own opposite side.
+    Closed,
+    /// One-signed, but its zeros are bounded only this deep, no less than
+    /// it is.
+    Reaches(f64),
+    /// The slope across it is not one-signed.
+    Unsigned,
+}
+
+/// The strip `r` with an edge on `side`, `|φ| ≤ sup` along that edge: a
+/// zero in it lies at most `sup` over the least slope in from the side.
+fn closes(across: Across<'_>, (side, domain): (ChartSide, UvRect), r: UvRect, sup: f64) -> Strip {
+    let slope = across(r.window(), side.fixed == ChartAxis::U);
+    if !one_signed(slope) {
+        return Strip::Unsigned;
+    }
     let ((near, far), whole) = match side.fixed {
         ChartAxis::U => (r.u, domain.u),
         ChartAxis::V => (r.v, domain.v),
@@ -1439,18 +1474,31 @@ fn closed_beside(
         ChartEnd::Low => far == whole.1,
         ChartEnd::High => near == whole.0,
     };
-    let width = (far - near).next_down();
-    (0..=STRIP_PIECES_LOG2).any(|j| {
-        let count = 1u32 << j;
-        (0..count).all(|k| {
-            let t = nth_piece(along(side, r), count, k);
-            let slope = across(cut_along(side, r, t).window(), across_u);
-            one_signed(slope)
-                && (opposite
-                    || div_up(sup, super::enclose::zero_free_lower_bound(slope)) < width
-                    || clears(side, sign(reader.stored_over(t)), slope))
-        })
-    })
+    let depth = div_up(sup, super::enclose::zero_free_lower_bound(slope));
+    if opposite || depth < (far - near).next_down() {
+        Strip::Closed
+    } else {
+        Strip::Reaches(depth)
+    }
+}
+
+/// `r`, with an edge on `side`, made `depth` deep from that side, or as
+/// deep as the domain is.
+fn to_depth((side, domain): (ChartSide, UvRect), r: UvRect, depth: f64) -> UvRect {
+    let across = |whole: (f64, f64)| match side.end {
+        ChartEnd::Low => (whole.0, (whole.0 + depth).min(whole.1)),
+        ChartEnd::High => ((whole.1 - depth).max(whole.0), whole.1),
+    };
+    match side.fixed {
+        ChartAxis::U => UvRect {
+            u: across(domain.u),
+            v: r.v,
+        },
+        ChartAxis::V => UvRect {
+            u: r.u,
+            v: across(domain.v),
+        },
+    }
 }
 
 /// What a strip beside a side of the wall's domain certifies of the
