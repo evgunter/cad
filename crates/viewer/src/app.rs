@@ -2213,8 +2213,7 @@ impl ViewerApp {
         // A text its field was to enter again, and did not: the field was
         // not drawn.
         notices.extend(self.drafts.unentered().map(|text| text.notice()));
-        self.drafts
-            .keep_texts(self.session.committed_doc(), self.tools.placement());
+        self.drafts.keep_placed_text(self.tools.placement());
         let offered = core::mem::take(&mut self.offered);
         let unsaid = self.drafts.has_dropped() || self.tools.has_dropped();
         if ops.is_empty() && offered.is_empty() && notices.is_empty() && !unsaid {
@@ -6883,6 +6882,52 @@ mod properties_pane_tests {
             crate::props::variable_value(doc, n),
             Some(crate::props::SlotValue::Count(4)),
             "the name alone changes nothing that is built"
+        );
+    }
+
+    /// **A name typed where a field holds a number for each copy** gives
+    /// the variable none of them, and the form says what it starts at.
+    #[test]
+    fn a_name_typed_over_a_number_for_each_copy_says_what_it_starts_at() {
+        use crate::props::Reading;
+        let mut driven = Driven::with(vec![SessionOp::AddPattern {
+            input: extrude().into(),
+            count: 4,
+            rule: crate::session::PatternRuleSpec::Linear {
+                direction: crate::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: crate::test_support::len_mm(70.0),
+            },
+        }]);
+        driven.settle();
+        let doc = driven.app.session.committed_doc();
+        let (node, slot) = doc
+            .find_map(|&node| {
+                let rows = crate::props::slot_rows(doc, node);
+                let each = rows
+                    .iter()
+                    .find(|row| matches!(row.value, Ok(Reading::PerMember(_))))?;
+                Some((node, each.slot))
+            })
+            .expect("a slot reads the pattern's index");
+        driven
+            .app
+            .perform_batch(vec![SessionOp::Select(crate::session::Selection::Node(
+                node,
+            ))]);
+        driven.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot,
+            text: "zz".to_owned(),
+        }]);
+        let painted = driven.quiet();
+        let said: String = painted
+            .iter()
+            .map(|(run, _)| run.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            said.contains("the variable starts at 0 m: the field holds a number for each copy"),
+            "{said}"
         );
     }
 
@@ -15901,7 +15946,7 @@ mod properties_pane_tests {
             let offset = mated
                 .painted()
                 .iter()
-                .find(|(run, _)| run == "offset =")
+                .find(|(run, _)| run == "offset = ")
                 .expect("the offset row")
                 .1;
             mated
@@ -16010,7 +16055,7 @@ mod properties_pane_tests {
             let painted = mated.painted();
             let offsets: Vec<egui::Rect> = painted
                 .iter()
-                .filter(|(run, _)| run == "offset =")
+                .filter(|(run, _)| run == "offset = ")
                 .map(|(_, rect)| *rect)
                 .collect();
             let nth = offsets.len() - 2;

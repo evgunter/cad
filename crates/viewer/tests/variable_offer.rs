@@ -362,11 +362,19 @@ mod standing {
         let mut driver = with_t("offer-replaced");
         enter(&mut driver, "gap");
         assert!(driver.shows("create variable gap?"), "{}", driver.dump());
-        // Typed over again, and refused for another reason.
-        click(&mut driver, "0.01");
+        // Typed over again, and refused for another reason: the form is
+        // for `gap` alone now, of whichever dimension is picked.
+        click(&mut driver, "gap");
         enter(&mut driver, "5 mm +");
-        assert!(driver.shows("create variable gap?"), "{}", driver.dump());
+        // The row's own dimension is drawn above the form's.
+        driver.click("length", 1).expect("the form's dimension");
+        driver.settle().expect("settles");
         click(&mut driver, CREATE);
+        assert!(
+            held(driver.session(), "gap").is_some(),
+            "premise: `gap` is created: {}",
+            driver.dump()
+        );
         let doc = driver.session().committed_doc();
         let t = doc.var_named("t").expect("t");
         assert!(
@@ -423,6 +431,7 @@ mod standing {
         }
         click(&mut driver, "Extrude");
         if driver.shows(CREATE) {
+            click(&mut driver, "length");
             click(&mut driver, CREATE);
         }
         let made = slots(&driver);

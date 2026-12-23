@@ -2,10 +2,13 @@
 id: a-refused-text-does-not-stay-in-a-variables-row
 kind: issue
 title: text refused in a variable's own row is dropped and its reason goes to the status line, where every value field keeps both
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
+closed: 2026-12-23
+pr: 10092
+branch: ux/variable-offer
 ---
 
 ## Finding
