@@ -41,6 +41,40 @@ faces, for ones that should be one), and `finish_output` →
 `carrier_pair::face_ball`. The rest were in the join. None were in
 assertion-only code.
 
+## Profile
+
+One more cut on the plate, counted in instructions (callgrind) on main
+`51a5f73960`, one thread, assertions off:
+
+| holes already there | before | each face's ball read once a sweep |
+|---|---:|---:|
+| 24 | 985M | 558M |
+| 99 | 8,928M | 2,638M |
+
+Before, 58% of the 99-hole cut was the at-rest gate (`structural_via` →
+`tier3_local_checks_marked`) and 30% `finish_output`. 47% in all was
+`carrier_pair_decided`, in the merge scan and in check 12: every pair of
+faces across an edge read both faces' balls and boundary pieces again,
+and the plate's two caps stand in a pair with every hole. The merge
+scan, check 12 and the census's carrier sweeps now read each face's ball
+once, and boundary pieces only for two planes that read as one.
+
+What the 99-hole cut costs after that, callees included, so the lines
+overlap:
+
+- the at-rest gate 47%, `tier3_local_checks_marked` 990M of it, and
+  `finish_output` 23%;
+- the join: its contact reads (`contact_over`) grow from 138M at 24
+  holes to 513M, and `bool_connect` from 135M to 461M;
+- `merge_coplanar_faces_staged`, over its two callers, from 40M to 427M:
+  292M is a copy of the whole body for each group of curved faces it
+  tries to merge;
+- `BoundaryStations::run_from` about 330M: the lever of each edge walks
+  every station of both its faces, so a cap's is read once an edge.
+
+The last two still grow with the square of the holes. The rest is what
+the carry and the grouping below are for.
+
 ## Two answers, which compose
 
 1. **Carry what did not change.** A cut leaves most faces as they were,
@@ -63,8 +97,8 @@ same operation, when one fails.
 
 ## Do first
 
-Profile N = 100 properly and split it between the checks, the join and
-the naming (`naming-a-boolean-chain-is-theta-names-per-step`).
+Price the naming (`naming-a-boolean-chain-is-theta-names-per-step`)
+beside the checks and the join, which the profile splits.
 
 ## Done when
 
