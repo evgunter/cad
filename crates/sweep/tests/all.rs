@@ -60,6 +60,8 @@ mod seam_region_common;
 
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
+#[path = "a_ball_cut_from_a_cone_beside_its_apex.rs"]
+mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
@@ -434,6 +436,8 @@ mod curved_trims_build_at_their_volumes;
 mod cylinder_sphere_frame;
 #[path = "degree1_loft_slabs.rs"]
 mod degree1_loft_slabs;
+#[path = "finishing_a_finished_body_again.rs"]
+mod finishing_a_finished_body_again;
 #[path = "four_crossings_on_one_section_circle.rs"]
 mod four_crossings_on_one_section_circle;
 #[path = "general_circle_octant_dual.rs"]

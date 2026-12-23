@@ -863,10 +863,9 @@ pub(crate) enum ConicArcError {
 /// Where a point sits against one conic edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ConicHit {
-    /// Definitely off the conic.
+    /// Definitely off the arc and clear of both its ends. Whether the
+    /// point is on the conic beyond the arc is not said.
     Off,
-    /// On the conic, definitely off the arc and clear of both its ends.
-    Carrier,
     /// On the arc, definitely clear of both ends, by the margin that
     /// decided the point on the conic.
     On(MarginDiag),
@@ -1028,53 +1027,19 @@ impl<T: Decide> ConicArc<T> {
     /// only on a lower bound on its distance from the whole conic, the
     /// ellipse's Hessian-bounded root) with the span's reading of its ends
     /// ([`geom_brep::curve_pair::Span::place`]). A point off the arc is
-    /// off the edge. Off the carrier ([`OffBy::Carrier`]) it is
-    /// [`ConicHit::Off`], and on it at the foot ([`AtFoot::On`])
-    /// [`ConicHit::Carrier`], each read once. Past the arc with the
-    /// carrier undecided at the foot ([`AtFoot::Undecided`]), whether it
-    /// lies on the arc's carrier is the whole conic's own question
-    /// ([`geom::Curve3::on_carrier`]), asked here since the ray count
-    /// reads it: on it, [`ConicHit::Carrier`], and otherwise, an
-    /// undecided carrier included, [`ConicHit::Off`], as no answer to it
-    /// puts the point on the edge (its escalation is superseded, and a
-    /// decided reading spliced). The ellipse's straddle stays a straddle,
-    /// and a span walk that cannot certify its `Past` is
+    /// [`ConicHit::Off`]. Whether it lies on the arc's conic beyond the
+    /// arc is another question, which no reader here asks. The ellipse's straddle stays a straddle, and a
+    /// span walk that cannot certify its `Past` is
     /// [`ConicHit::Unsettled`].
-    ///
-    /// [`OffBy::Carrier`]: geom_brep::curve_pair::OffBy::Carrier
-    /// [`AtFoot::On`]: geom_brep::curve_pair::AtFoot::On
-    /// [`AtFoot::Undecided`]: geom_brep::curve_pair::AtFoot::Undecided
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a conic's carrier read for whether the point is on it: spliced where on, superseded where the hit is read off it"
-    )]
     pub(crate) fn hit(&self, q: Point3<T>, band: Band) -> Result<ConicHit, ReadEscalation>
     where
         T: geom::StoresFoot,
     {
-        use geom_brep::curve_pair::{AtFoot, OffBy, Reading, Span};
+        use geom_brep::curve_pair::{Reading, Span};
         let span = Span::new(&self.carrier, self.span);
         let near = geom::mid_param(self.span.0, self.span.1);
         Ok(match span.read(q, near, band).map_err(|r| r.refused()) {
-            Ok(Reading::Off(OffBy::Carrier)) => ConicHit::Off,
-            Ok(Reading::Off(OffBy::Span {
-                carrier: AtFoot::On,
-            })) => ConicHit::Carrier,
-            Ok(Reading::Off(OffBy::Span {
-                carrier: AtFoot::Undecided,
-            })) => {
-                let (on, record) =
-                    geom_core::k_stats::detached(|| self.carrier.on_carrier(q, near, band));
-                if on.is_ok() {
-                    geom_core::k_stats::splice(record);
-                } else {
-                    geom_core::k_stats::splice_superseded(record);
-                }
-                match on {
-                    Ok(geom::OnCarrier::On { .. }) => ConicHit::Carrier,
-                    _ => ConicHit::Off,
-                }
-            }
+            Ok(Reading::Off) => ConicHit::Off,
             Ok(Reading::On { margin, .. }) => ConicHit::On(margin),
             Ok(Reading::End(_)) => ConicHit::End,
             Err(geom::CarrierRefusal::Escalated(geom::CarrierEscalation::InBand(diag))) => {
@@ -1124,8 +1089,6 @@ pub(crate) enum LoopEdge<T: geom_core::Real> {
 pub(crate) enum OffEdge {
     /// [`EdgeContact::Off`].
     Off,
-    /// [`EdgeContact::Carrier`].
-    Carrier,
     /// [`EdgeContact::Unread`].
     Unread,
 }
@@ -1147,7 +1110,6 @@ impl EdgeContact {
     pub(crate) fn off(self) -> Result<OffEdge, OnEdge> {
         match self {
             Self::Off => Ok(OffEdge::Off),
-            Self::Carrier => Ok(OffEdge::Carrier),
             Self::Unread => Ok(OffEdge::Unread),
             Self::On(margin) => Err(OnEdge::On(margin)),
             Self::End => Err(OnEdge::End),
@@ -1160,9 +1122,6 @@ impl EdgeContact {
 pub(crate) enum EdgeContact {
     /// Definitely off the edge.
     Off,
-    /// On a conic's carrier, definitely off the arc and clear of its
-    /// ends — off the edge, and a fact the crossing count needs.
-    Carrier,
     /// On the edge, clear of a conic's ends, by the margin that decided
     /// the point on it.
     On(MarginDiag),
@@ -1201,7 +1160,6 @@ impl<T: Decide> LoopEdge<T> {
             }
             Self::Conic(k) => match k.hit(q, band)? {
                 ConicHit::Off => EdgeContact::Off,
-                ConicHit::Carrier => EdgeContact::Carrier,
                 ConicHit::On(on) => EdgeContact::On(on),
                 ConicHit::End => EdgeContact::End,
                 ConicHit::Unsettled => EdgeContact::Unread,
@@ -1866,8 +1824,7 @@ fn certify_plane<T: Decide>(
 /// [`point_in_loop`] for a caller whose own boundary pass
 /// ([`CarrierLoop::place_off`]) has already placed `q` off every edge
 /// of the loop it read: `true` inside, `false` outside. The walk reads no edge's boundary again: a crossing at `q`
-/// itself, which that pass rules out, is a graze, a conic's `Carrier`
-/// reading is what its crossing count needs, and a spiric that pass
+/// itself, which that pass rules out, is a graze, and a spiric that pass
 /// could not read refuses as uncrossable.
 ///
 /// # Errors
@@ -1910,8 +1867,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
     // The loop's reach from `q`: the schedule gate's lever.
     let extent = extent_from(r#loop, q, verts, &lp.covers)?;
     let n = verts.len();
-    // ---- Boundary pass, and which conics carry `q`. ----
-    let mut on_carrier = vec![false; n];
+    // ---- Boundary pass. ----
     for (i, edge) in edges.iter().enumerate() {
         let off = match boundary {
             Boundary::Decided(off) => off[i],
@@ -1940,7 +1896,6 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
                 }));
             }
             (OffEdge::Off | OffEdge::Unread, _) => {}
-            (OffEdge::Carrier, _) => on_carrier[i] = true,
         }
     }
     // ---- The rays. ----
@@ -1960,24 +1915,15 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
                 }),
                 escalate,
             )?;
-            for (i, edge) in edges.iter().enumerate() {
+            for edge in edges {
                 crossings += match edge {
                     LoopEdge::Conic(k) => RayFault::of(
-                        arc_crossings(
-                            lp.face,
-                            (&k.carrier, k.span),
-                            on_carrier[i],
-                            normal,
-                            q,
-                            d,
-                            band,
-                        ),
+                        arc_crossings(lp.face, (&k.carrier, k.span), normal, q, d, band),
                         escalate,
                     )?,
-                    LoopEdge::Spiric(k) => RayFault::of(
-                        k.crossings(lp.face, on_carrier[i], normal, (q, d), band),
-                        escalate,
-                    )?,
+                    LoopEdge::Spiric(k) => {
+                        RayFault::of(k.crossings(lp.face, normal, (q, d), band), escalate)?
+                    }
                     // A piece still unsettled at the depth is a graze, or a
                     // crossing at a piece's end ([`PiecedCrossing::crossings`]).
                     LoopEdge::Spline(k) => {
@@ -2014,8 +1960,13 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 
 /// How many times the ray `q + d·t`, `t > 0`, crosses the arc `k`, an
 /// edge of the loop whose face's surface record is `face` — `None` for a
-/// graze. `on_carrier` says the pre-pass put `q` on the conic and off
-/// the arc, so a root at `q` itself is no crossing.
+/// graze. A root at `q` itself grazes, but for one the end rule gives to an
+/// end of the arc: `q` can stand on the arc's conic a little past an end,
+/// the carrier's run between them in the ray's square plane, and the root
+/// at `q` is then that end's meeting. The end is where it stands: behind
+/// `q`, the ray has left the arc and the root is passed over; ahead of it
+/// or beside it, the ray passes the end's vertex and grazes. A root inside
+/// the arc is none a pre-pass that placed `q` off the arc leaves at `q`.
 ///
 /// **A co-surface pair** (C5): the ray lies in the loop's plane (of unit
 /// normal `normal`) and the arc on it, so they meet where the arc crosses
@@ -2051,7 +2002,6 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
     face: SurfaceKey,
     (carrier, span): (&geom::Curve3<T>, (T, T)),
-    on_carrier: bool,
     normal: Vec3<T>,
     q: Point3<T>,
     d: Vec3<T>,
@@ -2109,9 +2059,28 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
         match decide("point_in_arc_loop_conic_advance", advance, band)? {
             Sign::Positive => {}
             Sign::Negative => continue,
-            Sign::Zero if on_carrier => continue,
-            // A crossing at `q` the pre-pass did not see.
-            Sign::Zero => return Ok(None),
+            Sign::Zero => {
+                let end = match m.on_span {
+                    OnSpan::End(end) | OnSpan::Joined { end, .. } => end,
+                    // A crossing at `q` the pre-pass did not see.
+                    OnSpan::Inside => return Ok(None),
+                };
+                let at = carrier.eval(match end {
+                    geom_brep::curve_pair::SpanEnd::Start => span.0,
+                    geom_brep::curve_pair::SpanEnd::Stop => span.1,
+                });
+                match decide(
+                    "point_in_arc_loop_conic_advance",
+                    Margin::of((at - q).dot(d)),
+                    band,
+                )? {
+                    Sign::Negative => continue,
+                    // Ahead or beside, the ray passes the loop's vertex,
+                    // which its side row has set it aside on: a graze all
+                    // the same, never a count.
+                    Sign::Positive | Sign::Zero => return Ok(None),
+                }
+            }
         }
         match m.on_span {
             OnSpan::Inside => crossings += 1,
@@ -2409,7 +2378,7 @@ mod tests {
                 );
                 assert_eq!(
                     ask(at(t1 + d)),
-                    ConicHit::Carrier,
+                    ConicHit::Off,
                     "w = {t1}: {s} m past the end"
                 );
                 assert!(
@@ -2418,7 +2387,7 @@ mod tests {
                 );
                 assert_eq!(
                     ask(at(t0 - d)),
-                    ConicHit::Carrier,
+                    ConicHit::Off,
                     "w = {t1}: {s} m before the start"
                 );
             }
@@ -2435,19 +2404,131 @@ mod tests {
         }
     }
 
-    /// **A point the span reads off is read once** ([`ConicArc::hit`]):
-    /// off the carrier ([`OffBy::Carrier`]), or on it at the foot past
-    /// the arc ([`AtFoot::On`]), the whole conic's question is already
-    /// decided, so `hit` does not ask it again. A point off a circle arc's carrier, inside and outside it,
-    /// is `Off`, and a point on the carrier past the arc is `Carrier`,
-    /// each on one `geom::CarrierRead::Gap` verdict. Red where `hit` asks the
-    /// whole carrier on every `Off`, or on an `AtFoot::On`: that point
-    /// reads two.
-    ///
-    /// [`OffBy::Carrier`]: geom_brep::curve_pair::OffBy::Carrier
-    /// [`AtFoot::On`]: geom_brep::curve_pair::AtFoot::On
+    /// **A point off an arc is recorded once, and alike over a box**
+    /// ([`ConicArc::hit`]): off the arc's circle, inside and outside it,
+    /// and on it beyond the arc, where a box a little wider than the
+    /// band's zero leaves the carrier undecided. The record holds the
+    /// answer and does not say which carrier reading there was. Red where
+    /// `hit` asks the carrier itself, or keeps a reading of it.
     #[test]
-    fn a_point_the_span_reads_off_is_read_once() {
+    fn a_point_off_an_arc_is_recorded_once_and_alike_over_a_box() {
+        use geom_core::Interval;
+        fn hit<T: geom_brep::ScalarLanes>(q: Point3<T>) -> (ConicHit, Vec<(&'static str, Sign)>) {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let (o, x) = (T::zero(), T::one());
+            let carrier = geom::Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(Point3::new(o, o, o), Vec3::new(o, o, x), Vec3::new(x, o, o)),
+                geom_core::Size::fixture(x),
+            ));
+            let Ok(Some(k)) = conic_of(&carrier, (o, x), WALK_ROWS.conic(), band) else {
+                panic!("a circle arc under a period");
+            };
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = k.hit(q, band).expect("decided");
+            let log = bracket.finish();
+            assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+            (
+                got,
+                log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
+            )
+        }
+        let off = (ConicHit::Off, vec![("curve_pair_span_on", Sign::Positive)]);
+        let over = 1.1 * Band::linear(Tol::witness()).unwrap().zero();
+        for (x, y) in [(0.2, 0.1), (1.5, 0.3), (-1.0, 0.0)] {
+            assert_eq!(hit(Point3::new(x, y, 0.0)), off, "({x}, {y}) at f64");
+            let at = |x: f64| Interval::from_bounds(x, x);
+            let boxed = Point3::new(at(x), at(y), Interval::from_bounds(0.0, over));
+            assert_eq!(hit(boxed), off, "({x}, {y}) over a box");
+        }
+    }
+
+    /// **A ray from a point on the arc's circle beyond the arc counts the
+    /// arc's crossings alone** ([`arc_crossings`]): the ray meets the
+    /// circle at the point too, and that is no root of the arc. Over a box
+    /// the count is the same or the ray is set aside. Red where a root of
+    /// the carrier off the arc is listed: it grazes.
+    #[test]
+    fn a_ray_from_the_circle_beyond_an_arc_counts_the_arcs_crossings_alone() {
+        use geom_core::Interval;
+        fn count<T: geom_brep::ScalarLanes>(along: T) -> Result<Option<usize>, Indeterminate> {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let (o, x) = (T::zero(), T::one());
+            let carrier = geom::Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(Point3::new(o, o, o), Vec3::new(o, o, x), Vec3::new(x, o, o)),
+                geom_core::Size::fixture(x),
+            ));
+            // From (-1, 0) at angle 1/4: the circle again at angle 1/2.
+            let d = Vec3::new(T::from_f64(0.25).cos(), T::from_f64(0.25).sin(), o);
+            arc_crossings(
+                SurfaceKey::default(),
+                (&carrier, (o, x)),
+                Vec3::new(o, o, x),
+                Point3::new(-x + along, o, o),
+                d,
+                band,
+            )
+        }
+        assert_eq!(count(0.0), Ok(Some(1)), "the arc's own crossing");
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        let mut counted = 0;
+        for width in [0.0, 0.1, 0.5, 0.9, 1.1, 2.0, 20.0] {
+            let w = width * zero;
+            match count(Interval::from_bounds(-w, w)) {
+                Ok(Some(1)) => counted += 1,
+                Err(_) => {}
+                other => panic!("{width}: {other:?}"),
+            }
+        }
+        assert!(counted > 0, "some box counts");
+    }
+
+    /// **A ray leaving an arc's circle just past the arc's end is not
+    /// lost** ([`arc_crossings`]): from twelve zeros past the stop, within
+    /// about five degrees of the tangent and away from the arc, the run
+    /// from the point back to the end lies in the ray's plane, so the
+    /// crossing reading joins the root at the point to that end and lists
+    /// it. The boundary pass reads the point off the arc. The meeting is the
+    /// end's, twelve zeros behind the ray, so it is no crossing. Red where
+    /// the root's own advance, zero, grazes the ray.
+    #[test]
+    fn a_ray_leaving_the_circle_just_past_the_arcs_end_is_not_lost() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let span = (0.0, 1.0);
+        let Ok(Some(k)) = conic_of(&carrier, span, WALK_ROWS.conic(), band) else {
+            panic!("a circle arc under a period");
+        };
+        let t = 1.0 + 12.0 * band.zero();
+        let q = carrier.eval(t);
+        assert_eq!(k.hit(q, band), Ok(ConicHit::Off));
+        let along = t + core::f64::consts::FRAC_PI_2 + 3.0_f64.to_radians();
+        let d = Vec3::new(along.cos(), along.sin(), 0.0);
+        let got = arc_crossings(
+            SurfaceKey::default(),
+            (&carrier, span),
+            Vec3::unit_z(),
+            q,
+            d,
+            band,
+        );
+        assert_eq!(got, Ok(Some(0)), "the ray leaves the arc behind");
+    }
+
+    /// **A root at the point is listed where the ray's plane joins it to
+    /// the arc's end** ([`arc_crossings`]): a point on the circle thirty
+    /// zeros past the arc, and a ray a hundredth off the tangent: near
+    /// enough that the end is within the zero of the ray's plane, and far
+    /// enough that the circle bulges past the band from it, so the ray is
+    /// no graze. The ray crosses the arc nowhere: the root is the end's,
+    /// thirty zeros behind it. Red where the root's own advance grazes the
+    /// ray.
+    #[test]
+    fn a_ray_near_the_tangent_from_just_past_an_arc_is_counted() {
         let band = Band::linear(Tol::witness()).unwrap();
         let carrier = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
@@ -2455,25 +2536,17 @@ mod tests {
             geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let Ok(Some(k)) = conic_of(&carrier, (0.0, 1.0), WALK_ROWS.conic(), band) else {
-            panic!("a circle arc under a period");
-        };
-        for (q, want) in [
-            (Point3::new(0.2, 0.1, 0.0), ConicHit::Off),
-            (Point3::new(1.5, 0.3, 0.0), ConicHit::Off),
-            (Point3::new(-1.0, 0.0, 0.0), ConicHit::Carrier),
-        ] {
-            let bracket = geom_core::k_stats::Bracket::open();
-            let got = k.hit(q, band).expect("decided");
-            let recorded = bracket.finish();
-            assert_eq!(got, want, "{q:?}");
-            let read = recorded
-                .verdicts
-                .iter()
-                .filter(|v| v.predicate == geom::CarrierRead::Gap.key())
-                .count();
-            assert_eq!(read, 1, "{q:?}: the carrier read once");
-        }
+        let at = 1.0 + 30.0 * band.zero();
+        let along = at + core::f64::consts::FRAC_PI_2 + 1e-2;
+        let got = arc_crossings(
+            SurfaceKey::default(),
+            (&carrier, (0.0, 1.0)),
+            Vec3::new(0.0, 0.0, 1.0),
+            Point3::new(at.cos(), at.sin(), 0.0),
+            Vec3::new(along.cos(), along.sin(), 0.0),
+            band,
+        );
+        assert_eq!(got, Ok(Some(0)));
     }
 
     /// A steep ellipse (`a/b = 20`) read at the band's own width in
@@ -2646,7 +2719,7 @@ mod tests {
     /// overlap at the minor vertex (where the edge runs at speed `a`).
     /// Levered by `b` alone the overlap read `2.1ε`, in band and not
     /// negative, so the window read as an arc and a point ON the doubled
-    /// stretch — `15ε` from each end — read `Carrier`, off the edge. The
+    /// stretch — `15ε` from each end — read `Off`, off the edge. The
     /// span is now read at the inf over the overlap itself, which reads
     /// its `30ε` definitely past the band: wound past a period.
     #[test]
@@ -2812,7 +2885,11 @@ mod tests {
             assert_straddle(
                 got,
                 &recorded,
-                (LoopDecision::ArcSpan, WALK_ROWS.conic().rows().straddle()),
+                (
+                    LoopDecision::ArcSpan,
+                    WALK_ROWS.conic().rows().straddle(),
+                    WALK_ROWS.conic().rows().straddle(),
+                ),
                 (gap * sup, gap * inf),
                 &format!("overlap √({k}ε)"),
             );
@@ -2820,8 +2897,10 @@ mod tests {
     }
 
     /// **A straddle is one escalation on the frame, carrying the
-    /// enclosure of its two bounds** (`k_stats::straddle`): under the
-    /// walk's straddle row, the enclosure `bounds` the site's own lower
+    /// enclosure of its two bounds** (`k_stats::straddle`), under
+    /// `on_frame`: the walk's straddle row, or the question's name where
+    /// the reader door records it. The refusal carries `row` and the
+    /// enclosure `bounds` the site's own lower
     /// and upper readings give, reaching from within the zero band to past
     /// the escalation band, never a poisoned margin. Its ending is the
     /// decision's lever alone, as before the enclosure was carried: the
@@ -2829,7 +2908,7 @@ mod tests {
     fn assert_straddle(
         got: ReadEscalation,
         recorded: &geom_core::k_stats::Recorded,
-        (decision, row): (LoopDecision, &str),
+        (decision, row, on_frame): (LoopDecision, &str, &'static str),
         bounds: (f64, f64),
         label: &str,
     ) {
@@ -2863,7 +2942,10 @@ mod tests {
         assert!(!diag.terminal_sliver, "{label}");
         assert_eq!(
             recorded.escalations.last().map(|e| e.source),
-            Some(diag),
+            Some(Indeterminate {
+                predicate: Some(on_frame),
+                ..diag
+            }),
             "{label}: on the frame"
         );
         assert_eq!(
@@ -2942,7 +3024,11 @@ mod tests {
             Err(got) => assert_straddle(
                 got,
                 recorded,
-                (LoopDecision::Boundary, geom::CarrierRead::Straddle.key()),
+                (
+                    LoopDecision::Boundary,
+                    geom::CarrierRead::Straddle.key(),
+                    "curve_pair_span_on",
+                ),
                 bounds,
                 label,
             ),
@@ -2960,11 +3046,8 @@ mod tests {
                     recorded.escalations
                 );
                 assert!(
-                    !recorded.verdicts.iter().any(|v| {
-                        v.predicate == geom::CarrierRead::Clear.key()
-                            && v.sign == geom_core::Sign::Positive
-                    }),
-                    "{label}: an Off on the closed-form lower bound"
+                    bounds.0 < band.escalate(),
+                    "{label}: an Off the closed-form lower bound decides: {bounds:?}"
                 );
             }
             Ok(got) => panic!("{label}: expected a straddle or a walked Off, got {got:?}"),

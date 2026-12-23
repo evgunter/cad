@@ -63,3 +63,18 @@ proves. The mirror wall's two corners must share their coordinate too,
 because the mirror plane is read off that wall. So the edit to
 offer is several variables at once, or drawing the loop as a rectangle.
 It is an everyday case: any polygon drawn by points.
+
+## Evidence (2026-12-23): a named edit is checked first
+
+`coincide::edit` makes an edit on a copy of the document before a
+finding names it, and `Recourse::Mate` joins `Recourse::OneVariable`.
+Three statements above moved with it. `OneVariable` now names only a
+`from` one slot alone reads, so neither of the two shapes ("read by
+several slots", "read only through a definition") is offered an edit;
+each is still a wider edit nothing names. A row at rest is now read for
+the pair too. And the search has a home for further cases: a candidate
+is made through the edit door and the row is asked again.
+
+A variable that carries a tolerance is never the one to leave, since its
+declaration goes with it; where both carry one, no variable edit is
+named.

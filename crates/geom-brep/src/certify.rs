@@ -5333,6 +5333,8 @@ fn named_by_parallelism<T: Decide>(
             Ok(_) | Err(_) => None,
         }
     });
+    // This verdict is the answer's only record: a splice that dropped
+    // it would let two runs answer differently unseen.
     geom_core::k_stats::splice_superseded(naming);
     renamed
 }

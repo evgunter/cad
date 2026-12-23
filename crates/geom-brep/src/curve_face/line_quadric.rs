@@ -358,9 +358,10 @@ impl<T: Decide> Moved<T> {
     /// `d`.
     ///
     /// Each of `w·d` and `|w|²` has two readings, met
-    /// ([`geom_core::Real::meet_readings`]). The first is the moved offset
-    /// `w₀ + d·shift` read as it stands, the spelling the quadratic has
-    /// always taken. The second is the clamped form:
+    /// ([`geom_core::Real::meet_readings`], which says for what values):
+    /// about a start far along its line the first alone is an order of
+    /// magnitude wider. The first is the moved offset
+    /// `w₀ + d·shift` read as it stands. The second is the clamped form:
     ///
     /// - `w·d = |d|²·excess`, spelled with `g = w₀·d` as
     ///   `min(|d|²·hi + g, 0) − min(−g − |d|²·lo, 0)`: zero wherever the
