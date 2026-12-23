@@ -2080,10 +2080,10 @@ mod tests {
     ) -> Result<Vec<(f64, f64)>, String> {
         let at = T::from_f64;
         let (carrier, torus) = shallow_pose(v);
-        let carrier = carrier.map_scalar(geom_core::lift::Stated(T::from_f64));
+        let carrier = carrier.fixture_at(geom_core::lift::Stated(T::from_f64));
         let torus = match torus {
             geom::Surface::Torus { frame, ring } => geom::Surface::Torus {
-                frame: frame.map_scalar(T::from_f64),
+                frame: frame.fixture_at(T::from_f64),
                 ring: geom::RingTorus::fixture(
                     at(ring.major_radius()),
                     at(ring.minor_radius()),

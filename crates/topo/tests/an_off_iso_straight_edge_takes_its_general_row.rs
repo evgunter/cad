@@ -39,8 +39,8 @@ pub(crate) fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [FaceKey; 2], [Hal
         .unwrap();
     let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let net = NurbsSurface::new(
-        Knots::from(unit()).lift(Real::from_f64),
-        Knots::from(unit()).lift(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
         [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
             .into_iter()
             .map(|(x, y)| on((x, y, 0.0)))
@@ -461,7 +461,7 @@ fn holed_cap<T: AtRestPolicy + geom_core::Bounds>(z: f64) -> (Body<T>, Vec<HalfE
     body.set_face_surface_unvouched_for_tests(
         top,
         FaceSurface::New {
-            surface: Surface::Nurbs(Arc::new(patch.map_scalar(T::from_f64))),
+            surface: Surface::Nurbs(Arc::new(patch.fixture_at(T::from_f64))),
             sense: geom_brep::FaceSense::ALONG,
         },
     )

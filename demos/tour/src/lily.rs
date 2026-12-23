@@ -1002,6 +1002,11 @@ pub fn leaf_a_plan() -> Plan {
 pub const LEAF_STATIONS: usize = 9;
 /// Every blade's skin fit degree along the path, swept and lofted alike.
 const BLADE_V_DEGREE: usize = 3;
+
+/// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
+/// wall 8's union stops at its result's volume at ε 1e-12.
+const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
+
 /// Stations along the LOFTED long leaf. More than the swept blades
 /// use, because a loft's stations carry the taper and the roll as well
 /// as the spine: the skin interpolates the sections it is given and
@@ -2143,22 +2148,31 @@ pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<AtRestBody<f64>, B
     Ok(body)
 }
 
-/// **Wall 8 where its union builds**, the tour's own scalar at ε 1e-9:
-/// the stem and the long leaf unioned as authored, and the union's
-/// volume read against its mesh. The mesh is the independent reading:
+/// **Wall 8 where its union builds**, the tour's own scalar at ε 1e-6
+/// and 1e-9: the stem and the long leaf unioned as authored, meshed
+/// closed and wound, and the union's volume read against its mesh. The
+/// mesh is the independent reading:
 /// its enclosed volume comes from triangles each certified within δ of
 /// the surface, with no quadrature in it, so it misses the body's by at
 /// most `δ ·` area ([`pncad::mesh::validate::check_volume`]). Measured:
-/// the certificate 0.0579238 ± 6.2e-7 m³ at the tour's question; the
+/// the certificate 0.0579238 ± 1.7e-6 m³ at the tour's question; the
 /// mesh 0.0576905 at δ 1e-3, 0.0578542 at 3e-4 and 0.0578998 at 1e-4,
 /// linear in δ and extrapolating to 0.057923 at δ = 0; the operands
 /// alone hold 0.021713 (stem) and 0.036485 (leaf), so the two overlap
 /// by about 2.7e-4.
 ///
+/// At ε 1e-6 the volume refuses, at every resolution asked of it, and
+/// that refusal is what the wall's probe pins there: a trim piece's
+/// one-way test meters a length the lane's own cut made short, and
+/// lands in band
+/// (`work/quad/a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6.md`).
+///
 /// # Panics
 ///
-/// Where the union refuses, comes back empty, or its volume misses its
-/// mesh's by more than the chordal deficit allows.
+/// Where the union refuses, comes back empty, does not mesh closed and
+/// wound, or its volume misses its mesh's by more than the chordal
+/// deficit allows; and at ε 1e-6 where the volume answers, or refuses
+/// otherwise.
 fn wall8_measures(what: &str, tol: Tol) {
     const DELTA: f64 = 3e-4;
     let pieces = plant::<f64>(tol);
@@ -2182,20 +2196,52 @@ fn wall8_measures(what: &str, tol: Tol) {
     let joined = match try_union(&stem, &leaf, tol) {
         Ok(pncad::topo::BooleanResult::Body(b)) => b.body,
         Ok(pncad::topo::BooleanResult::Empty) => {
-            panic!("wall 8 ({what}) came back EMPTY at ε 1e-9 — {}", rederive())
+            panic!(
+                "wall 8 ({what}) came back EMPTY at ε {:e} — {}",
+                tol.eps(),
+                rederive()
+            )
         }
         Err(e) => panic!(
-            "wall 8 ({what}) built at ε 1e-9 when last measured, and refuses again \
+            "wall 8 ({what}) built at ε {:e} when last measured, and refuses again \
              ({e:?}) — {}",
+            tol.eps(),
             rederive()
         ),
     };
-    let props = pncad::topo::mass_properties(&joined, tol, crate::printed())
-        .unwrap_or_else(|e| panic!("wall 8 ({what}): the union's volume refuses {e:?}"));
-    let (volume, area) = (props.enclosure.volume, props.enclosure.surface_area);
     let mesh = pncad::mesh::tessellate(&joined, DELTA, tol).unwrap_or_else(|e| {
         panic!("wall 8 ({what}): the union does not mesh at δ {DELTA:e}: {e:?}")
     });
+    pncad::mesh::validate::check_mesh(&mesh)
+        .unwrap_or_else(|e| panic!("wall 8 ({what}): the union's mesh is not closed: {e:?}"));
+    pncad::mesh::validate::check_winding(&mesh).unwrap_or_else(|e| {
+        panic!("wall 8 ({what}): the union's mesh has an unresolved triangle: {e:?}")
+    });
+    let measured = pncad::topo::mass_properties(&joined, tol, crate::printed());
+    if tol.eps() == 1e-6 {
+        use pncad::geom_brep::PropsError;
+        use pncad::topo::MassPropsError;
+        crate::walls::join_wall(
+            "lily",
+            8,
+            "measure the volume of the long leaf joined to the stem",
+            measured,
+            |e| {
+                matches!(
+                    e,
+                    MassPropsError::Face {
+                        source: PropsError::Escalated { cause, .. },
+                        ..
+                    } if cause.predicate == Some("props_trim_piece_monotone")
+                )
+            },
+            "hold the union's volume to its mesh's at ε 1e-6 as at 1e-9",
+        );
+        return;
+    }
+    let props =
+        measured.unwrap_or_else(|e| panic!("wall 8 ({what}): the union's volume refuses {e:?}"));
+    let (volume, area) = (props.enclosure.volume, props.enclosure.surface_area);
     pncad::mesh::validate::check_volume(&mesh, volume, area, DELTA)
         .unwrap_or_else(|e| panic!("wall 8 ({what}): the union's volume misses its mesh's: {e:?}"));
     println!(
@@ -2468,28 +2514,25 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    wall, which holds both the arc's vertices. The curve × face
     //    table's spline-face arm reads the arc meeting that wall's chart
     //    at its ends alone, so it lies in no piece of the wall, and the
-    //    union is built. At 1e-9 its result gate measures it, the two
-    //    lofted walls by the trimmed lane's composite inner rule (their
-    //    profile arc's middle weight is interpolated along the loft, so
-    //    their weights vary both ways), and the union stands
-    //    ([`wall8_measures`]).
-    //    At 1e-6 it stops in the join instead. The minted torus × spline
-    //    section edge's chart tube reads a transversality enclosure that
-    //    holds zero on four of its 28 windows at every rung, and escalates
-    //    (`Escalated { check: TransversalityTube }`,
-    //    `ssi_tube_transversality_straddle`): each window is a whole span
-    //    of the section's pcurve, which a rung's narrower pad never
-    //    narrows
-    //    (`work/ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span.md`).
+    //    union is built. At 1e-6 and 1e-9 its result gate measures it,
+    //    the two lofted walls by the trimmed lane's composite inner rule
+    //    (their profile arc's middle weight is interpolated along the
+    //    loft, so their weights vary both ways), and the union stands
+    //    ([`wall8_measures`], which pins what its volume still refuses
+    //    at 1e-6).
     //
-    //    At 1e-12 the torus × spline section marches and the join mints
-    //    its edge, whose at-rest certificate escalates on the leaf wall's
-    //    image of the arc (`Escalated { check: PlaneNurbsHullValue }`)
-    //    (`work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung.md`).
+    //    At 1e-12 the torus × spline section marches, the join mints its
+    //    edge and certifies it on the leaf wall's image of the arc, and
+    //    the union is built. Its result gate then stops at the volume: a
+    //    leaf wall's face lies under a trim image of more knot spans than
+    //    the trimmed lane measures a face under (`TRIM_IMAGE_SPANS`,
+    //    `VolumeUncomputable { QuadratureUnsupported }`), since a face's
+    //    first round runs whatever it costs
+    //    (`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`).
     let wall8 = "grow the long leaf out of the stem (its NURBS walls through the \
                  lower stem's torus wall)";
     if <S as pncad::geom_core::Real>::NAME == <f64 as pncad::geom_core::Real>::NAME
-        && tol.eps() == 1e-9
+        && tol.eps() >= 1e-9
     {
         wall8_measures(wall8, tol);
     } else {
@@ -2537,25 +2580,26 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
                     _ => false,
                 };
                 match e {
-                    // At 1e-6, the minted section edge's chart tube; at
-                    // 1e-12, its at-rest certificate on the leaf wall's
-                    // image of the arc.
-                    BooleanError::Join(join) => {
-                        use pncad::geom_brep::{CertCheck, CertifyError};
-                        use pncad::topo::{EulerOpError, JoinError};
-                        let JoinError::Euler(EulerOpError::DescriptionUncertified {
-                            error: CertifyError::Escalated { check, .. },
-                            ..
-                        }) = join.error()
-                        else {
-                            return false;
-                        };
-                        let pinned = if tol.eps() == 1e-6 {
-                            CertCheck::TransversalityTube
-                        } else {
-                            CertCheck::PlaneNurbsHullValue
-                        };
-                        marches && (tol.eps() == 1e-6 || tol.eps() < 1e-9) && *check == pinned
+                    // At the least ε, the result's volume, on a leaf wall's face
+                    // under a trim image past the trimmed lane's span
+                    // limit.
+                    BooleanError::ResultInvalid { findings } => {
+                        use pncad::geom_brep::PropsError;
+                        use pncad::topo::{MassPropsError, ValidationError};
+                        marches
+                            && tol.eps() < 1e-9
+                            && findings.as_slice().iter().all(|finding| {
+                                matches!(
+                                    finding,
+                                    ValidationError::VolumeUncomputable {
+                                        source: MassPropsError::Face {
+                                            source: PropsError::QuadratureUnsupported { what },
+                                            ..
+                                        },
+                                        ..
+                                    } if what.contains(SPAN_LIMIT)
+                                )
+                            })
                     }
                     // PINNED, not wanted: a scalar handed no march lane (the
                     // K sweep's) reads the ridge wall's section one refusal

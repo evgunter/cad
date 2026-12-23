@@ -2,12 +2,11 @@
 id: cone-nappe-is-decided-in-five-places
 kind: issue
 title: which nappe of a cone a face or point lies on is decided by five predicates in four files — one fact, five spellings, none reconciled
-status: parked
+status: open
 opened: 2026-09-08
 priority: P1
 cost: H
 design: true
-blocked_on: [5500]
 ---
 
 
@@ -153,3 +152,9 @@ PRED folded into PREDTAIL (Ev, in chat, 2026-10-26): PRED was handed back
 PRED's parked rows beside its tail. Id, body and blocker unchanged.
 
 Moved from PREDTAIL to HONEONE on 2026-11-02, by `git mv`, when PREDTAIL merged into HONEONE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the two came in under one budget.
+
+## Un-parked (2026-12-22)
+
+PRs 5500 and 5674 merged (2026-10-26, 2026-10-25). The per-point names of
+the re-census are still separate predicates on main, so the design question
+stands: one home for the sites that escalate and the sites that fold.

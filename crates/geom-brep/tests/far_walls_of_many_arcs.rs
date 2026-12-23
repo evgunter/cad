@@ -49,12 +49,12 @@ fn frame<T: Decide>() -> (Point3<T>, Vec3<T>, Vec3<T>, Vec3<T>) {
 }
 
 /// The stated frame `(o, n, x)`, minted at `f64` and lifted to `T`
-/// (`Frame::map_scalar`): at `Interval` the enclosure of the rotation it
+/// (`Frame`'s walk): at `Interval` the enclosure of the rotation it
 /// names, about an ulp of each axis, where squaring the lifted vectors
 /// there would carry the squaring's own width at every carrier.
 fn placed<T: Decide>() -> geom::Frame<T> {
     let (o, n, x, _) = frame::<f64>();
-    geom::Frame::new(o, n, x).map_scalar(T::from_f64)
+    geom::Frame::new(o, n, x).fixture_at(T::from_f64)
 }
 
 fn at<T: Decide>(c: f64, s: f64, h: f64) -> Point3<T> {
@@ -108,7 +108,7 @@ fn meridian<T: Decide>(major: f64, minor: f64, u: f64, v0: f64, v1: f64) -> Loop
     let (_, _, x, y) = frame::<f64>();
     let (s, c) = u.sin_cos();
     let (out, normal) = (x * c + y * s, x * s - y * c);
-    let lifted = geom::Frame::new(Point3::origin(), normal, out).map_scalar(T::from_f64);
+    let lifted = geom::Frame::new(Point3::origin(), normal, out).fixture_at(T::from_f64);
     edge(
         Curve3::Circle(geom::Circle::new(
             lifted.with_origin(at(major * c, major * s, 0.0)),

@@ -31,9 +31,9 @@ fn v<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
 }
 
 /// A unit direction `(x, y, z)`, checked at `f64` and lifted into `T` as
-/// a direction ([`geom_core::UnitVec3::map_scalar`]).
+/// a direction (`UnitVec3`'s walk).
 fn unit<T: Real>(x: f64, y: f64, z: f64) -> geom_core::UnitVec3<T> {
-    geom_core::UnitVec3::checked(Vec3::new(x, y, z)).map_scalar(T::from_f64)
+    geom_core::UnitVec3::checked(Vec3::new(x, y, z)).fixture_at(T::from_f64)
 }
 
 /// `(x, y, z)` turned a third of a turn about `(1, 1, 1)` to `(z, x, y)`,

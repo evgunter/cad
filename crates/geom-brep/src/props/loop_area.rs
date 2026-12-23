@@ -538,7 +538,7 @@ mod tests {
             geom_core::spline::Knots::from(
                 KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
             )
-            .lift(geom_core::Real::from_f64),
+            .fixture_at(geom_core::Real::from_f64),
             vec![c(0.0, 0.0), c(1.0, 2.0), c(2.0, 0.0), c(3.0, 1.0)],
             vec![geom_core::Real::one(); 4],
         )
@@ -624,7 +624,7 @@ mod tests {
         use geom_core::interval::certification::Certification;
         let iv = super::super::bracket::pt;
         let lane = super::super::rational_rim::rational_edge_q(
-            &rational.map_scalar(iv),
+            &rational.fixture_at(iv),
             iv(0.1),
             iv(0.9),
             true,

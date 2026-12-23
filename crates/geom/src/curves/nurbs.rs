@@ -222,6 +222,21 @@ struct PlanChain<'a, C, T> {
     fresh: &'a dyn Fn(f64) -> T,
 }
 
+/// Whether two bases are one: one knot structure, and every knot value and
+/// weight one value by `same`.
+fn all_same<T: Real>(
+    knots: &Knots<T>,
+    other_knots: &Knots<T>,
+    weights: &[T],
+    other_weights: &[T],
+    same: &impl Fn(T, T) -> bool,
+) -> bool {
+    let all = |a: &[T], b: &[T]| a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| same(x, y));
+    knots.structure() == other_knots.structure()
+        && all(knots.values(), other_knots.values())
+        && all(weights, other_weights)
+}
+
 macro_rules! nurbs_curve {
     ($Curve:ident, $Window:ident, $Point:ident, $Vector:ident, $dim:literal, $($c:ident),+ $(; memo $spans:ident)?) => {
         #[doc = concat!("The control window one knot span selects on **one** [`", stringify!($Curve), "`]")]
@@ -525,7 +540,7 @@ macro_rules! nurbs_curve {
                 net::carrier_knots(&knots)?;
                 let weight_channel = net::weight_channel(&weights)?;
                 net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
-                let weights = Weights::from_point_parts(weights, weight_channel);
+                let weights = Weights::points(weights)?;
                 Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? })
             }
 
@@ -674,17 +689,22 @@ macro_rules! nurbs_curve {
                     accel_spans: _,
                     $($spans: _,)?
                 } = other;
-                let all = |a: &[T], b: &[T]| {
-                    a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| same(x, y))
-                };
-                knots.structure() == other_knots.structure()
-                    && all(knots.values(), other_knots.values())
+                all_same(knots, other_knots, weights.values(), other_weights.values(), &same)
                     && control.len() == other_control.len()
                     && control
                         .iter()
                         .zip(other_control)
                         .all(|(p, q)| true $(&& same(p.$c, q.$c))+)
-                    && all(weights.values(), other_weights.values())
+            }
+
+            /// **Whether `other` is on this curve's basis**: one knot
+            /// structure, and every knot value and weight one value by
+            /// `same`; the control points are not read. Two curves on one
+            /// basis differ by the same rational combination of their
+            /// control points' differences at every parameter.
+            pub fn same_basis(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+                let weights = (self.weights.values(), other.weights.values());
+                all_same(&self.knots, &other.knots, weights.0, weights.1, &same)
             }
 
             /// The parameter domain (first knot at multiplicity
@@ -727,26 +747,34 @@ macro_rules! nurbs_curve {
                 Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? }
             }
 
-            /// The same curve read at another scalar: `f` applied to
-            /// every control coordinate, every weight and once per knot
-            /// breakpoint ([`Knots::lift`]), the knot structure and the
-            /// weights' value channel carried over. Construction goes
+            /// **A test's fixture built at `U`**, every number through `f`, by
+            /// the walk its record map takes: test builds only.
+            #[cfg(any(test, feature = "test-support"))]
+            #[must_use]
+            pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> $Curve<U> {
+                self.walk_by(&geom_core::lift::Stated(f))
+            }
+
+            /// The same curve read at another scalar by a record walk:
+            /// every control coordinate through `walk`, the knots and
+            /// the weights by their own record walks
+            /// ([`geom_core::scalar_map::MapScalar`]), their structure
+            /// and value channel carried over. Construction goes
             /// through [`Self::from_validated_parts`], which states why
             /// no re-validation is run.
             ///
-            /// A structural map, not an evaluation: `f` is a lift that
-            /// keeps every value's point (`Real::from_f64`,
-            /// `Dual::constant`, an interval's point), and then the
-            /// lifted curve evaluates to the source and its structure is
-            /// still its values' value channel. What a poisoned net
-            /// lifts to is argued once, in
-            /// `crate::scalar_lift`'s module docs.
+            /// A structural map, not an evaluation: the walk is sealed
+            /// and keeps every value's point, so the lifted curve
+            /// evaluates to the source and its structure is still its
+            /// values' value channel. What a poisoned net lifts to is
+            /// argued once, in `crate::scalar_lift`'s module docs.
             #[must_use]
-            pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> $Curve<U> {
+            pub(crate) fn walk_by<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> $Curve<W::To> {
+                use geom_core::scalar_map::MapScalar;
                 $Curve::from_validated_parts(
-                    self.knots.lift(&f),
-                    self.control.iter().map(|p| p.map(&f)).collect(),
-                    self.weights.lift(&f),
+                    self.knots.walked(walk),
+                    self.control.iter().map(|p| p.map(|x| walk.of(x))).collect(),
+                    self.weights.walked(walk),
                 )
             }
 
@@ -823,10 +851,11 @@ macro_rules! nurbs_curve {
             /// Each step's coefficient, weight and `λ` formed at `T`
             /// from the held knots and weights
             /// ([`spline::CurvePlan::apply_rational`]), points via
-            /// `lerp(x, y, λ)`, the fixed association. The weights'
-            /// value channel is the final plan's, which the plans
-            /// computed on the channel with the same operations, and
-            /// whose every written weight the plan admitted
+            /// `lerp(x, y, λ)`, the fixed association. The weights are
+            /// points at a projective scalar, so their value channel is
+            /// read off them ([`Weights::points`]), the plans' own
+            /// computed by the same operations; every written weight the
+            /// plan admitted
             /// (`geom_core::spline::algebra`'s written-weight check:
             /// strictly positive and finite, or the plan refused). That
             /// holds of reference plans, the only ones a carrier at a
@@ -839,9 +868,9 @@ macro_rules! nurbs_curve {
                 T: ProjectiveScalar,
             {
                 let PlanChain { curve, plans, fresh } = self;
-                let Some(last) = plans.last() else {
+                if plans.is_empty() {
                     return Ok(curve.clone());
-                };
+                }
                 if !plans.iter().all(spline::CurvePlan::is_reference) {
                     return Err(KnotAlgebraError::StandInPlan);
                 }
@@ -857,7 +886,8 @@ macro_rules! nurbs_curve {
                     );
                     knots = knots.restructure(plan.knots().clone(), fresh);
                 }
-                Ok($Curve::from_validated_parts(knots, control, Weights::from_point_parts(weights, last.weights().to_vec())))
+                let weights = Weights::points(weights).map_err(KnotAlgebraError::Structure)?;
+                Ok($Curve::from_validated_parts(knots, control, weights))
             }
 
             /// The net as `(w·P, w)` through
@@ -2379,7 +2409,7 @@ mod tests {
             let mut k = vec![0.0, 0.0];
             k.extend((1..n - 1).map(|i| f64::from(u32::try_from(i).unwrap())));
             k.extend([f64::from(u32::try_from(n - 1).unwrap()); 2]);
-            Knots::lift(
+            Knots::fixture_at(
                 &Knots::from(KnotVector::clamped(k, 1).unwrap()),
                 Interval::from_f64,
             )
@@ -2481,7 +2511,7 @@ mod tests {
         weights: impl Fn(usize) -> U,
     ) -> NurbsCurve3<U> {
         NurbsCurve3::new(
-            Knots::lift(c.knot_values(), &lift),
+            Knots::fixture_at(c.knot_values(), &lift),
             c.control().iter().map(|p| p.map(&lift)).collect(),
             (0..c.control().len()).map(weights).collect(),
         )
@@ -2601,7 +2631,7 @@ mod tests {
     fn a_session_never_fills_the_speed_memo() {
         use geom_core::SymBudget;
         use geom_core::sym::with_session;
-        let c = swaying().map_scalar(Sym::<f64>::from_f64);
+        let c = swaying().fixture_at(Sym::<f64>::from_f64);
         let budget = SymBudget {
             max_terms: 64,
             max_degree: 8,
@@ -2651,7 +2681,7 @@ mod tests {
             Some(fresh.to_bits()),
             "a clone carries the memo of the same value"
         );
-        let s = swaying().map_scalar(Sym::<f64>::from_f64);
+        let s = swaying().fixture_at(Sym::<f64>::from_f64);
         let budget = SymBudget {
             max_terms: 64,
             max_degree: 8,

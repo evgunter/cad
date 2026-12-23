@@ -409,13 +409,13 @@ where
     let r = (1.0 - z * z).sqrt();
     let (a, b) = (Point3::new(r, 0.0, z), Point3::new(-r, 0.0, z));
     let (pi, tau) = (core::f64::consts::PI, core::f64::consts::TAU);
-    let rim = cut_circle(z).map_scalar(geom_core::lift::Stated(lift));
+    let rim = cut_circle(z).fixture_at(geom_core::lift::Stated(lift));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(point(a), geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: sphere.map_scalar(geom_core::lift::Stated(&lift)),
+            surface: sphere.fixture_at(geom_core::lift::Stated(&lift)),
             sense: geom_brep::FaceSense::ALONG,
         },
     )
@@ -438,7 +438,7 @@ where
             },
             EdgeCurveSpec::arc_of_circle(rim, lift(pi), lift(tau)).unwrap(),
             FaceSurface::New {
-                surface: cut_plane(z, false).map_scalar(geom_core::lift::Stated(&lift)),
+                surface: cut_plane(z, false).fixture_at(geom_core::lift::Stated(&lift)),
                 sense: geom_brep::FaceSense::ALONG,
             },
             tol,

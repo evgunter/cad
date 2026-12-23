@@ -138,6 +138,22 @@ driver's walk over the prefix, reading the tip it stops at):
 The first pass reads the traces off the nominal f64 evaluation, and
 every lane re-reads them at its own scalar.
 
+What a prefix has drawn is its own door, `profile::prefix_emission`,
+the same walk read at its end: per piece a step of the prefix emitted,
+named by its step and role, where it starts and what it runs along (an
+arc's centre, a straight's ray, the director its segment stores). A
+piece no step of the prefix emitted is `NotYetEmitted`, a fillet's
+run in and arc included until the step that binds its arrival. A piece
+its fit draws as no segment is reported from its construction: where
+its run would start, on its side's carrier (PATHS-DESIGN §1b,
+"constructed"). No later step moves an emitted piece's start or
+carrier, but for the seam fillet's close, which retrims the first
+piece, a straight (`tests/prefix_emission.rs`). On a line incoming the
+start moves along that piece's director and its ray stays; on an arc
+incoming the start is the tangency's projection off the fillet's
+centre and the piece takes its ray again from its chord, so both its
+start and its ray leave the old line by the construction's rounding.
+
 The edit door and the load door ask a program only its lattice of
 verbs (`ProgramRefusal::Transition`), which no binding moves: the walk
 `chain_shape` takes over the steps with their values erased
@@ -744,7 +760,12 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   full turn is ONE segment at ONE vertex (|Δθ| = 2π), so a closed
   carrier is one edge. A segment also records the unit directions its
   construction made, a line's director and an arc's radial at each
-  end (see `ConstructedSegment`). The verb that drew the segment
+  end (see `ConstructedSegment`). A line records its director and its
+  length, minted together so that its start plus its length along its
+  director is its end as a formula (`Stride`): the exact axis and the
+  other component signed by the axis's sense, the chord's unit and norm
+  from one read, or the length a verb stated beside the direction it
+  drew along. The verb that drew the segment
   records them: a construction that has the direction holds it
   exactly, and a hop between two
   points is given its director by the one mint, which that hop's
@@ -752,20 +773,39 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   identically zero by the symbolic tier's structural question
   (ERROR-DESIGN E12), signed by a
   reading of the other component; the chord over its length
-  otherwise). A table carries none, and has its minted the same way,
-  once at validate. Each is a `geom_core::UnitVec2`, a unit by the
-  maker that made it. A door that needs a direction reads it here, and
-  the mint is the one place that divides the difference of two
-  vertices by its length. The
+  otherwise). A line's stride reaches the chain only as its head holds
+  it: a side a verb measured from the pen keeps that stride where its
+  segment starts at the pen. Where the construction puts both of a
+  line's ends on a held unit's ray, the line records that unit beside
+  its chord read along it: a line×line fillet's run in along its
+  incoming ray, from the ray's origin or a head trailing it on that
+  carrier, and a first side that fillet retrimmed at the seam (its new
+  start the corner moved along the side's director). Every other
+  segment that starts at a tangent point has its stride minted from its
+  own chord: a side or hop leaving a fillet ends where the pen does,
+  off the tangent point's ray by up to the director's rounding times
+  the setback, which a hairpin's setback carries past the band; so a hop a fillet trimmed records its trimmed chord's stride
+  while its junction checks read the hop's director, two directions
+  that agree over the reals. A table carries
+  none, and has its minted the same way, once at validate. Each
+  direction is a `geom_core::UnitVec2`, a unit by the maker that made
+  it. A door that needs a direction or a line's extent reads it here,
+  and the mint is the one place a recorded direction is the difference
+  of two vertices divided by its length; validation's own segment
+  predicates divide the chord again for their margins
+  (`seg::ChordFrame`), and no door reads that quotient. The
   form is redundant (the vertices lie on the
   carrier, a recorded direction agrees with them, Δθ agrees with them
   mod 2π, 0 < |Δθ| ≤ 2π), and those
   consistency conditions are never trusted: each is either checked at
-  validate (a table) or holds by construction (a constructed arc),
-  proved by what built the arc over the reals and checked at the
+  validate (a table, whose lines' strides validation mints itself) or
+  holds by construction (a constructed arc or line), proved by what
+  built it over the reals and checked at the
   scalar it was built in, by an exact scalar's registered identities or
   by the door that built it reading a point scalar's stored form back
-  against the authored data, and none is decided twice (where each
+  against the authored data (a line's stride against its own segment's
+  end; at an exact scalar a stride is its mint's form, which reaches
+  that end over the reals, and is not read), and none is decided twice (where each
   is decided: `crates/profile/README.md`); a stored carrier is carried
   verbatim, including across scalars, and never re-derived from its
   vertices. The authored shape lives in the program, which is what a

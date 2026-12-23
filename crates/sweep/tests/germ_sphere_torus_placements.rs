@@ -93,6 +93,16 @@ fn outcome(got: &Result<topo::BooleanResult<f64>, BooleanError>) -> String {
     }
 }
 
+/// The ring's operands: the ball at the origin, and the donut turned
+/// `0.7` about `x` and moved to `(0.1, 0.35, 0.2)`.
+fn the_ring() -> (AtRestBody<f64>, AtRestBody<f64>) {
+    let origin = Vec3::new(0.0, 0.0, 0.0);
+    (
+        placed(&ball(), Vec3::unit_x(), 0.0, origin),
+        placed(&donut(), Vec3::unit_x(), 0.7, Vec3::new(0.1, 0.35, 0.2)),
+    )
+}
+
 /// **A ball against a donut at four placements builds**: each union's
 /// chorded sphere faces and its torus faces measure through the
 /// rotational lane, the torus ring's face and the faces of a ring's run
@@ -102,11 +112,8 @@ fn outcome(got: &Result<topo::BooleanResult<f64>, BooleanError>) -> String {
 fn a_ball_against_a_donut_carries_onto_the_torus_and_builds() {
     let tol = Tol::witness();
     let origin = Vec3::new(0.0, 0.0, 0.0);
-    let (ball0, donut0) = (
-        placed(&ball(), Vec3::unit_x(), 0.0, origin),
-        placed(&donut(), Vec3::unit_x(), 0.0, origin),
-    );
-    let ring = placed(&donut(), Vec3::unit_x(), 0.7, Vec3::new(0.1, 0.35, 0.2));
+    let (ball0, ring) = the_ring();
+    let donut0 = placed(&donut(), Vec3::unit_x(), 0.0, origin);
     let about = placed(
         &donut(),
         Vec3::new(1.0, 1.0, 0.0),
@@ -301,4 +308,36 @@ fn every_op() {
         ("B∖O", Keep::BLessO, topo::subtract(&b, &o, tol)),
     ];
     every_op_meets_once(&ops, &o, &b);
+}
+
+/// **The ring's solid is embedded through its section's join**: the
+/// union of [`the_ring`]'s operands (the first of
+/// [`a_ball_against_a_donut_carries_onto_the_torus_and_builds`]), its one
+/// solid asked as the at-rest gate asks it (`clearance::embedded`, depth
+/// 40, 65,536 pairs). Its torus and sphere share a closed spline section
+/// with one vertex; the cells holding that join are presented across it
+/// and parted by the section's graph, each read on across its own join.
+/// Red, `Uncertified` at the section edge on the departure arm, where the
+/// presentation or the graph reads the closed spline only up to its
+/// span's end.
+#[test]
+fn the_rings_solid_is_embedded_through_its_sections_join() {
+    let tol = Tol::witness();
+    let (ball0, ring) = the_ring();
+    let built = topo::union(&ball0, &ring, tol).expect("the ring builds");
+    let at = &built.body().expect("a body").body;
+    let g = at.geometric();
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    for (solid, _) in at.solids() {
+        let faces = at.faces_of_solid(solid).expect("its faces");
+        let verdict = topo::clearance::embedded(&g, faces, band, budgets).verdict;
+        assert!(
+            matches!(verdict, topo::clearance::Embedding::Embedded),
+            "the ring's solid {solid:?}: {verdict:?}"
+        );
+    }
 }

@@ -19,6 +19,7 @@ use crate::pair_section::{
     ComponentShape, Components, NodeLine, PairSection, PairSide, RaySense, SectionNode,
     SectionRead, SsiLane, pair_section,
 };
+use crate::ssi::SsiTube;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the run's tolerance forms a band")
@@ -1040,6 +1041,116 @@ fn a_node_is_listed_and_carried_to_at_every_scale() {
     }
 }
 
+/// The edge certificate of `carrier` over `(t0, t1)` as the
+/// `Intersection` of `partner` and `wall`, at rest.
+fn chord_at_rest(
+    carrier: &geom::Curve3<f64>,
+    (t0, t1): (f64, f64),
+    (partner, wall): (&Surface<f64>, &Surface<f64>),
+    extent: f64,
+) -> Result<crate::certify::EdgeCurve<f64>, crate::certify::CertifyError> {
+    use crate::certify::{EdgeCurve, EdgeCurveSpec, NurbsLane};
+    use crate::description::{CurveSelector, EdgeDescriptionSpec, SurfacePair};
+    let mut arena = slotmap::SlotMap::<crate::keys::SurfaceKey, Surface<f64>>::with_key();
+    let (k_a, k_b) = (arena.insert(partner.clone()), arena.insert(wall.clone()));
+    EdgeCurve::certify(
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(k_a, k_b),
+                selector: CurveSelector::Witness(carrier.mid_point(t0, t1)),
+            },
+            carrier: carrier.clone(),
+            param_start: t0,
+            param_end: t1,
+        },
+        carrier.eval(t0),
+        carrier.eval(t1),
+        move |k| arena.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
+        crate::ReachBounds::exact(geom_core::test_support::fixture_lever(extent)),
+        band(),
+        NurbsLane::certified(),
+    )
+}
+
+/// **A chord of a carried node arc certifies at rest** (C2's node end,
+/// read again about the edge's end vertex): each of the four arcs the
+/// cross and the 78° node carry to their node on a plane, and the cross
+/// to its node on the sphere of radius 100 resting there, over its whole
+/// span, the half that ends at the node and the tenth that does; against
+/// the plane at walls a hundredth, one and a hundred units across. The
+/// wall's image of the arc is built on the arc's own knots, graded toward
+/// the node as the trace graded them, so its end span lies in the node's
+/// box as the trace's did, and the tenth's tube ends in the node's box at
+/// the node's end and at no other.
+///
+/// Red against: the image built on a uniform chain
+/// (`carrier_image::chain` reading every carrier as a closed form),
+/// whose end span is far wider than the node's box: every chord refuses
+/// `TubeStraddles`.
+#[test]
+fn a_carried_node_arcs_chord_certifies_at_rest() {
+    let mut poses: Vec<(String, f64, Surface<f64>, Surface<f64>)> = Vec::new();
+    for s in [0.01, 1.0, 100.0] {
+        for (what, wall) in scaled(s) {
+            poses.push((format!("{what} at {s}"), s, level(0.0), wall));
+        }
+    }
+    let ball = Surface::Sphere {
+        frame: geom::Frame::new(pt(0.5, 0.5, 100.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(100.0, Tol::witness()),
+    };
+    poses.push(("the cross under a sphere".to_owned(), 1.0, ball, cross()));
+    for (what, s, partner, wall) in &poses {
+        let carried = built(partner, wall)
+            .unwrap_or_else(|e| panic!("{what}: {e:?}"))
+            .carry(Some(SsiLane::marched()), band())
+            .unwrap_or_else(|e| panic!("{what}: carries: {e:?}"));
+        assert_eq!(carried.components().len(), 4, "{what}: four arcs");
+        for (k, arc) in carried.components().iter().enumerate() {
+            let (t0, t1) = arc.span;
+            let [start, _] = arc.shape.nodes();
+            // The chord's far end from the node, `share` of the span.
+            let toward = |share: f64| match start {
+                Some(_) => (t0, t0 + share * (t1 - t0)),
+                None => (t1 - share * (t1 - t0), t1),
+            };
+            for (chord, span) in [
+                ("whole", (t0, t1)),
+                ("the node's half", toward(0.5)),
+                ("the node's tenth", toward(0.1)),
+            ] {
+                let read = chord_at_rest(&arc.carrier, span, (partner, wall), *s);
+                assert!(
+                    read.is_ok(),
+                    "{what}, arc {k}, {chord}: certifies at rest: {:?}",
+                    read.err()
+                );
+            }
+            let Surface::Nurbs(net) = wall else {
+                unreachable!("the poses' walls are splines")
+            };
+            let tube = crate::edge_nurbs::residual_nurbs_limbs(
+                &arc.carrier,
+                toward(0.1),
+                partner,
+                net,
+                geom_core::test_support::fixture_lever(*s),
+                band(),
+            )
+            .unwrap_or_else(|e| panic!("{what}, arc {k}: the limbs hold: {e:?}"))
+            .tube;
+            let SsiTube::Chart { nodes, .. } = tube else {
+                panic!("{what}, arc {k}: proved on the wall's chart: {tube:?}");
+            };
+            assert_eq!(
+                nodes.map(|n| n.is_some()),
+                [start.is_some(), start.is_none()],
+                "{what}, arc {k}: the tube ends in the node's box at the node alone"
+            );
+        }
+    }
+}
+
 /// **A lemniscate a hundredth of a unit across is listed and carried**:
 /// its node's two loops each carried to it at both ends. Red against the
 /// node's fine pad reaching past `ssi::certify::NODE_PAD_REACH` of one
@@ -1203,6 +1314,7 @@ fn hand_built(
                 pad_u: 0.01,
                 pad_v: 0.01,
                 nodes: node,
+                layout: crate::ssi::ChartLayout::Runs,
             },
             tube_transversality: 1.0,
             tube_boxes: 3,
@@ -1341,6 +1453,9 @@ fn a_witness_is_read_in_an_arcs_own_window() {
     );
     let plane = level(0.0);
     let form = crate::ssi::residual::ImplicitForm::of(&plane).unwrap();
+    if let Err(why) = crate::ssi::certify::chart_proves(&b, net, &form, band()) {
+        panic!("the chart probe proves the hand-built tube at its pads: {why:?}");
+    }
     let got = super::witness(
         &b,
         net,

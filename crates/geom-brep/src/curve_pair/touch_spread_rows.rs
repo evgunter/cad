@@ -247,8 +247,8 @@ fn a_closed_forms_touch_is_held_to_its_angles_enclosure() {
             ),
         };
         let (x, y) = (
-            x.map_scalar(geom_core::lift::Stated(widen)),
-            y.map_scalar(geom_core::lift::Stated(widen)),
+            x.fixture_at(geom_core::lift::Stated(widen)),
+            y.fixture_at(geom_core::lift::Stated(widen)),
         );
         let got = meet(&Span::new(&x, tx), &Span::new(&y, ty), admitted(eps)).map_err(|e| e.fault);
         assert!(

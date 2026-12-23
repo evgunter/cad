@@ -1394,6 +1394,17 @@ pub enum EulerOpError {
         /// The sagitta's diagnostic.
         diag: geom_core::Indeterminate,
     },
+    /// [`Body::split_edge`](crate::construction::Construct::split_edge) of a smooth edge (a tangency or a pair):
+    /// every station of the must-carry rule over a child reads the join
+    /// smooth, and the kernel holds no bound that carries that class
+    /// across the child between them ([`geom_brep::MustCarryRung::Span`]):
+    /// a limit of the kernel, which no move of the faces reaches.
+    SplitSmoothUnspanned {
+        /// The edge being split.
+        edge: EdgeKey,
+        /// The reading's diagnostic.
+        diag: geom_core::Indeterminate,
+    },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) of a smooth edge (a tangency or a pair): a
     /// station of the must-carry rule over a child reads the two faces
     /// at a corner ([`geom_brep::MustCarryRefusal::Refuted`]), against
@@ -1772,6 +1783,18 @@ impl EulerOpError {
                     diag.ending(crate::split::SMOOTH_PIECE_LEVER),
                 )
                 .to_string(),
+            Self::SplitSmoothUnspanned { diag, .. } => geom_brep::recourse::undecided_at(
+                diag,
+                "whether a piece of a split smooth edge stays smooth between the points it is \
+                 read at",
+                at.map(|at| {
+                    geom_brep::recourse::not_yet(
+                        geom_brep::recourse::RefusedArm::Undecided(diag),
+                        at,
+                    )
+                }),
+            )
+            .to_string(),
             Self::SplitSmoothBendEscalated { diag, .. } => diag
                 .undecided(
                     "whether the faces of a piece of a split smooth edge curve apart along it \
@@ -2152,6 +2175,15 @@ pub(crate) fn every_euler_op_error_once()
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
                 predicate: Some("tangent_second_order"),
+                terminal_sliver: false,
+            },
+        },
+        EulerOpError::SplitSmoothUnspanned {
+            edge: ek,
+            diag: geom_core::Indeterminate {
+                margin: geom_core::MarginDiag::value(-0.5),
+                band: Band::new(1e-9, 1e-8).unwrap(),
+                predicate: Some("wedge_chart_span"),
                 terminal_sliver: false,
             },
         },
@@ -6249,16 +6281,17 @@ mod tests {
 
     #[test]
     fn a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it() {
-        // Pinned red: the pcurve pass reports the split circle's in-band
-        // `General` image ahead of the pillow's unminted face
+        // Pinned red: the pcurve pass reports the split circle's image,
+        // which the wall misses at the cap of its chain at this ε, ahead
+        // of the pillow's unminted face
         // (`work/pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-general-lane-at-1e-12`).
         test_utils::pinned_red::row(
             Tol::witness().eps(),
             &[test_utils::least_eps()],
             "the fan mev split",
             &[
-                "Escalated { check: GeneralLane",
-                "ssi_hull_value_chart",
+                "FittedCertificate { limb: Some(ImageMiss)",
+                "at the cap of the chain",
                 "Pcurve { finding: Unminted",
             ],
             a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it_row,

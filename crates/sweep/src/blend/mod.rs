@@ -345,6 +345,12 @@ pub enum BlendDecision {
     /// The surgery routes only smooth joins here, so it passes only at
     /// zero: a wedge decided transverse refutes the routing.
     ContactWedge,
+    /// `wedge_chart_span`: whether the band meets a face it touches along
+    /// all of a contact edge as it meets it at the stations the
+    /// must-carry rule reads ([`geom_brep::WedgeRung::Span`]). No bound
+    /// the kernel holds carries the stations' class across the edge: a
+    /// limit of the kernel, which no move of the blend reaches.
+    ContactSpan,
     /// `tangent_second_order`: the must-carry rule's second-order
     /// separation at a contact edge, read once every station is
     /// smooth first-order ([`geom_brep::WedgeRung::Bend`]).
@@ -396,7 +402,7 @@ pub enum BlendDecision {
 impl BlendDecision {
     /// Every decision, for the suites that read the closed set.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Size,
         Self::RadiusHeadroom,
         Self::FaceClearance,
@@ -415,6 +421,7 @@ impl BlendDecision {
         Self::SupportCoaxiality,
         Self::ContactArm,
         Self::ContactWedge,
+        Self::ContactSpan,
         Self::ContactSecondOrder,
         Self::CornerIndependence,
         Self::CapTransverse,
@@ -449,6 +456,7 @@ impl BlendDecision {
         match rung {
             geom_brep::MustCarryRung::Arm => Self::ContactArm,
             geom_brep::MustCarryRung::Wedge => Self::ContactWedge,
+            geom_brep::MustCarryRung::Span => Self::ContactSpan,
             geom_brep::MustCarryRung::Bend => Self::ContactSecondOrder,
         }
     }
@@ -473,6 +481,7 @@ impl BlendDecision {
             Self::SupportCoaxiality => "fillet3_support_coaxiality",
             Self::ContactArm => "dihedral_arm",
             Self::ContactWedge => geom_brep::DIHEDRAL_WEDGE,
+            Self::ContactSpan => "wedge_chart_span",
             Self::ContactSecondOrder => geom_brep::TANGENT_SECOND_ORDER,
             Self::CornerIndependence => "fillet3_corner_independence",
             Self::CapTransverse => "fillet3_cap_transverse",
@@ -524,6 +533,10 @@ impl BlendDecision {
             ),
             Self::ContactWedge => {
                 "whether the band meets a face it touches smoothly or at an angle"
+            }
+            Self::ContactSpan => {
+                "whether the band meets a face it touches along all of the contact as it meets \
+                 it where the contact is read"
             }
             Self::ContactSecondOrder => "whether the faces curve apart",
             Self::CornerIndependence => {
@@ -605,6 +618,8 @@ impl BlendDecision {
             Self::SupportCoaxiality => FILLET3_SPINE_KIND_RECOURSE,
             Self::ContactArm => FILLET3_CONTACT_ARM_RECOURSE,
             Self::ContactWedge => FILLET3_CONTACT_WEDGE_RECOURSE,
+            // No lever reaches a limit of the kernel: its one ending.
+            Self::ContactSpan => geom_core::NOT_YET_ENDING,
             Self::ContactSecondOrder => FILLET3_CONTACT_RECOURSE,
             Self::CornerIndependence => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::CapTransverse => FILLET3_CAP_TILT_RECOURSE,
@@ -646,6 +661,7 @@ impl BlendDecision {
             Self::ChainG1
             | Self::SupportCoaxiality
             | Self::ContactWedge
+            | Self::ContactSpan
             | Self::CapTransverse
             | Self::ContactCapRing
             | Self::ContactCapsOnePlane
@@ -692,7 +708,11 @@ impl BlendDecision {
         arm: RefusedArm<'_>,
         at: impl Into<geom_brep::recourse::ReadAt>,
     ) -> String {
-        self.recourse_with(self.lever(), arm, at)
+        match self {
+            // A limit of the kernel: no lever of the blend reaches it.
+            Self::ContactSpan => geom_brep::recourse::not_yet(arm, at),
+            _ => self.recourse_with(self.lever(), arm, at),
+        }
     }
 
     /// The one ending a refusal of this decision carries on `arm`, led
@@ -2420,7 +2440,9 @@ pub enum KnifeRefusal {
 /// to reach, which tier 3 refuses, so it has none (`None`).
 const fn mixed_recourse(stations: geom_brep::MixedStations) -> Option<&'static str> {
     match stations {
-        geom_brep::MixedStations::Class { .. } => Some(FILLET3_WEDGE_RECOURSE),
+        geom_brep::MixedStations::Class { .. } | geom_brep::MixedStations::Turn { .. } => {
+            Some(FILLET3_WEDGE_RECOURSE)
+        }
         geom_brep::MixedStations::Sign { .. } => Some(FILLET3_WEDGE_TURN_RECOURSE),
         geom_brep::MixedStations::Pairing { .. } | geom_brep::MixedStations::End { .. } => None,
     }
@@ -3229,10 +3251,11 @@ mod recourse_tests {
     /// lever with no tolerance (a smaller one decides a wedge
     /// transverse, which the surgery refuses), and the second-order
     /// separation on its lever with the tolerance that decides it, which
-    /// either definite sign passes.
+    /// either definite sign passes. A span no bound carries ends as a
+    /// limit of the kernel, with no lever and no tolerance.
     #[test]
     fn a_contact_escalation_ends_as_the_decision_its_reading_asks() {
-        use crate::swept::must_carry_fixtures::{arm, second_order, wedge};
+        use crate::swept::must_carry_fixtures::{arm, second_order, span, wedge};
         // At the least ε the second-order separation's tolerance stands
         // down; the decisions, levers and subjects still run.
         let tightens = !test_utils::the_offer_stands_down(
@@ -3242,6 +3265,7 @@ mod recourse_tests {
         for (escalation, want, offers) in [
             (arm(), BlendDecision::ContactArm, false),
             (wedge(), BlendDecision::ContactWedge, false),
+            (span(), BlendDecision::ContactSpan, false),
             (second_order(), BlendDecision::ContactSecondOrder, true),
         ] {
             let source = escalation.diag();
@@ -3262,6 +3286,11 @@ mod recourse_tests {
             .render(geom_brep::recourse::Reading::Build);
             assert!(text.contains(want.lever()), "{want:?}: {text}");
             assert!(text.contains(want.subject()), "{want:?}: {text}");
+            assert_eq!(
+                text.contains(geom_core::NOT_YET_ENDING),
+                want == BlendDecision::ContactSpan,
+                "{want:?}: {text}"
+            );
             assert_eq!(
                 text.contains("tighten the tolerance below "),
                 offers && tightens,
@@ -3365,6 +3394,11 @@ mod recourse_tests {
             }
             BlendError::SpineUnsupported { .. } => Recourse::Exactly(FILLET3_SPINE_KIND_RECOURSE),
             BlendError::ChamferArmUnsupported { .. } => Recourse::Exactly(CHAMFER_ARM_RECOURSE),
+            // A limit of the kernel: its one ending, and no lever.
+            BlendError::Escalated {
+                decision: BlendDecision::ContactSpan,
+                ..
+            } => Recourse::None,
             BlendError::Escalated { decision, .. } => Recourse::Exactly(decision.lever()),
             // The surgery's own frontiers (D2 addendum row 2).
             BlendError::UnsupportedChain { .. } => Recourse::Exactly(FILLET3_ASSEMBLY_RECOURSE),

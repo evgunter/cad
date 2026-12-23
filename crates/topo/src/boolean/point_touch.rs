@@ -270,6 +270,10 @@ fn placed<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// The placement's, for a torn face.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a touch's margin, read ahead of the stage that meets the pair; what it asked is not the outcome's where it does not decide"
+)]
 pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),

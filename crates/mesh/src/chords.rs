@@ -81,8 +81,6 @@ use std::collections::HashMap;
 use geom::Curve3;
 use geom_brep::{ChartAxis, NoSpeedBound, Pcurve};
 use geom_core::Bounds;
-use geom_core::interval::Interval;
-use geom_core::interval::certification::Certification;
 use topo::{Body, EdgeKey, FaceKey};
 
 use crate::chart_table::ChartRow;
@@ -412,7 +410,8 @@ fn rational_carrier_m_bound(
                    describe the edge at degree 18 or below",
         });
     }
-    let bound = n.map_scalar(Interval::point).accel_upper_bound();
+    let bound =
+        geom_core::scalar_map::Included::included::<geom_core::Interval>(n).accel_upper_bound();
     if bound.is_certified() && bound.hi().is_finite() {
         Ok(bound.hi())
     } else {

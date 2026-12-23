@@ -573,7 +573,7 @@ fn cylinder_torus_overlap() -> f64 {
 /// mirror of the second — and its catch-all is the site that raises
 /// THIS variant, so a sphere pair or a cyl×sphere germ reaches the
 /// catch-all exactly like a cone or torus one. What IS wider is
-/// `join::pair_section_frame`, a different dispatch answering a
+/// `join::pair_section_straight`, a different dispatch answering a
 /// different question: it names a section frame (a centre and an axis
 /// for the rotational facing test), never a seam lane. The wired pairs
 /// are stated once, in `topo`'s `meeting::meeting_recourse`, and every refusal

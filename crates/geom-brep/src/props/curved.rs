@@ -1653,6 +1653,12 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
 /// with `A` the signed chart area the flux is `R·(R·A) + origin·A⃗` and
 /// the area `R·|A|` — `R²·(−Σ∮ v du) + origin·A⃗`, each ring summed with
 /// its own winding, no sense bit read (the traversal carries the side).
+///
+/// `origin` is read as a point: where the caller slid it to a place
+/// (`surface_anchored_at`), the flux's real value moves with that place
+/// by `δ·(â·A⃗)` for a slide `δ` along the axis, zero for a boundary on
+/// the cylinder and of the band's order for one on it within the band
+/// (`work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`).
 fn cylinder_face<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,
@@ -1753,9 +1759,10 @@ fn cylinder_chart<T: Decide>(
     let anchor = geom::bracket_mid((lo, hi));
     // One loop's anchored chart area and boundary length.
     let loop_chart = |rims: &[(T, T)], lines: T| {
-        rims.iter().fold((T::zero(), lines), |(a, l), &(v, du)| {
-            (a - (v - anchor) * du, l + radius * du.abs())
-        })
+        (
+            strip_area(rims.iter().copied(), anchor),
+            rims.iter().fold(lines, |l, &(_, du)| l + radius * du.abs()),
+        )
     };
     let (area, length) = loop_chart(&rims, length);
     if spans.len() > 1 {
@@ -1768,6 +1775,19 @@ fn cylinder_chart<T: Decide>(
         )?;
     }
     Ok(CylinderChart { area, length })
+}
+
+/// **The strip form of a chart's Green area**, `−Σ (v − v_m)·Δu`: each
+/// of `runs` a level `v` and the advance `Δu` taken at it, about the
+/// `anchor` `v_m`. Over runs whose advances sum to zero (a face's
+/// boundary, each loop closed or winding the closed channel `u`) the sum
+/// is the area the boundary bounds, the same about any anchor in the
+/// reals; the anchor is the conditioning, a level among the runs' own,
+/// and where the advances' sum rounds off zero by `δ` the area leans on
+/// it by `δ` times the anchor's distance from the levels.
+pub fn strip_area<T: Real>(runs: impl IntoIterator<Item = (T, T)>, anchor: T) -> T {
+    runs.into_iter()
+        .fold(T::zero(), |a, (v, du)| a - (v - anchor) * du)
 }
 
 /// **A cylinder face's loops close on its chart and wind it as a face's
@@ -5933,6 +5953,7 @@ fn sphere_boundary<T: Decide>(
                 // no great circle is either a small circle ON the sphere,
                 // which is no iso curve of the chart, or a circle off it:
                 // the incidence is decided on that path only.
+                // reader_door: refusal — any miss ends in a refusal; a decided one is read on only to name the better one
                 if let Err(miss) = require_zero(
                     "props_meridian_great",
                     Margin::of((c_c - center).norm().max((r_c - radius).abs())),
@@ -6415,12 +6436,10 @@ fn torus_chart<T: Decide>(
             .collect();
         let (lo, hi) = min_max(lifted.iter().map(|&(v, _)| v))?;
         let anchor = lo + (hi - lo) * half;
-        let (f_m, g_m) = (f(anchor), g(anchor));
-        let (flux, area) = lifted
-            .iter()
-            .fold((T::zero(), T::zero()), |(fl, ar), &(v, du)| {
-                (fl - (f(v) - f_m) * du, ar - (g(v) - g_m) * du)
-            });
+        // Each strip at its mapped level: the flux's `f(v)`, the area's
+        // `g(v)`.
+        let flux = strip_area(lifted.iter().map(|&(v, du)| (f(v), du)), f(anchor));
+        let area = strip_area(lifted.iter().map(|&(v, du)| (g(v), du)), g(anchor));
         per_loop.push((area, length));
         total.flux = total.flux + flux;
         total.area = total.area + area;
@@ -7017,6 +7036,7 @@ fn torus_classify<'a, T: Decide>(
                 // it is off the torus; decided not (a Villarceau circle), on
                 // it and no rim; undecided, the escalation is the answer.
                 let rim = || crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
+                // reader_door: refusal — any miss ends in a refusal; a decided one is read on only to name the better one
                 if let Err(miss) = require_zero(
                     "props_rim_fit",
                     Margin::levered((sin_v.powi(2) + cos_v.powi(2)).sqrt() - T::one(), tube_arm),

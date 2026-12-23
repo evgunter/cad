@@ -392,6 +392,14 @@ pub struct ConicPoly<T: Real> {
     held: Held<T>,
 }
 
+/// A polynomial in a record map: its own walk.
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for ConicPoly<T> {
+    type At<U: Real> = ConicPoly<U>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> ConicPoly<W::To> {
+        self.walk_by(walk)
+    }
+}
+
 impl<T: Real> core::fmt::Debug for ConicPoly<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ConicPoly").finish_non_exhaustive()
@@ -439,12 +447,19 @@ impl<T: Real> ConicPoly<T> {
         self
     }
 
-    /// **This polynomial at another scalar**: each stored coefficient,
-    /// its bound and its magnitude crossed by the sealed `lift`, the
-    /// placement's phase with them, the degree kept. The image of a
-    /// polynomial as it is stated, as a carrier's `map_scalar` is.
+    /// **A test's fixture polynomial built at `U`**, every stored number
+    /// through `lift` ([`Self::walk_by`]): test builds only.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, lift: &impl geom_core::lift::Lift<T, U>) -> ConicPoly<U> {
+    pub fn fixture_at<U: Real>(&self, lift: &impl geom_core::lift::Lift<T, U>) -> ConicPoly<U> {
+        self.walk_by(lift)
+    }
+
+    /// **This polynomial at another scalar** (its record map's walk):
+    /// each stored coefficient, its bound and its magnitude through the
+    /// sealed `lift`, the placement's phase with them, the degree kept.
+    /// The image of a polynomial as it is stated, as a carrier's walk is.
+    fn walk_by<U: Real>(&self, lift: &impl geom_core::lift::Lift<T, U>) -> ConicPoly<U> {
         let mut out = ConicPoly::zero(self.held.with_phase(|(c0, s0)| (lift.of(c0), lift.of(s0))));
         out.degree = self.degree;
         for (i, j) in monomials(self.degree) {

@@ -1,0 +1,52 @@
+---
+id: a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6
+kind: issue
+title: A wrong-sense spline wall whose loops wind a chart closed in both channels, or wind by a sum that is not zero, still passes check 6 unread
+status: open
+opened: 2026-12-21
+priority: P3
+cost: M
+---
+
+
+Filed by RESTFRONT's `restfront/spline-closed-channel` (PR 9729), from
+its review: the residue of the closed-channel class of
+`a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`.
+
+## What
+
+Check 6 reads a spline face whose loops wind a closed channel by the
+strip form (`topo::spline_trim::chart_side`, `AreaForm::Strip`), but
+only where `spline_trim::strip_channel` admits it: the loops' windings
+sum to zero, all along one channel, on a chart open across that
+channel. Everything else it answers `ChartSideUnread::Chain(NoClosedLift)`,
+and the face is exempt (`ValidationError::CurvedSenseInverted`'s list),
+so a wrong-sense wall of these kinds passes check 6:
+
+- **A chart closed in both channels** (a net closed in `u` and in `v`, a
+  spline torus), its loops winding one of them. Each loop's lift
+  starts on its own sheet of the other channel, so the loops' levels do
+  not say which of the two bands between them the face is: a band
+  between levels `0.9` and `1.1` lifts to `0.9` and `0.1`. Reading it
+  needs each winding loop moved into one cover first, as the trim moves
+  a ring (`Trim::ring_shift`); the analytic torus pairs its essential
+  cycles for the same reason (`topo::one_region`'s `torus_readings`).
+  The table row `spline_trim::area_rows::the_strip_form_reads_loops_winding_one_channel_of_a_chart_open_across_it`
+  pins the exemption.
+- **Windings that do not sum to zero**: a face with one loop winding a
+  closed channel and nothing to balance it, for example a spline cup
+  whose other side collapses to a point (a pole), or loops winding both
+  channels. The strip form needs the collapsed side as a run of its
+  own (its level, the advance the loop's winding leaves), which the
+  chain does not hold. The cup is also `NoLever`'s ground (BOXFINISH's
+  `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`):
+  `strip_channel` answers first.
+- The twin sheet is not this row's: `TrimChart::chain_wound` refuses a
+  winding through it, but only the sphere chart has the involution, so
+  no spline chart reaches it.
+
+No fixture of either kind was built or flipped. Check 7 likely refuses
+each today: a ringed face at the spline lane's ring guard, as the
+closed-channel tube is (QUAD's `a-ringed-spline-face-has-no-volume-lane`),
+and a one-loop cup at the rectangle lane's refusal of a winding loop
+(`topo::props::quad_lane`'s `trim_rectangle`). Neither is measured.

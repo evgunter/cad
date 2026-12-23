@@ -147,6 +147,7 @@ use crate::ring_path::{Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Qu
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
 use geom_core::Tol;
+use geom_core::scalar_map::MapScalar as _;
 
 /// Why a curved face's crossings could not be paired along the face's
 /// section (`splitting::join`'s conic and ruling pairings): the
@@ -599,6 +600,17 @@ pub enum JoinError {
         /// The sagitta's diagnostic.
         diag: Indeterminate,
     },
+    /// Every station of the must-carry rule over the ruling reads the
+    /// split plane tangent to the face, and the kernel holds no bound that
+    /// carries that class across the ruling between them
+    /// ([`geom_brep::MustCarryRung::Span`]): a limit of the kernel, which
+    /// no move of the cut reaches.
+    TangentChordUnspanned {
+        /// The curved face the ruling divides.
+        face: FaceKey,
+        /// The reading's diagnostic.
+        diag: Indeterminate,
+    },
     /// A station of the must-carry rule read the tangent ruling a
     /// corner ([`geom_brep::MustCarryRefusal::Refuted`]), against the
     /// section table's tangent verdict: the two readings disagree, so
@@ -696,7 +708,8 @@ impl JoinError {
             | Self::OpenConicChord { .. }
             | Self::RunEdgeCarrierUnsupported { .. }
             | Self::SectionArcTangent { .. }
-            | Self::SingleSiteSectionLoop { .. } => Ok(Refusal::Limit),
+            | Self::SingleSiteSectionLoop { .. }
+            | Self::TangentChordUnspanned { .. } => Ok(Refusal::Limit),
             // A kernel fault, a corruption, two readings that disagree.
             Self::SectionLoopMixed { .. }
             | Self::CutInvariant { .. }
@@ -1121,6 +1134,15 @@ impl JoinError {
                 diag.undecided(
                     "whether a cut is tangent to a curved face along a ruling",
                     diag.ending(JOIN_RECOURSE)
+                )
+            ),
+            Self::TangentChordUnspanned { diag, .. } => write!(
+                f,
+                "{}",
+                diag.undecided(
+                    "whether a cut is tangent to a curved face along all of a ruling, between \
+                     the points it is read at",
+                    geom_core::NOT_YET_ENDING
                 )
             ),
             Self::TangentChordBendEscalated { diag, .. } => write!(
@@ -1803,7 +1825,7 @@ pub(crate) struct WallReach<T: geom_core::Real> {
 /// this function's question rather than the caller's. A pair with no
 /// arm — every curved×curved pair, today — refuses typed here, which
 /// is the same discipline the germ-pair frame dispatch keeps
-/// (`boolean::join::pair_section_frame`): a missing arm is never a
+/// (`boolean::join::pair_section_straight`): a missing arm is never a
 /// straight chord.
 ///
 /// The sphere lane (M5 S13) classifies through `plane_sphere_section`
@@ -2271,17 +2293,14 @@ fn arc_leaving_as<T: Decide>(
     // Decided on the value channel, where the departure is.
     let tangent = conic.tangent(conic.param(p1)).map(Real::without_tangent);
     let along = leave.dir.dot(tangent) / tangent.norm();
-    let conic_lever = conic.lever().without_tangent();
+    let conic_lever = conic.lever().projected();
     const CHORD_LEAVE_GERM: &str = "chord_arc_leave_germ";
     const CHORD_LEAVE_SECTION: &str = "chord_arc_leave_section";
     let (name, margin) = match leave.datum {
         Datum::Germ => (CHORD_LEAVE_GERM, Margin::levered(along, conic_lever)),
         Datum::Section => (
             CHORD_LEAVE_SECTION,
-            Margin::levered(
-                along,
-                geom_brep::curvature_lever_arm(wall, p1).without_tangent(),
-            ),
+            Margin::levered(along, geom_brep::curvature_lever_arm(wall, p1).projected()),
         ),
     };
     match decide(name, margin, band).map_err(escalated)? {
@@ -2711,6 +2730,9 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                         }
                         geom_brep::MustCarryRung::Arm | geom_brep::MustCarryRung::Wedge => {
                             JoinError::TangentChordEscalated { face, diag }
+                        }
+                        geom_brep::MustCarryRung::Span => {
+                            JoinError::TangentChordUnspanned { face, diag }
                         }
                     }
                 },
@@ -3331,7 +3353,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         let leaving = |n: usize, node: &geom_brep::SectionNode<T>| match component.shape {
             geom_brep::ComponentShape::Open { ends } if ends.nodes.nodes() == [Some(n); 2] => {
                 Ok(node
-                    .ray_running(leave.dir, ctx.lever.without_tangent(), band)?
+                    .ray_running(leave.dir, ctx.lever.projected(), band)?
                     .map(|j| geom_brep::SectionNode::<T>::RAYS[j]))
             }
             _ => Ok(None),
@@ -3349,7 +3371,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             let along = leave.dir.dot(tangent) / tangent.norm();
             match decide(
                 "chord_carried_leave",
-                Margin::levered(along, ctx.lever.without_tangent()),
+                Margin::levered(along, ctx.lever.projected()),
                 band,
             )
             .map_err(escalated)?

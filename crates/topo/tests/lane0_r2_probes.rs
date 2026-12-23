@@ -94,7 +94,7 @@ fn approx_seed<T: Decide>() -> (Body<T>, FaceKey) {
 
 fn nurbs_seed<T: Decide>() -> (Body<T>, FaceKey) {
     seed_with(Surface::Nurbs(Arc::new(
-        bowed_patch().map_scalar(T::from_f64),
+        bowed_patch().fixture_at(T::from_f64),
     )))
 }
 

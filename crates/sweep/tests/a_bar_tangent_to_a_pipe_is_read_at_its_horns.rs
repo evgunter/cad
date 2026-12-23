@@ -13,13 +13,16 @@
 //! (`4v1 × 10v3` across `13v3`, as built, among them) refuse `Departure`
 //! without that reading.
 //!
-//! The whole body still refuses, at a vertex two of the bar's coplanar
-//! faces share alone, their horns meeting tip to tip
-//! (`work/embedcorner/two-plane-horns-meeting-tip-to-tip-at-a-vertex-shared-alone-are-not-parted.md`):
-//! as built, `10v3 × 16v1` at `14v1` and `14v1 × 15v1` at `18v1`, the two
-//! pairs that refuse. Pinned refusing there, `Uncertified` by the
-//! departure, every other pair embedded: in the program's five poses, at
-//! `f64` and at `Interval`.
+//! At a vertex two of the bar's coplanar faces share alone their horns
+//! meet tip to tip: as built, `10v3 × 16v1` at `14v1` and `16v1`, and
+//! `14v1 × 15v1` at `18v1` and `20v1`. Each horn there is read as the
+//! wedge between its line and the ray rising at the greatest slope its
+//! arc climbs over the cell (`topo`'s `present_plane_corner`), and a
+//! plane square to the lines parts the two wedges; the corner whose
+//! quadrant a rounding of the tangent would call reflex is left to that
+//! reading, tier 3's tie parting its arc onto the face's side
+//! (`present_vertex_corner`). The whole body and every pair of its faces
+//! are embedded: in the program's five poses, at `f64` and at `Interval`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -30,7 +33,7 @@ use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::LeafBody as _;
-use topo::clearance::{Budgets, CertificateArm, Embedding, EngineRefusal, SharedCell};
+use topo::clearance::{Budgets, Embedding};
 use topo::{AtRestBody, Body, FaceKey};
 
 fn tol() -> Tol {
@@ -95,7 +98,7 @@ fn union<T: Scalar>() -> AtRestBody<T> {
 
 /// `b` moved rigidly by `m`, stated at `f64`.
 fn moved<T: Scalar>(b: &AtRestBody<T>, m: &Affine3<f64>) -> AtRestBody<T> {
-    let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+    let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
     finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
 }
 
@@ -141,21 +144,9 @@ fn plane<T: Real>(body: &Body<T>, f: FaceKey) -> bool {
     matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }))
 }
 
-/// A pair of plane faces refused `Uncertified` by the departure at a
-/// vertex they share alone.
-fn tip_to_tip<T: Real>(body: &Body<T>, verdict: &Embedding) -> bool {
-    matches!(verdict, Embedding::Refused(EngineRefusal::Uncertified {
-        a,
-        b,
-        shared: SharedCell::Vertex(_),
-        arm: CertificateArm::Departure,
-    }) if plane(body, *a) && plane(body, *b))
-}
-
-/// The pipe ∪ the bar in every pose at `T`: the whole body refuses at two
-/// coplanar faces' horns tip to tip, and of its pairs asked alone, two
-/// such pairs refuse there and every other is embedded, every cylinder
-/// face against every plane face among them.
+/// The pipe ∪ the bar in every pose at `T`: the whole body is embedded,
+/// and so is each pair of its faces asked alone, every cylinder face
+/// against every plane face among them.
 fn read_at_its_horns<T: Scalar>(scalar: &str) {
     let band = geom_core::Band::linear(tol()).unwrap();
     let budgets = || Budgets {
@@ -168,28 +159,17 @@ fn read_at_its_horns<T: Scalar>(scalar: &str) {
             .unwrap_or_else(|findings| panic!("{what}: tier 3 passes it: {findings:?}"));
         let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
         let whole = topo::clearance::embedded(&of, faces.clone(), band, budgets()).verdict;
-        assert!(
-            tip_to_tip(&body, &whole),
-            "{what}: the whole body refuses at two horns tip to tip: {whole:?}"
-        );
-        let (mut refused, mut across) = (0, 0);
+        assert_eq!(whole, Embedding::Embedded, "{what}: the whole body");
+        let mut across = 0;
         for (i, &a) in faces.iter().enumerate() {
             for &b in &faces[i + 1..] {
                 let got = topo::clearance::embedded(&of, vec![a, b], band, budgets()).verdict;
                 if plane(&body, a) != plane(&body, b) {
                     across += 1;
                 }
-                if got == Embedding::Embedded {
-                    continue;
-                }
-                assert!(
-                    tip_to_tip(&body, &got),
-                    "{what}: {a:?} × {b:?} is embedded or refuses at horns tip to tip: {got:?}"
-                );
-                refused += 1;
+                assert_eq!(got, Embedding::Embedded, "{what}: {a:?} × {b:?}");
             }
         }
-        assert_eq!(refused, 2, "{what}: the pairs that refuse tip to tip");
         assert_eq!(
             across, 40,
             "{what}: four cylinder faces against ten plane faces"
