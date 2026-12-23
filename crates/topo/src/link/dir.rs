@@ -344,6 +344,16 @@ impl<T: Decide> Dir<T> {
         self.extent
     }
 
+    /// **This ray as a line edge runs along it to its vertex `far`**: an
+    /// edge that holds the cone's point inside it ([`Dir::on_face`]) leaves
+    /// it both ways, each to its own vertex.
+    pub(super) fn to_vertex(self, far: Point3<T>) -> Self {
+        Self {
+            far: Some(far),
+            ..self
+        }
+    }
+
     /// A line edge's far vertex, where this is a line edge's departure.
     pub(crate) fn far(self) -> Option<Point3<T>> {
         self.far

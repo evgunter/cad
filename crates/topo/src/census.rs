@@ -11626,14 +11626,22 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     bend,
                 },
             };
-            out.push(FaceSector::tangent(
+            let piece = FaceSector::tangent(
                 surface.clone(),
                 face.sense,
                 foot_normal(body, f, p, band)?,
                 p,
                 fan,
                 band,
-            )?);
+            )?;
+            // A line edge's ends are its own points, the one the half comes
+            // to ahead and the one it leaves behind.
+            out.push(if line {
+                let at = |v| geo.vmap.get(&v).copied().ok_or(TouchUnread::Corrupt);
+                piece.along_line([at(end)?, at(half.start)?])
+            } else {
+                piece
+            });
         }
     }
     if out.is_empty() && holds.contains(&Held::Inside) {

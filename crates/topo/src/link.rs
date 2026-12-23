@@ -3397,6 +3397,26 @@ pub(crate) enum TangentPiece<T: Real> {
     Apex(ApexLobe<T>),
 }
 
+impl<T: Decide> TangentPiece<T> {
+    /// **This half plane, held inside a line edge** ([`TangentFan::Edge`]),
+    /// its first ray running to the vertex `ahead`, that the loop comes to,
+    /// and its last to `behind`, that it came from. They are the edge's own
+    /// points, which [`rest::on_carrier`] reads a ruling by; the rays' reach
+    /// stays the face's.
+    pub(crate) fn along_line(mut self, [ahead, behind]: [Point3<T>; 2]) -> Self {
+        if let Self::Sector(s) = &mut self {
+            let wedges = &mut s.sector.wedges;
+            if let Some((ray, _)) = wedges.first_mut() {
+                *ray = ray.to_vertex(ahead);
+            }
+            if let Some((_, ray)) = wedges.last_mut() {
+                *ray = ray.to_vertex(behind);
+            }
+        }
+        self
+    }
+}
+
 /// **A cone face's corner at the cone's apex**: no tangent plane, but
 /// the face is its rulings there at every scale its corner reaches,
 /// which [`rest::one_material`] reads as the nappe they make.
