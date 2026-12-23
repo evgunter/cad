@@ -42,9 +42,9 @@
 //! own neighbourhood are read against the whole part: none is nearer to a
 //! point of it than the foot is, but where that point is Zero already. So
 //! the side is the side of the whole other edge, and the known point's
-//! distance is its distance from all of it. Where one is nearer, a known
-//! point nearer the common point is looked for, halfway each time, and
-//! where there is none the reading refuses. Against a wall this needs no
+//! distance is its distance from all of it. Where one is nearer, the point
+//! nearest the common point that is past the band is known instead, and
+//! where that will not do either the reading refuses. Against a wall this needs no
 //! reading: the whole other edge lies on its wall.
 //!
 //! **Where the walk ends.** Each piece is accepted where its range proves
@@ -723,9 +723,11 @@ impl<V: StoresFoot<Value = V>> Walled<'_, V> {
         };
         let (off, _, _) = distance(self.wall, q).ok_or(Unread::Wall)?;
         let medial = reach(self.wall).ok_or(Unread::Wall)?;
-        // The wall's turn and the heading's are each bounded alone. No pose
-        // is known that shows either: over a wall the two turn together, and
-        // what the sine loses is the face's turn.
+        // What the sine can lose within the piece. No pose is known that
+        // shows it: a piece whose middle is square enough and whose end is
+        // not is halved, and one of its halves' middles refuses. The wall's
+        // turn and the heading's are each bounded alone, though over a wall
+        // the two turn together.
         let wall = piece_curl(medial, V::zero(), off, ell, |gap| at_least(gap, ell));
         Ok(wall.is_some_and(|wall| at_least(sine - turn - ell * (wall + turning), half())))
     }
@@ -1249,33 +1251,36 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
     Ok(Walked::Spent)
 }
 
-/// The walk's answer at a point past the band: its side, decided, where
-/// the part up to it is decided on it, by the most it was read off the
-/// other way, and the other edge keeps off that part. Where it does not,
-/// the point halfway out to there is read, and so on while it is past the
-/// band.
+/// The walk's answer at a point past the band, on its last accepted piece:
+/// its side, decided, where the part up to it is decided on it, by the most
+/// it was read off the other way, and the other edge keeps off that part.
+/// Where it does not, the nearest point past the band is known instead:
+/// parts nest, so no other known point has less to keep off.
 fn clear<V: StoresFoot<Value = V>>(
     pair: &Pair<'_, V>,
     (mut share, mut stands): (u64, Stands<V>),
     most: [V; 2],
     accepted: &[Accepted<V>],
 ) -> Result<Found<V>, EdgeSideRefusal> {
-    while let Err(why) = pair.keeps_off(accepted, share) {
-        share /= 2;
-        let nearer = accepted
-            .iter()
-            .find(|&&(lo, hi, _)| lo <= share && share <= hi)
-            .map(|&(_, _, near)| pair.stands(share, near))
-            .filter(|nearer| at_least(nearer.off.abs(), pair.band.escalate_width().at()));
-        let Some(nearer) = nearer else {
-            let Returns::Near(gap) = why else {
-                return Err(Unread::Budget.into());
-            };
-            decide("edge_side_rest", Margin::of(gap), pair.band)
-                .map_err(EdgeSideRefusal::InBand)?;
-            return Err(Unread::ComesBack.into());
-        };
-        stands = nearer;
+    if pair.keeps_off(accepted, share).is_err() {
+        let &(lo, _, near) = accepted.last().ok_or(Unread::Budget)?;
+        // A sixteenth past it, so what is found is decided and not in band.
+        let past = pair.band.escalate_width().at::<V>();
+        let past = past + past / V::integer(16);
+        let short = |share| !at_least(pair.stands(share, near).off.abs(), past);
+        if !short(share) {
+            share = last_share((lo, share), short) + 1;
+            stands = pair.stands(share, near);
+        }
+        match pair.keeps_off(accepted, share) {
+            Ok(()) => {}
+            Err(Returns::Spent) => return Err(Unread::Budget.into()),
+            Err(Returns::Near(gap)) => {
+                decide("edge_side_rest", Margin::of(gap), pair.band)
+                    .map_err(EdgeSideRefusal::InBand)?;
+                return Err(Unread::ComesBack.into());
+            }
+        }
     }
     let stood = decide_reported("edge_side_stands_clear", Margin::of(stands.off), pair.band)
         .map_err(EdgeSideRefusal::InBand)?;

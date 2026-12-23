@@ -754,15 +754,16 @@ fn an_edge_that_comes_back_across_the_part_is_read_short_of_it() {
     };
     // `5e-9` under the axis at 0.01, past the band at 0.01414.
     let part = parabola(0.0, 1e-4, 0.5);
-    let far = read(&part, &back(0.1));
-    let Ok(EdgeSide::Clear(clear)) = &far else {
-        panic!("read short of 0.1: {far:?}");
-    };
-    assert_eq!(clear.side(), NonzeroSign::Negative);
-    let known = clear.known().point().point();
-    assert!(known.x < 0.1, "{known:?}");
-    // The other branch is nearer than the axis past there.
-    assert!((0.1 - known.x) > clear.known().floor(), "{known:?}");
+    for x in [0.1, 0.024, 0.021, 0.018, 0.016] {
+        let far = read(&part, &back(x));
+        let Ok(EdgeSide::Clear(clear)) = &far else {
+            panic!("read short of {x}: {far:?}");
+        };
+        assert_eq!(clear.side(), NonzeroSign::Negative);
+        let known = clear.known().point().point();
+        // The other branch is nearer than the axis past there.
+        assert!(x - known.x > clear.known().floor(), "{x}: {known:?}");
+    }
     let in_band = read(&part, &back(0.01));
     assert!(
         matches!(in_band, Err(EdgeSideRefusal::InBand(_))),
@@ -779,7 +780,7 @@ fn an_edge_that_comes_back_across_the_part_is_read_short_of_it() {
 /// one runs straight, and the other leaves along it, stands off it a
 /// quarter of the way out, crosses it, and runs level the other way over
 /// its whole far half. The middle and the end alone read that side. It is
-/// two millimetres in a metre, so nothing but its bend shows it. The edge
+/// a fifth of a millimetre in a metre, so nothing but its bend shows it. The edge
 /// read is the shorter: the bump beside a long line, and the line beside a
 /// long bump.
 #[test]
@@ -790,7 +791,7 @@ fn a_bump_of_either_edge_is_not_stepped_over() {
         let control: Vec<_> = y
             .iter()
             .enumerate()
-            .map(|(k, y)| Point3::new(k as f64 / 10.0, up * 1e-3 * y, 0.0))
+            .map(|(k, y)| Point3::new(k as f64 / 10.0, up * 1e-4 * y, 0.0))
             .collect();
         let mut knots = vec![0.0; 3];
         knots.extend((1..9).map(|k| f64::from(k) / 9.0));
