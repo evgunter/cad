@@ -497,25 +497,26 @@ fn a_corner_with_a_short_edge_is_read_past_the_depth_floor() {
 /// **A face crossing another just past a corner's short edge is never
 /// certified**, however short the edge: [`the_short_corner`] crossing, its
 /// edge from 17ε, just over what a cell is split to past the depth floor
-/// (`FINE_CELL`), to 300ε. The crossing is about four times the edge long,
-/// shorter than a cell of `F` at the depth floor. Red where a cell that
-/// holds the corner answers for the crossing past it.
+/// (`FINE_CELL`), to 300ε, either face first. The crossing is about four
+/// times the edge long, shorter than a cell of `F` at the depth floor. From
+/// 40ε it is shown in every pose; at 17ε one pose refuses instead. Red
+/// where a cell that holds the corner answers for the crossing past it: the
+/// certificate is then given, and only the distance of the edge that
+/// leaves the corner refuses the pair.
 #[test]
 fn a_crossing_just_past_a_corners_short_edge_is_never_certified() {
     for pose in short_corner_poses() {
         for d in [17.0, 40.0, 300.0] {
             let built = the_short_corner(d * tol().eps(), true, pose);
             for faces in [["F", "G"], ["G", "F"]] {
-                let pair = ask(
-                    pose.name,
-                    &built,
-                    faces.map(|name| built.faces[name]).to_vec(),
-                );
-                assert!(
-                    !matches!(pair, Embedding::Embedded),
-                    "{}, {d}ε, {faces:?}: {pair:?}",
-                    pose.name
-                );
+                let of = faces.map(|name| built.faces[name]).to_vec();
+                let pair = ask(pose.name, &built, of);
+                let as_said = if d < 40.0 {
+                    !matches!(pair, Embedding::Embedded)
+                } else {
+                    matches!(pair, Embedding::Crosses(_))
+                };
+                assert!(as_said, "{}, {d}ε, {faces:?}: {pair:?}", pose.name);
             }
         }
     }
