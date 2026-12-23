@@ -788,3 +788,5 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+
+- 2026-12-23 — **From SECT** (`sect/certificate-over-a-span`): a chord of a carried section component is now the component's whole carrier and a span, for an open fitted component too, and `chord_join::cut_arc` is gone. Its edge reads the component's locus certificate (`Kept::Component`). `CarriedComponent` and `FittedCarrier` hand out carrier, span and certificate by accessor; the fields are private, so a new arm builds one from a `LocusCertificate`. A new chord constructor passes what it holds of its curve in `SectionChord::kept`.

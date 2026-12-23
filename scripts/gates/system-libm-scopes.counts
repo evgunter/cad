@@ -22,6 +22,7 @@ crates/geom-brep/src/edge_nurbs.rs 2
 crates/geom-brep/src/edge_wedge.rs 1
 crates/geom-brep/src/implicit.rs 1
 crates/geom-brep/src/locus.rs 5
+crates/geom-brep/src/locus_certificate.rs 1
 crates/geom-brep/src/newell.rs 1
 crates/geom-brep/src/outline_apart.rs 1
 crates/geom-brep/src/pair_section.rs 1

@@ -241,8 +241,7 @@ impl<T: Real> LocusCertificate<T> {
     }
 }
 
-// bounds: payload — a certificate's containment reads the outer ends its limbs were proved over
-impl<T: SpanLocate + Bounds> LocusCertificate<T> {
+impl<T: CertifiedBounds> LocusCertificate<T> {
     /// **Whether this certificate proves an edge's locus**: `carrier` over
     /// `params` between `pair` at `band`. Its curve is `carrier` bit for
     /// bit, or `carrier` run back; `params` lies within the span proved
@@ -973,7 +972,7 @@ mod tests {
     /// on other knots, and under one of a part of the turn.
     #[test]
     fn a_loops_certificate_covers_past_its_turn_at_f64_alone() {
-        fn rows<T: geom_core::Decide + geom_core::CertifiedBounds>(past_the_turn: bool) {
+        fn rows<T: CertifiedBounds>(past_the_turn: bool) {
             let ring = Curve3::Periodic(Arc::new(a_loop())).fixture_at::<T>(geom_core::lift::Embed);
             let Curve3::Periodic(turn) = &ring else {
                 unreachable!("a loop")
