@@ -8,3 +8,5 @@
 ["sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_shorter_than_its_partner_fillets_over_its_own_length", "PASS", 8.2, ""]
 ["sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_seam_in_a_running_walls_strip_refuses_typed_and_one_past_the_foot_builds", "PASS", 50.9, ""]
 ["sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_trim_across_a_running_wall_builds_past_a_quarter_turn", "PASS", 40.0, ""]
+["sweep::all rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order", "PASS", 1023.3, ""]
+["sweep::all rim_star_nodes::a_rods_steep_end_through_the_nodes_builds", "TIMEOUT", 1200.1, ""]
