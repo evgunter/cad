@@ -442,7 +442,7 @@ mod rows {
         bend: [f64; 3],
         extent: f64,
     ) -> Option<Result<EdgeAlongFace, AlongRefused>> {
-        read_reaching(x, dir, bend, (extent, extent))
+        read_reaching::<T>(x, dir, bend, (extent, extent))
     }
 
     /// [`read`], the side's extent from below and from above apart.
