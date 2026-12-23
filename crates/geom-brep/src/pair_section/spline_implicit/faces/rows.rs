@@ -419,9 +419,21 @@ fn a_loop_from_end_to_end_declines() {
 /// edge's reach.
 #[test]
 fn a_loop_on_the_edge_is_the_edges_to_answer() {
+    stage_beside_the_edge(&[0.9, 3.0, 100.0]);
+}
+
+/// [`a_loop_on_the_edge_is_the_edges_to_answer`], at more depths across the
+/// band.
+#[test]
+fn a_loop_on_the_edge_is_the_edges_to_answer_across_the_band() {
+    stage_beside_the_edge(&[0.01, 0.3, 1.1, 2.0, 5.0, 9.0]);
+}
+
+/// The stage and the edge's read of a loop `d` ε under the end, for each `d`.
+fn stage_beside_the_edge(depths: &[f64]) {
     use crate::curve_face::spline_face::{SpanCarrier, isolate};
     let e = band().zero();
-    for d in [0.3, 0.9, 1.1, 3.0, 9.0, 100.0] {
+    for &d in depths {
         let wall = pocket(d * e);
         let [frame, _] = frames();
         let read = placed_on_plane(&frame, &wall, -1.0);
@@ -609,16 +621,15 @@ fn a_torus_face_reaches_past_its_images_by_the_allowance() {
 }
 
 /// **A sphere's pole, a torus's crown and a cone's apex are no edge**: a loop
-/// within ε of
-/// one, all inside the face, is not on an edge of it. Red with every end of
-/// a range read as an edge: they clear.
+/// within ε of one, all inside the face, is not on an edge of it. Red with
+/// every end of a range read as an edge: they clear.
 #[test]
 fn a_loop_at_a_pole_a_crown_or_an_apex_declines() {
     let e = band().zero();
     let [frame, _] = frames();
-    // Two sheets that meet in a crease 0.8 ε within the face from `top`
-    // (within ε along the cone's ruling too), and
-    // go off past it to either side.
+    // Two sheets that meet in a crease 0.8 ε within the face from `top`,
+    // within ε along the cone's ruling too, and go off past it to either
+    // side.
     let wall = |top: [f64; 3], out: f64| {
         let (u, v) = (Along::new(1, &[]), Along::new(1, &[0.5]));
         let points = (0..6).map(|k| (k / 3, k % 3)).map(|(i, j)| {
