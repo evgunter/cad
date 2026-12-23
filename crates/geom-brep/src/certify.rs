@@ -2501,10 +2501,10 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
 
 impl<T: Real> Certificate<T> {
     /// The locus part of the certificate with the support it was
-    /// derived over ([`LocusCertificate`]), where check 6 ran. A door
-    /// that keeps an edge's carrier, interval and surfaces hands the
-    /// edge's certificate to [`EdgeCurve::attach`], whose check 6 reads
-    /// it.
+    /// proved over ([`LocusCertificate`]), where check 6 ran: the edge's
+    /// own curve, and a span that holds the edge's interval. A door that
+    /// keeps an edge's curve and surfaces hands the edge's certificate to
+    /// [`EdgeCurve::attach`] ([`Kept::of_edge`]), whose check 6 reads it.
     #[must_use]
     pub fn locus(&self) -> Option<&LocusCertificate<T>> {
         self.locus.as_ref()

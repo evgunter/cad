@@ -1,8 +1,8 @@
-//! A ball's boolean with a rod derives each certificate its doors keep
-//! once, and the doors that keep one read it
-//! (`geom_brep::locus_certificate`): the restatement, the rebase, the
-//! graft and the gate read each chord's locus, and the gate reads each
-//! row's.
+//! A ball's boolean with a rod derives no locus certificate: its search
+//! proves the section's curves, and every door that mints or keeps a piece
+//! of one reads that proof (`geom_brep::locus_certificate`): the join, the
+//! restatement, the rebase, the graft and the gate. The gate reads each
+//! pcurve row's as well.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use geom_brep::Certified;
@@ -31,15 +31,14 @@ fn rod(tol: Tol) -> topo::AtRestBody<f64> {
     at_rest(&body, tol)
 }
 
-/// **The unit ball ∪ the rod reads what its doors keep**: of the
-/// operation's locus certificates (its intersection edges', chords and
-/// circles alike) 12 are derived, each once, at the join's edge door,
-/// and the doors that keep them read 40 (restatement, rebase, graft,
-/// partner copy and gate); the gate reads the 8 projected rows the mint
-/// derived. The counts are this thread's, taken around the one
-/// operation, as at least the reads and at most the derivations
-/// measured when the rule landed. Red where a door stops reading what
-/// it keeps: its read becomes a derivation.
+/// **The unit ball ∪ the rod proves no edge again**: every locus
+/// certificate of the operation's intersection edges is read, 52 times, and
+/// none is derived; the gate reads the 8 projected rows the mint derived.
+/// The counts are this thread's, taken around the one operation. The reads
+/// are held at least at the count measured, so a door that stops asking is
+/// seen, and the derivations at none. Red where a chord of the section
+/// stores a cut of its component's curve, where a door drops what it
+/// holds, and where a certificate covers its whole span alone.
 #[test]
 fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
     let tol = Tol::witness();
@@ -57,7 +56,7 @@ fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
     let row = delta(counts::of(Certified::Row), row);
     println!("locus (reads, derivations) {locus:?}; rows {row:?}");
     assert!(
-        locus.0 >= 40 && locus.1 <= 12,
+        locus.0 >= 52 && locus.1 == 0,
         "locus (reads, derivations): {locus:?}"
     );
     assert!(row.0 >= 8, "the gate's row reads: {row:?}");

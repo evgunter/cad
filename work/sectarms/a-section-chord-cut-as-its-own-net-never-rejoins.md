@@ -20,3 +20,12 @@ Found by both designers of the closed-loop carrier fork (PR 7042, fork row 279),
 ## Done when
 
 A spline section chord is its carrier and a span, as a conic chord is (the edge door, `edge_nurbs::analytic_rung3` / `edge_piece`, already cuts its own piece). A row builds a body whose section-loop vertex goes 2-valent between two arcs of one fitted curve and shows the join removing it. Not run yet: confirm the case first with a probe (for example, cylinder ∩ ball with the ball centred on the cylinder's wall).
+
+## 2026-12-23: a chord is its curve and a span
+
+SECT's `a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span`
+removed `chord_join::cut_arc`. A spline section chord, open or closed, is
+its component's whole carrier and a span of it, as a conic chord is, and
+the partner operand's copy run back is that carrier reflected. The first
+half of "Done when" holds. Left here: the row of a section vertex that goes
+2-valent between two arcs of one fitted curve and is joined.

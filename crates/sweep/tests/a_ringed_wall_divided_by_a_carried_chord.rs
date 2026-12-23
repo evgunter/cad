@@ -3,7 +3,7 @@
 //! centred on the wall at `(0.5, 0, 0.4)` and `(−0.5, 0, −0.4)`) are one
 //! operand, so the join closes one loop's island on the wall face that
 //! already carries the other loop's ring, and re-homes that ring across
-//! a run of spline chords cut from the carried section
+//! a run of spline chords along the carried section
 //! (`topo::chord_join`'s `path_ring_side`, which a cylinder face shares
 //! with the sphere, the cone and the torus).
 //!
