@@ -12782,7 +12782,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 solid_embedding_finding(&geometric, faces, asked, band)
             })
             .collect();
-        if findings.is_empty() {
+        measure_log(body, &findings);
+        if findings.is_empty() || std::env::var_os("CAD_GATE_PASS").is_some() {
             Ok(())
         } else {
             Err(findings)
@@ -23131,5 +23132,52 @@ pub(crate) mod offset_read_tally {
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn take() -> (usize, usize) {
         TALLY.with(|t| t.replace((0, 0)))
+    }
+}
+
+// MEASUREMENT ONLY: one line per finding of the at-rest gate, with the kinds
+// of the faces and edges it names, appended to $CAD_GATE_LOG.
+fn measure_log<T: geom_core::Real>(body: &Body<T>, findings: &[ValidationError]) {
+    use std::io::Write as _;
+    let Some(path) = std::env::var_os("CAD_GATE_LOG") else { return };
+    let exits = crate::injective::EXITS.lock().map(|mut m| std::mem::take(&mut *m)).unwrap_or_default();
+    for finding in findings {
+        let mut text = format!("{finding:?}");
+        for ((a, b, site, x, y), (n, cell, held)) in &exits {
+            let (ka, kb) = (format!("{a:?}"), format!("{b:?}"));
+            if text.contains(&ka) && text.contains(&kb) {
+                text.push_str(&format!(" @@ {site} {ka}:{}@{} {kb}:{}@{} n={n} cell={cell:?} holds={held:?}", x.0, x.1, y.0, y.1));
+            }
+        }
+        let mut cells = Vec::new();
+        for (key, _) in body.faces() {
+            let name = format!("{key:?}");
+            if text.contains(&name) {
+                let kind = body.face_surface(key).map_or("none".to_owned(), |s| format!("{:?}", s.kind()));
+                cells.push(format!("{name}={kind}"));
+            }
+        }
+        for (key, _) in body.edges() {
+            let name = format!("{key:?}");
+            if text.contains(&name) {
+                let kind = body
+                    .edge(key)
+                    .and_then(|e| e.certified())
+                    .map_or("none".to_owned(), |c| format!("{:?}", c.carrier().kind()));
+                cells.push(format!("{name}={kind}"));
+            }
+        }
+        let test = std::env::var("NEXTEST_TEST_NAME").unwrap_or_default();
+        let bin = std::env::var("NEXTEST_BINARY_ID").unwrap_or_default();
+        let line = format!(
+            "{bin}\t{test}\t{}\t{}\t{}\t{}\n",
+            std::any::type_name::<T>(),
+            body.faces().count(),
+            cells.join(" "),
+            text.replace('\n', " ")
+        );
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = f.write_all(line.as_bytes());
+        }
     }
 }

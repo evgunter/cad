@@ -159,6 +159,7 @@ pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
 mod carry;
+mod walk_trace;
 pub(crate) mod carve;
 mod cell;
 pub mod cell_region;

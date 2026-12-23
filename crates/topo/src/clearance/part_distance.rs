@@ -752,7 +752,9 @@ pub(super) fn distance_to_face(
     };
     place(root, &first, 0.0, region, &mut high, &mut live);
     let mut cuts = 0u32;
+    crate::walk_trace::reading();
     loop {
+        crate::walk_trace::cut();
         if let Some(h) = high
             && !past_the_band(hi(h), band)
         {
@@ -1307,7 +1309,10 @@ pub(super) fn ask(
                 .filter(|(v, _)| theirs.vertices.contains_key(v))
                 .map(|(_, &p)| p)
                 .collect();
-            let stop = match a_point_clear_of(own, &at, face, theirs, region, band) {
+            let got = crate::walk_trace::part("whole", || {
+                a_point_clear_of(own, &at, face, theirs, region, band)
+            });
+            let stop = match got {
                 Whole::Found => continue,
                 Whole::WithinBand(length) => {
                     return Some(EngineRefusal::Sliver {
@@ -1334,7 +1339,10 @@ pub(super) fn ask(
             });
         }
         for (stranger, at) in parts {
-            match distance_to_face(&at, face, theirs, region, band) {
+            let got = crate::walk_trace::part("part", || {
+                distance_to_face(&at, face, theirs, region, band)
+            });
+            match got {
                 Read::Clear => {}
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {
