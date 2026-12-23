@@ -39,12 +39,20 @@ torus (ring 0.55, tube 0.275).
 plane against a torus. Cone × torus and torus × torus are not there, so both
 answer `Ok(None)` before any pose is read.
 
-The locus is a parallel of the shared axis: the meridian line and the
-meridian circle, or the two circles, touch at one point, which is the
-contract `coaxial_tangent` already states for its other pairs. The arm is
-also read by `topo`'s glue (`crates/topo/src/boolean/glue.rs`,
-`coaxial_tangent_kinds`), so adding one changes what a declared contact
-there is asked. Cone × sphere is missing too, and was not tried.
+The locus is a parallel of the shared axis, where the meridian line and the
+meridian circle, or the two circles, touch at one point.
+
+**The cone needs one check more than the pairs already there.** The two
+tori fit the contract `tangent_locus`'s docs state for coaxial pairs, that
+each carrier lies on one side of the other. A cone's carrier goes on
+through its apex, and its second nappe can meet the torus elsewhere. In the
+bulb it does not: the nappe's meridian line passes 0.677 from the tube's
+centre, whose radius is 0.275. In general the arm has to read that, or not
+promise a side. `topo` reads the same kinds list
+(`crates/topo/src/boolean/glue.rs`, `coaxial_tangent_kinds`) and
+`coaxial_tangent` itself (`boolean/mod.rs`, `coaxial_circle`), so an arm
+added here also changes what a declared contact there is asked. Cone ×
+sphere is missing too, and was not tried.
 
 Not the same cause as `a-swept-pipes-bend-refuses-to-re-import-where-it-leaves-tangent`,
 whose pairs share no axis.
