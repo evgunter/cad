@@ -11,9 +11,11 @@
 use geom_brep::Certified;
 use geom_brep::locus_certificate::counts;
 use geom_core::{Point2, Point3, Tol, Vec3};
-use profile::{Profile, SketchPlane};
-use sweep::test_support::{at_rest, ball_poled, finished};
+use profile::{Profile, RawLoop as _, SketchPlane};
+use sweep::test_support::{at_rest, ball_poled, ball_poled_z, extruded, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
+
+use crate::revolve_common::{axis_y, validated};
 
 /// The rod of `the_door_reads_seam_regions_as_tier_3_does.rs`.
 fn rod(tol: Tol) -> topo::AtRestBody<f64> {
@@ -72,4 +74,75 @@ fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
         "locus (reads, derivations): {locus:?}"
     );
     assert!(row.0 >= 8, "the gate's row reads: {row:?}");
+}
+
+/// **A chord along an edge reads that edge's proof**: two half-round rods
+/// stacked on one split rim, whose union divides each cap along the
+/// partner's arcs, in both senses. No search ran, so the rim's edges hold
+/// the only proofs. Two derivations are left, one an arc: the mating
+/// circle's edges, restated on the other rod's wall, which is another
+/// surface record (its frame stands at the other end) and a proof of its
+/// own. Red where the join drops the copied edge's certificate, and where
+/// a circle run back reads nothing.
+#[test]
+fn a_stack_of_half_round_rods_reads_the_proof_of_the_rim_they_share() {
+    let tol = Tol::witness();
+    let rod = |z0: f64| {
+        let rim = profile::circle_split(Point2::new(0.0, 0.0), 1.0, 2, 0.0, tol).unwrap();
+        let body = extruded(sketch_at(z0), vec![rim.into()], 1.0, tol);
+        finished("a rod", body, tol)
+    };
+    let (lower, upper) = (rod(0.0), rod(1.0));
+    let (locus, _) = counted(|| {
+        let made = topo::boolean::union(&lower, &upper, tol).expect("the union");
+        assert!(made.body().is_some(), "the stack is one body");
+    });
+    assert!(
+        locus.0 >= 20 && locus.1 <= 2,
+        "locus (reads, derivations): {locus:?}"
+    );
+}
+
+/// **Where a section's own proof does not serve, its second chord reads
+/// its first's**: a cone and a ball meet in one marched loop, whose
+/// search proves the double cone and so covers no edge. Each arc is
+/// proved once, by the operand that mints it first, and the partner's
+/// copy, run back, reads that. Red where the join drops what the
+/// partner's edge holds.
+#[test]
+fn a_cone_and_a_balls_arcs_are_proved_by_one_operand_alone() {
+    let tol = Tol::witness();
+    let outline = profile::ProfileLoop::polygon([
+        Point2::new(0.0, 0.0),
+        Point2::new(1.0, 0.0),
+        Point2::new(0.0, 2.0),
+    ]);
+    let body = sweep::revolve(
+        &validated(vec![outline]),
+        axis_y(),
+        sweep::Revolution::Full,
+        tol,
+    )
+    .unwrap()
+    .body;
+    let quarter = geom_core::Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::unit_y(),
+        core::f64::consts::FRAC_PI_2,
+    );
+    let turned =
+        topo::transform_rigid(&body, &geom_core::test_support::rigid(&quarter, tol)).unwrap();
+    let cone = finished("the cone", turned, tol);
+    let ball = finished(
+        "the ball",
+        ball_poled_z(0.4, Vec3::new(0.9, 0.6, 0.0), tol),
+        tol,
+    );
+    let (locus, _) = counted(|| {
+        topo::boolean::intersect(&cone, &ball, tol).expect("the intersection");
+    });
+    assert!(
+        locus.0 >= 20 && locus.1 <= 6,
+        "locus (reads, derivations): {locus:?}"
+    );
 }

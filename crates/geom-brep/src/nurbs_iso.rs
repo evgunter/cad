@@ -34,8 +34,8 @@
 //! carriers would make the evaluator layer aware of the B-rep above
 //! it.
 
-use geom::NurbsCurve3;
 use geom::NurbsSurface;
+use geom::{Curve3, NurbsCurve3};
 use geom_core::k_stats::decide;
 use geom_core::spline::basis::basis_funs_in;
 use geom_core::spline::{Built, SpanLocate, SplineError};
@@ -85,6 +85,20 @@ pub fn reversed_column<T: SpanLocate>(column: &NurbsCurve3<T>) -> NurbsCurve3<T>
         column.weights().iter().rev().copied().collect(),
     )
     .unwrap_or_else(|e| unreachable!("a valid curve's net reversed onto its negated knots: {e}"))
+}
+
+/// **`carrier` run back**: the curve whose point at `t` is its own at
+/// `−t`, exact for every kind. A net's is its reflection through 0
+/// ([`reversed_column`]); any other's negates and permutes the numbers it
+/// stores ([`Curve3::reversed`]). Run back twice it is `carrier` again.
+#[must_use]
+pub fn carrier_run_back<T: SpanLocate>(carrier: &Curve3<T>) -> Curve3<T> {
+    match carrier {
+        Curve3::Nurbs(net) => Curve3::Nurbs(std::sync::Arc::new(reversed_column(net))),
+        other => other
+            .reversed()
+            .unwrap_or_else(|| unreachable!("a net alone states no reversal of its own")),
+    }
 }
 
 /// The `v = 0` (`end = false`) or `v = 1` (`end = true`) boundary

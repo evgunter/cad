@@ -1472,7 +1472,7 @@ fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
 /// `tw` at one end, so its far end `gx` is the joined edge's far
 /// parameter. Two chords of one fitted section are spans of one spline,
 /// and one that leaves its site backward holds it run back
-/// (`chord_join::carrier_run_back`), whose point at `t` is the spline's
+/// ([`geom_brep::carrier_run_back`]), whose point at `t` is the spline's
 /// own at `−t`: such a `gone` is read at its negated parameters. `None`
 /// otherwise, or where `gx` does not lie past `tw` away from `kept`.
 /// Exact, since a split restates its parent's carrier verbatim on both
@@ -1494,8 +1494,7 @@ fn carried_far<T: Decide>(
     };
     let run_back = || {
         matches!(gone, geom::Curve3::Nurbs(_))
-            && crate::chord_join::carrier_run_back(gone)
-                .is_some_and(|forth| carrier.same_content(&forth))
+            && carrier.same_content(&geom_brep::carrier_run_back(gone))
     };
     let gx = if at_tw(gw) && carrier.same_content(gone) {
         gx
@@ -2054,7 +2053,7 @@ mod carry {
     #[test]
     fn a_spline_beside_itself_run_back_carries_at_the_negated_parameters() {
         let (_, kept, twin) = carriers().pop().expect("the spline is last");
-        let back = |c| crate::chord_join::carrier_run_back(c).expect("a net runs back");
+        let back = geom_brep::carrier_run_back;
         let gone = back(&kept);
         assert_eq!(
             carried_far(&kept, 0.4, false, &gone, (-0.4, -0.7)),

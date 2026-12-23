@@ -1137,7 +1137,7 @@ fn a_fitted_components_chord_is_its_curve_and_reads_its_certificate() {
             let chord = got.unwrap_or_else(|e| panic!("{what}, back {back}: {e:?}"));
             let spec = &chord.spec;
             let own = if back {
-                carrier_run_back(c.carrier()).unwrap()
+                geom_brep::carrier_run_back(c.carrier())
             } else {
                 c.carrier().clone()
             };

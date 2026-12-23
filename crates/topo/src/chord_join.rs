@@ -3270,7 +3270,7 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 ///
 /// **A chord is the component's whole carrier and the span between its
 /// sites**, whatever the carrier's kind, run back where the chord leaves
-/// backward ([`carrier_run_back`], `t ↦ −t`). So the two solids' chords
+/// backward ([`geom_brep::carrier_run_back`], `t ↦ −t`). So the two solids' chords
 /// hold one curve, and the edge door reads the component's certificate for
 /// each ([`geom_brep::Kept::Component`]). A fitted component's chord also
 /// carries its arc with that evidence of lying on both surfaces
@@ -3472,8 +3472,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         (carrier, t1, t2)
     } else {
         (
-            carrier_run_back(&carrier)
-                .ok_or(invariant("a carried chord's carrier could not be run back"))?,
+            geom_brep::carrier_run_back(&carrier),
             T::zero() - t1,
             T::zero() - t2,
         )
@@ -3687,21 +3686,8 @@ impl<T: Decide> SegmentCurve<T> {
     }
 }
 
-/// `carrier` run back, the curve whose point at `t` is its own at `−t`:
-/// a net by its reflection through 0, exact
-/// ([`geom_brep::reversed_column`]), any other kind by its own reversal
-/// ([`geom::Curve3::reversed`]).
-pub(crate) fn carrier_run_back<T: Decide>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<T>> {
-    match carrier {
-        geom::Curve3::Nurbs(net) => Some(geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom_brep::reversed_column(net),
-        ))),
-        other => other.reversed(),
-    }
-}
-
 /// `spec` run back: the same locus from its other end
-/// ([`carrier_run_back`]). A scaffold names its start point's trajectory, so it is
+/// ([`geom_brep::carrier_run_back`]). A scaffold names its start point's trajectory, so it is
 /// re-stated from the other end; any other description is read as
 /// [`chord_description`] reads it.
 fn run_back<T: Decide>(
@@ -3710,8 +3696,7 @@ fn run_back<T: Decide>(
     chart: Option<SurfaceKey>,
 ) -> Result<EdgeCurveSpec<T>, JoinError> {
     let invariant = |what| JoinError::SectionInvariant { face, what };
-    let carrier =
-        carrier_run_back(&spec.carrier).ok_or(invariant("a segment curve with no reversal"))?;
+    let carrier = geom_brep::carrier_run_back(&spec.carrier);
     let (t0, t1) = (T::zero() - spec.param_end, T::zero() - spec.param_start);
     match &spec.description {
         geom_brep::EdgeDescriptionSpec::Scaffold(_) => match carrier {

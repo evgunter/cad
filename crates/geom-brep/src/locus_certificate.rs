@@ -27,9 +27,10 @@
 //! value through [`Real::same_value`], the interval by containment of its
 //! outer ends, and the band exactly. `same_value` is the knob: a scalar
 //! whose values are never the same (a dual, `Sym`, `Probe`) reads no
-//! certificate and derives each where it is asked. A spline run back is
-//! the same curve, since its reversal is exact; a clamped piece of it, or
-//! a loop's opening, is another one, and reads nothing.
+//! certificate and derives each where it is asked. A curve run back is
+//! the same curve, since its reversal is exact
+//! ([`crate::carrier_run_back`]); a clamped piece of a spline, or a
+//! loop's opening, is another one, and reads nothing.
 //!
 //! **Only a proof makes one.** Its fields are private, and each
 //! constructor runs the limbs on the curve it then holds: the edge door's
@@ -60,7 +61,6 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
-use geom_core::spline::SpanLocate;
 use geom_core::{CertifiedBounds, Certifies, Real, Witness};
 
 use crate::certify::NurbsLane;
@@ -141,19 +141,6 @@ impl<T: Real> LocusCertificate<T> {
             && ours.band == theirs.band
             && format!("{:?}", self.limbs()) == format!("{:?}", other.limbs())
             && ours.recorded == theirs.recorded
-    }
-}
-
-/// `curve` run back, where a spline states it exactly: the carrier whose
-/// point at `t` is this one's at `−t`, a net by its knots negated
-/// ([`crate::reversed_column`]) and a loop by its sense
-/// ([`geom::PeriodicNurbs3::reversed`]). `None` for a closed form, whose
-/// certificate is read in its own sense alone.
-fn spline_run_back<T: SpanLocate>(curve: &Curve3<T>) -> Option<Curve3<T>> {
-    match curve {
-        Curve3::Nurbs(net) => Some(Curve3::Nurbs(Arc::new(crate::reversed_column(net)))),
-        Curve3::Periodic(_) => curve.reversed(),
-        Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => None,
     }
 }
 
@@ -291,7 +278,7 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
         if held.same_content_by(carrier, T::same_value) {
             return self.proved_over((lo, hi));
         }
-        spline_run_back(held).is_some_and(|back| back.same_content_by(carrier, T::same_value))
+        crate::carrier_run_back(held).same_content_by(carrier, T::same_value)
             && self.proved_over((-hi, -lo))
     }
 
@@ -923,43 +910,63 @@ mod tests {
         assert!(!of(&opening).covers_curve(&ring, turn), "an opening's loop");
     }
 
-    /// **A spline run back is the same curve**: a net and a loop run back
-    /// read over the negated interval, either one's certificate the
-    /// other's, and over the interval un-negated they do not; a piece past
-    /// the proved span misses run back as it does forward. A closed form
-    /// run back reads nothing. Red under a reversal compared without the
-    /// interval's, or an interval negated without its ends exchanged.
+    /// **A curve run back is the same curve**, of every kind: one run
+    /// back reads over the negated interval, either one's certificate the
+    /// other's, and over the interval un-negated it does not; a piece past
+    /// the proved span misses run back as it does forward. Red under a
+    /// reversal compared without the interval's, or an interval negated
+    /// without its ends exchanged.
     #[test]
-    fn a_spline_run_back_reads_over_the_negated_interval_alone() {
-        let (p, c, spline) = (plane(0.0), cylinder(1.0), net());
-        let ring = Curve3::Periodic(Arc::new(a_loop()));
-        let Curve3::Periodic(turn) = &ring else {
-            unreachable!("a loop")
-        };
-        let (b0, b1) = turn.base_span();
-        let third = (b0 + (b1 - b0) / 8.0, b0 + (b1 - b0) / 3.0);
-        for (curve, span, piece) in [
-            (&spline, (0.0, 0.75), (0.25, 0.5)),
-            (&ring, (b0, b0 + 0.5 * (b1 - b0)), third),
+    fn a_curve_run_back_reads_over_the_negated_interval_alone() {
+        let (p, c) = (plane(0.0), cylinder(1.0));
+        let frame = || geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let size = geom_core::Size::fixture;
+        let mut kinds = Vec::new();
+        for curve in [
+            net(),
+            Curve3::Periodic(Arc::new(a_loop())),
+            Curve3::line(
+                Point3::new(0.0, 1.0, 0.5),
+                geom::stated_direction(Vec3::unit_x()),
+            ),
+            circle(1.0),
+            Curve3::Ellipse(geom::Ellipse::new(frame(), size(2.0), size(1.0))),
+            Curve3::Spiric {
+                frame: frame(),
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+                offset: 0.75,
+            },
         ] {
-            let back = super::spline_run_back(curve).expect("a spline runs back");
+            let kind = curve.kind();
+            kinds.push(kind);
+            let b0 = match &curve {
+                Curve3::Periodic(turn) => turn.base_span().0,
+                _ => 0.0,
+            };
+            let (span, piece) = ((b0, b0 + 0.75), (b0 + 0.25, b0 + 0.5));
+            let back = crate::carrier_run_back(&curve);
             let neg = |(a, b): (f64, f64)| (-b, -a);
             let forth = LocusCertificate::stand_in(curve.clone(), span, [&p, &c], band(), None);
             let from_back =
                 LocusCertificate::stand_in(back.clone(), neg(span), [&p, &c], band(), None);
-            assert!(forth.covers_curve(&back, neg(piece)), "run back");
-            assert!(from_back.covers_curve(curve, piece), "run back twice");
+            assert!(forth.covers_curve(&back, neg(piece)), "{kind:?}: run back");
+            assert!(
+                from_back.covers_curve(&curve, piece),
+                "{kind:?}: run back twice"
+            );
             assert!(
                 !forth.covers_curve(&back, piece),
-                "the interval not negated"
+                "{kind:?}: the interval not negated"
             );
             let past = (piece.0, span.1.next_up());
-            assert!(!forth.covers_curve(curve, past), "past the end");
-            assert!(!forth.covers_curve(&back, neg(past)), "past it, run back");
+            assert!(!forth.covers_curve(&curve, past), "{kind:?}: past the end");
+            assert!(
+                !forth.covers_curve(&back, neg(past)),
+                "{kind:?}: past it, run back"
+            );
         }
-        let round = LocusCertificate::stand_in(circle(1.0), (-1.0, 1.0), [&p, &c], band(), None);
-        let back = circle(1.0).reversed().expect("a circle runs back");
-        assert!(!round.covers_curve(&back, (-1.0, 1.0)), "a closed form");
+        kinds.dedup();
+        assert_eq!(kinds.len(), 6, "one row a kind: {kinds:?}");
     }
 
     /// **A loop's certificate over its base turn covers a view past the

@@ -271,7 +271,8 @@ pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegm
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, newell_plane};
 pub use nurbs_iso::{
-    IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row, reversed_column,
+    IsoRowError, boundary_iso_u, boundary_iso_v, carrier_run_back, interior_iso_u,
+    iso_boundary_row, reversed_column,
 };
 pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
