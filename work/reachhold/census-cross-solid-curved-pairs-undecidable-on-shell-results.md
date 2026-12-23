@@ -645,3 +645,19 @@ The 11 `ci` results whose line held only its ends' records now hold its
 edge–face record beside them, so the table's third row joins its fourth:
 18 results wait on the edge–face tie. The slow part's 10 were not
 re-measured. The census still leaves every one `CensusUndecidable`.
+
+## 2026-12-23 — an edge's wall and a solid's cylinder may meet a second time (REACHHOLD, PR 10042)
+
+The confirm of a recorded line edge in a curved face reads the edge's
+walls where they leave the line, and, on the cylinder of that face, where
+they come back to it (`census::wall_beside`, `census::wall_comes_back`).
+So a flat wall leaning 0.01 off a unit bore and running 0.3, back through
+the bore 0.02 from the line, is refused `TouchInterference` at the gate,
+and a square plug whose sides end on the bore passes. What that reading
+leaves is this row's, a meeting of two faces away from any recorded touch:
+
+- a second meeting where the face or the wall is a cone, or in band;
+- the wall running into the solid through a face on another carrier.
+
+The full census answers `CensusUndecidable` on each of these poses, the
+plug included, since the two solids' curved faces are within reach.

@@ -29,4 +29,7 @@ contact here builds, in any order: `two_kissing_rods_on_a_plate_keep_each_others
 `three_mutual_touches_each_consume_their_own_records` and
 `three_tubes_in_a_row_build_with_every_seam_on_a_touch_or_off_it` (which
 replaces the row that pinned the deadlock). `ContactUnbuilt::Held` stays,
-for a carried record the census does not read; no test reaches it.
+for a carried record the census cannot read on the merged wall, a ball at
+rest on the seam merged away:
+`a_ball_on_the_seam_a_fillet_merges_away_holds_the_blend`
+(`crates/sweep/tests/a_blend_names_a_line_contact_as_its_site.rs`).

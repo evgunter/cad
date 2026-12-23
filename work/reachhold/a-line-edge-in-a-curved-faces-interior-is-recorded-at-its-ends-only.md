@@ -51,7 +51,7 @@ rest in), and the two tests' counts move by one, named in their PR.
 
 ## 2026-10-11 — the planar case is minted (FLUSH)
 
-The reduction sweep's `boolean::reduce::settle_in_face` records each
+The reduction sweep's `boolean::reduce::settle_in_plane` records each
 piece of a line edge lying in a plane face that the face holds (an end
 recorded inside it, else its midpoint inside). It skips a curved face
 by design: a line between two points of a curved face need not lie in
@@ -76,10 +76,16 @@ missing record is
 
 ## Closed (2026-12-23, `reachhold/line-in-a-curved-wall`)
 
-`boolean::reduce::settle_in_face` (the former `settle_in_face`) records
+`boolean::reduce::settle_in_face` (the former `settle_in_plane`) records
 each piece of a line edge that lies on a face's carrier, planar or
 curved, and that the face holds. The 11 results each gain the one
-edge–face record and keep every other. A wall `∖` box that this row was
-filed on refuses `EdgeInFace` (`CurvedFace`) on main today, before any
-record is carried, so its count is not re-pinned
-(`work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`).
+edge–face record and keep every other.
+
+Neither pose this row names moves. The wall `∖` box of
+`a_ruling_through_a_box_corner_edge` and `t ∖ b` of
+`a_ruling_lying_on_a_wall` both refuse `EdgeInFace` (`CurvedFace`) on
+main today, before any record is carried, so neither count is re-pinned.
+Both wait on
+`work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`,
+which names both files; the records those results then hold are its to
+pin.

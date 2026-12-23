@@ -7,8 +7,10 @@
 //!
 //! - Material on the face's far side: the gate finishes the body.
 //! - Material overlapping the face's: `TouchInterference`.
-//! - A wall in the band of the face over its whole run:
-//!   `FaceThroughEdgeWedgeUndecided`.
+//! - A wall in the band of the face over its whole run, or before it
+//!   bends back, or a spline wall: `FaceThroughEdgeWedgeUndecided`.
+//! - A wall that leaves clear and is through the face's cylinder again
+//!   beside the line: `TouchInterference`.
 //! - An end no record bounds, on a curved face:
 //!   `UnrecordedContact(EdgeFaceOverlap)`.
 //! - The edge outside the face: a stale record.
@@ -24,10 +26,12 @@ use geom_core::{Band, Point2, Point3, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use sweep::Revolution;
-use sweep::test_support::{corners, extruded, prism_on, revolved_about_y, sketch_from_axes};
+use sweep::test_support::{
+    corners, extruded, loft_prism, prism_on, revolved_about_y, sketch_from_axes,
+};
 use topo::{
-    AtRestBody, Bar, Body, Built, Cell, CensusContact, EdgeKey, FaceKey, NotFinished,
-    ValidationError, VertexKey,
+    AtRestBody, Bar, Body, Built, Cell, CensusContact, ContactRecords, CurvedUnread, EdgeKey,
+    FaceKey, NotFinished, TouchUnread, ValidationError, VertexKey, validate_pseudomanifold,
 };
 
 /// `loops` extruded over `z ∈ [z0, z0 + h]`.
@@ -52,7 +56,12 @@ struct Pose {
 
 /// `piece`'s edge along `z` at `(x, 0)` in a face of `host`.
 fn posed(host: &Body<f64>, piece: &Body<f64>, x: f64) -> Pose {
-    posed_along(host, piece, [0.2, 0.8].map(|z| Point3::new(x, 0.0, z)))
+    posed_at(host, piece, (x, 0.0))
+}
+
+/// `piece`'s edge along `z` at `at` in a face of `host`.
+fn posed_at(host: &Body<f64>, piece: &Body<f64>, (x, y): (f64, f64)) -> Pose {
+    posed_along(host, piece, [0.2, 0.8].map(|z| Point3::new(x, y, z)))
 }
 
 /// `piece`'s edge between the points `line` in a face of `host`.
@@ -106,14 +115,21 @@ fn gate(pose: &Pose, ends: usize) -> Vec<ValidationError> {
 
 /// [`gate`]'s body, where it finishes.
 fn finished(pose: &Pose, ends: usize) -> Result<AtRestBody<f64>, NotFinished> {
+    topo::finish(
+        Built::of(pose.body.clone()).recording(recorded(pose, ends)),
+        tol(),
+    )
+}
+
+/// The line's record and `ends` of its two end records.
+fn recorded(pose: &Pose, ends: usize) -> ContactRecords {
     let line = (Cell::Edge(pose.edge), Cell::Face(pose.face));
     let rests = pose
         .ends
         .iter()
         .take(ends)
         .map(|&v| (Cell::Vertex(v), Cell::Face(pose.face)));
-    let records = topo::test_support::records(&pose.body, core::iter::once(line).chain(rests));
-    topo::finish(Built::of(pose.body.clone()).recording(records), tol())
+    topo::test_support::records(&pose.body, core::iter::once(line).chain(rests))
 }
 
 /// The unit rod, its seams at `±y`.
@@ -313,6 +329,197 @@ fn a_wall_grazing_the_face_in_band_refuses_undecided() {
     }
 }
 
+/// The unit vector at `t`.
+fn turned(t: f64) -> (f64, f64) {
+    (t.cos(), t.sin())
+}
+
+/// A dart with its tip at `(1, 0)`, its material from the direction `t1`
+/// counter-clockwise to `t2`, each wall `0.3` long.
+fn dart(t1: f64, t2: f64) -> Body<f64> {
+    let to = |t: f64, r: f64| (1.0 + r * turned(t).0, r * turned(t).1);
+    prism(&[
+        (1.0, 0.0),
+        to(t1, 0.3),
+        to((t1 + t2) / 2.0, 0.6),
+        to(t2, 0.3),
+    ])
+}
+
+/// Darts on a rod and a bore whose wedge the germ at the line decides:
+/// both walls clear of the face and nothing of it between them, a wall
+/// into the face, or, the wedge reflex, the face's whole material between
+/// two clear walls.
+#[test]
+fn a_flat_walled_wedge_reads_as_its_germ() {
+    let (quarter, back) = (PI / 2.0, 3.0 * PI / 2.0);
+    let turn = 2.0 * PI;
+    let clear = [
+        ("rod", rod(), -quarter + 1e-2, quarter - 1e-2),
+        ("rod", rod(), 0.2, 1.4),
+        ("bore", bore(1.0), quarter + 0.3, back - 0.3),
+        ("bore", bore(1.0), 2.5, 3.0),
+    ];
+    let over = [
+        ("rod, one wall in", rod(), 0.0, quarter + 1e-2),
+        ("rod, both walls in", rod(), 2.0, 4.0),
+        ("rod, reflex round it", rod(), 1.2, turn - 1.2),
+        ("rod, reflex about it", rod(), quarter - 1e-2, back + 1e-2),
+        ("bore, one wall in", bore(1.0), quarter - 1e-2, PI),
+        ("bore, both walls in", bore(1.0), -0.8, 0.8),
+        (
+            "bore, reflex round it",
+            bore(1.0),
+            PI + 0.5,
+            turn + PI - 0.5,
+        ),
+    ];
+    let row = |(what, host, t1, t2)| (what, host, dart(t1, t2), 1.0);
+    rests(clear.map(row));
+    overlaps(over.map(row));
+}
+
+/// The square plug of a unit bore, its side at `y = 0.8` running `past`
+/// the bore's wall at its far end, and its edge at `(0.6, 0.8)`.
+fn plug(host: &Body<f64>, past: f64) -> Pose {
+    let section = [(0.6, 0.8), (-0.6 - past, 0.8), (-0.6, -0.8), (0.6, -0.8)];
+    posed_at(host, &prism(&section), (0.6, 0.8))
+}
+
+/// The block with a unit bore whose seams stand at `seam`.
+fn seamed_bore(seam: f64) -> Body<f64> {
+    let block = rect(-2.0, -2.0, 2.0, 2.0);
+    over(vec![block, circle((0.0, 0.0), 1.0, seam)], 0.0, 1.0)
+}
+
+/// A plug's flat side is a chord of its bore: it leaves the wall at one
+/// edge and ends on it at the other, wherever the bore's seams fall
+/// between them, and within the band past it.
+#[test]
+fn a_wall_ending_on_the_bore_it_left_finishes() {
+    let eps = Band::linear(tol()).unwrap().zero();
+    for seam in [0.0, PI / 2.0] {
+        for past in [0.0, eps, -eps] {
+            let found = gate(&plug(&seamed_bore(seam), past), 2);
+            assert!(found.is_empty(), "seam {seam}, past {past}: {found:?}");
+        }
+    }
+}
+
+/// A wall that leaves the bore clear and is back through it: a flat one
+/// leaning off it, by a little and by a lot, a plug's side running on past
+/// the bore, whichever half of it that is, and a round one.
+#[test]
+fn a_wall_back_through_the_bore_it_left_refuses() {
+    let lens = |bulge: f64, end: f64| {
+        let at = |x, y| Point2::new(x, y);
+        let section = vec![
+            (at(1.0, 0.0), bulge),
+            (at(0.6 * end, 0.8 * end), 0.0),
+            (at(0.2, 0.0), 0.0),
+        ];
+        posed(&bore(1.0), &piece(bulge_loop(section)), 1.0)
+    };
+    let leaning = |lean: f64| posed(&bore(1.0), &dart(PI / 2.0 + lean, PI), 1.0);
+    for (what, pose) in [
+        ("a hundredth", leaning(1e-2)),
+        ("a seventh", leaning(0.145)),
+        ("a plug, seams aside", plug(&seamed_bore(0.0), 0.05)),
+        ("a plug, a seam between", plug(&seamed_bore(PI / 2.0), 0.05)),
+        ("a round wall", lens(0.1, 1.1)),
+        ("a round wall ending on the bore", lens(0.3, 1.0)),
+    ] {
+        let found = gate(&pose, 2);
+        assert!(
+            matches!(found[..], [ValidationError::TouchInterference { .. }]),
+            "{what}: {found:?}"
+        );
+    }
+    let found = gate(&lens(0.1, 1.0), 2);
+    assert!(found.is_empty(), "a round wall inside the bore: {found:?}");
+}
+
+/// The finding of a pose whose line's side is not decided, on its edge and
+/// face.
+fn undecided(what: &str, pose: &Pose) -> TouchUnread {
+    let found = gate(pose, 2);
+    match found[..] {
+        [
+            ValidationError::FaceThroughEdgeWedgeUndecided {
+                edge, face, why, ..
+            },
+        ] if (edge, face) == (pose.edge, pose.face) => why,
+        _ => panic!("{what}: {found:?}"),
+    }
+}
+
+/// A lean decided over the wall's run whose parting is not: the bore turns
+/// back on the wall within the band. And a lean decided only over a run
+/// longer than the wall's own.
+#[test]
+fn a_lean_that_parts_in_band_refuses_undecided() {
+    let band = Band::linear(tol()).unwrap();
+    let parts = (band.zero() * band.escalate()).sqrt();
+    let lean = (2.0 * parts).sqrt();
+    let bent = posed(&bore(1.0), &dart(PI / 2.0 + lean, PI), 1.0);
+    assert_eq!(undecided("a bore", &bent), TouchUnread::InBand);
+    let short = prism(&[(1.0, 0.0), (1.5, 0.0), (1.5, 0.01), (1.0 + parts, 0.01)]);
+    let short = posed(&rod(), &short, 1.0);
+    assert_eq!(undecided("a short wall", &short), TouchUnread::InBand);
+}
+
+/// A round wall leaning a thousandth off a plate and back through it.
+#[test]
+fn a_round_wall_back_through_a_plate_is_not_clear() {
+    let (x, y) = turned(-PI / 2.0 + 1e-3);
+    let round = piece(circle((-0.5 * x, -0.5 * y), 0.5, -PI / 2.0 + 1e-3));
+    let pose = posed(&plate(), &round, 0.0);
+    assert_eq!(undecided("a rod on a plate", &pose), TouchUnread::InBand);
+}
+
+/// A loft's straight edge on a rod and on a plate: one of its walls is a
+/// spline, whose side nothing reads.
+#[test]
+fn a_spline_wall_refuses_undecided() {
+    let loft = loft_prism(tol());
+    let line = [-1.0, 1.0].map(|x| Point3::new(x, -1.0, 0.0));
+    let plane = sketch_from_axes(
+        Point3::new(-2.0, 0.0, 0.0),
+        Vec3::unit_y(),
+        Vec3::unit_z(),
+        tol(),
+    );
+    let under = |section| extruded(plane, vec![section], 4.0, tol());
+    let unreadable = TouchUnread::Curved(CurvedUnread::Unreadable);
+    for (what, host) in [
+        ("a rod", under(circle((-1.0, -0.5), 0.5, 0.0))),
+        ("a plate", under(rect(-3.0, -1.0, 3.0, 0.0))),
+    ] {
+        let pose = posed_along(&host, &loft, line);
+        assert_eq!(undecided(what, &pose), unreadable, "{what}");
+    }
+}
+
+/// The full census reads a recorded line's sides too, where the edge and
+/// the face are two solids'.
+#[test]
+fn the_census_reads_the_sides_of_a_line_between_two_solids() {
+    let crossing = |piece: Body<f64>| {
+        let pose = posed(&rod(), &piece, 1.0);
+        let checked = validate_pseudomanifold(&pose.body, &recorded(&pose, 2), tol());
+        let found = checked.err().unwrap_or_default();
+        found.iter().any(|finding| {
+            matches!(
+                *finding,
+                ValidationError::TouchInterference { a: Cell::Edge(edge), b: Cell::Face(face), .. }
+                    if (edge, face) == (pose.edge, pose.face)
+            )
+        })
+    };
+    assert!(crossing(dart(2.0, 4.0)), "a prism inside the rod");
+    assert!(!crossing(dart(-0.5, 0.5)), "a prism outside it");
+}
+
 #[test]
 fn an_end_no_record_bounds_refuses_the_overlap_unrecorded() {
     let pose = posed(&rod(), &piece(circle((1.5, 0.0), 0.5, 0.0)), 1.0);
@@ -441,7 +648,51 @@ fn a_cut_dividing_a_plates_face_carries_the_line() {
 
 #[test]
 fn a_cut_dividing_a_rods_wall_carries_the_line() {
-    let turned = |angle: f64| (angle.cos(), angle.sin());
     let tips = [0.6, -0.6].map(|angle| (turned(angle), turned(angle)));
     a_dividing_cut_carries_the_line("a rod", rod(), tips);
+}
+
+/// A wedge's edge runs over a pocket in a rod's wall: two runs in the
+/// face, each ending inside the edge where the pocket's ring crosses it.
+/// Each of those ends is bounded by its own crossing's record alone.
+#[test]
+fn a_run_ending_at_a_ring_is_bounded_by_that_crossings_record() {
+    let at_rest = |body| topo::test_support::finished("an operand", body, tol());
+    let pocket = at_rest(over(vec![rect(0.8, -0.1, 1.2, 0.1)], 0.4, 0.2));
+    let wedge = [(1.0, 0.0), (1.5, -0.2), (1.5, 0.2)];
+    let wedge = at_rest(over(vec![bulge_loop(corners(&wedge))], 0.1, 0.8));
+    let pocketed = boolean_body(topo::subtract(&at_rest(rod()), &pocket, tol()).unwrap()).body;
+    let both = boolean_body(topo::union(&pocketed, &wedge, tol()).unwrap());
+    let rows: Vec<[Cell; 2]> = both
+        .contacts()
+        .rows()
+        .iter()
+        .map(|row| row.record.cells())
+        .collect();
+    let body: &Body<f64> = &both.body;
+    let gate = |without: Option<[Cell; 2]>| {
+        let kept = rows.iter().filter(|&&row| Some(row) != without);
+        let records = topo::test_support::records(body, kept.map(|&[a, b]| (a, b)));
+        topo::finish(Built::of(body.clone()).recording(records), tol())
+    };
+    assert_eq!(gate(None).map(|b| b.bar()).ok(), Some(Bar::Tier3Prime));
+    let crossings = rows
+        .iter()
+        .filter(|row| matches!(row, [Cell::Edge(_), Cell::Edge(_)]));
+    let mut read = 0;
+    for &crossing in crossings {
+        let refused = gate(Some(crossing)).expect_err("an end no record bounds");
+        assert!(
+            matches!(
+                refused.as_slice(),
+                [ValidationError::UnrecordedContact {
+                    contact: CensusContact::EdgeFaceOverlap { .. },
+                    ..
+                }]
+            ),
+            "{refused:?}"
+        );
+        read += 1;
+    }
+    assert_eq!(read, 2, "the ring crosses the edge twice: {rows:?}");
 }

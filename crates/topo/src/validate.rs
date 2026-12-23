@@ -2370,7 +2370,8 @@ pub enum ValidationError {
     /// **Tier 3′: a face passes through an edge's material wedge.** An
     /// edge lies in a face of its own solid, and on decided readings the
     /// two cells' material overlaps there: a sheet of the face lies
-    /// inside the edge's wedge, or the wedge inside the face's material.
+    /// inside the edge's wedge, or the wedge inside the face's material,
+    /// or a wall of the edge runs back through the face beside it.
     /// The material sectors on one line are disjoint (D1,
     /// `crates/topo/README.md` tier 3), so no record makes this valid.
     FaceThroughEdgeWedge {

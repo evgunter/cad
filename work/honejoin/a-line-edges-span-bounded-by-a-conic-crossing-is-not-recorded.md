@@ -60,7 +60,7 @@ further.
 ## Measured recorded on the spun pose (PARTING, 2026-11-01)
 
 `parting/sweep-records-edge-in-face` moves the record to the reduction
-sweep (`boolean::reduce::settle_in_face`), which no longer needs a
+sweep (`boolean::reduce::settle_in_plane`), which no longer needs a
 bound at the crossing: it records each piece of a line edge the sweep
 read lying in a plane face whose end the sweep recorded inside the face
 or whose midpoint the face holds. On

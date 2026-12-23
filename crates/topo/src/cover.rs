@@ -156,7 +156,7 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cover's constraint: spliced where it reads, superseded where it narrows nothing"
 )]
-fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
+pub(crate) fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
     let (read, log) = geom_core::k_stats::detached(read);
     match read {
         Ok(x) => {
@@ -794,6 +794,31 @@ pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
         .map(|crest| crest.along(e, boundary))
         .fold(boundary, T::max);
     geom_core::is_finite_length(reach).then_some(reach)
+}
+
+/// **A lower bound on `x·e` over `face`**, `e` unit: the greatest over
+/// points of its boundary, each edge's at the quarters of its span, so the
+/// face reaches at least so far. [`face_support_along`]'s bound from the
+/// other side. `None` for a face with no certified boundary edge.
+pub(crate) fn boundary_support_below<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    e: Vec3<T>,
+) -> Option<T> {
+    body.face(face)?
+        .boundary()
+        .filter_map(|member| match member {
+            BoundaryMember::Edge { edge, .. } => edge.certified(),
+            BoundaryMember::Isolated { .. } => None,
+        })
+        .flat_map(|curve| {
+            let (t0, t1) = curve.params();
+            [0.0, 0.25, 0.5, 0.75, 1.0].map(|k| {
+                let t = t0 + (t1 - t0) * T::from_f64(k);
+                (curve.carrier().eval(t) - Point3::origin()).dot(e)
+            })
+        })
+        .reduce(T::max)
 }
 
 /// **The farthest `face` stands from `at`**: its cover's far distance

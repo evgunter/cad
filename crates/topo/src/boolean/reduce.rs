@@ -1865,9 +1865,9 @@ fn edge_ends<T: Decide>(x: &Body<T>, edge: EdgeKey) -> Result<(End<T>, End<T>), 
 
 /// **The reduction sweep, both directions** (D9: A's edges first),
 /// then the deferred touches settled on what both directions split
-/// ([`settle_deferred`]) and the pieces of every edge lying in a planar
-/// face recorded ([`settle_in_face`]). Every boolean driver sweeps through here,
-/// with each operand's slit tips read at rest
+/// ([`settle_deferred`]) and the pieces of every line edge lying in a
+/// face recorded ([`settle_in_face`]). Every boolean driver sweeps through
+/// here, with each operand's slit tips read at rest
 /// ([`crate::sector_shape::SlitTips`]).
 ///
 /// `T: Decide + Bounds` is the driver seam [`sweep_direction`] carries
@@ -1968,9 +1968,11 @@ struct InFace {
 /// edge.
 ///
 /// A piece lies in a plane as the fragment's ends do. On a curved face its
-/// ends leave open whether it does (a chord of a bore under a cover ends
-/// on it too), so its carrier is read against the surface
-/// ([`super::slit::carrier_on_surface`]), and one off it lies in no face.
+/// ends leave open whether it does, so its carrier is read against the
+/// surface ([`super::slit::carrier_on_surface`]), and one off it lies in no
+/// face. The curved arm's cover is what leaves it open: a plane tangent to
+/// a torus along a circle covers a chord of that circle too, both its ends
+/// on the torus and nothing between ([`curved_face_arm`]'s `(Zero, Zero)`).
 ///
 /// A piece's interior meets the face's where an end is recorded inside
 /// the face; failing that, for a piece in a plane whose midpoint lies
@@ -2019,6 +2021,9 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
                 what: "a piece of an edge lying in a face vanished",
             })?;
             if plane.is_none() {
+                // No operation is known to reach an `Off` here: the crossing
+                // layer refuses a face whose edge is a chord of its tangent
+                // circle first. `settle_in_face_rows` holds the read.
                 let curve = certified(edge)?;
                 let on = super::slit::carrier_on_surface(
                     y,
@@ -9808,6 +9813,74 @@ mod contact_acc_rows {
             [0, 1, 2].map(|k| vec![crate::Backing::Decided(k)]).to_vec(),
             "each record cites its decision"
         );
+    }
+}
+
+/// **What [`settle_in_face`] records of a line edge whose two ends rest in
+/// a cylinder's wall.**
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod settle_in_face_rows {
+    use super::{ContactAcc, InFace, PendingRow, settle_in_face};
+    use crate::boolean::{Cell, Operand, VfContact};
+    use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+    use geom_core::{Band, Point3, Tol};
+
+    /// The edge–face records the settling leaves of the line from `from`
+    /// to `to`, each given as its angle and height on the unit wall over
+    /// angles `(0, 3)` and heights `(0, 1)`, its ends recorded inside it.
+    fn recorded(from: (f64, f64), to: (f64, f64)) -> usize {
+        let tol = Tol::witness();
+        let mut y = crate::body::Body::<f64>::new();
+        let face = cyl_wall_sheet(
+            &mut y,
+            CylFrame::canonical(1.0),
+            (0.0, 3.0),
+            (0.0, 1.0),
+            tol,
+        );
+        let at = |(a, z): (f64, f64)| Point3::new(a.cos(), a.sin(), z);
+        let mut x = crate::body::Body::<f64>::new();
+        let seed = x.mvfs(at(from), geom_brep::FaceSense::ALONG).unwrap();
+        let line = x
+            .mev_line(
+                crate::construction::MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                at(to),
+                tol,
+            )
+            .unwrap();
+        let mut acc = ContactAcc::default();
+        for vertex in [seed.vertex, line.vertex] {
+            let on = Some(geom_core::MarginDiag::value(0.0));
+            let cells = [
+                (Operand::A, Cell::Vertex(vertex)),
+                (Operand::B, Cell::Face(face)),
+            ];
+            acc.vf(
+                Operand::A,
+                VfContact { vertex, face },
+                PendingRow::on(cells[0], cells[1], on),
+            );
+        }
+        let mark = acc.splits.mark(Operand::A);
+        acc.in_face.push(InFace {
+            x_is: Operand::A,
+            fragment: line.edge,
+            mark,
+            face,
+        });
+        settle_in_face([&x, &y], &mut acc, Band::linear(tol).unwrap()).unwrap();
+        acc.finish().0.rows().count() - 2
+    }
+
+    /// A ruling lies in the wall; a chord of it has both ends there too and
+    /// lies in no face.
+    #[test]
+    fn a_ruling_is_recorded_and_a_chord_is_not() {
+        assert_eq!(recorded((1.0, 0.25), (1.0, 0.75)), 1, "a ruling");
+        assert_eq!(recorded((0.5, 0.25), (2.0, 0.25)), 0, "a chord");
     }
 }
 

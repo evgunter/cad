@@ -484,8 +484,18 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_sheet_run" => {
             "whether a face of the body runs as far from a straight edge on it as the edge is long"
         }
-        "pm_census_ef_wall_side" | "pm_census_ef_wall_over" | "pm_census_ef_wall_parts" => {
+        "pm_census_ef_wall_over" => {
+            "which way over a face of the body a wall of a straight edge lying in that face leans"
+        }
+        "pm_census_ef_wall_side" => {
             "which side of a face of the body a wall of a straight edge lying in that face stands on"
+        }
+        "pm_census_ef_wall_parts" => {
+            "how far a wall of a straight edge lying in a face of the body parts from that face \
+             before it bends back"
+        }
+        "pm_census_ef_wall_back" | "pm_census_ef_wall_back_on" => {
+            "whether a wall of a straight edge lying in a face of the body meets that face again"
         }
         "pm_census_ef_pierce_lever" | "pm_census_ef_pierce_lever_straddle" => {
             "where the line of an edge of the body crosses the plane of a face of it"
@@ -9470,11 +9480,11 @@ pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
             // A tangent line's runs through both faces' interiors, between
             // each face's own boundary crossings of it, the reading the glue
             // door and the census's confirm make
-            // ([`line_runs_through_both_faces`]); a coaxial circle is read
+            // ([`line_runs_through_faces`]); a coaxial circle is read
             // over its whole turn, and has no ends.
             let runs = match locus.as_line() {
                 None => Ok(Vec::new()),
-                Some(_) => line_runs_through_both_faces(
+                Some(_) => line_runs_through_faces(
                     faces.faces,
                     locus,
                     (t0, t1),
@@ -10755,7 +10765,7 @@ fn face_unread_refusal(
     }
 }
 
-/// **A station's placement, read** ([`line_runs_through_both_faces`]):
+/// **A station's placement, read** ([`line_runs_through_faces`]):
 /// in, out, or on the face's boundary; a curved trim with no verdict is
 /// [`FaceUnread::Trim`], the door's refusal its own. A station read
 /// definitely off a curved face's carrier (a planar face's placement
@@ -10806,12 +10816,12 @@ pub(crate) enum FaceUnread {
 }
 
 /// **Whether a tangent line runs through two faces' interiors**
-/// ([`line_runs_through_both_faces`], the one reading): some run of it
+/// ([`line_runs_through_faces`], the one reading): some run of it
 /// over `overlap` lies strictly inside both faces.
 ///
 /// # Errors
 ///
-/// As [`line_runs_through_both_faces`] where no run answers.
+/// As [`line_runs_through_faces`] where no run answers.
 pub(crate) fn line_through_both_faces<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
     locus: &geom::Curve3<T>,
@@ -10819,18 +10829,18 @@ pub(crate) fn line_through_both_faces<T: geom_brep::ScalarLanes, E>(
     band: Band,
     unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
 ) -> Result<bool, Vec<E>> {
-    line_runs_through_both_faces(faces, locus, overlap, (band, false), unread)
+    line_runs_through_faces(faces, locus, overlap, (band, false), unread)
         .map(|runs| runs.iter().any(|r| r.interior))
 }
 
 /// **The runs of a line on one face's carrier that lie strictly inside
-/// the face**, over `span`: [`line_runs_through_both_faces`] of the face
-/// taken as both, so an edge lying in a face is cut and placed by the
-/// reading a tangent line is.
+/// the face**, over `span`: [`line_runs_through_faces`] of the one face,
+/// so an edge lying in a face is cut and placed by the reading a tangent
+/// line is.
 ///
 /// # Errors
 ///
-/// As [`line_runs_through_both_faces`].
+/// As [`line_runs_through_faces`].
 pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
     (body, face): (&Body<T>, FaceKey),
     line: &geom::Curve3<T>,
@@ -10838,7 +10848,7 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
     (band, all): (Band, bool),
     unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
 ) -> Result<Vec<(T, T)>, Vec<E>> {
-    let runs = line_runs_through_both_faces([(body, face); 2], line, span, (band, all), unread)?;
+    let runs = line_runs_through_faces([(body, face)], line, span, (band, all), unread)?;
     Ok(runs
         .into_iter()
         .filter(|run| run.interior)
@@ -10846,10 +10856,11 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
         .collect())
 }
 
-/// **Where a tangent line runs through two faces' interiors**: the runs
-/// of it over `overlap`, between the cuts where either face's boundary
-/// meets it, that lie strictly inside both faces, each read at its
-/// middle; the locus a touch along the line is read over. The
+/// **Where a tangent line runs through two faces' interiors**, or a line
+/// on one face's carrier through that face's ([`line_runs_in_face`]): the
+/// runs of it over `overlap`, between the cuts where any of the faces'
+/// boundaries meets it, that lie strictly inside every one, each read at
+/// its middle; the locus a touch along the line is read over. The
 /// locus is a tangent line of the pair, on both faces' carriers to
 /// within the band: the op's touch verified within ε, a given pair's
 /// line its deciding operation's, the rest pair's derived line. So each
@@ -10891,8 +10902,8 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 /// left unread: the boundary refusals of the faces whose cuts are unknown
 /// and of the first window of each face that held a run only it read out,
 /// where there was such a run; else the first held station's refusals.
-pub(in crate::boolean) fn line_runs_through_both_faces<T: geom_brep::ScalarLanes, E>(
-    faces: [(&Body<T>, FaceKey); 2],
+pub(in crate::boolean) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usize>(
+    faces: [(&Body<T>, FaceKey); N],
     locus: &geom::Curve3<T>,
     overlap: (T, T),
     (band, all): (Band, bool),
@@ -10968,58 +10979,48 @@ pub(in crate::boolean) fn line_runs_through_both_faces<T: geom_brep::ScalarLanes
         }
         let p = locus.eval(geom::mid_param(run[0], run[1]));
         let mut station = Vec::new();
-        let first_at = place(0, p, &mut station);
-        let first = inside(first_at);
-        let held_run = |run: &[T]| LineRun {
-            span: (run[0], run[1]),
-            interior: false,
-        };
-        if settles(0, first, run) {
-            // A face holding the run along its boundary: whether the other
+        let mut at = Vec::with_capacity(N);
+        let mut settled = false;
+        while at.len() < N && !settled {
+            let i = at.len();
+            at.push(place(i, p, &mut station));
+            settled = settles(i, inside(at[i]), run);
+        }
+        if settled {
+            // Faces holding the run along a boundary: whether every other
             // holds it too.
-            if all && holds(first_at) {
-                let mut scratch = Vec::new();
-                let second_at = place(1, p, &mut scratch);
-                if holds(second_at) {
-                    runs.push(held_run(run));
-                } else if second_at.is_none() {
+            if all && at.iter().all(|&at| holds(at)) {
+                let rest: Vec<_> = (at.len()..N)
+                    .map(|i| place(i, p, &mut Vec::new()))
+                    .collect();
+                if rest.iter().all(|&at| holds(at)) {
+                    runs.push(LineRun {
+                        span: (run[0], run[1]),
+                        interior: false,
+                    });
+                } else if rest.iter().any(Option::is_none) {
                     unknown = true;
                 }
             }
             continue;
         }
-        let second_at = place(1, p, &mut station);
-        let second = inside(second_at);
-        match (first, second) {
-            (Some(true), Some(true)) => {
-                runs.push(LineRun {
-                    span: (run[0], run[1]),
-                    interior: true,
-                });
-                continue;
-            }
-            _ if settles(1, second, run) => {
-                if all && holds(first_at) && holds(second_at) {
-                    runs.push(held_run(run));
+        if at.iter().all(|&at| inside(at) == Some(true)) {
+            runs.push(LineRun {
+                span: (run[0], run[1]),
+                interior: true,
+            });
+        } else if at.iter().any(|&at| inside(at) == Some(false)) {
+            for i in (0..N).filter(|&i| inside(at[i]) == Some(false)) {
+                if read[i].is_err() {
+                    open_unknown = true;
+                } else if let Some(why) = undecided_over(i, run)
+                    && !open.iter().any(|&(f, _)| f == i)
+                {
+                    open.push((i, why));
                 }
             }
-            (Some(false), _) | (_, Some(false)) => {
-                for (i, at) in [first, second].into_iter().enumerate() {
-                    if at != Some(false) {
-                        continue;
-                    }
-                    if read[i].is_err() {
-                        open_unknown = true;
-                    } else if let Some(why) = undecided_over(i, run)
-                        && !open.iter().any(|&(f, _)| f == i)
-                    {
-                        open.push((i, why));
-                    }
-                }
-            }
-            _ => {
-                held.get_or_insert(station);
-            }
+        } else {
+            held.get_or_insert(station);
         }
     }
     let interior = runs.iter().any(|r| r.interior);
@@ -11044,7 +11045,7 @@ pub(in crate::boolean) fn line_runs_through_both_faces<T: geom_brep::ScalarLanes
     }
 }
 
-/// **A run of a tangent line both faces hold** ([`line_runs_through_both_faces`]):
+/// **A run of a tangent line both faces hold** ([`line_runs_through_faces`]):
 /// its span, and whether it lies in both faces' interiors (otherwise along
 /// a boundary of one or both).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -12126,7 +12127,7 @@ mod tests {
     }
 
     /// **The door and the shared run read one line's crossings**
-    /// ([`line_runs_through_both_faces`]): the near-equal bore, the wall
+    /// ([`line_runs_through_faces`]): the near-equal bore, the wall
     /// over z ∈ [0, 1] and the bore over z ∈ [0.2, 0.8], read along the
     /// ruling over the span [0, 1]. The runs both interiors share are
     /// the bore's [0.2, 0.8], and the door's gate
@@ -12145,8 +12146,7 @@ mod tests {
         });
         let faces = [(&a, fa), (&b, fb)];
         let unread = |_, _, held: &mut Vec<()>| held.push(());
-        let runs =
-            line_runs_through_both_faces(faces, &line, (0.0, 1.0), (band, true), unread).unwrap();
+        let runs = line_runs_through_faces(faces, &line, (0.0, 1.0), (band, true), unread).unwrap();
         assert!(
             matches!(runs[..], [LineRun { span: (r0, r1), interior: true }]
                 if (r0 - 0.2).abs() < 1e-9 && (r1 - 0.8).abs() < 1e-9),
@@ -12157,7 +12157,7 @@ mod tests {
             Ok(true)
         );
         let runs =
-            line_runs_through_both_faces(faces, &line, (0.85, 1.0), (band, true), unread).unwrap();
+            line_runs_through_faces(faces, &line, (0.85, 1.0), (band, true), unread).unwrap();
         assert!(runs.is_empty(), "no shared run: {runs:?}");
         assert_eq!(
             line_through_both_faces(faces, &line, (0.85, 1.0), band, unread),
