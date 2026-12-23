@@ -254,6 +254,8 @@ mod a_seam_region_covering_the_sphere_twice;
 mod a_shallow_dome_holds_at_its_circle;
 #[path = "a_sheath_grafted_on_its_blade.rs"]
 mod a_sheath_grafted_on_its_blade;
+#[path = "a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs"]
+mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
 #[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 #[path = "a_slit_tip_on_a_curved_face_reads_its_full_turn.rs"]
@@ -602,6 +604,8 @@ mod two_tubes_in_the_zero_band;
 mod two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length;
 #[path = "two_wedge_ends_on_one_line.rs"]
 mod two_wedge_ends_on_one_line;
+#[path = "two_wedges_glued_round_a_hole_keep_one_ringed_face.rs"]
+mod two_wedges_glued_round_a_hole_keep_one_ringed_face;
 #[path = "verbs_offc_consumer.rs"]
 mod verbs_offc_consumer;
 #[path = "verbs_offd.rs"]

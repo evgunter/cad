@@ -21,7 +21,8 @@ window:
 
 - `topo::cover::arc_cover` and its callers: `clearance`'s face boundary
   (it holds the `EdgeCurve`; its comment says that a window an ulp wider
-  moves every halving), `containment::arc_distance_floor`,
+  moves every halving), `containment::arc_distance_floor` (and
+  `held_arc_floor`, through `Curve3::nearest_over`),
   `sphere_region`'s aim, `replace_face`.
 - `topo::cover::piece_reach_bounds`, `minted_face_cover`;
   `wedge_reach`; `injective`'s arcs.

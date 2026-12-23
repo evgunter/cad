@@ -10,7 +10,7 @@ use test_utils::fuzz::{self, Rng};
 use super::super::{Cover, CoverSpan, ParamWindow, Site};
 use super::{ipt, iv, ivec, unit};
 use crate::curves::boxes::ArcWindow;
-use crate::{Conic, Curve3, Ellipse, Frame};
+use crate::{Curve3, Ellipse, Frame};
 
 /// The box of directions `(−a..a, −1, 0)`, tilted along `x`.
 fn tilted(a: f64) -> Vec3<Interval> {

@@ -16,9 +16,8 @@
 //! - an axis mate and a point mate off that axis: the frame mate through
 //!   the two picks of each side.
 //!
-//! What a mate means is the kernel's ([`mate_holds`], [`mate_implies`],
-//! both off the poses a mate allows); this module holds no account of
-//! its own.
+//! What a mate means is the kernel's ([`mate_holds`], [`mate_implies`]);
+//! this module holds no account of its own.
 //!
 //! # Only where one press lands and the copy holds both
 //!

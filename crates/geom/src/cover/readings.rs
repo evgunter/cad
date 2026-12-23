@@ -17,7 +17,9 @@ use geom_core::{Point3, Real};
 
 use geom_core::spline::SpanLocate;
 
-use super::{Cover, CoverSpan, Covered, Entity, Lattice, ParamWindow, Pieced, Uncovered, Unknown};
+use super::{
+    Cover, CoverSpan, Covered, Entity, Lattice, ParamWindow, Pieced, Site, Uncovered, Unknown,
+};
 use crate::{Conic, Curve3, Frame, Line, Surface};
 
 impl<T: Real> Surface<T> {
@@ -554,4 +556,29 @@ enum Level<'a, T: Real> {
     Wall(&'a Frame<T>, T),
     /// A closed shell, its whole surface ([`Surface::cover`]).
     Shell,
+}
+
+impl Curve3<geom_core::Interval> {
+    /// **How near the curve over `window` comes to `q`, from below**: the
+    /// near end of [`Self::cover_over`]'s [`Cover::distance_range`]. A
+    /// spline that keeps what it reads ([`Self::with_span_memo`]) takes its
+    /// cover once per window, in the form whose nearest reads the same
+    /// value ([`Pieced::nearest_from`]); every other kind, a periodic
+    /// spline among them, takes it afresh. `None` where it has no cover.
+    pub fn nearest_over(
+        &self,
+        window: ParamWindow<geom_core::Interval>,
+        q: Point3<geom_core::Interval>,
+    ) -> Option<geom_core::Interval> {
+        let site = Site::Point(q);
+        match self {
+            Curve3::Nurbs(spline) => spline
+                .held_cover(window, || self.pieces_over(&[window]))
+                .nearest_from(&site)
+                .into_iter()
+                .next()
+                .flatten(),
+            _ => Some(self.cover_over(window).ok()?.distance_range(&site).0),
+        }
+    }
 }

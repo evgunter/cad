@@ -857,6 +857,10 @@ impl<T: Real> Cover<T> {
     /// radius, as [`Cover::arc`] holds it. [`Cover::slab`] and [`Cover::frustum`] are the carrier's solid
     /// over a whole turn; this is its surface over an azimuth window.
     /// `None` for a datum that is not a finite number.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a chart rectangle's two iso-v arcs, on the surface's frame moved along its axis: no carrier holds them"
+    )]
     pub fn ruled(frame: &Frame<T>, ends: [(T, T); 2], u: ParamWindow<T>) -> Option<Self> {
         let arc = |(height, radius): (T, T)| {
             let frame = frame.translated(frame.axis() * height);
