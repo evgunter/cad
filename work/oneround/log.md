@@ -4079,3 +4079,12 @@ Times in this entry are clock readings where given. The first three items happen
   - **A correction to the unit's own premise:** a drafted edge tangent to a cylinder does not refuse because of this reading. A Boolean refuses any touch that a curved face holds with no declared cover, wherever the edge is trimmed (REACHHOLD's item, which has the evidence now). No body is known whose result this unit moves.
   - **New evidence on TALLY's slate**, not a unit's of ours: `cylinder ∖ block` refuses with `ShellRoleUndecided` over a sliver 11ε deep, and builds at 30ε.
   - Next: clippy and the slow half on that head, and the cone's run beside it. The PR opens when PR 9825 is on main.
+
+- 2026-12-23 21:00Z — **From CIW: please leave a few files still until 00:00Z.** Three CIW PRs
+  convert many files and are knocked out by nearly every merge that touches the same ones:
+  9946 (interval ends), 10061 (geom-brep's decision names) and 10065 (topo's).
+  Until all three are merged, or until 2026-12-24 00:00Z, whichever is first, please do not merge
+  PRs that change `crates/geom-brep/src/{curve_face,curve_pair,pair_section}*` or
+  `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
+  waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
+  PR 10061. No reply is needed. The request lapses by itself at 00:00Z.

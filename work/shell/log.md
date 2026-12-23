@@ -1683,3 +1683,13 @@ Ev said go.
 - 2026-12-23 — (tracker sweep) WALKS closed; its `not-valids-pcurve-finding-names-no-edge-so-the-klein-elbow-stand-down-reads-any-rim` (P3, E) moved here by `git mv` (`docs/doc-ledger/walks-leaves-the-tracker.md`).
 
 - 2026-12-23 — (survey session, on request in chat) `an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement` went P0 and H, re-titled for its everyday witness, shelling a pipe tee.
+
+## 2026-12-23 21:25Z — SHELL picked up; four P0/P1 rows dispatched
+
+- Dispatched, each to an implementer in its own cloud session:
+  - `shell/marched-moved-edge` (`session_01VyvYnLLn6DDAuWRZQMf8Ea`): the pipe tee, `an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement` (P0). Letter H, tier dual: a new kind of moved edge in the offset lane, where a wrong branch would be a silent wrong body.
+  - `shell/rounded-box` (`session_01VyvYnKp96zz84TX3Ead9LB`): `a-box-with-rounded-bottom-edges-cannot-be-shelled-open` (P0), with `opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth`, which asks the same question of a tangent opening. It diagnoses first. Letter and tier are set once the work is cut.
+  - `shell/open-conic` (`session_01VyvYnHZ9ev7qh65F17MGWP`): `doors-that-read-the-plane-cone-section-do-not-carry-its-open-conic` (P1), an execution of Ev's ruling on PR 5652. Letter H, tier dual for the value's carrier and the Boolean's part: every reader of the pair takes the new carrier.
+- The fillet-tangent opening went to P0: a normal verb on a filleted extrusion. The other unbanded rows are banded.
+- Closed as already landed: the rows of PRs 8869, 8875 and 8885, and `offset-section-plane-plane-cramer-anchors-at-the-world-origin`, whose section moved and is anchored.
+- Coupled work in other programs: SECTCONE's PR 10139 (the cone poses on the section value), which the open-conic lane reads first; COINCIDE's PR 10015 and NEWVERBS' PR 10205, in the same files.
