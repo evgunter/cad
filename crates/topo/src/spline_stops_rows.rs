@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
-use geom_core::spline::KnotVector;
-use geom_core::{Band, Point2, Point3, Real, Tol, Vec3};
+use geom_core::spline::{KnotVector, Knots};
+use geom_core::{Band, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3};
 
 use super::Axis;
 use crate::cell_region::{BoundaryStop, CellRegion, StopError, cell_region, lift_boundary};
@@ -91,7 +91,7 @@ fn moved(
 
 /// The errors of a face's stops, arcs then vertices, and those of each use
 /// of the edges it uses twice.
-fn all_errors(body: &Body<f64>, face: FaceKey) -> [Vec<StopError>; 3] {
+fn all_errors<T: Fixture>(body: &Body<T>, face: FaceKey) -> [Vec<StopError>; 3] {
     let [mut arcs, mut vertices, mut twice] = [const { Vec::new() }; 3];
     for stop in lift_boundary(body, face, band()) {
         match stop {
@@ -128,15 +128,23 @@ fn fine() -> f64 {
     8.0 * geom_core::tolerance::ADMISSION_FLOOR
 }
 
+/// A scalar these bodies are built at: `f64`, or its enclosures.
+trait Fixture: Decide + CertifiedBounds + geom_brep::ScalarLanes + crate::props::AtRestPolicy {}
+impl Fixture for f64 {}
+impl Fixture for Interval {}
+
 /// The clamped Bézier net through `points` over `[0, end]`.
-fn net(points: &[(f64, f64)], end: f64) -> Pcurve<f64> {
+fn net<T: Fixture>(points: &[(f64, f64)], end: T) -> Pcurve<T> {
     let p = points.len() - 1;
-    let knots = [vec![0.0; p + 1], vec![end; p + 1]].concat();
+    let knots = [vec![0.0; p + 1], vec![end.hi(); p + 1]].concat();
     Pcurve::General(Arc::new(
         NurbsCurve2::new(
-            KnotVector::clamped(knots, p).unwrap(),
-            points.iter().map(|&(u, v)| Point2::new(u, v)).collect(),
-            vec![1.0; p + 1],
+            Knots::from(KnotVector::clamped(knots, p).unwrap()).fixture_at(T::from_f64),
+            points
+                .iter()
+                .map(|&(u, v)| Point2::new(u, v).map(T::from_f64))
+                .collect(),
+            vec![T::one(); p + 1],
         )
         .unwrap(),
     ))
@@ -165,12 +173,12 @@ fn halves(body: &Body<f64>, face: FaceKey) -> Vec<(HalfEdgeKey, [Point2<f64>; 2]
 
 /// `he`'s row stated again as `image`, over the span `[0, end]` or the
 /// edge's own, and certified there as any stated image is.
-fn restate(
-    body: &mut Body<f64>,
+fn restate<T: Fixture>(
+    body: &mut Body<T>,
     face: FaceKey,
     he: HalfEdgeKey,
-    image: &Pcurve<f64>,
-    end: Option<f64>,
+    image: &Pcurve<T>,
+    end: Option<T>,
 ) {
     let edge = body.get_half_edge(he).unwrap().edge;
     let curve = body.edge(edge).unwrap().certified().unwrap();
@@ -181,7 +189,7 @@ fn restate(
         curve.stored_carrier(),
         body.face(face).unwrap().surface().unwrap(),
         band(),
-        Some(geom_brep::FittedLane::certified()),
+        Some(geom_brep::FittedLane::<T>::certified()),
     )
     .unwrap();
     body.pcurves.insert(he, row);
@@ -189,9 +197,21 @@ fn restate(
 
 /// The line edge between the chart points `a` and `b` of `face`'s net, its
 /// image the chart's own line between them.
-fn side(body: &Body<f64>, face: FaceKey, a: (f64, f64), b: (f64, f64)) -> EdgeCurveSpec<f64> {
+fn side<T: Fixture>(
+    body: &Body<T>,
+    face: FaceKey,
+    a: (f64, f64),
+    b: (f64, f64),
+) -> EdgeCurveSpec<T> {
     let chart = body.face(face).unwrap().surface().unwrap();
-    let line = EdgeCurveSpec::line_between(chart.eval(a.0, a.1), chart.eval(b.0, b.1));
+    let line = EdgeCurveSpec::line_between(chart.eval_at(a.0, a.1), chart.eval_at(b.0, b.1));
+    // The span ends on a point: at `Interval` no trim is read off a net
+    // whose edge's end has width yet (its row in the tracker:
+    // `the-spline-trim-reads-no-pieces-off-a-straight-diagonal-image-at-interval`).
+    let line = EdgeCurveSpec {
+        param_end: T::from_f64(line.param_end.hi()),
+        ..line
+    };
     let image = net(&[a, b], line.param_end);
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(body.get_face(face).unwrap().surface, image),
@@ -201,9 +221,9 @@ fn side(body: &Body<f64>, face: FaceKey, a: (f64, f64), b: (f64, f64)) -> EdgeCu
 
 /// A body of one vertex at `at` of `chart`, its face's surface that chart,
 /// and where its first edge grows.
-fn seeded(chart: NurbsSurface<f64>, at: (f64, f64)) -> (Body<f64>, FaceKey, MevSite) {
-    let mut body = Body::<f64>::new();
-    let from = chart.eval(at.0, at.1);
+fn seeded<T: Fixture>(chart: NurbsSurface<T>, at: (f64, f64)) -> (Body<T>, FaceKey, MevSite) {
+    let mut body = Body::<T>::new();
+    let from = chart.eval_at(at.0, at.1);
     let seed = body.mvfs(from, geom_brep::FaceSense::ALONG).unwrap();
     let surface = FaceSurface::New {
         surface: Surface::Nurbs(Arc::new(chart)),
@@ -220,8 +240,8 @@ fn seeded(chart: NurbsSurface<f64>, at: (f64, f64)) -> (Body<f64>, FaceKey, MevS
 /// round to its last, the same point of space, and closed into a new face
 /// on their right, `face` keeping their left: the new face, and `face`'s
 /// half along each side but the last.
-fn round(
-    body: &mut Body<f64>,
+fn round<T: Fixture>(
+    body: &mut Body<T>,
     face: FaceKey,
     turn: &[(f64, f64)],
     mut site: MevSite,
@@ -231,7 +251,7 @@ fn round(
     for pair in open.windows(2) {
         let spec = side(body, face, pair[0], pair[1]);
         let to = body.face(face).unwrap().surface().unwrap();
-        let to = to.eval(pair[1].0, pair[1].1);
+        let to = to.eval_at(pair[1].0, pair[1].1);
         let grown = body.mev(site, to, spec, Tol::witness()).unwrap();
         let he = grown.he_minus;
         site = MevSite::Fan { he1: he, he2: he };
@@ -278,18 +298,27 @@ fn seamed_tube() -> (Body<f64>, FaceKey) {
 /// A sheet on [`flat`] over the polygon `uv`, with a strut from its third
 /// corner to the chart point `tip`: an edge the face uses twice. The
 /// strut's two halves, the one that runs to the tip first.
-fn strutted(uv: &[(f64, f64)], tip: (f64, f64)) -> (Body<f64>, FaceKey, [HalfEdgeKey; 2]) {
-    let (mut body, face, site) = seeded(flat(), uv[0]);
+fn strutted_on<T: Fixture>(
+    chart: NurbsSurface<T>,
+    uv: &[(f64, f64)],
+    tip: (f64, f64),
+) -> (Body<T>, FaceKey, [HalfEdgeKey; 2]) {
+    let to = chart.eval_at(tip.0, tip.1);
+    let (mut body, face, site) = seeded(chart, uv[0]);
     let (_, along) = round(&mut body, face, &[uv, &uv[..1]].concat(), site);
     let spec = side(&body, face, uv[2], tip);
     let from = MevSite::Fan {
         he1: along[2],
         he2: along[2],
     };
-    let to = flat().eval(tip.0, tip.1);
     let made = body.mev(from, to, spec, Tol::witness()).unwrap();
     crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
     (body, face, [made.he_plus, made.he_minus])
+}
+
+/// [`strutted_on`] the [`flat`] net at `f64`.
+fn strutted(uv: &[(f64, f64)], tip: (f64, f64)) -> (Body<f64>, FaceKey, [HalfEdgeKey; 2]) {
+    strutted_on(flat(), uv, tip)
 }
 
 /// **Every stop of a spline top moved `δ` off its edges reads `δ`**, over
@@ -554,6 +583,38 @@ fn a_cell_between_a_struts_two_images_is_not_out() {
                 assert_eq!(at(off), CellRegion::Inside, "{what}: {t} along, past it");
             }
         }
+    }
+}
+
+/// **So at `Interval`**: the same strut, one row's middle `0.6ε` beside the
+/// edge, on a body of enclosures. A cell in the gap is undecided and one
+/// `4ε` past the edge reads in.
+#[test]
+fn a_cell_between_a_struts_two_images_is_not_out_at_interval() {
+    use geom_core::scalar_map::Included as _;
+    let eps = band().zero();
+    let (mut body, face, strut) = strutted_on::<Interval>(flat().included(), &SQUARE, TIP);
+    let (from, r) = (SQUARE[2], 0.5_f64.sqrt() * eps);
+    let mid = |off: f64| {
+        (
+            0.5 * (from.0 + TIP.0) + off * r,
+            0.5 * (from.1 + TIP.1) - off * r,
+        )
+    };
+    let edge = body.get_half_edge(strut[1]).unwrap().edge;
+    let length = body.edge(edge).unwrap().certified().unwrap().params().1;
+    let lens = net(&[from, mid(1.2), TIP], length);
+    restate(&mut body, face, strut[1], &lens, None);
+    let at = |off: f64| {
+        let ((u, v), h) = (mid(off), 5e-14);
+        cell_region(&body, face, (u - h, u + h), (v - h, v + h), band())
+    };
+    for share in [0.1, 0.5, 0.9] {
+        assert_eq!(at(0.6 * share), CellRegion::Undecided, "{share} across");
+    }
+    let past = (4.0 * eps).max(fine()) / eps;
+    for off in [-past, past] {
+        assert_eq!(at(off), CellRegion::Inside, "{off}ε");
     }
 }
 

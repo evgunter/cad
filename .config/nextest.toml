@@ -2189,9 +2189,11 @@ failure-output = "immediate-final"
 #    4.8 s  topo spline_stops::rows::the_doors_rounding_is_under_its_least_band
 #    5.0 s  topo spline_stops::rows::a_cell_between_a_struts_two_images_is_not_out
 #    0.7 s  topo spline_stops::rows::an_edge_used_twice_whose_images_agree_keeps_its_cells
+#    0.5 s  topo spline_stops::rows::a_cell_between_a_struts_two_images_is_not_out_at_interval
+#    0.3 s  topo spline_stops::rows::a_strut_past_the_band_is_read_at_its_error
 default-filter = """
 not (
-  (binary_id(topo) & (test(=spline_stops::rows::a_spline_tops_stops_read_how_far_it_was_moved) | test(=spline_stops::rows::the_doors_rounding_is_under_its_least_band) | test(=spline_stops::rows::a_cell_between_a_struts_two_images_is_not_out) | test(=spline_stops::rows::an_edge_used_twice_whose_images_agree_keeps_its_cells))) |
+  (binary_id(topo) & (test(=spline_stops::rows::a_spline_tops_stops_read_how_far_it_was_moved) | test(=spline_stops::rows::the_doors_rounding_is_under_its_least_band) | test(=spline_stops::rows::a_cell_between_a_struts_two_images_is_not_out) | test(=spline_stops::rows::an_edge_used_twice_whose_images_agree_keeps_its_cells) | test(=spline_stops::rows::a_cell_between_a_struts_two_images_is_not_out_at_interval) | test(=spline_stops::rows::a_strut_past_the_band_is_read_at_its_error))) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::curved::cone_rows::a_wall_just_off_the_apex_meets_the_cone_in_a_small_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_across_the_axis_meets_either_nappe_in_a_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_saddle_on_the_flank_lists_its_node_and_arcs) | test(=pair_section::spline_implicit::curved::cone_rows::a_node_within_the_band_of_the_apex_refuses) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_within_the_band_of_the_apex_is_never_misread) | test(=pair_section::spline_implicit::curved::cone_rows::a_classification_agrees_with_the_sampled_form))) |
   (binary_id(topo) & test(=boolean::section_cert::section_cert_rows::a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis)) |
