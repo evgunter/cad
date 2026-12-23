@@ -589,7 +589,7 @@ impl<T: SolveScalar> Chart<T> {
             // one decided least-turn mint (`[placement.values]`); or, as a
             // selection, the pole verdict alone.
             let about = geom_core::linalg::Point3::origin();
-            let least = match tol {
+            match tol {
                 Mint::Decided(tol) => {
                     RigidMotion::least_turn(from, d, about, lever, "mate_chart_pole", band, tol)
                 }
@@ -604,26 +604,7 @@ impl<T: SolveScalar> Chart<T> {
                 (_, Mint::Decided(tol)) => past_rounding_reach(copy_d, d, orient, lever, band, tol)
                     .map_or(ChartRefusal::Pole, |r| ChartRefusal::Lever(Box::new(r))),
                 (_, Mint::Selection(_)) => ChartRefusal::Pole,
-            })?;
-            // A pair one direction at every point the scalar stands for
-            // turns by the identity's own axes, exactly: nothing to
-            // normalize, so no check is spent on them.
-            let (f, t) = (from.get(), d.get());
-            let identity = [f.x - t.x, f.y - t.y, f.z - t.z]
-                .into_iter()
-                .all(SolveScalar::zero_everywhere);
-            if identity || T::spins_by_frames() {
-                least
-            } else {
-                // Each carried axis is a turn of a unit vector, so unit over
-                // the reals at every point a box spans: a frame lane keeps
-                // each as it is, which a normalization would widen by its own
-                // norm's width, and decides each direction as the value lane
-                // does.
-                least
-                    .renormalized(topo::query::POSE_UNIT_NORM, band)
-                    .map_err(|_| degenerate())?
-            }
+            })?
         };
         let aligned = super::turn::aligned(n);
         let across = match aligned {

@@ -217,8 +217,9 @@ impl SymRegistration {
 ///
 /// A frame reads it too, a third reader and another question: what its
 /// stored entries claim (`f64`: one rotation rounded; an enclosure: that
-/// rotation enclosed, so `RigidMotion`'s walk and `measured_frame`
-/// treat them apart), and so which spelling of a seam the squaring mints
+/// rotation enclosed, so `RigidMotion`'s walk treats
+/// them apart, and a product is taken to its nearest rotation at the
+/// first alone), and so which spelling of a seam the squaring mints
 /// take: at a point scalar the one well conditioned at every width, at an
 /// enclosure the one whose centred frame is the narrower
 /// (`rigid_motion`'s `square_part`, pinned by its own rows).

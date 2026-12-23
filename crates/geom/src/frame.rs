@@ -194,15 +194,6 @@ impl<T: Real> Frame<T> {
         Self::of_motion(&self.motion.reversed())
     }
 
-    /// **The same placement turned a quarter turn, its seam the
-    /// normalized `v_ref`** ([`RigidMotion::quarter_turned_renormalized`]):
-    /// the axis kept bit for bit and `u_ref` set to `v_ref().normalize()`
-    /// as given, nothing decided and nothing re-squared.
-    #[must_use]
-    pub fn quarter_turned_renormalized(&self) -> Self {
-        Self::of_motion(&self.motion.quarter_turned_renormalized())
-    }
-
     /// The same placement turned a quarter turn about its axis: `u_ref`
     /// becomes the old `v_ref`, and `v_ref` the old `−u_ref`.
     #[must_use]
@@ -249,12 +240,12 @@ impl<T: Real> Frame<T> {
         ))
     }
 
-    /// **The image under an improper isometry `map`**, kept right-handed
+    /// **The image under the reflection `map`**, kept right-handed
     /// by reversing its `negated` axis ([`RigidMotion::reflected_by`]):
     /// which one is the carrier kind's rule for its image (module docs),
     /// stated where the map is applied.
     #[must_use]
-    pub fn reflected(&self, map: &geom_core::Affine3<T>, negated: geom_core::Negated) -> Self {
+    pub fn reflected(&self, map: &geom_core::Reflection<T>, negated: geom_core::Negated) -> Self {
         Self::of_motion(&self.motion.reflected_by(map, negated))
     }
 

@@ -63,49 +63,10 @@
 //! Every chart image has a mirror image, a spiric's included
 //! (`map_isometry`'s `reflected_image`).
 
-use geom_core::linalg::frame::{FrameError, mirror_across_plane, mirror_across_unit_plane};
-use geom_core::{Affine3, Decide, Point3, Real, Tol, UnitVec3, Vec3};
+use geom_core::{Decide, Reflection};
 
 use crate::body::Body;
 use crate::transform::{Isometry, TransformError, map_isometry};
-
-/// A reflection across a plane, decided at its one door
-/// ([`Reflection::across`]): its linear part is a Householder matrix,
-/// determinant `−1`, so no rigid motion is one.
-#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
-pub struct Reflection<T: Real> {
-    map: Affine3<T>,
-}
-
-impl<T: Decide> Reflection<T> {
-    /// The reflection across the plane through `point` with normal
-    /// `normal` (of any nonzero length).
-    ///
-    /// # Errors
-    ///
-    /// [`mirror_across_plane`]'s: a normal whose length is not
-    /// definitely nonzero and finite, or a tolerance with no band.
-    pub fn across(point: Point3<T>, normal: Vec3<T>, tol: Tol) -> Result<Self, FrameError> {
-        mirror_across_plane(point, normal, tol).map(|map| Self { map })
-    }
-}
-
-impl<T: Real> Reflection<T> {
-    /// The reflection across the plane through `point` with the decided
-    /// unit normal `normal`.
-    #[must_use]
-    pub fn across_unit(point: Point3<T>, normal: UnitVec3<T>) -> Self {
-        Self {
-            map: mirror_across_unit_plane(point, normal),
-        }
-    }
-
-    /// The affine map.
-    #[must_use]
-    pub fn to_affine(&self) -> Affine3<T> {
-        self.map
-    }
-}
 
 /// The mirror image of `body` across `reflection`'s plane (module docs):
 /// a new body with the source's keys, every certificate carried and no
@@ -130,6 +91,7 @@ pub fn mirror_body<T: Decide>(
 mod tests {
     use super::*;
     use geom::{ApproxSurface, Surface, SurfaceDescription};
+    use geom_core::{Point3, Tol, Vec3};
 
     /// The offset surface's own point, `base(u, v) + d·n(u, v)`, read off
     /// its description rather than its fit.

@@ -224,14 +224,6 @@ impl<T: Real> Isometry<T> {
         }
     }
 
-    /// The map as a rigid motion, where it is one.
-    fn motion(&self) -> Option<&RigidMotion<T>> {
-        match self {
-            Self::Proper(motion) => Some(motion),
-            Self::Improper(_) => None,
-        }
-    }
-
     /// Whether the map keeps orientation.
     fn hand(&self) -> Hand {
         match self {
@@ -241,8 +233,30 @@ impl<T: Real> Isometry<T> {
     }
 }
 
-/// Every datum of one surface under `map` at `hand` (module docs: what
-/// maps how).
+/// **A carrier's frame under the map**: under a proper motion the
+/// frame's own image ([`geom::Frame::moved`]); under a reflection its
+/// reflected image ([`geom::Frame::reflected`]), kept right-handed by
+/// reversing its `w` where `axial` (a plane's normal, a conic's axis, so
+/// the image keeps its side and its parameter) and its `v` elsewhere.
+fn map_frame<T: Real>(iso: &Isometry<T>, f: &geom::Frame<T>, axial: bool) -> geom::Frame<T> {
+    match iso {
+        Isometry::Proper(motion) => f.moved(motion),
+        // The axis is the axial image `−M·a` where `axial` (`(−M·a) × (M·u)
+        // = M·(a × u)` when `det M = −1`, so the turning is kept), so the
+        // frame's `w` is reversed; elsewhere the axis is `M·a` and the parameter
+        // keeps `M·u`, so `v` is.
+        Isometry::Improper(reflection) => f.reflected(
+            reflection,
+            if axial {
+                geom_core::Negated::W
+            } else {
+                geom_core::Negated::V
+            },
+        ),
+    }
+}
+
+/// Every datum of one surface under `iso` (module docs: what maps how).
 ///
 /// **Sense** (M5 S10 audit). Under [`Hand::Proper`] every face's `sense`
 /// is copied unchanged, and correctly so: a rigid motion carries the
@@ -258,55 +272,11 @@ impl<T: Real> Isometry<T> {
 /// [`crate::Body::revert`]'s map then reverses every loop's cycle and
 /// every outward side once ([`crate::mirror`]).
 ///
-/// `motion` is the map as the rigid motion it is, where it is one: an
-/// analytic frame is then that frame moved ([`geom::Frame::moved`]), a
-/// rigid image of a rigid frame, as [`map_carrier_stretched`] moves a conic's.
-/// Under a reflection, where `motion` is `None`, the frame's image is the
-/// reflected frame ([`geom::Frame::reflected`]), the plane's normal as the
-/// axial image.
-/// **A carrier's frame under the map**: under a proper motion the
-/// frame's own image ([`geom::Frame::moved`]); under a reflection its
-/// reflected image ([`geom::Frame::reflected`]), kept right-handed by
-/// reversing its `w` where `axial` (a plane's normal, a conic's axis, so
-/// the image keeps its side and its parameter) and its `v` elsewhere.
-fn map_frame<T: Real>(
-    map: &Affine3<T>,
-    hand: Hand,
-    motion: Option<&RigidMotion<T>>,
-    f: &geom::Frame<T>,
-    axial: bool,
-) -> geom::Frame<T> {
-    match motion {
-        Some(motion) => f.moved(motion),
-        // The axis is the axial image `−M·a` where `axial` (`(−M·a) × (M·u)
-        // = M·(a × u)` when `det M = −1`, so the turning is kept), so the
-        // frame's `w` is reversed; elsewhere the axis is `M·a` and the parameter
-        // keeps `M·u`, so `v` is. Either is the frame `Frame::new` squared
-        // from those data, held as a rigid image rather than squared.
-        None => {
-            debug_assert!(
-                matches!(hand, Hand::Improper),
-                "a rigid map carries its motion"
-            );
-            f.reflected(
-                map,
-                if axial {
-                    geom_core::Negated::W
-                } else {
-                    geom_core::Negated::V
-                },
-            )
-        }
-    }
-}
-
-fn map_surface<T: Real>(
-    map: &Affine3<T>,
-    hand: Hand,
-    motion: Option<&RigidMotion<T>>,
-    s: &Surface<T>,
-) -> Result<Surface<T>, TransformError> {
-    let mapped = |f: &geom::Frame<T>, axial: bool| map_frame(map, hand, motion, f, axial);
+/// An analytic frame's image is [`map_frame`]'s, a plane's normal the axial
+/// one.
+fn map_surface<T: Real>(iso: &Isometry<T>, s: &Surface<T>) -> Result<Surface<T>, TransformError> {
+    let (map, hand) = (&iso.to_affine(), iso.hand());
+    let mapped = |f: &geom::Frame<T>, axial: bool| map_frame(iso, f, axial);
     Ok(match *s {
         // The normal is the face's outward side, so the inside-out
         // image's is the axial one; the chart is then `M∘S` exactly.
@@ -365,7 +335,7 @@ pub(crate) fn map_surface_under<T: Real>(
     iso: &Isometry<T>,
     s: &Surface<T>,
 ) -> Result<Surface<T>, TransformError> {
-    map_surface(&iso.to_affine(), iso.hand(), iso.motion(), s)
+    map_surface(iso, s)
 }
 
 /// An approximating surface under `iso`: the slot's carrying door's
@@ -429,14 +399,10 @@ pub(crate) fn map_carrier_stretched<T: Real>(
     iso: &Isometry<T>,
     c: &Curve3<T>,
 ) -> Result<(Curve3<T>, T), TransformError> {
-    let (map, hand) = (&iso.to_affine(), iso.hand());
+    let map = &iso.to_affine();
     // A conic's frame: the frame's own image under a motion, and under a
     // reflection the axial axis, so the image keeps its parameter.
-    let motion = match iso {
-        Isometry::Proper(motion) => Some(motion),
-        Isometry::Improper(_) => None,
-    };
-    let frame = |f: &geom::Frame<T>| map_frame(map, hand, motion, f, true);
+    let frame = |f: &geom::Frame<T>| map_frame(iso, f, true);
     Ok((
         match *c {
             Curve3::Line(geom::Line { origin, dir }) => {
@@ -469,9 +435,10 @@ pub(crate) fn map_carrier_stretched<T: Real>(
                     Isometry::Proper(motion) => (carrier_frame.moved(motion), offset),
                     // `(M·a, −M·u)`, its `v` then `M·v`: the frame
                     // with `u` reversed.
-                    Isometry::Improper(_) => {
-                        (carrier_frame.reflected(map, geom_core::Negated::U), -offset)
-                    }
+                    Isometry::Improper(reflection) => (
+                        carrier_frame.reflected(reflection, geom_core::Negated::U),
+                        -offset,
+                    ),
                 };
                 Curve3::Spiric {
                     frame,
@@ -527,7 +494,7 @@ pub fn surface_at<T: Real>(
     motion: &RigidMotion<T>,
     s: &Surface<T>,
 ) -> Result<Surface<T>, TransformError> {
-    map_surface(&motion.to_affine(), Hand::Proper, Some(motion), s)
+    map_surface(&Isometry::Proper(*motion), s)
 }
 
 /// **One curve carrier read at a rigid motion**: `motion ∘ c`, as
@@ -1021,7 +988,8 @@ mod tests {
     fn a_described_surface_maps_by_its_control_points() {
         let map = aside();
         let before = described_surface();
-        let after = map_surface(&map, Hand::Proper, None, &before).expect("a described net maps");
+        let after =
+            map_surface(&Isometry::Proper(aside_motion()), &before).expect("a described net maps");
         let (Surface::Nurbs(b), Surface::Nurbs(a)) = (&before, &after) else {
             panic!("the variant changed under the map");
         };
@@ -1151,8 +1119,9 @@ mod tests {
         let frame = geom::Frame::new(o, a, u_ref);
         let mv = |v: Vec3<f64>| m.linear * v;
         let close = |x: Vec3<f64>, y: Vec3<f64>| (x - y).norm() < 1e-15;
-        let plane = map_frame(&m, Hand::Improper, None, &frame, true);
-        let chart = map_frame(&m, Hand::Improper, None, &frame, false);
+        let iso = Isometry::Improper(r);
+        let plane = map_frame(&iso, &frame, true);
+        let chart = map_frame(&iso, &frame, false);
         let spiric = match map_carrier(
             &Isometry::Improper(r),
             &Curve3::Spiric {
@@ -1233,8 +1202,7 @@ mod tests {
             ),
         ];
         for (kind, surface, azimuth) in kinds {
-            let image =
-                map_surface(&m, Hand::Improper, None, &surface).expect("an analytic surface");
+            let image = map_surface(&Isometry::Improper(r), &surface).expect("an analytic surface");
             for k in 0..9 {
                 let (s, t) = (f64::from(k) * 0.61 - 2.0, f64::from(k) * 0.17 - 0.6);
                 let want = m.transform_point(surface.eval(azimuth * s, t));
