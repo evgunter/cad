@@ -24,7 +24,8 @@
 //! **Not every decision is reached.** The choices are compared whole or to
 //! a pinned parting, the checks to their first difference, and the at-rest
 //! embedding question's walk, ask by ask, only to where the two walks may
-//! part, which on two documents is a small part of it ([`ASKED`]'s table).
+//! part ([`ASKED`]'s table), and only what it decides on the scalar the
+//! recorder reads.
 //! A constant first read past one of those points goes unseen.
 //!
 //! Every build runs in the coincidence door's own replay session
@@ -515,44 +516,34 @@ struct Asked {
 }
 
 /// **The rows' documents whose build decides inside the embedding
-/// question**, and how each is held. Every other one is held at no
-/// decision there: a pair of plane faces is often cleared with none, and
-/// a document may finish no body.
+/// question on the scalar the recorder reads**, and how each is held.
+/// Every other one is held at no decision there: a pair of plane faces is
+/// often cleared with none, a part beside a face it is clear of is read by
+/// its feet at `Interval` (`topo::clearance::part_distance`'s `by_feet`),
+/// which this instrument does not see, and a document may finish no body.
+/// Such a reading is no blind spot of the door's: only a decision at `Sym`
+/// is put on its session's list (`geom_core::sym::deferred`), so a zero
+/// decided at `Interval` is never discharged for other parameters.
 ///
-/// What is read of each, in step at 1e-9 when it was pinned. A margin
-/// re-valued that did not move shows no constant, so the last column is
-/// the asks' power:
+/// What is read of it, in step at 1e-9. A margin re-valued that did not
+/// move shows no constant, so the last column is the asks' power:
 ///
 /// | document | decided | read | re-valued | moved and re-valued |
 /// |---|---|---|---|---|
-/// | `boss_union` | 11,267 | 11,227 | 2,712 | 1,599 |
-/// | `plate_param` | 12,751 | 3,224 | 552 | 266 |
-/// | `cut_cylinder` | 8,468 | 6,540 | 1,193 | 590 |
+/// | `plate_param` | 310 | 7 | 0 | 0 |
 ///
-/// `boss_union`'s 11,267 are what 4,055 copy picks leave, and as taken its
-/// asks would be read for 36 decisions. The other two are read as taken,
-/// to their first tie, because without the picks an ask of each ends at
-/// what is no tie: `plate_param`'s on a cell the last bit picks and no
-/// decision records, `cut_cylinder`'s on an opaque `curve_foot_held_end`
-/// of 0.5 against -0.5 at 1e-6 and 1e-12
+/// Its ask is read as taken, and is red: the builds halve a cell across
+/// one or the other of two widths that are one in ℝ, as the last bit picks
+/// and no decision records, so from there they place stations on different
+/// faces (`clearance::split_axis`). The floor is what it was pinned at
+/// before the feet were read, which the ask passes, read whole, once that
+/// pick is steadied
 /// (`work/embedgate/revalue-reads-most-of-the-embedding-question-only-to-its-first-tie.md`).
-const ASKED: [Asked; 3] = [
-    Asked {
-        name: "boss_union",
-        less_picks: true,
-        floor: 570,
-    },
-    Asked {
-        name: "plate_param",
-        less_picks: false,
-        floor: 57,
-    },
-    Asked {
-        name: "cut_cylinder",
-        less_picks: false,
-        floor: 278,
-    },
-];
+const ASKED: [Asked; 1] = [Asked {
+    name: "plate_param",
+    less_picks: false,
+    floor: 57,
+}];
 
 /// The asks of a row's document, held as [`ASKED`] names it.
 fn question_holds(name: &str, found: &Found) {
