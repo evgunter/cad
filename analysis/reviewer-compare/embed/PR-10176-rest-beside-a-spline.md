@@ -6,3 +6,4 @@
 - Byte drawn 2026-12-23T18:48:24Z: **223** → first reviewer = **Fable**.
 - R1: session_018u3gVGm8hgjttvYq16RymR (Fable), dispatched 2026-12-23T18:48:42Z. R2: session_018u3gVJj8hmUJbtahU4N3Xr (Opus), dispatched 2026-12-23T18:48:45Z.
 - Implementer tokens at its turn's end: 7,048 / 229,364 / 782,984 / 100,309,302; dispatched 2026-12-23T10:05:44Z.
+- Implementer, its last run in: 2026-12-23T19:25:30Z, tokens 7,054 / 229,526 / 785,182 / 100,903,946. Its scratch tree, for the fix pass: `embed/rest-beside-a-spline-scratch` at `eea943a94a`.
