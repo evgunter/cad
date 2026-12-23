@@ -17,3 +17,9 @@ The review is delta read 6, `review/PR-9031/delta-6.md` at `10b38fa096` on `oner
 8. **Before the push**, on the final code: the slow sets of geom-core, geom-brep, topo and sweep (each red against main's own), the `ci` fast set, 1e-6 and 1e-12 of the first three, clippy, the gates.
 
 Push once, send the head, and end the turn. Do not wait on the hosted gate.
+
+## Added 2026-12-23 07:26Z: main conflicts
+
+**After items 1 to 7 and before item 8's runs, merge main** (a merge commit, never a rebase). First commit and push any unsaved `rigid_motion.rs` fix to the wip branch, since that file conflicts. At main's head of 07:26Z the conflicts are in `crates/geom-core/src/linalg/rigid_motion.rs`, `crates/geom-brep/README.md`, `crates/geom-brep/src/pcurve_cache/mutants.rs` and `crates/sweep/tests/band_open_mixed_chain_shapes.rs`. Where both sides deleted something, take both deletions. Item 8's runs are then on the merged head, and each red is held against that main.
+
+If `crates/geom-core/README.md`, "A stored frame", has a *Not yet* by then (PR 9965 adds it), drop from it what this PR makes true: that a product is kept or squared by a measured defect. Its other half, the step and `check_rigid`, stays for the unit after this one.
