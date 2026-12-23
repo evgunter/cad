@@ -53,3 +53,25 @@ if std::env::var_os("GAP_DUMP").is_some() && std::any::type_name::<T>() == "f64"
 }
 res
 ```
+
+## Round 4: Form A on these poses
+
+`round4/` holds what ran Designer A's form (`analysis/design-fork/selection-form-A`,
+b74507d13) on this probe's poses. Copy the two `.rs` files into
+`crates/geom-brep/tests/` of that checkout and add a `[[test]]` entry
+for each to `crates/geom-brep/Cargo.toml`.
+
+- `exportA.py <rows.pkl>...`: one line per pose (eps, kind 0/1/2, c, a,
+  u, R, o, d, size, ra, rb) from a pickle `run.py`, `runb.py` or
+  `folds.py` wrote.
+- `zz_b.rs`: `POSES=<file>` runs Form A's gap (`MODE`, default 3) on each
+  line and prints `V <verdict> <microseconds> <cells>`.
+- `judgeA.py <name>...`: tabulates `<name>.pkl` against `<name>.A`
+  (the `V` lines), by this probe's reference.
+- `sigma.py <eps> <fold|brk> <n>`: for line partners, the least
+  translation of the partner that makes the pair tangent, at 40 digits,
+  derived here and not taken from Form A.
+- `afam.py <POSE files>`: this probe's form and reference on the `POSE`
+  lines Form A's `zz_probe` prints.
+- `zz_c.rs`: each pose through `geom_brep::pair_section` and its
+  `carry` with the march, under today's gap and under Form A's.
