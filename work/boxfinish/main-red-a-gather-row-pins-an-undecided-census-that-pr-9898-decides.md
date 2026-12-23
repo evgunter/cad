@@ -2,8 +2,10 @@
 id: main-red-a-gather-row-pins-an-undecided-census-that-pr-9898-decides
 kind: issue
 title: Main red: with the read door shut, the census of two carried copies apart now finds nothing, where the row pins that it escalates
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+pr: 10119
 priority: P2
 cost: E
 refs: [the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart, 9898]
@@ -37,3 +39,10 @@ a dated line saying that apart is now decided.
 It is not part of
 `main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing`,
 which lists this row as untraced.
+
+## Closed (2026-12-23, PR 10119)
+
+The arm expects an empty census, and the row that it cites has its dated
+line. The reading is now measured: with only `Span::extent`'s old length
+put back, the census apart holds `pm_census_ee_parallel` undecided again
+(lower bound zero) and the arm is red.
