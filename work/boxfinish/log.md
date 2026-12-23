@@ -5642,3 +5642,4 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - **My condition:** two lanes that restart from different pieces must not log alike.
 - **Tier stands: dual, letter H,** two Opus (the outage).
 - CLASS: a verdict that no caller reads may be the only record of a choice. Before dropping verdicts from a log, ask of each what else would show that the answer changed.
+- 2026-12-23 01:55Z: the two sweep reds the deletion's lane saw on main are neither ours nor new. The 60-degree cone's apex is GREEN's `main-red-a-plane-a-milliradian-off-a-cones-ruling-lands-…` (it passes at 1e-12, which is the nightly pass I read). The hemisphere's pole had no row; filed on GREEN as `main-red-the-hemisphere-cut-through-its-pole-refuses-on-the-turn-…` (still refused, under another premise).
