@@ -63,7 +63,10 @@
 //! loop and its step's place (`("refused", node, loop, place)`), the
 //! offers under it by the slots it offers for, and a loop's `Close
 //! loop` by its index: positional keys, which after a row is inserted
-//! or removed name the next row, which the person's own click moved. Never the `Ui`'s id, which shifts when
+//! or removed name the next row, which the person's own click moved. A
+//! mate row's are keyed by the mate (`MateRow::key`), wherever it stands,
+//! and the room a removed one leaves under the pointer stands for its
+//! blocks ([`stand_for`]). Never the `Ui`'s id, which shifts when
 //! something arrives above it. A block drawn only while it has
 //! something to say is a block new on the frame it arrives and gone on
 //! the frame it leaves, which the hold places back where it stood
@@ -99,7 +102,7 @@ const HOLD: &str = "properties_hold";
 const SLACK: f32 = 8.0;
 
 /// One block's place on a pass: its top on screen and its height.
-type Placed = (f32, f32);
+pub(crate) type Placed = (f32, f32);
 
 /// **The hold the pane carries between frames.**
 #[derive(Clone, Debug, Default)]
@@ -206,6 +209,37 @@ pub(crate) fn block<R>(
         store(ui.ctx(), hold);
     }
     answer
+}
+
+/// The blocks this pass drew inside `rect`, each by its place from the
+/// rect's top, for [`stand_for`].
+pub(crate) fn blocks_in(ctx: &egui::Context, rect: egui::Rect) -> Vec<(egui::Id, Placed)> {
+    load(ctx)
+        .now
+        .into_iter()
+        .filter(|(_, (top, height))| *top >= rect.top() && top + height <= rect.bottom())
+        .map(|(key, (top, height))| (key, (top - rect.top(), height)))
+        .collect()
+}
+
+/// **Room `height` tall standing for `blocks`** ([`blocks_in`]), which
+/// are not drawn: each is held where it stood in what the room stands
+/// for, so none counts as having left from above the pointer.
+pub(crate) fn stand_for(
+    ui: &mut egui::Ui,
+    blocks: &[(egui::Id, Placed)],
+    height: f32,
+) -> egui::Rect {
+    let size = egui::vec2(ui.available_width(), height);
+    let rect = ui.allocate_exact_size(size, egui::Sense::hover()).0;
+    let mut hold = load(ui.ctx());
+    hold.now.extend(
+        blocks
+            .iter()
+            .map(|(key, (top, height))| (*key, (rect.top() + top, *height))),
+    );
+    store(ui.ctx(), hold);
+    rect
 }
 
 /// Where the hold counts how deep in blocks the drawing is.
