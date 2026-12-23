@@ -40,6 +40,56 @@ fn villarceau(o: Point3<f64>, big: f64, small: f64) -> Curve3<f64> {
     )
 }
 
+/// **What *within* bounds is a distance** ([`super::distance_within`]). A
+/// circle about the axis of a cylinder, a sphere's centre, or a torus's
+/// axis through its tube, `d` inside a surface of radius `r = 12ε`, two
+/// above the least the band mints. The residual there, `d(1 − d/2r)`, is
+/// under `ε` at `d = 1.04ε`, so the reader answers *within*, and the bound
+/// is at least `d`. On a plane and a cone the residual is the distance,
+/// and the bound is the band's zero. Red where the zero is taken for the
+/// distance.
+#[test]
+fn what_within_bounds_is_a_distance() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    let (r, d) = (12.0 * eps, 1.04 * eps);
+    let o = Point3::origin();
+    let frame = fr(o, Vec3::unit_z(), Vec3::unit_x());
+    let radius = geom::Radius::fixture(r, Tol::witness());
+    let lift = |s: &Surface<f64>| geom_core::scalar_map::Reads::read_brackets(s);
+    for (what, surface, about) in [
+        ("cylinder", Surface::Cylinder { frame, radius }, 0.0),
+        ("sphere", Surface::Sphere { frame, radius }, 0.0),
+        ("torus", torus_at(o, 1.0, r), 1.0),
+    ] {
+        let circle = Curve3::circle(
+            o,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(about + r - d),
+            Vec3::unit_x(),
+        );
+        assert!(
+            matches!(
+                super::edge_operand(&circle, (0.0, TAU), &surface, band),
+                Ok(BandReading::Within { .. })
+            ),
+            "{what}: the premise, read within"
+        );
+        let bound = super::distance_within(&lift(&surface), eps).unwrap();
+        assert!(
+            (d..=eps * 12.0 / 11.0 * (1.0 + 1e-12)).contains(&bound),
+            "{what}: {bound} bounds {d}"
+        );
+    }
+    let half_angle = geom::HalfAngle::fixture(0.7);
+    for surface in [
+        Surface::Plane { frame },
+        Surface::Cone { frame, half_angle },
+    ] {
+        assert_eq!(super::distance_within(&lift(&surface), eps), Some(eps));
+    }
+}
+
 /// What a run decided, in order: each verdict's predicate and sign.
 fn trail<R>(work: impl FnOnce() -> R) -> (R, Vec<(&'static str, Sign)>) {
     let (out, rec) = geom_core::k_stats::detached(work);
@@ -78,8 +128,8 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     let (base, base_trail) = trail(|| class(&c, (0.0, TAU), &s, band));
     let dual = <Dual64 as Real>::from_f64;
     let (cd, sd) = (
-        c.map_scalar(geom_core::lift::Embed),
-        s.map_scalar(geom_core::lift::Embed),
+        c.fixture_at(geom_core::lift::Embed),
+        s.fixture_at(geom_core::lift::Embed),
     );
     let (at_dual, dual_trail) = trail(|| class(&cd, (dual(0.0), dual(TAU)), &sd, band));
     assert_eq!(base, "Lies", "the base pose");
@@ -93,9 +143,9 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     );
     let iv = <Interval as Real>::from_f64;
     let at_interval = class(
-        &c.map_scalar(geom_core::lift::Embed),
+        &c.fixture_at(geom_core::lift::Embed),
         (iv(0.0), iv(TAU)),
-        &s.map_scalar(geom_core::lift::Embed),
+        &s.fixture_at(geom_core::lift::Embed),
         band,
     );
     assert_eq!(at_interval, "Lies", "at Interval");
@@ -200,8 +250,8 @@ fn a_thin_rings_villarceau_circle_lies_on_its_torus() {
     assert_eq!(class(&c, (0.0, TAU), &s, band), "Lies", "f64");
     let iv = <Interval as Real>::from_f64;
     let (ci, si) = (
-        c.map_scalar(geom_core::lift::Embed),
-        s.map_scalar(geom_core::lift::Embed),
+        c.fixture_at(geom_core::lift::Embed),
+        s.fixture_at(geom_core::lift::Embed),
     );
     assert_eq!(
         class(&ci, (iv(0.0), iv(TAU)), &si, band),
@@ -398,8 +448,8 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         let mut found: [[Vec<&str>; 2]; 2] = Default::default();
         for (label, c, s, p) in needed(o, k, thinness) {
             let (ci, si, pi) = (
-                c.map_scalar(geom_core::lift::Embed),
-                s.map_scalar(geom_core::lift::Embed),
+                c.fixture_at(geom_core::lift::Embed),
+                s.fixture_at(geom_core::lift::Embed),
                 (iv(p.0), iv(p.1)),
             );
             let readings = [

@@ -87,6 +87,10 @@ pub enum BandRefusal {
 /// a spline operand included.
 // bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
 // certifying scalars with both bracket doors; necessity in geom-core real.rs
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the stages' recording is spliced whole where they refuse; an answer is recorded once (k_stats::answered)"
+)]
 pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -475,6 +479,40 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
 ) -> Result<BandReading, BandRefusal> {
     read(carrier, params, operand, Reader::EdgeOperand.locus(), band)
+}
+
+/// **What *within* bounds, as a distance**: how far, in metres and from
+/// above, a point of the carrier may lie from `surface` where a reading of
+/// the two ([`read`], and limb 2 of the edge certificate, which is that
+/// reading) decided every residual within `zero`.
+///
+/// The enclosure stage decides distances. The closed forms decide the
+/// surface's residual ([`crate::implicit`]'s table), which is less than
+/// the distance on the inner side of a surface of revolution's circle:
+/// - **plane, cone**: the residual is the distance;
+/// - **sphere, cylinder**: `|q² − r²|/2r = |q − r|·(q + r)/2r`, `q` the
+///   distance from the centre or the axis: under `|q − r|` where `q < r`,
+///   over it outside;
+/// - **torus**: the same in the distance from the core circle, at the tube
+///   radius. (A meridian's deviation is a distance.)
+/// - **spindle**: no closed form reads it, so the enclosure alone.
+///
+/// The answer does not say which stage gave it, so the wider is returned:
+/// the metres a residual within `zero` allows
+/// ([`crate::pcurve_cache::projected::Meters::of_residual`]),
+/// `zero·r/(r − zero)` on a circle. A radius above the band (`K·zero`)
+/// keeps it under `zero·K/(K − 1)`.
+///
+/// `None` for a surface the reader does not take, or a bound that does not
+/// certify.
+#[must_use]
+pub fn distance_within(surface: &Surface<Interval>, zero: f64) -> Option<f64> {
+    use crate::pcurve_cache::projected::{Locus, Meters};
+    Meters::of(surface, Locus::Carrier, |x| x)?
+        .of_residual(Interval::from_bounds(zero, zero))
+        .certified_bracket()
+        .map(|(_, hi)| hi)
+        .filter(|hi| hi.is_finite())
 }
 
 impl Reader {

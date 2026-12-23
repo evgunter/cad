@@ -395,6 +395,30 @@ fn undecided_symmetry(diag: Indeterminate) -> TorusPoseRefusal {
     }
 }
 
+impl SectionError {
+    /// **Whether this is a crossing's side of a line left undecided**, and
+    /// the side's reading: [`Self::Unordered`]'s question with its margin in
+    /// the band's gap, which stands as an escalation ([`Self::refusal`]).
+    /// The carriers cross there all the same, so it is no tangency.
+    #[must_use]
+    pub fn crossing_side_undecided(&self) -> Option<&'static str> {
+        use super::cones::{CROSSING_SIDE, CROSSING_TURN};
+        use super::torus_arms::{SQUARE_EDGE_OVER, SQUARE_FOLD_HALF};
+        let Self::Escalated(diag) = self else {
+            return None;
+        };
+        diag.predicate.filter(|p| {
+            [
+                SQUARE_FOLD_HALF,
+                SQUARE_EDGE_OVER,
+                CROSSING_TURN,
+                CROSSING_SIDE,
+            ]
+            .contains(p)
+        })
+    }
+}
+
 /// An arm's refusal as the value's.
 fn arm_refused(refusal: ArmRefusal) -> SectionError {
     match refusal {
@@ -564,19 +588,16 @@ impl<T: Decide> SphereTorusPose<T> {
         let center = frame.origin();
         let ring = Ring::of(torus)?;
         Some((|| {
-            let q = center - ring.center;
-            let (perp, s) = square_part(q, ring.axis.get());
+            let (perp, s, h) = off_the_core(center, ring.center, ring.axis.get());
             let coaxial =
                 decide_reported("st_coaxial", Margin::of(s), band).map_err(undecided_symmetry)?;
-            let h = q.dot(ring.axis.get());
             let (stance, gap) = if coaxial.sign == Sign::Zero {
                 // The centre's distance from every core point as the
                 // coaxial reading has it, and the sphere against the tube
                 // circle there, read across the offset `s` the reading
                 // dropped: each core point's true distance is within `s`
                 // of it.
-                let d = Vec2::new(ring.big_r(), h).norm();
-                let cut = (d + ring.r() - radius.get()).min(radius.get() - (d - ring.r()).abs());
+                let (d, cut) = coaxial_tube_cut(ring.big_r(), ring.r(), radius.get(), h);
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let tube = decide_across_reported(
                     ["st_coaxial_tube", "st_coaxial_tube_floor"],
@@ -715,12 +736,7 @@ fn sphere_gap<T: Decide>(
     radius: T,
     band: Band,
 ) -> Result<TorusGap<T>, TorusPoseRefusal> {
-    let levels = [ring.r() + radius, (ring.r() - radius).abs()];
-    let of = |d: T| (d - levels[0]).abs().min((d - levels[1]).abs());
-    let (near, far) = (
-        of(Vec2::new(rho - ring.big_r(), h).norm()),
-        of(Vec2::new(rho + ring.big_r(), h).norm()),
-    );
+    let (near, far) = critical_gaps(ring.big_r(), ring.r(), radius, (rho, h));
     let gap = near.min(far);
     let size = ring.size() + radius + rho + h.abs();
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -729,6 +745,43 @@ fn sphere_gap<T: Decide>(
     let side = (near - far).select_le_zero(T::one(), T::zero() - T::one());
     let at = ring.center + perp / rho * (ring.big_r() * side);
     Ok(closed_gap(ST_GAP[0], read, Some(at)))
+}
+
+/// **A point against a torus's core** (`st_coaxial`, and the chains of
+/// `st_critical_gap` and `kt_apex_on_torus`): `q` the point less the
+/// torus's centre, its part square to the axis and that part's length
+/// `ρ` ([`square_part`]), and its height `h` on the axis, as
+/// `(square part, ρ, h)`. The admission floor's family rows read it at
+/// `f64` and at `Interval`.
+pub(crate) fn off_the_core<T: Real>(
+    point: Point3<T>,
+    center: Point3<T>,
+    axis: Vec3<T>,
+) -> (Vec3<T>, T, T) {
+    let q = point - center;
+    let (perp, rho) = square_part(q, axis);
+    (perp, rho, q.dot(axis))
+}
+
+/// **The sphere × torus gap's two meridian readings** ([`sphere_gap`]):
+/// the core points' distances `√((ρ ∓ R)² + h²)` from a centre `ρ` off
+/// the axis and `h` along it, each read as its least stand from the
+/// levels `r + r_s` and `|r − r_s|`, as `(near, far)`.
+pub(crate) fn critical_gaps<T: Real>(big_r: T, r: T, radius: T, (rho, h): (T, T)) -> (T, T) {
+    let levels = [r + radius, (r - radius).abs()];
+    let of = |d: T| (d - levels[0]).abs().min((d - levels[1]).abs());
+    (
+        of(Vec2::new(rho - big_r, h).norm()),
+        of(Vec2::new(rho + big_r, h).norm()),
+    )
+}
+
+/// **A coaxial sphere against the tube circle** (`st_coaxial_tube`): the
+/// core's distance `d = ‖(R, h)‖` from a centre `h` along the axis, and
+/// `min(d + r − R_s, R_s − |d − r|)`, as `(d, cut)`.
+pub(crate) fn coaxial_tube_cut<T: Real>(big_r: T, r: T, radius: T, h: T) -> (T, T) {
+    let d = Vec2::new(big_r, h).norm();
+    (d, (d + r - radius).min(radius - (d - r).abs()))
 }
 
 /// The sphere × torus section over its decided pose.
@@ -1341,7 +1394,7 @@ pub(super) fn torus_torus<T: Decide>(
 #[cfg(test)]
 mod unordered_rows {
     use super::{SectionError, arm_refused};
-    use crate::pair_section::torus_arms::ordered_side_as;
+    use crate::pair_section::torus_arms::{SQUARE_EDGE_OVER, SQUARE_FOLD_HALF, ordered_side_as};
     use geom_core::Band;
 
     /// **An unordered crossing reads by its side's margin**: decided
@@ -1367,5 +1420,26 @@ mod unordered_rows {
             "a side in band escalates on its margin: {:?}",
             read(5e-9)
         );
+    }
+
+    /// **An undecided side says whose question it was**, and no other
+    /// escalation does. Red if a reader of it cannot tell a crossing from
+    /// an undecided tangency.
+    #[test]
+    fn an_undecided_side_is_named_as_a_crossings() {
+        let band = Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a valid band"));
+        let named = |predicate, margin: f64| {
+            ordered_side_as(predicate, margin, band)
+                .map_err(arm_refused)
+                .err()
+                .and_then(|e| e.crossing_side_undecided())
+        };
+        for predicate in [SQUARE_FOLD_HALF, SQUARE_EDGE_OVER] {
+            for margin in [5e-9, -5e-9] {
+                assert_eq!(named(predicate, margin), Some(predicate), "{margin:e}");
+            }
+            assert_eq!(named(predicate, 1.0), None, "a decided side");
+        }
+        assert_eq!(named("section_torus_square_wall_tube", 5e-9), None);
     }
 }

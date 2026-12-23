@@ -16,10 +16,12 @@
 //!   `Δ > 0` over the whole turn is two loops, one per sheet; a crossing
 //!   tangency is a node every walk through it passes, the loops cut into
 //!   arcs that end there;
-//! - **cuts them by the domain**: a cut end is a certified root where a
-//!   sheet crosses the boundary of the ball the march ends at, in a cell
-//!   where that sheet is monotone against the ball and its two ends lie
-//!   on opposite sides; the stretches between cut ends that lie inside
+//! - **cuts them by the domain**: a cut end stands where a sheet crosses
+//!   the boundary of the ball the march ends at, a point of the sheet in
+//!   the cell that isolates that crossing, one where the sheet is
+//!   monotone against the ball and its two ends lie on opposite sides,
+//!   placed within the band's escalation edge of the boundary plus its
+//!   reading's own width ([`Sweeper::settle`]); the stretches between cut ends that lie inside
 //!   the ball are the open components, and a loop no root cuts is one
 //!   component inside the ball or none;
 //! - **witnesses** each component it lists at a point decided inside the
@@ -621,6 +623,15 @@ impl<T: Real> RuledCylinders<T> {
             .sqrt()
     }
 
+    /// **The discriminant and its slope as read, before their rounding is
+    /// charged**: `r − |x|` and `x · sin φ` over the cell, `x` the
+    /// ruling's offset ([`Self::x`]). The admission floor's family rows
+    /// read them at `f64` and at `Interval`.
+    pub(crate) fn discriminant_reading(&self, cell: &Cell<T>) -> (Iv<T>, Iv<T>) {
+        let x = self.x(cell);
+        (x.abs().from(self.r), x.times(cell.sin))
+    }
+
     /// The `1/β` the roots are divided by.
     fn tilt(&self) -> T {
         T::one() / self.beta
@@ -647,16 +658,15 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
 
     fn discriminant(&self, cell: &Cell<T>) -> Iv<T> {
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        self.x(cell)
-            .abs()
-            .from(self.r)
+        self.discriminant_reading(cell)
+            .0
             .widen(rounding_charge(self.rho + self.gap.abs() + self.r))
     }
 
     fn discriminant_slope(&self, cell: &Cell<T>) -> Iv<T> {
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        self.x(cell)
-            .times(cell.sin)
+        self.discriminant_reading(cell)
+            .1
             .widen(rounding_charge(self.rho + self.gap.abs()))
     }
 
@@ -1299,6 +1309,8 @@ impl<T: Real> RuledCone<T> {
             lines: slopes.map(|m| (v * m + dv * t).normalize()),
             slopes,
             form: [a, b, c],
+            steps: [dv * t, v],
+            gradient: gradient.norm(),
             // copysign-mint: owed — the crossing's outward side, the sign of κ; the nominal census
             // not re-asked since it arrived;
             // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
@@ -1326,6 +1338,12 @@ pub(crate) struct Crossing<T: Real> {
     pub(crate) slopes: [T; 2],
     /// `[A, B, C]`.
     pub(crate) form: [T; 3],
+    /// The images of a unit step in `φ` and in `t` there, `t·v′` and
+    /// `v`: a step `(δφ, δt)` moves `δφ·t·v′ + δt·v` along the cone.
+    pub(crate) steps: [Vec3<T>; 2],
+    /// The norm of the partner's residual's gradient there, which turns
+    /// the form's values into metres off the partner.
+    pub(crate) gradient: T,
     /// `+1` where the partner's form grows outward (a cylinder), `−1`
     /// where it shrinks (a cone).
     pub(crate) outward: T,
@@ -1396,8 +1414,8 @@ impl<T: Real> Ruled<T> for DividedCone<'_, T> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Swept<T: Real> {
     /// Its two ends in the order the sweep walks it, where it is open:
-    /// each a certified root where it crosses the ball's boundary, or a
-    /// node it ends at.
+    /// each where it crosses the ball's boundary, placed in the cell that
+    /// isolates that root ([`Sweeper::settle`]), or a node it ends at.
     pub(crate) ends: Option<[End<T>; 2]>,
     /// A point of it decided inside the ball (module docs: where).
     pub(crate) witness: Point3<T>,
@@ -2552,11 +2570,13 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     }
 
     /// **A cut end placed in its cell** by bisection on the sides of the
-    /// meetings, stopping where the midpoint's reading lies within the
-    /// band of the boundary: a selection within the isolating cell, whose
-    /// root it narrows to the band. A midpoint whose reading straddles the
-    /// band, its enclosure wider than the band about the boundary, cannot
-    /// place the root there, and escalates on the cut's row.
+    /// meetings, stopping where the midpoint's side no longer decides
+    /// past the band's escalation edge: a selection within the isolating
+    /// cell, standing within that edge (`K·ε`, not the band's zero) of
+    /// the boundary, plus its reading's own width. A midpoint whose
+    /// reading straddles the band, its enclosure wider than the band
+    /// about the boundary, cannot place the root there, and escalates on
+    /// the cut's row.
     fn settle(
         &self,
         cell: &Cell<T>,

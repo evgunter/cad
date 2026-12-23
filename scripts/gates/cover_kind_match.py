@@ -75,7 +75,7 @@ or lever of a region is named by (foot, floor, pivot, lever).
     cover_kind_match.py [--counts-only] [--reader-sites FILE] [--lines FILE]
 
 Prints `COUNT kind n file` for each kind (arm, ball, whole) and file, held to the
-merge base's count by `census_ratchet.py` (the same counter run on the
+base's count by `census_ratchet.py` (the same counter run on the
 base's tree, `--counts-only`, which prints those lines alone); then
 `TOTAL …`. `--reader-sites FILE` writes each reader as a site record in
 `site_markers.py`'s SITES shape: the file, the reference's line, the
@@ -129,6 +129,9 @@ EXTRA_DOORS = {
     # reading of the carrier's cover there (topo's own is
     # `piece_reach_bounds`).
     'span_reach_bounds': 'crates/geom-brep/src/extent.rs',
+    # A curve's nearest over a window, off the cover the curve keeps:
+    # `arc_cover`'s nearest distance for an edge asked from many points.
+    'nearest_over': 'crates/geom/src/cover/readings.rs',
 }
 VARIANTS_FROM = {
     'Surface': 'crates/geom/src/surfaces.rs',

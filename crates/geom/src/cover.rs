@@ -42,14 +42,17 @@ use geom_core::{Bounds, Point3, Real, RigidMotion, UnitVec3, Vec3};
 use crate::curves::boxes::ArcWindow;
 use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
+mod carrier;
 #[cfg(test)]
 mod chart_rows;
 mod gauge;
 mod readings;
-pub(crate) use gauge::{EllipseGauge, semi_axes};
+pub use carrier::{arc_off_cone_or_torus, cone_lines, least_magnitude};
+pub use gauge::EllipseGauge;
+pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// A cover, or the reason a reading has none.
 pub type Covered<T> = Result<Cover<T>, Uncovered>;
@@ -549,6 +552,14 @@ enum Hub {
 /// cover names a bounded region whatever its data.
 fn finite<T: Real>(xs: &[T]) -> bool {
     xs.iter().all(|&x| geom_core::is_finite_length(x))
+}
+
+/// **The largest `|coordinate|` of a box** `(lo, hi)` along the world
+/// axes: a session box's reading of a cover, and the scale a foot's
+/// rounding is relative to ([`crate::one_foot::with_reads`]).
+pub fn box_reach<T: Real>((lo, hi): (Point3<T>, Point3<T>)) -> T {
+    let origin = Point3::origin();
+    (lo - origin).norm_inf().max((hi - origin).norm_inf())
 }
 
 fn finite_point<T: Real>(p: Point3<T>) -> bool {

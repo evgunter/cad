@@ -469,8 +469,9 @@ const INTERIOR_COLUMN_SCALE: f64 = 1.0 / 1024.0;
 /// The same wall geometry on the widened chart, where both seams are
 /// INTERIOR columns. An interior column has no boundary-row closed form
 /// and never will, so U2's answer is the `General` curve in UV at the
-/// honest Fitted grade: the image the wall's own foot schedule
-/// measures, certified against the operand PAIR.
+/// honest Fitted grade: the wall's foot path of the carrier
+/// interpolated on the carrier's knots, certified against the operand
+/// PAIR.
 ///
 /// **What the row it replaces did wrong.** `posture()` accepted
 /// `Refused` OR `Escalated` — teeth of "does not mint", which a fixture
@@ -491,7 +492,7 @@ const INTERIOR_COLUMN_SCALE: f64 = 1.0 / 1024.0;
 /// pair — measures its column and certifies it EXACTLY, by the de Boor
 /// collapse (`geom_brep::interior_iso_u`) rather than a boundary row.
 /// The `Intersection` seam keeps `General`: nothing is downgraded. The
-/// certificate is first taken at `PcurveCache::certify_general`
+/// certificate is first taken at `PcurveCache::admit_fit`
 /// directly — the same door `mint_pcurves` calls, with the same
 /// operands — and then the pass itself is run.
 ///
@@ -520,9 +521,10 @@ fn an_interior_column_intersection_mints_a_general_image() {
         .expect("the seam re-attaches against the widened chart");
     // ---- The derivation: U2's General arm, on the interior column. ----
     let out = topo::pcurve_of(&body, he, band());
-    let Ok(Pcurve::General(ref image)) = out else {
-        panic!("an interior column's home is U2's General arm: {out:?}")
+    let Ok(ref fit @ Pcurve::Fitted(_)) = out else {
+        panic!("an interior column's home is the general lane's fit: {out:?}")
     };
+    let image = fit.net().unwrap();
     // The image IS the column `u = 2`: every control point holds `u`,
     // and STRICTLY interior — which is the whole difference from the
     // exact `IsoLine` class, whose certification requires a knot-domain
@@ -558,7 +560,7 @@ fn an_interior_column_intersection_mints_a_general_image() {
     let cert = cache.certificate();
     assert!(
         matches!(cache.pcurve(), Pcurve::General(_)),
-        "the certified cache is the General image: {:?}",
+        "the certified cache is the fit's net, stated: {:?}",
         cache.pcurve()
     );
     assert!(
@@ -586,8 +588,8 @@ fn an_interior_column_intersection_mints_a_general_image() {
         );
     }
     assert!(
-        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::General(_)),
-        "the Intersection seam keeps its General image — no downgrade: {:?}",
+        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::Fitted(_)),
+        "the Intersection seam keeps its fit — no downgrade: {:?}",
         body.pcurve(he).unwrap().pcurve()
     );
     // The other seam: Chart-described on the neighbour's image, spline
@@ -875,8 +877,8 @@ fn a_degree_two_widening_measures_against_the_oracle() {
     topo::mint_pcurves(&mut body, Tol::witness())
         .unwrap_or_else(|e| panic!("the degree-2 chart mints at rest: {e:?}"));
     assert!(
-        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::General(_)),
-        "the Intersection seam keeps its General image on the degree-2 chart: {:?}",
+        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::Fitted(_)),
+        "the Intersection seam keeps its fit on the degree-2 chart: {:?}",
         body.pcurve(he).unwrap().pcurve()
     );
     let findings = topo::pcurves::validate_pcurves(&body, band());
@@ -1231,8 +1233,8 @@ fn an_exact_image_certifies_no_worse_than_its_interpolant() {
 /// On `knots_u = [0.1, 0.1, 0.2, 0.3, 0.3]`, `0.2 + 0.2` is not
 /// `0.1 + 0.3` in ℝ, so a carrier on the row's own knots with its net
 /// reversed is not the row run back: no row candidate is offered for
-/// it, and the rim falls through to the `General` image the wall's
-/// foot schedule measures, which certifies against the cap plane.
+/// it, and the rim falls through to the `General` image, the wall's
+/// foot path of it, which certifies against the cap plane.
 /// (The shape a STEP file writes: decimal knots, a rim oriented
 /// against the row.)
 #[test]
@@ -1293,8 +1295,9 @@ fn a_rim_run_back_on_a_decimal_symmetric_rows_own_knots_is_general() {
     });
     body.detach_pcurve(he);
     let image = match topo::pcurve_of(&body, he, band()) {
-        Ok(Pcurve::General(image)) => image,
-        other => panic!("the rim falls through to the General image: {other:?}"),
+        // The general lane's fit; its net is offered below as a stated one.
+        Ok(fit @ Pcurve::Fitted(_)) => Arc::clone(fit.net().unwrap()),
+        other => panic!("the rim falls through to the general lane's fit: {other:?}"),
     };
     geom_brep::PcurveCache::certify_stated_image(
         &geom_brep::Pcurve::General(image),

@@ -199,8 +199,8 @@ fn check(
     let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
     let iv = |x: f64| geom_core::Interval::from_bounds(x, x);
     let (ia, ib) = (
-        a.map_scalar(geom_core::lift::Stated(iv)),
-        b.map_scalar(geom_core::lift::Stated(iv)),
+        a.fixture_at(geom_core::lift::Stated(iv)),
+        b.fixture_at(geom_core::lift::Stated(iv)),
     );
     let (ika, ikb) = (ia.conic().unwrap(), ib.conic().unwrap());
     let sb = Span::new(b, (-PI, PI));
@@ -328,7 +328,7 @@ const CONTRADICTED_SEED: u64 = 0x4071_461b_4c68_8a45;
 fn a_window_reading_the_dense_distance_contradicts_is_pinned_red() {
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the window oracle on its contradicted seed",
         &CONTRADICTED,
         || {

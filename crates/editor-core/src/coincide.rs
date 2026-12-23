@@ -70,18 +70,21 @@
 //! ([`NamedCell::Piece`]); each piece is its own construction, so no
 //! rung of today's proves one.
 //!
-//! A row the first rung leaves is read off a replay of the document at
-//! `Sym` with every variable a symbol ([`replay`]): the kernel's own
-//! carrier-pair verdict on the two cells' symbolic carriers
-//! ([`Rung::CarrierVerdict`]), then the deciding margin's identity
+//! A row the first rung leaves is read off a replay, at `Sym` with every
+//! variable a symbol, of what the rows left read of the document
+//! ([`replay`]): the kernel's own
+//! carrier-pair verdict on the two cells' symbolic carriers, or, for
+//! two planes whose verdict over their faces does not discharge, their
+//! verdict over the ball enclosing them ([`Rung::CarrierVerdict`]),
+//! then the deciding margin's identity
 //! ([`Rung::MarginIdentity`]). A row no rung proves is
 //! [`Proof::Unproven`]: it holds at the current values, and the door
 //! has not shown that it holds across the family.
 //!
 //! **A row at rest the first rung leaves** is read off the replay's
-//! copies: the replay folds each bundle at `Sym` like any other
-//! operation, resolving the parts the document instances, and runs the
-//! carrier verdict on the two copies' faces. The census itself is not
+//! copies: the replay folds each bundle those rows read at `Sym` like any
+//! other operation, resolving the parts those nodes instance and no
+//! other, and runs the carrier verdict on the two copies' faces. The census itself is not
 //! re-run, so a row at rest between anything but two faces has no form
 //! the door reads, and one whose replay decides the pair otherwise is
 //! [`Unreplayed::OtherDecisions`]. Parts are resolved only where such a
@@ -104,6 +107,18 @@ mod stated;
 pub(crate) use stated::meet_by_construction;
 
 pub use replay::with_replay_session;
+
+/// The nodes a replay of `row` runs with what they read
+/// ([`replay::reads_of`]), for a test that times the replay alone. A
+/// traced sweep's heading is left out: its profile is upstream of a cell.
+#[cfg(any(test, feature = "test-support"))]
+pub fn reads_of(
+    doc: &crate::ProfileDoc,
+    node: RecipeNodeId,
+    row: &NamedCoincidence,
+) -> Vec<RecipeNodeId> {
+    replay::reads_of(doc, node, row, None)
+}
 
 /// **What a contact record's positional input is**: the input a
 /// [`topo::Backing::Carried`] names by its position, as the value that
@@ -267,7 +282,9 @@ pub enum Rung {
     SameConstruction,
     /// The kernel's carrier-pair verdict, run on the two cells'
     /// carriers in the replay at `Sym`, decided them one carrier, every
-    /// Zero it stands on proven by the symbolic tier.
+    /// Zero it stands on proven by the symbolic tier; for two planes
+    /// whose verdict over their faces did not discharge, their verdict
+    /// over the ball enclosing them did.
     CarrierVerdict,
     /// A margin read in the replay at `Sym` is proven zero by the
     /// symbolic tier: the deciding margin, or a traced sweep's heading
@@ -634,13 +651,35 @@ pub enum Recourse {
     /// Build the cells as one construction of the same variables, or
     /// assert the coincidence where an assertion says it: the residual
     /// the replay read whole is a function of the variables alone that
-    /// the door did not show zero.
+    /// the door did not show zero. Where the residual keeps a place
+    /// ([`geom_core::sym::deferred::Undischarged::KeepsAPlace`]) the
+    /// assertion does not apply: the coincidence was read at a number
+    /// the code chose and may not hold at another, so only the
+    /// construction is offered.
     OneConstruction,
+    /// Make the slot reading `from` read `to`, naming `to` first where it
+    /// has no name, or assert the coincidence where an assertion says
+    /// it: the residual the replay read is a constant times the
+    /// difference of two free variables of one kind and equal value, or
+    /// its absolute value, so read as one variable it is zero. This is
+    /// the edit the properties pane offers when a typed value equals an
+    /// existing variable's. `to` is the named one where one of the two
+    /// is named, else the one the document declared first.
+    OneVariable {
+        /// The variable whose slot would read the other.
+        from: crate::VarId,
+        /// The variable it would read.
+        to: crate::VarId,
+        /// Whether the document names `to`, so the edit needs no
+        /// naming step first.
+        to_named: bool,
+    },
     /// Assert the coincidence where an assertion says it, else build it
     /// as a construction the door reads: the door has no form of the
     /// row's residual to read ([`Unreplayed`] other than
     /// [`Unreplayed::Numeric`]), or the one it read keeps a value
-    /// computed apart from the variables
+    /// computed apart from the variables, which no construction of them
+    /// exposes
     /// ([`geom_core::sym::deferred::Undischarged::KeepsAnOpaqueAtom`]).
     Assert,
     /// Assert the coincidence where an assertion says it, else build it
@@ -695,6 +734,35 @@ impl Recourse {
                 Some(claim) => crate::sentence!(ONE_CONSTRUCTION, ", or assert ", claim),
                 None => crate::Sentence::from(ONE_CONSTRUCTION),
             },
+            Self::OneVariable { from, to, to_named } => {
+                // A second slot reads an anonymous variable only once it
+                // is named (VR2).
+                let edit = if to_named {
+                    crate::sentence!(
+                        "Recourse: make the slot reading ",
+                        by.said_var(from),
+                        " read ",
+                        by.said_var(to)
+                    )
+                } else {
+                    crate::sentence!(
+                        "Recourse: name ",
+                        by.said_var(to),
+                        " and make the slot reading ",
+                        by.said_var(from),
+                        " read it"
+                    )
+                };
+                let edit = crate::sentence!(
+                    edit,
+                    ", so the two equal values are one variable and the coincidence holds \
+                     whatever it is"
+                );
+                match &claim {
+                    Some(claim) => crate::sentence!(edit, ", or assert ", claim),
+                    None => edit,
+                }
+            }
             Self::Assert => either(ASSERT_WHY),
             Self::Budget => either(BUDGET_WHY),
             Self::ReadTheAxis => {
@@ -723,7 +791,10 @@ impl Recourse {
         match self {
             Self::Assert => crate::Sentence::from(ASSERT_WHY),
             Self::Budget => crate::Sentence::from(BUDGET_WHY),
-            Self::OneConstruction | Self::ReadTheAxis | Self::MemberBudget => self.words(None, by),
+            Self::OneConstruction
+            | Self::OneVariable { .. }
+            | Self::ReadTheAxis
+            | Self::MemberBudget => self.words(None, by),
         }
     }
 }
@@ -827,15 +898,20 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
 /// decision order, as its value carries them (a placement stands for
 /// the at-rest census's rows on its copies); the answer is one [`Proof`] per
 /// row, in the same shape. The rungs are tried in order (module docs)
-/// at the door's one strength ([`replay`]'s budget): the document is
-/// replayed once, at `tol`, only where a row the first rung leaves asks
-/// for it, its parts resolved through `resolver` (the evaluation's own,
-/// [`crate::Evaluation::resolver`]).
+/// at the door's one strength ([`replay`]'s budget). What the rows the
+/// first rung leaves read of the document is replayed once, at `tol`,
+/// its parts resolved through `resolver` (those the evaluation read,
+/// [`crate::Evaluation::parts_as_read`]); where no row asks, nothing is.
 ///
 /// # Errors
 ///
 /// [`Canceled`] once `stop`'s token is canceled, which the replay checks
 /// between nodes and the door between the margins it discharges.
+///
+/// # Panics
+///
+/// When a proof reads a node the replay was not asked for: a broken rule
+/// of the door's own, which no document reaches.
 pub fn prove<P: crate::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     nodes: &[(RecipeNodeId, &[NamedCoincidence])],

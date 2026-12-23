@@ -44,7 +44,25 @@ pub fn upper(margin: MarginDiag) -> f64 {
 /// and the mutants that turn its pin red.
 #[must_use]
 pub fn at_the_frame_cost_band(tol: Tol) -> bool {
-    tol.eps() <= 1e-12
+    tol.eps() <= least_eps()
+}
+
+/// **The least ε the tree's rows run at**, read from
+/// `.config/least-eps`, the one place it is named (test-utils'
+/// `least_eps` reads the same file). Read here rather than through
+/// test-utils, which this module's normal edge would put in the wheel's
+/// build graph.
+///
+/// # Panics
+///
+/// Where `.config/least-eps` does not hold one number.
+#[must_use]
+#[allow(clippy::panic)]
+fn least_eps() -> f64 {
+    const TEXT: &str = include_str!("../../../.config/least-eps");
+    TEXT.trim()
+        .parse()
+        .unwrap_or_else(|e| panic!(".config/least-eps holds {TEXT:?}, not a number: {e}"))
 }
 
 /// **Whether `cause` escalated `predicate` with its margin's upper end in
@@ -725,3 +743,52 @@ impl TestCertificate {
 }
 
 impl crate::solved::net_certificate_roster::Listed for TestCertificate {}
+
+/// **A rigid placement of a fixture's base frame**: a turn by `angle`
+/// about the unit `axis` through the origin, then a shift by `by`. The
+/// plane × cone rows read each pose as written and again
+/// [`Placed::oblique`], so an axis-aligned frame hides nothing.
+#[derive(Clone, Copy, Debug)]
+pub struct Placed {
+    /// The unit axis the turn is about, through the origin.
+    pub axis: crate::Vec3<f64>,
+    /// The turn, in radians.
+    pub angle: f64,
+    /// The shift after the turn.
+    pub by: crate::Vec3<f64>,
+}
+
+impl Placed {
+    /// The base frame itself.
+    #[must_use]
+    pub fn identity() -> Self {
+        Self {
+            axis: crate::Vec3::unit_z(),
+            angle: 0.0,
+            by: crate::Vec3::zero(),
+        }
+    }
+
+    /// Turned `0.9` about the oblique `(0.3, −0.5, 0.8)`, then shifted by
+    /// `(0.7, −1.3, 2.1)`: an oblique axis and a moved origin.
+    #[must_use]
+    pub fn oblique() -> Self {
+        Self {
+            axis: crate::Vec3::new(0.3, -0.5, 0.8).normalize(),
+            angle: 0.9,
+            by: crate::Vec3::new(0.7, -1.3, 2.1),
+        }
+    }
+
+    /// `v` turned ([`Affine3::rotation_about_axis`]).
+    #[must_use]
+    pub fn vec(self, v: crate::Vec3<f64>) -> crate::Vec3<f64> {
+        Affine3::rotation_about_axis(crate::Point3::origin(), self.axis, self.angle).linear * v
+    }
+
+    /// `p` turned and shifted.
+    #[must_use]
+    pub fn point(self, p: crate::Point3<f64>) -> crate::Point3<f64> {
+        crate::Point3::origin() + self.vec(p - crate::Point3::origin()) + self.by
+    }
+}

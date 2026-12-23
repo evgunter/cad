@@ -83,15 +83,15 @@ pub(crate) fn plus_zero_curve(c: geom::Curve3<f64>) -> geom::Curve3<f64> {
         Curve3::Line(geom::Line { origin, dir }) => {
             // A sign of zero folded moves no value: the direction is
             // carried within its kind, each `−0` entry read `+0`.
-            Curve3::line(plus_zero_point(origin), dir.map_scalar(fold_signed_zero))
+            Curve3::line(plus_zero_point(origin), dir.signed_zeros_folded())
         }
         // A conic's frame is carried with each `−0` entry folded: the
         // stored rotation within one kind, never squared again. The
         // placement is the one thing a conic stores of where it is, so
         // it is re-stated in place and an ellipse stays held as it was.
-        Curve3::Circle(circle) => Curve3::Circle(circle.placed(|f| f.map_scalar(fold_signed_zero))),
+        Curve3::Circle(circle) => Curve3::Circle(circle.placed(geom::Frame::signed_zeros_folded)),
         Curve3::Ellipse(ellipse) => {
-            Curve3::Ellipse(ellipse.mapped(|f| f.map_scalar(fold_signed_zero)))
+            Curve3::Ellipse(ellipse.mapped(geom::Frame::signed_zeros_folded))
         }
         other => other,
     }

@@ -1455,7 +1455,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 value: 0.0,
                 k: geom_core::tolerance::DEFAULT_K,
             },
-            vec!["recorded ε", "is not admissible", "at least 1.97e-13 m"],
+            vec!["recorded ε", "is not admissible", "at least 1.37e-12 m"],
         ),
         (
             SnapshotError::ConstraintNotMinted {

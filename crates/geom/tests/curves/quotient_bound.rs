@@ -14,6 +14,7 @@
 test_utils::gated_to!["crates/geom/src/curves/", "crates/geom-core/src/spline/",];
 
 use geom::NurbsCurve3;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real};
 
@@ -35,7 +36,7 @@ fn bezier(pts: &[(f64, f64)], w: &[f64]) -> NurbsCurve3<f64> {
 /// floor above the first or a bound below the second is unsound with
 /// certainty.
 fn sampled(c: &NurbsCurve3<f64>) -> (f64, f64) {
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.included::<geom_core::Interval>();
     (0..=2000).fold((f64::INFINITY, 0.0f64), |(inf, sup), i| {
         let n = ci.deriv(Interval::from_f64(f64::from(i) / 2000.0)).norm();
         (inf.min(n.hi()), sup.max(n.lo()))

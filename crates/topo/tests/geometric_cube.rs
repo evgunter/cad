@@ -267,8 +267,9 @@ fn dual_lane_decisions_match_f64_bit_for_bit() {
     // The dual goes through the `_structural` door, which is where every
     // certificate compared below is produced — all eleven checks run, checks
     // 7 and 10 through the closed form (the cube is planar, so it computes
-    // at a dual with a zero pad; the cube's one shell skips check 10), and
-    // none of them reads a certified lane. The
+    // at a dual with a zero pad; the cube's one shell skips check 10); check
+    // 7's sign is read at the dual's base, on the body copied out, every
+    // edge of which is certified there at f64. The
     // f64 lane's own composed-door rows are elsewhere in this file.
     use geom_core::Dual64;
     let mut f = geometric_cube::<f64>(Tol::witness());

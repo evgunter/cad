@@ -66,23 +66,24 @@
 
 use crate::gate::{Escalation, Gate, decide};
 use geom_core::{
-    Band, Bounds, Circles, Decide, Dimension, LengthOutOfFormat, Line2, Margin, Point2, Real, Sign,
-    Tol, Told, Vec2,
+    Band, Bounds, Circles, Decide, Dimension, Ends, LengthOutOfFormat, Line2, Margin, Point2, Real,
+    Sign, Tol, Told, Vec2,
 };
 
 use super::program::Overrun;
 use super::{
-    ArcData, CornerReason, CornerRefusal, CornerWindow, LegFit, LeveredTurn, PathError,
-    PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length, length, linear_band,
-    radius_lever, ratio,
+    ArcData, CornerReason, CornerRefusal, CornerWindow, HalfTurnRadius, LegFit, LeveredTurn,
+    PathError, PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length, length,
+    linear_band, radius_lever, ratio,
 };
-use crate::fillet_select::{nearest_candidate, nearest_joint};
+use crate::fillet_select::{Pick, first_in_ladder, nearest_candidate, nearest_joint, rank};
 use crate::structure::{
     CornerGate, Decision, DecisionValue, FilletDecision, Guide, StructureRefusal,
 };
 use crate::sugar::{
-    ArcFilletCandidate, ArcFilletOutcome, ArcSweep, ArcTrimRefusal, AtAnchor, FilletLegShape,
-    OverrunCandidate, OverrunLeg, arc_fillet_trims, signed_swept,
+    ArcFilletCandidate, ArcFilletOutcome, ArcSweep, ArcTrimRefusal, AtAnchor, FilletLegAt,
+    FilletLegShape, OverrunCandidate, OverrunLeg, UndecidedCandidate, arc_fillet_trims,
+    signed_swept,
 };
 use crate::validate::FilletLegCarrier;
 
@@ -144,14 +145,20 @@ pub(crate) struct ArcFilletTrims<T: Real> {
 }
 
 impl<T: Real> ArcFilletTrims<T> {
-    /// The fillet arc as this resolution built it, from `t1` — or from
-    /// the chain head the exact fit absorbed `t1` into — to `t2`
-    /// ([`super::fillet_arc`], [`super::fillet_held`]).
+    /// The fillet arc as this resolution built it, from `t1` to `t2`
+    /// ([`super::fillet_arc`]). A side whose fit is Zero ends at its
+    /// authored anchor rather than at its joint, so the arc's ends are
+    /// on its circle only to that decision ([`super::fillet_held`]).
     pub(crate) fn fillet(&self) -> crate::BuiltArc<T> {
+        let ends_at_joints = if self.fit_out == Sign::Positive {
+            self.fit_in
+        } else {
+            self.fit_out
+        };
         super::fillet_arc(
             self.arc,
             self.bulge,
-            crate::Facts::minted(super::fillet_held(self.centre_held, self.fit_in)),
+            crate::Facts::minted(super::fillet_held(self.centre_held, ends_at_joints)),
         )
         .sensed(self.sense)
     }
@@ -168,6 +175,16 @@ impl<T: Real> SideCarrier<T> {
                 center: centre,
                 sweep: winding,
             },
+        }
+    }
+}
+
+impl<T: Real> SideCarrier<T> {
+    /// A straight carrier's authored direction, in chain order.
+    fn ray(self) -> Option<Vec2<T>> {
+        match self {
+            Self::Ray(dir) => Some(dir.get()),
+            Self::Circle { .. } => None,
         }
     }
 }
@@ -427,8 +444,8 @@ fn derive<T: Decide>(
 ///
 /// The construction runs per corner, but not everything it can refuse
 /// is a fact about that corner: the carriers being tangent where they
-/// cross, a leg with no length scale, a band that cannot classify and
-/// the M8 lever gate are all facts about the pair or about the run.
+/// cross, a leg with no length scale and a band that cannot classify
+/// are all facts about the pair or about the run.
 /// Those become the resolve's whole-pair refusal, which outranks the
 /// envelope. What is left is a statement about this corner and becomes
 /// an entry beside its point.
@@ -443,10 +460,43 @@ enum CornerOutcome<T: Real> {
     Overrun(CornerReason, Overrun<T>, Option<f64>),
     /// A refusal that names no corner — the pair's carriers touch, the
     /// turn at the derived corner is zero at tolerance, a leg has no
-    /// length scale, the band failed, or the conditioning gate aborted. First one wins, and it OUTRANKS
+    /// length scale, or the band failed. First one wins, and it OUTRANKS
     /// the envelope: a fact about the pair answers before any fact
     /// about one of its corners does.
     Whole(PathError<T>),
+}
+
+/// A value's lower end on the diagnostic channel, where it certifies.
+// sole-bounds: payload — a message's number, read by the refusal door below
+fn least<T: Bounds>(x: T) -> Option<f64> {
+    x.ends().map(Ends::lo)
+}
+
+/// Whether `x` certifies as positive.
+// sole-bounds: selection — which radii a refusal offers; one that does not certify is not offered
+fn is_positive<T: Bounds>(x: T) -> bool {
+    least(x).is_some_and(|x| x > 0.0)
+}
+
+/// Whether a fit's margin certifies that the leg holds the fillet.
+// sole-bounds: selection — as `is_positive`, for a margin that may be zero
+fn fits<T: Bounds>(margin: T) -> bool {
+    least(margin).is_some_and(|m| m >= 0.0)
+}
+
+/// Whether both certify and `x`'s lower end is under `y`'s.
+// sole-bounds: selection — the order of two radii a refusal offers, on the diagnostic channel
+fn is_below<T: Bounds>(x: T, y: T) -> bool {
+    least(x).zip(least(y)).is_some_and(|(x, y)| x < y)
+}
+
+/// A radius lever before it is told: the largest radius that fits, and
+/// the far edge of the radii that still end at the anchor
+/// ([`radius_lever`]).
+#[derive(Clone, Copy)]
+struct RadiusWindow<T> {
+    boundary: T,
+    exact_fit_edge: T,
 }
 
 /// An [`ArcTrimRefusal`] in the algebra's error vocabulary. The door
@@ -455,12 +505,11 @@ enum CornerOutcome<T: Real> {
 /// for re-deciding.
 ///
 /// Every read here is off the diagnostic channel and none is a
-/// re-decision: `arm.lo()` is a BRANCH between two message sites,
-/// `r.lo()` is an `f64` payload field, `(margin / r).lo()` brackets a
-/// quotient computed at `T` into a second one — and the anchor-fit
-/// arm's `setback.lo()` reads SELECT which overrunning candidate the
-/// payload is about, and its `radius.lo()`, `rho.lo()` and
-/// `branch.lo()` reads which of the legs' anchor radii belong to it.
+/// re-decision: the arm's is a BRANCH between two message sites — and
+/// the anchor-fit arm's setback reads SELECT which overrunning
+/// candidate the payload is about, and its radius, offset and branch
+/// reads which of the legs' anchor radii belong to it. A value that
+/// does not certify names no radius and no lever: the refusal says less.
 /// That
 /// selection is the class `nearest_joint` sits in one module over: the
 /// alternatives are already-classified constructions of the value
@@ -474,15 +523,6 @@ enum CornerOutcome<T: Real> {
 /// the value channel's bit for bit (D9), and a degraded tangent cannot
 /// reach them; at an `Interval` scalar they are enclosure lower bounds
 /// and the pick is that lane's own (see the arm).
-/// A radius lever before it is told: the largest radius that fits, and
-/// the far edge of the radii that still end at the anchor
-/// ([`radius_lever`]).
-#[derive(Clone, Copy)]
-struct RadiusWindow<T> {
-    boundary: T,
-    exact_fit_edge: T,
-}
-
 // sole-bounds: selection — the refusal-payload door. Its reads are payload fields and a
 // message-site branch, plus the anchor-fit arm's SELECTION of which overrunning candidate (through
 // `fillet_select::nearest_candidate`, whose dominance and selection-rule arguments carry it) and
@@ -498,9 +538,12 @@ fn map_refusal<T: Bounds>(
     match refusal {
         ArcTrimRefusal::Band(source) => CornerOutcome::Whole(PathError::Band(source)),
         ArcTrimRefusal::Escalated(source) => CornerOutcome::Whole(PathError::escalated(source)),
+        ArcTrimRefusal::OverrunUndecided(source) => {
+            CornerOutcome::Whole(PathError::escalated(source))
+        }
         ArcTrimRefusal::LegDegenerate { arm, .. } => {
             CornerOutcome::Whole(PathError::UnderdeterminedLeg {
-                site: if arm.lo() <= 0.0 {
+                site: if least(arm).is_some_and(|arm| arm <= 0.0) {
                     "arc-carrier fillet leg with no length scale"
                 } else {
                     "arc-carrier fillet leg arm indeterminate"
@@ -530,32 +573,61 @@ fn map_refusal<T: Bounds>(
         ArcTrimRefusal::NoCorner { reason, .. } => {
             CornerOutcome::Reason(CornerReason::NoTangentCircle(reason))
         }
-        // M8's conditioning gate. Deliberately NOT laundered into a
-        // "no corner" reason: a corner and a tangent circle both exist
-        // here, and saying "no corner" about a corner that is right
-        // there would send the author looking for the wrong thing. The
-        // lever the message names is the one they can move, and this
-        // gate ABORTS the resolve (see `resolve`), so it is never an
-        // envelope entry.
-        ArcTrimRefusal::OffsetLeverTooShort {
+        // The fillet's circle is a leg's carrier at tolerance: a fact
+        // about THIS corner's turn side, like the enclosing class below
+        // (the pair's other crossing turns the other way, where ρ is
+        // R + r), so it is an entry and not an abort.
+        ArcTrimRefusal::CoincidesWithLegCarrier {
             leg,
             carrier_radius,
             offset_radius,
-            least_lever,
-            margin,
-        } => CornerOutcome::Whole(PathError::FilletOffsetLeverTooShort {
+        } => CornerOutcome::Reason(CornerReason::CoincidesWithLegCarrier {
             side: leg,
             carrier_radius: length(carrier_radius),
             offset_radius: length(offset_radius),
-            least_lever: length(least_lever),
-            margin: length(margin),
         }),
-        // The enclosing class, refused in its own words. Like the
-        // conditioning gate above it is deliberately NOT laundered into
-        // a "no corner" reason: the corner exists and the author can see
-        // it — what does not exist, at this radius and permanently, is a
-        // fillet OF it (`crates/profile/README.md`). Unlike that
-        // gate this one does NOT abort the resolve: rho's sign is a fact
+        // Near a half turn the crossing does not place the fillet: a fact
+        // about this corner's own crossing, so an entry like the classes
+        // beside it. The radius offered is the one that builds when
+        // followed, read off the diagnostic channel: the touching radius
+        // where it is positive and its fillet fits both legs, offered
+        // within its touching window; else the larger clearing radius
+        // that is positive and under the asked one.
+        ArcTrimRefusal::NearHalfTurn {
+            chord,
+            reach,
+            recourse,
+        } => {
+            let largest = recourse
+                .touching
+                .filter(|&r| is_positive(r) && recourse.touching_fits.iter().all(|&m| fits(m)));
+            let named = match largest {
+                Some(r) => Some(HalfTurnRadius::LargestThatFits(Told::at_most_within(
+                    &r,
+                    &(r - recourse.touching_window),
+                    Dimension::Length,
+                ))),
+                None => recourse
+                    .clearing
+                    .iter()
+                    .filter(|&&c| is_positive(c) && is_below(c, radius))
+                    .fold(None, |best: Option<T>, &c| match best {
+                        Some(b) if !is_below(b, c) => Some(b),
+                        _ => Some(c),
+                    })
+                    .map(|c| HalfTurnRadius::AtMost(Told::at_most(&c, Dimension::Length))),
+            };
+            CornerOutcome::Reason(CornerReason::NearHalfTurn {
+                chord: ratio(chord),
+                reach: length(reach),
+                radius: named,
+            })
+        }
+        // The enclosing class, refused in its own words. It is
+        // deliberately NOT laundered into a "no corner" reason: the
+        // corner exists and the author can see it — what does not
+        // exist, at this radius and permanently, is a fillet OF it
+        // (`crates/profile/README.md`). It does NOT abort the resolve: rho's sign is a fact
         // about THIS corner's turn side, and the pair's other crossing
         // turns the other way, where the same radius is an ordinary
         // tangency the author is entitled to. So it is an entry like any
@@ -603,7 +675,7 @@ fn map_refusal<T: Bounds>(
         // unassigned minimum over both legs names the other
         // candidate's bound on some corners. The far edge of the
         // radius's exact-fit window is the same form with the anchor
-        // moved the reach toward the corner (`sugar::exact_fit_reach`),
+        // moved the leg's exact run toward the corner (`sugar::Leg::exact_run`),
         // read by the same rule; the sentence names a radius between
         // the two, where the binding leg's fillet ends at its anchor.
         //
@@ -620,14 +692,13 @@ fn map_refusal<T: Bounds>(
             second,
             at_anchor,
             exact_fit_edge,
-            fit_reach,
             sense,
         } => {
             let candidates: Vec<OverrunCandidate<T>> =
                 core::iter::once(first).chain(second).collect();
             let setbacks: Vec<[f64; 2]> = candidates
                 .iter()
-                .map(|c| [c.legs[0].setback.lo(), c.legs[1].setback.lo()])
+                .map(|c| c.legs.map(|leg| rank(leg.setback)))
                 .collect();
             // `nearest_candidate` argues componentwise dominance for the
             // SURVIVORS of the corner-side extent gates; here it is asked of
@@ -637,24 +708,25 @@ fn map_refusal<T: Bounds>(
             // the citation is widened knowingly, not silently.
             let nearest = candidates[nearest_candidate(&setbacks)];
             let on_branch = |fit: &AtAnchor<T>| {
-                let r = fit.radius.lo();
-                r > 0.0
-                    && r < radius.lo()
-                    && fit.offsets.iter().flatten().all(|rho| rho.lo() > 0.0)
+                is_positive(fit.radius)
+                    && is_below(fit.radius, radius)
+                    && fit.offsets.iter().flatten().all(|&rho| is_positive(rho))
                     // A candidate on the axis is the double root of a
                     // tangent offset pair, which is on both branches.
-                    && fit.branch.lo() * nearest.branch.lo() >= 0.0
+                    && least(fit.branch)
+                        .zip(least(nearest.branch))
+                        .is_some_and(|(at_anchor, reported)| at_anchor * reported >= 0.0)
             };
             // The exact-fit window's far edge is the same form with the
-            // anchor moved `fit_reach` toward the corner, read by the
-            // same rule, on a leg long enough to hold that point and
+            // anchor moved the leg's exact run toward the corner, read by
+            // the same rule, on a leg long enough to hold that point and
             // below the boundary.
             let lever = |k: usize| -> Option<RadiusWindow<T>> {
                 let (exact, edge) = (&at_anchor[k], &exact_fit_edge[k]);
                 (on_branch(exact)
                     && on_branch(edge)
-                    && nearest.legs[k].leg_length.lo() > fit_reach.lo()
-                    && edge.radius.lo() < exact.radius.lo())
+                    && is_below(nearest.legs[k].exact_run, nearest.legs[k].leg_length)
+                    && is_below(edge.radius, exact.radius))
                 .then_some(RadiusWindow {
                     boundary: exact.radius,
                     exact_fit_edge: edge.radius,
@@ -670,7 +742,7 @@ fn map_refusal<T: Bounds>(
                 .try_fold(None, |least: Option<RadiusWindow<T>>, fit| {
                     fit.map(|r| {
                         Some(least.map_or(r, |least| {
-                            if r.boundary.lo() < least.boundary.lo() {
+                            if is_below(r.boundary, least.boundary) {
                                 r
                             } else {
                                 least
@@ -680,14 +752,20 @@ fn map_refusal<T: Bounds>(
                 })
                 .flatten();
             let leg = |leg: OverrunLeg<T>| {
-                let carrier = match leg.carrier_radius {
-                    None => FilletLegCarrier::Line,
-                    Some(r) => FilletLegCarrier::Arc {
+                let carrier = match leg.arc {
+                    Some((r, swept)) => FilletLegCarrier::Arc {
                         radius: length(r),
-                        angular_margin: angle(leg.margin / r),
+                        angular_margin: angle(swept),
                     },
+                    None => FilletLegCarrier::Line,
                 };
-                LegFit::new(carrier, leg.setback, leg.leg_length, fit_reach)
+                LegFit::decided(
+                    carrier,
+                    leg.setback,
+                    leg.leg_length,
+                    leg.margin,
+                    leg.exact_run,
+                )
             };
             CornerOutcome::Overrun(
                 CornerReason::AnchorOutsideTrimmedExtent {
@@ -697,7 +775,7 @@ fn map_refusal<T: Bounds>(
                         .map(|r| radius_lever(r.boundary, r.exact_fit_edge)),
                 },
                 Overrun::new(corner, nearest.center, radius, nearest.tangents, sense),
-                radius_at_anchor.map(|r| r.boundary.lo()),
+                radius_at_anchor.and_then(|r| least(r.boundary)),
             )
         }
     }
@@ -720,7 +798,8 @@ fn anchor_span<T: Bounds>(
     incoming: &FilletSide<T>,
     arrival: &FilletSide<T>,
 ) -> f64 {
-    let reach = |anchor: Point2<T>| (corner - anchor).norm_squared().sqrt().lo();
+    // A corner with no certified span is presented last.
+    let reach = |anchor: Point2<T>| rank((corner - anchor).norm_squared().sqrt());
     reach(incoming.anchor) + reach(arrival.anchor)
 }
 
@@ -738,7 +817,7 @@ fn anchor_span<T: Bounds>(
 /// [`PathError`], in the order the answers outrank one another. A
 /// refusal that names NO corner comes first — a pair with no crossing
 /// or a tangency at one ([`PathError::NoCornerForFillet`]), a leg with
-/// no length scale, the M8 lever gate, a band failure — because it is
+/// no length scale, a band failure — because it is
 /// a fact about the pair. Otherwise
 /// [`PathError::NoCornerOfPair`]: the corners that refused at the
 /// answering stage, each with its own reason and point, the
@@ -879,18 +958,42 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     let (in_shape, out_shape) = (incoming.carrier.leg_shape(), arrival.carrier.leg_shape());
     let mut joints: Vec<ArcFilletCandidate<T>> = Vec::new();
     let mut legs_of: Vec<Option<(Point2<T>, ArcSweep)>> = Vec::new();
+    // The corner-side candidates whose fit was undecided, in corner
+    // order: they stand in the selection beside the survivors.
+    let mut undecided: Vec<UndecidedCandidate<T>> = Vec::new();
     for corner in kept {
         let outcome = arc_fillet_trims(
-            in_shape,
-            incoming.anchor,
+            [
+                FilletLegAt {
+                    shape: in_shape,
+                    anchor: incoming.anchor,
+                    ray: incoming.carrier.ray(),
+                },
+                FilletLegAt {
+                    shape: out_shape,
+                    anchor: arrival.anchor,
+                    ray: arrival.carrier.ray(),
+                },
+            ],
             corner,
-            out_shape,
-            arrival.anchor,
             radius,
             tol,
         );
         match outcome {
-            Ok(ArcFilletOutcome::Arc { legs, survivors }) => {
+            Ok(ArcFilletOutcome::Arc {
+                legs,
+                survivors,
+                undecided: pending,
+            }) => {
+                // A guided pass that cannot classify a fit has not
+                // reached the sign it is to compare.
+                if let (Some((fillet, _)), Some(first)) = (&consumed, pending.first()) {
+                    return Err(structure(StructureRefusal::escalated(
+                        Decision::FilletConstruction { fillet: *fillet },
+                        first.escalation,
+                    )));
+                }
+                undecided.extend(pending);
                 // `legs` is `[incoming, outgoing]`; the door re-emits the
                 // trimmed incoming piece along its own carrier.
                 let in_arc = legs[0].arc.map(|a| (a.center, a.sweep));
@@ -918,24 +1021,6 @@ pub(crate) fn resolve<T: Decide + Bounds>(
                     None => PathError::escalated(source),
                 });
             }
-            // The M8 conditioning gate ABORTS the resolve exactly as an
-            // escalation does, and for the same reason: a joint space
-            // one of whose members the band cannot CERTIFY (a tangent
-            // point over an unsupported lever) cannot be honestly
-            // ranked. Falling through to another corner's build would
-            // let the twin corner of a near-tangent carrier pair mask
-            // the refusal — the silent-build class the gate exists to
-            // keep refused at every band.
-            Err(refusal @ ArcTrimRefusal::OffsetLeverTooShort { .. }) => {
-                return Err(match map_refusal(refusal, corner, radius) {
-                    CornerOutcome::Whole(e) => e,
-                    // `map_refusal` sends the conditioning gate down the
-                    // whole-pair arm; nothing else can arrive here.
-                    CornerOutcome::Reason(_) | CornerOutcome::Overrun(..) => unreachable!(
-                        "the offset-lever gate is a whole-pair refusal, never an entry"
-                    ),
-                });
-            }
             Err(refusal) => match map_refusal(refusal, corner, radius) {
                 CornerOutcome::Reason(reason) => {
                     build_entries.push((CornerRefusal { at: corner, reason }, None));
@@ -952,7 +1037,16 @@ pub(crate) fn resolve<T: Decide + Bounds>(
             },
         }
     }
-    // (4) the lifted ladder over the flattened joint space.
+    // (4) the lifted ladder over the flattened joint space. A call asks
+    // for the fillet the ladder ranks first, over every corner-side
+    // candidate whose fit was read and not decided Negative: one whose
+    // fit is undecided answers with its escalation where it ranks first,
+    // and behind a survivor it decides nothing.
+    if !undecided.is_empty()
+        && let Pick::Undecided(k) = first_in_ladder(&joints, &undecided)
+    {
+        return Err(PathError::escalated(undecided[k].escalation));
+    }
     if joints.is_empty() {
         // A whole-pair refusal OUTRANKS the envelope, as it did before
         // the envelope existed. It is a fact about the pair — the turn
@@ -1025,6 +1119,8 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     // indexes into still has the shape the index was written against.
     let (picked, fit_in, fit_out) = match &consumed {
         None => {
+            // The ladder over the survivors alone: every undecided
+            // candidate ranks behind them (above).
             let picked = nearest_joint(&joints);
             (picked, joints[picked].fit_in, joints[picked].fit_out)
         }

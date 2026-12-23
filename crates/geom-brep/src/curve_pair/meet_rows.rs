@@ -322,6 +322,7 @@ fn a_near_tangent_coplanar_pair_is_placed_on_both_circles() {
             &Meetings {
                 shared: None,
                 points: found.clone(),
+                beside: Box::default(),
             },
             &a,
             &b,
@@ -1649,6 +1650,7 @@ fn two_meetings_in_one_stretch_escalate() {
                 &Meetings {
                     shared: None,
                     points: points.clone(),
+                    beside: Box::default(),
                 },
                 &arc.0,
                 &edge.0,

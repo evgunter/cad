@@ -42,6 +42,7 @@ use crate::pieced_arc::{ArcHit, ArcRefusal, ArcRows, PiecedArc};
 use crate::ray_walk::{self, Crossings, RayFault};
 use crate::solid_contain::PointInSolidError;
 use crate::spline_arc::SplineArc;
+use crate::stands::Strict;
 use crate::validate::decide;
 
 /// Where along each edge an aimed path's target lies, as shares of its
@@ -85,6 +86,12 @@ pub(crate) enum RegionRefusal {
         /// The edge.
         edge: EdgeKey,
     },
+}
+
+impl ray_walk::AttemptRefusal for RegionRefusal {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        ray_walk::ending_of(self.refusal())
+    }
 }
 
 impl RegionRefusal {
@@ -451,13 +458,13 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             set_aside_unless(&windows, |w| match (read, w.why) {
                 // A root in band of the edge's end, the window's centre:
                 // no meeting off the leg's own section of its plane, or
-                // past the leg's own end. The ring composite's window at
-                // an end is the end's run instead (`composite`'s
+                // past the leg's own end. The ring composite's window at an
+                // end is the run of an end it could not place (`composite`'s
                 // `end_run`, past the band's escalation into the edge): its
-                // meeting stands anywhere on it, so a leg whose end or
-                // section boundary falls inside the run reads the centre on
-                // one side while the meeting stands on the other. Its
-                // window is never read off its centre.
+                // meeting stands anywhere on it, so a leg
+                // whose end or section boundary falls inside the run reads
+                // the centre on one side while the meeting stands on the
+                // other. Its window is never read off its centre.
                 (
                     Read::EdgeOverLeg,
                     CrossWhy::Method {
@@ -952,7 +959,7 @@ pub(crate) trait Course<T: Decide>: Placing<T> {
 /// it (`open`): a cone's apex, where every generator meets and nothing
 /// carries a side across, so a meeting there is no crossing of the leg.
 /// A corner is closed: the path turns there.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, geom_core::MapScalar)]
 pub(crate) struct End<T: geom_core::Real> {
     pub(crate) place: T,
     pub(crate) row: &'static str,
@@ -968,15 +975,15 @@ pub(crate) struct Leg<T: geom_core::Real, C> {
 }
 
 impl<T: Decide, C: Course<T>> Leg<T, C> {
-    /// The leg on the value channel ([`Course::values`]).
+    /// The leg on the value channel: its course by [`Course::values`]
+    /// (a second type parameter, which the projection's derive refuses),
+    /// its end by its projection.
     pub(crate) fn values(&self) -> Leg<T::Value, Places<T::Value>> {
         Leg {
             course: self.course.values(),
-            end: self.end.map(|end| End {
-                place: end.place.without_tangent(),
-                row: end.row,
-                open: end.open,
-            }),
+            end: self
+                .end
+                .map(|end| geom_core::scalar_map::MapScalar::projected(&end)),
         }
     }
 }
@@ -1101,6 +1108,9 @@ pub(crate) trait Legs<T: Decide>: Region<T> {
 
     /// The rows the closest crossing is read under: `(order, cross)`.
     const SIDE_ROWS: (&'static str, &'static str);
+    /// The walk's question ([`ray_walk::walk`]): whether a point off the
+    /// boundary is in the face.
+    const READ: &'static str;
 
     /// The row a root's section of a leg's plane is read on
     /// ([`Section`](geom_brep::curve_pair::on_surface::Section)), and an edge's offset from a plane it is parallel
@@ -1211,10 +1221,12 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
         })
     });
     ray_walk::walk(
+        D::READ,
         singles.into_iter().chain(aimed),
-        |path| read_path(door, p, path, band),
+        |path| read_path(door, p, path, band).map(Strict::of_inside),
         || RegionRefusal::RayExhausted,
     )
+    .map(|side| side == Strict::In)
 }
 
 /// One path from `p`: whether `p` is in the face.
@@ -1668,8 +1680,21 @@ macro_rules! fixture_turns {
 fixture_turns!(fixture_turn: f64, fixture_turn_interval: geom_core::Interval);
 
 /// `edge`, a circle arc, carried on the rational quadratic that is
-/// exactly that arc: one segment per quarter turn or less, run the
-/// arc's way over `[0, 1]`.
+/// exactly that arc ([`fixture_spline_of_conic`]).
+#[cfg(test)]
+pub(crate) fn fixture_spline_of_arc(edge: &RegionEdge<f64>) -> RegionEdge<f64> {
+    RegionEdge {
+        carrier: fixture_spline_of_conic(&edge.carrier, (edge.t0, edge.t1)),
+        t0: 0.0,
+        t1: 1.0,
+        turn: None,
+        ..edge.clone()
+    }
+}
+
+/// **The rational quadratic that is exactly a circle's or an ellipse's arc
+/// over `(t0, t1)`**: one segment per quarter turn or less, run the arc's
+/// way over `[0, 1]`.
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -1677,35 +1702,32 @@ fixture_turns!(fixture_turn: f64, fixture_turn_interval: geom_core::Interval);
     clippy::cast_sign_loss,
     clippy::cast_precision_loss
 )]
-pub(crate) fn fixture_spline_of_arc(edge: &RegionEdge<f64>) -> RegionEdge<f64> {
-    let Some(frame) = edge.carrier.frame() else {
-        unreachable!("a fixture arc is a circle")
+pub(crate) fn fixture_spline_of_conic(
+    conic: &geom::Curve3<f64>,
+    (t0, t1): (f64, f64),
+) -> geom::Curve3<f64> {
+    let Some(frame) = conic.frame() else {
+        unreachable!("a fixture arc is a conic's")
     };
     let centre = frame.origin();
-    let sweep = edge.t1 - edge.t0;
+    let sweep = t1 - t0;
     let segments = (sweep / core::f64::consts::FRAC_PI_2).ceil().max(1.0);
     let half = sweep / segments / 2.0;
-    let (mut control, mut weights) = (vec![edge.at(edge.t0)], vec![1.0]);
+    let (mut control, mut weights) = (vec![conic.eval(t0)], vec![1.0]);
     let mut knots = vec![0.0; 3];
     for k in 0..segments as usize {
         let k = k as f64;
-        let middle = edge.at(edge.t0 + (2.0 * k + 1.0) * half);
+        let middle = conic.eval(t0 + (2.0 * k + 1.0) * half);
         control.push(centre + (middle - centre) / half.cos());
         weights.push(half.cos());
-        control.push(edge.at(edge.t0 + (2.0 * k + 2.0) * half));
+        control.push(conic.eval(t0 + (2.0 * k + 2.0) * half));
         weights.push(1.0);
         knots.extend([(k + 1.0) / segments; 2]);
     }
     knots.push(1.0);
     let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
     let spline = geom::NurbsCurve3::new(knots, control, weights).unwrap();
-    RegionEdge {
-        carrier: geom::Curve3::Nurbs(std::sync::Arc::new(spline)),
-        t0: 0.0,
-        t1: 1.0,
-        turn: None,
-        ..edge.clone()
-    }
+    geom::Curve3::Nurbs(std::sync::Arc::new(spline))
 }
 
 /// **A door's answer as a frame pin compares it**: the answer itself,

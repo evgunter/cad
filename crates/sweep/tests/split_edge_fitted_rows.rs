@@ -151,7 +151,7 @@ fn widened<T: Real + geom_core::SpanLocate>(n: &NurbsSurface<T>) -> Surface<T> {
     let ku = geom_core::spline::Knots::from(
         KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap(),
     )
-    .lift(T::from_f64);
+    .fixture_at(T::from_f64);
     let (mut control, mut weights) = (Vec::new(), Vec::new());
     for i in 0..4 {
         for j in 0..nv {
@@ -321,29 +321,34 @@ fn split_carries<T: AtRestPolicy + geom_core::CertifiedBounds>(
 fn general_row<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     let (body, he, edge, chart) = general_seam_at_rest::<T>();
     assert!(
-        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::General(_)),
-        "the mint stores the interior column's General image"
+        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::Fitted(_)),
+        "the mint stores the interior column's fit"
     );
     split_carries(body, he, edge, chart);
 }
 
-/// The same image stated through `certify_fitted` and attached as a
-/// caller would, split.
+/// A fit of the same seam, made by the fitted lane's door
+/// (`FittedLaneOf::general_image`) and attached as a caller would,
+/// split.
 fn fitted_row<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     let (mut body, he, edge, chart) = general_seam_at_rest::<T>();
-    let Pcurve::General(image) = body.pcurve(he).unwrap().pcurve().clone() else {
-        panic!("the mint stores the interior column's General image")
-    };
+    assert!(
+        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::Fitted(_)),
+        "the mint stores the interior column's fit"
+    );
     let (carrier, t0, t1) = seam_carrier(&body, edge);
-    let fitted = geom_brep::FittedLaneOf::certify_fitted(
+    let fitted = geom_brep::FittedLaneOf::general_image(
         T::fitted_lane().expect("the scalar holds the fitted door"),
-        image,
-        (t0, t1),
         &carrier,
+        (t0, t1),
         body.get_surface(chart).unwrap(),
         band(),
     )
-    .expect("the image certifies as a Fitted row");
+    .expect("the seam is fitted as a Fitted row");
+    assert!(
+        matches!(fitted.pcurve(), Pcurve::Fitted(_)),
+        "the fitted lane's door makes a fit"
+    );
     body.attach_pcurve(he, fitted);
     let findings = topo::pcurves::validate_pcurves(&body, band());
     assert!(

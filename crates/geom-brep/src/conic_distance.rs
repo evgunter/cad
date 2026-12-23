@@ -642,8 +642,9 @@ mod tests {
     //! double-double Taylor series of the same function along the conic.
 
     use super::*;
-    use crate::curve_face::conic_oracle::exact::Dd;
+    use crate::curve_face::conic_oracle::exact::root;
     use geom_core::Vec3;
+    use geom_core::exact::Dd;
 
     /// A truncated Taylor series in `t`, five terms, in double-double.
     #[derive(Clone, Copy)]
@@ -656,30 +657,30 @@ mod tests {
             Self(s)
         }
         fn add(self, o: Self) -> Self {
-            Self(core::array::from_fn(|k| self.0[k].add(o.0[k])))
+            Self(core::array::from_fn(|k| self.0[k] + o.0[k]))
         }
         fn sub(self, o: Self) -> Self {
-            Self(core::array::from_fn(|k| self.0[k].sub(o.0[k])))
+            Self(core::array::from_fn(|k| self.0[k] - o.0[k]))
         }
         fn mul(self, o: Self) -> Self {
             Self(core::array::from_fn(|k| {
-                (0..=k).fold(Dd::of(0.0), |acc, j| acc.add(self.0[j].mul(o.0[k - j])))
+                (0..=k).fold(Dd::of(0.0), |acc, j| acc + self.0[j] * o.0[k - j])
             }))
         }
         fn sqrt(self) -> Self {
             let mut s = [Dd::of(0.0); 5];
-            s[0] = self.0[0].sqrt();
-            let two_s0 = s[0].add(s[0]);
+            s[0] = root(self.0[0]);
+            let two_s0 = s[0] + s[0];
             for k in 1..5 {
-                let cross = (1..k).fold(Dd::of(0.0), |acc, j| acc.add(s[j].mul(s[k - j])));
-                s[k] = self.0[k].sub(cross).div(two_s0);
+                let cross = (1..k).fold(Dd::of(0.0), |acc, j| acc + s[j] * s[k - j]);
+                s[k] = (self.0[k] - cross) / two_s0;
             }
             Self(s)
         }
         /// The `k`-th derivative at `t = 0`.
         fn derivative(self, k: usize) -> f64 {
             let fact = [1.0, 1.0, 2.0, 6.0, 24.0][k];
-            self.0[k].to_f64() * fact
+            self.0[k].hi() * fact
         }
     }
 

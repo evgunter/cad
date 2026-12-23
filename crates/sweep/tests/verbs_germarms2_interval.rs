@@ -10,7 +10,7 @@
 //!
 //! The new predicate's two-arm pin is still not here. It is
 //! `topo::boolean::join`'s `frame_dispatch_interval_tests`, which calls
-//! `pair_section_frame` at `Interval` directly and reaches both arms —
+//! `pair_section_straight` at `Interval` directly and reaches both arms —
 //! meeting axes to `Zero`/the nodes, skew axes to a definite sign/`NoArm`.
 //! That is the certified-scalar statement about the frame's coplanarity
 //! row (`cc_axes_coplanar`, the section table's, which the frame asks);
@@ -162,7 +162,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     let r = format!("{reposed:?}");
     let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
     assert!(
-        band.zero() <= 1e-12,
+        band.zero() <= test_utils::least_eps(),
         "{what}: at eps with zero band {:e} the re-posed twin must answer the direct \
          pose's door key for key; direct {d}, re-posed {r}",
         band.zero()
@@ -222,6 +222,21 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     let topo::EulerOpError::DescriptionUncertified { error, .. } = source else {
         panic!("{what}: the only admitted escape is a certification refusal; got {r}");
     };
+    // At the least ε (1.37e-12) the skew pose's crossing insertion is
+    // refused one step earlier, at the carrier's incidence on its line
+    // chart, `[0, 1.48e-12]` undecided (`pcurve_line_chart_incident`),
+    // as on main at that ε (measured); the refusal has no public cause,
+    // so its shape is read off its rendering.
+    if let geom_brep::CertifyError::Incidence(_) = error {
+        assert!(
+            site_predicate == "carrier_matches_mapped_source"
+                && r.contains("Incidence(IncidenceRefusal(Undecided")
+                && r.contains("predicate: Some(\"pcurve_line_chart_incident\")"),
+            "{what}: the only admitted incidence escape is the crossing insertion's line \
+             chart, undecided; direct {d}, re-posed {r}"
+        );
+        return;
+    }
     let geom_brep::CertifyError::Escalated { cause, .. } = error else {
         panic!("{what}: the only admitted escape is an ESCALATION; got {r}");
     };
@@ -422,7 +437,8 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
         Ok(topo::BooleanResult::Body(out)) => assert_union(&out, "the Steinmetz pose"),
         other => panic!("the Steinmetz pose builds, got {other:?}"),
     }
-    let narrowest = geom_core::Band::linear(tol).expect("a linear band").zero() <= 1e-12;
+    let narrowest =
+        geom_core::Band::linear(tol).expect("a linear band").zero() <= test_utils::least_eps();
     match union(&repose(&a), &repose(&b)) {
         Ok(topo::BooleanResult::Body(out)) => {
             assert!(

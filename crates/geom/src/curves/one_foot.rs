@@ -220,6 +220,10 @@ pub enum FootSearch {
     },
 }
 
+/// The carrier's point and first derivative at an end of the held
+/// interval ([`Reads::end`]).
+pub type EndJet<'a, V> = &'a dyn Fn(HeldEnd) -> (Point3<V>, Vec3<V>);
+
 /// **What the search reads of a carrier**, at places on the value
 /// channel ([`search`]).
 pub struct Reads<'a, V: Real> {
@@ -228,54 +232,59 @@ pub struct Reads<'a, V: Real> {
     /// A bound on the carrier's speed over every parameter between two
     /// places, NaN where there is none.
     pub speed_hi: &'a dyn Fn(f64, f64) -> f64,
-    /// The largest coordinate magnitude of the carrier's hull over the
-    /// parameters between two places, read from above: the scale its
-    /// points' rounding is relative to ([`steep`]).
+    /// The scale the rounding of the carrier's points is relative to
+    /// between two places ([`steep`]): the largest coordinate magnitude
+    /// of a region that holds the carrier there. A posed bracket reads
+    /// it, a proved one does not.
     pub far: &'a dyn Fn(f64, f64) -> f64,
+    /// The point and the first derivative at an end of the held interval,
+    /// as the caller holds that end. An end is the model's own parameter
+    /// and no place the search chose: over a box, a point the carrier's
+    /// own end defines reads its residual there identically zero, which a
+    /// place, an unknown of its own, never does. `None` where the caller
+    /// holds its ends as places.
+    pub end: Option<EndJet<'a, V>>,
 }
 
-/// **`f` handed the reads of `carrier`** ([`Reads`]): its jet, its speed
-/// bound and the largest coordinate magnitude of its cover over a
-/// bracket, at places.
+/// **`f` handed the reads of `carrier`** ([`Reads`]), at places. The
+/// scale ([`Reads::far`]) is the largest coordinate magnitude of the
+/// carrier's cover over its whole domain or period, whatever the bracket.
+/// A line has no domain, and its cover is the bracket's segment. It is infinite where the carrier has no cover. A
+/// cover is read only where a bracket is posed: once per value of a
+/// spline, which holds the scale, and once per call for a conic.
 pub fn with_reads<V: Decide<Value = V>, R>(
     carrier: &crate::Curve3<V>,
     f: impl FnOnce(&Reads<'_, V>) -> R,
 ) -> R {
     let hi_of = |x: V| x.structure_bracket().map_or(f64::NAN, |(_, hi)| hi);
     let speed_hi = |a: f64, b: f64| hi_of(carrier.speed_hi_between_at(a, b));
-    // The rounding scale of the carrier's points: the largest coordinate
-    // magnitude of the region it occupies over the whole of its domain or
-    // period (a conic's frame and semi-axes, a spline's net), which every
-    // evaluation reads whatever the bracket; a line, which has no domain,
-    // over the bracket. Infinite where it has no cover.
-    let inf_norm = |c: crate::cover::Cover<V>| {
-        let (lo, hi) = c.box_in(&crate::cover::BoxAxes::World);
-        [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
-            .into_iter()
-            .map(|x| {
-                x.structure_bracket()
-                    .map_or(f64::INFINITY, |(l, h)| l.abs().max(h.abs()))
-            })
-            .fold(0.0, f64::max)
-    };
-    let (d0, d1) = carrier.domain();
-    let whole = (mid(d1) > mid(d0)).then(|| {
-        carrier
-            .cover_over_at(mid(d0), mid(d1))
-            .map_or(f64::INFINITY, inf_norm)
-    });
-    let far = |a: f64, b: f64| {
-        whole.unwrap_or_else(|| {
-            carrier
-                .cover_over_at(a.min(b), a.max(b))
-                .map_or(f64::INFINITY, inf_norm)
+    let scale_over = |a: f64, b: f64| {
+        carrier.cover_over_at(a, b).map_or(f64::INFINITY, |c| {
+            let largest = crate::cover::box_reach(c.box_in(&crate::cover::BoxAxes::World));
+            largest
+                .structure_bracket()
+                .map_or(f64::INFINITY, |(_, hi)| hi)
         })
+    };
+    let whole = || {
+        let (lo, hi) = carrier.domain();
+        scale_over(mid(lo), mid(hi))
+    };
+    let conic = core::cell::OnceCell::new();
+    let far = |a: f64, b: f64| match carrier {
+        crate::Curve3::Nurbs(n) => n.held_scale(whole),
+        crate::Curve3::Periodic(p) => p.held_scale(whole),
+        crate::Curve3::Circle(_) | crate::Curve3::Ellipse(_) | crate::Curve3::Spiric { .. } => {
+            *conic.get_or_init(whole)
+        }
+        crate::Curve3::Line(_) => scale_over(a.min(b), a.max(b)),
     };
     let jet = |s: f64| carrier.jet_at(s);
     f(&Reads {
         jet: &jet,
         speed_hi: &speed_hi,
         far: &far,
+        end: None,
     })
 }
 
@@ -298,10 +307,14 @@ fn mid<V: Decide>(x: V) -> f64 {
 /// `f64` input, so `g`'s rounding comes from evaluating `C` and `C′`,
 /// relative to the carrier's own coordinates, and from the difference
 /// `q − C` and the product, relative to `|q − C|`: per unit of `|C′|`, a
-/// few units in the last place of `L = ‖hull‖∞ + |q − C|`, the hull's
-/// largest coordinate magnitude (rounding is per coordinate) and a bound
-/// on the gap over the bracket (the larger end gap and the bracket's
-/// length along the carrier). Dividing by the slope per unit speed,
+/// few units in the last place of `L = ‖hull‖∞ + |q − C|`, the largest
+/// coordinate magnitude of the carrier's cover (rounding is per
+/// coordinate; [`Reads::far`]) and a bound on the gap over the bracket
+/// (the larger end gap and the bracket's length along the carrier). `L`
+/// leaves out `C′`'s own rounding against a gap much longer than the
+/// carrier's features, which is more than those few units
+/// (`work/scalar/a-foots-steep-lever-leaves-out-the-tangents-own-rounding`).
+/// Dividing by the slope per unit speed,
 /// `s = |g′| ÷ |C′|²` (the least at the bracket's two ends,
 /// `g′ = C″·(q − C) − |C′|²`), the root's place moves by a few units in
 /// the last place of `L ÷ s` along the carrier: the lever. Steep where
@@ -321,6 +334,10 @@ fn steep(lever: f64, slope: f64, reach: f64) -> bool {
 /// its shallow brackets' ends decided against `band`, and posed at `f64`
 /// against `rounding_reach` ([`steep`]).
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F55): the foot's bracket is the scalar's route, off the log; only a search that shows no foot hands on the escalations it left"
+)]
 pub fn search<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
     q: Point3<V>,
@@ -397,6 +414,10 @@ fn residual_at<V: Decide<Value = V>>(reads: &Reads<'_, V>, q: Point3<V>, t: f64)
 /// `curve_foot_bracket`), the candidate then bisected to the root inside
 /// it and re-bracketed where that is narrower. A held end the residual is
 /// proved not to point into is that end (`curve_foot_held_end`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a foot proved over a widening window: each window that does not prove it is superseded by the next"
+)]
 fn proved<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
     q: Point3<V>,
@@ -405,7 +426,12 @@ fn proved<V: Decide<Value = V>>(
 ) -> FootSearch {
     let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
     let residual = |t: f64| residual_at(reads, q, t);
-    if let Some(end) = held_end_proved(hold, t, &residual) {
+    let at_end = |which: HeldEnd, place: f64| {
+        reads
+            .end
+            .map_or_else(|| residual(place), |end| along(q, end(which)).0)
+    };
+    if let Some(end) = held_end_proved(hold, t, &at_end) {
         return FootSearch::End(end);
     }
     // The narrowest bracket about `t` whose sign change is proved, with
@@ -456,12 +482,17 @@ fn proved<V: Decide<Value = V>>(
     enclosed(reads, refined, (a, b), (Posed::Proved, f64::NAN))
 }
 
-/// A held end at a proving scalar: `t` at the end, and the residual there
+/// A held end at a proving scalar: `t` at the end, and the residual there,
+/// read at the end as the caller holds it ([`Reads::end`]),
 /// proved not to point into the interval (`curve_foot_held_end`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a held end proved by its residual's sign: spliced where it proves the end, superseded where the search goes on"
+)]
 fn held_end_proved<V: Decide<Value = V>>(
     hold: Option<(f64, f64)>,
     t: f64,
-    residual: &impl Fn(f64) -> V,
+    residual: &impl Fn(HeldEnd, f64) -> V,
 ) -> Option<HeldEnd> {
     let (lo, hi) = hold?;
     let at = |end: f64, out: Sign, which: HeldEnd| {
@@ -470,7 +501,7 @@ fn held_end_proved<V: Decide<Value = V>>(
                 return Some(which);
             }
             let (r, record) =
-                detached(|| prove("curve_foot_held_end", Margin::sign_of(residual(end))));
+                detached(|| prove("curve_foot_held_end", Margin::sign_of(residual(which, end))));
             if r == Ok(out) || r == Ok(Sign::Zero) {
                 splice(record);
                 Some(which)
@@ -527,6 +558,10 @@ fn enclosed<V: Real>(
 /// band (`curve_foot_band_end`), positive below and negative above. A
 /// held end is read the same way. Where nothing decides inside the
 /// widening budget, no enclosure is shown.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: an end's pose read on the row it is asked under, held for the search that answers from it or passes"
+)]
 fn posed<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
     q: Point3<V>,
@@ -551,8 +586,10 @@ fn posed<V: Decide<Value = V>>(
         let (gp, s2) = (mid(d2.dot(q - c) - d1.dot(d1)), mid(d1.dot(d1)));
         if gp < 0.0 { -gp / s2 } else { f64::NAN }
     };
-    let pose_at = |a: f64, b: f64| {
-        mutant("unposed-sign") || steep(lever(a, b), slope(a).min(slope(b)), rounding_reach)
+    // The lever `L ÷ s` of a bracket posed steep.
+    let steep_lever = |a: f64, b: f64| {
+        let (lever, slope) = (lever(a, b), slope(a).min(slope(b)));
+        (mutant("unposed-sign") || steep(lever, slope, rounding_reach)).then(|| lever / slope)
     };
     // A residual in metres decided past the band, under `row`.
     let decided = |x: f64, row| {
@@ -571,7 +608,7 @@ fn posed<V: Decide<Value = V>>(
             if mutant("held-end-unproved") {
                 return FootSearch::End(which);
             }
-            if pose_at(end, inward) {
+            if steep_lever(end, inward).is_some() {
                 let ge = g(end);
                 let points_out = match out {
                     Sign::Negative => ge <= 0.0,
@@ -632,8 +669,7 @@ fn posed<V: Decide<Value = V>>(
     // Steep: the slope `g′` is negative there (a minimum of the
     // distance), so the two floats' residuals, read as real numbers,
     // fall across them whatever their rounded readings show.
-    if pose_at(lo, hi) {
-        let posed_lever = lever(lo, hi) / slope(lo).min(slope(hi));
+    if let Some(posed_lever) = steep_lever(lo, hi) {
         let (lo, hi, candidate) = if mutant("steep-narrower") {
             (lo, lo, lo)
         } else {

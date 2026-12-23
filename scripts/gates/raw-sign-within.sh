@@ -17,7 +17,8 @@
 #
 # EXEMPT: geom-core's `predicate.rs` (the trait and its doors),
 # `k_stats.rs` (the funnel), and the scalar impls that delegate the trait
-# (`interval.rs`, `dual.rs`, `sym.rs`).
+# (`interval.rs`, `dual.rs`, `sym.rs`, and `sym/read.rs`, the read door
+# behind `sym.rs`'s).
 #
 # WHAT IT CANNOT SEE: a sign read through any other spelling — a
 # helper that wraps `sign_within` under another name, `Decide::sign_*`
@@ -30,7 +31,7 @@ set -euo pipefail
 
 REGISTER=scripts/gates/raw-sign-within.counts
 CALL_RE='\.sign_within[[:space:]]*\('
-EXEMPT_RE='^crates/geom-core/src/(predicate|k_stats|interval|dual|sym)\.rs:'
+EXEMPT_RE='^crates/geom-core/src/(predicate|k_stats|interval|dual|sym|sym/read)\.rs:'
 
 # The `FILE:LINE:TEXT` records whose line is not directly under a
 # `// NO-DECISION: <why>` line of its file.

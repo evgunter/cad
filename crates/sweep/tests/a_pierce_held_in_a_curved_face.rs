@@ -1056,7 +1056,7 @@ fn refuses_as(want: Grazed, got: &topo::BooleanError) -> bool {
 type Outcomes = [[[Grazed; 2]; 3]; 4];
 
 /// What each pose does at `eps`, one of the rows CI draws
-/// (`test_utils::pinned_red::EVERY_ROW`); `None` at any other.
+/// (`test_utils::pinned_red::every_row`); `None` at any other.
 fn grazed_at(eps: f64) -> Option<Outcomes> {
     use Grazed::{
         Built, Decided, DescriptionUncertified, PierceEscalated, PierceUnsupported,
@@ -1085,7 +1085,7 @@ fn grazed_at(eps: f64) -> Option<Outcomes> {
             ],
             all(PierceEscalated),
         ])
-    } else if eps == 1e-12 {
+    } else if eps == test_utils::least_eps() {
         // The 0.14° pose builds every op; its census reads the wall's
         // pose against the grazed face in band where the result keeps
         // both (`curve_pair_pose_one_curve`).

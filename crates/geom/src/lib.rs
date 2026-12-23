@@ -157,6 +157,7 @@ pub mod pole_form;
 mod projection_policy;
 pub mod rows;
 mod scalar_lift;
+pub mod stored_extent;
 pub mod surfaces;
 // Test fixtures; see the module's docs. `doc(hidden)` because the
 // rustdoc gate runs `--all-features`.
@@ -196,6 +197,7 @@ pub use frame::{Frame, plane_offset};
 pub use geom_core::{bracket_mid, mid_param};
 pub use periodic::periodic_window_may_hold;
 pub use rows::{RING_ROW, RadiusMint, RadiusSite, SpiricReader, SpiricRegimeSites};
+pub use stored_extent::{Stored, StoredExtent, StoredPoint};
 // The §6.1 policy module is interior — its body is the argument for
 // these values, not API — but the values themselves are the
 // public names both halves' callers have always used.
@@ -204,10 +206,11 @@ pub use projection_policy::{Along, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Pr
 pub use projection_policy::{MUTANT_SITES as PROJECT_MUTANT_SITES, mutant as projection_mutant};
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, HalfAngle, HalfAngleRefusal,
-    NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface, OffsetCertificate,
-    OffsetClassification, Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex,
-    SheetSide, SpanBeside, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface,
-    SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind,
-    SurfacePairing, SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow,
-    meridian_side, sheet_apex, sheet_distance,
+    INVERT_FLOOR, INVERT_SAME_FOOT, NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface,
+    OffsetCertificate, OffsetClassification, Radius, RadiusNotPositive, RadiusRefusal, RingTorus,
+    RunSide, SheetApex, SheetSide, SpanBeside, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss,
+    SpineRegular, Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceInversion,
+    SurfaceInversionRefusal, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
+    SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow, meridian_side, sheet_apex,
+    sheet_distance,
 };

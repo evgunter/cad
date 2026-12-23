@@ -34,6 +34,7 @@ use geom_brep::intersect::{
     EqualCylinderSection, PlaneConeSection, PlaneCylinderSection, SectionError,
     cylinder_cylinder_section, plane_cone_section, plane_cylinder_section,
 };
+use geom_core::exact::Dd;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{brick, finished};
 use topo::{AtRestBody, Body};
@@ -90,53 +91,6 @@ fn banded_sine(lever: f64) -> f64 {
 
 // ---- double-double, for measuring a served carrier's miss ----
 
-#[derive(Clone, Copy)]
-struct Dd(f64, f64);
-
-fn two_sum(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    let bb = s - a;
-    Dd(s, (a - (s - bb)) + (b - bb))
-}
-
-impl Dd {
-    fn of(x: f64) -> Self {
-        Dd(x, 0.0)
-    }
-    fn add(self, o: Self) -> Self {
-        let s = two_sum(self.0, o.0);
-        let lo = s.1 + self.1 + o.1;
-        two_sum(s.0, lo)
-    }
-    fn neg(self) -> Self {
-        Dd(-self.0, -self.1)
-    }
-    fn sub(self, o: Self) -> Self {
-        self.add(o.neg())
-    }
-    fn mul(self, o: Self) -> Self {
-        let p = self.0 * o.0;
-        let e = self.0.mul_add(o.0, -p);
-        two_sum(p, e + self.0 * o.1 + self.1 * o.0)
-    }
-    fn div(self, o: Self) -> Self {
-        let q = self.0 / o.0;
-        let r = self.sub(o.mul(Dd::of(q)));
-        two_sum(q, r.0 / o.0)
-    }
-    fn sqrt(self) -> Self {
-        if self.0 <= 0.0 {
-            return Dd::of(0.0);
-        }
-        let s = self.0.sqrt();
-        let r = self.sub(Dd::of(s).mul(Dd::of(s)));
-        two_sum(s, r.0 / (2.0 * s))
-    }
-    fn value(self) -> f64 {
-        self.0 + self.1
-    }
-}
-
 type V = [Dd; 3];
 
 fn v(p: Vec3<f64>) -> V {
@@ -144,27 +98,29 @@ fn v(p: Vec3<f64>) -> V {
 }
 
 fn between(p: Point3<f64>, q: Point3<f64>) -> V {
-    let d = |a: f64, b: f64| Dd::of(a).sub(Dd::of(b));
-    [d(p.x, q.x), d(p.y, q.y), d(p.z, q.z)]
+    [
+        Dd::difference(p.x, q.x),
+        Dd::difference(p.y, q.y),
+        Dd::difference(p.z, q.z),
+    ]
 }
 
 fn dot(a: V, b: V) -> Dd {
-    a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 fn axb(a: V, s: Dd) -> V {
-    [a[0].mul(s), a[1].mul(s), a[2].mul(s)]
+    [a[0] * s, a[1] * s, a[2] * s]
 }
 
 fn minus(a: V, b: V) -> V {
-    [a[0].sub(b[0]), a[1].sub(b[1]), a[2].sub(b[2])]
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 /// `p`'s distance off the plane through `q` with normal `n` (any length).
 fn off_plane(p: Point3<f64>, q: Point3<f64>, n: Vec3<f64>) -> f64 {
-    dot(between(p, q), v(n))
-        .div(dot(v(n), v(n)).sqrt())
-        .value()
+    (dot(between(p, q), v(n)) / dot(v(n), v(n)).sqrt())
+        .hi()
         .abs()
 }
 
@@ -172,9 +128,9 @@ fn off_plane(p: Point3<f64>, q: Point3<f64>, n: Vec3<f64>) -> f64 {
 fn about(p: Point3<f64>, o: Point3<f64>, a: Vec3<f64>) -> (Dd, Dd) {
     let (w, a) = (between(p, o), v(a));
     let aa = dot(a, a);
-    let h = dot(w, a).div(aa);
+    let h = dot(w, a) / aa;
     let radial = minus(w, axb(a, h));
-    (h.mul(aa.sqrt()), dot(radial, radial).sqrt())
+    (h * aa.sqrt(), dot(radial, radial).sqrt())
 }
 
 /// How far `p` misses the stored surface `s`, a cylinder or a cone.
@@ -182,11 +138,7 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
     match *s {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            about(p, origin, axis)
-                .1
-                .sub(Dd::of(radius.get()))
-                .value()
-                .abs()
+            (about(p, origin, axis).1 - Dd::of(radius.get())).hi().abs()
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -194,7 +146,7 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (h, rho) = about(p, apex, axis);
             let (sin, cos) = half_angle.sin_cos();
-            rho.mul(Dd::of(cos)).sub(h.mul(Dd::of(sin))).value().abs()
+            (rho * Dd::of(cos) - h * Dd::of(sin)).hi().abs()
         }
         _ => unreachable!("a cylinder or a cone"),
     }
@@ -426,20 +378,25 @@ fn rod_site(frame: &str, r: f64, k: usize) -> String {
 /// [`SECTOR_SIDE`] in band, the sites where `r·sin θ` is `4·escalate`
 /// or `6·escalate`
 /// (`work/splice/a-near-square-rod-minus-a-box-refuses-its-departure-in-band-since-8579.md`).
-/// `refusing` names each such site with the leading digit of its margin,
-/// `≈ 0.122·r·sin θ` in units of the band's `zero`.
-fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, u8)], row: fn()) {
+/// `refusing` names each such site with its margin `≈ 0.122·r·sin θ` in
+/// units of the band's `zero`, the run's ε (`4.9` at `4·escalate`, `7.34` at
+/// `6·escalate`); the row pins the leading digit the margin prints with
+/// at the row's `zero`, which at the least ε is not the multiple's own.
+fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, f64)], row: fn()) {
     let band = format!(" in {:?}", band());
     let mut says = vec![format!(
         "{} of {sites} sites refuse in band",
         refusing.len()
     )];
-    says.extend(refusing.iter().map(|(site, d)| format!("{site}: -{d}.")));
+    says.extend(refusing.iter().map(|(site, m)| {
+        let printed = format!("{:e}", m * tol().eps());
+        format!("{site}: -{}.", &printed[..1])
+    }));
     says.push(band);
     let says: Vec<&str> = says.iter().map(String::as_str).collect();
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         what,
         &says,
         row,
@@ -572,7 +529,7 @@ fn a_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the near-square rod minus a box",
         SCALES.len() * 3,
-        &SCALES.map(|r| (rod_site("", r, 0), 4)),
+        &SCALES.map(|r| (rod_site("", r, 0), 4.9)),
         a_near_square_rod_minus_a_box_builds_row,
     );
 }
@@ -915,10 +872,10 @@ fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
 fn long_semi_axis(r: f64, a: Vec3<f64>, b: Vec3<f64>) -> f64 {
     let unit = |x: Vec3<f64>| {
         let x = v(x);
-        axb(x, Dd::of(1.0).div(dot(x, x).sqrt()))
+        axb(x, Dd::of(1.0) / dot(x, x).sqrt())
     };
     let d = minus(unit(a), unit(b));
-    Dd::of(2.0 * r).div(dot(d, d).sqrt()).value()
+    (Dd::of(2.0 * r) / dot(d, d).sqrt()).hi()
 }
 
 /// A sliver crossing of equal walls, `φ` down to where `1 − cos φ`
@@ -1013,11 +970,14 @@ fn a_turned_near_square_rod_minus_a_box_builds() {
         &TURNED_SCALES
             .into_iter()
             .flat_map(|r| {
+                // At the least ε the turned 100 m rod's fifth tilt builds.
+                let least = test_utils::eps_row(tol().eps()) == "least";
                 [
-                    (rod_site("turned, ", r, 0), 7),
-                    (rod_site("turned, ", r, 5), 4),
+                    Some((rod_site("turned, ", r, 0), 7.34)),
+                    (!(least && r == 1e2)).then(|| (rod_site("turned, ", r, 5), 4.9)),
                 ]
             })
+            .flatten()
             .collect::<Vec<_>>(),
         a_turned_near_square_rod_minus_a_box_builds_row,
     );

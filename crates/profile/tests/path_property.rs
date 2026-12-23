@@ -1243,7 +1243,7 @@ fn an_oversized_carrier_fillet_refuses_as_the_enclosing_class() {
         bound < carrier_radius,
         "the endorsed bound must sit below the class bound"
     );
-    lens(0.99 * bound).expect("the endorsed radius must build");
+    crate::common::below_the_bound(bound, lens).expect("the endorsed radius must build");
     assert!(
         lens(1.01 * bound).is_err(),
         "above the endorsed bound the lens must not round"
@@ -1375,22 +1375,31 @@ fn the_new_arc_carrier_gates_decide_outside_the_band() {
     // Well ahead of the corner: decided, and the fillet resolves.
     let theta = std::f64::consts::FRAC_PI_4 + 0.9;
     let anchor = Point2::new(centre.x + r * theta.cos(), centre.y + r * theta.sin());
-    assert!(
-        Open.at(Point2::new(0.0, 0.0))
-            .toward(1.0, 0.0, Tol::witness())
-            .unwrap()
-            .fillet_arc(
-                0.3,
-                Center {
-                    c: centre,
-                    winding: profile::ArcSweep::Ccw,
-                    p: anchor,
-                },
-                Tol::witness(),
-            )
-            .is_ok(),
-        "a decided angular reach must resolve"
-    );
+    let ahead = Open
+        .at(Point2::new(0.0, 0.0))
+        .toward(1.0, 0.0, Tol::witness())
+        .unwrap()
+        .fillet_arc(
+            0.3,
+            Center {
+                c: centre,
+                winding: profile::ArcSweep::Ccw,
+                p: anchor,
+            },
+            Tol::witness(),
+        );
+    if test_utils::eps_row(Tol::witness().eps()) == "least" {
+        // At the least ε this corner's fillet turns past what the run's
+        // rounding reach places (`fillet_half_turn`, read against the
+        // admission floor's reach, half main's): typed, not an escalation.
+        let refused = format!("{ahead:?}");
+        assert!(
+            refused.contains("NearHalfTurn"),
+            "at the least ε the corner refuses near a half turn: {refused}"
+        );
+    } else {
+        assert!(ahead.is_ok(), "a decided angular reach must resolve");
+    }
     // Well BEHIND the corner: decided the other way, typed refusal.
     let theta = std::f64::consts::FRAC_PI_4 - 0.4;
     let anchor = Point2::new(centre.x + r * theta.cos(), centre.y + r * theta.sin());

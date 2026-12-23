@@ -15,8 +15,10 @@ workspace = true
 # `topo::ValidationError` renders through, behind
 # `topo::test_support_samples`, so a variant added here is a gap in
 # that row by construction; `strum::EnumIter` where a roster row walks
-# an enum), and constructors and oracles no production path takes. The
-# gated items are `grep -rn 'feature = "test-support"' src`.
+# an enum), and constructors and oracles no production path takes
+# (among them `curve_face::conic_oracle`, the conic rows' double-double
+# oracles and the plane × cone cut). The gated items are
+# `grep -rn 'feature = "test-support"' src`.
 test-support = ["dep:strum", "dep:num-bigint", "geom/test-support", "geom-core/test-support"]
 # Forwards geom-core's K-telemetry recording scalar so the
 # workspace-wide `--features probe` lane builds uniformly. See geom-core's manifest
@@ -46,6 +48,10 @@ geom = { path = "../geom" }
 slotmap = { workspace = true }
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+bvh = { path = "../bvh", features = ["test-support"] }
+dev-externals = { path = "../dev-externals" }
 # `PatchBoundError`'s roster in its own unit tests (`EnumIter`).
 strum = { version = "0.28", features = ["derive"] }
 # Shared fuzz harness for this crate's randomized sweeps (one RNG, the
@@ -60,7 +66,7 @@ num-bigint = { workspace = true }
 # of a reporting margin's upper end; the symbolic tier's re-valuation
 # instrument (`geom_core::sym::revalue`) for the rows that pin a computed
 # value entering as an unknown rather than a constant.
-geom-core = { path = "../geom-core", features = ["test-support", "sym-revalue-testing"] }
+geom-core = { path = "../geom-core", features = ["test-support", "sym-revalue-testing", "identity-pass-testing", "sym-profile-testing"] }
 # `geom::test_support::held_arc`, the NURBS weights-in-`T` pin's arc.
 geom = { path = "../geom", features = ["test-support"] }
 # Self dev-dependency: turns `test-support` on for THIS crate's own

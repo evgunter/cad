@@ -458,6 +458,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::SupportCoaxiality => "support_coaxiality",
         BlendDecision::ContactArm => "contact_arm",
         BlendDecision::ContactWedge => "contact_wedge",
+        BlendDecision::ContactSpan => "contact_span",
         BlendDecision::ContactSecondOrder => "contact_second_order",
         BlendDecision::CornerIndependence => "corner_independence",
         BlendDecision::CapTransverse => "cap_transverse",
@@ -3321,6 +3322,51 @@ fn workspace_duplicate_id_refuses_naming_both_paths() {
         }
         other => panic!("duplicate ids must refuse DuplicateId, got {other:?}"),
     }
+}
+
+/// **A reader's scan sets aside a head whose header does not read**
+/// (`Workspace::open_reporting`): the strict scan refuses the folder for
+/// an empty `.pncad` and a non-document one, the reporting scan answers
+/// each beside a store holding the readable document, and two files of
+/// one id still refuse it whole.
+#[test]
+fn workspace_open_reporting_sets_aside_unreadable_heads_and_refuses_a_duplicate() {
+    let dir = WsDir::new("reporting");
+    let (doc, text) = ws_doc("ws-reporting");
+    dir.write("good.pncad", &text);
+    let empty = dir.write("empty.pncad", "");
+    let junk = dir.write("junk.pncad", "this is not a document\n");
+    assert!(
+        matches!(
+            pncad::workspace::Workspace::open(&dir.0),
+            Err(pncad::workspace::WorkspaceError::Header { .. })
+        ),
+        "the strict scan refuses the folder"
+    );
+    let (ws, set_aside) =
+        pncad::workspace::Workspace::open_reporting(&dir.0).expect("the reporting scan reads");
+    assert_eq!(
+        ws.documents().keys().copied().collect::<Vec<_>>(),
+        [doc.id()]
+    );
+    assert!(
+        set_aside.iter().all(|unread| matches!(
+            unread.error,
+            pncad::workspace::WorkspaceError::Header { .. }
+        )),
+        "each is its header's refusal: {set_aside:?}"
+    );
+    let paths: Vec<_> = set_aside.iter().map(|unread| unread.path.clone()).collect();
+    assert_eq!(paths, [empty, junk], "each unreadable head, in scan order");
+
+    dir.write("copy.pncad", &text);
+    assert!(
+        matches!(
+            pncad::workspace::Workspace::open_reporting(&dir.0),
+            Err(pncad::workspace::WorkspaceError::DuplicateId { .. })
+        ),
+        "two heads of one id still refuse the folder"
+    );
 }
 
 /// Row 7 — a version not held at resolve: the document's file was
@@ -7304,7 +7350,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 97] = [
+const NOT_CARRIED: [&str; 99] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -7399,6 +7445,11 @@ const NOT_CARRIED: [&str; 97] = [
     "to_value",
     "verdict_summary",
     "vertex_name",
+    // The run of some nodes' reads alone, which the certify door makes
+    // and keeps for its caller: a consumer holds
+    // `analysis::ClearanceMemo` and reads `ClearanceAnswer`s.
+    "ReadEvaluation",
+    "evaluate_reads",
     // The traces a drawn profile reads, which the evaluation builds
     // from the faces it read and hands the program's resolution. A
     // modeller writes `DrawnOn` and the trace steps (carried) and
@@ -7863,6 +7914,12 @@ fn the_root_readers_read_statements_not_lines() {
 ///   the document layer's trace resolution
 ///   (`editor_core::trace`) runs a traced step from it. A modeller
 ///   writes the traced step, and the document resolves it.
+/// - `prefix_emission` and its `PrefixEmission`, `Emission`,
+///   `PieceEmission` and `PieceCarrier`, what a program's prefix has
+///   emitted of each piece: where a read of an earlier piece's centre,
+///   start or ray resolves inside the document layer's resolution
+///   (PATHS-DESIGN §1b). A modeller writes the read, and the document
+///   resolves it.
 /// - `reversed_joint`, where joint `j` of a chain lands when the chain
 ///   is reversed: the document layer's loop anchor
 ///   (`editor_core::eval::anchor`) maps a canonical vertex back to the
@@ -7880,13 +7937,18 @@ fn the_root_readers_read_statements_not_lines() {
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 7] = [
+const PROFILE_NOT_CARRIED: [&str; 12] = [
+    "Emission",
     "ErrorPlaces",
     "PINNED_UNDER_GUIDANCE",
     "Pen",
+    "PieceCarrier",
+    "PieceEmission",
+    "PrefixEmission",
     "decision_subject",
     "is_full_turn",
     "pen",
+    "prefix_emission",
     "reversed_joint",
 ];
 
@@ -9862,13 +9924,13 @@ mod pattern_presets_are_recognised_as_themselves {
 /// can carry is matched, and what each arm holds is handed to a sink
 /// whose signature spells its type by its `pncad::analysis` path — the
 /// engine's refusal and its budget, shared cell, certificate arm and
-/// side; the selection's refusal; the receipt and the widths. If one
+/// side, and a sliver's near part and its stranger; the selection's refusal; the receipt and the widths. If one
 /// stops being nameable that way, this stops compiling.
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
         CellBudget, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths, EngineRefusal,
-        SelectionRefusal, SharedCell, Which,
+        NearPart, SelectionRefusal, SharedCell, StrangerPart, Which,
     };
     fn budget(b: &CellBudget) -> String {
         format!("{b:?}")
@@ -9881,6 +9943,21 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     }
     fn side(w: &Which) -> &'static str {
         w.name()
+    }
+    fn stranger(s: &StrangerPart) -> &'static str {
+        match s {
+            StrangerPart::Edge(_) => "edge",
+            StrangerPart::Vertex(_) => "vertex",
+            StrangerPart::Face(_) => "face",
+        }
+    }
+    fn near(p: &NearPart) -> String {
+        format!(
+            "{} {} {}",
+            shared(&p.shared),
+            side(&p.of),
+            stranger(&p.stranger)
+        )
     }
     fn selection(r: &SelectionRefusal) -> String {
         r.payload()
@@ -9901,6 +9978,7 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
                     format!("{} {}", shared(c), arm(a))
                 }
                 EngineRefusal::EmptyScope { side: w } => side(w).to_owned(),
+                EngineRefusal::Sliver { near: Some(p), .. } => near(p),
                 other => other.name().to_owned(),
             },
             ClearanceRefusal::Selection(s) => selection(s),
@@ -9993,7 +10071,9 @@ fn rectangle((x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> pncad::document::Aut
 /// the faces alone (which hold and exceed).
 #[test]
 fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
-    use pncad::analysis::{ClearanceEvidence, ClearanceOutcome, Which, clearances_at_nominal};
+    use pncad::analysis::{
+        ClearanceEvidence, ClearanceMemo, ClearanceOutcome, Which, clearances_at_nominal,
+    };
     use pncad::document::{ClearanceBounds, Node, Operand};
     let doc = pncad::document::ProfileDoc::empty_derived("buried-block", Tol::witness());
     let (doc, ring) = insert(doc, rectangle((1.0, 0.0), (2.0, 3.0)));
@@ -10030,6 +10110,7 @@ fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
     }
     let answers = clearances_at_nominal(
         &doc,
+        &mut ClearanceMemo::new(),
         None,
         &pncad::document::Stop::default(),
         Tol::witness(),
@@ -10074,7 +10155,9 @@ fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
 /// the third state), drops an assertion, or ignores the token.
 #[test]
 fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
-    use pncad::analysis::{ClearanceEvidence, ClearanceOutcome, clearances_at_nominal};
+    use pncad::analysis::{
+        ClearanceEvidence, ClearanceMemo, ClearanceOutcome, clearances_at_nominal,
+    };
     use pncad::document::{ClearanceBounds, Node, Operand, Stop, Stopped};
     let (doc, solid) = plate_param_facade_only();
     let (doc, below) = insert(
@@ -10093,8 +10176,10 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
             ClearanceBounds::AtMost(len(0.001)),
         ),
     );
-    let answers = clearances_at_nominal(&doc, None, &Stop::default(), Tol::witness())
-        .expect("an uncanceled run answers");
+    let answered = |doc: &pncad::document::ProfileDoc, stop: &Stop| {
+        clearances_at_nominal(doc, &mut ClearanceMemo::new(), None, stop, Tol::witness())
+    };
+    let answers = answered(&doc, &Stop::default()).expect("an uncanceled run answers");
     let ids: Vec<_> = answers.iter().map(|a| a.assertion).collect();
     assert_eq!(
         ids,
@@ -10116,12 +10201,13 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
     let cancel = CancelToken::new();
     cancel.cancel();
     assert_eq!(
-        clearances_at_nominal(&doc, None, &Stop::canceled_by(&cancel), Tol::witness()),
+        answered(&doc, &Stop::canceled_by(&cancel)),
         Err(Stopped::Canceled)
     );
-    // A four-member row beside the clearances, under a budget of 2: the
-    // door refuses as out of the caller's budget, not with answers read
-    // off a prefix.
+    // A four-member row under a budget of 2. Beside the clearances it
+    // costs them nothing: no assertion reads it. Read by one, the door
+    // refuses as out of the caller's budget, not with answers read off a
+    // prefix.
     let doc = applied(
         &doc,
         pncad::pattern::index_decl(
@@ -10151,7 +10237,26 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
         ..Stop::default()
     };
     assert_eq!(
-        clearances_at_nominal(&doc, None, &lowered, Tol::witness()),
+        answered(&doc, &lowered).as_ref(),
+        Ok(&answers),
+        "a row no clearance reads is not charged"
+    );
+    let (doc, fused) = insert(
+        doc,
+        Node::Union {
+            members: pncad::document::Bodies::Family(Operand::Node(row).into()),
+        },
+    );
+    let (doc, _) = insert(
+        doc,
+        Node::clearance(
+            Operand::Node(fused),
+            Operand::Node(solid),
+            ClearanceBounds::AtLeast(len(0.001)),
+        ),
+    );
+    assert_eq!(
+        answered(&doc, &lowered),
         Err(Stopped::Exhausted { budget: 2 }),
         "a run out of the caller's budget answers no clearance"
     );

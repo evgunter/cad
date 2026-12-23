@@ -270,8 +270,8 @@ fn a_wall_a_band_off_the_apex_refuses_on_the_sweep() {
 /// region's sphere at every cell, escalates on `ruling_cut` (R-tan). It
 /// never lists a component. Which one depends on the run's band, and is
 /// pinned where measured: at ε = 1e-6 every case decides empty, at 1e-9
-/// the `r = 100` cases escalate and `r = 1000` decides empty, at 1e-12
-/// every case escalates.
+/// the `r = 100` cases escalate and `r = 1000` decides empty, at the
+/// least ε every case escalates.
 /// (`sectarms/the-cylinder-pose-levers-a-tilt-from-the-axis-foot-of-the-region`).
 #[test]
 fn wide_walls_tilted_in_the_band_read_crossing_over_a_region_on_the_wall() {
@@ -280,7 +280,7 @@ fn wide_walls_tilted_in_the_band_read_crossing_over_a_region_on_the_wall() {
     let measured = |r: f64| match z {
         z if (z - 1e-6).abs() < 1e-9 => Some(true),
         z if (z - 1e-9).abs() < 1e-12 => Some(r > 500.0),
-        z if (z - 1e-12).abs() < 1e-15 => Some(false),
+        z if z == test_utils::least_eps() => Some(false),
         _ => None,
     };
     for (r, gap) in [(100.0, 20.0), (100.0, 40.0), (1000.0, 200.0)] {

@@ -57,10 +57,22 @@ fn import(name: &str, text: &str, tol: Tol) -> AtRestBody<f64> {
     }
 }
 
+/// The coordinates of a `CARTESIAN_POINT` line of an exported text.
+fn point_of(line: &str) -> Vec<f64> {
+    line.split_once("CARTESIAN_POINT('', (")
+        .and_then(|(_, rest)| rest.split_once("))"))
+        .unwrap_or_else(|| panic!("no point: {line}"))
+        .0
+        .split(", ")
+        .map(|c| c.parse().unwrap())
+        .collect()
+}
+
 /// The imported body passes tier 3 and meshes, and its re-export
-/// re-imports to the same census and volume and, where `text` is set,
-/// exports the same text again.
-fn settles(name: &str, back: &AtRestBody<f64>, text: bool, tol: Tol) {
+/// re-imports to the same census and volume. Where `loose` is `Some(n)`,
+/// it exports the same text again but for `n` points, each within
+/// `1e-15` m of where it stood.
+fn settles(name: &str, back: &AtRestBody<f64>, loose: Option<usize>, tol: Tol) {
     assert_eq!(
         topo::validate_geometric(back, tol),
         Ok(()),
@@ -82,12 +94,30 @@ fn settles(name: &str, back: &AtRestBody<f64>, text: bool, tol: Tol) {
         (v_again - v).abs() <= pad + pad_again + 1e-12 * v.abs(),
         "{name}: the re-import's volume {v_again} ± {pad_again} against {v} ± {pad}"
     );
-    if text {
+    if let Some(loose) = loose {
+        let second = export(name, &again, tol);
         assert_eq!(
-            export(name, &again, tol),
-            first,
+            first.lines().count(),
+            second.lines().count(),
             "{name}: the re-export's text"
         );
+        let moved: Vec<_> = first
+            .lines()
+            .zip(second.lines())
+            .filter(|(a, b)| a != b)
+            .collect();
+        assert_eq!(
+            moved.len(),
+            loose,
+            "{name}: the lines that differ: {moved:?}"
+        );
+        for (a, b) in moved {
+            let [p, q] = [a, b].map(point_of);
+            assert!(
+                p.iter().zip(&q).all(|(p, q)| (p - q).abs() <= 1e-15),
+                "{name}: a point moves by more than 1e-15: {a} against {b}"
+            );
+        }
     }
 }
 
@@ -139,7 +169,7 @@ fn round_trips(
         (v_built - closed_form).abs() <= 1e-9 * closed_form,
         "{name}: built volume {v_built} against the closed form {closed_form}"
     );
-    settles(name, &back, text, tol);
+    settles(name, &back, text.then_some(0), tol);
 }
 
 /// A ball: one face, one wrap edge pole to pole.
@@ -197,17 +227,23 @@ fn a_revolved_cone_under_a_hemisphere_imports_as_built() {
 /// ball's one wrap edge), its full cone and its cap (a seam ending at
 /// the apex or the pole, adopted as written). Each measures its closed
 /// form.
+///
+/// The full cone's text repeats but for its seam line's origin. Its rim
+/// vertex is not built when its seam is, so the line is held at the foot
+/// of the stated middle. Import reads the cone's apex `9e-16` m above the
+/// point the file prints for it, so the next hop's middle, and the foot
+/// with it, stands `3e-16` m along the same ruling.
 #[test]
 fn a_foreign_pole_or_apex_settles_as_a_wrap_tip() {
     let tol = Tol::witness();
     // The Open CASCADE caps: R = 10 mm, the rim at latitude 0.5 rad.
     let (r, h) = (0.010_f64, 0.010 * (1.0 - 0.5_f64.sin()));
     let rim_cap = PI * h * h * (3.0 * r - h) / 3.0;
-    for (path, census, closed_form) in [
-        ("freecad/sphere.step", (1, 1, 2), 4.0 * PI / 3.0 * 1e-9),
-        ("freecad/cone_apex.step", (2, 2, 2), PI / 3.0 * 1e-9),
-        ("rim-only-cap/seamed.step", (2, 2, 2), rim_cap),
-        ("occ/cap.step", (2, 2, 2), rim_cap),
+    for (path, census, closed_form, loose) in [
+        ("freecad/sphere.step", (1, 1, 2), 4.0 * PI / 3.0 * 1e-9, 0),
+        ("freecad/cone_apex.step", (2, 2, 2), PI / 3.0 * 1e-9, 1),
+        ("rim-only-cap/seamed.step", (2, 2, 2), rim_cap, 0),
+        ("occ/cap.step", (2, 2, 2), rim_cap, 0),
     ] {
         let text = std::fs::read_to_string(format!(
             "{}/tests/fixtures/{path}",
@@ -232,6 +268,6 @@ fn a_foreign_pole_or_apex_settles_as_a_wrap_tip() {
             (v - closed_form).abs() <= pad + 1e-9 * closed_form,
             "{path}: volume {v} ± {pad} against the closed form {closed_form}"
         );
-        settles(path, &back, true, tol);
+        settles(path, &back, Some(loose), tol);
     }
 }

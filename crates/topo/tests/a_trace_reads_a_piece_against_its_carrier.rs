@@ -318,7 +318,7 @@ fn a_graze_past_the_taken_crossing_refuses_nothing() {
     // (`work/germ/the-curve-face-pose-classes-the-carrier-not-the-span-a-trace-reads.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the graze past the taken entry",
         &["the piece takes its first entry: Grazing"],
         a_graze_past_the_taken_crossing_reads_the_entry,

@@ -31,14 +31,13 @@ use std::f64::consts::FRAC_PI_2;
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, EscalatedAt, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_OFFSET_LEVER_RECOURSE, FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE,
-    Gate, Open, PathError, ProfileError, Start, Step, StructureRefusal, StructureRefusalKind,
-    replay_guided, replay_recording,
+    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
+    ProfileError, Start, Step, StructureRefusal, StructureRefusalKind, replay_guided,
+    replay_recording,
 };
 
 use crate::fillet_recourse_followability::{
-    bend, lever_lens, lever_lens_least_lever, line_arc_internal, mixed_corner, short_leg_at_angle,
-    two_lobes,
+    bend, line_arc_internal, mixed_corner, short_leg_at_angle, two_lobes,
 };
 
 fn tol() -> Tol {
@@ -296,16 +295,6 @@ const DRIVEN: &[Driven] = &[
         run: |e| path(short_leg_at_angle(500.0 * e, 1e-4, 0.05)),
     },
     Driven {
-        id: "the offset lever",
-        gate: Gate::FilletOffsetLever,
-        lever: FILLET_OFFSET_LEVER_RECOURSE,
-        offers: false,
-        run: |e| {
-            let big = 3e10 * e;
-            path(lever_lens(big, lever_lens_least_lever(big, e) + 5.0 * e))
-        },
-    },
-    Driven {
         id: "a straight pair's degenerate corner turn",
         gate: Gate::PathCornerTurn,
         lever: profile::FILLET_ANCHOR_TURN_RECOURSE,
@@ -416,6 +405,12 @@ const DRIVEN: &[Driven] = &[
 /// The gates no door in this suite drives in band, each with why.
 const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::FilletLegReach, EXACT),
+    (
+        Gate::FilletHalfTurn,
+        "decided on its enclosure's sign (`Band::enclosure_sign`), `least_turn`'s \
+         conditioning: a point reads its sign, and only an `Interval` straddling the reach \
+         is undecided (`fillet_centre`'s half-turn rows decide it both ways)",
+    ),
     (Gate::CanonicalOrderX, EXACT),
     (Gate::CanonicalOrderY, EXACT),
     (
@@ -479,6 +474,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathDirectorNorm, NO_FIXTURE),
     (Gate::PathFilletRadius, NO_FIXTURE),
     (Gate::PathJunctionSide, NO_FIXTURE),
+    (Gate::PathLineReach, READ_BACK),
     (Gate::PathRectangleSide, NO_FIXTURE),
     (Gate::PathSeamArrivalLever, NO_FIXTURE),
     (Gate::PathSeamArrivalSide, NO_FIXTURE),
@@ -710,14 +706,14 @@ const FILLET_LEVERS: &[(&str, &str)] = &[
         profile::FILLET_NO_CORNER_RECOURSE,
     ),
     (
-        "FILLET_OFFSET_LEVER_RECOURSE",
-        profile::FILLET_OFFSET_LEVER_RECOURSE,
-    ),
-    (
         "FILLET_ENCLOSING_RECOURSE",
         profile::FILLET_ENCLOSING_RECOURSE,
     ),
     ("FILLET_FIT_RECOURSE", profile::FILLET_FIT_RECOURSE),
+    (
+        "FILLET_HALF_TURN_RECOURSE",
+        profile::FILLET_HALF_TURN_RECOURSE,
+    ),
     (
         "FILLET_LEG_EXTENT_RECOURSE",
         profile::FILLET_LEG_EXTENT_RECOURSE,

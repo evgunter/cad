@@ -292,6 +292,47 @@ pub fn judged_at_resolution(
     )
 }
 
+/// **A row's measured regression guard at the run's ε**: the half-width
+/// `guards` keys at exactly `tol`'s ε, `(ε, width)`, or `None` at an ε
+/// the row measured none at. A guard claims sharpness, not soundness:
+/// it is a multiple of what the row measured there, where a ceiling
+/// ([`Budget`]) is what the measurement's resolution admits.
+pub fn guard_at(tol: Tol, guards: &[(f64, f64)]) -> Option<f64> {
+    guards
+        .iter()
+        .find(|&&(at, _)| at == tol.eps())
+        .map(|&(_, width)| width)
+}
+
+/// **One run of a body whose spline-chorded walls the rotational lane
+/// measures**, judged at the pinned resolution's ceiling over `area`
+/// ([`judged_at_resolution`]) and held to `guards`' half-width at the
+/// run's ε ([`guard_at`]): `None` where it is `SOUND` within its guard,
+/// its line otherwise, with ` guard=` appended where the guard alone is
+/// what it fails. Such a body's pad is mostly the lane's honesty pads,
+/// each chord's distance from its pcurve image carried into the flux
+/// (`geom_brep::props::quad::rotational`'s module docs): they shrink
+/// with ε and not with the resolution, which the model offers no finer
+/// than ε, so no fixed budget holds them at every ε. A run that stops
+/// short of the resolution is not `SOUND`.
+pub fn off_at_resolution(
+    r: Result<BooleanResult<f64>, BooleanError>,
+    want: f64,
+    tol: Tol,
+    area: f64,
+    guards: &[(f64, f64)],
+) -> Option<String> {
+    let j = judged_at_resolution(r, Some(want), tol, area, resolution_pad(tol, area));
+    let guard = guard_at(tol, guards);
+    match (j.verdict, guard) {
+        (Verdict::Sound, Some(g)) if j.pad.is_some_and(|pad| pad > g) => {
+            Some(format!("{} guard={g:.1e}", j.line))
+        }
+        (Verdict::Sound, _) => None,
+        _ => Some(j.line),
+    }
+}
+
 /// **The widest enclosure a volume verdict accepts**, and the one verdict
 /// over it ([`Budget::verdict`]).
 #[derive(Clone, Copy, Debug)]
@@ -364,6 +405,16 @@ impl Budget {
 /// operands.
 pub fn resolution_pad(tol: Tol, area: f64) -> f64 {
     topo::test_support::pinned_len(tol) * area / 2.0
+}
+
+/// **The narrowest volume half-width a measurement at `tol` certifies**
+/// on a body of surface area at most `area` (m²): [`VOLUME_PAD_BUDGET`],
+/// or `ε·area/2` where ε is too coarse to reach it. A measurement at
+/// resolution `len` is at most `len·A/2` wide ([`resolution_pad`]'s
+/// reading), and the finest resolution `differential` asks is ε. A
+/// [`judged_within`] row passes it as its ceiling.
+pub fn finest_pad(tol: Tol, area: f64) -> f64 {
+    VOLUME_PAD_BUDGET.max(tol.eps() * area / 2.0)
 }
 
 /// **`body` measured at the resolution `budget`'s claim needs**: the

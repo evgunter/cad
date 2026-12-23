@@ -110,6 +110,28 @@ impl<T: Real> LocusCertificate<T> {
         }))
     }
 
+    /// **The zero limb 2 decided the carrier within, against each surface
+    /// of the support**: limb 2 passed each operand only where its reading
+    /// over the whole interval was decided coincident with zero at the
+    /// band it was derived at, so it is that band's zero. On a sphere, a
+    /// cylinder or a torus that reading can be of the surface's residual,
+    /// which understates the distance on the inner side: a reader that
+    /// needs metres takes [`crate::distance_within`] of it. A fact about
+    /// this support: the carrier over these parameters, and these two
+    /// surfaces, by their values; a reader applies it only where they are
+    /// the support's ([`Self::reads`]). At `f64` the reading it was decided
+    /// on is the computation's rounded value, as every `f64` decision is.
+    #[must_use]
+    pub fn decided_miss(&self) -> f64 {
+        self.0.band.zero()
+    }
+
+    /// The two surfaces of its support, in its order.
+    #[must_use]
+    pub fn pair(&self) -> &[Surface<T>; 2] {
+        &self.0.pair
+    }
+
     /// The decisions its derivation recorded.
     pub(crate) fn recorded(&self) -> &Replayable {
         &self.0.recorded
@@ -234,6 +256,13 @@ impl<R> Got<R> {
 #[cfg_attr(
     not(any(test, feature = "read-pins-testing")),
     allow(unused_variables, clippy::needless_pass_by_value)
+)]
+#[cfg_attr(
+    any(test, feature = "read-pins-testing"),
+    expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a re-derivation checked against the stored certificate; its decisions are discarded with its Sym logs"
+    )
 )]
 pub(crate) fn read_or_derive<R, E>(
     kind: Certified,
@@ -394,8 +423,8 @@ mod tests {
     /// read at a scalar whose derivations mint fresh unknowns.
     #[test]
     fn nothing_is_read_at_the_symbolic_tier() {
-        let lift = |c: &Curve3<f64>| c.map_scalar::<Sym<f64>>(geom_core::lift::Embed);
-        let lift_s = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let lift = |c: &Curve3<f64>| c.fixture_at::<Sym<f64>>(geom_core::lift::Embed);
+        let lift_s = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
         let budget = geom_core::SymBudget {
             max_terms: 64,
             max_degree: 8,

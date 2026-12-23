@@ -2,10 +2,11 @@
 id: the-readmes-display-population-census-drifted-again
 kind: issue
 title: The viewer README's Display census says 41 impls with six over structs; the population is 46 with eight
-status: open
+status: closed
 opened: 2026-10-22
 priority: P4
 cost: E
+closed: 2026-12-23
 ---
 
 
@@ -37,3 +38,8 @@ This is the second drift of the same count
 a fix might state the command and not its output.
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed
+
+2026-12-23. The page no longer carries the census. It states the rule, that text over a
+whole value takes it apart by name with no `..`.

@@ -41,7 +41,10 @@ pub const UNIT_ROUNDOFF: f64 = f64::EPSILON * 0.5;
 /// difference, a squared norm, a product, a sum of a few terms — whose
 /// every rounding is half an ulp of a quantity the term bound dominates;
 /// sixteen is that chain's count with room. A ROUNDING estimate, the `f64` lane's contract, not an
-/// enclosure: the `Interval` lane carries its own.
+/// enclosure: the `Interval` lane carries its own. It is no part of the
+/// admission floor, which is the posed reading's rounding budget at the
+/// session box's diagonal
+/// ([`ROUNDING_BUDGET_UNITS`](crate::tolerance::ROUNDING_BUDGET_UNITS)).
 pub const SHORT_CHAIN_ULPS: f64 = 16.0;
 
 /// How many units of roundoff each component of a computed unit
@@ -257,7 +260,7 @@ impl<T: Decide> Rounded<T> {
     /// An undecided room is recorded in the verdict log and read as
     /// `None`: the caller still picks its answer, and nothing refuses.
     #[must_use]
-    pub fn divisor(self, name: &'static str) -> Option<Divisor<T>> {
+    pub fn divisor(self, name: impl crate::decision::Names) -> Option<Divisor<T>> {
         let room = self.room();
         let clear =
             crate::k_stats::decide(name, crate::Margin::sign_of(room), Band::enclosure_sign())

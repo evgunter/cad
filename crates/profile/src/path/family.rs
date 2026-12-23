@@ -136,10 +136,10 @@ use crate::gate::Gate;
 use crate::structure::PieceRole;
 
 use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
-use super::program::{ArcData, ClosedLoop, Step, Target};
+use super::program::{ArcData, ClosedLoop, PieceEmission, Step, Target};
 use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
 use super::{
-    Core, Emitted, Flavor, HasAng, HasPos, Incoming, Leaving, NoAng, NoPos, Open, PAIRED,
+    Core, Drawn, Emitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED,
     PartialPath, PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
     leg_end_tip, linear_band, seam_joint,
 };
@@ -247,7 +247,7 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             pending.radius(),
             tol,
         )?;
-        core.emit_fillet_in(&trims, pending.run(), pending.side().anchor)?;
+        core.emit_fillet_in(&trims, pending.run(), pending.side())?;
         // The carrier run to the anchor follows the fillet arc
         // tangentially by construction, so the arc's outgoing joint is
         // declared exactly when that run exists; on an exact fit the
@@ -270,24 +270,23 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             crate::Held::ByConstruction,
         )
         .through(through);
-        core.push(
-            anchor,
-            Emitted::ArcLeg(Leaving::Arc(arc)),
-            PieceRole::RunOut,
-        )?;
+        core.push(anchor, Emitted::ArcLeg(Drawn::Arc(arc)), PieceRole::RunOut)?;
         let chord = (anchor - head).norm_squared().sqrt();
         leg_end_tip(anchor, dir, radius.min(chord))
     } else {
-        // Exact fit: the fillet arc IS the whole arrival side — the
-        // authored anchor is absorbed into the tangent point the fit
-        // gate classified as coincident with it. The tip's DIRECTION
+        // Exact fit: the fillet arc IS the whole arrival side and ends
+        // at the authored anchor (`sugar::arc_fillet_trims` lands a Zero
+        // fit there). The tip's DIRECTION
         // comes from the ARRIVAL carrier's tangent at the arc's end
         // (the authored spec's own bits), while its lever arm is the
         // fillet arc's — the segment actually behind the tip. The two
         // circles are tangent there by construction, so the direction
         // agrees between them to the band.
-        core.not_drawn(PieceRole::RunOut)?;
         let head = core.head()?;
+        core.not_drawn(
+            PieceRole::RunOut,
+            PieceEmission::on_side(head, arc_fillet::SideCarrier::Circle { centre, winding }),
+        )?;
         let end_dir = carrier_tangent(head, centre, winding, band)?;
         let chord = (head - trims.t1).norm_squared().sqrt();
         leg_end_tip(head, end_dir, trims.arc.radius.min(chord))
@@ -342,7 +341,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             pending.radius(),
             tol,
         )?;
-        core.emit_fillet_in(&trims, pending.run(), pending.side().anchor)?;
+        core.emit_fillet_in(&trims, pending.run(), pending.side())?;
         Ok(trims)
     })?;
     let radius = (start_pos - centre).norm_squared().sqrt();
@@ -362,7 +361,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             crate::Held::ByConstruction,
         )
         .through(through);
-        core.close_leaving(Emitted::ArcLeg(Leaving::Arc(arc)), PieceRole::RunOut)?;
+        core.close_leaving(Emitted::ArcLeg(Drawn::Arc(arc)), PieceRole::RunOut)?;
         let chord = (start_pos - head).norm_squared().sqrt();
         seam_joint(
             core,
@@ -373,20 +372,24 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         )?;
     } else {
         // Exact fit: the FILLET ARC is the whole arrival side and
-        // closes the loop; the authored anchor is absorbed into the
-        // tangent point the fit gate classified as coincident with it,
-        // so the arc ends on the entry vertex, which is `t2` only to
-        // that decision. It goes through the shared door like every
+        // closes the loop, ending on the entry vertex, the authored
+        // anchor a Zero fit lands it on. It goes through the shared door like every
         // other fillet arc, so the close re-reads its STORED form too —
         // the seam junction check below reads the resolver's computed
         // carrier and says nothing about what was stored.
         let leaving = core.resolving(bound_at, true, |core| {
             let leaving = core.record_fillet_arc(trims.arc.radius, bound_at)?;
             core.close_leaving(
-                Emitted::ArcLeg(Leaving::Arc(trims.fillet().decided())),
+                Emitted::ArcLeg(Drawn::Arc(trims.fillet().decided())),
                 PieceRole::Arc,
             )?;
-            core.not_drawn(PieceRole::RunOut)?;
+            core.not_drawn(
+                PieceRole::RunOut,
+                PieceEmission::on_side(
+                    start_pos,
+                    arc_fillet::SideCarrier::Circle { centre, winding },
+                ),
+            )?;
             Ok(leaving)
         })?;
         debug_assert_eq!(leaving, core.verts.len() - 1, "{PAIRED}");
@@ -639,6 +642,11 @@ pub struct RadiusArrival<T: Real> {
 }
 
 impl<T: Real> RadiusArrival<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the arrival's spec is bound and both binders are still free.
     ///
     /// The banner above this state's declaration says why every
@@ -663,6 +671,11 @@ pub struct RadiusArrivalAt<T: Real> {
 }
 
 impl<T: Real> RadiusArrivalAt<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the anchor this state bound is the last of them.
     ///
     /// The banner above this state's declaration says why every
@@ -687,6 +700,11 @@ pub struct RadiusArrivalDir<T: Real> {
 }
 
 impl<T: Real> RadiusArrivalDir<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the director this state bound is the last of them.
     ///
     /// The banner above this state's declaration says why every
@@ -869,6 +887,11 @@ impl<T: geom_core::Decide> ViaArrival<T> {
 }
 
 impl<T: Real> ViaArrival<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the arrival's anchor came with the spec, so the last step is the verb that opened it.
     ///
     /// The banner above this state's declaration says why every
@@ -917,6 +940,11 @@ pub struct ViaArrivalStart<T: Real> {
 }
 
 impl<T: Real> ViaArrivalStart<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the closing arrival's spec is bound and the director is still free.
     ///
     /// The banner above this state's declaration says why every
@@ -1492,7 +1520,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         // ([`crate::radial_from_tangent`]).
         self.core.push(
             leg.end,
-            Emitted::ArcLeg(Leaving::Arc(
+            Emitted::ArcLeg(Drawn::Arc(
                 crate::BuiltArc::new(
                     leg.arc,
                     crate::Facts::Registered {

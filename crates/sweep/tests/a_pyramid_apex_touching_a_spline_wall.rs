@@ -21,7 +21,7 @@ use sweep::test_support::{finished, stacked_at};
 use topo::test_support::meeting::{Pose, posed_pyramid};
 use topo::{AtRestBody, Backing, BooleanResult, DecisionSite, Relation};
 
-use crate::common::op_census::{Run, band, result_volume, six_runs};
+use crate::common::op_census::{Run, Unmeasured, band, result_volume, six_runs};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -103,7 +103,8 @@ fn every_op_builds_with_the_apex_record_citing_its_foot() {
                     );
                 }
             }
-            let (v, pad) = result_volume(&format!("{what}: the result"), &r);
+            let (v, pad) = result_volume(&format!("{what}: the result"), &r, &Unmeasured::new(&[]))
+                .expect("a result no pin names is measured");
             topo::test_support::assert_volume_near(
                 &format!("{what}: V(O ∩ B) against the closed form"),
                 keep.meet(vo, vb, v),

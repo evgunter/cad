@@ -170,6 +170,9 @@ pub struct PeriodicNurbs3<T: Real> {
     /// Whether the carrier's parameter is the data's negated: the same
     /// loop run back.
     flipped: bool,
+    /// [`Self::held_scale`], filled on first read outside a symbolic
+    /// session: a function of the fields above, which nothing mutates.
+    scale: std::sync::OnceLock<f64>,
 }
 
 impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
@@ -181,6 +184,7 @@ impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
             base: _,
             two_turns: _,
             flipped,
+            scale: _,
         } = self;
         f.debug_struct("PeriodicNurbs3")
             .field("knots", knots)
@@ -290,6 +294,7 @@ impl PeriodicNurbs3<f64> {
             control,
             period,
             flipped: false,
+            scale: std::sync::OnceLock::new(),
         })
     }
 
@@ -423,22 +428,33 @@ impl<T: Real> PeriodicNurbs3<T> {
     pub fn reversed(&self) -> Self {
         Self {
             flipped: !self.flipped,
+            scale: std::sync::OnceLock::new(),
             ..self.clone()
         }
     }
 
-    /// The same curve read at another scalar: `f` applied to every
-    /// stored value and to the two openings' ([`NurbsCurve3::map_scalar`],
-    /// which says what `f` must be).
+    /// **A test's fixture built at `U`**, every number through `f`, by
+    /// the walk its record map takes: test builds only.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> PeriodicNurbs3<U> {
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> PeriodicNurbs3<U> {
+        self.walk_by(&geom_core::lift::Stated(f))
+    }
+
+    /// The same curve read at another scalar by a record walk: every
+    /// stored value through `walk`, and the two openings by theirs
+    /// (`NurbsCurve3`'s walk).
+    #[must_use]
+    pub(crate) fn walk_by<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> PeriodicNurbs3<W::To> {
+        let f = |x| walk.of(x);
         PeriodicNurbs3 {
             knots: self.knots.iter().map(|&k| f(k)).collect(),
-            control: self.control.iter().map(|p| p.map(&f)).collect(),
+            control: self.control.iter().map(|p| p.map(f)).collect(),
             period: f(self.period),
-            base: self.base.map_scalar(&f),
-            two_turns: self.two_turns.map_scalar(&f),
+            base: self.base.walk_by(walk),
+            two_turns: self.two_turns.walk_by(walk),
             flipped: self.flipped,
+            scale: std::sync::OnceLock::new(),
         }
     }
 
@@ -455,6 +471,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.map_points(&f),
             two_turns: self.two_turns.map_points(&f),
             flipped: self.flipped,
+            scale: std::sync::OnceLock::new(),
         }
     }
 
@@ -725,6 +742,12 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// The point at `t`.
     pub fn eval(&self, t: T) -> Point3<T> {
         self.two_turns.eval(self.reduced(t))
+    }
+
+    /// The loop's rounding scale, held with it
+    /// ([`NurbsCurve3::held_scale`]).
+    pub(crate) fn held_scale(&self, read: impl FnOnce() -> f64) -> f64 {
+        crate::memo::session_memo(&self.scale, read)
     }
 
     /// The first derivative at `t`.
@@ -1114,7 +1137,7 @@ mod tests {
         // The loop's control points moved along an affine field by `h`.
         let moved =
             |h: f64| plain.map_points(|p| Point3::new(p.x + h * p.y, p.y - h * p.x, p.z + 0.3 * h));
-        let dual = plain.map_scalar(Dual64::constant).map_points(|p| {
+        let dual = plain.fixture_at(Dual64::constant).map_points(|p| {
             Point3::new(
                 Dual64::new(p.x.value, p.y.value),
                 Dual64::new(p.y.value, -p.x.value),

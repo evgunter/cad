@@ -1033,10 +1033,6 @@ pub enum SelfCheck {
     /// margin decided a sign a norm cannot take. No caller's extent
     /// reads negative, so no declaration or move of the parts reads it.
     Normals,
-    /// Which way a germ turns about the conic section it lies on
-    /// (`bool_join_arc_facing`): a zero sense is a radial germ,
-    /// malformed germ data (`JoinDesync`).
-    ArcFacing,
     /// Which way a ring run of the section winds
     /// (`bool_ring_run_winding`): a zero area is a degenerate run
     /// (`JoinDesync`).
@@ -1059,7 +1055,6 @@ impl SelfCheck {
             Self::Normals => {
                 "whether two planes are parallel over an extent whose lever arm reads negative"
             }
-            Self::ArcFacing => "which way a germ turns about the section it lies on",
             Self::RingWinding => "which way a ring run of the section winds",
             Self::SeamSense => "which way a seam that closes at one vertex runs",
         }
@@ -2409,10 +2404,6 @@ pub(in crate::boolean) mod tests {
             ),
             BooleanDecision::SelfCheck(SelfCheck::Normals) => (
                 "whether two planes are parallel over an extent whose lever arm reads negative",
-                Ending::Defect,
-            ),
-            BooleanDecision::SelfCheck(SelfCheck::ArcFacing) => (
-                "which way a germ turns about the section it lies on",
                 Ending::Defect,
             ),
             BooleanDecision::SelfCheck(SelfCheck::RingWinding) => {

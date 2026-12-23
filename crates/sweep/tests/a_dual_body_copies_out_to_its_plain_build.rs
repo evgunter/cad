@@ -143,7 +143,7 @@ fn a_carried_certificate_does_not_survive_the_copy() {
 /// door made with that image. It stays green with the stated image
 /// withheld from the copy's edge door: this wall's image derives to the
 /// stored one, so the hand-off has no row that can fail yet
-/// (`work/boxfinish/the-copy-outs-stated-image-hand-off-has-no-row-that-can-fail.md`).
+/// (`work/dualfinish/the-copy-outs-stated-image-hand-off-has-no-row-that-can-fail.md`).
 #[test]
 fn a_copied_on_pair_rim_is_certified_through_its_stated_image() {
     use geom_core::Point2;
@@ -203,8 +203,7 @@ fn a_copied_on_pair_rim_is_certified_through_its_stated_image() {
     }
     let copy = topo::copy_out::copied_out(&body, tol).expect("the prism copies out");
     for (edge, wall) in rims {
-        let numbers =
-            |b: &Body<f64>| geom_core::scalar_map::stored_numbers(b.pcurve(wall).unwrap().pcurve());
+        let numbers = |b: &Body<f64>| b.pcurve(wall).unwrap().pcurve().stored_numbers();
         assert_eq!(numbers(&copy), numbers(&body), "{edge:?}: the wall image");
         let certificate = |b: &Body<f64>| {
             let curve = b.get_edge(edge).unwrap().curve;

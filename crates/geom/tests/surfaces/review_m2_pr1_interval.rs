@@ -10,7 +10,7 @@
 //! the standard test-lint allows below. One later edit is NOT
 //! mechanical and is the one exception to "verbatim": the reviewer's
 //! hand-written `Surface<f64> → Surface<Interval>` ladder and its
-//! `Dual<Interval>` re-spelling were retired for `Surface::map_scalar`,
+//! `Dual<Interval>` re-spelling were retired for `Surface`'s walk,
 //! under the rule that a scalar-EMBEDDING helper carrying the
 //! `Nurbs(_) => nurbs_placeholder()` substitution is retired while a
 //! battery's independent DERIVATION stays. Every derivation in this
@@ -364,7 +364,7 @@ fn wide_box_images_contain_sampled_f64_images() {
         (iv(6.0, 6.6), iv(0.0, 0.1)),  // 2π-straddling u
     ];
     for (name, s) in surfaces() {
-        let si = s.map_scalar(geom_core::lift::Embed);
+        let si = s.fixture_at(geom_core::lift::Embed);
         for (ub, vb) in boxes {
             let img = si.eval(ub, vb);
             let du = si.deriv_u(ub, vb);
@@ -443,7 +443,7 @@ fn tier3_interval_certification() {
 /// an empty input stays poison through the same chain.
 #[test]
 fn decoration_chain_through_reduce_and_eval() {
-    let ci = match surfaces()[1].1.map_scalar(geom_core::lift::Embed) {
+    let ci = match surfaces()[1].1.fixture_at(geom_core::lift::Embed) {
         s @ Surface::Cylinder { .. } => s,
         _ => unreachable!(),
     };
@@ -485,12 +485,12 @@ fn decoration_chain_through_reduce_and_eval() {
 /// seam (unbounded where the reduction jumps).
 #[test]
 fn dual_interval_consumer_chain() {
-    let ci = match surfaces()[1].1.map_scalar(geom_core::lift::Embed) {
+    let ci = match surfaces()[1].1.fixture_at(geom_core::lift::Embed) {
         s @ Surface::Cylinder { .. } => s,
         _ => unreachable!(),
     };
     let cd: Surface<DualInterval> =
-        ci.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+        ci.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
     // Away from the seam: reduce then evaluate; tangent finite and the
     // value channel identical to the plain run.
     let theta = Dual::new(Interval::from_f64(7.0), Interval::from_f64(1.0));

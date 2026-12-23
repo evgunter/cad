@@ -123,6 +123,7 @@ DEFINITION_HOMES=(
 # number of calls it makes.
 DOOR_ALLOWLIST=(
   'crates/pncad-py/src/escalation.rs 1 the Python escalation payload: the numbers become the exception fields margin, margin_low and margin_high'
+  'crates/geom-brep/src/session_box.rs 1 the reach refusal: the number becomes the length past the reach, and from it the least ε whose reach holds it, printed in the refusal (admitted from eps = …), never what the door decides'
   'crates/step-import/src/interpret.rs 1 the import door ambiguity sentence: the number becomes the distance and the ε_in that would decide it, printed in the refusal, and chooses only which levers the ending names (its text), never what the import does'
 )
 DOOR_RE='diagnostic_f64_for_error_text'
@@ -131,6 +132,7 @@ DOOR_RE='diagnostic_f64_for_error_text'
 # definition home that mints a valued reading.
 MINT_ALLOWLIST=(
   'crates/geom-core/src/interval.rs 1 the interval classifier reports the enclosure it classified'
+  'crates/geom-brep/src/ssi/certify.rs 2 a wall image'"'"'s miss and its standoff, read off the log (ledger rows F56 and F57), report the reading they classified, in the refusal and nothing else'
   'crates/geom-core/src/spline/knot_values.rs 1 a knot run order the structure refuses undecided (C6) reports the step enclosure it read, in the refusal and nothing else'
   'crates/geom-core/src/spline/weights.rs 1 a weight whose sign the structure refuses undecided (C6) reports the weight enclosure it read, in the refusal and nothing else'
   'crates/geom-core/src/spline/plan_inputs.rs 1 a knot parameter whose place over a wide breakpoint the structure refuses undecided (C6 S5b) reports its distance to the breakpoint'"'"'s bracket, in the refusal and nothing else'

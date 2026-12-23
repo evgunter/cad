@@ -422,38 +422,25 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
     );
 }
 
-/// **A dual's structural door refuses a needle below its sums' stated
-/// rounding as `VolumeSignUnresolved { Scalar }`, with a finite ordered
-/// bracket**, and the base scalar decides the same body.
+/// **A dual's structural door reads a needle as its base does**: no
+/// aimed ray reads the needle and its sums at the dual do not decide its
+/// sign, so its role is read at the base on the body copied out
+/// ([`crate::props::AtRestPolicy::roles_at_base`]), and the needle
+/// validates at both scalars. Red with the dual's base reading gone: the
+/// dual refuses `VolumeSignUnresolved { Scalar }`.
 #[test]
-fn a_duals_structural_door_names_the_scalar_limit() {
+fn a_duals_structural_door_reads_a_needle_as_its_base() {
     let tol = Tol::witness();
     if (tol.eps() - 1e-9).abs() > 1e-15 {
-        test_utils::vacuity::stood_down("eps is not 1e-9", "the dual's needle refusal");
+        test_utils::vacuity::stood_down("eps is not 1e-9", "the dual's needle read");
         return;
     }
-    let w = 10.5 * tol.eps();
+    let w = crate::test_support_fixtures::needle_width(tol);
     let needle = brick::<Dual64>((0.0, 1.0), (0.0, w), (0.0, w), tol);
-    let solid = needle.solids().next().unwrap().0;
-    let read = crate::validate::validate_geometric_structural(&needle, tol);
-    let Err(errors) = read else {
-        panic!("the dual reads the needle: {read:?}")
-    };
-    let [
-        crate::ValidationError::VolumeSignUnresolved {
-            solid: s,
-            limit,
-            volume: Some((lo, hi)),
-        },
-    ] = errors[..]
-    else {
-        panic!("one unresolved sign with its bracket: {errors:?}")
-    };
-    assert_eq!(s, solid);
-    assert_eq!(limit, SignLimit::Scalar, "a dual's limit is the scalar's");
-    assert!(
-        lo.is_finite() && hi.is_finite() && lo <= hi,
-        "[{lo:e}, {hi:e}]"
+    assert_eq!(
+        crate::validate::validate_geometric_structural(&needle, tol),
+        Ok(()),
+        "the dual reads the needle at its base"
     );
     let plain = brick::<f64>((0.0, 1.0), (0.0, w), (0.0, w), tol);
     assert_eq!(
@@ -487,12 +474,13 @@ fn a_dual_reads_the_far_anchored_slab() {
     }
 }
 
-/// **A dual's sign over a poisoned volume is poisoned, not open**: a
-/// cube whose every plane's origin is NaN, measured at a dual under the
-/// sign predicate, refuses as poisoned (no enclosure decides a NaN),
-/// where an open sign would stop in the band or for want of rounds.
+/// **A dual's sign over a poisoned body refuses on its copy, not as
+/// open**: a cube whose every plane's origin is NaN, measured at a dual
+/// under the sign predicate, is read at the base on the body copied out,
+/// which the base refuses on an edge of a NaN plane; an open sign would
+/// stop in the band or for want of rounds.
 #[test]
-fn a_duals_poisoned_sign_refuses_as_poisoned() {
+fn a_duals_poisoned_sign_refuses_on_its_copy() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let nan = <Dual64 as geom_core::Real>::from_f64(f64::NAN);
@@ -507,8 +495,8 @@ fn a_duals_poisoned_sign_refuses_as_poisoned() {
         crate::test_support::gate_sign::<Dual64>().within(crate::test_support::pinned_budget());
     let read = crate::props::measure_to(&cube, &faces, band, tol, question).map(|(stop, _)| stop);
     assert!(
-        matches!(read, Err(MassPropsError::Poisoned { .. })),
-        "a NaN volume's sign is poisoned: {read:?}"
+        matches!(read, Err(MassPropsError::BaseUncopied { .. })),
+        "a NaN body's sign refuses on its copy: {read:?}"
     );
 }
 
@@ -521,12 +509,12 @@ fn a_duals_poisoned_sign_refuses_as_poisoned() {
 #[test]
 fn the_certificate_is_open_where_the_sum_decides() {
     let tol = Tol::witness();
-    if (tol.eps() - 1e-12).abs() > 1e-18 {
-        test_utils::vacuity::stood_down("eps is not 1e-12", "the tilted needle drum");
+    if tol.eps() != test_utils::least_eps() {
+        test_utils::vacuity::stood_down("eps is not the least", "the tilted needle drum");
         return;
     }
     let band = Band::linear(tol).unwrap();
-    let r = 10.5 * tol.eps();
+    let r = crate::test_support_fixtures::needle_width(tol);
     let turn = geom_core::test_support::rigid(
         &geom_core::Affine3::rotation_about_axis(
             Point3::new(0.0, 0.0, 0.0),
@@ -561,18 +549,25 @@ fn the_certificate_is_open_where_the_sum_decides() {
     );
 }
 
-/// **A dual's volume role against its base's**, shell by shell: printed
-/// for the record of what a dual reads where no ray does.
+/// **A dual's volume role is its base's on every shell of the battery**,
+/// upright and inside out: where no ray reads a shell, the dual's read of
+/// its volume's sign is `f64`'s through the certified lane, role or
+/// refusal. Red with the dual's base reading gone (ε 1e-9: 18 shells
+/// refuse `SignUnresolved(Scalar)`; 1e-12: 12), and with the base read
+/// in another band than the members' (8 shells at every ε).
 #[test]
-#[ignore = "a measurement: cargo nextest run -p topo --all-features --run-ignored only -E 'test(a_duals_volume_roles_against_its_base)' --no-capture"]
-fn a_duals_volume_roles_against_its_base() {
+fn a_duals_volume_roles_are_its_bases_on_the_battery() {
     let tol = Tol::witness();
     let (plain, _) = volume_roles::<f64>(tol, Some(QuadLane::certified()));
     let (dual, _) = volume_roles::<Dual64>(tol, None);
     assert_eq!(plain.len(), dual.len(), "one row per shell at each scalar");
-    for ((name, shell, _, base, _), (_, _, own, _, _)) in plain.into_iter().zip(dual) {
-        let (base, own) = (word(&base), word(&own));
-        let mark = if base == own { "same" } else { "DIFFERS" };
-        println!("dual\t{name}\tshell {shell}\tf64 {base}\tDual64 {own}\t{mark}");
-    }
+    let differ: Vec<String> = plain
+        .into_iter()
+        .zip(dual)
+        .filter_map(|((name, shell, _, base, _), (_, _, own, _, _))| {
+            let (base, own) = (word(&base), word(&own));
+            (base != own).then(|| format!("{name} shell {shell}: f64 {base}, Dual64 {own}"))
+        })
+        .collect();
+    assert!(differ.is_empty(), "{differ:#?}");
 }

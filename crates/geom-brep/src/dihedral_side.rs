@@ -379,13 +379,15 @@ pub fn chart_point_normal<T: Decide>(
 /// (`the_step_to_a_chart_place_is_this_files_own` pins both). What it
 /// means at each scalar the bound admits is what `geom::places`' step
 /// means: the number itself at `f64` and the probe, the point `[x, x]`
-/// at `Interval`, its own unknown at `Sym`. No dual meets the bound.
-/// The bound is `Real<Value = T>`, "no tangent transport" and nothing
-/// more, as every place step's is: the step decides nothing.
+/// at `Interval`, its own unknown at `Sym` (`Real::from_computed`): every
+/// caller hands the in-trim foot a cell walk kept for a moving point,
+/// which stands in for each member's own foot, so the expression does
+/// not read it at its number (DL5.2). No dual meets the bound. The bound
+/// is `Real<Value = T>`, "no tangent transport" and nothing more: the
+/// step decides nothing.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
-    // from_computed: place-step — dihedral_side::at_place: a chart point a placement chose, stepped
-    //   inside chart_point_normal_at, which exists only at a scalar with no tangent (T:
-    //   Decide<Value = T>)
+    // from_computed: found — dihedral_side::at_place: the in-trim foot a cell walk kept for a
+    //   point, read at and never held
     T::from_computed(x)
 }
 
@@ -1237,7 +1239,7 @@ mod tests {
         )
         .unwrap();
         let seeded = |x: f64| Dual64::new(x, 1e3 * (0.37 - x) * (0.9 + x));
-        let dual = chart.map_scalar(seeded);
+        let dual = chart.fixture_at(seeded);
         let (normal, arm): (OutwardNormal<f64>, Lever<f64>) = chart_point_normal_at(
             &dual.value_view(),
             crate::FaceSense::ALONG,
