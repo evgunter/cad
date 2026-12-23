@@ -381,3 +381,129 @@ fn a_run_on_a_cone_answers_at_interval() {
         }
     }
 }
+
+/// **A line as steep as the cone is read alike whichever side of that
+/// rounding puts it**: lines parallel to a ruling, or leaning off it by a
+/// few rounding steps or by a thousandth of `ε` over the run, either way.
+/// Each crosses the cone a metre of slant out and sinks toward `0.5ε`,
+/// `5ε` or `30ε` inside it over the next 100 m, falling all the way. So
+/// the run is on, neither, or off by its far end, whether or not rounding
+/// names a least point far along the line.
+#[test]
+fn a_line_as_steep_as_the_cone_is_read_by_its_ends_over_a_hundred_metres() {
+    let eps = band().zero();
+    for half_angle in HALF_ANGLES {
+        let surface = cone(half_angle);
+        for nappe in [1.0, -1.0] {
+            let (ruling, normal, across) = at_ruling(half_angle, nappe);
+            for (deep, want) in [(0.5, "on"), (5.0, "neither"), (30.0, "off")] {
+                let deep = deep * eps;
+                let aside = (2.0 * deep * half_angle.tan()).sqrt();
+                let from = frame().origin() + ruling + across * aside - normal * deep;
+                for lean in [0.0, 1e-16, 1e-15, 1e-5 * eps] {
+                    for lean in [lean, -lean] {
+                        let c = Curve3::line(from, UnitVec3::squared(ruling + normal * lean));
+                        let label = format!("{half_angle} rad, nappe {nappe}, {want}, lean {lean}");
+                        let run = Run {
+                            root: 0.0,
+                            end: 100.0,
+                        };
+                        let read = run_reading(&surface, &c, run, band());
+                        let stays = between(&surface, &c, (0.0, 100.0), band());
+                        let all = run_on(&surface, &c, run, band());
+                        let back = Run {
+                            root: 100.0,
+                            end: 0.0,
+                        };
+                        assert_eq!(all, run_on(&surface, &c, back, band()), "{label}, back");
+                        assert_eq!(all, want == "on", "{label}");
+                        match want {
+                            "on" => {
+                                assert_eq!(read, RunReading::On, "{label}");
+                                assert!(matches!(stays, Between::Stays), "{label}: {stays:?}");
+                            }
+                            "neither" => {
+                                assert!(
+                                    matches!(stays, Between::Undecided(_)),
+                                    "{label}: {stays:?}"
+                                );
+                            }
+                            _ => {
+                                assert_eq!(read, RunReading::Off, "{label}");
+                                assert!(matches!(stays, Between::Leaves), "{label}: {stays:?}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A run beside the apex is read by how far it stands off the cone, and
+/// not refused for being there**:
+///
+/// - from the apex and back to it, a run of no length: on;
+/// - along a line parallel to a ruling and passing `0.5ε`, `5ε` or `30ε`
+///   aside of the apex, from one nappe to the other. It is farthest off
+///   where it crosses the apex's plane, by that distance times the half
+///   angle's cosine, and is on, neither or off by that;
+/// - along a chord of one nappe `8ε` over the apex, level or tilted either
+///   way, whose ends are on the cone and not told from the apex's plane:
+///   neither, since its middle is in the gap.
+///
+/// Mutant: either side of the plane's crossing not read, red at the chord.
+#[test]
+fn a_run_beside_the_apex_is_read_by_how_far_it_stands_off() {
+    let eps = band().zero();
+    let apex = frame().origin();
+    for half_angle in HALF_ANGLES {
+        let surface = cone(half_angle);
+        let (ruling, _, across) = at_ruling(half_angle, 1.0);
+        let along = Curve3::line(apex, UnitVec3::squared(ruling));
+        let still = Run {
+            root: 0.0,
+            end: 0.0,
+        };
+        assert_eq!(run_reading(&surface, &along, still, band()), RunReading::On);
+        assert!(run_on(&surface, &along, still, band()));
+        for aside in [0.5, 5.0, 30.0] {
+            let past = Curve3::line(apex + across * (aside * eps), UnitVec3::squared(ruling));
+            let off = aside * eps * half_angle.cos();
+            for (root, end) in [(-1.0, 1.0), (1.0, -1.0)] {
+                let read = run_reading(&surface, &past, Run { root, end }, band());
+                let label = format!("{half_angle} rad, {aside}ε aside, {root} to {end}: {read:?}");
+                if off < eps {
+                    assert_eq!(read, RunReading::On, "{label}");
+                } else if off > band().escalate() {
+                    assert_eq!(read, RunReading::Off, "{label}");
+                } else {
+                    assert!(matches!(read, RunReading::Uncertified(Some(_))), "{label}");
+                }
+            }
+        }
+        for tilt in [0.0, 0.01, -0.01] {
+            let over = apex + frame().axis() * (8.0 * eps);
+            let chord = Curve3::line(
+                over,
+                UnitVec3::squared(frame().u_ref() + frame().axis() * tilt),
+            );
+            let (root, end) = (
+                rises_to(&surface, &chord, (0.0, -1.0), 0.0),
+                rises_to(&surface, &chord, (0.0, 1.0), 0.0),
+            );
+            for (root, end) in [(root, end), (end, root)] {
+                let label = format!("{half_angle} rad, a chord tilted {tilt}, {root} to {end}");
+                let read = run_reading(&surface, &chord, Run { root, end }, band());
+                assert!(
+                    matches!(read, RunReading::Uncertified(Some(_))),
+                    "{label}: {read:?}"
+                );
+                assert!(
+                    !run_on(&surface, &chord, Run { root, end }, band()),
+                    "{label}"
+                );
+            }
+        }
+    }
+}

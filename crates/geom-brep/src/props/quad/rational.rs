@@ -710,7 +710,8 @@ pub(super) fn rational_patch<T: Decide, R>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use geom_core::Bounds;
+
+    use geom_core::test_support::RawEnds as _;
 
     use super::super::cells::REFINED_PIECES_PER_SPAN;
     use super::super::net::knots_inside;

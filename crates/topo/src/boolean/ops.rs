@@ -2827,7 +2827,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         evented,
         |s| path.names(s),
         stop,
-        &crate::separating::OperandAxes::new(boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
     )
 }
 
@@ -7650,7 +7650,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
     let pad = boxes::sweep_pad(band);
-    let axes = crate::separating::OperandAxes::new(boxes::axis_key);
+    let axes = crate::separating::OperandAxes::new();
     let mut section_charts = ChartCache::default();
     let rows = [face_rows(a, band)?, face_rows(b, band)?];
     let mut cut_ins: Vec<SphereCutIn<T>> = Vec::new();
@@ -8296,6 +8296,11 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             geom_brep::curve_pair::on_surface::Charted::record(sphere, face.expect_described());
         let axis = axis.normalize();
         let read = |name, m: T| decide(name, Margin::of(m), band);
+        // A loop's tube along a direction from the centre.
+        let tube_along = |tube: &[_], along: Vec3<T>| {
+            interior_cuts::tube_along(tube, (cut.center, along))
+                .ok_or_else(|| corrupt("cut-in: a marched loop at a scalar with no march"))
+        };
         // The meridian plane through the circle's centre direction, or
         // through a point of it where the circle is a rim of the chart
         // ([`interior_cuts::circle_meridian`]); the one the crossings path
@@ -8405,10 +8410,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
             CutSection::Loop { tube, .. } => {
-                match interior_cuts::read_loop_tube(
-                    &interior_cuts::tube_corners(tube),
-                    cut.center,
-                    (h, k),
+                match interior_cuts::read_loop_tube::<T>(
+                    &tube_along(tube, h)?,
+                    &tube_along(tube, k)?,
                     band,
                 )
                 .map_err(esc)?
@@ -8519,10 +8523,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             )
         };
         // What a boundary hit is placed against: the circle's two
-        // crossings, low first, or every corner of the loop's tube.
+        // crossings, low first, or the heights of the loop's tube.
         enum Against<T: Real> {
             Circle([(T, T); 2]),
-            Tube(Vec<Point3<T>>),
+            Tube(Vec<(f64, f64)>),
         }
         let bounds = match crossings {
             Some(crossings) => {
@@ -8536,12 +8540,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 let CutSection::Loop { tube, .. } = &cut.section else {
                     return Err(corrupt("cut-in: a circle with no crossings"));
                 };
-                Against::Tube(
-                    interior_cuts::tube_corners(tube)
-                        .into_iter()
-                        .flatten()
-                        .collect(),
-                )
+                Against::Tube(tube_along(tube, axis)?)
             }
         };
         // A boundary hit's place against the section: `Negative` below
@@ -8555,21 +8554,20 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     (_, Sign::Positive) => Sign::Positive,
                     _ => Sign::Zero,
                 }),
-                Against::Tube(corners) => {
+                Against::Tube(heights) => {
                     // A hit at a pole (read so where it is made,
                     // `bool_sphere_cut_pole`) is an end of the
                     // half-meridian. The tube lies decidedly in the open
                     // half-plane `h` (`interior_cuts::read_loop_tube`'s
                     // half, read above), so the loop meets the meridian
                     // off the axis, between the poles: a pole is past every
-                    // crossing, by its own height. The tube's corners are
+                    // crossing, by its own height. The tube's heights are
                     // not read for it, since a piece's box near the pole
                     // can reach past the sphere's own height.
                     if pole {
                         sign_as("bool_sphere_cut_hit_pole", Margin::of(s.1))
                     } else {
-                        interior_cuts::height_against_tube(corners, (cut.center, axis), s.1, band)
-                            .map_err(esc)
+                        interior_cuts::height_against_tube(heights, s.1, band).map_err(esc)
                     }
                 }
             }
@@ -11775,7 +11773,7 @@ mod tests {
         ] {
             let other = brick::<f64>(x, y, z, tol);
             // Each brick its own cell: the axes are read off this pair.
-            let axes = crate::separating::OperandAxes::new(boxes::axis_key);
+            let axes = crate::separating::OperandAxes::new();
             for (yf, _) in other.faces() {
                 let face_box = boxes::face_box(&other, yf, pad, band);
                 assert!(face_box.overlaps(&ball_box), "{what}: the boxes overlap");

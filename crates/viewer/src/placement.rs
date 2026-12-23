@@ -812,11 +812,25 @@ pub fn senses(kind: VarKind) -> Option<[(&'static str, bool); 2]> {
     if !pose::PoseAdmits::Sensed.kinds().contains(&kind) {
         return None;
     }
+    let (same, opposed) = (MateSense::Same, MateSense::Opposed);
     Some(match kind {
-        VarKind::Plane => [("opposed", true), ("flush", false)],
+        VarKind::Plane => [(opposed.said_of(kind), true), (same.said_of(kind), false)],
         VarKind::Frame => [("same", false), ("turned over", true)],
-        _ => [("same", false), ("opposed", true)],
+        _ => [(same.said_of(kind), false), (opposed.said_of(kind), true)],
     })
+}
+
+/// **What a sense of [`senses`] does to the copy**, `turned` or not, for
+/// its radio's hover.
+pub(crate) fn sense_does(kind: VarKind, turned: bool) -> &'static str {
+    match (kind, turned) {
+        (VarKind::Plane, true) => "Rests one face against the other: for parts that touch.",
+        (VarKind::Plane, false) => "Lays the two faces level, facing the same way.",
+        (VarKind::Frame, false) => "Stands the copy the same way up as what it is mated to.",
+        (VarKind::Frame, true) => "Turns the copy upside down against what it is mated to.",
+        (_, false) => "Points the two the same way.",
+        (_, true) => "Points the two opposite ways, which turns the copy end for end.",
+    }
 }
 
 /// Whether a mate of `kind` opens turned round: its default sense.

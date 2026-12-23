@@ -1165,6 +1165,14 @@ fn run_point<T: Decide>(dist: T, band: Band) -> Result<Sign, geom_core::Indeterm
     decide("curve_face_end_run_at", Margin::of(dist), band)
 }
 
+/// Whether a point is decided off the surface, as [`between`] reads one:
+/// never on a surface with no distance here.
+pub(super) fn off<T: Decide>(surface: &geom::Surface<T>, q: Point3<T>, band: Band) -> bool {
+    height(surface, q).is_some_and(|(dist, _)| {
+        matches!(run_point(dist, band), Ok(Sign::Positive | Sign::Negative))
+    })
+}
+
 /// **Whether a span stays on a surface between two of its points**
 /// ([`between`]), and what is found between a run's ends
 /// ([`between_ends`]).
