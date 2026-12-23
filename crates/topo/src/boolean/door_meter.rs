@@ -10,21 +10,32 @@
 //! sink. A build that names none (an `--all-features` build, say) leaves
 //! the meter inert: it times nothing and writes nothing.
 //!
-//! `test op scalar faces door_µs gate_µs outcome gate_verdict`
+//! `test op scalar faces door_µs gate_µs outcome gate_verdict solids
+//! contacts census_µs census_verdict`
 //!
 //! `door_µs` is the whole call, the result gate included; `gate_µs` is
 //! that gate's finish (`ops::gate`, [`AtRestPolicy::finish`]), zero where
 //! the call reached no gate. `outcome` is `empty`, `body`, or the
 //! refusal's variant name; `gate_verdict` is `ok`, `-` where no gate ran,
-//! or the gate's findings.
+//! or the gate's findings. `gate_verdict` is the finish's, which confirms
+//! the result's records and searches for no other meeting.
+//! `census_verdict` is the full tier-3′ census over the same body and
+//! records, run here and not by the door ([`super::door_census`]): `ok`,
+//! `-` where the call returned no body, `panicked`, or the hash naming
+//! the file beside the sink, `<sink>.bodies/<hash>.json`, that holds its
+//! findings and the body they are about.
 //!
 //! It changes no result. A line it cannot write panics, so the table
 //! never undercounts in silence.
 
 use std::cell::RefCell;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::Write as _;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use geom_core::{Bounds, Decide, Tol};
+
+use super::door_census::{self, CensusReading};
 use super::{BooleanError, BooleanOp, BooleanResult};
 use crate::props::AtRestPolicy;
 
@@ -67,11 +78,14 @@ impl GateReading {
 ///
 /// When the sink will not open or take the line: an instrument that
 /// drops a record reports a table it did not measure.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards the door's scalar to the
+// census and reads no bracket of its own
 #[allow(clippy::panic)]
-pub(super) fn record<T: AtRestPolicy>(
+pub(super) fn record<T: Decide + Bounds + AtRestPolicy>(
     op: BooleanOp,
     result: &Result<BooleanResult<T>, BooleanError>,
     door: Duration,
+    tol: Tol,
 ) {
     let gate = GATE.with(|gate| gate.borrow_mut().take());
     let Some(path) = option_env!("CAD_DOOR_TIER3_METER_OUT") else {
@@ -92,8 +106,23 @@ pub(super) fn record<T: AtRestPolicy>(
     let (gate_us, verdict) = gate
         .as_ref()
         .map_or((0, "-"), |g| (g.time.as_micros(), g.verdict.as_str()));
+    let (solids, contacts, census_us, census) = match result {
+        Ok(BooleanResult::Body(r)) => {
+            let from = Instant::now();
+            let reading = door_census::read(&r.body, r.contacts(), tol);
+            let time = from.elapsed().as_micros();
+            let said = match reading {
+                CensusReading::Clean => "ok".to_string(),
+                CensusReading::Panicked => "panicked".to_string(),
+                CensusReading::Refused { findings, body } => keep(path, &findings, &body),
+            };
+            (r.body.solids().count(), r.contacts().len(), time, said)
+        }
+        Ok(BooleanResult::Empty) | Err(_) => (0, 0, 0, "-".to_string()),
+    };
     let line = format!(
-        "{}\t{op:?}\t{}\t{faces}\t{}\t{gate_us}\t{outcome}\t{verdict}\n",
+        "{}\t{op:?}\t{}\t{faces}\t{}\t{gate_us}\t{outcome}\t{verdict}\t{solids}\t{contacts}\t\
+         {census_us}\t{census}\n",
         std::thread::current().name().unwrap_or("?"),
         T::NAME,
         door.as_micros(),
@@ -106,4 +135,26 @@ pub(super) fn record<T: AtRestPolicy>(
     if let Err(e) = written {
         panic!("door-tier3-meter: the sink {path} refused a line: {e}");
     }
+}
+
+/// Writes a refused result beside the sink, once per distinct content,
+/// and answers the hash that names it.
+///
+/// # Panics
+///
+/// As [`record`].
+#[allow(clippy::panic)]
+fn keep(sink: &str, findings: &[String], body: &str) -> String {
+    let findings = door_census::array(findings.iter().map(|f| door_census::quoted(f)));
+    let text = format!("{{\"findings\":{findings},\"body\":{body}}}\n");
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    let hash = format!("{:016x}", hasher.finish());
+    let dir = std::path::PathBuf::from(format!("{sink}.bodies"));
+    let written = std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(dir.join(format!("{hash}.json")), text));
+    if let Err(e) = written {
+        panic!("door-tier3-meter: {} refused a body: {e}", dir.display());
+    }
+    hash
 }

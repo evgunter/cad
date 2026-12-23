@@ -138,6 +138,8 @@ mod cone_fuzz;
 pub mod contact_verify;
 mod discard;
 #[cfg(feature = "door-tier3-meter")]
+mod door_census;
+#[cfg(feature = "door-tier3-meter")]
 mod door_meter;
 pub(crate) mod edge_join;
 mod fan;

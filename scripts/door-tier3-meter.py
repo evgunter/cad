@@ -5,8 +5,11 @@ Runs the given crates' suites (the `ci` nextest profile) with topo's
 `door-tier3-meter` feature on, which records one line per call through
 `topo::boolean_op_with` (`crates/topo/src/boolean/door_meter.rs`), and
 prints one row per corpus: the door's summed time, the result gate's
-(tier 3, then the census over the result's own contacts), and the
-results the gate refuses.
+(tier 3, then the confirm of the result's own records), and the results
+the gate refuses. The meter also runs the full tier-3' census over each
+result against its own records, which the door does not: the table counts
+what that refuses, and each refused result's findings and body stand in
+`<records>/<crate>.bodies/`, for `scripts/door-census-classes.py`.
 
     python3 scripts/door-tier3-meter.py [--crates topo sweep] [--records DIR [--skip-run]]
 
@@ -15,6 +18,7 @@ Set `CAD_TOLERANCE_EPS` and `CARGO_TARGET_DIR` as for any suite run.
 
 import argparse
 import os
+import shutil
 import statistics
 import subprocess
 import sys
@@ -30,13 +34,20 @@ FIELDS = [
     "gate_us",
     "outcome",
     "verdict",
+    "solids",
+    "contacts",
+    "census_us",
+    "census",
 ]
 
 
-def run(crate: str, path: str) -> None:
-    # The meter's sink is compiled in (`env!`), so the path rides on the
-    # build: a fresh file per run, which a concurrent run cannot share.
-    env = dict(os.environ, CAD_DOOR_TIER3_METER_OUT=path)
+def run(crate: str, out: str, path: str) -> None:
+    # The meter's sink is compiled in (`option_env!`), so the path rides on
+    # the build. One sink per records directory, moved to the crate's own
+    # name after its run, keeps a second crate from rebuilding the first's
+    # dependencies.
+    sink = os.path.join(out, "sink.tsv")
+    env = dict(os.environ, CAD_DOOR_TIER3_METER_OUT=sink)
     subprocess.run(
         [
             "cargo",
@@ -53,6 +64,14 @@ def run(crate: str, path: str) -> None:
         check=False,
         env=env,
     )
+    if os.path.exists(sink):
+        os.rename(sink, path)
+    if os.path.exists(f"{sink}.bodies"):
+        os.rename(f"{sink}.bodies", bodies(path))
+
+
+def bodies(path: str) -> str:
+    return path.removesuffix(".tsv") + ".bodies"
 
 
 def summarize(crate: str, path: str) -> None:
@@ -78,6 +97,9 @@ def summarize(crate: str, path: str) -> None:
         f"{ratios[-1]:.0%} | {len(refused)} |"
     )
     print(f"    outcomes: {dict(outcomes.most_common())}")
+    read = [r for r in rows if r["census"] != "-"]
+    failed = [r for r in read if r["census"] != "ok"]
+    print(f"    census: {len(read)} results read, {len(failed)} refused")
     for (test, op_name, verdict), n in Counter(
         (r["test"], r["op"], r["verdict"][:120]) for r in refused
     ).most_common():
@@ -108,7 +130,8 @@ def main() -> None:
         if not args.skip_run:
             if os.path.exists(path):
                 os.remove(path)
-            run(crate, path)
+            shutil.rmtree(bodies(path), ignore_errors=True)
+            run(crate, os.path.abspath(out), path)
         summarize(crate, path)
 
 
