@@ -96,8 +96,8 @@ Line numbers cite main at `9f7f131` and drift. Each unit's lane re-greps.
   - A relation's bound is a value of the body's scalar, not a measured
     enclosure: a relation between two measured quantities is the
     multi-body door (R7).
-  - Each deciding variant carries the funnel predicate names its call site
-    gives (as `RoleNames` do today).
+  - Each deciding variant carries the funnel predicate name its call site
+    gives.
 - **R7. One multi-body walk.** The boolean volume backstop decides a
   relation between enclosures of three bodies. `SignCertificate::assembled`
   and `PastTarget::refine` become one walk over a set of certificates,
