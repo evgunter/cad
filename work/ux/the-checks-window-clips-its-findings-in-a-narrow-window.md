@@ -2,11 +2,12 @@
 id: the-checks-window-clips-its-findings-in-a-narrow-window
 kind: issue
 title: in a phone-wide window the Checks window cuts its findings off at the right edge
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P3
 cost: E
 refs: [the-checks-window-covers-the-toolbar]
+branch: ux/narrow-window
 ---
 
 ## Finding
