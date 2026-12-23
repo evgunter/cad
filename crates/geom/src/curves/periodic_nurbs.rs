@@ -510,8 +510,10 @@ impl<T: Real> PeriodicNurbs3<T> {
     }
 
     /// The base opening in the stored data's own sense, for a reading
-    /// that depends on neither the sense nor the parameter: a bound over
-    /// the whole loop, or the hull of its net.
+    /// that depends on neither the sense nor the parameter: the hull of
+    /// its net, or what the net is made of. A bound on the loop's rates or
+    /// its length is asked of the loop itself
+    /// ([`Self::length_upper_bound`]), in its own parameter.
     pub fn whole_loop(&self) -> &NurbsCurve3<T> {
         &self.base
     }
@@ -578,6 +580,69 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// ([`NurbsCurve3::speed_lower_bound`] of the base opening).
     pub fn speed_lower_bound(&self) -> geom_core::InfSpeed<T> {
         self.base.speed_lower_bound()
+    }
+
+    /// A bound on the speed over the whole loop from above
+    /// ([`NurbsCurve3::speed_upper_bound`] of the base opening).
+    pub fn speed_upper_bound(&self) -> geom_core::SupSpeed<T> {
+        self.base.speed_upper_bound()
+    }
+
+    /// A bound on `‖C″‖` over the whole loop from above
+    /// ([`NurbsCurve3::accel_upper_bound`] of the base opening): finite,
+    /// the loop having no crease, and a Lipschitz constant of `C′` across
+    /// any stretch of it, the turn's end included.
+    pub fn accel_upper_bound(&self) -> T {
+        self.base.accel_upper_bound()
+    }
+
+    /// **An upper bound on the loop's length between its parameters `a`
+    /// and `b`** (either order, any number of turns from the base turn or
+    /// from each other), in metres: whole turns at the base opening's
+    /// length bound, and the rest, less whole turns, read on an opening that
+    /// holds it ([`NurbsCurve3::length_upper_bound`]). As there, certified at `Interval` and the
+    /// same expression in round-to-nearest at `f64`, and poison where the
+    /// statement refuses; poison too at a parameter that is not a finite
+    /// number, or `2³¹` turns away.
+    ///
+    /// How many turns are taken off is picked on the brackets' outer
+    /// ends, and no pick can leave a stretch unread: a turn taken off is
+    /// charged whole, and what still falls outside the opening (by the
+    /// rounding of the turns taken off) is charged at the loop's greatest
+    /// speed.
+    pub fn length_upper_bound(&self, a: T, b: T) -> T {
+        let poison = T::from_f64(f64::NAN);
+        let (a, b) = (self.data_param(a), self.data_param(b));
+        let (lo, hi) = (a.min(b), a.max(b));
+        let (Some((from, _)), Some((_, to)), Some(turn)) = (
+            lo.structure_bracket(),
+            hi.structure_bracket(),
+            self.period.point_value(),
+        ) else {
+            return poison;
+        };
+        let count = |x: f64| (x.abs() < f64::from(i32::MAX)).then_some(x as i32);
+        let start = ((from - self.base.domain().0) / turn).floor();
+        let whole = ((to - from) / turn - 1.0).ceil().max(0.0);
+        let (Some(first), Some(last), Some(whole)) =
+            (count(start), count(start + whole), count(whole))
+        else {
+            return poison;
+        };
+        let period = Period::new(self.period);
+        let (lo, hi) = (lo - period.times(first), hi - period.times(last));
+        // The one-turn opening has half the pieces to read.
+        let in_turn = to - turn * f64::from(last) <= self.base.domain().1;
+        let opening = if in_turn { &self.base } else { &self.two_turns };
+        let (open, close) = opening.knot_values().domain();
+        let outside = (open - lo).max(T::zero()) + (hi - close).max(T::zero());
+        let rest =
+            opening.length_upper_bound(lo, hi) + opening.speed_upper_bound().to_meters(outside);
+        if whole == 0 {
+            return rest;
+        }
+        let (open, close) = self.base.knot_values().domain();
+        rest + self.base.length_upper_bound(open, close) * T::integer(whole)
     }
 
     /// **The base opening**: the clamped view over [`Self::base_span`],

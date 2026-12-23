@@ -1,0 +1,27 @@
+---
+id: a-closed-splines-length-is-read-off-its-stored-opening-not-its-own-parameter
+kind: unit
+title: A closed spline's length bound is read off its stored opening, not in its own parameter
+status: dispatched
+opened: 2026-12-23
+priority: P1
+cost: M
+branch: boxfinish/a-loops-length-is-read-in-its-own-parameter
+---
+
+`geom::carrier_speed::length_hi(carrier, a, b)` promises an upper bound
+on the carrier's length between two of its parameters. For a closed
+spline (`Curve3::Periodic`) `Kind::of` handed on
+`PeriodicNurbs3::whole_loop`, the base opening in the stored data's own
+sense, and `NurbsCurve3::length_upper_bound` then read `a` and `b` on it.
+They are the loop's parameters. The opening knows neither that a loop run
+back negates them nor that the loop goes on past its turn.
+
+**Measured** on a loop of 23 knots, over 12 stretches, forward and run
+back, at `f64` and `Interval` (`crates/geom/tests/curves/a_closed_splines_length.rs`):
+88 of 96 readings were below the stretch's length. The 8 that held are
+the forward loop's stretches inside its base turn. On a loop run back
+nearly every reading was zero; a stretch across the forward loop's seam
+of 3.40 m read 1.47 m, and one of 2.84 m past it read 0.
+
+**Review tier:** single, FULL, M (a bound that other proofs rest on).
