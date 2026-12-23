@@ -15,8 +15,8 @@ use editor_core::report::MassBudget;
 use editor_core::stackup::stackup;
 use editor_core::{
     Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar, GeomPred,
-    LoopProgram, MeasurePrimitive, NamePat, Node, NodeResult, ProfileDoc, ProfileProgram,
-    RecipeNodeId, Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, evaluate, select_where,
+    LoopProgram, MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
+    Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, evaluate, select_where,
 };
 use fixture::{Recorder, len, scl};
 use geom_core::Tol;
@@ -42,11 +42,9 @@ fn failures(
     let read = |ev: &editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>| {
         ev.order
             .iter()
-            .filter_map(|id| match ev.result(*id) {
-                Some(NodeResult::Failed(e)) => {
-                    Some(format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
-                }
-                _ => None,
+            .filter_map(|id| {
+                crate::fixture::own_failure(ev, *id)
+                    .map(|e| format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
             })
             .collect::<Vec<_>>()
     };

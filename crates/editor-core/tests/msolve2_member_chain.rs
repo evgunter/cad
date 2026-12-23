@@ -29,8 +29,8 @@ use crate::fixture;
 use editor_core::pose::{PoseDef, RoleRead};
 use editor_core::{
     CapEnd, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, FreeValue, FreeVar,
-    Mate, MateFault, MateRef, MateSide, Node, NodeErrorKind, NodeResult, Operand, OperandSlot,
-    ProfileDoc, RecipeNodeId, RoleSeg, SitedRef, StableName, VarId, VarName, product,
+    Mate, MateFault, MateRef, MateSide, Node, NodeErrorKind, Operand, OperandSlot, ProfileDoc,
+    RecipeNodeId, RoleSeg, SitedRef, StableName, VarId, VarName, product,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::seat::{assert_seated as assert_seated_named, seat_map as seat_map_named};
@@ -305,8 +305,8 @@ fn assert_placed(doc: &ProfileDoc, opts: &EvalOptions, cap: RecipeNodeId, what: 
 /// **The cap's target does not resolve**: the placement refuses with
 /// its first mate's target unevaluated, on the selection's own refusal.
 fn assert_target_unresolved(ev: &Evaluation<f64>, cap: RecipeNodeId, what: &str) {
-    let refusal = match ev.result(cap) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    let refusal = match crate::fixture::own_failure(ev, cap) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Mate(fault) => match &**fault {
                 MateFault::SideUnevaluated {
                     side: MateSide::To,
@@ -317,7 +317,10 @@ fn assert_target_unresolved(ev: &Evaluation<f64>, cap: RecipeNodeId, what: &str)
             },
             other => panic!("{what}: expected a mate refusal, got {other:?}"),
         },
-        other => panic!("{what}: expected the cap to refuse, got {other:?}"),
+        None => panic!(
+            "{what}: expected the cap to refuse, got {:?}",
+            ev.stand(cap)
+        ),
     };
     assert!(
         matches!(refusal, NodeErrorKind::SelectResolve { .. }),
