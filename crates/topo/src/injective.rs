@@ -56743,7 +56743,8 @@ mod presentation_rows {
             let (x, y) = (phi.cos() + k * d.0, phi.sin() / half + k * d.1);
             Point3::new(iv0(x), iv0(y * half), iv0(y * half))
         };
-        let dir = v3a([d.0, d.1 * half, d.1 * half]);
+        // Unit in intervals: a rounding off one, `checked` reads none.
+        let dir = v3a([d.0, d.1 * half, d.1 * half]).normalize();
         let chord = Curve3::line(at(0.0), geom_core::UnitVec3::checked(dir));
         disc.edges[1] = Rim {
             stated: None,
@@ -56937,33 +56938,35 @@ mod presentation_rows {
     }
 
     /// **A cell the surface does not sign yet is split, not refused**
-    /// ([`signs_its_rows`]): a thin corner on the row of
-    /// [`chorded`] against [`steep`]'s reflex corner, in a cell too coarse
-    /// for the cylinder to sign and in one that it signs. Red if the row is
-    /// refused though the surface holds its edge.
+    /// ([`signs_its_rows`]): corners on the row of [`chorded`] against
+    /// [`steep`]'s reflex corner, in a cell too coarse for the cylinder to
+    /// sign and in one that it signs. Red if the row is refused though the
+    /// surface holds its edge.
     #[test]
     fn a_corner_on_a_row_too_coarse_for_the_surface_is_split() {
-        let (phi, half) = (0.3_f64, 0.5_f64.sqrt());
+        let (phi, half) = (0.1_f64, 0.5_f64.sqrt());
         let (px, py, v) = (phi.cos(), phi.sin() / half, phi.sin());
         let local = at_the_corner();
         let (s, wall) = steep((phi, true), 2.0);
-        let (plane, disc) = chorded((phi, true), 15.0_f64.to_radians());
-        for (h, signed) in [(0.4, false), (1e-3, true)] {
-            let x = lean_piece(1, &s, &wall, &local, ((phi - h, phi + h), (v - h, v + h)));
-            let cell = ((px - h, px + h), (py - h, py + h));
-            let y = lean_piece(2, &plane, &disc, &local, cell);
-            let near = Near {
-                edges: vec![(0, 0)],
-                vertices: vec![vertex(1)],
-            };
-            let none = FacePoses::default();
-            for (p, q) in [(&x, &y), (&y, &x)] {
-                let got = departure(p, q, &near, band(), true, (&none, &none));
-                let as_said = match signed {
-                    true => matches!(got, Outcome::Certified { .. }),
-                    false => matches!(got, Outcome::Split { .. }),
+        for turn in [5.0_f64, 30.0, 60.0, 90.0, 130.0, 160.0] {
+            let (plane, disc) = chorded((phi, true), turn.to_radians());
+            for (h, signed) in [(0.2, false), (1e-3, true)] {
+                let x = lean_piece(1, &s, &wall, &local, ((phi - h, phi + h), (v - h, v + h)));
+                let cell = ((px - h, px + h), (py - h, py + h));
+                let y = lean_piece(2, &plane, &disc, &local, cell);
+                let near = Near {
+                    edges: vec![(0, 0)],
+                    vertices: vec![vertex(1)],
                 };
-                assert!(as_said, "{h:e}: {got:?}");
+                let none = FacePoses::default();
+                for (p, q) in [(&x, &y), (&y, &x)] {
+                    let got = departure(p, q, &near, band(), true, (&none, &none));
+                    let as_said = match signed {
+                        true => matches!(got, Outcome::Certified { .. }),
+                        false => matches!(got, Outcome::Split { .. }),
+                    };
+                    assert!(as_said, "{turn}°, {h:e}: {got:?}");
+                }
             }
         }
     }
