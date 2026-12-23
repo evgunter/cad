@@ -20,3 +20,4 @@ Served versions, read from each designer's transcript: A `claude-fable-5-2` (Fab
 Round 2, tokens as the harness reports them for the agent at the end of the round: corners B 268122, split-wall B 299869. Each was shown the other's round-1 report, PR 9727, PR 8972's decision 2 (corners), and that both forks need a one-sided claim.
 Corners A 162754, split-wall A 179447.
 Round 3: split-wall A 186719, B 307975; agreed.
+Round 3: corners A 171382, B 290222; B keeps two facts at a tied vertex, A one.
