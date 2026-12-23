@@ -641,10 +641,12 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
 ///
 /// None is located for refinement ([`Refused`]): the reader's own
 /// refusals carry no residual a denser carrier drives down. An
-/// escalation is a cone's lever undecided by the band at a part beside
-/// the apex, which no refit moves; a carrier with no net over a span is
-/// a closed form's (a fitted carrier is its own net); and the rest are
-/// the composite refusing the kernel's own data.
+/// escalation or a sector is a face's nappe undecided at the window's
+/// middle, which no refit moves, and a search reads the whole carrier
+/// ([`crate::pcurve_cache::Limb2Locus::Carrier`]) and asks for none; a
+/// carrier with no net over a span is a closed form's (a fitted carrier
+/// is its own net); and the rest are the composite refusing the
+/// kernel's own data.
 fn offset_refusal(e: crate::PcurveCertifyError) -> SsiError {
     use crate::PcurveCertifyError as E;
     match e {
