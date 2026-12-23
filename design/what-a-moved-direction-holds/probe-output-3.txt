@@ -1,0 +1,122 @@
+== 1. one image, length off one (2,000,000 draws)
+raw  median     0.70  p99     3.32  max     7.90
+norm median     0.47  p99     1.46  max     2.41
+step median     0.33  p99     1.05  max     1.69
+normalized again: same bits 94.05%; a third time 98.94%; image of -v not -image: 0
+== worked case: (0.6, 0.8, 0) turned 7 degrees about (1, 2, 3), again and again
+first squared at move 29: length off -14.85 u before it, factor 1 -17.00 u
+== 2. chains, 400 lines of 1000 m through a point 500 m back, and circles of radius 500 m
+   along = the stored end's miss of its moved vertex along the line, u*1000 m;
+   circ = a moved point's distance from its moved centre less the kept radius, u*1000 m
+-- a fresh turn, stored (keep) matrix, 1 moves; today squares 0.000% of images
+   raw   length median     0.70  p99     3.55  max     4.54   along median     0.53  p99     1.92  max     2.04
+   today  length median     0.70  p99     3.55  max     4.54   along median     0.53  p99     1.92  max     2.04
+   norm  length median     0.45  p99     1.45  max     1.77   along median     0.91  p99     4.30  max     5.03
+   step  length median     0.32  p99     1.08  max     1.20   along median     0.82  p99     3.48  max     5.03
+   read  length median     0.45  p99     1.45  max     1.77   along median     0.91  p99     4.30  max     5.03
+   circ                                                      median     0.51  p99     1.54  max     2.56
+-- a fresh turn, stored (keep) matrix, 10 moves; today squares 0.000% of images
+   raw   length median     2.30  p99     7.90  max     9.68   along median     1.49  p99     5.72  max     6.68
+   today  length median     2.30  p99     7.90  max     9.68   along median     1.49  p99     5.72  max     6.68
+   norm  length median     0.54  p99     1.51  max     1.86   along median     2.37  p99     8.98  max    11.35
+   step  length median     0.28  p99     0.93  max     1.27   along median     2.33  p99     8.72  max    10.23
+   read  length median     0.47  p99     1.71  max     2.10   along median     2.33  p99     8.59  max    11.00
+   circ                                                      median     1.02  p99     4.61  max     5.12
+-- a fresh turn, stored (keep) matrix, 100 moves; today squares 0.190% of images
+   raw   length median     6.70  p99    25.20  max    31.97   along median     4.16  p99    15.71  max    18.79
+   today  length median     4.84  p99    14.21  max    16.54   along median     4.16  p99    15.62  max    18.45
+   norm  length median     0.55  p99     1.51  max     1.65   along median     6.90  p99    26.73  max    32.28
+   step  length median     0.33  p99     1.07  max     1.12   along median     6.91  p99    26.89  max    33.54
+   read  length median     0.44  p99     1.71  max     2.10   along median     6.79  p99    25.96  max    32.55
+   circ                                                      median     3.58  p99    12.29  max    16.38
+-- a fresh turn, stored (keep) matrix, 1000 moves; today squares 0.334% of images
+   raw   length median    21.40  p99    78.53  max    91.17   along median    13.51  p99    53.47  max    65.11
+   today  length median     4.80  p99    14.89  max    16.60   along median    13.79  p99    59.45  max    64.05
+   norm  length median     0.55  p99     1.55  max     1.89   along median    22.90  p99    74.51  max   106.79
+   step  length median     0.35  p99     0.99  max     1.23   along median    23.05  p99    74.85  max   105.03
+   read  length median     0.43  p99     1.73  max     2.14   along median    22.83  p99    73.55  max   105.60
+   circ                                                      median    11.78  p99    43.52  max    51.20
+-- a fresh turn, polar-stepped matrix, 1 moves; today squares 0.000% of images
+   raw   length median     0.48  p99     1.82  max     2.40   along median     0.45  p99     1.85  max     2.26
+   today  length median     0.48  p99     1.82  max     2.40   along median     0.45  p99     1.85  max     2.26
+   norm  length median     0.38  p99     1.30  max     1.56   along median     0.71  p99     2.38  max     3.07
+   step  length median     0.29  p99     1.05  max     1.23   along median     0.71  p99     2.38  max     3.07
+   read  length median     0.38  p99     1.30  max     1.56   along median     0.71  p99     2.38  max     3.07
+   circ                                                      median     0.51  p99     1.02  max     1.02
+-- a fresh turn, polar-stepped matrix, 10 moves; today squares 0.000% of images
+   raw   length median     1.00  p99     4.20  max     5.26   along median     1.30  p99     5.80  max     6.96
+   today  length median     1.00  p99     4.20  max     5.26   along median     1.30  p99     5.80  max     6.96
+   norm  length median     0.54  p99     1.55  max     1.67   along median     1.19  p99     4.56  max     5.96
+   step  length median     0.31  p99     1.09  max     1.26   along median     1.15  p99     4.69  max     5.96
+   read  length median     0.47  p99     1.49  max     1.79   along median     1.13  p99     4.54  max     4.86
+   circ                                                      median     0.51  p99     2.56  max     3.58
+-- a fresh turn, polar-stepped matrix, 100 moves; today squares 0.005% of images
+   raw   length median     3.46  p99    13.39  max    20.08   along median     4.22  p99    16.83  max    23.52
+   today  length median     3.46  p99    12.97  max    16.65   along median     4.22  p99    16.83  max    22.39
+   norm  length median     0.53  p99     1.42  max     1.51   along median     3.71  p99    13.13  max    15.78
+   step  length median     0.33  p99     1.04  max     1.28   along median     3.79  p99    12.99  max    15.17
+   read  length median     0.46  p99     1.53  max     1.94   along median     3.63  p99    13.01  max    15.60
+   circ                                                      median     2.05  p99     7.68  max     8.70
+-- a fresh turn, polar-stepped matrix, 1000 moves; today squares 0.091% of images
+   raw   length median    10.98  p99    40.53  max    42.14   along median    14.17  p99    53.80  max    66.82
+   today  length median     4.91  p99    14.62  max    16.55   along median    14.32  p99    53.97  max    79.72
+   norm  length median     0.58  p99     1.43  max     1.61   along median    11.00  p99    44.68  max    57.31
+   step  length median     0.30  p99     0.98  max     1.28   along median    11.11  p99    45.09  max    58.45
+   read  length median     0.35  p99     1.70  max     1.94   along median    11.05  p99    44.49  max    57.49
+   circ                                                      median     6.66  p99    23.04  max    26.62
+-- one repeated turn, stored (keep) matrix, 1 moves; today squares 0.000% of images
+   raw   length median     0.67  p99     3.25  max     4.23   along median     0.66  p99     1.99  max     2.28
+   today  length median     0.67  p99     3.25  max     4.23   along median     0.66  p99     1.99  max     2.28
+   norm  length median     0.50  p99     1.43  max     1.52   along median     0.94  p99     3.64  max     4.28
+   step  length median     0.33  p99     1.01  max     1.42   along median     0.90  p99     3.59  max     4.28
+   read  length median     0.50  p99     1.43  max     1.52   along median     0.94  p99     3.64  max     4.28
+   circ                                                      median     0.51  p99     1.54  max     2.56
+-- one repeated turn, stored (keep) matrix, 10 moves; today squares 0.700% of images
+   raw   length median     4.20  p99    28.22  max    37.83   along median     1.46  p99     5.80  max     6.92
+   today  length median     3.89  p99    14.88  max    16.28   along median     1.46  p99     5.80  max     7.15
+   norm  length median     0.57  p99     1.46  max     2.09   along median     4.15  p99    28.91  max    39.67
+   step  length median     0.30  p99     1.03  max     1.27   along median     4.12  p99    27.87  max    39.69
+   read  length median     0.46  p99     1.55  max     1.76   along median     4.02  p99    28.95  max    38.90
+   circ                                                      median     2.56  p99    13.31  max    23.04
+-- one repeated turn, stored (keep) matrix, 100 moves; today squares 2.913% of images
+   raw   length median    37.63  p99   306.70  max   522.37   along median     4.48  p99    17.92  max    21.33
+   today  length median     7.78  p99    16.14  max    16.52   along median     4.56  p99    16.31  max    21.65
+   norm  length median     0.52  p99     1.47  max     1.70   along median    38.02  p99   302.33  max   509.41
+   step  length median     0.33  p99     0.99  max     1.30   along median    37.52  p99   303.22  max   510.62
+   read  length median     0.40  p99     1.58  max     1.77   along median    38.13  p99   301.47  max   510.75
+   circ                                                      median    18.43  p99   117.76  max   184.83
+-- one repeated turn, stored (keep) matrix, 1000 moves; today squares 3.369% of images
+   raw   length median   422.16  p99  2308.97  max  4877.24   along median    14.81  p99    56.90  max    61.62
+   today  length median     7.07  p99    15.50  max    16.04   along median    18.04  p99    73.74  max   114.90
+   norm  length median     0.50  p99     1.43  max     1.66   along median   438.23  p99  2318.04  max  4865.74
+   step  length median     0.34  p99     0.96  max     1.25   along median   438.31  p99  2318.66  max  4865.29
+   read  length median     0.48  p99     1.69  max     2.02   along median   438.57  p99  2318.68  max  4864.92
+   circ                                                      median   210.43  p99  1270.27  max  1570.30
+-- one repeated turn, polar-stepped matrix, 1 moves; today squares 0.000% of images
+   raw   length median     0.45  p99     1.87  max     2.36   along median     0.58  p99     2.07  max     2.15
+   today  length median     0.45  p99     1.87  max     2.36   along median     0.58  p99     2.07  max     2.15
+   norm  length median     0.39  p99     1.40  max     1.60   along median     0.80  p99     2.37  max     3.24
+   step  length median     0.30  p99     0.99  max     1.35   along median     0.72  p99     2.26  max     3.24
+   read  length median     0.39  p99     1.40  max     1.60   along median     0.80  p99     2.37  max     3.24
+   circ                                                      median     0.51  p99     1.02  max     1.54
+-- one repeated turn, polar-stepped matrix, 10 moves; today squares 0.000% of images
+   raw   length median     1.77  p99     5.50  max     6.07   along median     1.62  p99     5.81  max     6.45
+   today  length median     1.77  p99     5.50  max     6.07   along median     1.62  p99     5.81  max     6.45
+   norm  length median     0.57  p99     1.52  max     1.91   along median     1.76  p99     5.97  max     7.44
+   step  length median     0.32  p99     0.96  max     1.17   along median     1.73  p99     5.75  max     7.34
+   read  length median     0.47  p99     1.40  max     1.86   along median     1.64  p99     5.91  max     7.55
+   circ                                                      median     1.02  p99     3.58  max     4.10
+-- one repeated turn, polar-stepped matrix, 100 moves; today squares 0.490% of images
+   raw   length median    12.36  p99    44.40  max    72.73   along median     4.51  p99    16.22  max    23.26
+   today  length median     6.29  p99    15.87  max    16.54   along median     4.62  p99    16.45  max    23.26
+   norm  length median     0.56  p99     1.45  max     1.57   along median    12.70  p99    46.48  max    68.61
+   step  length median     0.33  p99     0.96  max     1.13   along median    12.80  p99    47.28  max    68.61
+   read  length median     0.43  p99     1.60  max     1.69   along median    12.41  p99    48.01  max    69.75
+   circ                                                      median     6.66  p99    23.04  max    27.14
+-- one repeated turn, polar-stepped matrix, 1000 moves; today squares 0.869% of images
+   raw   length median   126.28  p99   425.32  max   554.45   along median    15.05  p99    53.60  max    62.36
+   today  length median     6.98  p99    15.76  max    16.74   along median    15.69  p99    54.28  max    61.64
+   norm  length median     0.59  p99     1.54  max     1.80   along median   127.69  p99   407.84  max   548.83
+   step  length median     0.36  p99     1.03  max     1.27   along median   127.43  p99   407.53  max   551.21
+   read  length median     0.36  p99     1.59  max     1.91   along median   127.03  p99   408.05  max   549.65
+   circ                                                      median    62.98  p99   220.16  max   244.74

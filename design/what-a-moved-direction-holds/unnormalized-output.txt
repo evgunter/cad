@@ -1,0 +1,21 @@
+1. f64 cost per call, ns (best of 15): held unit | v/|v| with the prescale | plain v/|v|
+   point at t, a new line each time : 12.75 | 19.90 | 17.02
+   signed distance to a new plane   : 12.51 | 19.62 | 16.43
+   one line at many t: read once 1.93 | read each time 14.42
+2. Interval: width of a direction over that of the same one held unit (median, worst; 20,000 draws)
+   operand half-width 0e0: moved line x1.90 (x2.54)
+     derived, generation 1: x2.29 (x2.67), 7.5e1 u wide
+     derived, generation 2: x3.93 (x4.94), 2.1e2 u wide
+     derived, generation 3: x6.67 (x9.18), 5.4e2 u wide
+     derived, generation 4: x11.41 (x16.90), 1.3e3 u wide
+     derived, generation 5: x19.80 (x33.79), 3.1e3 u wide
+     derived, generation 6: x34.73 (x63.73), 7.3e3 u wide
+   operand half-width 1e-6: moved line x1.15 (x1.54)
+     derived, generation 1: x2.24 (x2.37), 2.9e10 u wide
+     derived, generation 2: x4.34 (x5.15), 6.9e10 u wide
+     derived, generation 3: x8.11 (x10.63), 1.6e11 u wide
+     derived, generation 4: x15.02 (x21.26), 3.7e11 u wide
+     derived, generation 5: x27.74 (x43.26), 8.7e11 u wide
+     derived, generation 6: x51.20 (x83.96), 2.0e12 u wide
+3. of 20000 integer pairs exactly square: v·w is the point box [0,0] for 19999; of the unit-held pairs, f64 dot is 0 for 7876, and the box holds zero for 19999
+   an unmoved chord's end from its vertex, u·length: as given 0.32 (worst 1.93), held unit 0.40 (worst 2.19)

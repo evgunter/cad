@@ -138,9 +138,9 @@ fn main() {
     );
     for (same, polar) in [(false, false), (false, true), (true, false), (true, true)] {
         for steps in [1usize, 10, 100, 1000] {
-            let names = ["raw ", "today", "norm", "step"];
-            let mut len: [Vec<f64>; 4] = Default::default();
-            let mut miss: [Vec<f64>; 4] = Default::default();
+            let names = ["raw ", "today", "norm", "step", "read"];
+            let mut len: [Vec<f64>; 5] = Default::default();
+            let mut miss: [Vec<f64>; 5] = Default::default();
             let mut circ = vec![];
             let (mut squared, mut tot) = (0u32, 0u32);
             for _ in 0..400 {
@@ -149,7 +149,7 @@ fn main() {
                 let mut c = Vec3::new(0.0, 0.0, 0.0) + r.unit().get() * 100.0;
                 let mut e = c + r.unit().get() * 500.0;
                 let r0 = (e - c).norm();
-                let (mut v, mut td, mut t) = ([d0.get(); 4], d0, 1000.0);
+                let (mut v, mut td, mut t) = ([d0.get(); 5], d0, 1000.0);
                 let mut m = r.turn();
                 if polar {
                     m = stepped(m);
@@ -171,7 +171,9 @@ fn main() {
                     v[2] = (m * v[2]).normalize();
                     v[3] = step(m * v[3]);
                 }
-                for k in 0..4 {
+                // round 3: never made unit in storage, divided at the read
+                v[4] = v[0].normalize();
+                for k in 0..5 {
                     len[k].push(off(v[k]));
                     let end = if k == 1 { t } else { 1000.0 };
                     miss[k].push((o + v[k] * end - p).dot(v[k]) / (U * 1000.0));
@@ -188,7 +190,7 @@ fn main() {
                 },
                 100.0 * f64::from(squared) / f64::from(tot)
             );
-            for k in 0..4 {
+            for k in 0..5 {
                 println!(
                     "   {}  length {}   along {}",
                     names[k],
