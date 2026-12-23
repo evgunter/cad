@@ -53,6 +53,8 @@ it does not move when the selection changes.
 - With a tool open the pane shows only that tool. If the selected node
   failed, its name and its failure are under the tool as well, because
   no other place says a failure in full.
+- Opening a tool brings the pane to the front of its tabs. The **View**
+  tab can be put over an open tool, and stays there.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made. An editor that is left while it holds an unfinished draft
   lets the draft go, and says so.

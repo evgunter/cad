@@ -3647,6 +3647,12 @@ impl eframe::App for ViewerApp {
                         .id_salt("create_bar")
                         .show(ui, |ui| behavior.create_bar_ui(ui));
                 });
+                // A tool opened behind the View tab would be open and
+                // unseen.
+                if behavior.tools.take_opened() {
+                    self.tree
+                        .make_active(|_, tile| matches!(tile, Tile::Pane(Pane::Properties)));
+                }
                 self.tree.ui(&mut behavior, ui);
             });
         ops.append(&mut toolbar_ops);
@@ -29006,6 +29012,107 @@ mod properties_pane_tests {
                     .is_ok()),
                 "a value the gesture wrote as zero is a literal, whose unit can be picked"
             );
+        }
+
+        /// **A datum's mate that has landed reads as landed**, whichever
+        /// came first, the plane or the face: the editor's row says the
+        /// body whose face it meets, and no line asks for a pick the
+        /// bundle holds.
+        ///
+        /// *Breaks if* the landed row reads as empty ("pick a flat face"),
+        /// or a line says a pick is wanted.
+        #[test]
+        fn a_datums_landed_mate_reads_as_landed() {
+            let cap = Selection::Face(cap_of(pncad::prelude::CapEnd::End));
+            for face_first in [true, false] {
+                let mut driven = Driven::with(Vec::new());
+                driven.select(if face_first {
+                    cap.clone()
+                } else {
+                    Selection::Node(extrude())
+                });
+                driven.settle();
+                driven.click(crate::pane::create::ADD_FEATURE);
+                driven.click("New plane");
+                driven.settle();
+                if !face_first {
+                    driven.select(cap.clone());
+                }
+                let datum = last(&driven, Node::is_datum);
+                let bundle = driven.app.session.committed_doc().node(datum);
+                assert!(
+                    bundle
+                        .and_then(Node::bundle)
+                        .is_some_and(|held| held.iter().any(|c| c.mate().is_some())),
+                    "the premise: the mate landed"
+                );
+                let runs: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
+                let to = runs.iter().position(|run| run == "to:").expect("its `to`");
+                assert_eq!(
+                    runs[to + 1..to + 4],
+                    ["plane", "on", "the copy of Extrude"],
+                    "face first {face_first}: {runs:?}"
+                );
+                assert!(
+                    !runs.iter().any(|run| run.contains("pick a flat face")
+                        || run.contains("none picked")
+                        || run.contains("picked yet")),
+                    "face first {face_first}: {runs:?}"
+                );
+            }
+        }
+
+        /// **A tool opens where the person can see it**: New plane and the
+        /// Place tool pressed with the View tab over the Properties bring
+        /// the Properties back, and `edit placement` pressed low in the
+        /// pane opens the editor from its top, the pointer left where it
+        /// pressed. The View tab goes back over an open tool when the
+        /// person puts it there, and stays.
+        ///
+        /// *Breaks if* a tool opens behind the tab, the form's first line
+        /// is scrolled out of view, or an open tool takes the tab back
+        /// every frame.
+        #[test]
+        fn a_tool_opens_where_the_person_can_see_it() {
+            use crate::widgets::CLOSE;
+            let place = crate::tools::ToolKind::Place.button();
+            for (menu, door) in [
+                (crate::pane::create::ADD_FEATURE, "New plane"),
+                (crate::pane::create::ASSEMBLE_PARTS, &*place),
+            ] {
+                let mut driven = Driven::with(Vec::new());
+                driven.quiet();
+                driven.click("View");
+                driven.quiet();
+                driven.click(menu);
+                driven.click(door);
+                driven.quiet();
+                assert_eq!(driven.each(CLOSE).len(), 1, "{door} is in view");
+                driven.click("View");
+                driven.quiet();
+                assert!(driven.app.tools.placement().is_some(), "hidden, not closed");
+                assert!(
+                    driven.each(CLOSE).is_empty(),
+                    "{door}: the tab stays over it"
+                );
+            }
+
+            let mut driven = Driven::with(Vec::new());
+            driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
+            let door = crate::pane::properties::EDIT_PLACEMENT;
+            let at = Driven::only(&driven.quiet(), door);
+            driven.hovered(at);
+            driven.click_at(at);
+            for _ in 0..4 {
+                let painted = driven.hovered(at);
+                assert!(
+                    painted
+                        .iter()
+                        .any(|(run, _)| run.starts_with("Place: editing"))
+                        && painted.iter().any(|(run, _)| run.starts_with("into: ")),
+                    "the form is in view: {painted:?}"
+                );
+            }
         }
     }
 

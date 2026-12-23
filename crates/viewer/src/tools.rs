@@ -882,6 +882,8 @@ pub struct Tools {
     /// The face selected when it was asked for, which that row reads on
     /// its far side ([`Self::awaiting_datum`]).
     datum_face: Option<crate::session::FaceSelection>,
+    /// Whether a tool opened since the last frame ([`Self::take_opened`]).
+    opened: bool,
 }
 
 /// **What the Properties pane edits**: one thing, so a click has one
@@ -978,6 +980,7 @@ impl Tools {
 
     /// `next` open in place of what was, which is handed back.
     fn swap(&mut self, next: Option<OpenTool>) -> Option<OpenTool> {
+        self.opened |= next.is_some();
         let was = core::mem::replace(&mut self.open, next);
         if let Some(OpenTool::ProfileOnFace(tool)) = &was {
             self.on_face_rest = tool.clone().at_rest();
@@ -1566,6 +1569,7 @@ impl Tools {
             left,
             datum_kind: _,
             datum_face: _,
+            opened,
         } = core::mem::take(self);
         *self = Self {
             // A drop is said over the document that follows it.
@@ -1576,6 +1580,15 @@ impl Tools {
         // Which tool is open is chrome; what it holds is not. A
         // re-pick's slot is the replaced document's: it closes.
         self.put(kind.and_then(OpenTool::fresh), DropWhy::DocumentMoved);
+        // It was open already: nobody asked to see it now.
+        self.opened = opened;
+    }
+
+    /// **Whether a tool opened since this was last asked**, by whichever
+    /// door: the window then brings the pane that draws it to the front.
+    /// The person may put another over it afterwards.
+    pub fn take_opened(&mut self) -> bool {
+        core::mem::take(&mut self.opened)
     }
 
     /// **Feed one frame's operations to the open tool.**
