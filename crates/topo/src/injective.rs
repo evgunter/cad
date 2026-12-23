@@ -30462,8 +30462,11 @@ mod presentation_rows {
     /// - two that overlap from 40° to 60°: a blade through either and
     ///   through both;
     /// - two that share the ray at 50°, each on a rim of its own: a blade
-    ///   along the ray, and a wall rising from it that shares one of the
-    ///   two rims, whose points the other sector's rim holds unshared;
+    ///   along the ray, and a wall rising from it that shares neither rim.
+    ///   One that shares a rim is certified against this face: it meets
+    ///   the floor's plane on the shared edge alone. The other rim lies
+    ///   along that edge too, and the pair that refuses it is the two
+    ///   rims' walls, both on the ray and sharing the vertex alone;
     /// - a sector on the far side of the shared rim at 0°: a face lying in
     ///   the floor on that side of the rim, over the far sector.
     ///
@@ -30506,9 +30509,13 @@ mod presentation_rows {
             }
             // Rim 0 is the first sector's at 50°, rim 3 the second's.
             let ray = floor(&[(0.0, 50.0), (50.0, 100.0)]);
+            assert!(
+                !certifies_pinched(&ray, &up(50.0, 9), &two, &[]),
+                "{laid}: a wall on the shared ray, sharing neither rim"
+            );
             for (rim, key) in [(0, 1), (3, 4)] {
                 assert!(
-                    !certifies_pinched(&ray, &up(50.0, key), &two, &[(rim, 1)]),
+                    certifies_pinched(&ray, &up(50.0, key), &two, &[(rim, 1)]),
                     "{laid}: a wall on the shared ray, sharing rim {rim}"
                 );
             }
@@ -30524,15 +30531,25 @@ mod presentation_rows {
                 "{laid}: a face over the sector past the shared rim"
             );
         }
+        let h = heading(50.0);
+        let lean = [0.5 * h[1], -0.5 * h[0], 0.75_f64.sqrt()];
+        let leant = sector_at_vertex_1(cross(h, lean), h, lean, (4, 21));
+        assert!(
+            !certifies_pinched(&up(50.0, 1), &leant, &two, &[]),
+            "the two rims' walls, both on the ray at 50°"
+        );
     }
 
-    /// **A visit wound against the face's other certifies nothing**: a
-    /// ring's two uses and its walk run backward, its sector the 325° round
-    /// the other way, so the two cover the floor about the vertex. No
-    /// blade is parted from it, over either sector as built or in a gap
-    /// that is one only of the other winding.
+    /// **A ring is read the way it is wound**: with a ring's two uses and
+    /// its walk run backward, its sector from 200° to 235° is the 325°
+    /// round the other way, the face its rows state. A [`blade`] anywhere
+    /// in that is not parted from it, over the other loop's sector or
+    /// where only the backward winding holds the floor, and one in the gap
+    /// it leaves is. That a ring winds the right way is the face
+    /// validation's to decide. Red if a visit's sector is read off its
+    /// angle, or a sector past a straight angle is dropped.
     #[test]
-    fn a_ring_wound_the_wrong_way_is_parted_from_no_blade() {
+    fn a_ring_wound_backward_is_read_as_its_rows_state_it() {
         let mut f = floor_pinched(&[(0.0, 50.0), (200.0, 235.0)]);
         let visits = visits_of(&f.1);
         for r in &mut f.1.edges[2..] {
@@ -30543,7 +30560,11 @@ mod presentation_rows {
             rings: vec![visits[1].iter().rev().map(|&(i, p)| (i, !p)).collect()],
         });
         let two = both_rims_and_vertex_1();
-        for deg in [25.0, 120.0, 217.0, 300.0] {
+        assert!(
+            certifies_pinched(&f, &blade(217.0, 85.0), &two, &[]),
+            "the control, a blade in the gap it leaves"
+        );
+        for deg in [25.0, 120.0, 300.0] {
             for tilt in [85.0, 30.0] {
                 assert!(
                     !certifies_pinched(&f, &blade(deg, tilt), &two, &[]),

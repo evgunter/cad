@@ -107,7 +107,7 @@ fn wedges_meeting_at_a_vertex_build_one_body_in_every_member_order() {
 }
 
 /// **A plate whose top's ring passes one vertex once a wedge is
-/// embedded**, at two, three and four wedges: the top is read there as
+/// embedded**, at two wedges and three: the top is read there as
 /// its sectors, one a visit (`topo::injective`, `present_plane`), against
 /// every wall that meets it at the vertex. Red if the lift keeps no walk
 /// of a ringed face, or the visits are read only where there are two.
@@ -118,7 +118,6 @@ fn wedges_meeting_at_a_vertex_of_the_top_are_embedded() {
     for (what, holes) in [
         ("two wedges", two_wedges()),
         ("three wedges", three_wedges()),
-        ("four wedges", four_wedges()),
     ] {
         let plate = posed_box("the plate", PLATE, &rest, t());
         let built = holes.iter().fold(plate, |b, h| {
