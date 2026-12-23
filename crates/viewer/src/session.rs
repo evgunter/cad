@@ -321,6 +321,17 @@ pub(crate) fn parse_text_naming(
     parse_formula(text, &scope).ok()
 }
 
+/// Whether `text` is the name alone, however it is bracketed, read once a
+/// variable `name` of `dimension` is declared.
+fn is_the_name(
+    doc: &Doc<ProfileProgram>,
+    text: &str,
+    (name, dimension): (&VarName, Dimension),
+) -> bool {
+    let read = |text| parse_text_naming(doc, text, (name, dimension));
+    read(text).is_some_and(|formula| read(name.as_str()) == Some(formula))
+}
+
 /// **A variable's definition by a text that is no constant**: an index's
 /// count, or a formula reading a variable. `None` for a constant, which
 /// is a value to write.
@@ -704,13 +715,13 @@ pub struct DocSession {
     /// **What each offered act was found to do** ([`DocSession::lands`],
     /// [`DocSession::clears`]), per moment.
     asked: RunMemo<crate::recourse::ActAsked, bool>,
-    /// **The one mate offered for the editor's refused pair**
-    /// ([`DocSession::one_mate`]), kept as [`Self::proposals`] is, with
+    /// **The way out of the editor's refused pair**
+    /// ([`DocSession::way_out`]), kept as [`Self::proposals`] is, with
     /// whether the draft is held over a refusal: finding it solves the
     /// offer.
-    one_mates: crate::generation::GenerationMemo<
+    ways_out: crate::generation::GenerationMemo<
         (crate::placement::ProposalInputs, bool),
-        Option<crate::one_mate::OneMate>,
+        crate::one_mate::WayOut,
     >,
     /// **What would relate the bodies of a draft held between two spaces**
     /// ([`DocSession::relating`]), kept per landed generation and draft:
@@ -1480,7 +1491,7 @@ impl DocSession {
             own_spaces: RunMemo::default(),
             into_world: RunMemo::default(),
             asked: RunMemo::default(),
-            one_mates: crate::generation::GenerationMemo::default(),
+            ways_out: crate::generation::GenerationMemo::default(),
             relating: crate::generation::GenerationMemo::default(),
             landing: None,
         };
@@ -3767,12 +3778,41 @@ impl DocSession {
     /// cannot have got past the field's guard as anything but a
     /// deliberate re-type.
     fn set_variable_text(&mut self, var: VarId, text: &str) -> OpOutcome {
-        let expr = match parse_text(self.committed_doc(), text) {
-            Ok(expr) => expr,
-            Err(refusal) => return OpOutcome::refused(refusal.into()),
+        match self.variable_text_edits(var, text) {
+            Ok(edits) if edits.is_empty() => OpOutcome::default(),
+            Ok(edits) => self.commit_action(edits),
+            Err(refusal) => OpOutcome::refused(refusal),
+        }
+    }
+
+    /// Why [`SessionOp::SetVariableText`] would refuse `text` at `var`
+    /// now: the op's own edits, judged and not recorded.
+    pub(crate) fn variable_text_refusal(&self, var: VarId, text: &str) -> Option<Refusal> {
+        let edits = match self.variable_text_edits(var, text) {
+            Ok(edits) => edits,
+            Err(refusal) => return Some(refusal),
         };
+        let mut run = Recording::start(self.committed_doc(), self.tol);
+        for edit in edits {
+            if let Err(error) = run.apply(edit) {
+                return Some(Refusal::Edit(Box::new(error)));
+            }
+        }
+        run.finish()
+            .err()
+            .map(|error| Refusal::Edit(Box::new(error)))
+    }
+
+    /// The edits [`Self::set_variable_text`] writes, none where the text
+    /// says what the variable holds.
+    fn variable_text_edits(
+        &self,
+        var: VarId,
+        text: &str,
+    ) -> Result<Vec<DocEdit<ProfileProgram>>, Refusal> {
+        let expr = parse_text(self.committed_doc(), text)?;
         if let Some(edit) = variable_definition(self.committed_doc(), var, &expr) {
-            return self.commit(edit);
+            return Ok(vec![edit]);
         }
         // Constant text is a value, folded as a written quantity is, so
         // `50 mm + 1 mm` writes 51 mm and keeps the variable's identity
@@ -3783,21 +3823,16 @@ impl DocSession {
         } else {
             pncad::document::eval(&expr, &env).map(SlotValue::Continuous)
         };
-        let value = match folded {
-            Ok(value) => value,
-            Err(source) => {
-                return OpOutcome::refused(Refusal::ConstantRefused {
-                    var: self.committed_doc().spoken_var(var),
-                    source,
-                });
-            }
-        };
+        let value = folded.map_err(|source| Refusal::ConstantRefused {
+            var: self.committed_doc().spoken_var(var),
+            source,
+        })?;
         let doc = self.committed_doc();
         let Some(held) = doc.var(var) else {
             // An undeclared variable takes the commit path so the typed
             // refusal comes from the door rather than from here, the
             // way [`Self::set_variable`]'s does.
-            return self.commit(props::variable_edit(var, value));
+            return Ok(vec![props::variable_edit(var, value)]);
         };
         let kind = held.kind();
         let defined = held.def().defined().map(pncad::document::Expr::dim);
@@ -3821,12 +3856,10 @@ impl DocSession {
                 def: pncad::document::VarDecl::Free(freed),
                 fresh: Vec::new(),
             };
-            return self.commit_action(
-                std::iter::once(free_again)
-                    .chain(notation)
-                    .chain([written])
-                    .collect(),
-            );
+            return Ok(std::iter::once(free_again)
+                .chain(notation)
+                .chain([written])
+                .collect());
         }
         // **A `Count` gets the VALUE edit and only that.** A count names
         // no notation at all, so the notation half of this door has
@@ -3836,17 +3869,13 @@ impl DocSession {
         // value edit is the act, and refusing it names the right half:
         // a count declared where a continuous value was typed.
         if kind == pncad::document::VarKind::Count {
-            return self.commit(written);
+            return Ok(vec![written]);
         }
-        let edits: Vec<DocEdit<ProfileProgram>> = notation
+        Ok(notation
             .into_iter()
             .chain([written])
             .filter(|edit| !self.writes_nothing(edit))
-            .collect();
-        if edits.is_empty() {
-            return OpOutcome::default();
-        }
-        self.commit_action(edits)
+            .collect())
     }
 
     /// The create door: one `DeclareVar`. A taken name is the
@@ -3873,8 +3902,9 @@ impl DocSession {
         let refused = |error: EditError| Refusal::Edit(Box::new(error));
         // The slot's own value, named: the `name…` door's edit.
         if let NamingEntry::Slot { node, slot, text } = entry
-            && text.trim() == name.as_str()
             && let Some(var) = doc.slot(*node, *slot)
+            && let Some(dimension) = doc.var(var).and_then(|held| held.kind().dimension())
+            && is_the_name(doc, text, (name, dimension))
             && doc.var_name(var).is_none()
             && doc.free(var).is_some()
         {
@@ -3899,7 +3929,10 @@ impl DocSession {
             NamingEntry::Variable { var, text } => {
                 let expr = parse_text(run.doc(), text)?;
                 let Some(edit) = variable_definition(run.doc(), *var, &expr) else {
-                    unreachable!("a text that names a variable reads one")
+                    return Err(Refusal::EntryReadsNoVariable {
+                        name: name.clone(),
+                        text: text.clone(),
+                    });
                 };
                 run.apply(edit).map_err(refused)?;
             }
@@ -6840,29 +6873,27 @@ impl DocSession {
         Some(crate::placement::LandedProposal { doc, proposed })
     }
 
-    /// **The one mate that says what `tool`'s two refused mates say**
-    /// ([`crate::one_mate::OneMate::find`]), kept per landed generation
+    /// **The way out of `tool`'s two refused mates**
+    /// ([`crate::one_mate::WayOut::find`]), kept per landed generation
     /// and draft. Judged by the door's own judgement of the change
     /// ([`Self::bundle_judgement`]), which the press then lands with.
     /// While a value is dragged it is the answer last given for the
     /// draft, neither solved again at each landing nor taken away; asked
     /// otherwise while the picture answers an older document than the
-    /// committed one, which it would be judged against, it is `None`.
-    pub fn one_mate(
-        &self,
-        tool: &crate::placement::PlacementEditor,
-    ) -> Option<crate::one_mate::OneMate> {
+    /// committed one, which it would be judged against, it is empty.
+    pub fn way_out(&self, tool: &crate::placement::PlacementEditor) -> crate::one_mate::WayOut {
         let key = (tool.proposal_inputs(), tool.pending().is_some());
         if self.gesture.held().is_some() {
-            return self.one_mates.last(|kept| *kept == key)?;
+            return self.ways_out.last(|kept| *kept == key).unwrap_or_default();
         }
         if self.busy() {
-            return None;
+            return crate::one_mate::WayOut::default();
         }
-        let landed = self.landed_generation()?;
-        let (doc, ev) = self.landed_pair()?;
-        self.one_mates.get_or(landed, &key, || {
-            crate::one_mate::OneMate::find(doc, ev, self.tol, tool, |op| {
+        let (Some(landed), Some((doc, ev))) = (self.landed_generation(), self.landed_pair()) else {
+            return crate::one_mate::WayOut::default();
+        };
+        self.ways_out.get_or(landed, &key, || {
+            crate::one_mate::WayOut::find(doc, ev, self.tol, tool, |op| {
                 let SessionOp::SetBundle { placement, .. } = op else {
                     return None;
                 };
@@ -9155,7 +9186,7 @@ impl core::fmt::Debug for DocSession {
             own_spaces: _,
             into_world: _,
             asked: _,
-            one_mates: _,
+            ways_out: _,
             relating: _,
             landing: _,
         } = self;

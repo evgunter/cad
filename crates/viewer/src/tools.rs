@@ -181,6 +181,19 @@ impl ToolKind {
         }
     }
 
+    /// What [`Self::button`] says on hover, for a tool whose name does not
+    /// say what is made in it: mates are made in the placement editor, and
+    /// a person looks for them by that word.
+    pub fn hover(self) -> Option<&'static str> {
+        match self {
+            Self::Place => Some(
+                "place a copy of a body, and set where it stands: mates to other parts, \
+                 offsets and turns",
+            ),
+            _ => None,
+        }
+    }
+
     /// The words on the button that commits this tool's edit. The
     /// placement editor has none: it commits each change as it is made.
     pub fn commit(self) -> String {

@@ -4035,47 +4035,47 @@ mod tests {
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
 
-    /// Every character outside ASCII that a string of `text` writes, as
-    /// itself or as a `\u{…}` escape, with the spelling it is written in.
-    /// A character by itself (`'…'`) is one the code reads, not one it
-    /// says.
+    /// Every character outside ASCII that `text` writes outside a line
+    /// comment, as itself or as a `\u{…}` escape, with the spelling it is
+    /// written in.
     fn written_glyphs(text: &str) -> Vec<(char, String)> {
-        use test_utils::source::{Region, keeping};
-        let literals = keeping(text, &[Region::Literal]);
-        let escapes = literals.match_indices("\\u{").filter_map(|(at, _)| {
-            let code = literals[at + 3..].split('}').next()?;
-            let glyph = char::from_u32(u32::from_str_radix(code, 16).ok()?)?;
-            Some((at, glyph, format!("\\u{{{code}}}")))
-        });
-        literals
-            .char_indices()
-            .map(|(at, glyph)| (at, glyph, glyph.to_string()))
-            .chain(escapes)
-            .filter(|(_, glyph, _)| !glyph.is_ascii() && !glyph.is_control())
-            .filter(|(at, _, _)| !literals[..*at].ends_with('\''))
-            .map(|(_, glyph, spelling)| (glyph, spelling))
+        text.lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .flat_map(|line| {
+                let escapes = line.match_indices("\\u{").filter_map(|(at, _)| {
+                    let code = line[at + 3..].split('}').next()?;
+                    let glyph = u32::from_str_radix(&code.replace('_', ""), 16).ok()?;
+                    Some((char::from_u32(glyph)?, format!("\\u{{{code}}}")))
+                });
+                line.chars()
+                    .map(|glyph| (glyph, glyph.to_string()))
+                    .chain(escapes)
+            })
+            .filter(|(glyph, _)| !glyph.is_ascii() && !glyph.is_control())
             .collect()
     }
 
     /// **Every glyph the app writes is in the fonts it ships**: each
-    /// character of a string this crate writes, and of the crates whose
-    /// refusals and names it shows, asked of egui's own fonts. A glyph in
-    /// none of them is drawn as an empty box, and nothing reports it.
+    /// character of a string or a character constant this crate writes,
+    /// and of the crates whose refusals and names it shows, asked of
+    /// egui's own fonts. A glyph in none of them is drawn as an empty box,
+    /// and nothing reports it. Only a file that writes one the fonts lack
+    /// is read as Rust, to tell its literals from its comments and tests.
     #[test]
     fn every_glyph_written_is_in_the_bundled_fonts() {
         use std::collections::BTreeSet;
         let crates = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("..");
-        let sources = SPEAKING.map(|name| crates.join(name).join("src"));
+        let sources = SPEAKING.map(|name| (name, crates.join(name).join("src")));
         let written: BTreeSet<(char, String)> = sources
             .iter()
-            .flat_map(|src| test_utils::source::rust_sources(src))
+            .flat_map(|(_, src)| test_utils::source::rust_sources(src))
             .flat_map(|path| {
                 written_glyphs(&std::fs::read_to_string(path).expect("a readable source"))
             })
             .collect();
         assert!(
-            written.contains(&('…', "…".to_owned())),
-            "premise: the sweep reads literals: {written:?}"
+            written.contains(&('☰', crate::app::GLYPH_HANDLE.to_owned())),
+            "premise: the sweep reads the constants: {written:?}"
         );
         let mut missing = Vec::new();
         crate::pane::headless::landed_after(1, |ui| {
@@ -4086,36 +4086,31 @@ mod tests {
             missing = written
                 .iter()
                 .filter(|(glyph, _)| !held(*glyph) && *glyph != JOIN)
+                .map(|(_, spelling)| spelling.as_str())
                 .collect();
         });
-        let spellings: Vec<&str> = missing
-            .iter()
-            .map(|(_, spelling)| spelling.as_str())
-            .collect();
-        // Where one is written by itself it is read, and not said.
-        let read: Vec<String> = spellings.iter().map(|at| format!("'{at}'")).collect();
-        let read: Vec<&str> = read.iter().map(String::as_str).collect();
         let boxes: Vec<String> = sources
             .iter()
-            .flat_map(|src| {
-                let sites = |of: &[&str]| test_utils::source::production_literal_sites(src, of);
-                let read = sites(&read);
-                sites(&spellings)
+            .flat_map(|(name, src)| {
+                test_utils::source::production_literal_sites(src, &missing)
                     .into_iter()
-                    .filter(move |site| !read.contains(site))
-                    .map(move |site| format!("{}/{site}", src.display()))
+                    .map(move |site| format!("{name}/{site}"))
             })
+            .filter(|site| !ONLY_READ.iter().any(|file| site.starts_with(file)))
             .collect();
         assert!(
             boxes.is_empty(),
-            "drawn as an empty box, of {spellings:?}: {boxes:#?}"
+            "drawn as an empty box, of {missing:?}: {boxes:#?}"
         );
     }
 
-    /// Review of PR 10092, claim 6: the sweep reads a glyph in each way
-    /// the code can write one.
+    /// The files whose glyphs are only read, never said: the characters a
+    /// label may not hold.
+    const ONLY_READ: [&str; 1] = ["editor-core/label.rs:"];
+
+    /// The sweep reads a glyph in each way the code can write one.
     #[test]
-    fn review_10092_the_sweep_reads_every_way_a_glyph_is_written() {
+    fn the_glyph_sweep_reads_every_way_one_is_written() {
         let missed: Vec<&str> = [
             r#"let a = "a → b";"#,
             r#"let a = "\u{2192}";"#,

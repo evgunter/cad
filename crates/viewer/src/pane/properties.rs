@@ -14,7 +14,9 @@ use pncad::select::Resolution;
 
 use crate::app::ViewerBehavior;
 use crate::display::free_move_check;
-use crate::drafts::{Asked, AskedField, NameDraft, RenameDraft, VariableFocus};
+use crate::drafts::{
+    Asked, AskedField, EntryField, NameDraft, NoNumber, PlacementField, RenameDraft, VariableFocus,
+};
 use crate::forms::FieldWriting;
 use crate::frame::Tone;
 use crate::generation::{Settled, Waits};
@@ -49,6 +51,11 @@ pub(crate) const REMOVE_CONSTRAINT: &str = "remove";
 
 /// The label on the button that opens a placement's editor.
 pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
+
+/// What [`EDIT_PLACEMENT`] says on hover: a person who wants a mate looks
+/// for the word.
+pub(crate) const EDITS_PLACEMENT: &str =
+    "where this copy stands: mates to other parts, offsets and turns";
 
 /// The width of the selected node's name, which is its label field.
 const LABEL_FIELD_WIDTH: f32 = 160.0;
@@ -562,6 +569,21 @@ impl ViewerBehavior<'_> {
     ) {
         let said = shown.name.clone().unwrap_or_default();
         let dimension = shown.dimension;
+        let at = EntryField::Variable(var);
+        let standing = self.drafts.standing(&at).map(str::to_owned);
+        let shown = match &standing {
+            Some(text) => FieldShowing {
+                expression: None,
+                text: Some(text.clone()),
+                source: None,
+                standing: true,
+                ..shown
+            },
+            None => shown,
+        };
+        if let Some(text) = self.drafts.reenter(&at) {
+            self.ops.push(SessionOp::SetVariableText { var, text });
+        }
         let row = ui.horizontal(|ui| {
             let room = left_after(ui, &[]) - pickers.width(ui);
             let field = value_field_ops(
@@ -596,6 +618,16 @@ impl ViewerBehavior<'_> {
             // select-pick: admitted — a variable row clicked: the variables list's row pick, how
             // split and mirror take a plane
             self.ops.push(SessionOp::Select(Selection::Variable(var)));
+        }
+        if let Some(text) = standing {
+            let refused = self.session.variable_text_refusal(var, &text);
+            standing_note(ui, &self.theme, refused.as_ref(), dimension);
+            if crate::widgets::escape::take_for_refused_text(
+                ui.ctx(),
+                row.inner.as_ref().map(|field| field.id),
+            ) {
+                self.drafts.variable_text = None;
+            }
         }
         bring.apply(ui, row.response.rect, row.inner, &said, self.notices);
     }
@@ -830,16 +862,20 @@ impl ViewerBehavior<'_> {
         // form cannot offer a click that does nothing. The name first,
         // as the form reads; then the dimension. A refusal is said in
         // its door's words.
+        let picked = starting.picked(self.drafts.new_variable_dimension);
         let gate = match named {
             Err(_) if typed.is_empty() => Err(("name the variable".to_owned(), Tone::Advisory)),
             Err(fault) => Err((fault.to_string(), Tone::Actionable)),
-            Ok(name) => starting
-                .picked(self.drafts.new_variable_dimension)
+            Ok(name) => picked
                 .map(|dimension| (name, dimension))
                 .ok_or_else(|| ("pick a dimension first".to_owned(), Tone::Advisory)),
         };
         if let Err((words, tone)) = &gate {
             crate::widgets::message_toned(ui, words, &self.theme, *tone);
+        }
+        // A start that is not the field's own number is said, with why.
+        if let Some(why) = starting.unlike_the_field(picked, *self.notation) {
+            crate::widgets::message(ui, why);
         }
         let closing = commit_row(
             ui,
@@ -886,7 +922,7 @@ impl ViewerBehavior<'_> {
         else {
             return any;
         };
-        let Some(field) = self.asked_field(asked) else {
+        let Some(field) = self.asked_field(&asked.field) else {
             return any;
         };
         let dimensions = asked.dimensions(doc, name, field.dimension);
@@ -900,17 +936,17 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// What the field `asked` was typed in reads now; `None` where it is
-    /// gone.
-    fn asked_field(&self, asked: &Asked) -> Option<AskedField> {
+    /// What `field` reads now; `None` where it is gone.
+    fn asked_field(&self, field: &EntryField) -> Option<AskedField> {
         let doc = self.session.committed_doc();
         let formula = |formula: &Formula, dimension| AskedField {
             dimension,
-            value: props::formula_value(doc, formula, dimension),
+            value: props::formula_reading(doc, formula, dimension)
+                .map_or(Err(NoNumber::Unread), NoNumber::or_one),
             unit: formula.display_unit(),
         };
-        match asked {
-            Asked::Slot { node, slot, .. } => {
+        match field {
+            EntryField::Slot { node, slot } => {
                 let row = match (self.drafts.held_edit(*node), *slot) {
                     (Some(edit), SlotId::Profile { loop_, step, arg }) => {
                         let at = (usize::try_from(loop_).ok()?, usize::try_from(step).ok()?);
@@ -922,36 +958,67 @@ impl ViewerBehavior<'_> {
                 }?;
                 Some(AskedField {
                     dimension: row.dimension,
-                    value: row.value.ok().and_then(|value| value.one()),
+                    value: NoNumber::or_one(row.value),
                     unit: row.unit,
                 })
             }
-            Asked::Variable { var, .. } => Some(AskedField {
-                dimension: doc.var(*var)?.kind().dimension()?,
-                value: props::variable_value(doc, *var),
-                unit: props::variable_rows(doc)
-                    .into_iter()
-                    .find(|row| row.var == *var)
-                    .and_then(|row| row.unit),
-            }),
-            Asked::Value { coord, .. } => {
-                let landed = self.session.placement_proposal(self.tools.placement()?)?;
-                let proposal = (*landed.proposed).as_ref().ok()?;
-                let row = proposal.values.iter().find(|row| row.coord == *coord)?;
-                Some(formula(&row.by, coord.dimension()))
-            }
-            Asked::Offset { row, .. } => {
-                let row = self.tools.placement()?.rows().get(*row)?;
-                Some(row.offset().map_or(
-                    AskedField {
-                        dimension: Dimension::Length,
-                        value: SlotValue::of(Dimension::Length, 0.0).ok(),
+            EntryField::Variable(var) => {
+                let var = *var;
+                // The row's own number: a free variable's, a definition's,
+                // or an index's count.
+                let read = props::index_count_row(doc, var).or_else(|| {
+                    props::defined_rows(doc)
+                        .into_iter()
+                        .find(|row| row.var == var)
+                });
+                let free = || {
+                    props::variable_rows(doc)
+                        .into_iter()
+                        .find(|row| row.var == var)
+                };
+                match read {
+                    Some(row) => Some(AskedField {
+                        dimension: row.dimension,
+                        value: NoNumber::or_one(row.value),
                         unit: None,
-                    },
-                    |by| formula(by, Dimension::Length),
-                ))
+                    }),
+                    None => free().map(|row| AskedField {
+                        dimension: row.dimension,
+                        value: Ok(row.value),
+                        unit: row.unit,
+                    }),
+                }
+            }
+            EntryField::Placed { placement, field } => {
+                let editor = self.placing(*placement)?;
+                match field {
+                    PlacementField::Value(coord) => {
+                        let landed = self.session.placement_proposal(editor)?;
+                        let proposal = (*landed.proposed).as_ref().ok()?;
+                        let row = proposal.values.iter().find(|row| row.coord == *coord)?;
+                        let mut read = formula(&row.by, coord.dimension());
+                        if row.from == crate::placement::ValueFrom::Unmeasured {
+                            read.value = Err(NoNumber::Unread);
+                        }
+                        Some(read)
+                    }
+                    PlacementField::Offset(key) => {
+                        let row = &editor.rows()[editor.live_row(*key)?];
+                        let none = Formula::zero(Dimension::Length);
+                        Some(formula(row.offset().unwrap_or(&none), Dimension::Length))
+                    }
+                }
             }
         }
+    }
+
+    /// The placement editor, where it edits `placement`.
+    fn placing(&self, placement: RecipeNodeId) -> Option<&crate::placement::PlacementEditor> {
+        self.tools.placement().filter(|editor| {
+            editor
+                .door()
+                .is_some_and(|door| door.placement == placement)
+        })
     }
 
     /// **The entry that asked, as the document takes it once `name` is a
@@ -959,8 +1026,9 @@ impl ViewerBehavior<'_> {
     /// editor holds changes of its own the entry would have to land with.
     fn naming_entry(&self, name: &VarName, dimension: Dimension) -> Option<NamingEntry> {
         let doc = self.session.committed_doc();
-        match self.drafts.asker()? {
-            Asked::Slot { node, slot, text } => {
+        let Asked { field, text } = self.drafts.asker()?;
+        match field {
+            EntryField::Slot { node, slot } => {
                 let free = self
                     .drafts
                     .held_edit(*node)
@@ -971,22 +1039,22 @@ impl ViewerBehavior<'_> {
                     text: text.clone(),
                 })
             }
-            Asked::Variable { var, text } => Some(NamingEntry::Variable {
+            EntryField::Variable(var) => Some(NamingEntry::Variable {
                 var: *var,
                 text: text.clone(),
             }),
-            asked @ (Asked::Value { text, .. } | Asked::Offset { text, .. }) => {
-                let editor = self.tools.placement()?;
+            EntryField::Placed { placement, field } => {
+                let editor = self.placing(*placement)?;
                 if self.session.busy() || editor.holds_changes() {
                     return None;
                 }
                 let by = crate::session::parse_text_naming(doc, text, (name, dimension))?;
                 let mut editor = editor.clone();
-                match asked {
-                    Asked::Offset { row, .. } if by.dim() == Dimension::Length => {
-                        editor.set_offset(*row, Some(by));
+                match field {
+                    PlacementField::Offset(key) if by.dim() == Dimension::Length => {
+                        editor.set_offset(editor.live_row(*key)?, Some(by));
                     }
-                    Asked::Value { coord, .. } if by.dim() == coord.dimension() => {
+                    PlacementField::Value(coord) if by.dim() == coord.dimension() => {
                         editor.type_value(coord.clone(), by);
                     }
                     _ => return None,
@@ -1606,8 +1674,18 @@ impl ViewerBehavior<'_> {
         row: &SlotRow,
         room: FieldRoom,
     ) -> Option<egui::Response> {
-        let draft = (self.drafts.expr_target == Some((node, row.slot)))
-            .then_some(self.drafts.expr_text.as_str());
+        let at = EntryField::Slot {
+            node,
+            slot: row.slot,
+        };
+        if let Some(text) = self.drafts.reenter(&at) {
+            self.ops.push(SessionOp::SetSlotExpression {
+                node,
+                slot: row.slot,
+                text,
+            });
+        }
+        let draft = self.drafts.standing(&at);
         // **The panel's value field, both doors and the gesture** —
         // the variable row's field is this same call with its own
         // two operations. What a slot contributes is what the field
@@ -2520,7 +2598,7 @@ pub(crate) fn placement_door_buttons(
 ) -> Option<RecipeNodeId> {
     let mut clicked = None;
     for door in doors {
-        let button = ui.small_button(&door.says);
+        let button = ui.small_button(&door.says).on_hover_text(EDITS_PLACEMENT);
         let button = match &door.hover {
             Some(hover) => button.on_hover_text(hover),
             None => button,
@@ -3283,7 +3361,7 @@ impl Starting {
         let same = self.field.filter(|field| field.dimension == dimension);
         let factor =
             self.field.is_some() && matches!(dimension, Dimension::Scalar | Dimension::Count);
-        let value = same.and_then(|field| field.value).unwrap_or_else(|| {
+        let value = same.and_then(|field| field.value.ok()).unwrap_or_else(|| {
             // One and zero are finite counts every `i64` range holds, so
             // `SlotValue::of` refuses them in no dimension.
             let Ok(value) = SlotValue::of(dimension, if factor { 1.0 } else { 0.0 }) else {
@@ -3296,6 +3374,19 @@ impl Starting {
             props::doc_variable(dimension, value, unit),
             props::shown_text(unit, value.as_f64()),
         )
+    }
+
+    /// **What the variable starts at where the field has no one number to
+    /// give it**, and why; `None` where the field gives it one, or none
+    /// asked. Before a dimension is `picked`, what each would start at.
+    fn unlike_the_field(&self, picked: Option<Dimension>, notation: Notation) -> Option<String> {
+        let field = self.field?;
+        let why = field.value.err()?.said();
+        let at = match picked {
+            Some(dimension) => self.at(dimension, notation).1,
+            None => "1 as a scalar or a count, and at 0 otherwise".to_owned(),
+        };
+        Some(format!("the variable starts at {at}: the field {why}"))
     }
 }
 
@@ -4018,6 +4109,39 @@ mod tests {
     use pncad::document::RecipeNodeId;
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, test_utils::refusal::tagged(4));
+
+    /// **A start that is not the field's own number is said, with why**:
+    /// where the field holds a number for each copy, or none, and never
+    /// where it gives the variable its number.
+    #[test]
+    fn a_start_the_field_does_not_decide_is_said() {
+        use super::{Dimension, Starting};
+        use crate::drafts::{AskedField, NoNumber};
+        use crate::props::{Notation, SlotValue};
+
+        let count = Dimension::Count;
+        let said = |value, picked| {
+            Starting {
+                dimensions: vec![count, Dimension::Length],
+                field: Some(AskedField {
+                    dimension: count,
+                    value,
+                    unit: None,
+                }),
+            }
+            .unlike_the_field(picked, Notation::DEFAULT)
+        };
+        assert_eq!(said(Ok(SlotValue::Count(4)), Some(count)), None);
+        assert_eq!(
+            said(Err(NoNumber::PerMember), Some(count)).as_deref(),
+            Some("the variable starts at 1: the field holds a number for each copy")
+        );
+        assert_eq!(
+            said(Err(NoNumber::Unread), Some(Dimension::Length)).as_deref(),
+            Some("the variable starts at 0 m: the field reads no number now")
+        );
+        assert!(said(Err(NoNumber::Unread), None).is_some(), "before a pick");
+    }
 
     /// **A slot's number door reads a lone `0` as the constant, a
     /// count's too** (intended: G4's lone `0` is the constant at any

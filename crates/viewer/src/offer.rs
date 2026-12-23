@@ -306,6 +306,35 @@ impl std::fmt::Display for TextGone {
     }
 }
 
+/// **Text that was to be entered once its variable was declared, whose
+/// field was not there to take it.**
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotEntered {
+    /// What was typed.
+    pub text: String,
+}
+
+impl NotEntered {
+    /// **As the line carries it**, as [`TextGone::notice`] is.
+    pub fn notice(&self) -> crate::frame::Message {
+        crate::frame::Message::new(
+            crate::frame::Subject::Document,
+            self.to_string(),
+            crate::frame::Retold::Never,
+        )
+    }
+}
+
+impl std::fmt::Display for NotEntered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "“{}” was not entered: the field it was typed in is not shown now — open it and type it again",
+            self.text
+        )
+    }
+}
+
 /// Why a pending draft was let go of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropWhy {

@@ -279,9 +279,10 @@ mod driven {
     }
 }
 
-/// **Review of PR 10092**: rows written to break the offer.
+/// **An offer is for a text that stands where it was typed**, and what the
+/// variable it makes starts at.
 #[cfg(feature = "app")]
-mod review_10092 {
+mod standing {
     use crate::common;
     use viewer::app::drive::Driver;
     use viewer::props::SlotValue;
@@ -354,11 +355,11 @@ mod review_10092 {
         driver
     }
 
-    /// Claim 1: text the person has replaced in a variable's row is not
+    /// Text the person has replaced in a variable's row is not
     /// entered when the offer it raised is taken.
     #[test]
     fn a_variables_replaced_text_is_not_entered() {
-        let mut driver = with_t("review-replaced");
+        let mut driver = with_t("offer-replaced");
         enter(&mut driver, "gap");
         assert!(driver.shows("create variable gap?"), "{}", driver.dump());
         // Typed over again, and refused for another reason.
@@ -375,10 +376,10 @@ mod review_10092 {
         );
     }
 
-    /// Claim 1: the node goes, and the offer for its field is taken.
+    /// The node goes, and the offer for its field is taken.
     #[test]
     fn an_offer_whose_node_is_gone_enters_nothing() {
-        let mut driver = rectangle("review-gone");
+        let mut driver = rectangle("offer-gone");
         click(&mut driver, "Extrude");
         enter(&mut driver, "zz");
         assert!(driver.shows("create variable zz?"), "{}", driver.dump());
@@ -405,11 +406,11 @@ mod review_10092 {
         );
     }
 
-    /// Claim 1: a node made after an undo has the undone node's id, and
+    /// A node made after an undo has the undone node's id, and
     /// is not given the text typed into that one.
     #[test]
     fn an_offer_does_not_reach_a_node_made_since() {
-        let mut driver = rectangle("review-reused");
+        let mut driver = rectangle("offer-reused");
         click(&mut driver, "Extrude");
         enter(&mut driver, "zz");
         while driver
@@ -431,11 +432,11 @@ mod review_10092 {
         );
     }
 
-    /// Claim 3: the name alone over a defined variable, whose number the
+    /// The name alone over a defined variable, whose number the
     /// new variable takes.
     #[test]
     fn a_name_over_a_defined_variable_changes_nothing_built() {
-        let mut driver = with_t("review-defined");
+        let mut driver = with_t("offer-defined");
         enter(&mut driver, "2 * u");
         click(&mut driver, CREATE);
         assert_eq!(
@@ -462,11 +463,11 @@ mod review_10092 {
         );
     }
 
-    /// Claim 4: Enter over an untouched field writes nothing, and a blur
+    /// Enter over an untouched field writes nothing, and a blur
     /// over standing refused text enters nothing.
     #[test]
     fn an_echo_and_a_blur_write_nothing() {
-        let mut driver = rectangle("review-echo");
+        let mut driver = rectangle("offer-echo");
         let before = states(&driver);
         click(&mut driver, "0.01 m");
         enter(&mut driver, "");
@@ -489,10 +490,10 @@ mod review_10092 {
         );
     }
 
-    /// Claim 1: two refused texts, the first one's name offered last.
+    /// Two refused texts, the first one's name offered last.
     #[test]
     fn two_refused_texts_enter_only_the_one_that_stands() {
-        let mut driver = rectangle("review-two-fields");
+        let mut driver = rectangle("offer-two-fields");
         click(&mut driver, "0.01 m");
         enter(&mut driver, "aa");
         click(&mut driver, "0.01 m");
@@ -507,11 +508,11 @@ mod review_10092 {
         assert!(!after.iter().any(|row| row.contains("aa")), "{after:#?}");
     }
 
-    /// Claim 7: the pointer rests on Create through a text of two unknown
+    /// The pointer rests on Create through a text of two unknown
     /// names: where it is pressed, the next offer's Create stands.
     #[test]
     fn create_stays_under_the_pointer_from_one_offer_to_the_next() {
-        let mut driver = rectangle("review-still");
+        let mut driver = rectangle("offer-still");
         click(&mut driver, "0.01 m");
         enter(&mut driver, "a + b");
         click(&mut driver, "length");
@@ -521,7 +522,7 @@ mod review_10092 {
         assert_eq!(at, after, "{}", driver.dump());
     }
 
-    /// Claim 3: what the form asks for each text at a length.
+    /// What the form asks for each text at a length.
     #[test]
     fn what_each_text_asks() {
         let all = ["length", "angle", "count", "scalar"].as_slice();
@@ -534,7 +535,7 @@ mod review_10092 {
             ("30 mm / w", &["scalar, 1"]),
             ("w + 5 mm * sin(w)", all),
         ] {
-            let mut driver = rectangle(&format!("review-ask-{}", text.len()));
+            let mut driver = rectangle(&format!("offer-ask-{}", text.len()));
             click(&mut driver, "0.01 m");
             enter(&mut driver, text);
             let asked: Vec<String> = driver
@@ -550,11 +551,11 @@ mod review_10092 {
         }
     }
 
-    /// Claim 3: an angle and its unit, by the name alone and in a formula.
+    /// An angle and its unit, by the name alone and in a formula.
     #[test]
     fn an_angle_field_gives_its_number() {
         for text in ["w", "2 * w", "w / 2"] {
-            let mut driver = rectangle(&format!("review-angle-{}", text.len()));
+            let mut driver = rectangle(&format!("offer-angle-{}", text.len()));
             click(&mut driver, "Revolve");
             let Some(shown) = driver
                 .screen()
@@ -571,13 +572,13 @@ mod review_10092 {
         }
     }
 
-    /// Claim 3: the name alone keeps the value's unit and tolerance.
+    /// The name alone keeps the value's unit and tolerance.
     #[test]
     fn a_name_alone_keeps_the_values_unit_and_tolerance() {
         use pncad::document::{Dimension, DocEdit, FreeVar, SlotId, VarName};
         let tol = pncad::tolerance::witness();
         for text in ["w", " w ", "(w)"] {
-            let mut driver = rectangle(&format!("review-tolerance-{}", text.len()));
+            let mut driver = rectangle(&format!("offer-tolerance-{}", text.len()));
             click(&mut driver, "Extrude");
             enter(&mut driver, "7 mm");
             let Selection::Node(node) = *driver.session().selection() else {
@@ -608,31 +609,46 @@ mod review_10092 {
             let doc = session.committed_doc();
             let w = doc.var_named("w").expect("w");
             let now = doc.var(w).expect("held").def();
-            if text.trim() == "w" {
-                assert_eq!(*now, was, "{text:?}");
-            }
+            assert_eq!(*now, was, "{text:?}");
         }
     }
 
-    /// Claim 7: a variable's row keeps its place under the pointer that
-    /// pressed it, as the offer for the text typed there comes and goes.
+    /// A variable's row keeps the text it refused, with why under it, as
+    /// any value field does: Enter over it enters it once the name exists,
+    /// and Escape puts back the value.
     #[test]
-    fn a_variables_row_stays_under_the_pointer_as_its_offer_comes_and_goes() {
-        let mut driver = with_t("review-moves");
-        // The row's own unit words, and the pointer on them.
-        let at = driver.find("length", 0).expect("t's row");
-        driver.rest_at(at);
+    fn a_variables_row_keeps_the_text_it_refused() {
+        let mut driver = with_t("row-keeps");
         enter(&mut driver, "gap");
-        assert!(driver.shows("create variable gap?"), "{}", driver.dump());
-        let offered = driver.find("length", 0).expect("t's row");
-        assert_eq!(at, offered, "t's row moved under the resting pointer");
+        assert!(driver.shows("gap"), "{}", driver.dump());
+        click(&mut driver, "Cancel");
+        assert!(driver.shows("gap"), "it stands: {}", driver.dump());
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(!driver.shows("gap"), "put back: {}", driver.dump());
+        click(&mut driver, "0.01");
+        enter(&mut driver, "2 deg");
+        assert!(
+            driver.shows("2 deg"),
+            "another dimension: {}",
+            driver.dump()
+        );
+        click(&mut driver, "2 deg");
+        enter(&mut driver, "0.02");
+        assert!(!driver.shows("2 deg"), "typed over: {}", driver.dump());
+        assert_eq!(
+            held(driver.session(), "t"),
+            Some(SlotValue::Continuous(0.02))
+        );
     }
 
     /// `SessionOp` is a public door: an entry that does not read the name
     /// is refused, and does not stop the app.
     #[test]
     fn a_variable_entry_that_reads_no_variable_is_refused() {
-        let driver = with_t("review-panic");
+        let driver = with_t("offer-panic");
         let t = driver.session().committed_doc().var_named("t").expect("t");
         let mut session = DocSession::inline(
             driver.session().committed_doc().clone(),
@@ -646,6 +662,14 @@ mod review_10092 {
                 text: "5 mm".to_owned(),
             },
         });
-        assert!(out.refusal.is_some() || held(&session, "gap").is_some());
+        assert!(
+            matches!(
+                out.refusal,
+                Some(viewer::session::Refusal::EntryReadsNoVariable { .. })
+            ),
+            "{:?}",
+            out.refusal
+        );
+        assert_eq!(held(&session, "gap"), None, "neither is written");
     }
 }

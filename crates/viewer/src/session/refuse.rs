@@ -523,6 +523,16 @@ pub enum Refusal {
         /// The evaluator's refusal, in its own words.
         source: EvalError,
     },
+    /// [`SessionOp::DeclareInto`] was handed a variable's text that reads
+    /// no variable, so it is not the entry the new one is declared for.
+    ///
+    /// [`SessionOp::DeclareInto`]: crate::session::SessionOp::DeclareInto
+    EntryReadsNoVariable {
+        /// The variable to declare.
+        name: VarName,
+        /// The text.
+        text: String,
+    },
     /// The New door was asked for a blank name.
     EmptyName,
     /// The New door was asked for a name that is not one file's name on
@@ -1045,6 +1055,7 @@ impl Refusal {
             Self::StepClear(fault) => Self::StepClear(fault.respoken(doc)),
             unspoken @ (Self::NoSuchVariable(_)
             | Self::NotABodyRead { .. }
+            | Self::EntryReadsNoVariable { .. }
             | Self::EmptyName
             | Self::NotAFileName(_)
             | Self::Dimension(_)
@@ -1079,6 +1090,7 @@ impl Refusal {
             | Self::ConstantRefused { .. }
             | Self::NotOffered(_)
             | Self::OfferIsNamed(_)
+            | Self::EntryReadsNoVariable { .. }
             | Self::EmptyName
             | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
@@ -1151,6 +1163,7 @@ impl Refusal {
             | Self::ConstantRefused { .. }
             | Self::NotOffered(_)
             | Self::OfferIsNamed(_)
+            | Self::EntryReadsNoVariable { .. }
             | Self::EmptyName
             | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
@@ -1616,6 +1629,10 @@ impl Refusal {
             Self::Dimension(error) => {
                 let text = error.to_string();
                 say!(out, text)
+            }
+            Self::EntryReadsNoVariable { name, text } => {
+                let said = format!("“{text}” reads no variable, so {name} is not declared for it");
+                say!(out, said)
             }
             Self::Parse(error) => {
                 let text = core::fmt::from_fn(|f| parse_said(f, error)).to_string();

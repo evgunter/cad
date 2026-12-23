@@ -135,14 +135,10 @@ impl ViewerBehavior<'_> {
         }
         // A refusal's lead is taken as it is heard, for the text that
         // now stands in its field.
-        let asked = self
-            .drafts
-            .expr_target
-            .map(|(node, slot)| crate::drafts::Asked::Slot {
-                node,
-                slot,
-                text: self.drafts.expr_text.clone(),
-            });
+        let asked = (self.drafts.expr_target).map(|(node, slot)| crate::drafts::Asked {
+            field: crate::drafts::EntryField::Slot { node, slot },
+            text: self.drafts.expr_text.clone(),
+        });
         for heard in news.refused.iter().flat_map(|refused| {
             crate::recourse::offers(crate::recourse::Failure::Refused(refused)).heard
         }) {

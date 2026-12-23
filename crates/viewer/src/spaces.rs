@@ -30,13 +30,30 @@ pub struct Stands {
     name: Sentence,
 }
 
+/// **A space's name**: as its document says it, but a `new_space()` with
+/// neither name nor label by the first body placed into it
+/// ([`crate::nodes::placed_into`]), as a construction's is by its
+/// construction. The body is a mention, so the name reads the same where
+/// no document is at hand.
+fn name_of(doc: &Doc<ProfileProgram>, space: VarId) -> Sentence {
+    let by = Speaker::of(doc);
+    let first = doc
+        .operation_of(space)
+        .filter(|&node| doc.var_name(space).is_none() && doc.label(node).is_none())
+        .and_then(|node| crate::nodes::placed_into(doc, node));
+    match first {
+        Some(first) => pncad::document::sentence!("the space of ", by.node(first)),
+        None => Said(&doc.spoken_space(space), by).sentence(),
+    }
+}
+
 impl Stands {
     /// The space `space` of `doc`.
     #[must_use]
     pub fn at(doc: &Doc<ProfileProgram>, space: VarId) -> Self {
         Self {
             space,
-            name: Said(&doc.spoken_space(space), Speaker::of(doc)).sentence(),
+            name: name_of(doc, space),
         }
     }
 
@@ -94,7 +111,9 @@ impl Stands {
         if self.space == VarId::WORLD {
             return self.within();
         }
-        let owner = doc.operation_of(self.space);
+        let owner = doc
+            .operation_of(self.space)
+            .map(|node| crate::nodes::placed_into(doc, node).unwrap_or(node));
         let mut said = if owner == Some(node) {
             let mut said = Sentence::from("in its own space");
             said.append(NOT_IN_THE_WORLD.into());

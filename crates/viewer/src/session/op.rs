@@ -1696,6 +1696,18 @@ impl SessionOp {
         }
     }
 
+    /// **The variable whose row this enters a value at**, by a number, a
+    /// text or a drag's release; `None` for every other op.
+    #[must_use]
+    pub(crate) fn row_entry(&self) -> Option<VarId> {
+        match self {
+            Self::SetVariable { var, .. }
+            | Self::SetVariableText { var, .. }
+            | Self::CommitVariableGesture { var } => Some(*var),
+            _ => None,
+        }
+    }
+
     /// **The viewer's Place of `body`**: into the space the body is in,
     /// so the copy stands where the body is. `None` for a read in no
     /// space, which names no body to place.
