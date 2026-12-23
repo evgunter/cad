@@ -48558,7 +48558,9 @@ mod presentation_rows {
             } else {
                 self.arc(n, far, (phi, bend))
             };
-            let along = sense.same_sense();
+            // The corner runs from its own edge to `e` as the angle rises,
+            // or from `e` to its own edge where that stands past `e`.
+            let along = sense.same_sense() == (phi < core::f64::consts::FRAC_PI_4);
             own.uses[0].plus = along;
             e.uses[0].plus = !along;
             let end = |r: &Rim| {
@@ -48604,6 +48606,8 @@ mod presentation_rows {
         bend: f64,
         turn: geom_brep::Convexity,
         tied: bool,
+        /// `B`'s face is the rest of its wall about the node.
+        reflex: bool,
         h: f64,
     }
 
@@ -48617,6 +48621,7 @@ mod presentation_rows {
                 bend: 0.0,
                 turn: geom_brep::Convexity::Convex,
                 tied: true,
+                reflex: false,
                 h,
             }
         }
@@ -48633,7 +48638,10 @@ mod presentation_rows {
                 )
             };
             let ba = wall(NodeWall::A, self.own[0], false);
-            let bb = wall(self.b, self.own[1], true);
+            let mut bb = wall(self.b, self.own[1], true);
+            if self.reflex {
+                bb.sense = geom_brep::FaceSense::AGAINST;
+            }
             let local = Local {
                 edges: vec![0, 1],
                 vertices: vec![vertex(1)],
@@ -48726,6 +48734,43 @@ mod presentation_rows {
             .ask();
             assert!(refuses_at_the_node(&got), "own edges at {own:?}: {got:?}");
         }
+    }
+
+    /// **An untied pair at a vertex like it, whose corners do not overlap
+    /// in one tangent plane, is not refused for want of a tie**: corners on
+    /// the two sides of the shared arc, as a node's faces across one arc
+    /// are in the rods' union, which certifies by the arc's own plane; a
+    /// wall not tangent to the other there; and a corner past a straight
+    /// angle, which this reading does not read. The last two are left to
+    /// the walk. Red if the refusal is taken from the keys alone.
+    #[test]
+    fn an_untied_pair_whose_corners_do_not_overlap_is_not_refused_for_a_tie() {
+        let untied = OneArc {
+            tied: false,
+            ..OneArc::tied(0.0, 0.02)
+        };
+        let across = OneArc {
+            own: [0.0, 1.2],
+            ..untied
+        }
+        .ask();
+        assert!(certifies(&across), "across the shared arc: {across:?}");
+        // Through the node still, its axis 0.3 above the other's.
+        let tilted = OneArc {
+            b: NodeWall::B {
+                r: 1f64.hypot(0.3),
+                axis: [0.0, 0.0, 0.3],
+            },
+            ..untied
+        }
+        .ask();
+        assert!(!refuses_at_the_node(&tilted), "not tangent: {tilted:?}");
+        let reflex = OneArc {
+            reflex: true,
+            ..untied
+        }
+        .ask();
+        assert!(!refuses_at_the_node(&reflex), "a reflex corner: {reflex:?}");
     }
 
     /// **The second ellipse on the own edges, or inside the corners, is

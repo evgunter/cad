@@ -5866,15 +5866,12 @@ fn a_nodes_lens_is_parted_by_its_pencil() {
 /// `r` whose axes meet, `x`'s about `z` and `y`'s about `z` turned `theta`
 /// about `x`, where `x` ends its wall at the plane face `z = 0` through
 /// both nodes `±r·x̂`. `y` less `x`'s foot on a plate, and `y` met with
-/// the square mouth of `x`'s bore in a brick, each with `y` whole (two
-/// solids) and cut to one side of the node (one). In every solid one wall's
+/// the square mouth of `x`'s bore in a brick, each with `y` whole and
+/// cut to one side of the node. In every solid at a node one wall's
 /// other edge at the node is `x`'s circle in `z = 0` and the other's is its
 /// own section with that plane, so the walls share one ellipse there and
 /// their second is no edge.
-fn one_arc_node_bodies<T: Scalar>(
-    r: f64,
-    theta: f64,
-) -> Vec<(&'static str, usize, topo::AtRestBody<T>)> {
+fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, topo::AtRestBody<T>)> {
     use geom_core::{Affine3, Vec3};
     let brick = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
         let at = |(a, b): (f64, f64)| (a * r, b * r);
@@ -5916,22 +5913,18 @@ fn one_arc_node_bodies<T: Scalar>(
     vec![
         (
             "the rod less the foot",
-            2,
             built(topo::subtract(&whole, &foot, tol())),
         ),
         (
             "the half rod less the foot",
-            1,
             built(topo::subtract(&half, &foot, tol())),
         ),
         (
             "the mouth met with the rod",
-            2,
             built(topo::intersect(&mouth, &whole, tol())),
         ),
         (
             "the mouth met with the half rod",
-            1,
             built(topo::intersect(&mouth, &half, tol())),
         ),
     ]
@@ -5946,15 +5939,26 @@ fn one_arc_node_bodies<T: Scalar>(
 /// off the two carriers (`injective::arc_pencil`). Red if a wall pair is
 /// asked of no pencil: it then refuses `Departure` across the shared arc,
 /// at the walk's depth floor.
+///
+/// At `Interval` the rod less the foot may refuse across the edge of its
+/// plane face and the wall beside it
+/// (`work/embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval.md`):
+/// red when none does, and then the pin goes.
 #[test]
 fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
-    for (grid, r, theta) in [
-        ("at a right angle", 1.0, core::f64::consts::FRAC_PI_2),
-        ("off it", 0.7, 1.1),
+    let mut refused = 0;
+    for (grid, r, theta, solids) in [
+        (
+            "at a right angle",
+            1.0,
+            core::f64::consts::FRAC_PI_2,
+            [2, 1, 2, 1],
+        ),
+        ("off it", 0.7, 1.1, [3, 2, 2, 1]),
     ] {
         let floats = one_arc_node_bodies::<f64>(r, theta);
         let twins = one_arc_node_bodies::<Interval>(r, theta);
-        for ((op, solids, float), (_, _, twin)) in floats.into_iter().zip(twins) {
+        for (((op, float), (_, twin)), solids) in floats.into_iter().zip(twins).zip(solids) {
             let mut poses: Vec<(String, Body<f64>, Body<Interval>)> = turned_and_far()
                 .into_iter()
                 .map(|(pose, m)| {
@@ -5973,10 +5977,33 @@ fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
             for (what, float, twin) in poses {
                 assert_eq!(float.solids().count(), solids, "{what}: its solids");
                 each_solid_holds(&what, &float);
+                // The plane face and its own wall, not the walls' pair.
+                if op == "the rod less the foot" && refuses_across_a_planes_edge(&twin) {
+                    refused += 1;
+                    continue;
+                }
                 each_solid_holds(&format!("{what} at Interval"), &twin);
             }
         }
     }
+    assert!(refused > 0, "no pose refuses across the plane's edge now");
+}
+
+/// Whether some solid of `body` refuses `Departure` across an edge of a
+/// plane face, asked alone.
+fn refuses_across_a_planes_edge<T: Scalar>(body: &Body<T>) -> bool {
+    body.solids().any(|(solid, _)| {
+        let faces = body.faces_of_solid(solid).unwrap();
+        matches!(
+            injective(body, Some(faces), BUDGET).verdict,
+            BoundVerdict::Refused(EngineRefusal::Uncertified {
+                a,
+                b,
+                shared: SharedCell::Edge(_),
+                arm: CertificateArm::Departure,
+            }) if [a, b].iter().any(|&f| matches!(surface(body, f), Surface::Plane { .. }))
+        )
+    })
 }
 
 /// Each solid of `body` holds, asked alone, and every pair of its faces
