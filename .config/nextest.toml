@@ -2333,6 +2333,7 @@ failure-output = "immediate-final"
 #    0.248 s geom-brep curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set
 #    0.228 s geom-brep curve_pair::order_rows::the_needle_tilted_about_its_far_vertex_reads_no_meeting_where_the_window_is_off
 #    0.225 s sweep::all pi_seam_and_kiss_through_the_boolean::a_lens_of_two_domes_builds
+#    0.533 s topo boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand
 # The four footballs revolved by `±π` at both scalars, each finished and
 # measured (this box, dev, alone, ε 1e-9; a shared 4-core box):
 #    3.12 s  sweep::all the_football_revolves::a_football_revolved_half_a_turn_finishes_at_both_scalars
@@ -3148,7 +3149,8 @@ not (
   (binary_id(topo) & (test(=review_d18::valid_fixtures_never_refuse_a_kill_anchor) | test(=transform::chain_rows::a_brick_moved_forty_times_keeps_its_lines_unit_and_on_their_vertices))) |
   (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6)) |
   (binary_id(sweep::all) & (test(=near_circular_sections::a_near_square_split_of_a_rod_validates_its_halves) | test(=pi_seam_and_kiss_through_the_boolean::a_cap_abutting_on_the_rim_glues_a_seam_or_a_continuation_undeclared) | test(=pi_seam_and_kiss_through_the_boolean::a_tube_through_the_domes_base_builds_every_op_undeclared) | test(=pi_seam_and_kiss_through_the_boolean::a_lens_of_two_domes_builds))) |
-  (binary_id(geom-brep) & (test(=curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set) | test(=curve_pair::order_rows::the_needle_tilted_about_its_far_vertex_reads_no_meeting_where_the_window_is_off)))
+  (binary_id(geom-brep) & (test(=curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set) | test(=curve_pair::order_rows::the_needle_tilted_about_its_far_vertex_reads_no_meeting_where_the_window_is_off))) |
+  (binary_id(topo) & test(=boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand))
 )
 """
 
