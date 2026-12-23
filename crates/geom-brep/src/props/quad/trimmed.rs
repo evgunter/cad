@@ -2,12 +2,12 @@
 //! theorem on the trim loop's own chart image — its chords, lunes and
 //! pads, and the chord polygon's exact and composite rules.
 
-use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, cross, dot};
+use geom_core::interval::{Interval, certified_hi, certified_lo, cross, dot};
 use geom_core::spline::algebra;
 use geom_core::spline::{KnotVector, ParamRange, RingRefinement, constant_weight};
-use geom_core::{Band, Decide};
+use geom_core::{Band, Decide, Margin, Sign};
+use geom_core::{Bounds, CertifiedEnclosure};
 
 use super::cells::{HULL_BLOCKS_PER_SPAN, MeasureCells, knot_aligned_cuts, span_cells};
 use super::net::{
@@ -18,8 +18,8 @@ use super::net::{
 use super::run::{
     Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
 };
-use crate::props::PropsError;
 use crate::props::bracket::{lo_or_refuse, mid, pt};
+use crate::props::{PropsCheck, PropsError};
 
 /// Weight of one chord cell of the trimmed lane's exact arm, by the
 /// chart's bidegree `(p_u, p_v)`, read at face entry. A cell is one nested
@@ -560,7 +560,7 @@ impl PolyBlock {
             && len.is_finite()
             && block.windows(2).all(|w| {
                 let advance = (w[1].0 - w[0].0) * pt(cu / len) + (w[1].1 - w[0].1) * pt(cv / len);
-                advance.is_certified() && advance.lo() > 0.0
+                advance.ends().is_some_and(|a| a.lo() > 0.0)
             });
         #[allow(clippy::cast_precision_loss)]
         if one_way { 1.0 } else { bound as f64 }
@@ -705,6 +705,81 @@ const TRIM_OPEN_WALK: &str = "the trim loop's chord walk does not close — some
                               Green's theorem has no winding number for an open curve; a \
                               loop assembled from one face's half-edges always closes, so \
                               this is a caller handing the door a walk it did not walk";
+
+/// The typed refusal an image past its closed chart's seam earns.
+const TRIM_PAST_SEAM: &str = "a NURBS-face boundary image runs past the seam of its closed \
+                              chart — the trimmed lane reads the control net on its knot \
+                              domain and its boundary cells' extension, not in the chart's \
+                              cover, and past the seam neither is held to the wall";
+
+/// **`chord`, held to the domain of each channel `chart` closes in**. The
+/// lane has no reading of a net past its knot domain: a range is clamped to
+/// it (`span_reads`) and a point is read on the boundary cell's extension,
+/// where past a seam the chart is the net a period back
+/// ([`crate::eval_in_cover`]). How far it runs past, in metres, is decided under
+/// `props_trim_past_seam`. A run in the band's zero is read as it is: the
+/// chart past the seam and the lane's reading of it differ over a strip of
+/// area at most the run times the edge's length each, so the pair of them
+/// widens the chord's envelope by twice the run.
+///
+/// # Errors
+///
+/// [`PropsError::QuadratureUnsupported`] for an image definitely past the
+/// seam or one with no certified enclosure, and [`PropsError::Escalated`]
+/// for one in the band's undecided part.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reached only through topo's
+// quad_lane, and never formed at a dual
+pub fn trim_past_seam<T: Decide + Bounds + CertifiedEnclosure>(
+    chord: TrimChord,
+    chart: &geom::NurbsSurface<T>,
+    band: Band,
+) -> Result<TrimChord, PropsError> {
+    let channels = |points: &[RPt2]| -> [Vec<Interval>; 2] {
+        [
+            points.iter().map(|p| p.0).collect(),
+            points.iter().map(|p| p.1).collect(),
+        ]
+    };
+    let past = match &chord.piece {
+        Some(piece) => crate::ssi::certify::past_the_seams(
+            (&piece.knots, &piece.weights, &channels(&piece.control)),
+            chart,
+            band,
+        ),
+        // An iso image is its chord.
+        None => crate::ssi::certify::past_the_seams(
+            (
+                &KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
+                &[1.0; 2],
+                &channels(&[chord.a, chord.b]),
+            ),
+            chart,
+            band,
+        ),
+    }
+    .ok_or(PropsError::QuadratureUnsupported {
+        what: "a NURBS-face boundary image whose coordinates have no certified \
+               enclosure — nothing holds it to its chart's knot domain",
+    })?;
+    if past == 0.0 {
+        return Ok(chord);
+    }
+    let decided =
+        geom_core::k_stats::decide("props_trim_past_seam", Margin::<T>::bound(past), band)
+            .map_err(|cause| PropsError::Escalated {
+                cause,
+                check: PropsCheck::Inventory,
+            })?;
+    match decided {
+        Sign::Zero | Sign::Negative => Ok(TrimChord {
+            env: chord.env + Interval::point(2.0) * Interval::point(past),
+            ..chord
+        }),
+        Sign::Positive => Err(PropsError::QuadratureUnsupported {
+            what: TRIM_PAST_SEAM,
+        }),
+    }
+}
 
 /// The typed refusal a chart outside the INNER rule's node window
 /// earns. The outer rule has a composite arm past its own window; the
@@ -979,12 +1054,12 @@ impl Quotient {
         // The trim box's ends only choose where the blocks lie: each
         // block is read over its own cell, and a region the blocks do not
         // cover reads refused (`QuotientBlocks::area_over`), so a refused
-        // box moves coverage, never what a block encloses.
+        // box covers the chart whole, and moves nothing a block encloses.
         let rect = PatchRect::new((
-            tb_u.lo().max(du.0),
-            tb_u.hi().min(du.1),
+            certified_lo(tb_u).max(du.0),
+            certified_hi(tb_u).min(du.1),
             dv.0,
-            tb_v.hi().min(dv.1),
+            certified_hi(tb_v).min(dv.1),
         ))?;
         let (au, av) = (a.deriv_u(), a.deriv_v());
         let (wu, wv) = (w.deriv_u(), w.deriv_v());
@@ -1420,9 +1495,7 @@ impl Chord {
                     }
                 }
                 CrossingCut::Bracket => {
-                    if !us.is_certified() {
-                        return None;
-                    }
+                    let us = us.ends()?;
                     let (g0, g1) = (us.lo().max(lo), us.hi().min(hi));
                     if g0 <= g1 {
                         cuts.extend([g0, g1]);
@@ -2288,14 +2361,16 @@ fn composite_piece(
         .then(|| {
             let lm = chord.ell(pt(m));
             let (vk, vk1) = cell_of(vbreaks, mid(lm));
-            (lm.lo() >= vk && lm.hi() <= vk1).then_some((vk, vk1))
+            lm.ends()
+                .is_some_and(|lm| lm.lo() >= vk && lm.hi() <= vk1)
+                .then_some((vk, vk1))
         })
         .flatten();
     let Some(cell) = located else {
         let over_u = Collapse::Over(ParamRange::certified(Interval::hull(pi, qi))?);
         let col = Collapse::Over(ParamRange::certified(Interval::hull(v0, band))?);
         let f = integrand.f(over_u, col);
-        return Some(Piece::Column(h.hi() * ((band - v0) * f).mag()));
+        return Some(Piece::Column(certified_hi(h) * ((band - v0) * f).mag()));
     };
     let column = Column::under(vbreaks, cell);
     let mi = geom::mid_param(pi, qi);
@@ -3239,8 +3314,9 @@ mod tests {
     use crate::props::quad::test_target::{
         self, CALIBRATING_FACE_WORK, bounds_of, encloses, met, patch, to_target,
     };
-    use geom_core::Bounds;
+
     use geom_core::Tol;
+    use geom_core::test_support::RawEnds as _;
 
     /// **A near-vertical chord's area is read inside the chart.** The
     /// triangle with a chord from `(1.1e-28, 0.35)` down to the corner, a

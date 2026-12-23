@@ -13,6 +13,10 @@
 //! and no tube. With the sides' images minted anew nothing at rest sees
 //! the reversal either.
 //!
+//! A lens lies between two spline patches, its rim two edges of the
+//! circle they cross in. Neither patch has a period, so nothing but the
+//! edge's own certificate counts how often an edge goes round.
+//!
 //! Red under the reading of how a carrier runs left out, at a section's
 //! certificate or at a pair's (`2 ε` and past), and under a carrier
 //! refused for backing up at all (`0.9 ε`).
@@ -22,15 +26,15 @@
 use std::sync::Arc;
 
 use geom::Curve3;
-use geom::test_support::hairpin::hairpin;
+use geom::test_support::hairpin::{flat_and_bowl, hairpin, rounds};
 use geom_brep::ssi::OneArcRefusal;
 use geom_brep::{
     AnalyticRung3Refusal, CertifyError, CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec,
-    SurfacePair,
+    FaceSense, PlaneNurbsRefusal, SurfacePair,
 };
 use geom_core::{Point3, Tol, Vec3};
-use topo::construction::Construct as _;
-use topo::euler::MevSite;
+use topo::construction::{Construct as _, FaceSurface, Rechart};
+use topo::euler::{MefSite, MevSite};
 use topo::{Body, Built, EdgeKey, EulerOpError};
 
 /// A body, an edge of it, and the edge's ends.
@@ -96,6 +100,12 @@ fn turns_back(e: &EulerOpError) -> bool {
             ..
         } | EulerOpError::DescriptionUncertified {
             error: CertifyError::CarrierComesBack { by: Some(_) },
+            ..
+        } | EulerOpError::DescriptionUncertified {
+            error: CertifyError::PlaneNurbs(PlaneNurbsRefusal::TubeNotOneArc {
+                cause: OneArcRefusal::ComesBack { .. },
+                ..
+            }),
             ..
         }
     )
@@ -185,4 +195,75 @@ fn a_pairs_edge_that_doubles_back_enters_no_body() {
             assert!(turns_back(&e), "{back:e} m: {e:?}");
         }
     }
+}
+
+/// The lens under the flat patch and over the bowl, its rim from
+/// `(1, 0, 0)` round `turn` to `(-1, 0, 0)` and back round a half turn.
+fn lens(turn: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
+    use core::f64::consts::PI;
+    let (x, y) = (Vec3::unit_x(), Vec3::unit_y());
+    let at = |t: f64| Point3::origin() + x * t;
+    let mut b = Body::<f64>::new();
+    let seed = b.mvfs(at(1.0), FaceSense::ALONG)?;
+    let line = EdgeCurveSpec::line_between;
+    let site = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let out = b.mev(site, at(-1.0), line(at(1.0), at(-1.0)), tol)?;
+    let site = MefSite::Chords {
+        he1: out.he_minus,
+        he2: out.he_plus,
+    };
+    let back = b.mef(site, line(at(-1.0), at(1.0)), FaceSurface::Inherit, tol)?;
+    // Each patch goes in on a solid of its own, so that the rim's
+    // descriptions can name it.
+    let mut patches = Vec::new();
+    for patch in flat_and_bowl() {
+        let own = b.mvfs(Point3::new(9.0, 9.0, 9.0), FaceSense::ALONG)?;
+        let surface = geom::Surface::Nurbs(Arc::new(patch));
+        let sense = FaceSense::ALONG;
+        let key = b.set_face_surface(own.face, FaceSurface::New { surface, sense })?;
+        patches.push((key, own.solid));
+    }
+    let [(flat, _), (bowl, _)] = patches[..] else {
+        unreachable!("two patches")
+    };
+    let rim = |x: Vec3<f64>, y: Vec3<f64>, turn: f64| {
+        let net = rounds(Point3::origin(), (x, y), 1.0, turn, 24);
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(flat, bowl),
+                selector: CurveSelector::Witness(net.eval(0.5)),
+            },
+            carrier: Curve3::Nurbs(Arc::new(net)),
+            param_start: 0.0,
+            param_end: 1.0,
+        }
+    };
+    // The face the lens grew from runs both edges forward, counter-clockwise
+    // from above.
+    b.set_face_surfaces_describing(
+        vec![
+            Rechart::shared(flat, seed.face, FaceSense::ALONG),
+            Rechart::shared(bowl, back.face, FaceSense::AGAINST),
+        ],
+        &[(out.edge, rim(x, y, turn)), (back.edge, rim(-x, -y, PI))],
+        tol,
+    )?;
+    for (_, solid) in patches {
+        b.kvfs(solid)?;
+    }
+    Ok(b)
+}
+
+#[test]
+fn an_edge_that_goes_round_twice_enters_no_body() {
+    use core::f64::consts::PI;
+    let tol = Tol::witness();
+    let once = lens(PI, tol).expect("the lens is described");
+    topo::finish(Built::of(once), tol).expect("the lens finishes");
+    let e = lens(3.0 * PI, tol)
+        .map(drop)
+        .expect_err("the rim's first edge goes round once and a half");
+    assert!(turns_back(&e), "{e:?}");
 }

@@ -3,9 +3,9 @@
 //!
 //! Limb 3's tubes hold a carrier to running their one arc once
 //! (`crate::ssi::onward`), and ask this first, since it is quick. A pair's
-//! incidence, a chart image and a shared
-//! row prove no tube, and incidence alone is true of a carrier that runs
-//! past a point, backs up and goes on. What is read here is the carrier,
+//! incidence, a chart image and a shared row prove no tube, and incidence
+//! alone is true of a carrier that runs past a point, backs up and goes
+//! on. What is read here is the carrier,
 //! against itself: at no two parameters `s < t` does the point at `t`
 //! stand beside the point at `s` with the carrier having gone more than ε
 //! past it in between.
@@ -38,10 +38,10 @@ use std::collections::VecDeque;
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{dot, norm_sq};
-use geom_core::{Band, Bounds as _, CertifiedBounds, Interval};
+use geom_core::{Band, CertifiedBounds, Interval};
 
 use crate::descent::Work;
-use crate::ssi::onward::Channels;
+use crate::ssi::onward::{Channels, high, low, middle};
 
 /// How a carrier's two ends are read against each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,10 +85,8 @@ pub(crate) fn comes_back<T: CertifiedBounds>(
     let (Some(first), Some(last)) = (spans.first(), spans.last()) else {
         return Err(None);
     };
-    let window = (
-        params.0.lo().max(first.span.0),
-        params.1.hi().min(last.span.1),
-    );
+    let (from, to) = (params.0.ends().ok_or(None)?, params.1.ends().ok_or(None)?);
+    let window = (from.lo().max(first.span.0), to.hi().min(last.span.1));
     let run = Run {
         spans: &spans,
         start: window.0,
@@ -128,20 +126,28 @@ fn hull(points: &[Point]) -> Point {
     })
 }
 
-/// The directions `points` step in, each a unit vector.
-fn steps(points: &[Point]) -> Vec<Point> {
-    points
-        .windows(2)
-        .filter_map(|w| {
-            let d = less(&w[1], &w[0]);
-            if d.iter().all(|c| c.lo() <= 0.0 && c.hi() >= 0.0) {
-                return None;
-            }
-            let mid = d.map(|c| geom::mid_param(c.lo(), c.hi()));
-            let length = mid.iter().map(|m| m.powi(2)).sum::<f64>().sqrt();
-            Some(mid.map(|m| point(m / length)))
-        })
-        .collect()
+/// The directions `points` step in, each a unit vector. `None` where a
+/// step does not read.
+fn steps(points: &[Point]) -> Option<Vec<Point>> {
+    let mut out = Vec::new();
+    for w in points.windows(2) {
+        let d = less(&w[1], &w[0]);
+        if !d.iter().all(|c| c.is_certified()) {
+            return None;
+        }
+        if d.iter().all(|c| low(*c) <= 0.0 && high(*c) >= 0.0) {
+            continue;
+        }
+        let mid = d.map(middle);
+        let length = mid.iter().map(|m| m.powi(2)).sum::<f64>().sqrt();
+        out.push(mid.map(|m| point(m / length)));
+    }
+    Some(out)
+}
+
+/// Whether `points` step one way ([`one_way`]).
+fn runs_one_way(points: &[Point]) -> bool {
+    steps(points).is_some_and(|s| one_way(&s).is_some())
 }
 
 /// The least cosine between any of `steps` and their middle direction,
@@ -155,12 +161,12 @@ fn one_way(steps: &[Point]) -> Option<f64> {
         core::array::from_fn(|k| s[k] + d[k])
     });
     let length = Certification::sqrt(norm_sq(&sum));
-    if !(length.is_certified() && length.lo() > 0.0) {
+    if low(length) <= 0.0 {
         return None;
     }
     let least = steps
         .iter()
-        .map(|d| (dot(d, &sum) / length).lo())
+        .map(|d| low(dot(d, &sum) / length))
         .fold(1.0, f64::min);
     (least >= core::f64::consts::FRAC_1_SQRT_2).then_some(least)
 }
@@ -171,7 +177,7 @@ fn along(points: &[Point], d: &Point) -> (f64, f64) {
         .iter()
         .map(|p| dot(p, d))
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
-            (lo.min(v.lo()), hi.max(v.hi()))
+            (lo.min(low(v)), hi.max(high(v)))
         })
 }
 
@@ -225,10 +231,10 @@ impl Run<'_> {
 
     /// Whether the carrier over `part` goes one way or stays within ε.
     fn stays(&self, points: &[Point]) -> bool {
-        one_way(&steps(points)).is_some() || {
+        runs_one_way(points) || {
             let h = hull(points);
-            let wide = Certification::sqrt(norm_sq(&h.map(|c| point(c.hi()) - point(c.lo()))));
-            wide.hi() <= self.eps
+            let wide = Certification::sqrt(norm_sq(&h.map(|c| point(high(c)) - point(low(c)))));
+            high(wide) <= self.eps
         }
     }
 
@@ -256,7 +262,7 @@ impl Run<'_> {
     /// run: read square to its chord, where two legs side by side have no
     /// width, toward the middle of `q`.
     fn clear(&self, p: &[Point], q: &[Point]) -> bool {
-        let mid = |x: &Point| x.map(|c| geom::mid_param(c.lo(), c.hi()));
+        let mid = |x: &Point| x.map(middle);
         let sub = |a: [f64; 3], b: [f64; 3]| core::array::from_fn::<f64, 3, _>(|k| a[k] - b[k]);
         let dots = |a: [f64; 3], b: [f64; 3]| (0..3).map(|k| a[k] * b[k]).sum::<f64>();
         let from = mid(&p[0]);
@@ -272,7 +278,7 @@ impl Run<'_> {
         // so its own length is divided out.
         let d = across.map(|c| point(c / length));
         let gap = point(along(q, &d).0) - point(along(p, &d).1);
-        (gap / Certification::sqrt(norm_sq(&d))).lo() > self.reach
+        low(gap / Certification::sqrt(norm_sq(&d))) > self.reach
     }
 
     /// The reading of the later stretch `q` against the earlier `p`: what
@@ -286,20 +292,20 @@ impl Run<'_> {
         let (ps, qs) = (self.points(p)?, self.points(q)?);
         let (ph, qh) = (hull(&ps), hull(&qs));
         let between = Certification::sqrt(norm_sq(&less(&qh, &ph)));
-        if between.lo() > self.reach || self.clear(&ps, &qs) {
+        if low(between) > self.reach || self.clear(&ps, &qs) {
             return Ok(Vec::new());
         }
         let whole = self.points((p.0, q.1))?;
         if self.stays(&whole) {
             return Ok(Vec::new());
         }
-        let heads = steps(&ps);
+        let heads = steps(&ps).ok_or(None)?;
         let cone = one_way(&heads).filter(|_| !heads.is_empty());
         if let Some(cosine) = cone {
             // Square to no direction the first pass runs in: not beside.
             let off = less(&qh, &ph);
             let reads: Vec<Interval> = heads.iter().map(|d| dot(&off, d)).collect();
-            if reads.iter().all(|r| r.lo() > 0.0) || reads.iter().all(|r| r.hi() < 0.0) {
+            if reads.iter().all(|r| low(*r) > 0.0) || reads.iter().all(|r| high(*r) < 0.0) {
                 return Ok(Vec::new());
             }
             // The first pass runs in a positive combination of `heads`, no
@@ -310,22 +316,21 @@ impl Run<'_> {
             let origin = self.at(self.start)?;
             for d in &heads {
                 let q = along(&qs, d);
-                fall = fall.max(along(&whole, d).1 - q.0);
-                past = past.max(q.1 - along(&[origin], d).0);
+                let over = |from: f64, to: f64| high((point(to) - point(from)) / point(cosine));
+                fall = fall.max(over(q.0, along(&whole, d).1));
+                past = past.max(over(along(&[origin], d).0, q.1));
             }
-            let (fall, past) = (fall / cosine, past / cosine);
             if fall <= self.eps {
                 return Ok(Vec::new());
             }
             // The first pass runs on from the start, which `q` does not
             // pass: the carrier's ends meet.
-            let leads = one_way(&steps(&self.points((self.start, p.1))?)).is_some();
+            let leads = runs_one_way(&self.points((self.start, p.1))?);
             if leads && past <= self.eps {
                 return Ok(Vec::new());
             }
-            let closes = self.ends == Ends::Held
-                && leads
-                && one_way(&steps(&self.points((q.0, self.end))?)).is_some();
+            let closes =
+                self.ends == Ends::Held && leads && runs_one_way(&self.points((q.0, self.end))?);
             if closes {
                 return Ok(Vec::new());
             }
@@ -334,7 +339,7 @@ impl Run<'_> {
             }
         }
         // The wider of the two is halved.
-        let wide = |h: &Point| norm_sq(&h.map(|c| point(c.hi()) - point(c.lo()))).hi();
+        let wide = |h: &Point| high(norm_sq(&h.map(|c| point(high(c)) - point(low(c)))));
         if wide(&ph) >= wide(&qh) {
             let [a, b] = self.halves(p, work)?;
             Ok(vec![Reading::Pair(a, q), Reading::Pair(b, q)])
@@ -362,8 +367,7 @@ impl Run<'_> {
             core::array::from_fn(|k| a[k] + d[k])
         });
         let ahead = |t: f64| -> Result<f64, Option<f64>> {
-            let d = dot(&less(&self.at(t)?, &here), &sum);
-            Ok(geom::mid_param(d.lo(), d.hi()))
+            Ok(middle(dot(&less(&self.at(t)?, &here), &sum)))
         };
         // Where `q` crosses the plane square to `p` at its middle, by
         // halving. Any `t` this lands on is read below as what it is.
@@ -384,7 +388,7 @@ impl Run<'_> {
             }
         }
         let there = self.at(near)?;
-        if Certification::sqrt(norm_sq(&less(&there, &here))).hi() > self.reach {
+        if high(Certification::sqrt(norm_sq(&less(&there, &here)))) > self.reach {
             return Ok(None);
         }
         let reached = self.reached(s, near)?;
@@ -392,9 +396,9 @@ impl Run<'_> {
         let (mut by, mut past) = (f64::INFINITY, f64::INFINITY);
         for d in heads {
             let t = dot(&there, d);
-            let top = reached.iter().map(|r| (dot(r, d) - t).lo());
+            let top = reached.iter().map(|r| low(dot(r, d) - t));
             by = by.min(top.fold(f64::NEG_INFINITY, f64::max));
-            past = past.min((t - dot(&origin, d)).lo());
+            past = past.min(low(t - dot(&origin, d)));
         }
         Ok((by > self.eps && (!leads || past > self.eps)).then_some(by))
     }

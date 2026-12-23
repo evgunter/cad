@@ -38,7 +38,7 @@
 use geom::NurbsCurve2;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::{KnotVector, restrict_segment};
-use geom_core::{Bounds as _, CertifiedBounds, Interval, Real as _};
+use geom_core::{Bounds as _, CertifiedBounds, Ends, Interval, Real as _};
 
 use crate::descent::Work;
 
@@ -116,7 +116,7 @@ impl<const N: usize> Channels<N> {
         for (channel, a) in self.homogeneous.iter().zip(axis) {
             let row = restrict_segment(channel, self.span, part);
             let first = *row.first()? / *weights.first()?;
-            let from = point(geom::mid_param(first.lo(), first.hi()));
+            let from = point(middle(first));
             if row.len() != weights.len() {
                 return None;
             }
@@ -130,6 +130,24 @@ impl<const N: usize> Channels<N> {
 
 fn point(x: f64) -> Interval {
     <Interval as Certification>::point(x)
+}
+
+/// The lower end of `x`. A reading that does not certify bounds nothing,
+/// so no test of its ends is ever met.
+pub(crate) fn low(x: Interval) -> f64 {
+    x.ends().map_or(f64::NEG_INFINITY, Ends::lo)
+}
+
+/// The upper end of `x`, as [`low`].
+pub(crate) fn high(x: Interval) -> f64 {
+    x.ends().map_or(f64::INFINITY, Ends::hi)
+}
+
+/// The middle of `x`, for a choice that no bound rests on; no number
+/// where `x` does not certify.
+pub(crate) fn middle(x: Interval) -> f64 {
+    x.ends()
+        .map_or(f64::NAN, |x| geom::mid_param(x.lo(), x.hi()))
 }
 
 /// The spans of a two-chart state, its two pcurves' coordinates as one
@@ -184,7 +202,7 @@ pub(crate) fn never_falls<const N: usize>(
     ) -> bool {
         let rises = s
             .along(axis, part)
-            .is_some_and(|g| g.windows(2).all(|w| (w[1] - w[0]).lo() >= 0.0));
+            .is_some_and(|g| g.windows(2).all(|w| low(w[1] - w[0]) >= 0.0));
         rises || halved(part, work).is_some_and(|h| h.into_iter().all(|p| read(s, axis, p, work)))
     }
     parts(spans, stretch).all(|(s, part)| read(s, axis, part, work))
@@ -195,8 +213,8 @@ pub(crate) fn never_falls<const N: usize>(
 pub(crate) fn one_sense(reads: impl IntoIterator<Item = Interval>) -> bool {
     let (mut with, mut against) = (true, true);
     for i in reads {
-        with &= i.is_certified() && i.lo() > 0.0;
-        against &= i.is_certified() && i.hi() < 0.0;
+        with &= low(i) > 0.0;
+        against &= high(i) < 0.0;
     }
     with || against
 }
@@ -222,11 +240,7 @@ impl Stretch {
 pub(crate) fn sine(n1: &[Interval; 3], n2: &[Interval; 3]) -> f64 {
     let norm = |v: &[Interval; 3]| Certification::sqrt(geom_core::interval::norm_sq(v));
     let s = norm(&geom_core::interval::cross(n1, n2)) / (norm(n1) * norm(n2));
-    if s.is_certified() {
-        s.lo().clamp(0.0, 1.0)
-    } else {
-        0.0
-    }
+    s.ends().map_or(0.0, |s| s.lo().clamp(0.0, 1.0))
 }
 
 /// The section's direction over a stretch: a unit axis, and a lower bound
@@ -241,7 +255,7 @@ impl Heading {
     /// The heading of `tangent`'s middle; `None` where the enclosure
     /// reaches square to it.
     fn of(tangent: &[Interval; 3]) -> Option<Self> {
-        let mid = tangent.map(|c| geom::mid_param(c.lo(), c.hi()));
+        let mid = tangent.map(middle);
         let length = mid.iter().map(|m| m.powi(2)).sum::<f64>().sqrt();
         if !(length.is_finite() && length > 0.0) {
             return None;
@@ -249,7 +263,7 @@ impl Heading {
         let axis = mid.map(|m| point(m / length));
         let along = geom_core::interval::dot(&axis, tangent);
         let norm = Certification::sqrt(geom_core::interval::norm_sq(tangent));
-        let cosine = (point(along.lo()) / point(norm.hi())).lo();
+        let cosine = low(point(low(along)) / point(high(norm)));
         (cosine.is_finite() && cosine > 0.0).then_some(Self { axis, cosine })
     }
 }
@@ -297,7 +311,7 @@ pub(crate) fn backs_up(
         for (s, part) in parts(spans, stretch.params) {
             let g = s.along(&heading.axis, part)?;
             let step = *g.last()? - *g.first()?;
-            forward += geom::mid_param(step.lo(), step.hi());
+            forward += middle(step);
         }
     }
     let sense = point(if forward < 0.0 { -1.0 } else { 1.0 });
@@ -338,10 +352,10 @@ pub(crate) enum Closing {
 /// in the box, and within `slack`, how far apart two points of the tube
 /// that stand for one can be at all; and the carrier's lead over its start
 /// there is read along the section's direction in the box ([`Heading`]).
-/// The boxes from the first on that touch the start are the carrier leaving it: the section
-/// is a graph in each, over which the carrier stands ahead of its start
-/// however far it goes, and the first box off the start ends them. A
-/// chain that starts in a node's box does not pass its start, since the
+/// The boxes from the first on that touch the start are the carrier
+/// leaving it: the section is a graph in each, over which the carrier
+/// stands ahead of its start however far it goes, and the first box off
+/// the start ends them. A chain that starts in a node's box does not pass its start, since the
 /// tube holds no node but at an end.
 pub(crate) fn passes_start(
     spans: &[Channels<3>],
@@ -374,11 +388,11 @@ pub(crate) fn passes_start(
                 .is_none_or(|h| {
                     let off = core::array::from_fn(|k| h[k] - from[k]);
                     let far = Certification::sqrt(geom_core::interval::norm_sq(&off));
-                    !(far.lo() > reach)
+                    low(far) <= reach
                 })
         };
         let sine = sine(&normals[0], &normals[1]);
-        let reach = (point(2.0) * point(eps) / point(sine)).hi();
+        let reach = high(point(2.0) * point(eps) / point(sine));
         // `min` takes the slack where no angle reads.
         let reach = reach.min(slack);
         let mut open: Vec<_> = parts(spans, stretch.params).collect();
@@ -397,10 +411,12 @@ pub(crate) fn passes_start(
         // The carrier's way along the heading, over the stretch.
         let step = |(s, p): &(&Channels<3>, (f64, f64))| {
             let g = s.along(&heading.axis, *p)?;
-            let d = *g.last()? - *g.first()?;
-            Some(geom::mid_param(d.lo(), d.hi()))
+            Some(middle(*g.last()? - *g.first()?))
         };
-        let run: f64 = open.iter().filter_map(step).sum();
+        let run = open.iter().map(step).sum::<Option<f64>>();
+        let Some(run) = run.filter(|r| r.is_finite()) else {
+            return Closing::Unread;
+        };
         let sense = point(if run < 0.0 { -1.0 } else { 1.0 });
         let lead = |p: &[Interval; 3]| {
             let off = core::array::from_fn(|k| p[k] - from[k]);
@@ -410,16 +426,16 @@ pub(crate) fn passes_start(
             let Some(points) = s.points(part) else {
                 return Closing::Unread;
             };
-            let most = points.iter().map(|p| lead(p).hi()).fold(0.0, f64::max);
-            if !near(&points, reach) || (point(most) / point(heading.cosine)).hi() <= eps {
+            let most = points.iter().map(|p| high(lead(p))).fold(0.0, f64::max);
+            if !near(&points, reach) || high(point(most) / point(heading.cosine)) <= eps {
                 continue;
             }
             // A point beside the start and surely past it.
             if let Some(p) = s.at(geom::mid_param(part.0, part.1)) {
                 let off = core::array::from_fn(|k| p[k] - from[k]);
                 let far = Certification::sqrt(geom_core::interval::norm_sq(&off));
-                if far.hi() <= reach && lead(&p).lo() > eps {
-                    return Closing::Past(lead(&p).lo());
+                if high(far) <= reach && low(lead(&p)) > eps {
+                    return Closing::Past(low(lead(&p)));
                 }
             }
             match halved(part, &mut work) {
@@ -452,28 +468,28 @@ impl Behind {
         work: &mut Work,
     ) -> Option<Self> {
         let g = s.along(&heading.axis, part)?;
-        let metres = |fall: f64| (point(fall) / point(heading.cosine)).hi();
+        let metres = |fall: f64| high(point(fall) / point(heading.cosine));
         // The fall between any value and a later one, and to the last.
         let mut top = *g.first()?;
         let (mut fall, mut to_last) = (0.0f64, 0.0f64);
         for v in &g[1..] {
-            to_last = (top - *v).hi().max(0.0);
+            to_last = high(top - *v).max(0.0);
             fall = fall.max(to_last);
             top = top.max(*v);
         }
-        let net = (*g.last()? - *g.first()?).lo();
+        let net = low(*g.last()? - *g.first()?);
         let start = if net >= 0.0 {
-            (point(self.now) - point(net)).hi().max(0.0)
+            high(point(self.now) - point(net)).max(0.0)
         } else {
-            (point(self.now) + point(metres(-net))).hi()
+            high(point(self.now) + point(metres(-net)))
         };
         let whole = Self {
             now: start.max(metres(to_last)),
-            most: self.most.max((point(self.now) + point(metres(fall))).hi()),
+            most: self.most.max(high(point(self.now) + point(metres(fall)))),
         };
         // Fine enough; or nothing falls here; or the part's own ends fall
         // by more than is asked, which no halving takes back.
-        let sure = (*g.first()? - *g.last()?).lo();
+        let sure = low(*g.first()? - *g.last()?);
         if whole.most <= enough || fall <= 0.0 || sure > enough {
             return Some(whole);
         }

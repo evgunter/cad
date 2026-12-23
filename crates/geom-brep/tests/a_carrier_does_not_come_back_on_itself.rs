@@ -6,8 +6,8 @@
 //! The kinds here state no tube, a plane and a flat spline wall holding
 //! the edge between them as an `OnPair`, crossing square or lying in one
 //! plane; a chart image stated as a general curve; and a spline wall's
-//! row, one wall's or two walls' shared. The closed
-//! carriers run a circle, exactly, on a rational quartic.
+//! row, one wall's or two walls' shared. The closed carriers run a
+//! circle, exactly, on a rational quartic.
 //!
 //! Red under:
 //!
@@ -22,7 +22,7 @@
 
 use std::sync::Arc;
 
-use geom::test_support::hairpin::{hairpin, rounds};
+use geom::test_support::hairpin::{flat_and_bowl, hairpin, rounds};
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::keys::SurfaceKey;
 use geom_brep::pcurve_cache::Pcurve;
@@ -38,47 +38,16 @@ use slotmap::SlotMap;
 
 use crate::shared::tol::{band, eps};
 
-/// The flat wall `[-2, 2]²` in `z = 0`, each parameter over `[0, 1]`.
-fn wall() -> Surface<f64> {
-    let knots = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-    let p = |x, y| Point3::new(x, y, 0.0);
-    Surface::Nurbs(Arc::new(
-        NurbsSurface::new(
-            knots(),
-            knots(),
-            vec![p(-2.0, -2.0), p(-2.0, 2.0), p(2.0, -2.0), p(2.0, 2.0)],
-            vec![1.0; 4],
-        )
-        .unwrap(),
-    ))
-}
-
 fn plane(normal: Vec3<f64>, along: Vec3<f64>) -> Surface<f64> {
     Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), normal, along),
     }
 }
 
-/// The bowl `z = (x² + y² − 1)/4` over the same square, exactly: it
-/// crosses the flat wall in the unit circle.
-fn bowl() -> Surface<f64> {
-    let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-    // A coordinate and its square over `[-2, 2]`, as Bernstein values.
-    let (at, square) = ([-2.0, 0.0, 2.0], [4.0, -4.0, 4.0]);
-    let net = (0..9).map(|k| {
-        let (i, j) = (k / 3, k % 3);
-        Point3::new(at[i], at[j], 0.25 * (square[i] + square[j] - 1.0))
-    });
-    Surface::Nurbs(Arc::new(
-        NurbsSurface::new(knots(), knots(), net.collect(), vec![1.0; 9]).unwrap(),
-    ))
-}
-
 /// The ways a carrier in `z = 0` is described here, the first three with
-/// no tube round it: on
-/// the wall and a plane crossing it square along `y = 0`, on the wall and
-/// its own plane, and by its image in the wall's chart; and as the
-/// section of the wall and the bowl, by a witness.
+/// no tube round it: on the wall and a plane crossing it square along
+/// `y = 0`, on the wall and its own plane, and by its image in the wall's
+/// chart; and as the section of the wall and the bowl, by a witness.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
     Crossing,
@@ -90,10 +59,10 @@ enum Kind {
 fn certify(kind: Kind, carrier: &NurbsCurve3<f64>) -> Result<(), CertifyError> {
     let mut arena: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
     let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
-    let wall = arena.insert(wall());
+    // The wall is flat, in `z = 0`, a parameter a quarter of a metre.
+    let [wall, bowl] = flat_and_bowl().map(|s| arena.insert(Surface::Nurbs(Arc::new(s))));
     let square = arena.insert(plane(y, x));
     let flush = arena.insert(plane(z, x));
-    let bowl = arena.insert(bowl());
     let description = match kind {
         Kind::Section => EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(wall, bowl),

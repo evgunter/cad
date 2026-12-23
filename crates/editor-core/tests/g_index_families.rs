@@ -546,7 +546,10 @@ fn a_construction_reading_the_index_is_built_per_member() {
     let last = record.last().map(|v| (v.predicate, v.sign));
     assert_eq!(
         last,
-        Some(("extrusion_normal_component", geom_core::Sign::Zero)),
+        Some((
+            sweep::ExtrusionRead::NormalComponent.key(),
+            geom_core::Sign::Zero
+        )),
         "the family's refusal holds the member's record: {record:?}"
     );
 }

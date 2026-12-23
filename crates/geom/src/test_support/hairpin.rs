@@ -4,7 +4,7 @@
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
-use crate::NurbsCurve3;
+use crate::{NurbsCurve3, NurbsSurface};
 
 /// Steps summing to `len`: from `width` doubling to a hundredth of a
 /// metre and back, so the net is fine at both ends, where a turn is.
@@ -225,4 +225,39 @@ pub fn rounds(
         unreachable!("one weight a point, and a point a basis function")
     };
     curve
+}
+
+/// **Two spline patches over `[-2, 2]²` that cross in the unit circle of
+/// `z = 0`**, exactly: the flat one, and the bowl `z = (x² + y² − 1)/4`
+/// below it inside. Each parameter runs over `[0, 1]`.
+///
+/// # Panics
+///
+/// Never: both nets are full.
+#[must_use]
+pub fn flat_and_bowl() -> [NurbsSurface<f64>; 2] {
+    let patch = |degree: usize, at: &[f64], z: &dyn Fn(usize, usize) -> f64| {
+        let mut knots = vec![0.0; degree + 1];
+        knots.extend(vec![1.0; degree + 1]);
+        let n = at.len();
+        let net = (0..n * n).map(|k| Point3::new(at[k / n], at[k % n], z(k / n, k % n)));
+        let run = || {
+            let Ok(knots) = KnotVector::clamped(knots.clone(), degree) else {
+                unreachable!("two full runs")
+            };
+            knots
+        };
+        let Ok(patch) = NurbsSurface::new(run(), run(), net.collect(), vec![1.0; n * n]) else {
+            unreachable!("one weight a point, and a point a basis function")
+        };
+        patch
+    };
+    // The square of a coordinate over `[-2, 2]`, as Bernstein values.
+    let square = [4.0, -4.0, 4.0];
+    [
+        patch(1, &[-2.0, 2.0], &|_, _| 0.0),
+        patch(2, &[-2.0, 0.0, 2.0], &|i, j| {
+            0.25 * (square[i] + square[j] - 1.0)
+        }),
+    ]
 }

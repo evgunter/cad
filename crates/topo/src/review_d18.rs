@@ -79,9 +79,9 @@
 //! The sweep's floors count calls that ran their mutation phase, and in
 //! a debug build the tier-1 postcondition answers every torn `Ok`
 //! first. In `--release` it is compiled out, so the rows that need the
-//! `Ok` carry `cfg(not(debug_assertions))`. The only release-profile
-//! test invocation the kernel workspace has is `ci.yml`'s `corrupt input
-//! (release profile)` job, which selects `review_d18` by name. The
+//! `Ok` carry `cfg(not(debug_assertions))`. Only the `corrupt input
+//! (release profile)` jobs of `ci.yml` and `nightly.yml` compile it out,
+//! and both select `review_d18` by name. The
 //! profile-independent rows run on every job that runs this suite at
 //! all — which is not every job, since the whole module is `gated_to!`
 //! the files named below and a PR touching none of them does not run
@@ -3843,8 +3843,8 @@ fn revert_reads_whole(body: &Body<f64>) -> bool {
             let crate::null::CurveGeom::Certified(curve) = geom else {
                 return true;
             };
-            curve.description().chart().is_none_or(|chart| {
-                body.get_surface(chart.surface).err() != Some(crate::SurfaceMiss::Stale)
+            curve.description().stated_images().all(|(surface, _)| {
+                body.get_surface(surface).err() != Some(crate::SurfaceMiss::Stale)
             })
         });
     halves && anchors && rows && charts

@@ -1248,8 +1248,13 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         // as an image in THIS chart carries the image itself — there
         // is nothing left to derive, and re-deriving it would be a
         // second opinion about a locus the description already states.
+        // Which copy of a net's image the description wrote is not part
+        // of that locus: the row is the copy the edge's span places
+        // (`geom_brep::placed_on_net`).
         geom_brep::EdgeDescription::Chart(ref c) if c.surface == own => Ok(ChartImage::Stated {
-            pcurve: c.pcurve.clone(),
+            pcurve: geom_brep::placed_on_net(&c.pcurve, (t0, t1), surface, band)
+                .map_err(|error| PcurveMintError::Certify { half_edge, error })?
+                .unwrap_or_else(|| c.pcurve.clone()),
             t0,
             t1,
         }),

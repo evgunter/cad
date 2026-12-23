@@ -81,7 +81,7 @@ pub(crate) fn waits(ui: &egui::Ui, id: egui::Id, rect: egui::Rect) -> bool {
     let over = pointer.filter(|at| shown.contains(*at));
     let cover = |at: egui::Pos2| {
         ctx.layer_id_at(at)
-            .filter(|layer| *layer != ui.layer_id() && layer.order != egui::Order::Background)
+            .filter(|layer| *layer != ui.layer_id() && *layer != egui::LayerId::background())
     };
     let covered = over.and_then(cover);
     let waits = match (over, rested.filter(|at| shown.contains(*at))) {

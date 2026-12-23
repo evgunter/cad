@@ -1112,8 +1112,8 @@ fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[
 /// has no bracket or the clipped span is empty: the caller reads the
 /// whole net.
 fn net_span_box<T: SpanLocate>(image: &NurbsCurve2<T>, t0: T, t1: T) -> Option<ChartWindow<T>> {
-    let (a, _) = t0.structure_bracket()?;
-    let (_, b) = t1.structure_bracket()?;
+    let (a, _) = t0.structure_ends().map(geom_core::Ends::pair)?;
+    let (_, b) = t1.structure_ends().map(geom_core::Ends::pair)?;
     let (lo, hi) = image.domain();
     let range = geom_core::spline::ParamRange::new(a.max(lo), b.min(hi))?;
     point_hull(projected::image_controls_over(image, range)?)
@@ -1860,6 +1860,34 @@ impl<T: Real> Pcurve<T> {
         })
     }
 
+    /// **This image as the mint places it**: the image of `carrier` over
+    /// `[t0, t1]` on `surface` ([`chart_pcurve_over`]), in the principal
+    /// window (C4), read off the same singular ends this one is: a row
+    /// off a pole end is derived off that end, at the parameter the row
+    /// stores, and one off apex ends off those. What check 4 reads a
+    /// stored row's placement against, and what a map that moves an
+    /// image out of its window restates it as.
+    ///
+    /// # Errors
+    ///
+    /// As [`chart_pcurve`].
+    pub fn placed_again(
+        &self,
+        carrier: &Curve3<T>,
+        span: (T, T),
+        surface: &Surface<T>,
+        band: Band,
+    ) -> Result<Self, PcurveCertifyError>
+    where
+        T: Decide,
+    {
+        let ends = match self {
+            Self::Projected(image) => image.ends_read(),
+            _ => projected::EndsRead::Stated(SingularEnds::default()),
+        };
+        chart_image(carrier, Some(span), ends, surface, band)
+    }
+
     /// The same image under the chart reflection `(u, v) ↦ (u, −v)`,
     /// for every variant that HAS one (the section below names the one
     /// that does not) —
@@ -1876,7 +1904,7 @@ impl<T: Real> Pcurve<T> {
     /// **Why a certificate of the source is a certificate of the
     /// result** — stated once, here; the doors that carry one across
     /// ([`crate::PcurveCache::mirrored_v`],
-    /// [`crate::EdgeCurve::with_chart_v_mirrored`]) point back rather
+    /// [`crate::EdgeCurve::with_charts_v_mirrored`]) point back rather
     /// than restate. A certificate is a record of metred NORMS —
     /// sampled residuals `|S(P(tᵢ)) − C(tᵢ)|`, an envelope over the
     /// span, on the fitted lane a hull sup-norm — and stores nothing in
@@ -2031,7 +2059,7 @@ impl<T: SpanLocate> Pcurve<T> {
     /// projected one), it is a [`Pcurve::Fitted`] fit, which nothing
     /// maps, or its scaled knots collapse.
     pub fn stretched(&self, k: T) -> Result<Self, Unstretched> {
-        let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
+        let zero = |x: T| x.point_value() == Some(0.0);
         let channel = |c: &Channel<T>| match *c {
             Channel::Angle { phase, winding: 0 } => Ok(Channel::Angle { phase, winding: 0 }),
             Channel::Free { c, a, b, l } if zero(a) && zero(b) => {
@@ -4146,21 +4174,17 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
 /// interval is not the edge's.
 fn certified_lower(v: geom_core::Interval, ok: bool) -> f64 {
     use geom_core::Bounds;
-    if ok && v.is_certified() {
-        v.lo()
-    } else {
-        f64::NAN
-    }
+    v.ends()
+        .filter(|_| ok)
+        .map_or(f64::NAN, geom_core::Ends::lo)
 }
 
 /// [`certified_lower`]'s upper end.
 fn certified_upper(v: geom_core::Interval, ok: bool) -> f64 {
     use geom_core::Bounds;
-    if ok && v.is_certified() {
-        v.hi()
-    } else {
-        f64::NAN
-    }
+    v.ends()
+        .filter(|_| ok)
+        .map_or(f64::NAN, geom_core::Ends::hi)
 }
 
 /// Whether a control of `n` whose support meets `(a, b)` does not
@@ -4204,6 +4228,17 @@ pub(crate) enum Parts {
     ByTurn,
 }
 
+/// The least and the greatest end of `xs`, `(∞, −∞)` over none; `None`
+/// where one does not certify.
+fn ends_hull(xs: impl IntoIterator<Item = geom_core::Interval>) -> Option<(f64, f64)> {
+    use geom_core::Bounds as _;
+    xs.into_iter()
+        .try_fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            let x = x.ends()?;
+            Some((lo.min(x.lo()), hi.max(x.hi())))
+        })
+}
+
 impl Parts {
     /// The memo keys' one spelling of the rule.
     fn key(self) -> u64 {
@@ -4239,18 +4274,15 @@ impl Parts {
                     let (axis, ..) = projected::part_floors(controls);
                     let extent =
                         |at: fn(&geom_core::Vec3<geom_core::Interval>) -> geom_core::Interval| {
-                            let (lo, hi) = controls
-                                .iter()
-                                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (c, _)| {
-                                    (lo.min(at(c).lo()), hi.max(at(c).hi()))
-                                });
-                            hi - lo
+                            ends_hull(controls.iter().map(|(c, _)| at(c)))
+                                .map_or(f64::NAN, |(lo, hi)| hi - lo)
                         };
                     let size = libm::hypot(
                         libm::hypot(extent(|c| c.x), extent(|c| c.y)),
                         extent(|c| c.z),
                     );
-                    size <= crate::props::taylor::PIECE_TURN * axis.lo()
+                    axis.ends()
+                        .is_some_and(|axis| size <= crate::props::taylor::PIECE_TURN * axis.lo())
                 },
             ),
         }
@@ -4691,7 +4723,7 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
         if let Surface::Spindle { frame, sheet, .. } = *surface {
             let minor_radius = sheet.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
-            let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
+            let mid = |x: T| x.middle().unwrap_or(f64::NAN);
             let on_axis = |t: T| {
                 let d = carrier.eval(t) - center;
                 let rho2 = mid(d.dot(d)) - mid(d.dot(axis).powi(2)) / mid(axis.dot(axis));
@@ -4897,10 +4929,8 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// is read first with each knot span in the parts its own geometry
 /// needs ([`Parts::ByTurn`]); that reading is the limb's where it
 /// clears the band, and anything else goes to the rounds, every span in
-/// [`projected::INCIDENCE_CUTS`] parts. A first reading of either kind
-/// that clears but whose decision on the parts then escalates or
-/// refuses is set aside for the rounds: the decisions it took stay on
-/// the trail, and the rounds take them again.
+/// [`projected::INCIDENCE_CUTS`] parts. No reading decides on its parts
+/// at the scalar, so one set aside leaves nothing on the trail.
 ///
 /// The reading carries the size of the net it stopped on
 /// ([`projected::NetSize`]): the carrier's own enclosure width there,
@@ -4927,7 +4957,7 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     surface: &Surface<T>,
     locus: Limb2Locus,
     band: Band,
-) -> Result<projected::OffsetRead<T>, PcurveCertifyError> {
+) -> Result<projected::OffsetRead, PcurveCertifyError> {
     let net = Limb2Net::of(carrier, window, surface, locus, band)?;
     let Limb2Net {
         locus,
@@ -4947,16 +4977,9 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     let key = core::cell::LazyCell::new(|| limb2_memo::Key::of(&operands, window, band));
     // A curved closed form is read first on its dyadic spans, each
     // enclosed alone (`limb2_quick`); a reading that clears is the
-    // limb's, and anything else goes to the rounds below. Its parts
-    // all clear, so `offset_cleared`'s decisions (the window's ends
-    // located, a cone's or torus's lever per part) are taken only on a
-    // reading about to pass; where a lever then refuses, the rounds
-    // take those decisions again, so the trail shows them twice. Check
-    // 4's first reading sets its decisions aside instead
-    // (`projected::run_projected_checks`); this one's are
-    // `work/pcert/limb-2s-set-aside-first-reading-leaves-its-decisions-on-the-trail.md`.
+    // limb's, and anything else goes to the rounds below.
     let cleared = |(hull, size)| {
-        projected::offset_cleared(hull, size, window, locus, twin, band)
+        projected::offset_cleared(hull, size, window, band)
             .ok()
             .flatten()
     };
@@ -4977,18 +5000,16 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
         .and_then(cleared),
         _ => None,
     });
-    let mut read = match quick {
-        Some(read) => read,
+    match quick {
+        Some(read) => Ok(read),
         None => {
             // The rounds read through limb 2's memo (`limb2_memo`): a
             // round is a pure function of the key's inputs, its parts and
             // its cuts.
             let hull = |cuts: &[f64]| limb2_memo::read(&key, per_span, cuts, || round_hull(cuts));
-            projected::offset_rounds(hull, window, locus, twin, band)?
+            projected::offset_rounds(hull, window, band)
         }
-    };
-    read.upper = read.offset.upper();
-    Ok(read)
+    }
 }
 
 /// **Limb 2's round memo**: one round of the composite
@@ -5631,13 +5652,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
         }
         FittedChart::Patch(surface, class) => {
             let window = |lane: &[geom_core::Interval]| {
-                lane.iter()
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
-                        (
-                            lo.min(geom_core::Bounds::lo(*c)),
-                            hi.max(geom_core::Bounds::hi(*c)),
-                        )
-                    })
+                ends_hull(lane.iter().copied()).unwrap_or((f64::NAN, f64::NAN))
             };
             let chart = geom_core::scalar_map::Reads::read_brackets(surface);
             held = patch::patch(
@@ -5674,27 +5689,29 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
         (FittedChart::Patch(..), Curve3::Nurbs(_)) => Vec::new(),
         _ => chart_grid(carrier, image.knots_f64_interim()),
     };
+    let escape = rectangle
+        .map(|chart| crate::ssi::certify::chart_escape(pimage, (lo, hi), chart, band))
+        .transpose()
+        .map_err(ssi_refusal)?;
+    let closed = escape.as_ref().map_or([false; 2], |escape| escape.closed);
     let stopped = crate::ssi::certify::subdivide(
-        |cuts: &[f64]| carrier_chart_round(carrier, pimage, schart, &grid, cuts),
+        |cuts: &[f64]| carrier_chart_round(carrier, pimage, schart, closed, &grid, cuts),
         band,
     );
     let stopped = stopped.map_err(ssi_refusal)?;
-    // The hull bound holds on the chart's knot rectangle only.
+    // The hull bound holds where the composite read the chart.
     let mut at = Refused::default();
-    let reach = match rectangle {
-        Some(chart) => crate::ssi::certify::chart_domain_limb(
-            pimage,
-            (lo, hi),
-            (schart.0, schart.1),
-            chart,
-            &CHART_HULL,
-            band,
-            &mut at,
-        )
-        .map_err(ssi_refusal)?,
+    let reach = match &escape {
+        Some(escape) => {
+            crate::ssi::certify::chart_domain_limb::<T>(escape, &CHART_HULL, band, &mut at)
+                .map_err(ssi_refusal)?
+        }
         None => 0.0,
     };
-    hull_limb(&CHART_HULL, stopped, reach, band, &mut at).map_err(ssi_refusal)
+    let bound = hull_limb::<T>(&CHART_HULL, stopped, reach, band, &mut at).map_err(ssi_refusal)?;
+    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — fitted_lane: a
+    //   fitted image's envelope, a hull bound held as T in PcurveCertificate::envelope
+    Ok(T::from_computed(bound))
 }
 
 /// The hull limb's refusal, reduced to the parts this module's closed
@@ -8530,7 +8547,7 @@ pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<
     // Squared once, as `orthonormal_chart` squares the stated frame, and
     // then held.
     let (origin, axis) = (stated.origin(), stated.square().axis);
-    let size = |x: T| geom_core::mid_param(x.lo(), x.hi()).abs();
+    let size = |x: T| x.middle().unwrap_or(f64::NAN).abs();
     let (ax, ay, az) = (size(axis.x), size(axis.y), size(axis.z));
     let (zero, one) = (T::zero(), T::one());
     let basis = if ax <= ay && ax <= az {
@@ -9206,7 +9223,8 @@ fn incidence<T: Decide>(
 /// the chart's points have, so each of those is named as itself. A
 /// row's angle at its span's midpoint is taken into its window by
 /// deciding the turns off it through a [`Period`]'s marks
-/// ([`Placement::turns`]). A net's channels keep their knot domain.
+/// ([`Placement::turns`]). A net's channels keep their knot domain, read at
+/// the midpoint too (`crate::chart_cover`).
 pub use geom_core::period::Period;
 pub use geom_core::period::{BranchMiss, WalkStop};
 
@@ -9257,14 +9275,7 @@ fn placement_terms<T: Decide>(
         return Ok((T::zero(), T::zero()));
     }
     let (arm_u, arm_v) = chart_sup_arms_at(surface, &stored.chart_box(t0, t1));
-    // A row read off a pole end is placed against the image derived off
-    // that same end, at the parameter the row stores, and a row read off
-    // apex ends against the image derived off those same ends.
-    let ends = match stored {
-        Pcurve::Projected(image) => image.ends_read(),
-        _ => projected::EndsRead::Stated(SingularEnds::default()),
-    };
-    let derived = chart_image(carrier, Some((t0, t1)), ends, surface, band)?;
+    let derived = stored.placed_again(carrier, (t0, t1), surface, band)?;
     let at = stored.eval(t0);
     let past_half = |d: T, period: Option<Period<T>>| match period {
         Some(p) => (d.abs() - p.half()).max(T::zero()),
@@ -10825,7 +10836,20 @@ fn schedule_residuals<T: Decide>(
     for i in 0..CERT_SAMPLES {
         let t = stations.at(i);
         let chart_point = pcurve.eval(t);
-        let mapped = surface.eval(chart_point.x, chart_point.y);
+        let mapped = match pcurve {
+            // A net's image runs in the chart's cover, past a seam too.
+            Pcurve::Fitted(_) | Pcurve::General(_) => {
+                crate::chart_cover::eval_in_cover(surface, chart_point, band)
+            }
+            // An analytic chart's map is periodic, and an iso lane holds
+            // its image to the knot domain.
+            Pcurve::Harmonic { .. }
+            | Pcurve::FocalSection(_)
+            | Pcurve::Spiric { .. }
+            | Pcurve::IsoLine { .. }
+            | Pcurve::IsoArc { .. }
+            | Pcurve::Projected(_) => surface.eval(chart_point.x, chart_point.y),
+        };
         let on_carrier = carrier.eval(t);
         check_residual_as(
             record,
@@ -10905,6 +10929,15 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
     // not a certificate. It is NOT folded into `max_residual` (the
     // sampled max and the sup bound stay separate statements).
     envelope_verdict(hull_sup, band, || PcurveCheck::Envelope)?;
+    // The bound reads the chart in its cover, where every copy of the image
+    // is one curve, so it cannot see which copy the row is.
+    let [off_u, off_v] = crate::chart_cover::off_placement(image, span, surface, band);
+    for (off, term) in [
+        (off_u, EnvelopeTerm::FidelityU),
+        (off_v, EnvelopeTerm::FidelityV),
+    ] {
+        envelope_verdict(off, band, || PcurveCheck::EnvelopeTerm(term))?;
+    }
 
     Ok(PcurveCertificate::closed(
         CERT_SAMPLES,
@@ -11167,10 +11200,10 @@ pub fn iso_arc_spans(breaks: &KnotVector) -> usize {
 /// chart parameter `g` is the arc's own monotone map, not clamped.
 pub(crate) fn iso_arc_inside<T: SpanLocate>((t0, t1): (T, T), start: T, angle: T) -> bool {
     match (
-        t0.structure_bracket(),
-        t1.structure_bracket(),
-        start.structure_bracket(),
-        (start + angle).structure_bracket(),
+        t0.structure_ends().map(geom_core::Ends::pair),
+        t1.structure_ends().map(geom_core::Ends::pair),
+        start.structure_ends().map(geom_core::Ends::pair),
+        (start + angle).structure_ends().map(geom_core::Ends::pair),
     ) {
         (Some((a, _)), Some((_, b)), Some((_, s0)), Some((s1, _))) => a >= s0 && b <= s1,
         _ => false,
@@ -13221,7 +13254,7 @@ pub(crate) fn read_net_bound<T: Decide>(
         (T, T),
         &Surface<T>,
         Band,
-    ) -> Result<projected::OffsetRead<T>, PcurveCertifyError>,
+    ) -> Result<projected::OffsetRead, PcurveCertifyError>,
 ) -> Result<(), PcurveCertifyError> {
     debug_assert!(
         surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs,
@@ -16391,6 +16424,9 @@ mod circle_lane_rows;
 mod closed_image_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
+pub(crate) mod closed_seam_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod cone_line_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -16410,6 +16446,9 @@ mod iso_arc_weight_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod iso_arc_weight_search;
 mod lifted;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod limb_bound_rows;
 mod line_incidence;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -16783,7 +16822,8 @@ mod tests {
     /// of the image's is a miss; the near ends may cross by rounding.
     #[test]
     fn the_harmonic_span_box_encloses_its_image_at_interval() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         for row in &SPAN_BOX_ROWS {
             let (pcurve, t0, t1) = harmonic_row::<Interval>(row);
             let b = pcurve.chart_box(t0, t1);
@@ -19272,7 +19312,7 @@ mod limb2_memo_rows {
     use super::projected::Locus;
     use super::{Parts, PcurveCertifyError, limb2_memo, limb2_offset_sup, span_memo};
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Bounds, Point3, Real, Vec3};
+    use geom_core::{Band, Point3, Real, Vec3};
 
     /// The wall a micron inside the rim: limb 2's first reading does
     /// not clear it, so its rounds, which the memo serves, decide.
@@ -19307,7 +19347,13 @@ mod limb2_memo_rows {
         use geom_core::spline::SpanLocate as _;
         let x = geom_core::Interval::from_bounds(-1.0, 2.0 * hi * hi);
         let x = x.sqrt().clip_to(lo, hi);
-        assert!(!x.is_certified() && (Bounds::lo(x), Bounds::hi(x)) == (lo, hi));
+        assert!(
+            !x.is_certified()
+                && (
+                    geom_core::test_support::RawEnds::lo(x),
+                    geom_core::test_support::RawEnds::hi(x)
+                ) == (lo, hi)
+        );
         x
     }
 
@@ -19434,13 +19480,16 @@ mod limb2_memo_rows {
                 cuts,
             };
             let knots = n.knot_values().runs().flat_map(|(k, m)| {
-                core::iter::repeat_n(k.certified_bracket().map_or(f64::NAN, |(lo, _)| lo), m)
+                core::iter::repeat_n(
+                    k.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo),
+                    m,
+                )
             });
             let knots = KnotVector::clamped(knots.collect(), n.knot_values().degree()).unwrap();
             let weights: Vec<f64> = n
                 .weights()
                 .iter()
-                .map(|w| w.certified_bracket().map_or(f64::NAN, |(lo, _)| lo))
+                .map(|w| w.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo))
                 .collect();
             let channel = (&knots, &weights[..]);
             let computed = core::cell::Cell::new(false);
@@ -19687,7 +19736,7 @@ mod limb2_memo_rows {
                 )
                 .unwrap();
                 (
-                    read.upper.to_bits(),
+                    read.upper().to_bits(),
                     read.size.width.to_bits(),
                     read.size.extent.to_bits(),
                 )
@@ -19710,7 +19759,7 @@ mod limb2_memo_rows {
         assert_eq!(
             sym,
             (
-                r.upper.to_bits(),
+                r.upper().to_bits(),
                 r.size.width.to_bits(),
                 r.size.extent.to_bits()
             ),
@@ -19805,10 +19854,10 @@ mod limb2_memo_rows {
         assert!(apart, "two frames that state the same and read apart");
     }
 
-    /// **An uncertified scalar is keyed with its ends**, which the rounds
-    /// read: a window's end and a spline's weight, each read after another
-    /// that does not certify either. Red under a key that writes every
-    /// uncertified scalar as one word.
+    /// **An uncertified scalar is keyed with its ends**: two write two keys,
+    /// and a window's end and a spline's weight, each read after another
+    /// that does not certify either, read what they read alone. Red under a
+    /// key that writes every uncertified scalar as one word.
     #[test]
     fn two_uncertified_scalars_share_no_round() {
         use geom_core::scalar_map::Included;
@@ -19819,20 +19868,37 @@ mod limb2_memo_rows {
             by_rounds(|| limb2_offset_sup(c, window, &s, super::Limb2Locus::Face, band))
         };
         let window = |hi: f64| read(&c, (lift(0.2), uncertified(hi, hi)));
-        let apart = differ_and_do_not_share("window", || window(2.9), || window(0.5));
-        assert!(apart, "the two windows read apart");
+        differ_and_do_not_share("window", || window(2.9), || window(0.5));
+        let written = |x: f64| {
+            let mut words = crate::memo::Words::new();
+            words.scalars(&[uncertified(x, x)]);
+            words
+        };
+        assert_ne!(written(2.9), written(0.5), "two scalars, two keys");
         let spline = |weight: f64| {
             let control = [1.5, 4.0, 1.5, 1.5, 1.5];
             let control = control.map(|x| Point3::new(lift(x), lift(0.0), lift(0.5)));
             let mut weights = vec![lift(1.0); 5];
-            weights[1] = uncertified(weight, weight);
+            // The mint refuses an uncertified weight, so a walk puts it in.
+            let stand_in = 3.0;
+            weights[1] = lift(stand_in);
             let on = geom_core::spline::Knots::from(knots(DOUBLE_KNOT)).included();
-            let net = geom::NurbsCurve3::new(on, control.to_vec(), weights);
-            let c = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+            let net = geom::NurbsCurve3::new(on, control.to_vec(), weights).unwrap();
+            let net = net.fixture_at(|x: geom_core::Interval| {
+                if geom_core::test_support::RawEnds::lo(x) == stand_in {
+                    uncertified(weight, weight)
+                } else {
+                    x
+                }
+            });
+            assert!(
+                !net.weights()[1].is_certified(),
+                "the weight is uncertified"
+            );
+            let c = Curve3::Nurbs(std::sync::Arc::new(net));
             read(&c, (lift(0.0), lift(1.0)))
         };
-        let apart = differ_and_do_not_share("weight", || spline(2.0), || spline(1.0));
-        assert!(apart, "the two weights read apart");
+        differ_and_do_not_share("weight", || spline(2.0), || spline(1.0));
     }
 
     /// The words of the round over `window` against `locus` in `parts`
@@ -20199,14 +20265,12 @@ mod limb2_quick_rows {
     }
 
     /// The reading's bits, `f64` fields included.
-    fn bits<T: core::fmt::Debug>(
-        read: &Result<projected::OffsetRead<T>, super::PcurveCertifyError>,
-    ) -> String {
+    fn bits(read: &Result<projected::OffsetRead, super::PcurveCertifyError>) -> String {
         match read {
             Ok(r) => format!(
                 "{:?} {:x} {:x} {:x}",
                 r.offset,
-                r.upper.to_bits(),
+                r.upper().to_bits(),
                 r.size.width.to_bits(),
                 r.size.extent.to_bits()
             ),
@@ -20323,7 +20387,7 @@ mod limb2_quick_rows {
                 )
                 .unwrap();
                 (
-                    r.upper.to_bits(),
+                    r.upper().to_bits(),
                     r.size.width.to_bits(),
                     r.size.extent.to_bits(),
                 )
@@ -20346,7 +20410,7 @@ mod limb2_quick_rows {
         assert_eq!(
             sym,
             (
-                r.upper.to_bits(),
+                r.upper().to_bits(),
                 r.size.width.to_bits(),
                 r.size.extent.to_bits()
             ),
@@ -20397,7 +20461,7 @@ mod limb2_quick_rows {
             )
             .unwrap();
             assert!(
-                matches!(read.offset, projected::Offset::Bound(..)) && read.upper <= band.zero(),
+                matches!(read.offset, projected::Offset::Bound(..)) && read.upper() <= band.zero(),
                 "{:?}: the spiric clears: {:?}",
                 operand.kind(),
                 read.offset
@@ -20627,7 +20691,8 @@ mod cylinder_rim_rows {
     use super::{Axial, cylinder_rim_axial};
     use geom_core::interval::Interval;
     use geom_core::predicate::Band;
-    use geom_core::{Bounds, Decide, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Decide, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness tolerance has a band")
@@ -20950,7 +21015,8 @@ mod row_support_rows {
     /// one value. Red under a comparison of the bounds alone.
     #[test]
     fn an_interval_of_another_decoration_is_not_the_same_value() {
-        use geom_core::{Bounds as _, Interval, Real};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Real};
         let clamped = Interval::from_bounds(-1.0, 4.0).sqrt();
         let plain = Interval::from_bounds(0.0, 2.0);
         assert!(plain.same_value(plain), "itself");

@@ -3078,9 +3078,11 @@ fn tube_failed(refusal: &geom_brep::AnalyticRung3Refusal) -> bool {
     }
     match refusal {
         A::NoTubeEnclosure { .. } | A::TubeStraddles { .. } => true,
-        A::TubeNotOneArc { cause, .. } => {
-            !matches!(cause, geom_brep::ssi::OneArcRefusal::Undecided(_))
-        }
+        A::TubeNotOneArc { cause, .. } => !matches!(
+            cause,
+            geom_brep::ssi::OneArcRefusal::Undecided(_)
+                | geom_brep::ssi::OneArcRefusal::EndUndecided { .. }
+        ),
         A::Tube(TubeRefusal::ProbeSilent { refused, .. }) => *refused > 0,
         A::Tube(TubeRefusal::LadderEmpty { .. } | TubeRefusal::Degenerate(_))
         | A::Escalated { .. }
@@ -3983,6 +3985,17 @@ mod tests {
                 false,
             ),
             (
+                "an undecided one-arc end",
+                A::TubeNotOneArc {
+                    rungs: 1,
+                    cause: OneArcRefusal::EndUndecided {
+                        end: 0,
+                        cause: undecided,
+                    },
+                },
+                false,
+            ),
+            (
                 "a tube escalation",
                 A::Escalated {
                     operand: None,
@@ -4512,7 +4525,8 @@ mod tests {
         assert!(matches!(is_axial(&Body::<f64>::new(), band), Ok(false)));
     }
 
-    use geom_core::{Affine3, Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Affine3, Interval};
 
     /// A revolve rim at `at` over a whole turn — the placed point
     /// `at + (2, 2, 0)`, one metre off a `+z` axis through `at + (1, 2, 0)`
@@ -5691,24 +5705,27 @@ mod frame_route_rows {
     #[test]
     fn a_moved_rims_frame_escalation_is_the_edges_escalation() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let diag =
-            geom_core::k_stats::decide("spiric_frame", geom_core::Margin::of(5e-9_f64), band)
-                .unwrap_err();
+        let diag = geom_core::k_stats::decide(
+            geom::SpiricFrame::Basis,
+            geom_core::Margin::of(5e-9_f64),
+            band,
+        )
+        .unwrap_err();
         let frame = |error| geom_core::OrthonormalizeError {
             axis: geom_core::OrthoAxis::V,
             error,
         };
         for escalated in [
             geom_brep::SectionError::Carrier(geom::EllipseInvalid::Frame(frame(
-                geom_core::UnitVec3Error::Escalated(diag),
+                geom_core::UnitVec3Error::Escalated(diag.erased()),
             ))),
             geom_brep::SectionError::Spiric(geom::SpiricInvalid::Frame(frame(
-                geom_core::UnitVec3Error::Escalated(diag),
+                geom_core::UnitVec3Error::Escalated(diag.erased()),
             ))),
         ] {
             match rim_section_refused::<f64>(EdgeKey::default(), escalated) {
                 ReplaceFaceError::Escalated { source } => {
-                    assert_eq!(source.predicate, Some("spiric_frame"));
+                    assert_eq!(source.predicate, Some(geom::SpiricFrame::Basis.key()));
                 }
                 other => panic!("a frame escalation escalates: {other:?}"),
             }

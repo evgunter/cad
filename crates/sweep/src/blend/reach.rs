@@ -91,6 +91,7 @@
 //! outside its trim is read uncertified, never inside.
 
 use geom_core::UnitVec3;
+use geom_core::interval::{certified_hi, certified_lo};
 use std::collections::{BTreeMap, VecDeque};
 
 use geom::cover::{BoxAxes, Cover};
@@ -152,7 +153,7 @@ pub(in crate::blend) const EDGE_SAMPLES: u32 = 9;
 // back to a bound. A point it does not certify leaves the request refused as a bound, never built
 // and never read inside, and the margins it does report are classified at the funnel
 pub(in crate::blend) fn sure<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, x.lo() >= band.escalate())
+    geom_core::k_stats::mark_outcome(site, certified_lo(x) >= band.escalate())
 }
 
 /// **Whether a reading is certainly below `-escalate`**: [`sure`]'s other
@@ -165,7 +166,7 @@ pub(in crate::blend) fn sure<T: Bounds>(site: TestSite, x: T, band: Band) -> boo
 // classifying the margin at the funnel. A vertex it does not certify is not read as a feature, the
 // branch the f64 lane takes at the same value channel
 fn sure_below<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, x.hi() < -band.escalate())
+    geom_core::k_stats::mark_outcome(site, certified_hi(x) < -band.escalate())
 }
 
 /// **Whether a cell, a sheet rectangle or an edge piece is too fine to
@@ -359,9 +360,9 @@ fn tilt<T: Real>(b: Vec3<T>, a: Vec3<T>) -> T {
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides a
 // reference point's side of a bound past its bracket (a vacuous bound where not)
 fn sign<T: Decide + Bounds>(x: T) -> T {
-    if x.lo() > 0.0 {
+    if certified_lo(x) > 0.0 {
         T::one()
-    } else if x.hi() < 0.0 {
+    } else if certified_hi(x) < 0.0 {
         -T::one()
     } else {
         T::zero()
@@ -754,7 +755,11 @@ fn sheet_fn<T: Decide + Bounds>(
             let foot = s.frame()?.foot(centre);
             // Either sign encloses, the slack being the chord to it, so a
             // plane parallel to the axis takes one by decision.
-            let sg = if n.dot(a.get()).hi() < 0.0 { -one } else { one };
+            let sg = if certified_hi(n.dot(a.get())) < 0.0 {
+                -one
+            } else {
+                one
+            };
             let (_, z) = off_axis(foot);
             (
                 SheetFn::Line {
@@ -1058,7 +1063,7 @@ fn screened<T: Decide + Bounds>(
             let Some(depth) = region.iter().map(|b| b.at(p)).reduce(|m, g| m.max(g)) else {
                 continue;
             };
-            vacant &= depth.lo() >= 0.0;
+            vacant &= certified_lo(depth) >= 0.0;
             let depth = across.map_or(depth, |b| depth.max(b.at(p)));
             if sure_below(VERTEX_INSIDE, depth, band) {
                 face_clearance_margin(face, depth, gap(p), None, false, band)?;
@@ -1318,7 +1323,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             core.push(cap.clone());
             if patch.is_none() {
                 // Predicate 6 read the end's three normals independent
-                // (`fillet3_corner_independence`, levered at the size), so
+                // (`BlendDecision::CornerIndependence`, levered at the size), so
                 // the end face's plane crosses the spine.
                 let Some(along) = crossing(n, tau.get()).map(|a| a.abs()) else {
                     return Err(BlendError::SurgeryInvariant {
@@ -1744,9 +1749,9 @@ fn canonical_axis<T: Bounds>(axis: geom::Line<T>) -> geom::Line<T> {
     let a = UnitVec3::squared(dir.get());
     let k = [a.get().x, a.get().y, a.get().z]
         .into_iter()
-        .max_by(|x, y| x.lo().abs().total_cmp(&y.lo().abs()))
+        .max_by(|x, y| certified_lo(*x).abs().total_cmp(&certified_lo(*y).abs()))
         .unwrap_or(a.get().x);
-    let a = if k.lo() < 0.0 { -a } else { a };
+    let a = if certified_lo(k) < 0.0 { -a } else { a };
     let v = p - Point3::origin();
     geom::Line {
         origin: p - a.get() * v.dot(a.get()),
@@ -1916,7 +1921,7 @@ fn corner_reach<T: Decide + Bounds>(
                 // A sign read alone: `tau` is the edge's chord, not unit,
                 // so the offset is not metres, and only its sign (which
                 // scaling `tau` keeps) is read.
-                if geom::plane_offset(pv, tau, c).lo() > 0.0 {
+                if certified_lo(geom::plane_offset(pv, tau, c)) > 0.0 {
                     bounds.push((Role::Other, half_space(c, tau, pv)));
                 }
             }
@@ -2250,7 +2255,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
 // product itself is returned in the scalar
 fn crossing<T: Bounds>(n: Vec3<T>, tau: Vec3<T>) -> Option<T> {
     let along = n.dot(tau);
-    (along.abs().lo() > 0.0).then_some(along)
+    (certified_lo(along.abs()) > 0.0).then_some(along)
 }
 
 /// How far the farthest of `pts` stands from `o`.
@@ -2330,7 +2335,7 @@ fn face_bound<T: Decide + Bounds>(
             .map(|(_, b)| b.low(&cell))
             .reduce(|m, g| m.max(g))
             .unwrap_or_else(T::zero);
-        let small = fine(FACE_CELL_FINE, cell.lever.hi(), band);
+        let small = fine(FACE_CELL_FINE, certified_hi(cell.lever), band);
         let off = match (off_surface(surface, &cell), extra(&cell)) {
             (Some(a), Some(b)) => Some(a.max(b)),
             (a, b) => a.or(b),
@@ -2391,7 +2396,7 @@ fn inside_bound<T: Bounds>(
             continue;
         }
         spent += 1;
-        if spent >= CELL_BUDGET || fine(INSIDE_CELL_FINE, cell.lever.hi(), band) {
+        if spent >= CELL_BUDGET || fine(INSIDE_CELL_FINE, certified_hi(cell.lever), band) {
             return None;
         }
         queue.extend(halves(lo, hi));
@@ -2477,10 +2482,10 @@ fn face_bound_in_sheet<T: geom_brep::ScalarLanes + Bounds>(
         let off = flo.max(-fhi) - slack;
         let off = extra(rect).map_or(off, |e| off.max(e));
         let diag = ((r1 - r0).powi(2) + (z1 - z0).powi(2)).sqrt();
-        let small = fine(RECT_FINE, diag.hi(), band);
+        let small = fine(RECT_FINE, certified_hi(diag), band);
         if least.read(inner.unwrap_or_else(T::zero), Some(off), small, band) {
             let two = T::from_f64(2.0);
-            if (r1 - r0).hi() >= (z1 - z0).hi() {
+            if certified_hi(r1 - r0) >= certified_hi(z1 - z0) {
                 let m = (r0 + r1) / two;
                 queue.push_back([r0, m, z0, z1]);
                 queue.push_back([m, r1, z0, z1]);
@@ -2614,10 +2619,10 @@ fn curve_in_core<T: Bounds>(
     // A piece's greatest core bound over its box, and the box's radius.
     let read = |a: T, b: T| {
         let m = eval((a + b) * half);
-        let r = Bounds::hi(speed * (b - a).abs() * half);
+        let r = certified_hi(speed * (b - a).abs() * half);
         let cell = Cell::<T>::new(
-            [m.x, m.y, m.z].map(|x| Bounds::lo(x) - r),
-            [m.x, m.y, m.z].map(|x| Bounds::hi(x) + r),
+            [m.x, m.y, m.z].map(|x| certified_lo(x) - r),
+            [m.x, m.y, m.z].map(|x| certified_hi(x) + r),
         );
         let inner = core
             .iter()
@@ -2645,7 +2650,7 @@ fn curve_in_core<T: Bounds>(
         let Some((i, &(a, b, inner, r))) = pieces
             .iter()
             .enumerate()
-            .max_by(|x, y| Bounds::hi(x.1.2).total_cmp(&Bounds::hi(y.1.2)))
+            .max_by(|x, y| certified_hi(x.1.2).total_cmp(&certified_hi(y.1.2)))
         else {
             break;
         };
@@ -2653,7 +2658,7 @@ fn curve_in_core<T: Bounds>(
         // of its size: either stops the refinement, so which readings
         // follow, and both are marked.
         if fine(EDGE_SETTLED_FINE, r, band)
-            || geom_core::k_stats::mark_outcome(SETTLED, 8.0 * r <= -Bounds::hi(inner))
+            || geom_core::k_stats::mark_outcome(SETTLED, 8.0 * r <= -certified_hi(inner))
         {
             break;
         }
@@ -2995,7 +3000,7 @@ fn displaces<T: Bounds>(
     let Some((m, r)) = held else {
         return true;
     };
-    match margin.hi().total_cmp(&m.hi()) {
+    match certified_hi(margin).total_cmp(&certified_hi(*m)) {
         core::cmp::Ordering::Equal => match (named(refusal), named(r)) {
             (Some(a), Some(b)) => entity_order(a, b).is_lt(),
             _ => false,
@@ -3268,8 +3273,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     let decision = BlendDecision::FaceClearance;
     let classify_bound = |bound: T| classify(BlendSite::Chain, decision, Margin::of(bound), band);
     for reach in &reaches {
-        let rlo = [reach.lo.x.lo(), reach.lo.y.lo(), reach.lo.z.lo()];
-        let rhi = [reach.hi.x.hi(), reach.hi.y.hi(), reach.hi.z.hi()];
+        let rlo = reach.lo.to_array().map(certified_lo);
+        let rhi = reach.hi.to_array().map(certified_hi);
         // A box clipped to the reach's: what of it lies in the reach lies
         // in both. A poison box reads as the reach's own.
         let clipped = |(flo, fhi): ([f64; 3], [f64; 3])| {
@@ -3474,7 +3479,13 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                     .into_iter()
                     .flatten()
                     .filter(|x| sure(DEEPEST, *x, band))
-                    .reduce(|m, x| if x.hi() > m.hi() { x } else { m });
+                    .reduce(|m, x| {
+                        if certified_hi(x) > certified_hi(m) {
+                            x
+                        } else {
+                            m
+                        }
+                    });
                 if let Some(excess) = deepest {
                     let deep = T::zero() - excess;
                     let sign = classify_bound(deep)?;
@@ -3519,8 +3530,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             .iter()
             .filter(|r| apart(r) && !(removes && convexity_of(r.chain) == Convexity::Concave))
         {
-            let olo = [other.lo.x.lo(), other.lo.y.lo(), other.lo.z.lo()];
-            let ohi = [other.hi.x.hi(), other.hi.y.hi(), other.hi.z.hi()];
+            let olo = other.lo.to_array().map(certified_lo);
+            let ohi = other.hi.to_array().map(certified_hi);
             if (0..3).any(|k| ohi[k] < rlo[k] || rhi[k] < olo[k]) {
                 continue;
             }
@@ -3593,9 +3604,10 @@ fn same_sheet<T: Bounds>(a: &Stretch<T>, b: &Stretch<T>) -> bool {
 fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
     let bits = |geom::Line { origin: o, dir: a }: geom::Line<T>| {
         [o.x, o.y, o.z, a.get().x, a.get().y, a.get().z]
-            .map(|v| (v.lo().to_bits(), v.hi().to_bits()))
+            .map(|v| v.ends().map(|v| (v.lo().to_bits(), v.hi().to_bits())))
     };
-    bits(x) == bits(y)
+    let own = bits(x);
+    own.iter().all(Option::is_some) && own == bits(y)
 }
 
 /// **One surface against one reach**, in the meridian sheet and in
@@ -3625,7 +3637,7 @@ fn metered<T: geom_brep::ScalarLanes + Bounds>(
     let coaxial = reach
         .sheet
         .and_then(|axis| sheet_fn(surface, axis, (reach.lo, reach.hi)))
-        .is_some_and(|(_, slack)| slack.hi() < reach.width.lo());
+        .is_some_and(|(_, slack)| certified_hi(slack) < certified_lo(reach.width));
     if coaxial {
         match sheet() {
             Some(m) if certified(m) => m,
@@ -4004,7 +4016,7 @@ mod tests {
     #[allow(clippy::panic)]
     fn a_rings_clip_stands_its_bore_off_the_axis() {
         use super::sheet_clip;
-        use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let band = band();
         let loops = vec![
             vec![(1.0, 0.0, 1.0), (-1.0, 0.0, 1.0)],
@@ -4079,7 +4091,7 @@ mod tests {
     #[allow(clippy::panic)]
     fn the_clip_reads_the_walls_span() {
         use super::sheet_clip;
-        use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let band = band();
         macro_rules! clip {
             ($t:ty) => {{
@@ -4292,8 +4304,9 @@ mod tests {
     #[test]
     fn a_clip_holds_its_face_at_every_pose() {
         use super::sheet_clip;
+        use geom_core::Real;
         use geom_core::interval::Interval;
-        use geom_core::{Bounds, Real};
+        use geom_core::test_support::RawEnds as _;
         let band = band();
         let origins = [
             Point3::new(0.0, 0.0, 0.0),
@@ -4659,8 +4672,9 @@ mod tests {
     #[test]
     fn tilt_reads_the_chord() {
         use super::tilt;
+        use geom_core::Real;
         use geom_core::interval::Interval;
-        use geom_core::{Bounds, Real};
+        use geom_core::test_support::RawEnds as _;
         let pi = core::f64::consts::PI;
         let iv = |v: Vec3<f64>| {
             Vec3::new(
