@@ -222,6 +222,9 @@ pub(super) struct Faces<'a> {
     /// The cells a loop may lie in, filled by the sweep: the regular ones
     /// neither excluded nor set aside.
     pub(super) live: RefCell<Vec<UvRect>>,
+    /// Whether a cell at an end lay in a patch with a live cell, set by the
+    /// sweep: a finer one may part the two.
+    pub(super) joined: Cell<bool>,
 }
 
 /// **The sweep of a wall against its partner `phi`** to `floor`, at
@@ -541,9 +544,14 @@ pub(super) fn sweep_for(
     if let Some(f) = faces {
         // A border no point of a loop inside the face lies on.
         let barred = |b: UvRect| barred(boxes, phi, f.stands, b, band);
-        match patches(&at_end.into_inner(), &mut f.live.borrow_mut(), &barred) {
-            Ok(apart) => excluded.extend(apart),
+        let (at_end, mut live) = (at_end.into_inner(), f.live.borrow_mut());
+        match patches(&at_end, &mut live, &barred) {
+            Ok(apart) => {
+                f.joined.set(apart.len() < at_end.len());
+                excluded.extend(apart);
+            }
             Err(c) => {
+                f.joined.set(true);
                 return Sweep::Declined(Declined::AtEnd([c.u.0, c.u.1, c.v.0, c.v.1]));
             }
         }

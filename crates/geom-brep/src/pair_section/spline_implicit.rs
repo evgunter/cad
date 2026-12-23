@@ -206,6 +206,11 @@ impl<T: Real> SplineImplicitPose<T> {
         }
     }
 
+    /// The spline wall.
+    pub fn wall(&self) -> &Surface<T> {
+        &self.wall
+    }
+
     /// The implicit partner.
     pub fn partner(&self) -> &Surface<T> {
         &self.partner

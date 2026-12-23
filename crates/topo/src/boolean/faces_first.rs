@@ -26,28 +26,16 @@ pub(super) fn clears<T: Decide + crate::props::AtRestPolicy>(
     (b, fb): (&Body<T>, &FaceRow<T>),
     band: Band,
 ) -> bool {
-    let Some(lane) = T::ssi_lane() else {
-        return false;
-    };
     let Some(pose) = SplineImplicitPose::of(fa.surface(), fb.surface()) else {
         return false;
     };
-    let (wall, (body, partner)) = if fa.surface().spline_chart().is_some() {
-        (fa.surface(), (b, fb))
+    let (body, partner) = if fa.surface().spline_chart().is_some() {
+        (b, fb)
     } else {
-        (fb.surface(), (a, fa))
+        (a, fa)
     };
     let (cleared, log) = geom_core::k_stats::detached(|| {
-        let Some(ends) = ends(body, partner, band) else {
-            return false;
-        };
-        match lane.faces(&pose, &ends, band) {
-            // W1′, of the sides a loop may cross.
-            FacesRead::Clear(reach) => {
-                super::section_cert::bounding(reach, wall, band).all(core::convert::identity)
-            }
-            FacesRead::Declined(_) => false,
-        }
+        ends(body, partner, band).is_some_and(|ends| loop_free(&pose, &ends, band))
     });
     if cleared {
         geom_core::k_stats::splice(log);
@@ -55,6 +43,22 @@ pub(super) fn clears<T: Decide + crate::props::AtRestPolicy>(
         geom_core::k_stats::splice_superseded(log);
     }
     cleared
+}
+
+/// Whether no closed loop of `pose`'s section lies inside the wall's face
+/// and the implicit face that ends at `ends`: the two faces' reading clears,
+/// and every side of the wall's chart a loop may cross bounds the wall's
+/// face (W1′).
+fn loop_free<T: Decide + crate::props::AtRestPolicy>(
+    pose: &SplineImplicitPose<T>,
+    ends: &FaceEnds<T>,
+    band: Band,
+) -> bool {
+    let Some(FacesRead::Clear(reach)) = T::ssi_lane().map(|lane| lane.faces(pose, ends, band))
+    else {
+        return false;
+    };
+    super::section_cert::bounding(reach, pose.wall(), band).all(core::convert::identity)
 }
 
 /// Where `row`'s face ends along its surface's own coordinates: a torus's
@@ -80,3 +84,7 @@ fn ends<T: Decide + crate::props::AtRestPolicy>(
         allowance: band.zero_width().at(),
     })
 }
+
+#[cfg(test)]
+#[path = "faces_first_rows.rs"]
+mod rows;

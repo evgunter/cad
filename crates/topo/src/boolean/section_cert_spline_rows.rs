@@ -230,7 +230,7 @@ fn a_loop_beside_an_open_branch_is_not_cleared_by_an_event() {
 /// A tube about the `z` axis, `z ∈ [0, 1]`: its `u` row a quadratic
 /// closed on itself at the corner `(1, −1)` where `closed`, or stopping
 /// short of it, linear in `v` along the axis.
-fn tube(closed: bool) -> Surface<f64> {
+pub(in crate::boolean) fn tube(closed: bool) -> Surface<f64> {
     let ku =
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.0, 1.0], 2).unwrap();
     let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();

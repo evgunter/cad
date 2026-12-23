@@ -278,8 +278,8 @@
 //!   edge of the implicit face that a closed loop of the section inside
 //!   both faces stays within the band of is recorded or refused. The rim's
 //!   read against the wall finds it within the band all along the loop, and
-//!   refuses (`faces_first_rows` holds the two side by side, from a loop on
-//!   the rim to one 11ε off it, F1 leaving it to the rim to ε alone).
+//!   refuses to the band's far edge, where F1 leaves a loop to the rim to
+//!   ε alone (`geom_brep`'s `faces/rows.rs` holds the two side by side).
 //! - **S**, sweep completeness. It holds with the conic × plane lane
 //!   (`reduce.rs` `sweep_direction`) examining every root, not only the
 //!   first, and giving a conic that lies in the face's plane the line
@@ -1998,7 +1998,7 @@ mod cone_pair_search;
 #[cfg(test)]
 mod cone_search;
 #[cfg(test)]
-mod search_kit;
+pub(super) mod search_kit;
 #[cfg(test)]
 #[path = "section_cert_axis_pose_rows.rs"]
 mod section_cert_axis_pose_rows;
@@ -2019,7 +2019,7 @@ pub(super) mod section_cert_rows;
 mod section_cert_spline_pair_rows;
 #[cfg(test)]
 #[path = "section_cert_spline_rows.rs"]
-mod section_cert_spline_rows;
+pub(super) mod section_cert_spline_rows;
 #[cfg(test)]
 #[path = "section_cert_square_rows.rs"]
 mod section_cert_square_rows;

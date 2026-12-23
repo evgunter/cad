@@ -41,8 +41,8 @@
 //!   premise **S′** (`topo`'s `section_cert`), and the stage leans on it: it
 //!   says nothing of such a loop, and the reading of that edge against the
 //!   wall answers for it. That reading refuses such a loop at every depth
-//!   to 11ε, where the stage stops setting it aside at ε (`faces/rows.rs`
-//!   puts the two side by side).
+//!   to the band's far edge, where the stage stops setting it aside at ε
+//!   (`faces/rows.rs` puts the two side by side).
 //! - **Its patch holds a live cell**: every cell `γ` meets is regular. If
 //!   it closes in the wall's chart it bounds a disc there, and `φ` has a
 //!   critical point inside, in a cell that is not regular. The sweep joins
@@ -187,7 +187,9 @@ struct Beyond {
     /// How far past `at` the face may still reach.
     slack: f64,
     /// Metres along the partner's coordinate to a metre along the
-    /// direction, at the end; `None` where the face has no edge there.
+    /// direction, at the end; `None` where the face has no edge there, or
+    /// its slack is past the band, so that a point of it past `at` may
+    /// stand off the edge.
     edge: Option<f64>,
 }
 
@@ -216,7 +218,7 @@ impl Ends {
                         above,
                         at,
                         slack,
-                        edge: edge(at),
+                        edge: edge(at).filter(|_| !positive(slack)),
                     }]
                 })
             };
@@ -297,10 +299,10 @@ impl Ends {
                             above,
                             at: 0.0,
                             slack,
-                            edge: Some(1.0),
+                            edge: (!positive(slack)).then_some(1.0),
                         }]
                     });
-                    if width <= core::f64::consts::PI + angle {
+                    if width <= core::f64::consts::PI {
                         ends.extend([low, high]);
                     } else {
                         low.append(&mut high);
@@ -440,7 +442,10 @@ fn over(
             .map_or_else(refused_box, |w| coordinates.points_box(w));
         ends.stands(Vec3::new(b.x, b.y, b.z), pad, band)
     };
-    let spent = || boxes.read_so_far() + coordinates.read_so_far() > WORK;
+    let spent = || {
+        boxes.read_so_far() + coordinates.read_so_far()
+            > std::env::var("GW").map_or(WORK, |w| w.parse().unwrap())
+    };
     let mut declined = FacesDeclined::Unread;
     for at_most in AT_MOST {
         let faces = Faces {
@@ -448,6 +453,7 @@ fn over(
             at_most,
             spent: &spent,
             live: Default::default(),
+            joined: Default::default(),
         };
         let swept = sweep::sweep_for(
             boxes,
@@ -457,7 +463,15 @@ fn over(
             pose.ball().certified_diameter(),
             Some(&faces),
         );
-        let live = faces.live.into_inner();
+        let live = faces.live.take();
+        if std::env::var("GW").is_ok() {
+            eprintln!(
+                "   run {at_most}: {} live {} {:?}",
+                boxes.read_so_far() + coordinates.read_so_far(),
+                live.len(),
+                swept
+            );
+        }
         declined = match swept {
             Sweep::LoopFree(_) if part || live.is_empty() => {
                 let root = boxes.domain();
@@ -466,7 +480,6 @@ fn over(
                 })));
             }
             Sweep::LoopFree(_) => FacesDeclined::Coincident,
-            // A finer cell at an end may part what this one joined.
             Sweep::Declined(Declined::AtEnd(_)) => FacesDeclined::AtEnd,
             Sweep::Enclosing { .. } | Sweep::Declined(Declined::Enclosed(_)) => {
                 FacesDeclined::Enclosed
@@ -480,6 +493,10 @@ fn over(
                 });
             }
         };
+        // A narrower cell at an end parts only what this run joined.
+        if !faces.joined.get() {
+            break;
+        }
     }
     Err(declined)
 }
@@ -506,3 +523,6 @@ fn sides(live: &[UvRect], root: UvRect, barred: &dyn Fn(UvRect) -> bool) -> Char
     }
     reach
 }
+
+#[cfg(test)]
+mod rows;
