@@ -36,28 +36,23 @@ base ratchets have no such list.
 
 ## Fix
 
-`gate_ratchet` in `scripts/gates/lib.sh` holds a count to the base and to
-each commit named by `GATE_CARRIED`, the main a change merges into a base
-that lacks it. A count is a rise only where it is above all of them, and the
-raise is measured from the highest. The seven gates that compare with
-`GATE_BASE` all go through it: the five censuses
-(`gate_base_census_compare`) and the two pin files
-(`gate_base_pins_compare`). `scripts/gates/census_ratchet.py`'s table and
-`gate_selftest_main_merge`, which each of the seven runs, pin the rule.
+A count is held to the base's plus what main brought, which is what main
+holds above the fork, the commit where the base and the merged main parted.
+`scripts/gates/census_ratchet.py` states the rule and its table pins it. The
+seven gates that compare with `GATE_BASE` all go through it, by
+`gate_ratchet` in `scripts/gates/lib.sh`: five censuses
+(`gate_base_census_compare`) and two pin files (`gate_base_pins_compare`).
+`gate_selftest_main_merge`, which each of the seven runs, checks the wiring.
 
-`ci.yml`'s filter job names those commits as `merged_main`: HEAD's merge
-bases with main, less the base's own ancestors. That is narrower than the
-`carried` list the fast-set check takes, which also holds main's tip. A rise
-main took after the merge is not in the tree, so excusing it would hide this
-change's own rise. A PR to main has an empty list and one comparison.
+`scripts/merged-main.sh` names the merged main and the fork, for `ci.yml`'s
+filter job and for a local run. The merged main is HEAD's merge bases with
+main, less the base's own ancestors. That is narrower than the `carried` list
+the fast-set check takes, which also holds main's tip: a rise main took after
+the merge is not in the tree, so excusing it would hide this change's own. A
+PR to main has empty lists and one comparison.
 
-Replayed on PR 9689's merge (base `c4175e1de3`, main `1f6c5958fc`), the nine
-files `reader-door-catches` reds on clear, and the other gates stay green.
-
-Two answers the rule gives on purpose:
-
-- The branch and main each raised one file: the merged sum is above both and
-  reds, since the branch then holds more than main there and its landing on
-  main reds by at least as much.
-- The branch cleared a site main still has and the merge brings it back: it
-  passes, since main already holds that count.
+Replayed on three main merges into `embedgate/gate`, no count rises: PR 9689
+(base `c4175e1de3`, main `1f6c5958fc`), whose nine files red against the base
+alone; PR 9561 (base `10dca666b7`, main `2c4601fa37`), where the branch and
+main each raised `crates/topo/src/validate.rs`; and PR 9444 (base
+`1d77c0819f`, main `2bc8597ba0`).
