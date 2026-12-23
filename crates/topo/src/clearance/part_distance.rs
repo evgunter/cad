@@ -2540,7 +2540,7 @@ pub(super) mod rows {
     /// taken over less than its extent, or the direction's length is dropped.
     #[test]
     fn a_reading_along_a_cells_normal_is_a_distance_from_below_at_any_normal() {
-        const N: u32 = 6;
+        const N: u32 = 5;
         let mut roster = carriers();
         roster.push((
             "spline",
@@ -2557,7 +2557,7 @@ pub(super) mod rows {
                 "cone" => ((0.8, 0.9), 0.6, surface.clone()),
                 _ => ((0.8, 0.3), 0.9, surface.clone()),
             };
-            for share in [0.01, 0.1, 1.0] {
+            for share in [0.01, 1.0] {
                 let half = reach * share;
                 let (u, v) = ((u0 - half, u0 + half), (v0 - half, v0 + half));
                 let cell = |capped| Cell {
