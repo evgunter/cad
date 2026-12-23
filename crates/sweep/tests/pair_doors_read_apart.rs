@@ -294,18 +294,17 @@ fn a_split_between_the_lumps_clears_their_sphere_patches() {
 /// The two lumps a ring torus (`R = 8`, `r = 2`, about `z`) leaves of the
 /// bar `[5, 11] × [−0.2, 0.25] × zs`, each holding a patch of the torus
 /// bounded by spiric arcs, whose cover is the whole tube
-/// (`x ∈ [−10, 10]`).
+/// (`x ∈ [−10, 10]`). The ring's seams are its top and bottom circles and a
+/// meridian a radian off the bar, so none is on a patch.
 fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
     let ring = sweep::test_support::revolved_about_y(
-        vec![(Point2::new(6.0, 0.0), 1.0), (Point2::new(10.0, 0.0), 1.0)],
+        vec![(Point2::new(8.0, -2.0), 1.0), (Point2::new(8.0, 2.0), 1.0)],
         sweep::Revolution::Full,
         tol(),
     );
-    let stood = moved(
-        &ring,
-        Some((Vec3::unit_x(), FRAC_PI_2)),
-        Vec3::new(0.0, 0.0, 0.0),
-    );
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let stood = moved(&ring, Some((Vec3::unit_x(), FRAC_PI_2)), still);
+    let stood = moved(&stood, Some((Vec3::unit_z(), 1.0)), still);
     let bar = sweep::test_support::brick::<f64>((5.0, 11.0), (-0.2, 0.25), zs, tol());
     let Ok(BooleanResult::Body(lumps)) = topo::subtract(
         &finished("the bar", bar, tol()),
@@ -329,8 +328,8 @@ fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
 ///
 /// Over `z ∈ [−0.1, 0.4]` the outer patch holds the crest `(10, 0, 0)`,
 /// and its boundary stays under `x = 9.9985`. The plane `x = 9.9995` meets
-/// no edge of the patch and cuts it near the crest, so only the patch's
-/// reach refuses the split. Red where a pair door or the split's gate reads
+/// no edge of the patch and cuts it near the crest, so what refuses the
+/// split is the patch's reach. Red where a pair door or the split's gate reads
 /// a torus face by its cover alone, and where a held crest is dropped.
 #[test]
 fn a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches() {
@@ -360,4 +359,22 @@ fn a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches() {
         "the plane x = 9.9995 cuts the patch: {:?}",
         split.err()
     );
+}
+#[test]
+#[ignore]
+fn wall_dbg() {
+    let h = ring_lumps((-0.1, 0.4));
+    let x = geom_core::UnitVec3::new(Vec3::unit_x(), "x", geom_core::Band::linear(tol()).unwrap())
+        .unwrap();
+    for (f, _) in h.faces() {
+        let k = topo::readback::face_carrier_kind(&h, f).unwrap();
+        let c = topo::face_cover_toward(&h, f, geom_core::Band::linear(tol()).unwrap(), x).unwrap();
+        println!("{f:?} {k:?} {:?}", c.range_along(Vec3::unit_x()));
+    }
+    for c in [9.97, 9.99, 9.9992, 9.9995, 9.9999] {
+        println!(
+            "{c}: {:?}",
+            topo::split(&h, &plane_at(c, Vec3::unit_x()), tol()).map(|_| ())
+        );
+    }
 }
