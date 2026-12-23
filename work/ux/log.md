@@ -4310,3 +4310,18 @@ zero snapped back unsaid, and a side with one could not be re-aimed.
 `a-verb-picked-on-a-new-path-row-may-not-take` was the script's doing: it
 clicked an entry that was greyed out. A person sees that it is greyed. The
 driver says so once `ux/keyboard-menu` lands.
+
+**12:52Z. A stand-in is always said on the picture** (PR 10006). A body drawn
+because the operation that reads it failed has its caption under it, clear of
+the failure callouts. Where there is no such place, a line in the top right
+corner says it. One review found that the first version could leave a failed
+union looking like one that worked, so the line is its answer; I read the
+round after the review myself. The report is `reviews/10006.md` on
+`ux/briefs`.
+
+- Every operation that failed over the body is named, not the first alone.
+- A failure callout near that corner stands about 55 points lower while the
+  picture has a stand-in, whether the line is drawn or not, so that nothing
+  moves when it comes or goes.
+- New rows: `a-failure-callout-is-drawn-over-the-axes-and-the-scale-bar`,
+  `split-and-mirror-do-not-draw-the-plane-they-take`.

@@ -337,16 +337,17 @@ pub(crate) fn around(
     }
 }
 
-/// **The session's recipe graph and its selection's neighbourhood**,
-/// a variable's readers read off the document the graph is drawn from
-/// ([`DocSession::graph_doc`]), so the marks agree with the arrows.
+/// [`graph_around_sharing`] with no row built already.
 #[cfg(test)]
 pub(crate) fn graph_around(session: &DocSession) -> (RecipeGraph, Around) {
     graph_around_sharing(session, &[])
 }
 
-/// [`graph_around`], the boxes of `built` wearing the rows the frame
-/// already built ([`DocSession::recipe_graph_sharing`]).
+/// **The session's recipe graph and its selection's neighbourhood**,
+/// a variable's readers read off the document the graph is drawn from
+/// ([`DocSession::graph_doc`]), so the marks agree with the arrows; the
+/// boxes of `built` wear the rows the frame already built
+/// ([`DocSession::recipe_graph_sharing`]).
 pub(crate) fn graph_around_sharing(
     session: &DocSession,
     built: &[(pncad::document::RecipeNodeId, crate::nodes::NodeRow)],

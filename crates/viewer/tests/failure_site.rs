@@ -71,6 +71,13 @@ fn landed(doc: Doc<ProfileProgram>, tol: Tol) -> DocSession {
     session
 }
 
+/// The readers with no value `node`'s drawn body stands in for.
+fn readers(index: &PickIndex, node: RecipeNodeId) -> &[RecipeNodeId] {
+    index
+        .stands_in_for(node, 0)
+        .map_or(&[], |stand_in| stand_in.readers)
+}
+
 /// The patches `index` draws of `node`'s body, as a set.
 fn patches(index: &PickIndex, node: RecipeNodeId) -> BTreeSet<u32> {
     index.ids_of_node(node).into_iter().collect()
@@ -126,7 +133,7 @@ fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
     let index = common::plate_index(&session);
     let mark = site(&session, &index);
     let (block_ids, pocketed_ids) = (patches(&index, block), patches(&index, pocketed));
-    assert_eq!(index.stands_in_for(block, 0), Some(cut), "the premise");
+    assert_eq!(readers(&index, block), [cut], "the premise");
     assert_eq!(
         mark.faces, block_ids,
         "exactly the block's patches are lit: its six faces"
@@ -209,7 +216,7 @@ fn a_poisoned_readers_stand_in_lights_nothing_and_the_failure_stays_lit() {
     );
     let session = landed(doc, tol);
     let index = common::plate_index(&session);
-    assert_eq!(index.stands_in_for(beside, 0), Some(union), "the premise");
+    assert_eq!(readers(&index, beside), [union], "the premise");
     let mark = site(&session, &index);
     assert!(
         mark.faces.is_disjoint(&patches(&index, beside)),
@@ -455,15 +462,15 @@ fn union_of(
     )
 }
 
-/// **A failure's operand is lit though its stand-in answers an earlier
-/// reader.** The cut fails; a union of the cut and one block half is
+/// **A failure's operand is lit though its stand-in answers another
+/// reader first.** The cut fails; a union of the cut and one block half is
 /// poisoned through it, and reads that half first in document order;
 /// the fold of the two halves and the pocketed block then refuses at
 /// its third member. The half answers the poisoned union
-/// (`PickIndex::stands_in_for`), and the fold's site is lit on both
+/// first (`PickIndex::stands_in_for`), and the fold's site is lit on both
 /// halves all the same, five faces each, beside the cut's six.
 ///
-/// *Breaks if* the site is read off the reader a stand-in answers
+/// *Breaks if* the site is read off the first reader a stand-in answers
 /// rather than off every failed node (review of PR 7997, M1).
 #[test]
 fn a_failures_operand_is_lit_where_its_stand_in_answers_another_reader() {
@@ -481,7 +488,7 @@ fn a_failures_operand_is_lit_where_its_stand_in_answers_another_reader() {
         "the premise: the fold refuses"
     );
     let index = common::plate_index(&session);
-    assert_eq!(index.stands_in_for(p, 0), Some(poisoned), "the premise");
+    assert_eq!(readers(&index, p), [poisoned, fold], "the premise");
     let mark = site(&session, &index);
     for half in [p, q] {
         let lit = mark.faces.intersection(&patches(&index, half)).count();
