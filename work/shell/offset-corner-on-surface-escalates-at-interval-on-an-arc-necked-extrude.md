@@ -52,3 +52,14 @@ and shells Ok at −0.2, `t = 0.05`. At `Interval` all three refuse here,
 now builds the arc neck.
 
 - 2026-11-14 — **Gone at ε = 1e-6** (BOXFINISH `boxfinish/sweep-frames`): with the extrude's caps and walls its sketch frame, `shell_cavity_embedded::the_curved_dumbbell_waits_on_the_offset_door_at_interval` reaches the cavity gate at 1e-6 and refuses `CavityCrosses` (faces 5v1 and 11v1, distance 9.9e-15); at 1e-9 and 1e-12 it still escalates at `offset_corner_on_surface`. The row asserts both.
+
+## Also on a rounded box
+
+A 60 × 40 × 30 block with two bottom edges that meet rounded at 4, shelled
+closed at 2, refuses here at `Interval`, enclosure `[0, 3.0e-8]` at ε = 1e-9.
+The root is a line's on a cylinder: the trimline `y = 2, z = 4` on the
+other round's offset (radius 2, axis `x = 4, z = 4`). Every input is a point
+interval, and the Newton in `offset_derive::analytic_root` ends on
+`[-28.00000003, -27.99999997]`, a width near the square root of the
+arithmetic's. A line on a cylinder has a closed form that divides by no
+iterate.

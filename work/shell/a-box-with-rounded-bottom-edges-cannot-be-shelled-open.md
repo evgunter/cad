@@ -139,9 +139,17 @@ The first three build
 
 The opened face that is tangent to a neighbour. The cavity's rounds have
 radius `r - t` and top out `t` short of the face, so extending them, which
-is what the lift does, never meets it. What the opened solid is there has
-to be decided. The same question is
-`opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth`'s.
+is what the lift does, never meets it. This is
+`a-wall-does-not-end-square-at-an-opening` (PR 10226), and the same case as
+`opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth`.
+
+At `Interval` the closed shell of two bottom edges that meet, or all four,
+refuses `offset_corner_on_surface`, at the root of a trimline on the other
+round (`offset-corner-on-surface-escalates-at-interval-on-an-arc-necked-extrude`).
+The other selections in the table's first three rows shell there.
+
+A wall as thick as the round, or thicker, refuses with "use a wall thinner
+than the face's radius", and one just under it builds.
 
 ## Why P0
 
