@@ -59,8 +59,8 @@ Ev's standing instructions for implementation work:
   the unit's item file names the tier and its one-line reason at
   dispatch, so no call is invisible.
   - **Orchestrator's read**: a mechanical change, where neither
-    correctness nor style is meaningfully at risk, merges on green CI
-    and the orchestrator's own read — no review lane.
+    correctness nor style is meaningfully at risk, merges once verified,
+    on the orchestrator's own read — no review lane.
   - **Single review** (the default): one reviewer, on the model
     drawn for it, Opus or Fable, by
     `docs/REVIEWER-COMPARE-PROTOCOL.md` ([[experiments]]), an easy
@@ -180,7 +180,7 @@ Ev's standing instructions for implementation work:
   including a merge commit whose conflict resolution touched only those.
   A render is `render.yml`'s own `render(<lane>)` commit, `[skip ci]` on
   a branch whose `[render]` commit is the green one. A commit that
-  reaches code re-earns the gate.
+  reaches code is verified again, locally or on CI.
 - **Merging is your judgement, and CI is a tool for it, not a ritual**
   (Ev, 2026-11-22 and 2026-11-23). You can always merge when you think
   that is right. A check still running, or still queued, is no reason
@@ -249,12 +249,9 @@ Ev's standing instructions for implementation work:
   `work/<program>/` that your branch lacks, until it arrives.
 - **Every implementer dispatch** points the lane at
   `docs/prompts/implementer-discipline.md` BY PATH (read it once
-  yourself; do not paste it). Briefs carry BOTH halves of the
-  foreground rule: never arm waiters or background chains for your own
-  builds/tests, AND launch any job that outlives a 600 s foreground call
-  `setsid`-detached, then poll it in the foreground — a harness-reaped
-  background job is indistinguishable from a completed one
-  ([[agent-lane-operations]]).
+  yourself). **Do not copy a general rule into a brief or a program's
+  plan**: point at where it lives and write only what is particular to
+  the unit or program. A copy stays as it was when the rule changes.
 - **Reviews**: assign reviewers explicit claims to falsify AND point
   them at `docs/prompts/reviewer-style-lane.md` by path (dispatcher
   notes: `docs/REVIEW-STYLE-DISPATCH.md`) — the claims lane is strong on
