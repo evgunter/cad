@@ -11794,6 +11794,26 @@ mod properties_pane_tests {
         }
     }
 
+    /// **The overflow line's hover is inside the window**, so every name
+    /// in it can be read in a narrow one.
+    #[test]
+    fn the_overflow_lines_hover_is_inside_a_narrow_window() {
+        let window = egui::vec2(460.0, 700.0);
+        let mut driven = failing(window, 4, 6);
+        let drawn = shot(&mut driven, 1.0, 1.0);
+        let count = drawn.line.clone().expect("the premise: an overflow line");
+        let row = *drawn.areas.last().expect("the line's area");
+        driven.quiet();
+        let hover = driven
+            .hovered(row.left_center() + egui::vec2(30.0, 0.0))
+            .into_iter()
+            .find(|(run, _)| run.starts_with(&count) && *run != count)
+            .expect("the premise: the hover")
+            .1;
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
+        assert!(screen.contains_rect(hover), "{hover:?} in {screen:?}");
+    }
+
     /// **A stand-in's caption lies under every callout by every route**,
     /// though the caption is drawn first in one and a callout in another.
     #[test]
