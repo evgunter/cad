@@ -83,7 +83,7 @@ impl Pose {
 
     /// The angle the shared conic leaves `V` at in the chart of `on`, the way
     /// its arc runs.
-    fn shared(self, on: On) -> f64 {
+    fn arc_angle(self, on: On) -> f64 {
         let slope = match on {
             On::A => self.phi.cos(),
             On::B => -self.phi.cos(),
@@ -96,7 +96,7 @@ impl Pose {
             On::A => self.a,
             On::B => self.b,
         };
-        let e = self.shared(on);
+        let e = self.arc_angle(on);
         Sector {
             from: if left { e } else { e - sweep },
             sweep,
@@ -112,14 +112,14 @@ impl Pose {
         let both = |turn: f64| {
             [On::A, On::B]
                 .into_iter()
-                .all(|on| self.sector(on).holds(self.shared(on) + turn))
+                .all(|on| self.sector(on).holds(self.arc_angle(on) + turn))
         };
         both(PI) || (self.phi == 0.0 && (both(FRAC_PI_2) || both(-FRAC_PI_2)))
     }
 
-    /// **How far the two faces stand apart at order one**, as the narrower
-    /// of the angles open between them in the tangent plane where the
-    /// cylinders are tangent, less than zero where the sectors overlap there.
+    /// **How far the two faces stand apart at order one**: where the
+    /// cylinders are tangent, the angle the two sectors leave open between
+    /// their own edges in the tangent plane, less than zero where they overlap.
     /// Where the cylinders cross, faces that do not meet are apart whatever
     /// the angle.
     fn room(self) -> f64 {
@@ -220,7 +220,7 @@ impl Pose {
         // The loop leaves `V` along the sector's first angle.
         let other = if left { sector.end() } else { sector.from };
         let rims = vec![
-            self.rim(on, 1, 4, self.shared(on), left),
+            self.rim(on, 1, 4, self.arc_angle(on), left),
             self.rim(on, own, own + 3, other, !left),
         ];
         let point = |r: &Rim, v: u64| {
@@ -298,7 +298,7 @@ fn ellipse(c: Vec3<f64>, major: Vec3<f64>, minor: Vec3<f64>) -> Curve3<Interval>
 }
 
 /// Whether [`present_notch`] reads `A`'s corner, in a cell reaching `d`.
-fn cut(p: Pose, d: f64) -> bool {
+fn in_two(p: Pose, d: f64) -> bool {
     p.asked(d, |x, _, near| {
         present_notch(x, &[0], &near.vertices, band()).is_some()
     })
@@ -377,8 +377,8 @@ fn a_cylinders_notch_is_held_by_its_two_pieces() {
 #[test]
 fn a_cylinders_corner_that_is_no_notch_is_not_cut() {
     let notch = Pose::of(0.3, true, 270.0, 30.0);
-    assert!(cut(notch, 0.01), "the notch");
-    assert!(!cut(Pose::of(0.3, true, 170.0, 30.0), 0.01), "convex");
+    assert!(in_two(notch, 0.01), "the notch");
+    assert!(!in_two(Pose::of(0.3, true, 170.0, 30.0), 0.01), "convex");
     let read = |change: &dyn Fn(&mut Boundary)| {
         let s = notch.surface(On::A);
         let mut b = notch.face(On::A);
