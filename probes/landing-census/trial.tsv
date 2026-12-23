@@ -1,0 +1,11 @@
+test	cause	on the trial merge, default eps	pair	shared cell	stop	against b000da9d4a	10100	CPU s
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_seam_in_a_running_walls_strip_refuses_typed_and_one_past_the_foot_builds	ARC-RETURN	still refused			not printed	same stop		36.0
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_rod_in_a_deep_bore_fillets_over_its_length	ARC-RETURN	passes						5.0
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_rod_on_a_long_plate_fillets_over_its_length	ARC-RETURN	passes						5.4
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_tube_in_the_middle_of_a_long_one_fillets_over_its_length	ARC-RETURN	passes						3.7
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_trim_across_a_running_wall_builds_past_a_quarter_turn	ARC-RETURN	passes						23.2
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_offset_along_the_line_fillets_over_the_overlap	ARC-RETURN	passes						3.8
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_shorter_than_its_partner_fillets_over_its_own_length	ARC-RETURN	passes						5.0
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_stopping_a_hair_short_refuses_typed_and_a_thousand_eps_short_builds	ARC-RETURN	passes						1.8
+mesh::all spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta	BALL-WALL	still refused	2v1/9v1		Budget/Decisions	another stop		352.1
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim	BALL-WALL	still refused	3v5/4v1	Edge 19v1	Departure at Edge	another stop		108.1
