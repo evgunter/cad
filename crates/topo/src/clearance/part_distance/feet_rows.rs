@@ -44,17 +44,17 @@ enum Part {
 
 impl Part {
     /// The part at `Interval`, moved by `pose`.
-    fn at(&self, pose: &RigidMotion<f64>) -> Placed {
+    fn at(&self, pose: &RigidMotion<f64>) -> PosedPart {
         let iv = |x: f64| Interval::from_bounds(x, x);
         let p = |q: &Point3<f64>| pose.transform_point(*q);
         let over = |curve: Curve3<f64>, (a, b): (f64, f64)| {
-            Placed::Edge(
+            PosedPart::Edge(
                 Box::new(geom_core::scalar_map::Reads::read_brackets(&curve)),
                 (iv(a), iv(b)),
             )
         };
         match self {
-            Self::Point(q) => Placed::Point(p(q).map(iv)),
+            Self::Point(q) => PosedPart::Point(p(q).map(iv)),
             Self::Line(a, b) => {
                 let (dir, length) = geom_core::UnitVec3::chord(p(b) - p(a));
                 over(Curve3::line(p(a), dir), (0.0, length))
@@ -81,7 +81,7 @@ impl Part {
     }
 }
 
-enum Placed {
+enum PosedPart {
     Point(Point3<Interval>),
     Edge(Box<Curve3<Interval>>, (Interval, Interval)),
 }
@@ -92,8 +92,8 @@ fn read(body: &Body<f64>, face: FaceKey, part: &Part, pose: &RigidMotion<f64>) -
     let moved = crate::transform_rigid(body, pose).unwrap();
     let placed = part.at(pose);
     let (at, from) = match &placed {
-        Placed::Point(p) => (PartAt::Point(*p), RunFrom::Point(*p)),
-        Placed::Edge(c, span) => (PartAt::Edge(c, *span), RunFrom::Span(c, *span)),
+        PosedPart::Point(p) => (PartAt::Point(*p), RunFrom::Point(*p)),
+        PosedPart::Edge(c, span) => (PartAt::Edge(c, *span), RunFrom::Span(c, *span)),
     };
     on_body(&moved, face, None, band(), |w, keyed, regions| {
         let (trim, _) = keyed.trim_parts();
@@ -706,7 +706,7 @@ fn a_circle_on_the_faces_own_carrier_far_from_it_clears_in_a_few_pieces() {
     ] {
         for (pose, motion) in &poses() {
             let moved = crate::transform_rigid(body, motion).unwrap();
-            let Placed::Edge(carrier, span) = part.at(motion) else {
+            let PosedPart::Edge(carrier, span) = part.at(motion) else {
                 unreachable!("each part is an arc")
             };
             let mut asks = 0u32;

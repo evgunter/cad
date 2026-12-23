@@ -425,7 +425,7 @@ fn by_feet(
     }
     let mut read = 0u32;
     let mut stack = vec![whole_of(at)];
-    let mut run: Vec<Placed> = Vec::new();
+    let mut run: Vec<RunFeet> = Vec::new();
     loop {
         let next = stack.pop();
         if let Some(t) = next {
@@ -438,7 +438,7 @@ fn by_feet(
                 match one_side_at_the_band(&s, w.surface, band)
                     .then(|| feet_of(&s, w, trim_low, region, band))
                 {
-                    Some(Some(uv)) => run.push(Placed { t, uv }),
+                    Some(Some(uv)) => run.push(RunFeet { t, uv }),
                     _ => stack.extend(halves(t)?),
                 }
                 continue;
@@ -466,7 +466,7 @@ fn by_feet(
 
 /// A piece of a run ([`by_feet`]): its range, and the station of its set,
 /// where one was read.
-struct Placed {
+struct RunFeet {
     t: Option<(f64, f64)>,
     uv: Option<(f64, f64)>,
 }
@@ -623,9 +623,9 @@ fn feet_of(
 /// **Which side of the trim a run lies on**: the first of its stations the
 /// face's door places, the longest pieces' first. `None` where none is
 /// placed: an answer on the trim is no side.
-fn side_of_run(run: &[Placed], w: &FaceRead<'_>, region: &mut Regions<'_>) -> Option<CellRegion> {
-    let length = |p: &Placed| p.t.map_or(0.0, |(a, b)| b - a);
-    let mut order: Vec<&Placed> = run.iter().filter(|p| p.uv.is_some()).collect();
+fn side_of_run(run: &[RunFeet], w: &FaceRead<'_>, region: &mut Regions<'_>) -> Option<CellRegion> {
+    let length = |p: &RunFeet| p.t.map_or(0.0, |(a, b)| b - a);
+    let mut order: Vec<&RunFeet> = run.iter().filter(|p| p.uv.is_some()).collect();
     order.sort_by(|a, b| length(b).total_cmp(&length(a)));
     order
         .into_iter()
