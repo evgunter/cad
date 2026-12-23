@@ -1849,9 +1849,9 @@ failure-output = "immediate-final"
 # at the band's edge, three pairs asked alone. The part asks at the band's
 # edge, which no cut decides, are most of the cost (local dev, opt 1, each
 # alone, a 4-vCPU box):
-#   20.6 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose
-#   28.1 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval
-#    1.3 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one
+#    7.4 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose
+#   14.9 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval
+#    0.9 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one
 # The buried-body rows (a body seat selects its material): each builds
 # its blocks or its loft and asks the clearance at `Interval`, the
 # nested ones reading the containment door on the `f64` rebuild (local

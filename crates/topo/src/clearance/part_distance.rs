@@ -189,6 +189,10 @@ pub(crate) enum RunStop {
 struct Piece {
     t: Option<(f64, f64)>,
     enc: Point3<Interval>,
+    /// Two points' enclosures whose convex hull holds it: a straight
+    /// piece's ends, which in a turned pose are far thinner than its box;
+    /// else its enclosure, twice.
+    ends: [Point3<Interval>; 2],
     on: Point3<Interval>,
     /// Its distance from the other face's whole carrier, from below:
     /// zero where no reading holds one.
@@ -694,6 +698,7 @@ fn piece_of(
         }
     });
     let (enc, on) = (stretch.enc, stretch.mid);
+    let ends = stretch.straight_ends().copied().unwrap_or([enc; 2]);
     let along = carrier
         .cover_over(geom::cover::ParamWindow::new(
             // from_f64: concrete — a parameter place the reading chose, an exact f64
@@ -715,6 +720,7 @@ fn piece_of(
     Piece {
         t: Some((t0, t1)),
         enc,
+        ends,
         on,
         floor,
     }
@@ -764,6 +770,7 @@ pub(super) fn read_to_face(
             Piece {
                 t: None,
                 enc: *p,
+                ends: [*p; 2],
                 on: *p,
                 floor: carrier_floor(w.surface, p),
             },
@@ -868,7 +875,7 @@ pub(super) fn read_to_face(
         // gap to it is a distance to the face's points in the cell from
         // below, and a part with no piece holds none of them.
         if undecided && !past_the_band(low, band) {
-            match region.part(w, cell, piece.enc, band) {
+            match region.part(w, cell, piece.ends, band) {
                 PartGap::Vacant => return,
                 PartGap::Low(gap) => low = low.max(gap),
                 PartGap::Unread => {}
