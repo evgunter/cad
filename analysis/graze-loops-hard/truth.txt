@@ -1,0 +1,84 @@
+0	part|1e-6|row=0|T=100|loop	fence=1.3294e-5 lowest=-0.013767 rest=1.8519e-5 loop=True top=5.7931e-7 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=0.57931 bottom_under_end=0.082766
+1	part|1e-6|row=0|T=100|twin	fence=1.3333e-5 lowest=1.3333e-5 rest=1.8519e-5 loop=False
+2	part|1e-6|row=0|T=0.3|loop	fence=3.9883e-8 lowest=-0.013767 rest=5.5556e-8 loop=True top=5.7931e-7 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=0.57931 bottom_under_end=0.082766
+3	part|1e-6|row=0|T=0.3|twin	fence=4.0e-8 lowest=4.0e-8 rest=5.5556e-8 loop=False
+4	high|1e-6|row=0|loop	fence=0.016428 lowest=-0.002 rest=5.2083e-5 loop=True top=-0.0094261 bottom=-0.010497 points=22 u_from=0.48684 u_to=0.51316 top_over_end_in_eps=-9426.1 bottom_under_end=0.010497
+5	high|1e-6|row=0|twin	fence=0.016428 lowest=0.002 rest=5.2083e-5 loop=False
+6	lip|1e-6|row=0|loop	fence=0.0001 lowest=-0.0107 rest=0.0001 loop=True top=5.9998e-7 bottom=-0.011761 points=140 u_from=0.41667 u_to=0.58333 top_over_end_in_eps=0.59998 bottom_under_end=0.011761
+7	lip|1e-6|row=0|twin	fence=0.0001 lowest=0.0001 rest=0.0001 loop=False
+8	part|1e-6|row=0.9|T=100|loop	fence=1.3294e-5 lowest=-0.013767 rest=1.8519e-5 loop=True top=1.4793e-6 bottom=-0.082765 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=1.4793 bottom_under_end=0.082765
+9	part|1e-6|row=0.9|T=100|twin	fence=1.3333e-5 lowest=1.3333e-5 rest=1.8519e-5 loop=False
+10	part|1e-6|row=0.9|T=0.3|loop	fence=3.9883e-8 lowest=-0.013767 rest=5.5556e-8 loop=True top=1.4793e-6 bottom=-0.082765 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=1.4793 bottom_under_end=0.082765
+11	part|1e-6|row=0.9|T=0.3|twin	fence=4.0e-8 lowest=4.0e-8 rest=5.5556e-8 loop=False
+12	high|1e-6|row=0.9|loop	fence=0.016428 lowest=-0.002 rest=5.2083e-5 loop=True top=-0.0094252 bottom=-0.010496 points=22 u_from=0.48684 u_to=0.51316 top_over_end_in_eps=-9425.2 bottom_under_end=0.010496
+13	high|1e-6|row=0.9|twin	fence=0.016428 lowest=0.002 rest=5.2083e-5 loop=False
+14	lip|1e-6|row=0.9|loop	fence=0.0001 lowest=-0.0107 rest=0.0001 loop=True top=1.5e-6 bottom=-0.01176 points=140 u_from=0.41667 u_to=0.58333 top_over_end_in_eps=1.5 bottom_under_end=0.01176
+15	lip|1e-6|row=0.9|twin	fence=0.0001 lowest=0.0001 rest=0.0001 loop=False
+16	part|1e-6|row=-0.9|T=100|loop	fence=1.3294e-5 lowest=-0.013767 rest=1.8519e-5 loop=True top=-3.2069e-7 bottom=-0.082767 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=-0.32069 bottom_under_end=0.082767
+17	part|1e-6|row=-0.9|T=100|twin	fence=1.3333e-5 lowest=1.3333e-5 rest=1.8519e-5 loop=False
+18	part|1e-6|row=-0.9|T=0.3|loop	fence=3.9883e-8 lowest=-0.013767 rest=5.5556e-8 loop=True top=-3.2069e-7 bottom=-0.082767 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=-0.32069 bottom_under_end=0.082767
+19	part|1e-6|row=-0.9|T=0.3|twin	fence=4.0e-8 lowest=4.0e-8 rest=5.5556e-8 loop=False
+20	high|1e-6|row=-0.9|loop	fence=0.016428 lowest=-0.002 rest=5.2083e-5 loop=True top=-0.009427 bottom=-0.010498 points=22 u_from=0.48684 u_to=0.51316 top_over_end_in_eps=-9427.0 bottom_under_end=0.010498
+21	high|1e-6|row=-0.9|twin	fence=0.016428 lowest=0.002 rest=5.2083e-5 loop=False
+22	lip|1e-6|row=-0.9|loop	fence=0.0001 lowest=-0.0107 rest=0.0001 loop=True top=-3.0002e-7 bottom=-0.011762 points=140 u_from=0.41667 u_to=0.58333 top_over_end_in_eps=-0.30002 bottom_under_end=0.011762
+23	lip|1e-6|row=-0.9|twin	fence=0.0001 lowest=0.0001 rest=0.0001 loop=False
+24	cap|1e-6|below=0.9|loop	fence=1.125e-7 lowest=-3.9375e-7 rest=2.3125e-7 loop=True top=1.0 bottom=1.0 points=134 u_from=0.16934 u_to=0.83066 top_over_end_in_eps=-0.15235 bottom_under_end=7.4765e-7
+25	cap|1e-6|below=0.9|twin	fence=0.00012869 lowest=0.00012869 rest=0.00013229 loop=False
+26	cap|1e-6|below=100|loop	fence=1.2504e-5 lowest=-4.375e-5 rest=2.5698e-5 loop=True top=0.99998 bottom=0.99992 points=134 u_from=0.16934 u_to=0.83066 top_over_end_in_eps=-16.928 bottom_under_end=8.3071e-5
+27	cap|1e-6|below=100|twin	fence=0.014199 lowest=0.014199 rest=0.014604 loop=False
+28	part|1e-9|row=0|T=100|loop	fence=1.3294e-8 lowest=-0.013767 rest=1.8519e-8 loop=True top=5.7931e-10 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=0.57931 bottom_under_end=0.082766
+29	part|1e-9|row=0|T=100|twin	fence=1.3333e-8 lowest=1.3333e-8 rest=1.8519e-8 loop=False
+30	part|1e-9|row=0|T=0.3|loop	fence=3.9883e-11 lowest=-0.013767 rest=5.5556e-11 loop=True top=5.7931e-10 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=0.57931 bottom_under_end=0.082766
+31	part|1e-9|row=0|T=0.3|twin	fence=4.0e-11 lowest=4.0e-11 rest=5.5556e-11 loop=False
+32	high|1e-9|row=0|loop	fence=0.016428 lowest=-0.002 rest=5.2083e-5 loop=True top=-0.0094261 bottom=-0.010497 points=22 u_from=0.48684 u_to=0.51316 top_over_end_in_eps=-9.4261e+6 bottom_under_end=0.010497
+33	high|1e-9|row=0|twin	fence=0.016428 lowest=0.002 rest=5.2083e-5 loop=False
+34	lip|1e-9|row=0|loop	fence=0.0001 lowest=-0.0107 rest=0.0001 loop=True top=5.9998e-10 bottom=-0.011759 points=140 u_from=0.41667 u_to=0.58333 top_over_end_in_eps=0.59998 bottom_under_end=0.011759
+35	lip|1e-9|row=0|twin	fence=0.0001 lowest=0.0001 rest=0.0001 loop=False
+36	part|1e-9|row=0.9|T=100|loop	fence=1.3294e-8 lowest=-0.013767 rest=1.8519e-8 loop=True top=1.4793e-9 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=1.4793 bottom_under_end=0.082766
+37	part|1e-9|row=0.9|T=100|twin	fence=1.3333e-8 lowest=1.3333e-8 rest=1.8519e-8 loop=False
+38	part|1e-9|row=0.9|T=0.3|loop	fence=3.9883e-11 lowest=-0.013767 rest=5.5556e-11 loop=True top=1.4793e-9 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=1.4793 bottom_under_end=0.082766
+39	part|1e-9|row=0.9|T=0.3|twin	fence=4.0e-11 lowest=4.0e-11 rest=5.5556e-11 loop=False
+40	high|1e-9|row=0.9|loop	fence=0.016428 lowest=-0.002 rest=5.2083e-5 loop=True top=-0.0094261 bottom=-0.010497 points=22 u_from=0.48684 u_to=0.51316 top_over_end_in_eps=-9.4261e+6 bottom_under_end=0.010497
+41	high|1e-9|row=0.9|twin	fence=0.016428 lowest=0.002 rest=5.2083e-5 loop=False
+42	lip|1e-9|row=0.9|loop	fence=0.0001 lowest=-0.0107 rest=0.0001 loop=True top=1.5e-9 bottom=-0.011759 points=140 u_from=0.41667 u_to=0.58333 top_over_end_in_eps=1.5 bottom_under_end=0.011759
+43	lip|1e-9|row=0.9|twin	fence=0.0001 lowest=0.0001 rest=0.0001 loop=False
+44	part|1e-9|row=-0.9|T=100|loop	fence=1.3294e-8 lowest=-0.013767 rest=1.8519e-8 loop=True top=-3.2069e-10 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=-0.32069 bottom_under_end=0.082766
+45	part|1e-9|row=-0.9|T=100|twin	fence=1.3333e-8 lowest=1.3333e-8 rest=1.8519e-8 loop=False
+46	part|1e-9|row=-0.9|T=0.3|loop	fence=3.9883e-11 lowest=-0.013767 rest=5.5556e-11 loop=True top=-3.2069e-10 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=-0.32069 bottom_under_end=0.082766
+47	part|1e-9|row=-0.9|T=0.3|twin	fence=4.0e-11 lowest=4.0e-11 rest=5.5556e-11 loop=False
+48	high|1e-9|row=-0.9|loop	fence=0.016428 lowest=-0.002 rest=5.2083e-5 loop=True top=-0.0094261 bottom=-0.010497 points=22 u_from=0.48684 u_to=0.51316 top_over_end_in_eps=-9.4261e+6 bottom_under_end=0.010497
+49	high|1e-9|row=-0.9|twin	fence=0.016428 lowest=0.002 rest=5.2083e-5 loop=False
+50	lip|1e-9|row=-0.9|loop	fence=0.0001 lowest=-0.0107 rest=0.0001 loop=True top=-3.0002e-10 bottom=-0.011759 points=140 u_from=0.41667 u_to=0.58333 top_over_end_in_eps=-0.30002 bottom_under_end=0.011759
+51	lip|1e-9|row=-0.9|twin	fence=0.0001 lowest=0.0001 rest=0.0001 loop=False
+52	cap|1e-9|below=0.9|loop	fence=1.125e-10 lowest=-3.9375e-10 rest=2.3125e-10 loop=True top=1.0 bottom=1.0 points=134 u_from=0.16934 u_to=0.83066 top_over_end_in_eps=-0.15235 bottom_under_end=7.4765e-10
+53	cap|1e-9|below=0.9|twin	fence=1.287e-7 lowest=1.287e-7 rest=1.323e-7 loop=False
+54	cap|1e-9|below=100|loop	fence=1.25e-8 lowest=-4.375e-8 rest=2.5694e-8 loop=True top=1.0 bottom=1.0 points=134 u_from=0.16934 u_to=0.83066 top_over_end_in_eps=-16.928 bottom_under_end=8.3072e-8
+55	cap|1e-9|below=100|twin	fence=1.43e-5 lowest=1.43e-5 rest=1.47e-5 loop=False
+56	part|1e-12|row=0|T=100|loop	fence=1.3294e-11 lowest=-0.013767 rest=1.8519e-11 loop=True top=5.7931e-13 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=0.57931 bottom_under_end=0.082766
+57	part|1e-12|row=0|T=100|twin	fence=1.3333e-11 lowest=1.3333e-11 rest=1.8519e-11 loop=False
+58	part|1e-12|row=0|T=0.3|loop	fence=3.987e-14 lowest=-0.013767 rest=5.5524e-14 loop=True top=5.7932e-13 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.71571 top_over_end_in_eps=0.57932 bottom_under_end=0.082766
+59	part|1e-12|row=0|T=0.3|twin	fence=3.9993e-14 lowest=3.9993e-14 rest=5.5524e-14 loop=False
+60	high|1e-12|row=0|loop	fence=0.016428 lowest=-0.002 rest=5.2083e-5 loop=True top=-0.0094261 bottom=-0.010497 points=22 u_from=0.48684 u_to=0.51316 top_over_end_in_eps=-9.4261e+9 bottom_under_end=0.010497
+61	high|1e-12|row=0|twin	fence=0.016428 lowest=0.002 rest=5.2083e-5 loop=False
+62	lip|1e-12|row=0|loop	fence=0.0001 lowest=-0.0107 rest=0.0001 loop=True top=5.9998e-13 bottom=-0.011759 points=140 u_from=0.41667 u_to=0.58333 top_over_end_in_eps=0.59998 bottom_under_end=0.011759
+63	lip|1e-12|row=0|twin	fence=0.0001 lowest=0.0001 rest=0.0001 loop=False
+64	part|1e-12|row=0.9|T=100|loop	fence=1.3294e-11 lowest=-0.013767 rest=1.8519e-11 loop=True top=1.4793e-12 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=1.4793 bottom_under_end=0.082766
+65	part|1e-12|row=0.9|T=100|twin	fence=1.3333e-11 lowest=1.3333e-11 rest=1.8519e-11 loop=False
+66	part|1e-12|row=0.9|T=0.3|loop	fence=3.987e-14 lowest=-0.013767 rest=5.5524e-14 loop=True top=1.4793e-12 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.71571 top_over_end_in_eps=1.4793 bottom_under_end=0.082766
+67	part|1e-12|row=0.9|T=0.3|twin	fence=3.9993e-14 lowest=3.9993e-14 rest=5.5524e-14 loop=False
+68	high|1e-12|row=0.9|loop	fence=0.016428 lowest=-0.002 rest=5.2083e-5 loop=True top=-0.0094261 bottom=-0.010497 points=22 u_from=0.48684 u_to=0.51316 top_over_end_in_eps=-9.4261e+9 bottom_under_end=0.010497
+69	high|1e-12|row=0.9|twin	fence=0.016428 lowest=0.002 rest=5.2083e-5 loop=False
+70	lip|1e-12|row=0.9|loop	fence=0.0001 lowest=-0.0107 rest=0.0001 loop=True top=1.5e-12 bottom=-0.011759 points=140 u_from=0.41667 u_to=0.58333 top_over_end_in_eps=1.5 bottom_under_end=0.011759
+71	lip|1e-12|row=0.9|twin	fence=0.0001 lowest=0.0001 rest=0.0001 loop=False
+72	part|1e-12|row=-0.9|T=100|loop	fence=1.3294e-11 lowest=-0.013767 rest=1.8519e-11 loop=True top=-3.2069e-13 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.7157 top_over_end_in_eps=-0.32069 bottom_under_end=0.082766
+73	part|1e-12|row=-0.9|T=100|twin	fence=1.3333e-11 lowest=1.3333e-11 rest=1.8519e-11 loop=False
+74	part|1e-12|row=-0.9|T=0.3|loop	fence=3.987e-14 lowest=-0.013767 rest=5.5524e-14 loop=True top=-3.2068e-13 bottom=-0.082766 points=114 u_from=0.21144 u_to=0.71571 top_over_end_in_eps=-0.32068 bottom_under_end=0.082766
+75	part|1e-12|row=-0.9|T=0.3|twin	fence=3.9993e-14 lowest=3.9993e-14 rest=5.5524e-14 loop=False
+76	high|1e-12|row=-0.9|loop	fence=0.016428 lowest=-0.002 rest=5.2083e-5 loop=True top=-0.0094261 bottom=-0.010497 points=22 u_from=0.48684 u_to=0.51316 top_over_end_in_eps=-9.4261e+9 bottom_under_end=0.010497
+77	high|1e-12|row=-0.9|twin	fence=0.016428 lowest=0.002 rest=5.2083e-5 loop=False
+78	lip|1e-12|row=-0.9|loop	fence=0.0001 lowest=-0.0107 rest=0.0001 loop=True top=-3.0002e-13 bottom=-0.011759 points=140 u_from=0.41667 u_to=0.58333 top_over_end_in_eps=-0.30002 bottom_under_end=0.011759
+79	lip|1e-12|row=-0.9|twin	fence=0.0001 lowest=0.0001 rest=0.0001 loop=False
+80	cap|1e-12|below=0.9|loop	fence=1.1255e-13 lowest=-3.9372e-13 rest=2.313e-13 loop=True top=1.0 bottom=1.0 points=134 u_from=0.16935 u_to=0.83065 top_over_end_in_eps=-0.15235 bottom_under_end=7.4759e-13
+81	cap|1e-12|below=0.9|twin	fence=1.287e-10 lowest=1.287e-10 rest=1.323e-10 loop=False
+82	cap|1e-12|below=100|loop	fence=1.25e-11 lowest=-4.375e-11 rest=2.5694e-11 loop=True top=1.0 bottom=1.0 points=134 u_from=0.16934 u_to=0.83066 top_over_end_in_eps=-16.928 bottom_under_end=8.3072e-11
+83	cap|1e-12|below=100|twin	fence=1.43e-8 lowest=1.43e-8 rest=1.47e-8 loop=False
