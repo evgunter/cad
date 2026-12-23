@@ -267,7 +267,7 @@
 use bvh::Aabb;
 use geom::cover::Cover;
 use geom_core::interval::{certified_hi, certified_lo};
-use geom_core::{Band, Bounds, Decide, Point3, Vec3};
+use geom_core::{Band, Bounds, Decide, Point3};
 
 use crate::body::Body;
 use crate::cover::{edge_cover, face_cover};
@@ -344,16 +344,6 @@ pub(crate) fn cover_box<T: Bounds, E>(cover: &Result<Cover<T>, E>, pad: f64) -> 
     cover
         .as_ref()
         .map_or_else(|_| Aabb::poison(), |c| c.aabb(pad))
-}
-
-/// A vector's three brackets: the key the narrow phase's axis set
-/// compares two axes by ([`crate::separating::AxisKey`]). Two equal keys
-/// are one direction to the bracket, and a candidate dropped as one
-/// only costs the reading along it.
-// sole-bounds: payload — the narrow phase's axis key: a vector's three brackets, compared for
-// equality to drop a repeated or opposed candidate axis, and stop
-pub(crate) fn axis_key<T: Bounds>(v: Vec3<T>) -> [(f64, f64); 3] {
-    [v.x, v.y, v.z].map(|c| (certified_lo(c), certified_hi(c)))
 }
 
 /// The padded box of a full circle ([`crate::separating::Circle`]): its
@@ -436,16 +426,16 @@ pub(crate) mod tests {
     use crate::cover::*;
     use geom::cover::BoxAxes;
     use geom::cover::{Cover, CoverSpan, ParamWindow};
-    use geom_core::UnitVec3;
     use geom_core::exact::Dd;
+    use geom_core::{UnitVec3, Vec3};
 
     use crate::entity::LoopBoundary;
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use geom::Curve3;
     use geom::Surface;
     use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+    use geom_core::Point3;
     use geom_core::{Interval, Tol};
-    use geom_core::{Point3, Vec3};
 
     /// The pad every row boxes with — the sweep's own, so a row that
     /// only passes because of a generous pad would have to say so.
@@ -2352,16 +2342,18 @@ pub(crate) mod tests {
                  pinned on another branch, and the hull would bound neither"
             );
             let b = face_box(&body, face, pad(), witness_band());
-            let reach = |a: f64| (major + minor) * (1.0 - a * a).sqrt() + minor * a.abs();
+            // `|axis × ê|` off the other two components: `1 − a²` cancels
+            // where the axis is near `ê`.
+            let reach = |a: f64, b: f64, c: f64| (major + minor) * b.hypot(c) + minor * a.abs();
             agrees_with_the_rule(
                 &b,
                 &Aabb {
-                    min_x: center.x - reach(axis.x) - pad(),
-                    min_y: center.y - reach(axis.y) - pad(),
-                    min_z: center.z - reach(axis.z) - pad(),
-                    max_x: center.x + reach(axis.x) + pad(),
-                    max_y: center.y + reach(axis.y) + pad(),
-                    max_z: center.z + reach(axis.z) + pad(),
+                    min_x: center.x - reach(axis.x, axis.y, axis.z) - pad(),
+                    min_y: center.y - reach(axis.y, axis.z, axis.x) - pad(),
+                    min_z: center.z - reach(axis.z, axis.x, axis.y) - pad(),
+                    max_x: center.x + reach(axis.x, axis.y, axis.z) + pad(),
+                    max_y: center.y + reach(axis.y, axis.z, axis.x) + pad(),
+                    max_z: center.z + reach(axis.z, axis.x, axis.y) + pad(),
                 },
                 major,
                 &format!("the lone-circle face's box (forward={forward})"),
@@ -2419,16 +2411,17 @@ pub(crate) mod tests {
              not narrow to {full:?}"
         );
         let b = face_box(&body, face, pad(), witness_band());
-        let reach = |a: f64| (major + minor) * (1.0 - a * a).sqrt() + minor * a.abs();
+        // Its axis is `ẑ`.
+        let (across, along) = (major + minor, minor);
         agrees_with_the_rule(
             &b,
             &Aabb {
-                min_x: -reach(0.0) - pad(),
-                min_y: -reach(0.0) - pad(),
-                min_z: -reach(1.0) - pad(),
-                max_x: reach(0.0) + pad(),
-                max_y: reach(0.0) + pad(),
-                max_z: reach(1.0) + pad(),
+                min_x: -across - pad(),
+                min_y: -across - pad(),
+                min_z: -along - pad(),
+                max_x: across + pad(),
+                max_y: across + pad(),
+                max_z: along + pad(),
             },
             major,
             "the partly cached face's box",
