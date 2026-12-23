@@ -12826,6 +12826,46 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         Ok(finished)
     }
 
+    /// **What the gate reads of `body` on `records`, tier 3's findings set
+    /// aside** ([`crate::test_support::asked_on_records`]): what confirming
+    /// the records and reading their sides refuses, and the embedding
+    /// question's verdict over every pair of its faces, the ties kept as
+    /// [`Self::read_ties`] keeps them.
+    ///
+    /// # Errors
+    ///
+    /// A record the question reads as no tie.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn asked_on_records(
+        body: &Body<T>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: &crate::boolean::ContactRecords,
+        facts: &crate::Tier3Facts<T>,
+        band: Band,
+    ) -> Result<(Vec<ValidationError>, crate::clearance::Embedding), Vec<crate::UnreadTie>>
+    where
+        T: geom_core::Certifies + geom_brep::ScalarLanes,
+    {
+        let region = Some(CertifiedLanes::<T>::held().region);
+        let read = crate::census::confirm_only(body, records, band, region);
+        let held = !read.no_lane.is_empty();
+        let crate::census::SelfTies {
+            ties,
+            unread,
+            sides,
+        } = crate::census::self_ties(body, records, held, band);
+        if !unread.is_empty() {
+            return Err(unread.into_iter().map(|(_, _, why)| why).collect());
+        }
+        let mut facts = facts.clone();
+        facts.keep_record_ties(body, ties, band);
+        let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
+        let faces = body.faces().map(|(f, _)| f).collect();
+        let budgets = crate::clearance::GATE_BUDGETS;
+        let verdict = crate::clearance::embedded(&of, faces, band, budgets).verdict;
+        Ok((read.refused.into_iter().chain(sides).collect(), verdict))
+    }
+
     /// **Tier 3′'s ties** (`[topology.tiers]`, the finished body): the
     /// ties the confirmed `records` make inside each solid, kept in
     /// `facts` for the injectivity question to read

@@ -5,13 +5,17 @@
 //! circles, and of their two vertices, ties them: the gate reads their
 //! wedges, and the embedding question reads them as one edge and asks every
 //! two of the four faces round it. The lower ring's top is flat, `y = 1`
-//! from the rim out; the upper ring's underside is what varies.
+//! from the rim out; the upper ring's underside is what varies. A solid of
+//! two outer shells is no finished body, so each row reads the gate's tie
+//! and its question on the body as it stands
+//! ([`topo::test_support::asked_on_records`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
+use topo::clearance::{CertificateArm, Crossing, Embedding, EngineRefusal};
 use topo::{Body, Cell, EdgeKey, FaceKey, ValidationError};
 
 fn tol() -> Tol {
@@ -96,42 +100,35 @@ fn rings(what: &str, (end, bulge): (f64, f64)) -> Rings {
     }
 }
 
-/// The findings of `r`'s finish, with the rims' record or without.
-fn findings(r: &Rings, recorded: bool) -> Vec<ValidationError> {
+/// What the gate reads of `r` on the rims' record: what the sides refuse,
+/// and the question's verdict.
+fn asked(r: &Rings) -> (Vec<ValidationError>, Embedding) {
     let [a, b] = r.rims;
     let [v, w] = [a, b].map(|e| r.body.edge_vertices(e).unwrap().0);
-    let built = topo::Built::of(r.body.clone());
-    let built = if recorded {
-        built.recording(topo::test_support::records(
-            &r.body,
-            [
-                (Cell::Edge(a), Cell::Edge(b)),
-                (Cell::Vertex(v), Cell::Vertex(w)),
-            ],
-        ))
-    } else {
-        built
-    };
-    match topo::finish(built, tol()) {
-        Ok(_) => Vec::new(),
-        Err(e) => e.as_slice().to_vec(),
-    }
+    let cells = [
+        (Cell::Edge(a), Cell::Edge(b)),
+        (Cell::Vertex(v), Cell::Vertex(w)),
+    ];
+    asked_on(&r.body, cells)
 }
 
-/// **A ring resting on another's rim, a gap between their lips, finishes
-/// on its record** and refuses the overlap without it. *Breaks if* two
-/// rings tied on one vertex are read by no tie.
+/// What the gate reads of `body` with `cells` recorded.
+fn asked_on(
+    body: &Body<f64>,
+    cells: impl IntoIterator<Item = (Cell, Cell)>,
+) -> (Vec<ValidationError>, Embedding) {
+    let records = topo::test_support::records(body, cells);
+    topo::test_support::asked_on_records(body, &records, tol()).expect("every record is read")
+}
+
+/// **A ring resting on another's rim, a gap between their lips, is
+/// embedded on its record.** *Breaks if* two rings tied on one vertex are
+/// read by no tie.
 #[test]
-fn two_rings_with_a_gap_between_their_lips_finish_on_their_record() {
-    let r = rings("a gap", (1.4, 0.0));
-    let got = findings(&r, true);
-    assert!(got.is_empty(), "recorded: {got:?}");
-    let got = findings(&r, false);
-    assert!(
-        got.iter()
-            .any(|f| matches!(f, ValidationError::UnrecordedContact { .. })),
-        "unrecorded: {got:?}"
-    );
+fn two_rings_with_a_gap_between_their_lips_are_embedded_on_their_record() {
+    let (sides, verdict) = asked(&rings("a gap", (1.4, 0.0)));
+    assert!(sides.is_empty(), "{sides:?}");
+    assert!(matches!(verdict, Embedding::Embedded), "{verdict:?}");
 }
 
 /// **A lip that leaves the rim clear of the other and comes back through it
@@ -144,29 +141,43 @@ fn two_rings_with_a_gap_between_their_lips_finish_on_their_record() {
 #[test]
 fn a_lip_that_comes_back_through_the_other_is_refused_at_that_pair() {
     let r = rings("back through", (0.9, -0.3356));
-    let got = findings(&r, true);
-    let lips = |x: &[FaceKey; 2]| *x == r.lips || [x[1], x[0]] == r.lips;
+    let (sides, verdict) = asked(&r);
+    assert!(sides.is_empty(), "{sides:?}");
     assert!(
-        matches!(&got[..], [ValidationError::BoundaryMeetsItself { faces, .. }] if lips(faces)),
-        "the lips {:?}: {got:?}",
+        crosses_at(&verdict, &r.lips[..1], &r.lips[1..]),
+        "the lips {:?}: {verdict:?}",
         r.lips
     );
 }
 
+/// Whether `verdict` finds a crossing of a face of `a` with one of `b`.
+fn crosses_at(verdict: &Embedding, a: &[FaceKey], b: &[FaceKey]) -> bool {
+    let Embedding::Crosses(Crossing::Coincidence { faces: (x, y), .. }) = verdict else {
+        return false;
+    };
+    (a.contains(x) && b.contains(y)) || (a.contains(y) && b.contains(x))
+}
+
 /// **Two lips that leave the rim along one tangent are not certified.** The
 /// underside leaves the rim along the flat top and curves up off it, so the
-/// solid is embedded, but their order round the rim is read at first order
-/// nowhere: the wedges' sides read a sheet along the other's bound as not
-/// inside it, and the question refuses the pair, no second-order reading
-/// parting two faces across a tie. *Breaks if* the sides' reading of two
-/// sheets along one direction certifies the pair.
+/// solid is embedded, but the order of the two round the rim is read at
+/// first order nowhere. The wedges' sides let it through: they read a sheet
+/// along the other's bound as not inside it. The question is what refuses
+/// it, by its second-order arm, which parts no two faces across a tie.
+/// *Breaks if* that refusal is dropped as one the sides already make.
 #[test]
-fn two_lips_tangent_along_the_rim_are_refused() {
-    let r = rings("tangent", (1.16, 0.099_02));
-    let got = findings(&r, true);
+fn two_lips_tangent_along_the_rim_are_refused_by_the_question_alone() {
+    let (sides, verdict) = asked(&rings("tangent", (1.16, 0.099_02)));
+    assert!(sides.is_empty(), "{sides:?}");
     assert!(
-        matches!(&got[..], [ValidationError::EmbeddingUncertified { .. }]),
-        "{got:?}"
+        matches!(
+            &verdict,
+            Embedding::Refused(EngineRefusal::Uncertified {
+                arm: CertificateArm::SecondOrder,
+                ..
+            })
+        ),
+        "{verdict:?}"
     );
 }
 
@@ -174,10 +185,10 @@ fn two_lips_tangent_along_the_rim_are_refused() {
 /// solid, their half circle recorded: the tube of radius 1 about the circle
 /// of radius 3 (axis `y`), cut square at `z = 0`, and round the upper or
 /// lower half of that cut a collar whose bore is the cone about the cut's
-/// own axis, of radius 1 at `z = 0` and opening by `flare` a unit. The
-/// findings of its finish, and which of the solid's faces are the tube's
-/// walls and the bore.
-fn collared(flare: f64) -> (Vec<ValidationError>, Vec<FaceKey>, Vec<FaceKey>) {
+/// own axis, of radius 1 at `z = 0` and opening by `flare` a unit. What the
+/// gate reads of it, and which of the solid's faces are the tube's walls and
+/// the bore.
+fn collared(flare: f64) -> (Vec<ValidationError>, Embedding, Vec<FaceKey>, Vec<FaceKey>) {
     let what = format!("the collar flared {flare}");
     let round = |pts: &[(f64, f64, f64)], turn| {
         let loop_ = pts
@@ -257,12 +268,8 @@ fn collared(flare: f64) -> (Vec<ValidationError>, Vec<FaceKey>, Vec<FaceKey>) {
         of_kind(geom::SurfaceKind::Torus),
         of_kind(geom::SurfaceKind::Cone),
     );
-    let records = topo::test_support::records(&body, cells);
-    let got = match topo::finish(topo::Built::of(body).recording(records), tol()) {
-        Ok(_) => Vec::new(),
-        Err(e) => e.as_slice().to_vec(),
-    };
-    (got, walls, bore)
+    let (sides, verdict) = asked_on(&body, cells);
+    (sides, verdict, walls, bore)
 }
 
 /// **A lip that crosses the other part of the way round is refused.** A
@@ -273,18 +280,20 @@ fn collared(flare: f64) -> (Vec<ValidationError>, Vec<FaceKey>, Vec<FaceKey>) {
 /// then bends toward its own axis, and on that side alone comes out through
 /// the bore, at `z` about four times the flare. The finding names a wall of
 /// the tube and the bore. Flared past what the tube bends over the collar's
-/// height, the solid finishes. *Breaks if* the sides read at the rim are
+/// height, the solid is embedded. *Breaks if* the sides read at the rim are
 /// taken for the whole of the tie, or the two lips are not asked.
 #[test]
 fn a_lip_that_crosses_the_other_part_of_the_way_round_is_refused() {
-    let (got, ..) = collared(1.0);
-    assert!(got.is_empty(), "the bore clear of the tube: {got:?}");
-    let (got, walls, bore) = collared(0.05);
-    let lips = |[a, b]: &[FaceKey; 2]| {
-        (walls.contains(a) && bore.contains(b)) || (walls.contains(b) && bore.contains(a))
-    };
+    let (sides, verdict, ..) = collared(1.0);
+    assert!(sides.is_empty(), "the bore clear of the tube: {sides:?}");
     assert!(
-        matches!(&got[..], [ValidationError::BoundaryMeetsItself { faces, .. }] if lips(faces)),
-        "a wall of {walls:?} and the bore {bore:?}: {got:?}"
+        matches!(verdict, Embedding::Embedded),
+        "the bore clear of the tube: {verdict:?}"
+    );
+    let (sides, verdict, walls, bore) = collared(0.05);
+    assert!(sides.is_empty(), "the bore it crosses: {sides:?}");
+    assert!(
+        crosses_at(&verdict, &walls, &bore),
+        "a wall of {walls:?} and the bore {bore:?}: {verdict:?}"
     );
 }
