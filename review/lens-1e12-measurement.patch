@@ -1,0 +1,93 @@
+diff --git a/crates/geom-brep/src/certify.rs b/crates/geom-brep/src/certify.rs
+index 2a5f6259b2..cb4f7e6ec6 100644
+--- a/crates/geom-brep/src/certify.rs
++++ b/crates/geom-brep/src/certify.rs
+@@ -6277,12 +6277,42 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+                 surfs: [(k1, surf1), (k2, surf2)],
+                 ..
+             } => {
+-                let p = spec.carrier.eval(t);
++                let p = if std::env::var("LENS_KM").as_deref() == Ok("point") {
++                    use geom_core::Bounds as _;
++                    spec.carrier.eval(T::from_f64(0.5 * (t.lo() + t.hi())))
++                } else {
++                    spec.carrier.eval(t)
++                };
++                let r1 = implicit_residual(surf1, p);
++                let r1 = {
++                    use geom_core::Bounds as _;
++                    let km = std::env::var("LENS_KM").unwrap_or_default();
++                    if std::env::var("LENS_MEASURE").is_ok() {
++                        let r2 = implicit_residual(surf2, p);
++                        if i == 0 {
++                            eprintln!("SURF1 {k1:?} {surf1:?}");
++                            eprintln!("SURF2 {k2:?} {surf2:?}");
++                            eprintln!("SPAN t0={t0:?} t1={t1:?}");
++                        }
++                        eprintln!(
++                            "RESID i={i} t={t:?} p={p:?} r1=[{:e},{:e}] r2=[{:e},{:e}]",
++                            r1.lo(), r1.hi(), r2.lo(), r2.hi()
++                        );
++                    }
++                    let wide = r1.hi() - r1.lo() > 1e-12;
++                    if km == "off" && wide {
++                        r1 + T::from_f64(3e-12)
++                    } else if km == "narrow" && wide {
++                        T::from_f64(0.5 * (r1.lo() + r1.hi()))
++                    } else {
++                        r1
++                    }
++                };
+                 check_residual(
+                     "carrier_on_surface_1",
+                     CertCheck::SurfaceResidual { surface: *k1 },
+                     i,
+-                    Margin::of(implicit_residual(surf1, p)),
++                    Margin::of(r1),
+                     band,
+                     &mut max_residual,
+                 )?;
+diff --git a/crates/topo/tests/a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs b/crates/topo/tests/a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs
+index a5f40b3baf..95f9ff74e4 100644
+--- a/crates/topo/tests/a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs
++++ b/crates/topo/tests/a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs
+@@ -183,7 +183,8 @@ fn the_sections_interval_width<T: AtRestPolicy>(p: &Posed<T>, read: &str) -> boo
+     let &[wall] = walls.as_slice() else {
+         panic!("{}: the drum has one wall", p.what);
+     };
+-    tol().eps() < 1e-9
++    std::env::var("LENS_MUT").as_deref() != Ok("M1")
++        && tol().eps() < 1e-9
+         && read.starts_with(&format!(
+             "Join(Euler(DescriptionUncertified {{ edge: Minted, error: Escalated {{ \
+              check: SurfaceResidual {{ surface: {wall:?} }}, sample: "
+@@ -277,3 +278,29 @@ mod at_interval {
+         super::reads_it_in_every_pose::<geom_core::Interval>("Interval", true);
+     }
+ }
++
++mod measure {
++    #[test]
++    fn every_pose_exit() {
++        fn go<T: super::AtRestPolicy + super::CertifiedBounds>(scalar: &str) {
++            for p in super::every_pose::<T>(scalar) {
++                let plane = topo::test_support::split_plane(p.origin, p.normal, super::tol());
++                eprintln!("POSE {}", p.what);
++                match topo::split(&p.drum, &plane, super::tol()) {
++                    Ok(_) => println!("MEASURE eps {:e} {}: BUILDS", super::tol().eps(), p.what),
++                    Err(e) => {
++                        let read = format!("{e:?}");
++                        println!(
++                            "MEASURE eps {:e} {}: pin={} :: {read}",
++                            super::tol().eps(),
++                            p.what,
++                            super::the_sections_interval_width(&p, &read)
++                        );
++                    }
++                }
++            }
++        }
++        go::<f64>("f64");
++        go::<geom_core::Interval>("Interval");
++    }
++}
