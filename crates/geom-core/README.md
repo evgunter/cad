@@ -455,6 +455,12 @@ share it is held by their construction, or decided at the band.
 an axis and an angle, so a mirror, a scale and a shear cannot be
 spelled.
 
+*Not yet:* a product is still kept or squared by how far a measured
+defect stands from a rounding charge
+(`work/oneround/a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect.md`),
+takes no step, and `RigidMotion::check_rigid` still takes twelve numbers
+(`work/oneround/a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation.md`).
+
 ## A stored direction
 
 **A stored direction means the unit vector along its three numbers**,
@@ -475,6 +481,11 @@ changes no parameter on it.
 **No door takes three numbers for a direction on a caller's word.** One
 is made by normalizing a vector, or by a construction whose arguments
 make it unit.
+
+*Not yet:* an image is still kept or made unit by how far its length
+stands from a rounding charge, a line's parameter is rescaled by that
+length, and three doors take three numbers
+(`work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`).
 
 ## The recourse rules at each door
 
