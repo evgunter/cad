@@ -2147,6 +2147,25 @@ impl ViewerApp {
         )
     }
 
+    /// **Whether a pick answers the open placement editor and leaves the
+    /// selection alone**: where the placement edited is what is selected,
+    /// what is picked for its mates is read by its rows
+    /// ([`crate::tools::Tools::feed_drawn`]), and the copy stays selected
+    /// through them and once the editor closes.
+    fn answers_the_placement_editor(&self, pick: &Selection) -> bool {
+        let edited = self
+            .tools
+            .placement()
+            .and_then(|tool| tool.door())
+            .map(|door| Selection::Node(door.placement));
+        edited.as_ref() == Some(self.session.selection())
+            && match pick {
+                Selection::Face(_) | Selection::Edge(_) | Selection::Vertex(_) => true,
+                Selection::Node(_) => edited.as_ref() != Some(pick),
+                Selection::None | Selection::Variable(_) => false,
+            }
+    }
+
     /// Perform one frame's whole batch of operations, keeping the
     /// refusal worth showing.
     ///
@@ -2251,6 +2270,11 @@ impl ViewerApp {
                 continue;
             }
             performed.push(op.clone());
+            if let SessionOp::Select(pick) = &op
+                && self.answers_the_placement_editor(pick)
+            {
+                continue;
+            }
             let replaced = op.replaces_the_document();
             let tool_edit = self.tools.commits_open_tool(&op);
             let accepted_op = op.clone();
