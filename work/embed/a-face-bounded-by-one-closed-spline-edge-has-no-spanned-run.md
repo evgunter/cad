@@ -122,3 +122,8 @@ so the wholeness ask finds no point on it:
 
 With all three, all eight bodies of that test are `Embedded`. They gate
 neither PR.
+
+Later the same day: `embed/contact-depth` with `embed/rest-ask-wired`
+(`116d3e4184`) and main `06a35bbd0a` merged in reads all eight `Embedded`
+with no other branch: ∩ in 797 splits and 11 to 13 s, ∪ in 1,054 and 12 to
+14 s, cone ∖ ball in 355 and 4 s, ball ∖ cone in 185 and 3 s.

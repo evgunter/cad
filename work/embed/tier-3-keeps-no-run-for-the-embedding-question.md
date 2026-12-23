@@ -100,8 +100,12 @@ question takes a run.
   wanted, they move to `runs_from_edge` instead.
 - `oval_clearance`: read by `wedge_reach::spanned` alone outside its own
   rows, and PR 8634 removes `spanned`.
-- `TiedVertex::arm`'s copy in the question's facts went with PR 8634;
-  whether the public reader keeps a caller is to be read at the time.
+- `TiedVertex::arm`'s copy in the question's facts has one reader left,
+  `injective::arc_pencil` (PR 9903), which holds a kept tie's parting along
+  the walls' normal at it in place of tier 3's own fact of the two faces.
+  The copy goes when that fact is built
+  (`work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md`); whether the
+  public reader keeps a caller is to be read then.
 
 **Changes shape.** `EdgeLocus::of` takes a span that it does not read, so
 it loses the argument, and `runs_from_edge` with it. That edits a call on

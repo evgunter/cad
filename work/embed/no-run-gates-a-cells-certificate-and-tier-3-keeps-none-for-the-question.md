@@ -120,8 +120,8 @@ EMBEDGATE measured that five of the six slow tests its landing census could not 
 PRs 8537 and 8634 hold main `e0bf0052da`. The gate's bodies with a face
 bounded by one closed spline edge read `Embedded` with both in, as
 `a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` tables.
-Its ball against a cone face waits on `embedgate/cone-spline-region` as
-well, and gates neither PR.
+Its ball against a cone face gave no answer there. With the rest ask and
+main `06a35bbd0a` merged in, all eight such bodies read `Embedded`.
 
 ## 2026-12-23: the bodies that newly certify, what refused them, and the neighbour that still refuses
 
