@@ -285,7 +285,7 @@ the session box (10⁵ m at ε = 1e-12). `chart_region`, the `props` signs,
 **A valid profile now reaches `ring_run_ccw`'s mean width.** The review
 of PR 10043 found that loops 10 to 15ε thin extrude and revolve, and that
 every Boolean on such a body then ends as `SelfCheck::RingWinding`, a
-defect of the kernel. The design on `[ev]` PR 10034 takes that site in
+defect of the kernel. The design on PR 10034 takes that site in
 its second unit. The same review found that a 15ε square, partly
 revolved, refuses with "6 of the 6 rays aimed at its faces read
 nothing".

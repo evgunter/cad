@@ -9,7 +9,7 @@ cost: M
 ---
 
 
-Found by the designers of `[ev]` PR 10034 (which way a loop turns), 2026-12-23. Read in the code, not run.
+Found by the designers of PR 10034 (which way a loop turns), 2026-12-23. Read in the code, not run.
 
 `side_reader::aimed_ray` counts a ray's signed crossings of a shell. Two crossings on faces that do not meet refuse where their gap lies in band, but a gap that reads Zero is a graze (`RayHit::pair_as`, `crates/topo/src/solid_contain.rs:3033`): the ray is set aside, and where every ray is, the shell takes its role from the sign of its volume (DESIGN `[coincidence.booleans]`, "A shell's role is read from outside it", Ev on PR 5119).
 
