@@ -23,3 +23,10 @@ Protocol `e4f7f90fbdb` (`docs/DESIGN-FORK-PROTOCOL.md`). Brief: `briefs/designer
 ## Round 2 (sent 2026-12-23 09:18Z, `briefs/fork-reached-cap/round-2.md`)
 
 - A reported 09:21Z: `scalar-a-reached-cap/round-2/A.md`. Moved to B on the token (any spent counter mints it), on three stops and not two, on the factor as an argument of the call, on the document (left out), and on the taxonomy row. Holds that a loop with no floor stands as a kernel limit, with the token as its payload. New: a value that a cap cut short is decided on and never built with.
+- B reported 09:22Z: `scalar-a-reached-cap/round-2/B.md`. Moved to A on the loop with no floor and on a reached value that is already definite. Moved by the code from an argument to a scope for the factor. New: four sites where a spent bound picks the answer today, and the rule that such a bound is a setting.
+
+**After round 2.** Agreed: three stops, the standing and its rank, what was reached, the document, the floorless loop, the invariant and its test. Split: argument or scope for the factor (A argument, B scope); whether limb 2's bound is a cap or a setting, and so the first unit; whether a floorless loop's refusal carries the token.
+
+## Round 3 (sent 2026-12-23 09:25Z, `briefs/fork-reached-cap/round-3.md`)
+
+- Exposure: the orchestrator put four facts checked on main into the brief, the same text to both. The first, that an ambient ε was tried and reversed, bears against B's scope.
