@@ -2153,6 +2153,25 @@ impl PickIndex {
         })
     }
 
+    /// **What takes `source`'s space to where the drawn part `copy` stands**,
+    /// in the part's own space, where the part is a copy of `source`, a node
+    /// and a body of its value, at any depth: a copy has its source's own
+    /// coordinates, so it is the copy's frame over the source's. `None`
+    /// where the picture does not draw `copy`, or `eval`, the evaluation
+    /// this index was built from, holds no such source.
+    pub fn copy_carry(
+        &self,
+        eval: &Evaluation<f64>,
+        copy: (RecipeNodeId, u32),
+        source: (RecipeNodeId, u32),
+    ) -> Option<Affine3<f64>> {
+        let part = self.part_of(copy.0, copy.1)?;
+        let (var, at) = eval.body_read_of(source.0, source.1)?;
+        let source = eval.read_body(var, at).ok()?.ok()?;
+        let back = composed_map(source).map(|map| map.inverse());
+        Some(crate::scene::composed(in_space_of(part), back).unwrap_or_else(Affine3::identity))
+    }
+
     /// **The middle of `node`'s drawing**, in its space's coordinates: of
     /// the box around every part of it. `None` where no part is drawn.
     pub fn centre_in_space(&self, node: RecipeNodeId) -> Option<Point3<f64>> {

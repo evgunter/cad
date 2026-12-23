@@ -315,9 +315,10 @@ impl OnFaceTool {
 
 /// Whether `face` is flat in `evaluation`; one that does not read counts
 /// as flat, and the panel's own read of it says why it does not.
-fn is_flat(face: &FaceSelection, evaluation: &Evaluation<f64>) -> bool {
+pub(crate) fn is_flat(face: &FaceSelection, evaluation: &Evaluation<f64>) -> bool {
     // standing-read: admitted — asks only whether a picked face is flat, to latch it; one
     // that does not read is latched, and the form's own read of it says why
-    pncad::select::face_carrier_kind(evaluation, face.node, &face.name)
-        .map_or(true, |kind| kind == pncad::prelude::SurfaceKind::Plane)
+    crate::marks::named_at(evaluation, crate::nodes::PickedEntity::on(face))
+        .and_then(|at| pncad::select::face_carrier_kind(evaluation, at, &face.name).ok())
+        .is_none_or(|kind| kind == pncad::prelude::SurfaceKind::Plane)
 }

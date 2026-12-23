@@ -3670,7 +3670,8 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Split));
         }
-        self.tool_commit_row(ui, ToolKind::Split, None, formed(tool.op()));
+        let op = tool.offered(self.session.evaluation());
+        self.tool_commit_row(ui, ToolKind::Split, None, formed(op));
     }
 
     /// **The re-pick tool's panel**, in the inspector's first rows
@@ -3774,7 +3775,8 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Mirror));
         }
-        self.tool_commit_row(ui, ToolKind::Mirror, None, formed(tool.op()));
+        let op = tool.offered(self.session.evaluation());
+        self.tool_commit_row(ui, ToolKind::Mirror, None, formed(op));
     }
 
     /// The pattern tool's panel: a body pick, the rule and output

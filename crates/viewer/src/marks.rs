@@ -59,7 +59,7 @@
 //! **They read the index through its public doors only** —
 //! `ids`, `name_of`, `ids_of_node`, `ids_of_target`, `edges_of_target`,
 //! `edge_names_in`, `edge_polyline_for`, `vertex_legs_for`, `vertex_at_for`,
-//! `drawn_outline`, `parts`,
+//! `drawn_outline`, `parts`, `copy_carry`,
 //! `stands_in_for`, `stand_in_site` and `run_standing` — so no layout
 //! inside `PickIndex` is reachable from here and none of these answers
 //! can be tightened by reaching past one. That property is what made
@@ -96,7 +96,7 @@ use pncad::document::pose::{PoseRole, PoseValue};
 use pncad::document::{
     Doc, Evaluation, Node, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
 };
-use pncad::geom_core::{Point3, Real, Tol, Vec3};
+use pncad::geom_core::{Affine3, Point3, Real, Tol, Vec3};
 use pncad::prelude::{NameOrigin, ProfileEdgeRef, RoleSeg, StableName, attribute};
 
 use crate::display::DisplayView;
@@ -306,13 +306,7 @@ fn carrying(
         .parts()
         .iter()
         .map(|part| (part.node(), part.body()))
-        .filter(|&(node, body)| {
-            output.is_some()
-                && run
-                    .body_read_of(node, body)
-                    .and_then(|(var, _)| run.read_port(var))
-                    == output
-        })
+        .filter(|&(node, body)| output.is_some() && output_of(run, node, body) == output)
         .collect()
 }
 
@@ -896,6 +890,15 @@ const PLANE_LEAST: f64 = 0.3;
 /// tangent of the angle between them ([`along_circles`]): about 20 degrees.
 const ALONG: f64 = 0.36;
 
+/// How near two runs round a face's middle are, as a share of the reach,
+/// to be one ([`rounds`]): the arcs of one circle stand at slightly
+/// different distances from a middle that is measured.
+const ONE_ROUND: f64 = 0.01;
+
+/// The difference in how far off two circles stand, as a share of the
+/// reach, that is rounding and no difference ([`radius_off`]).
+const AS_FAR: f64 = 1.0e-6;
+
 /// How far past the body an axis is drawn at each end, as a share of the
 /// body's reach along it and across it: enough that the axis of a solid
 /// part stands clear of it.
@@ -908,6 +911,15 @@ const PLANE_OVERSHOOT: f64 = 0.15;
 /// How long an axis's arrowhead is, as a share of the overshoot it stands
 /// in, and half as wide.
 const ARROWHEAD: f64 = 0.35;
+
+/// How long the arrowhead of a plane's normal is, as a share of the reach of
+/// what the plane is drawn for, and half as wide.
+const NORMAL_HEAD: f64 = 0.15;
+
+/// How long the normal of a plane drawn across a body is, as a share of the
+/// body's reach over it: a face's own is as long as the face's reach
+/// ([`given`]), and the body's is the longer.
+const ACROSS_NORMAL: f64 = 0.5;
 
 /// **The body `on` as a name read on it is scoped**: a node's one output,
 /// or, of a node with several (a split's two halves), the variable of the
@@ -971,7 +983,7 @@ pub fn given(
             let (centre, reach) = middle(&corners, normal)?;
             let round =
                 rim.then(|| clear_radius(centre, normal, reach, &index.patch_loops(id, display)));
-            Some(plane_legs(centre, normal * reach, round))
+            Some(plane_legs(centre, normal * reach, reach, round))
         }
         _ => None,
     };
@@ -1003,54 +1015,116 @@ pub fn given(
 /// wherever the plane lies along the normal. So it runs past the face it
 /// was read off, and shows clear of the body from any side.
 ///
-/// With no body held, or one the picture does not draw, it is drawn across
-/// every body drawn in the plane's space. Empty where the two are in
-/// different spaces, which the commit refuses.
+/// It is drawn where the picture draws the body: across the body itself,
+/// or, where only copies of it are drawn, across each of them, carried as
+/// the copy is. A body drawn as neither (it went into another), or none
+/// held, leaves it across what is drawn of the plane's space, by the same
+/// rule. Empty where nothing of that space is drawn, and where the body and
+/// the plane are in different spaces, which the commit refuses.
 ///
 /// `landed` is the pair `index` was built from.
 #[must_use]
 pub fn plane_across(
     index: &PickIndex,
     display: &DisplayView,
-    (doc, eval): (&Doc<ProfileProgram>, &Evaluation<f64>),
+    landed: (&Doc<ProfileProgram>, &Evaluation<f64>),
     plane: &crate::session::TakenPlane,
     body: Option<&(RecipeNodeId, pncad::document::Operand)>,
 ) -> Vec<[f32; 3]> {
+    let (doc, eval) = landed;
     if body.is_some_and(|(_, read)| doc.operand_space(read) != plane.space) {
         return Vec::new();
     }
-    let points = |parts: &mut dyn Iterator<Item = (RecipeNodeId, u32)>| -> Vec<Point3<f64>> {
-        parts
-            .flat_map(|(node, body)| index.body_points(node, body, display))
-            .collect()
-    };
-    let drawn = || index.parts().iter().map(|part| (part.node(), part.body()));
-    let mut over = body.map_or_else(Vec::new, |(node, read)| {
+    let shown =
+        |of: &dyn Fn(RecipeNodeId, u32) -> bool| drawings(index, display, landed, plane.space, of);
+    let mut across = body.map_or_else(Vec::new, |(held, read)| {
         let read = crate::session::as_body(doc, read.clone());
-        let output = crate::world::read_var(doc, &read).and_then(|var| eval.read_port(var));
-        let own = points(&mut carrying(index, eval, output).into_iter());
-        if own.is_empty() {
+        match crate::world::read_var(doc, &read).and_then(|var| eval.read_port(var)) {
+            Some(output) => shown(&|node, body| output_of(eval, node, body) == Some(output)),
             // A split whose half is still to choose: both halves.
-            return points(&mut drawn().filter(|(at, _)| at == node));
+            None => shown(&|node, _| node == *held),
         }
-        own
     });
-    if over.is_empty() {
-        over = points(&mut drawn().filter(|&(node, _)| doc.node_space(node) == plane.space));
+    if across.is_empty() {
+        across = shown(&|node, _| doc.node_space(node) == plane.space);
     }
-    let map = plane
-        .space
-        .and_then(|space| display.outline_map(space.into(), None));
-    let foot = map.map_or(plane.foot, |map| map.transform_point(plane.foot));
-    let normal = map.map_or(plane.normal, |map| map.transform_vec(plane.normal));
-    for at in &mut over {
-        *at = *at - normal * (*at - foot).dot(normal);
+    let mut legs = Vec::new();
+    for Drawing { map, mut points } in across {
+        let foot = map.map_or(plane.foot, |map| map.transform_point(plane.foot));
+        let normal = map.map_or(plane.normal, |map| map.transform_vec(plane.normal));
+        for at in &mut points {
+            *at = *at - normal * (*at - foot).dot(normal);
+        }
+        if let Some((centre, reach)) = middle(&points, normal) {
+            let radius = reach * (1.0 + PLANE_OVERSHOOT);
+            let normal = normal * (ACROSS_NORMAL * reach);
+            legs.extend(plane_legs(centre, normal, reach, Some(radius)));
+        }
     }
-    let Some((centre, reach)) = middle(&over, normal) else {
-        return Vec::new();
-    };
-    let radius = reach * (1.0 + PLANE_OVERSHOOT);
-    plane_legs(centre, normal * (0.5 * reach), Some(radius))
+    legs
+}
+
+/// **Bodies drawn together**, and the map that takes the coordinates of the
+/// space they are written in to where they are drawn; `None` where that is
+/// no map.
+struct Drawing {
+    map: Option<Affine3<f64>>,
+    points: Vec<Point3<f64>>,
+}
+
+/// **Where the picture draws the bodies of `space` that `of` takes**: as
+/// themselves, all in one drawing, or, where it draws none of them, as
+/// their copies at any depth ([`crate::world::copy_source`]), each copy a
+/// drawing of its own.
+fn drawings(
+    index: &PickIndex,
+    display: &DisplayView,
+    (doc, eval): (&Doc<ProfileProgram>, &Evaluation<f64>),
+    space: Option<VarId>,
+    of: &dyn Fn(RecipeNodeId, u32) -> bool,
+) -> Vec<Drawing> {
+    let parts = || index.parts().iter().map(|part| (part.node(), part.body()));
+    let points: Vec<_> = parts()
+        .filter(|&(node, body)| of(node, body))
+        .flat_map(|(node, body)| index.body_points(node, body, display))
+        .collect();
+    if !points.is_empty() {
+        let map = space.and_then(|space| display.outline_map(space.into(), None));
+        return vec![Drawing { map, points }];
+    }
+    // One placement moves all of what it copies as one, but a repeating
+    // one, each of whose bodies is a copy of its own.
+    let mut copies = std::collections::BTreeMap::new();
+    for (node, body) in parts() {
+        let mut at = (node, body);
+        while let Some(source) = crate::world::copy_source(doc, at.0, at.1) {
+            at = (source.operation, source.body);
+            if of(at.0, at.1) {
+                break;
+            }
+        }
+        if at == (node, body) || !of(at.0, at.1) {
+            continue;
+        }
+        let points = index.body_points(node, body, display);
+        if let Some(carry) = index.copy_carry(eval, (node, body), at)
+            && !points.is_empty()
+        {
+            let member = crate::world::repeats(doc, node).then_some(body);
+            let drawing = copies.entry((node, member)).or_insert_with(|| Drawing {
+                map: crate::scene::composed(display.display_map(node), Some(carry)),
+                points: Vec::new(),
+            });
+            drawing.points.extend(points);
+        }
+    }
+    copies.into_values().collect()
+}
+
+/// The operation and the port that body `body` of `node` is read at.
+fn output_of(eval: &Evaluation<f64>, node: RecipeNodeId, body: u32) -> Option<(RecipeNodeId, u8)> {
+    let (var, _) = eval.body_read_of(node, body)?;
+    eval.read_port(var)
 }
 
 /// **What the picture draws of `what`, whole**: the legs of an edge, a
@@ -1085,9 +1159,9 @@ fn datum_given(drawing: &[Vec<Point3<f64>>], role: PoseRole) -> Vec<[f32; 3]> {
         PoseRole::X => axis(x),
         PoseRole::Y => axis(y),
         PoseRole::Z => axis(z),
-        PoseRole::Xy => plane_legs(origin, unit(z), Some(half * PLANE_INSET)),
-        PoseRole::Yz => plane_legs(origin, unit(x), Some(half * PLANE_INSET)),
-        PoseRole::Zx => plane_legs(origin, unit(y), Some(half * PLANE_INSET)),
+        PoseRole::Xy => plane_legs(origin, unit(z), half, Some(half * PLANE_INSET)),
+        PoseRole::Yz => plane_legs(origin, unit(x), half, Some(half * PLANE_INSET)),
+        PoseRole::Zx => plane_legs(origin, unit(y), half, Some(half * PLANE_INSET)),
         PoseRole::Origin => dot(origin),
         PoseRole::Normal | PoseRole::Direction => Vec::new(),
     }
@@ -1133,15 +1207,10 @@ fn across(along: Vec3<f64>) -> [Vec3<f64>; 2] {
 }
 
 /// **The radius of a face's circle about its middle, so that it lies along
-/// no edge of the face**: the one nearest [`PLANE_INSET`] of the reach that
-/// stands [`PLANE_CLEAR`] of it off everything that runs along a circle
-/// about the middle, or, where none does, the one that stands furthest off.
-/// `loops` are the face's outline and its holes, a side at a time.
-///
-/// What runs along such a circle is an arc about the middle, and a side
-/// where it passes square to the middle ([`along_circles`]); a side the
-/// circle crosses does not. The circle is looked for outside a hole that
-/// the middle is in, and otherwise from [`PLANE_LEAST`] of the reach.
+/// no edge of the face** ([`radius_off`] what [`rounds`] finds). `loops` are
+/// the face's outline and its holes, a side at a time. The circle is
+/// outside a hole that the middle is in, and otherwise at least
+/// [`PLANE_LEAST`] of the reach.
 fn clear_radius(
     centre: Point3<f64>,
     normal: Vec3<f64>,
@@ -1164,54 +1233,65 @@ fn clear_radius(
         .filter(|&(at, sides)| Some(at) != outline && goes_round(centre, normal, sides))
         .map(|(_, sides)| far(sides))
         .fold(PLANE_LEAST * reach, f64::max);
+    radius_off(&rounds(centre, reach, loops), least, reach)
+}
+
+/// **What of a face runs round its middle**, as the nearest and the
+/// furthest each run is from it, nearest first and none over another: an
+/// arc about the middle, and a side where it passes square to the middle
+/// ([`along_circles`]). A side that crosses such circles is no run.
+fn rounds(centre: Point3<f64>, reach: f64, loops: &[Vec<[Point3<f64>; 2]>]) -> Vec<[f64; 2]> {
     let mut runs: Vec<[f64; 2]> = loops
         .iter()
         .flatten()
         .filter_map(|&side| along_circles(centre, side))
         .collect();
     runs.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    // Arcs of one circle stand at slightly different distances from a
-    // measured middle, so runs this near are one.
-    let mut edges: Vec<[f64; 2]> = Vec::new();
+    let mut rounds: Vec<[f64; 2]> = Vec::new();
     for [low, high] in runs {
-        match edges.last_mut() {
-            Some(last) if low <= last[1] + 0.01 * reach => last[1] = last[1].max(high),
-            _ => edges.push([low, high]),
+        match rounds.last_mut() {
+            Some(last) if low <= last[1] + ONE_ROUND * reach => last[1] = last[1].max(high),
+            _ => rounds.push([low, high]),
         }
     }
+    rounds
+}
+
+/// **The radius from `least` to `reach` that stands clear of `rounds`**:
+/// the one nearest [`PLANE_INSET`] of the reach that stands [`PLANE_CLEAR`]
+/// of it off them all, or, where none does, the one that stands furthest
+/// off.
+fn radius_off(rounds: &[[f64; 2]], least: f64, reach: f64) -> f64 {
     let clear = PLANE_CLEAR * reach;
+    let wanted = PLANE_INSET * reach;
+    // How far off them all a radius stands, no more than is asked.
     let off = |radius: f64| {
-        let off = edges
+        let off = rounds
             .iter()
             .map(|&[low, high]| (low - radius).max(radius - high).max(0.0));
         off.fold(clear, f64::min)
     };
-    let wanted = PLANE_INSET * reach;
-    let beside = edges
+    let beside = rounds
         .iter()
         .flat_map(|&[low, high]| [low - clear, high + clear]);
-    let between = edges.windows(2).map(|pair| 0.5 * (pair[0][1] + pair[1][0]));
-    // The middle of what is left between the hole and the outline.
-    let rim = [0.5 * (least + reach)];
-    beside
+    let between = rounds
+        .windows(2)
+        .map(|pair| 0.5 * (pair[0][1] + pair[1][0]));
+    let middle = 0.5 * (least + reach);
+    let radii: Vec<(f64, f64)> = [wanted, middle]
+        .into_iter()
+        .chain(beside)
         .chain(between)
-        .chain(rim)
         .filter(|radius| (least..=reach).contains(radius))
-        .fold(
-            (wanted, if wanted < least { -1.0 } else { off(wanted) }),
-            |best, radius| {
-                let here = off(radius);
-                // Rounding is no difference in how far off one stands.
-                let slack = 1.0e-6 * reach;
-                let nearer = (radius - wanted).abs() < (best.0 - wanted).abs();
-                if here > best.1 + slack || (here > best.1 - slack && nearer) {
-                    (radius, here)
-                } else {
-                    best
-                }
-            },
-        )
-        .0
+        .map(|radius| (radius, off(radius)))
+        .collect();
+    let furthest = radii.iter().map(|&(_, off)| off).fold(0.0, f64::max);
+    radii
+        .into_iter()
+        .filter(|&(_, off)| off >= furthest - AS_FAR * reach)
+        .map(|(radius, _)| radius)
+        .min_by(|a, b| (a - wanted).abs().total_cmp(&(b - wanted).abs()))
+        .unwrap_or(middle)
 }
 
 /// **Where `side` runs along circles about `centre`**: the nearest and the
@@ -1255,9 +1335,17 @@ fn goes_round(centre: Point3<f64>, normal: Vec3<f64>, sides: &[[Point3<f64>; 2]]
     crossed.count() % 2 == 1
 }
 
-/// `normal` standing off `centre`, and where `round` a circle of that
-/// radius square to it about `centre`.
-fn plane_legs(centre: Point3<f64>, normal: Vec3<f64>, round: Option<f64>) -> Vec<[f32; 3]> {
+/// **A plane as legs**: where `round`, a circle of that radius square to
+/// `normal` about `centre`, a side at a time; then an arrowhead at the tip
+/// of `normal`, since the two sides of a plane are told apart by which way
+/// it points, in the measure of `reach`; and `normal` last, standing off
+/// `centre`.
+fn plane_legs(
+    centre: Point3<f64>,
+    normal: Vec3<f64>,
+    reach: f64,
+    round: Option<f64>,
+) -> Vec<[f32; 3]> {
     let mut lane = LegLane::default();
     if let Some(radius) = round {
         let [u, v] = across(normal.direction_and_length().0 * radius);
@@ -1271,7 +1359,10 @@ fn plane_legs(centre: Point3<f64>, normal: Vec3<f64>, round: Option<f64>) -> Vec
             .collect();
         lane.polyline(&round);
     }
-    lane.leg(centre, centre + normal);
+    let tip = centre + normal;
+    let back = normal.direction_and_length().0 * -(NORMAL_HEAD * reach);
+    arrowhead(&mut lane, tip, back);
+    lane.leg(centre, tip);
     lane.into_segments()
 }
 
@@ -1303,14 +1394,18 @@ fn axis_legs(foot: Point3<f64>, dir: Vec3<f64>, body: &[Point3<f64>]) -> Vec<[f3
 fn arrow(tail: Point3<f64>, tip: Point3<f64>, head: f64) -> Vec<[f32; 3]> {
     let mut lane = LegLane::default();
     lane.leg(tail, tip);
-    let back = (tail - tip).direction_and_length().0 * head;
+    arrowhead(&mut lane, tip, (tail - tip).direction_and_length().0 * head);
+    lane.leg(tail, tail);
+    lane.leg(tip, tip);
+    lane.into_segments()
+}
+
+/// An arrowhead at `tip`, `back` long and half as wide, in two planes.
+fn arrowhead(lane: &mut LegLane, tip: Point3<f64>, back: Vec3<f64>) {
     for side in across(back * 0.5) {
         lane.leg(tip, tip + back + side);
         lane.leg(tip, tip + back - side);
     }
-    lane.leg(tail, tail);
-    lane.leg(tip, tip);
-    lane.into_segments()
 }
 
 /// **Whether the picture shows a [`Referent`]**, and why not.

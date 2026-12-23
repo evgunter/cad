@@ -1512,8 +1512,8 @@ impl Tools {
     /// **The body and the plane the open split or mirror tool holds**.
     pub fn plane_seats(&self) -> Option<&PlaneSeats> {
         match &self.open {
-            Some(OpenTool::Split(tool)) => Some(tool.held_plane()),
-            Some(OpenTool::Mirror(tool)) => Some(tool.held_plane()),
+            Some(OpenTool::Split(tool)) => Some(tool.body_and_plane()),
+            Some(OpenTool::Mirror(tool)) => Some(tool.body_and_plane()),
             _ => None,
         }
     }
