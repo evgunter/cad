@@ -305,7 +305,8 @@ mod tests {
     use crate::rows::RadiusMint;
     use geom_core::k_stats::Bracket;
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
-    use geom_core::{Band, Bounds, Dual64, Interval, Real, Sign, SizeRefusal, SizeRole, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Dual64, Interval, Real, Sign, SizeRefusal, SizeRole, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the run's band")

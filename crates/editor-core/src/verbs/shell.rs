@@ -81,8 +81,8 @@ pub(crate) enum BracketEnd {
 // bracket end it declares and becomes an error field, displayed and tagged, never compared
 pub(crate) fn fold_shell_error_at<T: geom_core::Bounds>(error: ShellError<T>) -> ShellError<f64> {
     fold_shell_error(error, |x, end| match end {
-        BracketEnd::Infimum => x.lo(),
-        BracketEnd::Supremum => x.hi(),
+        BracketEnd::Infimum => geom_core::interval::certified_lo(x),
+        BracketEnd::Supremum => geom_core::interval::certified_hi(x),
     })
 }
 

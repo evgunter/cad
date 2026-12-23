@@ -9,7 +9,8 @@
 test_utils::gated_to!["crates/geom-brep/src/pcurve_cache.rs"];
 
 use geom_brep::{ChartWindow, Pcurve};
-use geom_core::{Bounds, Interval, Point2, Real, Vec2};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Real, Vec2};
 use test_utils::fuzz;
 
 type Coeffs = ([f64; 2], [f64; 2], [f64; 2], [f64; 2]);
