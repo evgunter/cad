@@ -156,7 +156,7 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cover's constraint: spliced where it reads, superseded where it narrows nothing"
 )]
-pub(crate) fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
+fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
     let (read, log) = geom_core::k_stats::detached(read);
     match read {
         Ok(x) => {
@@ -813,9 +813,9 @@ pub(crate) fn boundary_support_below<T: Decide>(
         })
         .flat_map(|curve| {
             let (t0, t1) = curve.params();
-            [0.0, 0.25, 0.5, 0.75, 1.0].map(|k| {
-                let t = t0 + (t1 - t0) * T::from_f64(k);
-                (curve.carrier().eval(t) - Point3::origin()).dot(e)
+            [0_u32, 1, 2, 3, 4].map(|k| {
+                let at = curve.carrier().eval(T::station(t0, t1, k, 4_u32));
+                (at - Point3::origin()).dot(e)
             })
         })
         .reduce(T::max)

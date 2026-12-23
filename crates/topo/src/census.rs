@@ -5476,8 +5476,9 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
     // and from above.
     let run = |f: FaceKey, dir: Vec3<T>| {
         let from = dir.dot(p - Point3::origin());
-        // cover-reader: examines — how far a wall and the curved face it leaves could run off the line, read from above, only sends a lean Zero over it to the second order's reading; a definite side is levered at a run read from below, so a looser cover never makes one
+        // cover-reader: examines — a lean Zero over how far the two could run, read from above, goes to the second order's reading; a definite side is levered at the run from below, so a looser cover never makes one
         let above = crate::cover::face_cover(body, f, band).ok()?.support(dir);
+        // cover-reader: namesake — points of the face's own boundary, read off its edges and not its cover: a run it has, from below
         let below = crate::cover::boundary_support_below(body, f, dir)?;
         Some([below - from, above - from])
     };
@@ -5562,6 +5563,10 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
 /// plug's side across its bore, holds no such point. `false` where
 /// anything there is undecided, and for a cone, whose second meeting is
 /// not parallel to the line.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second meeting's search: spliced where it finds the wall through, superseded where it does not"
+)]
 fn wall_comes_back<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
@@ -5619,9 +5624,9 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
                 })
     };
     let solid = census_entity_solid(body, EntityId::Face(face));
-    crate::cover::constraint(|| {
+    let (through, log) = geom_core::k_stats::detached(|| {
         let walls = runs(wall, past);
-        let through = !walls.is_empty()
+        !walls.is_empty()
             && body
                 .faces()
                 .map(|(f, _)| f)
@@ -5632,10 +5637,16 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
                     walls
                         .iter()
                         .any(|&(a0, a1)| positive("pm_census_span_gap", a1.min(b1) - a0.max(b0)))
-                });
-        through.then_some(()).ok_or(())
-    })
-    .is_some()
+                })
+    });
+    // Found through, its decisions are the answer; else the wall is clear
+    // by what it parts by, and nothing rests on them.
+    if through {
+        geom_core::k_stats::splice(log);
+    } else {
+        geom_core::k_stats::splice_superseded(log);
+    }
+    through
 }
 
 /// [`wall_beside`] where the wall is tangent to the face along the line:
