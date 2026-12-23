@@ -2,10 +2,11 @@
 id: a-profiles-outline-covers-the-held-edges-it-lies-on
 kind: issue
 title: A profile's outline is drawn over the held edges it lies on
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-picks
 ---
 
 

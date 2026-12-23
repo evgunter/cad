@@ -161,7 +161,11 @@ fn apex_crossing_bowtie() -> Body<f64> {
     body
 }
 
-fn outcome(body: &Body<f64>, d: f64, tol: Tol) -> String {
+fn outcome(
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+    d: f64,
+    tol: Tol,
+) -> String {
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
