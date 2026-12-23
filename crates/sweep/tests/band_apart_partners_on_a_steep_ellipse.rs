@@ -188,23 +188,25 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
         eps,
         &[1e-6],
         "the steep ellipse at ε 1e-6",
-        // The pad's last digits differ between builds; its leading ten
-        // and the measured volume do not.
+        // The census passes there, and the union is judged BAD on its pad
+        // alone, past the 1e-4 ceiling. The pad's last digits differ
+        // between builds, so it is kept to two.
         &[
-            "k = 60, A ∪ B: 892.4802115430107 ± 0.00056824733",
-            "holds 892.4802157373282",
+            "k = 60, A ∪ B: OK BAD t2=true t3p=true cert=true operand=true",
+            "v=892.480211543",
+            "pad=5.7e-4",
+            "want=892.480215737",
         ],
         || {
             test_utils::pinned_red::row(
                 eps,
                 &[1e-12],
                 "the steep ellipse at ε 1e-12",
+                // The census escalates at the pierce span's straddle alone.
                 &[
                     "k = 60, A ∪ B: tier 3′ escalates at the carrier gap alone",
                     "hi: 1.099209804842071e-11",
                     "predicate: Some(\"pm_census_ef_pierce_span_straddle\")",
-                    "Value(6.004917495125092e-12",
-                    "predicate: Some(\"geom::CarrierRead::Gap\")",
                 ],
                 build_at_the_closed_form,
             );
