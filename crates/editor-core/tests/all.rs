@@ -753,6 +753,8 @@ mod review_m4_pr1;
 mod review_m4_pr1_die;
 #[path = "review_m4_pr2.rs"]
 mod review_m4_pr2;
+#[path = "review_outline_held.rs"]
+mod review_outline_held;
 #[path = "review_m5_pr10_sweep_node.rs"]
 mod review_m5_pr10_sweep_node;
 #[path = "review_m5_pr1_e2e_interval.rs"]
