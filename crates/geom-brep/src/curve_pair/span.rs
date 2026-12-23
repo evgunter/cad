@@ -871,8 +871,12 @@ impl<'a, T: Decide> Span<'a, T> {
     /// **The parameters a shared run of this span and another is read
     /// at**: this span's middle, and halfway between each of its ends and
     /// each of `feet`, the feet on this carrier of the other span's ends,
-    /// each named about the middle ([`Self::branch`]). A positive-length
-    /// overlap of the two spans holds one of them. An endless span has no
+    /// each named about the middle ([`Self::branch`]) and held to the span.
+    /// A positive-length overlap of the two spans holds one of them: it
+    /// ends at ends of this span and at feet inside it, and where both are
+    /// feet it is the other span, whose own middle is read. A foot past
+    /// the span ends no overlap, and the points halfway to it would be
+    /// this span's by accident of where that end lies. An endless span has no
     /// ends, so its middle alone: the overlap with an ended span is that
     /// span, whose own middle holds it.
     ///
@@ -888,8 +892,9 @@ impl<'a, T: Decide> Span<'a, T> {
         if !self.ended {
             return ts;
         }
+        let (lo, hi) = (self.t0.min(self.t1), self.t0.max(self.t1));
         for t in feet {
-            let t = self.branch(t);
+            let t = self.branch(t).max(lo).min(hi);
             ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
         }
         ts
