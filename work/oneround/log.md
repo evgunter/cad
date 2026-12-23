@@ -3895,3 +3895,9 @@ Times in this entry are clock readings where given. The first three items happen
 - 2026-12-23 00:58Z — **Corner fork: the three poses refused at 1e-12 have one cause** (probe `b98d2dcfe7`). Each passes with far-end's "past" put back, and in each that "past" is false, by the same shape as the bar's. So main was right there by luck. Why the joint does not settle them at 1e-12 is being traced on one of them.
   - The straddle condition is in and changes no count: it blocks 53 cells on the bar and 48 on the notch, none of which was named. It must be read on the cell its sheet clips, not the raw one.
   - Left: two unit rows, the cylinder and fin, that trace, the report.
+- 2026-12-23 01:01Z — **PR 9825's review is in** (`review/PR-9825/report.md` @ `386c9e88ab`; NOT-MERGEABLE-AS-IS, 1 MAJOR, 4 MINOR, 7 NOTE). The MAJOR: a default-set row pinned the refusal the fix removes and was red on the frozen head; the lane had restated it at `b906976722`. No wrong answer was found. The list is `briefs/main-reds-fix-list.md` @ `9cd61bc680`.
+  - **Adjudicated** (unblinded): M1, m1 to m4, n1, n2 and n5 taken; n3, n4, n6 and n7 need no change.
+  - **m1, C5's sentence (PR 9733, Ev, 2026-12-22):** "a run with a point in the gap … joins neither way", read to the letter, says that no root is ever clear of an end, since a run from the surface to a point decided off it passes the gap by continuity. So it speaks of runs with no point decided off, and the PR writes that. It decides nothing 9733 left open; Ev is told.
+  - **m2:** the walk was depth first, so a stretch in the gap could spend the budget beside a half 41ε off, and the answer turned on the carrier's direction. It is to be read level by level on the same budget.
+  - The PR 9446 item (a union whose answer depends on operand order) is settled first: moved count or wrong answer.
+  - The same reviewer reads the fix pass. SPLICE's PR 9793 rewrites the same function; a note is on its log.
