@@ -594,6 +594,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     _tol: Tol,
     window: RoundWindow,
+    held: Option<quad::HeldArea>,
     centre: Option<Point3<Interval>>,
     resolution: Option<f64>,
 ) -> Result<LaneRun, PropsError> {
@@ -607,7 +608,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
         sense,
         loops,
         band,
-        window,
+        (window, held),
         centre,
         &mut accept,
     )
@@ -651,7 +652,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    window: RoundWindow,
+    (window, held): (RoundWindow, Option<quad::HeldArea>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -672,7 +673,16 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
                 what: "a ring on a described spline face — the patch lanes read one loop",
             });
         };
-        return nurbs_face(body, payload, outer, hes, band, window, centre, accept);
+        return nurbs_face(
+            body,
+            payload,
+            outer,
+            hes,
+            band,
+            (window, held),
+            centre,
+            accept,
+        );
     }
     // The structural curved-rim arm: a plane comes here only when a
     // spiric or a rational spline rim is on its boundary, a cone when a
@@ -1243,19 +1253,28 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     outer: &[LoopEdge<T>],
     hes: &[HalfEdgeKey],
     band: Band,
-    window: RoundWindow,
+    (window, held): (RoundWindow, Option<quad::HeldArea>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
     // **The dispatch is by the loop's SHAPE in its chart**: a loop that
     // walks four sides of its chart once round takes the rectangle
-    // certificate below; any other region, one a `General` image bounds or
-    // a polygon of more than four coordinate lines, takes the trimmed
-    // lane, whose chords are exact on an iso image (a straight segment of
-    // the chart). `Fitted` keeps its own refusal in both — no shipped
-    // construction mints one here.
+    // certificate below; any other region, one a net image (a fit or a
+    // stated net) bounds or a polygon of more than four coordinate lines,
+    // takes the trimmed lane, whose chords are exact on an iso image (a
+    // straight segment of the chart) and charge a net's row its envelope
+    // ([`chord_envelope`]).
     let Some(patch) = rectangle_patch(body, payload, outer, hes, centre)? else {
-        return trimmed_face(body, payload, outer, hes, band, window, centre, accept);
+        return trimmed_face(
+            body,
+            payload,
+            outer,
+            hes,
+            band,
+            (window, held),
+            centre,
+            accept,
+        );
     };
     let net = patch.net(payload)?;
     let out = quad::nurbs_patch_face_rounds::<T>(
@@ -1339,8 +1358,8 @@ impl RectanglePatch {
 }
 
 /// [`RectanglePatch`] of a face whose loop walks a rectangle of its
-/// chart; `None` where the loop is no rectangle of it: a `General` image
-/// bounds it, or its iso images walk a polygon of more than four sides
+/// chart; `None` where the loop is no rectangle of it: a net image
+/// (fitted or general) bounds it, or its iso images walk a polygon of more than four sides
 /// ([`trim_rectangle`]), the trimmed lane's.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
@@ -1354,7 +1373,7 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
     if hes
         .iter()
         .filter_map(|he| body.pcurve(*he))
-        .any(|c| matches!(c.pcurve(), Pcurve::General(_)))
+        .any(|c| c.pcurve().net().is_some())
     {
         return Ok(None);
     }
@@ -1922,8 +1941,22 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
     })
 }
 
+/// **What a trimmed chord is charged for its row**: the row's certified
+/// envelope, a fit's as a stated net's. A fit's envelope bounds how far
+/// another admissible fit could lie from it (DL5.2), so the chord reads
+/// for every one.
+fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCache<T>) -> T {
+    #[cfg(test)]
+    if matches!(cache.pcurve(), Pcurve::Fitted(_))
+        && crate::fit_mutants::quad_fit_envelope_dropped()
+    {
+        return T::zero();
+    }
+    cache.certificate().envelope
+}
+
 /// **The TRIMMED-region flux lane** (TRIM-2): a described NURBS
-/// face whose loop carries a `General` chart image, so its trim
+/// face whose loop carries a net chart image (a fit or a stated net), so its trim
 /// region is what the image bounds rather than a rectangle of the
 /// chart.
 ///
@@ -1942,7 +1975,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     outer: &[LoopEdge<T>],
     hes: &[HalfEdgeKey],
     band: Band,
-    window: RoundWindow,
+    (window, held): (RoundWindow, Option<quad::HeldArea>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -1957,7 +1990,15 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     for ((le, he), &row) in outer.iter().zip(hes).zip(&rows) {
         let row = row.ok_or_else(unminted)?;
         let cache = body.pcurve(*he).ok_or_else(unminted)?;
-        let image = &lift.rows()[row].pcurve;
+        let lifted = &lift.rows()[row].image;
+        let image = lifted.stored_form();
+        // A fit read beside its deck element (DL5.3) is its stored net
+        // moved by the element's translation at every read.
+        let (du, dv) = lifted
+            .beside()
+            .map_or((ring(T::zero()), ring(T::zero())), |(_, by)| {
+                (ring(by.x), ring(by.y))
+            });
         let (t0, t1) = cache.params();
         // The chord runs between the row's two joints in the lift: a
         // corner's meet where an iso row meets an iso column, the
@@ -1968,7 +2009,13 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
             // An iso image is its chord: a straight segment of the
             // chart, so there is no arc to bound.
             Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => None,
-            Pcurve::General(image) => {
+            // A stated net and a fit read alike: the envelope pad
+            // (`Σ L·e`) charges the row's certified envelope, which bounds
+            // how far another admissible fit could lie (DL5.2).
+            Pcurve::General(_) | Pcurve::Fitted(_) => {
+                let Some(image) = image.net() else {
+                    unreachable!("a fitted or a general image draws a net")
+                };
                 // The engine subdivides the WHOLE stored image, so
                 // a cache whose carrier interval is a sub-range of
                 // its image's domain would have the lane integrate
@@ -1997,7 +2044,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                     || !(r0.lo() == r0.hi() && r1.lo() == r1.hi() && r0.lo() == d0 && r1.hi() == d1)
                 {
                     return Err(PropsError::QuadratureUnsupported {
-                        what: "a General trim image whose carrier interval is not its \
+                        what: "a net trim image whose carrier interval is not its \
                                own knot domain — the trimmed lane subdivides the \
                                stored image whole, and a sub-range would integrate \
                                along chart the face does not bound",
@@ -2008,18 +2055,10 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                     image
                         .control()
                         .iter()
-                        .map(|p| (ring(p.x), ring(p.y)))
+                        .map(|p| (ring(p.x) + du, ring(p.y) + dv))
                         .collect(),
                     image.weights_f64_interim().to_vec(),
                 )?)
-            }
-            Pcurve::Fitted(_) => {
-                return Err(PropsError::QuadratureUnsupported {
-                    what: "a NURBS-face half-edge carries a FITTED pcurve — \
-                           the trimmed lane certifies the General class, whose \
-                           agreement with its carrier is a measurement; nothing \
-                           ships that mints a Fitted image on a spline chart",
-                });
             }
             Pcurve::Harmonic { .. } => {
                 return Err(PropsError::QuadratureUnsupported {
@@ -2061,7 +2100,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
             b,
             piece,
             forward: le.forward,
-            env: ring(cache.certificate().envelope),
+            env: ring(chord_envelope(cache)),
         });
     }
     // **One bracket per shared vertex.** Two consecutive half-edges
@@ -2097,7 +2136,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         &control,
         payload.weights_f64_interim(),
     )?;
-    quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, accept)
+    quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept)
 }
 
 /// A patch's lifted control net carried by `−centre`, when the flux is
@@ -2164,6 +2203,29 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
 
 #[cfg(test)]
 mod tests {
+    /// **A fit's chord is charged its envelope** ([`super::chord_envelope`],
+    /// DL5.2): the trimmed lane charges a fit's row its certified envelope,
+    /// as a stated net's. No fast body integrates a fit through the lane
+    /// (`a_lofted_cylinder_less_a_ball_holds_its_volume` does, in the slow
+    /// set, inside its pad either way), so the charge is pinned here. Built
+    /// with `PCERT_RADIAL_PAIR_MUTANT=quad-fit-envelope-dropped`, it is
+    /// zero.
+    #[test]
+    fn a_fits_chord_is_charged_its_envelope() {
+        let row = crate::pcurves::fitted_row_for_tests();
+        assert!(matches!(row.pcurve(), geom_brep::Pcurve::Fitted(_)));
+        let envelope = row.certificate().envelope;
+        assert!(
+            envelope > 0.0,
+            "the fit's envelope is a bound: {envelope:e}"
+        );
+        assert_eq!(
+            super::chord_envelope(&row),
+            envelope,
+            "charged as certified"
+        );
+    }
+
     /// **The spiric arm's builder refuses what its terms cannot read**
     /// ([`super::spiric_wall_edge`]), each guard alone: a chart that is
     /// not a torus, a carrier that is no spiric, a carrier's or an image's
@@ -3436,15 +3498,17 @@ mod tests {
                     vec![1.0, 1.0],
                 )
                 .unwrap();
-                diagonal[1].pcurve = Pcurve::General(std::sync::Arc::new(slanted.fixture_at(f)));
+                diagonal[1].image = geom_brep::LiftedImage::Placed(Pcurve::General(
+                    std::sync::Arc::new(slanted.fixture_at(f)),
+                ));
                 refused::<T>(diagonal, "not an iso image");
                 let mut harmonic = polygon::<T>(&SQUARE);
-                harmonic[1].pcurve = Pcurve::free_harmonic(
+                harmonic[1].image = geom_brep::LiftedImage::Placed(Pcurve::free_harmonic(
                     Point2::new(f(1.0), f(0.0)),
                     Vec2::new(f(0.0), f(0.0)),
                     Vec2::new(f(1e-3), f(0.0)),
                     Vec2::new(f(0.0), f(1.0)),
-                );
+                ));
                 refused::<T>(harmonic, "not an iso image");
                 let mut point = polygon::<T>(&SQUARE);
                 point.insert(1, piece((T::one(), T::zero()), (0.0, 0.0)));
@@ -3473,12 +3537,12 @@ mod tests {
         #[test]
         fn a_side_whose_way_is_undecided_refuses() {
             let mut rows = polygon::<Interval>(&SQUARE);
-            let LiftedRow { pcurve, .. } = &mut rows[0];
-            *pcurve = Pcurve::IsoLine {
+            let LiftedRow { image, .. } = &mut rows[0];
+            *image = geom_brep::LiftedImage::Placed(Pcurve::IsoLine {
                 line: geom_brep::ChartLine::row(Interval::zero()),
                 at0: Interval::zero(),
                 rate: Interval::from_bounds(-1e-300, 1.0),
-            };
+            });
             refused::<Interval>(rows, "not decided");
         }
 
@@ -3623,9 +3687,11 @@ mod tests {
                 let periods = crate::pcurves::ChartPeriods::stated(&surface);
                 let stored = piece((f(at), T::zero()), (0.0, 1.0));
                 // The chart states a `u` period, so the move is made.
-                let image = ONCE.apply(&stored.pcurve, &surface, periods).unwrap();
+                let image = ONCE
+                    .apply(stored.image.placed().unwrap(), &surface, periods)
+                    .unwrap();
                 let mut lifted = stored.moved_for_tests(ONCE);
-                lifted.pcurve = image;
+                lifted.image = geom_brep::LiftedImage::Placed(image);
                 rows[1] = lifted;
                 read(rows)
             }
@@ -3681,6 +3747,7 @@ mod tests {
                 geom_brep::props::quad::RoundWindow::schedule(
                     geom_brep::props::quad::KERNEL_QUESTION_WORK,
                 ),
+                None,
                 None,
                 None,
             );

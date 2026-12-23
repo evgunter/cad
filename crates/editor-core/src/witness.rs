@@ -62,6 +62,9 @@ pub struct BranchCertification {
 /// Which way the W2 certificate refused (W3; layer-2 vocabulary of
 /// the two-layer DOF diagnosis — NEVER "over/under-constrained",
 /// never "didn't converge").
+///
+/// Interior (the pncad façade does not carry it): its carrier arm is not
+/// constructed before the M6 solver, so nothing yet holds one to name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BifurcationKind {
     /// The interval Jacobian's regularity margin entered the sliver

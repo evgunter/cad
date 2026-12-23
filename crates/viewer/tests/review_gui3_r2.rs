@@ -45,7 +45,7 @@ use viewer::evalseam::{EvalRequest, EvalService, InlineEvaluator, ThreadEvaluato
 use viewer::generation::Generation;
 use viewer::props::{SlotDriver, SlotValue};
 use viewer::session::{DocSession, Landing, Refusal, Selection, SessionOp};
-use viewer::{docio, props, tree};
+use viewer::{docio, nodes, props};
 
 // --- fixtures, authored here rather than borrowed -------------------
 
@@ -629,17 +629,18 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     let evaluation = session.evaluation().expect("a result landed");
-    let rows = session.tree_rows();
-    assert!(tree::has_faults(&rows), "the document does not build");
+    let rows = session.node_rows();
+    assert!(nodes::has_faults(&rows), "the document does not build");
 
     let failed = common::row_of(&rows, bad);
-    let expected = match evaluation.result(bad).expect("the node has a result") {
-        pncad::document::NodeResult::Failed(error) => {
-            error.spoken(session.committed_doc(), evaluation)
-        }
+    let expected = match evaluation.usable(bad) {
+        Err(pncad::document::NodeStanding::Failed { .. }) => evaluation
+            .node_error(bad)
+            .expect("a failed node's own error")
+            .spoken(session.committed_doc(), evaluation),
         other => panic!("expected a failure, got {other:?}"),
     };
-    let viewer::tree::RowStatus::Failed {
+    let viewer::nodes::RowStatus::Failed {
         failure,
         carried,
         site,
@@ -655,7 +656,7 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
 
     let poisoned = common::row_of(&rows, downstream);
     match &poisoned.status {
-        viewer::tree::RowStatus::Poisoned { through, message } => {
+        viewer::nodes::RowStatus::Poisoned { through, message } => {
             assert_eq!(*through, bad, "the poison names the failed ancestor");
             assert_eq!(
                 message.as_deref(),
@@ -670,17 +671,17 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
     // the tree is the one pointer this crate writes.
     for row in &rows {
         let (message, allowed) = match &row.status {
-            viewer::tree::RowStatus::Poisoned {
+            viewer::nodes::RowStatus::Poisoned {
                 through,
                 message: Some(message),
             } => (
                 message.clone(),
                 format!(
                     "upstream failure at {} — its status says why",
-                    viewer::tree::spelled(&session.doc().spoken(*through))
+                    viewer::nodes::spelled(&session.doc().spoken(*through))
                 ),
             ),
-            viewer::tree::RowStatus::Failed { failure, .. } => {
+            viewer::nodes::RowStatus::Failed { failure, .. } => {
                 (failure.line.to_string(), expected.to_string())
             }
             _ => continue,
@@ -699,14 +700,14 @@ fn a_document_with_no_result_yet_reads_unevaluated_and_reports_no_faults() {
     let tol = Tol::witness();
     let (doc, _extrude, _moved) = slab(tol);
     let session = DocSession::inline(doc, tol);
-    let rows = session.tree_rows();
-    assert!(!rows.is_empty(), "the tree draws before the first result");
+    let rows = session.node_rows();
+    assert!(!rows.is_empty(), "the graph draws before the first result");
     assert!(
         rows.iter()
-            .all(|row| row.status == viewer::tree::RowStatus::Unevaluated)
+            .all(|row| row.status == viewer::nodes::RowStatus::Unevaluated)
     );
     assert!(
-        !tree::has_faults(&rows),
+        !nodes::has_faults(&rows),
         "an absent measurement is not a fault"
     );
 }
@@ -768,7 +769,7 @@ fn a_canceled_run_is_not_mistaken_for_the_current_documents_answer() {
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     let good = Arc::clone(session.evaluation_arc().expect("the first result landed"));
-    assert!(!tree::has_faults(&session.tree_rows()));
+    assert!(!nodes::has_faults(&session.node_rows()));
 
     // Edit, then press Cancel before the result arrives.
     session.perform(SessionOp::SetSlot {
@@ -883,7 +884,7 @@ fn the_session_never_hands_a_prior_evaluation_back_and_still_gets_reuse() {
 
 // --- the panels are pure functions of (Doc, Evaluation) -------------
 
-/// `tree_rows()` and `slot_rows()` are pure: called twice with nothing
+/// `node_rows()` and `slot_rows()` are pure: called twice with nothing
 /// in between they answer identically, and they answer the same thing
 /// as the free functions given the same inputs. A hidden per-frame
 /// cache or a shadow of a document field would show up as a difference
@@ -897,16 +898,16 @@ fn the_panel_models_are_pure_functions_of_the_document_and_the_evaluation() {
     session.perform(SessionOp::Select(Selection::Node(extrude)));
 
     for _ in 0..3 {
-        assert_eq!(session.tree_rows(), session.tree_rows());
+        assert_eq!(session.node_rows(), session.node_rows());
         assert_eq!(session.slot_rows(), session.slot_rows());
         assert_eq!(
-            session.tree_rows(),
-            tree::rows(
+            session.node_rows(),
+            nodes::rows(
                 session.doc(),
                 session.evaluation(),
                 &viewer::parts::PartFiles::default()
             ),
-            "the session's tree is the free function's"
+            "the session's graph is the free function's"
         );
         assert_eq!(
             session.slot_rows(),

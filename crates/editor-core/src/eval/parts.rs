@@ -125,9 +125,8 @@ pub(crate) struct PartValue<T: topo::AtRestPolicy + Decide> {
     /// then those it carried up: the overlaps between its copies,
     /// reported and never refused, as its own at-rest check reads them
     /// (`checks::at_rest::reading`).
-    pub interference: Arc<
-        Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::InterferenceFinding>>>,
-    >,
+    pub interference:
+        Arc<Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::DocInterference>>>>,
     /// The census findings its gate refuses, its own first: inner
     /// at-rest health is the outermost gate's business.
     pub at_rest:
@@ -188,7 +187,8 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
                     a::CarriedInterference {
                         route,
                         pin: pinned.pin,
-                        finding: pinned.finding,
+                        finding: pinned.finding.finding,
+                        doc: pinned.finding.doc,
                     }
                 })
                 .collect(),
@@ -479,16 +479,32 @@ impl PartFault {
                 ))
             ),
             Self::PartProduct { refusal, .. } => {
-                say!(
-                    f,
-                    "the part has no product: ",
-                    crate::Said(&refusal.error().bare_said(by), by)
-                )?;
-                match product_recourse(refusal.kind()) {
-                    ProductRecourse::KernelDefect => {
-                        write!(f, ". {}", geom_core::KERNEL_DEFECT_ENDING)
+                let error = refusal.error();
+                let kind = refusal.kind();
+                match product_recourse(kind) {
+                    // The part's own sentence would only restate the
+                    // header.
+                    ProductRecourse::InThePart(act) if kind.means_no_body() => {
+                        say!(f, "the part has no product. ", InThePart(act))
                     }
-                    ProductRecourse::Carried => Ok(()),
+                    ProductRecourse::InThePart(act) => say!(
+                        f,
+                        "the part has no product: ",
+                        crate::Said(&error.problem_said(by), by),
+                        ". ",
+                        InThePart(act)
+                    ),
+                    ProductRecourse::SaidInThePart => {
+                        let mut said = crate::Sentence::new();
+                        say!(&mut said, crate::Said(&error.bare_said(by), by))?;
+                        say!(f, "the part has no product: ", without_its_acts(&said))
+                    }
+                    ProductRecourse::KernelDefect => say!(
+                        f,
+                        "the part has no product: ",
+                        crate::Said(&error.bare_said(by), by),
+                        format_args!(". {}", geom_core::KERNEL_DEFECT_ENDING)
+                    ),
                 }
             }
             Self::ReferenceCycle { cycle } => {
@@ -571,12 +587,61 @@ impl<A: crate::Put> crate::Put for InThePart<A> {
 
 /// What a part with no product states after the gather's own sentence.
 enum ProductRecourse {
-    /// The gather's sentence already states the one recourse: its own,
-    /// or the kernel refusal it forwards.
-    Carried,
+    /// The act that repairs the product, which is made in the part: the
+    /// gather's own recourse would read, in the host, as the host's.
+    InThePart(&'static str),
+    /// The gather's sentence ends in an act, or one per finding, written
+    /// for the part's author in the part's terms: the host says what is
+    /// wrong and that the way out is in the part, and the act stays
+    /// there ([`without_its_acts`]).
+    SaidInThePart,
     /// A class a nested evaluation cannot reach.
     KernelDefect,
 }
+
+/// **A part's sentence as the host says it**: each line up to its own
+/// act ("Recourse: …"), which is written for the part's author and stays
+/// in the part, then the host's one recourse, [`OPEN_THE_PART`]. A line
+/// ending in a defect ending ("There is no way through … report it") is
+/// kept whole; where that is the only ending left, the host adds none.
+///
+/// Cutting at "Recourse: " is work on the sentence's words, because the
+/// part's refusals hold no account apart from their ending
+/// (`work/doctail/a-part-product-read-refusal-carries-the-parts-recourse-unframed.md`).
+fn without_its_acts(said: &crate::Sentence) -> crate::Sentence {
+    let mut out = crate::Sentence::new();
+    let mut cut = false;
+    let mut defect = false;
+    let lines = said.lines();
+    for (at, line) in lines.iter().enumerate() {
+        if at > 0 {
+            let _ = out.write_str("\n");
+        }
+        match line.split_last("Recourse: ") {
+            Some((account, _)) => {
+                cut = true;
+                out.append(account);
+            }
+            None => {
+                defect |= line.words_hold("There is no way through");
+                out.append(line.clone());
+            }
+        }
+    }
+    if cut || !defect {
+        let _ = write!(
+            out,
+            "{}{}",
+            if lines.len() > 1 { "\n" } else { ". " },
+            Recourse(OPEN_THE_PART)
+        );
+    }
+    out
+}
+
+/// The host's recourse for a fault in a part's product whose act is
+/// written in the part.
+const OPEN_THE_PART: &str = "open the part, which says what to do";
 
 /// [`ProductRecourse`] by the gather's class. A nested evaluation runs
 /// its own document to completion, and the failed and poisoned nodes
@@ -585,15 +650,17 @@ enum ProductRecourse {
 fn product_recourse(kind: crate::product::ProductErrorKind) -> ProductRecourse {
     use crate::product::ProductErrorKind as K;
     match kind {
-        K::EmptyProduct
-        | K::StrandedProduct
-        | K::ProductOutsideWorld
+        K::EmptyProduct => ProductRecourse::InThePart("add a body to its product"),
+        K::StrandedProduct => ProductRecourse::InThePart("set its product to a live body"),
+        K::ProductOutsideWorld => {
+            ProductRecourse::InThePart("set its product to a body in the world")
+        }
+        K::ProductInvalid
         | K::Graft
-        | K::ProductInvalid
         // The part's product reads a yielded half one of whose members'
         // halves is empty, or a family that is no one value: the part
         // document's own to repair.
-        | K::ReadRefused => ProductRecourse::Carried,
+        | K::ReadRefused => ProductRecourse::SaidInThePart,
         K::ContactLineage
         | K::Frame
         | K::EvaluationOfAnotherDocument
@@ -1221,7 +1288,10 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                             doc_ref.id,
                             crate::checks::at_rest::Pinned {
                                 pin: doc_ref.pin,
-                                finding,
+                                finding: crate::checks::at_rest::DocInterference {
+                                    doc: crate::checks::at_rest::PinnedDoc::new(Arc::clone(doc)),
+                                    finding,
+                                },
                             },
                         )
                     })
@@ -1231,7 +1301,10 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                             row.route,
                             crate::checks::at_rest::Pinned {
                                 pin: row.pin,
-                                finding: row.finding,
+                                finding: crate::checks::at_rest::DocInterference {
+                                    doc: row.doc,
+                                    finding: row.finding,
+                                },
                             },
                             Arc::default(),
                         )
@@ -1317,6 +1390,29 @@ pub(crate) struct Carried<T: topo::AtRestPolicy + Decide> {
     costs: Costs,
 }
 
+/// **The parts one run read, answered again**
+/// ([`super::Evaluation::parts_as_read`]): the document that run read for
+/// each reference it built, and its own resolver for any other. It holds
+/// the documents and not the run.
+#[derive(Debug)]
+pub(crate) struct AsRead {
+    pub(crate) read: BTreeMap<DocRef, Arc<ProfileDoc>>,
+    pub(crate) beside: Arc<dyn PartResolver>,
+}
+
+impl PartResolver for AsRead {
+    fn resolve(
+        &self,
+        doc_ref: &DocRef,
+        tol: Tol,
+    ) -> Result<ProfileDoc, crate::part::ResolveFailure> {
+        match self.read.get(doc_ref) {
+            Some(doc) => Ok(ProfileDoc::clone(doc)),
+            None => self.beside.resolve(doc_ref, tol),
+        }
+    }
+}
+
 /// A document's own families' listing steps against a remainder, `None`
 /// past it ([`super::evaluate`]'s, over the document's nominal
 /// environment): what [`PartStore::charge`] charges each build.
@@ -1341,10 +1437,11 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
         self.rows.keys().copied()
     }
 
-    /// The document a carried row's build read for `doc_ref`: a carried
-    /// row's own, or one its build entered at any depth below it
-    /// ([`Refusals::parts`]).
-    pub(crate) fn held(&self, doc_ref: &DocRef) -> Option<&Arc<ProfileDoc>> {
+    /// The document the carried rows' builds read for each reference: a
+    /// carried row's own, and every one its build entered at any depth
+    /// below it ([`Refusals::parts`]).
+    pub(crate) fn documents(&self) -> BTreeMap<DocRef, Arc<ProfileDoc>> {
+        let mut read = BTreeMap::new();
         let mut seen = BTreeSet::new();
         let mut stack: Vec<((DocRef, u64), &Refusals)> = self
             .rows
@@ -1352,16 +1449,15 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
             .map(|(&key, value)| (key, value.refused.as_ref()))
             .collect();
         while let Some((key, refused)) = stack.pop() {
-            if key.0 == *doc_ref {
-                return Some(&refused.doc);
-            }
             if seen.insert(key) {
+                read.entry(key.0)
+                    .or_insert_with(|| Arc::clone(&refused.doc));
                 stack.extend(refused.parts.iter().filter_map(|(&key, row)| {
                     row.as_ref().ok().map(|refused| (key, refused.as_ref()))
                 }));
             }
         }
-        None
+        read
     }
 
     /// `node` of the part `key` names, refused in this row's build of
@@ -1594,6 +1690,125 @@ mod tests {
         DocRef {
             id: DocumentId::derive(seed),
             pin: ContentPin([1; 32]),
+        }
+    }
+
+    /// **A fault in the part's product is said in the host as the
+    /// part's**: every class whose act is the part author's ends in
+    /// "open the part and …", and none carries the part's own recourse,
+    /// which in the host's window reads as the host's. Goes red if an
+    /// arm forwards the gather's own recourse again, or drops the part.
+    #[test]
+    fn a_product_fault_points_at_the_part_for_every_class_whose_act_is_the_parts() {
+        use crate::product::{ProductError, ProductRefusal};
+        let said = |error: ProductError| {
+            PartFault::PartProduct {
+                refusal: ProductRefusal::from(error),
+                held: Arc::default(),
+            }
+            .to_string()
+        };
+        assert_eq!(
+            said(ProductError::EmptyProduct),
+            "the part has no product. Recourse: open the part and add a body to its product",
+            "the empty slot"
+        );
+        assert_eq!(
+            said(ProductError::StrandedProduct {
+                read: crate::VarId::WORLD
+            }),
+            "the part has no product: the product reads a body that is gone. Recourse: open \
+             the part and set its product to a live body",
+            "the stranded read"
+        );
+        assert_eq!(
+            said(ProductError::ProductOutsideWorld {
+                read: crate::VarId::WORLD
+            }),
+            "the part has no product: the product reads a body outside the world. Recourse: \
+             open the part and set its product to a body in the world",
+            "the read outside the world"
+        );
+        // A finding whose ending is a defect keeps it, and the host adds
+        // no recourse of its own beside it.
+        let finding = topo::ValidationError::ScaffoldAtRest {
+            edge: topo::EdgeKey::default(),
+        };
+        let invalid = said(ProductError::ProductInvalid {
+            findings: topo::NotFinished::for_tests(vec![finding]),
+        });
+        assert!(
+            invalid.starts_with("the part has no product: the product does not finish:\n  ")
+                && invalid.contains("There is no way through")
+                && !invalid.contains("Recourse:"),
+            "the finding with its defect ending, and no recourse added: {invalid}"
+        );
+    }
+
+    /// **A gate finding whose recourse is an authoring act sends the
+    /// host to the part** (reviewer row, PR 9272): a part whose product
+    /// reaches past the session box is refused by the gate with "place
+    /// the geometry nearer the origin, or model it at a smaller size",
+    /// the part author's to do in the part's frame. The host says the
+    /// box is passed and that the way out is in the part; the act stays
+    /// in the part, where moving the instance would not repair it.
+    #[test]
+    fn a_product_past_the_session_box_points_at_the_part() {
+        use crate::product::{ProductError, ProductRefusal};
+        let walls = topo::PastWalls::new(vec![topo::PastWall {
+            wall: topo::BoxWall::ALL[0],
+            margin: geom_core::MarginDiag::value(-1.0),
+        }])
+        .expect("one wall");
+        let finding = topo::ValidationError::OutsideSessionBox { walls };
+        let own = finding.render(geom_brep::recourse::Reading::AtRest);
+        assert!(
+            own.contains("Recourse: place the geometry nearer the origin"),
+            "the premise: in the part, the finding's act is an authoring act: {own}"
+        );
+        let said = PartFault::PartProduct {
+            refusal: ProductRefusal::from(ProductError::ProductInvalid {
+                findings: topo::NotFinished::for_tests(vec![finding]),
+            }),
+            held: Arc::default(),
+        }
+        .to_string();
+        assert!(
+            said.contains("session box") && !said.contains("place the geometry"),
+            "the host says what is wrong and not the part's act: {said}"
+        );
+        assert!(
+            said.ends_with("Recourse: open the part, which says what to do"),
+            "the way out is in the part: {said}"
+        );
+    }
+
+    /// **Over every finding the gate can refuse a part's product with,
+    /// the host's sentence states exactly one ending, and it is the
+    /// host's own** (the reviewer's row, PR 9272 round 2, turned to the
+    /// rule): either "open the part, which says what to do", or the
+    /// finding's defect ending, kept as it is. No act written for the
+    /// part's author is said in the host, so none can read as the
+    /// host's, or as nonsense spliced after "open the part and".
+    #[test]
+    fn every_gate_finding_is_said_in_the_host_with_one_ending_its_own() {
+        use crate::product::{ProductError, ProductRefusal};
+        let host = format!("Recourse: {}", super::OPEN_THE_PART);
+        for (label, finding) in topo::test_support::validation_error_samples() {
+            let said = PartFault::PartProduct {
+                refusal: ProductRefusal::from(ProductError::ProductInvalid {
+                    findings: topo::NotFinished::for_tests(vec![finding]),
+                }),
+                held: Arc::default(),
+            }
+            .to_string();
+            let acts = said.matches("Recourse: ").count();
+            let defects = said.matches("There is no way through").count();
+            assert_eq!(acts + defects, 1, "{label}: one ending: {said}");
+            assert!(
+                acts == 0 || said.ends_with(&host),
+                "{label}: the act said is the host's own: {said}"
+            );
         }
     }
 

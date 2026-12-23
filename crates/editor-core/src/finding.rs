@@ -23,6 +23,36 @@
 
 use core::fmt;
 
+/// **How much of a finding is said.** One writer says both depths, and
+/// leaves its provenance out at [`Depth::Headline`], so a finding has one
+/// description and no second one kept beside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Depth {
+    /// What a person acts on: what was found, of what, and what to do.
+    Headline,
+    /// The headline with everything it stands on: what `Display` says.
+    Whole,
+}
+
+impl Depth {
+    /// Whether provenance is said.
+    pub(crate) fn whole(self) -> bool {
+        self == Self::Whole
+    }
+}
+
+/// **A forwarded refusal's own ending**, read off its sentence: from its
+/// last `Recourse: ` on, or from the kernel's statement that there is
+/// none. `None` for a refusal that ends in neither. For a refusal that
+/// holds its recourse nowhere but its words; one that answers it as a
+/// value is asked for it.
+pub(crate) fn ending(refusal: &crate::Sentence) -> Option<crate::Sentence> {
+    ["Recourse: ", "There is no way through"]
+        .into_iter()
+        .find_map(|opening| refusal.split_last(opening))
+        .map(|(_, ending)| ending)
+}
+
 /// One user-facing finding: a subject, one story, and at most one
 /// recourse, composed by [`compose`] and listed by [`render_list`].
 ///
@@ -40,9 +70,10 @@ use core::fmt;
 /// generic tail on top of a story that has one.
 pub(crate) trait Finding {
     /// Writes what the finding is ABOUT — the attribution a user can
-    /// act on (a check and its `(placement, output)` subject, a mate's
+    /// act on (a check and its `(node, output)` subject, a mate's
     /// declaration, a refusing op). No trailing punctuation;
-    /// [`compose`] supplies the joint.
+    /// [`compose`] supplies the joint. Nothing where the story names what
+    /// it is about, and then there is no joint.
     fn subject(&self, f: &mut crate::Sentence) -> fmt::Result;
     /// Writes what was found — forwarding the payload's own `Display`
     /// where one exists.
@@ -55,8 +86,11 @@ pub(crate) trait Finding {
 /// joint is omitted when [`Finding::recourse`] answers `""`, because
 /// the story then ends in the site's own recourse).
 pub(crate) fn compose<F: Finding + ?Sized>(f: &mut crate::Sentence, finding: &F) -> fmt::Result {
-    finding.subject(f)?;
-    f.write_str(": ")?;
+    let mut subject = crate::Sentence::new();
+    finding.subject(&mut subject)?;
+    if !subject.is_empty() {
+        crate::say!(f, subject, ": ")?;
+    }
     finding.story(f)?;
     let recourse = finding.recourse();
     if !recourse.is_empty() {

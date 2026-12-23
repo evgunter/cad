@@ -228,7 +228,7 @@ impl core::fmt::Display for ProductError {
 impl Say for ProductError {
     fn say(&self, f: &mut crate::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         Labelled::<Self>::open(f, Labels::Kept)?;
-        self.fmt_said(f, Labels::Kept, by)
+        self.fmt_said(f, Labels::Kept, by, Ending::OwnRecourse)
     }
 }
 
@@ -245,31 +245,48 @@ impl Staged for ProductError {
         labels: Labels,
         by: Speaker<'_>,
     ) -> core::fmt::Result {
-        self.fmt_said(f, labels, by)
+        self.fmt_said(f, labels, by, Ending::OwnRecourse)
     }
 }
 
 /// [`ProductError`]'s sentence without its labels, each node said by a
-/// speaker: what a carrier that names the stage draws.
-pub(crate) struct BareSentence<'a>(&'a ProductError, Speaker<'a>);
+/// speaker: what a carrier that names the stage draws, with the
+/// document's own recourse or without it.
+pub(crate) struct BareSentence<'a>(&'a ProductError, Speaker<'a>, Ending);
+
+/// Whether a sentence ends with the recourse its own document acts on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ending {
+    /// The recourse, as the document that holds the product says it.
+    OwnRecourse,
+    /// The problem alone, for a carrier that says its own recourse.
+    Problem,
+}
 
 /// Said by its own speaker: the one it was made with.
 impl Say for BareSentence<'_> {
     fn say(&self, f: &mut crate::Sentence, _: Speaker<'_>) -> core::fmt::Result {
-        self.0.fmt_said(f, Labels::Stripped, self.1)
+        self.0.fmt_said(f, Labels::Stripped, self.1, self.2)
     }
 }
 
 impl ProductError {
     /// The sentence without its labels, each node said by `by`.
     pub(crate) fn bare_said<'a>(&'a self, by: Speaker<'a>) -> BareSentence<'a> {
-        BareSentence(self, by)
+        BareSentence(self, by, Ending::OwnRecourse)
+    }
+
+    /// The sentence without its labels and without the recourse the
+    /// product's own document acts on: what a document that holds the
+    /// product only as a copy says before a recourse of its own.
+    pub(crate) fn problem_said<'a>(&'a self, by: Speaker<'a>) -> BareSentence<'a> {
+        BareSentence(self, by, Ending::Problem)
     }
 
     /// **The refusal as the frame holding the gathered document says
     /// it**: each node as `doc` holds it now ([`crate::Doc::spoken`]).
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 
@@ -280,8 +297,12 @@ impl ProductError {
         f: &mut crate::Sentence,
         _labels: Labels,
         by: Speaker<'_>,
+        ending: Ending,
     ) -> core::fmt::Result {
-        // The findings are the at-rest gate's.
+        let recourse = |f: &mut crate::Sentence, act: &str| match ending {
+            Ending::OwnRecourse => write!(f, ". {}", crate::sentence::Recourse(act)),
+            Ending::Problem => Ok(()),
+        };
         let list = |f: &mut crate::Sentence, errors: &[ValidationError]| {
             crate::finding::render_lines(
                 f,
@@ -302,23 +323,20 @@ impl ProductError {
             Self::ReadRefused { kind, .. } => {
                 say!(f, sentence!("the body the slot reads: ", Said(&kind, by)))
             }
-            Self::EmptyProduct => write!(
-                f,
-                "the product slot reads nothing, so the document has no product. {}",
-                crate::sentence::Recourse("set the product to a body in the world")
-            ),
+            Self::EmptyProduct => {
+                f.write_str("the product slot reads nothing, so the document has no product")?;
+                recourse(f, "set the product to a body in the world")
+            }
             // The read is of an output whose operation is gone, so it
             // has nothing to be spoken by.
-            Self::StrandedProduct { .. } => write!(
-                f,
-                "the product reads a body that is gone. {}",
-                crate::sentence::Recourse("set the product to a live body")
-            ),
-            Self::ProductOutsideWorld { .. } => write!(
-                f,
-                "the product reads a body outside the world. {}",
-                crate::sentence::Recourse("set the product to a body in the world")
-            ),
+            Self::StrandedProduct { .. } => {
+                f.write_str("the product reads a body that is gone")?;
+                recourse(f, "set the product to a live body")
+            }
+            Self::ProductOutsideWorld { .. } => {
+                f.write_str("the product reads a body outside the world")?;
+                recourse(f, "set the product to a body in the world")
+            }
             Self::Frame { node, kind } => say!(
                 f,
                 piece(*node),
@@ -543,8 +561,9 @@ pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
         Err(standing) => standing,
     };
     let Some(Ok(bodies)) = ev
-        .result(node)
-        .and_then(crate::eval::NodeResult::family)
+        .stand(node)
+        .ok()
+        .and_then(crate::eval::Stand::family)
         .map(|family| family.bodies_of_family())
     else {
         return Err(standing);
@@ -688,7 +707,7 @@ pub fn gathers_on_this_thread() -> u64 {
 /// failed, was poisoned, or is absent from this evaluation; a slot
 /// that reads nothing ([`ProductError::EmptyProduct`]) or a body that
 /// is gone ([`ProductError::StrandedProduct`]); the kernel's graft and at-rest validity refusals.
-pub fn product<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+pub fn product<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -900,7 +919,7 @@ pub struct SolidOrigin {
 /// Every arm of [`ProductError`], including
 /// [`ProductError::EvaluationOfAnotherDocument`] when `evaluation` is
 /// not an evaluation of `doc`.
-pub fn product_named<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+pub fn product_named<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -931,7 +950,7 @@ pub fn product_named<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// be an evaluation OF `doc`, and this is the door all three read it
 /// through — and [`ProductError::ContactLineage`] when the graft's
 /// bridge has no image for a record's entity.
-pub fn product_recorded<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+pub fn product_recorded<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -974,7 +993,7 @@ pub fn product_recorded<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// [`product_recorded`] carries beside the product
 /// ([`Product::assembles`]), so every door's census is checked whether
 /// or not the product reads it.
-pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+pub fn assemble_gathers<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -983,7 +1002,7 @@ pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc.ids()
         .into_iter()
         .filter_map(|id| {
-            let carry = evaluation.result(id)?.carry()?;
+            let carry = evaluation.stand(id).ok()?.carry();
             Some((id, doc.output(id, 0)?, carry))
         })
         .flat_map(|(id, var, carry)| {
@@ -1309,7 +1328,7 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     ///
     /// [`ProductError`]'s graft, at-rest and lineage refusals over the
     /// door's pieces.
-    pub fn verdict<P: crate::ProfilePayload>(
+    pub fn verdict<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         tol: Tol,
@@ -1337,7 +1356,7 @@ impl<T: Decide + AtRestPolicy> Census<T> {
 /// arrival (each member of a family piece its own), named as the door
 /// keys it by the piece's read, carrying the records its own door kept
 /// where one did.
-fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn census_of<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     (node, record): (RecipeNodeId, &Arc<geom_core::sym::NodeRecord>),
     pieces: &Arc<crate::eval::Pieces<T>>,
@@ -1406,7 +1425,7 @@ fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// door that assembled pieces, its census, as the door kept it
 /// ([`Census`]); for any other body, that body as the one source,
 /// censused alone.
-fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -1435,8 +1454,9 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     // A family evaluated once per member is read as the family of bodies
     // its port yields, through the one door (D10 `[repetition]`).
     let mut product = match evaluation
-        .result(node)
-        .and_then(crate::eval::NodeResult::family)
+        .stand(node)
+        .ok()
+        .and_then(crate::eval::Stand::family)
     {
         Some(family) => gather_family(doc, tol, (node, var, port), family)?,
         None => gather_value(doc, evaluation, tol, (node, var, port))?,
@@ -1456,7 +1476,7 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// **The product of one value's variable**: a door's own census where it
 /// assembled pieces, else its bodies at the read's port — a split's port
 /// its own half — each with what its carry holds.
-fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather_value<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -1506,7 +1526,7 @@ fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// **A product gathered from its sources**, all of one value whose
 /// record is `read`, carrying the pieces and the part count of what it
 /// was read from.
-fn sourced<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn sourced<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
     (sources, read): (Vec<Source<T>>, &Arc<geom_core::sym::NodeRecord>),
@@ -1526,7 +1546,7 @@ fn sourced<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// contributes no body and shifts no later place: a family is many
 /// copies, and one empty copy is not an empty product (Ev, PR 7938,
 /// 2026-12-02).
-fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather_family<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
     (node, var, port): (RecipeNodeId, crate::VarId, u8),
@@ -1568,7 +1588,7 @@ fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// place), its names, and what it carries. A pick whose copy is gone, or
 /// whose path reaches no piece (a path into an instance's part, which the
 /// edit door does not walk), reads no body.
-fn gather_pick<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather_pick<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     tol: Tol,
@@ -1643,13 +1663,8 @@ fn picked<'e, P, T: Decide + AtRestPolicy>(
         .filter(|&node| doc.node(node).is_some())
         .ok_or_else(stranded)?;
     // A value's pieces, or a family's (its members' together).
-    evaluation.built(node).map_err(ProductError::Read)?;
-    let holder = evaluation
-        .result(node)
-        .unwrap_or_else(|| unreachable!("{node:?} is built, so it has a result"));
-    let (Some(carry), Some(record)) = (holder.carry(), holder.sym()) else {
-        unreachable!("{node:?} is built, so it carries and holds a record")
-    };
+    let holder = evaluation.stand(node).map_err(ProductError::Read)?;
+    let (carry, record) = (holder.carry(), holder.sym());
     let mut pieces = carry.pieces.as_deref();
     let mut reached = None;
     for &step in &path {
@@ -1681,7 +1696,7 @@ pub(crate) const GRAFTED_WITHIN_U32: &str = "a product's grafted source: each gr
 /// scope reads that value's record, `read`, and nothing else
 /// (ERROR-DESIGN E12: the value it gathers feeds it). With one record
 /// there is no order to keep.
-fn gather_sources<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather_sources<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
     (sources, read): (Vec<Source<T>>, &Arc<geom_core::sym::NodeRecord>),
@@ -1699,7 +1714,7 @@ fn gather_sources<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 
 /// [`gather`] over its sources: grafted, gated, carried and
 /// censused, each source its own group.
-fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+fn gather_into<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
     sources: Vec<Source<T>>,

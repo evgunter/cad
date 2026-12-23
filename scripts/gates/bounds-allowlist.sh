@@ -240,7 +240,7 @@
 # invisible too. `geom-core/src/dual.rs` writes, in the multi-line
 # `where` spelling rustfmt converges on and rendered here on one line,
 #
-#     impl<T, D> Bounds for Dual<T, D> where Self: Real, T: Bounds
+#     impl<T, D> Bounds for Dual<T, D> where Self: SpanLocate, T: Bounds
 #
 # and, because `impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D>`,
 # that is semantically `impl<T: Bounds + KinkJacobian> Bounds for Dual<T>`
@@ -999,7 +999,7 @@ plant_bounds_first() {
 }
 
 # KNOWN GAP 2's positive half: the equivalent spelling of dual.rs's
-# `where Self: Real` + sole `T: Bounds` impl. The gate MUST fire on it,
+# `where Self: SpanLocate` + sole `T: Bounds` impl. The gate MUST fire on it,
 # which is what makes the header's "the supertrait spelling evades the
 # grep" a measured fact rather than an assertion — this case goes red the
 # day someone widens the matcher enough to stop catching the written form.

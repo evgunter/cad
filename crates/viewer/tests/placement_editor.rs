@@ -310,8 +310,11 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), shelf_bottom.clone());
-    let held_line =
-        viewer::tree::said(&tool.line(0, viewer::frame::landed_speaker(session.landed_pair())));
+    let held_line = viewer::nodes::said(&viewer::test_support::mate_line(
+        &tool,
+        0,
+        viewer::frame::landed_speaker(session.landed_pair()),
+    ));
 
     // The SECOND pick's instance is deleted out from under the tool.
     session.perform(SessionOp::DeleteNode {
@@ -338,10 +341,10 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     // The shelf's underside is the start cap of the part's own extrude,
     // a node the assembly does not hold, picked on the shelf's instance:
     // words, its tag on hover (G4).
-    let said = "the start cap of a node not in this document, on InstantiatePart";
+    let said = "the start cap of a node not in this document, on Instance";
     assert!(held_line.ends_with(&format!("to: {said}")), "{held_line:?}");
     assert_eq!(
-        viewer::tree::said(
+        viewer::nodes::said(
             &Said(&events[0], viewer::frame::landed_speaker(Some((doc, eval)))).sentence()
         ),
         format!("the mate 1 to pick ({said}) no longer resolves; the tool dropped it")
@@ -1231,10 +1234,13 @@ fn a_mate_row_names_the_picked_node_as_the_panel_does() {
     let proposal = common::proposed(&session, &tool, asm::seat_choice())
         .expect("an incomplete row holds nothing back");
     assert!(proposal.mates.is_empty(), "the bundle leaves it out");
-    let panel =
-        viewer::tree::said(&tool.line(0, viewer::frame::landed_speaker(session.landed_pair())));
+    let panel = viewer::nodes::said(&viewer::test_support::mate_line(
+        &tool,
+        0,
+        viewer::frame::landed_speaker(session.landed_pair()),
+    ));
     assert!(
-        panel.contains("on InstantiatePart") && !panel.contains("post"),
+        panel.contains("on Instance") && !panel.contains("post"),
         "the panel says the node by the landed label: {panel}"
     );
 }
@@ -1535,7 +1541,7 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
 /// and the panel names it as the pattern**: a pick on member 1 in the
 /// picture, the family picked in the graph, and the Properties'
 /// `edit placement` each open the family's placement, and each says
-/// "editing the pattern …: 2 members, its values read …".
+/// "editing the copies of …: 2 members, its values read …".
 #[test]
 fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
     let tol = Tol::witness();
@@ -1551,7 +1557,7 @@ fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
         ),
         (
             "a graph pick on the family",
-            common::tree_picked(doc, pattern).unwrap_or_else(|event| panic!("{event}")),
+            common::graph_picked(doc, pattern).unwrap_or_else(|event| panic!("{event}")),
         ),
         (
             "edit placement",
@@ -1575,7 +1581,7 @@ fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
         })
         .collect();
     assert!(
-        prompts[0].starts_with("editing the pattern ")
+        prompts[0].starts_with("editing the pattern of ")
             && prompts[0].contains(": 2 members, its values read "),
         "the panel names it as the pattern: {}",
         prompts[0]
@@ -1765,7 +1771,7 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
     } else {
         pncad::document::VarKind::Plane
     };
-    tool.choose_kind(0, other);
+    tool.choose_kind(0, other, session.landed_pair());
     assert!(
         tool.rows()[0].loaded().is_some() && !tool.incomplete(0),
         "a loaded row is never incomplete: {:?}",
@@ -1773,9 +1779,10 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
     );
     let (doc, ev) = session.landed_pair().expect("landed");
     let refused = tool.proposal(doc, ev, tol);
-    let Err(PlacementError::SeatEmpty { row: 0, side, seat }) = refused else {
+    let Err(PlacementError::KindDoesNotRead { row: 0, side, .. }) = refused else {
         panic!("its empty seat holds the draft: {refused:?}")
     };
+    let seat = viewer::placement::MateSeat::One;
     // Said as every seated tool says a pick still to make.
     let role = match seat.name() {
         Some(word) => format!("{} {word}", side.name()),
@@ -1849,7 +1856,7 @@ fn a_landing_focuses_no_row_it_wrote_and_keeps_every_rows_number() {
     let op = tool
         .offer(doc, ev, tol, |op| session.bundle_door(op))
         .unwrap_or_else(|| panic!("the mate commits: {:?}", tool.pending()));
-    tool.choose_kind(0, pncad::document::VarKind::Axis);
+    tool.choose_kind(0, pncad::document::VarKind::Axis, Some((doc, ev)));
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
@@ -1954,7 +1961,11 @@ fn a_landed_mate_stands_through_reconcile_and_strikes_as_itself() {
     }
     let mut tool = tool.chosen(asm::seat_choice()).expect("a seat choice");
     common::into_to_space(&session, &mut tool);
-    let picked = tool.line(0, pncad::document::Speaker::of(session.committed_doc()));
+    let picked = viewer::test_support::mate_line(
+        &tool,
+        0,
+        pncad::document::Speaker::of(session.committed_doc()),
+    );
     let land = |session: &mut DocSession, tool: &mut PlacementEditor, what: &str| {
         let (doc, ev) = session.landed_pair().expect("landed");
         let op = tool
@@ -1993,16 +2004,20 @@ fn a_landed_mate_stands_through_reconcile_and_strikes_as_itself() {
         );
     }
     assert!(
-        !tool.differs_from_base() && tool.pending().is_none(),
+        tool.closing_loses().is_none() && tool.pending().is_none(),
         "the landed draft is the bundle: {:?}",
         tool.pending()
     );
     let said = |tool: &PlacementEditor, row: usize| {
-        tool.line(row, pncad::document::Speaker::of(session.committed_doc()))
+        viewer::test_support::mate_line(
+            tool,
+            row,
+            pncad::document::Speaker::of(session.committed_doc()),
+        )
     };
     let line = said(&tool, 0);
     assert_eq!(line, picked, "mate 1 says the faces its picks were");
-    let text = viewer::tree::said(&line);
+    let text = viewer::nodes::said(&line);
     assert!(
         text.starts_with("on: ") && text.contains("; to: ") && !text.contains("as written"),
         "mate 1 says each side's face: {text}"
@@ -2096,7 +2111,7 @@ fn a_change_made_while_a_strike_lands_follows_its_row() {
     let op = tool
         .offer(doc, ev, tol, |op| session.bundle_door(op))
         .unwrap_or_else(|| panic!("the strike commits: {:?}", tool.pending()));
-    tool.choose_kind(1, other);
+    tool.choose_kind(1, other, Some((doc, ev)));
     tool.strike(0, false);
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

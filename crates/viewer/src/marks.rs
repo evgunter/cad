@@ -19,7 +19,16 @@
 //!   the way [`highlight`] does;
 //! - [`compose`] — both of the above with the picks a form or tool
 //!   HOLDS ([`Held`]) added: everything a frame marks about picks, as
-//!   the one value the viewport draws them from;
+//!   the one value the viewport draws them from. A relation's entities
+//!   are lit by the role each fills ([`Paired`], [`PairRole`]), one mark
+//!   on both bodies, and the vertices the next pick may name are dots
+//!   ([`Held::candidates`]);
+//! - [`given`] — **the plane, axis or point an entity gives the seat
+//!   that reads it** ([`Gives`]), drawn beside the entity: a cylinder's
+//!   wall lights as a wall, and what a mate takes of it is a line no part
+//!   of the wall. The pose is the evaluator's own read
+//!   ([`pncad::select::entity_pose`]), so what is drawn is what the mate
+//!   would equate;
 //! - [`stand_in_said`] — what a hover over a stand-in says: the node
 //!   with no value it stands in for. The stand-in's own tint is the
 //!   scene's (`SceneMesh::FLAG_STAND_IN`, read off
@@ -31,7 +40,7 @@
 //!   through the drawn map (`Evaluation::body_read_of`) — in a lane of
 //!   its own (`SceneMesh::FLAG_SITE` for a face, [`EdgeOverlay::site`]
 //!   for an edge or a vertex). The failed node's status says every entry, and why
-//!   one lights nothing (`crate::tree::site_lines`, [`SiteMark::unlit`]);
+//!   one lights nothing (`crate::nodes::site_lines`, [`SiteMark::unlit`]);
 //!   [`site_said`] is what a hover on a lit entity says.
 //! - [`focus`] — **not a cursor question at all**: which drawn
 //!   patches the side panel's selection is RESPONSIBLE for, which for
@@ -43,7 +52,8 @@
 //!
 //! **They read the index through its public doors only** —
 //! `ids`, `name_of`, `ids_of_node`, `ids_of_target`, `edges_of_target`,
-//! `edge_names_in`, `edge_polyline_for`, `vertex_legs_for`, `parts`,
+//! `edge_names_in`, `edge_polyline_for`, `vertex_legs_for`, `vertex_at_for`,
+//! `drawn_outline`, `parts`,
 //! `stands_in_for`, `stand_in_site` and `run_standing` — so no layout
 //! inside `PickIndex` is reachable from here and none of these answers
 //! can be tightened by reaching past one. That property is what made
@@ -66,17 +76,21 @@
 //! the theme's marks (an [`EdgeOverlay`] carries a selected lane, a
 //! hovered lane, a held lane and a probe flag on each), so the two
 //! lists correspond many-to-many and a reader should not expect to
-//! line them up. The held mark's colour is `Theme::held`, which is not
-//! one of the four.
+//! line them up. The held mark's colour is `Theme::held` and a pair's
+//! `Theme::pair`, which are not among the four.
 //!
 //! Module kind: **vocabulary** (`crates/viewer/README.md`, Module
 //! boundaries). It names no driver type and no `app`-only crate.
 
 use std::collections::BTreeSet;
 
+use editor_core::At;
 use editor_core::names::{CarriedAs, SegOrigin, VerbatimEdge, origin, verbatim_edge};
-use pncad::document::{Doc, Node, ProfileProgram, RecipeNodeId, StepId, VarId};
-use pncad::geom_core::Point3;
+use pncad::document::pose::{PoseRole, PoseValue};
+use pncad::document::{
+    Doc, Evaluation, Node, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
+};
+use pncad::geom_core::{Point3, Real, Tol, Vec3};
 use pncad::prelude::{NameOrigin, ProfileEdgeRef, RoleSeg, StableName, attribute};
 
 use crate::display::DisplayView;
@@ -85,21 +99,17 @@ use crate::pickindex::{EdgeId, EdgeNamesRefused, IdMap, PickIndex};
 use crate::session::{EdgeSelection, FaceSelection, Hovered, Selection, VertexSelection};
 use crate::vocab::vocabulary;
 
-/// **What hovering a stand-in says**: that the body under the cursor
-/// stands in for the reader with no value that reads it
-/// ([`PickIndex::stands_in_for`]), named as `doc` says it. `None` for
-/// no hover, and for a hover on anything else.
+/// **What hovering a stand-in says**: what it is drawn in place of, in
+/// the words of its caption ([`crate::pickindex::InPlace::said`]). `None`
+/// for no hover, and for a hover on anything else.
 pub fn stand_in_said(
     index: &PickIndex,
     doc: &Doc<ProfileProgram>,
     hover: Option<&Hovered>,
 ) -> Option<String> {
     let hover = hover?;
-    let reader = index.stands_in_for(hover.node(), hover.body()?)?;
-    Some(format!(
-        "standing in for {}, which has no value",
-        crate::tree::spelled(&doc.spoken(reader))
-    ))
+    let stand_in = index.stands_in_for(hover.node(), hover.body()?)?;
+    Some(crate::nodes::said_in(doc, &stand_in.said(doc)?))
 }
 
 /// **A failure's site, marked on the picture**
@@ -185,7 +195,7 @@ impl SiteMark {
 
 /// **Where every failure's site is lit**: for each node of `doc` that
 /// failed in `run` (as its row draws it,
-/// [`crate::tree::standing_as_drawn`]), each entry its site names on an
+/// [`crate::nodes::standing_as_drawn`]), each entry its site names on an
 /// operand is lit on every drawn, unhidden part whose body is that
 /// operand's read (`Evaluation::body_read_of`): a face as its patches,
 /// an edge as its legs, a vertex as its cross. A poisoned reader lights
@@ -205,7 +215,7 @@ pub fn site(
     for failed in doc.ids() {
         let own = matches!(
             run.usable(failed)
-                .map_err(|standing| crate::tree::standing_as_drawn(standing, run)),
+                .map_err(|standing| crate::nodes::standing_as_drawn(standing, run)),
             Err(NodeStanding::Failed { node }) if node == failed
         );
         // failure-read: admitted — `site` reads which failed node's site to light, and `say_unlit`
@@ -329,14 +339,14 @@ pub fn site(
 /// **Why each named site entry lights nothing, said in its failed
 /// node's status**: each `RowStatus::Failed` row's site entry that
 /// `mark` holds as unlit ([`SiteMark::unlit`]) takes its
-/// [`Unlit::words`]. The tree builds rows off the run alone and leaves
+/// [`Unlit::words`]. The graph builds rows off the run alone and leaves
 /// these `None`; the status section (`crate::pane::status`) fills them
 /// from the frame's mark before it draws.
-pub fn say_unlit(rows: &mut [crate::tree::TreeRow], mark: &SiteMark) {
+pub fn say_unlit(rows: &mut [crate::nodes::NodeRow], mark: &SiteMark) {
     for row in rows {
         // failure-read: admitted — `site` reads which failed node's site to light, and `say_unlit`
         // writes why an entry lights nothing into the row the status draws; neither says the words
-        if let crate::tree::RowStatus::Failed { site, .. } = &mut row.status {
+        if let crate::nodes::RowStatus::Failed { site, .. } = &mut row.status {
             for (entry, said) in site.iter_mut().enumerate() {
                 said.unlit = mark.unlit.get(&(row.id, entry)).map(|why| why.words());
             }
@@ -362,7 +372,7 @@ pub fn site_said(
     {
         return Some(format!(
             "where {} failed: drawn as the loops it wrote",
-            crate::tree::spelled(&doc.spoken(*profile))
+            crate::nodes::name_of(doc, *profile)
         ));
     }
     let key = (hover.node(), hover.body()?, hover.name()?.clone());
@@ -370,7 +380,7 @@ pub fn site_said(
         .lit
         .get(&key)?
         .iter()
-        .map(|&failed| format!("where {} failed", crate::tree::spelled(&doc.spoken(failed))))
+        .map(|&failed| format!("where {} failed", crate::nodes::name_of(doc, failed)))
         .collect();
     (!said.is_empty()).then(|| said.join("; "))
 }
@@ -411,6 +421,10 @@ pub struct Highlight {
     /// The held faces' patch ids, slot for slot with [`Held::faces`],
     /// each [`IdMap::NOTHING`] where its slot holds nothing drawn.
     pub held: [u32; HELD_FACES],
+    /// The faces a pair's roles light ([`Held::pairs`]), a row per role
+    /// in [`PairRole::ALL`]'s order, [`IdMap::NOTHING`] past the ones
+    /// lit.
+    pub pairs: [[u32; PAIR_FACES]; PairRole::ALL.len()],
 }
 
 /// The highlight for a selection and a hover, against the index that
@@ -441,6 +455,7 @@ pub fn highlight(index: &PickIndex, selection: &Selection, hover: Option<&Hovere
         // Nothing a SELECTION implies: a held pick is held by a form
         // or a tool, so [`compose`] adds it from [`Held`].
         held: [IdMap::NOTHING; HELD_FACES],
+        pairs: [[IdMap::NOTHING; PAIR_FACES]; PairRole::ALL.len()],
     }
 }
 
@@ -478,6 +493,92 @@ pub fn drawn_patch(index: &PickIndex, display: &DisplayView, face: &FaceSelectio
 /// at compile time a count its uniform lane cannot carry.
 pub const HELD_FACES: usize = 3;
 
+/// **How many faces one role of a pair can light at once** — a row of
+/// [`Highlight::pairs`]. A seat reads one entity, so the two sides of a
+/// role light two; four is a side written as the line two planes meet
+/// in, on both sides. The faces of a side written of more are lit up to
+/// it, and its row's hover says them all.
+pub const PAIR_FACES: usize = 4;
+
+vocabulary! {
+    /// **Which of a relation's roles an entity fills**, the first or the
+    /// second, and so which of the two pair marks it wears: the entities
+    /// of one role are what the relation brings together, so they wear one
+    /// mark on both bodies. What fills which is the relation's to say (a
+    /// mate's, `crate::placement`).
+    ///
+    /// The two are told apart by colour (`Theme::pair`) and by shape
+    /// (`crate::gpu`): the first is striped on a face and dashed on an
+    /// edge, the second dotted on a face and solid on an edge, and a
+    /// vertex of either is a dot with a cross through it.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum PairRole {
+        /// The relation's first role.
+        First,
+        /// Its second, where it has two.
+        Second,
+    }
+
+    /// Both roles, first first.
+    pub const ALL;
+}
+
+/// **What one role of a pair names on the picture.**
+#[derive(Clone, Debug, PartialEq)]
+pub enum Referent {
+    /// An entity of a drawn body.
+    Entity(StableName, crate::nodes::DrawnBody),
+    /// A datum, by its drawn square.
+    Datum(RecipeNodeId),
+}
+
+impl Referent {
+    /// Whether `selection` is this very entity.
+    fn is(&self, selection: &Selection) -> bool {
+        let (name, node, body) = match selection {
+            Selection::Face(face) => (&face.name, face.node, face.body),
+            Selection::Edge(edge) => (&edge.name, edge.node, edge.body),
+            Selection::Vertex(vertex) => (&vertex.name, vertex.node, vertex.body),
+            Selection::Node(node) => return *self == Self::Datum(*node),
+            _ => return false,
+        };
+        matches!(self, Self::Entity(own, on)
+            if own == name && (on.node(), on.body()) == (node, body))
+    }
+}
+
+/// **One entity a pair lights, and the role it fills** — a mate's seat
+/// today. What is lit is the whole of it: a relation that names faces of
+/// drawn bodies in its roles hands the marks a list of these and nothing
+/// else.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Paired {
+    /// The role.
+    pub role: PairRole,
+    /// What fills it.
+    pub what: Referent,
+    /// What the role takes of it, drawn beside it ([`given`]); `None`
+    /// where it is taken whole, or built into another pose.
+    pub gives: Option<Gives>,
+}
+
+/// **What a seat takes of the entity it reads.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gives {
+    /// A flat face's plane.
+    Plane,
+    /// A round face's or an edge's axis.
+    Axis,
+    /// A vertex, or a round face's or a circle's centre.
+    Point,
+    /// A flat face's normal, or a round face's or an edge's axis,
+    /// wherever it stands.
+    Direction,
+    /// This role of a datum's frame: one of its axes or planes, or its
+    /// origin.
+    Role(PoseRole),
+}
+
 /// **The picks a form or a tool HOLDS**: the second source of marks
 /// beside the live selection.
 ///
@@ -493,10 +594,12 @@ pub const HELD_FACES: usize = 3;
 /// (`Theme::held`) and is told from the selection by shape — stripes
 /// on a face, a hollow line on an edge (`crate::gpu`).
 ///
-/// **Precedence:** selected over hovered over held.
+/// **Precedence:** selected over hovered over a pair over held.
 /// A held pick that is also the selection or the hover wears that
 /// mark; `crate::gpu`'s `fs_main` rules it for faces and
-/// [`EdgeLane::DRAW_ORDER`] for edges.
+/// [`EdgeLane::DRAW_ORDER`] for edges. The one exception is a pair's:
+/// the click that seats an entity leaves it selected, and
+/// [`compose`] marks it as the seat it fills.
 ///
 /// A value built per frame from the holders' own state and never
 /// kept. Which holders there are is the viewport's to gather, in one
@@ -510,18 +613,12 @@ pub struct Held<'a> {
     pub faces: [Option<&'a FaceSelection>; HELD_FACES],
     /// A held edge SET, if a tool holds one.
     pub edges: Option<HeldEdges<'a>>,
-    /// The held picks that are no face — a mate's edge or vertex — a
-    /// slot per pick, drawn in the held edge lane.
-    pub entities: [Option<HeldEntity<'a>>; 2],
-}
-
-/// **A held pick drawn as geometry**: an edge, or a vertex.
-#[derive(Clone, Copy, Debug)]
-pub enum HeldEntity<'a> {
-    /// A held edge.
-    Edge(&'a EdgeSelection),
-    /// A held vertex.
-    Vertex(&'a VertexSelection),
+    /// The entities a relation names, each in its role: the focused mate
+    /// row's seats.
+    pub pairs: &'a [Paired],
+    /// The vertices the next pick may name
+    /// (`PlacementEditor::point_candidates`), each a dot.
+    pub candidates: &'a [VertexSelection],
 }
 
 /// **A held edge set, as the marks read it**: the drawn body the edges
@@ -572,9 +669,14 @@ impl HeldEdges<'_> {
 /// **Everything a frame marks about picks**: the selection and the
 /// hover ([`highlight`], [`edge_overlay`]) with every [`Held`] pick
 /// added — the held faces' ids in [`Highlight::held`] through
-/// [`drawn_patch`], and the held edges in [`EdgeOverlay::held`]
+/// [`drawn_patch`], the held edges in [`EdgeOverlay::held`]
 /// through [`HeldEdges::mark`], flagged off the set's one body for
-/// [`EdgeOverlay::selected_probed`]'s reason.
+/// [`EdgeOverlay::selected_probed`]'s reason, each pair's entity in its
+/// role's lane, and each candidate vertex as a dot.
+///
+/// **An entity a pair lights is not marked selected as well**: picking
+/// it is what seated it, and the selection's mark over it would hide
+/// which seat it went to until something else was picked.
 pub fn compose(
     index: &PickIndex,
     display: &DisplayView,
@@ -582,33 +684,387 @@ pub fn compose(
     hover: Option<&Hovered>,
     held: &Held<'_>,
 ) -> (Highlight, EdgeOverlay) {
+    let selection = if held.pairs.iter().any(|pair| pair.what.is(selection)) {
+        &Selection::None
+    } else {
+        selection
+    };
+    let mut pair_faces = [[IdMap::NOTHING; PAIR_FACES]; PairRole::ALL.len()];
+    let mut pair_legs = [const { Vec::new() }; PairRole::ALL.len()];
+    for Paired { role, what, .. } in held.pairs {
+        let at = *role as usize;
+        let drawn = lit(index, display, what);
+        pair_legs[at].extend(drawn.legs);
+        if let Some(id) = drawn.patch
+            && !pair_faces[at].contains(&id)
+            && let Some(free) = pair_faces[at].iter_mut().find(|id| **id == IdMap::NOTHING)
+        {
+            *free = id;
+        }
+    }
+    let mut candidates = LegLane::default();
+    for vertex in held.candidates {
+        if let Some(at) = index.vertex_at_for(vertex, display) {
+            candidates.leg(at, at);
+        }
+    }
     let highlight = Highlight {
+        pairs: pair_faces,
         held: held.faces.map(|face| {
             face.and_then(|face| drawn_patch(index, display, face))
                 .unwrap_or(IdMap::NOTHING)
         }),
         ..highlight(index, selection, hover)
     };
-    let (mut held_segments, held_refused) = held
+    let (held_segments, held_refused) = held
         .edges
         .map(|set| set.mark(index, display))
         .unwrap_or_default();
-    let mut entity_probed = false;
-    for entity in held.entities.iter().flatten() {
-        let (legs, node) = match entity {
-            HeldEntity::Edge(edge) => (edge_segments(index, display, edge), edge.node),
-            HeldEntity::Vertex(vertex) => (vertex_segments(index, display, vertex), vertex.node),
-        };
-        held_segments.extend(legs);
-        entity_probed |= moved(display, node);
-    }
     let edges = EdgeOverlay {
         held: held_segments,
         held_refused,
-        held_probed: entity_probed || held.edges.is_some_and(|set| moved(display, set.node)),
+        held_probed: held.edges.is_some_and(|set| moved(display, set.node)),
+        pairs: pair_legs,
+        candidates: candidates.into_segments(),
         ..edge_overlay(index, display, selection, hover)
     };
     (highlight, edges)
+}
+
+/// How many sides the circle of a plane is drawn with.
+const CIRCLE_SIDES: usize = 64;
+
+/// The circle a plane is drawn as where its face has no hole, as a share
+/// of how far the face reaches from its middle: inside the reach, so that
+/// the circle of a round face is not its rim, nor the circle of a square
+/// one through its corners.
+const PLANE_INSET: f64 = 0.8;
+
+/// How far past the body an axis is drawn at each end, as a share of the
+/// body's reach along it and across it: enough that the axis of a solid
+/// part stands clear of it.
+const AXIS_OVERSHOOT: f64 = 0.25;
+
+/// How long an axis's arrowhead is, as a share of the overshoot it stands
+/// in, and half as wide.
+const ARROWHEAD: f64 = 0.35;
+
+/// **The body `on` as a name read on it is scoped**: a node's one output,
+/// or, of a node with several (a split's two halves), the variable of the
+/// output drawn. `None` for an output the node does not have.
+#[must_use]
+pub fn named_at(eval: &Evaluation<f64>, on: crate::nodes::DrawnBody) -> Option<At> {
+    match eval.named_outputs(on.node()).as_slice() {
+        [_] | [] => Some(At::Node(on.node())),
+        several => several.get(on.body() as usize).map(|&var| At::Read(var)),
+    }
+}
+
+/// **The plane, axis, point or direction `what` gives a seat that takes
+/// `gives` of it, as legs** where the picture draws the body it is on: a
+/// plane as a circle on the face with its normal standing off it, an axis
+/// as a line past both ends of the body with an arrowhead at the end it
+/// points to and a dot at each, a point as a dot, a direction as the
+/// normal or the axis it runs along. Empty where the picture does not draw
+/// `what`, and where it gives none.
+///
+/// A pose that does not read draws nothing here: a mate that reads it is
+/// refused with why, on its row.
+///
+/// `eval` is the evaluation `index` was built from.
+#[must_use]
+pub fn given(
+    index: &PickIndex,
+    display: &DisplayView,
+    eval: &Evaluation<f64>,
+    tol: Tol,
+    what: &Referent,
+    gives: Gives,
+) -> Vec<[f32; 3]> {
+    let (name, on) = match (what, gives) {
+        (Referent::Datum(node), Gives::Role(role)) => {
+            return datum_given(&index.drawn_outline(*node, display), role);
+        }
+        (Referent::Datum(_), _) | (Referent::Entity(..), Gives::Role(_)) => return Vec::new(),
+        (Referent::Entity(name, on), _) => (name, *on),
+    };
+    let (node, body) = (on.node(), on.body());
+    if display.hides(node, body) {
+        return Vec::new();
+    }
+    let map = display.display_map(node);
+    let point = |at: Point3<f64>| map.map_or(at, |map| map.transform_point(at));
+    let turn = |dir: Vec3<f64>| map.map_or(dir, |map| map.transform_vec(dir));
+    let pose = |kind| {
+        let at = named_at(eval, on)?;
+        // The mate that reads it states a refusal on its row.
+        pncad::select::entity_pose(eval, at, name, kind, tol)
+            .ok()?
+            .ok()?
+    };
+    let plane = |rim: bool| match pose(VarKind::Plane)? {
+        PoseValue::Plane { normal, .. } => {
+            let (name, node, body) = (name.clone(), node, body);
+            let id = drawn_patch(index, display, &FaceSelection { name, node, body })?;
+            let corners = index.patch_corners(id, display);
+            let normal = turn(normal.get());
+            let (centre, reach) = middle(&corners, normal)?;
+            let round = rim.then(|| clear_radius(centre, reach, &index.patch_loops(id, display)));
+            Some(plane_legs(centre, normal * reach, round))
+        }
+        _ => None,
+    };
+    let axis = || match pose(VarKind::Axis)? {
+        PoseValue::Axis(line) => Some(axis_legs(
+            point(line.foot()),
+            turn(line.dir().get()),
+            &index.body_points(node, body, display),
+        )),
+        _ => None,
+    };
+    match gives {
+        Gives::Plane => plane(true),
+        Gives::Axis => axis(),
+        Gives::Point => match pose(VarKind::Point) {
+            Some(PoseValue::Point { position }) => Some(dot(point(position))),
+            _ => None,
+        },
+        Gives::Direction => plane(false).or_else(axis),
+        Gives::Role(_) => None,
+    }
+    .unwrap_or_default()
+}
+
+/// **What the picture draws of `what`, whole**: the legs of an edge, a
+/// vertex or a datum's square and axes, which a seat taking it whole
+/// takes. A face has none.
+#[must_use]
+pub fn drawn_legs(index: &PickIndex, display: &DisplayView, what: &Referent) -> Vec<[f32; 3]> {
+    lit(index, display, what).legs
+}
+
+/// [`given`] of a datum's frame through `role`, off its drawing
+/// ([`crate::sketch::ShownDatum`]): its square, its x and y axes from its
+/// origin, and its z axis twice as long. A role of no frame gives none.
+fn datum_given(drawing: &[Vec<Point3<f64>>], role: PoseRole) -> Vec<[f32; 3]> {
+    let [_, x, y, z] = drawing else {
+        return Vec::new();
+    };
+    let along = |line: &[Point3<f64>]| match line {
+        [origin, tip] => Some((*origin, *tip - *origin)),
+        _ => None,
+    };
+    let (Some((origin, x)), Some((_, y)), Some((_, z))) = (along(x), along(y), along(z)) else {
+        return Vec::new();
+    };
+    let half = x.norm();
+    let unit = |v: Vec3<f64>| v.direction_and_length().0 * half;
+    let axis = |v: Vec3<f64>| {
+        let v = unit(v);
+        arrow(origin - v * 2.0, origin + v * 3.0, half * 0.5)
+    };
+    match role {
+        PoseRole::X => axis(x),
+        PoseRole::Y => axis(y),
+        PoseRole::Z => axis(z),
+        PoseRole::Xy => plane_legs(origin, unit(z), Some(half * PLANE_INSET)),
+        PoseRole::Yz => plane_legs(origin, unit(x), Some(half * PLANE_INSET)),
+        PoseRole::Zx => plane_legs(origin, unit(y), Some(half * PLANE_INSET)),
+        PoseRole::Origin => dot(origin),
+        PoseRole::Normal | PoseRole::Direction => Vec::new(),
+    }
+}
+
+/// A point as a leg of no length, which the renderer draws as a dot.
+fn dot(at: Point3<f64>) -> Vec<[f32; 3]> {
+    LegLane::of_polyline(&[at, at]).into_segments()
+}
+
+/// The middle of what `corners` span across `normal`, and how far they
+/// reach from it.
+fn middle(corners: &[Point3<f64>], normal: Vec3<f64>) -> Option<(Point3<f64>, f64)> {
+    let mut centre = *corners.first()?;
+    for side in across(normal) {
+        let (low, high) = corners
+            .iter()
+            .map(|&at| (at - centre).dot(side))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), along| {
+                (low.min(along), high.max(along))
+            });
+        centre = centre + side * (0.5 * (low + high));
+    }
+    let reach = corners
+        .iter()
+        .map(|&at| (at - centre).norm())
+        .fold(0.0, f64::max);
+    Some((centre, reach))
+}
+
+/// Two directions square to `along` and to each other, as long as it.
+fn across(along: Vec3<f64>) -> [Vec3<f64>; 2] {
+    let (dir, length) = along.direction_and_length();
+    // Any direction off the line turns to one square to it.
+    let off = if dir.x.abs() < 0.5 {
+        Vec3::new(1.0, 0.0, 0.0)
+    } else {
+        Vec3::new(0.0, 1.0, 0.0)
+    };
+    let (u, _) = dir.cross(off).direction_and_length();
+    let u = u * length;
+    [u, dir.cross(u)]
+}
+
+/// **The radius of a face's circle about its middle, so that it lies on no
+/// edge of a hole**: midway between the outline, `reach` out, and the hole
+/// that comes nearest it, or [`PLANE_INSET`] of the reach where the face
+/// has none. `loops` are the face's outline and its holes.
+fn clear_radius(centre: Point3<f64>, reach: f64, loops: &[Vec<Point3<f64>>]) -> f64 {
+    let mut out: Vec<f64> = loops
+        .iter()
+        .map(|points| {
+            let far = points.iter().map(|&at| (at - centre).norm());
+            far.fold(0.0, f64::max)
+        })
+        .collect();
+    out.sort_by(f64::total_cmp);
+    match out.as_slice() {
+        [.., hole, _] => 0.5 * (reach + hole),
+        _ => PLANE_INSET * reach,
+    }
+}
+
+/// `normal` standing off `centre`, and where `round` a circle of that
+/// radius square to it about `centre`.
+fn plane_legs(centre: Point3<f64>, normal: Vec3<f64>, round: Option<f64>) -> Vec<[f32; 3]> {
+    let mut lane = LegLane::default();
+    if let Some(radius) = round {
+        let [u, v] = across(normal.direction_and_length().0 * radius);
+        let round: Vec<Point3<f64>> = (0..=CIRCLE_SIDES)
+            .map(|i| {
+                // period: angle — an angle by construction at f64, where Period::angle() would
+                // read the same τ
+                let turn = core::f64::consts::TAU * i as f64 / CIRCLE_SIDES as f64;
+                centre + u * Real::cos(turn) + v * Real::sin(turn)
+            })
+            .collect();
+        lane.polyline(&round);
+    }
+    lane.leg(centre, centre + normal);
+    lane.into_segments()
+}
+
+/// The line through `foot` along `dir`, past both ends of `body` by
+/// [`AXIS_OVERSHOOT`] of its reach, as an [`arrow`] along `dir`.
+fn axis_legs(foot: Point3<f64>, dir: Vec3<f64>, body: &[Point3<f64>]) -> Vec<[f32; 3]> {
+    let (mut low, mut high, mut across) = (f64::INFINITY, f64::NEG_INFINITY, 0.0_f64);
+    for &at in body {
+        let along = (at - foot).dot(dir);
+        low = low.min(along);
+        high = high.max(along);
+        across = across.max(((at - foot) - dir * along).norm());
+    }
+    if low > high {
+        return Vec::new();
+    }
+    let past = (high - low).max(across) * AXIS_OVERSHOOT;
+    arrow(
+        foot + dir * (low - past),
+        foot + dir * (high + past),
+        past * ARROWHEAD,
+    )
+}
+
+/// **A line from `tail` to `tip`, which it points to**: the line first,
+/// then an arrowhead `head` long in two planes, so it reads as one from
+/// any side, and a dot at each end, so that a line seen end-on is still a
+/// mark.
+fn arrow(tail: Point3<f64>, tip: Point3<f64>, head: f64) -> Vec<[f32; 3]> {
+    let mut lane = LegLane::default();
+    lane.leg(tail, tip);
+    let back = (tail - tip).direction_and_length().0 * head;
+    for side in across(back * 0.5) {
+        lane.leg(tip, tip + back + side);
+        lane.leg(tip, tip + back - side);
+    }
+    lane.leg(tail, tail);
+    lane.leg(tip, tip);
+    lane.into_segments()
+}
+
+/// **Whether the picture shows a [`Referent`]**, and why not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shown {
+    /// It is drawn, so a mark on it is seen.
+    Drawn,
+    /// It is, or its body is, out of the picture: hidden, or not drawn.
+    Hidden,
+    /// Its body is drawn and has no such entity any more.
+    Gone,
+}
+
+/// **Whether the picture `index` draws shows `what`**: what [`compose`]
+/// lights is what this answers [`Shown::Drawn`] for.
+#[must_use]
+pub fn shown(index: Option<&PickIndex>, display: &DisplayView, what: &Referent) -> Shown {
+    let Some(index) = index else {
+        return Shown::Hidden;
+    };
+    let drawn = lit(index, display, what);
+    match what {
+        _ if drawn.patch.is_some() || !drawn.legs.is_empty() => Shown::Drawn,
+        Referent::Entity(_, on)
+            if !display.hides(on.node(), on.body())
+                && index
+                    .parts()
+                    .iter()
+                    .any(|part| (part.node(), part.body()) == (on.node(), on.body())) =>
+        {
+            Shown::Gone
+        }
+        Referent::Entity(..) | Referent::Datum(_) => Shown::Hidden,
+    }
+}
+
+/// What a [`Referent`] lights: a patch, or legs.
+#[derive(Default)]
+struct Lit {
+    patch: Option<u32>,
+    legs: Vec<[f32; 3]>,
+}
+
+/// **What the picture draws of `what`**: a face's patch, an edge's
+/// polyline, a vertex's cross, a datum's square; nothing where the
+/// picture draws none of it.
+fn lit(index: &PickIndex, display: &DisplayView, what: &Referent) -> Lit {
+    use pncad::prelude::EntityKind;
+    let (name, node, body) = match what {
+        Referent::Datum(node) => {
+            return Lit {
+                legs: index
+                    .drawn_outline(*node, display)
+                    .iter()
+                    .flat_map(|polyline| LegLane::of_polyline(polyline).into_segments())
+                    .collect(),
+                patch: None,
+            };
+        }
+        Referent::Entity(name, on) => (name.clone(), on.node(), on.body()),
+    };
+    match name.kind {
+        EntityKind::Face => Lit {
+            patch: drawn_patch(index, display, &FaceSelection { name, node, body }),
+            legs: Vec::new(),
+        },
+        EntityKind::Edge => Lit {
+            legs: edge_segments(index, display, &EdgeSelection { name, node, body }),
+            patch: None,
+        },
+        EntityKind::Vertex => Lit {
+            legs: vertex_segments(index, display, &VertexSelection { name, node, body }),
+            patch: None,
+        },
+        EntityKind::Body => Lit::default(),
+    }
 }
 
 /// **Which mark a clearance row's witness wears**: the row is
@@ -740,9 +1196,22 @@ pub struct EdgeOverlay {
     pub held_refused: Option<EdgeNamesRefused>,
     /// Whether the held edges belong to a free-moved instance — one
     /// flag, because a held set is on one body
-    /// ([`crate::tree::DrawnBody`]). See
+    /// ([`crate::nodes::DrawnBody`]). See
     /// [`EdgeOverlay::selected_probed`].
     pub held_probed: bool,
+    /// **The edges, vertices and datum squares a pair's roles light**
+    /// ([`Held::pairs`]), a lane per role in [`PairRole::ALL`]'s order.
+    pub pairs: [Vec<[f32; 3]>; PairRole::ALL.len()],
+    /// **The vertices the next pick may name** ([`Held::candidates`]),
+    /// each a leg of no length: a dot (`crate::gpu`).
+    pub candidates: Vec<[f32; 3]>,
+    /// **What each role takes of the entities lit in it** ([`given`]), a
+    /// lane per role in [`PairRole::ALL`]'s order.
+    pub given: [Vec<[f32; 3]>; PairRole::ALL.len()],
+    /// **What a click where the pointer is would give each role**
+    /// (`crate::placement::PlacementEditor::offered`), as
+    /// [`EdgeOverlay::given`] is laid out.
+    pub offered: [Vec<[f32; 3]>; PairRole::ALL.len()],
     /// **Segments that are not in the document at all**: the
     /// wireframe of something a form is composing, in the same
     /// line-list shape as the marks above.
@@ -809,6 +1278,13 @@ vocabulary! {
     ///   site still shows either side of it — so a site stays seen
     ///   while its failed node is selected to fix it, its whole outline
     ///   marked, and a pick on a site edge still reads as picked.
+    /// - The vertices the next pick may name are over all of that and
+    ///   under the marks: they are choices, and a mark is a choice made.
+    /// - A pair's roles are over a held set, the point over the axis it
+    ///   may lie on, so both seats of a frame mate show where they meet.
+    /// - What a role takes is under the entity it is taken of, whose
+    ///   mark is the wider; what a click would give is over what is
+    ///   given.
     /// - The marks of a pick are last, in [`Held`]'s precedence: a mark
     ///   is the answer to "which one is that", and it is worthless where
     ///   something else covers it.
@@ -826,6 +1302,20 @@ vocabulary! {
         Site,
         /// [`EdgeOverlay::held`].
         Held,
+        /// [`EdgeOverlay::given`] of [`PairRole::First`].
+        GivenFirst,
+        /// [`EdgeOverlay::given`] of [`PairRole::Second`].
+        GivenSecond,
+        /// [`EdgeOverlay::offered`] of [`PairRole::First`].
+        OfferedFirst,
+        /// [`EdgeOverlay::offered`] of [`PairRole::Second`].
+        OfferedSecond,
+        /// [`EdgeOverlay::candidates`].
+        Candidate,
+        /// [`EdgeOverlay::pairs`] of [`PairRole::First`].
+        PairFirst,
+        /// [`EdgeOverlay::pairs`] of [`PairRole::Second`].
+        PairSecond,
         /// [`EdgeOverlay::hovered`].
         Hovered,
         /// [`EdgeOverlay::selected`].
@@ -862,6 +1352,13 @@ impl EdgeOverlay {
             EdgeLane::Preview => &self.preview,
             EdgeLane::Site => &self.site,
             EdgeLane::Held => &self.held,
+            EdgeLane::GivenFirst => &self.given[PairRole::First as usize],
+            EdgeLane::GivenSecond => &self.given[PairRole::Second as usize],
+            EdgeLane::OfferedFirst => &self.offered[PairRole::First as usize],
+            EdgeLane::OfferedSecond => &self.offered[PairRole::Second as usize],
+            EdgeLane::Candidate => &self.candidates,
+            EdgeLane::PairFirst => &self.pairs[PairRole::First as usize],
+            EdgeLane::PairSecond => &self.pairs[PairRole::Second as usize],
             EdgeLane::Hovered => &self.hovered,
             EdgeLane::Selected => &self.selected,
         }
@@ -875,14 +1372,22 @@ impl EdgeOverlay {
             EdgeLane::Held => self.held_probed,
             EdgeLane::Hovered => self.hovered_probed,
             EdgeLane::Selected => self.selected_probed,
-            // A site's legs span every stand-in a failure is lit on, of
+            // A site's legs span every stand-in a failure is lit on, and
+            // a pair's and the candidates' both sides of a relation, of
             // no one instance, so they composite over the unprobed body
             // base; the probe tint is the face's to carry.
             EdgeLane::Profile
             | EdgeLane::StandIn
             | EdgeLane::Construction
             | EdgeLane::Preview
-            | EdgeLane::Site => false,
+            | EdgeLane::Site
+            | EdgeLane::GivenFirst
+            | EdgeLane::GivenSecond
+            | EdgeLane::OfferedFirst
+            | EdgeLane::OfferedSecond
+            | EdgeLane::Candidate
+            | EdgeLane::PairFirst
+            | EdgeLane::PairSecond => false,
         }
     }
 }
@@ -918,7 +1423,7 @@ impl EdgeOverlay {
 /// A committed profile is marked in the same lanes, by its whole drawn
 /// outline ([`PickIndex::drawn_outline`]), its edit preview's while one
 /// draws it in place: hovered where the cursor
-/// is over it, selected where its node is the selection, from the tree
+/// is over it, selected where its node is the selection, from the graph
 /// or the viewport alike. Its marks are
 /// never probed: the probe flag says the mark composites over a
 /// probe-tinted body base, and an outline has no body base — the
@@ -989,6 +1494,10 @@ pub fn edge_overlay(
         held: Vec::new(),
         held_refused: None,
         held_probed: false,
+        pairs: Default::default(),
+        candidates: Vec::new(),
+        given: Default::default(),
+        offered: Default::default(),
         preview: Vec::new(),
         construction: Vec::new(),
         profiles: Vec::new(),
@@ -1194,7 +1703,7 @@ impl LegLane {
 ///
 /// **Made, not merely drawn under.** A patch belongs to the node that
 /// MINTED the entity its name denotes, which
-/// [`crate::tree::feature_of`] reads off the name's own
+/// [`crate::nodes::feature_of`] reads off the name's own
 /// carry-through segments: a fillet's `From { of: f }` face is still
 /// the target's face `f`, so a fillet's extent is the blends and
 /// corners it created and nothing else. Which node DRAWS a patch is a
@@ -1213,8 +1722,8 @@ impl LegLane {
 /// marks the drawn bodies deriving from it
 /// ([`crate::display::drawn_deriving_from`]): a profile's line and the wall it
 /// swept are one thing seen twice. Which node minted a patch is the one
-/// feature rule ([`crate::tree::feature_of`]), so the focus of a face pick
-/// is the feature the tree and the property header name, a name the
+/// feature rule ([`crate::nodes::feature_of`]), so the focus of a face pick
+/// is the feature the graph and the property header name, a name the
 /// attribution walk cannot classify included.
 ///
 /// The marking is per NODE. While the panel edits one step of a
@@ -1229,8 +1738,8 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
         Selection::None => Vec::new(),
         Selection::Node(node) => vec![*node],
         // The feature the face IS, not the placement that drew it — the
-        // same inversion the tree and the panel read
-        // (`FaceSelection::feature`), so a click and a tree selection
+        // same inversion the graph and the panel read
+        // (`FaceSelection::feature`), so a click and a graph selection
         // of one feature mark one set.
         Selection::Face(face) => vec![face.feature()],
         // The feature the EDGE is, by the same inversion: an edge is
@@ -1259,7 +1768,7 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
         .ids()
         .filter_map(|id| {
             let name = index.name_of(id).ok()?;
-            Some((id, attribute(name), crate::tree::feature_of(name)))
+            Some((id, attribute(name), crate::nodes::feature_of(name)))
         })
         .collect();
     let mut out = BTreeSet::new();
@@ -1270,7 +1779,7 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
 }
 
 /// A drawn patch, the nodes its name passes through, and the feature it
-/// is ([`crate::tree::feature_of`]).
+/// is ([`crate::nodes::feature_of`]).
 type Made = (u32, NameOrigin, RecipeNodeId);
 
 /// The patches ONE node is responsible for: what it minted, else what
@@ -1807,7 +2316,8 @@ mod tests {
             .collect();
         let held = |body| Held {
             faces: [None; HELD_FACES],
-            entities: [None, None],
+            pairs: &[],
+            candidates: &[],
             edges: Some(HeldEdges {
                 node: copy,
                 body,

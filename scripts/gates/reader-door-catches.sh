@@ -50,7 +50,7 @@
 #    outside it. Red on an unmarked site, an unknown class, a malformed
 #    marker, and a marker no site's walk meets.
 #
-# 3. A DEBT, counted against the merge base: each catch of a LOGGED
+# 3. A DEBT, counted against the base: each catch of a LOGGED
 #    door's outcome (`decide` and its kin) not propagated
 #    (`work/attempts/a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered.md`).
 #    The same counter runs on the base's tree (`GATE_BASE`) and this
@@ -123,11 +123,11 @@ gate() {
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates
-    base_note="no file's logged count above the base $GATE_BASE's"
+    base_note="no file's logged count above $GATE_BASE_READ"
   fi
   if [ -s "$raised" ]; then
     cat "$raised"
-    gate_error "a file catches a logged door's undecided outcome more often than at the merge base (above): try readings in turn through geom_core::k_stats::read_in_turn, or propagate the refusal. A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`)"
+    gate_error "a file catches a logged door's undecided outcome more often than before this change (above): try readings in turn through geom_core::k_stats::read_in_turn, or propagate the refusal. A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`)"
     failed=1
   fi
   # The sites, for the marker walk: file, line, word, ordinal, shape, text.
@@ -281,6 +281,10 @@ plant_logged_unmarked() {
   printf 'pub fn reader(b: Band) -> bool {\n    decide("n", m, b).is_ok()\n}\n' > "$1/crates/planted/src/lib.rs"
 }
 
+append_logged() {
+  printf 'pub fn reader(b: Band) -> bool {\n    decide("n", m, b).is_ok()\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+
 plant_detached_unreasoned() {
   mkdir -p "$1/crates/planted/src"
   printf 'pub fn quiet() -> u8 {\n    let (v, _) = k_stats::detached(|| 1);\n    v\n}\n' > "$1/crates/planted/src/lib.rs"
@@ -308,7 +312,7 @@ plant_in_a_test_module() {
 
 # THE SCANNER'S FORMS, each a catch of a logged door's outcome the
 # counter must count (the forms two reviews planted). Run straight
-# through the scanner: the merge-base delta needs a base, which a
+# through the scanner: the delta needs a base, which a
 # planted tree has none of.
 scanner_counts() {
   local form=$1 out
@@ -350,6 +354,8 @@ gate_selftest() {
   gate_selftest_passes "a logged catch, marked" plant_logged_marked
   gate_selftest_passes "a logged catch, unmarked (a debt held by the base's count)" plant_logged_unmarked
   gate_selftest_passes "a cast inside a #[cfg(test)] module" plant_in_a_test_module
+  gate_selftest_main_merge append_logged "more often than before this change" \
+    "RAISED logged crates/clean/src/lib.rs: 1 -> 3" "RAISED logged crates/clean/src/lib.rs: 3 -> 4"
   scanner_counts 'decide("n", m, b).is_ok()'
   scanner_counts 'decide("n", m, b) == Ok(Sign::Positive)'
   scanner_counts 'if let Err(_) = decide("n", m, b) { return 1; }'

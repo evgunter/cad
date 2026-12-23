@@ -606,8 +606,8 @@ jobs:
     # that says so, below). The env block is topo-scalpel's too, since both
     # restore `nightly-opt2` (scripts/gates/build-default-env-agrees.sh).
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "2"
       CARGO_PROFILE_TEST_OPT_LEVEL: "2"
@@ -778,8 +778,8 @@ jobs:
     if: needs.gate.outputs.run == 'true'
     timeout-minutes: 45
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "2"
       CARGO_PROFILE_TEST_OPT_LEVEL: "2"
@@ -804,10 +804,11 @@ jobs:
     # Not `success()`: a red step after the upload says nothing about the
     # archive, and the rows still run from it.
     if: '!cancelled() && needs.full-suite-build.outputs.archived == ''true'''
-    timeout-minutes: 120
+    timeout-minutes: 200
     # A row with more test time than one runner gets through in its budget
     # runs as `--partition hash:k/n` shards: the default row (about 7.5 hours
-    # of test time on 2026-12-05) in three, the 1e-12 row in five.
+    # of test time on 2026-12-05) in three, the 1e-6 row (over 10 hours on
+    # 2026-12-20) in two, the 1e-12 row in five.
     # `full-suite-coverage` lists the legs too.
     strategy:
       fail-fast: false
@@ -816,7 +817,8 @@ jobs:
           - {eps: default, partition: 'hash:1/3', part: 1of3}
           - {eps: default, partition: 'hash:2/3', part: 2of3}
           - {eps: default, partition: 'hash:3/3', part: 3of3}
-          - eps: 1e-6
+          - {eps: 1e-6, partition: 'hash:1/2', part: 1of2}
+          - {eps: 1e-6, partition: 'hash:2/2', part: 2of2}
           - {eps: 1e-12, partition: 'hash:1/5', part: 1of5}
           - {eps: 1e-12, partition: 'hash:2/5', part: 2of5}
           - {eps: 1e-12, partition: 'hash:3/5', part: 3of5}
@@ -843,12 +845,11 @@ jobs:
         with:
           name: full-suite-archive
           path: ${{ runner.temp }}/archive
-      # The 1e-12 legs' runners were shut down mid-suite on every night from
-      # 2026-11-28 to 2026-12-05, each leg at a reproducible point in its
-      # order; the build job's swap is for the same kind of peak.
-      - name: add 12 GB of swap
+      # For the rows that hold more than the runner has: what the suite's
+      # cgroup (below) pages out goes here.
+      - name: add 20 GB of swap
         run: |
-          sudo fallocate -l 12G /suite.swap
+          sudo fallocate -l 20G /suite.swap
           sudo chmod 600 /suite.swap
           sudo mkswap /suite.swap
           sudo swapon /suite.swap
@@ -857,17 +858,40 @@ jobs:
       # running as failed and writes its junit report for the steps below;
       # one that ignores the interrupt is killed GRACE_MIN later. Their sum
       # stays under this step's timeout-minutes, which kills with no report.
-      # The sampler's lines in this log outlive a runner shutdown.
+      # The budget is a ceiling, for a leg on a slow runner: the same tests
+      # take up to 1.7 times as long on one hosted runner as on another. The
+      # sampler's lines in this log outlive a runner shutdown.
+      #
+      # The suite runs in a cgroup whose memory.max keeps memory free for the
+      # runner's agent. Past it the suite pages itself out, and with the swap
+      # full the kernel kills the largest test, which is one named red row
+      # where the whole runner's exhaustion loses the leg and its log. There
+      # is no memory.high, unlike the build's: with the swap full it puts
+      # every allocating test to sleep (0.4 s per 256 KB at 1 GB over), so
+      # the runaway row would never reach the kill and would slow the others
+      # into their 30-minute end.
       - name: the whole suite at this eps (the ci profile with its slow-set filter ignored)
-        timeout-minutes: 115
+        timeout-minutes: 190
         env:
           EPS: ${{ matrix.eps }}
           PARTITION: ${{ matrix.partition }}
           LABEL: eps ${{ matrix.eps }}${{ matrix.part && format(' {0}', matrix.part) || '' }}
-          BUDGET_MIN: 105
+          BUDGET_MIN: 180
           GRACE_MIN: 5
+          SUITE_MEMORY_MAX: 12G
         run: |
           [ "$EPS" = default ] || export CAD_TOLERANCE_EPS="$EPS"
+          cg=/sys/fs/cgroup/nightly-suite
+          cap_suite() {
+            { grep -qw memory /sys/fs/cgroup/cgroup.subtree_control \
+                || echo +memory | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null; } &&
+              sudo mkdir -p "$cg" &&
+              echo "$SUITE_MEMORY_MAX" | sudo tee "$cg/memory.max" >/dev/null &&
+              echo $$ | sudo tee "$cg/cgroup.procs" >/dev/null &&
+              echo "the suite runs in $cg (memory.max $(cat "$cg/memory.max") bytes)"
+          }
+          # An uncapped leg can still report; a leg that never starts cannot.
+          cap_suite || echo "::warning title=$LABEL has no memory cap::the cgroup could not be set up (above), so a test that outgrows the runner takes this leg with it"
           scripts/ci-resource-sampler.sh 120 &
           sampler=$!
           rc=0
@@ -878,6 +902,8 @@ jobs:
             --profile ci --ignore-default-filter --no-fail-fast \
             ${PARTITION:+--partition "$PARTITION"} || rc=$?
           kill "$sampler" || true
+          echo "the suite cgroup's memory.events: $(tr '\n' ' ' < "$cg/memory.events" || true)"
+          echo "its peak: $(( $(cat "$cg/memory.peak" 2>/dev/null || echo 0) / 1048576 )) MB of memory, $(( $(cat "$cg/memory.swap.peak" 2>/dev/null || echo 0) / 1048576 )) MB of swap"
           # Before nextest-failures.py, which deletes the junit report.
           cp target/nextest/ci/junit.xml "$RUNNER_TEMP/junit.xml" 2>/dev/null || true
           scripts/nextest-failures.py "$LABEL" "$rc"
@@ -888,6 +914,12 @@ jobs:
           esac
           if [ -n "$msg" ]; then
             echo "::error title=$LABEL ran out of time::$msg"
+            echo "FAIL [$LABEL] $msg" >> "$RUNNER_TEMP/nextest-failures.txt"
+          fi
+          killed=$(awk '$1 == "oom_kill" {print $2}' "$cg/memory.events" 2>/dev/null || true)
+          if [ "${killed:-0}" -gt 0 ]; then
+            msg="$LABEL ran out of memory: the kernel killed $killed of its processes, past the ${SUITE_MEMORY_MAX} cap with the swap full too. Each killed test is reported as aborted with signal 9, and the sampler's lines show what it held"
+            echo "::error title=$LABEL ran out of memory::$msg"
             echo "FAIL [$LABEL] $msg" >> "$RUNNER_TEMP/nextest-failures.txt"
           fi
           exit $rc
@@ -926,7 +958,7 @@ jobs:
       - name: every eps row reported every listed test
         run: |
           scripts/full-suite-coverage.py "$RUNNER_TEMP/test-list.json" "$RUNNER_TEMP/junit" \
-            default-1of3 default-2of3 default-3of3 1E-06 \
+            default-1of3 default-2of3 default-3of3 1E-06-1of2 1E-06-2of2 \
             1E-12-1of5 1E-12-2of5 1E-12-3of5 1E-12-4of5 1E-12-5of5
   # Names the merge that turned each test red at an eps row where the last
   # scheduled main nightly to report it had it green. Scheduled runs only:
@@ -952,15 +984,15 @@ jobs:
     #   an orphan surface across 21 sweep rows
     #   (work/topo/mfkrh-leaves-an-orphan-surface-under-the-per-op-scalpel.md;
     #   the row that brings the scalpel back is
-    #   work/ciw/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md).
+    #   work/vigil/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md).
     name: suite under --all-features (default eps)
     runs-on: ubuntu-latest
     needs: gate
     if: needs.gate.outputs.run == 'true'
     timeout-minutes: 150
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
@@ -1299,6 +1331,18 @@ jobs:
                     "look at what the gate runs and at the queue (work/ciw/latency-cut.md)")
               sys.exit(1)
           PY
+  busy-mode:
+    name: CI busy mode left on (alarm)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: red if busy mode is on and PR CI was not queueing over the last 24 h
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci-busy.py nightly
   record:
     name: record that the nightly ran
     runs-on: ubuntu-latest
@@ -1323,7 +1367,12 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag "$tag" "$SHA"
-          git push origin "refs/tags/$tag"
+          # GitHub can refuse a push on a timeout of its own (2026-12-23).
+          for wait in 20 60 0; do
+            if git push origin "refs/tags/$tag"; then break; fi
+            [ "$wait" != 0 ] || exit 1
+            sleep "$wait"
+          done
           echo "recorded $tag" >> "$GITHUB_STEP_SUMMARY"
   interaction-limit:
     name: re-arm the collaborators-only interaction limit

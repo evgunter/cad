@@ -11,11 +11,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use crate::m10_8_r2_probes_interval::{pad_first_leg_by_angle, splitting_scale};
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{
     DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS, DriveConfig, ParamBoxVerdict, drive,
 };
-use editor_core::{CancelToken, EvalOptions, Evaluation, NodeResult, ProfileDoc, evaluate};
+use editor_core::{
+    CancelToken, EvalOptions, Evaluation, NodeStanding, ProfileDoc, Stand, evaluate,
+};
 use geom_core::sym::{DriveMemo, with_session_memo_retry};
 use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRetry, SymRules, Tol};
 
@@ -30,10 +33,7 @@ fn budget() -> SymBudget {
 /// in lowest terms (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`)
 /// the pad freezes nothing the ladder takes at the drive's default, so
 /// the rows that need a retry read it where its forms still outgrow the
-/// budget: 64 terms. Up to `3e6·ε` the read door certifies the pad whole
-/// at its root box, retrying 5 decisions; at `1e7·ε` the three-leaf
-/// drive splits into two leaves and retries 15 (measured, the test
-/// profile, with the tangent touch reading the fillet seams' identity).
+/// budget: 64 terms. A drive splits it from [`splitting_scale`] on.
 const RETRY_TERMS: usize = 64;
 
 fn retry_budget() -> SymBudget {
@@ -49,7 +49,7 @@ fn retry_budget() -> SymBudget {
 /// ladder's kept-atom attempt decides some of them. (At the drive's
 /// default budget, in lowest terms, nothing of the pad retries.)
 fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
-    crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
+    pad_first_leg_by_angle(scale, tol).0
 }
 
 /// A document with neither family, part nor product gather: R2's
@@ -126,33 +126,29 @@ fn read_at(doc: &ProfileDoc, budget: SymBudget, tol: Tol) -> Read {
         let (ev, session) = leaf(doc, &box_, &table, budget, tol);
         let mut nodes = SymCounts::default();
         for id in &ev.order {
-            let record = match ev.result(*id) {
-                Some(NodeResult::Ok(v)) => {
-                    let key = format!("{id:?} {:?} {:?}", v.content_key, v.naming_key);
+            let record = match ev.stand(*id) {
+                // A value, or a family that is no one value, keyed and
+                // recorded as a value is.
+                Ok(s) => {
+                    let key = format!("{id:?} {:?} {:?}", s.content_key(), s.naming_key());
                     let text = format!(
                         "{:?} | {:?} | {:?} | {:?}",
-                        v.verdicts, v.escalations, v.marks, v.sym
+                        s.verdicts(),
+                        s.escalations(),
+                        s.marks(),
+                        s.sym()
                     );
                     let seen = out.results.entry(key).or_default();
                     out.repeats += usize::from(!seen.is_empty());
                     seen.insert(text);
-                    &v.sym
+                    s.sym()
                 }
-                // A family that is no one value, keyed and recorded as a
-                // value is.
-                Some(NodeResult::Members(f)) => {
-                    let key = format!("{id:?} {:?} {:?}", f.content_key, f.naming_key);
-                    let text = format!(
-                        "{:?} | {:?} | {:?} | {:?}",
-                        f.verdicts, f.escalations, f.marks, f.sym
-                    );
-                    let seen = out.results.entry(key).or_default();
-                    out.repeats += usize::from(!seen.is_empty());
-                    seen.insert(text);
-                    &f.sym
+                Err(NodeStanding::Failed { .. }) => {
+                    &crate::fixture::own_failure(&ev, *id)
+                        .expect("a failed node's own error")
+                        .sym
                 }
-                Some(NodeResult::Failed(e)) => &e.sym,
-                Some(NodeResult::Poisoned { .. }) | None => continue,
+                Err(_) => continue,
             };
             nodes.absorb(record.counts());
             out.retried += record.counts().retried;
@@ -197,7 +193,7 @@ fn assert_one_result_per_key(label: &str, read: &Read) {
 #[test]
 fn one_key_one_result_across_leaves_in_a_drive_that_retries() {
     let tol = Tol::witness();
-    let read = read_at(&retrying(1.0e1, tol), retry_budget(), tol);
+    let read = read_at(&retrying(1.0e1 * tol.eps(), tol), retry_budget(), tol);
     println!(
         "retrying: {} keys, {} repeats, retried {}, registrations {}",
         read.results.len(),
@@ -287,11 +283,14 @@ fn driven(
 #[test]
 fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without() {
     let tol = Tol::witness();
-    // The pad past the box it certifies whole, so the drive splits (up to
-    // 3e6·ε the read door certifies it whole); its leaves are the
-    // costliest here, so three of them.
+    // The pad past the box it certifies whole, so the drive splits; its
+    // leaves are the costliest here, so three of them.
     for (label, doc, max_leaves) in [
-        ("retrying", retrying(1.0e7, tol), (3, RETRY_TERMS)),
+        (
+            "retrying",
+            retrying(splitting_scale(tol), tol),
+            (3, RETRY_TERMS),
+        ),
         ("registering", registering(tol), (8, DEFAULT_SYM_MAX_TERMS)),
     ] {
         let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);
@@ -325,11 +324,14 @@ fn carried(ev: &Evaluation<Sym<Interval>>) -> (SymCounts, usize) {
     let mut sum = SymCounts::default();
     let mut registrations = 0;
     for id in &ev.order {
-        let record = match ev.result(*id) {
-            Some(NodeResult::Ok(v)) => &v.sym,
-            Some(NodeResult::Members(f)) => &f.sym,
-            Some(NodeResult::Failed(e)) => &e.sym,
-            Some(NodeResult::Poisoned { .. }) | None => continue,
+        let record = match ev.stand(*id) {
+            Ok(s) => s.sym(),
+            Err(NodeStanding::Failed { .. }) => {
+                &crate::fixture::own_failure(ev, *id)
+                    .expect("a failed node's own error")
+                    .sym
+            }
+            Err(_) => continue,
         };
         sum.absorb(record.counts());
         registrations += record.registrations();
@@ -392,7 +394,7 @@ fn a_familys_value_carries_its_members_records() {
         5.0e-3,
     );
     let (ev, session) = one_leaf(&doc, None, None, &table(), tol);
-    let Some(NodeResult::Members(family)) = ev.result(row) else {
+    let Ok(Stand::Family(family)) = ev.stand(row) else {
         panic!("the row builds");
     };
     let members = &family.members;
@@ -492,7 +494,7 @@ fn a_parts_run_is_the_parts_and_its_identities_reach_its_instance() {
         ev.parts_sym[0].1.counts().decisions() > 0,
         "the part decided"
     );
-    let Some(NodeResult::Ok(placed)) = ev.result(instance) else {
+    let Ok(placed) = ev.usable(instance) else {
         panic!("the instance builds");
     };
     assert_eq!(
@@ -656,8 +658,8 @@ fn a_family_whose_members_register_carries_their_identities() {
     let tol = Tol::witness();
     let (doc, family) = family_of_cylinders(tol);
     let (ev, session) = one_leaf(&doc, None, None, &table(), tol);
-    let Some(NodeResult::Members(value)) = ev.result(family) else {
-        panic!("the family builds: {:?}", ev.result(family).map(|_| ()));
+    let Ok(Stand::Family(value)) = ev.stand(family) else {
+        panic!("the family builds: {:?}", ev.stand(family).map(|_| ()));
     };
     let members = &value.members;
     let of_members: usize = members
@@ -690,7 +692,7 @@ fn a_reader_of_a_member_reads_that_members_record_and_a_reader_of_the_family_all
     let (doc, one) = crate::fixture::member(doc, family, 1);
     let (doc, all) = crate::fixture::union_of_families(doc, &[family]);
     let (ev, _) = one_leaf(&doc, None, None, &table(), tol);
-    let Some(NodeResult::Members(value)) = ev.result(family) else {
+    let Ok(Stand::Family(value)) = ev.stand(family) else {
         panic!("the family builds");
     };
     let members = &value.members;
@@ -700,9 +702,9 @@ fn a_reader_of_a_member_reads_that_members_record_and_a_reader_of_the_family_all
         .map(|(_, member)| member.sym.registrations())
         .collect();
     assert!(of.iter().all(|&n| n > 0), "each member registered: {of:?}");
-    let read = |id| match ev.result(id) {
-        Some(NodeResult::Ok(v)) => v.sym.read(),
-        Some(NodeResult::Failed(e)) => e.sym.read(),
+    let read = |id| match (ev.stand(id), crate::fixture::own_failure(&ev, id)) {
+        (Ok(Stand::Value(v)), _) => v.sym.read(),
+        (_, Some(e)) => e.sym.read(),
         _ => panic!("the reader ran"),
     };
     // What each member was itself built over: the profile's record,
@@ -739,8 +741,8 @@ fn two_instances_of_one_part_read_one_run() {
     let doc = crate::fixture::assemble_world_copies(doc);
     let (ev, session) = one_leaf(&doc, Some(Arc::new(OneDoc(part))), None, &table(), tol);
     assert_eq!(ev.parts_sym.len(), 1, "one part run for two instances");
-    let identities = |id| match ev.result(id) {
-        Some(NodeResult::Ok(v)) => v.sym.registrations(),
+    let identities = |id| match ev.usable(id) {
+        Ok(v) => v.sym.registrations(),
         _ => panic!("the instance builds"),
     };
     assert!(
@@ -833,9 +835,10 @@ fn a_family_with_a_member_taken_from_an_earlier_leaf_carries_that_members_record
     let served = over(&half, Some(&parent), &shared);
     let fresh = over(&half, None, &table());
     let members = |ev: &Evaluation<Sym<Interval>>| {
-        ev.result(row)
-            .and_then(NodeResult::members)
-            .cloned()
+        ev.stand(row)
+            .ok()
+            .and_then(Stand::family)
+            .map(|family| Arc::clone(&family.members))
             .expect("the row is a family")
     };
     let taken: Vec<bool> = members(&served)
@@ -849,8 +852,8 @@ fn a_family_with_a_member_taken_from_an_earlier_leaf_carries_that_members_record
         "some members are taken and some rebuilt: {taken:?}"
     );
     let record = |ev: &Evaluation<Sym<Interval>>| {
-        let Some(NodeResult::Members(v)) = ev.result(row) else {
-            panic!("the row built: {:?}", ev.result(row).map(|_| ()))
+        let Ok(Stand::Family(v)) = ev.stand(row) else {
+            panic!("the row built: {:?}", ev.stand(row).map(|_| ()))
         };
         (v.sym.counts(), v.sym.registrations(), v.sym.read())
     };

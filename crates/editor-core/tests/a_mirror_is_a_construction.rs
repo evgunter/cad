@@ -8,11 +8,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{self, len};
-use editor_core::EntityKey;
+use editor_core::names::EntityKey;
 use editor_core::{
-    Bodies, CancelToken, CapEnd, EditError, EntityKind, Entry, EvalOptions, Evaluation, NamedCell,
-    NamedCoincidence, Node, NodeErrorKind, NodeResult, Operand, OperandSlot, ProfileDoc, Proof,
-    RecipeNodeId, RoleSeg, Rung, SlotKind, StableName, VarKind, coincide, evaluate,
+    Bodies, CancelToken, CapEnd, EditError, EntityKind, EvalOptions, Evaluation, Formula,
+    LoopProgram, NamedCell, NamedCoincidence, Node, NodeErrorKind, Operand, OperandSlot,
+    ProfileDoc, ProfileProgram, Proof, RecipeNodeId, RoleSeg, Rung, SlotKind, StableName, VarKind,
+    coincide, evaluate, names::Entry,
 };
 use geom_core::Tol;
 use topo::Body;
@@ -56,8 +57,8 @@ fn plate() -> (ProfileDoc, RecipeNodeId) {
 }
 
 fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &Body<f64> {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => (v.payload.output_body(0).expect("one body")).body(),
+    match ev.usable(id) {
+        Ok(v) => (v.payload.output_body(0).expect("one body")).body(),
         other => panic!("node {id:?} did not build: {other:?}"),
     }
 }
@@ -337,7 +338,7 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         },
     );
     assert!(
-        matches!(eval(&doc).nodes.get(&mirror), Some(NodeResult::Ok(_))),
+        eval(&doc).usable(mirror).is_ok(),
         "the mirror builds in the plate's space"
     );
     let moved = editor_core::apply(
@@ -354,12 +355,16 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
     .doc;
     let text = editor_core::save(&moved, Tol::witness()).expect("the stranded document saves");
     let loaded = editor_core::load(&text, Tol::witness()).expect("and loads");
-    match eval(&loaded).nodes.get(&mirror) {
-        Some(NodeResult::Failed(refusal)) => assert!(
+    let ev = eval(&loaded);
+    match fixture::own_failure(&ev, mirror) {
+        Some(refusal) => assert!(
             matches!(refusal.kind, NodeErrorKind::SpaceMismatch { .. }),
             "{refusal:?}"
         ),
-        other => panic!("a stranded mirror refuses at evaluation, got {other:?}"),
+        None => panic!(
+            "a stranded mirror refuses at evaluation, got {:?}",
+            ev.stand(mirror)
+        ),
     }
 }
 
@@ -553,7 +558,7 @@ fn vertices_at(ev: &Evaluation<f64>, node: RecipeNodeId, at: &[[f64; 3]]) -> Vec
                 .iter()
                 .filter(|(n, _)| n.kind == EntityKind::Vertex)
                 .filter(|(n, _)| match fixture::key_of(t, "a vertex", n) {
-                    editor_core::EntityKey::Vertex(v) => {
+                    editor_core::names::EntityKey::Vertex(v) => {
                         fixture::point(b, v).equals_exactly(geom_core::Point3::from_array(*p))
                     }
                     _ => false,
@@ -809,12 +814,14 @@ fn the_symmetric_plate_corpus_documents_seam_is_its_face_read_twice() {
 
 /// `loops` on the xy plane, extruded `0.5`.
 fn extruded(loops: Vec<Vec<(f64, f64)>>) -> (ProfileDoc, RecipeNodeId) {
-    let (doc, p) = fixture::on_frame(
+    extruded_profile(fixture::desc(loops))
+}
+
+/// `profile` on the xy plane, extruded `0.5`.
+fn extruded_profile(profile: ProfileProgram<Formula>) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, p) = fixture::insert(
         ProfileDoc::empty_derived("mirror_sweep", Tol::witness()),
-        [0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-        loops,
+        Node::Profile(profile),
     );
     fixture::insert(
         doc,
@@ -1122,4 +1129,101 @@ fn a_slid_copys_wall_is_not_on_the_plates_plane() {
         checked += 1;
     }
     assert!(checked > 30, "{checked}");
+}
+
+/// The names of each row the door leaves unproven, sorted.
+fn unproven(rows: &[(NamedCoincidence, Proof)]) -> Vec<Vec<&StableName>> {
+    let mut left: Vec<_> = rows
+        .iter()
+        .filter(|(_, proof)| matches!(proof, Proof::Unproven { .. }))
+        .map(|(row, _)| names(row))
+        .collect();
+    left.sort();
+    left
+}
+
+/// The slab `[0.5, 2] × [0, 1]`'s side wall standing on `y`.
+fn wall_on(ev: &Evaluation<f64>, slab: RecipeNodeId, y: f64) -> StableName {
+    face_through(ev, slab, &[[0.5, y, 0.0], [2.0, y, 0.0], [0.5, y, 0.5]])
+}
+
+/// **A slab stated as a rectangle is square to its own walls**: drawn by
+/// the rectangle verb and mirrored across either of its `x` walls, it and
+/// its image union with every coincidence proven, the walls square to the
+/// mirror among them.
+#[test]
+fn a_rectangles_mirror_across_its_wall_proves_every_row() {
+    for x in [0.5, 2.0] {
+        let (doc, plate) = extruded_profile(ProfileProgram {
+            loops: vec![LoopProgram::rectangle(1.25, 0.5, 1.5, 1.0).unwrap()],
+            ids: Vec::new(),
+            on: None,
+        });
+        let at = [[x, 0.0, 0.0], [x, 1.0, 0.0], [x, 0.0, 0.5]];
+        let (doc, _, _, union) = symmetric(doc, plate, &at);
+        let ev = eval(&doc);
+        let rows = door(&doc, &ev, union);
+        let left = unproven(&rows);
+        assert!(left.is_empty(), "across x = {x}: {left:?}");
+        for wall in [0.0, 1.0].map(|y| wall_on(&ev, plate, y)) {
+            assert!(
+                rows.iter().any(|(row, _)| names(row) == [&wall, &wall]),
+                "across x = {x}: {wall:?} meets its image"
+            );
+        }
+    }
+}
+
+/// **The same slab by typed corners is square to the mirror only at the
+/// values typed**: across its `x = 0.5` wall the two walls square to the
+/// mirror are the rows left unproven, and its caps, which the extrude
+/// makes square to every side wall, are proven. The door is right to
+/// leave them: with the one corner `(2, 1)` moved to `(2, 1.25)`, the
+/// wall ending there and its image are two planes, and the other square
+/// wall alone is left unproven.
+#[test]
+fn typed_corners_mirror_leaves_the_square_walls_unproven() {
+    let build = |y: f64| {
+        let (doc, plate) = extruded(vec![vec![(0.5, 0.0), (2.0, 0.0), (2.0, y), (0.5, 1.0)]]);
+        let at = [[0.5, 0.0, 0.0], [0.5, 1.0, 0.0], [0.5, 0.0, 0.5]];
+        let (doc, _, mirror, union) = symmetric(doc, plate, &at);
+        let ev = eval(&doc);
+        (doc, plate, mirror, union, ev)
+    };
+    let meets = |ev: &Evaluation<f64>, union: RecipeNodeId, face: &StableName| {
+        let rows = &ev.value(union).expect("the union builds").coincidences;
+        rows.iter().any(|row| names(row) == [face, face])
+    };
+
+    let (doc, plate, _, union, ev) = build(1.0);
+    let mut walls = [0.0, 1.0].map(|y| wall_on(&ev, plate, y));
+    walls.sort();
+    assert_eq!(
+        unproven(&door(&doc, &ev, union)),
+        walls.each_ref().map(|wall| vec![wall, wall]),
+        "the two square walls, each against its image"
+    );
+    for end in [CapEnd::Start, CapEnd::End] {
+        let cap = fixture::fname(plate, RoleSeg::Cap(end));
+        assert!(meets(&ev, union, &cap), "the {end:?} cap meets its image");
+    }
+
+    let (doc, plate, mirror, union, ev) = build(1.25);
+    let leant = face_through(
+        &ev,
+        plate,
+        &[[0.5, 1.0, 0.0], [2.0, 1.25, 0.0], [0.5, 1.0, 0.5]],
+    );
+    let image = points(body(&ev, mirror), fixture::table(&ev, mirror), &leant);
+    assert!(
+        image.contains(&[-1.0, 1.25, 0.0]),
+        "the image leans the other way, off the wall's plane: {image:?}"
+    );
+    assert!(!meets(&ev, union, &leant), "two planes make no row");
+    let square = wall_on(&ev, plate, 0.0);
+    assert_eq!(
+        unproven(&door(&doc, &ev, union)),
+        [vec![&square, &square]],
+        "the wall no corner moved off still meets its image, unproven"
+    );
 }

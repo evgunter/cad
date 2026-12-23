@@ -3,6 +3,7 @@ id: a-wall-image-reads-its-branch-as-unique-only-at-its-entry
 kind: issue
 title: A wall's image reads its branch as the one within the band only at its entry: two sheets that meet within the band along the span are not read as ambiguous
 status: open
+priority: P2
 opened: 2026-12-09
 ---
 
@@ -41,3 +42,6 @@ second sheet lies within the band of the carrier farther than the
 band's zero from the path's foot, or the docs name the stretch of the
 span the uniqueness is read on and why that suffices. A row on a fold
 whose gap closes to within the band away from the entry.
+
+- 2026-12-23 — P2, unbanded until now: no body is known to reach it, and
+  the image it gives is sound.

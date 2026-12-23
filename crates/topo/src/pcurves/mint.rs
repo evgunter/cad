@@ -61,6 +61,17 @@ pub enum PcurveMintError {
         /// predecessor's exit point.
         half_edge: HalfEdgeKey,
     },
+    /// The chart image of a half-edge does not meet its predecessor's on
+    /// a spline chart, a fit stands on the joint, and the gap is within
+    /// what the fits' checks bounded: another fit its check admits could
+    /// close it, so it is the drawn fits' and not shown the model's
+    /// (DL5.2). The lane's frontier; a gap past it is
+    /// [`PcurveMintError::LoopDiscontinuity`].
+    FitGap {
+        /// The half-edge whose entry point did not meet its
+        /// predecessor's exit point.
+        half_edge: HalfEdgeKey,
+    },
     /// A loop's chart walk did not close: after one full traversal the
     /// azimuth advance is neither zero nor exactly one period, or the
     /// height does not return.
@@ -185,7 +196,7 @@ pub enum PcurveMintError {
     /// surface yet, so a row on it has no chart to be derived or carried
     /// on. Never produced at rest: the minting pass and the validator
     /// skip a pending face.
-    PlaceholderChart {
+    PendingChart {
         /// The face whose boundary was asked for.
         face: FaceKey,
     },
@@ -211,9 +222,10 @@ impl PcurveMintError {
                 geom_brep::recourse::not_yet(geom_brep::recourse::RefusedArm::Undecided(cause), at),
             ),
             Self::JointWithoutRoom { .. } => Some(JOINT_WITHOUT_ROOM_RECOURSE.to_owned()),
+            Self::FitGap { .. } => Some(geom_core::NOT_YET_ENDING.to_owned()),
             Self::SingularTurn { .. } => Some(SINGULAR_TURN_RECOURSE.to_owned()),
             Self::Band(_) => Some(crate::validate::TOLERANCE.to_owned()),
-            Self::PlaceholderChart { .. } => Some(PLACEHOLDER_RECOURSE.to_owned()),
+            Self::PendingChart { .. } => Some(PENDING_SURFACE_RECOURSE.to_owned()),
             Self::Stale { .. }
             | Self::NoCarrier { .. }
             | Self::LoopDiscontinuity { .. }
@@ -255,6 +267,13 @@ impl PcurveMintError {
                  Recourse: drop the face's rows if it was edited after they were stored, \
                  for the finish to derive them again; if that derivation refuses too, repair \
                  the face's boundary"
+            ),
+            Self::FitGap { half_edge } => write!(
+                f,
+                "the pcurve of half-edge {half_edge} misses its predecessor's in its face's \
+                 spline chart by no more than the fits on that joint were certified within, \
+                 so another fit their certificates admit could meet it: the gap is the drawn \
+                 fits', not shown the face's"
             ),
             Self::LoopNotClosed { face } => write!(
                 f,
@@ -307,9 +326,9 @@ impl PcurveMintError {
                  {miss}, so the face's side of the point is not decided. {SINGULAR_TURN_RECOURSE}"
             ),
             Self::Band(e) => write!(f, "{e}"),
-            Self::PlaceholderChart { face } => write!(
+            Self::PendingChart { face } => write!(
                 f,
-                "face {face}: {}, so nothing on it can be metred. {PLACEHOLDER_RECOURSE}",
+                "face {face}: {}, so nothing on it can be metred. {PENDING_SURFACE_RECOURSE}",
                 geom_brep::PENDING_SURFACE
             ),
         }
@@ -332,7 +351,7 @@ pub(crate) const SINGULAR_TURN_RECOURSE: &str = "Recourse: open the face's corne
 
 /// The recourse for a face with no surface yet, whichever enum refuses
 /// it.
-pub(crate) const PLACEHOLDER_RECOURSE: &str = geom_brep::pcurve_cache::PLACEHOLDER_RECOURSE;
+pub(crate) const PENDING_SURFACE_RECOURSE: &str = geom_brep::pcurve_cache::PENDING_SURFACE_RECOURSE;
 
 /// A described chart the loop walk and its meters ([`chart_u_arm`],
 /// [`v_meter`]) read: the slot's surface once a door has refused a
@@ -493,6 +512,12 @@ fn derive_with<T: AtRestPolicy>(
 pub(crate) struct SeamSide<'s, T: Real>(geom_brep::SeamFace<'s, T>);
 
 impl<'s, T: Real> SeamSide<'s, T> {
+    /// The face as the seam's dihedral reads it.
+    #[cfg(test)]
+    pub(crate) fn face(&self) -> &geom_brep::SeamFace<'s, T> {
+        &self.0
+    }
+
     /// `surface` read by its implicit form; `None` on a spline chart,
     /// which [`seam_face`] reads.
     #[cfg(test)]
@@ -512,6 +537,9 @@ pub(crate) enum SeamUnread {
     Lever(geom_brep::LeverEscalation),
     /// A spline face's chart has no one normal at the point.
     Crease(geom_brep::CreaseReading),
+    /// A smooth reading at a point a fit placed
+    /// ([`geom_brep::SeamEscalation::SmoothAtAFit`]).
+    SmoothAtAFit,
 }
 
 /// **The dihedral of a seam's two faces**, each read by its kind
@@ -528,6 +556,7 @@ pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
         |refusal| match refusal {
             geom_brep::SeamEscalation::Lever(e) => SeamUnread::Lever(e),
             geom_brep::SeamEscalation::Crease(c) => SeamUnread::Crease(c),
+            geom_brep::SeamEscalation::SmoothAtAFit => SeamUnread::SmoothAtAFit,
             geom_brep::SeamEscalation::SplineReadAsAnalytic => unreachable!(
                 "a SeamSide reads every spline face at its chart: seam_face and \
              SeamSide::analytic mint no other"
@@ -571,9 +600,14 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     // selection of another reading.
     let image = pcurve_of(body, half_edge, band).ok()?;
     let uv = image.eval(geom::mid_param(t0, t1));
+    // A fit's point is charged its allowance: the arm decides.
+    let allowance = geom_brep::FitAllowance::of_image(&image, band);
+    #[cfg(test)]
+    let allowance = allowance.filter(|_| !crate::fit_mutants::seam_face_arm_dropped());
     Some(SeamSide(geom_brep::SeamFace::Spline {
         chart,
         uv: (uv.x, uv.y),
+        allowance,
     }))
 }
 
@@ -833,7 +867,7 @@ pub(crate) fn half_edge_carrier<T: Decide>(
 }
 
 /// The surface of the face `half_edge` bounds, or
-/// [`PcurveMintError::PlaceholderChart`] where that face is pending.
+/// [`PcurveMintError::PendingChart`] where that face is pending.
 #[track_caller]
 pub(super) fn half_edge_surface<T: Decide>(
     body: &Body<T>,
@@ -842,7 +876,7 @@ pub(super) fn half_edge_surface<T: Decide>(
     let face = half_edge_face(body, half_edge);
     face.surface()
         .cloned()
-        .map_err(|_| PcurveMintError::PlaceholderChart { face: face.key() })
+        .map_err(|_| PcurveMintError::PendingChart { face: face.key() })
 }
 
 /// The surface KEY of the face `half_edge` bounds (the key twin of
@@ -1366,7 +1400,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
 /// The lane is [`geom_brep::FittedLane::general_image`]: the carrier's
 /// one image on the wall, which the plane × NURBS edge certificate
 /// derives again at adopt time and at rest, handed as the `f64` fit it is
-/// to its door ([`PcurveCache::certify_general`]), which enters it at `T`
+/// to its door ([`PcurveCache::admit_fit`]), which enters it at `T`
 /// and bounds `sup_t |S(P(t)) − C(t)|` over the span against the chart.
 /// What comes back is the admitted row with its certificate, so no reader
 /// of the derivation sees the fit before its check.
@@ -1394,13 +1428,35 @@ pub(super) fn admit_general_image<T: AtRestPolicy>(
 /// compile time (`option_env!`, as `chord_join`'s mutants). Its rows are
 /// `general_lane_rows`.
 #[cfg(test)]
-mod mutants {
-    pub(super) const SITES: [&str; 1] = ["fit-walked-unadmitted"];
+pub(super) mod mutants {
+    pub(super) const SITES: [&str; 3] = [
+        "fit-walked-unadmitted",
+        "fit-gap-as-defect",
+        "every-fit-gap-is-fit-gap",
+    ];
 
-    pub(super) fn fit_walked_unadmitted() -> bool {
-        let site = "fit-walked-unadmitted";
+    fn on(site: &str) -> bool {
         debug_assert!(SITES.contains(&site), "an unlisted mutant site: {site}");
         option_env!("PCERT_RADIAL_PAIR_MUTANT") == Some(site)
+    }
+
+    pub(super) fn fit_walked_unadmitted() -> bool {
+        on("fit-walked-unadmitted")
+    }
+
+    /// A spline joint's gap at a fit, within the fits' allowance,
+    /// reported as the body's defect (`PinMiss::Discontinuity`) rather than
+    /// the lane's frontier (`decision::fit_gap_within_allowance`; its row
+    /// is `fitted_arm_rows`' within-allowance row).
+    pub(in crate::pcurves) fn fit_gap_as_defect() -> bool {
+        on("fit-gap-as-defect")
+    }
+
+    /// Every definite spline joint gap at a fit read as the lane's
+    /// frontier, whatever its size (`decision::fit_gap_within_allowance`;
+    /// its row is `fitted_arm_rows`' far-gap row).
+    pub(in crate::pcurves) fn every_fit_gap_is_fit_gap() -> bool {
+        on("every-fit-gap-is-fit-gap")
     }
 }
 
@@ -1431,9 +1487,10 @@ pub(super) fn derive_chart_foot<T: AtRestPolicy>(
 /// A chart foot [`derive_chart_foot`] measured, in `T`: Newton's
 /// `f64`, so each coordinate enters as a computed value.
 pub(super) fn computed_foot<T: Real>(foot: geom_core::Point2<f64>) -> Point2<T> {
-    // from_computed: owed(an-admitted-fit-is-a-pcurve-arm-of-its-own) — computed_foot:
+    // from_computed: owed(from-computed-claims-a-zero-tangent-at-a-dual) — computed_foot:
     //   a measured chart foot a candidate iso line is built on, checked as the whole candidate at
-    //   the probe: the same class as the admitted fit's own arm
+    //   the probe; the iso line is no fit, so the fit arm does not hold it, and at a dual the
+    //   foot enters with a zero tangent
     foot.map(T::from_computed)
 }
 
@@ -1832,11 +1889,13 @@ pub(super) fn v_meter<T: Real>(chart: DescribedChart<'_, T>) -> SupSpeed<T> {
 /// (sphere, torus, a net closed in `v`: [`chart_v_period`]): `image`
 /// moved `k` periods along the second channel
 /// ([`Pcurve::shift_branch_v`]); the walk and the lift read the one map.
+///
+/// `None` for a fit, which nothing maps (DL5.3).
 pub(crate) fn shift_v_branch<T: Decide>(
     pcurve: &Pcurve<T>,
     k: i32,
     period: Period<T>,
-) -> Pcurve<T> {
+) -> Option<Pcurve<T>> {
     pcurve.shift_branch_v(k, period)
 }
 
@@ -2048,7 +2107,7 @@ fn carry_rows<T: AtRestPolicy>(
         // A producer that moved the edge's interval under the row
         // refuses here, not later at tier 3.
         row_interval(body, he, row, &carrier, band)?;
-        let surface = surface.map_err(|_| PcurveMintError::PlaceholderChart { face })?;
+        let surface = surface.map_err(|_| PcurveMintError::PendingChart { face })?;
         let restated = row
             .restated(&carrier, surface, band, T::fitted_lane())
             .map_err(|error| PcurveMintError::Certify {
