@@ -42,3 +42,12 @@ bounds how many the bracket places.
 of nodes: for example a trial scope around each placement
 (`geom_core::k_stats::trial` drops a scope's mints), if the answer read
 from it is a plain verdict.
+
+**The ask's decision log has the same shape** (PR 9857's review). The
+crossing proof's search is bounded for one path, and an ask's log is
+that bound times its pairs. Each pair is read each way round (`passes`,
+twice), and each reading logs up to nine stations and 1,024 pieces for
+each end of its interval (`injective::END_READINGS`). At 65,536 pairs
+that is `65,536 × 2 × (9 + 2·1,024) = 2.7e8` entries. It is a ceiling: the
+most one search has been seen to read is 157, and the parameters it reads
+beside its pieces are not logged.

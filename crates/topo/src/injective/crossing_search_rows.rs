@@ -1,8 +1,9 @@
 //! Rows of the crossing proof's search ([`where_it_meets`]): the interval
-//! it answers against the halving of every undecided piece, over point
-//! values and families, the pieces it reads, each piece's value
-//! ([`over_segment`]), and the bodies whose embedding question asks it
-//! over a family.
+//! it answers, over point values and families, against the parameters
+//! where the path can meet the carrier; the pieces it reads; each piece's
+//! value ([`over_segment`]); and a body whose embedding question asks it
+//! over a family. The body it was built for is extruded:
+//! `sweep`'s `a_notched_plate_over_a_family_ends_at_its_pairs`.
 
 use super::*;
 use crate::clearance::{
@@ -26,6 +27,11 @@ fn undecided(v: Interval) -> bool {
 /// Every undecided piece halved, both halves read, until a piece lies
 /// within the band, spans no more than it, or no longer halves: the hull
 /// of the pieces left. For values each point of which narrows to the band.
+///
+/// These are the search's own stops, so against it this shows that
+/// reading two ends finds the hull of reading every piece, and that no
+/// stop fires early. It is no witness that a stop is sound:
+/// [`holds_the_undecided`] is, which reads no piece.
 fn exhaustive(value: &impl Fn(Range) -> Interval, s: Range) -> Option<Range> {
     let (v, past) = (value(s), band().escalate());
     if !undecided(v) {
@@ -56,7 +62,8 @@ fn searched(value: &impl Fn(Range) -> Interval) -> (Option<Range>, usize) {
     (met, read.get())
 }
 
-/// Every sampled parameter whose value alone is undecided is in `met`.
+/// Every sampled parameter whose value alone is undecided is in `met`: a
+/// parameter where the path can meet the carrier, by no piece and no stop.
 fn holds_the_undecided(value: &impl Fn(Range) -> Interval, met: Option<Range>, what: &str) {
     for i in 0..=20_000 {
         let t = f64::from(i) / 20_000.0;
@@ -93,7 +100,6 @@ fn a_value_that_narrows_is_searched_to_the_band_at_both_ends() {
     }
     let twice = |s: Range| {
         let t = Interval::from_bounds(s.0, s.1);
-        let at = |x: f64| Interval::from_bounds(x, x);
         (t - at(0.2)) * (t - at(0.7))
     };
     let (met, read) = searched(&twice);
@@ -136,7 +142,8 @@ fn a_family_wider_than_the_band_ends_in_a_few_pieces() {
 /// readings**: a value clear of the band everywhere, undecided over every
 /// piece longer than `2^-12`, so that all 8,191 pieces would be read
 /// before it is known to meet nothing. Each end stops where it has got
-/// to, short of the other, and what it passed is decided.
+/// to, short of the other. [`exhaustive`] shows here only that the value
+/// meets nothing once every piece is read.
 #[test]
 fn a_search_out_of_readings_answers_what_it_has_not_passed() {
     let past = band().escalate();
@@ -154,23 +161,93 @@ fn a_search_out_of_readings_answers_what_it_has_not_passed() {
     );
 }
 
-fn point(x: f64) -> Interval {
-    Interval::from_bounds(x, x)
+/// **A search out of readings holds every parameter it has not decided**:
+/// a path `2·past` clear of the carrier but for two dips to it, about `c`
+/// and `1 − c`, undecided within an eighth of a `2^-12` leaf of each. As
+/// above, a piece longer than a leaf is undecided wherever it lies, so
+/// each end spends its readings on the way in. The dip stands at each leaf
+/// of the first quarter in turn, before and past where the readings run
+/// out, so at one of them it is in the first piece an end has not read.
+/// Red if a search out of readings drops that piece and answers the next
+/// one's near side.
+#[test]
+fn a_search_out_of_readings_holds_every_parameter_it_has_not_decided() {
+    let past = band().escalate();
+    let leaf = 1.0 / 4096.0;
+    let slope = 8.0 * past / leaf;
+    let (mut spent, mut found) = (0, 0);
+    for k in 0..1024 {
+        let c = (f64::from(k) + 0.5) * leaf;
+        // The distance to the nearer dip, at its least and its most over `s`.
+        let value = |s: Range| {
+            let from = |c: f64| {
+                let least = (s.0 - c).max(c - s.1).max(0.0);
+                (least, (c - s.0).abs().max((s.1 - c).abs()))
+            };
+            let (l, r) = (from(c), from(1.0 - c));
+            let of = |d: f64| (slope * d).min(2.0 * past);
+            let by = (s.1 - s.0) * 4096.0 * past;
+            Interval::from_bounds(of(l.0.min(r.0)) - by, of(l.1.min(r.1)) + by)
+        };
+        assert!(
+            undecided(value((c, c))) && undecided(value((1.0 - c, 1.0 - c))),
+            "leaf {k}: the path meets the carrier at each dip"
+        );
+        let (met, read) = searched(&value);
+        let (low, high) = met.expect("the path meets the carrier");
+        let reach = leaf / 8.0;
+        assert!(
+            low <= c - reach,
+            "leaf {k}, low end: {low} passes the dip at {c} ({read} pieces read)"
+        );
+        assert!(
+            high >= 1.0 - c + reach,
+            "leaf {k}, high end: {high} passes the dip at {} ({read} pieces read)",
+            1.0 - c
+        );
+        if read == 2 * END_READINGS {
+            spent += 1;
+        } else {
+            found += 1;
+        }
+    }
+    assert!(
+        spent > 0 && found > 0,
+        "the dip stands on both sides of where the readings run out: \
+         {spent} searches spent them, {found} did not"
+    );
+}
+
+/// **A family decided past the band at every parameter is passed, however
+/// wide**: `2·past` to `12·past` at each, undecided over every piece longer
+/// than a hundredth. Red if the family's stop does not ask that its
+/// parameter be undecided: the search then keeps a piece it can pass, and
+/// a crossing told without it is withheld.
+#[test]
+fn a_wide_family_clear_of_the_carrier_is_passed() {
+    let past = band().escalate();
+    let clear = |s: Range| {
+        let by = (s.1 - s.0) * 100.0 * past;
+        Interval::from_bounds(2.0 * past - by, 12.0 * past + by)
+    };
+    let (met, read) = searched(&clear);
+    assert_eq!(met, None, "every parameter is decided");
+    assert!(read < 2 * END_READINGS, "{read} pieces read");
 }
 
 /// The frame at `o` of axis `z` and first leg `x`.
 fn upright(o: [f64; 3]) -> geom::Frame<Interval> {
     geom::Frame::new(
-        Point3::new(point(o[0]), point(o[1]), point(o[2])),
-        Vec3::new(point(0.0), point(0.0), point(1.0)),
-        Vec3::new(point(1.0), point(0.0), point(0.0)),
+        Point3::new(at(o[0]), at(o[1]), at(o[2])),
+        Vec3::new(at(0.0), at(0.0), at(1.0)),
+        Vec3::new(at(1.0), at(0.0), at(0.0)),
     )
 }
 
 fn cylinder(o: [f64; 3], r: f64) -> Surface<Interval> {
     Surface::Cylinder {
         frame: upright(o),
-        radius: geom::Radius::fixture(point(r), Tol::witness()),
+        radius: geom::Radius::fixture(at(r), Tol::witness()),
     }
 }
 
@@ -190,8 +267,8 @@ fn a_path_at_a_shallow_slope_is_read_in_a_few_pieces() {
     };
     // `x + (1 + slope)·y − (1 + slope/2)`: along the path, `slope·(½ − t)`.
     let psi = Psi::Linear {
-        n: Vec3::new(point(1.0), point(1.0 + slope), point(0.0)),
-        q: Point3::new(point(1.0 + 0.5 * slope), point(0.0), point(0.0)),
+        n: Vec3::new(at(1.0), at(1.0 + slope), at(0.0)),
+        q: Point3::new(at(1.0 + 0.5 * slope), at(0.0), at(0.0)),
     };
     let along = |t: f64| (t, 1.0 - t);
     let segment = |s: Range| over_segment(&surface, &psi, (along(s.0), along(s.1)));
@@ -217,13 +294,13 @@ fn a_segments_reading_holds_its_points() {
     };
     let carriers = [
         Psi::Linear {
-            n: Vec3::new(point(0.6), point(0.0), point(0.8)),
-            q: Point3::new(point(0.5), point(0.0), point(0.0)),
+            n: Vec3::new(at(0.6), at(0.0), at(0.8)),
+            q: Point3::new(at(0.5), at(0.0), at(0.0)),
         },
         Psi::Carrier(Implicit::Cylinder {
             o: frame.origin(),
             axis: frame.axis_unit(),
-            r: point(1.0),
+            r: at(1.0),
         }),
     ];
     let mut tighter = 0;
@@ -238,8 +315,8 @@ fn a_segments_reading_holds_its_points() {
             ] {
                 let b = (a.0 + d.0, a.1 + d.1);
                 let read = over_segment(&surface, psi, (a, b)).expect("a closed form");
-                let rect = surface
-                    .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
+                let (u, v) = segment_rect((a, b));
+                let rect = surface.rect_enclosure(u, v);
                 let over_box = psi.value(rect).expect("a closed form");
                 tighter += usize::from(read.hi() - read.lo() < over_box.hi() - over_box.lo());
                 for i in 0..=64 {
@@ -259,7 +336,7 @@ fn a_segments_reading_holds_its_points() {
 
 /// Where the notch's tip stands, by the family's parameter.
 #[derive(Clone, Copy, Debug)]
-enum Tip {
+pub(super) enum Tip {
     /// `(1.5, t)`: over the base edge.
     Down,
     /// `(3 − t, t)`: toward the plate's corner.
@@ -271,7 +348,11 @@ enum Tip {
 /// **The notched plate over a family**: a `3 × 2` plate, a V cut from its
 /// top, its tip moving with `t` over `over`, held at `Sym<Interval>`;
 /// `ask` reads its tier-3 verdict.
-fn notched<R>(tip: Tip, over: Range, ask: impl FnOnce(&crate::Geometric<'_, Boxed>) -> R) -> R {
+pub(super) fn notched<R>(
+    tip: Tip,
+    over: Range,
+    ask: impl FnOnce(&crate::Geometric<'_, Boxed>) -> R,
+) -> R {
     const TIP: (f64, f64) = (1.5, 0.625);
     let budget = SymBudget {
         max_terms: 64,
@@ -316,7 +397,7 @@ fn notched<R>(tip: Tip, over: Range, ask: impl FnOnce(&crate::Geometric<'_, Boxe
     .0
 }
 
-fn embedding(of: &crate::Geometric<'_, Boxed>, max_cell_pairs: usize) -> Embedding {
+pub(super) fn embedding(of: &crate::Geometric<'_, Boxed>, max_cell_pairs: usize) -> Embedding {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs,
@@ -399,16 +480,4 @@ fn a_notched_plate_over_a_family_ends_at_its_verdict() {
         );
         bounded(plate);
     });
-}
-
-/// **A notched plate over a narrow family is embedded**, its tip moving
-/// down, toward a corner and toward an edge over `t ∈ [0.5, 0.501]`: its
-/// caps' corners at the moving tip are read in parts off their anchors
-/// ([`corner_on_its_anchor`]), through [`embedded`].
-#[test]
-fn a_notched_plate_over_a_narrow_family_is_embedded() {
-    for tip in [Tip::Down, Tip::Corner, Tip::Right] {
-        let got = notched(tip, (0.5, 0.501), |plate| embedding(plate, 65_536));
-        assert_eq!(got, Embedding::Embedded, "{tip:?}");
-    }
 }

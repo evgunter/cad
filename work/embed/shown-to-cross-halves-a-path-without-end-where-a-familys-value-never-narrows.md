@@ -62,7 +62,8 @@ a notched or boxed body is still owed.)
 
 Built as `the-crossing-proofs-search-runs-away-in-memory-over-a-family`
 says. The owed body row is
-`injective::crossing_search_rows::a_notched_plate_over_a_narrow_family_is_embedded`:
-the notched plate at `Sym<Interval>`, its tip moving down, toward a corner
-and toward an edge over `t ∈ [0.5, 0.501]`, is `Embedded` through
-`embedded`.
+`corner_on_its_edge_rows::a_notched_plate_over_a_narrow_family_is_embedded`
+(topo, `injective::presentation_rows`): the notched plate at
+`Sym<Interval>`, its tip moving down, toward a corner and toward an edge
+over `t ∈ [0.5, 0.501]`, is `Embedded` through `embedded`. It is a row of
+`corner_on_its_anchor`: its question never reaches this search.

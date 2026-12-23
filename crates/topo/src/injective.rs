@@ -21186,12 +21186,16 @@ fn passes(
     }
     let along = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
     let over = |(s0, s1): (f64, f64)| {
-        let (a, b) = (along(s0), along(s1));
-        x.surface
-            .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)))
+        let (u, v) = segment_rect((along(s0), along(s1)));
+        x.surface.rect_enclosure(u, v)
     };
     let value = |s: (f64, f64)| over_segment(x.surface, &psi, (along(s.0), along(s.1)));
-    let met = where_it_meets(value, band).ok().flatten()?;
+    let met = where_it_meets(value, band).ok()?;
+    debug_assert!(
+        met.is_some(),
+        "a path between two sides of a carrier meets it: a value read on it is unsound"
+    );
+    let met = met?;
     let enc = over(met);
     if ![enc.x, enc.y, enc.z].iter().all(|c| c.is_certified()) {
         return None;
@@ -21210,6 +21214,11 @@ fn passes(
     })
 }
 
+/// The chart rectangle of the straight segment `a → b`, `(u, v)`.
+fn segment_rect((a, b): ((f64, f64), (f64, f64))) -> ((f64, f64), (f64, f64)) {
+    ((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)))
+}
+
 /// **`psi` over the straight segment `a → b` of a surface's chart**: over
 /// the box of its rectangle, met with its value at `a` and its rate along
 /// the segment over that box (the mean value theorem, on each member of a
@@ -21223,7 +21232,7 @@ fn over_segment(
     psi: &Psi,
     (a, b): ((f64, f64), (f64, f64)),
 ) -> Option<Interval> {
-    let (u, v) = ((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
+    let (u, v) = segment_rect((a, b));
     let enc = surface.rect_enclosure(u, v);
     let over_box = psi.value(enc)?;
     if a == b {
@@ -21253,24 +21262,34 @@ impl PathEnd {
     }
 }
 
-/// How many pieces [`where_it_meets`] reads for one end of its interval.
-/// Its stops end every search long before it: this is what bounds the work
-/// where a value is undecided over many pieces and decided on each below
-/// them.
+/// **How many pieces [`where_it_meets`] reads for one end of its
+/// interval.** A value as wide as the path's change over a piece reaches
+/// the band in `log2(change / band)` halvings, 50 for a path a kilometre
+/// long at `ε = 1e-12`, and a descent reads at most two pieces a halving.
+/// This is ten times that hundred, for a value wider than its path's
+/// change.
+///
+/// Neither it nor [`FAMILY_WIDTHS`] tells a crossing
+/// (`[topology.tiers]`, "no length or count decides it"): each can only
+/// stop a search early, which widens the interval. A wider interval can
+/// only withhold the crossing, and the pair is then split.
 const END_READINGS: usize = 1024;
 
-/// **Where a path can meet a carrier**: the least interval of the path's
-/// parameter, of those its halvings reach, off which every piece is
-/// decided past the band. `value` is the signed distance over a part of
-/// `[0, 1]`, and at one parameter where the part's ends are equal.
-/// `Ok(None)` where the whole path is decided past the band, `Err(())`
-/// where a value read does not certify.
+/// **A piece whose value is at most this many times as wide as the
+/// family's at one parameter is not halved for its width** ([`met_from`]):
+/// at 2, the path's change over it is no more than the family's width.
+const FAMILY_WIDTHS: f64 = 2.0;
+
+/// **Where a path can meet a carrier**: an interval of the path's
+/// parameter off which every piece is decided past the band. `value` is
+/// the signed distance over a part of `[0, 1]`, and at one parameter where
+/// the part's ends are equal. `Ok(None)` where the whole path is decided
+/// past the band, `Err(())` where a value read does not certify.
 ///
-/// Only the interval's two ends are searched for ([`met_from`]), so what
-/// lies between them is never read.
-///
-/// **The work is bounded**: at most `2·END_READINGS` pieces are read, each
-/// decided once, and one parameter beside each.
+/// Each end is searched for alone ([`met_from`]), so what lies between
+/// them is not read. A piece holding both is read for each. **The work is
+/// bounded**: at most [`END_READINGS`] pieces an end, and one parameter
+/// beside each.
 fn where_it_meets(
     value: impl Fn((f64, f64)) -> Option<Interval>,
     band: Band,
@@ -21284,22 +21303,16 @@ fn where_it_meets(
 
 /// **The first parameter from `end` where a path can meet a carrier**
 /// ([`where_it_meets`]), `None` where it meets it nowhere. Pieces are read
-/// in order from `end`; one decided past the band is passed, one not is
-/// halved, and the first kept whole ends the search at its side nearest
-/// `end`. So every part passed is decided, wherever the search stops, a
-/// search out of readings included: it stops at the first part unread.
+/// in order from `end`: one decided past the band is passed, any other is
+/// halved or kept whole. The search ends at the near side of the first
+/// piece kept, or, out of readings, of the first not read, so every part
+/// it passes is decided.
 ///
-/// A piece is kept whole where halving it gains nothing:
-/// - its value lies within the band, so all of it can meet the carrier;
-/// - its value spans no more than the band;
-/// - **its value's width is the family's and not the path's**: at its far
-///   side alone, one parameter, the value is undecided and wider than the
-///   band. Every piece holding that parameter is then undecided and wider
-///   than the band, however short, so no halving reaches either stop
-///   above, and the parameter the search ends at lies in this piece. It
-///   is halved until its value is at most twice as wide as the
-///   parameter's, the path's part no more than the family's;
-/// - its parameters no longer halve.
+/// A piece is kept where halving it gains nothing: its value lies within
+/// the band, or spans no more than it; its parameters no longer halve; or
+/// **its value's width is the family's and not the path's**, the value at
+/// its far side alone undecided, wider than the band, and no less than
+/// the piece's over [`FAMILY_WIDTHS`].
 fn met_from(
     end: PathEnd,
     value: impl Fn((f64, f64)) -> Option<Interval>,
@@ -21329,7 +21342,7 @@ fn met_from(
                 .filter(|p| p.is_certified())
                 .is_some_and(|p| {
                     let undecided = p.lo() < past && p.hi() > -past;
-                    undecided && width(p) > past && width(v) <= 2.0 * width(p)
+                    undecided && width(p) > past && width(v) <= FAMILY_WIDTHS * width(p)
                 })
         };
         if (v.lo() > -past && v.hi() < past)
