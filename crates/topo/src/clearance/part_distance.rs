@@ -1480,15 +1480,33 @@ fn halved(cell: &Cell, w: &FaceRead<'_>, axis: Axis) -> Option<[Cell; 2]> {
     })
 }
 
-/// A cell halved across the wider side of its rectangle.
+/// **A cell's two halves, across its side longer in model space**
+/// ([`longer_side`]): the cut of every walk of a face's cells here.
+/// `None` where the `f64` grid does not halve that side.
 fn cell_halves(cell: &Cell, w: &FaceRead<'_>) -> Option<[Cell; 2]> {
-    let (u, v) = (cell.u, cell.v);
-    let wider = if u.1 - u.0 < v.1 - v.0 {
-        Axis::V
-    } else {
+    halved(cell, w, longer_side(w.surface, cell.u, cell.v))
+}
+
+/// **Which side of the cell `u` × `v` of `surface` is the longer in model
+/// space**: the two half-chords across `u` through the cell's middle
+/// against the two across `v` (two, so a whole turn's side is not read as
+/// its closed chord's nothing). A chart's `u` and `v` have no common unit
+/// (an angle against a length), so their spans are never compared: by them
+/// a small cone's cells are cut round its axis and never along it. At a
+/// pole, which shrinks the `u` side to nothing, a cell is cut toward the
+/// pole.
+///
+/// Plain `f64` middles, which only choose: any cut is sound.
+fn longer_side(surface: &geom::Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> Axis {
+    let (um, vm) = (geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
+    let at = |a: f64, b: f64| surface.point_eval(a, b).map(place_mid);
+    let mid = at(um, vm);
+    let across = |p: Point3<f64>, q: Point3<f64>| (p - mid).norm() + (q - mid).norm();
+    if across(at(u.0, vm), at(u.1, vm)) >= across(at(um, v.0), at(um, v.1)) {
         Axis::U
-    };
-    halved(cell, w, wider)
+    } else {
+        Axis::V
+    }
 }
 
 /// The places a curve is sampled at to read how it bends ([`bend`]): its
@@ -3379,14 +3397,13 @@ fn a_point_clear_of(
             farthest.1 = farthest.1.max(bound);
             continue;
         }
-        let Some(halves) = across_its_longer_side(mine_w.surface, cell.u, cell.v) else {
+        let Some(halves) = cell_halves(&cell, mine_w) else {
             tally.met(Met::Unhalvable);
             floored = true;
             continue;
         };
         tally.met(Met::Halved);
-        for (u, v) in halves {
-            let cell = (mine_w.cell_on)(u, v);
+        for cell in halves {
             live.push((key, bound, width(&cell.enc), cell));
         }
     }
@@ -3595,33 +3612,6 @@ pub(crate) mod witness_stats {
     /// The searches since the last take, in order.
     pub(crate) fn take() -> Vec<Search> {
         SEARCHES.with(|v| std::mem::take(&mut *v.borrow_mut()))
-    }
-}
-
-/// A cell's `u` and `v` spans.
-type CellSpan = ((f64, f64), (f64, f64));
-
-/// **The two halves of the cell `u` × `v` of `surface`, across its side
-/// longer in model space**: the two half-chords across `u` through the
-/// cell's middle against the two across `v` (two, so a whole turn's side
-/// is not read as its closed chord's nothing), so that a cell at a pole,
-/// whose `u` side the pole shrinks to nothing, is halved toward the pole.
-/// `None` where the longer side's middle is one of its ends.
-fn across_its_longer_side(
-    surface: &geom::Surface<Interval>,
-    u: (f64, f64),
-    v: (f64, f64),
-) -> Option<[CellSpan; 2]> {
-    let (um, vm) = (geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
-    let at = |a: f64, b: f64| surface.point_jet(a, b).point;
-    let chord = |p: Point3<Interval>, q: Point3<Interval>| hi(separation(&p, &q));
-    let mid = at(um, vm);
-    let across_u = chord(at(u.0, vm), mid) + chord(mid, at(u.1, vm));
-    let across_v = chord(at(um, v.0), mid) + chord(mid, at(um, v.1));
-    if across_u >= across_v {
-        (um > u.0 && um < u.1).then_some([((u.0, um), v), ((um, u.1), v)])
-    } else {
-        (vm > v.0 && vm < v.1).then_some([(u, (v.0, vm)), (u, (vm, v.1))])
     }
 }
 
