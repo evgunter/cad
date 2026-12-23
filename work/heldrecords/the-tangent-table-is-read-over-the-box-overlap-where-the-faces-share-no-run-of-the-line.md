@@ -25,7 +25,7 @@ other there.
 - Each face's boundary crosses the line at t = 0.155 (z = 0)
   (`boundary_cuts`). One face holds the line on one side of that point,
   and the other on the other side. The two share no run of it
-  (`boolean::line_runs_through_faces`).
+  (`line_runs::line_runs_through_faces`).
 
 ## What it reads
 

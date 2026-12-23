@@ -57,7 +57,7 @@ the P2 rows ride free.
 | P1 | `the-face-walk-units-follow-ups-from-its-review` | E | PR 6362 follow-ups |
 | P1 | `carrier-refusal-to-error-mapping-is-spelled-at-seven-sites` | E | The `CarrierRefusal`-to-error mapping is hand-kept at about seven topo sites |
 | P1 | `the-curve-pair-units-follow-ups-from-its-review` | E | PR 6327 follow-ups |
-| P1 | `boundary-cuts-reads-line-against-conics-through-their-planes` | M | `boolean::boundary_cuts` reads a line against boundary conics by plane crossings, a proxy of the curve-pair meeting question |
+| P1 | `boundary-cuts-reads-line-against-conics-through-their-planes` | M | `line_runs::boundary_cuts` reads a line against boundary conics by plane crossings, a proxy of the curve-pair meeting question |
 | P1 | `the-ladders-follow-ups-from-its-review` | M | `geom_brep::ladder` follow-ups (PR 6333) |
 | P1 | `witness-and-door-searches-hand-roll-the-ladder` | M | Witness and door searches hand-roll the ladder's rule beside `ladder::climb` |
 | P2 | `a-points-foot-on-a-plane-is-spelled-inline` | E | A point's foot on a plane is spelled inline in five places with no geom home |

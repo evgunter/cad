@@ -13,7 +13,7 @@
 // census-origin: crates/topo/src/boolean/mod.rs (the tangent line's runs, which
 // the glue door and the census both read)
 
-use geom_core::{Band, Margin, Real, Sign};
+use geom_core::{Band, Margin, Sign};
 
 use crate::body::Body;
 use crate::contain::FaceContainment;
