@@ -268,4 +268,23 @@ mod tests {
             assert_eq!(got.is_some(), laid, "{over:e} past");
         }
     }
+    /// **A seam's row is the middle of the two that close.** *Breaks if* it is
+    /// one side's, which is off the other by the whole gap.
+    #[test]
+    fn a_seams_row_is_the_middle_of_its_two() {
+        let chart = ring(1.0);
+        let gap = 0.25 * band().zero();
+        let mut control = chart.control().to_vec();
+        let last = control.len() - chart.control_counts().1;
+        for p in &mut control[last..] {
+            p.x += gap;
+        }
+        let (ku, kv) = (chart.knot_values_u().clone(), chart.knot_values_v().clone());
+        let parted = NurbsSurface::new(ku, kv, control, chart.weights().to_vec()).unwrap();
+        let over = chart_over(&parted, [(0.9, 1.1), (0.0, 0.1)], band()).unwrap();
+        let seam = over.unwrap().net().eval(1.0, 0.0).x;
+        let sides = (chart.eval(0.0, 0.0).x, parted.eval(1.0, 0.0).x);
+        let off = seam - 0.5 * (sides.0 + sides.1);
+        assert!(off.abs() < 1e-3 * gap, "{seam} between {sides:?}");
+    }
 }

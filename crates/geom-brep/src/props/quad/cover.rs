@@ -405,8 +405,8 @@ mod tests {
     /// off by**: over a period no knot moves exactly on, it holds the wall's
     /// point a period back to the drift each chord is widened by; and at a
     /// seam whose rows stand apart it holds both sides' points.
-    /// *Breaks if* the net is repeated uncut where its knots round and nothing
-    /// is charged, if the drift is dropped, or if the seam's row is one side's.
+    /// *Breaks if* the net is repeated uncut where its knots round, if the
+    /// drift is dropped, or if the seam's row is one side's.
     #[test]
     fn a_repeated_net_encloses_the_wall_in_its_cover() {
         for (period, rounds) in [(1.0, false), (1.1, true), (0.3, true)] {
@@ -416,6 +416,10 @@ mod tests {
                 trim_in_cover(vec![chord(0.9 * period, over)], &wall, band()).unwrap();
             let (net, env) = (net.unwrap(), chords[0].env.hi());
             assert_eq!(env > 0.0, rounds, "period {period}: {env:e} charged");
+            // Where a knot rounds, each cell is a patch of its own, which its
+            // two knots' rounding does not bend.
+            let cut = net.knots[0].interior_knots().all(|(_, m)| m == 2);
+            assert_eq!(cut, rounds, "period {period}: cut into cells");
             for k in 0..=40 {
                 let u = over * f64::from(k) / 40.0;
                 let back = if u > period { u - period } else { u };
