@@ -5,6 +5,7 @@
 //! module doc draws it) and the rests' (`rest_rows::lens`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::fixture;
 use geom_core::{Affine3, Band, Point3, Real, RigidMotion, Tol, UnitVec3, Vec3};
 
 use crate::{AtRestPolicy, Body, FinishedBody as _, Reflection};
@@ -16,16 +17,12 @@ pub(crate) const HEIGHT: f64 = 1.1;
 /// The cutting plane's lean into the drum, in radians.
 pub(crate) const LEAN: f64 = 0.2;
 
-fn tol() -> Tol {
-    Tol::witness()
-}
-
 fn vec<T: AtRestPolicy>(x: [f64; 3]) -> Vec3<T> {
-    Vec3::new(x[0], x[1], x[2]).map(T::from_f64)
+    Vec3::new(x[0], x[1], x[2]).map(fixture::<T>)
 }
 
 fn point<T: AtRestPolicy>(x: [f64; 3]) -> Point3<T> {
-    Point3::new(T::from_f64(x[0]), T::from_f64(x[1]), T::from_f64(x[2]))
+    Point3::new(fixture::<T>(x[0]), fixture::<T>(x[1]), fixture::<T>(x[2]))
 }
 
 /// The drum and its cutting plane, each mapped as one pose maps them.
@@ -46,14 +43,14 @@ pub struct Posed<T: AtRestPolicy> {
 /// through the origin, moved a hundred units out along `(1, 2, 3)`, and
 /// mirrored across the plane through `(0.1, −0.2, 0.3)` square to
 /// `(1, 2, 3)`; its radius and height non-dyadic in every pose.
-pub fn every_pose<T: AtRestPolicy>(scalar: &str) -> Vec<Posed<T>> {
-    let band = Band::linear(tol()).unwrap();
+pub fn every_pose<T: AtRestPolicy>(scalar: &str, tol: Tol) -> Vec<Posed<T>> {
+    let band = Band::linear(tol).unwrap();
     let axis = UnitVec3::new(vec::<T>([1.0, 2.0, 3.0]), "the turn's axis", band).unwrap();
     let motions = [
         ("as built", None),
         (
             "turned",
-            Some(RigidMotion::rotation(axis, T::from_f64(0.7)).unwrap()),
+            Some(RigidMotion::rotation(axis, fixture::<T>(0.7)).unwrap()),
         ),
         (
             "a hundred units out",
@@ -75,7 +72,7 @@ pub fn every_pose<T: AtRestPolicy>(scalar: &str) -> Vec<Posed<T>> {
             _ => Affine3::translation(Vec3::zero()),
         }
     };
-    let built = || crate::test_support::seamless_drum::<T>(RADIUS, HEIGHT, tol());
+    let built = || crate::test_support::seamless_drum::<T>(RADIUS, HEIGHT, tol);
     let (origin, normal) = (
         point::<T>([RADIUS, 0.0, HEIGHT]),
         vec::<T>([-Real::sin(LEAN), 0.0, Real::cos(LEAN)]),
@@ -94,7 +91,7 @@ pub fn every_pose<T: AtRestPolicy>(scalar: &str) -> Vec<Posed<T>> {
             };
             Posed {
                 back: back(name),
-                drum: crate::test_support::finished(&what, body, tol()),
+                drum: crate::test_support::finished(&what, body, tol),
                 what,
                 origin,
                 normal,
@@ -102,15 +99,15 @@ pub fn every_pose<T: AtRestPolicy>(scalar: &str) -> Vec<Posed<T>> {
         })
         .collect();
     let reflection =
-        Reflection::across(point([0.1, -0.2, 0.3]), vec([1.0, 2.0, 3.0]), tol()).expect("a mirror");
+        Reflection::across(point([0.1, -0.2, 0.3]), vec([1.0, 2.0, 3.0]), tol).expect("a mirror");
     let mirror = reflection.to_affine();
     let what = format!("the sliver mirrored, at {scalar}");
     let drum = posed[0]
         .drum
-        .mirrored(&reflection, tol())
+        .mirrored(&reflection, tol)
         .expect("a mirror keeps it finished");
     posed.push(Posed {
-        back: Reflection::across(point([0.1, -0.2, 0.3]), vec([1.0, 2.0, 3.0]), tol())
+        back: Reflection::across(point([0.1, -0.2, 0.3]), vec([1.0, 2.0, 3.0]), tol)
             .expect("a mirror")
             .to_affine(),
         what,
@@ -127,9 +124,9 @@ pub fn every_pose<T: AtRestPolicy>(scalar: &str) -> Vec<Posed<T>> {
 /// its ring path's turn
 /// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`);
 /// every other pose splits.
-pub fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> Option<Body<T>> {
-    let plane = crate::test_support::split_plane(p.origin, p.normal, tol());
-    let cut = match crate::split(&p.drum, &plane, tol()) {
+pub fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool, tol: Tol) -> Option<Body<T>> {
+    let plane = crate::test_support::split_plane(p.origin, p.normal, tol);
+    let cut = match crate::split(&p.drum, &plane, tol) {
         Ok(cut) => cut,
         Err(e) => {
             let read = format!("{e:?}");

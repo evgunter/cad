@@ -59,8 +59,8 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
 /// section refused at their vertex as this row's third verdict is
 /// (`work/embedcorner/the-gated-split-of-a-sliver-refuses-on-its-cap-and-section-tangent-at-their-one-vertex.md`).
 fn reads_it_in_every_pose<T: AtRestPolicy + CertifiedBounds>(scalar: &str, interval: bool) {
-    for p in every_pose::<T>(scalar) {
-        let Some(body) = sliver(&p, interval) else {
+    for p in every_pose::<T>(scalar, tol()) {
+        let Some(body) = sliver(&p, interval, tol()) else {
             continue;
         };
         let (walls, planes): (Vec<FaceKey>, Vec<FaceKey>) = body

@@ -1,7 +1,7 @@
 //! **The rests of a sliver bounded by a circle, an ellipse and, re-carried,
 //! a spline**, against their closed-form distances
 //! ([`super::oracle::oracle`]): the sliver whose wall closes a lens at one
-//! vertex ([`crate::lens_fixture`]). Its rim circle leaves the section
+//! vertex ([`crate::splitting::lens_fixture`]). Its rim circle leaves the section
 //! plane at the vertex, tangent to the section's own edge, an ellipse, and
 //! its feet on that plane fall outside it: past the vertex's reach the
 //! ellipse is the only stratum of the section near the rim.
@@ -13,7 +13,7 @@ use geom_core::{Interval, Point3, Tol};
 
 use super::oracle::{ROUNDING, V, band, oracle};
 use crate::clearance::{RestLine, STALL_CUTS, rest_census};
-use crate::lens_fixture::{HEIGHT, LEAN, Posed, RADIUS, every_pose, sliver};
+use crate::splitting::lens_fixture::{HEIGHT, LEAN, Posed, RADIUS, every_pose, sliver};
 use crate::{Body, FaceKey};
 
 /// The sliver's three faces.
@@ -177,9 +177,10 @@ fn on_a_spline(body: &Body<f64>) -> Body<f64> {
 #[test]
 fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed_form() {
     let clear = BTreeMap::from([("Clear", 4)]);
+    let tol = Tol::witness();
     let mut read = 0;
-    for p in every_pose::<f64>("f64") {
-        let body = sliver(&p, false).expect("every f64 pose builds");
+    for p in every_pose::<f64>("f64", tol) {
+        let body = sliver(&p, false, tol).expect("every f64 pose builds");
         let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS));
         assert_eq!(got, clear, "{}", p.what);
         if p.what.contains("as built") {
@@ -189,11 +190,11 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
         }
         read += 1;
     }
-    for p in every_pose::<Interval>("Interval") {
+    for p in every_pose::<Interval>("Interval", tol) {
         if p.what.contains("turned") || p.what.contains("mirrored") {
             continue;
         }
-        let body = sliver(&p, false).expect("this pose builds");
+        let body = sliver(&p, false, tol).expect("this pose builds");
         let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS));
         assert_eq!(got, clear, "{}", p.what);
         read += 1;

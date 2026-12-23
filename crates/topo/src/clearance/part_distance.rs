@@ -1403,17 +1403,18 @@ fn foot_near(
     seed: f64,
     (a, b): (f64, f64),
 ) -> f64 {
-    let mut t = seed.clamp(a, b);
+    let (mut t, mut last) = (seed.clamp(a, b), f64::INFINITY);
     for _ in 0..FOOT_STEPS {
         // from_f64: concrete — a parameter place the reading chose, an exact f64
         let (on, along) = edge.ders1(Interval::from_f64(t));
         let next = (t + place_mid((*p - on).dot(along) / along.dot(along))).clamp(a, b);
         let step = (next - t).abs();
         t = next;
-        // A step of the span's own rounding is the search's last.
-        if step <= f64::EPSILON * (b - a) {
+        // Each step is far shorter than the last until they are rounding.
+        if step >= last {
             break;
         }
+        last = step;
     }
     t
 }
