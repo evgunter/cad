@@ -4394,3 +4394,19 @@ suites, merged with main and with PRs 10087 and 10088. The report is
 - New rows: `a-part-with-a-broken-requirement-says-nothing-where-it-is-used`,
   `a-clearance-between-two-bodies-names-the-faces-beside-the-gap`,
   `a-failure-put-away-comes-back-over-a-rename`.
+
+**16:09Z. A requirement's bound is typed on its row** (PR 10088, one full
+review). Landed on the same local run as PR 10094. The report is
+`reviews/10088.md` on `ux/briefs`.
+
+- **A new requirement opens at zero, with its bound's field selected.** I had
+  ruled that it open on the measured value, and took that back: zero holds for
+  any real gap, and only a gap read through material is broken by it, which is
+  true of it.
+- **Class:** refused text was kept at one slot's field and dropped at every other
+  one. Text of the wrong kind now stays wherever a value is typed, with the
+  reason under it (`Refusal::keeps_text`).
+- New rows: `a-tools-other-choices-say-nothing-of-themselves`,
+  `a-count-field-cuts-the-fraction-off-what-is-typed`,
+  `a-gap-or-distance-is-offered-on-faces-that-are-not-parallel`,
+  `a-gap-through-material-does-not-point-at-a-distance`.

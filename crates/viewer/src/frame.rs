@@ -4064,21 +4064,22 @@ pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> 
     }
 }
 
-/// The expression draft a parse-refused batch should hand back.
+/// The expression draft a batch whose text was refused should hand back
+/// ([`Refusal::keeps_text`]).
 ///
 /// The chrome clears the expression field the moment Set is clicked —
 /// a draft is transient state and a committed one leaves nothing
-/// behind. But a PARSE refusal means nothing was committed, and for
-/// the unknown-variable case the offer above sends the user off to
+/// behind. But a refusal of the text means nothing was committed, and
+/// for the unknown-variable case the offer above sends the user off to
 /// create the variable first: coming back to an empty field would
 /// make acting on the offer cost the very text that raised it. So a
-/// parse-refused batch restores the draft — the slot the text was
+/// batch refused so restores the draft — the slot the text was
 /// aimed at and the text itself, read from the batch's own op.
 pub fn retype_draft(
     ops: &[SessionOp],
     refusal: Option<&Refusal>,
 ) -> Option<(RecipeNodeId, SlotId, String)> {
-    refusal.and_then(Refusal::parse_error)?;
+    refusal.filter(|refusal| refusal.keeps_text())?;
     ops.iter().rev().find_map(|op| match op {
         SessionOp::SetSlotExpression { node, slot, text } => Some((*node, *slot, text.clone())),
         _ => None,
