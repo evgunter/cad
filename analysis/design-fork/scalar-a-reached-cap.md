@@ -30,3 +30,4 @@ Protocol `e4f7f90fbdb` (`docs/DESIGN-FORK-PROTOCOL.md`). Brief: `briefs/designer
 ## Round 3 (sent 2026-12-23 09:24Z, `briefs/fork-reached-cap/round-3.md`)
 
 - Exposure: the orchestrator put four facts checked on main into the brief, the same text to both. The first, that an ambient ε was tried and reversed, bears against B's scope.
+- A reported 09:25Z: `scalar-a-reached-cap/round-3/A.md`. Moved to B on limb 2's bound (a setting), on the first unit (the offset fit alone) and on the door that a floorless loop cannot reach. Holds the argument for the factor.
