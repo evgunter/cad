@@ -55,6 +55,8 @@
 //! lifted through [`Interval::from_certified`], which keeps every bound
 //! at `T = Interval`.
 
+use crate::clearance::part_distance::meas::why;
+use geom_core::spline::SpanLocate as _;
 use geom::Surface;
 use geom_core::interval::Interval;
 use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
@@ -782,6 +784,7 @@ const CELL_REGION_APEX_PLANE: &str = "cell_region_apex_plane_gap";
 /// sixty-fourth of `RUN_CUTS`, a share a face of a few dozen stops
 /// spends without passing the part's own.
 const NEAR_CUTS: u32 = 64;
+fn near_cuts() -> u32 { static N: std::sync::OnceLock<u32> = std::sync::OnceLock::new(); *N.get_or_init(|| std::env::var("RESTASK_NC").ok().and_then(|v| v.parse().ok()).unwrap_or(NEAR_CUTS)) }
 
 /// **A piece a set of the carrier is read about** ([`Near`]): an edge's
 /// carrier over a span, or a point.
@@ -926,7 +929,9 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     if !near_is_free((surface, boundary), near, (off.1, 0.0), band) {
         return CellRegion::Undecided;
     }
-    witness(body, face, (stored, boundary), uv, band)
+    let w = witness(body, face, (stored, boundary), uv, band);
+    if w != CellRegion::Inside { why(|| format!("witness {w:?} at {:?}", placement_band(stored, boundary, band))); }
+    w
 }
 
 /// **Whether the set of a face's carrier about a piece lies on one side of
@@ -948,10 +953,12 @@ pub(crate) fn near_is_free(
     band: Band,
 ) -> bool {
     if piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
+        why(|| "piece off carrier".into());
         return false;
     }
     let within = near.within.max(holding);
     if !cuts_in_one_piece(surface, &near.piece, within, band) {
+        why(|| "singular/one piece".into());
         return false;
     }
     clears_every_stop(&near.piece, boundary, (within, apart), band)
@@ -996,7 +1003,8 @@ pub(crate) fn clears_every_stop(
                 .high()
                 .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
                 .is_some_and(|(_, h)| h <= within);
-            if met || run.cuts() >= NEAR_CUTS || !run.step() {
+            if met || run.cuts() >= near_cuts() || !run.step() {
+                why(|| format!("stop err {error:?} low {:?} high {:?} within {within:e} met {met} cuts {} target {}", run.low().structure_bracket(), run.high().map(|(h, _)| h.structure_bracket()), run.cuts(), match &target { RunPart::Vertex(p) => format!("V {p:?}"), RunPart::Edge(c, s) => format!("E {c:?} {s:?}"), _ => "?".into() }.replace("DInterval", "")));
                 return false;
             }
         }
@@ -1010,6 +1018,7 @@ pub(crate) fn clears_every_stop(
                 .is_some_and(|(_, far)| far <= within))
     });
     if held {
+        why(|| format!("held vertex within {within:e}"));
         return false;
     }
     boundary.iter().all(|stop| match stop {

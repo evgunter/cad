@@ -1206,6 +1206,7 @@ pub(crate) struct Within {
     clippy::too_many_arguments,
     reason = "the edge and the end read from, the face read against with its boundary, and the level"
 )]
+std::thread_local! { static BIG: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
 pub(super) fn within_band_from(
     carrier: &geom::Curve3<Interval>,
     span: (f64, f64),
@@ -1228,8 +1229,13 @@ pub(super) fn within_band_from(
             continue;
         }
         let (t0, t1) = piece;
+        if std::env::var_os("RESTASK_WHY").is_some() {
+            let len = hi(separation(&carrier.eval(Interval::from_f64(t0)), &carrier.eval(Interval::from_f64(t1))));
+            if len > 2e-11 { let w = meas::WHY.with(|c| c.borrow().clone()); BIG.with(|b| *b.borrow_mut() = format!("len {len:e}: {w}")); }
+        }
         let tm = geom::mid_param(t0, t1);
         if !(t0 < tm && tm < t1) {
+            meas::STOPS.with(|c| c.borrow_mut().push(format!("{} // {}", BIG.with(|c| c.borrow().clone()), meas::WHY.with(|c| c.borrow().clone()))));
             return Within {
                 reached,
                 stop: Some(RunStop::Floor),
@@ -1275,6 +1281,8 @@ fn piece_within(
         return false;
     };
     let within = |d: f64| d <= level;
+    let t0 = std::cell::Cell::new(meas::now());
+    let lap = |k: usize| { let e = t0.replace(meas::now()).elapsed().as_secs_f64(); meas::HP.with(|c| { let mut v = c.get(); v[k] += 1.0; v[k + 1] += e; c.set(v); }) };
     if boundary
         .vertices
         .values()
@@ -1283,10 +1291,14 @@ fn piece_within(
         return true;
     }
     let arcs = || boundary.edges.values().filter_map(|part| part.arc.as_ref());
-    if arcs().any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within)) {
+    let by_edge = arcs().any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within));
+    lap(0);
+    if by_edge {
         return true;
     }
-    if within_by_surface(&s, w, region, level, band) {
+    let by_surface = within_by_surface(&s, w, region, level, band);
+    lap(2);
+    if by_surface {
         return true;
     }
     // About the middle: the distance to a set moves no faster than the
@@ -1301,6 +1313,7 @@ fn piece_within(
         .chain(arcs().filter_map(|(edge, span)| farthest_from_edge(edge, *span, &mid, level)))
         .chain(station_near(w, &s.mid, region, band).map(|x| hi(separation(&s.mid, &x))))
         .fold(f64::INFINITY, f64::min);
+    lap(4);
     // from_f64: concrete — two bounds from above, summed outward
     hi(Interval::from_f64(near) + Interval::from_f64(reach)) <= level
 }
@@ -1646,6 +1659,7 @@ fn within_by_surface(
 ) -> bool {
     use crate::cell_region::{Near, NearPiece};
     if w.posed || farthest_from_carrier(w.surface, s).is_none_or(|d| d > level) {
+        meas::why(|| format!("carrier {:?} posed {}", farthest_from_carrier(w.surface, s), w.posed));
         return false;
     }
     let feet = match (is_plane(w.surface), s.straight_ends(), s.over) {
@@ -1664,6 +1678,7 @@ fn within_by_surface(
         foot_station(w.surface, mid, band),
         piece_farthest_from_carrier(w.surface, &piece),
     ) else {
+        meas::why(|| "nostation".into());
         return false;
     };
     region.near(w, Near { piece, within }, uv) == CellRegion::Inside
@@ -2414,10 +2429,12 @@ pub(super) fn ask(
         for rest in rests {
             let span = (place(rest.span.0).0, place(rest.span.1).1);
             let t_head = std::time::Instant::now();
+            meas::STOPS.with(|c| c.borrow_mut().clear());
             let (cut, _) = ask_times::timed(ask_times::Kind::Head, || {
                 split(rest.carrier, span, rest.on, face, theirs, region, band)
             });
             let heads = format!("{cut:?}");
+            if t_head.elapsed().as_secs_f64() > 0.1 { meas::line(|| format!("HEADPROF {:.3} {} {} trims {} laps {:?}", t_head.elapsed().as_secs_f64(), curve_kind(rest.carrier), kind_of(face.surface), theirs.edges.values().filter_map(|p| p.arc.as_ref().map(|(c, _)| curve_kind(c))).collect::<Vec<_>>().join("+"), meas::HP.with(|c| c.replace([0.0; 6])))); } else { meas::HP.with(|c| c.set([0.0; 6])); }
             let Split::Rest {
                 span: (a, b),
                 stops,
