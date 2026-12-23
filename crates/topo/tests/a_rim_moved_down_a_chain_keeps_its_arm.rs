@@ -24,7 +24,8 @@
 //! not a margin that reaches zero, and the row there holds that the
 //! reconstruction is that wide, so the gate's decision is read where the
 //! chord's would not be. At `Sym<Interval>` the chord's ends are its
-//! expression's (ERROR-DESIGN E12) and stay within 4 % of the height.
+//! expression's (ERROR-DESIGN E12) and stay within the chain's
+//! second-order terms of the height ([`second_order`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
@@ -92,6 +93,18 @@ fn rim(tol: Tol) -> EdgeKey {
     let edge = found.next().expect("the bar has the rim");
     assert!(found.next().is_none(), "the bar has one rim there");
     edge
+}
+
+/// **What a first-order reading leaves of a chain of `links` joints on
+/// the rim's chord.** Joint `k`'s bar turns through at most `k·BOX`, and
+/// `1 − cos` and `θ − sin θ` of that turn stand past first order by at
+/// most half its square. Each end of the rim carries that on every
+/// upstream bar's length, remainders the difference of the two ends does
+/// not cancel, and the chord carries it on itself, once in each of its
+/// two coordinates.
+fn second_order(links: usize) -> f64 {
+    let half_square = |k: usize| (k as f64 * BOX).powi(2) / 2.0;
+    2.0 * LENGTH * (1..links).map(half_square).sum::<f64>() + 2.0 * CHORD * half_square(links)
 }
 
 /// The last bar's placement at `angles`, base joint first: each joint
@@ -256,7 +269,8 @@ fn at_sym_interval_the_gate_decides_the_moved_rims_arm() {
         geom_core::sym::with_session(budget, || {
             // Red where a moving value's ends are its own number's,
             // which reach zero as the interval lane's do.
-            let near = |chord: (f64, f64)| 0.96 * CHORD <= chord.0 && chord.1 <= 1.04 * CHORD;
+            let slack = second_order(links);
+            let near = |chord: (f64, f64)| CHORD - slack <= chord.0 && chord.1 <= CHORD + slack;
             over_the_study("Sym<Interval>", links, near, |name| {
                 Sym::param_over(
                     ParamSymbol::new(test_utils::symbol_id(name)),
