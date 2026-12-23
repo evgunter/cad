@@ -472,7 +472,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
     assert_eq!(
         display::drawing_check(&measured, measure),
         Err(AdmissionFault::DrawsNothing {
-            node: measured.spoken(measure)
+            node: viewer::tree::Named::of(&measured, measure)
         }),
         "a node that IS in the document and draws nothing names itself"
     );
@@ -480,7 +480,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
     assert_eq!(
         display::drawing_check(doc, absent),
         Err(AdmissionFault::NoSuchNode {
-            node: doc.spoken(absent)
+            node: viewer::tree::Named::of(doc, absent)
         }),
         "an id the document does not hold is the ABSENT refusal"
     );

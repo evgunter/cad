@@ -129,6 +129,7 @@ from pncad import (
     FaceSite,
     Quieting,
     QuietingRef,
+    Recount,
     CarriedCoincidence,
     CarriedInterference,
     canonical_bytes,
@@ -709,8 +710,7 @@ on_the_face_level: NodeId = doc.draw_on_face(
 # opens at the other, and the subject a finding names.
 report: ChecksReport = run_checks(doc, seamed)
 strict: ChecksConfig = ChecksConfig(
-    connectedness=Severity.Error,
-    expected_components=[(instance, 0, 2)],
+    connectedness=Advisory.Warn,
     unproven_coincidence=Advisory.Warn,
     at_rest=Severity.Error,
 )
@@ -732,20 +732,29 @@ gap_refs: tuple[QuietingRef, QuietingRef] | None = (
 claim: Quieting | None = findings[0].evidence.quieting
 if claim is not None:
     claim_measure: str = claim.measure
-    claim_refs: tuple[QuietingRef, QuietingRef] = claim.references
+    claim_bound: int = claim.bound
+    claim_refs: tuple[QuietingRef, ...] = claim.references
     claim_cell: tuple[Var, str | None, str | None] = (
         claim_refs[0].read,
         claim_refs[0].name,
         claim_refs[0].pose,
     )
     claim_same: bool = claim == claim and hash(claim) == hash(claim)
+    claim_member: tuple[int, ...] = claim_refs[0].member
     claim_authored: NodeId = doc.assert_quieting(claim)
+change: Recount | None = findings[0].evidence.recount
+if change is not None:
+    change_said: tuple[NodeId, int, int] = (change.assertion, change.was, change.now)
+    change_written: NodeId = doc.recount(change)
+to_change: NodeId | None = findings[0].evidence.failing_count
+in_pieces: tuple[Var | None, tuple[int, ...] | None] = (findings[0].body, findings[0].member)
 carried_overlap: CarriedInterference | None = at_rest[0].evidence.carried_interference
 carried_glue: CarriedCoincidence | None = at_rest[0].evidence.carried_coincidence
 could_not_look: AtRestEvidence | None = at_rest[0].evidence.at_rest
 why: str | None = could_not_look.inner_variant if could_not_look is not None else None
 enforce_checks(report, strict)
-flagged: Body | None = subject_body(seamed, instance, 0)
+flagged_read: Var | None = doc.output(instance)
+flagged: Body | None = subject_body(seamed, flagged_read) if flagged_read is not None else None
 
 # Picking, the fourth door onto a name. A ray's origin is a POSITION
 # and carries `Length`s; its direction is dimensionless and is a bare
@@ -1093,6 +1102,7 @@ for _instance in _report.instances:
     relationship: int | None = _i.relationship
     transform: int | None = _i.transform
     placement: Frame | None = _i.placement
+    read_at: float = _i.eps_in
     if placement is not None:
         placed_at: tuple[Length, Length, Length] = placement.origin
 
