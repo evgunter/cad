@@ -842,11 +842,7 @@ const INDIRECT: &[(&str, &str)] = &[
         CARRIER_CALL,
     ),
     ("clearance.rs: read: self.predicate", CLOSED_TYPE),
-    ("clearance.rs: pair: bound.predicate()", CLOSED_TYPE),
-    (
-        "clearance.rs: reading: self.as_bound().predicate()",
-        CLOSED_TYPE,
-    ),
+    ("clearance.rs: read_at: site", FORWARDS),
     ("injective.rs: definite_as: row", FORWARDS),
     ("injective.rs: interval_sign_as: row", FORWARDS),
     ("injective.rs: present_plane: x", CLOSURE_FORWARDS),

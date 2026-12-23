@@ -3626,10 +3626,12 @@ where
         && let Some(upper) = sweep.bound.upper()
     {
         let reach = geom_core::Interval::from_bounds(lo, hi);
-        // The reading is the cue; its sign is not an answer.
-        let _ = geom_core::k_stats::decide(
+        // The verifier's own reading of the pair ([`topo::clearance::Ask`]'s
+        // table), so it is undecided here as it was there. It is the cue;
+        // no answer is taken from it.
+        let _ = geom_core::k_stats::decide_bound(
             topo::clearance::CLEARANCE_MARGIN,
-            geom_core::Margin::of(reach - upper),
+            geom_core::Margin::of(upper - reach),
             b,
         );
     }

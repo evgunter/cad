@@ -176,8 +176,9 @@ fn query(bound: ClearanceBound, config: ClearanceConfig) -> ClearanceQuery<'stat
 /// `c` by more than the funnel's own escalate threshold, so the ε/2 pair
 /// survives, reaches the funnel, and is reported as the violation the
 /// funnel's own doc calls it. The second arm is the same shape under
-/// `CLEARANCE_MARGIN`: a gap of `c + 5ε` is a margin wholly inside
-/// `(ε, Kε)`, which is no longer pruned away.
+/// `CLEARANCE_MARGIN`: a gap of `c + 5ε` against `≤ c` is past the bound
+/// by a length wholly inside `(ε, Kε)`, which is not pruned away as
+/// `Exceeded`. (Against `≥ c` the same gap holds, and pruning it says so.)
 #[test]
 fn the_bvh_prune_decides_inside_the_band_where_the_funnel_would_not() {
     // Arm 1: strictly positive, gap = ε/2 (≤ ε: `Sign::Zero` at the
@@ -200,12 +201,16 @@ fn the_bvh_prune_decides_inside_the_band_where_the_funnel_would_not() {
         "the pair reaches the funnel rather than being pruned on a raw compare: {r:?}"
     );
 
-    // Arm 2: `≥ c` with the margin wholly inside the ambiguity band —
+    // Arm 2: `≤ c` passed by a length wholly inside the ambiguity band —
     // the driver's terminal-sliver shape, refused everywhere else.
     let c = 0.4;
     let (doc, a, b) = blocks(c + 5.0 * eps());
     let (sa, sb) = (Selection::body_of(a), Selection::body_of(b));
-    let report = clearance(&doc, &box_of(&doc, "gap"), &sa, &sb, c, Tol::witness());
+    let upper = query(
+        ClearanceBound::AtMost(geom_core::Interval::from_bounds(c, c)),
+        ClearanceConfig::default(),
+    );
+    let report = clearance_at_dials(&doc, &box_of(&doc, "gap"), &sa, &sb, &upper);
     let r = report.receipt();
     assert!(r.holds(), "{r:?}");
     assert!(
@@ -213,11 +218,11 @@ fn the_bvh_prune_decides_inside_the_band_where_the_funnel_would_not() {
         "a margin inside the ambiguity band is handed to the funnel, not pruned: {r:?}"
     );
     // What the funnel then says is its own business — a sliver margin
-    // is one it may refuse — but it is no longer a silent pass.
-    assert_ne!(
-        report.verdict(),
-        &ClearanceVerdict::Holds,
-        "and it is not answered `Holds` behind the funnel's back: {}",
+    // is one it may refuse — but it is not a silent answer.
+    assert_eq!(
+        report.verdict().holds(),
+        None,
+        "and it is not answered behind the funnel's back: {}",
         report.serialize()
     );
 }

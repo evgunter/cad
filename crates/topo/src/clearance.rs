@@ -13860,9 +13860,8 @@ mod claim_rows {
     }
 
     /// How far the separation stands above its bound, in ε, as the ends
-    /// of an enclosure: well inside, 3ε inside, on it, half an ε past, 3ε
-    /// past and 20ε past, read from either side; each a point, and the
-    /// near or the far end of a wide enclosure.
+    /// of an enclosure: each a point, and the near or the far end of a
+    /// wide enclosure.
     fn poses() -> Vec<(f64, f64)> {
         [
             -40.0, -20.0, -9.0, -3.0, -1.5, -0.5, 0.0, 0.5, 1.5, 3.0, 9.0, 20.0, 40.0,
@@ -13875,6 +13874,21 @@ mod claim_rows {
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
     }
+
+    /// The poses a whole sweep is run at: well inside, 3ε inside, on it,
+    /// half an ε past, 3ε past and 20ε past, read from either side; and
+    /// two wide enclosures ending 3ε from the bound.
+    const SWEPT: [(f64, f64); 9] = [
+        (-20.0, -20.0),
+        (-3.0, -3.0),
+        (-0.5, -0.5),
+        (0.0, 0.0),
+        (3.0, 3.0),
+        (0.5, 0.5),
+        (20.0, 20.0),
+        (-1e3, -3.0),
+        (3.0, 1e3),
+    ];
 
     /// The bound a separation of `gap` stands `(lo, hi)` ε above.
     fn bound_at(gap: f64, (lo, hi): (f64, f64)) -> Interval {
@@ -13915,7 +13929,8 @@ mod claim_rows {
     }
 
     /// The sweep's verdict of `pair` under each of `≥`, `≤` and `=`, at
-    /// every pose, against the rule.
+    /// every [`SWEPT`] pose, against the rule, on a budget that an
+    /// undecided pair spends at once.
     fn sweeps<T: crate::props::AtRestPolicy + CertifiedBounds>(lane: &str) {
         let gap = 0.25;
         for (what, pair) in ["bricks", "walls"].into_iter().zip(pairs::<T>(gap)) {
@@ -13934,7 +13949,7 @@ mod claim_rows {
                 wa.windows(Which::First).unwrap(),
                 wb.windows(Which::Second).unwrap(),
             );
-            for (lo, hi) in poses() {
+            for (lo, hi) in SWEPT {
                 let c = bound_at(gap, (lo, hi));
                 let (above, below) = (one_sided((lo, hi)), one_sided((-hi, -lo)));
                 for (bound, says) in [
@@ -13946,8 +13961,8 @@ mod claim_rows {
                         bound,
                         band: band(),
                         budgets: Budgets {
-                            max_cell_depth: 4,
-                            max_cell_pairs: 64,
+                            max_cell_depth: 1,
+                            max_cell_pairs: 2,
                         },
                     };
                     let report = sweep.run(&wa, &wb, false, |pair| {
@@ -13969,7 +13984,7 @@ mod claim_rows {
         }
     }
 
-    /// **A clearance short of its bound holds, however near.** Every pose
+    /// **A clearance short of its bound holds, however near.** Each pose
     /// against `≥`, `≤` and `=`, of two pairs of faces, one parted by its
     /// cells and one in depth. Red where the band is read on both sides of
     /// a bound (3ε inside is then refused), where the two bounds' sides
