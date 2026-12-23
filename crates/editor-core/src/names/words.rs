@@ -32,6 +32,10 @@
 //!   copy of (the start cap of Extrude e548, cut in at Subtract 1669)"
 //!   is a copy of the cut-in cap, where "instance 1's copy of the start
 //!   cap of Extrude e548, cut in at Subtract 1669" is a cut-in copy.
+//! - **An instance's copy is a wrap too**: a part's entity is said by
+//!   the part's own document, as the copy of the instance it came in
+//!   through: "pin 1's copy of the end cap of Extrude 1", and a part
+//!   inside a part "asm 1's copy of pin 2's copy of …" ([`LeafRole`]).
 //! - **A cited name whose words run on past its node** — a qualifier's
 //!   list, a join — is said in brackets: "the part of the start cap of
 //!   Extrude e548 bordering (the part of the side wall over loop 0 step
@@ -98,6 +102,16 @@ use profile::PieceRole;
 /// Its `Display` says each node and profile step by its tag, in full;
 /// said by a [`Speaker`] ([`crate::Said`]), as that speaker's document holds
 /// them, at that speaker's detail. The name's own `Display` is this.
+///
+/// **Whose ids a name is in is said by where it is read**
+/// ([`Speaker::at`]): an instance's copy carries its part's names
+/// verbatim, and a part and this document can mint the same ids, so the
+/// ids alone never say whose entity it is. Read at a node, a name that
+/// came in through an instance is said as that instance's copy, in the
+/// words of the part's own document where the speaker has it at hand
+/// ([`crate::NameTables::part`]): `pin 1's copy of the end cap of
+/// Extrude 1`; and by its kind where it does not: `pin 1's copy of a
+/// face`.
 #[derive(Clone, Copy)]
 pub struct LeafRole<'a>(pub &'a StableName);
 
@@ -123,8 +137,10 @@ impl core::fmt::Display for LeafRole<'_> {
 
 impl LeafRole<'_> {
     /// **The nodes these words say the entity is at**, as `by` says
-    /// them: the feature that made it ([`role_leaf`]'s node), then each
-    /// node a join says it was carried in at, outermost first. A carry
+    /// them: the feature that made it ([`Self::feature`]), then each
+    /// node a join says it was carried in at, outermost first. All are
+    /// the speaker's own document's: what a part's name says past the
+    /// instance is the part's. A carry
     /// `by` says nothing of (a target's survivor, a subtract's `from`)
     /// names no node, and neither does a wrap: the full form never says
     /// a split's, a copy's or a cut's node ([module docs](self)). A
@@ -132,13 +148,21 @@ impl LeafRole<'_> {
     /// where it is not one of these.
     #[must_use]
     pub fn nodes(&self, by: Speaker<'_>) -> Vec<RecipeNodeId> {
-        let Walk { steps, leaf } = walk(self.0, by);
-        core::iter::once(leaf.node)
-            .chain(steps.iter().filter_map(|step| match step {
-                Step::Join(join) => Some(join.at),
+        let walk = walk(self.0, by);
+        core::iter::once(walk.feature())
+            .chain(walk.here().iter().filter_map(|step| match step {
+                Step::Join(join, _) => Some(join.at),
                 Step::Wrap(_) => None,
             }))
             .collect()
+    }
+
+    /// **The feature of the speaker's document the entity is of**: the
+    /// node that made it ([`role_leaf`]'s), or, for a part's entity, the
+    /// instance it came in through.
+    #[must_use]
+    pub fn feature(&self, by: Speaker<'_>) -> RecipeNodeId {
+        walk(self.0, by).feature()
     }
 }
 
@@ -146,10 +170,21 @@ impl LeafRole<'_> {
 /// carrying segment looked through ([`origin`]) and every fragment
 /// qualifier dropped. Its node is the feature the sentence says, the
 /// one that minted the entity ([`super::attribute`](fn@super::attribute)'s answer, where
-/// that walk finds one).
+/// that walk finds one). It asks the name alone, so for a part's name it
+/// is a node of the part's ([`LeafRole::feature`] asks where it is read).
 #[must_use]
 pub fn role_leaf(name: &StableName) -> &StableName {
     walk(name, Speaker::TAG).leaf
+}
+
+/// **Whose ids a name is in**, where it is read
+/// ([`crate::Doc::spelled_at`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spelled {
+    /// The document's own.
+    Here,
+    /// A part's: this instance's copy carries its part's names verbatim.
+    Part(RecipeNodeId),
 }
 
 /// Where a cited name sits in a sentence: the index of each citation on
@@ -410,7 +445,7 @@ fn say(
 }
 
 /// One piece of a sentence under construction: words, or a name to say
-/// at its position.
+/// at its position, by a speaker at the node it is read at.
 enum Item<'n, 's> {
     Text(Sentence),
     Name(&'n StableName, Pos, Speaker<'s>),
@@ -431,6 +466,7 @@ struct Cites<'p, 'd, 's> {
     pos: &'p [u16],
     next: u16,
     detail: &'d Detail,
+    /// Who says the names cited, at the node that cites them.
     by: Speaker<'s>,
 }
 
@@ -504,8 +540,12 @@ impl<'s> Cites<'_, '_, 's> {
 
 /// A carry the walk looked through that changed the entity, said around
 /// the leaf.
-enum Wrap<'n> {
-    Part(&'n Qualifier),
+enum Wrap<'n, 's> {
+    /// A fragment, its qualifier said at the node that cut it.
+    Part(&'n Qualifier, Speaker<'s>),
+    /// A part's entity, as this instance's copy of it, the instance said
+    /// by the document that holds it.
+    Instance(RecipeNodeId, Speaker<'s>),
     Split,
     ToolCopy,
     Member(&'n super::role::MemberAt),
@@ -522,43 +562,93 @@ struct Join {
 }
 
 /// A carry the walk looked through and says: around the leaf, or as a
-/// join.
-enum Step<'n> {
-    Wrap(Wrap<'n>),
-    Join(Join),
+/// join, by the document whose ids it is in.
+enum Step<'n, 's> {
+    Wrap(Wrap<'n, 's>),
+    Join(Join, Speaker<'s>),
 }
 
 /// A name, its carrying segments and qualifiers looked through.
-struct Walk<'n> {
+struct Walk<'n, 's> {
     /// The carries said, outermost first.
-    steps: Vec<Step<'n>>,
+    steps: Vec<Step<'n, 's>>,
     /// The name the walk stopped at.
     leaf: &'n StableName,
+    /// The document whose ids the leaf is in: `None` for a part's that
+    /// is not at hand, whose leaf is said by its kind.
+    by: Option<Speaker<'s>>,
+}
+
+impl<'n, 's> Walk<'n, 's> {
+    /// The steps in the ids of the document the name was read in: those
+    /// outside the first instance.
+    fn here(&self) -> &[Step<'n, 's>] {
+        let instance = |step: &Step<'n, 's>| matches!(step, Step::Wrap(Wrap::Instance(..)));
+        let end = self.steps.iter().position(instance);
+        &self.steps[..end.unwrap_or(self.steps.len())]
+    }
+
+    /// The words for the node that made the leaf, which nothing says where
+    /// its document is not at hand.
+    fn made_by(&self) -> Sentence {
+        self.by
+            .map_or_else(Sentence::new, |by| sentence!(by.node(self.leaf.node)))
+    }
+
+    /// The node of the document the name was read in that the entity is
+    /// of ([`LeafRole::feature`]).
+    fn feature(&self) -> RecipeNodeId {
+        match self.steps.get(self.here().len()) {
+            Some(Step::Wrap(Wrap::Instance(instance, _))) => *instance,
+            _ => self.leaf.node,
+        }
+    }
 }
 
 /// `name`'s walk as `by` says it: a join `by` says nothing of is no
-/// step, so it neither brackets nor runs a cited name on.
-fn walk<'n>(name: &'n StableName, by: Speaker<'_>) -> Walk<'n> {
+/// step, so it neither brackets nor runs a cited name on. Each level is read at its own site, so where it comes in through an
+/// instance ([`Speaker::enters`]) the walk goes on in the part's document.
+fn walk<'n, 's>(name: &'n StableName, mut by: Speaker<'s>) -> Walk<'n, 's> {
     let mut steps = Vec::new();
     let mut at = name;
     loop {
+        if let Some(entry) = by.enters(at.node) {
+            steps.push(Step::Wrap(Wrap::Instance(entry.instance, by)));
+            let Some(part) = by.part(entry) else {
+                return Walk {
+                    steps,
+                    leaf: at,
+                    by: None,
+                };
+            };
+            by = part;
+            continue;
+        }
         let tail = fragment_tail_start(&at.path);
         // `[parent, Fragment(q1), Fragment(q2)]` is the q2 part of the
         // q1 part: the last qualifier is the outermost.
         steps.extend(at.path[tail..].iter().rev().filter_map(|seg| match seg {
-            RoleSeg::Fragment(q) => Some(Step::Wrap(Wrap::Part(q))),
+            RoleSeg::Fragment(q) => Some(Step::Wrap(Wrap::Part(q, by.at(at.node)))),
             _ => None,
         }));
+        let stop = |steps| Walk {
+            steps,
+            leaf: at,
+            by: Some(by.at(at.node)),
+        };
         let [seg] = &at.path[..tail] else {
-            return Walk { steps, leaf: at };
+            return stop(steps);
         };
         let SegOrigin::Carried(of, carry) = origin(seg) else {
-            return Walk { steps, leaf: at };
+            return stop(steps);
         };
+        let level = by;
+        by = by.at(at.node);
         steps.extend(match carry {
             CarriedAs::From(read) => {
+                by = level.through(read);
                 let join = Join { at: at.node, read };
-                (!join_words(join, by).is_empty()).then_some(Step::Join(join))
+                (!join_words(join, by).is_empty()).then_some(Step::Join(join, by))
             }
             CarriedAs::Split => Some(Step::Wrap(Wrap::Split)),
             CarriedAs::ToolCopy => Some(Step::Wrap(Wrap::ToolCopy)),
@@ -572,15 +662,15 @@ fn walk<'n>(name: &'n StableName, by: Speaker<'_>) -> Walk<'n> {
 /// A walk's steps in levels, outermost first: each level's joins, said
 /// after its words, and its wraps, said around the next level —
 /// bracketed — or, at the last level, around the leaf.
-type Level<'w, 'n> = (&'w [Step<'n>], &'w [Step<'n>]);
+type Level<'w, 'n, 's> = (&'w [Step<'n, 's>], &'w [Step<'n, 's>]);
 
-fn levels<'w, 'n>(steps: &'w [Step<'n>]) -> Vec<Level<'w, 'n>> {
+fn levels<'w, 'n, 's>(steps: &'w [Step<'n, 's>]) -> Vec<Level<'w, 'n, 's>> {
     let mut levels = Vec::new();
     let mut rest = steps;
     loop {
         let joins = rest
             .iter()
-            .take_while(|step| matches!(step, Step::Join(_)))
+            .take_while(|step| matches!(step, Step::Join(..)))
             .count();
         let (joins, after) = rest.split_at(joins);
         let wraps = after
@@ -596,10 +686,12 @@ fn levels<'w, 'n>(steps: &'w [Step<'n>]) -> Vec<Level<'w, 'n>> {
     }
 }
 
-fn wraps<'w, 'n>(steps: &'w [Step<'n>]) -> impl DoubleEndedIterator<Item = &'w Wrap<'n>> {
+fn wraps<'w, 'n, 's>(
+    steps: &'w [Step<'n, 's>],
+) -> impl DoubleEndedIterator<Item = &'w Wrap<'n, 's>> {
     steps.iter().filter_map(|step| match step {
         Step::Wrap(wrap) => Some(wrap),
-        Step::Join(_) => None,
+        Step::Join(..) => None,
     })
 }
 
@@ -615,24 +707,22 @@ fn expand<'n, 's>(
         return vec![text(kind_np(name.kind))];
     }
     let walk = walk(name, by);
-    let feature = sentence!(by.node(walk.leaf.node));
-    assembled(&walk, feature, pos, by, detail)
+    assembled(&walk, walk.made_by(), pos, detail)
 }
 
 /// A walked name as the pieces it is said by, `feature` the words for the
 /// node that made its leaf.
 fn assembled<'n, 's>(
-    Walk { steps, leaf }: &Walk<'n>,
+    Walk { steps, leaf, by }: &Walk<'n, 's>,
     feature: Sentence,
     pos: &[u16],
-    by: Speaker<'s>,
     detail: &Detail,
 ) -> Vec<Item<'n, 's>> {
     let mut cites = Cites {
         pos,
         next: 0,
         detail,
-        by,
+        by: by.unwrap_or(Speaker::TAG),
     };
     let levels = levels(steps);
     let last = levels.len() - 1;
@@ -643,17 +733,23 @@ fn assembled<'n, 's>(
             items.push(text("("));
         }
     }
-    let said_whole = cites.said_whole_within(leaf);
-    items.extend(head(leaf, by, &mut cites));
-    if !said_whole {
-        items.push(text(sentence!(" of ", feature)));
+    match *by {
+        Some(by) => {
+            let said_whole = cites.said_whole_within(leaf);
+            items.extend(head(leaf, by, &mut cites));
+            if !said_whole {
+                items.push(text(sentence!(" of ", feature)));
+            }
+        }
+        None => items.push(text(kind_np(leaf.kind))),
     }
     for (k, (joins, level)) in levels.iter().enumerate().rev() {
         if k < last {
             items.push(text(")"));
         }
         for wrap in wraps(level).rev() {
-            if let Wrap::Part(q) = wrap {
+            if let Wrap::Part(q, by) = *wrap {
+                cites.by = by;
                 let (word, names) = match q {
                     Qualifier::Borders(walls) => (" bordering ", walls),
                     Qualifier::Keeps(edges) => (" along ", edges),
@@ -664,8 +760,8 @@ fn assembled<'n, 's>(
             }
         }
         for step in *joins {
-            if let Step::Join(join) = step {
-                items.push(text(join_words(*join, by)));
+            if let Step::Join(join, by) = *step {
+                items.push(text(join_words(join, by)));
             }
         }
     }
@@ -677,7 +773,10 @@ fn assembled<'n, 's>(
         || wraps(outer).any(|wrap| {
             matches!(
                 wrap,
-                Wrap::Part(Qualifier::Borders(_) | Qualifier::Keeps(_) | Qualifier::Ends(_))
+                Wrap::Part(
+                    Qualifier::Borders(_) | Qualifier::Keeps(_) | Qualifier::Ends(_),
+                    ..
+                )
             )
         });
     if runs_on && !pos.is_empty() {
@@ -685,6 +784,23 @@ fn assembled<'n, 's>(
         items.push(text(")"));
     }
     items
+}
+
+/// **The words for the node that made `name`'s entity, and what tells it
+/// from another's**: those words as they are shown, after each instance
+/// the entity came in through. The words are empty for
+/// a part that is not at hand.
+pub(crate) fn made_by(name: &StableName, by: Speaker<'_>) -> (Sentence, String) {
+    let walk = walk(name, by);
+    let made = walk.made_by();
+    let mut shown = String::new();
+    for wrap in wraps(&walk.steps) {
+        if let Wrap::Instance(..) = wrap {
+            shown.push_str(&prefix(wrap).shown());
+        }
+    }
+    shown.push_str(&made.shown());
+    (made, shown)
 }
 
 /// **A name's own words** ([`beside`]): its role and `feature`, the
@@ -695,7 +811,7 @@ pub(crate) fn own(name: &StableName, by: Speaker<'_>, feature: Sentence) -> Sent
     walk.steps.retain(|step| matches!(step, Step::Wrap(_)));
     let closed = Detail::Open(BTreeSet::new());
     let mut out = Sentence::new();
-    for item in assembled(&walk, feature, &[], by, &closed) {
+    for item in assembled(&walk, feature, &[], &closed) {
         match item {
             Item::Text(words) => out.append(words),
             Item::Name(cited, ..) => out.append(kind_np(cited.kind).into()),
@@ -712,7 +828,7 @@ pub(crate) fn carried(name: &StableName) -> Vec<(RecipeNodeId, crate::VarId)> {
         .steps
         .iter()
         .filter_map(|step| match step {
-            Step::Join(Join { at, read }) => Some((*at, *read)),
+            Step::Join(Join { at, read }, _) => Some((*at, *read)),
             Step::Wrap(_) => None,
         })
         .collect()
@@ -751,14 +867,15 @@ fn join_words(Join { at, read }: Join, by: Speaker<'_>) -> Sentence {
 }
 
 /// The words a carry says before the leaf.
-fn prefix(wrap: &Wrap<'_>) -> String {
+fn prefix(wrap: &Wrap<'_, '_>) -> Sentence {
     match wrap {
-        Wrap::Split => "the split's part of ".to_owned(),
-        Wrap::ToolCopy => "the split's copy of ".to_owned(),
-        Wrap::Member(at) => format!("member {}'s copy of ", member_values(at)),
-        Wrap::Cut => "the surviving part of ".to_owned(),
-        Wrap::Part(Qualifier::Borders(_) | Qualifier::Keeps(_) | Qualifier::Ends(_)) => {
-            "the part of ".to_owned()
+        Wrap::Split => "the split's part of ".into(),
+        Wrap::ToolCopy => "the split's copy of ".into(),
+        Wrap::Member(at) => format!("member {}'s copy of ", member_values(at)).into(),
+        Wrap::Instance(instance, by) => sentence!(by.node(*instance), "'s copy of "),
+        Wrap::Cut => "the surviving part of ".into(),
+        Wrap::Part(Qualifier::Borders(_) | Qualifier::Keeps(_) | Qualifier::Ends(_), ..) => {
+            "the part of ".into()
         }
     }
 }

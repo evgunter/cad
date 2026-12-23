@@ -803,10 +803,11 @@ impl<'a> SaidFinding<'a> {
                 restated,
                 ..
             } => {
+                let part = finding.subject.through_a_part();
                 let statement = if whole {
-                    crate::coincide::statement_words(row, by)
+                    crate::coincide::statement_words(row, part, by)
                 } else {
-                    crate::coincide::headline_words(row, finding.subject.through_a_part(), by)
+                    crate::coincide::headline_words(row, part, by)
                 };
                 say!(
                     f,
@@ -1119,8 +1120,10 @@ fn interference_words(
     match &finding.overlap {
         at_rest::Overlap::Bounded { .. } if beside => f.write_str(", bounded by the faces below"),
         at_rest::Overlap::Bounded { faces } => {
-            let names =
-                crate::Sentence::joined(faces.iter().map(|s| sentence!(by.name(&s.face))), ", ");
+            let names = faces
+                .iter()
+                .map(|s| sentence!(s.copy.said_by(by).name(&s.face)));
+            let names = crate::Sentence::joined(names, ", ");
             say!(f, ", bounded by ", names)
         }
         at_rest::Overlap::Unlocalized(why) => {

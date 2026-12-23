@@ -314,6 +314,13 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         }))
     }
 
+    /// **The document of the part `part` as this run read it**, at any
+    /// depth; `None` where this run built none of it.
+    #[must_use]
+    pub fn part_read(&self, part: &crate::ident::DocRef) -> Option<&crate::ProfileDoc> {
+        self.parts.document(part)
+    }
+
     /// **The name table of the variable `var`** (NAMES N1, the scope):
     /// the names of the bodies that variable holds, a split's half its
     /// own. The one door to a table: a name is scoped by the variable

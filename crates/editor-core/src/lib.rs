@@ -208,7 +208,7 @@ pub use names::{
     NamePat, NameRef, NameTable, NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole,
     PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimShare, RimSupport, RolePath, RoleSeg,
     RunLine, SEL_PLANE_DISTANCE, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle,
-    SegPat, SegTag, SelectRefusal, Selector, Sense, ShortTie, Side, SplitHalf, StableName,
+    SegPat, SegTag, SelectRefusal, Selector, Sense, ShortTie, Side, Spelled, SplitHalf, StableName,
     SurfaceKindSet, TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
     all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
     edge_carrier_kind, edge_frame, entity_pose, face_carrier_kind, face_frame, family_entity,

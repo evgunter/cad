@@ -69,7 +69,7 @@ use crate::DocumentId;
 use crate::doc::Doc;
 use crate::label::Label;
 use crate::names::words::Detail;
-use crate::names::{NameTable, StableName};
+use crate::names::{NameTable, Spelled, StableName};
 use crate::node::{MintId, Node, RecipeNodeId, SectionId, StepId};
 use crate::program::ProfilePayload;
 
@@ -491,6 +491,14 @@ impl HoldsNodes for SpokenNameParts {
         self.held.carry(id)
     }
 
+    fn enters(&self, site: RecipeNodeId, minter: RecipeNodeId) -> Option<Entry> {
+        self.held.enters(site, minter)
+    }
+
+    fn site_of(&self, var: crate::var::VarId) -> Option<RecipeNodeId> {
+        self.held.site_of(var)
+    }
+
     fn output_of(&self, var: crate::var::VarId) -> Option<OutputOf> {
         self.held.output_of(var)
     }
@@ -585,6 +593,7 @@ impl Say for SpokenName {
             kept: None,
             subject: None,
             scope: None,
+            site: None,
         };
         f.name(by.name(self.name()))
     }
@@ -604,6 +613,7 @@ impl<P: ProfilePayload> Doc<P> {
             kept: None,
             subject: None,
             scope: None,
+            site: None,
         };
         // Said only to be heard: the sentence is the one authority on
         // which nodes and steps it says, so what is kept is what it
@@ -661,6 +671,9 @@ pub struct Speaker<'a> {
     /// The name tables a name is said within ([`Speaker::within`]),
     /// `None` for the full form.
     scope: Option<&'a dyn NameTables>,
+    /// The node a name is read at ([`Speaker::at`]), `None` where the
+    /// sentence knows none: a name is then taken for the document's own.
+    site: Option<RecipeNodeId>,
 }
 
 /// **The name tables a [`Speaker`] says names within**: a name is said
@@ -670,6 +683,13 @@ pub struct Speaker<'a> {
 pub trait NameTables {
     /// The name tables of `node`'s outputs, empty where there are none.
     fn tables(&self, node: RecipeNodeId) -> Vec<&NameTable>;
+
+    /// **The document of the part `part`**, at any depth, where it is at
+    /// hand: what an instance's copy is said in the words of
+    /// ([`crate::LeafRole`]).
+    fn part(&self, _part: &crate::ident::DocRef) -> Option<&crate::ProfileDoc> {
+        None
+    }
 }
 
 impl<T: topo::AtRestPolicy + geom_core::Decide> NameTables for crate::Evaluation<T> {
@@ -679,6 +699,18 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> NameTables for crate::Evaluation
             .filter_map(|var| self.table(var))
             .collect()
     }
+
+    fn part(&self, part: &crate::ident::DocRef) -> Option<&crate::ProfileDoc> {
+        self.part_read(part)
+    }
+}
+
+/// **Where a name comes in from a part**: the instance it was read
+/// through, and the part that instance pins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Entry {
+    pub(crate) instance: RecipeNodeId,
+    pub(crate) part: crate::ident::DocRef,
 }
 
 /// A document a [`Speaker`] reads nodes and profile steps off.
@@ -695,6 +727,13 @@ trait HoldsNodes {
     /// What the node `id` makes of an entity it carries in
     /// ([`Carry`]), `None` where it carries none, or is not held here.
     fn carry(&self, id: RecipeNodeId) -> Option<Carry>;
+    /// The instance a name spelled at `minter` and read at `site` came
+    /// in through ([`Doc::spelled_at`]), `None` where it is this
+    /// document's own, or where that is not held here.
+    fn enters(&self, site: RecipeNodeId, minter: RecipeNodeId) -> Option<Entry>;
+    /// The operation a name read through `var` is read at
+    /// ([`Doc::read_operation`]), where it is held here.
+    fn site_of(&self, var: crate::var::VarId) -> Option<RecipeNodeId>;
     /// The operation and port defining the variable `var`, `None` where
     /// it is no output, or is not held here.
     fn output_of(&self, var: crate::var::VarId) -> Option<OutputOf>;
@@ -851,6 +890,23 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
         })
     }
 
+    fn enters(&self, site: RecipeNodeId, minter: RecipeNodeId) -> Option<Entry> {
+        let Some(Spelled::Part(instance)) = self.spelled_at(site, minter) else {
+            return None;
+        };
+        match self.node(instance)? {
+            Node::InstantiatePart { doc_ref, .. } => Some(Entry {
+                instance,
+                part: *doc_ref,
+            }),
+            _ => None,
+        }
+    }
+
+    fn site_of(&self, var: crate::var::VarId) -> Option<RecipeNodeId> {
+        self.read_operation(var)
+    }
+
     fn output_of(&self, var: crate::var::VarId) -> Option<OutputOf> {
         let (node, port) = self.var(var)?.def().output()?;
         let ports = self.node(node)?.outputs();
@@ -968,6 +1024,11 @@ enum NodeFact {
     Carry(RecipeNodeId, Carry),
     /// A variable an operation defines, with that operation and port.
     Output(crate::var::VarId, OutputOf),
+    /// A name's minter and the node it was read at, with where it came
+    /// in from a part.
+    Enters(RecipeNodeId, RecipeNodeId, Entry),
+    /// A variable a name was read through, with the operation it reads.
+    Site(crate::var::VarId, RecipeNodeId),
     /// A constraint, with its 1-based position in its bundle.
     Constraint(crate::mate::MateRef, usize),
     /// A loft section, with its loft, its 1-based position there and
@@ -977,14 +1038,16 @@ enum NodeFact {
 
 impl NodeFact {
     /// What the fact is about: one fact is kept per key.
-    fn key(self) -> (u8, MintId) {
+    fn key(self) -> (u8, MintId, Option<MintId>) {
         match self {
-            Self::Step(id, _) => (0, id.0),
-            Self::SoleProfile(node, _) => (1, node.0),
-            Self::Carry(node, _) => (2, node.0),
-            Self::Output(var, _) => (3, var.0),
-            Self::Constraint(mate, _) => (4, mate.id.0),
-            Self::Section(_, id, _) => (5, id.0),
+            Self::Step(id, _) => (0, id.0, None),
+            Self::SoleProfile(node, _) => (1, node.0, None),
+            Self::Carry(node, _) => (2, node.0, None),
+            Self::Output(var, _) => (3, var.0, None),
+            Self::Constraint(mate, _) => (4, mate.id.0, None),
+            Self::Enters(minter, site, _) => (6, minter.0, Some(site.0)),
+            Self::Site(var, _) => (7, var.0, None),
+            Self::Section(_, id, _) => (5, id.0, None),
         }
     }
 
@@ -1005,6 +1068,12 @@ impl NodeFact {
             }
             Self::Output(var, _) if doc.var(var).is_some() => {
                 Some(Self::Output(var, doc.output_of(var)?))
+            }
+            Self::Enters(minter, site, _) if doc.node(site).is_some() => {
+                Some(Self::Enters(minter, site, doc.enters(site, minter)?))
+            }
+            Self::Site(var, _) if doc.var(var).is_some() => {
+                Some(Self::Site(var, doc.site_of(var)?))
             }
             Self::Section(loft, id, _) if doc.node(loft).is_some() => {
                 Some(Self::Section(loft, id, doc.section_at(loft, id)?))
@@ -1130,6 +1199,20 @@ impl HoldsNodes for HeldNodes {
         })
     }
 
+    fn enters(&self, site: RecipeNodeId, minter: RecipeNodeId) -> Option<Entry> {
+        self.facts.iter().find_map(|fact| match *fact {
+            NodeFact::Enters(of, at, entry) if of == minter && at == site => Some(entry),
+            _ => None,
+        })
+    }
+
+    fn site_of(&self, var: crate::var::VarId) -> Option<RecipeNodeId> {
+        self.facts.iter().find_map(|fact| match *fact {
+            NodeFact::Site(held, node) if held == var => Some(node),
+            _ => None,
+        })
+    }
+
     fn output_of(&self, var: crate::var::VarId) -> Option<OutputOf> {
         self.facts.iter().find_map(|fact| match *fact {
             NodeFact::Output(held, of) if held == var => Some(of),
@@ -1215,6 +1298,21 @@ impl<P: ProfilePayload> HoldsNodes for Recording<'_, P> {
         Some(carry)
     }
 
+    fn enters(&self, site: RecipeNodeId, minter: RecipeNodeId) -> Option<Entry> {
+        let entry = self.doc.enters(site, minter)?;
+        self.said
+            .borrow_mut()
+            .keep(NodeFact::Enters(minter, site, entry));
+        let _ = self.speak(entry.instance);
+        Some(entry)
+    }
+
+    fn site_of(&self, var: crate::var::VarId) -> Option<RecipeNodeId> {
+        let site = self.doc.site_of(var)?;
+        self.said.borrow_mut().keep(NodeFact::Site(var, site));
+        Some(site)
+    }
+
     fn output_of(&self, var: crate::var::VarId) -> Option<OutputOf> {
         let of = self.doc.output_of(var)?;
         self.said.borrow_mut().keep(NodeFact::Output(var, of));
@@ -1239,6 +1337,7 @@ pub fn held_by<T: Say + ?Sized, P: ProfilePayload>(value: &T, doc: &Doc<P>) -> H
         kept: None,
         subject: None,
         scope: None,
+        site: None,
     };
     // The sentence is written only to be heard: the nodes it names are
     // what is kept.
@@ -1253,6 +1352,7 @@ impl<'a> Speaker<'a> {
         kept: None,
         subject: None,
         scope: None,
+        site: None,
     };
 
     /// Each node as `doc` holds it now ([`Doc::spoken`]).
@@ -1263,6 +1363,7 @@ impl<'a> Speaker<'a> {
             kept: None,
             subject: None,
             scope: None,
+            site: None,
         }
     }
 
@@ -1275,6 +1376,7 @@ impl<'a> Speaker<'a> {
             kept: None,
             subject: None,
             scope: None,
+            site: None,
         }
     }
 
@@ -1305,12 +1407,17 @@ impl<'a> Speaker<'a> {
         }
     }
 
-    /// The detail this speaker says `name` at ([`Speaker::within`]).
+    /// The detail this speaker says `name` at
+    /// ([`Speaker::within`]): a part's name is in the table of the
+    /// instance it came in through.
     pub(crate) fn detail_of(self, name: &StableName) -> Detail {
+        let holder = self
+            .enters(name.node)
+            .map_or(name.node, |entry| entry.instance);
         self.scope
             .and_then(|tables| {
                 tables
-                    .tables(name.node)
+                    .tables(holder)
                     .into_iter()
                     .find_map(|table| table.detail(name))
                     .cloned()
@@ -1541,11 +1648,13 @@ impl<'a> Speaker<'a> {
     /// **The speaker inside a sentence that has already named `id`**
     /// (`"seat" (3fa9c1d2a0b1) failed: …`): where the inner
     /// sentence names that node by what it is ([`Speaker::node_as`]),
-    /// it says `this <noun>` rather than name it a second time.
+    /// it says `this <noun>` rather than name it a second time. The
+    /// names in it are read at that node ([`Self::at`]).
     #[must_use]
     pub fn about(self, id: RecipeNodeId) -> Self {
         Self {
             subject: Some(id),
+            site: Some(id),
             ..self
         }
     }
@@ -1679,6 +1788,53 @@ impl<'a> Speaker<'a> {
         'a: 'n,
     {
         SaidName(name, self)
+    }
+
+    /// **This speaker, saying each name as it is read at the node
+    /// `site`**: a part's entity as the copy of the instance it came in
+    /// through ([`crate::LeafRole`]). The ids of a part's name can be this
+    /// document's too, so a name alone does not say whose it is, and every
+    /// sentence that knows where its names are read says so here.
+    #[must_use]
+    pub fn at(self, site: RecipeNodeId) -> Self {
+        Self {
+            site: Some(site),
+            ..self
+        }
+    }
+
+    /// [`Self::at`] the operation the variable `read` depends on; a name
+    /// taken for this document's own where the speaker holds none.
+    #[must_use]
+    pub fn through(self, read: crate::var::VarId) -> Self {
+        Self {
+            site: self.doc.and_then(|doc| doc.site_of(read)),
+            ..self
+        }
+    }
+
+    /// **The instance a name spelled at `minter` came in through**, read
+    /// where this speaker is ([`Doc::spelled_at`]): `None` where it is the
+    /// speaker's document's own. Where the document no longer holds the
+    /// site, as the value was spoken with ([`Self::or_held`]).
+    pub(crate) fn enters(self, minter: RecipeNodeId) -> Option<Entry> {
+        let (doc, site) = (self.doc?, self.site?);
+        match self.kept {
+            Some(kept) if doc.speak(site).kind().is_none() => kept.enters(site, minter),
+            Some(_) | None => doc.enters(site, minter),
+        }
+    }
+
+    /// **The part `entry` came in from, speaking its own ids**, at the
+    /// node its product is read at; `None` where it is not at hand
+    /// ([`NameTables::part`]).
+    pub(crate) fn part(self, entry: Entry) -> Option<Self> {
+        let doc = self.scope?.part(&entry.part)?;
+        Some(Self {
+            scope: self.scope,
+            site: doc.product().and_then(|read| doc.read_operation(read)),
+            ..Self::of(doc)
+        })
     }
 
     /// Where the profile step `id` sits in this speaker's document,

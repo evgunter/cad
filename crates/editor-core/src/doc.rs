@@ -1301,6 +1301,58 @@ impl<P> Doc<P> {
         parted && !self.has_minted(name.node)
     }
 
+    /// **Whose ids a name spelled at `minter` is in, read at `site`**.
+    /// `site` is followed through the nodes that pass their input's names
+    /// on unchanged (a placement's copy, a split's intact entities, a
+    /// mirror's image, [`verbatim_edge`](crate::names::verbatim_edge)): it
+    /// reaches `minter`, and the name is this document's, or an instance
+    /// first, and the name is that part's. A site that mints names of its
+    /// own cites those of what it reads, so there each body it reads is
+    /// followed.
+    ///
+    /// It asks where the name was read and never whether `minter` is held
+    /// here: a mint chain starts empty in every document, so a part and
+    /// this document whose first edits are alike mint the same ids.
+    /// `None` where `site` reaches neither, or what it reads answers two
+    /// ways.
+    #[must_use]
+    pub fn spelled_at(
+        &self,
+        site: RecipeNodeId,
+        minter: RecipeNodeId,
+    ) -> Option<crate::names::Spelled>
+    where
+        P: crate::ProfilePayload,
+    {
+        if let Some(spelled) = self.passed_on(site, minter) {
+            return Some(spelled);
+        }
+        let mut read = self
+            .upstream(site)
+            .into_iter()
+            .filter_map(|input| self.passed_on(input, minter));
+        let first = read.next()?;
+        read.all(|other| other == first).then_some(first)
+    }
+
+    /// [`Self::spelled_at`] down the names `site` passes on unchanged.
+    fn passed_on(&self, site: RecipeNodeId, minter: RecipeNodeId) -> Option<crate::names::Spelled> {
+        use crate::names::{Spelled, VerbatimEdge, verbatim_edge};
+        let mut at = site;
+        let mut seen = BTreeSet::new();
+        while seen.insert(at) {
+            let edge = verbatim_edge(self.node(at)?);
+            if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
+                return Some(Spelled::Part(at));
+            }
+            if at == minter {
+                return Some(Spelled::Here);
+            }
+            at = self.read_operation(edge?.carried_read()?)?;
+        }
+        None
+    }
+
     /// **Whether this document holds an instance**: where a payload name
     /// may be a part's ([`Self::part_spelled`]).
     pub fn holds_instance(&self) -> bool {
