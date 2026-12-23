@@ -39,13 +39,9 @@ keyboard to the commit it leads to. The doors are
 
 A block with a rounded edge made by keyboard alone (`drive.rs`, main at `0561d22df`) took 96 key
 presses, and every edge had to be rounded, because no key picks one edge.
-Beside the three things above:
+The menu that stays open is worse for an entry that makes something: after
+Enter on `New profile` the menu still stands over the part, and a second
+Enter makes a second profile.
 
-- the menu that stays open is worse for an entry that makes something: after
-  Enter on `New profile` the menu still stands over the part, and a second
-  Enter makes a second profile;
-- Enter in a number field lands the value and leaves the keyboard on nothing
-  (`focus` prints `None`), so the next Tab starts again at `New…`. Tab lands
-  the value too, and moves on;
-- Enter on a number field that Tab has reached does not open it: it drops the
-  keyboard, and the number typed next is lost. Typing without Enter works.
+Its other two findings, on Enter in a number field, are
+`enter-on-a-number-field-reached-by-tab-drops-the-keyboard`.

@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-23
 priority: P1
 cost: M
-design: true
 ---
 
 ## Finding
@@ -127,6 +126,15 @@ Whether a broken requirement is a finding of the checks, or a badge of its
 own beside `failed:`, and whether its two faces are marked in the viewport
 without the requirement being selected. In either case `checks: clear` cannot
 stand beside one.
+
+**Decided (2026-12-23)**: it is counted where the checks are, and named as
+what it is. The badge says it first (`checks: 1 requirement broken`), in the
+tone that the verdict has on its own box, and one that could not be decided
+is counted apart from one that is broken. The Checks window lists it first,
+as a link to it. While it is broken, its two faces are marked in the picture
+with what was asked and what was measured. A badge of its own was the other
+choice: it would be a second place that has to be read before "clear" can be
+believed.
 
 ## Why P1
 

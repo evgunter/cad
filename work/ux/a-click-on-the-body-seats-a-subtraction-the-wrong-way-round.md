@@ -53,6 +53,14 @@ further.
 A click on the body that the first pick stands on seats as the offer does,
 or the two seats can be swapped with one press.
 
+## Met by a second drive on the same day
+
+A cylinder drawn on a box's front face, extruded, then `subtract` and a click
+on the box: "body kept: Extrude 2; body removed: Extrude 1", and after the
+commit the box is gone. It reads the one short row as a confirmation. The
+seats are filled in order by design (`crates/viewer/src/seats.rs`), which is
+right for a part selected first and wrong for a cutter just made.
+
 ## Band
 
 P2: a hole by subtraction is the ordinary case, and the result is seen.

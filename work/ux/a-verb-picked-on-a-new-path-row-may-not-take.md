@@ -27,12 +27,3 @@ Drive it once with a `dump` between `click "pick a verb"` and the verb's
 click, and see what "line" the driver clicked. If the menu item is not
 on screen, it is the script's; if it is and the row stays unpicked, it
 is a defect in the path rows' verb menu (`crates/viewer/src/pane/profile.rs`).
-
-## Settled on 2026-12-23: it is the script's
-
-Exploratory drive 3 met the same thing. With a `line to` row above, the
-click by label finds that row's own `line to` first, not the menu's entry,
-and the click outside closes the menu. With the `dump` asked for above, the
-entry is on screen, and `click "line to" n`, with `n` the number of rows
-that already read `line to`, picks it every time over eight rows. No defect
-in the menu.

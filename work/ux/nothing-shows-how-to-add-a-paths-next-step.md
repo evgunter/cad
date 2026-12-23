@@ -4,7 +4,7 @@ kind: issue
 title: a path with a start point shows no way to add its next step, which is inside the menu of the row's ☰
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -47,7 +47,14 @@ A visible `Add step` after the last row of an open chain, with the last
 verb already picked. The menu's words are in
 `crates/viewer/src/pane/profile.rs` (`INSERT_AFTER`).
 
+## Met by a second drive on the same day
+
+A drive of other parts stopped at the same place, on the same screen. Its
+reading: the message says what the loop lacks, and nothing says how to give
+it, and the ☰ looks like a drag handle, whose hover starts "drag to move this
+step". It asks that the message name the control too.
+
 ## Band
 
-P2: any part that is not a circle or a rectangle needs it, and it is found
-by trying the ☰.
+P1: it is the second click of a first drawn profile, any part that is not a
+circle or a rectangle needs it, and two drives in two were stopped by it.
