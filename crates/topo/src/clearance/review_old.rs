@@ -242,4 +242,58 @@ mod spline {
             }
         }
     }
+
+    /// Claim 9 on splines: heads from the face's own corners.
+    #[test]
+    fn rv_spline_heads_from_corners() {
+        let mut rng = test_utils::fuzz::start("rv_spline_corners");
+        let n: usize = std::env::var("RV_N").ok().and_then(|s| s.parse().ok()).unwrap_or(150);
+        let c = 0.6;
+        let wall = sheet(&twisted(c), &rect((0.1, 0.9), (0.1, 0.9)));
+        let tube = sheet(&square_tube(), &[(0.9, 0.2), (1.0, 0.2), (1.1, 0.2), (1.1, 0.8), (1.0, 0.8), (0.9, 0.8)]);
+        for (what, f) in [("wall", &wall), ("tube", &tube)] {
+            let (mut full, mut inside, mut bad) = (0, 0, 0);
+            let mut worst: Vec<(f64, f64, String)> = Vec::new();
+            for _ in 0..n {
+                let (iu, iv) = (rng.below(2) == 0, rng.below(2) == 0);
+                let q = rng.range(0.02, core::f64::consts::FRAC_PI_2 - 0.02);
+                let (su, sv) = (if iu { 1.0 } else { -1.0 }, if iv { 1.0 } else { -1.0 });
+                let sine = rng.log_uniform(1e-7, 0.5);
+                let (p, a, b) = if what == "wall" {
+                    let (u, v) = (if iu { 0.1 } else { 0.9 }, if iv { 0.1 } else { 0.9 });
+                    (P::new(u, v, c * u * v), Vec3::new(1.0, 0.0, c * v), Vec3::new(0.0, 1.0, c * u))
+                } else {
+                    (P::new(1.0, if iu { -0.8 } else { 0.8 }, if iv { 0.2 } else { 0.8 }), Vec3::unit_y(), Vec3::unit_z())
+                };
+                let d = (a * (su * q.cos()) + b * (sv * q.sin())).normalize() * (1.0f64 - sine * sine).sqrt() + a.cross(b).normalize() * sine;
+                let e = p + d * 0.1;
+                let (line, (_, length)) = exact_segment([p.x, p.y, p.z], [e.x, e.y, e.z]);
+                let len = super::super::place_mid(length);
+                let h = crate::clearance::head_on(&f.0, f.1, &line, (0.0, len), band()).unwrap().reached;
+                let at = p + (e - p) * (h / len);
+                let off = if what == "wall" { to_wall(c, (0.1, 0.9), at) } else { to_rect(at) } / band().zero();
+                if off > 11.0 + 1e-4 { bad += 1 }
+                if off > 10.99 || h >= len { full += 1 } else if off <= 10.0 { inside += 1 }
+                worst.push((off, sine, format!("corner ({iu}, {iv}) q {q:.3} sine {sine:.2e} head {h:.3e}")));
+            }
+            worst.sort_by(|a, b| a.0.total_cmp(&b.0));
+            println!("CORNER {what}: {full} at leave of {n}, {inside} inside 10 eps ({} at a sine under 0.05), bad {bad}", worst.iter().filter(|w| w.0 <= 10.0 && w.1 < 0.05).count());
+            for (d, _, s) in worst.iter().take(8).filter(|w| w.0 <= 10.0) { println!("   {d:.2} eps {s}"); }
+        }
+    }
+
+    /// The tube's head that stops at 1.8e-8 on a side, said path by path.
+    #[test]
+    fn rv_say() {
+        let f = sheet(&square_tube(), &[(0.9, 0.2), (1.0, 0.2), (1.1, 0.2), (1.1, 0.8), (1.0, 0.8), (0.9, 0.8)]);
+        for y in [-0.051011, 0.051011, -0.5] {
+            let (phi, sine) = (2.485f64, 7.87e-5f64);
+            let p = P::new(1.0, y, 0.2);
+            let e = p + (Vec3::unit_y() * phi.cos() + Vec3::unit_z() * phi.sin()) * (1.0 - sine * sine).sqrt() * 0.1 + Vec3::unit_x() * (sine * 0.1);
+            let (line, (_, length)) = exact_segment([p.x, p.y, p.z], [e.x, e.y, e.z]);
+            println!("SAY y {y}");
+            let h = crate::clearance::head_on(&f.0, f.1, &line, (0.0, super::super::place_mid(length)), band()).unwrap();
+            println!("SAY reached {:e}", h.reached);
+        }
+    }
 }

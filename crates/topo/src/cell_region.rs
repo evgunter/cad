@@ -1251,6 +1251,10 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
             at == CellRegion::Inside || rv("undecided_in") && at == CellRegion::Undecided
         }
     };
+    if rv("say") {
+        println!("  path {:?} bow {:e} clear {} at {:?}", path.places, path.bow, clear(path),
+            path.places.map(|uv| side_of_station(body, face, (stored, boundary), uv, band)));
+    }
     if !clear(path) {
         return false;
     }
@@ -1302,6 +1306,9 @@ pub(crate) fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
 ) -> CellRegion {
     if stored.spline_chart().is_none() || rv("space") {
         return witness(body, face, (stored, boundary), uv, band);
+    }
+    if rv("spline_panic") {
+        panic!("a spline station is read");
     }
     let at = placement_band(stored, boundary, band);
     match crate::spline_region::spline_chart_placement(body, face, uv, at) {

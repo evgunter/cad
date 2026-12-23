@@ -1916,7 +1916,7 @@ fn path_beside(
     let turns = if rv("noturn") {
         geom_core::Vec3::zero()
     } else if rv("nopathturn") {
-        turns + path.turns
+        (s.rate()? - carrier.deriv(middle((t0, t1)))) * (at(t1) - at(t0))
     } else {
         turns
     };

@@ -155,3 +155,45 @@ fn rv_a_spindle_sheet() {
         }
     }
 }
+
+/// Claims 9, 10: heads from a face's own corners, at any direction into it.
+#[test]
+fn rv_heads_from_corners() {
+    let mut rng = test_utils::fuzz::start("rv_corners");
+    let n: usize = std::env::var("RV_N").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
+    let mut all: Vec<_> = patches().into_iter().filter(|(w, _)| *w != "polar").collect();
+    all.push(("lemon", Patch { kind: Kind::Torus(-0.1, 0.9), pose: Pose::as_built(), u: (-0.5, 0.7), v: (-0.3, 0.6) }));
+    all.push(("apple", Patch { kind: Kind::Torus(0.4, 1.0), pose: Pose::as_built(), u: (-0.5, 0.7), v: (-0.3, 0.6) }));
+    for (what, patch) in all {
+        let patch = posed(patch, Pose::turned());
+        let (body, [face, _]) = patch.body::<f64>();
+        let sides = patch.sides();
+        let eps = band().zero();
+        let (mut bad, mut inside, mut full, mut old_inside, mut panics) = (0, 0, 0, 0, 0);
+        let mut worst: Vec<(f64, String)> = Vec::new();
+        for _ in 0..n {
+            let (iu, iv) = (rng.below(2) == 0, rng.below(2) == 0);
+            let corner = (if iu { patch.u.0 } else { patch.u.1 }, if iv { patch.v.0 } else { patch.v.1 });
+            if corner.1 == 0.0 && matches!(patch.kind, Kind::Cone(_)) { continue; }
+            let q = rng.range(0.02, FRAC_PI_2 - 0.02);
+            let phi = match (iu, iv) { (true, true) => q, (false, true) => PI - q, (true, false) => -q, _ => q - PI };
+            let sine = rng.log_uniform(1e-7, 0.5) * if rng.below(2) == 0 { 1.0 } else { -1.0 };
+            let edge = patch.leaving(corner, phi, sine, None);
+            let (curve, per) = edge.curve();
+            let read = std::panic::catch_unwind(|| {
+                (head_on(&body, face, &curve, (0.0, 0.1 * per), band()).unwrap().reached / per,
+                 old_head_on(&body, face, &curve, (0.0, 0.1 * per), band()).unwrap() / per)
+            });
+            let Ok((new, old)) = read else { panics += 1; println!("PANIC {what} {corner:?} {phi} {sine:e}"); continue };
+            let d = to_face(&patch, &sides, edge.at(new)) / eps;
+            if d > 11.0 + 1e-4 { bad += 1 }
+            if d > 10.99 || new >= 0.0999 { full += 1 } else if d <= 10.0 { inside += 1 }
+            let o = to_face(&patch, &sides, edge.at(old)) / eps;
+            if o <= 10.0 && old < 0.0999 { old_inside += 1 }
+            worst.push((d, format!("{corner:?} phi {phi:.3} sine {sine:.2e} head {new:.3e} was {old:.3e}")));
+        }
+        worst.sort_by(|a, b| a.0.total_cmp(&b.0));
+        println!("CORNER {what}: {full} at leave of {}, {inside} inside 10 eps (old {old_inside}), bad {bad}, panics {panics}", worst.len());
+        for (d, s) in worst.iter().take(3).filter(|w| w.0 <= 10.0) { println!("   {d:.2} eps {s}"); }
+    }
+}
