@@ -342,22 +342,18 @@ pub(crate) struct ProfileEdit {
     next_number: usize,
     /// **Where the draft stands with the document** ([`Offer`]).
     offer: Offer,
-    /// The draft as it was offered last ([`Self::offer`]): what the
-    /// next settled change is a change from.
-    mark: Mark,
-    /// The draft before each settled change, oldest first, each over
-    /// the base it was made over: what Undo takes back
-    /// ([`Self::take_back`], [`Self::resume`]).
-    past: Vec<Mark>,
+    /// The blank row the last change added, as `(loop, row)`: what an
+    /// undo takes back ([`Self::take_back`]).
+    last_blank: Option<(usize, usize)>,
     /// The node as the document it was loaded from spoke it, for what
-    /// is said when a pending draft is dropped.
+    /// is said when a change waiting on another is dropped.
     said: String,
 }
 
 /// **What one row of the profile editor's step list is**: a held step,
 /// or a row with no verb yet — added by `+`, "Add step" or a path loop,
 /// drawn with nothing in it and left out of the program until its verb
-/// is picked.
+/// is picked. A loop with no steps is loaded as one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Row {
     /// The next held step of its loop.
@@ -365,54 +361,6 @@ pub(crate) enum Row {
     /// A row with no verb yet.
     Blank,
 }
-
-/// **The draft at one moment** — its rows over the base they were made
-/// over: one entry of the draft's undo ([`ProfileEdit::past`]).
-#[derive(Clone, Debug, PartialEq)]
-struct Mark {
-    base: ProfileProgram<Formula>,
-    loops: Vec<Vec<HeldStep>>,
-    loaded_as: Vec<Vec<Option<StepId>>>,
-    rows: Vec<Vec<Row>>,
-    numbers: Vec<usize>,
-}
-
-impl Mark {
-    /// A number past every one its loops have.
-    fn past_numbers(&self) -> usize {
-        self.numbers.iter().max().map_or(0, |most| most + 1)
-    }
-}
-
-/// **Why the document did not take a draft the profile editor
-/// offered it** — the draft is then *pending*: shown over the
-/// document, not in it, until a later change makes it pass or it is
-/// discarded.
-#[derive(Debug)]
-pub(crate) enum Pending {
-    /// The document's edit door refused the program.
-    Door(Refusal),
-    /// The held steps are not a program's shape (a complete-loop step
-    /// among others).
-    Shape(RecordedProgramError),
-}
-
-impl Pending {
-    fn write(
-        &self,
-        f: &mut core::fmt::Formatter<'_>,
-        at: Option<pncad::geom_brep::recourse::ReadAt>,
-    ) -> core::fmt::Result {
-        match self {
-            Self::Door(refusal) => {
-                write!(f, "{}", pncad::geom_brep::recourse::read_at(refusal, at))
-            }
-            Self::Shape(error) => write!(f, "{error}"),
-        }
-    }
-}
-
-pncad::geom_brep::ended_by_write!(Pending);
 
 /// **What one entry at a held field writes** ([`ProfileEdit::write_entry`]):
 /// the field's two doors, as the slot row's are.
@@ -445,133 +393,68 @@ pub(crate) enum Change {
 
 /// **Where the profile editor's draft stands with the document** — the
 /// live editors' one state machine ([`crate::offer::Offer`]): a change
-/// is a [`Change`], a held draft says a [`Pending`], and a landed op
-/// wrote a program.
-type Offer = crate::offer::Offer<Pending, Change, ProfileProgram<Formula>>;
+/// is a [`Change`], and a landed op wrote a program. Each change lands as
+/// it is made, so no draft is held for a reason: there is none to hold.
+type Offer = crate::offer::Offer<core::convert::Infallible, Change, ProfileProgram<Formula>>;
 
 impl ProfileEdit {
     /// The draft of `program`, every step held as written
     /// ([`sketch::held_rows`]) and loaded as itself.
     fn load(node: RecipeNodeId, program: ProfileProgram<Formula>, said: String) -> Self {
         let loops = sketch::held_rows(&program);
-        let mark = Mark {
+        Self {
+            node,
             rows: loops
                 .iter()
-                .map(|steps| vec![Row::Step; steps.len()])
+                .map(|steps| match steps.len() {
+                    0 => vec![Row::Blank],
+                    held => vec![Row::Step; held],
+                })
                 .collect(),
             loaded_as: program.kept_in_place(),
             numbers: (0..loops.len()).collect(),
+            next_number: loops.len(),
             loops,
             base: program,
-        };
-        Self::at(node, mark, Vec::new(), said)
-    }
-
-    /// The draft `mark` of `node`, quiet, with `past` behind it.
-    fn at(node: RecipeNodeId, mark: Mark, past: Vec<Mark>, said: String) -> Self {
-        Self {
-            node,
-            base: mark.base.clone(),
-            loops: mark.loops.clone(),
-            loaded_as: mark.loaded_as.clone(),
-            rows: mark.rows.clone(),
-            numbers: mark.numbers.clone(),
-            next_number: mark.past_numbers(),
             offer: Offer::Quiet,
-            mark,
-            past,
+            last_blank: None,
             said,
         }
     }
 
-    /// The draft as it now stands.
-    fn marked(&self) -> Mark {
-        Mark {
-            base: self.base.clone(),
-            loops: self.loops.clone(),
-            loaded_as: self.loaded_as.clone(),
-            rows: self.rows.clone(),
-            numbers: self.numbers.clone(),
-        }
-    }
-
-    /// **Undo, taken by the draft**: the draft goes back to what it was
-    /// before its last settled change, when that change was made over
-    /// the program the document still holds — a change that is pending,
-    /// a blank row, or one formed this frame and not yet landed. A
-    /// change that landed is the history's to step, and the reload
-    /// after it resumes the draft from before it ([`Self::resume`]).
-    /// Answers whether it took the undo.
+    /// **Undo, taken by the editor**: the blank row its last change
+    /// added goes. Every other change is the document's, and the
+    /// history's to step. Answers whether it took the undo.
     fn take_back(&mut self) -> bool {
-        let Some(last) = self.taken_back().cloned() else {
+        let Some((loop_, row)) = self.last_blank.take() else {
             return false;
         };
-        self.past.pop();
-        self.restore(last);
+        self.rows[loop_].remove(row);
         true
     }
 
-    /// What [`Self::take_back`] goes back to.
-    fn taken_back(&self) -> Option<&Mark> {
-        self.past
-            .last()
-            .filter(|last| last.base == self.base && !matches!(self.offer, Offer::Landed { .. }))
-    }
-
-    /// **Whether an undo now is spent on all the draft holds**
-    /// ([`Drafts::undo_pending`]): on the last change it took back, or on
-    /// a draft no mark reaches.
-    fn undo_loses(&self) -> bool {
-        match self.taken_back() {
-            Some(mark) => {
-                let mut back = Self::load(self.node, mark.base.clone(), self.said.clone());
-                back.restore(mark.clone());
-                !back.holds_changes()
-            }
-            None => self.holds_changes(),
+    /// **The draft over `now`, the program its own op wrote**: it keeps
+    /// its blank rows and its loops' numbers, so the rows and the loops
+    /// on screen are the ones that were there. `None` over any other
+    /// program.
+    fn resume(&self, now: &ProfileProgram<Formula>) -> Option<Self> {
+        let Offer::Landed { written, .. } = &self.offer else {
+            return None;
+        };
+        if written != now {
+            return None;
         }
-    }
-
-    /// The draft back at `mark`, to be offered again.
-    fn restore(&mut self, mark: Mark) {
-        self.base = mark.base.clone();
-        self.loops = mark.loops.clone();
-        self.loaded_as = mark.loaded_as.clone();
-        self.rows = mark.rows.clone();
-        self.numbers = mark.numbers.clone();
-        self.next_number = self.next_number.max(mark.past_numbers());
-        self.mark = mark;
-        self.offer = Offer::Unsettled(None);
-    }
-
-    /// **The draft over `now`, the document's program after it moved,
-    /// where the draft goes on rather than reloading bare**: over the
-    /// program its own op wrote, it keeps its blank rows and its undo;
-    /// over the program its last landed change was made over (an undo
-    /// of that change), it is the draft from before that change. `None`
-    /// otherwise.
-    fn resume(&mut self, now: &ProfileProgram<Formula>) -> Option<Self> {
-        let past = core::mem::take(&mut self.past);
-        if let Offer::Landed { written, .. } = &self.offer
-            && written == now
-        {
-            let mut loaded = Self::load(self.node, now.clone(), self.said.clone());
-            let fits = loaded.loops.len() == self.rows.len()
-                && loaded.loops.iter().zip(&self.rows).all(|(steps, rows)| {
-                    rows.iter().filter(|row| **row == Row::Step).count() == steps.len()
-                });
-            if fits {
-                loaded.rows.clone_from(&self.rows);
-                loaded.mark.rows.clone_from(&self.rows);
-            }
-            loaded.past = past;
-            return Some(loaded);
+        let mut loaded = Self::load(self.node, now.clone(), self.said.clone());
+        let fits = loaded.loops.len() == self.rows.len()
+            && loaded.loops.iter().zip(&self.rows).all(|(steps, rows)| {
+                rows.iter().filter(|row| **row == Row::Step).count() == steps.len()
+            });
+        if fits {
+            loaded.rows.clone_from(&self.rows);
+            loaded.numbers.clone_from(&self.numbers);
+            loaded.next_number = self.next_number;
         }
-        let mut past = past;
-        let last = past.pop().filter(|last| last.base == *now)?;
-        let mut resumed = Self::at(self.node, last.clone(), past, self.said.clone());
-        resumed.restore(last);
-        Some(resumed)
+        Some(loaded)
     }
 
     /// Whether a row has no verb yet.
@@ -760,6 +643,7 @@ impl ProfileEdit {
             noted(SlotId::Profile { loop_, step, arg })
         })?;
         self.loops[loop_][row] = written;
+        self.last_blank = None;
         Ok(())
     }
 
@@ -831,6 +715,7 @@ impl ProfileEdit {
                 slot: Self::held_slot((loop_, row), arg),
             })?;
         self.loops[loop_][row] = written;
+        self.last_blank = None;
         Ok(())
     }
 
@@ -1069,90 +954,6 @@ impl ProfileEdit {
         self.loops.iter().flatten().any(HeldStep::runs_from_the_pen)
     }
 
-    /// **The first step a held loop puts out of the order a step that
-    /// lowers against the pen needs** ([`sketch::pen_order`]): the
-    /// draft waits on it, since the door would refuse the profile
-    /// there.
-    pub(crate) fn pen_order(&self) -> Option<pncad::document::TraceRefusal> {
-        self.loops
-            .iter()
-            .enumerate()
-            .find_map(|(loop_, rows)| sketch::pen_order(rows, program_index(loop_)))
-    }
-
-    /// **Every driven argument of a committed step that the held row
-    /// loaded as it no longer has** — a re-moded arc dropping the role
-    /// an expression drives — at the row as drawn
-    /// ([`Self::held_slot`]). The edit door
-    /// cannot write the program without writing over that expression,
-    /// and its field is locked, so it says what to do instead.
-    pub(crate) fn dropped_drivers(&self) -> Vec<SlotId> {
-        let mut dropped = Vec::new();
-        for (loop_, (steps, loaded_as)) in self.loops.iter().zip(&self.loaded_as).enumerate() {
-            for (row, (held, id)) in steps.iter().zip(loaded_as).enumerate() {
-                let Some((_, was)) = id.and_then(|id| self.base_step(id)) else {
-                    continue;
-                };
-                let has: Vec<StepArg> = held.args().into_iter().map(|(arg, _)| arg).collect();
-                dropped.extend(
-                    was.args()
-                        .into_iter()
-                        .filter(|(arg, formula)| {
-                            formula.literal_or_zero().is_none() && !has.contains(arg)
-                        })
-                        .map(|(arg, _)| Self::held_slot((loop_, row), arg)),
-                );
-            }
-        }
-        dropped
-    }
-
-    /// **Every driven argument of a held step that reads no one value
-    /// in `landed`**, at [`Self::held_slot`], with why: the number beside
-    /// it reads nothing. Its expression did not evaluate (a variable it
-    /// reads deleted, say), or it reads an index and has a value per
-    /// member where a step holds one.
-    pub(crate) fn unread_drivers(
-        &self,
-        landed: &Doc<ProfileProgram>,
-    ) -> Vec<(SlotId, pncad::document::Sentence)> {
-        let mut unread = Vec::new();
-        for (loop_, steps) in self.loops.iter().enumerate() {
-            for (row, held) in steps.iter().enumerate() {
-                for (arg, formula) in held.args() {
-                    if formula.literal_or_zero().is_some() {
-                        continue;
-                    }
-                    let Some(found) = self.held_row(landed, (loop_, row), arg) else {
-                        continue;
-                    };
-                    let why = match &found.value {
-                        Ok(props::Reading::One(_)) => continue,
-                        Ok(props::Reading::PerMember(members)) => {
-                            let indices: Vec<String> = members
-                                .over()
-                                .iter()
-                                .map(crate::nodes::spelled_var)
-                                .collect();
-                            pncad::document::Sentence::from(format!(
-                                "it reads index {}, so it has a value per member and the editor \
-                                 holds one",
-                                indices.join(", ")
-                            ))
-                        }
-                        // Its variables mentions, said by `landed`.
-                        Err(fault) => {
-                            pncad::document::Said(fault, pncad::document::Speaker::of(landed))
-                                .sentence()
-                        }
-                    };
-                    unread.push((found.slot, why));
-                }
-            }
-        }
-        unread
-    }
-
     /// **The held program** — what `SessionOp::EditProfile` carries:
     /// each loop's steps as written ([`HeldStep::program`]).
     ///
@@ -1180,34 +981,20 @@ impl ProfileEdit {
         !untouched
     }
 
-    /// Put the loops back to the program they were loaded from.
-    pub(crate) fn revert(&mut self) {
+    /// Put the loops back to the program they were loaded from: a change
+    /// the document refused is not held.
+    fn revert(&mut self) {
         *self = Self::load(self.node, self.base.clone(), self.said.clone());
     }
 
-    /// **Whether the draft holds anything the document does not** —
-    /// changes pending, not yet offered, offered and still to land, or
-    /// waiting on another change — which is what letting go of it would
-    /// lose. A draft whose op has landed loses nothing but the changes
-    /// that waited on it, and a blank row holds no value to lose.
-    pub(crate) fn holds_changes(&self) -> bool {
-        self.offer.holds_changes(self.differs_from_base())
-    }
-
-    /// [`Self::holds_changes`], less an op landing with nothing waiting
-    /// on it.
-    fn leaving_loses(&self) -> bool {
+    /// **Whether letting go of the draft loses a change**: one not yet
+    /// offered, or one waiting on another to land. A change landing
+    /// lands whatever is open.
+    fn holds_changes(&self) -> bool {
         match &self.offer {
             Offer::Landing { deferred, .. } => !deferred.is_empty(),
-            _ => self.holds_changes(),
+            _ => self.offer.holds_changes(self.differs_from_base()),
         }
-    }
-
-    /// **Whether "Discard pending changes" has anything to discard**:
-    /// a held program the document does not hold and that is not landing,
-    /// or a blank row.
-    pub(crate) fn discardable(&self) -> bool {
-        self.differs_from_base() && self.offer.landing().is_none() || self.has_blank()
     }
 
     /// **A change was made to the draft**: it waits to be offered.
@@ -1225,6 +1012,11 @@ impl ProfileEdit {
         change: Change,
         notation: Notation,
     ) -> Result<(), RecordedProgramError> {
+        let blank = match &change {
+            Change::Row(loop_, RowEdit::Blank(row)) => Some((*loop_, *row)),
+            _ => None,
+        };
+        self.last_blank = None;
         match change {
             Change::Row(loop_, row) => self.edit_row(loop_, row, notation),
             Change::RemoveLoop(loop_) => {
@@ -1232,7 +1024,9 @@ impl ProfileEdit {
                 Ok(())
             }
             Change::AddLoop { steps, radius } => self.add_loop(steps, radius, notation),
-        }
+        }?;
+        self.last_blank = blank;
+        Ok(())
     }
 
     /// **`change` waits on the op this frame's offer formed**, to be
@@ -1259,68 +1053,45 @@ impl ProfileEdit {
         self.offer.unsettled() && !dragging
     }
 
-    /// **Offer the draft to the document**, once it [`Self::settles`]
-    /// and nothing holds it back (`held_back`: a step order or a
-    /// driven argument the editor names itself). `door` is the
-    /// document's edit door's verdict on the program
-    /// (`DocSession::edit_profile_report`). Answers the one op that
-    /// lands the whole draft when the door takes it, which the draft
-    /// then waits on ([`Drafts::landed`]); when the door refuses, the
-    /// draft is pending with its refusal ([`Self::pending`]).
+    /// **Offer the draft to the document**, once it [`Self::settles`]:
+    /// the one op that lands the whole of it, which the draft then waits
+    /// on ([`Drafts::landed`]), or nothing where it holds nothing the
+    /// document does not.
+    ///
+    /// # Errors
+    ///
+    /// The held steps are not a program's shape (a complete-loop step
+    /// among others, which the verb menu greys): the draft goes back to
+    /// the document's program.
     pub(crate) fn offer(
         &mut self,
         dragging: bool,
-        held_back: bool,
-        door: impl FnOnce(
-            &ProfileProgram<Formula>,
-            Vec<LoopProgram<Formula>>,
-            Vec<Vec<Option<StepId>>>,
-        ) -> Result<(), Refusal>,
-    ) -> Option<SessionOp> {
+    ) -> Result<Option<SessionOp>, RecordedProgramError> {
         if !self.settles(dragging) {
-            return None;
-        }
-        let now = self.marked();
-        if now != self.mark {
-            self.past.push(core::mem::replace(&mut self.mark, now));
+            return Ok(None);
         }
         self.offer = Offer::Quiet;
-        if held_back || !self.differs_from_base() {
-            return None;
+        if !self.differs_from_base() {
+            return Ok(None);
         }
         let loops = match self.programs() {
             Ok(loops) => loops,
             Err(error) => {
-                self.offer = Offer::Pending(Pending::Shape(error));
-                return None;
+                self.revert();
+                return Err(error);
             }
         };
-        let ids = self.ids();
-        match door(&self.base, loops.clone(), ids.clone()) {
-            Ok(()) => {
-                let op = SessionOp::EditProfile {
-                    node: self.node,
-                    base: self.base.clone(),
-                    loops,
-                    ids,
-                };
-                self.offer = Offer::Landing {
-                    op: Box::new(op.clone()),
-                    deferred: Vec::new(),
-                };
-                Some(op)
-            }
-            Err(refusal) => {
-                self.offer = Offer::Pending(Pending::Door(refusal));
-                None
-            }
-        }
-    }
-
-    /// **Why the draft is pending**: the refusal of its last offer,
-    /// while it still holds what was refused.
-    pub(crate) fn pending(&self) -> Option<&Pending> {
-        self.offer.refused().filter(|_| self.differs_from_base())
+        let op = SessionOp::EditProfile {
+            node: self.node,
+            base: self.base.clone(),
+            loops,
+            ids: self.ids(),
+        };
+        self.offer = Offer::Landing {
+            op: Box::new(op.clone()),
+            deferred: Vec::new(),
+        };
+        Ok(Some(op))
     }
 }
 
@@ -1609,8 +1380,7 @@ pub(crate) struct VariableOffer {
 /// so a text typed in one is never another's.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum EntryField {
-    /// A slot's field, or the profile editor's field for one, by the
-    /// argument as drawn ([`ProfileEdit::held_slot`]).
+    /// A slot's field, the profile editor's for one included.
     Slot {
         /// The node.
         node: RecipeNodeId,
@@ -1975,42 +1745,20 @@ impl Drafts {
                 }
             }
             (held, current) => {
-                // The changes that waited on an op which landed are made
-                // over the program it wrote, and only over that one.
-                let deferred = match held.map(|held| &mut held.offer) {
-                    Some(Offer::Landed {
-                        written: program,
-                        deferred,
-                    }) if current.as_ref() == Some(program) => core::mem::take(deferred),
-                    _ => Vec::new(),
-                };
-                // The draft goes on over what its own op wrote, or from
-                // before its last landed change where an undo took
-                // that change back.
-                let resumed = match (
-                    self.profile_edit.as_mut().filter(|held| held.node == node),
-                    current.as_ref(),
-                ) {
-                    (Some(held), Some(now)) => held.resume(now),
-                    _ => None,
-                };
-                // Changes that waited on a landed op the document no
-                // longer holds are not made over another program: the
-                // resumed draft goes on without them, and says so.
-                let stranded = self.profile_edit.as_ref().is_some_and(|held| {
-                    matches!(&held.offer, Offer::Landed { deferred, .. } if !deferred.is_empty())
-                });
-                let mut loaded = match resumed {
-                    Some(resumed) => {
-                        if stranded {
-                            self.say_dropped(
-                                resumed.said.clone(),
-                                Editor::Profile,
-                                DropWhy::NotLanded,
-                            );
-                        }
-                        resumed
+                // Over what its own op wrote the draft goes on, and the
+                // changes that waited on that op are made over it, and
+                // over no other program.
+                let resumed = held.zip(current.as_ref()).and_then(|(held, now)| {
+                    let mut resumed = held.resume(now)?;
+                    if let Offer::Landed { deferred, .. } = &mut held.offer
+                        && !deferred.is_empty()
+                    {
+                        resumed.offer = Offer::Deferred(core::mem::take(deferred));
                     }
+                    Some(resumed)
+                });
+                let loaded = match resumed {
+                    Some(resumed) => resumed,
                     None => {
                         let why = match (&self.profile_edit, &current) {
                             (Some(was), _) if was.node != node => DropWhy::SelectionLeft,
@@ -2025,9 +1773,6 @@ impl Drafts {
                         ProfileEdit::load(node, base, crate::nodes::name_of(doc, node))
                     }
                 };
-                if !deferred.is_empty() {
-                    loaded.offer = Offer::Deferred(deferred);
-                }
                 self.profile_edit = Some(loaded);
             }
         }
@@ -2113,33 +1858,14 @@ impl Drafts {
             .as_ref()
             .filter(|edit| {
                 edit_preview.is_some()
-                    && (edit.holds_changes() || edit.has_blank() || !drawn(edit.node))
+                    && (edit.differs_from_base() || edit.has_blank() || !drawn(edit.node))
             })
             .map(|edit| edit.node)
     }
 
-    /// The edit draft, where selecting `selected` leaves its profile.
-    fn left_by(&self, selected: Option<RecipeNodeId>) -> Option<&ProfileEdit> {
-        self.profile_edit
-            .as_ref()
-            .filter(|held| Some(held.node) != selected)
-    }
-
-    /// **The profile whose changes, which the document does not hold,
-    /// selecting `selected` would drop** — what
-    /// [`Self::abandon_profile_edit_off`] would say was discarded — as
-    /// the viewer names it. A change landing lands whatever is selected,
-    /// so it alone is no loss: the number typed before the click that
-    /// leaves is one.
-    pub(crate) fn leaving_loses(&self, selected: Option<RecipeNodeId>) -> Option<&str> {
-        self.left_by(selected)
-            .filter(|held| held.leaving_loses())
-            .map(|held| held.said.as_str())
-    }
-
-    /// **What leaving the open editor by `way` lets go of**, whichever
-    /// holds it: the tools of `tools`, said over `landed`, or the profile
-    /// editor.
+    /// **What leaving the open editor by `way` lets go of**: what the
+    /// tools of `tools` hold, said over `landed`. The profile editor's
+    /// changes are in the document as they are made.
     pub(crate) fn opening_loses(
         &self,
         tools: &Tools,
@@ -2147,13 +1873,6 @@ impl Drafts {
         landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
     ) -> Vec<Lost> {
         let mut lost = tools.leaving_loses(way, landed);
-        let text = (self.profile_edit.as_ref())
-            .filter(|held| self.held_text(held.node).is_some())
-            .map(|held| held.said.as_str());
-        lost.extend(self.leaving_loses(None).or(text).map(|said| Lost::Changes {
-            said: said.to_owned(),
-            editor: Editor::Profile,
-        }));
         // The editor's draft and its fields' text go as one.
         if let Some(text) = self.placement_text_loses()
             && !lost.contains(&text)
@@ -2163,34 +1882,18 @@ impl Drafts {
         lost
     }
 
-    /// **Drop the edit draft unless its node is what the pane edits** —
-    /// a tool opened, or the selection moving off a profile, abandons
-    /// what was typed into it.
+    /// **Close the edit draft unless its node is what the pane edits**: a
+    /// tool opened, or the selection moved off the profile. The outline is
+    /// in the document, and is there when its profile is opened again.
     pub(crate) fn abandon_profile_edit_off(&mut self, edited: &Edited) {
-        let Some(held) = self.left_by(edited.node()) else {
+        let open = self.profile_edit.as_ref().map(|held| held.node);
+        if open.is_none() || open == edited.node() {
             return;
-        };
-        let (node, said, changed) = (held.node, held.said.clone(), held.holds_changes());
-        let why = match edited {
+        }
+        self.let_go(match edited {
             Edited::Tool(_) => DropWhy::ToolOpened,
             Edited::Selection(_) => DropWhy::SelectionLeft,
-        };
-        self.let_go(why);
-        // Text a held field refused names a row of the draft it goes with,
-        // and is a change left unfinished, said once with the others.
-        if self.held_text(node).is_some() {
-            self.expr_target = None;
-            self.expr_text.clear();
-            if !changed {
-                self.say_dropped(said, Editor::Profile, why);
-            }
-        }
-    }
-
-    /// The text a field of the profile editor on `node` refused.
-    fn held_text(&self, node: RecipeNodeId) -> Option<&str> {
-        let held = |(at, slot)| at == node && matches!(slot, SlotId::Profile { .. });
-        (self.expr_target.is_some_and(held)).then_some(self.expr_text.as_str())
+        });
     }
 
     /// **Let go of the edit draft**, recording it as [`Dropped`] for
@@ -2211,16 +1914,6 @@ impl Drafts {
             lost: Lost::Changes { said, editor },
             why,
         });
-    }
-
-    /// **The profile the editor holds changes to**, as the document the
-    /// draft was made over spoke it: `None` where letting the draft go
-    /// loses nothing.
-    pub(crate) fn held_profile(&self) -> Option<&str> {
-        self.profile_edit
-            .as_ref()
-            .filter(|edit| edit.holds_changes())
-            .map(|edit| edit.said.as_str())
     }
 
     /// **The texts typed in these drafts' fields and not in the
@@ -2254,8 +1947,7 @@ impl Drafts {
             new_doc_name,
             // The display δ: a way of looking, as the view's moves are.
             delta_text: _,
-            // The profile editor's changes are its own answer
-            // ([`Self::held_profile`]).
+            // Its changes are in the document as they are made.
             profile_edit: _,
             // Picks, and which forms are open.
             new_variable_open: _,
@@ -2354,72 +2046,29 @@ impl Drafts {
         })
     }
 
-    /// **Undo takes back the draft's own changes first**: the last
-    /// change made over the program the document holds — a pending one,
-    /// a blank row, one formed and not yet landed — is taken back
-    /// ([`ProfileEdit::take_back`]), said when it was the draft's last;
-    /// a draft holding changes no mark reaches is let go of
-    /// ([`Self::let_go`], said). Either way the undo is spent and the
-    /// history does not step. A blank row alone is no change the
-    /// document is without, so it never spends an undo the history
-    /// owns: the history steps, and the draft resumes from before its
-    /// landed change ([`ProfileEdit::resume`]). Answers whether the
-    /// draft took the undo.
-    pub(crate) fn undo_pending(&mut self) -> bool {
-        if !self.takes_undo() {
-            return false;
-        }
-        let Some(edit) = self.profile_edit.as_mut() else {
-            return false;
-        };
-        let loses = edit.undo_loses();
-        if edit.take_back() {
-            if loses {
-                let said = edit.said.clone();
-                self.say_dropped(said, Editor::Profile, DropWhy::Undo);
-            }
-            return true;
-        }
-        self.let_go(DropWhy::Undo);
-        true
+    /// **Undo takes back the blank row the editor's last change added**,
+    /// before it steps the history: the document never held that row.
+    /// Answers whether it did, and the undo is then spent.
+    pub(crate) fn undo_blank(&mut self) -> bool {
+        self.profile_edit
+            .as_mut()
+            .is_some_and(ProfileEdit::take_back)
     }
 
-    /// **Whether the draft takes an undo now** ([`Self::undo_pending`],
-    /// which asks this): the Undo button is live over it, whatever the
-    /// history holds.
+    /// **Whether an undo now takes back a blank row** ([`Self::undo_blank`]):
+    /// the Undo button is live over it, whatever the history holds.
     pub(crate) fn takes_undo(&self) -> bool {
         self.profile_edit
             .as_ref()
-            .is_some_and(|edit| edit.taken_back().is_some() || edit.holds_changes())
-    }
-
-    /// **What an undo now lets go of** ([`Self::undo_pending`]), for its
-    /// button's hover.
-    pub(crate) fn undo_loses(&self) -> Option<Lost> {
-        let edit = self
-            .profile_edit
-            .as_ref()
-            .filter(|edit| edit.undo_loses())?;
-        Some(Lost::Changes {
-            said: edit.said.clone(),
-            editor: Editor::Profile,
-        })
-    }
-
-    /// **The op the editor's draft is waiting on to land**, if one
-    /// formed this frame and has not been performed: an undo in the
-    /// same batch takes it back before it lands
-    /// (`ViewerApp::perform_batch`).
-    pub(crate) fn landing(&self) -> Option<&SessionOp> {
-        self.profile_edit.as_ref()?.offer.landing()
+            .is_some_and(|edit| edit.last_blank.is_some())
     }
 
     /// **`op` was performed**: when it is the op the editor's draft
     /// waits on, the draft now waits on the program it wrote
-    /// (`landed`, the document after it) — or, refused, it is offered
-    /// again on its next frame, and the changes that waited on it are
-    /// let go of, said, since they were made over a program that never
-    /// came to be.
+    /// (`landed`, the document after it) — or, refused, it is back at the
+    /// document's program, and the changes that waited on it are let go
+    /// of, said, since they were made over a program that never came to
+    /// be.
     pub(crate) fn landed(&mut self, op: &SessionOp, landed: Option<&Doc<ProfileProgram>>) {
         let Some(edit) = self.profile_edit.as_mut() else {
             return;
@@ -2446,7 +2095,7 @@ impl Drafts {
                 }
             }
             None => {
-                edit.offer = Offer::Unsettled(None);
+                edit.revert();
                 if !deferred.is_empty() {
                     let said = edit.said.clone();
                     self.say_dropped(said, Editor::Profile, DropWhy::NotLanded);
@@ -2606,11 +2255,6 @@ impl Drafts {
         if offered && self.asker().is_none() {
             self.close_new_variable();
         }
-    }
-
-    /// The profile editor's draft, where it is on `node`.
-    pub(crate) fn held_edit(&self, node: RecipeNodeId) -> Option<&ProfileEdit> {
-        self.profile_edit.as_ref().filter(|edit| edit.node == node)
     }
 
     /// The text standing in `field`, where it is to be entered again

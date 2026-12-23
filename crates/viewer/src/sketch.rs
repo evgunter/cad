@@ -135,6 +135,24 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
     }
 }
 
+/// **The arguments a step of this shape has**, by their roles.
+pub(crate) fn step_args(step: &Step<f64>) -> Vec<StepArg> {
+    HeldStep::fresh(*step, Notation::CANONICAL, &|_| None)
+        .map(|held| held.args().into_iter().map(|(arg, _)| arg).collect())
+        .unwrap_or_default()
+}
+
+/// **The arguments an arc spec has** as a step holds it: as the step's
+/// first arc, or as the arrival of one that has two (`second`).
+pub(crate) fn arc_args(spec: &ArcData<f64>, second: bool) -> Vec<StepArg> {
+    let spec = *spec;
+    step_args(&if second {
+        Step::FilletArc { radius: 1.0, spec }
+    } else {
+        Step::ArcTo(spec)
+    })
+}
+
 /// **An arc spec of `mode` with the form's starting numbers** —
 /// millimetre-scale and never degenerate, for the reason
 /// [`fresh_step`]'s are.
@@ -1965,7 +1983,7 @@ fn preview_replayed(
             }
             Err(error) => error,
         };
-        let replay_refused = refusal(index, &error);
+        let replay_refused = replay_refusal(index, &error);
         let unfinished = replay_refused.is_unfinished();
         let drawable = drawable_prefix(steps, error.raised_at(), tol);
         // Where the steps before the refused one already stop drawing,
@@ -1980,7 +1998,7 @@ fn preview_replayed(
             }
         );
         let only_open = stopped.is_none() && at_a_leg_end;
-        let refused = stopped.map_or(replay_refused, |stopped| refusal(index, &stopped));
+        let refused = stopped.map_or(replay_refused, |stopped| replay_refusal(index, &stopped));
         let drawn = drawable.prefix.map(|prefix| {
             let closes = prefix.drawn.closes();
             let cut = (closes || !only_open).then(|| Cut {
@@ -2189,6 +2207,10 @@ pub enum OutlineDrawing {
     Profile,
     /// A failed profile, standing in as the loops it wrote ([`StandIn`]).
     StandIn(StandIn),
+    /// A profile only unfinished (`Evaluation::unfinished`), drawn as
+    /// far as its loops go: its mark's places are where they stop, and
+    /// are no failure's.
+    Unfinished(StandIn),
     /// A datum's square (D10 `[placement.datums]`), its loops at a unit
     /// half side ([`ShownDatum`]): a pick of it is
     /// [`crate::pickindex::PickedKind::Datum`].
@@ -2778,7 +2800,18 @@ fn drawing(
 ) -> Option<Result<CommittedProfile, ()>> {
     let Some(value) = evaluation.value(node) else {
         let written = evaluation.written(node)?;
-        return stand_in_drawing(doc, node, written, chord);
+        let drawn = stand_in_drawing(doc, node, written, chord);
+        let kind: fn(StandIn) -> OutlineDrawing = if evaluation.unfinished(node) {
+            OutlineDrawing::Unfinished
+        } else {
+            OutlineDrawing::StandIn
+        };
+        return drawn.map(|drawn| {
+            drawn.map(|(drawn, mark)| CommittedProfile {
+                kind: kind(mark),
+                ..drawn
+            })
+        });
     };
     let ValuePayload::Profile(profile) = &value.payload else {
         return None;
@@ -2883,7 +2916,7 @@ fn stand_in_drawing(
     node: RecipeNodeId,
     written: &WrittenLoops,
     chord: f64,
-) -> Option<Result<CommittedProfile, ()>> {
+) -> Option<Result<(CommittedProfile, StandIn), ()>> {
     let (loops, mark) = match stand_in_loops(written, chord) {
         Ok(drawn) => drawn,
         Err(()) => return Some(Err(())),
@@ -2897,14 +2930,15 @@ fn stand_in_drawing(
     let Ok(plane) = written_plane(written) else {
         return Some(Err(()));
     };
-    Some(Ok(CommittedProfile {
+    let drawn = CommittedProfile {
         node,
         plane,
         loops,
-        kind: OutlineDrawing::StandIn(mark),
+        kind: OutlineDrawing::Profile,
         frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
         copy: None,
-    }))
+    };
+    Some(Ok((drawn, mark)))
 }
 
 /// The loops a failed profile wrote, flattened at `chord`, one per
@@ -3077,7 +3111,7 @@ fn counted<R>(replay: impl FnOnce() -> R) -> R {
 pub fn open_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
     match counted(|| replay_open(steps, tol)) {
         Ok(_) => steps.len(),
-        Err(error) if refusal(0, &error).is_unfinished() => steps.len(),
+        Err(error) if replay_refusal(0, &error).is_unfinished() => steps.len(),
         // A geometric refusal the last step raises may be the open end's
         // own: the step after it can settle it (a cusp's leg, which the
         // next leg takes off the one it doubled back over). Undecided
@@ -4289,7 +4323,7 @@ pub const START_LABEL: &str = "Start (close)";
 
 /// One replay refusal as this module's own, naming the loop it came
 /// from.
-fn refusal(loop_: usize, error: &ReplayError<f64>) -> PreviewError {
+pub(crate) fn replay_refusal(loop_: usize, error: &ReplayError<f64>) -> PreviewError {
     match error.kind {
         ReplayErrorKind::Transition { state, verb } => PreviewError::Transition {
             loop_,

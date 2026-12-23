@@ -114,6 +114,9 @@ pub(crate) fn status_ui(
             followed = followed.take().or(link);
         });
     };
+    if let RowStatus::Unfinished { line } = &row.status {
+        said(ui, &mut pieces, ("unfinished", String::new()), 0, line);
+    }
     // failure-read: admitted — the one drawer: the failure's words, carried refusals and site, and
     // its badge
     if let RowStatus::Failed {
@@ -296,7 +299,10 @@ fn verdict(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) 
         }
         // failure-read: admitted — the one drawer: the failure's words, carried refusals and site,
         // and its badge
-        RowStatus::Unevaluated | RowStatus::Poisoned { .. } | RowStatus::Failed { .. } => {
+        RowStatus::Unevaluated
+        | RowStatus::Unfinished { .. }
+        | RowStatus::Poisoned { .. }
+        | RowStatus::Failed { .. } => {
             ui.label(toned(row.status.badge(), theme, row.tone()));
         }
         RowStatus::NoResult => {}

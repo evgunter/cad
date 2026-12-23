@@ -2247,21 +2247,19 @@ impl ViewerApp {
         if ops.is_empty() && offered.is_empty() && notices.is_empty() && !unsaid {
             return;
         }
-        // **An undo after a profile edit this frame formed takes that
-        // edit back before it lands**: the person's last change is the
-        // field they left by clicking Undo. The draft takes that change
-        // back (`Drafts::undo_pending`), said when it was its last, and
-        // the undo is spent on it.
-        if let Some(landing) = self.drafts.landing().cloned()
-            && let Some(undo) = ops.iter().position(|op| matches!(op, SessionOp::Undo))
-            && let Some(edit) = ops.iter().position(|op| *op == landing)
-            && self.drafts.undo_pending()
+        // **An undo pressed as a field is left takes back what the field
+        // wrote**: leaving it is the person's change before the press, so
+        // it is made first, wherever the frame drew the two.
+        if let Some(undo) = ops.iter().position(|op| matches!(op, SessionOp::Undo))
+            && let Some(edit) = (ops.iter())
+                .position(|op| matches!(op, SessionOp::EditProfile { .. }))
+                .filter(|&edit| undo < edit)
         {
-            for at in [undo.max(edit), undo.min(edit)] {
-                ops.remove(at);
-            }
+            let edit = ops.remove(edit);
+            ops.insert(undo, edit);
         }
-        // The placement editor's change, the same way.
+        // The placement editor holds its change, and takes it back before
+        // it lands.
         if let Some(landing) = self.tools.placement_landing().cloned()
             && let Some(undo) = ops.iter().position(|op| matches!(op, SessionOp::Undo))
             && let Some(edit) = ops.iter().position(|op| *op == landing)
@@ -2298,10 +2296,11 @@ impl ViewerApp {
                 ));
                 continue;
             }
-            // Undo takes back a pending profile draft first, and says
-            // so; the next undo steps the history.
+            // Undo takes back what the document never held first: a row
+            // with no verb, or the placement editor's draft, said. The
+            // next undo steps the history.
             if matches!(op, SessionOp::Undo)
-                && (self.drafts.undo_pending() || self.undo_placement_draft())
+                && (self.drafts.undo_blank() || self.undo_placement_draft())
             {
                 continue;
             }
@@ -2461,26 +2460,10 @@ impl ViewerApp {
             }
             // **The one selection the program makes**: a creation's of
             // what it made, which opens that node's edit surface, and an
-            // undo's or a redo's. It never drops work a person has not
-            // finished, so where the editor on the selected profile
-            // holds changes the document does not, the selection stays,
-            // and the line says what was made. A tool the op opened has
-            // left that editor already.
+            // undo's or a redo's.
             // Its outcome is heard like the op's: a selection that
             // refuses (a gesture in flight) is said, never dropped.
-            if let Some(next) = &selects
-                && self.tools.open_kind().is_none()
-                && let Some(said) = self.drafts.leaving_loses(next.node())
-            {
-                notices.extend(next.node().map(|made| {
-                    crate::offer::Stayed {
-                        made: crate::nodes::name_of(self.session.committed_doc(), made),
-                        said: said.to_owned(),
-                        editor: crate::offer::Editor::Profile,
-                    }
-                    .notice()
-                }));
-            } else if let Some(selection) = selects {
+            if let Some(selection) = selects {
                 // What a person made is shown; an undo's selection asks for
                 // nothing.
                 if made.is_some() && accepted_op.selects_what_it_makes() {
@@ -3263,9 +3246,7 @@ impl ViewerApp {
                 let loses = undo
                     .then(|| {
                         let doc = self.session.committed_doc();
-                        self.drafts
-                            .undo_loses()
-                            .or_else(|| self.tools.undo_loses(doc))
+                        self.tools.undo_loses(doc)
                     })
                     .flatten()
                     .map(|lost| lost.goes());
@@ -10983,7 +10964,7 @@ mod properties_pane_tests {
         let quiet = driven.quiet();
         for absent in [
             "this feature carries no parameters",
-            crate::pane::profile::DISCARD,
+            crate::pane::create::DISCARD,
         ] {
             assert!(
                 !quiet.iter().any(|(run, _)| run == absent),
@@ -16121,7 +16102,7 @@ mod properties_pane_tests {
         let saying = |what: &str| runs.iter().filter(|run| run.contains(what)).count();
         assert_eq!(saying("; this placement is into "), 1, "{runs:?}");
         assert_eq!(
-            saying(crate::pane::profile::PENDING),
+            saying(crate::pane::create::PENDING),
             0,
             "the row says why the draft is held: {runs:?}"
         );
@@ -20584,7 +20565,7 @@ mod properties_pane_tests {
             moved_by(&committed, &drawn, [0.005, 0.0, 0.0]),
             "the copy is drawn 5 mm along x, where the draft stands it: {committed:?} -> {drawn:?}"
         );
-        driven.click(crate::pane::profile::DISCARD);
+        driven.click(crate::pane::create::DISCARD);
         driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         assert!(
             driven
@@ -21716,7 +21697,7 @@ mod properties_pane_tests {
                 assert!(
                     painted
                         .iter()
-                        .any(|run| run.starts_with(crate::pane::profile::PENDING)),
+                        .any(|run| run.starts_with(crate::pane::create::PENDING)),
                     "[{name}] the editor says why it holds the change: {painted:?}"
                 );
                 assert!(

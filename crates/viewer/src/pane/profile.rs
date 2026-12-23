@@ -6,9 +6,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
-use pncad::document::{
-    Formula, LoopProgram, ProfileProgram, RecipeNodeId, SlotId, StepArg, StepId,
-};
+use pncad::document::{Formula, RecipeNodeId, SlotId, StepArg, StepId};
 use pncad::geom_core::{Tell, Tol};
 use pncad::profile::{Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
@@ -70,7 +68,6 @@ impl ViewerBehavior<'_> {
         let Some(mut edit) = self.drafts.profile_edit.take() else {
             unreachable!("`Drafts::profile_edit` answered Ok, so the draft is open")
         };
-        let untouched = !edit.differs_from_base();
         // The refused text standing in a field: the slot door's own
         // home for it, at the argument as the person reads it.
         let mut news = FieldNews {
@@ -84,17 +81,14 @@ impl ViewerBehavior<'_> {
             ..FieldNews::default()
         };
         let held = news.standing.is_some();
-        let mut slots = PaneSlots {
-            pane: self,
-            node,
-            untouched,
-        };
+        let mut slots = PaneSlots { pane: self, node };
+        let said = status_says(session, node);
         let formed = edit_door_ui(
             ui,
             session,
             (theme, notation),
             &mut edit,
-            previews.edit.as_ref(),
+            (previews.edit.as_ref(), said),
             Some(&mut slots),
             &mut news,
         );
@@ -164,25 +158,19 @@ impl ViewerBehavior<'_> {
 struct PaneSlots<'p, 'a> {
     pane: &'p mut ViewerBehavior<'a>,
     node: RecipeNodeId,
-    /// Whether the draft holds nothing the document does not
-    /// ([`ViewerBehavior::held_slot_doors_ui`]'s gate).
-    untouched: bool,
 }
 
 impl SlotDoors for PaneSlots<'_, '_> {
     fn doors(&mut self, ui: &mut egui::Ui, rows: &[(SlotRow, String)]) {
-        self.pane
-            .held_slot_door_menu_ui(ui, self.node, rows, self.untouched);
+        self.pane.held_slot_door_menu_ui(ui, self.node, rows);
     }
 
     fn under(&mut self, ui: &mut egui::Ui, rows: &[(SlotRow, String)]) {
-        self.pane
-            .held_slot_doors_ui(ui, self.node, rows, self.untouched);
+        self.pane.held_slot_doors_ui(ui, self.node, rows);
     }
 
     fn context(&mut self, field: &egui::Response, row: (&SlotRow, &str)) {
-        self.pane
-            .held_slot_context_doors(self.node, row, field, self.untouched);
+        self.pane.held_slot_context_doors(self.node, row, field);
     }
 }
 
@@ -436,6 +424,15 @@ impl ArgDoors for HeldArgs<'_, '_> {
         }
     }
 
+    fn driven(&self, row: usize) -> Vec<StepArg> {
+        self.rows.get(row).map_or_else(Vec::new, |args| {
+            args.iter()
+                .filter(|(_, held)| held.driver.is_driven())
+                .map(|&(arg, _)| arg)
+                .collect()
+        })
+    }
+
     fn written_doors(&self, row: usize) -> bool {
         self.slots.is_some() && self.committed.get(row).is_some_and(|args| !args.is_empty())
     }
@@ -534,14 +531,12 @@ pub(crate) struct FieldNews {
 /// counts changed. **Each change lands as it is made**: a field once
 /// it is committed (Enter, focus leaving it, a drag released), a row
 /// or a loop at its click, each its own offer in the order it was
-/// made ([`ProfileEdit::offer`]). The whole draft is offered to the
-/// document's edit door ([`DocSession::edit_profile_report`]) and,
-/// taken, answered as ONE [`SessionOp::EditProfile`] saying which
-/// committed step each draft step is ([`ProfileEdit::ids`]) — one undo
-/// step. A program the door refuses is **pending**, its refusal said
-/// under the list ([`ProfileEdit::pending`]), until a later change
-/// makes the whole of it pass or [`DISCARD`] drops it. A name on a step the
-/// program drops, or on a kept step's piece it stops drawing, is
+/// made ([`ProfileEdit::offer`]), as ONE [`SessionOp::EditProfile`]
+/// saying which committed step each held step is ([`ProfileEdit::ids`])
+/// — one undo step. An outline that has not closed, or whose steps do
+/// not follow, lands like any other: the node's status says so. What the
+/// document could not hold is greyed in the menus, with why. A name on a
+/// step the program drops, or on a kept step's piece it stops drawing, is
 /// stranded, and the op's outcome reports each.
 ///
 /// Each row is the held step's view at plain numbers, its fields
@@ -557,13 +552,18 @@ pub(crate) struct FieldNews {
 ///
 /// Answers the op a change formed. A change that does not lower (a
 /// non-finite field) is said on `news`, and the frame's other changes
-/// stand.
+/// stand. `said_above` is what the node's status, drawn over the list,
+/// says of the landed profile ([`status_says`]): said there, it is not
+/// said again under the rows.
 pub(crate) fn edit_door_ui(
     ui: &mut egui::Ui,
     session: &DocSession,
     (theme, notation): (Theme, Notation),
     edit: &mut ProfileEdit,
-    preview: Option<&Result<ProfilePreview, PreviewError>>,
+    (preview, said_above): (
+        Option<&Result<ProfilePreview, PreviewError>>,
+        Option<SaidAbove>,
+    ),
     mut slots: Option<&mut dyn SlotDoors>,
     news: &mut FieldNews,
 ) -> Option<SessionOp> {
@@ -752,9 +752,20 @@ pub(crate) fn edit_door_ui(
             unclosed(preview, index)
                 .then(|| closing_row(&shown))
                 .flatten()
-                .filter(|_| {
-                    ui.button(format!("Close {} at its start", loop_name(index)))
+                .filter(|&(row, closed)| {
+                    let label = format!("Close {} at its start", loop_name(index));
+                    let blocked = match &shown[row] {
+                        StepRow::Step(was) => crate::widgets::drops_driven(
+                            &args.driven(steps_among(&shown, row)),
+                            &sketch::step_args(was),
+                            &sketch::step_args(&closed),
+                            sketch::START_LABEL,
+                        ),
+                        StepRow::Written(..) | StepRow::Blank => None,
+                    };
+                    ui.add_enabled(blocked.is_none(), egui::Button::new(label))
                         .on_hover_text(CLOSE_HOVER)
+                        .on_disabled_hover_text(blocked.unwrap_or_default())
                         .clicked()
                 })
         });
@@ -859,22 +870,18 @@ pub(crate) fn edit_door_ui(
         }))
         .collect();
     // **Each change is its own offer, in the order it was made.** The
-    // draft goes to the document's edit door once it settles (no drag
-    // still moving a number); taken, it is one `SetProgram`, and a
-    // click made in the same frame waits for the next, over the program
-    // that lands. Refused, the draft is pending, and the click is made
-    // on top of it and offered with it.
+    // draft is offered once it settles (no drag still moving a number),
+    // as one `SetProgram`, and a click made in the same frame waits for
+    // the next, over the program that lands.
     let dragging = ui.ctx().dragged_id().is_some();
-    let door = |base: &ProfileProgram<Formula>,
-                loops: Vec<LoopProgram<Formula>>,
-                ids: Vec<Vec<Option<StepId>>>| {
-        session
-            .edit_profile_report(node, base, loops, ids)
-            .map(|_| ())
+    let offer = |edit: &mut ProfileEdit,
+                 faults: &mut Vec<pncad::document::RecordedProgramError>| {
+        edit.offer(dragging).unwrap_or_else(|fault| {
+            faults.push(fault);
+            None
+        })
     };
-    let held_back =
-        |edit: &ProfileEdit| edit.pen_order().is_some() || drivers_hold(edit, landed).is_some();
-    let mut formed = edit.offer(dragging, held_back(edit), door);
+    let mut formed = offer(edit, &mut faults);
     for change in clicks {
         // Waits on the op formed above, or is made now when none did.
         let Some(change) = edit.defer(change) else {
@@ -886,7 +893,7 @@ pub(crate) fn edit_door_ui(
         }
     }
     if formed.is_none() {
-        formed = edit.offer(dragging, held_back(edit), door);
+        formed = offer(edit, &mut faults);
     }
     // A change that did not lower is said, and every other change of
     // its frame stands.
@@ -905,40 +912,42 @@ pub(crate) fn edit_door_ui(
         // refusal alike.
         let told = pncad::document::failure_notation(landed, node, None).over(notation);
         let adds = |loop_| adds_step(edit.rows(loop_));
-        preview_verdict(ui, theme, told, preview, &adds);
-        if let Some(refusal) = edit.pen_order() {
-            let sentence = format!("{PENDING} the step order — {refusal}");
-            crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
-        }
-        if let Some(sentence) = drivers_hold(edit, landed) {
-            // Its mentions are words here: the editor's lines follow no
-            // link.
-            let _ = crate::widgets::sentence(
-                ui,
-                &sentence,
-                landed,
-                Some((&theme, frame::Tone::Actionable)),
-            );
-        }
-        // The door's refusal of a chain for not closing is the
-        // preview's own news, said again in the lattice's words: only
-        // that one is left to the preview while it says so.
-        if let Some(refusal) = edit
-            .pending()
-            .filter(|refusal| !(is_unclosed(refusal) && says_unfinished(preview)))
-        {
-            let sentence = format!("{PENDING} {refusal}");
-            crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
-        }
+        // The status is the landed run's, which a draft ahead of it is not.
+        let said_above = said_above.filter(|_| !ahead);
+        preview_verdict(ui, (theme, told), preview, said_above, &adds);
     });
-    let discard = super::hold::block(ui, ("discard", node), |ui| {
-        discard_control(ui, edit.discardable())
-    });
-    if discard {
-        edit.revert();
-        news.standing = None;
-    }
     formed
+}
+
+/// **What a profile's status, drawn over its editor, says of its steps.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SaidAbove {
+    /// A loop that has not closed, or that there is none.
+    NotClosed,
+    /// A step, an expression or the closed loops, refused.
+    Refused,
+}
+
+/// **What `node`'s status says of its steps**, read off the landed run;
+/// `None` where it says nothing of them.
+fn status_says(session: &DocSession, node: RecipeNodeId) -> Option<SaidAbove> {
+    use pncad::document::NodeErrorKind;
+    let run = session.evaluation()?;
+    // failure-read: admitted — `status_says` reads whether the edited profile's status says a
+    // refusal of its steps, so the editor under it does not say it again; it says no word
+    let error = run.node_error(node).filter(|error| error.node == node);
+    if run.unfinished(node) || error.is_some_and(|error| error.kind.is_unfinished()) {
+        return Some(SaidAbove::NotClosed);
+    }
+    matches!(
+        error?.kind,
+        NodeErrorKind::Expr { .. }
+            | NodeErrorKind::Profile(_)
+            | NodeErrorKind::RepeatedProfile { .. }
+            | NodeErrorKind::ProfileReplay { .. }
+            | NodeErrorKind::ProfileLaneReplay { .. }
+    )
+    .then_some(SaidAbove::Refused)
 }
 
 /// Where the profile editor keeps the loops the last preview that drew
@@ -1120,35 +1129,14 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
     Some((at, closed))
 }
 
+/// Which step of its loop row `row` of `shown` is.
+fn steps_among(shown: &[StepRow], row: usize) -> usize {
+    shown[..row].iter().filter(|row| !row.is_blank()).count()
+}
+
 /// What the button that closes a loop at its start says on hover.
 const CLOSE_HOVER: &str = "the last row ends on the start point; a loop closes on a row whose end \
     is the start itself, which this sets";
-
-/// **Whether the door refused the draft for a chain that does not
-/// close** — the program's end-of-program transition
-/// (`ProgramRefusal::Transition` with no verb).
-fn is_unclosed(refusal: &crate::drafts::Pending) -> bool {
-    use pncad::document::{EditError, ProgramRefusal};
-    match refusal {
-        crate::drafts::Pending::Door(crate::session::Refusal::Edit(error)) => matches!(
-            &**error,
-            EditError::ProfileProgramRefused { refusal, .. }
-                if matches!(**refusal, ProgramRefusal::Transition { verb: None, .. })
-        ),
-        _ => false,
-    }
-}
-
-/// **Whether the preview says a chain is unfinished** — drawn short of
-/// a close ([`ProfilePreview::has_unfinished_chain`]) or undrawable for
-/// want of one ([`PreviewError::is_unfinished`]).
-fn says_unfinished(preview: Option<&Result<ProfilePreview, PreviewError>>) -> bool {
-    match preview {
-        Some(Ok(drawn)) => drawn.has_unfinished_chain(),
-        Some(Err(error)) => error.is_unfinished(),
-        None => false,
-    }
-}
 
 /// **The box the drawn loops span**, `[min, max]`, where the preview
 /// drew any: what a loop added to the profile is placed inside
@@ -1165,11 +1153,6 @@ fn drawn_extent(preview: Option<&Result<ProfilePreview, PreviewError>>) -> Optio
     )
     .filter(|[lo, hi]| hi[0] > lo[0] && hi[1] > lo[1])
 }
-
-/// What the editor says ahead of why its draft is **pending** — shown
-/// over the document and not in it, until a later change makes it pass
-/// or it is discarded.
-pub(crate) const PENDING: &str = "pending, not in the document:";
 
 /// What the edit door says while a held step lowers against the pen.
 pub(crate) const PEN_UNDRAWN: &str = "a step reads a trace or runs to a coordinate along its \
@@ -1226,54 +1209,6 @@ fn own_row<R>(
     ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
 }
 
-/// **Why a driven argument keeps the draft pending**, if one does — said
-/// under the step list, and the draft is not offered to the document
-/// while it stands.
-///
-/// - A kept step that no longer has the role an expression drives (an
-///   arc re-moded) would write over the expression, and the field is
-///   locked: the way through is to un-drive it first, by writing a
-///   number over its expression in the step as it was.
-/// - An expression that does not evaluate on `landed` (a variable it
-///   reads deleted) leaves the number beside it reading nothing.
-fn drivers_hold(
-    edit: &ProfileEdit,
-    landed: &pncad::document::Doc<pncad::document::ProfileProgram>,
-) -> Option<pncad::document::Sentence> {
-    use pncad::document::Sentence;
-    let labels = |slots: &[SlotId]| {
-        slots
-            .iter()
-            .map(|slot| slot.label())
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let dropped = edit.dropped_drivers();
-    if !dropped.is_empty() {
-        return Some(Sentence::from(format!(
-            "{PENDING} {} is driven by an expression, and the step no longer has that argument \
-             — discard the changes, write a number over the expression, then change the step",
-            labels(&dropped)
-        )));
-    }
-    let unread = edit.unread_drivers(landed);
-    if unread.is_empty() {
-        return None;
-    }
-    // Each fault a sentence, its variables mentions: the editor draws
-    // them by name, never by id (G4).
-    let said = Sentence::joined(
-        unread.into_iter().map(|(slot, fault)| {
-            pncad::document::sentence!(format_args!("{}: ", slot.label()), fault)
-        }),
-        "; ",
-    );
-    Some(pncad::document::sentence!(
-        format_args!("{PENDING} an expression driving this profile does not evaluate — "),
-        said
-    ))
-}
-
 /// **What the editor's preview says about its loops**, said under the
 /// step list. `None` is "no preview was taken" (the first frame the
 /// editor is on screen), and says nothing.
@@ -1288,28 +1223,50 @@ fn drivers_hold(
 ///
 /// A loop that is not closed is said with the button that writes its next
 /// row ([`ADD_STEP`]), where `adds` answers that it can be pressed.
+///
+/// What the node's status already says (`said_above`) is left out, and
+/// what the editor alone can say of it stays: the button, and why
+/// nothing is drawn.
 pub(crate) fn preview_verdict(
     ui: &mut egui::Ui,
-    theme: Theme,
-    notation: Notation,
+    (theme, notation): (Theme, Notation),
     preview: Option<&Result<ProfilePreview, PreviewError>>,
+    said_above: Option<SaidAbove>,
     adds: &dyn Fn(usize) -> bool,
 ) {
     let Some(preview) = preview else {
         return;
     };
-    let way_on = |loop_: Option<usize>| match loop_ {
-        Some(loop_) if adds(loop_) => {
-            format!(" ({ADD_STEP:?}, under its rows, writes the next one)")
-        }
-        _ => String::new(),
+    let not_closed = match preview {
+        Ok(drawn) => drawn.hold().and_then(|hold| hold.not_closed()),
+        Err(error) => error.not_closed(),
     };
+    let no_loops = matches!(preview, Ok(drawn) if drawn.loops.is_empty());
+    let refused = match preview {
+        Ok(drawn) => drawn.hold().is_some(),
+        Err(_) => true,
+    } && not_closed.is_none();
+    let said = match said_above {
+        Some(SaidAbove::NotClosed) => not_closed.is_some() || no_loops,
+        Some(SaidAbove::Refused) => refused,
+        None => false,
+    };
+    let way_on = not_closed
+        .filter(|&loop_| adds(loop_))
+        .map(|_| format!("{ADD_STEP:?}, under its rows, writes the next one"));
+    let undrawn = matches!(preview, Err(error) if error.is_unfinished())
+        .then(|| NOTHING_DRAWN_YET.to_owned());
+    if said {
+        let rest: Vec<String> = way_on.into_iter().chain(undrawn).collect();
+        if !rest.is_empty() {
+            let rest = rest.join("; ");
+            crate::widgets::message_toned(ui, rest, &theme, frame::Tone::Advisory);
+        }
+        return;
+    }
     let (sentence, tone) = match preview {
         Ok(drawn) => match drawn.hold() {
-            Some(hold) => (
-                format!("{}{}", hold.told_in(notation), way_on(hold.not_closed())),
-                hold.tone(),
-            ),
+            Some(hold) => (hold.told_in(notation).to_string(), hold.tone()),
             None => {
                 match drawn.loops.len() {
                     0 => ui.weak(NO_LOOPS),
@@ -1318,16 +1275,11 @@ pub(crate) fn preview_verdict(
                 return;
             }
         },
-        Err(error) if error.is_unfinished() => (
-            format!(
-                "{}{}; {NOTHING_DRAWN_YET}",
-                error.told_in(notation),
-                way_on(error.not_closed())
-            ),
-            error.tone(),
-        ),
         Err(error) => (error.told_in(notation).to_string(), error.tone()),
     };
+    let way_on = way_on.map_or_else(String::new, |on| format!(" ({on})"));
+    let undrawn = undrawn.map_or_else(String::new, |why| format!("; {why}"));
+    let sentence = format!("{sentence}{way_on}{undrawn}");
     crate::widgets::message_toned(ui, sentence, &theme, tone);
 }
 
@@ -1511,6 +1463,14 @@ pub(crate) fn step_rows_ui(
         })
         .collect();
     let listed_blank: Vec<bool> = steps.iter().map(StepRow::is_blank).collect();
+    let verbs: Vec<Option<Verb>> = steps
+        .iter()
+        .map(|row| match row {
+            StepRow::Step(step) => Some(step.verb()),
+            StepRow::Written(_, verb) => *verb,
+            StepRow::Blank => None,
+        })
+        .collect();
     let steps_held = listed_blank.iter().filter(|blank| !**blank).count();
     let written_at = steps
         .iter()
@@ -1633,8 +1593,39 @@ pub(crate) fn step_rows_ui(
                         ui.set_min_width(VERB_MENU_WIDTH);
                         ui.set_max_width(VERB_MENU_WIDTH);
                         ui.spacing_mut().item_spacing.y = 0.0;
+                        let driven = args.driven(place);
                         for &option in Verb::ALL {
-                            let refusal = sketch::admits_at(state, option).err();
+                            let picked = || {
+                                reverb(
+                                    (index, option, state),
+                                    (&viewed, places[index], blank),
+                                    within,
+                                    args.notation(),
+                                    tol,
+                                )
+                            };
+                            let drops = || match (&listed[index], picked()) {
+                                (Some(was), RowEdit::Replace { step, .. }) => {
+                                    crate::widgets::drops_driven(
+                                        &driven,
+                                        &sketch::step_args(was),
+                                        &sketch::step_args(&step),
+                                        sketch::step_phrase(option, state),
+                                    )
+                                }
+                                _ => None,
+                            };
+                            let refusal = if Some(option) == verb {
+                                None
+                            } else if let Err(state) = sketch::admits_at(state, option) {
+                                Some(sketch::refused_verb_hover(option, state))
+                            } else if let Some(why) = whole_loop_refusal(&verbs, index, option) {
+                                Some(why.to_owned())
+                            } else if driven.is_empty() || blank {
+                                None
+                            } else {
+                                drops()
+                            };
                             ui.horizontal(|ui| {
                                 // `add_enabled` on the widget itself, not
                                 // an `add_enabled_ui` around it: the reason
@@ -1658,24 +1649,14 @@ pub(crate) fn step_rows_ui(
                                     .truncate(),
                                 );
                                 match refusal {
-                                    Some(state) => {
-                                        choice.on_disabled_hover_text(sketch::refused_verb_hover(
-                                            option, state,
-                                        ));
+                                    Some(why) => {
+                                        choice.on_disabled_hover_text(why);
                                     }
                                     None => {
                                         let choice =
                                             choice.on_hover_text(sketch::verb_hover(option));
                                         if choice.clicked() && Some(option) != verb {
-                                            edit = edit.take().or_else(|| {
-                                                Some(reverb(
-                                                    (index, option, state),
-                                                    (&viewed, places[index], blank),
-                                                    within,
-                                                    args.notation(),
-                                                    tol,
-                                                ))
-                                            });
+                                            edit = edit.take().or_else(|| Some(picked()));
                                         }
                                     }
                                 }
@@ -1786,6 +1767,20 @@ pub(crate) fn step_rows_ui(
         (false, false) => None,
     };
     edit.or(foot)
+}
+
+/// **Why `option` cannot be the verb of row `index`** of rows whose verbs
+/// are `verbs`: a verb that is a whole loop stands alone in its loop, and
+/// the document holds no program of one among other steps.
+fn whole_loop_refusal(verbs: &[Option<Verb>], index: usize, option: Verb) -> Option<&'static str> {
+    let mut others = (verbs.iter().enumerate())
+        .filter(|&(at, _)| at != index)
+        .filter_map(|(_, verb)| *verb)
+        .peekable();
+    if others.peek().is_some() && option.is_loop_form() {
+        return Some(VERB_IS_A_LOOP);
+    }
+    (others.any(Verb::is_loop_form)).then_some(ANOTHER_ROW_IS_THE_LOOP)
 }
 
 /// **Whether [`ADD_STEP`] can be pressed under an open chain of `rows`**:
@@ -2146,21 +2141,13 @@ const STEP_CLOSES: &str = "nothing follows a closed loop: insert after an earlie
 /// takes no step after it.
 const STEP_IS_THE_LOOP: &str = "this row is the whole loop: add another loop for more";
 
-/// The control that drops a pending draft.
-pub(crate) const DISCARD: &str = "Discard pending changes";
+/// Why a verb that is a whole loop on its own cannot be picked in a loop
+/// that has other steps.
+const VERB_IS_A_LOOP: &str = "this is a whole loop on its own, and the loop has other steps: add \
+    another loop for it, or remove them first";
 
-/// **An editor's one way out of a pending draft** — the profile
-/// editor's and the placement editor's: drawn only while the editor has
-/// changes the document does not (`pending`), which never landed; with
-/// nothing pending there is nothing to discard. Answers whether it was
-/// clicked.
-pub(crate) fn discard_control(ui: &mut egui::Ui, pending: bool) -> bool {
-    pending
-        && crate::widgets::losing(ui, "discard", (), |ui| {
-            ui.button(DISCARD)
-                .on_hover_text("drop the pending changes and show it as the document has it")
-        })
-}
+/// Why no verb can be picked beside a row that is a whole loop.
+const ANOTHER_ROW_IS_THE_LOOP: &str = "another row is the whole loop: add another loop for more";
 
 #[cfg(test)]
 mod tests {

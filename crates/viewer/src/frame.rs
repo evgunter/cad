@@ -4676,7 +4676,9 @@ mod tests {
         let non_ok = |status: &RowStatus| match status {
             // A row with no result carries no status, so no class is
             // left to it.
-            RowStatus::Ok | RowStatus::NoResult => 0_usize,
+            // An outline only unfinished is no fault, and leaves the
+            // product as it is.
+            RowStatus::Ok | RowStatus::NoResult | RowStatus::Unfinished { .. } => 0_usize,
             RowStatus::Failed { .. } | RowStatus::Poisoned { .. } | RowStatus::Unevaluated => 1,
         };
         let states: usize = [
@@ -4695,6 +4697,9 @@ mod tests {
             },
             RowStatus::Unevaluated,
             RowStatus::NoResult,
+            RowStatus::Unfinished {
+                line: Sentence::new(),
+            },
         ]
         .iter()
         .map(non_ok)

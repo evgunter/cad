@@ -2265,6 +2265,12 @@ pub(crate) trait ArgDoors {
     fn doors(&mut self, _ui: &mut egui::Ui, _row: usize) -> bool {
         false
     }
+    /// **The arguments of row `row` that an expression drives.** A
+    /// choice whose step would not have one is greyed
+    /// ([`drops_driven`]). None where no row is held to a document.
+    fn driven(&self, _row: usize) -> Vec<StepArg> {
+        Vec::new()
+    }
     /// Whether row `row` holds a slot with doors where it drew no field
     /// to say so: a step shown as written, its values a committed
     /// step's slots. No default: an adapter that forgot it would hide
@@ -2273,6 +2279,28 @@ pub(crate) trait ArgDoors {
     /// What row `row`'s arguments say under the row once it is drawn:
     /// a door opened from its menu, and its notes.
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
+}
+
+/// **Why a step's change from the arguments `was` to `now` is refused**,
+/// where it is: one of `driven` would go, and the expression driving it
+/// with it. `choice` is what the change was picked as.
+pub(crate) fn drops_driven(
+    driven: &[StepArg],
+    was: &[StepArg],
+    now: &[StepArg],
+    choice: &str,
+) -> Option<String> {
+    let lost: Vec<&str> = (driven.iter())
+        .filter(|arg| was.contains(arg) && !now.contains(arg))
+        .map(|arg| arg.label())
+        .collect();
+    (!lost.is_empty()).then(|| {
+        format!(
+            "{choice} has no {}, which an expression drives here: write a number over the \
+             expression first",
+            lost.join(" and no ")
+        )
+    })
 }
 
 /// **A door's text field, which takes the keyboard when the click that
@@ -2436,28 +2464,36 @@ pub(crate) fn target_fields(
 ) {
     let mut kind = target.kind();
     let before = kind;
+    let coordinates = [
+        twin(second, StepArg::TargetX, StepArg::Target2X),
+        twin(second, StepArg::TargetY, StepArg::Target2Y),
+    ];
+    let driven = args.driven(row);
+    let drops = |option: TargetKind| match option {
+        TargetKind::Point => None,
+        TargetKind::Start | TargetKind::StartArriving => {
+            drops_driven(&driven, &coordinates, &[], target_kind_label(option))
+        }
+    };
     egui::ComboBox::from_id_salt(("path_target", salt))
         .selected_text(target_kind_label(kind))
         .width(152.0)
         .show_ui(ui, |ui| {
             for &option in TargetKind::ALL {
-                offer(ui, admitted, &mut kind, option, target_kind_label(option));
+                offer(
+                    ui,
+                    (admitted, &drops),
+                    &mut kind,
+                    option,
+                    target_kind_label(option),
+                );
             }
         });
     if kind != before {
         *target = sketch::fresh_target(kind);
     }
     match target {
-        Target::Point(point) => point_args(
-            ui,
-            args,
-            row,
-            (
-                twin(second, StepArg::TargetX, StepArg::Target2X),
-                twin(second, StepArg::TargetY, StepArg::Target2Y),
-            ),
-            point,
-        ),
+        Target::Point(point) => point_args(ui, args, row, coordinates.into(), point),
         Target::Start | Target::StartArriving => {}
     }
 }
@@ -2472,23 +2508,30 @@ pub(crate) struct Admitted<'a, V> {
 
 /// One picker choice: offered when the lattice takes it here (or when
 /// nothing is known about the tip), greyed with the tip's state as its
-/// hover text otherwise. The choice ALREADY made stays selectable, so
+/// hover text otherwise, and greyed with what `drops` answers where it
+/// would lose an expression. The choice ALREADY made stays selectable, so
 /// a spec the tip refuses still shows what it is.
 fn offer<V: Copy + PartialEq>(
     ui: &mut egui::Ui,
-    admitted: Option<&Admitted<'_, V>>,
+    (admitted, drops): (Option<&Admitted<'_, V>>, &dyn Fn(V) -> Option<String>),
     chosen: &mut V,
     option: V,
     label: &str,
 ) {
-    let refused = admitted.filter(|a| option != *chosen && !(a.admits)(option));
+    let refused = (option != *chosen)
+        .then(|| {
+            (admitted.filter(|a| !(a.admits)(option)))
+                .map(|a| sketch::not_well_typed(label, a.state))
+                .or_else(|| drops(option))
+        })
+        .flatten();
     let row = ui.add_enabled(
         refused.is_none(),
         egui::Button::selectable(*chosen == option, label),
     );
     match refused {
-        Some(a) => {
-            row.on_disabled_hover_text(sketch::not_well_typed(label, a.state));
+        Some(why) => {
+            row.on_disabled_hover_text(why);
         }
         None if row.clicked() => *chosen = option,
         None => {}
@@ -2566,6 +2609,19 @@ pub(crate) fn arc_fields(
     });
     let mut mode = spec.mode();
     let before = mode;
+    let fresh = |mode| match at {
+        Some((_, forms)) => sketch::fresh_arc_in(mode, forms),
+        None => sketch::fresh_arc(mode),
+    };
+    let (driven, has) = (args.driven(row), sketch::arc_args(spec, second));
+    let drops = |mode: ArcMode| {
+        (!driven.is_empty())
+            .then(|| {
+                let now = sketch::arc_args(&fresh(mode), second);
+                drops_driven(&driven, &has, &now, arc_mode_label(mode))
+            })
+            .flatten()
+    };
     egui::ComboBox::from_id_salt(("arc_mode", salt))
         .selected_text(arc_mode_label(mode))
         .width(88.0)
@@ -2573,7 +2629,7 @@ pub(crate) fn arc_fields(
             for &option in ArcMode::ALL {
                 offer(
                     ui,
-                    modes.as_ref(),
+                    (modes.as_ref(), &drops),
                     &mut mode,
                     option,
                     arc_mode_label(option),
@@ -2581,10 +2637,7 @@ pub(crate) fn arc_fields(
             }
         });
     if mode != before {
-        *spec = match at {
-            Some((_, forms)) => sketch::fresh_arc_in(mode, forms),
-            None => sketch::fresh_arc(mode),
-        };
+        *spec = fresh(mode);
     }
     let targets = targets.as_ref();
     let carrier = twin(second, StepArg::CarrierRadius, StepArg::CarrierRadius2);
@@ -2663,6 +2716,10 @@ impl ArgDoors for FirstField<'_> {
 
     fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
         self.doors.doors(ui, row)
+    }
+
+    fn driven(&self, row: usize) -> Vec<StepArg> {
+        self.doors.driven(row)
     }
 
     fn written_doors(&self, row: usize) -> bool {
