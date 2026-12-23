@@ -150,8 +150,8 @@ lane's DESIGN sentence; `decide_invariant` is deleted. Its three
 predicates (`volume_backstop`, `volume_backstop_operand`,
 `volume_backstop_violation`) are no longer decided. The former
 `per_boundary` door is renamed `over_lever` and re-scoped to the
-genuine geometric decisions (mean-width 2A/P, mean-thickness V/A
-containment, chart-orientation areas, the crossing advance).
+genuine geometric decisions (mean-width 2A/P, a volume's distance from
+a bound over its surface area, chart-orientation areas, the crossing advance).
 
 Factor conventions used throughout (verified against definitions):
 `Curve3::Line.dir` unit ⇒ line parameter is arc length (m);
