@@ -518,7 +518,7 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
         .map(|(edge, _)| edge)
         .filter(|&edge| topo::edge_faces(&built.body, edge).contains(&built.bottom))
         .collect();
-    let (straight, arcs): (Vec<_>, Vec<_>) = base.iter().partition(|&&edge| {
+    let (straight, arcs): (Vec<_>, Vec<_>) = base.iter().copied().partition(|&edge| {
         built
             .body
             .edge(edge)
@@ -540,7 +540,7 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
             "{edge:?} is a convex crease"
         );
     }
-    let straight = *straight[0];
+    let straight = straight[0];
     let operand = sweep::test_support::at_rest(&built.body, tol);
     let filleted = sweep::blend::fillet_edges(&operand, &[straight], 0.05, tol);
     let err = filleted

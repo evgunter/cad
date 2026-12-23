@@ -1208,7 +1208,7 @@ impl FinerCells {
             .cells
             .iter()
             .find(|&&(_, u, v)| u == cell.u && v == cell.v)?;
-        span_cell_cells(net, &self.chart, CellResolution::Eighths, at)
+        span_cell_cells(net, &self.chart, CellResolution::Quarters, at)
     }
 }
 
