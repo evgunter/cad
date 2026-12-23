@@ -459,17 +459,35 @@ fn as_ref(id: u64, value: &Value, expected: &'static str) -> Result<u64, StepImp
 /// `value` as a real (`str::parse::<f64>` — bit-exact against the
 /// writer's printer), with **negative zero normalized to `+0.0`**
 /// through [`crate::signed_zero`], which carries the argument. This is
-/// the only normalization the numeric path performs.
+/// the only normalization the numeric path performs. A real too large
+/// for an f64 parses to infinity, and refuses here as the record's
+/// ([`in_kernel_units`]).
 fn as_real(id: u64, value: &Value, expected: &'static str) -> Result<f64, StepImportError> {
     match value {
-        Value::Number(raw) => raw
-            .parse::<f64>()
-            .map(signed_zero::fold_signed_zero)
-            .map_err(|_| StepImportError::MalformedReal {
-                id,
-                token: raw.clone(),
-            }),
+        Value::Number(raw) => {
+            let real = raw
+                .parse::<f64>()
+                .map_err(|_| StepImportError::MalformedReal {
+                    id,
+                    token: raw.clone(),
+                })?;
+            in_kernel_units(id, value, signed_zero::fold_signed_zero(real))
+        }
         _ => Err(StepImportError::MalformedRecord { id, expected }),
+    }
+}
+
+/// `read`, what the kernel holds of the number `value` states, where it
+/// is finite: every real of the file passes here as parsed, and a length
+/// or an angle again once its unit has scaled it, so no infinity reaches
+/// a construction.
+fn in_kernel_units(id: u64, value: &Value, read: f64) -> Result<f64, StepImportError> {
+    match value {
+        Value::Number(raw) if !read.is_finite() => Err(StepImportError::MalformedReal {
+            id,
+            token: raw.clone(),
+        }),
+        _ => Ok(read),
     }
 }
 
@@ -517,7 +535,7 @@ impl<'a> Resolver<'a> {
         // The number's decimal times the exact factor, rounded once; the
         // unprefixed case moves no bits at all (the own-corpus identity
         // is untouched).
-        Ok(self.length_scale.apply(raw))
+        in_kernel_units(id, value, self.length_scale.apply(raw))
     }
 
     /// One stated angle into kernel radians. A radian context
@@ -530,7 +548,8 @@ impl<'a> Resolver<'a> {
         value: &Value,
         expected: &'static str,
     ) -> Result<f64, StepImportError> {
-        Ok(self.angle_scale.apply(as_real(id, value, expected)?))
+        let raw = as_real(id, value, expected)?;
+        in_kernel_units(id, value, self.angle_scale.apply(raw))
     }
 
     /// A fresh entity id for minted topology (module docs).

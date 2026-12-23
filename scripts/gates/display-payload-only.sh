@@ -20,7 +20,8 @@
 #       (`Reading::`, `ReadAt::`), call `render…(` (a `render(f, …)`
 #       formatter helper excepted), `.ended(`, `Ended::ended(`,
 #       `defect_ending(`, `unreadable_margin_note(`,
-#       `recourse::at_build(` / `at_rest(`, `read_at(_, Some(…))`, its
+#       `recourse::at_build(` / `at_rest(` / `build_door(` /
+#       `rest_door(`, `read_at(_, Some(…))`, its
 #       own `write(f, Some(…))`, or `.ending(…)` with anything but a
 #       constant lever (an all-caps constant, or a `.recourse` field);
 #     - every function that takes an optional reading,
@@ -35,10 +36,11 @@
 #  2. EVERY PRODUCTION SPELLING SITE CARRIES ITS READING AT THE SITE,
 #     `// reads-at: READING — WHY` (the census rule,
 #     `scripts/gates/README.md`): `Reading::Build` and
-#     `recourse::at_build(` are `build`, `Reading::AtRest` and
-#     `recourse::at_rest(` are `at_rest`, `ReadAt::File` is `import`.
-#     Only the path-qualified `recourse::at_…(` is a reading: a bare
-#     `at_rest(` is another function. The marker's READING must be the
+#     `recourse::at_build(` / `build_door(` are `build`,
+#     `Reading::AtRest` and `recourse::at_rest(` / `rest_door(` are
+#     `at_rest`, `ReadAt::File` is `import`. Only the path-qualified
+#     `recourse::at_…(` is a reading: a bare `at_rest(` is another
+#     function. The marker's READING must be the
 #     one spelled, and WHY says which door this is. A new site reds
 #     until its marker is written, so it is added knowingly with its
 #     reason beside it, and a marker whose site went is stale and reds.
@@ -139,7 +141,7 @@ DISPLAY_ONLY = [
     r"\.ended\s*\(",
     r"\bdefect_ending\s*\(",
     r"\bunreadable_margin_note\s*\(",
-    r"\brecourse::at_(?:build|rest)\s*\(",
+    r"\brecourse::(?:at_(?:build|rest)|(?:build|rest)_door)\s*\(",
     # An ending taken with anything but a constant lever.
     r"\.ending\s*\((?!\s*(?:[\w:]*::)?[A-Z][A-Z0-9_]*\s*\)|\s*[\w.]*\.recourse\s*\))",
 ]
@@ -149,12 +151,12 @@ SPELLS_OPTIONAL = re.compile("|".join(BOTH))
 # body (`at_build`, `at_rest`, `read_at`).
 HOME = "crates/geom-brep/src/recourse.rs"
 KEYS = [
-    ("build", re.compile(r"\bReading::Build\b|\brecourse::at_build\s*\(")),
-    ("at_rest", re.compile(r"\bReading::AtRest\b|\brecourse::at_rest\s*\(")),
+    ("build", re.compile(r"\bReading::Build\b|\brecourse::(?:at_build|build_door)\s*\(")),
+    ("at_rest", re.compile(r"\bReading::AtRest\b|\brecourse::(?:at_rest|rest_door)\s*\(")),
     ("import", re.compile(r"\bReadAt::File\b")),
 ]
 
-WORD = re.compile(r"(?<![A-Za-z0-9_])(Build|AtRest|File|at_build|at_rest)(?![A-Za-z0-9_])")
+WORD = re.compile(r"(?<![A-Za-z0-9_])(Build|AtRest|File|at_build|at_rest|build_door|rest_door)(?![A-Za-z0-9_])")
 offences, counts = [], {}
 sites = open(sites_path, "w", encoding="utf-8")
 view = open(lines_path, "w", encoding="utf-8")
@@ -266,6 +268,10 @@ plant_stale() {
   printf 'pub fn door(e: &E) -> String {\n    // reads-at: at_rest — a site that went\n    e.payload()\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
+plant_unmarked_door() {
+  printf 'pub fn door(e: &E, at: Option<ReadAt>) -> String {\n    e.render(geom_brep::recourse::rest_door(at))\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+
 # The mechanism's home declares the readings and is not read.
 plant_home() {
   mkdir -p "$1/crates/geom-brep/src"
@@ -328,6 +334,7 @@ gate_selftest() {
   gate_selftest_case "reaches an ending" plant_write_body_renders_at_a_build
   gate_selftest_passes "a write body that ends only through its at, and a constant lever" plant_write_body_through_at
   gate_selftest_case "with no marker" plant_new_site
+  gate_selftest_case "with no marker" plant_unmarked_door
   gate_selftest_case "where the site spells at_rest" plant_wrong_reading
   gate_selftest_case "covers no spelling" plant_stale
   gate_selftest_passes "two marked sites" plant_marked_sites

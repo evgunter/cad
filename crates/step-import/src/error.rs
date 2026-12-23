@@ -257,7 +257,9 @@ pub enum StepImportError {
         /// declaration.
         overridden: bool,
     },
-    /// A real token failed to parse as an f64.
+    /// A real token gives no finite f64: it is not a Part 21 real, or it
+    /// is one too large for the kernel to hold in its own units (`1.E999`,
+    /// or a length that overflows as its unit scales it).
     MalformedReal {
         /// The entity instance carrying the token.
         id: u64,
@@ -466,6 +468,8 @@ pub enum StepImportError {
         solid: u64,
         /// The graft's error, displayed.
         source: Box<topo::BooleanError>,
+        /// The file's ε_in, the import door the refusal is read at.
+        file: FileCoincidence,
     },
     /// A face whose chart has an interior C⁰ knot whose iso line crosses
     /// the face, or is not certified clear of it, where the import
@@ -546,11 +550,9 @@ pub enum StepImportError {
         /// own, tiers 1–3′ (the contact-record census) for the
         /// assembled body.
         errors: Vec<topo::ValidationError>,
-        /// The file's ε_in: the import door a pcurve finding is read at.
-        /// A pcurve row is derived from the file's own curves and
-        /// surfaces, so at the import door its refusal is the file's
-        /// and names the file (D4 ¶1 (iv)); every other verdict reads as
-        /// at rest.
+        /// The file's ε_in: the import door every verdict is read at. What
+        /// the gate reads is stored in the file or derived from it, so a
+        /// defect it finds is the file's and names the file (D4 ¶1 (iv)).
         file: FileCoincidence,
     },
 }
@@ -575,7 +577,7 @@ impl StepImportError {
     /// `ended`, and their payloads alone otherwise (the `Display`).
     #[allow(clippy::too_many_lines)] // one sentence per arm
     fn write(&self, f: &mut fmt::Formatter<'_>, ended: bool) -> fmt::Result {
-        use geom_brep::recourse::{ReadAt, Reading, read_at};
+        use geom_brep::recourse::{ReadAt, read_at};
         // reads-at: import — a coincidence in the file is ended at the import door
         let door = |file: &geom_core::FileCoincidence| ended.then_some(ReadAt::File(*file));
         match self {
@@ -645,6 +647,12 @@ impl StepImportError {
                 }
                 Ok(())
             }
+            // A token that parses is a real the kernel cannot hold.
+            Self::MalformedReal { id, token } if token.parse::<f64>().is_ok() => write!(
+                f,
+                "step import: entity #{id}: token '{token}' is a number too large for the \
+                 kernel to hold"
+            ),
             Self::MalformedReal { id, token } => write!(
                 f,
                 "step import: entity #{id}: token '{token}' is not a Part 21 real"
@@ -744,19 +752,11 @@ impl StepImportError {
                 // `errors` sees); the Display prose says what the
                 // check means and carries the margins the measured
                 // checks report.
-                // The at-rest gate's findings, ended there.
-                // A pcurve finding is the file's, read at its door.
-                // reads-at: at_rest — the at-rest gate's findings, ended there
-                let at_rest = ended.then_some(ReadAt::Run(Reading::AtRest));
+                // The gate's findings are over a body built from the file
+                // alone, so each ends at the file's door (D4 ¶1 (iv)).
                 let verdicts: Vec<String> = errors
                     .iter()
-                    .map(|e| {
-                        let at = match e {
-                            topo::ValidationError::Pcurve { .. } => door(file),
-                            _ => at_rest,
-                        };
-                        read_at(e, at).to_string()
-                    })
+                    .map(|e| read_at(e, door(file)).to_string())
                     .collect();
                 let subject = match solid {
                     Some(id) => format!("solid #{id}, asked about on its own,"),
@@ -890,17 +890,16 @@ impl StepImportError {
                  at the kernel’s transform door: {}",
                 read_at(source, door(file))
             ),
-            Self::Instance { solid, source } => write!(
+            Self::Instance {
+                solid,
+                source,
+                file,
+            } => write!(
                 f,
                 "step import: an assembly instance of the solid at #{solid} refused \
                  to graft into the result body at the kernel’s disjoint-graft door: \
                  {}",
-                // The graft's own reading, at a build.
-                read_at(
-                    source.as_ref(),
-                    // reads-at: build — the graft's own reading, at a build
-                    ended.then_some(ReadAt::Run(Reading::Build))
-                )
+                read_at(source.as_ref(), door(file))
             ),
         }
     }
@@ -1036,8 +1035,7 @@ mod nested_at_the_door {
     /// is no reading of the miss. An undecided reading ends on the file's
     /// door as rest reads it (the last resort, not the damaged file).
     /// Each ending stands at the end of its verdict, just before
-    /// `TierInvalid`'s own fixed tail. Every other verdict reads as at
-    /// rest.
+    /// `TierInvalid`'s own fixed tail.
     #[test]
     fn a_pcurve_finding_at_the_gate_names_the_file() {
         // `TierInvalid`'s sentence after its verdicts.
@@ -1098,6 +1096,45 @@ mod nested_at_the_door {
             verdict(&undecided).ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
             "{undecided}"
         );
+    }
+
+    /// **The gate's every verdict ends at the file's door**, not a pcurve
+    /// finding's alone: a stored contradiction names the file, and a
+    /// reading in band is read by the file's ε_in.
+    #[test]
+    fn every_verdict_of_the_gate_reads_at_the_files_door() {
+        let e = StepImportError::TierInvalid {
+            solid: None,
+            errors: vec![
+                topo::ValidationError::NegativeVolume {
+                    solid: topo::SolidKey::default(),
+                },
+                topo::ValidationError::DanglingTopology {
+                    from: topo::EntityId::Face(topo::FaceKey::default()),
+                    to: topo::EntityId::Loop(topo::LoopKey::default()),
+                },
+            ],
+            file: FileCoincidence::new(1e-6),
+        };
+        let text = e.render();
+        assert_eq!(text.matches(DAMAGED_FILE_ENDING).count(), 2, "{text}");
+        assert!(!text.contains("kernel defect"), "{text}");
+    }
+
+    /// **An instance the graft refuses is the file's too**: the body
+    /// grafted is built from the file alone.
+    #[test]
+    fn a_refused_instance_names_the_file() {
+        let e = StepImportError::Instance {
+            solid: 7,
+            source: Box::new(topo::BooleanError::JoinDesync {
+                what: "the graft source does not hold exactly one solid",
+            }),
+            file: FileCoincidence::new(1e-6),
+        };
+        let text = e.render();
+        assert!(text.ends_with(DAMAGED_FILE_ENDING), "{text}");
+        assert!(!text.contains("kernel bug"), "{text}");
     }
 }
 

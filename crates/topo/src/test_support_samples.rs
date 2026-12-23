@@ -2448,6 +2448,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 a,
                 b,
                 what: why.what(),
+                fault: why.fault(),
                 reason: crate::validate::Undecidable::MayOverlap,
             },
         ));

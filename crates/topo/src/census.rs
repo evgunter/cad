@@ -2209,11 +2209,8 @@ fn placed<T: geom_brep::ScalarLanes>(
 
 /// [`in_overlap_closure`]'s refusal where the normal of a face it placed
 /// the touch in aborts at rest ([`at_rest_fault`]).
-const OVERLAP_CLOSURE_NORMAL_FAULT: &str = concat!(
-    "a touch of two faces' boundaries, the faces a pair the census decided, where the \
-     kernel cannot read one face's normal at all. ",
-    geom_core::kernel_defect_ending!()
-);
+const OVERLAP_CLOSURE_NORMAL_FAULT: &str = "a touch of two faces' boundaries, the faces a pair the census decided, where the \
+     kernel cannot read one face's normal at all";
 
 /// **Whether `q` lies in the closure of a confirmed pair's overlap**
 /// (`[assertions]`): the closed region of each face holds it, and the
@@ -2257,6 +2254,7 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
             b,
             what: "a touch of two faces' boundaries, the faces a pair the census decided, \
                    where it cannot read whether the touch lies in the closure of their overlap",
+            fault: None,
             reason: Undecidable::MayOverlap,
         });
         None
@@ -2310,6 +2308,7 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
                 a,
                 b,
                 what: OVERLAP_CLOSURE_NORMAL_FAULT,
+                fault: Some(geom_core::Culprit::Kernel),
                 reason: Undecidable::MayOverlap,
             });
             return None;
@@ -7951,6 +7950,7 @@ fn area_unread_finding(
         a: EntityId::Face(a),
         b: EntityId::Face(b),
         what,
+        fault: matches!(cause, AreaUnread::NormalFault).then_some(geom_core::Culprit::Kernel),
         reason,
     };
     match cause {
@@ -8005,6 +8005,7 @@ fn unread_finding(pair: &UnreadPair) -> ValidationError {
         a: EntityId::Face(pair.a),
         b: EntityId::Face(pair.b),
         what,
+        fault: None,
         reason: pair.reason,
     };
     match &pair.read {
@@ -9505,10 +9506,7 @@ impl Undecided {
                 "another finding reports one part's boundary crossing itself, and this one \
                  cannot be decided until that is fixed. Recourse: fix that crossing first"
             }
-            Self::Unresolved => concat!(
-                "the check could not agree which parts a finding about them names. ",
-                geom_core::kernel_or_file_defect_ending!()
-            ),
+            Self::Unresolved => "the check could not agree which parts a finding about them names",
             Self::Unexamined => {
                 "another finding left their boundaries unchecked, and this one cannot be \
                  decided until that is resolved. Recourse: resolve that finding first"
@@ -9557,19 +9555,41 @@ impl Undecided {
                 "one part has a face with no surface yet. Recourse: describe every face's \
                  surface before checking the parts"
             }
-            Self::CorruptInstance => concat!(
-                "one part's topology could not be walked. ",
-                geom_core::kernel_or_file_defect_ending!()
-            ),
-            Self::LoneLoop => concat!(
+            Self::CorruptInstance => "one part's topology could not be walked",
+            Self::LoneLoop => {
                 "one part has a face with a loop that is a lone vertex, which the check does \
-                 not read. ",
-                geom_core::kernel_or_file_defect_ending!()
-            ),
-            Self::OffPlane => concat!(
-                "the check could not read a flat face of one in that face's own plane. ",
-                geom_core::kernel_or_file_defect_ending!()
-            ),
+                 not read"
+            }
+            Self::OffPlane => {
+                "the check could not read a flat face of one in that face's own plane"
+            }
+        }
+    }
+
+    /// The culprit a reason that is a defect names, whose ending follows
+    /// [`Self::what`]; `None` for a reason that ends itself.
+    pub(crate) fn fault(self) -> Option<geom_core::Culprit> {
+        use geom_core::{Culprit, StoredCulprit};
+        match self {
+            Self::Unresolved | Self::CorruptInstance | Self::LoneLoop | Self::OffPlane => {
+                Some(Culprit::Stored(StoredCulprit::KernelOrFile))
+            }
+            Self::Touch(why) => why.fault(),
+            Self::CurvedWithinReach
+            | Self::NoSoundReach
+            | Self::Unclaimable
+            | Self::Crossing
+            | Self::Unexamined
+            | Self::CurvedTouch
+            | Self::AllOn
+            | Self::NoVertex
+            | Self::WitnessTooClose(_)
+            | Self::WitnessGrazed
+            | Self::WitnessRootCount
+            | Self::ZeroVolume
+            | Self::VolumeUncertified
+            | Self::FaceKindUnsupported
+            | Self::PendingFace => None,
         }
     }
 
@@ -9830,10 +9850,7 @@ mod touch_beside_its_carrier_rows;
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod normal_fault_rows {
-    use super::{
-        FLUSH_NORMAL_FAULT, InteriorsUnread, OVERLAP_CLOSURE_NORMAL_FAULT, TouchUnread, Undecided,
-        at_rest_fault,
-    };
+    use super::{InteriorsUnread, TouchUnread, Undecided, at_rest_fault};
     use crate::face_normal::{NormalAbort, NormalAtError};
     use geom_core::{Band, KERNEL_DEFECT_ENDING};
 
@@ -9862,14 +9879,16 @@ mod normal_fault_rows {
     fn a_normals_abort_ends_by_its_row() {
         let fault = TouchUnread::NormalFault(NormalAbort::KernelFault);
         for (what, text) in [
-            ("a touch", fault.sentence()),
-            ("a touch on a line", fault.sentence_on_line()),
-            ("the backstop", Undecided::Touch(fault).what().into()),
-            ("a flush pair", FLUSH_NORMAL_FAULT.into()),
-            ("an overlap closure", OVERLAP_CLOSURE_NORMAL_FAULT.into()),
+            ("a touch", fault.sentence(None)),
+            ("a touch on a line", fault.sentence_on_line(None)),
         ] {
             assert!(text.ends_with(KERNEL_DEFECT_ENDING), "{what}: {text}");
         }
+        // A finding's own words end in the culprit it carries.
+        assert_eq!(
+            Undecided::Touch(fault).fault(),
+            Some(geom_core::Culprit::Kernel)
+        );
     }
 }
 
@@ -10017,19 +10036,17 @@ impl TouchUnread {
                 until_apart!()
             ),
             Self::EdgeTangent(why) => why.backstop_sentence(),
-            Self::OffInterior => concat!(
+            Self::OffInterior => {
                 "they touch on a curved edge where two readings of where the touch lies on \
-                 it disagree. ",
-                geom_core::kernel_defect_ending!()
-            ),
+                 it disagree"
+            }
             // Either row: the backstop runs at rest alone, where a torus
             // outside the convention reaching it passed tier 3's own gate
             // ([`at_rest_fault`]), the kernel's fault.
-            Self::NormalFault(_) => concat!(
+            Self::NormalFault(_) => {
                 "they touch at a point where the kernel cannot read one of their faces' \
-                 normals at all. ",
-                geom_core::kernel_defect_ending!()
-            ),
+                 normals at all"
+            }
             Self::Corrupt => Undecided::CorruptInstance.what(),
             Self::LoneLoop => Undecided::LoneLoop.what(),
             Self::PendingFace => Undecided::PendingFace.what(),
@@ -10041,8 +10058,13 @@ impl TouchUnread {
     /// ([`ValidationError::CoincidentWedgesOverlapUndecided`],
     /// [`crate::BooleanError::LineWedges`]): a face or an edge there,
     /// read along the line rather than at a point.
-    pub(crate) fn sentence_on_line(self) -> std::borrow::Cow<'static, str> {
-        self.at_rest_on_line().0
+    ///
+    /// A defect's reason ends as [`Self::fault`] names it, at `at`.
+    pub(crate) fn sentence_on_line(
+        self,
+        at: Option<geom_brep::recourse::ReadAt>,
+    ) -> std::borrow::Cow<'static, str> {
+        self.ended(self.at_rest_on_line().0, at)
     }
 
     /// [`Self::sentence_on_line`] with its standing at rest, chosen
@@ -10076,8 +10098,50 @@ impl TouchUnread {
     /// own solid ([`ValidationError::FaceThroughEdgeWedgeUndecided`]),
     /// or the solid touching itself at a point
     /// ([`ValidationError::BoundaryCrossesItselfUndecided`]).
-    pub(crate) fn sentence(self) -> std::borrow::Cow<'static, str> {
-        self.at_rest().0
+    ///
+    /// A defect's reason ends as [`Self::fault`] names it, at `at`.
+    pub(crate) fn sentence(
+        self,
+        at: Option<geom_brep::recourse::ReadAt>,
+    ) -> std::borrow::Cow<'static, str> {
+        self.ended(self.at_rest().0, at)
+    }
+
+    /// `said` with its defect's ending at `at`, where the reason is one.
+    fn ended(
+        self,
+        said: std::borrow::Cow<'static, str>,
+        at: Option<geom_brep::recourse::ReadAt>,
+    ) -> std::borrow::Cow<'static, str> {
+        match self.fault() {
+            Some(own) => format!(
+                "{said}. {}",
+                geom_brep::recourse::own_defect_ending(own, at)
+            )
+            .into(),
+            None => said,
+        }
+    }
+
+    /// The culprit a reason that is a defect names at every run door,
+    /// whose ending follows its words; `None` for a reason that ends
+    /// itself. A normal that aborts names the kernel in either row: the
+    /// backstop runs at rest alone, where a torus outside the convention
+    /// reaching it passed tier 3's own gate ([`at_rest_fault`]).
+    pub(crate) fn fault(self) -> Option<geom_core::Culprit> {
+        use geom_core::{Culprit, StoredCulprit};
+        match self {
+            Self::OffInterior | Self::NormalFault(_) => Some(Culprit::Kernel),
+            Self::Corrupt | Self::LoneLoop => Some(Culprit::Stored(StoredCulprit::KernelOrFile)),
+            Self::InBand
+            | Self::PieceInBand
+            | Self::Curved(_)
+            | Self::Unanalysed
+            | Self::Degenerate
+            | Self::ChordScale
+            | Self::EdgeTangent(_)
+            | Self::PendingFace => None,
+        }
     }
 
     /// **[`Self::sentence`] with its standing at rest**, chosen together:
@@ -10175,33 +10239,18 @@ impl TouchUnread {
             ),
             Self::EdgeTangent(why) => (why.touch_sentence(), Ok(why.recourse().standing())),
             Self::OffInterior => (
-                concat!(
-                    "a curved edge meets the point, and two readings of where the point lies on \
-                 it disagree. ",
-                    geom_core::kernel_defect_ending!()
-                ),
+                "a curved edge meets the point, and two readings of where the point lies on \
+                 it disagree",
                 Err(Aborts),
             ),
             Self::NormalFault(NormalAbort::KernelFault) => (
-                concat!(
-                    "a face meets the point, and the kernel cannot read its normal there at all. ",
-                    geom_core::kernel_defect_ending!()
-                ),
+                "a face meets the point, and the kernel cannot read its normal there at all",
                 Err(Aborts),
             ),
-            Self::Corrupt => (
-                concat!(
-                    "the part's topology there could not be walked. ",
-                    geom_core::kernel_or_file_defect_ending!()
-                ),
-                Err(Aborts),
-            ),
+            Self::Corrupt => ("the part's topology there could not be walked", Err(Aborts)),
             Self::LoneLoop => (
-                concat!(
-                    "a face of the part there has a loop that is a lone vertex, which the check \
-                 does not read. ",
-                    geom_core::kernel_or_file_defect_ending!()
-                ),
+                "a face of the part there has a loop that is a lone vertex, which the check \
+                 does not read",
                 Err(Aborts),
             ),
             Self::PendingFace => (
@@ -11975,12 +12024,12 @@ pub(crate) fn gate_role<T: Decide + crate::props::AtRestPolicy>(
 
 /// What the material test of one ordering read: every vertex of
 /// `inner` against `outer`'s material ([`probe_vertices`]).
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub(crate) enum Probe {
     /// A vertex of `inner` strictly inside `outer`'s material.
     In(VertexKey),
     /// The door refused a vertex (and none was `In`).
-    Refused(&'static str),
+    Refused(Undecided),
     /// Every vertex on `outer`'s boundary.
     AllOn,
     /// Every vertex outside or on the boundary, at least one outside.
@@ -12014,19 +12063,17 @@ pub(crate) fn probe_vertices<P: Copy>(
                 Rung::Passes
             }
             Err(_) if exempt(v) => Rung::Passes,
-            Err(e) => geom_core::ladder::rung_or_abort(
-                e.refusal(),
-                Undecided::of_point_in_solid(&e).what(),
-                Err,
-            ),
+            Err(e) => {
+                geom_core::ladder::rung_or_abort(e.refusal(), Undecided::of_point_in_solid(&e), Err)
+            }
         }
     });
     match climbed {
         Climb::Answered { answer: Ok(v), .. } => Probe::In(v),
         Climb::Answered {
-            answer: Err(what), ..
+            answer: Err(why), ..
         }
-        | Climb::Undecided(what) => Probe::Refused(what),
+        | Climb::Undecided(why) => Probe::Refused(why),
         Climb::Passed if !any => Probe::NoVertex,
         Climb::Passed if out_seen => Probe::Clear,
         Climb::Passed => Probe::AllOn,
@@ -12566,6 +12613,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                         a: EntityId::Face(a.face),
                         b: EntityId::Face(b.face),
                         what: why.what(),
+                        fault: why.fault(),
                         reason: Undecidable::MayOverlap,
                     });
                 }
@@ -12574,6 +12622,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                     a: EntityId::Face(a.face),
                     b: EntityId::Face(b.face),
                     what: Undecided::NoSoundReach.what(),
+                    fault: None,
                     reason: Undecidable::MayOverlap,
                 });
             }
@@ -12886,7 +12935,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
         };
         let sel = match selected {
             Ok(sel) => sel,
-            Err(e) => return Probe::Refused(Undecided::of_point_in_solid(e).what()),
+            Err(e) => return Probe::Refused(Undecided::of_point_in_solid(e)),
         };
         let exempt = |v| answered_in_band(answered, solid_of_entity, outer, v);
         let vertices: Vec<_> = geo
@@ -12968,6 +13017,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                             a: EntityId::Solid(outer),
                             b: EntityId::Solid(inner),
                             what: Undecided::Unclaimable.what(),
+                            fault: None,
                             reason: Undecidable::MayOverlap,
                         });
                     }
@@ -13084,7 +13134,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 // `In` is the decided interference whatever else stands.
                 let mut undecided = Vec::new();
                 for (outer, inner) in [(sa, sb), (sb, sa)] {
-                    let what = match probe(outer, inner) {
+                    let why = match probe(outer, inner) {
                         Probe::In(witness) => {
                             interfered = true;
                             errors.push(ValidationError::InstanceInterference {
@@ -13095,14 +13145,15 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                             continue;
                         }
                         Probe::Clear => continue,
-                        Probe::Refused(what) => what,
-                        Probe::AllOn => Undecided::AllOn.what(),
-                        Probe::NoVertex => Undecided::NoVertex.what(),
+                        Probe::Refused(why) => why,
+                        Probe::AllOn => Undecided::AllOn,
+                        Probe::NoVertex => Undecided::NoVertex,
                     };
                     undecided.push(ValidationError::CensusUndecidable {
                         a: EntityId::Solid(outer),
                         b: EntityId::Solid(inner),
-                        what,
+                        what: why.what(),
+                        fault: why.fault(),
                         reason: Undecidable::MayOverlap,
                     });
                 }
@@ -13130,6 +13181,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                                 a: EntityId::Solid(sa),
                                 b: EntityId::Solid(sb),
                                 what: why.what(),
+                                fault: why.fault(),
                                 reason: Undecidable::MayOverlap,
                             });
                         }
@@ -14390,15 +14442,17 @@ fn same_finding(x: &ValidationError, y: &ValidationError) -> bool {
                 a: xa,
                 b: xb,
                 what: xw,
+                fault: xf,
                 reason: xr,
             },
             ValidationError::CensusUndecidable {
                 a: ya,
                 b: yb,
                 what: yw,
+                fault: yf,
                 reason: yr,
             },
-        ) => xw == yw && xr == yr && ((xa, xb) == (ya, yb) || (xa, xb) == (yb, ya)),
+        ) => xw == yw && xf == yf && xr == yr && ((xa, xb) == (ya, yb) || (xa, xb) == (yb, ya)),
         _ => x == y,
     }
 }
@@ -14414,11 +14468,8 @@ const FLUSH_MEETING_UNDECIDED: &str = "they lie on one surface facing the same w
 
 /// [`FLUSH_UNREAD`]'s kernel-defect twin: the normal of a face read to
 /// hold a point of the meeting aborts ([`InteriorsUnread::NormalFault`]).
-const FLUSH_NORMAL_FAULT: &str = concat!(
-    "they lie on one surface facing the same way with their boundaries meeting, and the \
-     kernel cannot read a face's normal at all at a point of that meeting. ",
-    geom_core::kernel_defect_ending!()
-);
+const FLUSH_NORMAL_FAULT: &str = "they lie on one surface facing the same way with their boundaries meeting, and the \
+     kernel cannot read a face's normal at all at a point of that meeting";
 
 /// What the census says of an aligned pair whose shared area the region
 /// door reads only less the holes of either face, to a sign it cannot
@@ -18088,6 +18139,7 @@ mod tests {
                     a: EntityId::Edge(ea),
                     b: EntityId::Vertex(vertex_of(s1)),
                     what: "",
+                    fault: None,
                     reason: Undecidable::MayOverlap,
                 },
                 None,

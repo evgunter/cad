@@ -349,10 +349,16 @@ fn a_refused_copy_reads_as_the_refusal_of_its_record() {
     let CopyOutError::Edge { error, .. } = &source else {
         panic!("an edge on a pending surface refuses the copy: {source:?}")
     };
-    let read = crate::validate::classify_mass_props(&MassPropsError::BaseUncopied {
-        source: Box::new(source.clone()),
-    });
-    let (why, recourse, _) = crate::validate::classify_certify(error);
+    let read = crate::validate::classify_mass_props(
+        &MassPropsError::BaseUncopied {
+            source: Box::new(source.clone()),
+        },
+        geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest),
+    );
+    let (why, recourse, _) = crate::validate::classify_certify(
+        error,
+        geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest),
+    );
     assert_eq!(read.why, why, "the edge door's reason");
     assert_eq!(read.recourse, recourse, "the edge door's recourse");
     assert_ne!(
@@ -440,7 +446,10 @@ fn a_refused_copy_stands_alike_at_both_readers() {
             face: crate::FaceKey::default(),
             source: Box::new(source.clone()),
         };
-        let (_, _, theirs) = crate::validate::classify_point_in_solid(&e);
+        let (_, _, theirs) = crate::validate::classify_point_in_solid(
+            &e,
+            geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest),
+        );
         assert_eq!(e.refusal(), theirs, "{source:?}");
     }
 }

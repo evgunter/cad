@@ -1337,7 +1337,10 @@ fn a_straddles_refusal_reads_as_a_point_too_close_to_the_boundary() {
         error.summary(),
         "the material witness escalated in band at the instance's boundary — undecided at this ε"
     );
-    let (why, recourse, standing) = crate::validate::classify_point_in_solid(&error);
+    let (why, recourse, standing) = crate::validate::classify_point_in_solid(
+        &error,
+        geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest),
+    );
     assert_eq!(
         (why.as_ref(), recourse.as_ref()),
         (

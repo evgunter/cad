@@ -1809,7 +1809,10 @@ impl EulerOpError {
                 "along a piece of a split smooth edge, {stations}. {}",
                 stations.ending(
                     format_args!("Recourse: {}", crate::split::SMOOTH_PIECE_LEVER),
-                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+                    geom_brep::recourse::own_defect_ending(
+                        geom_core::Culprit::Stored(geom_core::StoredCulprit::KernelOrFile),
+                        at
+                    ),
                 )
             ),
             Self::SplitSmoothRefuted { mixed: None, .. } => format!(
@@ -1829,7 +1832,10 @@ impl EulerOpError {
                     "along an edge at rest, {stations}. {}",
                     stations.ending(
                         format_args!("Recourse: {REST_JOIN_LEVER}"),
-                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+                        geom_brep::recourse::own_defect_ending(
+                            geom_core::Culprit::Stored(geom_core::StoredCulprit::KernelOrFile),
+                            at
+                        ),
                     )
                 )
             }
@@ -1842,7 +1848,7 @@ impl EulerOpError {
                  row does not re-certify over a child's sub-interval: {}",
                 // A stored row re-certified over a child is the
                 // split's own construction, ended at a build at every
-                // door that reports the split.
+                // run door that reports the split.
                 // reads-at: build — a stored row re-certified over a child is the split's
                 // construction, ended at a build
                 read_at(error, geom_brep::recourse::at_build(at))

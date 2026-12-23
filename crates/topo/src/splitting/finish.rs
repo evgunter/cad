@@ -1791,7 +1791,7 @@ impl SplitFinishError {
                 "an edge of the cut cannot be described against the two faces it lies \
                  between: {}. {}",
                 failure.clause(),
-                crate::merge_faces::undescribed_ending(None, false)
+                crate::merge_faces::undescribed_ending(None, false, at)
             ),
             Self::ConeCornerEscalated { source, .. } => source
                 .undecided(

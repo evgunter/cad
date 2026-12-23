@@ -1965,7 +1965,7 @@ pub const UNREADABLE_STORED_MARGIN_NOTE: &str =
     "an unreadable margin may indicate a kernel or file defect worth reporting";
 
 /// What an unreadable margin may mean at the STEP import door, which a
-/// damaged file reaches (a Part 21 real that overflows to ±inf among
+/// damaged file reaches (coordinates whose differences overflow among
 /// them): [`UNREADABLE_MARGIN_NOTE`]'s twin there.
 pub const UNREADABLE_FILE_MARGIN_NOTE: &str = concat!(
     "an unreadable margin may indicate a damaged file worth reporting ",

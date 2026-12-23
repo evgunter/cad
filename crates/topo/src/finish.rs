@@ -2451,15 +2451,19 @@ impl FindingFamily {
     }
 
     /// The family's one recourse, where it is one sentence whatever the
-    /// finding; `None` where the family is one decision whose ending
+    /// finding, the same at every run door and the file's at the import
+    /// door; `None` where the family is one decision whose ending
     /// reads the finding's verdict and margin, or (the session box) where
     /// a member's recourse is its cause's.
     #[must_use]
-    pub const fn recourse(self) -> Option<&'static str> {
+    pub fn recourse(self, at: Option<geom_brep::recourse::ReadAt>) -> Option<&'static str> {
         match self {
             Self::Tolerance => Some(crate::validate::TOLERANCE),
             Self::Structure | Self::Scaffolding | Self::Description => {
-                Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+                // reads-at: at_rest — a finding is about a body at rest
+                Some(geom_brep::recourse::defect_ending(
+                    geom_brep::recourse::rest_door(at),
+                ))
             }
             Self::SessionBox
             | Self::Certificate

@@ -341,7 +341,7 @@ impl MassPropsError {
                 f,
                 "a face's share of the volume and surface area cannot be computed: {}",
                 // reads-at: at_rest — a face's share of mass properties is read at rest at every
-                // door
+                // run door
                 geom_brep::recourse::read_at(source, geom_brep::recourse::at_rest(at))
             ),
             Self::RingOnCurvedFace { .. } => write!(
@@ -355,7 +355,10 @@ impl MassPropsError {
             Self::Corrupt { what } => write!(
                 f,
                 "the body's structure is incomplete ({what}). {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                geom_brep::recourse::own_defect_ending(
+                    geom_core::Culprit::Stored(geom_core::StoredCulprit::KernelOrFile),
+                    at
+                )
             ),
             Self::BaseUncopied { source } => {
                 use crate::copy_out::CopyOutError as E;
@@ -383,7 +386,10 @@ impl MassPropsError {
                     E::OrphanCurve { .. } => write!(
                         f,
                         "{head}: a curve no edge names. {}",
-                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                        geom_brep::recourse::own_defect_ending(
+                            geom_core::Culprit::Stored(geom_core::StoredCulprit::KernelOrFile),
+                            at
+                        )
                     ),
                     E::RowCarrier { error, .. } => write!(
                         f,
@@ -401,13 +407,19 @@ impl MassPropsError {
                 f,
                 "a face's outline is a single vertex, so the face bounds no region to \
                  measure. {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                geom_brep::recourse::own_defect_ending(
+                    geom_core::Culprit::Stored(geom_core::StoredCulprit::KernelOrFile),
+                    at
+                )
             ),
             Self::NoCarrierEdge { .. } => write!(
                 f,
                 "an edge is a placeholder a construction leaves while it is under way, which a \
                  body at rest never carries. {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                geom_brep::recourse::own_defect_ending(
+                    geom_core::Culprit::Stored(geom_core::StoredCulprit::KernelOrFile),
+                    at
+                )
             ),
             Self::PendingFace { face } => write!(
                 f,

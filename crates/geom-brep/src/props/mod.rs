@@ -146,7 +146,7 @@ mod trig;
 
 use geom::Curve3;
 use geom_core::spline::SpanLocate;
-use geom_core::{Indeterminate, KERNEL_OR_FILE_DEFECT_ENDING, Point3, Real, SizedPass, Vec3};
+use geom_core::{Indeterminate, Point3, Real, SizedPass, Vec3};
 
 use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
 
@@ -922,6 +922,9 @@ impl PropsError {
         f: &mut core::fmt::Formatter<'_>,
         at: Option<crate::recourse::ReadAt>,
     ) -> core::fmt::Result {
+        // What these arms state is a stored body's, at rest at every run door.
+        // reads-at: at_rest — a face's share of mass properties is read at rest
+        let defect = crate::recourse::defect_ending(crate::recourse::rest_door(at));
         match self {
             Self::Unimplemented => f.write_str(
                 "no closed form here measures a NURBS or Approx carrier. Recourse: state the \
@@ -936,17 +939,17 @@ impl PropsError {
             Self::OffSurface { what } => write!(
                 f,
                 "a boundary edge does not lie on its own face's surface ({what}). \
-                 {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 {defect}"
             ),
             Self::Defect { what } => write!(
                 f,
                 "a face's boundary reached a state no correct parse of a stored body \
-                 reaches ({what}). {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 reaches ({what}). {defect}"
             ),
             Self::SpanUncertified { what } => write!(
                 f,
                 "a boundary edge's stored parameter span is one no certified edge has \
-                 ({what}). {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 ({what}). {defect}"
             ),
             Self::SphereLoop { what } => write!(
                 f,
@@ -963,12 +966,12 @@ impl PropsError {
             Self::HolesExceedFace => write!(
                 f,
                 "a face's holes cover more area than its outer boundary encloses, so they \
-                 overlap one another or leave the face. {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 overlap one another or leave the face. {defect}"
             ),
             Self::SeamRegionOvercovered { times } => write!(
                 f,
                 "the faces of one sphere overlap: together they cover their region {times} \
-                 times. {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 times. {defect}"
             ),
             Self::SeamRegionCoverUnresolved => f.write_str(
                 "whether the faces of one sphere overlap cannot be decided at this tolerance. \
@@ -977,42 +980,42 @@ impl PropsError {
             Self::SeamRegionSensesDisagree => write!(
                 f,
                 "two faces of one sphere meet with their material on the same side of the edge \
-                 between them, so the body is a sheet there. {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 between them, so the body is a sheet there. {defect}"
             ),
             Self::SenseContradicted => write!(
                 f,
                 "a sphere face's orientation sense contradicts the side its boundary encodes: \
                  either the face is inside-out, or it holds a pole of its sphere in its \
                  interior, which import must make a vertex of the face. \
-                 {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 {defect}"
             ),
             Self::SenseInverted => write!(
                 f,
                 "a sphere face with holes is inside-out: its orientation sense contradicts \
                  the side of its boundary that has positive area. \
-                 {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 {defect}"
             ),
             Self::RingWoundWithFace => write!(
                 f,
                 "a hole in a face is traversed the same way as the face's own boundary, so \
                  its area would be added to the face's rather than taken from it. \
-                 {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 {defect}"
             ),
             Self::ChartLoopOpen => write!(
                 f,
                 "a face's stored boundary does not close on its surface: one edge starts away \
-                 from where the edge before it ends. {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 from where the edge before it ends. {defect}"
             ),
             Self::LoopsWindChart => write!(
                 f,
                 "a face's stored boundary loops wind around its surface as no face's boundary \
                  does: one winds more than once, or together they do not wind to zero, so they \
-                 bound no region of the face. {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 bound no region of the face. {defect}"
             ),
             Self::NappeSpanning => write!(
                 f,
                 "a cone face's parameter range spans both nappes, and a cone face stays on \
-                 one nappe. {KERNEL_OR_FILE_DEFECT_ENDING}"
+                 one nappe. {defect}"
             ),
             Self::NotOneChartBranch { edge, what } => write!(
                 f,

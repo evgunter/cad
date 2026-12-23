@@ -247,6 +247,7 @@ fn the_flush_doors_finding_is_held_once_and_nothing_else_is_dropped() {
         a: EntityId::Face(a),
         b: EntityId::Face(b),
         what: Undecided::CurvedWithinReach.what(),
+        fault: None,
         reason: Undecidable::MayOverlap,
     };
     let region = ValidationError::CensusUnsupported {
@@ -299,6 +300,7 @@ fn each_cause_of_an_unread_area_is_its_own_finding() {
         a: EntityId::Face(a),
         b: EntityId::Face(b),
         what,
+        fault: None,
         reason,
     };
     for (unread, want) in [

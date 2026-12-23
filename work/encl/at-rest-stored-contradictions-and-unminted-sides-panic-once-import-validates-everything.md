@@ -2,10 +2,10 @@
 id: at-rest-stored-contradictions-and-unminted-sides-panic-once-import-validates-everything
 kind: issue
 title: geom-brep/topo: at-rest stored contradictions and unminted sides panic once the import door validates everything
-status: parked
+status: open
 priority: P1
 opened: 2026-10-19
-blocked_on: [step-import-placement-pcurve-and-rim-refusals-skip-the-import-doors-reading]
+blocked_on: []
 ---
 
 
@@ -39,3 +39,22 @@ Note (PR 5464, 2026-10-20): Ev ruled on that PR that the import door names the f
   carve out bodies at rest because of it.
 
 - 2026-12-23 (IMPORTGATE orchestrator): re-parked. The design row this waited on is closed as answered, and the trigger is now `step-import-placement-pcurve-and-rim-refusals-skip-the-import-doors-reading`, which makes every finding of the import's gate end as the file's. Two facts for the panic, by reading: the gate asks the edge checks again (`classify_certify`), and it alone asks the pcurve `AzimuthPeriod` and `TubePeriod` checks, so option 1 above ("adoption certifies everything") does not hold for those. A finding is typed data whose ending is chosen where it is written, so the panic can live in the at-rest rendering or caller and the import need never reach it.
+
+- 2026-12-23 (IMPORTGATE implementer): opened, its trigger closed. What this
+  needs now that every finding of the import's gate is read at the file's door:
+  - **The panic belongs where a finding is read at a run door**, never in
+    `topo::validate_geometric` or a classifier's decision. The import's gate
+    runs the same function and gets the same typed findings, and
+    `StepImportError::render` reads each at `ReadAt::File`, so a panic on
+    `ReadAt::Run(Reading::AtRest)` cannot fire inside the gate through its
+    words. `SizedDecision::words`'s at-rest arm is such a place.
+  - **Two reads at rest do run on an import's findings, and must not panic.**
+    `ValidationError`'s `Display`, and so `StepImportError`'s, reads at no
+    door, and `geom_brep::recourse::rest_door` sends that to at rest, so a
+    caller that formats an import's refusal with `{}` reaches the at-rest
+    words. `ValidationError::refusal` reads its standing at rest whoever
+    asks. Either ends the payload with no door's ending, or keeps its typed
+    words.
+  - The findings end at the door through `rest_door(at)` in
+    `ValidationError::particulars`, and the classifiers of
+    `crates/topo/src/validate.rs` take the door as an argument.

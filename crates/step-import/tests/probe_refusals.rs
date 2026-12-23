@@ -128,17 +128,17 @@ fn a_conic_self_loop_with_a_nonfinite_angle_refuses_typed() {
         overflowing_centre, base,
         "overflowing centre: the substitution must apply"
     );
+    // The overflow is the record's own, refused where it is parsed.
     match import_step(
         &overflowing_centre,
         &ImportOptions::default(),
         Tol::witness(),
     ) {
-        Err(StepImportError::Topology { id, what }) => {
-            println!("overflowing centre: #{id}: {what}");
-            assert_eq!(id, 21, "overflowing centre: the rim edge is the offender");
-            assert!(what.contains("not finite"), "overflowing centre: {what}");
+        Err(StepImportError::MalformedReal { id, token }) => {
+            assert_eq!(id, 26, "overflowing centre: the point is the offender");
+            assert_eq!(token, "1.E400");
         }
-        other => panic!("overflowing centre must refuse Topology, got {other:?}"),
+        other => panic!("an overflowing coordinate must refuse MalformedReal, got {other:?}"),
     }
 }
 
@@ -185,37 +185,35 @@ fn a_vertex_at_the_conic_centre_is_a_residual_refusal_not_a_finiteness_one() {
     }
 }
 
-/// S414's sweep, same function, thirty lines up: the LINE arm derived
-/// both projections and then tested only their ORDER, and `+∞ > t0` is
-/// `Greater` — so a projection that has run out of exponent passed the
-/// guard and escaped as a parameter.
-///
-/// `box.step`'s vertex `#80` is the END of all three of its edges and
-/// the start of none, so an overflowing z coordinate there leaves every
-/// start projection finite. Edge `#79` runs along `+z`, so its end
-/// projects to `+∞`; `#87` and `#130` run along the other two axes,
-/// where the overflowed component meets a zero direction component and
-/// the projection is `NaN` instead, which the ordering guard did catch.
-///
-/// So the runtime value that discriminates is WHICH edge refuses and
-/// with which sentence: without the fix `#79` slips through and the
-/// file is declined at `#87` for running backwards — a true sentence
-/// about the wrong edge. With it, `#79` refuses for the reason it is
-/// actually broken.
+/// **A coordinate no f64 holds refuses at its own record**, naming the
+/// `CARTESIAN_POINT` and its token, and never an edge or face that reads
+/// it: one that overflows as it is parsed (`1.E400`), and one finite as
+/// parsed that overflows as the file's unit scales it (`1.E306` km).
+/// A difference of two finite coordinates that overflows is the unit
+/// rows' in `geometry.rs`.
 #[test]
-fn a_line_edge_whose_projection_overflows_refuses_typed() {
+fn a_coordinate_that_overflows_refuses_at_its_record() {
     let base = box_step();
-    let m = base.replace(
-        "#81 = CARTESIAN_POINT('',(1.,1.,1.));",
-        "#81 = CARTESIAN_POINT('',(1.,1.,1.E400));",
-    );
-    assert_ne!(m, base, "the vertex substitution must apply");
-    match import_step(&m, &ImportOptions::default(), Tol::witness()) {
-        Err(StepImportError::Topology { id, what }) => {
-            println!("overflowing line projection: #{id}: {what}");
-            assert_eq!(id, 79, "the +z edge is the one that escaped: {what}");
-            assert!(what.contains("not finite"), "{what}");
+    for (scale, stated) in [(".MILLI.", "1.E400"), (".KILO.", "1.E306")] {
+        let m = base
+            .replace(".MILLI.,.METRE.", &format!("{scale},.METRE."))
+            .replace(
+                "#81 = CARTESIAN_POINT('',(1.,1.,1.));",
+                &format!("#81 = CARTESIAN_POINT('',(1.,1.,{stated}));"),
+            );
+        assert!(m.contains(stated), "{stated}: the substitution must apply");
+        assert!(m.contains(scale), "{scale}: the unit is the one meant");
+        match import_step(&m, &ImportOptions::default(), Tol::witness()) {
+            Err(e @ StepImportError::MalformedReal { .. }) => {
+                assert_eq!(
+                    e.render(),
+                    format!(
+                        "step import: entity #81: token '{stated}' is a number too large for \
+                         the kernel to hold"
+                    )
+                );
+            }
+            other => panic!("{stated}: must refuse MalformedReal, got {other:?}"),
         }
-        other => panic!("an overflowing projection must refuse Topology, got {other:?}"),
     }
 }

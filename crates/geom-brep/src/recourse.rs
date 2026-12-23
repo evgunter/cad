@@ -59,6 +59,22 @@ impl ReadAt {
         matches!(self, Self::Run(Reading::Build))
     }
 
+    /// Whether this is the import door ([`Self::File`]): the test a
+    /// refusal's `write` takes where its run doors' ending speaks to
+    /// whoever built the body, whom a file's reader is not.
+    #[must_use]
+    pub const fn is_file(self) -> bool {
+        matches!(self, Self::File(_))
+    }
+
+    /// This door where it is the import door, and `run` otherwise.
+    const fn or_run(self, run: Reading) -> Self {
+        match self {
+            Self::File(_) => self,
+            Self::Run(_) => Self::Run(run),
+        }
+    }
+
     /// **The culprit a defect ending names at this door** (D4 ¶1 (iv)):
     /// the one chooser every defect ending read through this module
     /// takes, sized or not. A run door names its own
@@ -151,22 +167,55 @@ pub fn undecided_at<'a, S: core::fmt::Display + 'a>(
     })
 }
 
-/// **A door for a nested refusal its holder ends at a build whatever
+/// **A door for a nested refusal its holder ends at a build whatever run
 /// door reads the holder**: `at` itself where the holder is its payload
-/// alone (`None`), and a build otherwise. Each call is a site that ends
-/// a refusal at a door other than the reader's, counted per file by
-/// `scripts/gates/display-payload-only.sh`.
+/// alone (`None`), the import door where the holder is read there, and a
+/// build otherwise. The import door is never replaced: everything it
+/// reads is the file's or derived from it (D4 ¶1 (iv)). Each call is a
+/// site that ends a refusal at a door other than the reader's, marked at
+/// the site (`scripts/gates/display-payload-only.sh`).
 #[must_use]
 pub fn at_build(at: Option<ReadAt>) -> Option<ReadAt> {
-    at.map(|_| ReadAt::Run(Reading::Build))
+    at.map(|at| at.or_run(Reading::Build))
 }
 
-/// **A door for a nested refusal its holder ends at rest whatever door
-/// reads the holder**: [`at_build`]'s sibling, for a finding of the
+/// **A door for a nested refusal its holder ends at rest whatever run
+/// door reads the holder**: [`at_build`]'s sibling, for a finding of the
 /// at-rest gate reported inside an operation's refusal.
 #[must_use]
 pub fn at_rest(at: Option<ReadAt>) -> Option<ReadAt> {
-    at.map(|_| ReadAt::Run(Reading::AtRest))
+    at.map(|at| at.or_run(Reading::AtRest))
+}
+
+/// **The door a finding over a body at rest is read at**: the import door
+/// where the finding is read there, and at rest otherwise, a payload read
+/// at no door included, since such a finding's `Display` states its at-rest
+/// words.
+#[must_use]
+pub fn rest_door(at: Option<ReadAt>) -> ReadAt {
+    at.unwrap_or(ReadAt::Run(Reading::AtRest))
+        .or_run(Reading::AtRest)
+}
+
+/// **The door of a construction's own refusal**: the import door where it
+/// is read there, and a build otherwise, a payload read at no door
+/// included. [`rest_door`]'s sibling, for an ending the holder writes at
+/// every door.
+#[must_use]
+pub fn build_door(at: Option<ReadAt>) -> ReadAt {
+    at.unwrap_or(ReadAt::Run(Reading::Build))
+        .or_run(Reading::Build)
+}
+
+/// **The defect ending of an arm that names one culprit at every run
+/// door**, `own`: at the import door the file's, as every defect ending
+/// there is ([`ReadAt::culprit`]).
+#[must_use]
+pub fn own_defect_ending(own: Culprit, at: Option<ReadAt>) -> &'static str {
+    match at {
+        Some(at @ ReadAt::File(_)) => at.culprit().ending(),
+        Some(ReadAt::Run(_)) | None => own.ending(),
+    }
 }
 
 /// **The three items of a refusal written once for both readings**: a

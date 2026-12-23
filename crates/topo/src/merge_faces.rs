@@ -46,7 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom::Surface;
 use geom::SurfaceKind;
-use geom_brep::recourse::{Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
+use geom_brep::recourse::{RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
 use geom_core::k_stats::{AttemptEnd, Ended, detached, read_in_turn, splice};
 use geom_core::{Band, BandError, Decided, Indeterminate, Sign, Tol};
 use slotmap::SecondaryMap;
@@ -922,19 +922,24 @@ pub(crate) fn refusal_payload(cause: &EulerOpError) -> String {
     }
 }
 
-/// The ending of an edge the describer could not describe, at both
-/// doors: the certification table's own, read at a build, where the
+/// The ending of an edge the describer could not describe, at every run
+/// door: the certification table's own, read at a build, where the
 /// description was offered on a fitted carrier, whose miss may be the
 /// fit's limit (`geom_brep::recourse::Unsized::Fit`); otherwise the
 /// defect ending, since the kernel constructed an exact carrier, or its
-/// walk broke.
-pub(crate) fn undescribed_ending(cause: Option<&EulerOpError>, fitted: bool) -> String {
+/// walk broke. At the import door either is the file's.
+pub(crate) fn undescribed_ending(
+    cause: Option<&EulerOpError>,
+    fitted: bool,
+    at: Option<geom_brep::recourse::ReadAt>,
+) -> String {
+    // reads-at: build — the merge built the description, so its ending is a build's
+    let door = geom_brep::recourse::build_door(at);
     match cause {
         Some(EulerOpError::DescriptionUncertified { error, .. }) if fitted => error
-            // reads-at: build — the merge built the description, so its ending is a build's
-            .ending(Reading::Build)
-            .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned()),
-        _ => geom_core::KERNEL_DEFECT_ENDING.to_owned(),
+            .ending(door)
+            .unwrap_or_else(|| geom_brep::recourse::defect_ending(door).to_owned()),
+        _ => geom_brep::recourse::defect_ending(door).to_owned(),
     }
 }
 
@@ -1468,7 +1473,7 @@ impl MergeCoplanarError {
                 f,
                 "merge_coplanar_faces: a face the merge decided one carrier with its run does \
                  not certify on the record the run was left on: {error}. {}",
-                geom_core::KERNEL_DEFECT_ENDING
+                geom_brep::recourse::own_defect_ending(geom_core::Culprit::Kernel, at)
             ),
             Self::ClassUnheld { refusal } => write!(f, "merge_coplanar_faces: {refusal}"),
             Self::PairExtentUnread { face } => write!(
@@ -1549,7 +1554,7 @@ impl MergeCoplanarError {
                 }
                 f.write_str(". The body is untouched")?;
                 match at {
-                    Some(_) => write!(f, ". {}", undescribed_ending(cause.as_deref(), *fitted)),
+                    Some(_) => write!(f, ". {}", undescribed_ending(cause.as_deref(), *fitted, at)),
                     None => Ok(()),
                 }
             }
@@ -1604,7 +1609,13 @@ impl MergeCoplanarError {
             } => write!(
                 f,
                 "along an edge of a face the merge keeps, {stations}. {}",
-                stations.ending(CROSS_OR_SMOOTH, geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+                stations.ending(
+                    CROSS_OR_SMOOTH,
+                    geom_brep::recourse::own_defect_ending(
+                        geom_core::Culprit::Stored(geom_core::StoredCulprit::KernelOrFile),
+                        at
+                    )
+                )
             ),
             Self::KeptBoundaryMixed { stations: None, .. } => write!(
                 f,

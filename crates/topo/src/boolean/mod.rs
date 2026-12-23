@@ -7002,6 +7002,11 @@ impl BooleanError {
                 "the class of faces the operation's one-carrier verdicts glue, read whole \
                  across its operands: {refusal}"
             ),
+            Self::JoinDesync { what } if at.is_some_and(|at| at.is_file()) => write!(
+                f,
+                "two bodies could not be joined into one: {what}. {}",
+                geom_brep::recourse::own_defect_ending(geom_core::Culprit::Kernel, at)
+            ),
             Self::JoinDesync { what } => write!(
                 f,
                 "A/B lockstep invariant violated: {what} (kernel bug or corrupt \
@@ -7039,7 +7044,7 @@ impl BooleanError {
                 write!(
                     f,
                     ". {}",
-                    crate::merge_faces::undescribed_ending(cause.as_deref(), *fitted)
+                    crate::merge_faces::undescribed_ending(cause.as_deref(), *fitted, at)
                 )
             }
             Self::MixedSeam {
@@ -7259,7 +7264,7 @@ impl BooleanError {
                     f,
                     "an edge on the line from {from} to {to}, where two or more of the \
                      result's edges lie, bounds material the check cannot read: {}",
-                    why.sentence_on_line()
+                    why.sentence_on_line(at)
                 ),
             },
         }

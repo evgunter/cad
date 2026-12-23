@@ -264,8 +264,9 @@ fn n2r2_class10_replace_face_offset() {
     eprintln!("[class 10 x-poison] replace_face_offset -> {r:?}");
 }
 
-/// Class 12: is a non-finite real file-reachable? Part 21 cannot spell
-/// NaN, but `1.E999` parses to +inf in Rust. Export a loft, corrupt one
+/// Class 12: a non-finite real is not file-reachable. Part 21 cannot spell
+/// NaN, and `1.E999`, which parses to +inf in Rust, refuses where it is
+/// parsed, naming its record and its token. Export a loft, corrupt one
 /// CARTESIAN_POINT coordinate, re-import.
 #[test]
 fn n2r2_class12_step_import_overflow_real() {
@@ -274,9 +275,9 @@ fn n2r2_class12_step_import_overflow_real() {
     // Find a CARTESIAN_POINT line and replace its first coordinate:
     // `#n = CARTESIAN_POINT('', (x, y, z));`
     let mut out = String::new();
-    let mut done = false;
+    let mut corrupted = None;
     for line in doc.lines() {
-        if !done && line.contains("CARTESIAN_POINT(") {
+        if corrupted.is_none() && line.contains("CARTESIAN_POINT(") {
             let after_name = line.find("CARTESIAN_POINT(").unwrap() + "CARTESIAN_POINT(".len();
             if let Some(rel) = line[after_name..].find('(') {
                 let open = after_name + rel + 1;
@@ -285,7 +286,11 @@ fn n2r2_class12_step_import_overflow_real() {
                     out.push_str("1.E999");
                     out.push_str(&line[open + comma..]);
                     out.push('\n');
-                    done = true;
+                    corrupted = line
+                        .trim_start()
+                        .strip_prefix('#')
+                        .and_then(|l| l.split([' ', '=']).next())
+                        .and_then(|id| id.parse::<u64>().ok());
                     continue;
                 }
             }
@@ -293,15 +298,20 @@ fn n2r2_class12_step_import_overflow_real() {
         out.push_str(line);
         out.push('\n');
     }
-    assert!(done, "a CARTESIAN_POINT was corrupted");
+    let corrupted = corrupted.expect("a CARTESIAN_POINT was corrupted");
     let r = step_import::import_step(&out, &step_import::ImportOptions::default(), tol());
-    match r {
-        Ok(_) => eprintln!(
-            "[class 12] import of a 1.E999 coordinate -> Ok (a non-finite real entered a body)"
-        ),
-        Err(e) => eprintln!(
-            "[class 12] import of a 1.E999 coordinate -> Err: {e_at}",
-            e_at = e.render()
-        ),
-    }
+    let Err(e) = r else {
+        panic!("a 1.E999 coordinate entered a body");
+    };
+    assert!(
+        matches!(&e, step_import::StepImportError::MalformedReal { id, token }
+            if *id == corrupted && token == "1.E999"),
+        "the overflowing record #{corrupted} is named: {}",
+        e.render()
+    );
+    assert!(
+        e.render().contains("too large for the kernel to hold"),
+        "{}",
+        e.render()
+    );
 }
