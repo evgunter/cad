@@ -299,9 +299,15 @@ kinds its rung, and the pose then says whether a closed form serves.
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`); a
   cone against a spline
   (`work/sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm.md`);
-  and two cones through one apex, two on parallel axes with one
-  aperture, and a cone whose apex touches a torus that it is not coaxial
-  with (`work/sectcone/three-cone-poses-have-no-section.md`).
+  and two cones through one apex, and a cone whose apex touches a torus
+  that it is not coaxial with
+  (`work/sectcone/three-cone-poses-have-no-section.md`). Two cones of one
+  aperture on parallel axes meet in one plane's conic, which the section
+  value reads elsewhere and its door lists for the Boolean
+  (`ClosedDoor::on_the_value`); *Not yet*: a parabola or a hyperbola
+  there carries nothing, as plane × cone's does, and each cone's seam,
+  parallel to a generator of the other, pierces it unsettled
+  (`work/sectcone/a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled.md`).
 
 `Surface::Approx` (O2) is met through its fit. Its distance from what it
 approximates is the face's claim (O3, O5), and is not added to the

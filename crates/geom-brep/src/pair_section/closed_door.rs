@@ -35,9 +35,14 @@ pub enum ClosedDoor {
         /// Which of the two is the cone.
         cone: PairSide,
     },
+    /// Two cones of one aperture on parallel axes: the difference of their
+    /// forms is linear, so they meet in one plane's conic on either
+    /// ([`Self::on_the_value`]). No closed form restates an edge on it, so
+    /// [`Self::read`] refuses it ([`super::cones::CONES_PARALLEL`]).
+    ConeConeParallel,
     /// No reading classifies the pair in this pose, for the reason given:
-    /// two cones through one apex or of one aperture on parallel axes, and
-    /// the kind pairs with no section lane.
+    /// two cones through one apex, and the kind pairs with no section
+    /// lane.
     Unclassified {
         /// Which pair, named.
         which: &'static str,
@@ -110,7 +115,7 @@ impl ClosedDoor {
     /// # Errors
     ///
     /// The door's own [`SectionError`]; [`SectionError::RoutesToGeneralRung`]
-    /// naming why for [`Self::Unclassified`].
+    /// naming why for [`Self::ConeConeParallel`] and [`Self::Unclassified`].
     pub fn read<T: Decide>(
         &self,
         a: &Surface<T>,
@@ -140,6 +145,10 @@ impl ClosedDoor {
                 cone_torus_section(cone, torus, reach.about(a, b), band)
                     .map(ClosedSection::ConeTorus)
             }
+            Self::ConeConeParallel => Err(SectionError::RoutesToGeneralRung {
+                pair: "cone×cone",
+                why: super::cones::CONES_PARALLEL,
+            }),
             &Self::Unclassified { which, why } => {
                 Err(SectionError::RoutesToGeneralRung { pair: which, why })
             }

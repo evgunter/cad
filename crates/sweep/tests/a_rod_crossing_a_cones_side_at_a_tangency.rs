@@ -68,9 +68,9 @@
 //!   the section refuses at the pose, `Pinched { kc_sphere_tangency }`,
 //!   in every run
 //!   (`work/sectcone/a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose.md`);
-//! - a ball on `K`'s axis, which the value reads elsewhere (coaxial): the
-//!   node pass reads no section of the pair and no desync, and the join
-//!   refuses the pair typed (`GermFrameUnsupported`).
+//! - a ball on `K`'s axis, which the value reads elsewhere (coaxial) and
+//!   whose door lists its circles on the value: the node pass reads no
+//!   node of the pair and no desync, and every run builds.
 //!
 //! At ε 1e-12 the rods along `z` and turned `0.6` build in every run, and
 //! the narrow cone's runs are pinned as at the default; the moved rods
@@ -1127,14 +1127,26 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
 }
 
 /// **A ball on `K`'s axis, whose pair the value reads elsewhere, is no
-/// node pair's desync**: radius `0.7` about `(0, 0.8, 0)`, cutting `K`'s
-/// side in two circles, clear of its apex and base. The node pass reads
-/// the pair among those the door's table read elsewhere and goes on; the
-/// join then refuses it typed, `GermFrameUnsupported`, in every run.
+/// node pair's desync, and builds**: radius `0.7` about `(0, 0.8, 0)`,
+/// cutting `K`'s side in two circles, clear of its apex and base. The
+/// pair's door lists the circles on the value
+/// (`geom_brep::ClosedDoor::on_the_value`), the section table holds them,
+/// the node pass reads no node of theirs and goes on, and every run builds,
+/// held to the oracle about a point of the lower circle, its normal the
+/// bisector of the two walls' there. Was `GermFrameUnsupported` in every
+/// run while the table held nothing for the pair
+/// (`work/sectcone/the-cone-poses-read-elsewhere-have-no-germ-frame.md`).
 #[test]
 fn a_ball_on_the_cones_axis_is_no_node_pairs_desync_in_every_order() {
     let tol = Tol::witness();
     let (centre, r) = (Point3::new(0.0, 0.8, 0.0), 0.7);
+    // `K`'s lower circle: the station `h` from the apex down the axis
+    // where `(h − 1.2)² + (h/2)² = r²`, its radius `h/2`.
+    let (s, c) = (5.0_f64.sqrt().recip(), 2.0 / 5.0_f64.sqrt());
+    let h = 1.2 * c * c + c * (r * r - 1.44 * s * s).sqrt();
+    let at = Point3::new(0.0, 2.0 - h, 0.5 * h);
+    let on_k = Vec3::new(0.0, s, c);
+    let on_ball = (at - centre) / r;
     let pose = Pose {
         k: k(tol),
         other: (
@@ -1146,18 +1158,9 @@ fn a_ball_on_the_cones_axis_is_no_node_pairs_desync_in_every_order() {
             Convex::Ball { centre, r },
         ),
         along: Vec3::unit_z(),
-        at: Point3::new(0.0, 0.8, 0.6),
-        normal: Vec3::unit_z(),
+        at,
+        normal: (on_k + on_ball).normalize(),
         answers_partner: true,
     };
-    every_order(
-        "the coaxial ball",
-        &pose,
-        &|_, _| {
-            Want::Refuses("GermFrameUnsupported", |e| {
-                matches!(e, BooleanError::GermFrameUnsupported { .. })
-            })
-        },
-        tol,
-    );
+    every_order("the coaxial ball", &pose, &|_, _| Want::Builds, tol);
 }

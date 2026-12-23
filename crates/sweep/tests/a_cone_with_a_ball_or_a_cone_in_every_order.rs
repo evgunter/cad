@@ -35,9 +35,10 @@
 //! builds, its intersection held to an oracle where one is written; with
 //! the node's rays on `K`'s seams the seam refuses first, at its touch;
 //! with `K` moved and the rod's axis off its own, the section's ruling
-//! read escalates before any pierce. A ball centred on `K`'s axis meets
-//! it in circles the section value reads elsewhere, and the apex corner
-//! refuses typed.
+//! read escalates before any pierce. A ball centred on `K`'s axis through
+//! its apex meets it in a circle and touches it at the apex, which the
+//! pair's door lists on the value, and the circle's germs refuse typed
+//! at the touch, which carries nothing.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -658,10 +659,14 @@ fn a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
 /// refuses typed in every op and order**; so does a second cone whose
 /// side holds the apex, `K` moved up one of its own rulings. The ball of
 /// radius `0.4` about `(0, 1.6, 0)`, with `K` in place and moved as
-/// above: the sphere meets `K` in circles about the axis, which the
-/// section value reads elsewhere (a closed form), so no node of a carried
-/// section lists the apex, and its pierce refuses
-/// `CurvedBooleanUnsupported` on the sphere, the face the apex stands on
+/// above: the sphere meets `K` in a circle about the axis and touches it
+/// at the apex, which the section value reads elsewhere and the pair's
+/// door lists on the value (`geom_brep::ClosedDoor::on_the_value`): the
+/// circle, and the apex a touch with no carrier, so the section carries
+/// nothing and the circle's germs refuse `GermSectionUnbuilt` naming the
+/// touch (`work/sectcone/a-coaxial-ball-through-a-cones-apex-carries-neither-its-circle-nor-its-touch.md`).
+/// Before the door listed it, the table held nothing for the pair and the
+/// apex's pierce refused `CurvedBooleanUnsupported` on the sphere
 /// (`topo::boolean::node::apex_node`). The second cone, `K` moved `0.5`
 /// up its ruling at azimuth `0.7`, has `K`'s aperture on a parallel axis,
 /// a pair the value leaves unclassified; it shares that ruling with `K`,
@@ -688,9 +693,9 @@ fn a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in
             ("the ball", &ball, true),
             ("the parallel cone", &parallel, false),
         ] {
-            for (name, a, b, other_op) in [
-                ("the cone first", &k, other, topo::Operand::B),
-                ("the other first", other, &k, topo::Operand::A),
+            for (name, a, b) in [
+                ("the cone first", &k, other),
+                ("the other first", other, &k),
             ] {
                 for (op, r) in [
                     ("∪", topo::union(a, b, tol)),
@@ -699,14 +704,13 @@ fn a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in
                 ] {
                     let label = format!("{what} {where_}, {name}, {op}");
                     match r {
-                        Err(topo::BooleanError::CurvedBooleanUnsupported {
-                            operand,
-                            kind: geom::SurfaceKind::Sphere,
+                        Err(topo::BooleanError::GermSectionUnbuilt {
+                            why:
+                                topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::Unminted(
+                                    geom_brep::NoCarrier::ApexTouch,
+                                )),
                             ..
-                        }) if sphere => assert_eq!(
-                            operand, other_op,
-                            "{label}: the apex stands on the ball's face"
-                        ),
+                        }) if sphere => {}
                         Err(topo::BooleanError::CurvedPierceUnsupported { .. }) if !sphere => {}
                         other => {
                             let (_, shown) = outcome(&label, other, tol, 0.0);
