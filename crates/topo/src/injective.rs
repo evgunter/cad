@@ -23950,12 +23950,13 @@ fn quadrant_is_signed(m: Vec3<Interval>, [arc, own]: [Vec3<Interval>; 2], straig
 ///
 /// **It rests on tier 3's tie** between the two own edges at `v`
 /// ([`Facts::ties`], [`tie_between`]). The two corners overlap in one
-/// tangent plane, which is the body's tangency (`[topology.tiers]`): that
-/// the two walls' curvatures are apart there is tier 3's fact, and it is
-/// not decided again here. How far the faces part is asked by the distances
-/// between faces that meet. Where tier 3 holds no such tie, two walls
-/// tangent at `v` ([`tangent_at_the_node`]) whose corners, each convex, are
-/// on one side of `e` refuse at once, naming `v`.
+/// tangent plane, which is the body's tangency (`crates/topo/README.md`,
+/// "The body's tangency"): that the two walls' curvatures are apart there
+/// is tier 3's fact, and it is not decided again over a cell. How far the
+/// faces part is asked by the distances between faces that meet. Where
+/// tier 3 holds no such tie, two walls tangent at `v`
+/// ([`tangent_at_the_node`]) whose corners, each convex, are on one side of
+/// `e` refuse at once, naming `v`.
 ///
 /// With the tie, on `other`'s part of its cell:
 /// - **`R`** is decided within the band over the cell's image
@@ -49190,9 +49191,10 @@ mod presentation_rows {
         )
     }
 
-    /// The reaches the rows ask a node at, one far past the ball the
-    /// reading concedes and one inside it.
-    const REACHES: [f64; 5] = [0.2, 0.02, 2e-3, 2e-4, 1e-7];
+    /// The reaches the rows ask a node at, each one the witness's own shape
+    /// certifies at: the first past the ball the reading concedes and the
+    /// last inside it, at every ε the suite runs.
+    const REACHES: [f64; 5] = [0.02, 2e-3, 2e-4, 2e-5, 1e-7];
 
     /// **Two walls sharing one arc at their node are parted by the pencil's
     /// second plane** ([`arc_pencil`]): each face the corner between the

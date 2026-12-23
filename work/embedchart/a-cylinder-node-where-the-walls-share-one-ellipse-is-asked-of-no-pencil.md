@@ -48,7 +48,7 @@ read over the corner's quadrant (`present_quadrant`), which holds the face's
 own edge as it bends.
 
 That the walls' curvatures are apart is tier 3's fact, its tie between the
-two walls' own edges at the node (`[topology.tiers]`, PR 9753). Where tier 3
+two walls' own edges at the node (`crates/topo/README.md`, "The body's tangency"; PR 9753). Where tier 3
 holds none the pair refuses `SecondOrder` at the node. It refuses the same
 way, at once, where no smaller cell could be read.
 

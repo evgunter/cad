@@ -42,13 +42,13 @@ tier 3.
 ## Note from EMBEDGATE (2026-12-23): the sentence this rests on was replaced
 
 PR 9753 (2026-12-22) rewrote the part of `[topology.tiers]` this row and the
-pencil cite. "Where tier 3 holds no fact, that reading is the only one" now
+pencil cite (now `crates/topo/README.md`, "The body's tangency"). "Where tier 3 holds no fact, that reading is the only one" now
 covers the proof's own tangencies alone. Two faces whose corners overlap in
 one tangent plane at a vertex are the body's tangency, and "where tier 3 has
 not read a tangency of the body, the question refuses". A lens node is that
 case, and tier 3 keeps nothing there, so `injective::pencil` parts it on a
-reading the text no longer licenses. Nothing is changed for the lens: the
-question goes to Ev.
+reading the text no longer licenses. Nothing is changed for the lens here:
+Ev has ruled on it in PR 9909, which this row carries.
 
 A node where the walls share one arc (`injective::arc_pencil`) reads tier 3's
 tie between the two walls' own edges there, and refuses where it holds none.
