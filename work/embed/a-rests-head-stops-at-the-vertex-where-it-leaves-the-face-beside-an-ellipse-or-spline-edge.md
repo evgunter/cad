@@ -150,8 +150,11 @@ other carriers having read nothing:
   the edges lines.
 - The sliver's row takes 15.5 s for 21.6 s.
 
-EMBEDCORNER was read before the feet on a line or a circle were taken in
-closed form, a change of cost and of roundings alone.
+EMBEDCORNER's row and the table's times are the first build's. Re-read
+from the nearest foot, the 48 bodies rebuilt in-crate (the junction and the
+inflection ruling, `∪`, `∩` and both differences, the box over `(0, 1)`,
+`(0, 0.5)` and `(−0.5, 1.5)`, at rest and turned): 4048 of 4048 `Clear`,
+260,830 cuts (run once, not committed).
 
 The sliver, four poses at f64 and two at `Interval`, and its ellipse
 re-carried on a rational spline: every rest clears, 28 of 28, and the rim's
