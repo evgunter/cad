@@ -908,7 +908,11 @@ fn a_checks_report_and_its_refusal_speak_the_labelled_nodes() {
         tol,
     );
     let b = tag(base.0.digest());
-    let p = tag(pair.0.digest());
+    let p = tag(doc
+        .output(pair, 0)
+        .expect("the union has an output")
+        .0
+        .digest());
     let strict = ChecksConfig {
         at_rest: Severity::Error,
         ..ChecksConfig::default()
@@ -938,8 +942,8 @@ fn a_checks_report_and_its_refusal_speak_the_labelled_nodes() {
     );
     let bare = report.to_string();
     assert!(
-        bare.contains(&format!("operation {p}:")) && !bare.contains("\"base\""),
-        "with no document at hand each placement is its tag: {bare}"
+        bare.contains(&format!("read {p}:")) && !bare.contains("\"base\""),
+        "with no document at hand each body is its tag: {bare}"
     );
 
     let refusal = enforce_checks(&report, &strict).expect_err("the at-rest check is at Error");

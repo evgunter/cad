@@ -8331,15 +8331,15 @@ def enforce_checks(
     in report order."""
 
 def subject_body(
-    evaluation: Evaluation, body: Var, member: Sequence[int] = ()
+    evaluation: Evaluation, body: Var, member: Optional[Sequence[int]] = None
 ) -> Optional[Body]:
     """The body a finding's attribution names: what `body` holds in this
     evaluation, or the member `member` of the family it holds, by its
     index values.
 
     `None` where `body` is no operation's output, its operation has no
-    value, or it holds no body there: `member` is empty for one body, and
-    names one member of a family.
+    value, or it holds no body there: `member` is empty or absent for one
+    body, and names one member of a family.
 
     The body carries the declarations its producer minted for it, the
     same ones `Value.body` captures — so a subject reached through an
