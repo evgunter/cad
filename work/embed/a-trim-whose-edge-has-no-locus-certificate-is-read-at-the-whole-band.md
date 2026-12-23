@@ -80,7 +80,7 @@ hold none, the face's cone moved 0.9ε along its normal under them. Cells
 wrong; both senses of the move and the faces on both sides of the loop give
 the same counts:
 
-| half-angle | main with PR 10152 | and this mend | and PR 10170 (`6d9a9e1e5b`) |
+| half-angle | main with PR 10152 | and this mend | and PR 10170 (`8d0b8621bd`) |
 |---|---|---|---|
 | 45° | 416 / 156 / 0 | 572 / 0 / 0 | 572 / 0 / 0 |
 | 70° | 416 / 160 / 0 | 550 / 0 / 26, to 2.0ε | 576 / 0 / 0 |
@@ -88,9 +88,19 @@ the same counts:
 | 85° | 416 / 160 / 0 | 496 / 0 / 80, to 8.0ε | 576 / 0 / 0 |
 | 89° | 334 / 160 / 82, to 49.8ε | 400 / 0 / 176, to 49.8ε | 576 / 0 / 0 |
 
-With the face not moved, none is wrong on any of the three. A sphere's
-small-circle leg has the same shape, and was not asked here through
-`cell_region`.
+With the face not moved, none is wrong on any of the three.
+
+With all three together no cell is wrong at 1e-6 or 1e-12 either, and each
+is placed but 2 to 4 of 576 at 1e-12 with the face not moved. A sphere's
+patch between two oblique small circles, 0.005 to 0.5 radian about the
+pole, and two meridians with no certificate, asked the same way at the
+three tolerances: every cell is right. That patch was not asked without
+PR 10170.
+
+The row is `cone_stand_rows::a_cell_beside_a_section_off_its_cone_is_placed_on_its_side`.
+PR 10170 keeps a cone right twice, by asking the rulings first and by
+reading a parallel leg square to the cone, and the row is red only where
+both are undone.
 
 **Cost**, at opt level 1, one reading per edge of a face at each lift of
 it, and a face lifted at most twice in one ask (once as each side) on the
