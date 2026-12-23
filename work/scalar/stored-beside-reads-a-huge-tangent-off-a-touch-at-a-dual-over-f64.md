@@ -2,10 +2,11 @@
 id: stored-beside-reads-a-huge-tangent-off-a-touch-at-a-dual-over-f64
 kind: issue
 title: curve_face::stored_beside gives a huge tangent instead of a refusal where two curves touch at a dual over f64, since its slope is rounding and not zero
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: scalar/a-stored-meeting-keeps-its-tangent
 ---
 
 Found by `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval`, checking what the door answers where the two curves are parallel.

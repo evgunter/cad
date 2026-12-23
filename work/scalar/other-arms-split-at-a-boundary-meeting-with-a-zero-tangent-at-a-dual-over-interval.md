@@ -2,11 +2,12 @@
 id: other-arms-split-at-a-boundary-meeting-with-a-zero-tangent-at-a-dual-over-interval
 kind: issue
 title: An edge on or tangent to a curved face's carrier, a touch on a glued locus and a parted edge are split at a meeting whose parameter has a zero tangent at Dual<Interval>
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
 refs: [a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval, stored-beside-reads-a-huge-tangent-off-a-touch-at-a-dual-over-f64]
+branch: scalar/a-stored-meeting-keeps-its-tangent
 ---
 
 Found by `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval`, looking for every place where a parameter `geom_brep::curve_pair::meet` found is stored in a body.

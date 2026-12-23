@@ -1,0 +1,48 @@
+---
+id: a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart
+kind: issue
+title: A periodic chart's corner of two section splines at a decided angle is read by no run: a spline's row has no form past the vertex, so it is not read alone either
+status: open
+opened: 2026-12-23
+refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator]
+---
+
+## Finding
+
+From `embedgate/one-shared-run` (2026-12-23, f64, ε 1e-9, main
+`5b766bc820`). `reading_in`'s one-shared curved arm
+(`crates/topo/src/injective.rs`) reads a shared curve and its unshared next
+as one run on a chart with a periodic axis only where the two meet at a
+straight angle (`shared_run`). At a decided angle it keeps the curve's own
+reading, and for a section spline that reads nothing: its row has no form
+past the vertex (`Through::stops`), so it is never read alone past a curved
+next edge. The corner is read in no cell.
+
+**Bodies that reach it**, with the straight angle read:
+
+| body | face, vertex | lean (m) |
+|---|---|---|
+| `sweep::all tang_circle_cylinder::a_tilted_rod_through_a_rim_builds_at_its_sliced_volume`, ∪ | cylinder 4v3 at 9v1 | 0.418 |
+| the same, `∖` | cylinder 1v3 at 16v1 | 0.073 |
+| `sweep::all conic_edge_curved_face::a_rim_crossing_builds_in_every_op` | sphere 3v5 at 10v1 | not logged |
+
+These are vertices where three surfaces meet, each pair along its own
+section edge, so each of the two faces sharing one edge leaves the vertex
+along another of its own.
+
+## Why it was left
+
+The run's region argument (`past_read`, "a curve run on along the next
+edge") reads no angle, so it covers this corner. What stops the bodies is
+the separator. With the lean dropped in a scratch build both faces are
+presented, each by a run on past the one shared edge along a different
+edge, and the pair splits to the depth floor:
+`two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator`.
+Nothing measured was freed.
+
+## What a fix needs
+
+That separator first. Then the lean gate can go: argue the reflex corner (the
+run's zero turns there and the face is over a straight angle) and measure
+the cost of a corner that is `Local` at every depth where it is `Structural`
+today.
