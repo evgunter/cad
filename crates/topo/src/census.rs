@@ -11607,7 +11607,12 @@ impl<T: Decide> Link<T, crate::link::Dir<T>> {
 /// [`crate::link::FaceSector::tangent`], and a lobe where the corner is
 /// its cone's apex, [`crate::link::ApexLobe`]), then one per pass along
 /// an edge it is held inside whose ends are no such corner, and where
-/// neither holds it, its whole tangent plane. A lone-vertex loop at a
+/// neither holds it, its whole tangent plane. A pass along an edge gives the
+/// half plane on its left; held inside two edges (a pinch), the face left of
+/// one ends at the other where that comes first
+/// ([`crate::link::ends_at_other`]), and its sector is the corner, or the
+/// horn, between them. Held inside more it is
+/// [`crate::CurvedUnread::Unreadable`]. A lone-vertex loop at a
 /// corner held is [`TouchUnread::LoneLoop`].
 fn tangent_sectors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -11711,12 +11716,49 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         Ok(geom_brep::LeverBounds::Between { below, above })
     };
     let held_edge = |e: EdgeKey| holds.contains(&Held::Edge(e));
+    // The passes that hold the point inside an edge. Beside another edge's,
+    // a pass's half plane is cut where the face ends at that edge.
+    let mut passes = Vec::new();
+    for &he in cycles.iter().flatten() {
+        let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
+        let end = body.half_edge_end(he).ok_or(TouchUnread::Corrupt)?;
+        if held_edge(half.edge) && !corner(half.start) && !corner(end) {
+            passes.push((he, half.edge));
+        }
+    }
+    let pinched = match passes[..] {
+        [_] | [] => false,
+        [(_, a), (_, b)] => a != b,
+        _ => return Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
+    };
     for cycle in &cycles {
         for &he in cycle {
             let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
             let end = body.half_edge_end(he).ok_or(TouchUnread::Corrupt)?;
             if !held_edge(half.edge) || corner(half.start) || corner(end) {
                 continue;
+            }
+            if let Some(&(other, _)) = passes.iter().find(|&&(o, _)| pinched && o != he) {
+                let normal = foot_normal(body, f, p, band)?;
+                let ([on, _], own) = held_ways(body, geo, he, p, band)?;
+                let ([_, back], next) = held_ways(body, geo, other, p, band)?;
+                if crate::link::ends_at_other(p, normal, (on, own.bend), (back, next.bend), band)? {
+                    let fan = TangentFan::Corner {
+                        d0: on,
+                        d1: back,
+                        bounds: [own, next],
+                        spur: false,
+                    };
+                    out.push(FaceSector::tangent(
+                        surface.clone(),
+                        face.sense,
+                        normal,
+                        p,
+                        fan,
+                        band,
+                    )?);
+                    continue;
+                }
             }
             let (along, line, bend) = half_edge_tangent(body, he, p, band)?;
             let fan = TangentFan::Edge {
@@ -11843,6 +11885,75 @@ fn foot_normal<T: Decide>(
         Err(FootNormalError::Unread) => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
         Err(FootNormalError::Pending) => Err(TouchUnread::PendingFace),
     }
+}
+
+/// **The two ways the edge of half-edge `he` leaves `p`, a point inside it,
+/// as the link's cone of directions holds them**: on along the half, then
+/// back against it, each over the edge's own reach from `p` to its end that
+/// way, a line edge's end held; and the bound the edge is there. It refuses
+/// as [`half_edge_tangent`] does.
+fn held_ways<T: geom::StoresFoot>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    he: HalfEdgeKey,
+    p: Point3<T>,
+    band: Band,
+) -> Result<([crate::link::Dir<T>; 2], crate::link::Bound<T>), TouchUnread> {
+    let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
+    let edge = body.get_edge(half.edge).ok_or(TouchUnread::Corrupt)?;
+    let mut refused = Vec::new();
+    let tangent = match curved::edge_tangent_at(body, half.edge, p, band, &mut refused) {
+        Some(Some(tangent)) => tangent,
+        Some(None) => return Err(TouchUnread::OffInterior),
+        None => return Err(curved::edge_tangent_refusal(&refused)),
+    };
+    let on = geom_core::UnitVec3::squared(tangent.dir());
+    // Up the edge's parameter, then down it.
+    let ways = match tangent {
+        curved::EdgeTangent::Straight(_) => {
+            let (start, end) = body.edge_vertices(half.edge).ok_or(TouchUnread::Corrupt)?;
+            let to = |v, u| {
+                let far = *geo.vmap.get(&v).ok_or(TouchUnread::Corrupt)?;
+                let reach = geom_core::Lever::of_consumed_extent((far - p).norm());
+                Ok::<_, TouchUnread>(crate::link::Dir::along_edge(
+                    u,
+                    geom_brep::LeverBounds::Exact(reach),
+                    Some(far),
+                ))
+            };
+            [to(end, on)?, to(start, on.reversed())?]
+        }
+        curved::EdgeTangent::Curved { t, .. } => {
+            let curve = body
+                .edge(half.edge)
+                .and_then(crate::live::EdgeView::certified)
+                .ok_or(TouchUnread::Corrupt)?;
+            let (t0, t1) = curve.params();
+            let over = |u, (a, b)| {
+                let reach = geom_brep::LeverBounds::Between {
+                    below: geom_brep::edge_extent_inf(curve.carrier(), a, b),
+                    above: geom_brep::edge_extent_sup(curve.carrier(), a, b),
+                };
+                crate::link::Dir::along_edge(u, reach, None)
+            };
+            [over(on, (t, t1)), over(on.reversed(), (t0, t))]
+        }
+    };
+    let [up, down] = ways;
+    let bound = crate::link::Bound {
+        edge: half.edge,
+        line: matches!(tangent, curved::EdgeTangent::Straight(_)),
+        circle: on_circle(body, half.edge),
+        bend: tangent.bend(),
+    };
+    Ok((
+        if he == edge.he_plus {
+            [up, down]
+        } else {
+            [down, up]
+        },
+        bound,
+    ))
 }
 
 /// **How half-edge `he` leaves its start `v`, as the link's cone of

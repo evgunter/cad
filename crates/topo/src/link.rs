@@ -3613,6 +3613,43 @@ fn in_plane<T: Decide>(
     Err(TouchUnread::InBand)
 }
 
+/// **Whether a face holding the point inside two edges ends, left of one of
+/// them, at the other** (`census::tangent_sectors`): `out` the way one pass
+/// of its loops leaves `p`, with its edge's bend, and `back` the way the
+/// other's edge runs back from `p`, against its pass, with that edge's bend.
+/// The face lies left of `out`, about its outward unit normal `m`, as far as
+/// the first edge back it meets. Its own pass's is at half a turn, so the
+/// other's comes first where it lies left of `out`; along `out` itself, where
+/// the two edges are tangent, it comes first where it bends to the left of
+/// `out`'s ([`second_order::cusp`]), the face then the horn between them.
+///
+/// # Errors
+///
+/// [`TouchUnread::InBand`] where a reading is in band. The other edge back
+/// along the pass's own is [`crate::CurvedUnread::Unreadable`]: the two
+/// passes then run one way, and a face left of both would lie on both sides
+/// of one. So are two edges that bend alike.
+pub(crate) fn ends_at_other<T: Decide>(
+    p: Point3<T>,
+    m: Vec3<T>,
+    (out, bend): (Dir<T>, Vec3<T>),
+    (back, other): (Dir<T>, Vec3<T>),
+    band: Band,
+) -> Result<bool, TouchUnread> {
+    let rd = Reading::plain(band);
+    match Picture::turn(out, p, m, back, rd.into()).ok() {
+        Some(Sign::Positive) => Ok(true),
+        Some(Sign::Negative) => Ok(false),
+        Some(Sign::Zero) => match Picture::ahead(out, p, back, rd.into()).ok() {
+            Some(Sign::Positive) => second_order::cusp(m, (out, back), [bend, other], band)
+                .map(|cusp| matches!(cusp, second_order::Cusp::Horn)),
+            Some(_) => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
+            None => Err(TouchUnread::InBand),
+        },
+        None => Err(TouchUnread::InBand),
+    }
+}
+
 /// **A corner's fan** about `apex` in the plane of unit normal `m`, from
 /// `d0` counterclockwise to `d1`: one wedge where `d1` lies left of
 /// `d0` (under half a turn), and past half a turn the directions at a
