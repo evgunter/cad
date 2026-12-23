@@ -831,11 +831,88 @@ fn a_face_an_overlap_finding_names_selects_a_resolving_face() {
     each_named_face_resolves(SIDE - 0.002, |row| row.bounds);
 }
 
+/// One block placed into the world twice, the second copy slid by `by`
+/// along `x`: the session, landed.
+fn one_block_twice(tol: Tol, by: f64) -> DocSession {
+    let doc = Doc::<ProfileProgram>::empty_derived("one-block-twice", tol);
+    let (doc, profile) = inserted(&doc, rectangle([0.0, 0.0], SIDE, SIDE), tol);
+    let (doc, block) = inserted(
+        &doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(0.01),
+        },
+        tol,
+    );
+    let (doc, _) = placed(&doc, block, tol);
+    let (doc, second) = placed(&doc, block, tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    common::moved_to(&mut session, second, [by, 0.0, 0.0]);
+    session.pump();
+    session
+}
+
+/// **Two copies of one body are said as two wherever a row says them**:
+/// one block placed twice, overlapping and then flush. Neither placement
+/// has a name and the window shows no id, so the headline says two copies,
+/// each button is unlike the others, and the assertion's control is
+/// labelled by its act alone, since the row has just said the faces.
+///
+/// Red if a row reads as one body against itself, two buttons read alike,
+/// or an overlap's fold says in words the faces its buttons are.
+#[test]
+fn two_copies_of_one_body_are_said_as_two() {
+    let tol = Tol::witness();
+    let row = |session: &DocSession, says: &str| {
+        let (landed, _) = session.landed_pair().expect("landed");
+        viewer::frame::check_rows(
+            session.checks().expect("checked"),
+            landed,
+            session.current(),
+        )
+        .into_iter()
+        .find(|row| viewer::tree::said(&row.headline).contains(says))
+        .unwrap_or_else(|| panic!("a row says {says:?}"))
+    };
+    let unlike = |buttons: &[viewer::frame::NamedButton]| {
+        let labels: std::collections::BTreeSet<&str> =
+            buttons.iter().map(|b| b.label.as_str()).collect();
+        assert_eq!(labels.len(), buttons.len(), "{buttons:?}");
+    };
+    let overlap = row(&one_block_twice(tol, SIDE - 0.002), " overlap ");
+    let said = viewer::tree::said(&overlap.headline);
+    assert!(said.starts_with("two copies of Extrude overlap "), "{said}");
+    assert_eq!(overlap.bounds.len(), 6, "{:?}", overlap.bounds);
+    unlike(&overlap.bounds);
+    let whole = viewer::tree::said(&overlap.whole);
+    for button in &overlap.bounds {
+        assert!(!whole.contains(&button.label), "{whole}");
+    }
+    assert_eq!(overlap.offers[0].act(), Some("Assert a negative Gap…"));
+
+    let flush = row(&one_block_twice(tol, SIDE), " rests against ");
+    let said = viewer::tree::said(&flush.headline);
+    let [first, second] = &flush.cells[..] else {
+        panic!("two faces: {:?}", flush.cells)
+    };
+    assert!(
+        said.starts_with(&format!("{} rests against {} ", first.label, second.label)),
+        "{said}"
+    );
+    assert!(
+        first.label.contains("one copy of Extrude")
+            && second.label.contains("another copy of Extrude"),
+        "{said}"
+    );
+    assert_eq!(flush.offers[0].act(), Some("Assert that this holds"));
+}
+
 /// Every face `named` reads off the rows of two blocks, the
 /// second at `at`, selected, resolves.
 fn each_named_face_resolves(
     at: f64,
-    named: fn(viewer::frame::CheckRow) -> Vec<(String, viewer::session::Selection)>,
+    named: fn(viewer::frame::CheckRow) -> Vec<viewer::frame::NamedButton>,
 ) {
     let mut session = blocks(Tol::witness(), at);
     let (landed, _) = session.landed_pair().expect("landed");
@@ -846,7 +923,7 @@ fn each_named_face_resolves(
     )
     .into_iter()
     .flat_map(named)
-    .map(|(_, select)| select)
+    .map(|button| button.select)
     .filter(|select| matches!(select, viewer::session::Selection::Face(_)))
     .collect();
     assert!(!faces.is_empty(), "the finding names faces");

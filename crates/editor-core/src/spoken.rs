@@ -791,13 +791,17 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
 
     fn placed_body(&self, id: RecipeNodeId) -> Option<crate::var::VarId> {
         let copied = self.copied_read(id)?;
-        // A name is what a person knows the body by; an unnamed source
-        // only passes on the body an operation makes.
+        // A name or a label is what a person knows the body by; an unnamed
+        // source or placement only passes on the body an operation makes.
         if self.var_name(copied).is_some() {
             return Some(copied);
         }
-        self.source_root(copied)
-            .filter(|&body| self.defined_by(body).is_some())
+        let body = self.source_root(copied)?;
+        let (node, _) = self.defined_by(body)?;
+        match self.label(node) {
+            Some(_) => Some(body),
+            None => self.placed_body(node).or(Some(body)),
+        }
     }
 
     fn output_port(&self, id: crate::var::VarId) -> Option<(RecipeNodeId, &'static str)> {

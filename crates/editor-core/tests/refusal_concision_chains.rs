@@ -6841,7 +6841,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
 }
 
 use editor_core::coincide::Recourse;
-use editor_core::{AtRestEvidence, CheckEvidence};
+use editor_core::{AtRestEvidence, CheckEvidence, PiecesAnswer};
 
 test_utils::f6_variants! {
     /// `CheckEvidence`'s arms, for the `Check/` rows.
@@ -6856,6 +6856,11 @@ test_utils::f6_variants! {
     const AT_REST_EVIDENCE: AtRestEvidence = [
         NoLane, Malformed, InsideArrival, NotGathered, Carried,
     ];
+}
+
+test_utils::f6_variants! {
+    /// `PiecesAnswer`'s arms, for the `Check/Connectedness(…)` rows.
+    const PIECES_ANSWER: PiecesAnswer = [Assert, Change, Failing, Each, None];
 }
 
 test_utils::f6_variants! {
@@ -6874,7 +6879,8 @@ test_utils::f6_variants! {
 fn every_check_evidence_arm_has_a_row() {
     use test_utils::f6::variant_identifier;
     let rows = check_findings();
-    let (mut evidence, mut at_rest, mut recourses) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut evidence, mut at_rest, mut recourses, mut answers) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (_, finding) in &rows {
         evidence.push(variant_identifier(&finding.evidence));
         match &finding.evidence {
@@ -6882,8 +6888,8 @@ fn every_check_evidence_arm_has_a_row() {
             CheckEvidence::UnprovenCoincidence { recourse, .. } => {
                 recourses.push(variant_identifier(recourse));
             }
-            CheckEvidence::Connectedness { .. }
-            | CheckEvidence::Escalated { .. }
+            CheckEvidence::Connectedness { answer, .. } => answers.push(variant_identifier(answer)),
+            CheckEvidence::Escalated { .. }
             | CheckEvidence::Unsupported { .. }
             | CheckEvidence::NotAtRest { .. }
             | CheckEvidence::Interference { .. }
@@ -6895,6 +6901,7 @@ fn every_check_evidence_arm_has_a_row() {
     let reports: Vec<String> = [
         ("CheckEvidence", CHECK_EVIDENCE.identifiers(), evidence),
         ("AtRestEvidence", AT_REST_EVIDENCE.identifiers(), at_rest),
+        ("PiecesAnswer", PIECES_ANSWER.identifiers(), answers),
         (
             "coincide::Recourse",
             COINCIDENCE_RECOURSE.identifiers(),
@@ -6923,26 +6930,29 @@ const OPENINGS: &[&str] = &[
     "check connectedness",
     "check unproven-coincidence",
     "check unused",
-    "body 000000000004",
-    "node 000000000004",
-    "at node 000000000004",
-    "instance 000000000006",
+    "body THE-TAG",
+    "member 1 of body THE-TAG",
+    "node THE-TAG",
+    "at node THE-TAG",
+    "instance THE-TAG",
+    "read THE-TAG",
     "document THE-PART",
     // The product gather's own subject, in the refusal a finding forwards.
     "product",
 ];
 
-/// `text` with the part's document id read as a word: a finding names a
-/// part by the id a person opens it by, which the key check cannot tell
-/// from an arena key.
+/// `text` with each id read as a word: a part's document, which a finding
+/// names by the id a person opens it by, and which the key check cannot
+/// tell from an arena key; and the tag of a node no document says.
 fn unnumbered(text: &str) -> String {
     text.split(' ')
         .map(|word| {
             let id = word.trim_end_matches(':');
-            if id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()) {
-                word.replace(id, "THE-PART")
-            } else {
-                word.to_owned()
+            match id.len() {
+                32 | 12 if !id.bytes().all(|b| b.is_ascii_hexdigit()) => word.to_owned(),
+                32 => word.replace(id, "THE-PART"),
+                12 => word.replace(id, "THE-TAG"),
+                _ => word.to_owned(),
             }
         })
         .collect::<Vec<_>>()
@@ -6950,15 +6960,16 @@ fn unnumbered(text: &str) -> String {
 }
 
 /// **Every check finding's headline fits the window it is listed in**
-/// (`test_utils::refusal::HEADLINE_BUDGET`) and has a refusal's shape:
-/// one recourse, no stage prefix, no key. It holds none of what it stands
+/// (`check_headlines_over_the_corpus::overlong`, which measures real
+/// documents' too) and has a refusal's shape: one recourse, no stage
+/// prefix, no key. It holds none of what it stands
 /// on: no margin, no census's reading, no replay's or budget's mechanics.
 /// The whole, which the window folds away and a log prints, keeps the
 /// shape and has no budget.
 #[test]
 fn every_check_finding_has_a_headline_within_its_budget() {
     use editor_core::Speaker;
-    use test_utils::refusal::{BUDGET, HEADLINE_BUDGET, problems};
+    use test_utils::refusal::{BUDGET, problems};
     let mut found = Vec::new();
     for (name, finding) in check_findings() {
         let headline = finding.headline(Speaker::TAG).to_string();
@@ -6966,11 +6977,11 @@ fn every_check_finding_has_a_headline_within_its_budget() {
         let words = headline.split_whitespace().count();
         eprintln!("MEASURE {words} Check/{name}: {headline}");
         eprintln!("WHOLE {} {name}: {whole}", whole.split_whitespace().count());
-        if words > HEADLINE_BUDGET {
-            found.push(format!(
-                "{name}'s headline is {words} words, over {HEADLINE_BUDGET}: {headline}"
-            ));
-        }
+        found.extend(crate::check_headlines_over_the_corpus::overlong(
+            &name,
+            &finding,
+            Speaker::TAG,
+        ));
         found.extend(problems(&name, &unnumbered(&headline), OPENINGS, false));
         for provenance in [
             "margin",
@@ -6993,30 +7004,32 @@ fn every_check_finding_has_a_headline_within_its_budget() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-/// **Two cells said alike are told apart in the headline**: a face and
-/// itself in another copy, whose names are one, by the body each is read
-/// in.
+/// **Two cells a reader is shown alike are said as two in the headline**:
+/// a face and itself in another copy, whose names are one, as two copies'
+/// of one body, and two bodies' caps that only an id parts, as one body's
+/// and another's.
 ///
 /// *Breaks if* the headline says one face lines up with itself.
 #[test]
-fn a_face_coincident_with_its_own_copy_is_said_as_the_same_face_in_two_bodies() {
+fn two_things_shown_alike_are_said_as_two() {
     let own = one_coincidence(Recourse::Assert, 7, 7);
     let headline = own.headline(editor_core::Speaker::TAG).to_string();
-    let face = "the end cap of node 000000000007";
     assert!(
-        headline.starts_with(&format!(
-            "{face} in read 000000000007 lines up with the same face in read 000000000008 "
-        )),
+        headline.starts_with(
+            "the end cap of one copy of node 000000000007 lines up with the end cap of another copy \
+             of node 000000000007 "
+        ),
         "{headline}"
     );
     let two = one_coincidence(Recourse::Assert, 7, 9)
         .headline(editor_core::Speaker::TAG)
         .to_string();
     assert!(
-        two.starts_with(&format!(
-            "{face} lines up with the end cap of node 000000000009 "
-        )),
-        "two faces said apart say no body: {two}"
+        two.starts_with(
+            "the end cap of one node 000000000007 lines up with the end cap of another node \
+             000000000009 "
+        ),
+        "two nodes shown alike are said as two: {two}"
     );
 }
 
@@ -7179,11 +7192,14 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     for (name, finding) in &check_findings() {
         let text = finding.to_string();
         // A member budget's recourse lowers a count, no tolerance.
-        assert_eq!(
-            text.contains("lower"),
-            name.contains("MemberBudget"),
-            "{name}: {text}"
+        let lowers_a_count = matches!(
+            finding.evidence,
+            CheckEvidence::UnprovenCoincidence {
+                recourse: Recourse::MemberBudget,
+                ..
+            }
         );
+        assert_eq!(text.contains("lower"), lowers_a_count, "{name}: {text}");
     }
 }
 
@@ -7311,6 +7327,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                         route: route(),
                         pin,
                         finding: bounded(),
+                        doc: editor_core::PinnedDoc::forged(std::sync::Arc::clone(&part)),
                     }),
                 },
             ),
@@ -7463,8 +7480,37 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
         ),
     ]
     .into_iter()
+    .chain(real_counts())
     .map(|(n, f)| (n.to_owned(), f))
     .collect::<Vec<_>>()
+}
+
+/// The counts of pieces whose answer only the check mints, as real
+/// documents report them: a count nothing states, one a plain number
+/// fails, and one that fails at one member of the family it is over.
+fn real_counts() -> [(&'static str, editor_core::CheckFinding); 3] {
+    use crate::review_9816::{a_failing_count, found, one_of_three_in_two};
+    use editor_core::{AssertionRelation, Formula, Operand};
+    let first = |w: &crate::review_9816::W| {
+        found(&w.doc)
+            .into_iter()
+            .next()
+            .expect("the document has a count of pieces to report")
+    };
+    let (failing, ..) = a_failing_count("headline-count", |_| Formula::count(2));
+    let (unsaid, _) = one_of_three_in_two();
+    let (mut family, cut) = one_of_three_in_two();
+    let every = crate::fixture::member_here(&family.doc, cut.into());
+    family.assert_related(
+        Operand::source(every),
+        AssertionRelation::Equal,
+        Formula::count(1),
+    );
+    [
+        ("Connectedness(Assert)", first(&unsaid)),
+        ("Connectedness(Change)", first(&failing)),
+        ("Connectedness(Each)", first(&family)),
+    ]
 }
 
 /// **Every detail a blend refusal is raised with fits its chain.** The

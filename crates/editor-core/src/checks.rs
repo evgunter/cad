@@ -657,6 +657,7 @@ fn pieces_recourse(
     expected: u32,
     answer: &PiecesAnswer,
     by: crate::spoken::Speaker<'_>,
+    depth: Depth,
 ) -> crate::Sentence {
     let whole = match expected {
         1 => crate::Sentence::from("one piece"),
@@ -677,7 +678,11 @@ fn pieces_recourse(
         PiecesAnswer::Each(assertion) => sentence!(
             "count each member by itself in place of ",
             by.node_as(*assertion, "assertion"),
-            ", since they come out in different numbers"
+            if depth.whole() {
+                ", since they come out in different numbers"
+            } else {
+                ""
+            }
         ),
         PiecesAnswer::None => return edit,
     };
@@ -921,7 +926,7 @@ impl<'a> SaidFinding<'a> {
                 } else {
                     answer
                 };
-                pieces_recourse(*expected, answer, by)
+                pieces_recourse(*expected, answer, by, self.depth)
             }
             CheckEvidence::Interference { finding } => {
                 let whole = self.depth.whole();

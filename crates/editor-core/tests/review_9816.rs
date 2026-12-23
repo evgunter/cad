@@ -293,7 +293,7 @@ fn a_crossbar_that_joins_both_posts_is_clean() {
 
 /// A plate cut twice, the first count said right and the second as `bound`
 /// has it: the document, the second cut, and the assertion over it.
-fn a_failing_count(id: &str, bound: impl FnOnce(&mut W) -> Formula) -> (W, N, N) {
+pub(crate) fn a_failing_count(id: &str, bound: impl FnOnce(&mut W) -> Formula) -> (W, N, N) {
     let mut w = W::new(id);
     let p = w.bx(PLATE);
     let s1 = w.bx(saw(3.0));
@@ -884,7 +884,7 @@ fn each_finding_about_a_split_says_which_body() {
 
 /// Three boxes in a row, the middle one cut in two: the document, and the
 /// cut, a family a binder yields.
-fn one_of_three_in_two() -> (W, N) {
+pub(crate) fn one_of_three_in_two() -> (W, N) {
     let mut w = W::new("r-fam1");
     let a = w.bx([[0.0, 2.0], [0.0, 2.0], [0.0, 1.0]]);
     let s = w.bx([[4.0, 4.5], [-1.0, 3.0], [-1.0, 2.0]]);

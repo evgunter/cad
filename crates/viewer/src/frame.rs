@@ -4047,7 +4047,7 @@ mod tests {
             rows.iter()
                 .map(|row| (
                     row.select.clone(),
-                    row.cells.iter().map(|c| c.1.clone()).collect()
+                    row.cells.iter().map(|c| c.select.clone()).collect()
                 ))
                 .collect::<Vec<_>>(),
             [(
@@ -4102,11 +4102,14 @@ mod tests {
             })
         };
         assert_eq!(
-            rows.iter().map(|row| row.cells.clone()).collect::<Vec<_>>(),
-            [vec![
-                ("the face of Split".to_owned(), face(0)),
-                ("the face of Split, on body 1 of Split".to_owned(), face(1)),
-            ]],
+            rows.iter()
+                .flat_map(|row| &row.cells)
+                .map(|cell| (cell.label.as_str(), cell.select.clone()))
+                .collect::<Vec<_>>(),
+            [
+                ("the face of Split in Split's above", face(0)),
+                ("the face of Split in Split's below", face(1)),
+            ],
             "each half's button says its half and selects it"
         );
     }

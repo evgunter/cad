@@ -215,17 +215,20 @@ impl Offer {
     /// what it is of**: what the assertion it writes would make of that.
     /// `None` for an act whose label names no more than it.
     pub fn act(&self) -> Option<&'static str> {
+        use pncad::document::MeasureVerb;
         match self {
-            Self::Commit(commit) => match &commit.op {
-                SessionOp::AssertQuieting { quieting } => Some(match quieting.measure() {
-                    pncad::document::MeasureVerb::Solids => "Assert this many pieces",
-                    pncad::document::MeasureVerb::Distance
-                    | pncad::document::MeasureVerb::Angle
-                    | pncad::document::MeasureVerb::Gap => "Assert that this holds",
-                }),
-                SessionOp::Recount { .. } => Some("Change the asserted number"),
-                _ => None,
-            },
+            Self::Commit(commit) => {
+                if let SessionOp::AssertQuieting { quieting } = &commit.op {
+                    return Some(match quieting.measure() {
+                        MeasureVerb::Solids => "Assert this many pieces",
+                        MeasureVerb::Distance | MeasureVerb::Angle | MeasureVerb::Gap => {
+                            "Assert that this holds"
+                        }
+                    });
+                }
+                matches!(commit.op, SessionOp::Recount { .. })
+                    .then_some("Change the asserted number")
+            }
             Self::Lead(Lead::AssertGap { .. }) => Some("Assert a negative Gap…"),
             Self::Lead(Lead::EditPlacement { .. } | Lead::Slot { .. }) | Self::Unoffered(_) => None,
         }
