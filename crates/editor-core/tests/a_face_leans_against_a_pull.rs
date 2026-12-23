@@ -331,30 +331,68 @@ fn an_overrun_silhouette_is_read_to_second_order() {
     }
 }
 
-/// A 1 m cube filleted on every edge.
-fn die() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+/// A 1 m cube filleted on the edges `of` keeps, by the two points each
+/// runs between.
+fn rounded(of: impl Fn([f64; 3], [f64; 3]) -> bool) -> (ProfileDoc, RecipeNodeId) {
     let (doc, cube) = extruded(
         vec![polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])],
         1.0,
     );
-    let edges = all_edges(&eval(&doc), cube);
-    let (doc, die) = insert(
+    let ev = eval(&doc);
+    let table = ev.table_at(cube).unwrap();
+    let edges = all_edges(&ev, cube)
+        .into_iter()
+        .filter(|edge| {
+            let Some(editor_core::names::Entry::Unique(found)) = table.lookup(edge) else {
+                panic!("a box's edge is one edge");
+            };
+            let editor_core::names::EntityKey::Edge(key) = found.key else {
+                panic!("an edge names an edge");
+            };
+            let curve = body(&ev, cube).edge(key).unwrap().certified().unwrap();
+            let (t0, t1) = curve.params();
+            let [a, b] = [t0, t1].map(|t| curve.carrier().eval(t));
+            of([a.x, a.y, a.z], [b.x, b.y, b.z])
+        })
+        .collect();
+    insert(
         doc,
         Node::Fillet {
             radius: len(0.1),
             selection: Operand::select(Operand::output(cube, 0), edges),
         },
-    );
-    (doc, cube, die)
+    )
 }
 
-/// **Blends tangent to a wall lean one way**: on a cube rounded on every
-/// edge, the top's four rolls and four corners lean with the pull, the
-/// bottom's against it, and the uprights are parallel, whatever way the
-/// cube is turned and at the interval scalar.
+/// A turn about no axis of the world's, and a step away.
+fn turn() -> editor_core::Frame {
+    editor_core::Frame {
+        columns: [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
+        translation: [310.3, -120.7, 77.1],
+    }
+}
+
+/// **A blend tangent to a wall leans one way**: a roll along a top edge
+/// leans with the pull, though its rim on the wall is parallel to it, and
+/// a turned copy answers the same.
+#[test]
+fn a_roll_tangent_to_a_wall_leans_with_its_cap() {
+    let (doc, block) = rounded(|a, b| a[1] == 0.0 && b[1] == 0.0 && a[2] == 1.0 && b[2] == 1.0);
+    let (doc, copy) = fixture::in_world(doc, block, &turn());
+    let ev = eval(&doc);
+    let top = facing(&ev, block, [0.0, 0.0, 1.0]);
+    let still = sorted(&ev, block, &top);
+    assert_eq!(still.each_ref().map(Vec::len), [2, 1, 4, 0]);
+    assert_eq!(counts(&ev, copy, &top), [2, 1, 4, 0], "turned");
+}
+
+/// **So do the rolls and corners of a cube rounded on every edge**: the
+/// top's four rolls and four corners with the pull, the bottom's against
+/// it, and the uprights parallel, turned or not and at the interval
+/// scalar.
 #[test]
 fn a_rounded_cubes_blends_lean_with_their_cap() {
-    let (doc, _, die) = die();
+    let (doc, die) = rounded(|_, _| true);
     let ev = eval(&doc);
     let top = facing(&ev, die, [0.0, 0.0, 1.0]);
     let still = sorted(&ev, die, &top);
@@ -365,13 +403,8 @@ fn a_rounded_cubes_blends_lean_with_their_cap() {
         assert_eq!(&ask(&boxed, die, &top, lean).unwrap(), want, "{lean:?}");
     }
 
-    let turn = editor_core::Frame {
-        columns: [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
-        translation: [310.3, -120.7, 77.1],
-    };
-    let (doc, copy) = fixture::in_world(doc, die, &turn);
-    let turned = eval(&doc);
-    assert_eq!(counts(&turned, copy, &top), [9, 9, 8, 0]);
+    let (doc, copy) = fixture::in_world(doc, die, &turn());
+    assert_eq!(counts(&eval(&doc), copy, &top), [9, 9, 8, 0]);
 }
 
 /// **A face nothing bounds the normal of refuses, naming it**, and a kind
@@ -538,14 +571,13 @@ fn marched(body: &topo::Body<f64>, face: topo::FaceKey, e: Vec3<f64>) -> f64 {
 fn the_bounds_hold_the_marched_run() {
     let pt = |x: f64, y: f64| [len(x), len(y)];
     let line = |x, y| ProgramStep::LineTo(ProgramTarget::Point(pt(x, y)));
-    let arc = |(cx, cy), winding, (x, y)| {
+    let arc = |(cx, cy), (x, y)| {
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(cx, cy),
-            winding,
+            winding: profile::ArcSweep::Cw,
             target: ProgramTarget::Point(pt(x, y)),
         })
     };
-    let (ccw, cw) = (profile::ArcSweep::Ccw, profile::ArcSweep::Cw);
     let (doc, profile) = insert(
         doc(),
         Node::Profile(ProfileProgram {
@@ -555,11 +587,12 @@ fn the_bounds_hold_the_marched_run() {
                 // A cylinder, a torus bulging, a cone, a torus hollow and
                 // a sphere about the axis.
                 line(3.0, 1.0),
-                arc((2.5, 1.0), ccw, (2.5, 1.5)),
+                ProgramStep::Tangent,
+                ProgramStep::TangentArcTo(ProgramTarget::Point(pt(2.5, 1.5))),
                 line(2.0, 2.5),
-                arc((2.0, 2.8), cw, (1.7, 2.8)),
+                arc((2.0, 2.8), (1.7, 2.8)),
                 line(1.0, 2.8),
-                arc((0.0, 2.8), cw, (0.96, 2.52)),
+                arc((0.0, 2.8), (0.96, 2.52)),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ])],
             ids: Vec::new(),

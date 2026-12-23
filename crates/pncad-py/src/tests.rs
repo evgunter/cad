@@ -1347,7 +1347,7 @@ fn select_refusal_tags_are_stable() {
     assert_eq!(
         select_refusal_tag(&SelectRefusal::LeanUnread {
             name,
-            error: LeanUnread::Kind(pncad::select::SurfaceKind::Nurbs),
+            error: LeanUnread::Kind(pncad::prelude::SurfaceKind::Nurbs),
         }),
         "lean_unread"
     );

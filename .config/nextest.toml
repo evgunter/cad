@@ -56,6 +56,8 @@ failure-output = "immediate-final"
 #   21.0 s  editor-core::all a_loft_refusal_asks_for_what_the_loop_can_take::the_sentence_over_a_matrix_of_outlines
 #   66   s  editor-core::all a_loft_refusal_asks_for_what_the_loop_can_take::every_pair_of_forms_followed_as_worded
 #   43   s  editor-core::all a_loft_refusal_asks_for_what_the_loop_can_take::three_sections_of_different_counts_come_to_one
+# A cube rounded on every edge, its faces' leans read at f64, at the interval scalar and turned (hosted runner, beside others):
+#    1.0 s  editor-core::all a_face_leans_against_a_pull::a_rounded_cubes_blends_lean_with_their_cap
 # The viewer's value fields worked by the keyboard, and the re-pick tool opened on
 # what its slot reads (this box, opt 1, four at a time):
 #   8.36 s  viewer::all re_pick_holds_its_read::what_the_tool_opens_on_writes_what_the_slot_reads
@@ -3079,6 +3081,7 @@ not (
   (binary_id(sweep::all) & test(=a_lofted_cylinder_less_a_ball_holds_its_volume::a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form)) |
   (binary_id(sweep::all) & test(=a_loft_says_what_its_sections_differ_in::the_advised_points_build_a_loft_that_does_not_twist)) |
   (binary_id(editor-core::all) & (test(=a_loft_refusal_asks_for_what_the_loop_can_take::the_advice_followed_for_ten_pairs) | test(=a_loft_refusal_asks_for_what_the_loop_can_take::a_circle_split_at_the_corners_lofts_to_the_square) | test(=a_loft_refusal_asks_for_what_the_loop_can_take::each_form_is_asked_for_what_it_can_take) | test(=a_loft_refusal_asks_for_what_the_loop_can_take::the_sentence_over_a_matrix_of_outlines) | test(=a_loft_refusal_asks_for_what_the_loop_can_take::every_pair_of_forms_followed_as_worded) | test(=a_loft_refusal_asks_for_what_the_loop_can_take::three_sections_of_different_counts_come_to_one))) |
+  (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::a_rounded_cubes_blends_lean_with_their_cap)) |
   (binary_id(geom-brep) & (test(=patch_bound::tests::the_rational_cells_tile_each_span_at_the_second_orders_count) | test(=props::quad::trimmed::tests::q2_an_arc_trim_pads_its_lunes_and_the_pad_is_second_order) | test(=ssi::enclose::tests::the_derivative_box_dominates_the_dense_sampled_true_derivative))) |
   (binary_id(geom-brep::all) & (test(=m5_pr7_ssi::a_straight_branch_is_one_hermite_span_at_any_length) | test(=m5_pr7_ssi::shape_iii_bit_replay) | test(=m5_pr7_ssi::the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set) | test(=offb_r1_probes::r1_a_slid_fit_s_tau_limb_never_under_reports) | test(=offb_r1_probes::r1_certify_offset_on_a_rational_fit_never_under_reports) | test(=pcurve_general::a_curved_carriers_image_bowed_between_samples_refuses_at_the_hull_at_every_scalar))) |
   (binary_id(geom-brep::all) & (test(=pcurve_conic::cylinder_chart_pcurve_reads_the_carriers_chart_coordinates))) |
