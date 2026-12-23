@@ -209,9 +209,14 @@ fn a_seam_edge_carries_one_image_and_two_joint_elements_on_one_surface() {
         );
         let lift = body.loop_lift(lp).unwrap();
         let x = |he| {
-            let Some((p0, _, _, _)) =
-                (lift.iter().find(|r| r.half_edge == he).unwrap().pcurve).harmonic_form()
-            else {
+            let Some((p0, _, _, _)) = (lift
+                .iter()
+                .find(|r| r.half_edge == he)
+                .unwrap()
+                .image
+                .placed()
+                .unwrap())
+            .harmonic_form() else {
                 panic!("the minting lane stores closed-form images")
             };
             p0.x
@@ -319,7 +324,10 @@ fn a_tampered_branch_is_refused_at_rest() {
         (
             t0,
             t1,
-            cache.pcurve().shift_branch(1, geom_brep::Period::new(TAU)),
+            cache
+                .pcurve()
+                .shift_branch(1, geom_brep::Period::new(TAU))
+                .expect("a closed form takes the map"),
         )
     };
     let surface = {

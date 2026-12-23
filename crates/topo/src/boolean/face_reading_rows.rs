@@ -1921,19 +1921,6 @@ where
     side_read(got, at)
 }
 
-/// The straight cubic from `from` to `to`.
-fn straight_spline<T: geom_core::Decide>(from: Point3<f64>, to: Point3<f64>) -> Curve3<T> {
-    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
-    let knots =
-        geom_core::spline::Knots::from(geom_core::spline::KnotVector::clamped(knots, 3).unwrap());
-    let control = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
-        .map(|s| (from + (to - from) * s).map(T::from_f64))
-        .to_vec();
-    let net =
-        geom::NurbsCurve3::new(knots.fixture_at(T::from_f64), control, vec![T::one(); 4]).unwrap();
-    Curve3::Nurbs(std::sync::Arc::new(net))
-}
-
 /// A cone cap, the point `over` zero bands over its rim (radius 1, height 1)
 /// away from the rim's vertex, and a line's direction that crosses the cone
 /// at a sine of `10⁻³` there: along the generator and in.
