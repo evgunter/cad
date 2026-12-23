@@ -568,7 +568,10 @@ class TestAPartWithAnEmptyWorld(unittest.TestCase):
         )
         refusal = failures(evaluate(assembly, resolver=store))[instance]
         self.assertEqual(refusal.kind, "part_product")
-        self.assertIn("the product slot reads nothing", str(refusal))
+        self.assertIn(
+            "the part has no product. Recourse: open the part and add a body to its product",
+            str(refusal),
+        )
 
 
 class TestAPartWhosePieceIsPoisoned(unittest.TestCase):
@@ -810,13 +813,13 @@ class TestNestingPastTheBound(unittest.TestCase):
         self.assertNotIn("lost sys.stderr", child.stderr)
         self.assertIn(f"deeper than {DEPTH_BOUND} documents", child.stderr)
         self.assertEqual(
-            len(re.findall(r"the part's InstantiatePart [0-9a-f]{12} failed", child.stderr)),
+            len(re.findall(r"the part's Instance [0-9a-f]{12} failed", child.stderr)),
             DEPTH_BOUND,
             "one line for the instance and one for each document above the bound",
         )
         self.assertRegex(
             child.stderr.rstrip().splitlines()[-1],
-            r"^pncad\.EvaluationError: InstantiatePart [0-9a-f]{12} failed",
+            r"^pncad\.EvaluationError: Instance [0-9a-f]{12} failed",
             "the traceback ends at the refusal that was raised",
         )
 
