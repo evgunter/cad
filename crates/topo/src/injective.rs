@@ -4778,12 +4778,14 @@ struct Along {
     edges: Vec<EdgeKey>,
     vertex: Option<VertexKey>,
     whole: bool,
-    /// Where on its one edge's carrier the zero lies, read for a whole
-    /// side or curve only. A curve read over two shared arcs of one conic
-    /// ([`OnShared::Both`]) lists the read arc alone, and these are on its
-    /// carrier, the conic, which holds the other arc too. They are read
+    /// Where on its edge's carrier the zero lies, read for a whole side or
+    /// curve only. A side along two edges of one circle has them on that
+    /// circle, which both edges store ([`seam_params`]). A curve read over
+    /// two shared arcs of one conic ([`OnShared::Both`]) lists the read arc
+    /// alone, and these are on its carrier, the conic, which holds the other
+    /// arc too. They are read
     /// only under the graph separator ([`Along::under_graph`]), which
-    /// holds one edge ([`graphs_of`]).
+    /// holds one carrier ([`graphs_of`]).
     params: Option<Params>,
     /// The side lies on its edges: they cover its whole chart line in the
     /// presentation's rectangle, with no run-on past a vertex
@@ -5070,6 +5072,79 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
     };
     let t = *t0 + (*t1 - *t0) * ((iv(range) - i0) / (i1 - i0));
     (t.is_certified() && t.lo().is_finite() && t.hi().is_finite()).then(|| (t.lo(), t.hi()))
+}
+
+/// **The parameters of a side along two edges of one circle**, on the
+/// circle both edges store: `range`, the side's on the moving axis, by the
+/// edge `e`'s own row, which is affine in the circle's parameter
+/// ([`affine_line`]) and is the circle's map on both sides of the vertex.
+/// They are read near `e`'s span; `o`'s are the same a whole number of
+/// turns on ([`Params::nearest`]).
+///
+/// **That `o`'s row moves along the circle as `e`'s does is decided, not
+/// taken from their vertex.** `o`'s row, read through `e`'s, gives `o` its
+/// own parameters at BOTH its ends, moved by one whole number of turns: the
+/// same number at both, and the only one either enclosure holds. Both maps
+/// are affine, so they then agree over the whole edge. A row that agrees at
+/// the shared vertex alone (run back, or winding twice, so that its far end
+/// is on another turn) reads `None`.
+///
+/// **The moving coordinate alone is compared.** The two rows' held values
+/// are not: that two edges on one side are one line of the chart, held
+/// values and ends at the vertex alike, is the joint concession's (the
+/// module docs), which bounds both by tier 3's checks and is not widened
+/// here.
+///
+/// **The two carriers are one conic, stored as one.** One conic
+/// ([`one_conic`]), or a wide bracket would be one with itself; and one
+/// statement of it, since the parameters are compared as numbers: a circle
+/// restated with another seam has other parameters at the same points.
+///
+/// `None` as well where either edge has a second use (a seam the face holds
+/// on both its sides), or carries no such row: a pose's edges carry none.
+///
+/// [`iso_params`] maps a side along one edge by its image's ends, the
+/// joints' enclosures, and so reads that edge's own span. Here the range
+/// runs past the edge, and the two rows are compared, so both are read by
+/// their coefficients, which no joint's rounding is in.
+fn seam_params(e: &Rim, o: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
+    let ((ce, se), (co, so)) = (e.arc.as_ref()?, o.arc.as_ref()?);
+    let same = |a: Interval, b: Interval| a.lo() == b.lo() && a.hi() == b.hi();
+    if !(one_conic(e, o) && ce.conic()?.same_content_by(co.conic()?, &same)) {
+        return None;
+    }
+    // Each row's moving coordinate, `c + l·t`. The two hold one axis: the
+    // caller's edges are one side's.
+    let row = |rim: &Rim| -> Option<(Interval, Interval)> {
+        let (u, iso) = affine_line(rim)?;
+        let h = u.curve.as_ref()?.harmonic()?;
+        let k = iso.held.other().index();
+        Some((h.p0[k], h.pl[k]))
+    };
+    let ((c, l), (co, lo)) = (row(e)?, row(o)?);
+    let turns_at = |t: Interval| whole_turns(((co + lo * t) - c) / l - t);
+    if turns_at(so.0)? != turns_at(so.1)? {
+        return None;
+    }
+    let t = (iv(range) - c) / l;
+    if !(t.is_certified() && t.lo().is_finite() && t.hi().is_finite()) {
+        return None;
+    }
+    // On `e`'s lap, where its piece is found: a row's phase may stand any
+    // number of turns off the face's sheet, and [`Params::nearest`] tries one.
+    let t = t + turns(turns_toward(t, mid(hull(se.0, se.1))));
+    Some((t.lo(), t.hi()))
+}
+
+/// The one whole number of turns `x` holds; `None` where it holds none,
+/// or is so wide that it could hold another.
+fn whole_turns(x: Interval) -> Option<f64> {
+    if !(x.is_certified() && x.hi() - x.lo() < 1.0) {
+        return None;
+    }
+    let k = (mid(x) / TURN).round();
+    let whole = turns(k);
+    (x.lo() <= whole.hi() && whole.lo() <= x.hi()).then_some(k)
 }
 
 /// **`rim`'s one use, where its image is a coordinate line whose moving
@@ -9202,6 +9277,33 @@ fn present_chart_in<'a>(
                                 }
                                 iso_params(piece.surface, b.edges.get(e)?, range)
                             })
+                        },
+                    )
+                }
+                // Two edges of one circle, covering the side across their
+                // common vertex: its parameters are the circle's, off one
+                // edge's row ([`seam_params`]), which reads none in a pose.
+                // For a whole side, as one edge's are ([`Along::over`]): any
+                // other is zero under the graph by its edges
+                // ([`Along::under_graph`]), and given parameters would be
+                // asked by them.
+                Some(&[e, o]) if on_edges && a.whole => {
+                    let params = b
+                        .edges
+                        .get(e)
+                        .zip(b.edges.get(o))
+                        .and_then(|(e, o)| seam_params(e, o, range))
+                        .map(|t| Params {
+                            t,
+                            periodic: true,
+                            lap_width: None,
+                        });
+                    Zero::Side(
+                        side,
+                        Along {
+                            on_edges,
+                            params,
+                            ..a
                         },
                     )
                 }
@@ -23796,7 +23898,11 @@ fn sign_on(
             let run = c.run.map(|r| r.edge);
             let zero = match (on, psi) {
                 (Some(on), Psi::Graph { piece, .. }) => {
-                    debug_assert_eq!(on.edges.len(), 1, "a graph separator holds one edge");
+                    debug_assert_eq!(
+                        on.edges.len(),
+                        1,
+                        "a graph a curve is read under lists the curve's edge alone"
+                    );
                     on.holds(&c.along, false)
                         && c.along.under_graph(*piece, on.run.as_ref())
                         && run.is_none_or(|o| on.run.is_some_and(|r| r.edge == o))
@@ -28661,8 +28767,8 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
     (lo < hi).then_some((lo, hi))
 }
 
-/// **The shared edge's graphs**: one shared edge, projected onto the
-/// plane of `t`, and `m`, bisecting the faces' headings about `t`
+/// **The shared edge's graphs**: one shared edge, or two that are arcs of
+/// one circle, on the one carrier, projected onto the plane of `t`, and `m`, bisecting the faces' headings about `t`
 /// ([`bisector`]). `t` is a choice, and each choice is a separator of
 /// its own: the edge's direction over the piece both images can reach,
 /// and, at a run, first a direction square to both faces' leaving
@@ -28727,7 +28833,13 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
 /// point past the shared cell: the other is that curve's continuation
 /// on one conic, which `e`'s carrier over the piece holds, or the edge
 /// it runs on along, which the graph's run holds. No end is listed, as
-/// across one.
+/// across one. **Where neither face is read along a curve but both by a
+/// side along the two edges** ([`seam_of`]), two arcs of one circle that is
+/// a coordinate line of both charts, the edge is either of them and the
+/// other lies on its carrier: both sides have their parameters on
+/// it across the vertex ([`seam_params`]), the piece is grown to hold them,
+/// and the graph lists both edges, since `ψ` vanishes on the circle over
+/// the piece.
 fn graphs_of<'a>(
     x: &Piece<'a>,
     y: &Piece<'a>,
@@ -28750,6 +28862,32 @@ fn graph_of<'a>(
     graphs_of(x, y, near, px, py).next()
 }
 
+/// **Whether `a` is a side along both the edges `both`**, the two the pair
+/// shares, with its parameters on the circle they are arcs of
+/// ([`seam_params`]).
+fn lists_both(a: &Along, both: [EdgeKey; 2]) -> bool {
+    a.params.is_some() && a.edges.len() == 2 && both.iter().all(|k| a.edges.contains(k))
+}
+
+/// **The pair's two shared edges, where both faces are read by a side along
+/// both** ([`lists_both`]); `None` where the pair shares one or more than
+/// two, or either face is read otherwise.
+fn seam_of(
+    x: &Boundary,
+    near: &Near,
+    px: &Presented<'_>,
+    py: &Presented<'_>,
+) -> Option<[EdgeKey; 2]> {
+    let &[(e, _), (o, _)] = near.edges.as_slice() else {
+        return None;
+    };
+    let both = [x.edges.get(e)?.key, x.edges.get(o)?.key];
+    [px, py]
+        .iter()
+        .all(|p| matches!(&p.zero, Zero::Side(_, a) if lists_both(a, both)))
+        .then_some(both)
+}
+
 /// [`graphs_of`]'s graphs. What every graph shares (the edge, its
 /// piece, the run's end, both faces' headings) is read here once, and
 /// `None` is any of it unread; the iterator then builds each graph only
@@ -28763,6 +28901,7 @@ fn graph_pieces<'a>(
     py: &Presented<'_>,
 ) -> Option<impl Iterator<Item = (Psi, On)>> {
     let alone = vertex_alone(&near.edges, &near.vertices);
+    let seam = seam_of(x.boundary, near, px, py);
     let (e, vertices) = match (near.edges.as_slice(), alone) {
         // Across a shared edge no end is listed: the piece is not argued
         // to hold an end's parameter, as below it holds `V`'s.
@@ -28777,7 +28916,9 @@ fn graph_pieces<'a>(
                 },
                 _ => None,
             };
-            let key = along(px).or_else(|| along(py))?;
+            let key = along(px)
+                .or_else(|| along(py))
+                .or_else(|| seam.map(|[e, _]| e))?;
             let e = near
                 .edges
                 .iter()
@@ -28851,7 +28992,9 @@ fn graph_pieces<'a>(
                     (c.past.is_some() && c.run.is_none())
                         || c.misses_by_a_rounding(p, ending, reached, span)
                 });
-            (along.edges == [e.key] && grows).then_some(ending)
+            let listed =
+                seam.map_or_else(|| along.edges == [e.key], |both| lists_both(along, both));
+            (listed && grows).then_some(ending)
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
@@ -28904,7 +29047,7 @@ fn graph_pieces<'a>(
         .as_ref()
         .and_then(|end| square_to_both(px, py, carrier_direction(&laps, (end.at, end.at))?));
     let on = On {
-        edges: vec![e.key],
+        edges: seam.map_or_else(|| vec![e.key], |both| both.to_vec()),
         vertices,
         whole: false,
         run: end,
@@ -70098,6 +70241,7 @@ mod presentation_rows {
     mod corner_on_its_edge_rows;
     #[cfg(test)]
     mod cut_corner_rows;
+    mod seam_rows;
     #[cfg(test)]
     mod shared_run_rows;
     #[cfg(test)]
