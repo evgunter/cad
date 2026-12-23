@@ -5,45 +5,32 @@ metadata:
   type: feedback
 ---
 
-**The principle (Ev, 2026-12-23): hosted CI is there to speed you up.
-Where a local run is faster, it is always preferred, and it counts.** A
-change is verified once, not both ways. The rule lanes follow, and what
-a local run has to cover to stand in for the gate, is section 2 of
-`docs/prompts/implementer-discipline.md`.
+**A change is verified once, whichever way is faster, locally or on
+hosted CI** (Ev, 2026-12-23). What a local run has to cover to stand in
+for the gate is in section 2 of
+`docs/prompts/implementer-discipline.md`. Running the gate locally "to
+be safe" and then waiting for CI pays twice for one check.
 
-**Which is faster is the whole calculus, and it moves.** Hosted rows run
-in parallel on GitHub hardware, while the same rows locally serialize
-behind one box's cores, and a cold local build alone can outlast the
-hosted gate. Against that, count the wait for a runner
-(`python3 scripts/ci-busy.py queue`) and whether the box is otherwise
-idle, as a lane's own cloud session often is.
+**Which is faster changes.** Hosted jobs run in parallel, and one
+machine runs them one after another, so a cold local build can outlast
+the whole gate. Against that, count the wait for a runner (
+`python3 scripts/ci-busy.py queue`), and whether the machine is otherwise idle,
+as a lane's own cloud session often is.
 
-While iterating, before the change is ready to verify:
+**While iterating, run what is likely to fail for this kind of change**
+and shows it in minutes:
 
-- Feature work: the touched-crate suites at default ε (their Interval
-  lane rows included — every build compiles them). That is the
-  standard implementer brief.
-- Cross-cutting mechanical sweeps: "touched crates" ≈ the workspace and
-  per-suite failure probability is tiny — workspace `cargo check` + the
-  unit's own self-test + a spot suite per converted-site class.
-- A KNOWN gate failure: always reproduce locally first; the red→fix→
-  re-push loop is fast precisely because the reproduction is targeted.
+- a feature: the touched crates' suites at the default ε, Interval rows
+  included;
+- a mechanical sweep over many crates: `cargo check` on the workspace,
+  the unit's own test, and one suite for each kind of site that was
+  converted;
+- a gate failure that you know of: always reproduce it locally first.
 
-Running the gate locally "to be safe" and then waiting for it on CI
-as well: never. That is the same check paid for twice.
+An implementer's brief names that scope, and says which of the two
+verifies the finished change.
 
 **Committed measurements come from hosted CI only.** A timing or a
-rendered frame is worth nothing without the box that produced it, so
-one reproducible box class produces every committed number and every
-sample carries its own environment block; local runs read that history
-and report against it, and are never committed
-([[freecad-render-lane]]). Where an exact deterministic counter exists
-(predicate decision counts, cell counts), reach for it before a
-stopwatch.
-
-**How to apply:** when writing an implementer brief, pick the local
-scope by asking what failures are LIKELY for this change shape and what
-runs surface them in minutes — write that, and say which of the two
-verifies the finished change. Do not enumerate rules; apply the
-principle. Related:
-[[agent-lane-operations]], [[cad-working-style]].
+rendered frame means nothing without the machine that made it, so one
+kind of machine makes them all. A local run reads that history and is
+never committed ([[perf-measurement-lane]], [[freecad-render-lane]]).
