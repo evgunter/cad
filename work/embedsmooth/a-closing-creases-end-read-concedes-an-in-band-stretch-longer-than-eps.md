@@ -6,7 +6,6 @@ status: parked
 opened: 2026-12-20
 priority: P1
 cost: M
-design: false
 blocked_on: [9707]
 ---
 
