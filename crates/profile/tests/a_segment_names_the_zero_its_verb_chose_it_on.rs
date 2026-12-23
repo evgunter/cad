@@ -10,7 +10,12 @@
 //! variable, where a segment rests on something open, and written, where
 //! none does. Red where the verb drops the Zero.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::result_large_err
+)]
 
 use crate::common::tol;
 use geom_core::sym::deferred::{rests_or_why, with_deferred_session};

@@ -22,6 +22,8 @@ use sweep::{PathLeg, Revolution, RevolveAxis, path_sweep};
 use topo::Body;
 
 type S = Sym<f64>;
+/// A closed outline: each vertex with the bulge of the segment it starts.
+type Meridian = Vec<(Point2<S>, S)>;
 
 fn p(name: &str, v: f64) -> S {
     Sym::param(ParamSymbol::new(test_utils::symbol_id(name)), v)
@@ -63,7 +65,7 @@ fn is_plane(s: &Surface<S>) -> bool {
     matches!(s, Surface::Plane { .. })
 }
 
-fn revolved(meridian: Vec<(Point2<S>, S)>) -> Body<S> {
+fn revolved(meridian: Meridian) -> Body<S> {
     revolved_about_y_at::<S>(meridian, Revolution::Full, Tol::witness())
 }
 
@@ -100,7 +102,7 @@ fn a_wall_swept_by_two_lines_rests_on_their_being_one_line() {
 /// line or circle they are pieces of. The wall is read on the second
 /// piece, whose own Zeros hold but on the cone, which reads none: what
 /// is open is the joint.
-fn split_walls(off: S) -> [(&'static str, Vec<(Point2<S>, S)>); 6] {
+fn split_walls(off: S) -> [(&'static str, Meridian); 6] {
     let straight = |x: f64, y: f64| (at(lit(x), lit(y)), lit(0.0));
     let shifted = |x: f64, y: f64| (at(lit(x) + off, lit(y)), lit(0.0));
     let raised = |x: f64, y: f64| (at(lit(x), lit(y) + off), lit(0.0));
@@ -301,10 +303,7 @@ fn a_fillets_round_end_rests_on_its_cap_being_square() {
 
 /// The corners of `meridian`'s body once each face has moved inward by
 /// its own `inward`, those that rest on something open.
-fn moved_corners(
-    meridian: Vec<(Point2<S>, S)>,
-    inward: impl Fn(&Surface<S>) -> S,
-) -> Vec<[f64; 3]> {
+fn moved_corners(meridian: Meridian, inward: impl Fn(&Surface<S>) -> S) -> Vec<[f64; 3]> {
     let mut body = revolved(meridian);
     let moves: Vec<topo::ChartMove<S>> = body
         .faces()
