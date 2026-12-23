@@ -17,6 +17,7 @@ Protocol a1a39cc344c.
 | 2026-12-23 | PR 10091 (a torus corner's curve read again over the axis its line is held on, and a rate over a sliver; into main) | M | SINGLE, full, on 8280bafca64 | 205 | Fable |
 | 2026-12-23 | PR 10100 (flat corners whose rims run on through a shared vertex, cut in two pieces; a corner's slide held; into main) | H | DUAL, concurrent on 63dc0c30ce7: a new way to certify, and the order-zero reading changed for every corner under a plane through a shared vertex | 250 | R1 Opus |
 | 2026-12-23 | PR 10055 (a sphere's pole joint read as at the pole whichever way it rounds; into main) | H | DUAL, concurrent on 2ac286466bc: a one-chart reading concedes a meeting at a shared pole over a wider set of joints | 156 | even, by the protocol's rule |
+| 2026-12-23 | PR 10109 (the question keeps each window's presentations and answers a repeated cell from them; into main) | M | SINGLE, full, on 15aca667a7 | 176 | even, by the protocol's rule |
 
 No draw was taken, and no row will be recorded, for units whose reviews were dispatched before this file on the orchestrator's standing Opus instruction from the Fable outage of 2026-12-06: PRs 9876, 9880, 9885, 9894, 9903, 9959 and the branch embedgate/pinned-two-face-pair. That instruction had lapsed; the orchestrator's error.
 
