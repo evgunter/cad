@@ -408,6 +408,10 @@ fn an_answer_is_the_edges_own_stand_off_anywhere_in_space() {
         }
     }
     assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    assert!(
+        tally.clear + tally.together > tally.in_band + tally.unread,
+        "{tally:?}"
+    );
 }
 
 /// **A whole circle as an edge**, which comes back to the point: a line, a
@@ -439,6 +443,7 @@ fn an_edge_against_a_whole_circle_reads_its_side() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(tally.clear > tally.in_band + tally.unread, "{tally:?}");
 }
 
 /// **The `Interval` lane gives the `f64` lane's answer or refuses**, on

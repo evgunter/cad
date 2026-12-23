@@ -571,19 +571,13 @@ fn a_side_read_is_the_side_the_edges_stand_on() {
             fuzz::replay()
         );
         let band = Band::new(zero, 10.0 * zero).unwrap();
-        let read = match {
-            let up = Vec3::unit_z();
-            let surface = &plane(Point3::origin(), up);
-            edge_side(
-                &a,
-                &b,
-                FaceAt {
-                    surface,
-                    normal: up,
-                },
-                band,
-            )
-        } {
+        let up = Vec3::unit_z();
+        let surface = plane(Point3::origin(), up);
+        let face = FaceAt {
+            surface: &surface,
+            normal: up,
+        };
+        let read = match edge_side(&a, &b, face, band) {
             Ok(read) => read,
             Err(EdgeSideRefusal::InBand(_)) => continue,
             Err(why) => panic!("{name}: {why:?}"),

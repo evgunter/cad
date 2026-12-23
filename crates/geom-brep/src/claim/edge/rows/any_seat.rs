@@ -479,7 +479,7 @@ fn followed(a: &Edge, b: &Edge, n: Vec3<f64>) -> Vec<(f64, f64, f64)> {
 #[test]
 fn a_side_read_is_the_side_from_any_seat() {
     let mut fuzz = fuzz::start("a_side_read_is_the_side_from_any_seat");
-    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    let mut answered = 0;
     let mut wrong = Vec::new();
     for case in 0..fuzz::scaled(60) {
         let zero = [1e-6, 1e-9, 1e-12][case % 3];
@@ -528,15 +528,6 @@ fn a_side_read_is_the_side_from_any_seat() {
             normal: seat.n(),
         };
         let answer = edge_side(&a, &b, face, band);
-        let kind = match &answer {
-            Ok(EdgeSide::Clear(_)) => "clear".to_owned(),
-            Ok(EdgeSide::Together(_)) => "together".to_owned(),
-            Ok(EdgeSide::Apart) => "apart".to_owned(),
-            Err(EdgeSideRefusal::InBand(_)) => "in band".to_owned(),
-            Err(EdgeSideRefusal::Unread(why)) => {
-                format!("unread {why:?}").chars().take(60).collect()
-            }
-        };
         let back = edge_side(&b, &a, face, band);
         match (&answer, &back) {
             (Ok(EdgeSide::Clear(x)), Ok(EdgeSide::Clear(y))) if x.side() == y.side() => {
@@ -547,7 +538,7 @@ fn a_side_read_is_the_side_from_any_seat() {
             }
             _ => {}
         }
-        *tally.entry(kind).or_default() += 1;
+        answered += usize::from(answer.is_ok());
         match answer {
             Ok(EdgeSide::Clear(clear)) => {
                 let known = clear.known();
@@ -598,6 +589,8 @@ fn a_side_read_is_the_side_from_any_seat() {
         wrong.len(),
         &wrong[..wrong.len().min(12)]
     );
+    let cases = fuzz::scaled(60);
+    assert!(answered * 2 > cases, "{answered} of {cases} answered");
 }
 
 /// **The departure's search**: a curve out of a point of a surface, near
@@ -606,11 +599,11 @@ fn a_side_read_is_the_side_from_any_seat() {
 /// before it stands off the other way past the zero.
 #[test]
 fn a_departure_answers_the_side_first_stood_clear_on() {
-    use crate::curve_face::carrier_distance::{Departed, DepartureRefusal, departed, distance};
+    use crate::curve_face::carrier_distance::{Departed, departed, distance};
     use crate::curve_pair::Span;
     use geom::Surface;
     let mut fuzz = fuzz::start("a_departure_answers_the_side_first_stood_clear_on");
-    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    let mut answered = 0;
     let mut wrong = Vec::new();
     for case in 0..fuzz::scaled(100) {
         let zero = [1e-6, 1e-9, 1e-12][case % 3];
@@ -719,33 +712,22 @@ fn a_departure_answers_the_side_first_stood_clear_on() {
             if closed { ", closed from " } else { ", from " },
             edge.from
         );
-        let key = match &answer {
-            Ok(Departed::Off { .. }) => "off",
-            Ok(Departed::On) => "on",
-            Err(DepartureRefusal::InBand(_)) => "in band",
-            Err(DepartureRefusal::Unproved) => "unproved",
-            Err(DepartureRefusal::Cross(_)) => "cross",
-            Err(DepartureRefusal::Unread) => "unread",
-        };
-        *tally.entry(format!("{kind}: {key}")).or_default() += 1;
-        match answer {
-            Ok(Departed::Off { side, .. }) => {
-                let sign = if side == NonzeroSign::Positive {
-                    1.0
-                } else {
-                    -1.0
-                };
-                let worst = if sign > 0.0 { low } else { -high };
-                if worst < -1.02 * zero {
-                    wrong.push(format!("{name}: {worst:e} the other way first"));
-                }
-                if let Some(at) = first
-                    && read[at] * sign < 0.0
-                {
-                    wrong.push(format!("{name}: clear the other way, {:e}", read[at]));
-                }
+        answered += usize::from(answer.is_ok());
+        if let Ok(Departed::Off { side, .. }) = answer {
+            let sign = if side == NonzeroSign::Positive {
+                1.0
+            } else {
+                -1.0
+            };
+            let worst = if sign > 0.0 { low } else { -high };
+            if worst < -1.02 * zero {
+                wrong.push(format!("{name}: {worst:e} the other way first"));
             }
-            _ => {}
+            if let Some(at) = first
+                && read[at] * sign < 0.0
+            {
+                wrong.push(format!("{name}: clear the other way, {:e}", read[at]));
+            }
         }
     }
     assert!(
@@ -754,6 +736,8 @@ fn a_departure_answers_the_side_first_stood_clear_on() {
         wrong.len(),
         &wrong[..wrong.len().min(12)]
     );
+    let cases = fuzz::scaled(100);
+    assert!(answered * 2 > cases, "{answered} of {cases} answered");
 }
 
 fn fuzz_length(radius: f64, case: usize) -> f64 {
@@ -808,7 +792,7 @@ fn a_closed_circle_reads_one_side_from_either_end() {
 #[test]
 fn an_interval_side_is_the_f64_side() {
     let mut fuzz = fuzz::start("an_interval_side_is_the_f64_side");
-    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    let mut answered = 0;
     let mut wrong = Vec::new();
     for case in 0..fuzz::scaled(12) {
         let zero = [1e-6, 1e-9][case % 2];
@@ -846,10 +830,8 @@ fn an_interval_side_is_the_f64_side() {
             Ok(EdgeSide::Apart) => "apart".into(),
             Err(_) => "refused".into(),
         };
-        *tally
-            .entry(format!("{at_f64} / {at_interval}"))
-            .or_default() += 1;
         let decided = |w: &str| w != "refused";
+        answered += usize::from(decided(&at_interval));
         if decided(&at_f64) && decided(&at_interval) && at_f64 != at_interval {
             wrong.push(format!(
                 "{} case {case}: {at_f64} and {at_interval}",
@@ -858,6 +840,8 @@ fn an_interval_side_is_the_f64_side() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    let cases = fuzz::scaled(12);
+    assert!(answered * 2 > cases, "{answered} of {cases} answered");
 }
 
 /// **A tight bend is no wide corner**: half a turn of radius `11ε` leaves
