@@ -1,0 +1,7 @@
+Fork: two planes' faces that share one vertex, each rim running straight through it (SHAPE B)
+Statement: embedgate/smooth-corners-problem a30b1fa257, work/embedcorner/two-planes-corners-whose-rims-run-straight-through-a-vertex-shared-alone-are-parted-by-no-separator.md
+Protocol: docs/DESIGN-FORK-PROTOCOL.md at e4f7f90fbdb
+Dispatched: 2026-12-23
+Byte 1 (arm): 229, two designers
+Byte 2 (labels): 187, odd: A is Fable, B is Opus
+Exact versions: to be filled in from each session's last_served_model.
