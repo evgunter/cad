@@ -1487,6 +1487,8 @@ mod shell10_r2_dump;
 
 #[path = "a_whole_rim_reads_its_gap_over_a_tilt_interval.rs"]
 mod a_whole_rim_reads_its_gap_over_a_tilt_interval;
+#[path = "review_9982_union_held_panic.rs"]
+mod review_9982_union_held_panic;
 #[path = "cross_solid_apart.rs"]
 mod cross_solid_apart;
 
