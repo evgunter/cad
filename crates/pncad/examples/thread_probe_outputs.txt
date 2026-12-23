@@ -1,0 +1,1432 @@
+##### ax-q-m1.5.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=0.00025 eps=1e-9
+TOOL built [0.08s] faces=5
+TOOL finished [0.08s] 
+STRAY from the true helicoid 1.984e-3 mm (first turn 1.984e-3 mm)
+BOOLEAN built [5.05s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [1.37s] ok
+REFERENCE [0.01s] V=62.663229 mm3 (tool's share 0.954022)
+VOLUME [0.96s] 62.664329 +- 4.6e-4 mm3, stop Met; against reference +1.099e-3 mm3, +1.15e-3 of the tool's share
+MESH [0.02s] chord=0.01mm triangles=3856 volume=62.453527 mm3 (-2.097e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=27269
+EXIT 0 after 7s, load 6.57
+
+##### ax-q-m3.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=0.0005 eps=1e-9
+TOOL built [0.08s] faces=5
+TOOL finished [0.08s] 
+STRAY from the true helicoid 1.984e-3 mm (first turn 1.984e-3 mm)
+BOOLEAN built [5.08s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [1.48s] ok
+REFERENCE [0.01s] V=62.663229 mm3 (tool's share 0.954022)
+VOLUME [1.06s] 62.664317 +- 2.1e-4 mm3, stop Met; against reference +1.088e-3 mm3, +1.14e-3 of the tool's share
+MESH [0.02s] chord=0.01mm triangles=3856 volume=62.453527 mm3 (-2.097e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=29959
+EXIT 0 after 8s, load 6.54
+
+##### both-a.1.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.63s] faces=5
+TOOL finished [2.55s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 60s, load 5.75
+
+##### both-a1.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.67s] faces=5
+TOOL finished [2.58s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [3.23s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(5v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(5v1) may be blank edge (r 3.0000, 0.00 deg, z 1.6000) to (r 3.0000, 180.00 deg, z 1.6000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(5v1) may be tool edge (r 3.2000, 57.30 deg, z -1.1696) to (r 3.2000, 57.30 deg, z 1.8304)
+EXIT 0 after 8s, load 5.79
+
+##### both-a2.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.93s] faces=5
+TOOL finished [1.81s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [1.03s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(1v1), face: FaceKey(4v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  FaceKey(4v1) may be blank:cylinder
+  EdgeKey(1v1) may be blank edge (r 3.0000, 0.00 deg, z 0.0000) to (r 3.0000, 180.00 deg, z 0.0000)
+  FaceKey(4v1) may be tool:tool lower flank (spline)
+  EdgeKey(1v1) may be tool edge (r 3.2000, 114.59 deg, z -0.2304) to (r 3.2000, 114.59 deg, z -1.1696)
+EXIT 0 after 5s, load 5.73
+
+##### both-a3.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.98s] faces=5
+TOOL finished [1.96s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 60s, load 5.79
+
+##### both-a4.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.63s] faces=5
+TOOL finished [1.80s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [4.69s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(6v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(6v1) may be blank edge (r 3.0000, 180.00 deg, z 1.6000) to (r 3.0000, 0.00 deg, z 1.6000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(6v1) may be tool edge (r 2.3866, -130.82 deg, z -0.7000) to (r 2.3866, -130.82 deg, z 2.3000)
+EXIT 0 after 8s, load 5.69
+
+##### both-a5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.09s] faces=5
+TOOL finished [2.02s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 60s, load 5.38
+
+##### both-arc4.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=4 scale=0.001 eps=1e-9
+TOOL built [1.89s] faces=5
+TOOL finished [2.04s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 60s, load 5.81
+
+##### both-dump.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.33s] faces=5
+TOOL finished [1.46s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [0.67s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(1v1), face: FaceKey(4v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  FaceKey(4v1) may be blank:cylinder
+  EdgeKey(1v1) may be blank edge (r 3.0000, 0.00 deg, z 0.0000) to (r 3.0000, 180.00 deg, z 0.0000)
+  FaceKey(4v1) may be tool:tool lower flank (spline)
+  EdgeKey(1v1) may be tool edge (r 3.2000, 20.05 deg, z -0.2304) to (r 3.2000, 20.05 deg, z -1.1696)
+EXIT 0 after 3s, load 6.23
+
+##### both-e12.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-12
+TOOL built [1.78s] faces=5
+TOOL finished [1.91s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 60s, load 5.58
+
+##### both-n12.txt
+CASE how=axial op=cut turns=3 per_turn=12 stations=37 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.53s] faces=5
+TOOL finished [1.53s] 
+STRAY from the true helicoid 6.366e-3 mm (first turn 6.366e-3 mm)
+EXIT 124 after 60s, load 5.51
+
+##### both-n24.txt
+CASE how=axial op=cut turns=3 per_turn=24 stations=73 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.87s] faces=5
+TOOL finished [3.47s] 
+STRAY from the true helicoid 4.178e-4 mm (first turn 4.178e-4 mm)
+BOOLEAN refused [2.07s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(1v1), face: FaceKey(4v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  FaceKey(4v1) may be blank:cylinder
+  EdgeKey(1v1) may be blank edge (r 3.0000, 0.00 deg, z 0.0000) to (r 3.0000, 180.00 deg, z 0.0000)
+  FaceKey(4v1) may be tool:tool lower flank (spline)
+  EdgeKey(1v1) may be tool edge (r 3.2000, 20.05 deg, z -0.2304) to (r 3.2000, 20.05 deg, z -1.1696)
+EXIT 0 after 8s, load 5.87
+
+##### both-s1.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=1 eps=1e-9
+TOOL built [2.01s] faces=5
+TOOL finished [2.25s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 60s, load 5.45
+
+##### both-sweep-a1.txt
+CASE how=sweep op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.76s] faces=5
+TOOL finished [1.74s] 
+STRAY from the true helicoid 3.067e-1 mm (first turn 1.568e-1 mm); from the exact rolling carry 2.235e-3 mm; roll per turn 19.072 deg
+BOOLEAN refused [4.14s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(5v1), face: FaceKey(3v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  FaceKey(3v1) may be blank:cylinder
+  EdgeKey(5v1) may be blank edge (r 3.0000, 0.00 deg, z 1.6000) to (r 3.0000, 180.00 deg, z 1.6000)
+  FaceKey(3v1) may be tool:tool back wall (spline)
+  EdgeKey(5v1) may be tool edge (r 3.2001, 57.74 deg, z -1.1690) to (r 3.5031, 57.38 deg, z 2.2140)
+EXIT 0 after 8s, load 5.87
+
+##### both-sweep.txt
+CASE how=sweep op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.72s] faces=5
+TOOL finished [1.97s] 
+STRAY from the true helicoid 3.067e-1 mm (first turn 1.568e-1 mm); from the exact rolling carry 2.235e-3 mm; roll per turn 19.072 deg
+BOOLEAN refused [2.75s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(5v1), face: FaceKey(3v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  FaceKey(3v1) may be blank:cylinder
+  EdgeKey(5v1) may be blank edge (r 3.0000, 0.00 deg, z 1.6000) to (r 3.0000, 180.00 deg, z 1.6000)
+  FaceKey(3v1) may be tool:tool back wall (spline)
+  EdgeKey(5v1) may be tool edge (r 3.2001, 20.49 deg, z -1.1690) to (r 3.5031, 20.14 deg, z 2.2140)
+EXIT 0 after 7s, load 5.77
+
+##### cut-axial-1-out.txt
+CASE how=axial op=cut turns=1 per_turn=16 stations=17 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.3 arcs=2 eps=1e-9
+TOOL built [0.66s] faces=5
+TOOL finished [0.47s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [38.89s] kind=Seamed solids=1 faces=7 (spline 2, cylinder 2, plane 3) edges=15
+RESULT re-finished [10.17s] ok
+REFERENCE [0.02s] V=35.610950 mm3 (tool's share 1.145684)
+VOLUME [7.56s] 35.611232 +- 1.2e-4 mm3, stop Met; against reference +2.824e-4 mm3, +2.46e-4 of the tool's share
+MESH [0.05s] chord=0.01mm triangles=5658 volume=35.529780 mm3 (-8.117e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=72724
+EXIT 0 after 58s
+
+##### cut-axial-1.txt
+CASE how=axial op=cut turns=1 per_turn=16 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 eps=1e-9
+TOOL built [0.64s] faces=5
+TOOL finished [0.82s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [50.09s] kind=Seamed solids=1 faces=9 (spline 2, cylinder 3, plane 4) edges=21
+RESULT re-finished [19.97s] ok
+REFERENCE [0.01s] V=81.006914 mm3 (tool's share 3.816087)
+VOLUME [15.85s] 81.007213 +- 3.6e-4 mm3, stop Met; against reference +2.982e-4 mm3, +7.82e-5 of the tool's share
+MESH [0.08s] chord=0.01mm triangles=13960 volume=80.892669 mm3 (-1.142e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=104851
+EXIT 0 after 87s
+
+##### cut-axial-10-both.txt
+CASE how=axial op=cut turns=10 per_turn=16 stations=161 ends=both sec=tri proud=0.2 depth=0.613434328 len=8.600000000000001 arcs=2 eps=1e-9
+TOOL built [9.38s] faces=5
+TOOL finished [7.38s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 1200s, load 9.96
+
+##### cut-axial-10-out.txt
+CASE how=axial op=cut turns=10 per_turn=16 stations=161 ends=out sec=tri proud=0.2 depth=0.613434328 len=10.3 arcs=2 eps=1e-9
+TOOL built [4.96s] faces=5
+TOOL finished [4.80s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 1200s
+
+##### cut-axial-10.txt
+CASE how=axial op=cut turns=10 per_turn=16 stations=161 ends=in sec=tri proud=0.2 depth=0.613434328 len=12 arcs=2 eps=1e-9
+TOOL built [5.45s] faces=5
+TOOL finished [4.89s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 1200s
+
+##### cut-axial-3-both.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 eps=1e-9
+TOOL built [2.26s] faces=5
+TOOL finished [1.77s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [0.88s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(1v1), face: FaceKey(4v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  FaceKey(4v1) may be blank:cylinder
+  FaceKey(4v1) may be tool:tool lower flank (spline)
+EXIT 0 after 5s
+
+##### cut-axial-3-out.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=out sec=tri proud=0.2 depth=0.613434328 len=3.3 arcs=2 eps=1e-9
+TOOL built [1.39s] faces=5
+TOOL finished [1.51s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [355.26s] kind=Seamed solids=1 faces=11 (spline 2, cylinder 6, plane 3) edges=27
+RESULT re-finished [199.10s] ok
+REFERENCE [0.03s] V=84.528301 mm3 (tool's share 8.777001)
+VOLUME [284.98s] 84.526452 +- 7.0e-4 mm3, stop Met; against reference -1.849e-3 mm3, -2.11e-4 of the tool's share
+MESH [0.26s] chord=0.01mm triangles=33182 volume=84.466871 mm3 (-6.143e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=264618
+EXIT 0 after 843s
+
+##### cut-axial-3.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=in sec=tri proud=0.2 depth=0.613434328 len=5 arcs=2 eps=1e-9
+TOOL built [1.45s] faces=5
+TOOL finished [1.37s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [381.46s] kind=Seamed solids=1 faces=13 (spline 2, cylinder 7, plane 4) edges=33
+RESULT re-finished [208.85s] ok
+REFERENCE [0.01s] V=129.923408 mm3 (tool's share 11.448262)
+VOLUME [290.04s] 129.921477 +- 9.0e-4 mm3, stop Met; against reference -1.931e-3 mm3, -1.69e-4 of the tool's share
+MESH [0.22s] chord=0.01mm triangles=41274 volume=129.806305 mm3 (-1.171e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=296863
+EXIT 0 after 884s
+
+##### cut-axial-h-out.txt
+CASE how=axial op=cut turns=0.5 per_turn=16 stations=9 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.4 arcs=2 eps=1e-9
+TOOL built [0.36s] faces=5
+TOOL finished [0.36s] 
+STRAY from the true helicoid 2.074e-3 mm (first turn 2.074e-3 mm)
+BOOLEAN built [16.40s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=18
+RESULT re-finished [5.85s] ok
+REFERENCE [0.01s] V=38.143699 mm3 (tool's share 1.440369)
+VOLUME [4.99s] 38.144312 +- 1.5e-4 mm3, stop Met; against reference +6.135e-4 mm3, +4.26e-4 of the tool's share
+MESH [0.08s] chord=0.01mm triangles=5894 volume=38.041782 mm3 (-1.019e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=56841
+EXIT 0 after 28s
+
+##### cut-axial-h.txt
+CASE how=axial op=cut turns=0.5 per_turn=16 stations=9 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.5 arcs=2 eps=1e-9
+TOOL built [0.31s] faces=5
+TOOL finished [0.28s] 
+STRAY from the true helicoid 2.074e-3 mm (first turn 2.074e-3 mm)
+BOOLEAN built [17.29s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=18
+RESULT re-finished [6.96s] ok
+REFERENCE [0.02s] V=68.777791 mm3 (tool's share 1.908044)
+VOLUME [4.83s] 68.778635 +- 2.1e-4 mm3, stop Met; against reference +8.435e-4 mm3, +4.42e-4 of the tool's share
+MESH [0.07s] chord=0.01mm triangles=7136 volume=68.588702 mm3 (-1.891e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=57216
+EXIT 0 after 30s
+
+##### cut-axial-q-out.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.15 arcs=2 eps=1e-9
+TOOL built [0.11s] faces=5
+TOOL finished [0.07s] 
+STRAY from the true helicoid 1.984e-3 mm (first turn 1.984e-3 mm)
+BOOLEAN built [8.57s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=18
+RESULT re-finished [3.43s] ok
+REFERENCE [0.01s] V=31.984193 mm3 (tool's share 0.531291)
+VOLUME [1.38s] 31.984766 +- 5.0e-5 mm3, stop Met; against reference +5.729e-4 mm3, +1.08e-3 of the tool's share
+MESH [0.02s] chord=0.01mm triangles=2614 volume=31.879734 mm3 (-1.045e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=33591
+EXIT 0 after 13s
+
+##### cut-axial-q.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 eps=1e-9
+TOOL built [0.06s] faces=5
+TOOL finished [0.06s] 
+STRAY from the true helicoid 1.984e-3 mm (first turn 1.984e-3 mm)
+BOOLEAN built [4.52s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [1.03s] ok
+REFERENCE [0.01s] V=62.663229 mm3 (tool's share 0.954022)
+VOLUME [0.60s] 62.664313 +- 1.9e-4 mm3, stop Met; against reference +1.083e-3 mm3, +1.14e-3 of the tool's share
+MESH [0.01s] chord=0.01mm triangles=3856 volume=62.453527 mm3 (-2.097e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=32598
+EXIT 0 after 6s
+
+##### cut-axial-q32.txt
+CASE how=axial op=cut turns=0.25 per_turn=32 stations=9 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 eps=1e-9
+TOOL built [0.32s] faces=5
+TOOL finished [0.31s] 
+STRAY from the true helicoid 1.331e-4 mm (first turn 1.331e-4 mm)
+BOOLEAN built [7.12s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [3.61s] ok
+REFERENCE [0.01s] V=62.663229 mm3 (tool's share 0.954022)
+VOLUME [3.07s] 62.663261 +- 5.7e-5 mm3, stop Met; against reference +3.117e-5 mm3, +3.27e-5 of the tool's share
+MESH [0.05s] chord=0.01mm triangles=2996 volume=62.452482 mm3 (-2.107e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=35015
+EXIT 0 after 15s
+
+##### cut-axial-trap-1.txt
+CASE how=axial op=cut turns=1 per_turn=16 stations=17 ends=in sec=trap proud=0.08 depth=0.541265877 len=3 arcs=2 eps=1e-9
+TOOL built [0.58s] faces=6
+TOOL finished [0.61s] 
+STRAY from the true helicoid 1.995e-3 mm (first turn 1.995e-3 mm)
+BOOLEAN built [43.82s] kind=Seamed solids=1 faces=10 (spline 3, cylinder 3, plane 4) edges=24
+RESULT re-finished [24.37s] ok
+REFERENCE [0.03s] V=79.505872 mm3 (tool's share 5.317130)
+VOLUME [26.74s] 79.506225 +- 3.3e-4 mm3, stop Met; against reference +3.530e-4 mm3, +6.64e-5 of the tool's share
+MESH [0.28s] chord=0.01mm triangles=11924 volume=79.400078 mm3 (-1.058e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=111737
+EXIT 0 after 97s
+
+##### cut-axial-trap-q.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=trap proud=0.08 depth=0.541265877 len=2.25 arcs=2 eps=1e-9
+TOOL built [0.12s] faces=6
+TOOL finished [0.07s] 
+STRAY from the true helicoid 1.909e-3 mm (first turn 1.909e-3 mm)
+BOOLEAN built [7.64s] kind=Seamed solids=1 faces=9 (spline 3, cylinder 2, plane 4) edges=18
+RESULT re-finished [1.83s] ok
+REFERENCE [0.02s] V=62.287969 mm3 (tool's share 1.329282)
+VOLUME [1.26s] 62.289263 +- 1.8e-4 mm3, stop Met; against reference +1.294e-3 mm3, +9.74e-4 of the tool's share
+MESH [0.02s] chord=0.01mm triangles=3288 volume=62.080696 mm3 (-2.073e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=35644
+EXIT 0 after 11s
+
+##### cut-sweep-1-out.txt
+CASE how=sweep op=cut turns=1 per_turn=16 stations=17 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.3 arcs=2 eps=1e-9
+TOOL built [0.45s] faces=5
+TOOL finished [0.46s] 
+STRAY from the true helicoid 1.571e-1 mm (first turn 1.567e-1 mm); from the exact rolling carry 2.128e-3 mm; roll per turn 19.072 deg
+BOOLEAN built [31.68s] kind=Seamed solids=1 faces=7 (spline 2, cylinder 2, plane 3) edges=15
+RESULT re-finished [10.28s] ok
+REFERENCE [0.09s] V=35.575886 mm3 (tool's share 1.180748)
+VOLUME [7.66s] 35.576129 +- 1.8e-4 mm3, stop Met; against reference +2.428e-4 mm3, +2.06e-4 of the tool's share
+MESH [0.09s] chord=0.01mm triangles=6048 volume=35.491502 mm3 (-8.438e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=69553
+EXIT 0 after 51s
+
+##### cut-sweep-1.txt
+CASE how=sweep op=cut turns=1 per_turn=16 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 eps=1e-9
+TOOL built [1.01s] faces=5
+TOOL finished [1.13s] 
+STRAY from the true helicoid 1.571e-1 mm (first turn 1.567e-1 mm); from the exact rolling carry 2.128e-3 mm; roll per turn 19.072 deg
+BOOLEAN refused [10.23s] Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.401082612985077e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_pierce_sector_side_curved") } }
+TEXT whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 5.401082612985077e-9 lies inside the ambiguity band (1e-9, 1e-8)
+EXIT 0 after 12s
+
+##### cut-sweep-3.txt
+CASE how=sweep op=cut turns=3 per_turn=16 stations=49 ends=in sec=tri proud=0.2 depth=0.613434328 len=5 arcs=2 eps=1e-9
+TOOL built [1.94s] faces=5
+TOOL finished [1.91s] 
+STRAY from the true helicoid 3.067e-1 mm (first turn 1.568e-1 mm); from the exact rolling carry 2.235e-3 mm; roll per turn 19.072 deg
+BOOLEAN refused [56.07s] Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.401082513247513e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_pierce_sector_side_curved") } }
+TEXT whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 5.401082513247513e-9 lies inside the ambiguity band (1e-9, 1e-8)
+EXIT 0 after 60s
+
+##### cut-sweep-h.txt
+CASE how=sweep op=cut turns=0.5 per_turn=16 stations=9 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.5 arcs=2 eps=1e-9
+TOOL built [0.31s] faces=5
+TOOL finished [0.32s] 
+STRAY from the true helicoid 8.395e-2 mm (first turn 8.395e-2 mm); from the exact rolling carry 2.088e-3 mm; roll per turn 19.072 deg
+BOOLEAN refused [2.12s] Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.3972595578000835e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_pierce_sector_side_curved") } }
+TEXT whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 5.3972595578000835e-9 lies inside the ambiguity band (1e-9, 1e-8)
+EXIT 0 after 3s
+
+##### cut-sweep-q-out.txt
+CASE how=sweep op=cut turns=0.25 per_turn=16 stations=5 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.15 arcs=2 eps=1e-9
+TOOL built [0.07s] faces=5
+TOOL finished [0.08s] 
+STRAY from the true helicoid 4.318e-2 mm (first turn 4.318e-2 mm); from the exact rolling carry 1.988e-3 mm; roll per turn 19.072 deg
+BOOLEAN refused [0.79s] Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(7.07120871465671e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_pierce_sector_side_curved") } }
+TEXT whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 7.07120871465671e-9 lies inside the ambiguity band (1e-9, 1e-8)
+EXIT 0 after 1s
+
+##### cut-sweep-q.txt
+CASE how=sweep op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 eps=1e-9
+TOOL built [0.04s] faces=5
+TOOL finished [0.04s] 
+STRAY from the true helicoid 4.318e-2 mm (first turn 4.318e-2 mm); from the exact rolling carry 1.988e-3 mm; roll per turn 19.072 deg
+BOOLEAN refused [0.51s] Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.7187513697788405e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_pierce_sector_side_curved") } }
+TEXT whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 5.7187513697788405e-9 lies inside the ambiguity band (1e-9, 1e-8)
+EXIT 0 after 1s
+
+##### fl-both-0.0.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [5.91s] faces=5
+TOOL finished [5.60s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 8.46
+
+##### fl-both-0.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [5.96s] faces=5
+TOOL finished [5.02s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [1.85s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(1v1), face: FaceKey(4v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  FaceKey(4v1) may be blank:cylinder
+  EdgeKey(1v1) may be blank edge (r 3.0000, 0.00 deg, z 0.0000) to (r 3.0000, 180.00 deg, z 0.0000)
+  FaceKey(4v1) may be tool:tool lower flank (spline)
+  EdgeKey(1v1) may be tool edge (r 3.2000, 28.65 deg, z -0.2304) to (r 3.2000, 28.65 deg, z -1.1696)
+EXIT 0 after 13s, load 10.00
+
+##### fl-both-1.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [5.82s] faces=5
+TOOL finished [4.56s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 9.75
+
+##### fl-both-2.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [4.90s] faces=5
+TOOL finished [4.42s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 11.00
+
+##### fl-both-3.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [3.58s] faces=5
+TOOL finished [3.50s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 11.70
+
+##### fl-both-4.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [6.13s] faces=5
+TOOL finished [5.60s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 11.87
+
+##### fl-both-5.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [5.18s] faces=5
+TOOL finished [4.34s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 11.62
+
+##### fl-both-6.0.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [3.52s] faces=5
+TOOL finished [3.59s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 11.30
+
+##### fl-both32-0.0.txt
+CASE how=axial op=cut turns=3 per_turn=32 stations=97 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [9.17s] faces=5
+TOOL finished [7.98s] 
+STRAY from the true helicoid 1.331e-4 mm (first turn 1.331e-4 mm)
+EXIT 124 after 25s, load 9.69
+
+##### fl-both32-0.5.txt
+CASE how=axial op=cut turns=3 per_turn=32 stations=97 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [9.38s] faces=5
+TOOL finished [8.20s] 
+STRAY from the true helicoid 1.331e-4 mm (first turn 1.331e-4 mm)
+BOOLEAN refused [3.99s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(1v1), face: FaceKey(4v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  FaceKey(4v1) may be blank:cylinder
+  EdgeKey(1v1) may be blank edge (r 3.0000, 0.00 deg, z 0.0000) to (r 3.0000, 180.00 deg, z 0.0000)
+  FaceKey(4v1) may be tool:tool lower flank (spline)
+  EdgeKey(1v1) may be tool edge (r 3.2000, 28.65 deg, z -0.2304) to (r 3.2000, 28.65 deg, z -1.1696)
+EXIT 0 after 22s, load 9.81
+
+##### fl-both32-1.5.txt
+CASE how=axial op=cut turns=3 per_turn=32 stations=97 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [9.63s] faces=5
+TOOL finished [7.01s] 
+STRAY from the true helicoid 1.331e-4 mm (first turn 1.331e-4 mm)
+EXIT 124 after 25s, load 11.00
+
+##### fl-both32-2.5.txt
+CASE how=axial op=cut turns=3 per_turn=32 stations=97 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [9.38s] faces=5
+TOOL finished [6.76s] 
+STRAY from the true helicoid 1.331e-4 mm (first turn 1.331e-4 mm)
+EXIT 124 after 25s, load 11.56
+
+##### fl-both32-3.5.txt
+CASE how=axial op=cut turns=3 per_turn=32 stations=97 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [7.06s] faces=5
+TOOL finished [11.10s] 
+STRAY from the true helicoid 1.331e-4 mm (first turn 1.331e-4 mm)
+EXIT 124 after 25s, load 12.03
+
+##### fl-both32-4.5.txt
+CASE how=axial op=cut turns=3 per_turn=32 stations=97 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [9.91s] faces=5
+TOOL finished [7.12s] 
+STRAY from the true helicoid 1.331e-4 mm (first turn 1.331e-4 mm)
+EXIT 124 after 25s, load 11.62
+
+##### fl-both32-5.5.txt
+CASE how=axial op=cut turns=3 per_turn=32 stations=97 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [8.87s] faces=5
+TOOL finished [7.09s] 
+STRAY from the true helicoid 1.331e-4 mm (first turn 1.331e-4 mm)
+EXIT 124 after 26s, load 11.34
+
+##### fl-both32-6.0.txt
+CASE how=axial op=cut turns=3 per_turn=32 stations=97 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=0.001 eps=1e-9
+TOOL built [6.07s] faces=5
+TOOL finished [4.99s] 
+STRAY from the true helicoid 1.331e-4 mm (first turn 1.331e-4 mm)
+BOOLEAN refused [7.14s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(6v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(6v1) may be blank edge (r 3.0000, 180.00 deg, z 1.6000) to (r 3.0000, 0.00 deg, z 1.6000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(6v1) may be tool edge (r 2.3866, -16.23 deg, z -0.7000) to (r 2.3866, -16.23 deg, z 2.3000)
+EXIT 0 after 18s, load 10.24
+
+##### fl-boths1-0.0.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=1 eps=1e-9
+TOOL built [5.42s] faces=5
+TOOL finished [5.12s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 8.46
+
+##### fl-boths1-0.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=1 eps=1e-9
+TOOL built [3.56s] faces=5
+TOOL finished [3.45s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 9.89
+
+##### fl-boths1-1.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=1 eps=1e-9
+TOOL built [3.82s] faces=5
+TOOL finished [3.76s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 10.57
+
+##### fl-boths1-2.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=1 eps=1e-9
+TOOL built [4.50s] faces=5
+TOOL finished [4.79s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 11.56
+
+##### fl-boths1-3.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=1 eps=1e-9
+TOOL built [4.88s] faces=5
+TOOL finished [4.13s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 11.64
+
+##### fl-boths1-4.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=1 eps=1e-9
+TOOL built [4.68s] faces=5
+TOOL finished [4.42s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 11.76
+
+##### fl-boths1-5.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=1 eps=1e-9
+TOOL built [4.40s] faces=5
+TOOL finished [4.63s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 11.34
+
+##### fl-boths1-6.0.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=both sec=tri proud=0.2 depth=0.613434328 len=1.5999999999999999 arcs=2 scale=1 eps=1e-9
+TOOL built [4.61s] faces=5
+TOOL finished [4.14s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 11.02
+
+##### fl-out-0.0.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=out sec=tri proud=0.2 depth=0.613434328 len=3.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [6.08s] faces=5
+TOOL finished [5.66s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [10.43s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(6v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(6v1) may be blank edge (r 3.0000, 180.00 deg, z 3.3000) to (r 3.0000, 0.00 deg, z 3.3000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(6v1) may be tool edge (r 2.3866, 0.00 deg, z 1.0000) to (r 2.3866, -0.00 deg, z 4.0000)
+EXIT 0 after 22s, load 8.46
+
+##### fl-out-0.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=out sec=tri proud=0.2 depth=0.613434328 len=3.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [5.82s] faces=5
+TOOL finished [5.05s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 9.69
+
+##### fl-out-1.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=out sec=tri proud=0.2 depth=0.613434328 len=3.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [3.90s] faces=5
+TOOL finished [3.60s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [4.59s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(5v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(5v1) may be blank edge (r 3.0000, 0.00 deg, z 3.3000) to (r 3.0000, 180.00 deg, z 3.3000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(5v1) may be tool edge (r 3.2000, 85.94 deg, z 0.5304) to (r 3.2000, 85.94 deg, z 3.5304)
+EXIT 0 after 12s, load 9.75
+
+##### fl-out-2.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=out sec=tri proud=0.2 depth=0.613434328 len=3.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [3.60s] faces=5
+TOOL finished [3.58s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [16.06s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(5v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(5v1) may be blank edge (r 3.0000, 0.00 deg, z 3.3000) to (r 3.0000, 180.00 deg, z 3.3000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(5v1) may be tool edge (r 3.2000, 143.24 deg, z 0.5304) to (r 3.2000, 143.24 deg, z 3.5304)
+EXIT 0 after 23s, load 11.61
+
+##### fl-out-3.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=out sec=tri proud=0.2 depth=0.613434328 len=3.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [4.05s] faces=5
+TOOL finished [4.40s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 25s, load 11.64
+
+##### fl-out-4.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=out sec=tri proud=0.2 depth=0.613434328 len=3.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [6.20s] faces=5
+TOOL finished [5.54s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [11.45s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(6v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(6v1) may be blank edge (r 3.0000, 180.00 deg, z 3.3000) to (r 3.0000, 0.00 deg, z 3.3000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(6v1) may be tool edge (r 2.3866, -102.17 deg, z 1.0000) to (r 2.3866, -102.17 deg, z 4.0000)
+EXIT 0 after 24s, load 11.87
+
+##### fl-out-5.5.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=out sec=tri proud=0.2 depth=0.613434328 len=3.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [3.67s] faces=5
+TOOL finished [3.41s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [15.27s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(6v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(6v1) may be blank edge (r 3.0000, 180.00 deg, z 3.3000) to (r 3.0000, 0.00 deg, z 3.3000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(6v1) may be tool edge (r 2.3866, -44.87 deg, z 1.0000) to (r 2.3866, -44.87 deg, z 4.0000)
+EXIT 0 after 22s, load 11.41
+
+##### fl-out-6.0.txt
+CASE how=axial op=cut turns=3 per_turn=16 stations=49 ends=out sec=tri proud=0.2 depth=0.613434328 len=3.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [3.91s] faces=5
+TOOL finished [4.63s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [12.01s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(6v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(6v1) may be blank edge (r 3.0000, 180.00 deg, z 3.3000) to (r 3.0000, 0.00 deg, z 3.3000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(6v1) may be tool edge (r 2.3866, -16.23 deg, z 1.0000) to (r 2.3866, -16.23 deg, z 4.0000)
+EXIT 0 after 21s, load 11.20
+
+##### flush-axial-1.txt
+CASE how=axial op=cut turns=1 per_turn=16 stations=17 ends=in sec=tri proud=0 depth=0.613434328 len=3 arcs=2 eps=1e-9
+TOOL built [0.56s] faces=5
+TOOL finished [0.59s] 
+STRAY from the true helicoid 1.944e-3 mm (first turn 1.944e-3 mm)
+BOOLEAN refused [0.88s] CurvedPierceEscalated { operand: B, face: FaceKey(3v1), edge: EdgeKey(4v1), decision: Crossing(OnEdge), diag: Indeterminate { margin: MarginDiag(Value(-3.8300388414912995e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("spline_composite_past_the_band") } }
+TEXT at an edge of the second operand against a curved face of the other, whether a crossing lands strictly inside its edge is undecided: margin -3.8300388414912995e-9 lies inside the ambiguity band (1e-9, 1e-8)
+  FaceKey(3v1) may be blank:cylinder
+  FaceKey(3v1) may be tool:tool back wall (spline)
+EXIT 0 after 3s
+
+##### flush-axial-q.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0 depth=0.613434328 len=2.25 arcs=2 eps=1e-9
+TOOL built [0.13s] faces=5
+TOOL finished [0.07s] 
+STRAY from the true helicoid 1.860e-3 mm (first turn 1.860e-3 mm)
+BOOLEAN refused [0.01s] CurvedPierceEscalated { operand: B, face: FaceKey(3v1), edge: EdgeKey(4v1), decision: Crossing(OnEdge), diag: Indeterminate { margin: MarginDiag(Value(-2.8845026080284084e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("spline_composite_past_the_band") } }
+TEXT at an edge of the second operand against a curved face of the other, whether a crossing lands strictly inside its edge is undecided: margin -2.8845026080284084e-9 lies inside the ambiguity band (1e-9, 1e-8)
+  FaceKey(3v1) may be blank:cylinder
+  FaceKey(3v1) may be tool:tool back wall (spline)
+EXIT 0 after 0s
+
+##### flush-e12.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-12
+TOOL built [0.12s] faces=5
+TOOL finished [0.11s] 
+STRAY from the true helicoid 1.860e-3 mm (first turn 1.860e-3 mm)
+BOOLEAN refused [0.03s] CurvedPierceEscalated { operand: B, face: FaceKey(3v1), edge: EdgeKey(4v1), decision: Crossing(OnEdge), diag: Indeterminate { margin: MarginDiag(Value(-2.8500946248716164e-12, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some("spline_composite_past_the_band") } }
+TEXT at an edge of the second operand against a curved face of the other, whether a crossing lands strictly inside its edge is undecided: margin -2.8500946248716164e-12 lies inside the ambiguity band (1e-12, 1e-11)
+  FaceKey(3v1) may be blank:cylinder
+  EdgeKey(4v1) may be blank edge (r 3.0000, 180.00 deg, z 0.0000) to (r 3.0000, 180.00 deg, z 2.2500)
+  FaceKey(3v1) may be tool:tool back wall (spline)
+  EdgeKey(4v1) may be tool edge (r 3.0000, 20.05 deg, z 1.3542) to (r 3.0000, 110.05 deg, z 1.6042)
+EXIT 0 after 1s, load 5.79
+
+##### flush-e6.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-6
+TOOL built [0.10s] faces=5
+TOOL finished [0.09s] 
+STRAY from the true helicoid 1.860e-3 mm (first turn 1.860e-3 mm)
+BOOLEAN refused [0.00s] CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(1v1), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, trim: None }
+TEXT an edge of the second operand touches or crosses a curved face of the other operand away from that face's edges, and the Boolean cannot yet settle where or whether it passes through. Recourse: move the geometry
+  FaceKey(3v1) may be blank:cylinder
+  EdgeKey(1v1) may be blank edge (r 3.0000, 0.00 deg, z 0.0000) to (r 3.0000, 180.00 deg, z 0.0000)
+  FaceKey(3v1) may be tool:tool back wall (spline)
+  EdgeKey(1v1) may be tool edge (r 3.0000, 20.05 deg, z 1.3542) to (r 3.0000, 20.05 deg, z 0.6458)
+EXIT 0 after 0s, load 5.79
+
+##### flush-n32.txt
+CASE how=axial op=cut turns=0.25 per_turn=32 stations=9 ends=in sec=tri proud=0 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.24s] faces=5
+TOOL finished [0.29s] 
+STRAY from the true helicoid 1.248e-4 mm (first turn 1.248e-4 mm)
+BOOLEAN refused [0.00s] CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(1v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+TEXT an edge of the second operand touches or crosses a curved face of the other operand away from that face's edges, and the Boolean cannot yet settle where or whether it passes through. Recourse: move the geometry
+  FaceKey(3v1) may be blank:cylinder
+  EdgeKey(1v1) may be blank edge (r 3.0000, 0.00 deg, z 0.0000) to (r 3.0000, 180.00 deg, z 0.0000)
+  FaceKey(3v1) may be tool:tool back wall (spline)
+  EdgeKey(1v1) may be tool edge (r 3.0000, 20.05 deg, z 1.3542) to (r 3.0000, 20.05 deg, z 0.6458)
+EXIT 0 after 0s, load 5.79
+
+##### flush-sweep.txt
+CASE how=sweep op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.10s] faces=5
+TOOL finished [0.11s] 
+STRAY from the true helicoid 4.318e-2 mm (first turn 4.318e-2 mm); from the exact rolling carry 1.870e-3 mm; roll per turn 19.072 deg
+BOOLEAN refused [0.01s] CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(1v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+TEXT an edge of the second operand touches or crosses a curved face of the other operand away from that face's edges, and the Boolean cannot yet settle where or whether it passes through. Recourse: move the geometry
+  FaceKey(3v1) may be blank:cylinder
+  EdgeKey(1v1) may be blank edge (r 3.0000, 0.00 deg, z 0.0000) to (r 3.0000, 180.00 deg, z 0.0000)
+  FaceKey(3v1) may be tool:tool back wall (spline)
+  EdgeKey(1v1) may be tool edge (r 3.0001, 19.70 deg, z 1.3537) to (r 3.0001, 20.41 deg, z 0.6463)
+EXIT 0 after 1s, load 5.79
+
+##### in2-0.txt
+CASE how=axial op=cut turns=2 per_turn=16 stations=33 ends=in sec=tri proud=0.2 depth=0.613434328 len=4 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.43s] faces=5
+TOOL finished [1.39s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [151.45s] kind=Seamed solids=1 faces=12 (spline 2, cylinder 6, plane 4) edges=26
+RESULT re-finished [63.51s] ok
+REFERENCE [0.02s] V=105.465161 mm3 (tool's share 7.632174)
+VOLUME [88.88s] 105.464350 +- 6.5e-4 mm3, stop Met; against reference -8.113e-4 mm3, -1.06e-4 of the tool's share
+MESH [0.35s] chord=0.01mm triangles=27706 volume=105.347738 mm3 (-1.174e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=198613
+EXIT 0 after 307s, load 8.69
+
+##### long-10-in.txt
+CASE how=axial op=cut turns=10 per_turn=16 stations=161 ends=in sec=tri proud=0.2 depth=0.613434328 len=12 arcs=2 scale=0.001 eps=1e-9
+TOOL built [8.68s] faces=5
+TOOL finished [6.51s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 143 after 4564s, load 5.64
+
+##### long-10-n8-out.txt
+CASE how=axial op=cut turns=10 per_turn=8 stations=81 ends=out sec=tri proud=0.2 depth=0.613434328 len=10.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [4.86s] faces=5
+TOOL finished [4.21s] 
+STRAY from the true helicoid 2.970e-2 mm (first turn 2.970e-2 mm)
+BOOLEAN built [3853.97s] kind=Seamed solids=1 faces=24 (spline 2, cylinder 19, plane 3) edges=66
+EXIT 143 after 4564s, load 5.64
+
+##### o1-0.0.txt
+CASE how=axial op=cut turns=1 per_turn=16 stations=17 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.59s] faces=5
+TOOL finished [1.47s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [52.85s] kind=Seamed solids=1 faces=7 (spline 2, cylinder 2, plane 3) edges=14
+RESULT re-finished [17.98s] ok
+REFERENCE [0.03s] V=35.610950 mm3 (tool's share 1.145684)
+VOLUME [17.48s] 35.611232 +- 9.9e-5 mm3, stop Met; against reference +2.823e-4 mm3, +2.46e-4 of the tool's share
+MESH [0.19s] chord=0.01mm triangles=5676 volume=35.527113 mm3 (-8.384e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=71515
+EXIT 0 after 92s, load 9.31
+
+##### o1-1.5.txt
+CASE how=axial op=cut turns=1 per_turn=16 stations=17 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.17s] faces=5
+TOOL finished [1.21s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [40.84s] kind=Seamed solids=1 faces=7 (spline 2, cylinder 2, plane 3) edges=15
+RESULT re-finished [15.79s] ok
+REFERENCE [0.02s] V=35.610950 mm3 (tool's share 1.145684)
+VOLUME [15.30s] 35.611230 +- 1.1e-4 mm3, stop Met; against reference +2.798e-4 mm3, +2.44e-4 of the tool's share
+MESH [0.15s] chord=0.01mm triangles=5700 volume=35.527303 mm3 (-8.365e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=72482
+EXIT 0 after 74s, load 9.33
+
+##### o1-2.5.txt
+CASE how=axial op=cut turns=1 per_turn=16 stations=17 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.06s] faces=5
+TOOL finished [0.99s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [33.97s] kind=Seamed solids=1 faces=7 (spline 2, cylinder 2, plane 3) edges=15
+RESULT re-finished [14.86s] ok
+REFERENCE [0.01s] V=35.610950 mm3 (tool's share 1.145684)
+VOLUME [13.53s] 35.611227 +- 9.3e-5 mm3, stop Met; against reference +2.769e-4 mm3, +2.42e-4 of the tool's share
+MESH [0.15s] chord=0.01mm triangles=5466 volume=35.526756 mm3 (-8.419e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=72834
+EXIT 0 after 65s, load 7.60
+
+##### o1-4.5.txt
+CASE how=axial op=cut turns=1 per_turn=16 stations=17 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.02s] faces=5
+TOOL finished [1.01s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [43.84s] kind=Seamed solids=1 faces=7 (spline 2, cylinder 2, plane 3) edges=15
+RESULT re-finished [17.35s] ok
+REFERENCE [0.06s] V=35.610950 mm3 (tool's share 1.145684)
+VOLUME [16.17s] 35.611230 +- 1.1e-4 mm3, stop Met; against reference +2.801e-4 mm3, +2.45e-4 of the tool's share
+MESH [0.20s] chord=0.01mm triangles=5540 volume=35.529621 mm3 (-8.133e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=72235
+EXIT 0 after 79s, load 9.38
+
+##### o1-5.5.txt
+CASE how=axial op=cut turns=1 per_turn=16 stations=17 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.04s] faces=5
+TOOL finished [1.01s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [52.73s] kind=Seamed solids=1 faces=7 (spline 2, cylinder 2, plane 3) edges=15
+RESULT re-finished [19.31s] ok
+REFERENCE [0.01s] V=35.610950 mm3 (tool's share 1.145684)
+VOLUME [16.26s] 35.611230 +- 1.0e-4 mm3, stop Met; against reference +2.807e-4 mm3, +2.45e-4 of the tool's share
+MESH [0.15s] chord=0.01mm triangles=5438 volume=35.529980 mm3 (-8.097e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=72586
+EXIT 0 after 91s, load 10.93
+
+##### o2-0-e12.txt
+CASE how=axial op=cut turns=2 per_turn=16 stations=33 ends=out sec=tri proud=0.2 depth=0.613434328 len=2.3 arcs=2 scale=0.001 eps=1e-12
+TOOL built [3.76s] faces=5
+TOOL finished [2.26s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 500s, load 9.79
+
+##### o2-0-s1.txt
+CASE how=axial op=cut turns=2 per_turn=16 stations=33 ends=out sec=tri proud=0.2 depth=0.613434328 len=2.3 arcs=2 scale=1 eps=1e-9
+TOOL built [3.79s] faces=5
+TOOL finished [2.66s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 500s, load 9.79
+
+##### o2-0.0.txt
+CASE how=axial op=cut turns=2 per_turn=16 stations=33 ends=out sec=tri proud=0.2 depth=0.613434328 len=2.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [3.29s] faces=5
+TOOL finished [1.97s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [7.23s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(6v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(6v1) may be blank edge (r 3.0000, 180.00 deg, z 2.3000) to (r 3.0000, 0.00 deg, z 2.3000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(6v1) may be tool edge (r 2.3866, 0.00 deg, z 1.0000) to (r 2.3866, -0.00 deg, z 3.0000)
+EXIT 0 after 13s, load 9.29
+
+##### o2-1.5.txt
+CASE how=axial op=cut turns=2 per_turn=16 stations=33 ends=out sec=tri proud=0.2 depth=0.613434328 len=2.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.19s] faces=5
+TOOL finished [2.11s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 111s, load 7.34
+
+##### o2-1.5L.txt
+CASE how=axial op=cut turns=2 per_turn=16 stations=33 ends=out sec=tri proud=0.2 depth=0.613434328 len=2.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.74s] faces=5
+TOOL finished [2.41s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [139.98s] kind=Seamed solids=1 faces=9 (spline 2, cylinder 4, plane 3) edges=21
+RESULT re-finished [71.35s] ok
+REFERENCE [0.03s] V=60.070055 mm3 (tool's share 4.960913)
+VOLUME [61.73s] 60.069310 +- 3.9e-4 mm3, stop Met; against reference -7.445e-4 mm3, -1.50e-4 of the tool's share
+MESH [0.22s] chord=0.01mm triangles=19710 volume=60.009821 mm3 (-6.023e-2 off reference) unpaired edges=0
+STEP [0.01s] bytes=168458
+EXIT 0 after 279s, load 8.91
+
+##### o2-2.5.txt
+CASE how=axial op=cut turns=2 per_turn=16 stations=33 ends=out sec=tri proud=0.2 depth=0.613434328 len=2.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.80s] faces=5
+TOOL finished [1.79s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [6.30s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(5v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(5v1) may be blank edge (r 3.0000, 0.00 deg, z 2.3000) to (r 3.0000, 180.00 deg, z 2.3000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(5v1) may be tool edge (r 3.2000, 143.24 deg, z 0.5304) to (r 3.2000, 143.24 deg, z 2.5304)
+EXIT 0 after 10s, load 7.58
+
+##### o2-4.5.txt
+CASE how=axial op=cut turns=2 per_turn=16 stations=33 ends=out sec=tri proud=0.2 depth=0.613434328 len=2.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.35s] faces=5
+TOOL finished [2.41s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN refused [4.52s] SplineCrossingUnsettled { operand: A, edge: EdgeKey(6v1), face: FaceKey(5v1), face_of: B, why: Floor }
+TEXT an edge of the first operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it crosses: it may touch the face, run along it, or cross it more than once. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  EdgeKey(6v1) may be blank edge (r 3.0000, 180.00 deg, z 2.3000) to (r 3.0000, 0.00 deg, z 2.3000)
+  FaceKey(5v1) may be tool:tool upper flank (spline)
+  EdgeKey(6v1) may be tool edge (r 2.3866, -102.17 deg, z 1.0000) to (r 2.3866, -102.17 deg, z 3.0000)
+EXIT 0 after 9s, load 7.89
+
+##### o2-5.5.txt
+CASE how=axial op=cut turns=2 per_turn=16 stations=33 ends=out sec=tri proud=0.2 depth=0.613434328 len=2.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.23s] faces=5
+TOOL finished [2.23s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 124 after 110s, load 9.89
+
+##### o2-tap-0.txt
+CASE how=axial op=tap turns=2 per_turn=16 stations=33 ends=out sec=tri proud=0.2 depth=0.613434328 len=2.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.51s] faces=5
+TOOL finished [2.65s] 
+STRAY from the true helicoid 1.990e-3 mm (first turn 1.990e-3 mm)
+EXIT 124 after 100s, load 8.27
+
+##### o2-tap-2.5.txt
+CASE how=axial op=tap turns=2 per_turn=16 stations=33 ends=out sec=tri proud=0.2 depth=0.613434328 len=2.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.69s] faces=5
+TOOL finished [1.70s] 
+STRAY from the true helicoid 1.990e-3 mm (first turn 1.990e-3 mm)
+EXIT 124 after 100s, load 8.96
+
+##### o2-tap-4.5.txt
+CASE how=axial op=tap turns=2 per_turn=16 stations=33 ends=out sec=tri proud=0.2 depth=0.613434328 len=2.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.44s] faces=5
+TOOL finished [1.33s] 
+STRAY from the true helicoid 1.990e-3 mm (first turn 1.990e-3 mm)
+EXIT 124 after 100s, load 8.57
+
+##### occ-cut-0.25-in.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.15s] faces=5
+TOOL finished [0.13s] 
+STRAY from the true helicoid 1.984e-3 mm (first turn 1.984e-3 mm)
+BOOLEAN built [5.19s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [1.69s] ok
+REFERENCE [0.01s] V=62.663229 mm3 (tool's share 0.954022)
+VOLUME [1.20s] 62.664313 +- 1.9e-4 mm3, stop Met; against reference +1.083e-3 mm3, +1.14e-3 of the tool's share
+MESH [0.01s] chord=0.1mm triangles=568 volume=60.933877 mm3 (-1.729e0 off reference) unpaired edges=0
+MESH [0.02s] chord=0.01mm triangles=3856 volume=62.453527 mm3 (-2.097e-1 off reference) unpaired edges=0
+MESH [0.08s] chord=0.001mm triangles=25250 volume=62.641313 mm3 (-2.192e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=32598
+EXIT 0 after 9s, load 6.21
+
+##### occ-cut-0.25-out.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.15 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.08s] faces=5
+TOOL finished [0.09s] 
+STRAY from the true helicoid 1.984e-3 mm (first turn 1.984e-3 mm)
+BOOLEAN built [6.78s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=18
+RESULT re-finished [3.24s] ok
+REFERENCE [0.01s] V=31.984193 mm3 (tool's share 0.531291)
+VOLUME [1.16s] 31.984766 +- 5.0e-5 mm3, stop Met; against reference +5.729e-4 mm3, +1.08e-3 of the tool's share
+MESH [0.01s] chord=0.1mm triangles=508 volume=31.117544 mm3 (-8.666e-1 off reference) unpaired edges=0
+MESH [0.02s] chord=0.01mm triangles=2614 volume=31.879734 mm3 (-1.045e-1 off reference) unpaired edges=0
+MESH [0.09s] chord=0.001mm triangles=15370 volume=31.973069 mm3 (-1.112e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=33591
+EXIT 0 after 11s, load 6.40
+
+##### occ-cut-1-in.txt
+CASE how=axial op=cut turns=1 per_turn=16 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.57s] faces=5
+TOOL finished [0.58s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [36.82s] kind=Seamed solids=1 faces=9 (spline 2, cylinder 3, plane 4) edges=21
+RESULT re-finished [18.49s] ok
+REFERENCE [0.01s] V=81.006914 mm3 (tool's share 3.816087)
+VOLUME [17.21s] 81.007213 +- 3.6e-4 mm3, stop Met; against reference +2.982e-4 mm3, +7.82e-5 of the tool's share
+MESH [0.02s] chord=0.1mm triangles=1990 volume=80.039275 mm3 (-9.676e-1 off reference) unpaired edges=0
+MESH [0.07s] chord=0.01mm triangles=13960 volume=80.892669 mm3 (-1.142e-1 off reference) unpaired edges=0
+MESH [0.34s] chord=0.001mm triangles=92440 volume=80.995241 mm3 (-1.167e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=104851
+EXIT 0 after 74s, load 6.91
+
+##### occ-cut-1-out.txt
+CASE how=axial op=cut turns=1 per_turn=16 stations=17 ends=out sec=tri proud=0.2 depth=0.613434328 len=1.3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.67s] faces=5
+TOOL finished [0.65s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+BOOLEAN built [19.45s] kind=Seamed solids=1 faces=7 (spline 2, cylinder 2, plane 3) edges=15
+RESULT re-finished [8.84s] ok
+REFERENCE [0.01s] V=35.610950 mm3 (tool's share 1.145684)
+VOLUME [7.21s] 35.611232 +- 1.2e-4 mm3, stop Met; against reference +2.824e-4 mm3, +2.46e-4 of the tool's share
+MESH [0.02s] chord=0.1mm triangles=1128 volume=34.947615 mm3 (-6.633e-1 off reference) unpaired edges=0
+MESH [0.05s] chord=0.01mm triangles=5658 volume=35.529780 mm3 (-8.117e-2 off reference) unpaired edges=0
+MESH [0.33s] chord=0.001mm triangles=33198 volume=35.602396 mm3 (-8.554e-3 off reference) unpaired edges=0
+STEP [0.00s] bytes=72724
+EXIT 0 after 38s, load 6.50
+
+##### occ-ridge-1-in.txt
+CASE how=axial op=ridge turns=1 per_turn=16 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.62s] faces=5
+TOOL finished [0.62s] 
+STRAY from the true helicoid 1.944e-3 mm (first turn 1.944e-3 mm)
+BOOLEAN built [30.73s] kind=Seamed solids=1 faces=9 (spline 2, cylinder 3, plane 4) edges=21
+RESULT re-finished [16.41s] ok
+REFERENCE [0.03s] V=57.217627 mm3 (tool's share 3.536960)
+VOLUME [15.81s] 57.217891 +- 3.0e-4 mm3, stop Met; against reference +2.635e-4 mm3, +7.45e-5 of the tool's share
+MESH [0.04s] chord=0.1mm triangles=1926 volume=56.385553 mm3 (-8.321e-1 off reference) unpaired edges=0
+MESH [0.11s] chord=0.01mm triangles=13500 volume=57.127685 mm3 (-8.994e-2 off reference) unpaired edges=0
+MESH [0.53s] chord=0.001mm triangles=94254 volume=57.208483 mm3 (-9.144e-3 off reference) unpaired edges=0
+STEP [0.00s] bytes=100141
+EXIT 0 after 65s, load 7.48
+
+##### occ-tap-1-in.txt
+CASE how=axial op=tap turns=1 per_turn=16 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.57s] faces=5
+TOOL finished [0.58s] 
+STRAY from the true helicoid 1.990e-3 mm (first turn 1.990e-3 mm)
+BOOLEAN built [37.91s] kind=Seamed solids=1 faces=13 (spline 2, cylinder 3, plane 8) edges=33
+RESULT re-finished [17.65s] ok
+REFERENCE [0.01s] V=239.388222 mm3 (tool's share 3.635475)
+VOLUME [15.97s] 239.387940 +- 2.1e-4 mm3, stop Met; against reference -2.818e-4 mm3, -7.75e-5 of the tool's share
+MESH [0.05s] chord=0.1mm triangles=1968 volume=240.271458 mm3 (+8.832e-1 off reference) unpaired edges=0
+MESH [0.15s] chord=0.01mm triangles=13694 volume=239.483696 mm3 (+9.547e-2 off reference) unpaired edges=0
+MESH [0.40s] chord=0.001mm triangles=91346 volume=239.397559 mm3 (+9.337e-3 off reference) unpaired edges=0
+STEP [0.00s] bytes=106473
+EXIT 0 after 73s, load 7.47
+
+##### pr-.001.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=-0.001 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.13s] faces=5
+TOOL finished [0.11s] 
+STRAY from the true helicoid 1.859e-3 mm (first turn 1.859e-3 mm)
+BOOLEAN refused [0.03s] CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(7.999770176885856e-11, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+TEXT where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too short an edge, for this tolerance to tell
+EXIT 0 after 0s, load 5.81
+
+##### pr.0001.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.0001 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.17s] faces=5
+TOOL finished [0.09s] 
+STRAY from the true helicoid 1.860e-3 mm (first turn 1.860e-3 mm)
+BOOLEAN refused [0.00s] SplineCrossingUnsettled { operand: B, edge: EdgeKey(4v1), face: FaceKey(3v1), face_of: A, why: Meter { row: "spline_composite_posed" } }
+TEXT an edge of the second operand meets a face of the other, one of the two a spline (NURBS), where the Boolean cannot count its crossings: a crossing it located cannot be placed on the face, or inside the edge, to within the tolerance. Recourse: move the parts so that edge crosses the face cleanly or stays clear of it
+  FaceKey(3v1) may be blank:cylinder
+  EdgeKey(4v1) may be blank edge (r 3.0000, 180.00 deg, z 0.0000) to (r 3.0000, 180.00 deg, z 2.2500)
+  FaceKey(3v1) may be tool:tool back wall (spline)
+  EdgeKey(4v1) may be tool edge (r 3.0001, 20.05 deg, z 1.3542) to (r 3.0001, 110.05 deg, z 1.6042)
+EXIT 0 after 0s, load 5.81
+
+##### pr.001.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.001 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.11s] faces=5
+TOOL finished [0.10s] 
+STRAY from the true helicoid 1.860e-3 mm (first turn 1.860e-3 mm)
+BOOLEAN built [13.54s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [1.20s] ok
+REFERENCE [0.01s] V=62.663229 mm3 (tool's share 0.954022)
+VOLUME [0.80s] 62.664313 +- 1.8e-4 mm3, stop Met; against reference +1.083e-3 mm3, +1.14e-3 of the tool's share
+MESH [0.03s] chord=0.01mm triangles=3734 volume=62.453523 mm3 (-2.097e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=32704
+EXIT 0 after 16s, load 5.49
+
+##### pr.003.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.003 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.14s] faces=5
+TOOL finished [0.11s] 
+STRAY from the true helicoid 1.861e-3 mm (first turn 1.861e-3 mm)
+BOOLEAN built [6.43s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [1.90s] ok
+REFERENCE [0.02s] V=62.663229 mm3 (tool's share 0.954022)
+VOLUME [1.36s] 62.664313 +- 1.8e-4 mm3, stop Met; against reference +1.083e-3 mm3, +1.14e-3 of the tool's share
+MESH [0.03s] chord=0.01mm triangles=3734 volume=62.453523 mm3 (-2.097e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=32617
+EXIT 0 after 10s, load 5.81
+
+##### pr.01.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.01 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.13s] faces=5
+TOOL finished [0.09s] 
+STRAY from the true helicoid 1.866e-3 mm (first turn 1.866e-3 mm)
+BOOLEAN built [5.72s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [1.75s] ok
+REFERENCE [0.03s] V=62.663229 mm3 (tool's share 0.954022)
+VOLUME [1.15s] 62.664313 +- 1.8e-4 mm3, stop Met; against reference +1.083e-3 mm3, +1.14e-3 of the tool's share
+MESH [0.03s] chord=0.01mm triangles=3752 volume=62.453524 mm3 (-2.097e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=32716
+EXIT 0 after 9s, load 5.86
+
+##### pr.05.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.05 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.15s] faces=5
+TOOL finished [0.11s] 
+STRAY from the true helicoid 1.891e-3 mm (first turn 1.891e-3 mm)
+BOOLEAN built [6.10s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [1.63s] ok
+REFERENCE [0.02s] V=62.663229 mm3 (tool's share 0.954022)
+VOLUME [1.11s] 62.664313 +- 1.8e-4 mm3, stop Met; against reference +1.083e-3 mm3, +1.14e-3 of the tool's share
+MESH [0.03s] chord=0.01mm triangles=3762 volume=62.453524 mm3 (-2.097e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=32649
+EXIT 0 after 9s, load 5.83
+
+##### q-e12.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-12
+TOOL built [0.12s] faces=5
+TOOL finished [0.11s] 
+STRAY from the true helicoid 1.984e-3 mm (first turn 1.984e-3 mm)
+BOOLEAN built [14.79s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [6.31s] ok
+REFERENCE [0.01s] V=62.663229 mm3 (tool's share 0.954022)
+VOLUME [4.99s] 62.664296 +- 3.7e-6 mm3, stop Met; against reference +1.067e-3 mm3, +1.12e-3 of the tool's share
+MESH [0.04s] chord=0.01mm triangles=3856 volume=62.453527 mm3 (-2.097e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=125886
+EXIT 0 after 26s, load 5.79
+
+##### q-e6.txt
+CASE how=axial op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-6
+TOOL built [0.10s] faces=5
+TOOL finished [0.10s] 
+STRAY from the true helicoid 1.984e-3 mm (first turn 1.984e-3 mm)
+BOOLEAN refused [0.00s] Escalated { decision: Coincidence(SectorSide, Moot), diag: Indeterminate { margin: MarginDiag(Value(5.843156638283876e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some("enters_material") } }
+TEXT which side of a face of the other solid a corner's edge leaves on is undecided: margin 5.843156638283876e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+EXIT 0 after 1s, load 5.87
+
+##### ridge-axial-1.txt
+CASE how=axial op=ridge turns=1 per_turn=16 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 eps=1e-9
+TOOL built [0.38s] faces=5
+TOOL finished [0.41s] 
+STRAY from the true helicoid 1.944e-3 mm (first turn 1.944e-3 mm)
+BOOLEAN built [41.61s] kind=Seamed solids=1 faces=9 (spline 2, cylinder 3, plane 4) edges=21
+RESULT re-finished [13.72s] ok
+REFERENCE [0.01s] V=57.217627 mm3 (tool's share 3.536960)
+VOLUME [9.56s] 57.217891 +- 3.0e-4 mm3, stop Met; against reference +2.635e-4 mm3, +7.45e-5 of the tool's share
+MESH [0.05s] chord=0.01mm triangles=13500 volume=57.127685 mm3 (-8.994e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=100141
+EXIT 0 after 66s
+
+##### ridge-axial-q.txt
+CASE how=axial op=ridge turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 eps=1e-9
+TOOL built [0.21s] faces=5
+TOOL finished [0.17s] 
+STRAY from the true helicoid 1.860e-3 mm (first turn 1.860e-3 mm)
+BOOLEAN built [11.64s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [2.21s] ok
+REFERENCE [0.01s] V=41.144741 mm3 (tool's share 0.884240)
+VOLUME [1.19s] 41.145799 +- 1.2e-4 mm3, stop Met; against reference +1.059e-3 mm3, +1.20e-3 of the tool's share
+MESH [0.03s] chord=0.01mm triangles=3714 volume=40.978346 mm3 (-1.664e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=31987
+EXIT 0 after 15s
+
+##### ridge3.txt
+CASE how=axial op=ridge turns=3 per_turn=16 stations=49 ends=in sec=tri proud=0.2 depth=0.613434328 len=5 arcs=2 scale=0.001 eps=1e-9
+TOOL built [3.42s] faces=5
+TOOL finished [2.58s] 
+STRAY from the true helicoid 1.944e-3 mm (first turn 1.944e-3 mm)
+BOOLEAN built [661.00s] kind=Seamed solids=1 faces=13 (spline 2, cylinder 7, plane 4) edges=33
+RESULT re-finished [164.95s] ok
+REFERENCE [0.02s] V=100.078659 mm3 (tool's share 10.610880)
+EXIT 124 after 900s, load 16.20
+
+##### st-a-12.txt
+CASE how=axial op=none turns=1 per_turn=12 stations=13 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.48s] faces=5
+TOOL finished [0.45s] 
+STRAY from the true helicoid 6.366e-3 mm (first turn 6.366e-3 mm)
+EXIT 0 after 1s, load 5.46
+
+##### st-a-16.txt
+CASE how=axial op=none turns=1 per_turn=16 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.63s] faces=5
+TOOL finished [0.61s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 0 after 1s, load 5.74
+
+##### st-a-24.txt
+CASE how=axial op=none turns=1 per_turn=24 stations=25 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.10s] faces=5
+TOOL finished [0.98s] 
+STRAY from the true helicoid 4.178e-4 mm (first turn 4.178e-4 mm)
+EXIT 0 after 2s, load 6.00
+
+##### st-a-32.txt
+CASE how=axial op=none turns=1 per_turn=32 stations=33 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.40s] faces=5
+TOOL finished [1.23s] 
+STRAY from the true helicoid 1.331e-4 mm (first turn 1.331e-4 mm)
+EXIT 0 after 2s, load 6.16
+
+##### st-a-48.txt
+CASE how=axial op=none turns=1 per_turn=48 stations=49 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.95s] faces=5
+TOOL finished [1.86s] 
+STRAY from the true helicoid 2.643e-5 mm (first turn 2.643e-5 mm)
+EXIT 0 after 4s, load 6.31
+
+##### st-a-64.txt
+CASE how=axial op=none turns=1 per_turn=64 stations=65 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.54s] faces=5
+TOOL finished [2.48s] 
+STRAY from the true helicoid 8.377e-6 mm (first turn 8.377e-6 mm)
+EXIT 0 after 5s, load 6.57
+
+##### st-a-8.txt
+CASE how=axial op=none turns=1 per_turn=8 stations=9 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.31s] faces=5
+TOOL finished [0.29s] 
+STRAY from the true helicoid 2.970e-2 mm (first turn 2.970e-2 mm)
+EXIT 0 after 1s, load 5.46
+
+##### st-s-12.txt
+CASE how=sweep op=none turns=1 per_turn=12 stations=13 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.51s] faces=5
+TOOL finished [0.45s] 
+STRAY from the true helicoid 1.571e-1 mm (first turn 1.565e-1 mm); from the exact rolling carry 6.582e-3 mm; roll per turn 19.072 deg
+EXIT 0 after 1s, load 5.74
+
+##### st-s-16.txt
+CASE how=sweep op=none turns=1 per_turn=16 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.68s] faces=5
+TOOL finished [0.64s] 
+STRAY from the true helicoid 1.571e-1 mm (first turn 1.567e-1 mm); from the exact rolling carry 2.147e-3 mm; roll per turn 19.072 deg
+EXIT 0 after 1s, load 5.74
+
+##### st-s-24.txt
+CASE how=sweep op=none turns=1 per_turn=24 stations=25 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.06s] faces=5
+TOOL finished [1.00s] 
+STRAY from the true helicoid 1.571e-1 mm (first turn 1.568e-1 mm); from the exact rolling carry 4.326e-4 mm; roll per turn 19.072 deg
+EXIT 0 after 2s, load 6.00
+
+##### st-s-32.txt
+CASE how=sweep op=none turns=1 per_turn=32 stations=33 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.24s] faces=5
+TOOL finished [1.24s] 
+STRAY from the true helicoid 1.571e-1 mm (first turn 1.568e-1 mm); from the exact rolling carry 1.372e-4 mm; roll per turn 19.072 deg
+EXIT 0 after 3s, load 6.16
+
+##### st-s-48.txt
+CASE how=sweep op=none turns=1 per_turn=48 stations=49 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [1.86s] faces=5
+TOOL finished [1.88s] 
+STRAY from the true helicoid 1.571e-1 mm (first turn 1.568e-1 mm); from the exact rolling carry 2.376e-5 mm; roll per turn 19.072 deg
+EXIT 0 after 3s, load 6.45
+
+##### st-s-64.txt
+CASE how=sweep op=none turns=1 per_turn=64 stations=65 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.51s] faces=5
+TOOL finished [2.57s] 
+STRAY from the true helicoid 1.571e-1 mm (first turn 1.568e-1 mm); from the exact rolling carry 7.325e-6 mm; roll per turn 19.072 deg
+EXIT 0 after 5s, load 6.85
+
+##### st-s-8.txt
+CASE how=sweep op=none turns=1 per_turn=8 stations=9 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.35s] faces=5
+TOOL finished [0.32s] 
+STRAY from the true helicoid 1.670e-1 mm (first turn 1.670e-1 mm); from the exact rolling carry 3.056e-2 mm; roll per turn 19.072 deg
+EXIT 0 after 0s, load 5.46
+
+##### sw-1-m12.txt
+CASE how=sweep op=cut turns=1 per_turn=16 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 scale=0.002 eps=1e-9
+TOOL built [0.57s] faces=5
+TOOL finished [0.58s] 
+STRAY from the true helicoid 1.571e-1 mm (first turn 1.567e-1 mm); from the exact rolling carry 2.128e-3 mm; roll per turn 19.072 deg
+BOOLEAN built [54.59s] kind=Seamed solids=1 faces=9 (spline 2, cylinder 3, plane 4) edges=21
+EXIT 124 after 60s, load 6.63
+
+##### sw-q-a1.txt
+CASE how=sweep op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.08s] faces=5
+TOOL finished [0.06s] 
+STRAY from the true helicoid 4.318e-2 mm (first turn 4.318e-2 mm); from the exact rolling carry 1.988e-3 mm; roll per turn 19.072 deg
+BOOLEAN refused [0.51s] Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.718751369788039e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_pierce_sector_side_curved") } }
+TEXT whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 5.718751369788039e-9 lies inside the ambiguity band (1e-9, 1e-8)
+EXIT 0 after 1s, load 7.84
+
+##### sw-q-e12.txt
+CASE how=sweep op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-12
+TOOL built [0.07s] faces=5
+TOOL finished [0.07s] 
+STRAY from the true helicoid 4.318e-2 mm (first turn 4.318e-2 mm); from the exact rolling carry 1.988e-3 mm; roll per turn 19.072 deg
+BOOLEAN built [11.08s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [4.56s] ok
+REFERENCE [0.02s] V=62.660849 mm3 (tool's share 0.956402)
+VOLUME [3.47s] 62.662139 +- 3.9e-6 mm3, stop Met; against reference +1.290e-3 mm3, +1.35e-3 of the tool's share
+MESH [0.03s] chord=0.01mm triangles=3870 volume=62.455161 mm3 (-2.057e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=126506
+EXIT 0 after 19s, load 5.99
+
+##### sw-q-e6.txt
+CASE how=sweep op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-6
+TOOL built [0.08s] faces=5
+TOOL finished [0.07s] 
+STRAY from the true helicoid 4.318e-2 mm (first turn 4.318e-2 mm); from the exact rolling carry 1.988e-3 mm; roll per turn 19.072 deg
+BOOLEAN refused [0.43s] Escalated { decision: Coincidence(SectorSide, Moot), diag: Indeterminate { margin: MarginDiag(Value(2.22462831564049e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some("enters_material") } }
+TEXT which side of a face of the other solid a corner's edge leaves on is undecided: margin 2.22462831564049e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)
+EXIT 0 after 1s, load 6.23
+
+##### sw-q-m12.txt
+CASE how=sweep op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=0.002 eps=1e-9
+TOOL built [0.08s] faces=5
+TOOL finished [0.07s] 
+STRAY from the true helicoid 4.318e-2 mm (first turn 4.318e-2 mm); from the exact rolling carry 1.988e-3 mm; roll per turn 19.072 deg
+BOOLEAN built [5.30s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [1.71s] ok
+REFERENCE [0.02s] V=62.660849 mm3 (tool's share 0.956402)
+VOLUME [1.26s] 62.662150 +- 1.3e-4 mm3, stop Met; against reference +1.301e-3 mm3, +1.36e-3 of the tool's share
+MESH [0.02s] chord=0.01mm triangles=3870 volume=62.455161 mm3 (-2.057e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=36885
+EXIT 0 after 8s, load 6.78
+
+##### sw-q-s-1.txt
+CASE how=sweep op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=0.1 eps=1e-9
+TOOL built [0.08s] faces=5
+TOOL finished [0.06s] 
+STRAY from the true helicoid 4.318e-2 mm (first turn 4.318e-2 mm); from the exact rolling carry 1.988e-3 mm; roll per turn 19.072 deg
+BOOLEAN built [7.76s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [2.91s] ok
+REFERENCE [0.03s] V=62.660849 mm3 (tool's share 0.956402)
+VOLUME [2.03s] 62.662140 +- 1.2e-5 mm3, stop Met; against reference +1.291e-3 mm3, +1.35e-3 of the tool's share
+MESH [0.02s] chord=0.01mm triangles=3864 volume=62.451266 mm3 (-2.096e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=73935
+EXIT 0 after 13s, load 6.36
+
+##### sw-q-s1.txt
+CASE how=sweep op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=1 eps=1e-9
+TOOL built [0.08s] faces=5
+TOOL finished [0.07s] 
+STRAY from the true helicoid 4.318e-2 mm (first turn 4.318e-2 mm); from the exact rolling carry 1.988e-3 mm; roll per turn 19.072 deg
+BOOLEAN built [11.02s] kind=Seamed solids=1 faces=8 (spline 2, cylinder 2, plane 4) edges=15
+RESULT re-finished [4.66s] ok
+REFERENCE [0.02s] V=62.660849 mm3 (tool's share 0.956402)
+VOLUME [3.43s] 62.662139 +- 3.9e-6 mm3, stop Met; against reference +1.290e-3 mm3, +1.35e-3 of the tool's share
+MESH [0.02s] chord=0.01mm triangles=3870 volume=62.455180 mm3 (-2.057e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=118187
+EXIT 0 after 19s, load 6.83
+
+##### sw-q.txt
+CASE how=sweep op=cut turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 scale=0.001 eps=1e-9
+TOOL built [0.09s] faces=5
+TOOL finished [0.07s] 
+STRAY from the true helicoid 4.318e-2 mm (first turn 4.318e-2 mm); from the exact rolling carry 1.988e-3 mm; roll per turn 19.072 deg
+  FaceKey(1v1) tool:tool end cap (plane) at (-1.029,2.818,1.250)mm n=(-0.94,-0.34,0.05)
+  FaceKey(2v1) tool:tool start cap (plane) at (2.818,1.029,1.000)mm n=(0.34,-0.94,-0.05)
+  FaceKey(3v1) tool:tool back wall (spline)
+  FaceKey(4v1) tool:tool flank +v (spline)
+  FaceKey(5v1) tool:tool flank -v (spline)
+  EdgeKey(1v1) tool edge (r 3.2001, 19.60 deg, z 1.4690) to (r 3.2001, 20.49 deg, z 0.5310)
+  EdgeKey(2v1) tool edge (r 3.2001, 20.49 deg, z 0.5310) to (r 2.3866, 20.07 deg, z 1.0000)
+  EdgeKey(3v1) tool edge (r 2.3866, 20.07 deg, z 1.0000) to (r 3.2001, 19.60 deg, z 1.4690)
+  EdgeKey(4v1) tool edge (r 3.2001, 19.60 deg, z 1.4690) to (r 3.1604, 109.59 deg, z 1.7340)
+  EdgeKey(5v1) tool edge (r 3.2001, 20.49 deg, z 0.5310) to (r 3.2384, 110.48 deg, z 0.7993)
+  EdgeKey(6v1) tool edge (r 2.3866, 20.07 deg, z 1.0000) to (r 2.3887, 110.10 deg, z 1.1990)
+  EdgeKey(7v1) tool edge (r 3.1604, 109.59 deg, z 1.7340) to (r 3.2384, 110.48 deg, z 0.7993)
+  EdgeKey(8v1) tool edge (r 3.2384, 110.48 deg, z 0.7993) to (r 2.3887, 110.10 deg, z 1.1990)
+  EdgeKey(9v1) tool edge (r 2.3887, 110.10 deg, z 1.1990) to (r 3.1604, 109.59 deg, z 1.7340)
+BOOLEAN refused [0.51s] Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.7187513697788405e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("bool_pierce_sector_side_curved") } }
+TEXT whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 5.7187513697788405e-9 lies inside the ambiguity band (1e-9, 1e-8)
+EXIT 0 after 1s, load 7.84
+
+##### tap-axial-1.txt
+CASE how=axial op=tap turns=1 per_turn=16 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=3 arcs=2 eps=1e-9
+TOOL built [0.38s] faces=5
+TOOL finished [0.59s] 
+STRAY from the true helicoid 1.990e-3 mm (first turn 1.990e-3 mm)
+BOOLEAN built [59.68s] kind=Seamed solids=1 faces=13 (spline 2, cylinder 3, plane 8) edges=33
+RESULT re-finished [26.20s] ok
+REFERENCE [0.01s] V=239.388222 mm3 (tool's share 3.635475)
+VOLUME [12.37s] 239.387940 +- 2.1e-4 mm3, stop Met; against reference -2.818e-4 mm3, -7.75e-5 of the tool's share
+MESH [0.09s] chord=0.01mm triangles=13694 volume=239.483696 mm3 (+9.547e-2 off reference) unpaired edges=0
+STEP [0.00s] bytes=106473
+EXIT 0 after 99s
+
+##### tap-axial-q.txt
+CASE how=axial op=tap turns=0.25 per_turn=16 stations=5 ends=in sec=tri proud=0.2 depth=0.613434328 len=2.25 arcs=2 eps=1e-9
+TOOL built [0.08s] faces=5
+TOOL finished [0.08s] 
+STRAY from the true helicoid 1.904e-3 mm (first turn 1.904e-3 mm)
+BOOLEAN built [6.20s] kind=Seamed solids=1 faces=12 (spline 2, cylinder 2, plane 8) edges=27
+RESULT re-finished [1.17s] ok
+REFERENCE [0.01s] V=181.358904 mm3 (tool's share 0.908869)
+VOLUME [0.82s] 181.357788 +- 1.3e-4 mm3, stop Met; against reference -1.116e-3 mm3, -1.23e-3 of the tool's share
+MESH [0.02s] chord=0.01mm triangles=3784 volume=181.535520 mm3 (+1.766e-1 off reference) unpaired edges=0
+STEP [0.00s] bytes=37703
+EXIT 0 after 9s
+
+##### tap3.txt
+CASE how=axial op=tap turns=3 per_turn=16 stations=49 ends=in sec=tri proud=0.2 depth=0.613434328 len=5 arcs=2 scale=0.001 eps=1e-9
+TOOL built [2.18s] faces=5
+TOOL finished [2.19s] 
+STRAY from the true helicoid 1.990e-3 mm (first turn 1.990e-3 mm)
+BOOLEAN built [384.80s] kind=Seamed solids=1 faces=17 (spline 2, cylinder 7, plane 8) edges=45
+RESULT re-finished [285.83s] ok
+REFERENCE [0.04s] V=394.133070 mm3 (tool's share 10.906425)
+EXIT 124 after 900s, load 19.92
+
+##### tool-axial-16.txt
+CASE how=axial op=none turns=2 per_turn=16 stations=33 ends=in sec=tri proud=0.2 depth=0.613434328 len=4 arcs=2 eps=1e-9
+TOOL built [0.83s] faces=5
+TOOL finished [0.85s] 
+STRAY from the true helicoid 2.073e-3 mm (first turn 2.073e-3 mm)
+EXIT 0 after 2s
+
+##### tool-axial-32.txt
+CASE how=axial op=none turns=2 per_turn=32 stations=65 ends=in sec=tri proud=0.2 depth=0.613434328 len=4 arcs=2 eps=1e-9
+TOOL built [1.35s] faces=5
+TOOL finished [0.99s] 
+STRAY from the true helicoid 1.331e-4 mm (first turn 1.331e-4 mm)
+EXIT 0 after 2s
+
+##### tool-axial-8.txt
+CASE how=axial op=none turns=2 per_turn=8 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=4 arcs=2 eps=1e-9
+TOOL built [0.42s] faces=5
+TOOL finished [0.40s] 
+STRAY from the true helicoid 2.970e-2 mm (first turn 2.970e-2 mm)
+EXIT 0 after 1s
+
+##### tool-sweep-16.txt
+CASE how=sweep op=none turns=2 per_turn=16 stations=33 ends=in sec=tri proud=0.2 depth=0.613434328 len=4 arcs=2 eps=1e-9
+TOOL built [0.52s] faces=5
+TOOL finished [0.61s] 
+STRAY from the true helicoid 2.632e-1 mm (first turn 1.568e-1 mm); from the exact rolling carry 2.195e-3 mm; roll per turn 19.072 deg
+EXIT 0 after 1s
+
+##### tool-sweep-32.txt
+CASE how=sweep op=none turns=2 per_turn=32 stations=65 ends=in sec=tri proud=0.2 depth=0.613434328 len=4 arcs=2 eps=1e-9
+TOOL built [0.95s] faces=5
+TOOL finished [0.88s] 
+STRAY from the true helicoid 2.632e-1 mm (first turn 1.568e-1 mm); from the exact rolling carry 1.372e-4 mm; roll per turn 19.072 deg
+EXIT 0 after 2s
+
+##### tool-sweep-8.txt
+CASE how=sweep op=none turns=2 per_turn=8 stations=17 ends=in sec=tri proud=0.2 depth=0.613434328 len=4 arcs=2 eps=1e-9
+TOOL built [0.29s] faces=5
+TOOL finished [0.24s] 
+STRAY from the true helicoid 2.749e-1 mm (first turn 1.568e-1 mm); from the exact rolling carry 3.163e-2 mm; roll per turn 19.072 deg
+EXIT 0 after 1s
+

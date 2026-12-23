@@ -1,0 +1,106 @@
+# The cases thread_probe was run on: LIMIT_SECONDS NAME [eps=E, passed as CAD_TOLERANCE_EPS] key=value...
+1200 cut-axial-h how=axial turns=0.5
+1200 cut-axial-q32 how=axial turns=0.25 n=32
+1200 cut-axial-1 how=axial turns=1
+1200 cut-axial-h-out how=axial turns=0.5 ends=out
+1200 cut-axial-1-out how=axial turns=1 ends=out
+1200 cut-axial-3 how=axial turns=3
+1200 cut-axial-3-out how=axial turns=3 ends=out
+1200 cut-axial-3-both how=axial turns=3 ends=both
+1200 cut-sweep-h how=sweep turns=0.5
+1200 cut-sweep-1 how=sweep turns=1
+1200 cut-sweep-q-out how=sweep turns=0.25 ends=out
+1200 cut-sweep-1-out how=sweep turns=1 ends=out
+1200 cut-sweep-3 how=sweep turns=3
+1200 cut-axial-q-out how=axial turns=0.25 ends=out
+1200 cut-axial-trap-q how=axial turns=0.25 sec=trap
+1200 cut-axial-trap-1 how=axial turns=1 sec=trap
+1200 tap-axial-q how=axial turns=0.25 op=tap
+1200 tap-axial-1 how=axial turns=1 op=tap
+1200 ridge-axial-q how=axial turns=0.25 op=ridge
+1200 ridge-axial-1 how=axial turns=1 op=ridge
+1200 flush-axial-q how=axial turns=0.25 proud=0
+1200 flush-axial-1 how=axial turns=1 proud=0
+1200 cut-axial-10 how=axial turns=10
+1200 cut-axial-10-out how=axial turns=10 ends=out
+1200 cut-axial-10-both how=axial turns=10 ends=both
+60 both-a.1 how=axial turns=3 ends=both a0=0.1
+60 both-a1 how=axial turns=3 ends=both a0=1.0
+60 both-a2 how=axial turns=3 ends=both a0=2.0
+60 both-a3 how=axial turns=3 ends=both a0=3.0
+60 both-a4 how=axial turns=3 ends=both a0=4.0
+60 both-a5 how=axial turns=3 ends=both a0=5.0
+60 both-n12 how=axial turns=3 ends=both n=12
+60 both-n24 how=axial turns=3 ends=both n=24
+60 both-s1 how=axial turns=3 ends=both scale=1
+60 both-e12 eps=1e-12 how=axial turns=3 ends=both
+60 both-sweep how=sweep turns=3 ends=both
+60 both-sweep-a1 how=sweep turns=3 ends=both a0=1.0
+60 both-arc4 how=axial turns=3 ends=both arcs=4
+120 q-e6 eps=1e-6 how=axial turns=0.25
+120 q-e12 eps=1e-12 how=axial turns=0.25
+60 flush-e6 eps=1e-6 how=axial turns=0.25 proud=0
+60 flush-e12 eps=1e-12 how=axial turns=0.25 proud=0
+60 flush-n32 how=axial turns=0.25 proud=0 n=32
+60 flush-sweep how=sweep turns=0.25 proud=0
+100 pr.05 how=axial turns=0.25 proud=0.05
+100 pr.01 how=axial turns=0.25 proud=0.01
+100 pr.003 how=axial turns=0.25 proud=0.003
+100 pr.001 how=axial turns=0.25 proud=0.001
+100 pr.0001 how=axial turns=0.25 proud=0.0001
+60 pr-.001 how=axial turns=0.25 proud=-0.001
+7000 long-10-n8-out how=axial turns=10 n=8 ends=out
+7000 long-10-in how=axial turns=10 n=16 ends=in
+7000 long-3-both-a5 how=axial turns=3 ends=both a0=5.0
+3000 long-sweep3-s1 how=sweep turns=3 ends=in scale=1
+25 fl-both-0.0 how=axial turns=3 ends=both a0=0.0
+25 fl-out-0.0 how=axial turns=3 ends=out a0=0.0
+25 fl-boths1-0.0 how=axial turns=3 ends=both a0=0.0 scale=1
+25 fl-both32-0.0 how=axial turns=3 ends=both a0=0.0 n=32
+25 fl-both-0.5 how=axial turns=3 ends=both a0=0.5
+25 fl-out-0.5 how=axial turns=3 ends=out a0=0.5
+25 fl-boths1-0.5 how=axial turns=3 ends=both a0=0.5 scale=1
+25 fl-both32-0.5 how=axial turns=3 ends=both a0=0.5 n=32
+25 fl-both-1.5 how=axial turns=3 ends=both a0=1.5
+25 fl-out-1.5 how=axial turns=3 ends=out a0=1.5
+25 fl-boths1-1.5 how=axial turns=3 ends=both a0=1.5 scale=1
+25 fl-both32-1.5 how=axial turns=3 ends=both a0=1.5 n=32
+25 fl-both-2.5 how=axial turns=3 ends=both a0=2.5
+25 fl-out-2.5 how=axial turns=3 ends=out a0=2.5
+25 fl-boths1-2.5 how=axial turns=3 ends=both a0=2.5 scale=1
+25 fl-both32-2.5 how=axial turns=3 ends=both a0=2.5 n=32
+25 fl-both-3.5 how=axial turns=3 ends=both a0=3.5
+25 fl-out-3.5 how=axial turns=3 ends=out a0=3.5
+25 fl-boths1-3.5 how=axial turns=3 ends=both a0=3.5 scale=1
+25 fl-both32-3.5 how=axial turns=3 ends=both a0=3.5 n=32
+25 fl-both-4.5 how=axial turns=3 ends=both a0=4.5
+25 fl-out-4.5 how=axial turns=3 ends=out a0=4.5
+25 fl-boths1-4.5 how=axial turns=3 ends=both a0=4.5 scale=1
+25 fl-both32-4.5 how=axial turns=3 ends=both a0=4.5 n=32
+25 fl-both-5.5 how=axial turns=3 ends=both a0=5.5
+25 fl-out-5.5 how=axial turns=3 ends=out a0=5.5
+25 fl-boths1-5.5 how=axial turns=3 ends=both a0=5.5 scale=1
+25 fl-both32-5.5 how=axial turns=3 ends=both a0=5.5 n=32
+25 fl-both-6.0 how=axial turns=3 ends=both a0=6.0
+25 fl-out-6.0 how=axial turns=3 ends=out a0=6.0
+25 fl-boths1-6.0 how=axial turns=3 ends=both a0=6.0 scale=1
+25 fl-both32-6.0 how=axial turns=3 ends=both a0=6.0 n=32
+110 o1-0.0 how=axial turns=1 ends=out a0=0.0
+110 o2-0.0 how=axial turns=2 ends=out a0=0.0
+110 o1-1.5 how=axial turns=1 ends=out a0=1.5
+110 o2-1.5 how=axial turns=2 ends=out a0=1.5
+110 o1-2.5 how=axial turns=1 ends=out a0=2.5
+110 o2-2.5 how=axial turns=2 ends=out a0=2.5
+110 o1-4.5 how=axial turns=1 ends=out a0=4.5
+110 o2-4.5 how=axial turns=2 ends=out a0=4.5
+110 o1-5.5 how=axial turns=1 ends=out a0=5.5
+110 o2-5.5 how=axial turns=2 ends=out a0=5.5
+500 o2-0-s1 how=axial turns=2 ends=out a0=0.0 scale=1
+500 o2-0-e12 eps=1e-12 how=axial turns=2 ends=out a0=0.0
+600 o2-1.5L how=axial turns=2 ends=out a0=1.5
+100 o2-tap-0 how=axial turns=2 ends=out a0=0.0 op=tap
+100 o2-tap-2.5 how=axial turns=2 ends=out a0=2.5 op=tap
+100 o2-tap-4.5 how=axial turns=2 ends=out a0=4.5 op=tap
+600 in2-0 how=axial turns=2 ends=in a0=0.0
+900 tap3 how=axial turns=3 op=tap
+900 ridge3 how=axial turns=3 op=ridge
