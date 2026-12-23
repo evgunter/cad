@@ -1,0 +1,96 @@
+
+running 5 tests
+== ring less a v to its floor: Err(ResultInvalid { findings: NotFinished { findings: [SelfContactUnread { solid: SolidKey(1v1), cells: [Edge(EdgeKey(2v9)), Edge(EdgeKey(11v5))], kind: EdgeCurve }] } })
+test xs_probe::keel ... ok
+== ball less tube: Err(EdgeInFace { edge: EdgeKey(7v1), face: FaceKey(6v7), gap: PartsTouch })
+test xs_probe::ball_tube ... ok
+== rod flush on plate: solids 2, records 3, census errors 7 (undecidable 7)
+   unread tie [Edge(EdgeKey(13v1)), Edge(EdgeKey(21v1))] EdgeMeetingTangent
+   unread tie [Edge(EdgeKey(14v1)), Edge(EdgeKey(22v1))] EdgeMeetingTangent
+   unread tie [Face(FaceKey(5v1)), Face(FaceKey(10v1))] FaceFace
+   sides findings 0
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(1v1), FaceKey(7v1)) 2ms: Crosses(Coincidence { faces: (FaceKey(1v1), FaceKey(7v1)), stations: [(0.0, 0.4999999999999999), (0.0, 0.4999999999999999)], distance: 0.0 })
+== nodes 90: solids 2, records 0, census errors 5 (undecidable 5)
+   sides findings 0
+   PAIRS certified 16/16 in 1144 ms
+== nodes 60: solids 2, records 0, census errors 5 (undecidable 5)
+   sides findings 0
+   PAIRS certified 16/16 in 980 ms
+test xs_probe::nodes ... ok
+== rods kissing 0 3.141592653589793: solids 2, records 3, census errors 15 (undecidable 15)
+   sides findings 0
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(1v1), FaceKey(5v1)) 39ms: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(5v1), shared: Vertex(VertexKey(3v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(1v1), FaceKey(10v1)) 6813ms: Crosses(Coincidence { faces: (FaceKey(1v1), FaceKey(10v1)), stations: [(-3.1491022371301196e-5, 0.5), (4.0123259983399056, 1.0)], distance: 9.916849008641239e-10 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(2v1), FaceKey(8v1)) 2ms: Crosses(Coincidence { faces: (FaceKey(2v1), FaceKey(8v1)), stations: [(0.4999999999999999, 0.0), (0.4999999999999999, 0.0)], distance: 0.0 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(1v1), FaceKey(7v1)) 3299ms: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(7v1), shared: Vertex(VertexKey(3v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(2v1), FaceKey(10v1)) 5505ms: Crosses(Coincidence { faces: (FaceKey(2v1), FaceKey(10v1)), stations: [(0.5, -3.1491022371301196e-5), (4.0123259983399056, 0.0)], distance: 9.916849008641239e-10 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(5v1), FaceKey(7v1)) 2ms: Crosses(Coincidence { faces: (FaceKey(5v1), FaceKey(7v1)), stations: [(0.0, 0.5), (0.0, 0.5)], distance: 0.0 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(5v1), FaceKey(8v1)) 2ms: Crosses(Coincidence { faces: (FaceKey(5v1), FaceKey(8v1)), stations: [(0.0, -0.5), (0.5, 0.0)], distance: 0.0 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(5v1), FaceKey(10v1)) 2ms: Crosses(Coincidence { faces: (FaceKey(5v1), FaceKey(10v1)), stations: [(-5.340590321673118e-7, -0.5), (4.012390048502755, 0.0)], distance: 2.8571660233998614e-13 })
+   PAIRS certified 17/24 in 12345 ms
+== short rod on plate: solids 2, records 3, census errors 3 (undecidable 3)
+   unread tie [Edge(EdgeKey(19v1)), Face(FaceKey(5v1))] EdgeFaceOffPlanes
+   unread tie [Edge(EdgeKey(20v1)), Face(FaceKey(5v1))] EdgeFaceOffPlanes
+   unread tie [Face(FaceKey(5v1)), Face(FaceKey(10v1))] FaceFace
+   sides findings 0
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(5v1), FaceKey(7v1)) 539ms: Crosses(Coincidence { faces: (FaceKey(5v1), FaceKey(7v1)), stations: [(0.0, 0.3), (-0.3221088436188114, -0.38242109364227284)], distance: 4.4631517936276914e-14 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(1v1), FaceKey(8v1)) 3156ms: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(8v1), shared: Vertex(VertexKey(3v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(2v1), FaceKey(6v1)) 59ms: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(6v1), shared: Vertex(VertexKey(1v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(5v1), FaceKey(8v1)) 633ms: Crosses(Coincidence { faces: (FaceKey(5v1), FaceKey(8v1)), stations: [(0.0, -0.3), (-0.3221088436188114, 0.38242109364227284)], distance: 4.4631517936276914e-14 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(5v1), FaceKey(10v1)) 2ms: Crosses(Coincidence { faces: (FaceKey(5v1), FaceKey(10v1)), stations: [(-5.340590321673118e-7, 0.0), (4.012390048502755, 0.3)], distance: 2.8571660233998614e-13 })
+   PAIRS certified 21/24 in 1201 ms
+== rod 1e-3 off plate: solids 2, records 0, census errors 0 (undecidable 0)
+   sides findings 0
+   PAIRS certified 24/24 in 649 ms
+== rod 2e-8 off plate: solids 2, records 0, census errors 0 (undecidable 0)
+   sides findings 0
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(2v1), FaceKey(7v1)) 3053ms: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(7v1), shared: Vertex(VertexKey(1v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(2v1), FaceKey(8v1)) 2842ms: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(8v1), shared: Vertex(VertexKey(1v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(3v1), FaceKey(5v1)) 2086ms: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v1), shared: Vertex(VertexKey(3v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(3v1), FaceKey(6v1)) 2822ms: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Vertex(VertexKey(1v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(3v1), FaceKey(8v1)) 28ms: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v1), shared: Edge(EdgeKey(3v1)), arm: SecondOrder })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(4v1), FaceKey(5v1)) 3511ms: Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Vertex(VertexKey(3v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(4v1), FaceKey(6v1)) 2560ms: Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v1), shared: Vertex(VertexKey(1v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(4v1), FaceKey(7v1)) 22ms: Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(7v1), shared: Edge(EdgeKey(3v1)), arm: SecondOrder })
+   PAIRS certified 4/16 in 23497 ms
+== rods kissing 0 0: solids 2, records 3, census errors 15 (undecidable 15)
+   sides findings 0
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(1v1), FaceKey(5v1)) 37ms: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(5v1), shared: Vertex(VertexKey(3v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(1v1), FaceKey(7v1)) 3170ms: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(7v1), shared: Vertex(VertexKey(3v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(1v1), FaceKey(8v1)) 3163ms: Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(8v1), shared: Vertex(VertexKey(3v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(2v1), FaceKey(6v1)) 39ms: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(6v1), shared: Vertex(VertexKey(1v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(5v1), FaceKey(7v1)) 23809ms: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v1), b: FaceKey(7v1) })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(2v1), FaceKey(7v1)) 2840ms: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(7v1), shared: Vertex(VertexKey(1v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(2v1), FaceKey(8v1)) 3212ms: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(8v1), shared: Vertex(VertexKey(1v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(3v1), FaceKey(5v1)) 2680ms: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v1), shared: Vertex(VertexKey(3v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(3v1), FaceKey(6v1)) 2672ms: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), shared: Vertex(VertexKey(1v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(3v1), FaceKey(7v1)) 22ms: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(7v1), shared: Edge(EdgeKey(3v1)), arm: SecondOrder })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(4v1), FaceKey(5v1)) 3311ms: Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(5v1), shared: Vertex(VertexKey(3v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(4v1), FaceKey(6v1)) 2613ms: Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v1), shared: Vertex(VertexKey(1v1)), arm: Departure })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(4v1), FaceKey(8v1)) 22ms: Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(8v1), shared: Edge(EdgeKey(3v1)), arm: SecondOrder })
+   PAIRS certified 4/16 in 23802 ms
+== rods kissing 0.7 0.7: solids 2, records 3, census errors 7 (undecidable 7)
+   unread tie [Edge(EdgeKey(7v1)), Edge(EdgeKey(15v1))] EdgeMeetingTangent
+   unread tie [Edge(EdgeKey(8v1)), Edge(EdgeKey(16v1))] EdgeMeetingTangent
+   unread tie [Face(FaceKey(4v1)), Face(FaceKey(7v1))] FaceFace
+   sides findings 0
+test xs_probe::rod_beside has been running for over 60 seconds
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(5v1), FaceKey(8v1)) 23820ms: Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(5v1), b: FaceKey(8v1) })
+   PAIRS certified 22/24 in 47657 ms
+== plate less tube: solids 2, records 0, census errors 0 (undecidable 0)
+   sides findings 0
+   PAIRS certified 32/32 in 49 ms
+test xs_probe::rod_beside ... ok
+test xs_probe::rods_kiss has been running for over 60 seconds
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(1v1), FaceKey(5v1)) 38092ms: Crosses(Coincidence { faces: (FaceKey(1v1), FaceKey(5v1)), stations: [(0.2294444391963997, -0.1932750617242716), (0.22944443919639973, -0.19327506172427167)], distance: 3.5544479789666735e-16 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(1v1), FaceKey(7v1)) 87061ms: Crosses(Coincidence { faces: (FaceKey(1v1), FaceKey(7v1)), stations: [(0.22944638850202295, -0.19327274816188408), (2.4416899505980023, 1.0)], distance: 3.972449908204372e-16 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(2v1), FaceKey(6v1)) 37518ms: Crosses(Coincidence { faces: (FaceKey(2v1), FaceKey(6v1)), stations: [(0.2294444391963997, 0.1932750617242716), (0.22944443919639973, 0.19327506172427167)], distance: 3.5544479789666735e-16 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(2v1), FaceKey(7v1)) 82190ms: Crosses(Coincidence { faces: (FaceKey(2v1), FaceKey(7v1)), stations: [(0.22945719742495702, 0.19325991500731426), (2.4415221642243403, 0.0)], distance: 4.0656036147223067e-16 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(4v1), FaceKey(5v1)) 69847ms: Crosses(Coincidence { faces: (FaceKey(4v1), FaceKey(5v1)), stations: [(5.583146295228985, 1.0), (0.22944511635416545, -0.19327425741992504)], distance: 6.398010595240499e-16 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(4v1), FaceKey(6v1)) 85598ms: Crosses(Coincidence { faces: (FaceKey(4v1), FaceKey(6v1)), stations: [(5.583149272143843, 0.0), (0.2294456917141573, 0.19327357438049275)], distance: 6.26171356823389e-16 })
+   Some("SurfaceSlot")xSome("SurfaceSlot") (FaceKey(4v1), FaceKey(7v1)) 4ms: Crosses(Coincidence { faces: (FaceKey(4v1), FaceKey(7v1)), stations: [(5.583186305863319, 0.0), (2.441589657538597, 0.0)], distance: 5.990210187710393e-13 })
+   PAIRS certified 9/16 in 400363 ms
+test xs_probe::rods_kiss ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 454.53s
+
