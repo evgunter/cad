@@ -4255,9 +4255,11 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # positive form. `member_budget` joined with the run's member
         # budget, the one `EvalOptions` field besides the seam that a
         # caller states: running out is `Evaluation.exhausted`.
+        # `work_factor` is what each question may spend, and a node
+        # that ran out says so on `EvaluationError.capped`.
         self.assertEqual(
             list(inspect.signature(evaluate).parameters),
-            ["doc", "resolver", "prior", "cancel", "member_budget"],
+            ["doc", "resolver", "prior", "cancel", "member_budget", "work_factor"],
         )
         with self.assertRaises(TypeError):
             evaluate(Doc(), None)

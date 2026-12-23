@@ -648,6 +648,7 @@ fn options_doors() -> Vec<Roster> {
         #[cfg(feature = "test-support")]
             computing_twist: _,
         member_budget: _,
+        allowance: _,
     } = &eval;
 
     vec![
@@ -768,6 +769,10 @@ fn options_doors() -> Vec<Roster> {
                     },
                 ),
                 ("member_budget", Bound(&["member_budget"])),
+                // The Rust field is the opaque allowance; what a caller
+                // states is its factor, the word the refusal's recourse
+                // says.
+                ("allowance", Bound(&["work_factor"])),
             ],
         ),
     ]

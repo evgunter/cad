@@ -298,6 +298,9 @@ pub(crate) struct OpEnv<'a, T: topo::AtRestPolicy + Decide> {
     #[cfg(any(test, feature = "test-support"))]
     pub twist: Option<super::ComputingTwist>,
     pub boolean_sweep: topo::SweepStrategy,
+    /// What the run lets each question spend
+    /// ([`super::EvalOptions::allowance`]).
+    pub allowance: geom_core::WorkAllowance,
     pub parts: &'a super::parts::Reached<T>,
     /// The environments profile geometry is elaborated over.
     pub lane: LaneEnv<'a, T>,
@@ -665,6 +668,7 @@ where
                 (doc, results),
                 vals,
                 tol,
+                env.allowance,
             )
         }
         Node::Split { target, tool } => {
@@ -2825,6 +2829,7 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     (_, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
     vals: &SlotValues<T>,
     tol: Tol,
+    allowance: geom_core::WorkAllowance,
 ) -> OpResult<T> {
     let (target_read, target) = (open.read, open.at);
     // It computes in its operand's frame.
@@ -2846,7 +2851,9 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // rather than at an unvalidated hollow.
     let door = <T as topo::AtRestPolicy>::shell_door()
         .ok_or(NodeErrorKind::ShellLaneUnsupported { scalar: T::NAME })?;
-    let out = built.run_shell(&body, tol, door).map_err(verb_refused)?;
+    let out = built
+        .run_shell(&body, tol, allowance, door)
+        .map_err(verb_refused)?;
     let body = out.body;
     let table = names::name_shell(id, target, target_read, &target_table, &body, &out.record)
         .map_err(NodeErrorKind::Naming)?;

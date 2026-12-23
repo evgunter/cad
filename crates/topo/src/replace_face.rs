@@ -970,6 +970,17 @@ pub enum ReplaceFaceError<T: Real> {
 }
 
 impl<T: Real> ReplaceFaceError<T> {
+    /// **The cap this refusal reached**, or `None` where more work is
+    /// not what it lacks: what a caller reads to allow more and ask
+    /// again.
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        match self.refusal() {
+            Ok(geom_core::ladder::Refusal::Capped(capped)) => Some(capped),
+            _ => None,
+        }
+    }
+
     /// [`Self::refusal`], for a row outside this crate that pins a refusal's standing.
     #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     #[doc(hidden)]

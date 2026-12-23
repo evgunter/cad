@@ -3735,6 +3735,26 @@ impl core::fmt::Display for NodeErrorKind {
 }
 
 impl NodeErrorKind {
+    /// **The cap this refusal reached** (DESIGN `[failure]`), or `None`
+    /// where more work is not what it lacks: what a caller reads to run
+    /// again at a larger [`EvalOptions::allowance`]. A refusal that
+    /// carries another node's ([`Self::carried_chain`]) answers for it,
+    /// since a part is evaluated under its instancing run's allowance.
+    ///
+    /// The shell is the one operation whose questions read an allowance
+    /// ([`topo::ShellError::capped`]).
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        let own = |kind: &Self| match kind {
+            Self::Shell(refusal) => refusal.capped(),
+            _ => None,
+        };
+        own(self).or_else(|| {
+            self.carried_chain()
+                .find_map(|level| own(level.refusal.kind()))
+        })
+    }
+
     /// **The refusal this one carries, when it carries one**: the node
     /// that raised it and the refusal itself — the exception written
     /// over this type's `Display`, as a value.
@@ -4354,6 +4374,25 @@ pub struct EvalOptions {
     /// enters no key: a run under it is the same run at any budget.
     /// [`DEFAULT_MEMBER_BUDGET`] by default.
     pub member_budget: u64,
+    /// **What the run lets each of the kernel's questions spend**
+    /// (DESIGN `[failure]`): a work factor, at least 1, times every cap
+    /// it reaches, which today are the offset fit's two
+    /// (`geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP` and
+    /// `OFFSET_FIT_WORK`). A node that reached a cap says so
+    /// ([`NodeErrorKind::capped`]), and a run at a larger factor may
+    /// answer it.
+    ///
+    /// It decides whether a node has a value, never which, so it enters
+    /// no key and the document records none: a run at one factor reads a
+    /// prior made at another. A prior serves values alone, so a node it
+    /// refused is asked again under this run's allowance, whatever that
+    /// is, and a node it answered keeps its answer at a smaller one. A
+    /// build of record ([`evaluate_recorded`]) is no prior: what it
+    /// refused stays refused in the run bound to it, so the record is
+    /// what to build again at a larger factor.
+    ///
+    /// [`geom_core::WorkAllowance::ONE`] by default.
+    pub allowance: geom_core::WorkAllowance,
 }
 
 /// **The member budget a run has unless its caller states another**
@@ -4365,13 +4404,13 @@ pub struct EvalOptions {
 pub const DEFAULT_MEMBER_BUDGET: u64 = 65_536;
 
 /// **What stops a run the kernel starts on its caller's behalf**: the
-/// caller's cancel token and member budget together
-/// ([`EvalOptions::member_budget`]). A door that builds the options of
+/// caller's cancel token, member budget and work allowance together
+/// ([`EvalOptions::member_budget`], [`EvalOptions::allowance`]). A door that builds the options of
 /// the evaluations it runs (a drive's leaves, a stackup's passes, a
-/// clearance replay) takes one from its caller, so a cancel or a budget
+/// clearance replay) takes one from its caller, so what
 /// the caller set reaches every evaluation inside it. A door handed
 /// whole [`EvalOptions`] takes the token alone: its options carry the
-/// budget.
+/// rest.
 #[derive(Debug, Clone)]
 pub struct Stop {
     /// The caller's token: canceling it cancels every evaluation the
@@ -4379,26 +4418,32 @@ pub struct Stop {
     pub cancel: CancelToken,
     /// The member budget each evaluation the door runs is held to.
     pub member_budget: u64,
+    /// What each evaluation the door runs lets a question spend.
+    pub allowance: geom_core::WorkAllowance,
 }
 
 impl Default for Stop {
-    /// A token nobody else holds, and [`DEFAULT_MEMBER_BUDGET`]: a run
-    /// whose caller states neither.
+    /// A token nobody else holds, [`DEFAULT_MEMBER_BUDGET`], and every
+    /// cap as its question states it: a run whose caller states none of
+    /// them.
     fn default() -> Self {
         Self {
             cancel: CancelToken::new(),
             member_budget: DEFAULT_MEMBER_BUDGET,
+            allowance: geom_core::WorkAllowance::ONE,
         }
     }
 }
 
 impl Stop {
-    /// `cancel`, at the one default budget ([`DEFAULT_MEMBER_BUDGET`]).
+    /// `cancel`, at the one default budget ([`DEFAULT_MEMBER_BUDGET`])
+    /// and allowance.
     #[must_use]
     pub fn canceled_by(cancel: &CancelToken) -> Self {
         Self {
             cancel: cancel.clone(),
             member_budget: DEFAULT_MEMBER_BUDGET,
+            allowance: geom_core::WorkAllowance::ONE,
         }
     }
 
@@ -4408,14 +4453,16 @@ impl Stop {
         Self {
             cancel: cancel.clone(),
             member_budget: opts.member_budget,
+            allowance: opts.allowance,
         }
     }
 
-    /// `opts`, held to this stop's budget.
+    /// `opts`, held to this stop's budget and allowance.
     #[must_use]
     pub fn options(&self, opts: EvalOptions) -> EvalOptions {
         EvalOptions {
             member_budget: self.member_budget,
+            allowance: self.allowance,
             ..opts
         }
     }
@@ -4921,6 +4968,7 @@ impl Default for EvalOptions {
             #[cfg(any(test, feature = "test-support"))]
             computing_twist: None,
             member_budget: DEFAULT_MEMBER_BUDGET,
+            allowance: geom_core::WorkAllowance::ONE,
         }
     }
 }
@@ -5248,11 +5296,16 @@ pub(crate) struct PriorSeat {
     twist: Option<[u64; 7]>,
     symbols: bool,
     boolean_sweep: topo::SweepStrategy,
+    /// The allowance its refusals were made at, where it serves any: a
+    /// drive's store does, and a refusal holds only for the allowance
+    /// that made it. `None` for an evaluation, which serves values alone.
+    refused_at: Option<geom_core::WorkAllowance>,
     table: Option<u64>,
 }
 
 impl PriorSeat {
-    /// The seat of runs of `doc` at `opts` under the table `table`.
+    /// The seat of a store that serves runs of `doc` at `opts` under the
+    /// table `table`, their refusals among what it serves.
     pub(crate) fn of(doc: &Doc<ProfileProgram>, opts: &EvalOptions, table: Option<u64>) -> Self {
         Self {
             document: doc.id(),
@@ -5260,6 +5313,7 @@ impl PriorSeat {
             twist: RunLane::of(opts).twist,
             symbols: opts.symbols,
             boolean_sweep: opts.boolean_sweep,
+            refused_at: Some(opts.allowance),
             table,
         }
     }
@@ -5271,6 +5325,7 @@ impl PriorSeat {
             twist: prior.lane.twist,
             symbols: prior.lane.symbols,
             boolean_sweep: prior.boolean_sweep,
+            refused_at: None,
             table: prior.sym_table,
         }
     }
@@ -5319,12 +5374,21 @@ impl PriorRefusal {
                 computing_twist: _,
             // Decides how far the run gets, never a value.
             member_budget: _,
+            // Compared where the prior serves refusals: it decides
+            // whether there is a value, never which.
+            allowance,
         } = opts;
         #[cfg(any(test, feature = "test-support"))]
         if prior.twist != RunLane::of(opts).twist {
             return Some(Self::Options);
         }
         if (prior.symbols, prior.boolean_sweep) != (*symbols, *boolean_sweep) {
+            return Some(Self::Options);
+        }
+        if prior
+            .refused_at
+            .is_some_and(|made_at| made_at != *allowance)
+        {
             return Some(Self::Options);
         }
         (!prior_under_this_table(prior.table)).then_some(Self::Table)
@@ -6214,7 +6278,8 @@ where
     let mut admission = Admission::new(&sched.order, opts.member_budget);
     let mut store = reached.is_none().then(|| {
         let store = parts::PartStore::<T>::new(opts.resolver.as_ref(), opts.boolean_sweep, tol)
-            .with_symbols(opts.symbols);
+            .with_symbols(opts.symbols)
+            .with_allowance(opts.allowance);
         #[cfg(any(test, feature = "test-support"))]
         let store = store.with_twist(opts.computing_twist);
         store
@@ -6274,6 +6339,7 @@ where
         #[cfg(any(test, feature = "test-support"))]
         twist: opts.computing_twist,
         boolean_sweep: opts.boolean_sweep,
+        allowance: opts.allowance,
         parts: &entry.reached,
         lane: wire::LaneEnv {
             params: &env,

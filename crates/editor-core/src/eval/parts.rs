@@ -695,6 +695,10 @@ pub(crate) struct PartStore<'a, T: topo::AtRestPolicy + Decide> {
     /// Whether the run binds every variable a symbol
     /// ([`super::EvalOptions::symbols`]), inherited for the same reason.
     symbols: bool,
+    /// What the run lets each question spend
+    /// ([`super::EvalOptions::allowance`]), inherited: a part's
+    /// questions are asked by the same call.
+    allowance: geom_core::WorkAllowance,
     /// The second computing frame ([`super::EvalOptions::computing_twist`]),
     /// inherited so a part's constructions turn too (each by its own
     /// node's [`super::ComputingTwist::for_node`]).
@@ -733,6 +737,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
             eps_bits: tol.eps().to_bits(),
             boolean_sweep,
             symbols: false,
+            allowance: geom_core::WorkAllowance::ONE,
             #[cfg(any(test, feature = "test-support"))]
             twist: None,
             rows: BTreeMap::new(),
@@ -748,6 +753,11 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
     /// `symbols`.
     pub(crate) fn with_symbols(self, symbols: bool) -> Self {
         Self { symbols, ..self }
+    }
+
+    /// This store, its descents allowed what `allowance` allows.
+    pub(crate) fn with_allowance(self, allowance: geom_core::WorkAllowance) -> Self {
+        Self { allowance, ..self }
     }
 
     /// The store, knowing the charges `prior` carried.
@@ -1171,6 +1181,8 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             // Exactly what the instancing run's admission charged for
             // this build ([`Self::charge`]), which proved it fits.
             member_budget: charged,
+            // Inherited: one call, one allowance.
+            allowance: self.allowance,
         };
         let binding = record.map(|tree| super::RecordBinding::of_part(doc, tree, tol));
         let part_records: PartRecords = reached

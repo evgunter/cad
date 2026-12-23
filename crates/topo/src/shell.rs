@@ -695,6 +695,18 @@ pub enum ShellError<T: Real> {
 }
 
 impl<T: Real> ShellError<T> {
+    /// **The cap this refusal reached**, or `None` where more work is
+    /// not what it lacks: a wall's fit, at the cavity or at a rim's lift
+    /// ([`ReplaceFaceError::capped`]), and the one question under this
+    /// verb that spends an allowance.
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        match self {
+            Self::Face { error, .. } | Self::Lift { error, .. } => error.capped(),
+            _ => None,
+        }
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,

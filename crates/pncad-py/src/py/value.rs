@@ -61,6 +61,70 @@ fn place_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
     }
 }
 
+/// The cap a refusal reached, as the exception carries it: `None` where
+/// more work is not what the refusal lacks.
+fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
+    match kind.capped() {
+        Some(capped) => Ok(Py::new(py, ReachedCap(capped))?.into_any()),
+        None => Ok(py.None().into_any()),
+    }
+}
+
+/// **A cap a refused node reached** (`EvaluationError.capped`): the
+/// search was still narrowing its answer when the work it was allowed ran
+/// out, so allowing more may answer it.
+///
+/// `cap` names it, `unit` says what it counts, `allowed` how much the
+/// call allowed and `spent` how much the search used before the step that
+/// did not fit; `work_factor` is the factor in force, what `evaluate`'s
+/// `work_factor=` was, and a retry passes a larger one.
+#[pyclass(frozen, eq, module = "pncad", skip_from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ReachedCap(pncad::geom_core::descent::Capped);
+
+#[pymethods]
+impl ReachedCap {
+    /// The cap's name.
+    #[getter]
+    fn cap(&self) -> &'static str {
+        self.0.ran_out().cap().name()
+    }
+
+    /// What it counts.
+    #[getter]
+    fn unit(&self) -> &'static str {
+        self.0.ran_out().cap().unit()
+    }
+
+    /// How much the call allowed, the factor applied.
+    #[getter]
+    fn allowed(&self) -> usize {
+        self.0.ran_out().allowed()
+    }
+
+    /// How much the search used.
+    #[getter]
+    fn spent(&self) -> usize {
+        self.0.ran_out().spent()
+    }
+
+    /// The work factor in force.
+    #[getter]
+    fn work_factor(&self) -> u32 {
+        self.0.factor().get()
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ReachedCap({}, spent={}, allowed={}, work_factor={})",
+            self.cap(),
+            self.spent(),
+            self.allowed(),
+            self.work_factor()
+        )
+    }
+}
+
 /// Raise `EvaluationError` with a stable `reason` tag.
 ///
 /// The reason is an [`EvalReason`], not a `&str`, and it rides on the
@@ -71,9 +135,9 @@ fn place_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
 /// any future one, because no raise of this class can be written
 /// without naming a variant of the enum.
 ///
-/// `kind`, `inner_kind`, `place`, `through` and `document` are ALWAYS
+/// `kind`, `inner_kind`, `place`, `capped`, `through` and `document` are ALWAYS
 /// present on the exception — `None` where the reason has no failing
-/// kind, no arm under that kind, no place along a path, no poisoning
+/// kind, no arm under that kind, no place along a path, no cap reached, no poisoning
 /// ancestor, or the node is the evaluated document's own — so
 /// stub-guided code can read them without an `AttributeError` trap — a
 /// stub that over-promises is worse than one that says `None`.
@@ -93,6 +157,7 @@ fn eval_err(py: Python<'_>, message: impl Into<String>, reason: EvalReason, node
             ("kind", py.None().into_any()),
             ("inner_kind", py.None().into_any()),
             ("place", py.None().into_any()),
+            ("capped", py.None().into_any()),
             ("through", py.None().into_any()),
             ("document", py.None().into_any()),
         ],
@@ -202,6 +267,10 @@ pub(crate) fn refused(
         Ok(place) => place,
         Err(failed) => return failed,
     };
+    let capped = match capped_attr(py, kind) {
+        Ok(capped) => capped,
+        Err(failed) => return failed,
+    };
     let document = match document {
         Some(doc_ref) => match super::store::DocRef(*doc_ref).into_pyobject(py) {
             Ok(bound) => bound.unbind().into_any(),
@@ -225,6 +294,7 @@ pub(crate) fn refused(
             ),
             ("inner_kind", inner_kind(py, kind)),
             ("place", place),
+            ("capped", capped),
             ("through", py.None().into_any()),
             ("document", document),
         ],
@@ -341,6 +411,10 @@ fn poisoning(
                 Ok(place) => fields.push(("place", place)),
                 Err(failed) => return failed,
             }
+            match capped_attr(py, &error.kind) {
+                Ok(capped) => fields.push(("capped", capped)),
+                Err(failed) => return failed,
+            }
             format!(
                 "{}; the failure there: {}",
                 standing.spoken(doc),
@@ -351,6 +425,7 @@ fn poisoning(
             fields.push(("kind", py.None().into_any()));
             fields.push(("inner_kind", py.None().into_any()));
             fields.push(("place", py.None().into_any()));
+            fields.push(("capped", py.None().into_any()));
             standing.spoken(doc).to_string()
         }
     };
@@ -3143,15 +3218,21 @@ impl CancelToken {
 /// (`DEFAULT_MEMBER_BUDGET`). A run that runs out returns its prefix
 /// with `Evaluation.exhausted` set.
 ///
-/// `resolver` and `member_budget` are the `EvalOptions` fields this
-/// door takes. The others are not one kind of thing, and the surface
+/// `work_factor` is what the run lets each of the kernel's questions
+/// spend: a whole number, at least 1, times every cap it reaches.
+/// Omitted, 1. A node that reached a cap says so
+/// (`EvaluationError.capped`), and a run at a larger factor asks it
+/// again, whatever `prior` it is handed.
+///
+/// `resolver`, `member_budget` and `work_factor` (the field
+/// `allowance`) are the `EvalOptions` fields this door takes. The others are not one kind of thing, and the surface
 /// census's options roster says which each is: switches the kernel
 /// documents as answer-preserving, and fields that change answers and
 /// are unreachable at this door's scalar rather than harmless. Its
 /// options are a literal naming every field, no `..default()` tail,
 /// which is what holds the door to that roster.
 #[pyfunction]
-#[pyo3(signature = (doc, *, resolver=None, prior=None, cancel=None, member_budget=None))]
+#[pyo3(signature = (doc, *, resolver=None, prior=None, cancel=None, member_budget=None, work_factor=None))]
 pub(crate) fn evaluate(
     py: Python<'_>,
     doc: &super::doc::Doc,
@@ -3159,6 +3240,7 @@ pub(crate) fn evaluate(
     prior: Option<&Evaluation>,
     cancel: Option<&CancelToken>,
     member_budget: Option<u64>,
+    work_factor: Option<core::num::NonZeroU32>,
 ) -> Evaluation {
     let tol = Tol::witness();
     let defaults = d::EvalOptions::default();
@@ -3176,6 +3258,7 @@ pub(crate) fn evaluate(
         #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
+        allowance: work_factor.map_or(defaults.allowance, pncad::geom_core::WorkAllowance::times),
     };
     let token = cancel.map_or_else(d::CancelToken::new, CancelToken::token);
     let recipe = &doc.inner;
@@ -3356,6 +3439,7 @@ impl Coincidence {
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CancelToken>()?;
     m.add_class::<Evaluation>()?;
+    m.add_class::<ReachedCap>()?;
     m.add_class::<Coincidence>()?;
     m.add_class::<Value>()?;
     m.add_class::<Body>()?;

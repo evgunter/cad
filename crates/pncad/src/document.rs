@@ -379,7 +379,11 @@ pub use editor_core::{
     PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, Stand, StoodBy, Stop, Stopped,
     ValuePayload, WrittenUnits, evaluate, failure_notation,
 };
+// `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
+// `NodeErrorKind::capped` answers: a run that ran out at one allowance
+// and the one that asks again are both stated with these.
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
+pub use geom_core::{WorkAllowance, descent::Capped};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
 pub use editor_core::{WrittenLoop, WrittenLoops, WrittenPlace};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second
