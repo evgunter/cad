@@ -3782,3 +3782,10 @@ cannot tell from a person's stop. That is inferred, not shown.
   `group_pick::each_offer_names_what_the_document_it_makes_leaves_behind`.
 - From here on I send `priority: "next"`, and `"now"` only where a lane is
   doing something that has to stop.
+
+**03:19Z. 9783 (the P0) has its merge in, read; its reviewer reads it next.**
+b3397e7f16 merges the stack, 749f6010b4 is the head. One list of faults now
+judges every act tried before it is offered. The united bolt was real: a
+pattern with one member united with the plate left the plate's group. Its
+lane asked whether "Into <space>" and the fault's press should be one press:
+left as two, since "Into" is a button only where it lands with nothing owed.
