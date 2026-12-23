@@ -1251,11 +1251,11 @@ pub(super) fn within_band_from(
 /// is dropped, as one that is no parameter of the edge is, and the whole
 /// edge is read.
 ///
-/// The first cut of a piece is where the trim's strata let the edge go,
-/// then where the vertices alone do ([`leave`] again): up to there one of
-/// them decides it, and past it a path of the chart may. Elsewhere a piece
-/// is halved, until an undecided one is too short to matter
-/// ([`gives_up`]).
+/// A failed piece is first cut where the edge parts from something, as
+/// guessed ([`Places`]): up to there one stratum decides it, and past it
+/// another may. A guess that the edge has run off the face brings the goal
+/// in too. Elsewhere a piece is halved, until an undecided one is too short
+/// to matter ([`gives_up`]).
 #[cfg_attr(
     not(test),
     expect(
@@ -1281,11 +1281,11 @@ fn head_to(
     let near = if from_end { span.1 } else { span.0 };
     let stretch = |far: f64| if from_end { (far, near) } else { (near, far) };
     let last = far_end(span);
-    let goal = goal
+    let mut goal = goal
         .filter(|&t| span.0 <= t && t <= span.1)
         .filter(|&t| t == last || feet.apart(boundary, t) >= band.escalate())
         .unwrap_or(last);
-    let mut cut_at: Option<[Option<f64>; 2]> = None;
+    let mut places = Places::default();
     // The pieces still to read, the next on top.
     let mut stack = vec![stretch(goal)];
     let mut reached = near;
@@ -1308,26 +1308,17 @@ fn head_to(
         if cuts >= RUN_CUTS {
             return stop(HeadStop::Cuts);
         }
-        let strata = cut_at.get_or_insert_with(|| {
-            let speed = feet.rate_at(span, from_end);
-            let trim = leave(speed, stretch(goal), from_end, band, |t| {
-                feet.off_trim(boundary, t)
-            });
-            let vertex = leave(speed, stretch(goal), from_end, band, |t| {
-                feet.off_vertices(boundary, t)
-            });
-            [trim, vertex]
-        });
-        let inside = |t: f64| t0 < t && t < t1;
-        let at = strata
-            .iter()
-            .flatten()
-            .copied()
-            .find(|&t| inside(t))
-            .unwrap_or_else(|| geom::mid_param(t0, t1));
-        if !inside(at) {
-            return stop(HeadStop::Floor);
+        if far_end(piece) == goal
+            && let Some(off) = places.run_off(feet, piece, from_end, (w, boundary), region, band)
+        {
+            goal = off;
+            stack = vec![if from_end { (off, t1) } else { (t0, off) }];
+            cuts += 1;
+            continue;
         }
+        let Some(at) = places.within(feet, piece, from_end, boundary, band) else {
+            return stop(HeadStop::Floor);
+        };
         cuts += 1;
         let (next, after) = if from_end {
             ((at, t1), (t0, at))
@@ -1340,6 +1331,102 @@ fn head_to(
     Within {
         reached,
         stop: (goal != last).then_some(HeadStop::Leave),
+    }
+}
+
+/// **Where a head's failed pieces are cut** ([`head_to`]), by places
+/// guessed ([`leave`]) and read once for a head: where its edge parts from
+/// the face's trim and from its vertices, and where it runs off the face.
+#[derive(Default)]
+struct Places {
+    /// The trim's leave, then the vertices'.
+    parts: Option<[Option<f64>; 2]>,
+    /// Where the edge comes over the trim, where it runs off the face.
+    over: Option<f64>,
+    asked_off: bool,
+}
+
+impl Places {
+    /// The place inside `piece` to cut it at: a guessed one, the farthest
+    /// first, else its middle; `None` where it does not halve.
+    fn within(
+        &mut self,
+        feet: &Feet<'_>,
+        piece: (f64, f64),
+        from_end: bool,
+        boundary: &Keyed<Interval>,
+        band: Band,
+    ) -> Option<f64> {
+        let speed = feet.rate_at(piece, from_end);
+        let parts = self.parts.get_or_insert_with(|| {
+            let off_trim = |t| feet.off_trim(boundary, t, 2.0 * feet.level);
+            let off_vertices = |t| feet.off_vertices(boundary, t);
+            [
+                leave(speed, piece, from_end, band, off_trim),
+                leave(speed, piece, from_end, band, off_vertices),
+            ]
+        });
+        let inside = |t: &f64| piece.0 < *t && *t < piece.1;
+        [self.over, parts[0], parts[1]]
+            .into_iter()
+            .flatten()
+            .find(inside)
+            .or_else(|| Some(geom::mid_param(piece.0, piece.1)).filter(inside))
+    }
+
+    /// **The leave of an edge that runs off the face over `piece`**, where
+    /// its last foot is decided off the face. The guess before took each
+    /// foot for a point of the face ([`Feet::apart`]), so it passed the
+    /// trim by. Past the trim the trim is the face's nearest, so the leave
+    /// is the trim's own, looked for from the piece's far end inward: a step
+    /// of the distance to the trim never passes it.
+    ///
+    /// Asked once for a head, of the first failed piece that ends at its goal
+    /// and starts past the band of the trim. `None` where the foot is not decided off the face
+    /// there, or [`LEAVE_STEPS`] steps do not come to the trim.
+    fn run_off(
+        &mut self,
+        feet: &mut Feet<'_>,
+        piece: (f64, f64),
+        from_end: bool,
+        (w, boundary): (&FaceRead<'_>, &Keyed<Interval>),
+        region: &mut Regions<'_>,
+        band: Band,
+    ) -> Option<f64> {
+        let (near, far) = if from_end { (piece.1, piece.0) } else { piece };
+        if self.asked_off || feet.off_trim(boundary, near, f64::INFINITY) < band.escalate() {
+            return None;
+        }
+        self.asked_off = true;
+        let (level, give) = (head_level(band), SHARE * slack(band));
+        let mut off_face = |feet: &mut Feet<'_>, t: f64| {
+            feet.at(t, &[])
+                .is_some_and(|foot| region.side(w, foot.at) == CellRegion::Outside)
+        };
+        if !off_face(feet, far) {
+            return None;
+        }
+        let mut t = far;
+        for _ in 0..LEAVE_STEPS {
+            let d = feet.off_trim(boundary, t, f64::INFINITY);
+            if d <= level - 0.25 * give {
+                break;
+            }
+            let on = (d - (level - 0.5 * give)) / feet.rate_at((t, t), false);
+            t = if from_end { t + on } else { t - on };
+            if !(piece.0 < t && t < piece.1) {
+                return None;
+            }
+        }
+        if !(feet.off_trim(boundary, t, f64::INFINITY) <= level && off_face(feet, t)) {
+            return None;
+        }
+        // Back over the trim, to where it lets go on the face's side.
+        let back = if from_end { (t, near) } else { (near, t) };
+        self.over = leave(feet.rate_at((t, t), false), back, !from_end, band, |t| {
+            feet.off_trim(boundary, t, 2.0 * level)
+        });
+        Some(t)
     }
 }
 
@@ -1361,7 +1448,7 @@ fn gives_up(
     let room = |d: f64| (d - band.escalate()).abs();
     length <= SHARE * slack(band)
         && length <= SHARE * room(feet.apart(boundary, reached))
-        && length <= SHARE * room(feet.off_trim(boundary, reached))
+        && length <= SHARE * room(feet.off_trim(boundary, reached, f64::INFINITY))
 }
 
 /// The room between the band's top and the head's level ([`head_level`]).
@@ -1416,7 +1503,10 @@ fn leave(
     if !(first.is_finite() && first > 0.0) {
         return None;
     }
-    let (mut a, mut fa) = (0.0, -level);
+    let (mut a, mut fa) = (0.0, past(0.0));
+    if fa.is_nan() || fa > 0.5 * give {
+        return None;
+    }
     let mut b = first.min(long);
     let mut fb = past(b);
     while fb <= 0.5 * give {
@@ -1586,19 +1676,19 @@ impl<'a> Feet<'a> {
         if off <= self.level {
             off
         } else {
-            off.min(self.off_trim(boundary, t))
+            off.min(self.off_trim(boundary, t, 2.0 * self.level))
         }
     }
 
     /// How far the edge's point at `t` stands from the face's trim, by
-    /// plain values, where it is near it.
-    fn off_trim(&self, boundary: &Keyed<Interval>, t: f64) -> f64 {
+    /// plain values, an edge of it read where it is within `reach`.
+    fn off_trim(&self, boundary: &Keyed<Interval>, t: f64, reach: f64) -> f64 {
         let p = Stretch::point(self.point(t));
         boundary
             .edges
             .values()
             .filter_map(|part| part.arc.as_ref())
-            .filter_map(|(edge, span)| farthest_from_edge(edge, *span, &p, 2.0 * self.level))
+            .filter_map(|(edge, span)| farthest_from_edge(edge, *span, &p, reach))
             .fold(self.off_vertices(boundary, t), f64::min)
     }
 

@@ -370,10 +370,11 @@ fn a_path_over_another_sheet_than_the_faces_is_not_in_the_face() {
 }
 
 /// The curve `(t, 1/2, 1 + z)` over `[0, 1]`, `z` the piecewise linear
-/// height through `knees` and level outside them.
+/// height through `knees`, level outside them.
 fn over_the_top(knees: &[(f64, f64)]) -> Curve3<Interval> {
     let mut knots = vec![0.0, 0.0];
-    let mut net = vec![Point3::new(0.0, 0.5, 1.0)];
+    let first = knees.first().map_or(0.0, |k| k.1);
+    let mut net = vec![Point3::new(0.0, 0.5, 1.0 + first)];
     for &(t, z) in knees {
         knots.push(t);
         net.push(Point3::new(t, 0.5, 1.0 + z));
@@ -413,7 +414,7 @@ fn a_head_ends_at_its_first_leave_whatever_is_guessed() {
         (0.6 + rise, high),
     ]);
     let once = over_the_top(&[(0.2, 0.0), (0.2 + rise, high)]);
-    let down = over_the_top(&[(0.0, high), (0.7 - rise, high), (0.7, 0.0)]);
+    let down = over_the_top(&[(0.7 - rise, high), (0.7, 0.0)]);
     let holds = |what: &str, head: Within, from_end: bool, foot: f64| {
         let past = if from_end {
             foot - head.reached
