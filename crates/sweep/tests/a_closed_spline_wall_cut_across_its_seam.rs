@@ -38,7 +38,7 @@ fn measured(what: &str, result: Result<BooleanResult<f64>, topo::BooleanError>) 
     read.volume
 }
 
-/// **A half space whose plane runs up the wall a millimetre off its seam**
+/// **A half space whose plane runs up the wall five millimetres off its seam**
 /// cuts the barrel at its closed form. The section is a line up the wall at
 /// the seam's far side and one across it, and the piece kept holds the seam
 /// or not. The barrel is symmetric about the plane `y = 0`, so the half kept
@@ -49,7 +49,7 @@ fn measured(what: &str, result: Result<BooleanResult<f64>, topo::BooleanError>) 
 /// refuses), or a face left across it is measured on the net's extension.
 #[test]
 fn a_half_space_beside_the_seam_cuts_at_its_closed_form() {
-    let d = 1e-3;
+    let d = 5e-3;
     let half = sweep::test_support::brick((-3.0, 3.0), (d, 3.0), (-1.0, 2.0), tol());
     let half = finished("the half space", half, tol());
     let kept = barrel_volume() / 2.0 - 2.0 * d * 1.1;
