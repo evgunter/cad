@@ -12,10 +12,10 @@
 // census-origin: crates/topo/src/link.rs (the point picture's ball fold, moved
 // from `Link::of` with this file's readers).
 use super::{
-    ArcReach, Decide, Dir, Distance, LINK_AHEAD, LINK_AHEAD_STRADDLE, LINK_ARC_STRADDLE,
-    LINK_PLANE, LINK_PLANE_STRADDLE, LINK_WEDGE, LINK_WEDGE_STRADDLE, Point3, Reading, Sector,
-    Sign, Unsettled, Vec3, ahead_distance, ahead_settle, metric, on_plane, wedge_distance,
-    wedge_settle, within,
+    ArcReach, ConeReading, Decide, Dir, Distance, LINK_AHEAD, LINK_AHEAD_STRADDLE,
+    LINK_ARC_STRADDLE, LINK_PLANE, LINK_PLANE_STRADDLE, LINK_WEDGE, LINK_WEDGE_STRADDLE, Point3,
+    Reading, Sector, Sign, Unsettled, Vec3, ahead_distance, ahead_settle, metric, on_plane,
+    wedge_distance, wedge_settle, within,
 };
 
 /// **What a link of a picture holds of the ball its wedges fill**: for
@@ -35,6 +35,11 @@ impl<T: geom_core::Real> Pictured<T> for Point3<T> {
 /// **A ray or a probe of a cone, as its picture reads it**: every act a
 /// cone's readers take on one, about the cone's point `p`.
 pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
+    /// What a cone of this picture is read on: real points a [`Reading`],
+    /// directions a [`ConeReading`], which decides nothing until a decision
+    /// gives it the distance between its two operands' points.
+    type On: Copy + From<Reading<T>>;
+
     /// The reaches a parity arc's reference is read at, in turn: at the
     /// probe's distance or extent, then out at the reference's own where
     /// that reads nothing ([`ArcReach`]), in both pictures: a direction's
@@ -56,24 +61,24 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     /// `self`'s side of sector `s`'s plane through `p`, read at `self`'s
     /// own extent: the sector is what a direction lying over it may one
     /// day be read against; today only its outward normal is read.
-    fn side(self, p: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> Result<Sign, Unsettled<T>>;
+    fn side(self, p: Point3<T>, s: &Sector<T, Self>, rd: Self::On) -> Result<Sign, Unsettled<T>>;
 
     /// `x`'s side of the ray along `self` from `p`, in the plane of unit
     /// normal `m`: Positive to its left about `m`.
-    fn turn(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>>;
+    fn turn(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Self::On) -> Result<Sign, Unsettled<T>>;
 
     /// The refusal of [`Picture::turn`] read Zero where only a side would do.
-    fn turn_zero(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Unsettled<T>;
+    fn turn_zero(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Self::On) -> Unsettled<T>;
 
     /// Whether `x` lies ahead along the ray along `self` from `p`.
-    fn ahead(self, p: Point3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>>;
+    fn ahead(self, p: Point3<T>, x: Self, rd: Self::On) -> Result<Sign, Unsettled<T>>;
 
     /// The refusal of [`Picture::ahead`] read Zero where only a side would do.
-    fn ahead_zero(self, p: Point3<T>, x: Self, rd: Reading<T>) -> Unsettled<T>;
+    fn ahead_zero(self, p: Point3<T>, x: Self, rd: Self::On) -> Unsettled<T>;
 
     /// `x`'s side of the plane through `p` of unit normal `m`, read over
     /// the stretch the ray along `self` runs ([`super::Cone::closes`]).
-    fn side_along(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Option<Sign>;
+    fn side_along(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Self::On) -> Option<Sign>;
 
     /// `self`'s signed offset from the plane through `p` of unit normal
     /// `n`, in metres: a point's own, a direction's far point from below.
@@ -93,9 +98,9 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
         self.offset(p, n).abs() + slack
     }
 
-    /// **The slack `rd` charges a reading of `self` against sector `s`**,
-    /// in metres, as [`Picture::side`] charges it.
-    fn slack_from(self, p: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> T;
+    /// **The reading `self` is taken against sector `s`'s plane on**
+    /// ([`Picture::side`]), whose slack a crossing's stretch widens by.
+    fn against_plane(self, p: Point3<T>, s: &Sector<T, Self>, rd: Self::On) -> Reading<T>;
 
     /// The probe a fraction `t` of the way from `self` to `w`.
     fn between(self, w: Self, t: T) -> Option<Self>;
@@ -136,13 +141,8 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     fn carried(self, p: Point3<T>, q: Self, arc: ArcReach) -> Self;
 
     /// That the arc from `self` to `w` reads ([`ArcReach::clears_as`]).
-    fn clears(
-        self,
-        p: Point3<T>,
-        w: Self,
-        arc: ArcReach,
-        rd: Reading<T>,
-    ) -> Result<(), Unsettled<T>>;
+    fn clears(self, p: Point3<T>, w: Self, arc: ArcReach, rd: Self::On)
+    -> Result<(), Unsettled<T>>;
 }
 
 /// **A link of points' ball** ([`Pictured::Ball`]).
@@ -161,6 +161,8 @@ pub struct PointBall<T> {
 }
 
 impl<T: Decide> Picture<T> for Point3<T> {
+    type On = Reading<T>;
+
     const REACHES: &'static [ArcReach] = &[ArcReach::Near, ArcReach::Out];
 
     fn ball_of(
@@ -227,8 +229,8 @@ impl<T: Decide> Picture<T> for Point3<T> {
         Some(super::ray_meets(p, m, self, wedge))
     }
 
-    fn slack_from(self, _: Point3<T>, _: &Sector<T, Self>, rd: Reading<T>) -> T {
-        rd.slack()
+    fn against_plane(self, _: Point3<T>, _: &Sector<T, Self>, rd: Reading<T>) -> Reading<T> {
+        rd
     }
 
     fn between(self, w: Self, t: T) -> Option<Self> {
@@ -289,7 +291,7 @@ impl<T: geom_core::Real> Pictured<T> for Dir<T> {
 /// as the point picture's.
 ///
 /// Every reading takes its two operands as if they left one point. On a
-/// reading by apexes ([`Reading::by_apexes`]) each charges the distance
+/// reading by apexes ([`ConeReading::ByApexes`]) each charges the distance
 /// between the points they do leave ([`Dir::apart`]), a crossing's from
 /// the farther of its arc's two ends.
 ///
@@ -298,6 +300,8 @@ impl<T: geom_core::Real> Pictured<T> for Dir<T> {
 /// extent; at the end of a shorter partner's face, where both still run,
 /// it can be off by up to the one offset between the two points.
 impl<T: Decide> Picture<T> for Dir<T> {
+    type On = ConeReading<T>;
+
     const REACHES: &'static [ArcReach] = &[ArcReach::Near, ArcReach::Out];
 
     fn ball_of(
@@ -313,19 +317,30 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     /// At the direction's own extent: a plane carries no arm, and the
     /// base read its point at the point's own distance.
-    fn side(self, p: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
-        let rd = rd.over(self.leaves().from(s.apex - p));
+    fn side(
+        self,
+        p: Point3<T>,
+        s: &Sector<T, Self>,
+        rd: ConeReading<T>,
+    ) -> Result<Sign, Unsettled<T>> {
+        let rd = self.against_plane(p, s, rd);
         Dir::side(self, (LINK_PLANE, LINK_PLANE_STRADDLE), s.outward, rd).map_err(Into::into)
     }
 
     /// At the lesser of the two extents, the stretch both run, as the
     /// base drew the farther point in to the nearer's distance.
-    fn turn(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+    fn turn(
+        self,
+        _: Point3<T>,
+        m: Vec3<T>,
+        x: Self,
+        rd: ConeReading<T>,
+    ) -> Result<Sign, Unsettled<T>> {
         let rd = rd.over(self.apart(x));
         Dir::turn(self, (LINK_WEDGE, LINK_WEDGE_STRADDLE), m, x, rd).map_err(Into::into)
     }
 
-    fn turn_zero(self, _: Point3<T>, m: Vec3<T>, x: Self, _: Reading<T>) -> Unsettled<T> {
+    fn turn_zero(self, _: Point3<T>, m: Vec3<T>, x: Self, _: ConeReading<T>) -> Unsettled<T> {
         let across = m.cross(self.unit().get());
         Unsettled::Zero(
             LINK_WEDGE,
@@ -334,12 +349,12 @@ impl<T: Decide> Picture<T> for Dir<T> {
     }
 
     /// At the lesser of the two extents, as [`Picture::turn`].
-    fn ahead(self, _: Point3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+    fn ahead(self, _: Point3<T>, x: Self, rd: ConeReading<T>) -> Result<Sign, Unsettled<T>> {
         let rd = rd.over(self.apart(x));
         Dir::ahead(self, (LINK_AHEAD, LINK_AHEAD_STRADDLE), x, rd).map_err(Into::into)
     }
 
-    fn ahead_zero(self, _: Point3<T>, x: Self, _: Reading<T>) -> Unsettled<T> {
+    fn ahead_zero(self, _: Point3<T>, x: Self, _: ConeReading<T>) -> Unsettled<T> {
         Unsettled::Zero(
             LINK_AHEAD,
             Distance::of_dirs(self, self.unit().get(), x, geom_brep::LeverSide::Above),
@@ -347,14 +362,16 @@ impl<T: Decide> Picture<T> for Dir<T> {
     }
 
     /// `x` against the plane of normal `m` through the line of `self`, at
-    /// the lesser of the two extents, as [`Picture::turn`].
-    fn side_along(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Option<Sign> {
+    /// the lesser of the two extents, as [`Picture::turn`]. A gathered
+    /// cone reads it in a debug build alone, where [`super::Cone::closes`]
+    /// checks that it closes.
+    fn side_along(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: ConeReading<T>) -> Option<Sign> {
         let rd = rd.over(self.apart(x));
         Dir::against(self, (LINK_PLANE, LINK_PLANE_STRADDLE), m, x, rd).ok()
     }
 
-    fn slack_from(self, p: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> T {
-        rd.over(self.leaves().from(s.apex - p)).slack()
+    fn against_plane(self, p: Point3<T>, s: &Sector<T, Self>, rd: ConeReading<T>) -> Reading<T> {
+        rd.over(self.leaves().from(s.apex - p))
     }
 
     /// The far point's offset from below, in metres, as the point
@@ -450,7 +467,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         _: Point3<T>,
         w: Self,
         arc: ArcReach,
-        rd: Reading<T>,
+        rd: ConeReading<T>,
     ) -> Result<(), Unsettled<T>> {
         let name = arc.name();
         let rd = rd.over(self.apart(w));

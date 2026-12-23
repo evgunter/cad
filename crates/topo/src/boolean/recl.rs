@@ -4082,6 +4082,35 @@ mod tests {
         );
     }
 
+    /// A line edge's bound out of `base` to `base + v`.
+    fn chord(base: geom_core::Point3<f64>, v: Vec3<f64>) -> Rep<f64> {
+        let far = base + v;
+        (v.normalize(), BoundSupport::Chord { base, far })
+    }
+
+    /// A sector on the plane its two bounds span.
+    fn plane_sector(
+        (he, face): (crate::entity::HalfEdgeKey, crate::entity::FaceKey),
+        (start, start_reach): Rep<f64>,
+        (end, end_reach): Rep<f64>,
+    ) -> BoolSector<f64> {
+        BoolSector {
+            carried: None,
+            he,
+            start,
+            end,
+            start_reach,
+            end_reach,
+            face,
+            at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
+                start.cross(end).normalize(),
+                geom_brep::FaceSense::ALONG,
+            )),
+            arm: geom_core::test_support::fixture_lever(1.0),
+            bend: crate::bound_side::FaceBend::Plane,
+        }
+    }
+
     /// **The common line, the other solid's edge, is read at this solid's
     /// vertex over its reach less the distance between the two.** A's edge
     /// runs up `z` from the origin; B's face on `y = 0`, its vertex
@@ -4098,9 +4127,7 @@ mod tests {
     ///   which no glue backs, refuses as a corner on it.
     #[test]
     fn the_other_solids_edge_is_read_at_this_vertex_over_its_reach_less_the_tie() {
-        use super::super::sectors::BoundSupport;
         use crate::boolean::{BooleanDecision, Glue, GluedPairs};
-        use geom_brep::OutwardNormal;
         use geom_core::{Point3, Tol};
         let tol = Tol::witness();
         let zero = Band::linear(tol).unwrap().zero();
@@ -4112,26 +4139,9 @@ mod tests {
             || crate::test_support_fixtures::plane(&[o, o + z, o + Vec3::new(1.0, 0.0, 0.0)], tol);
         let (pa, fa) = face_on(surface());
         let (pb, fb) = face_on(surface());
-        let sector = |base: Point3<f64>, start: Vec3<f64>, end: Vec3<f64>, face| BoolSector {
-            carried: None,
-            he: crate::entity::HalfEdgeKey::default(),
-            start: start.normalize(),
-            end: end.normalize(),
-            start_reach: BoundSupport::Chord {
-                base,
-                far: base + start,
-            },
-            end_reach: BoundSupport::Chord {
-                base,
-                far: base + end,
-            },
-            face,
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
-                start.cross(end).normalize(),
-                geom_brep::FaceSense::ALONG,
-            )),
-            arm: geom_core::test_support::fixture_lever(1.0),
-            bend: crate::bound_side::FaceBend::Plane,
+        let sector = |base, start, end, face| {
+            let he = crate::entity::HalfEdgeKey::default();
+            plane_sector((he, face), chord(base, start), chord(base, end))
         };
         let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let tie = 0.9 * zero;
@@ -4173,6 +4183,172 @@ mod tests {
             run(short + tie),
             Coincide::CornerBound,
             "a line longer by the tie places the flank in the face"
+        );
+    }
+
+    /// What the two rows below stand on: a half-edge and a face of a real
+    /// body, a band with `K = 1.4`, two vertices `tie = 0.9·zero` apart
+    /// along the line `z`, one solid's face on `y = 0` holding the line
+    /// inside it with its vertex at the origin, and a line short of what
+    /// that face needs. Its two halves lie in one plane, so an arc from
+    /// the other solid's flank ends on both planes, and is placed by its
+    /// turn from the line: past `(K·zero + tie)/cos 30°`, over the line's
+    /// length less the tie. The length is half a tie short of it.
+    struct FaceOnTheLine {
+        body: crate::body::Body<f64>,
+        of: (crate::entity::HalfEdgeKey, crate::entity::FaceKey),
+        band: Band,
+        tie: f64,
+        short: f64,
+        across: [BoolSector<f64>; 1],
+        /// The other solid's vertex.
+        other: geom_core::Point3<f64>,
+    }
+
+    impl FaceOnTheLine {
+        fn new() -> Self {
+            let tol = geom_core::Tol::witness();
+            let zero = Band::linear(tol).unwrap().zero();
+            let (band, tie) = (Band::new(zero, 1.4 * zero).unwrap(), 0.9 * zero);
+            let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+            let body = crate::test_support_fixtures::quad_prism(&square, 1.0, tol);
+            let of = (
+                body.half_edges.keys().next().unwrap(),
+                body.faces.keys().next().unwrap(),
+            );
+            let o = geom_core::Point3::new(0.0, 0.0, 0.0);
+            let (s, c) = 60f64.to_radians().sin_cos();
+            let across = [plane_sector(
+                of,
+                chord(o, Vec3::new(-s, 0.0, c)),
+                chord(o, Vec3::new(s, 0.0, c)),
+            )];
+            Self {
+                body,
+                of,
+                band,
+                tie,
+                short: (1.4 * zero + tie) / 30f64.to_radians().cos() + 0.5 * tie,
+                across,
+                other: o + Vec3::new(0.0, 0.0, tie),
+            }
+        }
+
+        /// The other solid's unit flank, square to the line at the azimuth
+        /// `deg` from `x`.
+        fn flank(&self, deg: f64) -> Rep<f64> {
+            let (s, c) = deg.to_radians().sin_cos();
+            chord(self.other, Vec3::new(c, s, 0.0))
+        }
+    }
+
+    /// **B's edge, where it is the common line, leaves B's vertex**: A's
+    /// face holds the line inside it, and B's wedge stands above the face
+    /// ([`FaceOnTheLine`]), so B's edge parts A's face, read at A's vertex
+    /// over its reach less the tie. Too short by half the tie the faces are
+    /// too close to place the line; longer by a tie each solid lies outside
+    /// the other. Red where the line is taken to leave A's vertex.
+    #[test]
+    fn a_line_that_is_bs_edge_leaves_bs_vertex() {
+        use crate::boolean::{Glue, GluedPairs};
+        let at = FaceOnTheLine::new();
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
+        let run = |length: f64| {
+            let edge = chord(at.other, Vec3::new(0.0, 0.0, length));
+            let wedge = [
+                plane_sector(at.of, edge, at.flank(135.0)),
+                plane_sector(at.of, at.flank(45.0), edge),
+            ];
+            resolve_edge_edge(
+                &at.across,
+                &wedge,
+                &at.body,
+                &at.body,
+                BooleanOp::Union,
+                &declared,
+                at.band,
+                [None, None],
+                [&[], &[]],
+                Wedge::in_sector(0),
+                Wedge::at_bound(&wedge, 0),
+                None,
+            )
+            .map(|(_, inside)| inside)
+        };
+        let short = run(at.short);
+        assert!(
+            matches!(
+                short,
+                Err(BooleanError::LineMaterialUnread {
+                    why: crate::boolean::LineUnread::Unplaced,
+                    ..
+                })
+            ),
+            "{short:?}"
+        );
+        assert_eq!(run(at.short + at.tie).unwrap(), [[false; 2]; 2]);
+    }
+
+    /// **A contact line that is no edge leaves the vertex of the solid that
+    /// names it**: A's two faces each hold the line, parted by a bisector
+    /// on it, and B's face holds it unparted ([`FaceOnTheLine`]), so A's
+    /// first bisector is the line, and parts B's face, read at B's vertex
+    /// over its reach less the tie. Too short by half the tie the faces are
+    /// too close to place it; longer by a tie both of A's faces cross B's
+    /// along it. Red where the line is taken to leave B's vertex.
+    #[test]
+    fn a_contact_line_that_is_no_edge_leaves_its_own_solids_vertex() {
+        use crate::boolean::{Glue, GluedPairs};
+        let at = FaceOnTheLine::new();
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
+        let run = |length: f64| {
+            let line = (
+                Vec3::new(0.0, 0.0, 1.0),
+                BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(length)),
+            );
+            let parted = |deg: f64| {
+                [
+                    plane_sector(at.of, line, at.flank(deg)),
+                    plane_sector(at.of, at.flank(deg + 180.0), line),
+                ]
+            };
+            let two_faces = [parted(60.0), parted(120.0)].concat();
+            let mut records = vec![
+                rec(0, 0, (On, Out), (In, Out)),
+                rec(2, 0, (On, Out), (In, Out)),
+            ];
+            let mut first_read = records.clone();
+            recl_edges(
+                &mut records,
+                &mut first_read,
+                &two_faces,
+                &at.across,
+                &at.body,
+                &at.body,
+                BooleanOp::Union,
+                &declared,
+                at.band,
+                &Reversed::default(),
+                [None, None],
+                &mut Vec::new(),
+                &Default::default(),
+            )
+        };
+        let short = run(at.short);
+        assert!(
+            matches!(
+                short,
+                Err(BooleanError::LineMaterialUnread {
+                    why: crate::boolean::LineUnread::Unplaced,
+                    ..
+                })
+            ),
+            "{short:?}"
+        );
+        let long = run(at.short + at.tie);
+        assert!(
+            matches!(long, Err(BooleanError::CrossingsAlongAContactLine { .. })),
+            "{long:?}"
         );
     }
 

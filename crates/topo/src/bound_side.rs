@@ -915,7 +915,8 @@ fn first_order_as<T: Decide>(
 /// about its own vertex, or, where the side is handed to a cone, over the
 /// distance between that vertex and the face's apex
 /// ([`crate::link::Cone::given_reading`]). A side the band decides and
-/// the slack does not is a tie, and its descent is held to the slack too ([`Tie::descend`]).
+/// the slack does not is a tie, and its descent is held to the slack too
+/// ([`Tie::descend`]).
 pub(crate) fn read<T: Decide>(
     dir: Vec3<T>,
     reach: BoundSupport<T>,
@@ -1841,8 +1842,8 @@ mod tests {
     /// **A first order read over a slack is monotone in the rise** (the
     /// second review's probe): a line edge rising `m·zero` above a plane
     /// on `K = 1.4`, read for a cone whose apex is `1.8·zero` off. Every
-    /// rise the band decides and the slack does not is the slack's tie, whether the moved rise reads another side
-    /// (`m ≤ 2.8`) or lands in the band's gap (`2.8 < m < 3.2`); past
+    /// rise the band decides and the slack does not is the slack's tie,
+    /// whether the moved rise reads another side (`m ≤ 2.8`) or lands in the band's gap (`2.8 < m < 3.2`); past
     /// `3.2·zero` the side clears the slack too. None refuses.
     #[test]
     fn a_first_order_over_a_slack_is_monotone_in_the_rise() {

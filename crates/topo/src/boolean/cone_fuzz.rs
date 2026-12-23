@@ -776,7 +776,7 @@ fn read_edge(
 
 /// What a decided class is wrong by, against the exact class `truth`,
 /// `in_band` where a band-sized move can flip it, `on_band` where an
-/// `On` may read (the band, widened by a tie's slack).
+/// `On` may read (the band, widened by the distance a corner stands off the point).
 fn defect(got: SideCode, truth: SideCode, in_band: bool, on_band: bool) -> Option<&'static str> {
     match got {
         SideCode::On => (!on_band).then_some("On out of band"),
@@ -790,8 +790,8 @@ fn defect(got: SideCode, truth: SideCode, in_band: bool, on_band: bool) -> Optio
 /// wrong also where face `k` of `faces` (the cone's faces, in its
 /// sectors' order, each its pieces) holds the far point neither exactly
 /// nor within the band. `slack` is how much wider than the band an `On`
-/// may read: a cone whose corners stand off its point by a tie reads
-/// over the tie ([`Cone::reading`]).
+/// may read: a corner standing off the cone's point is read over the
+/// distance between the two ([`crate::link::metric::ConeReading`]).
 #[allow(clippy::too_many_arguments)]
 fn judge_read(
     what: &str,
@@ -3360,7 +3360,8 @@ fn a_given_side_never_contradicts_the_exact_oracle() {
 /// inside one sector `k`'s face on its plane, bending off it along its
 /// normal by a curvature drawn across two decades. The arc's side of
 /// `k`'s face is read as the boolean reads a sheet's side, through the
-/// one bound-side reading on the cone's reading, and must be its bend's
+/// one bound-side reading over the distance between the two vertices
+/// ([`Cone::given_reading`]), and must be its bend's
 /// exact side, and at one point a side (off it, a conic's bend on a
 /// plane reads no side over the slack, `conic-bend-side-reads-no-slack`);
 /// that side, taken from the exact oracle, is handed to the cone. The cone reads the arc at its tangent ray's point, on

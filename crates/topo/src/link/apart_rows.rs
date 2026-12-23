@@ -5,8 +5,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{
-    Against, Cone, Dir, Fan, LINK_WEDGE, LINK_WEDGE_STRADDLE, Material, Picture, Reading, Sector,
-    Sign, Unread,
+    Against, Cone, ConeReading, Dir, Fan, LINK_WEDGE, LINK_WEDGE_STRADDLE, Material, Picture,
+    Reading, Sector, Sign, Unread,
 };
 use geom_brep::LeverBounds;
 use geom_core::test_support::fixture_lever;
@@ -111,8 +111,8 @@ fn a_cone_whose_apexes_coincide_reads_bit_for_bit_as_over_no_tie() {
         let mut hair = || rng.range(-4.0, 4.0) * ZERO / r;
         let (y, t) = (hair(), hair());
         let q = Dir::row((e[k] + e[(k + 1) % 3] * y + e[(k + 2) % 3] * t).normalize() * r);
-        let by_apexes = cone.reads_given(q, &[], cone.reading(band()));
-        let over_none = at_point.reads_given(q, &[], Reading::tied(band(), 0.0));
+        let by_apexes = cone.reads_given(q, &[], ConeReading::ByApexes(band()));
+        let over_none = at_point.reads_given(q, &[], Reading::tied(band(), 0.0).into());
         match by_apexes {
             Ok(_) => read += 1,
             Err(_) => refused += 1,
@@ -176,7 +176,7 @@ fn a_turn_across_two_points_is_right_at_the_end_of_the_common_run() {
             Sign::Negative => truth >= 0.0,
         };
         let p = Point3::origin();
-        if let Ok(got) = Picture::turn(ray, p, m, probe, Reading::by_apexes(band)) {
+        if let Ok(got) = Picture::turn(ray, p, m, probe, ConeReading::ByApexes(band)) {
             decided += usize::from(got != Sign::Zero);
             wrong += usize::from(wrong_side(got));
         }
@@ -250,13 +250,14 @@ fn two_partners_off_the_point_never_read_the_probes_end_wrong() {
             Ok(Material::Out) => Some(false),
             _ => None,
         };
-        if let Some(got) = class(cone.reading(band())) {
+        if let Some(got) = class(ConeReading::ByApexes(band())) {
             decided += 1;
             wrong += usize::from(got != truth);
         }
         // `Reading::apart` charges every decision alike: half the tie.
-        half_wrong +=
-            usize::from(class(Reading::apart(band(), 0.5 * tie)).is_some_and(|got| got != truth));
+        half_wrong += usize::from(
+            class(Reading::apart(band(), 0.5 * tie).into()).is_some_and(|got| got != truth),
+        );
     }
     println!("{decided} decided, {wrong} wrong; at half a tie {half_wrong} wrong");
     assert_eq!(wrong, 0, "of {decided} decided; {}", fuzz::replay());
@@ -358,17 +359,17 @@ fn two_faces<T: Decide>([first, second]: [Vec3<f64>; 2]) -> Vec<Fan<T>> {
 fn past_two_faces<T: Decide>(
     cone: &Cone<T, Dir<T>>,
     l: f64,
-    rd: Reading<T>,
+    rd: impl Into<ConeReading<T>>,
 ) -> Result<Material, Unread<T>> {
     let q = Dir::row(lift(v(0.6, 0.0, 0.8) * l));
-    cone.reads_given_departed(q, &[], (&[], &[1]), rd)
+    cone.reads_given_departed(q, &[], (&[], &[1]), rd.into())
 }
 
 fn references_extent<T: Decide>() {
     let g = 0.9 * ZERO;
     let at = v(0.0, g, 0.0);
     let cone = gathered::<T>(Point3::origin(), two_faces([at, at]));
-    let read = |l: f64| past_two_faces(&cone, l, cone.reading(band()));
+    let read = |l: f64| past_two_faces(&cone, l, ConeReading::ByApexes(band()));
     let short = read(2.8 * ZERO + 0.5 * g);
     assert!(
         matches!(
@@ -395,10 +396,8 @@ fn references_extent<T: Decide>() {
 /// the extent as it stands (the first reading below), `l/2 ≥ K·zero + 2g`
 /// decides it, over an extent the reference is not known to have. Between
 /// the two, `l = 2(K·zero + 2g) + g/2`, it refuses; an edge longer by the
-/// distance `g` decides it. The gap between the two rules, in the rise, is
-/// `g` times the rise's sine: at the threshold `g·(K·zero + 2g)/l`, so it
-/// narrows with the edge's length and never ends. Red where the probe's
-/// extent is carried to the reference as it stands.
+/// distance `g` decides it. Red where the probe's extent is carried to the
+/// reference as it stands.
 #[test]
 fn a_point_between_two_partners_refuses_an_edge_short_by_the_distance() {
     between_two_partners::<f64>();
@@ -416,7 +415,7 @@ fn between_two_partners<T: Decide>() {
         Some(Material::Out),
         "over twice the tie, the reference at the probe's own extent"
     );
-    let refused = past_two_faces(&cone, l, cone.reading(band()));
+    let refused = past_two_faces(&cone, l, ConeReading::ByApexes(band()));
     assert!(
         matches!(
             refused,
@@ -428,7 +427,7 @@ fn between_two_partners<T: Decide>() {
         "the reference's rise off the other partner's face: {refused:?}"
     );
     assert_eq!(
-        past_two_faces(&cone, l + g, cone.reading(band())).ok(),
+        past_two_faces(&cone, l + g, ConeReading::ByApexes(band())).ok(),
         Some(Material::Out),
         "an edge longer by the distance"
     );
@@ -439,8 +438,8 @@ fn between_two_partners<T: Decide>() {
 /// `0.9·zero` off it, at a weight of a hundredth toward the second, read
 /// against a ray leaving the point: the turn, `2·zero` at the stretch both
 /// run, does not hold over `0.9·zero` and would over a hundredth of it. A
-/// direction drawn from such a one has no place, and none is drawn. Red
-/// where the charge is taken from the nearer end or the weight's point.
+/// charge holds from either end. Red where it is taken from the nearer end
+/// or the weight's point.
 #[test]
 fn a_crossing_is_charged_from_the_farther_of_its_arcs_ends() {
     let p = Point3::origin();
@@ -451,7 +450,7 @@ fn a_crossing_is_charged_from_the_farther_of_its_arcs_ends() {
     let drawn = near
         .between(far, 0.01)
         .expect("a direction between the two");
-    let rd = Reading::by_apexes(band());
+    let rd = ConeReading::ByApexes(band());
     assert!(
         Picture::turn(Dir::row(x), p, m, near, rd).is_ok(),
         "the end at the ray's point turns"
@@ -480,15 +479,45 @@ fn a_crossing_is_charged_from_the_farther_of_its_arcs_ends() {
             );
         }
     }
-    assert!(
-        drawn.between(near, 0.5).is_none(),
-        "no direction is drawn from a crossing"
-    );
+}
+
+/// **No direction is drawn from a crossing**: it would leave between three
+/// points, which nothing charges.
+#[test]
+#[should_panic(expected = "a direction is drawn from an arc's crossing")]
+fn no_direction_is_drawn_from_a_crossing() {
+    let near = Dir::row(v(1.0, 0.0, 0.0));
+    let crossing = near
+        .between(near.leaving(0, v(0.0, ZERO, 0.0)), 0.5)
+        .unwrap();
+    let _ = crossing.between(near, 0.5);
+}
+
+/// **Whether a direction leads ahead of a ray is charged the distance
+/// between their points.** A direction along the ray, leaving a point `g`
+/// behind the ray's own, leads it by its extent less `g`: short of
+/// `K·zero` by half of `g` the lead refuses, though the extent alone is
+/// past it, and past it by half of `g` it reads ahead. Red where a lead is
+/// charged nothing.
+#[test]
+fn a_lead_is_charged_the_distance_between_the_two_points() {
+    let g = 0.9 * ZERO;
+    let x = v(1.0, 0.0, 0.0);
+    let lead = |l: f64, g: f64| {
+        let probe = Dir::row(x * l).leaving(0, x * -g);
+        let rd = ConeReading::ByApexes(band());
+        Picture::ahead(Dir::row(x), Point3::origin(), probe, rd).ok()
+    };
+    let short = 1.4 * ZERO + 0.5 * g;
+    assert_eq!(lead(short, 0.0), Some(Sign::Positive), "from one point");
+    assert_eq!(lead(short, g), None, "its real lead in band");
+    assert_eq!(lead(short + g, g), Some(Sign::Positive), "ahead");
 }
 
 /// **A line read from one vertex and used at another widens by the
-/// distance between them**, and by nothing where the two read one point.
-/// Red where [`Dir::moved`] keeps the extent.
+/// distance between them**, and is as it was, exact, where the two are one
+/// point. Red where [`Dir::moved`] keeps the extent, or widens it by
+/// nothing.
 #[test]
 fn a_line_used_at_another_vertex_widens_by_the_distance() {
     let line = Dir::at(
@@ -498,7 +527,12 @@ fn a_line_used_at_another_vertex_widens_by_the_distance() {
     let (a, b) = (Point3::new(1.0, 2.0, 3.0), Point3::new(1.0, 2.0, 5.0));
     let ends = |d: Dir<f64>| (d.arm().below().length(), d.arm().above().length());
     assert_eq!(ends(line.moved(a, b)), (3.0, 7.0));
-    assert_eq!(ends(line.moved(a, a)), (5.0, 5.0));
+    let still = line.moved(a, a);
+    assert_eq!(ends(still), (5.0, 5.0));
+    assert!(
+        matches!(still.arm(), LeverBounds::Exact(_)),
+        "exact as it was: {still:?}"
+    );
 }
 
 /// **Two corners are two points, however alike they read.** Two corners
@@ -545,7 +579,7 @@ fn floor(cone: &Cone<f64, Dir<f64>>) -> usize {
 #[test]
 fn an_arcs_stretch_by_a_plane_widens_by_the_corners_own_distance() {
     let p = Point3::origin();
-    let rd = Reading::by_apexes(band());
+    let rd = ConeReading::ByApexes(band());
     let on = Dir::row(v(-10.0 * ZERO, 1.0, 0.0));
     let off = Dir::row(v(14.0 * ZERO, 1.0, 3.0 * ZERO));
     for (g, crossed) in [(0.0, Some(0)), (0.9 * ZERO, None)] {
@@ -575,7 +609,7 @@ fn an_arcs_stretch_by_a_plane_widens_by_the_corners_own_distance() {
 #[test]
 fn a_plane_in_band_reaches_by_the_corners_own_distance() {
     let p = Point3::origin();
-    let rd = Reading::by_apexes(band());
+    let rd = ConeReading::ByApexes(band());
     let probe = Dir::row(v(-10.0 * ZERO, 1.0, 1.2 * ZERO));
     for g in [0.0, 0.9 * ZERO] {
         let cone = gathered(p, octant(p + v(0.0, 0.0, g)));

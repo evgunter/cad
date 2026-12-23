@@ -157,3 +157,5 @@ Ev approved the reading on PR 9905, decision 2. The specification is
 `crates/geom-core/README.md`, "*Two edges out of one point*", and
 `docs/DESIGN.md` `[topology.tiers]` item 3, both on `lever/ev-one-sided`.
 The brief is `briefs/corner-side.md` on `lever/briefs`.
+
+- 2026-12-23: the same false side at a vertex pair's cone, with its tables and rows, is dated on `the-bound-side-reading-takes-the-departure-record`.

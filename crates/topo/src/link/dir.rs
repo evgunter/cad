@@ -52,16 +52,20 @@ pub(crate) struct Dir<T: Real> {
 /// quotient of two offsets read at the band's scale, so what is charged is
 /// the farther of the two and never the weight's own point.
 ///
-/// Two directions leave one point where they are of one corner, or both of
-/// the cone's point: which corner a ray is of is structure, so whether an
-/// extent is moved is one question at every scalar, and two corners whose
-/// points read alike are charged the distance they read apart.
+/// Two directions are known to leave one point where they are of one
+/// corner, or both of the cone's point: which corner a ray is of is
+/// structure. Two corners whose points read alike are charged the distance
+/// they read apart: nothing where one vertex is known exactly, and up to
+/// its width where it is known to a box, though both be faces of it, which
+/// over-charges.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) enum Leaves<T: Real> {
     /// The cone's point.
     Cone,
-    /// The point of the cone's corner of this index, at this offset from
-    /// the cone's.
+    /// The point of the face corner of this index (`Cone::gathered`'s
+    /// order), at this offset from the cone's. A corner is one face's, so
+    /// the corners of two faces at one vertex are two points here, the
+    /// distance between them what the two offsets read.
     Corner(usize, Vec3<T>),
     /// Between the points at these two offsets.
     Between(Vec3<T>, Vec3<T>),
@@ -108,14 +112,20 @@ impl<T: Decide> Leaves<T> {
         }
     }
 
-    /// Where a direction drawn between the two leaves. `None` where one is
-    /// itself drawn between two points: three points have no place here,
-    /// and no reader draws from a crossing.
-    fn between(self, other: Self) -> Option<Self> {
+    /// Where a direction drawn between the two leaves.
+    ///
+    /// # Panics
+    ///
+    /// Where one is itself drawn between two points: three points have no
+    /// place here, and no reader draws from a parity arc's crossing.
+    fn between(self, other: Self) -> Self {
         if self.same(other) {
-            return Some(self);
+            return self;
         }
-        Some(Self::Between(self.point()?, other.point()?))
+        match (self.point(), other.point()) {
+            (Some(a), Some(b)) => Self::Between(a, b),
+            _ => unreachable!("a direction is drawn from an arc's crossing"),
+        }
     }
 }
 
@@ -154,9 +164,8 @@ impl<T: Decide> Dir<T> {
 
     /// **This ray read from `from`, used as one leaving `at`**: its extent
     /// widened by the distance between the two
-    /// ([`geom_brep::LeverBounds::widened`]), known from both sides whatever
-    /// the two points read. It keeps no far vertex, the line's far point not lying along
-    /// it from `at`. `boolean::sectors::line_fans` parts one solid's
+    /// ([`geom_brep::LeverBounds::widened`]). It keeps no far vertex, the
+    /// line's far point not lying along it from `at`. `boolean::sectors::line_fans` parts one solid's
     /// half-planes by the other's edge so.
     pub(crate) fn moved(self, from: Point3<T>, at: Point3<T>) -> Self {
         Self::one(self.unit(), self.extent.widened((from - at).norm()))
@@ -286,8 +295,7 @@ impl<T: Decide> Dir<T> {
     /// ([`geom_brep::Spread::weighted`]). `None` where the result has no
     /// extent: a weight whose sign is not one for every value it stands
     /// for, a sum `Σ(wᵢ / lᵢ)` that can vanish or change sign (a point
-    /// extrapolated past an end), rays that cancel, or an end itself drawn
-    /// between two points ([`Leaves::between`]). Every reader but
+    /// extrapolated past an end), or rays that cancel. Every reader but
     /// [`super::picture::Picture::meet_to_clear`] draws with weights of one
     /// sign that do not all vanish, where it is never `None`.
     pub(crate) fn drawn(a: Self, wa: T, b: Self, wb: T) -> Option<Self> {
@@ -299,7 +307,7 @@ impl<T: Decide> Dir<T> {
             spread,
             extent,
             far: None,
-            leaves: a.leaves.between(b.leaves)?,
+            leaves: a.leaves.between(b.leaves),
         })
     }
 
@@ -367,8 +375,6 @@ impl<T: Decide> Dir<T> {
         }
     }
 }
-
-impl<T: Real> Dir<T> {}
 
 impl<T: Decide> Dir<T> {
     /// **This direction's side of the plane through the cone's point of
