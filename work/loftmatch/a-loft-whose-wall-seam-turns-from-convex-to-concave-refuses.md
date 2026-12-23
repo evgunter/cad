@@ -56,3 +56,60 @@ dihedral sense. Either such a body is one the kernel should hold (the edge
 split at the tangent point, or its sense read along it), or the loft
 should say, before the body is built, where its walls do this and what
 would avoid it.
+
+## Met again in an exploratory drive (2026-12-23)
+
+Two sections alone reach it, and by following the loft's own advice
+(`drive.rs`, main at `0561d22df`). A 40 × 30 mm rectangle and a circle refuse, and the refusal says to
+write the circle as a split circle of 4 arcs. Done, with a radius of 8 mm and
+the sections at the default 10 mm apart, the loft is refused with this row's sentence, printed
+four times (samples 5 and 6, 6 and 7, 5 and 6, 6 and 7).
+
+What was wrong was the circle's phase. At 0 its joints stand on the axes and
+the rectangle's corners do not, so the walls twist; at −135 deg the loft
+builds. The message names neither the phase nor a twist, and "clearly creased
+or clearly smooth" did not lead there. The advice to split the circle could
+give the phase that meets the other section's first corner.
+
+```
+window 1280 800
+settle
+click "Add"
+click "New profile"
+settle
+click "m"
+click "mm"
+click "Add rectangle loop"
+settle
+click "width = "
+type "40"
+key Enter
+click "height = "
+type "30"
+key Enter
+settle
+click "Add"
+click "New profile"
+settle
+click "Add circle loop"
+settle
+click "Add"
+click "Loft tool…"
+settle
+clickat 325 416
+settle
+clickat 422 456
+settle
+click "Commit loft"
+settle
+clickat 300 142
+settle
+click "circle"
+click "split circle"
+settle
+click "radius = "
+type "8"
+key Enter
+settle
+dump
+```
