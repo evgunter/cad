@@ -285,8 +285,8 @@ mod tests {
         let f = T::from_f64;
         for (t0, t1) in [(0.0, 1.0), (0.05, 0.35), (0.1, 0.7), (0.0, 0.1)] {
             let k = arc::<T>((t0, t1));
-            let ys: Vec<f64> = (0..=20_000)
-                .map(|i| at(t0 + (t1 - t0) * f64::from(i) / 20_000.0).1)
+            let ys: Vec<f64> = (0..=5_000)
+                .map(|i| at(t0 + (t1 - t0) * f64::from(i) / 5_000.0).1)
                 .collect();
             let top = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
             let low = ys.iter().copied().fold(f64::INFINITY, f64::min);

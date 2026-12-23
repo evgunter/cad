@@ -1070,6 +1070,7 @@ const INDIRECT: &[(&str, &str)] = &[
         CARRIER_CALL,
     ),
     ("spline_arc.rs: all_as: row", FORWARDS),
+    ("spline_arc.rs: short_of: row", FORWARDS),
     (
         "sector_shape.rs: apex_extrema_inside: (SECTOR_APEX_TILT, SECTOR_APEX_TILT_STRADDLE)",
         ROW_AND_STRADDLE,

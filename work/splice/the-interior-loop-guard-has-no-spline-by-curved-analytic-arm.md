@@ -25,6 +25,10 @@ gained that arm; the slug keeps the old name.
 
 ## Klein wall 4 rests on it
 
+P0 by `work/README.md`'s "A blocker does inherit the band of what waits
+on it": `curved-demo-joins-build` is parked at P0 and names this row in
+its `blocked_on`, since wall 4's join stops here.
+
 Traced 2026-12-23 on a local merge of `inside/ruled-face-spline-bounds`
 (47b1c9146f) with PR 9817's head (56a62cdf8b). The bulb less the loop
 (`demos/tour`, `klein::bottle`) refuses at A `4v1`, the neck's outer
