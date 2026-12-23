@@ -2912,7 +2912,7 @@ impl<P> Doc<P> {
     /// ([`Self::read_ports`]), each once, in read order: the dependency
     /// half of what a read reaches, which [`Self::upstream_of`] and
     /// [`Self::operand_reads`] both read.
-    fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId> {
+    pub(crate) fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId> {
         let mut out: Vec<RecipeNodeId> = Vec::new();
         for (at, _) in self.read_ports(var) {
             if !out.contains(&at) {
@@ -3995,18 +3995,41 @@ pub(crate) fn walk_strict_ancestors<P: crate::ProfilePayload, E>(
     Ok(())
 }
 
+/// Every node any of `nodes` depends on through its reads in `doc`: one
+/// [`walk_strict_ancestors`] over them all, collected.
+fn ancestors_of<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    nodes: &[RecipeNodeId],
+) -> std::collections::BTreeSet<RecipeNodeId> {
+    let mut seen = std::collections::BTreeSet::new();
+    for &node in nodes {
+        let walked: Result<(), core::convert::Infallible> =
+            walk_strict_ancestors(doc, node, &mut seen, |_| Ok(()));
+        match walked {
+            Ok(()) => {}
+        }
+    }
+    seen
+}
+
 /// Every node `from` depends on through its reads in `doc`, itself
-/// excluded — [`walk_strict_ancestors`] collected.
+/// excluded.
 pub(crate) fn strict_ancestors<P: crate::ProfilePayload>(
     doc: &Doc<P>,
     from: RecipeNodeId,
 ) -> std::collections::BTreeSet<RecipeNodeId> {
-    let mut seen = std::collections::BTreeSet::new();
-    let walked: Result<(), core::convert::Infallible> =
-        walk_strict_ancestors(doc, from, &mut seen, |_| Ok(()));
-    match walked {
-        Ok(()) => seen,
-    }
+    ancestors_of(doc, &[from])
+}
+
+/// `nodes`, and every node any of them depends on through its reads in
+/// `doc`.
+pub(crate) fn with_ancestors<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    nodes: &[RecipeNodeId],
+) -> std::collections::BTreeSet<RecipeNodeId> {
+    let mut seen = ancestors_of(doc, nodes);
+    seen.extend(nodes);
+    seen
 }
 
 /// **A loop of reads, as its refusal names it** ([`Doc::read_loop`]).

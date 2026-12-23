@@ -219,7 +219,7 @@ pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Optio
 
 /// **The reads the node `id` takes bodies by**, each resolved to what
 /// it takes ([`taken_by`]), in field order.
-fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeNodeId, Covers)> {
+pub(crate) fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeNodeId, Covers)> {
     let Some(node) = doc.node(id) else {
         return Vec::new();
     };
@@ -302,7 +302,7 @@ pub fn draws_something(node: &Node<ProfileProgram>) -> bool {
 
 /// **How the drawn picture differs from the document's default**
 /// ([`Picture::showing`]): the bodies the author's toggles show, and
-/// the node the picture stands before, if any
+/// the nodes the picture stands before, if any
 /// ([`crate::display::DisplayState::set_before`]). Display state, and
 /// the third part of the picture's key
 /// ([`crate::pickindex::PictureKey`]), compared by both. Shared, so a
@@ -310,7 +310,7 @@ pub fn draws_something(node: &Node<ProfileProgram>) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Shown {
     nodes: std::sync::Arc<BTreeSet<RecipeNodeId>>,
-    before: Option<RecipeNodeId>,
+    before: std::sync::Arc<BTreeSet<RecipeNodeId>>,
 }
 
 impl Shown {
@@ -323,16 +323,16 @@ impl Shown {
     pub fn of(nodes: BTreeSet<RecipeNodeId>) -> Self {
         Self {
             nodes: std::sync::Arc::new(nodes),
-            before: None,
+            before: std::sync::Arc::default(),
         }
     }
 
-    /// The same show, the picture standing before `node`
-    /// ([`Picture::before`]), or at the document's end for `None`.
+    /// The same show, the picture standing before each of `nodes`
+    /// ([`Picture::before`]), or at the document's end for none.
     #[must_use]
-    pub fn standing_before(self, node: Option<RecipeNodeId>) -> Self {
+    pub fn standing_before(self, nodes: BTreeSet<RecipeNodeId>) -> Self {
         Self {
-            before: node,
+            before: std::sync::Arc::new(nodes),
             ..self
         }
     }
@@ -342,9 +342,9 @@ impl Shown {
         &self.nodes
     }
 
-    /// The node the picture stands before, if any.
-    pub fn before(&self) -> Option<RecipeNodeId> {
-        self.before
+    /// The nodes the picture stands before, none at the document's end.
+    pub fn before(&self) -> &BTreeSet<RecipeNodeId> {
+        &self.before
     }
 }
 
@@ -426,35 +426,53 @@ pub struct Picture {
 impl Picture {
     /// The picture `doc` draws, its readers' values `standing`'s.
     pub fn of(doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Self {
-        Self::without(doc, standing, &BTreeSet::new())
+        Self::before(doc, standing, &BTreeSet::new())
     }
 
-    /// **The picture `doc` drew before `node`**: [`Picture::of`] with
-    /// `node` and every node that reads it ([`at_and_after`]) left out,
-    /// as readers and as drawings both — what the document showed
-    /// before `node` took over what it reads. A pick on it names only
-    /// what stands upstream of `node`, which is what a re-pick of one
-    /// of `node`'s reads may name ([`crate::combine::RepickTool`]).
-    pub fn before(doc: &Doc<ProfileProgram>, standing: &RunStanding, node: RecipeNodeId) -> Self {
-        Self::without(doc, standing, &at_and_after(doc, node))
-    }
-
-    /// [`Picture::of`] over the document less `left_out`: those nodes
-    /// neither take a body nor are drawn.
-    fn without(
+    /// **The picture `doc` drew before `nodes`**: [`Picture::of`] with
+    /// each of them and every node that reads one ([`at_and_after`]) left
+    /// out, as readers and as drawings both — what the document showed
+    /// before they took over what they read. A pick on it names only
+    /// what stands upstream of them, which is what a re-pick of one
+    /// of a node's reads may name ([`crate::combine::RepickTool`]).
+    ///
+    /// A copy left out for what it reads takes its body with it, unless
+    /// something else left out read that body too: a body drawn only
+    /// through copies is not drawn at its own origin because its copies
+    /// are away.
+    pub fn before(
         doc: &Doc<ProfileProgram>,
         standing: &RunStanding,
-        left_out: &BTreeSet<RecipeNodeId>,
+        nodes: &BTreeSet<RecipeNodeId>,
     ) -> Self {
+        let left_out = &at_and_after(doc, nodes);
+        let copy_away = |id: RecipeNodeId| {
+            left_out.contains(&id)
+                && !nodes.contains(&id)
+                && doc.node(id).is_some_and(Node::makes_a_copy)
+        };
+        let given_back: BTreeSet<RecipeNodeId> = left_out
+            .iter()
+            .filter(|&&id| !copy_away(id))
+            .flat_map(|&id| takes(doc, id))
+            .map(|(at, _)| at)
+            .collect();
         // Per node: `None` where some read with a value takes it whole,
         // else the bodies such reads take alone; and the same of the
         // reads with no value, which give back what they read.
         let mut taken: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
         let mut freed: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
         let mut stand_ins = Vec::new();
-        for id in doc.ids().into_iter().filter(|id| !left_out.contains(id)) {
+        for id in doc.ids() {
             let valued = !standing.lacks(id);
+            let away = copy_away(id);
+            if left_out.contains(&id) && !(away && valued) {
+                continue;
+            }
             for (at, covers) in takes(doc, id) {
+                if away && given_back.contains(&at) {
+                    continue;
+                }
                 let into = if valued { &mut taken } else { &mut freed };
                 let entry = into.entry(at).or_insert_with(|| Some(BTreeSet::new()));
                 match (&covers, entry.as_mut()) {
@@ -511,18 +529,15 @@ impl Picture {
     }
 
     /// **The picture `doc` draws with `shown` drawn too**: [`Picture::of`],
-    /// or [`Picture::before`] the node `shown` stands before, covers and
+    /// or [`Picture::before`] the nodes `shown` stands before, covers and
     /// all, and every body of a node `shown` names drawn whole where it
     /// stands, a `⊔` as its pieces — an operand a boolean took over, a
     /// fillet's input, a piece of a hidden `⊔` drawn on its own. A show
     /// of a node the picture stands before or after draws nothing. What
     /// a show adds is the picture's only: the product is the document's.
     pub fn showing(doc: &Doc<ProfileProgram>, standing: &RunStanding, shown: &Shown) -> Self {
-        let left_out = shown
-            .before()
-            .map(|node| at_and_after(doc, node))
-            .unwrap_or_default();
-        let mut picture = Self::without(doc, standing, &left_out);
+        let left_out = at_and_after(doc, shown.before());
+        let mut picture = Self::before(doc, standing, shown.before());
         for &node in shown.nodes() {
             if left_out.contains(&node) || !doc.node(node).is_some_and(builds_a_body) {
                 continue;
@@ -672,21 +687,29 @@ fn pieces(
     }
 }
 
-/// **`node` and every node that reads it**, directly or through
-/// another — what [`Picture::before`] leaves out. Empty for a node
-/// `doc` does not hold.
+/// **Each of `nodes` and every node that reads one**, directly or
+/// through another — what [`Picture::before`] leaves out. A node `doc`
+/// does not hold adds nothing.
 ///
 /// The relation is [`Doc::upstream`]'s, the edges a node is scheduled
 /// by, which is the one the slot door's cycle check walks
 /// (`EditError::WouldCycle`): a node outside this set is exactly one a
-/// read of `node`'s may reach without a cycle. It is not
+/// read of theirs may reach without a cycle. It is not
 /// [`crate::graph::RecipeGraph::downstream_cone`]'s, though it walks
 /// with the same [`crate::graph::cone`]: the recipe graph holds boxes
 /// only (no space or world node to pass through), adds the definer of
 /// a space a seat reads as an arrow, and is built with every box's row
 /// from an evaluation and the part files.
-pub fn at_and_after(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
-    if doc.node(node).is_none() {
+pub fn at_and_after<'n>(
+    doc: &Doc<ProfileProgram>,
+    nodes: impl IntoIterator<Item = &'n RecipeNodeId>,
+) -> BTreeSet<RecipeNodeId> {
+    let mut held = nodes
+        .into_iter()
+        .copied()
+        .filter(|&node| doc.node(node).is_some())
+        .peekable();
+    if held.peek().is_none() {
         return BTreeSet::new();
     }
     let mut readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
@@ -695,9 +718,13 @@ pub fn at_and_after(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> BTreeSet<R
             readers.entry(read).or_default().push(id);
         }
     }
-    let mut after = crate::graph::cone(node, |at| readers.get(&at).cloned().unwrap_or_default());
-    after.insert(node);
-    after
+    held.flat_map(|node| {
+        let mut after =
+            crate::graph::cone(node, |at| readers.get(&at).cloned().unwrap_or_default());
+        after.insert(node);
+        after
+    })
+    .collect()
 }
 
 /// **The spaces the picture shows** ([`Picture::shown_spaces`]).
@@ -776,6 +803,98 @@ pub fn copy_source(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> 
         body,
         member,
     })
+}
+
+/// **The `⊔` whose copy `placement` is**, where it places one: a group of
+/// bodies placed as one body.
+pub fn group_copied(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+    copy_source(doc, placement, 0)
+        .map(|source| source.operation)
+        .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })))
+}
+
+/// **The placements a pick on `node` of the entity `name` stands
+/// through**, the picked piece's own first and the copy drawn last. A
+/// piece of a placed `⊔` carries the `⊔`'s name for it, which says the
+/// member ([`pncad::document::member_reading`], A11's walk), so the walk
+/// goes from the group's placement to the member's, and on through a
+/// member that is itself a placed `⊔`. A `⊔` read by a `⊔` with no
+/// placement between adds none: it moves nothing. A member that repeats
+/// is its pattern's one placement, and a member that is no copy, native
+/// to the group's space, adds none. A copy of anything else is one
+/// placement, and a node that is no copy, none.
+pub fn placements_through(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    name: Option<&pncad::prelude::StableName>,
+) -> Vec<RecipeNodeId> {
+    let copies = |at: RecipeNodeId| doc.node(at).is_some_and(Node::makes_a_copy);
+    let mut through: Vec<RecipeNodeId> = copies(node).then_some(node).into_iter().collect();
+    let mut next = name.map(|name| pncad::document::SitedRef::new(node, name.clone()));
+    while let Some(head) = next.take() {
+        let Some((member, inner)) = pncad::document::member_reading(doc, &head) else {
+            break;
+        };
+        let at = member.instance;
+        if !copies(at) {
+            break;
+        }
+        if !through.contains(&at) {
+            through.push(at);
+        }
+        next = group_copied(doc, at).map(|group| pncad::document::SitedRef::new(group, inner));
+    }
+    through.reverse();
+    through
+}
+
+/// The `⊔`s that read `node`, in document order.
+pub(crate) fn groups_over(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+) -> impl Iterator<Item = RecipeNodeId> + '_ {
+    doc.ids().into_iter().filter(move |&id| {
+        matches!(doc.node(id), Some(Node::Assemble { .. }))
+            && takes(doc, id).iter().any(|&(read, _)| read == node)
+    })
+}
+
+/// **The `⊔`s that hide `placement`'s copy in its own space**: each that
+/// reads the copy and that some placement copies, itself or as a `⊔`
+/// reads it, so the picture draws the group where it is placed and not
+/// the copy where it stands. The picture standing before them all
+/// ([`Picture::before`]) draws the copy, and what stands beside it, in
+/// their space.
+pub fn hiding_groups(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
+    groups_over(doc, placement)
+        .filter(|&group| !carried_through(doc, group).is_empty() || is_placed(doc, group))
+        .collect()
+}
+
+fn is_placed(doc: &Doc<ProfileProgram>, group: RecipeNodeId) -> bool {
+    !doc.placements_of(group).is_empty()
+}
+
+/// **Every way `node`'s body is carried into the picture by the groups it
+/// is in**: the placements of the `⊔`s that read it, innermost first,
+/// the last one's copy the drawing. A `⊔` read by a `⊔` with no placement
+/// between adds none, as [`placements_through`] counts them. Empty for a
+/// node in no placed group.
+pub fn carried_through(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<Vec<RecipeNodeId>> {
+    let mut ways = Vec::new();
+    for group in groups_over(doc, node) {
+        for placed in doc.placements_of(group) {
+            let further = carried_through(doc, placed);
+            if further.is_empty() {
+                ways.push(vec![placed]);
+            }
+            for way in further {
+                ways.push(core::iter::once(placed).chain(way).collect());
+            }
+        }
+        ways.extend(carried_through(doc, group));
+    }
+    ways
 }
 
 /// **Whether `placement` repeats its source**: it reaches an index its
@@ -1592,10 +1711,7 @@ impl core::fmt::Display for InSpaces {
                 )
             })
             .collect();
-        let spaces = match said.split_last() {
-            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
-            _ => said.join(""),
-        };
+        let spaces = crate::tree::listed(&said);
         write!(
             f,
             "{node} is drawn through copies in {spaces}, so it stands in no one space: pick \

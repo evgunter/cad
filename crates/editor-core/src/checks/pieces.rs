@@ -52,7 +52,7 @@ use crate::node::{Node, RecipeNodeId};
 use crate::operand::BodyRead;
 use crate::repetition::Binders;
 
-use super::at_rest::{Related, counted, related};
+use super::at_rest::{Related, counted, counted_since, related};
 use super::quieting::{CountedBody, Quieting, Recount};
 use super::{CheckEvidence, CheckFinding, CheckId, ChecksError, FindingSubject, PiecesAnswer};
 
@@ -253,7 +253,9 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
     /// **The assertions that count a body**, by the body: each `solids(x)`
     /// related to a number that fails, whatever the relation, and each
     /// holding `solids(x) = n`. A holding one of another relation says no
-    /// one count.
+    /// one count. An equality with no verdict, its number one that cannot
+    /// be worked out, is a count that does not hold. Where the body itself
+    /// has no value there is nothing to count.
     fn assertions(&self) -> BTreeMap<At, Vec<Said>> {
         let mut out: BTreeMap<At, Vec<Said>> = BTreeMap::new();
         for held in related(self.doc) {
@@ -262,6 +264,26 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
             else {
                 continue;
             };
+            let mut say = |at: &At, holds: bool| {
+                let said = out.entry(self.copied(at)).or_default();
+                // One assertion over a family of copies of one body counts
+                // it once, and holds where it does at each.
+                match said.iter_mut().find(|said| said.id == held.id) {
+                    Some(said) => said.holds &= holds,
+                    None => said.push(Said { id: held.id, holds }),
+                }
+            };
+            let of = BodyRead::plain(*of);
+            if let NodeResult::Failed(_) | NodeResult::Poisoned { .. } = result {
+                if held.relation == Quieting::RELATION {
+                    for read in self.read(&of, &Reader::at(Vec::new())) {
+                        if let Read::Body(at) = read {
+                            say(&at, false);
+                        }
+                    }
+                }
+                continue;
+            }
             for (at, value) in members(result) {
                 let ValuePayload::Assertion(verdict) = &value.payload else {
                     continue;
@@ -270,15 +292,8 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
                 if holds && held.relation != Quieting::RELATION {
                     continue;
                 }
-                let reads = self.read(&BodyRead::plain(*of), &Reader::at(at));
-                if let [Read::Body(at)] = reads.as_slice() {
-                    let said = out.entry(self.copied(at)).or_default();
-                    // One assertion over a family of copies of one body
-                    // counts it once, and holds where it does at each.
-                    match said.iter_mut().find(|said| said.id == held.id) {
-                        Some(said) => said.holds &= holds,
-                        None => said.push(Said { id: held.id, holds }),
-                    }
+                if let [Read::Body(at)] = self.read(&of, &Reader::at(at)).as_slice() {
+                    say(at, holds);
                 }
             }
         }
@@ -649,14 +664,22 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
         let whole = (self.counted.iter())
             .filter(|(held, _)| (held.node, held.port) == (at.node, at.port))
             .all(|(member, held)| held.actual == actual && self.said(member).is_empty());
-        let member = if whole {
-            Vec::new()
-        } else if self.indexable(at, read) {
-            at.member.clone()
-        } else {
+        let claim = |member| Quieting::pieces(CountedBody { read, member }, actual);
+        // What the claim's own edit refuses it beside, a count of a member
+        // the family lacks say, is never left for the press to find.
+        let beside = |claim: &Quieting| counted_since(self.doc, claim);
+        let family = claim(Vec::new());
+        if whole && beside(&family).is_none() {
+            return PiecesAnswer::Assert(family);
+        }
+        if !at.member.is_empty() && !self.indexable(at, read) {
             return PiecesAnswer::None;
-        };
-        PiecesAnswer::Assert(Quieting::pieces(CountedBody { read, member }, actual))
+        }
+        let own = claim(at.member.clone());
+        match beside(&own) {
+            Some(assertion) => PiecesAnswer::Failing(assertion),
+            None => PiecesAnswer::Assert(own),
+        }
     }
 
     /// Whether the document can read the one member `at` names of the

@@ -2744,7 +2744,7 @@ impl LoftFault {
             ),
             Self::EmptyStation { section } => say!(
                 f,
-                format_args!("section {section} of "),
+                format_args!("section {} of ", geom_core::ordinal(*section)),
                 node,
                 " has no station, so it stands in the first \
                  section's plane"

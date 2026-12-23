@@ -7,13 +7,23 @@ lane, alongside the unit's own spec or brief.
 
 ## 1. Output discipline
 
-≤~150 lines per tool call. Chunked reads. Skeleton-first writes, then fill.
 Final report ≤150 lines.
 
 ## 2. Verification
 
-**Hosted CI is the verification of record.** Push and let it run. It runs on
-hardware not shared with any other lane and its result is a durable artifact.
+**Verify your change whichever way is faster, locally or on CI, and only
+once** (Ev, 2026-12-23). Hosted CI is there to speed you up: its jobs run in
+parallel on machines that are not yours. Where a local run would be faster,
+queueing included, prefer it, and it counts:
+
+- **A local run stands in for CI** when it covers what the gate would have run
+  (the lint job's checks and the tests your change selects). List in the PR
+  body what ran and on which head. Once it is green, **do not wait for the
+  hosted run as well**: report the PR as ready to merge.
+- **If you leave it to CI**, wait for `gate ok`, and do not run the same tests
+  locally too. A quick local run while you edit, or to reproduce a failure, is
+  still fine.
+- Say which of the two you did. Never report a local run as a CI result.
 
 **The per-PR gate is sized for latency, and the nightly holds the rest.**
 `.github/workflows/ci.yml` runs the default-eps suite minus the slow set (the
@@ -28,17 +38,17 @@ A slow test that your `src` change moves without your diff naming it runs
 only at the nightly, which names the merge that turned it red.
 `.github/workflows/nightly.yml` runs everything else:
 the whole suite at every eps row, the k-lint rows, the render lanes, rustdoc,
-wasm32. The `change filter` job's log prints what this run selected, and
-`gate ok` is the one check to wait for.
+wasm32. The `change filter` job's log prints what this run selected.
+If you left your change to CI, `gate ok` is the one check to wait for.
 
 - **`closure` is the rest of your change's reach, outside the gate.**
   `.github/workflows/closure.yml` runs the same suite over the crates that
-  depend on the ones you touched. Do not wait for it: merge on `gate ok`. If
-  it has already finished red when you merge, read it first: a red your
-  change caused is yours to fix before merging, and one already red on main
-  (other PRs show it, or a `work/` item names it) is not. A red after you
-  merge is filed for you on GREEN's slate and noted on the PR; if your change
-  caused it, the fix is yours.
+  depend on the ones you touched. Do not wait for it. If it has already
+  finished red when you merge, read it first: a red your change caused is yours
+  to fix before merging, and one already red on main (other PRs show it, or a
+  `work/` item names it) is not. A red after you merge is filed for you on
+  GREEN's slate and noted on the PR; if your change caused it, the fix is
+  yours.
 
 - **A green PR is not a green nightly.** Running more locally is your call,
   not a hoop: if a slow test, another eps row or a demo is directly relevant
@@ -68,13 +78,12 @@ wasm32. The `change filter` job's log prints what this run selected, and
 **Draft PRs do not run the gate at all.** Mark the PR ready for review when you
 want it gated; undrafting triggers a full run on the same head.
 
-**Run builds or tests locally only when it is genuinely faster for
-development**: a tight edit-compile loop on one failing test, reproducing a
-specific failure before you can fix it, or a case where a CI round trip would
-cost more than the fix itself. That is an iteration tool, not verification — it
-does not replace the CI result and it is not what you report green on. If CI
-cannot run at all, say so explicitly rather than substituting a local run
-silently.
+**When CI is in busy mode** (`python3 scripts/ci-busy.py status`, on a
+current main), runners are short, so a local run is usually faster.
+Keep your PR in draft until its review is in and its fixes are pushed.
+`closure` does not run, so a local run also takes the tests of the dependents
+your change could reach. Do this in a cloud session of your own, where it does
+not hold up your other work.
 
 When you do run locally:
 
@@ -82,15 +91,6 @@ When you do run locally:
   Backgrounding a build or test is not forbidden, but treat it as risky:
   harness bugs mean the completion notification often does not arrive, so a
   backgrounded row can finish with nothing waking you.
-- **Never end your turn with background work still active.** That is the case
-  where a lost notification costs you everything — nobody is waiting, nothing
-  wakes, and the lane stalls completely rather than failing visibly. Finish or
-  abandon the background row first.
-  **A hosted CI wait is the same case, not an exception** — three lanes in one
-  day parked on "the CI watcher will wake me" and had to be nudged awake.
-  "Push and let CI run" means CI is the verification of record, not that you
-  may sleep on it: poll the run's jobs API in the foreground (an until-loop
-  inside one call) until it concludes, then report in the same turn.
 - When the build queue is busy, a blocking foreground wait is the correct state
   — re-issue a timed-out call rather than parking.
 - **Use one `CARGO_TARGET_DIR` per worktree, never one shared with another
@@ -157,17 +157,17 @@ the task through the public doors, to the greatest extent possible. A demo that
 reaches past the API, hand-builds what a door should produce, or leans on a
 private path stops being evidence about the library and becomes evidence about
 itself — and it stops showing the friction a user would actually hit. A frame
-that changed is telling you the kernel changed. Never adjust
-a scene, tolerance, or camera to restore a frame. Decide whether the new output
-is right: if it is wrong, fix the kernel; if it is right, re-baseline and say in
-the PR what moved and why. **PRs do not render**, so a change you expect to move
-frames renders itself: push a commit whose subject line contains `[render]`. CI
-dispatches `render.yml` on your branch alongside that commit's own CI, and the
-render commits the re-baselined cells there with `[skip ci]`. Pull, and look
-before you merge; the render commits merge on the tagged commit's green CI.
-Where `gh` can dispatch workflows, `local-scripts/render-hosted.sh` does the
-same from the command line; an agent's GitHub integration cannot (it gets a
-403).
+that changed is telling you the kernel changed. Never adjust a scene,
+tolerance, or camera to restore a frame. Decide whether the new output is
+right: if it is wrong, fix the kernel; if it is right, re-baseline and say in
+the PR what moved and why. **PRs do not render**, so a change you expect to
+move frames renders itself: push a commit whose subject line contains
+`[render]`. CI dispatches `render.yml` on your branch alongside that commit's
+own CI, and the render commits the re-baselined cells there with `[skip ci]`.
+Pull, and look before you merge; the render commits need no verification beyond
+the tagged commit's own. Where `gh` can dispatch workflows,
+`local-scripts/render-hosted.sh` does the same from the command line; an
+agent's GitHub integration cannot (it gets a 403).
 
 ## 4. Comment style
 
@@ -184,21 +184,18 @@ your own change; that argument goes in the PR description.
 
 ## 5. Sweeps
 
-If your unit fixes an instance of a class, say what pattern you swept with and
-**what that pattern could not match** — then try to check that blind spot,
-with a second pass shaped at the gap you just named, and report that one too.
-A sweep whose blind spot is unstated is an unverified claim, not a negative
-result; one stated and never looked into is where the next instance tends to
-be. Where a gap genuinely cannot be searched, say that and say why. Note also
-that a sweep is accurate as of your merge base, not your merge: a long-running
-lane owes a re-sweep before it lands.
+**When you fix a defect, look for its siblings.** Always do a quick search for
+the **shape**, not the symbol. How much more you do depends on what turns up:
 
-**Assume it is a class.** The trigger above is your own judgement that the
-defect has siblings, and that judgement is where this rule misses. Before you
-write the scope sentence, grep for the **shape** — not the symbol — and put
-**the hit list and its disposition** in the PR description, one line per hit:
-fixed, or not-this-unit and why. A pattern with no hits recorded is a claim; a
-hit list is a receipt.
+- **No hits, and the fix changes no shared rule**: one line in the PR
+  description saying what you searched for.
+- **Hits, or a fix that changes a rule or invariant other code relies on**: put
+  the hit list in the PR description, one line per hit (fixed, or not this unit
+  and why). Say what the pattern **could not match**, and search that gap with a
+  second pass where it can be searched.
+
+A sweep is accurate as of your merge base, not your merge: a long-running lane
+whose sweep had hits re-runs it before it lands.
 
 Scope sentences read as completeness even when the claim above them does not
 share their scope. One euler-operator header asserts the universal — *"a

@@ -727,8 +727,8 @@ impl CheckFinding {
     fn __repr__(&self) -> String {
         let subject = match self.finding.subject {
             d::FindingSubject::Output { read, ref member } => match member.as_slice() {
-                [] => format!("body {}", read.0.full()),
-                member => format!("body {} member {member:?}", read.0.full()),
+                [] => format!("body {}", read.full()),
+                member => format!("body {} member {member:?}", read.full()),
             },
             d::FindingSubject::Node(node) => format!("node {}", node.full()),
             d::FindingSubject::Census { read } => format!("census {read}"),
