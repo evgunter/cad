@@ -2725,3 +2725,10 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
 - The PR will announce the seam.
 
 2026-12-22 — **Ev answered `[ev]` PR 9733: refuse** ("yes, this is good", 2026-12-22T20:03Z). The C5 sentence lands with it; the design-fork row carries the decision and the label mapping. The gap-band unit is dispatched next.
+
+2026-12-23 01:01Z: **a note from ONEROUND: PR 9825 and your PR 9793 both rewrite `carrier_distance::run_within_reading`.** Whoever lands second merges both rules.
+- Yours deletes the fold of an end in the gap to `Off`. Ours leaves that arm alone, and it goes with yours.
+- Ours removes the stop at the first middle in the gap. The walk keeps that reading and goes on, widest piece first, because one point decided off answers the run. The case is natural: a dome on a tube whose rim is flush within ε refused its union, on a run that goes 0.41 m off the wall.
+- Together: `Off` is a point decided off and nothing else; a point in the gap, end or middle, is kept, and quoted only where no point was decided off within the budget.
+- Ours also words C5's sentence from PR 9733 to say so ("a run with a point decided off is not joined; one with no such point, and with a point in the gap …"). A run from a root to a point decided off passes the gap by continuity, so the sentence cannot have meant more. Tell ONEROUND if you read it otherwise.
+- `slack_end_rows::a_far_roots_run_in_the_gap_beside_a_held_end_refuses` becomes `…_leaving_the_surface_beside_a_held_end_reads_off`: all 60 arcs answer and pass the exact oracle.

@@ -124,7 +124,8 @@ wraps. An entry that cannot apply now is greyed and its hover says
 what it waits for: **Extrude** and **Revolve** wait for a selected
 profile with a loop. The Properties pane is the inspector of the
 focus, top to bottom: the open tool, if one is open (its prompt, its
-picks, Commit and Cancel); the selected node's name, renamed in place,
+picks, Commit and Cancel, or Close for the Place tool, whose changes
+land as they are made); the selected node's name, renamed in place,
 its status and **Delete**; the acts that take it (**Extrude**,
 **Revolve**, **Add to the product**), enabled only while they would
 produce something and reading the same admission as the menu bar; the
@@ -469,7 +470,10 @@ exactly where the controls are the browser's.
 The acts run after the frame's operations, so a field the click
 committed is in the file.
 
-**Work is never lost without the person being asked first.** `loss::losses`
+**Work is never lost without the person being asked first**, but for the
+doors that do not ask yet: **New…** here and on the desktop, and, where
+there is a folder, **Open…**, the part chooser's button that opens a
+listed document, and **Reopen <file>** after a refused save. `loss::losses`
 says what would be lost if the document went away, and everything here
 that asks reads it: **Open…** asks in a window that names each loss, and
 closing or reloading the tab asks through `beforeunload` while there is
@@ -551,7 +555,7 @@ that decision's members of it, not the file's whole inventory (so
 | G3 mate definition | `src/placement.rs` |
 | Recipe graph, property panel, open/save, evaluation seam, scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every seam and every worker) with `src/generation.rs` (`Generation`, the counter every seam keys its answers by), `src/scene.rs` |
 | Colour, themes, preferences | `src/theme.rs`, `src/prefs.rs`, `tests/theme.rs` |
-| GQ7 picking | `src/pickindex.rs` (the index and every query over it, up to what a pick MEANS — `PickIndex`, `IdMap`, `EDGE_PICK_RADIUS_PX`, `PickKinds`, `op_for`, `hovered_for`), `src/marks.rs` (what a frame marks over a built index — `highlight`, `edge_overlay`, `compose` with the `Held` picks and `drawn_patch`, `focus`), `src/pickcache.rs` (the index's lifecycle — `IndexInputs`, `PickCache`, `NotIndexed`), `crates/bvh` (`Bvh::ray`) and `camera::cursor_projection` (the id pass's 1×1 target transform, which is projection algebra rather than a mark) |
+| GQ7 picking | `src/pickindex.rs` (the index and every query over it, up to what a pick MEANS — `PickIndex`, `IdMap`, `EDGE_PICK_RADIUS_PX`, `PickKinds`, `Aim`, `op_for`, `hovered_for`), `src/marks.rs` (what a frame marks over a built index — `highlight`, `edge_overlay`, `compose` with the `Held` picks and `drawn_patch`, `focus`), `src/pickcache.rs` (the index's lifecycle — `IndexInputs`, `PickCache`, `NotIndexed`), `crates/bvh` (`Bvh::ray`) and `camera::cursor_projection` (the id pass's 1×1 target transform, which is projection algebra rather than a mark) |
 | GQ6 toolkit, viewport, docking | `src/app.rs` (the frame loop and `ViewerApp`) with `src/pane/*` (the pane bodies), `src/widgets.rs` and `src/gpu.rs`, all behind the `app` feature; `Cargo.toml`. `src/frame.rs`, `src/platform.rs`, `src/page.rs` and `src/idpass.rs` are vocabularies and are built unconditionally. The authoring vocabularies the panels offer are `src/forms.rs` and `src/drafts.rs`, which name no toolkit type and are behind the feature only because the panels are |
 
 ## Module boundaries
@@ -1239,7 +1243,7 @@ it from the landed document (`DocSession::landed_pair`), the one whose
 ids it is spelled in: `frame::pick_refusal`, `frame::index_badge`,
 `frame::held_edges_badge`, `frame::tool_notice` (through
 `ToolNotice::said`), `Disagreement::notice`, the blend panel's target
-line and the profile-on-a-face form's latch readouts. A value carried past the frame
+line and the profile-on-a-face tool's latch readouts. A value carried past the frame
 that made it keeps the document it is spelled in (`frame::Spelled`),
 and is said in words from any other, its tags on hover: the held-edge refusal the
 viewport leaves for the next frame's toolbar is one, since an `Open`
@@ -1261,9 +1265,8 @@ spoke it (`DocSession::selection_said`, through `Speaker::or_held`),
 and so is a selected node deleted since, in the pane's heading: the
 selection speaks its nodes when it is made and again from the shown
 document after every operation, so a deleted node keeps the last label
-it had. The profile-on-a-face form's latches keep their own
-(each a `tree::HeldPick`), since they outlive the selection, and so
-does the open tool for each node it holds (`ViewerApp::respeak_held`
+it had. The open tool keeps its own for each node it holds, since its
+picks outlive the selection (`ViewerApp::respeak_held`
 after every operation): a seat's drop, the blend tool's lost target,
 and the placement editor's drop say a node the document no longer holds by the
 last label it had. A label the tool kept is used only for a node the
@@ -1618,12 +1621,12 @@ by a counted preamble — the test the third consumer failed on, applied
 forwards. One site in `crates/viewer/src` writes those two characters
 between items of its own and is NOT a consumer by it, because it
 reaches no `frame::Message` and nothing counts or introduces its items:
-`seats::picks_line`, which composes the seated panels' and the mate
-panel's held-picks line — every seated panel reaches it through
-`seats::seat_line`, the boolean panel's member list through
-`BooleanTool::line` and the placement panel through `PlacementEditor::line`;
-the blend panel's held-picks line is drawn in its own panel and lists
-nothing. Its doc comment carries
+`seats::picks_line`, which composes the seated panels' held-picks
+line — every seated panel reaches it through
+`seats::seat_line` and the boolean panel's member list through
+`BooleanTool::line`; the blend panel's held-picks line is drawn in its
+own panel and lists nothing, and a mate row's seats are drawn a side at
+a time (`PlacementEditor::seats`). Its doc comment carries
 the argument, and why the mark earns no constant of its own either.
 **The list is disposed, not swept**, and deliberately. Neither
 available pattern is the property:
@@ -2472,7 +2475,20 @@ A create gesture asks for two things and nothing else:
   `pattern[1]`, by the member's own names.
 
 It inserts the node with default values and selects the node its noun
-names (the pattern, not the pattern's placement). A default is the
+names (the pattern, not the pattern's placement;
+`SessionOp::selects_what_it_makes`). **A selection the program makes
+never drops work a person has not finished**: where the editor on the
+selected profile holds changes the document does not, the selection
+stays (`Drafts::leaving_loses`), and the status line says what was made
+and what stays open (`offer::Stayed`). **Undo takes back the whole press, its
+selection included, and redo puts it back**: an undo that leaves the
+selection on what the document no longer holds goes back to what the
+press replaced, and its redo selects what the press made again, unless
+something has been selected since the last undo or redo. The session keeps this with the
+step, in memory (`OpOutcome::selects`). An act a finding offers
+(`SessionOp::AssertQuieting`) is no create gesture and keeps the
+selection, as does Place, which opens the placement editor on the
+placement it made. A default is the
 smallest sensible value, worked out from the reads where it can be
 (Ev, 2026-12-10: things should not have defaults unless people are
 likely to keep them): a revolve's axis lies off its profile's extent;
@@ -2522,13 +2538,15 @@ is its preview.
   profile editor on it; **New profile on a face** does the same on a
   latched face's chart (`Recording::draw_on_face`), and with a second
   face latched to trace, its one chain runs onto that face's trace and
-  along it. While that form is open, a flat face selected in the
-  viewport is the face drawn on, latched where the selection lands and
-  re-pointed by each later one (`Drafts::selection_landed`), as is a
-  flat face selected when the form opens, which it says; a curved face
-  is not latched and says so, and the trace's button takes the face it
-  latches back from the face drawn on. The form draws on a datum too
-  (`Drafts::latch_on_datum`): a datum selected when it opens ("drawing
+  along it. Its form is a tool like the others
+  (`tools::ToolKind::ProfileOnFace`, `onface::OnFaceTool`), so opening
+  it closes the tool that was open and one click reaches one of them.
+  While it is open, a flat face picked in the viewport is the face
+  drawn on, re-pointed by each later pick (`OnFaceTool::pick`), as is a
+  flat face selected when it opens, which it says. A curved face is let
+  go of, said, once a run says it is curved. The trace's button takes
+  the face it latches back from the face drawn on. The form draws on a datum too
+  (`OnFaceTool::latch_datum`): a datum selected when it opens ("drawing
   on the selected datum"), or selected or picked while it is open, is
   latched in place of a face, and the `on` row's button reads **use the
   picked datum** while one is selected. A datum latched over a face
@@ -2536,8 +2554,9 @@ is its preview.
   which. A datum traces nothing, so the trace row is hidden while one
   is latched, and the commit is `SessionOp::DrawOnDatum`: an empty
   profile drawn on the datum's frame. A latched datum the document no
-  longer holds is let go and said (`Drafts::survive`, beside the open
-  tool's survival step). A
+  longer holds is let go and said (`OnFaceTool::reconcile`). What it was
+  drawn on is kept while it is closed, so the next opening starts there
+  (`OnFaceTool::at_rest`); the face traced is kept for one profile. A
   profile with no loops is the empty region: it evaluates and draws
   nothing, and a sweep of it refuses at the sweep's own door as the
   empty profile (`empty_profile`: an extrusion's or revolution's
@@ -2567,10 +2586,13 @@ is its preview.
   the history owns.
 - **New plane**, **New axis** and **New frame** each insert a datum
   (`SessionOp::AddDatum`, DESIGN `[placement.datums]`) into the selected
-  body's space, or the world with nothing selected, at its origin, and
+  body's space, a selected new space, or the world with nothing
+  selected or any other node that stands in no space
+  (`world::datum_space`), at its origin, and
   open the placement editor on it with one mate row of that kind. A
-  face selected when the button is clicked is that row's first pick,
-  as a click on it would be, where the row reads it
+  face selected when the button is clicked is that row's far side,
+  written in the step that makes the datum so that one undo takes back
+  both (`DatumSeat`), where the row reads it
   (`ViewerBehavior::datum_reads`): New plane takes a flat face, New
   axis a face turned about an axis (a cylinder, a cone, a torus, a
   spindle), New frame none; the datum is then seated on the face, and
@@ -2636,7 +2658,7 @@ of the node they insert, or a pick.
 
 **A creation tool's commit waiting on a pick is withheld and names
 the pick.** The seated tools', the blend tool's, the shell tool's and
-the profile-on-a-face form's commits are drawn by one row
+the profile-on-a-face tool's commits are drawn by one row
 (`pane::create`'s `withheld_commit_row`), which takes the op as the
 tool's door forms it and reads the fault off it: a pick not held — a
 `seats::SeatError`, its role named the way the panel line names it.
@@ -2985,6 +3007,19 @@ stand-ins are intermediate again, with nothing stored. Show and hide in the View
 and never enter the model. The product stays the slot the document
 writes.
 
+**What a relation names is lit by role.** The entities a focused mate
+row reads wear one of two marks (`marks::PairRole`, `Theme::pair`), the
+same one on both bodies: the plane, axis or direction in the first, the
+point in the second. The two are told apart by shape as well as by
+colour: a face is striped or dotted, an edge dashed or solid, a vertex
+a cross on a dot, a datum its square's lines. An edge's cue runs along
+it and not across it, so it is read where the body hides one side of the
+line, as on a silhouette. Both marks stand at 3:1 or more on the panel,
+the ground and the body in every palette (`tests/theme.rs`). A click that fills a seat
+leaves its entity in the seat's mark and not in the selection's. The
+mark is a list of entities, each with its role (`marks::Paired`), and
+knows nothing of mates.
+
 A failed profile stands in the same way, as the loops it writes: they
 are drawn where the document puts them, in the stand-in mark, as far as
 they got where a step itself failed, with the failing place lit and the
@@ -3171,7 +3206,26 @@ row says what each seat reads as written (`placement::SeatReads`): an
 entity on a known body as a pick of it is said, an entity on an unknown
 body by its name, a datum or a variable by name, and a pose built of
 other reads by what it is built of (`the frame through … and …`); a side
-read whole is said whole under the side's name. **Each change is offered live**: a pick seated, a kind or
+read whole is said whole under the side's name. **A row says its seats
+by the mark they wear, not by their addresses**: each side's line is
+the seat's word (`axis`, `point`, or the kind's own) and a swatch, the
+address in the hover; a datum, a read a datum is part of and a read with
+nothing to light are said in words, a node in them a link; an empty seat
+says everything that fills it, read off the rule that admits the pick
+(`placement::MateReading`). A swatch stands for a mark the picture draws:
+a seat whose entity it does not draw says so instead, `gone from` the body
+or `hidden` (`marks::shown`). A swatch is on a plate of the body's colour
+while its row is the focused one. The `to` line links the body it is on;
+the `on` line's is the copy the panel is about. **The focused row's seats are lit on their bodies**
+(`PlacementEditor::pairs`): what `on` and `to` read at one seat in one
+mark, a point in the other, so what is brought together wears one
+colour on both bodies ("What the picture shows"). While a focused row
+has an empty seat a vertex can fill, the corners of that seat's side
+are drawn as dots (`PlacementEditor::point_candidates`) and picked from
+`SEAT_VERTEX_PICK_RADIUS_PX`. A vertex that only divides one curve, as
+the joints of a rim's arcs do, is no corner: it is drawn as no dot and
+picked from no further off than under any other row
+(`NodePick::boundary_ends_dividing`). **Each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or struck, a value field committed, each
 offered to the document's door as it is made (`PlacementEditor::offer`) once
 the picture answers the committed document and, taken, written as one
@@ -3198,12 +3252,23 @@ pass. The two editors hold their drafts in one state machine
 made over the bundle it writes, Undo takes back a held draft first
 (the profile editor's a change at a time) and says so, an Undo in the batch of the change it lands on takes that
 change back before it lands, and "Discard pending changes" drops the
-draft (`PlacementEditor::discard`) whenever it differs from the bundle and no
-change of it is landing. A draft over a bundle the document has since
+draft (`PlacementEditor::discard`), offered exactly while closing would
+lose something. A draft over a bundle the document has since
 changed (an undo, a redo, an edit from elsewhere) reloads, said
-(`PlacementEvent::Reloaded`), judged against the committed document; a
+(`PlacementEvent::Reloaded`, or what was lost with it, as any other
+leaving below), judged against the committed document; a
 `SetBundle` drafted over a bundle the placement no longer holds is
 refused (`Refusal::BundleStale`).
+
+**One leaving rule**: `Tools` holds the open tool and has one writer of
+it (`Tools::put`), so however the editor closes, a draft whose changes
+land nowhere is let go of there and said on the status line with why
+(`offer::Dropped`, the profile editor's drops said the same way).
+`PlacementEditor::closing_loses` is what counts: a change already taken
+lands with the editor closed, and a mate row nothing was picked for holds
+nothing. The Place tool's button reads **Close**, since its landed
+changes stay, and its hover says what goes while something would; every
+other tool's reads **Cancel**, since nothing it holds has landed.
 
 The draft is **mate rows** (`placement::MateRow`), each a kind of
 `placement::MATE_KINDS` (a plane, an axis, a point, a direction, a

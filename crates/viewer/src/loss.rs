@@ -71,21 +71,23 @@ pub(crate) fn losses(
         Kept::Untouched | Kept::File => None,
     };
     let placement = tools.placement();
-    let placing = placement
-        .filter(|editor| editor.holds_changes())
-        .and_then(|editor| {
-            if (0..editor.rows().len()).any(|row| editor.incomplete(row)) {
-                return Some(Loss::Mate);
-            }
-            let placement = editor.door()?.placement;
-            Some(Loss::Edits(crate::tree::spelled(&doc.spoken(placement))))
-        });
+    let placing = placement.and_then(|editor| {
+        let said = editor.closing_loses()?;
+        let begun = |(row, mate): (usize, &crate::placement::MateRow)| {
+            editor.incomplete(row) && !mate.untouched()
+        };
+        Some(if editor.rows().iter().enumerate().any(begun) {
+            Loss::Mate
+        } else {
+            Loss::Edits(crate::tree::spelled(said))
+        })
+    });
     let name = placement.and_then(|editor| match editor.asking()? {
         PlaceAsk::Name { text, .. } => Some(text.as_str()),
         _ => None,
     });
     let typed = drafts
-        .typed_texts(goes)
+        .typed_texts(goes, tools, doc)
         .into_iter()
         .chain(name)
         .chain(field)
@@ -187,6 +189,9 @@ mod tests {
 
         let mut begun = opened();
         begun.add_mate(begun.active_kind());
+        assert_eq!(held(begun.clone()), [], "a row nothing was put in");
+        let offset = crate::placement::typed_offset(&doc, "5 mm").expect("a length");
+        begun.set_offset(begun.rows().len() - 1, offset);
         assert_eq!(held(begun), [Loss::Mate]);
 
         let mut asked = PlacementEditor::new();

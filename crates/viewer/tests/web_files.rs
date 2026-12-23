@@ -171,11 +171,13 @@ fn a_document_is_held_by_whoever_has_its_last_change() {
     let var = common::thickness_var(&doc);
     let mut session = DocSession::inline(doc, tol);
     assert_eq!(session.kept(), Kept::Untouched, "nothing has been done");
-    session.perform(SessionOp::SetVariable {
-        var,
-        value: viewer::props::SlotValue::Continuous(0.020),
-    });
-    assert_eq!(session.kept(), Kept::Nowhere, "an edit no file holds");
+    for value in [0.020, 0.030] {
+        session.perform(SessionOp::SetVariable {
+            var,
+            value: viewer::props::SlotValue::Continuous(value),
+        });
+        assert_eq!(session.kept(), Kept::Nowhere, "an edit no file holds");
+    }
     session.handed_over();
     assert_eq!(session.kept(), Kept::Handed, "only the download holds it");
     session.perform(SessionOp::Undo);
@@ -184,6 +186,9 @@ fn a_document_is_held_by_whoever_has_its_last_change() {
         Kept::Nowhere,
         "the download holds another state"
     );
+    session.perform(SessionOp::Undo);
+    assert_eq!(session.kept(), Kept::Untouched, "back where it began");
+    session.perform(SessionOp::Redo);
     session.perform(SessionOp::Redo);
     assert_eq!(session.kept(), Kept::Handed, "and this one again");
     session.perform(SessionOp::NewDocument {

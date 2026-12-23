@@ -391,6 +391,10 @@ mod driven {
             .expect("picked");
         driver.settle().expect("settles");
         click(&mut driver, "add a mate");
+        driver
+            .click_at(body, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("a seat picked");
+        driver.settle().expect("settles");
         click(&mut driver, "Save As…");
         assert_eq!(page.downloads().len(), 1);
         let held = driver.dump();
