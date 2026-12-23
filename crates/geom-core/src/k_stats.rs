@@ -865,6 +865,30 @@ fn record_verdict(verdict: Verdict) {
     });
 }
 
+/// NEVER MERGE. With `ZZ_TRACE_P=<predicate>[:<how many>]`, the first
+/// escalations of that predicate, each with who asked.
+fn zz_trace(source: &Indeterminate) {
+    static WANT: std::sync::LazyLock<Option<(String, std::sync::atomic::AtomicI64)>> =
+        std::sync::LazyLock::new(|| {
+            let v = std::env::var("ZZ_TRACE_P").ok()?;
+            let (p, n) = v.split_once(':').unwrap_or((&v, "1"));
+            Some((
+                p.to_owned(),
+                std::sync::atomic::AtomicI64::new(n.parse().unwrap_or(1)),
+            ))
+        });
+    let Some((p, left)) = &*WANT else { return };
+    if source.predicate != Some(p.as_str())
+        || left.fetch_sub(1, std::sync::atomic::Ordering::Relaxed) <= 0
+    {
+        return;
+    }
+    println!(
+        "ESCALATED {source:?}\n{}",
+        std::backtrace::Backtrace::force_capture()
+    );
+}
+
 /// Pushes one indeterminate outcome onto the innermost open frame and
 /// hands it back — **the only place this channel is MINTED**, so an
 /// escalation that reaches a caller from inside a bracket is on that
@@ -886,6 +910,7 @@ fn record_verdict(verdict: Verdict) {
 /// returned — the same posture every other decision has outside a
 /// bracket (module docs).
 fn record_escalation(source: Indeterminate) -> Indeterminate {
+    zz_trace(&source);
     FRAMES.with(|f| {
         if let Some(top) = f.borrow_mut().last_mut() {
             top.recorded.escalations.push(Escalation { source });
