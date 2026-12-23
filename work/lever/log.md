@@ -35,3 +35,4 @@ Append-only. Newest last. Times are `date -u`.
   - What the last pass changed that a unit may meet: `faces_parted` takes two plane faces only and reads their corners; `PairUnread::InsideDisagrees` carries the gap's margin and the point it was read at, so `PairUnread` is `Clone, Debug, PartialEq` and no longer `Copy`, `Eq` or `Hash`.
   - Two readers fuzzed it (100,000 calls each way) with no wrong answer. Its last head ran `geom-brep`, `topo` and `editor-core`'s fast sets green locally; the slow sets of its dependents have not run on it since `bcefcb9ea1`'s edited files. Main is not merged in.
   - PR 10017 (the gathered tie, to main) is still ours, in its last fixes.
+  - `merge ref` is red on PR 7948 at `4a25ea7c71`: eleven files conflict with main, three of them code (`geom-brep/src/lib.rs`, `geom-core/src/k_stats.rs`, `geom/src/cover/readings.rs`). The list is on the PR. I have stopped watching it, so its events can come to you.
