@@ -22,3 +22,4 @@ All four functions are on `origin/main` (`107b9679e91`: `certify.rs:5071`, `pcur
 The fix: declare each a `NameCarrier::Call` in `CARRIERS` (checking that every caller hands a literal name), or rename each to the `*_as` forwarder spelling the roster's module doc asks for.
 
 - 2026-12-22 (ONEROUND, PR 7948's gate at `b0a400f7a6`, slow set, run 51158778324): one forwarder this row did not list, `positive` in `pcurve_cache/projected.rs` (`Positivity::positive`, whose parameter `name` goes to `positive_as`). It reached main with PR 9745. That run names it with `end_residual` and `incidence_read_at`, and not `pressed` or `reading`. PR 7948 touches none of the three files, and main's roster declares none of the three.
+- 2026-12-23 (BOXFINISH, `boxfinish/a-corners-gap-asks-alike`, local run over main `119f8cd08`): one more, `positive_bound` in `pcurve_cache/projected.rs`, beside `end_residual`, `incidence_read_at` and `positive`. That branch touches none of these files.
