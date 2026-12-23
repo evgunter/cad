@@ -46,17 +46,20 @@
 //! where no edge–face record backs it.
 //!
 //! **An undecided place is read on.** Where the edge's order against a
-//! bound of the corner is not decided, or it leaves along a straight rim it
-//! does not lie on, it is taken as inside: a decided bend is a fact
-//! wherever the ray runs, and one not decided refuses. A corner whose two
-//! sides are one line is a slit's end, the face all round it.
+//! bound of the corner is not decided it is taken as inside: a decided bend
+//! is a fact wherever the ray runs, and one not decided refuses. A corner
+//! whose two sides are one line is a slit's end, the face all round it.
 //!
 //! **What is not read.** A face with no normal at the vertex (a cone at
 //! its apex, or a normal in band); a spline face, which has no certified
 //! bend; a corner or a rim whose tie tier 3 refused, whose refusal stands;
-//! an edge with no certified carrier (check 2's); and an edge of another
+//! an edge with no certified carrier (check 2's); an edge of another
 //! vertex on the same point, which is a tie of the solid with itself,
-//! tier 3′'s. None of these keeps a fact.
+//! tier 3′'s; and a straight edge in band of a straight rim of the corner
+//! that does not lie on it, which stays in band of the rim over its whole
+//! length and which the embedding question refuses by the part and its
+//! distance (`near_run_bodies`, `tongue_rows`). None of these keeps a
+//! fact.
 
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign};
 
@@ -653,15 +656,16 @@ mod rows {
         );
     }
 
-    /// **A straight edge in band of a straight rim is read on.** It leaves
-    /// 5 zeros inside the rim over a metre, in the floor's plane: no tie is
-    /// kept, no coincidence found, and its place in the corner is not
-    /// decided. It refuses. Red if a rim not decided apart ends the reading.
+    /// **A straight edge in band of a straight rim is left to the
+    /// question.** It leaves 5 zeros inside the rim over a metre, in the
+    /// floor's plane: no tie is kept and no coincidence found. It never
+    /// leaves the band of the rim, and the question's distances name it. Red
+    /// if tier 3 refuses it first, by a bend that says less.
     #[test]
-    fn a_straight_edge_in_band_of_the_rim_is_read_on() {
+    fn a_straight_edge_in_band_of_the_rim_is_left_to_the_question() {
         let dir = [1.0, 5.0 * band().zero(), 0.0];
         let got = read::<f64>(1.0, dir, [0.0; 3], 1.0);
-        assert!(matches!(got, Some(Err(AlongRefused::Flat))), "{got:?}");
+        assert!(got.is_none(), "{got:?}");
     }
 
     /// **A slit's end has the face all round it.** The corner's two sides

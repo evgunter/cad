@@ -10868,9 +10868,10 @@ pub(crate) enum InCorner {
     Outside,
     /// Its order against a bound, or the corner's own turn, is not decided.
     Undecided,
-    /// Tier 3 has already settled it at a bound, or could not: along a rim
-    /// it lies on (a coincidence), off a rim out of the face's plane (the
-    /// kept tie's parting), or beside a tie it refused.
+    /// Its place against a bound is the tied vertex's: along a rim it lies
+    /// on (a coincidence), off a rim out of the face's plane (the kept
+    /// tie's parting), beside a tie tier 3 refused, or a straight edge in
+    /// band of a straight rim, which it neither ties nor refuses.
     Settled,
 }
 
@@ -10900,16 +10901,6 @@ impl<'a, T: Decide> TieReads<'a, T> {
             .collect()
     }
 
-    /// Whether tier 3 kept a tie of `x` and `y`.
-    fn keeps(&self, x: HalfEdgeKey, y: HalfEdgeKey) -> bool {
-        self.body.half_edges.get(x).is_some_and(|h| {
-            self.facts
-                .ties(h.start)
-                .iter()
-                .any(|tie| tie.sides() == [x, y] || tie.sides() == [y, x])
-        })
-    }
-
     /// **Where `side` leaves against the corner between `out` and `back`**,
     /// about the face's outward normal `nrm` there: each pair of the three
     /// apart, or ordered by the tie tier 3 kept ([`Self::ray_pair`]), read by
@@ -10929,9 +10920,10 @@ impl<'a, T: Decide> TieReads<'a, T> {
                 return Err(InCorner::Settled);
             }
             match self.sides_pair(nrm, x, y, band) {
-                Ok(RayPair::Refused) => Err(InCorner::Settled),
-                Ok(RayPair::Unread) if self.keeps(x.he, y.he) => Err(InCorner::Settled),
-                Ok(RayPair::Unread) | Err(_) => Err(InCorner::Undecided),
+                // On one ray with no order in the face's plane: a kept tie that
+                // parts out of it, or two lines in band of each other.
+                Ok(RayPair::Refused | RayPair::Unread) => Err(InCorner::Settled),
+                Err(_) => Err(InCorner::Undecided),
                 Ok(read) => Ok(read),
             }
         };

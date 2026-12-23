@@ -39,7 +39,7 @@ A no-tie edge lying within 0.0001 ε of a face for 3 m from the shared vertex is
 - **A point that clears.** The bend is the vertex's alone, and an edge whose third order brings it back can stay in the band for metres. So the side is kept only where a point of the edge on that arm is itself past the band on that side. The side is no evidence of any run or distance near the vertex (`EdgeAlongFace::outward`).
 - **A lune.** An edge that leaves the face at a decided angle and ends at a vertex of it must have such a point over its own length, or it refuses at both ends.
 - **An edge lying on the face** is a coincidence, not a tangency: it is handed to the at-rest gate beside two edges along one carrier, and refused there as an unrecorded edge–face overlap where no record backs it.
-- **At a rim of the corner**, the tie kept there says which side of it the edge runs, so one that curves into the corner in the face's plane is read; a place not decided is read on; a slit's end is the face all round.
+- **At a rim of the corner**, the tie kept there says which side of it the edge runs, so one that curves into the corner in the face's plane is read; a place not decided is read on; a slit's end is the face all round. A straight edge in band of a straight rim is not read: the question refuses it, by the part and its distance.
 
 Rows: `edge_in_corner::rows` for the reading at the vertex, on a plane and on a cylinder at both senses; `crates/step-import/tests/a_blade_over_a_floor.rs` for imported bodies: hugs at `1e-4` ε and 0.3 ε, `z = x⁴/100`, two bumps and a quartic that never clear, a lune 5 ε high and a chord on the floor refused; the quartic blade and two bumps that clear further on kept, and refused by the question.
 
