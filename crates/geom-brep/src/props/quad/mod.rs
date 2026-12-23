@@ -104,7 +104,7 @@ pub(super) mod test_target {
         FaceCutBounds, LaneEnd, LaneRun, LaneStop, PatchNet, RVec3, mean_boundary_displacement,
     };
     use crate::props::PropsError;
-    use geom_core::Bounds;
+    
     use geom_core::interval::Interval;
     use geom_core::spline::KnotVector;
     use geom_core::test_support::RawEnds as _;

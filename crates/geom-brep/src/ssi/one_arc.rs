@@ -1639,7 +1639,7 @@ mod tests {
         distinct, edge_runs, face_roots, face_walk, fold, krawczyk, one_arc, one_arc_r3, pt, side,
         with_side,
     };
-    use geom_core::Bounds as _;
+    
     use geom_core::test_support::RawEnds as _;
 
     /// A biquadratic graph `z = g(x) + h(y)` over `[0, 1]²` from the

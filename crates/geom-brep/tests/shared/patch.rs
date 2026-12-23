@@ -32,7 +32,6 @@ use geom_brep::props::quad::{
     FaceCutBounds, LaneEnd, LaneRun, LaneStop, PatchNet, mean_boundary_displacement,
     nurbs_patch_face,
 };
-use geom_core::Bounds;
 use geom_core::Interval;
 use geom_core::spline::KnotVector;
 use geom_core::test_support::RawEnds as _;

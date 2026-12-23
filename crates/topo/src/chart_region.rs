@@ -6645,7 +6645,7 @@ mod inf_arms_interval {
     use geom_core::k_stats::decide;
     use geom_core::spline::KnotVector;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval, Margin, Point3, Real, Sign};
+    use geom_core::{Interval, Margin, Point3, Real, Sign};
     use std::sync::Arc;
 
     /// The `(4, 1)` orthogonal chart, under the interval scalar: the

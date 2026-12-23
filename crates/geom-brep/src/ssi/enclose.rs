@@ -5480,7 +5480,7 @@ pub(super) mod tests {
     /// implementation can satisfy.
     #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     mod decoration_seam {
-        use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
+        use geom_core::{CertifiedEnclosure, Interval, Real};
 
         use super::{Box3, Point3, Surface, Vec3, implicit_enclosure};
 

@@ -20,7 +20,7 @@ use geom_brep::{Pcurve, PcurveCertifyError, chart_pcurve};
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
+use geom_core::{Interval, Point3, Real, Tol, Vec3};
 
 /// The right circular cone of half-angle `alpha` about `+z` with its
 /// apex at the origin.

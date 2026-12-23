@@ -1280,7 +1280,7 @@ mod aimed_ray_tests {
     /// whichever way a platform's own `sin_cos` rounds.
     #[test]
     fn the_aim_turn_is_the_golden_angles() {
-        use geom_core::{Bounds, Interval, Real};
+        use geom_core::{Interval, Real};
         let (sin, cos) = Interval::from_f64(geom_core::GOLDEN_ANGLE).sin_cos();
         let (s, c) = (AIM_TURN.0.get(), AIM_TURN.1.get());
         assert!(

@@ -10,7 +10,7 @@
 //! (the segment's form read at its ends only), the chord row refuses.
 
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, Interval};
+use geom_core::Interval;
 
 use super::harmonic_sup_rows::{band, covers, sampled_residual, zero};
 use super::*;

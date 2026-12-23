@@ -20,7 +20,7 @@ use crate::shared::tol::band;
 use geom::{Curve3, Surface};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Bounds, Decide, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, SymRules, Vec3,
+    Decide, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, SymRules, Vec3,
 };
 
 /// What a row writes in `p`: the line's foot `(x0, y0)`, the plane's

@@ -580,7 +580,7 @@ mod tests {
     use super::super::net::RVec3;
     use super::*;
     use crate::props::quad::test_target::{CALIBRATING_FACE_WORK, met, patch, to_target};
-    use geom_core::Bounds;
+    
     use geom_core::Tol;
     use geom_core::test_support::RawEnds as _;
 

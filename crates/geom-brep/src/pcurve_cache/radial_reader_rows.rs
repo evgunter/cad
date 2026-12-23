@@ -20,7 +20,7 @@ use geom_core::k_stats::decide_reported;
 use geom_core::sym::with_session;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Bounds, Decided, Interval, Margin, ParamSymbol, Point3, Real, Sign, Sym, SymBudget, Vec3,
+    Decided, Interval, Margin, ParamSymbol, Point3, Real, Sign, Sym, SymBudget, Vec3,
 };
 
 use super::harmonic_sup_rows::band;

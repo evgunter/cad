@@ -29,11 +29,12 @@ test_utils::gated_to![
     "crates/geom-core/src/interval.rs",
 ];
 
+use geom_core::test_support::RawEnds as _;
 use core::f64::consts::{PI, TAU};
 
 use super::*;
 use crate::curve_face::conic_oracle::{exact, unit};
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::{Interval, Point3, Real, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 /// A pose: the carrier, its arc and the surface.

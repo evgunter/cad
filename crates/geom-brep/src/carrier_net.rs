@@ -1161,7 +1161,7 @@ mod tests {
     use geom_core::exact::Expansion;
     use geom_core::interval::Interval;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Point3, Real, Vec3};
+    use geom_core::{Point3, Real, Vec3};
 
     /// The net encloses the carrier at a dense sample of every span,
     /// for each closed-form kind: the Bernstein sum at `s` is enclosed
@@ -1608,7 +1608,7 @@ mod stored_curve_rows {
     use crate::exact_dyadic::{Dy, of, sin_cos};
     use geom_core::exact::cross;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+    use geom_core::{Interval, Point3, Real, Vec3};
     use test_utils::fuzz;
 
     fn d3(v: Vec3<f64>) -> [Dy; 3] {

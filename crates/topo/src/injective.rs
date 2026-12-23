@@ -20377,7 +20377,7 @@ pub(crate) mod rates_on_rows {
         assert!(
             [fx, fy, fxy].iter().all(|w| [w.x, w.y, w.z]
                 .iter()
-                .all(|c| certified_lo(c) == f64::NEG_INFINITY && certified_hi(c) == f64::INFINITY)),
+                .all(|&c| certified_lo(c) == f64::NEG_INFINITY && certified_hi(c) == f64::INFINITY)),
             "the whole space: {fx:?} {fy:?} {fxy:?}"
         );
     }
@@ -24885,7 +24885,7 @@ mod rows {
 #[cfg(test)]
 mod corner_reach_rows {
     use super::{few_ulps, meets, within_touch, wrap};
-    use geom_core::Bounds;
+    
     use geom_core::interval::Interval;
     use geom_core::test_support::RawEnds as _;
 
@@ -25012,7 +25012,7 @@ mod iso_circle_rows {
     use geom::Surface;
     use geom_core::interval::Interval;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds as _, Point3, Real as _, Vec3};
+    use geom_core::{Point3, Real as _, Vec3};
 
     #[test]
     fn a_sheets_meridians_and_parallels_trace_its_chart() {
@@ -66643,7 +66643,7 @@ mod chart_curve_rows {
     use geom_core::interval::Interval;
     use geom_core::spline::KnotVector;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Band, Bounds, Point3, Tol, Vec3};
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     /// The ellipse `(cos θ, sin θ, 0.3 + 0.2·cos θ)` round the unit
     /// cylinder, a plane section stored as the nine-point rational
@@ -73437,7 +73437,7 @@ mod lap_review_rows {
     use super::{Ends, Interval, Surface};
     use geom_core::spline::KnotVector;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds as _, Sign, Tol};
+    use geom_core::{Sign, Tol};
     use geom_core::{Point3, Vec3};
 
     use super::RING_SPAN as RING;
@@ -74202,7 +74202,7 @@ mod carrier_lap_rows {
     };
     use crate::{EdgeKey, VertexKey};
     use geom::Curve3;
-    use geom_core::Bounds as _;
+    
     use geom_core::spline::KnotVector;
     use geom_core::test_support::RawEnds as _;
 

@@ -20,7 +20,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
 use test_utils::source::{code_only, repo_root};
 
 /// The file the disclosure is about, and the reads it discloses.

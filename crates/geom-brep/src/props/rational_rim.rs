@@ -434,7 +434,7 @@ pub(super) fn rational_vector_area_each(
 #[allow(clippy::unwrap_used, clippy::panic, clippy::excessive_precision)]
 mod tests {
     use super::*;
-    use geom_core::Bounds;
+    
     use geom_core::spline::KnotVector;
     use geom_core::test_support::RawEnds as _;
 

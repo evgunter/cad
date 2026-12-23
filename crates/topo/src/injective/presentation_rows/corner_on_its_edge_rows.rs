@@ -19,7 +19,6 @@
 
 use super::*;
 use geom_core::Tol;
-use geom_core::test_support::RawEnds as _;
 
 const THETA: f64 = 0.4;
 

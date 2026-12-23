@@ -907,7 +907,7 @@ pub(super) fn rv_add(a: RVec3, b: RVec3) -> RVec3 {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use geom_core::Bounds;
+    
     use geom_core::test_support::RawEnds as _;
 
     /// **A node straddling its span's end, whose true value lies past

@@ -14,6 +14,7 @@
 //! `option_env!` because `scripts/gates/no-ambient-env.sh` forbids a
 //! runtime read in `crates/*/src`.
 
+use geom_core::test_support::RawEnds as _;
 use geom::Surface;
 use geom_core::{Real, Vec3};
 
@@ -450,7 +451,7 @@ pub(super) fn by_turn_sampled(
     parts: super::Parts,
     (a, b): (geom_core::Interval, geom_core::Interval),
 ) -> Option<f64> {
-    use geom_core::Bounds;
+    
     (on("by-turn-sampled") && parts == super::Parts::ByTurn).then(|| a.abs().hi().max(b.abs().hi()))
 }
 

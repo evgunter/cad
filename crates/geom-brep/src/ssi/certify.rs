@@ -4979,7 +4979,7 @@ mod tests {
     #[test]
     fn the_mignitude_refuses_a_refusal_with_real_endpoints() {
         use super::zero_free_lower_bound;
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
         let q = Interval::from_bounds(1.0, 2.0) / Interval::from_bounds(0.0, 1.0);
         assert!(!q.is_certified(), "the fixture is a refusal: {q:?}");
         assert!(
@@ -5691,7 +5691,7 @@ mod tests {
     fn the_refine_grid_box_axes_have_no_cliff_at_any_knot_offset() {
         use geom_core::spline::KnotVector;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Point3};
+        use geom_core::Point3;
         let bend = [0.9, 0.1, 0.3];
         let unit = |d: [f64; 3]| {
             let n = d.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -5786,7 +5786,7 @@ mod tests {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Interval, Point3};
+        use geom_core::{Interval, Point3};
 
         use crate::exact_q::{Q, refine_u};
 
@@ -5878,7 +5878,7 @@ mod tests {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Interval, Point3};
+        use geom_core::{Interval, Point3};
 
         use crate::exact_q::{Q, refine_u};
         use crate::ssi::enclose::Box3;
@@ -5985,7 +5985,7 @@ mod tests {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Point3};
+        use geom_core::Point3;
         let kv =
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
         let ctl = [
@@ -7378,7 +7378,7 @@ mod tests {
     fn the_tube_margin_tells_a_refusal_from_a_straddle() {
         use super::{Clearance, tube_margin};
         use geom_core::interval::certification::Certification;
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
         assert!(tube_margin(Interval::refused()).is_none(), "refused");
         let straddle = tube_margin(Interval::from_bounds(-1.0, 2.0));
         assert!(
@@ -8398,7 +8398,7 @@ mod least_order_rows {
 mod limb_one_rows {
     use geom::{Curve3, Surface};
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::{Band, Decide, Interval, Point3, Real, Tol, Vec3};
 
     use super::{Refused, RefusedResidual, SsiError, SsiLimb, analytic_limbs};
     use crate::pcurve_cache::Limb2Locus;
@@ -8536,7 +8536,7 @@ mod limb_one_rows {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod node_cube_rows {
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds as _, Interval, Vec3};
+    use geom_core::{Interval, Vec3};
 
     use super::{Box3, Link, NodeCubes};
 

@@ -14,7 +14,7 @@ test_utils::gated_to![
 ];
 
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, Dual, Interval};
+use geom_core::{Dual, Interval};
 use test_utils::fuzz::Rng;
 
 use super::*;

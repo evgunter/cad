@@ -273,7 +273,7 @@ mod certified {
     use geom_brep::{EnvelopeStatement, Pcurve};
     use geom_core::Tol;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Band, Bounds, Interval, Real};
+    use geom_core::{Band, Interval, Real};
 
     /// The same body at the interval scalar: the rows are minted there,
     /// their envelope is an enclosure inside the band, the edge's analytic

@@ -14,7 +14,6 @@ use super::planar_lane_carrier_rows::{on_face, sweep_a};
 use crate::Body;
 use crate::test_support_fixtures::prism_z;
 use geom_core::exact::Dd;
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Point3, Tol, Vec3};
 
 /// `a · b` over three components.

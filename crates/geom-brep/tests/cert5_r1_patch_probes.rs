@@ -17,7 +17,6 @@
 //!   that ignored the knots would integrate across.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;
 use geom_core::test_support::RawEnds as _;

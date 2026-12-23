@@ -928,7 +928,7 @@ fn itv(x: f64) -> geom_core::interval::Interval {
 fn the_closed_forms_reach_the_same_verdict_at_interval() {
     use geom_core::interval::Interval;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds as _, Real as _};
+    use geom_core::Real as _;
     let one = Interval::from_f64(1.0);
     let lifted = |p: (f64, f64)| (itv(p.0), itv(p.1));
     let line = diagonal();

@@ -1206,7 +1206,7 @@ mod rows {
     #[test]
     fn a_thin_strips_near_run_is_certified_at_a_box_scalar() {
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds as _, Interval};
+        use geom_core::Interval;
         let iv = Interval::from_f64;
         let lift = |q: Point3<f64>| Point3::new(iv(q.x), iv(q.y), iv(q.z));
         let edge = |a: Point3<f64>, b: Point3<f64>| {
@@ -1320,7 +1320,7 @@ mod rows {
     #[test]
     fn a_near_runs_cuts_stay_held_points_at_a_box_scalar() {
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds as _, Interval};
+        use geom_core::Interval;
         let lift = geom_core::lift::Stated(Interval::from_f64);
         let iv = |(a, b): (f64, f64)| (Interval::from_f64(a), Interval::from_f64(b));
         let wave = wave(0.0);
@@ -1392,7 +1392,7 @@ mod rows {
     #[test]
     fn a_near_run_beside_an_arc_ending_off_a_lines_start_rises_to_the_gap() {
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds as _, Interval};
+        use geom_core::Interval;
         let ((line, span), (arc, arc_span)) = cylinder_shape();
         let gap = 1.08e-4;
         let mut run =
@@ -1568,7 +1568,7 @@ mod rows {
     /// (a reading past the distance).
     #[test]
     fn the_clamped_foot_reads_a_segment_at_its_nearest_at_either_scalar() {
-        use geom_core::Bounds as _;
+        
         use geom_core::test_support::RawEnds as _;
         let x_axis = segment_piece(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
         let over = segment_piece(p(0.5, 0.5, -1.0), p(0.5, 0.5, 3.0));
@@ -1642,7 +1642,7 @@ mod rows {
     /// bulge is not taken off.
     #[test]
     fn the_gauges_piece_form_reads_a_piece_at_its_nearest_at_either_scalar() {
-        use geom_core::Bounds as _;
+        
         use geom_core::test_support::RawEnds as _;
         let n = v(1.0, 2.0, 3.0).normalize();
         let u = n.cross(v(1.0, 0.0, 0.0)).normalize();

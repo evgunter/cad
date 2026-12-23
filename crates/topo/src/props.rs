@@ -10809,7 +10809,7 @@ mod face_list_door_tests {
     #[test]
     fn a_plane_records_origin_slid_far_along_its_plane_moves_the_walk_within_its_bound() {
         let tol = Tol::witness();
-        use geom_core::Bounds;
+        
         use geom_core::test_support::RawEnds as _;
         let lane = QuadLane::<f64>::certified();
         for slide in [1e3, 1e6, 1e8, 1e10, 1e12] {
@@ -10909,7 +10909,7 @@ mod face_list_door_tests {
     /// should read.
     #[test]
     fn sliding_every_record_along_its_symmetry_moves_no_reading() {
-        use geom_core::Bounds;
+        
         use geom_core::test_support::RawEnds as _;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
@@ -11324,7 +11324,7 @@ mod exact_enclosure_rows {
     use super::*;
     use geom_core::exact::Dyadic;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Tol};
+    use geom_core::Tol;
 
     use geom_core::test_support::exact as d;
 
@@ -11862,7 +11862,7 @@ mod shell_reference_rows {
         centre: Point3<Interval>,
         measured: Option<((Interval, Interval), Point3<Interval>)>,
     ) -> Result<(FaceContribution<Interval>, bool), PropsError> {
-        use geom_core::Bounds;
+        
         use geom_core::test_support::RawEnds as _;
         let up = matches!(surface, Surface::Plane { frame, .. } if frame.axis().z > 0.5);
         let off = [centre.x, centre.y, centre.z]
@@ -11965,7 +11965,7 @@ mod shell_reference_rows {
             "the top and the disc refuse about the reference"
         );
         assert_eq!(carried, 2, "two faces were carried from the origin");
-        use geom_core::Bounds;
+        
         use geom_core::test_support::RawEnds as _;
         let volume = flux / Interval::from_f64(3.0);
         assert!(

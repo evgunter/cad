@@ -21,7 +21,6 @@
 use core::num::NonZeroUsize;
 use geom::NurbsSurface;
 use geom_brep::patch_bound::{self, PatchCell};
-use geom_core::Bounds;
 use geom_core::Point3;
 use geom_core::scalar_map::Included as _;
 use geom_core::test_support::RawEnds as _;
