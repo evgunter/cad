@@ -885,10 +885,10 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
 /// decision order, as its value carries them (a placement stands for
 /// the at-rest census's rows on its copies); the answer is one [`Proof`] per
 /// row, in the same shape. The rungs are tried in order (module docs)
-/// at the door's one strength ([`replay`]'s budget): what the rows the
+/// at the door's one strength ([`replay`]'s budget). What the rows the
 /// first rung leaves read of the document is replayed once, at `tol`,
-/// and nothing where none asks, its parts resolved through `resolver` (the evaluation's own,
-/// [`crate::Evaluation::resolver`]).
+/// its parts resolved through `resolver` (the evaluation's own,
+/// [`crate::Evaluation::resolver`]); where no row asks, nothing is.
 ///
 /// # Errors
 ///

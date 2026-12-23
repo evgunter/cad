@@ -1,8 +1,9 @@
 //! **The door's symbolic rungs** (D10, FORK-S4F): what the asking rows
-//! read of the document ([`read_by`]) replayed in the `Sym` lane with every continuous variable a symbol of its own
+//! read of the document ([`read_by`]) replayed in the `Sym` lane with
+//! every continuous variable a symbol of its own
 //! ([`crate::analysis::var_env_symbolic`]), profile geometry elaborated
-//! in that lane ([`crate::ProfileLane`]), and each row read
-//! twice off the replay.
+//! in that lane ([`crate::ProfileLane`]), and each row read twice off
+//! the replay.
 //!
 //! - **The carrier-pair verdict** ([`Rung::CarrierVerdict`]): for a row
 //!   that decided two faces one carrier, the kernel's own verdict
@@ -40,6 +41,17 @@
 //! replay's copies by name, which stand where the f64 run's do because
 //! the deferring session takes every decision as the numeric channel
 //! takes it.
+//!
+//! **What else the session replayed changes no answer**, so a node no
+//! asking row reads is left out. A variable's symbol is its document's
+//! and its own id ([`crate::analysis::symbol_scope`]), an opaque value's
+//! name is its node's scope and its place there
+//! ([`geom_core::sym::MintScope`]), and an atom's id is a hash of what
+//! it is an atom of, recorded in the session with the form that carries
+//! it: none is a count over the session. What a node registers reaches
+//! the nodes that read it and no other. The one thing the whole document
+//! shares is the member budget, which the nodes replayed are charged to
+//! alone.
 
 use std::collections::BTreeMap;
 
@@ -257,10 +269,10 @@ pub(super) fn rungs(
     out
 }
 
-/// **Every node a proof of `row` reads**: each node the row names. The
-/// node that decided it, the operations its cells were taken in through,
-/// and the profile its heading is read off. What those read in turn, the
-/// run of them evaluates ([`crate::eval::evaluate_reads`]).
+/// **Every node a proof of `row` reads**: each node the row names, which
+/// are the node that decided it, the operations its cells were taken in
+/// through, and the profile its heading is read off. A run of those
+/// evaluates what they read in turn ([`crate::eval::evaluate_reads`]).
 ///
 /// The deciding node alone is not enough: an at-rest row stands under
 /// its first copy's placement, which reads nothing of the second's.
