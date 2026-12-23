@@ -422,6 +422,13 @@ fn a_leg_crosses_a_strip_narrower_than_its_edges_stands_in_order() {
 /// 8 bands from an equator. Just past that the cone's nappes are no
 /// farther apart than the reading can tell, and a leg may read none, but
 /// none reads a wrong side and the door reads every station.
+///
+/// Which of the sphere and the cone a tube angle whose enclosure straddles
+/// `|sin v| = |cos v|` takes is not held here. Both are square to the torus
+/// along the leg, so either crosses an edge where its foot meets the leg,
+/// and a poor choice only loses the reading: the sphere's radius grows
+/// without bound toward an equator, and the cone's apex goes off toward a
+/// crest.
 #[test]
 fn at_each_border_between_the_surfaces_no_station_is_lost() {
     let turn = [0.0, 1e-15, -1e-15, 1e-12, -1e-12];
