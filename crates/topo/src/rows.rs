@@ -13,8 +13,9 @@
 //!   builds one field by field.
 //! - **Every reader's bundle is a `const` here**, named for its reader.
 //!
-//! [`RoleNames`] holds names as text, since a caller outside the kernel
-//! names its own measure through it.
+//! The volume's sign (`props::role_walk`) is decided under one name its
+//! caller passes as text, check 7's or point containment's: a plain site,
+//! not a bundle.
 
 use crate::census::CensusRead;
 use crate::chart_region::ChartRegionRead;
@@ -47,44 +48,6 @@ impl<N: Copy> ConicRows<N> {
     #[must_use]
     pub(crate) const fn rows(self) -> geom_core::period::TurnRows<N, N> {
         self.0
-    }
-}
-
-/// **The names a role read decides under**: the bracket's high end (and
-/// an exact volume) under `high`, its low end under `low`. Its fields are
-/// private here. A reader with two names of its own (check 7's) is a
-/// const below; [`Self::one`] is the door for one name at both ends,
-/// which a caller's own name passes through (a plain site, not a bundle:
-/// its uniqueness is the plain-site census's).
-#[derive(Clone, Copy, Debug)]
-pub struct RoleNames {
-    /// The name the high end, and an exact volume, are decided under.
-    high: &'static str,
-    /// The name the low end is decided under.
-    low: &'static str,
-}
-
-impl RoleNames {
-    /// One name for both ends: every decision but check 7's, which keeps
-    /// its two historical names ([`PLUS_V`]).
-    #[must_use]
-    pub const fn one(name: &'static str) -> Self {
-        Self {
-            high: name,
-            low: name,
-        }
-    }
-
-    /// The high end's name.
-    #[must_use]
-    pub const fn high(&self) -> &'static str {
-        self.high
-    }
-
-    /// The low end's name.
-    #[must_use]
-    pub const fn low(&self) -> &'static str {
-        self.low
     }
 }
 
@@ -735,16 +698,6 @@ pub(crate) const AIMED_RAY: RayRows<SideAtInfinityRead> = RayRows {
     winding: SideAtInfinityRead::Winding,
     represents: SideAtInfinityRead::MetEdgeRepresents,
     reaches: SideAtInfinityRead::MetEdgeReaches,
-};
-
-// ------------------------------------------------- role reads
-
-/// Check 7's names (`validate`): the bracket's high end under
-/// `AtRestRead::Volume`, the refusal this check has always made, and its
-/// low end under `AtRestRead::VolumeLow`.
-pub const PLUS_V: RoleNames = RoleNames {
-    high: crate::validate::AtRestRead::Volume.key(),
-    low: crate::validate::AtRestRead::VolumeLow.key(),
 };
 
 #[cfg(test)]
