@@ -565,8 +565,8 @@ fn holds_until_parting(
 /// spin was set from its frames at `Sym`, which decides no renormalized
 /// axis. Validation stopped reading an adjacent line pair's
 /// shared vertex (`profile::seg`'s `line_line`): the four corners, on
-/// both builds, lost 16 each of `chord_side`, `line_span` and
-/// `contact_at_shared_vertex`, so 48 fewer decisions are compared
+/// both builds, lost 16 each of `profile::Gate::ChordSide`, `profile::Gate::LineSpan` and
+/// `profile::Gate::ContactAtSharedVertex`, so 48 fewer decisions are compared
 /// before the parting, at every ε row. The checks paired do not move.
 /// Fewer of the margins moved and re-valued: at the default ε 1994 ->
 /// 1990 (floor 1993 -> 1989), and at 1e-6 the row reads 1952 (floor 1955

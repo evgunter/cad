@@ -1,14 +1,14 @@
 //! **A fillet's run is decided once, on the band validation reads it
-//! on.** `fillet_leg_fit` reads the run a fillet leaves on each leg —
+//! on.** `profile::Gate::FilletLegFit` reads the run a fillet leaves on each leg —
 //! the leg's length less the setback — against the run's linear band,
-//! the band validation's `vertex_separation` reads a segment's length
+//! the band validation's `profile::Gate::VertexSeparation` reads a segment's length
 //! on. So a run validation would call degenerate is a Zero fit and no
 //! segment is emitted for it, a run in the band between escalates at
 //! the fit, and only a definitely positive run is built.
 //!
 //! Each row would go red if the fit were read on a narrower band than
 //! validation's: the sub-band rows would build a run and validation
-//! would refuse it `DegenerateSegment`, or escalate `vertex_separation`
+//! would refuse it `DegenerateSegment`, or escalate `profile::Gate::VertexSeparation`
 //! after the build instead of at the fit.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -112,7 +112,7 @@ fn a_run_in_the_band_escalates_at_the_fit_and_one_past_it_is_built() {
                     straight(before, 2.0, 0.5, 2.5 + d),
                     &format!("{before:?} d = {d:e}")
                 ),
-                "fillet_leg_fit"
+                profile::Gate::FilletLegFit.key()
             );
         }
         for kd in [k() + 1.0, 2.0 * k(), 100.0] {
@@ -249,7 +249,7 @@ fn an_arc_extension_run_below_the_band_is_a_zero_fit() {
                 arc_extension_at_the_tip(a, 1.0 - 2.0 * eps()),
                 &format!("a = {a}, rf = 1 − 2ε")
             ),
-            "fillet_leg_fit"
+            profile::Gate::FilletLegFit.key()
         );
     }
 }
@@ -282,7 +282,7 @@ fn a_run_out_below_the_band_is_a_zero_fit() {
     validated(&c, "a run out a tenth of ε long");
     assert_eq!(
         escalated_on(side(2.0 * eps()), "a run out 2ε long"),
-        "fillet_leg_fit"
+        profile::Gate::FilletLegFit.key()
     );
 }
 
@@ -296,11 +296,11 @@ fn k() -> f64 {
 /// Pinned red on
 /// `work/profile/a-fillet-run-just-past-the-band-builds-and-then-escalates-a-span.md`:
 /// at d = 1.05·Kε the fit decides the run Positive and builds it, and
-/// validation's `arc_span` on the leg and the fillet arc, which meet
+/// validation's `profile::Gate::ArcSpan` on the leg and the fillet arc, which meet
 /// across that short run, escalates — bare and after `.tangent()`, at
 /// every ε row. The arc-tip extension's window moves with the row: at
-/// `rf = 1 − 14ε` it stops on `line_span` at 1e-6 and on
-/// `carrier_line_circle` at 1e-12, and validates at 1e-9, where the
+/// `rf = 1 − 14ε` it stops on `profile::Gate::LineSpan` at 1e-6 and on
+/// `profile::Gate::CarrierLineCircle` at 1e-12, and validates at 1e-9, where the
 /// fillet's straight leg runs along its authored direction.
 #[test]
 fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {

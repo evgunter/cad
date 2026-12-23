@@ -3,7 +3,7 @@
 //!
 //! A trace is a face's carrier cut by the frame's `xy` plane, read in
 //! closed form from the carrier the evaluation holds at its lane scalar
-//! (`topo::boolean::trace`). It is never a variable and never stored:
+//! (`topo::boolean::trace`), on the one nappe of a cone the face holds. It is never a variable and never stored:
 //! every resolution reads it again, so a moved or resized traced body
 //! moves the profile with it.
 //!
@@ -30,6 +30,7 @@
 //! prefix ([`Traces`]), and a resolution outside one refuses it
 //! ([`TraceStepFault::Unevaluated`]).
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Margin, Point2, Point3, RigidMotion, Sign, Tol, Vec2, Vec3};
 use profile::{ArcSweep, Step};
 use topo::boolean::trace::{self as kernel, Passage, TraceFault};
@@ -40,14 +41,20 @@ use crate::program::{
     TraceSense, program_index,
 };
 
-/// The funnel row a piece reaching a written coordinate is decided on:
-/// its heading's component across that coordinate's line, levered by
-/// the distance to it, and then the distance along the heading.
-pub const TRACE_REACHES: &str = "trace_reaches";
+geom_core::decisions! {
+    /// **What a trace step decides of its own.**
+    pub enum TraceRead {
+        /// Whether a piece reaches a written coordinate: its heading's
+        /// component across that coordinate's line, levered by the
+        /// distance to it, and then the distance along the heading.
+        Reaches,
+    }
+}
 
 /// **One traced face, as the evaluation read it** at its lane scalar:
-/// the carrier in its body's coordinates, the face's sense, and the
-/// maps between the sketch's coordinates (the frame's) and the body's.
+/// the carrier in its body's coordinates, the face's sense and the
+/// nappe of a cone it holds, and the maps between the sketch's
+/// coordinates (the frame's) and the body's.
 #[derive(Debug, Clone)]
 pub struct TracedFace<T: geom_core::Real> {
     /// The face's carrier, in its body's coordinates, or the kind of a
@@ -55,6 +62,11 @@ pub struct TracedFace<T: geom_core::Real> {
     pub surface: Result<geom::Surface<T>, geom::SurfaceKind>,
     /// The face's orientation sense.
     pub sense: bool,
+    /// The nappe of a cone carrier the face holds, which a step reads
+    /// alone, or `None` where it reads the whole carrier
+    /// ([`kernel::face_held`]); or why the face names none, which a step
+    /// reading it refuses.
+    pub nappe: Result<Option<geom_brep::Nappe>, TraceFault>,
     /// The region the face can occupy, in its body's coordinates
     /// ([`topo::face_cover`]), or why it has none: the extent a piece's
     /// decisions about the face are levered over, which a step reading
@@ -632,16 +644,18 @@ fn carrier<T: geom_core::Real>(face: &TracedFace<T>) -> Result<&geom::Surface<T>
         .map_err(|&carrier| TraceStepFault::Carrier(TraceFault::Unsupported { carrier }))
 }
 
-/// The face's carrier, refusing where the frame's plane misses it.
+/// The face's carrier and the nappe of it the face holds, refusing
+/// where the frame's plane misses it.
 fn traced<T: Decide>(
     face: &TracedFace<T>,
     band: Band,
-) -> Result<&geom::Surface<T>, TraceStepFault> {
+) -> Result<(&geom::Surface<T>, Option<geom_brep::Nappe>), TraceStepFault> {
     let surface = carrier(face)?;
+    let nappe = face.nappe.map_err(TraceStepFault::Carrier)?;
     let (point, normal) = plane_in_body(face);
     match kernel::plane_misses(surface, point, normal, band) {
         Ok(true) => Err(TraceStepFault::NoTrace),
-        Ok(false) => Ok(surface),
+        Ok(false) => Ok((surface, nappe)),
         Err(fault) => Err(TraceStepFault::Carrier(fault)),
     }
 }
@@ -706,12 +720,13 @@ fn ray_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     crossing: TraceCrossing,
     band: Band,
 ) -> Result<kernel::Crossing<T>, TraceStepFault> {
-    let surface = traced(face, band)?;
+    let (surface, nappe) = traced(face, band)?;
     let origin = face.sketch_to_body.transform_point(lift(pen));
     let dir = heading_in_body(face, heading);
     let crossings = kernel::ray_crossings_to(
         surface,
         geom_brep::FaceSense::of_same_sense(face.sense),
+        nappe,
         &geom::Ray::new(origin, dir),
         reach_of(face, origin).map_err(TraceStepFault::Uncovered)?,
         band,
@@ -731,7 +746,7 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     crossing: TraceCrossing,
     band: Band,
 ) -> Result<(Point2<T>, Vec3<T>), TraceStepFault> {
-    let surface = traced(face, band)?;
+    let (surface, nappe) = traced(face, band)?;
     let radial = pen - centre;
     let up = match winding {
         ArcSweep::Ccw => T::one(),
@@ -750,6 +765,7 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     let crossings = kernel::circle_crossings_to(
         surface,
         geom_brep::FaceSense::of_same_sense(face.sense),
+        nappe,
         circle,
         band,
         taken(crossing),
@@ -822,7 +838,7 @@ pub fn trace_marks(
     rays: u32,
     band: Band,
 ) -> Result<TraceMarks, TraceStepFault> {
-    let surface = traced(face, band)?;
+    let (surface, nappe) = traced(face, band)?;
     let mut out = TraceMarks {
         marks: Vec::new(),
         refused: 0,
@@ -846,6 +862,7 @@ pub fn trace_marks(
             let Ok(crossings) = kernel::ray_crossings(
                 surface,
                 geom_brep::FaceSense::of_same_sense(face.sense),
+                nappe,
                 &geom::Ray::new(origin, dir),
                 reach,
                 band,
@@ -869,9 +886,10 @@ pub fn trace_marks(
 /// The length along a heading whose component across a coordinate's
 /// line is `rate` to the point `gap` along that coordinate.
 fn reach<T: Decide>(gap: T, rate: T, band: Band) -> Result<T, TraceStepFault> {
-    let escalated = |diag| TraceStepFault::Carrier(TraceFault::Escalated(diag));
+    let escalated =
+        |e: Escalation<TraceRead>| TraceStepFault::Carrier(TraceFault::Escalated(e.erased()));
     match geom_core::k_stats::decide(
-        TRACE_REACHES,
+        TraceRead::Reaches,
         // Unsourced lever: the coordinate gap the heading closes, a distance from a trace
         // point to a coordinate line rather than an extent the verdict is used over.
         Margin::levered(rate, geom_core::Lever::unsourced(gap.abs())),
@@ -882,7 +900,7 @@ fn reach<T: Decide>(gap: T, rate: T, band: Band) -> Result<T, TraceStepFault> {
         Err(diag) => return Err(escalated(diag)),
     }
     let len = gap / rate;
-    match geom_core::k_stats::decide(TRACE_REACHES, Margin::of(len), band) {
+    match geom_core::k_stats::decide(TraceRead::Reaches, Margin::of(len), band) {
         Ok(Sign::Positive) => Ok(len),
         Ok(Sign::Zero | Sign::Negative) => Err(TraceStepFault::Unreached),
         Err(diag) => Err(escalated(diag)),

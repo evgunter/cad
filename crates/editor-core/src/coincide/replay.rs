@@ -464,9 +464,20 @@ fn one_variable(
     })
 }
 
-/// The name a traced sweep's heading off its traced face's axis is
-/// decided Zero under ([`swept_along`]).
-const SWEPT_ALONG: &str = "replay_swept_along_the_traced_axis";
+geom_core::decisions! {
+    /// **What the replay decides of its own**, each Zero in the symbols.
+    pub enum ReplayRead {
+        /// A traced sweep's heading off its traced face's axis
+        /// ([`swept_along`]).
+        SweptAlong,
+        /// [`one_cylinder`]'s metre data: the second axis's offset at
+        /// the foot of the pair's extent, the radii's differences.
+        OneCylinder,
+        /// [`one_cylinder`]'s axis parallelism: the axes' tilt
+        /// `|da × db|`, levered at the pair's reach.
+        OneCylinderAxis,
+    }
+}
 
 /// **Whether a traced sweep runs along the face its piece leaves**, the
 /// heading the trace statement leaves to the replay
@@ -510,7 +521,7 @@ fn swept_along(
     )));
     let zero = |component: Lane| {
         geom_core::k_stats::decide_reported(
-            SWEPT_ALONG,
+            ReplayRead::SweptAlong,
             geom_core::Margin::levered(component, arm),
             band,
         )
@@ -709,14 +720,6 @@ fn carrier_verdict(
     }
 }
 
-/// The name [`one_cylinder`]'s metre data — the second axis's offset at
-/// the foot of the pair's extent, the radii's differences — are each
-/// decided Zero under.
-const ONE_CYLINDER: &str = "replay_one_cylinder";
-/// The name [`one_cylinder`]'s axis parallelism is decided Zero under:
-/// the axes' tilt `|da × db|`, levered at the pair's reach.
-const ONE_CYLINDER_AXIS: &str = "replay_one_cylinder_axis";
-
 /// **Two faces on cylinders, read as one axis, one radius and one
 /// sense**: the axis as stated where `stated`, else the two axes one
 /// line in the symbols; the radii's difference zero in the symbols (one
@@ -760,8 +763,8 @@ fn one_cylinder(
     else {
         return None;
     };
-    let zero_as = |name, m: geom_core::Margin<Lane>| {
-        geom_core::k_stats::decide_reported(name, m, band)
+    let zero_as = |read: ReplayRead, m: geom_core::Margin<Lane>| {
+        geom_core::k_stats::decide_reported(read, m, band)
             .map_or(Err(deferred::Undischarged::Otherwise), |d| {
                 deferred::discharge_or_why(d.margin)
             })
@@ -785,8 +788,9 @@ fn one_cylinder(
                     return Err((Component::Axis, Unestablished::ExtentUnread(unread)));
                 }
             };
-            zero_as(ONE_CYLINDER_AXIS, data.tilt).map_err(|why| (Component::Axis, why))?;
-            zero_as(ONE_CYLINDER, data.offset).map_err(|why| (Component::Axis, why))?;
+            zero_as(ReplayRead::OneCylinderAxis, data.tilt)
+                .map_err(|why| (Component::Axis, why))?;
+            zero_as(ReplayRead::OneCylinder, data.offset).map_err(|why| (Component::Axis, why))?;
             data.radius
         };
         let radius = |why| (Component::Radius, why);
@@ -798,10 +802,11 @@ fn one_cylinder(
                 )));
             }
             for rim in rims {
-                zero_as(ONE_CYLINDER, geom_core::Margin::of(rim - *r)).map_err(radius)?;
+                zero_as(ReplayRead::OneCylinder, geom_core::Margin::of(rim - *r))
+                    .map_err(radius)?;
             }
         }
-        zero_as(ONE_CYLINDER, radii).map_err(radius)?;
+        zero_as(ReplayRead::OneCylinder, radii).map_err(radius)?;
         if (sa == sb) != (wanted == CarrierRelation::SameOriented) {
             return Err((
                 Component::Sense,
@@ -914,13 +919,13 @@ mod tests {
         let offset: Vec<_> = recorded
             .verdicts
             .iter()
-            .filter(|v| v.predicate == ONE_CYLINDER)
+            .filter(|v| v.predicate == ReplayRead::OneCylinder.key())
             .collect();
         assert!(offset.is_empty(), "no projection decided Zero: {offset:?}");
         let escalated: Vec<_> = recorded
             .escalations
             .iter()
-            .filter(|e| e.predicate() == ONE_CYLINDER)
+            .filter(|e| e.predicate() == ReplayRead::OneCylinder.key())
             .map(|e| e.source.margin)
             .collect();
         let dx = d / 2f64.sqrt();
@@ -987,7 +992,7 @@ mod tests {
             .recorded()
             .verdicts
             .iter()
-            .filter(|v| v.predicate == ONE_CYLINDER_AXIS)
+            .filter(|v| v.predicate == ReplayRead::OneCylinderAxis.key())
             .map(|v| v.sign)
             .collect();
         assert_eq!(axis, [geom_core::Sign::Zero], "one tilt, read at the reach");
