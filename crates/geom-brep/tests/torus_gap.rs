@@ -1255,3 +1255,98 @@ fn the_square_walls_pose_inside_the_band_is_left_undecided() {
     let band = geom_core::Band::linear_at(tol, 1e-12).unwrap();
     assert_eq!(gap_at(&torus, &pipe, band), None);
 }
+
+/// **Close critical values are found and read by their own gap** (the
+/// designers' search at ε 1e-12): a tube whose core crosses the torus's
+/// core almost along it, so that several critical values stand within a few
+/// ε of each other and one stands on a level. A search of `D` on an even
+/// grid skips that one and calls the gap 5 ε.
+#[test]
+fn tubes_whose_cores_cross_read_the_nearest_of_close_values() {
+    let v = |x: [f64; 3]| Vec3::new(x[0], x[1], x[2]);
+    let tol = geom_core::Tol::witness();
+    let band = geom_core::Band::linear_at(tol, 1e-12).unwrap();
+    // The torus's centre, axis, reference and radii; the tube's anchor,
+    // axis and radius.
+    let poses = [
+        (
+            [
+                [0.0, 0.0, 0.0],
+                [
+                    -0.13893730832751763,
+                    -0.8158109176237657,
+                    0.5613813062799418,
+                ],
+                [
+                    0.08626838606120957,
+                    -0.5746950222170223,
+                    -0.8138079607655424,
+                ],
+            ],
+            [7.5677747000325635, 1.9631350132502525],
+            [
+                [747.2414628734952, -53.26695170997709, 107.52790055609285],
+                [0.9865365087584304, -0.06463959512482705, 0.150224630566449],
+            ],
+            1.9631350132392524,
+        ),
+        (
+            [
+                [-953.1714632995457, -292.323270061309, -77.53236312705602],
+                [0.7484736610013676, -0.6563664167892499, 0.09471169779098314],
+                [0.35185092207272495, 0.2719832211586854, -0.8956707297018915],
+            ],
+            [7.5677747000325635, 1.9631350132502525],
+            [
+                [-525.1023774721699, 242.28724447804893, 244.52023643188667],
+                [0.5621287289634738, 0.7037104405303664, 0.4345145658806702],
+            ],
+            1.9631350132392524,
+        ),
+    ];
+    for (k, ([c, a, u], [big, r], [o, d], rc)) in poses.into_iter().enumerate() {
+        let torus = Surface::Torus {
+            frame: geom::Frame::new(p(c[0], c[1], c[2]), v(a), v(u)),
+            ring: geom::RingTorus::fixture(big, r, tol),
+        };
+        let axis = v(d);
+        let pipe = Surface::Cylinder {
+            frame: geom::Frame::new(p(o[0], o[1], o[2]), axis, axis.orthonormal_basis().0),
+            radius: geom::Radius::fixture(rc, tol),
+        };
+        let gap = (0..256)
+            .map(|k| Truth::of(&torus, &pipe).gap(TAU / 256.0 * f64::from(k)))
+            .fold(f64::INFINITY, f64::min);
+        assert!(gap < 0.1 * band.zero(), "pose {k}: its gap {gap:e}");
+        assert_eq!(gap_at(&torus, &pipe, band), Some(true), "pose {k}");
+    }
+}
+
+/// **Two nearly coaxial tori clear of tangency may be left undecided at a
+/// tight ε**, the limit on record. The second torus stands `60 ε` off the
+/// first's axis, so the spine distance moves by some tens of ε over the
+/// whole turn, and its level is crossed half way between its least and its
+/// greatest value, each `36 ε` off. Only a short cell shows a slope that
+/// small there. At ε 1e-6 the sweep has the budget for the cells that takes,
+/// and at 1e-12 it has not, and escalates.
+#[test]
+fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one() {
+    let tol = geom_core::Tol::witness();
+    let ring = |x: f64, z: f64, big: f64, r: f64| Surface::Torus {
+        frame: geom::Frame::new(p(x, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(big, r, tol),
+    };
+    // The cores stand (0.6, 0.8) apart in the meridian plane: 1 off.
+    let read = |eps: f64| {
+        let band = geom_core::Band::linear_at(tol, eps).unwrap();
+        let (a, b) = (ring(0.0, 0.0, 2.0, 0.5), ring(60.0 * eps, 0.8, 1.4, 0.5));
+        let gap = Truth::of(&a, &b).gap(0.0);
+        assert!(
+            (gap / eps - 36.0).abs() < 0.1,
+            "its gap {gap:e} at ε {eps:e}"
+        );
+        gap_at(&a, &b, band)
+    };
+    assert_eq!(read(1e-6), Some(false));
+    assert_eq!(read(1e-12), None);
+}

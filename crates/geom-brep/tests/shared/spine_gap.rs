@@ -67,10 +67,14 @@ pub(crate) fn rounding(t: &Surface<f64>, partner: &Surface<f64>) -> f64 {
     ROUNDING_ULPS * f64::EPSILON * (extent(t) + extent(partner) + apart)
 }
 
-/// The most a reading was seen past an edge is `0.44` ulp, over some 75,000
-/// readings at ε 1e-12 (twelve runs of the two searches at
+/// Eight roundings of `u = ε/2`, by the count of the longest chain a
+/// distance is read by: the anchors' difference rounds once; its part along
+/// the partner's axis is a sum of three products, taken along the axis and
+/// off (four, and one for the axis itself as stored); the core point is
+/// added and its norm taken (two). The most seen is `0.44` ulp, over some
+/// 75,000 readings at ε 1e-12 (twelve runs of the two searches at
 /// `CAD_FUZZ_EFFORT=20`, 2026-12-23).
-const ROUNDING_ULPS: f64 = 2.0;
+const ROUNDING_ULPS: f64 = 4.0;
 
 #[derive(Clone, Copy)]
 enum Partner {
