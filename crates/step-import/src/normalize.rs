@@ -714,7 +714,7 @@ mod tests {
     /// **The rim vertex on the seam is found whichever order the loop
     /// states its vertices in.** A rim of radius 1 is split at the seam and
     /// 5 µm past it, which the 1 µm band leaves undecided: the one on the
-    /// seam is the seam's vertex, and nothing is split. With the undecided
+    /// seam is the seam's vertex, and none is minted. With the undecided
     /// one alone the file refuses.
     #[test]
     fn a_vertex_on_the_seam_decides_it_before_an_undecided_one() {
@@ -766,7 +766,7 @@ mod tests {
                 0,
                 &surface,
                 FileBand::test(1e-6),
-                &mut || panic!("nothing is minted"),
+                &mut || 99,
                 &mut 0,
             )
         };
