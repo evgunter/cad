@@ -1224,6 +1224,9 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
     }
 }
 
+/// A partner by the angle its stored frame is turned.
+type Posed<'a> = &'a dyn Fn(f64) -> Surface<f64>;
+
 /// **A pair certifies the same however its partner's frame is stored**: a
 /// wall nearly osculating a 1 m sphere, one nearly osculating a 1 m
 /// cylinder, and one nearly osculating a torus at its outer equator, each
@@ -1267,7 +1270,7 @@ fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
         ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
     };
     let wall = |a: f64, b: f64| separable(&[0.0, 0.0, a], (-0.1, 0.2), &[0.0, 0.0, b], (-0.1, 0.2));
-    let kinds: [(&str, &dyn Fn(f64) -> Surface<f64>, Surface<f64>, usize); 3] = [
+    let kinds: [(&str, Posed<'_>, Surface<f64>, usize); 3] = [
         ("the sphere", &ball, wall(0.5005, 0.4995), 2),
         ("the cylinder", &drum, wall(0.505, -0.005), 4),
         ("the torus", &ring, wall(0.21, 0.99), 4),

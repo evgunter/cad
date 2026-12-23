@@ -1784,7 +1784,7 @@ const SEAT_LEG_SHARE: f64 = 0.313_7;
 /// the share may take another under a rigid map; its boxes are then read
 /// in another frame, as sound and not as wide.
 fn first_long(legs: impl Iterator<Item = [f64; 3]> + Clone) -> Option<[f64; 3]> {
-    let length = |[x, y, z]: [f64; 3]| (x * x + y * y + z * z).sqrt();
+    let length = |[x, y, z]: [f64; 3]| (x.powi(2) + y.powi(2) + z.powi(2)).sqrt();
     let longest = legs.clone().map(length).fold(0.0, f64::max);
     if !(longest.is_finite() && longest > 0.0) {
         return None;
