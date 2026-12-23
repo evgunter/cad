@@ -478,3 +478,49 @@ fn a_memoised_edge_keeps_ranges_an_ulp_apart_apart() {
         );
     }
 }
+
+/// **An edge that keeps its cover reads the nearest the plain edge's
+/// cover does, and restricts its net once.** The circle's net over its
+/// whole domain, a window across a knot, that window moved an ulp at one
+/// end and one inside a span, from three points: `nearest_over` is
+/// `cover_over`'s near distance bit for bit on the plain edge and on the
+/// keeping one, first read and second. A second round of points takes no
+/// restriction on the keeping edge. Red where the cover is keyed by less
+/// than the window, or is taken again for each point.
+#[test]
+fn an_edge_that_keeps_its_cover_reads_every_point_off_one_restriction() {
+    use geom::cover::{ParamWindow, Site};
+    use geom_core::spline::blossom::restrictions;
+    let plain = geom::Curve3::Nurbs(std::sync::Arc::new(
+        nurbs_circle().included::<geom_core::Interval>(),
+    ));
+    let keeps = plain.with_span_memo();
+    let at = Interval::from_f64;
+    let windows = [(0.0, 1.0), (0.1, 0.6), (0.1, 0.6f64.next_up()), (0.3, 0.4)]
+        .map(|(a, b)| ParamWindow::new(at(a), at(b)));
+    let points = [(3.0, 0.0, 1.0), (-0.2, 0.4, 0.1), (0.0, 5.0, -2.0)]
+        .map(|(x, y, z)| Point3::new(at(x), at(y), at(z)));
+    let bits = |x: Interval| [x.lo().to_bits(), x.hi().to_bits()];
+    let all = |edge: &geom::Curve3<Interval>| {
+        windows
+            .iter()
+            .flat_map(|&w| points.iter().map(move |&q| (w, q)))
+            .map(|(w, q)| bits(edge.nearest_over(w, q).expect("a cover")))
+            .collect::<Vec<_>>()
+    };
+    let want: Vec<_> = windows
+        .iter()
+        .flat_map(|&w| points.iter().map(move |&q| (w, q)))
+        .map(|(w, q)| {
+            let cover = plain.cover_over(w).expect("a cover");
+            bits(cover.distance_range(&Site::Point(q)).0)
+        })
+        .collect();
+    assert_eq!(all(&plain), want, "the plain edge");
+    let (first, got) = restrictions::taken_by(|| all(&keeps));
+    assert_eq!(got, want, "the keeping edge, first read");
+    let (second, got) = restrictions::taken_by(|| all(&keeps));
+    assert_eq!(got, want, "the keeping edge, second read");
+    assert!(first > 0, "the fixture restricts its net");
+    assert_eq!(second, 0, "a second round restricts nothing");
+}
