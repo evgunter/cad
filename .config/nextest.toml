@@ -2107,6 +2107,9 @@ failure-output = "immediate-final"
 # again here:
 #   1.162 s  editor-core::all binder_split_halves::a_leafs_keys_read_a_family_of_splits
 #   0.900 s  editor-core::all intent_literals_c_slots::two_typed_values_are_two_variables
+# A body whose rim's ends stand either side of ε of a crossing, two built
+# and finished, four refused (local, opt-level 1):
+#   4.7 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
 default-filter = """
 not (
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::curved::cone_rows::a_wall_just_off_the_apex_meets_the_cone_in_a_small_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_across_the_axis_meets_either_nappe_in_a_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_saddle_on_the_flank_lists_its_node_and_arcs) | test(=pair_section::spline_implicit::curved::cone_rows::a_node_within_the_band_of_the_apex_refuses) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_within_the_band_of_the_apex_is_never_misread) | test(=pair_section::spline_implicit::curved::cone_rows::a_classification_agrees_with_the_sampled_form))) |
@@ -2802,7 +2805,8 @@ not (
   (binary_id(sweep::all) & (test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_f64) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_boxed_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_sym))) |
   (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased))) |
   (binary_id(topo) & test(=spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side)) |
-  (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6))
+  (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6)) |
+  (binary_id(sweep::all) & test(=a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings))
 )
 """
 

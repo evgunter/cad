@@ -21,7 +21,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Bounds, CertifiedBounds, Indeterminate, Interval, Margin, Vec3};
 
-use super::enclose::{JetOrder, NurbsBoxes, UvWindow};
+use super::enclose::{Box3, JetOrder, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
 use super::residual::ImplicitForm;
 
@@ -618,24 +618,47 @@ fn newton(y: [[f64; 2]; 2], g: [Interval; 2]) -> [Interval; 2] {
 /// the wall holds the two. `None` where it does not read.
 fn moved(jets: &Jets<'_>, x: [Interval; 2], [du, dv]: [Interval; 2]) -> Option<Interval> {
     let wall = jet(jets, x[0], x[1], JetOrder::First);
-    let squares = [
+    length([
         wall.du.x * du + wall.dv.x * dv,
         wall.du.y * du + wall.dv.y * dv,
         wall.du.z * du + wall.dv.z * dv,
-    ]
-    .map(|c| Certification::powi(c, 2));
-    let moved = Certification::sqrt(squares[0] + squares[1] + squares[2]);
-    moved.is_certified().then_some(moved)
+    ])
+}
+
+/// `‖v‖`; `None` where it does not read.
+fn length(v: [Interval; 3]) -> Option<Interval> {
+    let squares = v.map(|c| Certification::powi(c, 2));
+    let length = Certification::sqrt(squares[0] + squares[1] + squares[2]);
+    length.is_certified().then_some(length)
+}
+
+/// **A chain ends at a node that stands within ε of its end, and at no
+/// other** (C2's node end): `far` is how far the node stands from the end,
+/// in metres, a node read in a box at the box's farthest. A distance that
+/// does not read is not within ε.
+fn at_end(far: Option<Interval>, band: Band) -> bool {
+    far.is_some_and(|far| far.hi() <= band.zero())
 }
 
 /// **Whether every point of the box `x` stands within ε of `end`** along
-/// the wall, in metres: the image of the straight chart segment from
-/// `end` to the point is at most `‖S_u·δu + S_v·δv‖` long, the wall's
-/// speeds read over the whole of the box both lie in ([`moved`]).
+/// the wall, in metres ([`at_end`]): the image of the straight chart
+/// segment from `end` to the point is at most `‖S_u·δu + S_v·δv‖` long,
+/// the wall's speeds read over the whole of the box both lie in
+/// ([`moved`]).
 fn within(jets: &Jets<'_>, end: (f64, f64), x: [Interval; 2], band: Band) -> bool {
     let e = [Interval::point(end.0), Interval::point(end.1)];
     let held = core::array::from_fn(|i| Interval::hull(x[i], e[i]));
-    moved(jets, held, [held[0] - e[0], held[1] - e[1]]).is_some_and(|far| far.hi() <= band.zero())
+    at_end(moved(jets, held, [held[0] - e[0], held[1] - e[1]]), band)
+}
+
+/// **Whether every point of `node` stands within ε of every point of
+/// `end`** in space ([`at_end`]): the ℝ³ chain's reading, whose ends are
+/// points of space (`super::certify`'s `cube_ends`).
+pub(crate) fn stands_within(node: Box3, end: Box3, band: Band) -> bool {
+    at_end(
+        length([node.x - end.x, node.y - end.y, node.z - end.z]),
+        band,
+    )
 }
 
 /// **Whether the critical point the box `x` reads is at the chain's
