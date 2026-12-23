@@ -2,11 +2,13 @@
 id: a-patterns-direction-pick-does-not-show-its-direction
 kind: issue
 title: the pattern tool lights a picked edge or face but not the direction or axis it takes of it
-status: dispatched
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: E
 branch: ux/foot-captions
+closed: 2026-12-23
+pr: 10006
 ---
 
 
@@ -45,3 +47,8 @@ which decides whether the form asks a direction at all.
 
 Split and mirror do take a plane of a picked face, and do not draw it:
 `split-and-mirror-do-not-draw-the-plane-they-take`.
+
+## Closed (2026-12-23)
+
+Not reproduced, as above: the pattern tool picks no direction. What the form
+should ask is `the-pattern-tool-asks-nothing`.

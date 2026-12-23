@@ -2,11 +2,13 @@
 id: five-doc-links-in-the-viewers-app-half-do-not-resolve
 kind: issue
 title: five doc links in the viewer's app half name items that do not resolve
-status: dispatched
+status: closed
 opened: 2026-12-22
 priority: P3
 cost: E
 branch: ux/foot-captions
+closed: 2026-12-23
+pr: 10006
 ---
 
 
@@ -67,3 +69,8 @@ things, all in the viewer and the tour: the first four above,
 The `viewer` job runs only for a pull request that touches the viewer or
 what it is built from, so a link broken any other way still waits for the
 nightly. The workflow is not changed here.
+
+## Closed (2026-12-23)
+
+PR 10006 mends the links. The nightly is what reads the links of the app's
+half: what a check on each pull request would cost is above.
