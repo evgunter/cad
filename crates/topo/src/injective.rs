@@ -4741,7 +4741,7 @@ struct Presented<'a> {
     /// Read through a corner ([`present_corner`]).
     corner: bool,
     /// The rectangle's jet and image, read once.
-    cache: Cache,
+    cache: std::rc::Rc<Cache>,
     /// **What the rectangle's origin is spelled from** ([`Origin`]): set on
     /// a plane face's two-line corner pieces whose zero may be that vertex,
     /// `None` on every other piece.
@@ -4930,7 +4930,7 @@ impl<'a> Presented<'a> {
             y,
             zero: Zero::None,
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -5002,7 +5002,7 @@ impl<'a> Presented<'a> {
             y: v,
             zero: Zero::None,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -5655,15 +5655,188 @@ fn present<'a: 'h, 'h>(
     band: Band,
     poses: &'h Poses<'_>,
 ) -> Result<Presentation<'h>, Unpresented> {
-    let _probe = crate::walk_trace::presenting(|| {
-        format!(
-            "{:?} {:?} {:?} {near_edges:?} {near_vertices:?} {:?}",
-            piece.face,
-            [piece.u.0, piece.u.1].map(f64::to_bits),
-            [piece.v.0, piece.v.1].map(f64::to_bits),
-            piece.toward,
-        )
-    });
+    let key = || KeptKey {
+        surface: core::ptr::from_ref(piece.surface) as usize,
+        cell: [piece.u.0, piece.u.1, piece.v.0, piece.v.1].map(f64::to_bits),
+        edges: near_edges.to_vec(),
+        vertices: near_vertices.to_vec(),
+        toward: piece.toward,
+        whole: piece.whole,
+        no_poses: poses.set.get().is_some_and(|s| s.poses.is_empty()),
+    };
+    let _probe = crate::walk_trace::presenting(|| format!("{:?}", key()));
+    let mode = crate::walk_trace::keeps();
+    if mode == 0 {
+        return present_afresh(piece, near_edges, near_vertices, band, poses);
+    }
+    let key = key();
+    if let Some(kept) = KEPT.with(|k| k.borrow().get(&key).cloned()) {
+        crate::walk_trace::count("kept_hit");
+        let got = kept.lift(piece.surface, poses);
+        if mode == 2 {
+            let fresh = present_afresh(piece, near_edges, near_vertices, band, poses);
+            let (a, b) = (
+                Kept::of(&got, piece.surface, poses),
+                Kept::of(&fresh, piece.surface, poses),
+            );
+            assert!(
+                a.words() == b.words(),
+                "a kept presentation differs: {key:?}\n{}\n{}",
+                a.words(),
+                b.words()
+            );
+        }
+        return got;
+    }
+    let got = present_afresh(piece, near_edges, near_vertices, band, poses);
+    let kept = Kept::of(&got, piece.surface, poses);
+    crate::walk_trace::count("kept_new");
+    KEPT.with(|k| k.borrow_mut().insert(key, std::rc::Rc::new(kept)));
+    got
+}
+
+/// Probe: what a presentation is kept by.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct KeptKey {
+    surface: usize,
+    cell: [u64; 4],
+    edges: Vec<usize>,
+    vertices: Vec<VertexKey>,
+    toward: Option<usize>,
+    whole: bool,
+    no_poses: bool,
+}
+
+thread_local! {
+    static KEPT: std::cell::RefCell<BTreeMap<KeptKey, std::rc::Rc<Kept>>> =
+        const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// Probe: a new ask keeps nothing of the last.
+pub(crate) fn forget_kept() -> usize {
+    KEPT.with(|k| core::mem::take(&mut *k.borrow_mut()).len())
+}
+
+/// Probe: a presentation without the surface it borrows.
+struct Kept {
+    form: u8,
+    pieces: Vec<KeptPiece>,
+    not: Option<Unpresented>,
+}
+
+struct KeptPiece {
+    posed: Option<usize>,
+    map: Map,
+    x: (f64, f64),
+    y: (f64, f64),
+    zero: Zero,
+    corner: bool,
+    cache: std::rc::Rc<Cache>,
+    origin: Option<Origin>,
+}
+
+impl Kept {
+    fn of(
+        got: &Result<Presentation<'_>, Unpresented>,
+        own: &Surface<Interval>,
+        poses: &Poses<'_>,
+    ) -> Self {
+        let read = match got {
+            Err(e) => {
+                return Self {
+                    form: 0,
+                    pieces: Vec::new(),
+                    not: Some(e.clone()),
+                };
+            }
+            Ok(read) => read,
+        };
+        Self {
+            form: match read {
+                Presentation::Vacuous => 1,
+                Presentation::Of(_) => 2,
+                Presentation::Pair(..) => 3,
+                Presentation::Sectors(_) => 4,
+            },
+            pieces: read
+                .pieces()
+                .into_iter()
+                .map(|p| KeptPiece {
+                    posed: (!core::ptr::eq(p.surface, own)).then(|| {
+                        poses
+                            .face
+                            .of
+                            .get()
+                            .and_then(|of| {
+                                of.iter().position(|f| core::ptr::eq(&f.surface, p.surface))
+                            })
+                            .expect("a pose's surface")
+                    }),
+                    map: p.map,
+                    x: p.x,
+                    y: p.y,
+                    zero: p.zero.clone(),
+                    corner: p.corner,
+                    cache: p.cache.clone(),
+                    origin: p.origin,
+                })
+                .collect(),
+            not: None,
+        }
+    }
+
+    fn words(&self) -> String {
+        let pieces: Vec<String> = self
+            .pieces
+            .iter()
+            .map(|p| {
+                format!(
+                    "{:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+                    p.posed, p.map, p.x, p.y, p.zero, p.corner, p.origin
+                )
+            })
+            .collect();
+        format!("{} {:?} {pieces:?}", self.form, self.not)
+    }
+
+    fn lift<'h>(
+        &self,
+        own: &'h Surface<Interval>,
+        poses: &'h Poses<'_>,
+    ) -> Result<Presentation<'h>, Unpresented> {
+        if let Some(e) = &self.not {
+            return Err(e.clone());
+        }
+        let mut pieces = self.pieces.iter().map(|p| Presented {
+            surface: match p.posed {
+                None => own,
+                Some(i) => &poses.face.of.get().expect("built")[i].surface,
+            },
+            map: p.map,
+            x: p.x,
+            y: p.y,
+            zero: p.zero.clone(),
+            corner: p.corner,
+            cache: p.cache.clone(),
+            origin: p.origin,
+        });
+        let mut one = || Box::new(pieces.next().expect("a piece"));
+        Ok(match self.form {
+            1 => Presentation::Vacuous,
+            2 => Presentation::Of(one()),
+            3 => Presentation::Pair(one(), one()),
+            _ => Presentation::Sectors(pieces.collect()),
+        })
+    }
+}
+
+fn present_afresh<'a: 'h, 'h>(
+    piece: &Piece<'a>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+    poses: &'h Poses<'_>,
+) -> Result<Presentation<'h>, Unpresented> {
     match piece.surface {
         Surface::Plane { .. } => present_plane(piece, near_edges, near_vertices, band),
         Surface::Nurbs(_) => present_chart(piece, near_edges, near_vertices, band),
@@ -8164,7 +8337,7 @@ fn present_chart_in<'a>(
         y,
         zero,
         corner: false,
-        cache: Cache::default(),
+        cache: std::rc::Rc::default(),
         origin: None,
     })))
 }
@@ -9578,7 +9751,7 @@ fn present_plane<'a>(
             y: piece.v,
             zero,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         })));
     }
@@ -9743,7 +9916,7 @@ fn present_plane<'a>(
             y: (0.0, top),
             zero,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         })))
     };
@@ -9879,7 +10052,7 @@ fn present_plane<'a>(
             y: (0.0, top),
             zero,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: Some(f.from),
         }))
     };
@@ -10095,7 +10268,7 @@ fn present_plane<'a>(
                 y: (0.0, y.hi()),
                 zero: zero(e, on)(x),
                 corner: false,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             })));
         }
@@ -10189,7 +10362,7 @@ fn present_plane<'a>(
                 y: (0.0, y.hi()),
                 zero: zero(x),
                 corner: false,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: Some(from),
             }))
         };
@@ -10369,7 +10542,7 @@ fn present_plane<'a>(
                 y: (0.0, y.hi()),
                 zero,
                 corner: false,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             })))
         };
@@ -12201,7 +12374,7 @@ fn present_curved_as<'a>(
                         }),
                     ),
                     corner: true,
-                    cache: Cache::default(),
+                    cache: std::rc::Rc::default(),
                     origin: None,
                 };
                 return Ok(Presentation::Pair(Box::new(first), Box::new(second)));
@@ -12290,7 +12463,7 @@ fn present_curved_as<'a>(
                 y,
                 zero,
                 corner: through.is_some(),
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             })));
         }
@@ -13453,7 +13626,7 @@ fn present_wall<'a>(
         y: a,
         zero,
         corner: through.is_some(),
-        cache: Cache::default(),
+        cache: std::rc::Rc::default(),
         origin: None,
     })))
 }
@@ -13661,7 +13834,7 @@ fn present_walls<'a>(
         y: a,
         zero,
         corner: true,
-        cache: Cache::default(),
+        cache: std::rc::Rc::default(),
         origin: None,
     })))
 }
@@ -16176,7 +16349,7 @@ fn present_line_corner<'a>(
             Along::over(surface, b, c.read, false, || iso_params(surface, e, along)),
         ),
         corner: true,
-        cache: Cache::default(),
+        cache: std::rc::Rc::default(),
         origin: None,
     })))
 }
@@ -16405,7 +16578,7 @@ fn present_plane_corner<'a>(
                 },
             ),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         })))
     };
@@ -16567,7 +16740,7 @@ fn present_plane_corner<'a>(
             y: (0.0, reach),
             zero: Zero::Point(Side::XLo, Side::YLo, c.vertex),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         })));
     }
@@ -16578,7 +16751,7 @@ fn present_plane_corner<'a>(
         y: (0.0, y.1),
         zero,
         corner: true,
-        cache: Cache::default(),
+        cache: std::rc::Rc::default(),
         origin: None,
     })))
 }
@@ -17667,7 +17840,7 @@ fn quadrant<'a>(
         y: (0.0, y.1),
         zero: Zero::Point(Side::XLo, Side::YLo, v),
         corner: true,
-        cache: Cache::default(),
+        cache: std::rc::Rc::default(),
         origin: None,
     })))
 }
@@ -20839,7 +21012,7 @@ pub(crate) mod rates_on_rows {
             y,
             zero: Zero::None,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -25672,7 +25845,7 @@ mod cusp_side_rows {
             y: (0.0, 0.1),
             zero: Zero::Side(Side::YLo, margin_rows::along(1)),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -26491,7 +26664,7 @@ mod presentation_rows {
                 y: (0.0, 1.0),
                 zero: Zero::Side(side, Along::default()),
                 corner: false,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             };
             let q = Point3::new(u.cos(), u.sin(), 0.0);
@@ -32560,7 +32733,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let on = On {
@@ -32640,7 +32813,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let listing = |v: u64| On {
@@ -32738,7 +32911,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let on = On {
@@ -37941,7 +38114,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let near = Near {
@@ -40719,7 +40892,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let near = Near {
@@ -41583,7 +41756,7 @@ mod presentation_rows {
             y: (-0.02, 0.02),
             zero: Zero::Side(Side::XLo, Along::of(&s, &disc, &[0])),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let (x, y) = (
@@ -42569,7 +42742,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let parted = |q: &Presented<'_>| {
@@ -42649,7 +42822,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let parted = |q: &Presented<'_>| {
@@ -42727,7 +42900,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let parted = |q: &Presented<'_>| {
@@ -42865,7 +43038,7 @@ mod presentation_rows {
                 y: (0.0, 0.02),
                 zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
                 corner: true,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             };
             let disc = disc_at(d);
@@ -43195,7 +43368,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let parted = |q: &Presented<'_>| {
@@ -46258,7 +46431,7 @@ mod presentation_rows {
             y: (-half, half),
             zero: Zero::None,
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         leaves_line(
@@ -46504,7 +46677,7 @@ mod presentation_rows {
             y: (-0.5, 0.5),
             zero: Zero::None,
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let (a, c) = (0.1, 1.0);
@@ -47081,7 +47254,7 @@ mod presentation_rows {
                 y: (-0.5, 1.0),
                 zero: Zero::None,
                 corner: true,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             };
             let leaves = |start: f64| {
@@ -47138,7 +47311,7 @@ mod presentation_rows {
             y: (-0.5, 1.0),
             zero: Zero::None,
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let leaves = |rise: f64, sigma: f64| {
@@ -50561,7 +50734,7 @@ mod presentation_rows {
             y,
             zero,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let third = quadrant(
@@ -50602,7 +50775,7 @@ mod presentation_rows {
             y: (0.5, 0.52),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let (d1, d2) = (Vec3::new(0.0, -0.6, 0.4), Vec3::new(-0.9, -0.1, 0.8));
@@ -50625,7 +50798,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let on = On {
@@ -52467,7 +52640,7 @@ mod presentation_rows {
             y: (0.0, 0.1),
             zero,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let line = Along {
@@ -52883,7 +53056,7 @@ mod presentation_rows {
             y: (0.0, 0.1),
             zero,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let side = presented(Zero::Side(
@@ -53001,7 +53174,7 @@ mod presentation_rows {
                 y: (0.9, 1.0),
                 zero: Zero::Corner((Side::XLo, meridian), (Side::YHi, Along::at(vertex(7)))),
                 corner: false,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             }
         };
@@ -53902,7 +54075,7 @@ mod presentation_rows {
             y: (0.0, 0.1),
             zero: Zero::Point(Side::XLo, Side::YLo, v),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         assert!(
@@ -53968,7 +54141,7 @@ mod presentation_rows {
             y: (0.0, 0.5),
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         on_side(psi, &p, x, (0.0, 0.0)).expect("a linear separator has a value")
@@ -54005,7 +54178,7 @@ mod presentation_rows {
             y: (0.0, 0.5),
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let first_order = centred(&flat, &p, cell, (0.0, 0.0)).unwrap();
@@ -55160,7 +55333,7 @@ mod presentation_rows {
             y: sv,
             zero: Zero::Side(Side::XHi, Along::default()),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let along = on_side(&meridian, &p, (u0, u0), sv).unwrap();
@@ -57402,7 +57575,7 @@ mod presentation_rows {
             y: corner.y,
             zero: corner.zero.clone(),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         if let Zero::Side(_, a) = &mut off_line.zero {
@@ -59034,7 +59207,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let near = Near {
@@ -59130,7 +59303,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let near = Near {
@@ -59263,7 +59436,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let near = Near {
@@ -59315,7 +59488,7 @@ mod presentation_rows {
             y: (0.0, 1.0),
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -59377,7 +59550,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -59792,7 +59965,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let near = Near {
@@ -60112,7 +60285,7 @@ mod presentation_rows {
             y: (-0.1, 0.1),
             zero: Zero::None,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let under_run = signed(&plane, Some(&on), &p, Some(&exact), arm(1.0), band());
@@ -60123,7 +60296,7 @@ mod presentation_rows {
         };
         c.run = None;
         let p = Presented {
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
             ..*p
         };
@@ -60197,7 +60370,7 @@ mod presentation_rows {
                     },
                 ),
                 corner: false,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             };
             assert!(
@@ -60256,7 +60429,7 @@ mod presentation_rows {
                     },
                 ),
                 corner: false,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             };
             assert!(
@@ -62279,7 +62452,7 @@ mod rate_rows {
                 y: (-k, k),
                 zero: Zero::None,
                 corner: false,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             };
             let crossing = cell((-0.3 * k, 1.7 * k));
@@ -65361,7 +65534,7 @@ mod margin_rows {
             y,
             zero,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -65871,7 +66044,7 @@ mod margin_reach_rows {
                 y: (0.0, 0.05),
                 zero: Zero::Side(Side::YLo, along(1)),
                 corner: false,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             };
             signed(&psi, Some(&on(&[1], &[])), &p, None, Some(arm), band())
@@ -66780,7 +66953,7 @@ mod margin_reach_rows {
             y: (0.0, 1.0),
             zero: Zero::Side(Side::XHi, along(1)),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let psi = Psi::Carrier(Implicit::Plane { o: pa(foot), n });
@@ -67045,7 +67218,7 @@ mod margin_reach_rows {
                 y: (0.0, 1.0),
                 zero: Zero::Side(Side::XLo, along(1)),
                 corner: false,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             };
             signed(&psi, Some(&on(&[1], &[])), &p, None, arm(1.0), band())
@@ -67093,7 +67266,7 @@ mod margin_reach_rows {
                 y: (0.0, 1.0),
                 zero: Zero::Side(Side::YLo, along(1)),
                 corner: false,
-                cache: Cache::default(),
+                cache: std::rc::Rc::default(),
                 origin: None,
             };
             signed(&psi, Some(&on(&[1], &[])), &p, None, Some(arm), band())
@@ -69387,7 +69560,7 @@ mod tied_rows {
             y,
             zero,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -69978,7 +70151,7 @@ mod tied_rows {
             y: (0.0, 0.002),
             zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -70059,7 +70232,7 @@ mod tied_rows {
             y: (0.0, 0.002),
             zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let psi = Psi::Carrier(Implicit::Plane {
@@ -70934,7 +71107,7 @@ mod lens_reading_rows {
             y: (-0.05, 0.2),
             zero: Zero::None,
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         };
         let point = |(x, y): (f64, f64)| [iv0(x), iv0(y)];
@@ -73095,7 +73268,7 @@ mod crease_rows {
             y: (0.0, 0.01),
             zero: Zero::Point(Side::YLo, Side::XLo, key(1)),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -73142,7 +73315,7 @@ mod crease_rows {
                 }),
             ),
             corner: true,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -74552,7 +74725,7 @@ mod torus_carrier_rows {
             y,
             zero: Zero::None,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -74772,7 +74945,7 @@ mod torus_carrier_rows {
                 }),
             ),
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }
@@ -75280,7 +75453,7 @@ mod framed_rows {
             y,
             zero,
             corner: false,
-            cache: Cache::default(),
+            cache: std::rc::Rc::default(),
             origin: None,
         }
     }

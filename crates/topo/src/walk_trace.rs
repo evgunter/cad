@@ -215,6 +215,30 @@ pub(crate) fn skips(depth: u32) -> bool {
         .is_some_and(|d| depth >= d && depth % 2 == 1)
 }
 
+/// `RW_PRES=1` keeps each cell's presentation for the ask; `2` makes it
+/// again beside the kept one and compares them.
+pub(crate) fn keeps() -> u8 {
+    static ON: OnceLock<u8> = OnceLock::new();
+    if OPEN.with(|o| o.borrow().is_empty()) {
+        return 0;
+    }
+    *ON.get_or_init(|| {
+        std::env::var("RW_PRES")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    })
+}
+
+/// One more of `name` in the open ask.
+pub(crate) fn count(name: &'static str) {
+    OPEN.with(|o| {
+        if let Some(ask) = o.borrow_mut().last_mut() {
+            ask.phases.entry(name).or_default().0 += 1;
+        }
+    });
+}
+
 /// Spline cuts taken so far on this thread; `0` where nothing counts.
 pub(crate) fn cuts() -> u64 {
     #[cfg(any(test, feature = "test-support"))]
@@ -253,6 +277,7 @@ pub(crate) fn begin(name: String) {
     }
     ROWS.with(|r| r.borrow_mut().clear());
     SEEN.with(|s| s.borrow_mut().clear());
+    crate::injective::forget_kept();
     let id = ASKS.fetch_add(1, Ordering::Relaxed);
     if std::env::var_os("RW_WHO").is_some() {
         let who = std::backtrace::Backtrace::force_capture().to_string();
