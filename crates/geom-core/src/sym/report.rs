@@ -65,7 +65,8 @@ pub struct DecisionShape {
     /// The residual's PLAIN normal form, for a decision the tier was
     /// asked and left numeric without a definite sign — `None`
     /// otherwise: a definite sign, a proof, a decision the point reading
-    /// refuted (the tier is asked nothing there, `sym::point`), and
+    /// refuted (the identity test is asked nothing there, `sym::point`;
+    /// the forms the read door may build for it are not rendered), and
     /// outside a session. This text, [`Self::early_form`] and
     /// [`Self::explain`] together take at most [`RENDER_BUDGET`] bytes.
     /// A form too large to spell to the full depth NAMES the atoms it
@@ -292,6 +293,9 @@ fn explain_node(sess: &mut Session, id: SymId, depth: usize) -> String {
             .is_some_and(|(m, _)| m.as_slice() == [(id.bits(), 1)]);
     let payload = match node.op {
         SymOp::Lit => format!(" {}", f64::from_bits(node.payload)),
+        SymOp::Place => node
+            .held_number()
+            .map_or_else(String::new, |x| format!(" @{x}")),
         SymOp::Powi => format!(" ^{}", node.payload as u32 as i32),
         SymOp::Reading => format!(" {:?}", super::scalar::Posed::of(node.payload)),
         _ => String::new(),
@@ -836,7 +840,8 @@ fn render_rat(c: &Rat) -> String {
 /// **The nodes `node`'s early form froze**, each with the DAG below it
 /// `levels` deep ([`explain`]): the indeterminates of the form, read
 /// through every atom's arguments, that are nodes of the session (a
-/// frozen node's form is its own indeterminate), each marked `BUDGET`
+/// frozen node's form is its own indeterminate; a place's is too, and
+/// it froze nothing, so it is not listed), each marked `BUDGET`
 /// where the walk froze it on the term or degree bound. For a probe
 /// that reads where a form stopped growing. Empty outside a session.
 #[must_use]
@@ -859,7 +864,10 @@ pub fn explain_frozen(node: SymId, levels: usize) -> Vec<String> {
                         }
                         if let Some(atom) = sess.atoms.get(&x) {
                             stack.extend(atom.args.iter().flatten().cloned());
-                        } else if sess.node_of(SymId(x)).is_some_and(|n| n.op != SymOp::Param) {
+                        } else if sess
+                            .node_of(SymId(x))
+                            .is_some_and(|n| !matches!(n.op, SymOp::Param | SymOp::Place))
+                        {
                             hits.push(SymId(x));
                         }
                     }

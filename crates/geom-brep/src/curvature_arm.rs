@@ -1,5 +1,5 @@
 //! **The curvature arms' home**: a lever read off a carrier's own
-//! curvature (`crates/geom-core/README.md`, "Float rounding": a
+//! curvature (`crates/geom-core/README.md`, "Levers and extents": a
 //! verdict's lever arm is a read of the consumed extent, a curvature arm
 //! `1/κ_rel`, or the session box). Each reader here takes the carrier it
 //! reads. Two kinds of reader also take a point, which is the caller's to
@@ -71,6 +71,76 @@ pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
         Surface::Cone { .. } => parallel_radius(s, p),
         _ => uniform_radius(s),
     }
+}
+
+/// **An analytic face's curvature arm bounded over an edge**, from below
+/// and from above: [`curvature_lever_arm`] at every point of `carrier`
+/// over `span`. A uniform arm where the face's is the same at every point
+/// ([`uniform_curvature_arm`]); a cone's parallel radius, the carrier's
+/// distance from its axis ([`crate::contact::parallel_radii_along`]),
+/// except along a ruling, where the cone's normal is one vector and the
+/// cone bounds no arm, as a plane does.
+/// `None` for a spline face, or a cone along a carrier that is neither a
+/// line nor a conic.
+#[must_use]
+pub(crate) fn arms_along<T: geom_core::Decide>(
+    s: &Surface<T>,
+    carrier: &Curve3<T>,
+    span: (T, T),
+) -> Option<(Lever<T>, Lever<T>)> {
+    match *s {
+        Surface::Nurbs(_) | Surface::Approx(_) => None,
+        // Along a ruling the cone's normal holds still, as a plane's does:
+        // its parallel's bend levers no turn of the dihedral along the
+        // edge, which the apex does not close, so it bounds no arm there.
+        Surface::Cone { .. } if matches!(carrier, Curve3::Line(_)) => {
+            let flat = Lever::curvature_radius(T::from_f64(f64::MAX));
+            Some((flat, flat))
+        }
+        Surface::Cone { frame, .. } => {
+            let (lo, hi) = crate::contact::parallel_radii_along(
+                (frame.origin(), frame.axis()),
+                carrier,
+                span,
+            )?;
+            Some((Lever::curvature_radius(lo), Lever::curvature_radius(hi)))
+        }
+        _ => {
+            let arm = uniform_curvature_arm(s);
+            Some((arm, arm))
+        }
+    }
+}
+
+/// **A spline chart's curvature arm bounded from below over an edge**:
+/// `read` (the lane's [`crate::NurbsLane::chart_arm`]) once, at the
+/// middle of `carrier` over `span`, every cell counted at its distance
+/// from there less the carrier's length from the middle to its farther
+/// end ([`crate::ChartArmCells::arm_within`]): no cell is nearer any point
+/// of the edge than that, so the arm bounds the chart's at every point of
+/// the edge from below. `None` where the read refuses.
+#[must_use]
+pub(crate) fn chart_arm_over<T: geom_core::Decide>(
+    read: crate::ArmReader<T>,
+    chart: &NurbsSurface<T>,
+    carrier: &Curve3<T>,
+    (a, b): (T, T),
+    reach: Lever<T>,
+) -> Option<Lever<T>> {
+    let (cells, point, above) = read(chart).ok()?;
+    let m = geom::mid_param(a, b);
+    let far = geom::carrier_speed::length_hi(carrier, a, m)
+        .max(geom::carrier_speed::length_hi(carrier, m, b));
+    let arm = cells
+        .arm_within(
+            carrier.eval(m).map(point),
+            above(far),
+            point(reach.length()),
+        )
+        .ok()?;
+    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm_over:
+    //   the lane's f64 arm entering T
+    Some(Lever::curvature_radius(T::from_computed(arm)))
 }
 
 /// **A circle's curvature arm**: its radius, the arm of a turn of its
@@ -152,4 +222,60 @@ pub fn chart_curvature_arm<T: Real>(
         lane.and_then(|lane| lane.chart_arm(chart, p, reach.length()).ok())
             .map_or_else(poison, T::from_computed),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use geom::Curve3;
+    use geom_core::{Lever, Point3, Vec3};
+
+    fn read(
+        chart: &geom::NurbsSurface<f64>,
+    ) -> Result<crate::ArmCells<f64>, crate::ChartArmRefusal> {
+        Ok((crate::ChartArmCells::spans(chart)?, |x| x, |x| x))
+    }
+
+    /// **An edge's arm bounds the chart's arm at every point of the edge
+    /// from below.** A tight bump of a chart sits half
+    /// a meter off one end of a ten-meter edge: at that end the arm is
+    /// read at the bump, while the edge's middle is five meters from it.
+    /// The arm over the edge is no longer than the pointwise arm at each
+    /// of eleven points along it. Red where the cells are counted at
+    /// their distance from the middle alone, with no slack for the
+    /// carrier's length to its ends.
+    #[test]
+    fn an_edges_arm_is_no_longer_than_the_charts_arm_at_its_end() {
+        let kv = || {
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap()
+        };
+        let control = (0..3)
+            .flat_map(|i| {
+                (0..3).map(move |j| {
+                    let (u, v) = (f64::from(i) - 1.0, f64::from(j) - 1.0);
+                    let z = if i == 1 && j == 1 { -0.2 } else { 0.0 };
+                    Point3::new(10.0 + 0.1 * u, 0.1 * v, z)
+                })
+            })
+            .collect();
+        let chart = geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 9]).unwrap();
+        let edge = Curve3::line(
+            Point3::new(0.0, 0.0, 0.5),
+            geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        );
+        let reach = Lever::curvature_radius(100.0);
+        let over = super::chart_arm_over(read, &chart, &edge, (0.0, 10.0), reach)
+            .expect("the bump's cells bound an arm")
+            .length();
+        let cells = crate::ChartArmCells::spans(&chart).unwrap();
+        for k in 0..=10 {
+            let t = f64::from(k);
+            let at = cells.arm(edge.eval(t), reach.length()).unwrap();
+            assert!(
+                over <= at,
+                "at t = {t}: the edge's arm {over} is longer than the chart's {at}"
+            );
+        }
+    }
 }

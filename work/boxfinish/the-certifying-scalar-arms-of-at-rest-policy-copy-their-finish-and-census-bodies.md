@@ -2,8 +2,13 @@
 id: the-certifying-scalar-arms-of-at-rest-policy-copy-their-finish-and-census-bodies
 kind: issue
 title: The four certifying scalar arms of AtRestPolicy copy their finish and census bodies verbatim
-status: open
+status: closed
+priority: P2
+cost: E
 opened: 2026-12-13
+branch: boxfinish/at-rest-arms-one-home
+pr: 9691
+closed: 2026-12-20
 ---
 
 

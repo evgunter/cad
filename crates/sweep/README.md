@@ -279,8 +279,42 @@ caps are one plane facing one way across each axis edge, so the revolve
 ends with the merge that makes them one cap (`docs/DESIGN.md`, maximal
 faces), reported on its key bundle: the axis edges lie inside that cap,
 and a meridian that meets its twin at a pole is joined to it.
-Loft builds one wall per corresponding segment pair: across sections
-nothing declares two walls one surface, and the station pins the ruling.
+**A loft's correspondence is written on the loft.** Which point of one
+section joins which point of the next is information the sections do
+not hold, so the loft states it, as its **match**, and the kernel never
+supplies one. A match is stored as the rule, so it follows an edit to a
+profile. It yields the loft's **struts**: a strut is one seam, through
+one point of each section, and one wall runs between consecutive
+struts, loop by loop. Every vertex of every section, a joint between
+two runs whether or not the outline turns there, lies on a strut.
+Across sections nothing declares two walls one surface, and the station
+pins the ruling. A match that does not decide the walls refuses, naming
+the sections as the author sees them and a match that would build.
+Loops pair outer to outer and holes in written order (Ev, PR 3102), and
+different hole counts refuse.
+
+Today's means are three matches.
+- `in_order`: strut k passes through vertex k of every loop, counted
+  from each loop's written start (Ev, PR 3102), so a written start
+  carries a twist. It needs the same number of vertices on every
+  section, and at least one.
+- `wrap`: two points correspond where one plane touches both sections
+  with both on one side of it. For sections in parallel planes these
+  are the points where the two outlines face the same way. So a
+  straight side meets a point or a parallel side, and a corner fans
+  over the stretch of the other outline that faces its range of
+  directions. Between two sections the body is their convex hull, and
+  every wall is developable. It reads no written start and no centre.
+  It needs convex outlines, it refuses where the band does not decide
+  whether two sides are parallel, and today it refuses sections in
+  planes that are not parallel.
+- `struts`: the author's own list. Each end is a vertex, a station, or
+  a side and a fraction along it by arc length.
+
+What is not built: a loft holds no match yet. It pairs the sections'
+pieces in written order and refuses unequal counts
+(`work/loftmatch/plan.md`).
+
 The skin writes an arc wider than the sub-arc ceiling (about 95.6°) as
 rational-quadratic sub-arcs joined at a double knot, and the compatible
 net carries every section's joints in every row, so a segment's skinned
@@ -308,8 +342,17 @@ structure, so the loft cuts there (DESIGN [topology]: "a wall keeps the
 cuts its author wrote: the kernel adds none, except where a face or edge
 carrier is not C¹ by its knot structure").
 Each interior section is a ring of edges on the placed sketch segments,
-the same carriers as the cap rims, described in the row of the slab wall
-below; each strut is one straight boundary column per slab. A rim on a
+the same carriers as the cap rims, each the last row of the slab wall
+below and the first of the wall above; each strut is one straight
+boundary column per slab. A junction the two walls' nets hold value for
+value, a strut or a line rim, is stated as that row of both (D2's
+structural selector), so its certificate reads the walls' contact along
+it. A junction is stated in the wall below or beside it, and recorded
+with why (`Lofted::one_wall_junctions`), in five cases: the nets hold it
+in other weights; a wall collapses a side it ends on; it is an arc rim;
+the walls' contact turns along it, or is no crossing the reader reads;
+the reader decides no contact class along it. Each is read on the value channel, so a dual or symbolic
+build states its junctions as its base does. A rim on a
 row the other sections' joints refine is one rational-quadratic span at
 end weights that are not one value, which the arc rim's image states.
 Slab walls lie on distinct spline surfaces, which no merge glues (a spline pair is

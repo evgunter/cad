@@ -97,7 +97,7 @@ use geom_core::k_stats::{decide, prove};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 use super::CompositeRefusal;
-use crate::curve_face::cross::{Held, Reads, Walked};
+use crate::curve_face::cross::{EveryCandidate, Held, Walked};
 use crate::curve_pair::{MeetFault, Span};
 use crate::half_angle::{Bisected, SPLITS};
 use crate::pcurve_cache::spline_incidence::{Control, refined};
@@ -953,6 +953,9 @@ pub(crate) enum Closing {
     },
 }
 
+/// How a bracket was read holds no number.
+impl geom_core::scalar_map::HoldsNoScalar for Closing {}
+
 /// **The run's admission read as a length** (`geom-core` README, "Float
 /// rounding", the re-posing paragraph): a quotient's lever is posed,
 /// and what it decides is read as real numbers (DESIGN
@@ -1109,7 +1112,7 @@ fn piece_divisor<T: Decide>(meters: Meters<T>, piece: &Piece<T>) -> T {
 /// reads as the meeting, whose parameter is the model's own. An end is
 /// its own case and not a bracket of one parameter because it holds no
 /// sign change for the door to read again.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) enum Bracket<T> {
     /// A crossing's bracket about the residual's sign change, and how its
     /// ends were read.
@@ -1155,25 +1158,6 @@ impl<T: geom_core::Real> Bracket<T> {
     #[cfg(test)]
     pub(crate) const fn stated(lo: T, hi: T, speed_hi: T) -> Self {
         Self::Crossing(Bisected::stated(lo, hi, speed_hi), Closing::Proved)
-    }
-}
-
-/// **A dual's bracket on its value channel**, for the storing door's
-/// dual side alone, as [`Bisected`]'s.
-impl<B: geom_core::Real, D> Bracket<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: geom_core::Real<Value = B>,
-{
-    pub(crate) fn on_value_channel(&self) -> Bracket<B> {
-        match self {
-            Self::Crossing(bisected, closing) => {
-                Bracket::Crossing(bisected.on_value_channel(), *closing)
-            }
-            Self::End(t, arc) => Bracket::End(
-                geom_core::Real::without_tangent(*t),
-                arc.map(geom_core::Real::without_tangent),
-            ),
-        }
     }
 }
 
@@ -1665,8 +1649,8 @@ fn settle<T: Decide>(
                 // Apart from the crease at every parameter that reads ON,
                 // or its place against the crease is not read.
                 Ok(_) => match along.decide_every(AT_CREASE, p - crease, band) {
-                    Ok(Reads::Apart) => continue,
-                    Ok(Reads::Within | Reads::Neither) => Unsettled::Reach.into(),
+                    Ok(EveryCandidate::Apart) => continue,
+                    Ok(EveryCandidate::Within | EveryCandidate::Neither) => Unsettled::Reach.into(),
                     Err(diag) => CompositeRefusal::Escalated(diag),
                 },
                 Err(diag) => CompositeRefusal::Escalated(diag),

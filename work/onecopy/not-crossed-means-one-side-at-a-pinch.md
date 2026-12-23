@@ -2,11 +2,10 @@
 id: not-crossed-means-one-side-at-a-pinch
 kind: issue
 title: the construction sites' 'not crossed, so one side' premise is the division's (measured, none disagrees on a valid body); its checked form waits on [ev] 6592's Alike
-status: parked
+status: open
 opened: 2026-11-09
 priority: P3
 cost: E
-blocked_on: [6592]
 ---
 
 
@@ -171,3 +170,13 @@ PR 6658 moved `IslandReading::read_paths` onto `climb_agreeing`: its premise, an
 Two other `Answering::Any` climbs nearby are not premise sites:
 - `paths_rung` itself (~`:4075`) reads one point's paths, where the premise holds by construction;
 - `side_ladder_rows` (~`:5591`) is the ladder's own unit test.
+
+## Un-parked (2026-12-22)
+
+PR 6592 merged on 2026-11-16 with its part 3, the `Alike` token, dropped by
+Ev, so the checked form this row waited for is not coming, and
+`climb_agreeing` was rejected here on cost. What is left is prose: check that
+each construction site named above states the premise and names the
+division as its gate (`crates/topo/src/chord_join.rs:4710` does, for the side
+ladders), then close. `crates/topo/src/chart_region.rs:3990` still says
+"pending 6592's `Alike`" and wants the same correction.

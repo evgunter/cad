@@ -1265,14 +1265,15 @@ fn box_check(
                 if !Frame::from_affine(drawn_at).is_finite() {
                     return Err(BoxRefusal::NonFinite);
                 }
-                pncad::topo::session_box_at(framed.body(), &rigid_of(&drawn_at), tol).map_err(
-                    |refused| match refused {
+                framed
+                    .holding()
+                    .asked_at(&rigid_of(&drawn_at), tol)
+                    .map_err(|refused| match refused {
                         pncad::topo::MoveError::NotFinished(findings) => BoxRefusal::Past(findings),
                         map @ pncad::topo::MoveError::Map(_) => {
                             BoxRefusal::Unmovable(map.under_a_motion())
                         }
-                    },
-                )?;
+                    })?;
             }
         }
     }

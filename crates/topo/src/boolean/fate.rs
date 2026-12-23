@@ -1328,9 +1328,9 @@ fn rehome<T: geom_brep::ScalarLanes>(
 
 /// The kept edge's `curve` as a chord's spec, run in its own sense
 /// (`along`) or back: a line or a circle as the scaffold the join mints
-/// its chords on, any other carrier, or a closed one (a whole-turn
-/// scaffold circle reads as a null edge's), as an image in `chart`, the
-/// dropped face's surface, which the kept one coincides with.
+/// its chords on, any other carrier, or a closed one, as an image in
+/// `chart`, the dropped face's surface, which the kept one coincides
+/// with.
 fn along_spec<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     chart: crate::geometry::SurfaceKey,

@@ -288,10 +288,11 @@ fn adoption_payload(a: &pncad::step_import::AdoptionAttempt) {
 }
 
 // The mesh validator's error lives below its crate root, and the
-// surfaces crate does define an error type.
+// surfaces crate's projection run (its stop and best iterate) is a
+// payload a refusal carries.
 fn mesh_validate_and_surface_projection_are_nameable() {
     named::<Option<&pncad::mesh::validate::MeshError>>(None);
-    named::<Option<&pncad::geom::SurfaceProjectionInconclusive>>(None);
+    named::<Option<&pncad::geom::SurfaceProjectionRun<f64>>>(None);
 }
 
 // ---------------------------------------------------------------
@@ -457,6 +458,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::SupportCoaxiality => "support_coaxiality",
         BlendDecision::ContactArm => "contact_arm",
         BlendDecision::ContactWedge => "contact_wedge",
+        BlendDecision::ContactSpan => "contact_span",
         BlendDecision::ContactSecondOrder => "contact_second_order",
         BlendDecision::CornerIndependence => "corner_independence",
         BlendDecision::CapTransverse => "cap_transverse",
@@ -3320,6 +3322,51 @@ fn workspace_duplicate_id_refuses_naming_both_paths() {
         }
         other => panic!("duplicate ids must refuse DuplicateId, got {other:?}"),
     }
+}
+
+/// **A reader's scan sets aside a head whose header does not read**
+/// (`Workspace::open_reporting`): the strict scan refuses the folder for
+/// an empty `.pncad` and a non-document one, the reporting scan answers
+/// each beside a store holding the readable document, and two files of
+/// one id still refuse it whole.
+#[test]
+fn workspace_open_reporting_sets_aside_unreadable_heads_and_refuses_a_duplicate() {
+    let dir = WsDir::new("reporting");
+    let (doc, text) = ws_doc("ws-reporting");
+    dir.write("good.pncad", &text);
+    let empty = dir.write("empty.pncad", "");
+    let junk = dir.write("junk.pncad", "this is not a document\n");
+    assert!(
+        matches!(
+            pncad::workspace::Workspace::open(&dir.0),
+            Err(pncad::workspace::WorkspaceError::Header { .. })
+        ),
+        "the strict scan refuses the folder"
+    );
+    let (ws, set_aside) =
+        pncad::workspace::Workspace::open_reporting(&dir.0).expect("the reporting scan reads");
+    assert_eq!(
+        ws.documents().keys().copied().collect::<Vec<_>>(),
+        [doc.id()]
+    );
+    assert!(
+        set_aside.iter().all(|unread| matches!(
+            unread.error,
+            pncad::workspace::WorkspaceError::Header { .. }
+        )),
+        "each is its header's refusal: {set_aside:?}"
+    );
+    let paths: Vec<_> = set_aside.iter().map(|unread| unread.path.clone()).collect();
+    assert_eq!(paths, [empty, junk], "each unreadable head, in scan order");
+
+    dir.write("copy.pncad", &text);
+    assert!(
+        matches!(
+            pncad::workspace::Workspace::open_reporting(&dir.0),
+            Err(pncad::workspace::WorkspaceError::DuplicateId { .. })
+        ),
+        "two heads of one id still refuse the folder"
+    );
 }
 
 /// Row 7 — a version not held at resolve: the document's file was
@@ -7862,6 +7909,12 @@ fn the_root_readers_read_statements_not_lines() {
 ///   the document layer's trace resolution
 ///   (`editor_core::trace`) runs a traced step from it. A modeller
 ///   writes the traced step, and the document resolves it.
+/// - `prefix_emission` and its `PrefixEmission`, `Emission`,
+///   `PieceEmission` and `PieceCarrier`, what a program's prefix has
+///   emitted of each piece: where a read of an earlier piece's centre,
+///   start or ray resolves inside the document layer's resolution
+///   (PATHS-DESIGN §1b). A modeller writes the read, and the document
+///   resolves it.
 /// - `reversed_joint`, where joint `j` of a chain lands when the chain
 ///   is reversed: the document layer's loop anchor
 ///   (`editor_core::eval::anchor`) maps a canonical vertex back to the
@@ -7879,13 +7932,18 @@ fn the_root_readers_read_statements_not_lines() {
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 7] = [
+const PROFILE_NOT_CARRIED: [&str; 12] = [
+    "Emission",
     "ErrorPlaces",
     "PINNED_UNDER_GUIDANCE",
     "Pen",
+    "PieceCarrier",
+    "PieceEmission",
+    "PrefixEmission",
     "decision_subject",
     "is_full_turn",
     "pen",
+    "prefix_emission",
     "reversed_joint",
 ];
 
@@ -9861,13 +9919,13 @@ mod pattern_presets_are_recognised_as_themselves {
 /// can carry is matched, and what each arm holds is handed to a sink
 /// whose signature spells its type by its `pncad::analysis` path — the
 /// engine's refusal and its budget, shared cell, certificate arm and
-/// side; the selection's refusal; the receipt and the widths. If one
+/// side, and a sliver's near part and its stranger; the selection's refusal; the receipt and the widths. If one
 /// stops being nameable that way, this stops compiling.
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
         CellBudget, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths, EngineRefusal,
-        SelectionRefusal, SharedCell, Which,
+        NearPart, SelectionRefusal, SharedCell, StrangerPart, Which,
     };
     fn budget(b: &CellBudget) -> String {
         format!("{b:?}")
@@ -9880,6 +9938,21 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     }
     fn side(w: &Which) -> &'static str {
         w.name()
+    }
+    fn stranger(s: &StrangerPart) -> &'static str {
+        match s {
+            StrangerPart::Edge(_) => "edge",
+            StrangerPart::Vertex(_) => "vertex",
+            StrangerPart::Face(_) => "face",
+        }
+    }
+    fn near(p: &NearPart) -> String {
+        format!(
+            "{} {} {}",
+            shared(&p.shared),
+            side(&p.of),
+            stranger(&p.stranger)
+        )
     }
     fn selection(r: &SelectionRefusal) -> String {
         r.payload()
@@ -9900,6 +9973,7 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
                     format!("{} {}", shared(c), arm(a))
                 }
                 EngineRefusal::EmptyScope { side: w } => side(w).to_owned(),
+                EngineRefusal::Sliver { near: Some(p), .. } => near(p),
                 other => other.name().to_owned(),
             },
             ClearanceRefusal::Selection(s) => selection(s),

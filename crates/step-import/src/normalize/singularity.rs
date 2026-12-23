@@ -53,6 +53,7 @@ use super::valences;
 use crate::entities::{EdgeSpec, EdgeUse, LoopSpec, SolidSpec};
 use crate::error::StepImportError;
 use crate::interpret::FileBand;
+use crate::interpret::Reading;
 use crate::{FaceCensus, NormalizationKind, SingularityFound, StructureNormalization};
 
 /// The surface data the pass reads: the axis through the singular
@@ -161,10 +162,6 @@ enum Action {
     },
 }
 
-/// A point the pass reads coincident with another (a singular point, a
-/// boundary vertex, a carrier's foot): Zero at the pass's band.
-const STEP_SINGULARITY_POINT: &str = "step_singularity_point";
-
 /// The pass (module docs).
 pub(super) fn singularity_vertices(
     solid: &mut SolidSpec,
@@ -221,7 +218,7 @@ impl Read {
 
     /// Whether the finite distance `d` does not read apart at the pass's
     /// band under `name` (Zero or in band): a candidate the band keeps.
-    fn not_apart(&self, name: &'static str, d: f64) -> bool {
+    fn not_apart(&self, name: Reading, d: f64) -> bool {
         d.is_finite() && self.file.read(name, d) != crate::interpret::Read::Apart
     }
 
@@ -409,7 +406,7 @@ fn image_edges(solid: &SolidSpec, fi: usize) -> Vec<Vec<LoopEdge<f64>>> {
 }
 
 /// A run of uses as the kernel's reading takes them, with run-local
-/// vertex tags.
+/// vertex tags and each vertex's stated point.
 fn use_edges(solid: &SolidSpec, uses: &[EdgeUse]) -> Vec<LoopEdge<f64>> {
     let mut tags: Vec<u64> = Vec::new();
     let mut tag = |v: u64| {
@@ -419,7 +416,8 @@ fn use_edges(solid: &SolidSpec, uses: &[EdgeUse]) -> Vec<LoopEdge<f64>> {
         });
         u32::try_from(i).unwrap_or(u32::MAX)
     };
-    uses.iter()
+    let edges: Vec<LoopEdge<f64>> = uses
+        .iter()
         .map(|u| {
             let spec = &solid.edges[&u.edge];
             let (start, end) = (use_start(solid, *u), use_end(solid, *u));
@@ -432,7 +430,14 @@ fn use_edges(solid: &SolidSpec, uses: &[EdgeUse]) -> Vec<LoopEdge<f64>> {
                 tag(end),
             )
         })
-        .collect()
+        .collect();
+    // Every vertex a use names is in the solid's table, as the corners the
+    // pass reads take it: a run is never read through its carriers alone.
+    let points: Vec<Point3<f64>> = tags.iter().map(|v| solid.vertices[v]).collect();
+    match geom_brep::props::state_vertex_points(edges, points) {
+        Ok(edges) => edges,
+        Err(_) => unreachable!("a run's tags each name a vertex the table gives a point"),
+    }
 }
 
 /// Whether face `fi`'s one loop arrives at `vertex` once and leaves it
@@ -654,6 +659,7 @@ fn first_hit(
                 curve_pair::Meetings {
                     shared: why.shared,
                     points: why.found,
+                    beside: why.beside,
                 },
                 true,
             ),
@@ -724,6 +730,8 @@ fn landings(
                 out.push((ray.walked(span, at), Hit::Vertex(v), p));
             }
         }
+        // The ray is a meridian, a line or a circle, which meets no curve
+        // beside a run of itself ([`curve_pair::Meetings::beside`]).
         return (out, undecided);
     }
     for m in &met.points {
@@ -993,12 +1001,12 @@ fn wrap_azimuth(
                 // distance itself spans the difference of their roots.
                 let (a, b) = ((x - o).norm_squared() + r.powi(2), 2.0 * r * w.norm());
                 let spread = 2.0 * b / ((a + b).sqrt() + (a - b).max(0.0).sqrt());
-                let toward = if read.not_apart(STEP_SINGULARITY_POINT, spread) {
+                let toward = if read.not_apart(Reading::SingularityPoint, spread) {
                     u_ref - n * u_ref.dot(n)
                 } else {
                     w
                 };
-                if !read.not_apart(STEP_SINGULARITY_POINT, toward.norm()) {
+                if !read.not_apart(Reading::SingularityPoint, toward.norm()) {
                     let q = o + toward.normalize() * r;
                     if spans(q) {
                         offered.push(q);
@@ -1014,8 +1022,8 @@ fn wrap_azimuth(
         .fold(f64::INFINITY, f64::min);
     let chosen = offered
         .into_iter()
-        .filter(|p| read.not_apart(STEP_SINGULARITY_POINT, (*p - x).norm() - nearest))
-        .filter(|p| !read.not_apart(STEP_SINGULARITY_POINT, radial(*p).norm()))
+        .filter(|p| read.not_apart(Reading::SingularityPoint, (*p - x).norm() - nearest))
+        .filter(|p| !read.not_apart(Reading::SingularityPoint, radial(*p).norm()))
         .min_by(|p, q| {
             let (a, b) = (turn(*p), turn(*q));
             a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))

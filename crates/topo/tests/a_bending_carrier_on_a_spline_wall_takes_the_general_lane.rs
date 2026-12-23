@@ -1,8 +1,8 @@
 //! **A carrier whose foot path bends takes the general lane on a spline
 //! chart** (D3): a circle no boundary row holds, and an ellipse, which
 //! has no exact class there, mint the `General` image
-//! (`geom_brep::FittedLane::general_image`), climbed to the structure the
-//! bend asks for, and certify. Where its certificate still refuses on a
+//! (`geom_brep::FittedLane::general_image`), with the knots the bend
+//! asks for, and certify. Where its certificate still refuses on a
 //! rim the wall holds, the refusal is the lane's gap, "not yet", never a
 //! tolerance offer; a rim in band of the wall ends in its incidence read's
 //! lever. A stated row, and a stored row read at rest, keep their own
@@ -153,7 +153,7 @@ fn sheet<T: AtRestPolicy + geom_core::Bounds>(
         body.set_edge_curve(edge, spec, tol())
             .expect("the rim restates through the scaffolding door");
     }
-    let net = Surface::Nurbs(Arc::new(ring(push).map_scalar(T::from_f64)));
+    let net = Surface::Nurbs(Arc::new(ring(push).fixture_at(T::from_f64)));
     let body = body.with_surface_moved_for_tests(cyl, net).unwrap();
     (body, wall, bottom)
 }
@@ -339,7 +339,7 @@ fn a_stored_row_off_its_wall_keeps_its_term<T: AtRestPolicy + geom_core::Bounds>
             "{rim:?}: a General row"
         );
         let (_, curve) = bottom_curve(&body, bottom);
-        let wall = |push: f64| Surface::Nurbs(Arc::new(ring(push).map_scalar(T::from_f64)));
+        let wall = |push: f64| Surface::Nurbs(Arc::new(ring(push).fixture_at(T::from_f64)));
         let lifted = curve
             .carrier()
             .translated(geom_core::Vec3::new(0.0, 0.0, 0.25).map(T::from_f64))
@@ -486,7 +486,7 @@ fn a_stated_wrong_general_row_keeps_its_term<T: AtRestPolicy + geom_core::Bounds
         let (mut body, wall, bottom) = sheet::<T>(rim, 0.0);
         state(&mut body, wall, image).expect("the true row states");
         let key = body.get_face(wall).unwrap().surface;
-        let split = Surface::Nurbs(Arc::new(ring_split_at(0.0, 0.4).map_scalar(T::from_f64)));
+        let split = Surface::Nurbs(Arc::new(ring_split_at(0.0, 0.4).fixture_at(T::from_f64)));
         let mut body = body.with_surface_moved_for_tests(key, split).unwrap();
         let got = topo::mint_pcurves_of(&mut body, &[wall], tol());
         let Err(topo::PcurveMintError::Certify { half_edge, error }) = got else {
@@ -495,7 +495,12 @@ fn a_stated_wrong_general_row_keeps_its_term<T: AtRestPolicy + geom_core::Bounds
                 T::NAME
             )
         };
-        assert_eq!(half_edge, bottom, "{rim:?}: the bottom rim's row refuses");
+        assert_eq!(
+            half_edge,
+            bottom,
+            "{rim:?}: the bottom rim's row refuses, at {}: {error:?}",
+            T::NAME
+        );
         assert!(
             matches!(
                 error,

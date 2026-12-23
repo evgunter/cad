@@ -1055,9 +1055,13 @@ mod trig;
 mod turn;
 
 use form::{Form, Poly, powi_form, within};
+// The read door (ERROR-DESIGN E12): what a margin over a box reads
+// where its value leaves its sign unsettled. Its docs are its own.
+mod read;
 pub use memo::{DriveMemo, MemoSize};
 pub use mint::{MintGuard, MintScope};
 use rational::Rat;
+pub use read::{LaneBox, ReadCounts, read_counts};
 pub use scalar::Sym;
 
 // ---------------------------------------------------------------- ids
@@ -1170,6 +1174,16 @@ enum SymOp {
     /// keying by bits would re-introduce the false theorem this op
     /// exists to prevent.
     Opaque,
+    /// **A place** ([`Real::from_place`]): a number the code chose to
+    /// evaluate at, minted under a name as an opaque value is and
+    /// carrying its number beside the name ([`SymNode::place`]). It is a
+    /// constant of the run that chose it, so a read over that run's box
+    /// takes its number as its enclosure; it is not a function of the
+    /// parameters, since a build at other values would choose another,
+    /// so the normal form keeps it an indeterminate of its own (the
+    /// node's id, which hashes its name and number together) and the
+    /// re-valuation instrument reads no value for it.
+    Place,
     Lit,
     Pi,
     Add,
@@ -1223,7 +1237,7 @@ enum SymOp {
     /// can carry different enclosures, so keying it by form would claim
     /// an equality that does not hold.
     Hull,
-    /// **The free parameter of a limb-2 identity**
+    /// **The free parameter of a carrier limb's identity**
     /// ([`Decide::free_identity`]): a carrier's parameter left free, one
     /// indeterminate whatever value it was minted at. Never bracketed —
     /// no session records a range for it — so the decision read
@@ -1276,13 +1290,20 @@ impl SymOp {
             Self::Quotient => 28,
             Self::Reading => 29,
             Self::Group => 30,
+            Self::Place => 31,
         }
     }
 
     /// How many of the node's three child slots this op reads.
     fn arity(self) -> usize {
         match self {
-            Self::Param | Self::Opaque | Self::Lit | Self::Pi | Self::Free | Self::Group => 0,
+            Self::Param
+            | Self::Opaque
+            | Self::Place
+            | Self::Lit
+            | Self::Pi
+            | Self::Free
+            | Self::Group => 0,
             Self::Neg
             | Self::Powi
             | Self::Reading
@@ -1341,11 +1362,12 @@ impl SymNode {
         &self.kids[..self.op.arity()]
     }
 
-    /// An opaque value's node: its ordinal in the payload and its mint
-    /// scope's name in the first child slot. The slot holds no node:
-    /// the op's arity is zero, so [`Self::kids`], which is what a walk
-    /// of a node's children reads, is empty, and a reader of the raw
-    /// slots reads them by an op that has children.
+    /// An opaque value's node: its NAME (the mint scope and the ordinal
+    /// there, [`mint`]) in the one layout a named node has: the ordinal
+    /// in the payload, the scope's name in the first child slot. The
+    /// slots hold no node: the op's arity is zero, so [`Self::kids`],
+    /// which is what a walk of a node's children reads, is empty, and a
+    /// reader of the raw slots reads them by an op that has children.
     fn opaque(scope: u128, ordinal: u64) -> Self {
         SymNode {
             op: SymOp::Opaque,
@@ -1357,6 +1379,40 @@ impl SymNode {
     /// The indeterminate an [`SymOp::Opaque`] node is.
     fn opaque_indet(&self) -> u128 {
         indet_opaque(self.kids[0].0, self.payload)
+    }
+
+    /// A place's node: its name in an opaque node's layout, and its
+    /// number's bits in the second child slot, which holds no node.
+    fn place(scope: u128, ordinal: u64, x: f64) -> Self {
+        SymNode {
+            op: SymOp::Place,
+            payload: ordinal,
+            kids: [
+                SymId(scope),
+                SymId(u128::from(x.to_bits())),
+                SymId::UNRECORDED,
+            ],
+        }
+    }
+
+    /// The number a [`SymOp::Lit`] or [`SymOp::Place`] node holds; `None`
+    /// for any other node.
+    fn held_number(&self) -> Option<f64> {
+        match self.op {
+            SymOp::Lit => Some(f64::from_bits(self.payload)),
+            SymOp::Place => u64::try_from(self.kids[1].0).ok().map(f64::from_bits),
+            _ => None,
+        }
+    }
+
+    /// The indeterminate a [`SymOp::Place`] node is: the node's own id,
+    /// which hashes its name and its number together, so it is this
+    /// node's alone and a reader holding the indeterminate finds the node
+    /// (and its number) in the expression table. Two places are two
+    /// unknowns whatever their numbers, and one name that two sessions
+    /// bound to two numbers is two unknowns too.
+    fn place_indet(&self) -> u128 {
+        self.id().bits()
     }
 
     fn id(&self) -> SymId {
@@ -1774,6 +1830,16 @@ pub struct SymRules {
     /// plain walk, the cheapest, answers what it reaches without paying
     /// for the registry.
     pub registered: bool,
+    /// **The READ DOOR** ([`read`], ERROR-DESIGN E12): a margin the value
+    /// and the identity test leave unsettled, or whose value is invalid,
+    /// over a box, is read on its expression's enclosures. Not a rewrite
+    /// and not the tier's: a read of the box, beside it, and not the
+    /// decision read ([`Self::decision_read`], which [`Self::without_the_reads`]
+    /// shuts and this does not). Off, a decision at `Sym<T>` reads its
+    /// value's interval and the identity test and nothing else, so
+    /// [`Self::none`] with a budget of no terms decides as the plain lane
+    /// does.
+    pub read_door: bool,
 }
 
 impl SymRules {
@@ -1795,6 +1861,7 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read_door: true,
         }
     }
 
@@ -1843,6 +1910,7 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read_door: true,
         }
     }
 
@@ -1865,6 +1933,7 @@ impl SymRules {
             root_quotient: false,
             decision_read: false,
             registered: false,
+            read_door: false,
         }
     }
 
@@ -1883,6 +1952,11 @@ impl SymRules {
     /// one out makes this constructor a differential against a tier
     /// that never existed, silently, while its own doc still claims
     /// M10-9's.
+    ///
+    /// **The read door stays open** ([`Self::read_door`]): it is no
+    /// form-level algebra but a read of the box beside the tier, and
+    /// M10-9's tier had none, so a row that reproduces that tier shuts it
+    /// too (`m10_10_pins_interval`'s `m10_10_the_plate_needs_no_door`).
     #[must_use]
     pub const fn without_the_algebra() -> Self {
         Self {
@@ -2079,6 +2153,7 @@ impl SymRules {
             root_quotient: self.root_quotient && mask.root_quotient,
             decision_read: self.decision_read && mask.decision_read,
             registered: self.registered && mask.registered,
+            read_door: self.read_door && mask.read_door,
         }
     }
 }
@@ -2469,6 +2544,11 @@ struct Session {
     /// brackets, so a bracket recorded or moved clears it
     /// ([`Sym::param_over`]).
     points: IdMap<Option<crate::interval::Interval>>,
+    /// **The read door's first-order enclosures** ([`read`]), one per
+    /// node and domain rule, over this leaf's brackets: a function of the
+    /// node and the brackets, so a bracket recorded or moved clears it
+    /// with `points`.
+    reads: read::Memo,
     /// Times the retry ladder's growth guard withheld an attempt (read
     /// by the contradiction instrument's report).
     #[cfg(feature = "sym-revalue-testing")]
@@ -2772,8 +2852,8 @@ impl NodeRecord {
 
     /// This record's identities alone: what a reader of a result
     /// receives where the result's counts are entered elsewhere (a
-    /// part's run is counted once in a leaf, however many instance
-    /// nodes read it).
+    /// part's run is counted on the run, not on the instance nodes
+    /// that read it).
     #[must_use]
     pub fn identities_alone(&self) -> Self {
         Self::made(
@@ -3171,6 +3251,7 @@ impl Session {
             unknown: IdSet::default(),
             table,
             points: IdMap::default(),
+            reads: read::Memo::default(),
             #[cfg(feature = "sym-revalue-testing")]
             withheld: 0,
             #[cfg(feature = "sym-revalue-testing")]
@@ -3944,6 +4025,11 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         // One untracked real: its OWN indeterminate, keyed by the name
         // the node carries (`SymOp::Opaque`'s docs).
         SymOp::Opaque => Some(Form::poly(Poly::indet(node.opaque_indet()))),
+        // A place: its OWN indeterminate too, so no identity is proved
+        // through the number this run chose (`SymOp::Place`'s docs). The
+        // indeterminate is the node's id, through which the read door's
+        // form enclosure alone finds its number (`signed::enclose_form`).
+        SymOp::Place => Some(Form::poly(Poly::indet(node.place_indet()))),
         SymOp::Lit => {
             Rat::of_f64(f64::from_bits(node.payload)).map(|c| Form::poly(Poly::constant(c)))
         }
@@ -4930,10 +5016,12 @@ mod rung {
 /// by a [`SymOp::Free`] in the node's DAG, which is the door's mark and
 /// not an exact one: a margin built FROM a free identity's result (the
 /// identity plus another term) is exempt too, and an identity whose
-/// closure never calls `free` is not. Neither is reached by the door's one
-/// caller (`geom_brep::edge_nurbs::limb2_enclosure_as`, which decides the
-/// door's margin as returned and always mints the variable); both are
-/// pinned (`sym_contradiction_instrument_rows`).
+/// closure never calls `free` is not. Neither is reached today: the
+/// door is minted at one site (`geom_brep::edge_nurbs::identity_bracket`,
+/// the gate's one file), whose identities always mint the variable, and
+/// each consumer of what it mints decides the margin as returned (limb 2
+/// in place; the touch's through `TouchMargin::decide`). Both are pinned
+/// (`sym_contradiction_instrument_rows`).
 fn discharge_checked(id: SymId, enclosure: Option<(f64, f64)>) -> Option<(Rung, u8)> {
     let (rung, attempt) = discharge_in(id, Path::Decision)?;
     let exact = SESSION.with(|s| {
@@ -4986,37 +5074,38 @@ fn reaches(id: SymId, hit: impl FnMut(SymOp) -> bool) -> bool {
     })
 }
 
-/// **Whether the early form of `id` keeps an opaque value**
-/// ([`SymOp::Opaque`]): a value computed apart from the parameter
-/// symbols, which the tier keeps as an unknown of its own. Read off the
-/// form's indeterminates, through every atom's arguments; where the
-/// walk froze a node on its budget, or poisoned the form, the form says
-/// nothing past that node, and the node's DAG is read for an opaque
-/// value instead. A frozen node over the parameter symbols alone is no
-/// opaque value: it is a form too big for this budget. `None` outside a
-/// session.
-fn keeps_an_opaque_atom(id: SymId) -> Option<bool> {
+/// **Whether the early form of `id` keeps a node of `op`**, an
+/// [`SymOp::Opaque`] value (computed apart from the parameter symbols)
+/// or a [`SymOp::Place`] (a number the code chose), each of which the
+/// tier keeps as an unknown of its own. Read off the form's
+/// indeterminates, through every atom's arguments; where the walk froze
+/// a node on its budget, or poisoned the form, the form says nothing
+/// past that node, and the node's DAG is read for such a node instead.
+/// A frozen node over the parameter symbols alone keeps none: it is a
+/// form too big for this budget. `None` outside a session.
+fn keeps_a(id: SymId, op: SymOp) -> Option<bool> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
-        let opaque: std::collections::HashSet<u128> = sess
+        let held: std::collections::HashSet<u128> = sess
             .nodes
             .values()
-            .filter(|n| n.op == SymOp::Opaque)
-            .map(SymNode::opaque_indet)
+            .filter(|n| n.op == op)
+            .map(|n| match op {
+                SymOp::Place => n.place_indet(),
+                _ => n.opaque_indet(),
+            })
             .collect();
-        if opaque.is_empty() {
+        if held.is_empty() {
             return Some(false);
         }
-        let reaches_opaque =
-            |sess: &Session, from: SymId| sess.reaches_op(from, |op| op == SymOp::Opaque);
+        let reaches = |sess: &Session, from: SymId| sess.reaches_op(from, |o| o == op);
         let early = early_form(sess, id);
         if early.poisoned {
-            return Some(reaches_opaque(sess, id));
+            return Some(reaches(sess, id));
         }
         Some(any_indet(sess, &early, |x| {
-            opaque.contains(&x)
-                || (sess.node_of(SymId(x)).is_some() && reaches_opaque(sess, SymId(x)))
+            held.contains(&x) || (sess.node_of(SymId(x)).is_some() && reaches(sess, SymId(x)))
         }))
     })
 }
@@ -5045,6 +5134,55 @@ fn froze_on_its_budget(id: SymId) -> Option<bool> {
         Some(any_indet(sess, &early, |x| {
             sess.budget_frozen.contains_key(&SymId(x))
         }))
+    })
+}
+
+/// **The two parameter symbols whose difference the early form of `id`
+/// is**, in their order: `s₁, s₂` where that form is `c·(s₁ − s₂)` for a
+/// constant `c` over a constant denominator, or the absolute value of
+/// one such, so that reading one symbol for both makes it zero. `None`
+/// for any other form, a poisoned one, one that froze a node (which
+/// enters as an indeterminate of its own, no symbol), or outside a
+/// session.
+fn difference_of_two_params(id: SymId) -> Option<[ParamSymbol; 2]> {
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        let early = early_form(sess, id);
+        let sess = &*sess;
+        let symbol = |indet: u128| {
+            sess.nodes
+                .values()
+                .find(|n| n.op == SymOp::Param && indet_param(n.payload) == indet)
+                .map(|n| ParamSymbol(n.payload))
+        };
+        let mut form = &*early;
+        loop {
+            if form.poisoned {
+                return None;
+            }
+            form.den.as_constant()?;
+            match form.num.terms() {
+                [(a, ca), (b, cb)] => {
+                    let ([(x, 1)], [(y, 1)]) = (a.as_slice(), b.as_slice()) else {
+                        return None;
+                    };
+                    if !ca.add(cb)?.is_zero() {
+                        return None;
+                    }
+                    let (x, y) = (symbol(*x)?, symbol(*y)?);
+                    return Some([x.min(y), x.max(y)]);
+                }
+                // `|r|`, read as `r`: zero exactly where `r` is.
+                [(a, _)] => match (a.as_slice(), sess.atoms.get(&a.first()?.0)) {
+                    ([(_, 1)], Some(atom)) if atom.op == SymOp::Abs => {
+                        form = atom.args[0].as_deref()?;
+                    }
+                    _ => return None,
+                },
+                _ => return None,
+            }
+        }
     })
 }
 
@@ -5239,8 +5377,10 @@ impl<T> Sym<T> {
     pub fn param_over(symbol: ParamSymbol, value: T, lo: f64, hi: f64) -> Self {
         SESSION.with(|s| {
             if let Some(sess) = s.borrow_mut().as_mut() {
-                if sess.params.insert(indet_param(symbol.0), (lo, hi)) != Some((lo, hi)) {
+                let before = sess.params.insert(indet_param(symbol.0), (lo, hi));
+                if before != Some((lo, hi)) {
                     sess.points.clear();
+                    sess.reads.forget(indet_param(symbol.0), before.is_some());
                 }
                 if !sess.outer.is_empty() {
                     // One scope holds at most one environment (a part's
@@ -5369,7 +5509,7 @@ impl<T: Real> Sym<T> {
         // proof (`Interval`'s disjoint certified enclosures),
         // `Disputed` an inexact witness that could not tell (`f64`,
         // `Probe`). Both refuse identically here — nothing is recorded.
-        match self.value().register_equal(other.value(), tol) {
+        match self.own_number().register_equal(other.own_number(), tol) {
             refusal @ (SymRegistration::Contradicted | SymRegistration::Disputed) => {
                 count_registration_refused();
                 return refusal;
@@ -5463,8 +5603,8 @@ struct SymOf<F>(core::marker::PhantomData<F>);
 impl<F: crate::value_view::OverScalar> crate::value_view::OverScalar for SymOf<F> {
     type At<S: Real> = F::At<Sym<S>>;
 
-    fn map<S: Real, U: Real>(x: &F::At<Sym<S>>, f: impl crate::lift::Lift<S, U>) -> F::At<Sym<U>> {
-        F::map(x, crate::lift::Tangentless(|s: Sym<S>| s.lifted(&f)))
+    fn projected<S: Real>(x: &F::At<Sym<S>>) -> F::At<Sym<S::Value>> {
+        F::projected::<Sym<S>>(x)
     }
 }
 
@@ -5544,9 +5684,13 @@ impl<T: Real> Real for Sym<T> {
         Self::opaque(T::from_computed(x))
     }
 
+    fn from_place(x: f64) -> Self {
+        Self::place(T::from_place(x), x)
+    }
+
     /// The lane scalar's.
     fn told_reading(&self) -> crate::told::Reading {
-        self.value().told_reading()
+        self.own_number().told_reading()
     }
 
     fn zero() -> Self {
@@ -5591,11 +5735,11 @@ impl<T: Real> Real for Sym<T> {
     }
 
     fn is_poison(self) -> bool {
-        self.value().is_poison()
+        self.own_number().is_poison()
     }
 
     fn is_bounded(self) -> bool {
-        self.value().is_bounded()
+        self.own_number().is_bounded()
     }
 
     /// **The one scalar that RECORDS** rather than only witnessing —
@@ -5674,12 +5818,16 @@ impl<T: Real> Real for Sym<T> {
 // `T`'s bracket verbatim because the DAG holds no numbers of its own, and nothing in this impl
 // reads one — the two accessors forward and return
 impl<T: Bounds> Bounds for Sym<T> {
+    fn ends(self) -> Option<crate::Ends> {
+        self.own_number().ends()
+    }
+
     fn lo(self) -> f64 {
-        Bounds::lo(self.value())
+        Bounds::lo(self.own_number())
     }
 
     fn hi(self) -> f64 {
-        Bounds::hi(self.value())
+        Bounds::hi(self.own_number())
     }
 }
 
@@ -5687,8 +5835,21 @@ impl<T: Bounds> Bounds for Sym<T> {
 /// whole box is a question about the numeric channel, and the symbolic
 /// tier neither widens nor narrows the answer.
 impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
+    fn bracket_read(self) -> crate::Interval {
+        // owed(tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it) — the value's
+        //   own enclosure, read outside E12's read door
+        crate::Interval::from_certified(self)
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
-        self.value().certified_bracket()
+        self.own_number().certified_bracket()
+    }
+
+    const DOOR: bool = true;
+
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        let over = read::LaneBox::over_a_box(self.own_number())?;
+        read::bracket(self.node(), over).map(|x| (x.lo(), x.hi()))
     }
 
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
@@ -5715,7 +5876,7 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
 /// their forms — see [`SymOp::Hull`]).
 impl<T: SpanLocate> SpanLocate for Sym<T> {
     fn locate_spans<'a>(self, knots: &'a KnotVector) -> Option<SpanSet<'a>> {
-        self.value().locate_spans(knots)
+        self.own_number().locate_spans(knots)
     }
 
     fn enclosure_hull(self, other: Self) -> Self {
@@ -5723,15 +5884,15 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     }
 
     fn point_value(self) -> Option<f64> {
-        self.value().point_value()
+        self.own_number().point_value()
     }
 
     fn structure_positive(self) -> bool {
-        self.value().structure_positive()
+        self.own_number().structure_positive()
     }
 
     fn structure_bracket(self) -> Option<(f64, f64)> {
-        self.value().structure_bracket()
+        self.own_number().structure_bracket()
     }
 
     /// A constant only when this value's node is the literal of its
@@ -5742,7 +5903,7 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     /// (`constant_value`): expanding a form runs the session's work and
     /// moves the `SymCounts` a digest records, from inside a meter.
     fn plain_constant(self) -> Option<f64> {
-        let v = self.value().plain_constant()?;
+        let v = self.own_number().plain_constant()?;
         (self.node() == SymNode::literal(v).id()).then_some(v)
     }
 
@@ -5760,9 +5921,10 @@ impl<T: Decide> Sym<T> {
         #[cfg(feature = "probe")]
         let mark = crate::k_stats::sink_mark();
         note_witness(T::WITNESS);
-        let numeric = self.value().sign_within(band);
+        // read-door: value — the value's own reading, asked first and never past
+        let numeric = self.own_number().sign_within(band);
         if let Some(deferred) =
-            deferred::defer(self.node(), numeric, self.value().enclosure_probe())
+            deferred::defer(self.node(), numeric, self.own_number().enclosure_probe())
         {
             count_decision(false);
             return deferred;
@@ -5775,26 +5937,27 @@ impl<T: Decide> Sym<T> {
             })
         ) {
             count_decision(false);
-            report::record(&numeric, false, None, self.value().enclosure_probe());
+            report::record(&numeric, false, None, self.own_number().enclosure_probe());
             return numeric;
         }
         let domain_violation = matches!(&numeric, Err(e) if e.margin.is_invalid());
-        // A margin the point reading refutes is no identity, and the tier
-        // is asked nothing: the numeric answer below is what a climb that
-        // proved nothing returns.
+        // A margin the point reading refutes is no identity, and the
+        // identity test is asked nothing: the numeric answer below is what
+        // a climb that proved nothing returns. The read door still reads
+        // it over a box.
         let refuted = !domain_violation
             && matches!(T::WITNESS, crate::Witness::Exact)
             && point::refutes(self.node());
         let answered = if domain_violation || refuted {
             None
         } else {
-            discharge_checked(self.node(), self.value().enclosure_probe())
+            discharge_checked(self.node(), self.own_number().enclosure_probe())
         };
         count_decision(answered.is_some());
         if answered.is_some() {
             #[cfg(feature = "probe")]
             crate::k_stats::retag_at(mark, crate::k_stats::SampleOutcome::Symbolic);
-            report::record(&numeric, true, None, self.value().enclosure_probe());
+            report::record(&numeric, true, None, self.own_number().enclosure_probe());
             // The form decided; what the numeric channel saw is still
             // the reading a refusal reports.
             let margin = match numeric {
@@ -5805,21 +5968,42 @@ impl<T: Decide> Sym<T> {
                 margin: margin.as_proven(),
             });
         }
+        // **The read door**, for a margin the value and the identity test
+        // leave unsettled, or whose value is invalid, over a box
+        // ([`read`]). A value's in-band zero stands, as a definite sign
+        // does. Its answer is the decision's: settled, it is returned; not
+        // settled, it is what the shape report records beside the
+        // residual that blocked, as the value's answer is where the door
+        // is shut. An invalid value whose expression the door shows
+        // defined at every member and straddling is undecided, not
+        // invalid (`sym::read`'s `an_invalid_value_read_defined_and_straddling_is_undecided`).
+        let outcome = if numeric.is_err()
+            && let Some(over) = self.own_number().over_a_box()
+            && let Some(read) = read::read(self.node(), over, band)
+        {
+            if read.is_ok() {
+                report::record(&read, false, None, self.own_number().enclosure_probe());
+                return read;
+            }
+            read
+        } else {
+            numeric
+        };
         // The shape report wants the residual that BLOCKED — rendered
         // only when the instrument is installed, so an ordinary replay
         // never pays for it. A refuted margin has none: no form blocked
         // it, and the report records its numeric outcome alone.
         if report::active() && refuted {
-            report::record(&numeric, false, None, self.value().enclosure_probe());
+            report::record(&outcome, false, None, self.own_number().enclosure_probe());
         } else if report::active() {
             #[cfg(feature = "sym-profile-testing")]
             let origin = profile::set_origin(profile::Origin::Report);
             let text = report::render_node(self.node());
             #[cfg(feature = "sym-profile-testing")]
             profile::set_origin(origin);
-            report::record(&numeric, false, text, self.value().enclosure_probe());
+            report::record(&outcome, false, text, self.own_number().enclosure_probe());
         }
-        numeric
+        outcome
     }
 }
 

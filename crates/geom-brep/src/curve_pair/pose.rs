@@ -1567,9 +1567,15 @@ fn line_line<T: Decide>(
     let mid = a0 + u1.get() * at.mid();
     let off = unit2.distance(mid);
     let (arm, over) = span_reaches(a, b, mid);
+    // Placed from `a`'s span start along its carrier: the offset to `b`'s
+    // span start is the two stored origins' difference first, then the
+    // two parameter terms, so its rounding is the carriers' separation and
+    // the spans' own, never the coordinates'.
     let crossing = || {
-        let along = (o2 - o1).cross(u2.get()).dot(n) / s.powi(2);
-        let point = o1 + u1.get() * along;
+        let ((ta0, _), (tb0, _)) = (a.params(), b.params());
+        let w = (o2 - o1) + (d2.get() * tb0 - d1.get() * ta0);
+        let along = w.cross(u2.get()).dot(n) / s.powi(2);
+        let point = o1 + (d1.get() * ta0 + u1.get() * along);
         Pose::Generic(vec![Candidate {
             point,
             ta: la.param(point),
@@ -2340,8 +2346,11 @@ fn coplanar_ellipses<T: Decide>(
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let jet = |theta: T| level.jet_at(theta).map(geom_core::Rounded::exact);
     let local = Local {
-        at: &jet,
-        fourth: level.fourth(),
+        at: crate::half_angle::LocalJet::Charged(&jet),
+        fourth: crate::half_angle::Fourth::Everywhere {
+            bound: level.fourth(),
+            per_metre: None,
+        },
         degree: 2,
     };
     let residual = |theta: T| geom::level_clearance(kb.level_at(ka.point_at(theta)), small);
@@ -2520,7 +2529,7 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
 /// **At an enclosure the belly is one real read two ways**, and the
 /// result is their meet ([`geom_core::Real::meet_readings`]). A frame at
 /// an enclosure scalar holds a rotation: one lifted from `f64`
-/// ([`geom_core::RigidMotion::map_scalar`]) encloses the polar factor of
+/// (`RigidMotion`'s walk) encloses the polar factor of
 /// its stored axes, and so does `RigidMotion::squared` (through
 /// `squared_as_stated`); `squared_about` squares at the scalar; the exact
 /// axis mints state orthonormal points. Both `belly_along` and the

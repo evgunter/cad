@@ -1706,7 +1706,7 @@ mod tests {
                 && axis.dot(seam).abs() < 1e-15,
             "a parallel off the apex is the cone's circle there, its seam toward its start: {c:?}"
         );
-        let lifted = cone.map_scalar(geom_core::lift::Embed);
+        let lifted = cone.fixture_at(geom_core::lift::Embed);
         let straddle = Point2::new(
             geom_core::Interval::from_f64(0.3),
             geom_core::Interval::from_bounds(-1e-12, 1e-12),

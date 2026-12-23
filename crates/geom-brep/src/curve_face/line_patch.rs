@@ -131,12 +131,8 @@ use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
-use crate::pcurve_cache::spline_incidence::{Cell as CutCell, Control, Cut, Fraction};
+use crate::pcurve_cache::spline_incidence::{Cell, Control, Cut, Fraction};
 use crate::roots::Unsettled;
-
-/// A cut's cell carrying values alone: the arm decides on values and
-/// reads no rounding ([`crate::pcurve_cache::spline_incidence::Carry`]).
-type Cell<T> = CutCell<T, T>;
 
 /// A residual's coefficient against the band: whether a region's points
 /// all stand off one plane through the line. The spline face door's own
@@ -219,25 +215,10 @@ pub struct PatchCrossing<T> {
 /// other, is the walk's own proof (its cone and its winding), which a
 /// reader cannot make again from two parameters, so it is never a pair
 /// of numbers a caller states.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Advance<T> {
     lo: T,
     hi: T,
-}
-
-/// **A dual's region on its value channel**, as
-/// [`crate::half_angle::Bisected`]'s.
-impl<B: Real, D> Advance<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: Real<Value = B>,
-{
-    pub(crate) fn on_value_channel(&self) -> Advance<B> {
-        let Self { lo, hi } = self;
-        Advance {
-            lo: lo.without_tangent(),
-            hi: hi.without_tangent(),
-        }
-    }
 }
 
 impl<T: Real> Advance<T> {
@@ -641,6 +622,7 @@ impl<T: Decide> Walk<T> {
         [n1, n2].into_iter().any(|n| {
             self.points(region).all(|x| {
                 !matches!(
+                    // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
                     decide(PAST_THE_BAND, Margin::of(x.dot(n)), self.band),
                     Ok(Sign::Positive | Sign::Negative)
                 )
@@ -1119,7 +1101,7 @@ pub fn read_measured<T: Decide>(
 ) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
     let o = line.origin;
     let about = Vec3::new(o.x, o.y, o.z);
-    let Some(Cut { cells, pu, pv }) = Cut::<T, T>::of(chart, about) else {
+    let Some(Cut { cells, pu, pv }) = Cut::<T>::of(chart, about) else {
         return Err(PatchRefusal::Whole(MeetFault::Unsupported {
             pose: "a spline chart that does not cut to Bézier cells",
         }));
@@ -1301,7 +1283,7 @@ fn cut(rect: [f64; 4], fraction: Fraction, along_u: bool) -> ([f64; 4], [f64; 4]
     let f = match fraction {
         Fraction::Half => 0.5,
         Fraction::ThreeEighths => 0.375,
-        Fraction::At(f) => f.value,
+        Fraction::At(f) => f,
     };
     let k = if along_u { 0 } else { 2 };
     let at = rect[k] + f * (rect[k + 1] - rect[k]);
@@ -1486,7 +1468,7 @@ mod rows {
             origin: Point3::new(on(0.0), on(0.5), on(0.4)),
             dir: UnitVec3::new(Vec3::new(on(1.0), on(0.0), on(0.0)), "row", band()).unwrap(),
         };
-        let chart = quarter().map_scalar(on);
+        let chart = quarter().fixture_at(on);
         let found = read(&l, (on(0.0), on(3.0)), &chart, band()).expect("a transverse crossing");
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].incidence, Sign::Positive);
@@ -1503,7 +1485,7 @@ mod rows {
             origin: Point3::new(on(o[0]), on(o[1]), on(o[2])),
             dir: UnitVec3::new(Vec3::new(on(d[0]), on(d[1]), on(d[2])), "row", band()).unwrap(),
         };
-        let chart = twisted().map_scalar(on);
+        let chart = twisted().fixture_at(on);
         let found = read(&l, (on(0.0), on(5.85)), &chart, band()).expect("two crossings");
         assert_eq!(found.len(), 2, "{found:?}");
     }

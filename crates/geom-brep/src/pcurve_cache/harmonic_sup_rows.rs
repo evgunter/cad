@@ -27,7 +27,7 @@ pub(super) fn zero() -> f64 {
 }
 
 pub(super) fn lift_pcurve(p: &Pcurve<f64>) -> Pcurve<Interval> {
-    p.map_scalar(geom_core::lift::Embed)
+    p.fixture_at(geom_core::lift::Embed)
 }
 
 /// The sampled `max |S(P(t)) − C(t)|` of `stored` against `carrier`
@@ -67,8 +67,8 @@ pub(super) fn certifies(
         lift_pcurve(stored),
         f(t0),
         f(t1),
-        &carrier.map_scalar(geom_core::lift::Stated(f)),
-        &surface.map_scalar(geom_core::lift::Stated(&f)),
+        &carrier.fixture_at(geom_core::lift::Stated(f)),
+        &surface.fixture_at(geom_core::lift::Stated(&f)),
         band(),
     )
     .unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}"));
@@ -457,8 +457,8 @@ fn certifies_projected(
     )
     .unwrap_or_else(|e| panic!("{what}: certifies at f64: {e:?}"));
     let f = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
-    let surface_i = surface.map_scalar(geom_core::lift::Stated(&f));
+    let carrier_i = carrier.fixture_at(geom_core::lift::Stated(f));
+    let surface_i = surface.fixture_at(geom_core::lift::Stated(&f));
     let image_i = projected::project(&carrier_i, Some((f(t0), f(t1))), &surface_i, band())
         .unwrap_or_else(|e| panic!("{what}: projects at Interval: {e:?}"));
     let image_i = shift_frame(image_i, frame_moves(stored, carrier, surface, (t0, t1)));
@@ -661,8 +661,8 @@ fn a_tilt_in_the_band_decides_no_class() {
         };
         let derived_at = || {
             let (c, s) = (
-                carrier.map_scalar(geom_core::lift::Stated(at)),
-                surface.map_scalar(geom_core::lift::Stated(&at)),
+                carrier.fixture_at(geom_core::lift::Stated(at)),
+                surface.fixture_at(geom_core::lift::Stated(&at)),
             );
             derive_harmonic(&c, &s, Placement::own(&c, &s), band()).map(|_| ())
         };
@@ -683,8 +683,8 @@ fn a_tilt_in_the_band_decides_no_class() {
             let (minted, minted_at) = (
                 chart_pcurve(&carrier, surface, band()),
                 chart_pcurve(
-                    &carrier.map_scalar(geom_core::lift::Stated(at)),
-                    &surface.map_scalar(geom_core::lift::Stated(&at)),
+                    &carrier.fixture_at(geom_core::lift::Stated(at)),
+                    &surface.fixture_at(geom_core::lift::Stated(&at)),
                     band(),
                 ),
             );
@@ -777,8 +777,8 @@ fn a_circle_near_a_pole_the_general_lane_cannot_image_ends_not_yet() {
             geom_core::Size::fixture((1.0 - h * h).sqrt()),
             Vec3::unit_y(),
         )
-        .map_scalar(geom_core::lift::Stated(&at));
-        let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
+        .fixture_at(geom_core::lift::Stated(&at));
+        let sphere = unit_sphere().fixture_at(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);
         PcurveCache::certify(image, at(0.0), tau, &carrier, &sphere, band()).map(|_| ())
@@ -868,8 +868,8 @@ fn an_in_band_class_on_the_sphere_takes_the_projected_lane() {
             geom_core::Size::fixture(rho),
             Vec3::unit_x(),
         )
-        .map_scalar(geom_core::lift::Stated(&at));
-        let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
+        .fixture_at(geom_core::lift::Stated(&at));
+        let sphere = unit_sphere().fixture_at(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);
         PcurveCache::certify(image.clone(), at(0.0), tau, &carrier, &sphere, band())?;
