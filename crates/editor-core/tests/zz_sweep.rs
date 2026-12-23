@@ -389,7 +389,7 @@ fn zz_width() {
                 let Some(v) = f.value(*id).filter(|_| assembled) else {
                     continue;
                 };
-                let Ok(framed) = v.payload.one_body() else {
+                let Some(Some(framed)) = v.payload.one_body() else {
                     continue;
                 };
                 let body = framed.body();
