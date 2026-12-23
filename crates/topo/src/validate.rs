@@ -13562,7 +13562,19 @@ where
         return None;
     }
     let body = of.body();
-    let crossing = match embedded_at_rest(of, faces, asked, band, crate::clearance::Budgets { max_cell_depth: crate::clearance::measured_depth(), ..GATE_BUDGETS }).verdict {
+    let began = std::time::Instant::now();
+    let report = embedded_at_rest(of, faces, asked, band, crate::clearance::Budgets { max_cell_depth: crate::clearance::measured_depth(), ..GATE_BUDGETS });
+    if let Some(dir) = std::env::var_os("QLOG") {
+        use std::io::Write as _;
+        let r = &report.receipt;
+        let mut v = format!("{:?}", report.verdict);
+        v.truncate(170);
+        let name = std::path::Path::new(&dir).join(std::env::var("NEXTEST_TEST_NAME").unwrap_or_else(|_| std::process::id().to_string()).replace(':', "_"));
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(name) {
+            let _ = writeln!(f, "{}\t{}\t{}\t{}\t{:.4}\t{v}", body.faces().count(), r.splits, r.discharged, r.certified, began.elapsed().as_secs_f64());
+        }
+    }
+    let crossing = match report.verdict {
         Embedding::Embedded => return None,
         Embedding::Refused(refusal) => {
             if std::env::var_os("PREFUSE").is_some() { eprintln!("REFUSED {refusal:?}"); }
