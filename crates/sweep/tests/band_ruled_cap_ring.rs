@@ -30,7 +30,8 @@
 
 use crate::band_planar_consume::poly;
 use crate::common::interval::iv;
-use geom_core::{Bounds, Decide, Interval, Point2, Real, Sign, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Decide, Interval, Point2, Real, Sign, Tol};
 use profile::{ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, Convexity, fillet_edges};
 use sweep::test_support::{
