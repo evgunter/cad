@@ -1444,10 +1444,10 @@ impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
 ///
 /// # On the spelling
 ///
-/// `Self: Real` (the supertrait, which for a dual means
+/// `Self: SpanLocate` (the supertrait, which for a dual means
 /// `T: KinkJacobian`) plus a **sole** `Bounds` on the base scalar, rather
 /// than the file's usual `T: X + KinkJacobian`. It says the obligation
-/// directly: a dual brackets iff it is a `Real` over a bracket-carrying
+/// directly: a dual brackets iff it is a kernel scalar over a bracket-carrying
 /// scalar.
 ///
 /// It is **not** thereby "satisfied by construction": in the equivalent
@@ -1460,9 +1460,13 @@ impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
 // directly; the gate's KNOWN GAP 2 sanctions this exact spelling
 impl<T, D> Bounds for Dual<T, D>
 where
-    Self: Real,
+    Self: crate::spline::SpanLocate,
     T: Bounds,
 {
+    fn ends(self) -> Option<crate::Ends> {
+        self.value.ends()
+    }
+
     fn lo(self) -> f64 {
         self.value.lo()
     }

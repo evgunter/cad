@@ -1,5 +1,5 @@
-//! **The session box** (D4 ¶4; `crates/geom-core/README.md`, "Float
-//! rounding"): one predicate over the region a body occupies, never a
+//! **The session box** (D4 ¶4; `crates/geom-core/README.md`, "The
+//! session box"): one predicate over the region a body occupies, never a
 //! carrier's stored terms. The box bounds each coordinate
 //! (`[tolerance.units]`), so it is a cube, and the measure is the
 //! largest `|coordinate|`.

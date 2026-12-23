@@ -2,11 +2,12 @@
 id: main-red-pr-9015-moves-the-wide-barred-walls-mesh-goldens
 kind: issue
 title: main red: PR 9015 moved wide_barred_wall's two d9 mesh digests and did not re-pin them
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
 cost: E
 refs: [9015]
+branch: oneround/main-reds
 ---
 
 ## Finding
