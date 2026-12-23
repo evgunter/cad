@@ -362,7 +362,7 @@ fn a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face() {
 /// pinched at one vertex, and props refuses it by name
 /// (`props_cone_apex_vertices`) at the gate. The union fills the gap
 /// and builds at its closed form, its region, tier 3′ and a watertight
-/// mesh.
+/// mesh, and is embedded.
 #[test]
 fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
     let theta = 5.5f64;
@@ -423,6 +423,24 @@ fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
                 topo::validate_pseudomanifold(&body.body, body.contacts(), tol()),
                 Ok(()),
                 "w ∪ b: tier 3′ over the result's contacts"
+            );
+            // The cone face's loop passes the apex twice, so a cell in the gap
+            // between its sectors has a farther ruling's face side, and holds
+            // none of the face (`topo::injective`'s `vacuous`).
+            let report = topo::clearance::embedded(
+                &body.body.geometric(),
+                body.body.faces().map(|(k, _)| k).collect(),
+                geom_core::Band::linear(tol()).unwrap(),
+                topo::clearance::Budgets {
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            );
+            assert_eq!(
+                report.verdict,
+                topo::clearance::Embedding::Embedded,
+                "w ∪ b: {:?}",
+                report.receipt
             );
             let m = mesh::tessellate(&body.body, 5e-3, tol())
                 .unwrap_or_else(|e| panic!("w ∪ b: tessellate: {e:?}"));

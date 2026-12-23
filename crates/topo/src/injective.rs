@@ -7344,15 +7344,22 @@ fn placed(
     }
 }
 
-/// **Whether a cell no near line reaching it ([`meets`]) has on its
-/// face side holds none of the face.** No near line crosses the cell, a
-/// line on whose face side it lies meets it only at its edges' ends, and
-/// every other edge is clear of its ball, so the cell holds no boundary
-/// in its interior: it is wholly in the face or wholly out. It is out where one of the lines
+/// **Whether a cell no near line clips ([`present_chart_in`]) holds none
+/// of the face.** No near line crosses the cell: it lies outside a line, or
+/// on its face side farther off than the cell is wide, or meets it only at
+/// its edges' ends ([`meets`]). Every other edge is clear of its ball. So the
+/// cell holds no boundary in its interior: it is wholly in the face or
+/// wholly out. It is out where one of the lines
 /// TOUCHES it — the cell's points beside the line are then on its
 /// non-face side — along an edge that covers the cell's whole side, so
 /// the edge, not its end, is what the cell is beside. A line apart from
 /// the cell says nothing: the face may come back between them.
+///
+/// **A farther line that has the cell on its face side does not change
+/// that**: which side of it the cell lies on says what is beside that line,
+/// and not what is in the cell. So it is where a face's loop passes a cone's
+/// apex more than once: a cell in the gap between two of its sectors lies
+/// on the face side of the far ruling of each.
 ///
 /// What is read is `rect`, the cell clipped to the face's sheet
 /// ([`sheets`]): the face's part of the cell lies in it, so a cell
@@ -7367,6 +7374,13 @@ fn placed(
 /// A line within [`few_ulps`] of the cell's side touches it, as a line
 /// placed by whole turns is rounded. **That is an ε concession**: a
 /// face that truly comes back in a gap that narrow goes unread.
+///
+/// **The strip the touch drops is the neighbour's to read.** Where the line
+/// lies inside the cell by the touch, the strip of the cell across it, and
+/// the line itself, are the face's and go unread here. The cell across that
+/// side has the line on its face side and nearer than its own width, so
+/// its rectangle is moved out to the line ([`move_side`]) and holds the
+/// strip. The windows' cells cover the face, so there is such a cell.
 ///
 /// **The touching line's edges run on past the corners they end at**
 /// ([`run_on`]): an edge that ends at a vertex it shares, by key, with a
@@ -8063,8 +8077,7 @@ fn present_chart_in<'a>(
     let mut clips: Vec<Clip> = Vec::new();
     let mut outside: Vec<(Side, Interval, usize)> = Vec::new();
     // Whether some near line whose edges reach the cell has it on its
-    // face side: then no line it lies outside of can say the cell holds
-    // none of the face.
+    // face side: then the cell may hold the face though no line clips it.
     let mut inside = false;
     let mut beside: Vec<(Side, Interval, usize, bool)> = Vec::new();
     // A whole patch keeps its cell, so a side its chart collapses to a
@@ -8153,12 +8166,15 @@ fn present_chart_in<'a>(
             clips.push(Clip::line(side, line, vec![ei]));
         }
     }
-    if !inside && !outside.is_empty() {
-        return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
-            Ok(Presentation::Vacuous)
-        } else {
-            Err(Unpresented::Local(None))
-        };
+    // A cell no line clips may hold none of the face; one that lies on no
+    // line's face side is read only so.
+    if clips.is_empty() && !outside.is_empty() {
+        if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
+            return Ok(Presentation::Vacuous);
+        }
+        if !inside {
+            return Err(Unpresented::Local(None));
+        }
     }
     // Lines on one side are one line where they hold one common value,
     // or where their edges are joined end to end by key ([`joints`]),
@@ -70026,6 +70042,130 @@ mod focal_rows {
             ],
             "each presented as the run, on its side, on its cell"
         );
+    }
+
+    /// **A cone face whose loop passes the apex twice**: two sectors,
+    /// `-2 ≤ u ≤ -1` and `1 ≤ u ≤ 2`, from the apex to the rim `v = 2`,
+    /// joined past `v = 1`; the gap between them is not the face. Edges 0
+    /// and 2 are the gap's rulings and edge 1 its rim, the ruling at
+    /// `u = -1` run only to `v = reach` and there, where that is not `1`,
+    /// to a vertex of its own.
+    fn twice_through_the_apex(reach: f64) -> Boundary {
+        let end = if reach == 1.0 { 2 } else { 9 };
+        let at = |n: u64, u: f64, v: f64| (vertex(n), on_cone(u, v));
+        Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![
+                line_rim(10, [1, end], Axis::U, (-1.0, 0.0), (-1.0, reach)),
+                line_rim(11, [2, 3], Axis::V, (-1.0, 1.0), (1.0, 1.0)),
+                line_rim(12, [3, 1], Axis::U, (1.0, 1.0), (1.0, 0.0)),
+                line_rim(13, [1, 4], Axis::U, (2.0, 0.0), (2.0, 2.0)),
+                line_rim(14, [4, 5], Axis::V, (2.0, 2.0), (-2.0, 2.0)),
+                line_rim(15, [5, 1], Axis::U, (-2.0, 2.0), (-2.0, 0.0)),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), origin()),
+                at(2, -1.0, 1.0),
+                at(3, 1.0, 1.0),
+                at(4, 2.0, 2.0),
+                at(5, -2.0, 2.0),
+                at(9, -1.0, reach),
+            ]),
+            extent: Some([(-2.0, 2.0), (0.0, 2.0)]),
+            walk: None,
+            facts: None,
+        }
+    }
+
+    /// Whether [`present_chart`] of `b` in `u × v`, every edge near and
+    /// none shared, is `Vacuous`, and the rectangle's `u` where it is
+    /// presented.
+    fn in_the_gap(b: &Boundary, u: (f64, f64), v: (f64, f64)) -> (bool, Option<(f64, f64)>) {
+        let s = cone();
+        let local = Local {
+            edges: (0..b.edges.len()).collect(),
+            vertices: Vec::new(),
+        };
+        let piece = Piece {
+            toward: None,
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        match present_chart(&piece, &[], &[], band()) {
+            Ok(Presentation::Vacuous) => (true, None),
+            Ok(Presentation::Of(q)) => (false, Some(q.x)),
+            _ => (false, None),
+        }
+    }
+
+    /// **A cell in the gap between two sectors of a cone's face at its apex
+    /// holds none of it, though a farther ruling has the cell on its face
+    /// side** ([`vacuous`]): beside each of the gap's rulings, down to the
+    /// apex and clear of it, on the stored sheet and a turn round. And it is
+    /// read so only where it is: not where the cell
+    ///
+    /// - lies on the ruling's face side, or touches neither ruling;
+    /// - runs on across the gap's other ruling, or up across its rim, into
+    ///   the face;
+    /// - touches the ruling's line past the end of its edge, which stops
+    ///   short at a vertex of its own: the face may come round it.
+    ///
+    /// Red if a farther line's face side is asked, if a cell a line clips is
+    /// asked, or if the touching edge need not cover the cell's side.
+    #[test]
+    fn a_cell_in_the_gap_between_two_sectors_at_a_cones_apex_is_vacuous() {
+        let b = twice_through_the_apex(1.0);
+        let short = twice_through_the_apex(0.5);
+        for turn in [0.0, TURN, -TURN] {
+            for (b, u, v, empty, what) in [
+                (&b, (-1.0, -0.9), (0.0, 0.1), true, "beside the low ruling"),
+                (&b, (0.9, 1.0), (0.0, 0.1), true, "beside the high ruling"),
+                (&b, (-1.0, -0.9), (0.4, 0.5), true, "clear of the apex"),
+                (&b, (-1.1, -1.0), (0.0, 0.1), false, "on its face side"),
+                (&b, (-0.6, -0.5), (0.0, 0.1), false, "touching neither"),
+                (&b, (-1.0, 1.5), (0.4, 0.5), false, "across the gap"),
+                (&b, (-1.0, -0.9), (0.9, 1.1), false, "up across the rim"),
+                (
+                    &short,
+                    (-1.0, -0.9),
+                    (0.3, 0.4),
+                    true,
+                    "beside a short edge",
+                ),
+                (&short, (-1.0, -0.9), (0.45, 0.55), false, "past its end"),
+            ] {
+                let got = in_the_gap(b, (u.0 + turn, u.1 + turn), v);
+                assert_eq!(got.0, empty, "{what}, turned {turn}: {got:?}");
+            }
+        }
+    }
+
+    /// **What the touch drops of one cell the cell across the line reads**
+    /// ([`vacuous`]): the walk's cut beside the gap's low ruling a rounding
+    /// into the face. The gap's cell, which holds that strip of the face, is
+    /// `Vacuous`; the cell across the cut stops short of the ruling, and its
+    /// rectangle reaches it. Red if the neighbour's rectangle is not moved
+    /// out to the line.
+    #[test]
+    fn the_strip_a_vacuous_cell_drops_is_in_its_neighbours_rectangle() {
+        let b = twice_through_the_apex(1.0);
+        let cut = -1.0 - 0.5 * few_ulps(1.0);
+        assert!(cut < -1.0);
+        let v = (0.4, 0.5);
+        assert_eq!(in_the_gap(&b, (cut, -0.9), v), (true, None));
+        let (_, across) = in_the_gap(&b, (-1.1, cut), v);
+        let (_, high) = across.expect("the cell across is presented");
+        assert!(high >= -1.0, "its rectangle reaches the ruling: {high}");
     }
 }
 
