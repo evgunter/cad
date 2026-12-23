@@ -5,7 +5,7 @@
 //! build does.
 //!
 //! It is a build and not a certificate, and only the gap's readings
-//! (`curve_carrier_gap`) are compared. Both nodes' records part from the
+//! (`CarrierRead::Gap`) are compared. Both nodes' records part from the
 //! `f64` build's at `point_in_loop_arm`, and the union leaves other
 //! questions undecided over the box (`curve_pair_meet_same`,
 //! `curve_pair_pose_parallel`).
