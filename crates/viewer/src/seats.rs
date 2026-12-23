@@ -458,7 +458,7 @@ impl core::fmt::Display for SeatEvent {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -1119,11 +1119,11 @@ pub(crate) const NONE_PICKED: &str = "none picked";
 /// **An open pick, named by its role** — `role: none picked`, the item a
 /// held-picks line gives an open seat, and the blend tool's edge line
 /// with no edge held.
-pub(crate) fn open_pick(role: impl crate::tree::Plain) -> String {
+pub(crate) fn open_pick(role: impl crate::nodes::Plain) -> String {
     format!("{role}: {NONE_PICKED}")
 }
 
-pub(crate) fn picks_line<R: crate::tree::Plain>(
+pub(crate) fn picks_line<R: crate::nodes::Plain>(
     picks: impl IntoIterator<Item = (R, Option<pncad::document::Sentence>)>,
 ) -> pncad::document::Sentence {
     use pncad::document::Sentence;

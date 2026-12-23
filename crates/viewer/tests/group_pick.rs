@@ -16,12 +16,12 @@ use crate::common;
 
 use pncad::document::{Bodies, BodyRead, Doc, Node, Operand, ProfileProgram, RecipeNodeId, VarId};
 use pncad::geom_core::Tol;
+use viewer::nodes::PickedEntity;
 use viewer::placement::{PlaceAsk, PlacementEditor};
 use viewer::session::{
     DocSession, FaceSelection, PatternRuleSpec, Relating, Selection, SessionOp, Stopped,
 };
 use viewer::tools::{ToolKind, Tools};
-use viewer::tree::PickedEntity;
 use viewer::world::{Picture, placements_through};
 
 /// The small box, standing on the origin and taller than the wide one.
@@ -476,7 +476,7 @@ fn each_offer_names_what_the_document_it_makes_leaves_behind() {
         drawn(session)
             .into_iter()
             .filter(|&node| doc.node_space(node) == Some(space))
-            .map(|node| viewer::tree::spelled(&doc.spoken(node)))
+            .map(|node| viewer::nodes::spelled(&doc.spoken(node)))
             .collect()
     };
     assert!(session.perform(here.op).refusal.is_none());
@@ -553,8 +553,8 @@ fn into_names_the_reader_it_would_strand() {
     common::into_space(&mut session, placed, space);
     session.pump();
     let built = |node| {
-        let row = common::row_of(&session.tree_rows(), node).status.clone();
-        row == viewer::tree::RowStatus::Ok
+        let row = common::row_of(&session.node_rows(), node).status.clone();
+        row == viewer::nodes::RowStatus::Ok
     };
     assert!(!built(ridden), "the rider fails, as said");
     assert!(built(placed), "and the box moved does not");

@@ -19,6 +19,8 @@ use crate::drafts::{Buffered, CommitFault, Drafts, PROFILE_NOUN};
 use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
 use crate::frame::{self, Tone};
 use crate::marks::{PairRole, Referent, Shown};
+use crate::nodes;
+use crate::nodes::DrawnBody;
 use crate::parts::{PartChooser, PartEntry, Unpickable, UnreadFile};
 use crate::placement::{MATE_KINDS, PlacementEditor, SeatHolds, SeatSaid};
 use crate::props::{Notation, WorkingNotation as _};
@@ -28,8 +30,6 @@ use crate::session::{
 };
 use crate::theme::Theme;
 use crate::tools::{FormKind, ToolKind, ToolNotice};
-use crate::tree;
-use crate::tree::DrawnBody;
 use crate::widgets::{CANCEL, count_field, door};
 
 /// **The smallest instance index the part form offers.**
@@ -1316,7 +1316,7 @@ const TUBE_NOUN: &str = "Tube";
 const HOLLOW_TUBE_NOUN: &str = "Hollow tube";
 
 /// The kind noun of the node a part chooser's pick mints, which its
-/// label is not counted by ([`tree::proposed_instance_label`]).
+/// label is not counted by ([`nodes::proposed_instance_label`]).
 #[cfg(test)]
 pub(crate) const INSTANCE_NOUN: &str = "Instance";
 
@@ -1776,7 +1776,7 @@ impl ViewerBehavior<'_> {
         });
         let waiting = tool
             .awaiting_half()
-            .map(|split| (0, crate::tree::spelled(split)));
+            .map(|split| (0, crate::nodes::spelled(split)));
         if let Some((_, half)) = half_rows(ui, waiting, &self.theme) {
             // The open tool takes the half itself, as a test drives it;
             // the panel is drawn over what it opened next frame.
@@ -1922,7 +1922,7 @@ impl ViewerBehavior<'_> {
             if reading > 0 && tool.target() != Some(loaded) {
                 // It arrives when a run lands, so it is a block of the
                 // hold: a row under a resting pointer stays put.
-                let space = crate::tree::said(
+                let space = crate::nodes::said(
                     &pncad::document::Said(
                         &doc.spoken_space(old),
                         pncad::document::Speaker::of(doc),
@@ -2537,7 +2537,7 @@ impl ViewerBehavior<'_> {
 
     /// The `Add part…` chooser, while it is open: the open document's own
     /// directory, listed as parts, one click inserting an instance of
-    /// one, labelled after its part ([`tree::proposed_instance_label`]):
+    /// one, labelled after its part ([`nodes::proposed_instance_label`]):
     /// the label is named by the pick, so no field proposes one before it.
     ///
     /// **The listing is the session's read of its folder**
@@ -2636,7 +2636,7 @@ impl ViewerBehavior<'_> {
                     |stem| stem.to_string_lossy().into_owned(),
                 );
                 let label =
-                    tree::proposed_instance_label(self.session.committed_doc(), entry.id, &stem);
+                    nodes::proposed_instance_label(self.session.committed_doc(), entry.id, &stem);
                 self.ops.push(match (label, Creation::of(op)) {
                     (Some(label), Ok(creation)) => SessionOp::CreateLabelled { creation, label },
                     (_, Ok(creation)) => creation.into_op(),
@@ -2694,7 +2694,7 @@ impl ViewerBehavior<'_> {
         let into = space.as_ref().map(|&space| {
             format!(
                 "a datum in {}",
-                crate::tree::said(
+                crate::nodes::said(
                     &pncad::document::Said(
                         &doc.spoken_space(space),
                         pncad::document::Speaker::of(doc)
@@ -2923,7 +2923,7 @@ impl ViewerBehavior<'_> {
                     // pushing the button out of the pane.
                     let said = match tool.datum() {
                         Some(datum) if plane => {
-                            crate::tree::said(&pncad::document::sentence!(speaker.mention(datum)))
+                            crate::nodes::said(&pncad::document::sentence!(speaker.mention(datum)))
                         }
                         _ => crate::drafts::latch_said(held, speaker),
                     };
@@ -2987,7 +2987,7 @@ impl ViewerBehavior<'_> {
                                 .into_iter()
                                 .flat_map(|tool| [tool.face(), tool.trace()])
                                 .flatten()
-                                .find_map(|held| crate::tree::cause_row(held.face().node, ev))
+                                .find_map(|held| crate::nodes::cause_row(held.face().node, ev))
                         })
                     }
                     _ => None,
@@ -3061,7 +3061,7 @@ impl ViewerBehavior<'_> {
     /// outside the collapsed creation sections ([`Self::create_ui`]).
     ///
     /// Each button inserts its node at default values, labelled `Kind N`
-    /// ([`tree::proposed_label`]), as one undo step, and the node is
+    /// ([`nodes::proposed_label`]), as one undo step, and the node is
     /// then selected ([`SessionOp::selects_what_it_makes`]), so its
     /// Properties slot rows are where every value is written. The
     /// revolve's axis is placed off the profile's extent in the
@@ -3431,7 +3431,7 @@ impl ViewerBehavior<'_> {
             return;
         };
         let by = frame::landed_speaker(self.session.landed_pair());
-        let node = crate::tree::said(&pncad::document::sentence!(by.node(tool.node())));
+        let node = crate::nodes::said(&pncad::document::sentence!(by.node(tool.node())));
         // What moves with a profile put on another frame, read once per
         // document change (`DocSession::moved_with`).
         let moves = tool
@@ -3642,7 +3642,7 @@ impl ViewerBehavior<'_> {
             ui.weak(match target {
                 Some(target) => format!(
                     "{count} edges picked on {}",
-                    crate::tree::said(&Said(&target, Speaker::of(doc)).sentence())
+                    crate::nodes::said(&Said(&target, Speaker::of(doc)).sentence())
                 ),
                 None => open_pick(EdgeRole::Blended.name()),
             })
@@ -3750,7 +3750,7 @@ impl ViewerBehavior<'_> {
     /// **A create form's label field** (DESIGN.md Band 1, "Node
     /// labels"): the text its node will be labelled with, editable.
     /// Until the person types, it shows the proposal for this moment
-    /// ([`tree::proposed_label`], `Kind N`); nothing is stored until
+    /// ([`nodes::proposed_label`], `Kind N`); nothing is stored until
     /// the form commits ([`Self::push_labelled`]), and a field left
     /// blank commits no label.
     fn creation_label_row(&mut self, ui: &mut egui::Ui, noun: &'static str) {
@@ -3771,7 +3771,7 @@ impl ViewerBehavior<'_> {
             .get(noun)
             .cloned()
             .unwrap_or_else(|| {
-                tree::proposed_label(self.session.doc(), noun)
+                nodes::proposed_label(self.session.doc(), noun)
                     .map(|label| label.as_str().to_owned())
                     .unwrap_or_default()
             })
@@ -4067,7 +4067,7 @@ mod tests {
             painted_text(|ui| {
                 crate::widgets::message_toned(
                     ui,
-                    crate::tree::said(&tool.line(Speaker::of(&doc))),
+                    crate::nodes::said(&tool.line(Speaker::of(&doc))),
                     &Theme::DEFAULT,
                     Tone::Advisory,
                 );
@@ -4134,14 +4134,15 @@ mod tests {
         let mut tool = crate::combine::SplitTool::new();
         tool.pick(&doc, split);
         let mut chosen = None;
-        let drawn = painted_after_clicking(crate::tree::split_half_label(SplitHalf::Below), |ui| {
-            let by = Speaker::of(&doc);
-            if let Some(choice) =
-                seats_row(ui, tool.seats(), by, &Theme::DEFAULT, &doc, &mut Vec::new())
-            {
-                chosen = Some(choice);
-            }
-        });
+        let drawn =
+            painted_after_clicking(crate::nodes::split_half_label(SplitHalf::Below), |ui| {
+                let by = Speaker::of(&doc);
+                if let Some(choice) =
+                    seats_row(ui, tool.seats(), by, &Theme::DEFAULT, &doc, &mut Vec::new())
+                {
+                    chosen = Some(choice);
+                }
+            });
         assert!(drawn.contains("half not chosen"), "{drawn}");
         assert_eq!(chosen, Some((0, SplitHalf::Below)), "{drawn}");
     }
@@ -4165,9 +4166,9 @@ mod tests {
             let mut tool = BooleanTool::new();
             tool.pick(&doc, row);
             assert!(
-                crate::tree::said(&tool.line(Speaker::of(&doc))).contains("every member"),
+                crate::nodes::said(&tool.line(Speaker::of(&doc))).contains("every member"),
                 "{}",
-                crate::tree::said(&tool.line(Speaker::of(&doc)))
+                crate::nodes::said(&tool.line(Speaker::of(&doc)))
             );
             let mut chosen = None;
             let drawn = painted_after_clicking(target, |ui| {
@@ -5026,7 +5027,7 @@ mod tools_respeak {
                 .map(|notice| match notice {
                     ToolNotice::Seated { event, .. } => {
                         let crate::seats::SeatEvent::PickLost { node, .. } = event;
-                        crate::tree::spelled(&node)
+                        crate::nodes::spelled(&node)
                     }
                     other => panic!("a seated tool's drop, not {other:?}"),
                 })

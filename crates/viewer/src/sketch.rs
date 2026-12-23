@@ -1005,7 +1005,7 @@ impl core::fmt::Display for HeldRefusal {
             Self::NotAProfile { node } => write!(
                 f,
                 "{node} is not a profile",
-                node = crate::tree::spelled(node)
+                node = crate::nodes::spelled(node)
             ),
             Self::Unwritten { node, slots } => {
                 let labels: Vec<String> = slots.iter().map(|slot| slot.label()).collect();
@@ -1013,7 +1013,7 @@ impl core::fmt::Display for HeldRefusal {
                     f,
                     "{node} lists {} and carries no expression for it",
                     labels.join(", "),
-                    node = crate::tree::spelled(node)
+                    node = crate::nodes::spelled(node)
                 )
             }
         }
@@ -1605,7 +1605,7 @@ impl Tell for PreviewError {
             // The evaluator's refusal as the viewer writes a sentence:
             // its variables never by id (G4).
             Self::Resolve { slot, source } => {
-                let source = crate::tree::said(
+                let source = crate::nodes::said(
                     // docless-speaker: admitted — a preview's resolve refusal: its numbers are
                     // variables of a scratch document of the resolver's own, which names none, so
                     // no document says them
@@ -2167,7 +2167,7 @@ pub struct CommittedProfiles {
 /// whose resolve, replay or validation refused is drawn as the loops
 /// the evaluation kept beside its refusal ([`StandIn`]), never a replay
 /// of the program here; one with no value and no loops kept (poisoned,
-/// or never reached) draws nothing, and the tree's badge says why.
+/// or never reached) draws nothing, and the graph's badge says why.
 ///
 /// `except` is the profile the editor is EDITING, if any: the editor draws
 /// its own replay of the node in the preview lane, and a loop drawn

@@ -544,7 +544,7 @@ fn every_way_out_of_a_held_draft_says_it() {
             "the document changed under them",
         ),
     ];
-    let on = viewer::tree::spelled(&doc.spoken(copy));
+    let on = viewer::nodes::spelled(&doc.spoken(copy));
     for (door, leave, why) in &doors {
         let mut tools = Tools::new();
         tools.open_placement(held.clone());
@@ -619,7 +619,7 @@ fn a_bundle_changed_under_a_held_mate_says_it_went() {
     let tol = Tol::witness();
     let (mut session, tool, copy) = small_placed_beside_wide("place-live-reload", tol);
     let held = flushed_across_spaces(&session, tool.clone());
-    let on = viewer::tree::spelled(&session.committed_doc().spoken(copy));
+    let on = viewer::nodes::spelled(&session.committed_doc().spoken(copy));
     let left = |event: &viewer::tools::ToolNotice| {
         use viewer::placement::PlacementEvent;
         use viewer::tools::ToolNotice;

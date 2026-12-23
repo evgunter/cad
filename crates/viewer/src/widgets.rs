@@ -235,7 +235,7 @@ pub(crate) fn message(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> e
 ///
 /// It wears the one link look ([`as_link`]), the look a mention in a
 /// [`sentence`] wears, and the same hover ground behind it.
-pub(crate) fn message_link(ui: &mut egui::Ui, text: impl crate::tree::Plain) -> egui::Response {
+pub(crate) fn message_link(ui: &mut egui::Ui, text: impl crate::nodes::Plain) -> egui::Response {
     let text = as_link(ui, egui::RichText::new(text.to_string()));
     let galley = wrapped_in_region(ui, text);
     let ground = ui.painter().add(egui::Shape::Noop);
@@ -268,7 +268,7 @@ fn as_link(ui: &mut egui::Ui, text: egui::RichText) -> egui::RichText {
 /// [`frame::Tone`]: crate::frame::Tone
 pub(crate) fn message_toned(
     ui: &mut egui::Ui,
-    text: impl crate::tree::Plain,
+    text: impl crate::nodes::Plain,
     theme: &Theme,
     tone: crate::frame::Tone,
 ) -> egui::Response {
@@ -336,13 +336,13 @@ pub(crate) fn sentence_drawn(
             // Its own hover, which tells it from another said in the
             // same words (two copies "not in this document").
             Run::ByTag(tagged) => {
-                hovers.push(Some(crate::tree::by_tag_hover(tagged)));
-                (crate::tree::by_tag_text(tagged), None)
+                hovers.push(Some(crate::nodes::by_tag_hover(tagged)));
+                (crate::nodes::by_tag_text(tagged), None)
             }
             Run::Mention(mention) => {
                 hovers.push(Some(match mention.mentioned() {
-                    Mentioned::Node(node) => crate::tree::node_hover(node),
-                    Mentioned::Var(var) => crate::tree::var_hover(var),
+                    Mentioned::Node(node) => crate::nodes::node_hover(node),
+                    Mentioned::Var(var) => crate::nodes::var_hover(var),
                 }));
                 // An unnamed variable the document holds reads as its
                 // reader (VR2).
@@ -350,7 +350,7 @@ pub(crate) fn sentence_drawn(
                     Some(var) if var.name().is_none() && on_screen.var(var.id()).is_some() => {
                         crate::props::variable_label(on_screen, var.id())
                     }
-                    _ => crate::tree::mention_text(mention),
+                    _ => crate::nodes::mention_text(mention),
                 };
                 (text, crate::relations::link(on_screen, mention))
             }
@@ -6431,7 +6431,7 @@ mod sentence_tests {
             "the sentence wraps at {REGION}: {:?}",
             landed.rows
         );
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::nodes::spelled(&doc.spoken(extrude));
         let start = landed.text[..landed.text.find(&name).expect("the mention is painted")]
             .chars()
             .count();
@@ -6491,7 +6491,7 @@ mod sentence_tests {
         let other = doc
             .clone()
             .under_identity(DocumentId::derive("another part"));
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::nodes::spelled(&doc.spoken(extrude));
         let here = said(Speaker::of(&doc), &doc, extrude);
         let there = said(Speaker::of(&other), &other, extrude);
         assert!(
@@ -6530,7 +6530,7 @@ mod sentence_tests {
             .expect("the profile is added");
         let held = session.committed_doc().clone();
         let mentioned = said(Speaker::of(&held), &held, added);
-        let name = crate::tree::spelled(&held.spoken(added));
+        let name = crate::nodes::spelled(&held.spoken(added));
         assert_eq!(
             click(&mentioned, &held, mention_at(&mentioned, &held, &name)),
             Some(Selection::Node(added)),
@@ -6561,7 +6561,7 @@ mod sentence_tests {
     fn a_sentence_wraps_where_its_text_does() {
         let (doc, extrude) = plate();
         let said = said(Speaker::of(&doc), &doc, extrude);
-        let text = crate::tree::said(&said);
+        let text = crate::nodes::said(&said);
         for width in [200.0, 260.0, 420.0] {
             let rows = |draw: &dyn Fn(&mut egui::Ui)| {
                 let painted = crate::pane::headless::landed(|ui| {
@@ -6632,10 +6632,10 @@ mod sentence_tests {
                     }),
             );
         }
-        let text = crate::tree::said(&said);
+        let text = crate::nodes::said(&said);
         assert!(
             copied.iter().any(
-                |copy| copy.contains(&crate::tree::spelled(&doc.spoken(extrude)))
+                |copy| copy.contains(&crate::nodes::spelled(&doc.spoken(extrude)))
                     && text.contains(copy.as_str())
                     && copy.len() > text.len() / 2
             ),
@@ -6654,7 +6654,7 @@ mod sentence_tests {
         let (doc, extrude) = plate();
         let said = said(Speaker::of(&doc), &doc, extrude);
         let landed = galley(&said, &doc);
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::nodes::spelled(&doc.spoken(extrude));
         let grounds = |at: egui::Pos2| {
             let ctx = egui::Context::default();
             let mut found = 0;
@@ -6716,7 +6716,7 @@ mod sentence_tests {
             let drawn = galley(&said, &doc).text;
             assert_eq!(
                 drawn,
-                crate::tree::said(&Sentence::from(mention)),
+                crate::nodes::said(&Sentence::from(mention)),
                 "drawn as the viewer names it"
             );
             assert!(

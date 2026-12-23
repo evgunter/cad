@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-05
 priority: P2
 cost: H
-refs: [8380, the-viewer-has-no-graph-view-of-the-document]
+refs: [8380]
 ---
 
 

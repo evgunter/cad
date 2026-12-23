@@ -22,8 +22,8 @@ use pncad::document::Bodies;
 use pncad::document::{CancelToken, EvalOptions, NodeResult, evaluate};
 use pncad::geom_core::Tol;
 use viewer::frame::Tone;
+use viewer::nodes::{self, RowStatus};
 use viewer::session::{DocSession, SessionOp};
-use viewer::tree::{self, RowStatus};
 
 #[test]
 fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
@@ -31,8 +31,8 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
     let (doc, extrude, moved) = common::broken_document(tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
-    let rows = session.tree_rows();
-    assert!(tree::has_faults(&rows));
+    let rows = session.node_rows();
+    assert!(nodes::has_faults(&rows));
 
     let failed = common::row_of(&rows, extrude);
     let RowStatus::Failed { failure, .. } = &failed.status else {
@@ -70,7 +70,7 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
 
 /// **Only the row that refused is actionable**, over rows a real
 /// evaluation produced rather than hand-built statuses: the colour
-/// rule a graph box and a node's status draw is `TreeRow::tone()`'s answer — the
+/// rule a graph box and a node's status draw is `NodeRow::tone()`'s answer — the
 /// status's, on a document with no assertion — so a wrong tone is a
 /// wrong colour and this is where it goes red.
 #[test]
@@ -84,14 +84,14 @@ fn only_the_row_whose_own_operation_refused_is_actionable() {
     // Unpumped: nothing has been evaluated, so nothing is actionable.
     assert!(
         session
-            .tree_rows()
+            .node_rows()
             .iter()
             .all(|row| row.tone() == Tone::Advisory),
         "a document nobody has evaluated yet gives a reader nothing to act on"
     );
 
     session.pump();
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     let tone_of = |id| common::status_of(&rows, id).tone();
     assert_eq!(tone_of(extrude), Tone::Actionable, "the node that refused");
     assert_eq!(
@@ -126,7 +126,7 @@ fn an_independent_subgraph_completes_beside_a_failure() {
     );
     let mut session = DocSession::inline(doc, tol);
     session.pump();
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
 
     let status_of = |id| common::status_of(&rows, id);
     assert!(matches!(status_of(extrude), RowStatus::Failed { .. }));
@@ -140,10 +140,10 @@ fn rows_before_the_first_result_read_as_unevaluated_rather_than_ok() {
     let (doc, _profile, extrude) = common::parametric_plate(tol);
     let session = DocSession::inline(doc, tol);
     // Deliberately NOT pumped: nothing has been evaluated yet.
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert!(rows.iter().all(|row| row.status == RowStatus::Unevaluated));
     assert!(
-        !tree::has_faults(&rows),
+        !nodes::has_faults(&rows),
         "unevaluated is not a fault; it is an absence of measurement"
     );
     assert_eq!(common::row_of(&rows, extrude).status.badge(), "—");
@@ -152,28 +152,28 @@ fn rows_before_the_first_result_read_as_unevaluated_rather_than_ok() {
 #[test]
 fn a_canceled_runs_missing_tail_reads_as_unevaluated() {
     // A canceled evaluation carries the completed PREFIX only, so
-    // nodes past it have no entry at all. The tree must show that as
+    // nodes past it have no entry at all. The graph must show that as
     // an absence rather than as success.
     let tol = Tol::witness();
     let (doc, _profile, _extrude) = common::parametric_plate(tol);
     let cancel = CancelToken::new();
     cancel.cancel();
     let evaluation = evaluate::<f64>(&doc, None, &cancel, &EvalOptions::default(), tol);
-    let rows = tree::rows(
+    let rows = nodes::rows(
         &doc,
         Some(&evaluation),
         &viewer::parts::PartFiles::default(),
     );
     assert!(!rows.is_empty());
     assert!(rows.iter().all(|row| row.status == RowStatus::Unevaluated));
-    assert!(!tree::has_faults(&rows));
+    assert!(!nodes::has_faults(&rows));
 }
 
 #[test]
 fn the_tree_marks_the_bodies_the_world_places() {
     let tol = Tol::witness();
     let (doc, profile, extrude) = common::parametric_plate(tol);
-    let rows = tree::rows(&doc, None, &viewer::parts::PartFiles::default());
+    let rows = nodes::rows(&doc, None, &viewer::parts::PartFiles::default());
     let placed: Vec<_> = rows
         .iter()
         .filter(|row| !row.placements.is_empty())
@@ -204,7 +204,7 @@ fn the_tree_marks_the_bodies_the_world_places() {
 /// bundle refused and against every placement chained to it, each as
 /// that node's own `Failed` — a constraint's reads are where a copy
 /// stands, not a DAG input, so the solve poisons across a graph the
-/// result DAG has no edges for. The tree must not read that verbatim:
+/// result DAG has no edges for. The graph must not read that verbatim:
 /// the fault names the constraints it is about, so their placement's
 /// row is the cause and every other row it reached reads as downstream
 /// of it.
@@ -215,8 +215,8 @@ fn a_refused_bundle_names_its_placement_and_reads_every_chained_row_downstream()
     let mut session = common::asm::open_bench(&bench, tol);
     common::asm::refuse_shelf(&mut session, &bench);
 
-    let rows = session.tree_rows();
-    assert!(tree::has_faults(&rows), "the shelf refused: {rows:?}");
+    let rows = session.node_rows();
+    assert!(nodes::has_faults(&rows), "the shelf refused: {rows:?}");
     let status_of = |id| common::status_of(&rows, id);
 
     // The shelf, whose bundle refused, is the cause, and the only row
@@ -294,7 +294,7 @@ fn a_refused_bundle_badges_the_placement_that_evaluated_before_it() {
         common::asm::shelf_rest_op(&bench, bench.post_a, 0.0),
     );
     assert_eq!(
-        common::status_of(&session.tree_rows(), bench.shelf_i),
+        common::status_of(&session.node_rows(), bench.shelf_i),
         RowStatus::Ok,
         "the premise: one rest places the shelf, which is no refusal"
     );
@@ -310,7 +310,7 @@ fn a_refused_bundle_badges_the_placement_that_evaluated_before_it() {
     );
     assert_eq!(held.placement, added.placement, "one bundle held each");
 
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     let status_of = |id| common::status_of(&rows, id);
     let failing: Vec<_> = rows
         .iter()
@@ -374,7 +374,7 @@ fn two_faults_in_succession_on_one_placement_never_serve_a_stale_one() {
         "a second, different fault, not the first served again"
     );
     assert!(matches!(
-        common::status_of(&session.tree_rows(), bench.shelf_i),
+        common::status_of(&session.node_rows(), bench.shelf_i),
         RowStatus::Failed { .. }
     ));
 
@@ -395,7 +395,7 @@ fn two_faults_in_succession_on_one_placement_never_serve_a_stale_one() {
         "the prior was Failed, so the placement re-ran"
     );
     assert_eq!(
-        common::status_of(&session.tree_rows(), bench.shelf_i),
+        common::status_of(&session.node_rows(), bench.shelf_i),
         RowStatus::Ok
     );
 
@@ -417,7 +417,7 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
     let boolean = common::asm::store_union(&bench, &[bench.post_b, bench.shelf_i], tol);
     let mut session = common::asm::open_bench(&bench, tol);
     assert_eq!(
-        common::status_of(&session.tree_rows(), boolean),
+        common::status_of(&session.node_rows(), boolean),
         RowStatus::Ok,
         "the union builds before the shelf refuses"
     );
@@ -439,7 +439,7 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
         "and the union through its nearest failed input"
     );
 
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     match common::status_of(&rows, boolean) {
         RowStatus::Poisoned { through, message } => {
             assert_eq!(
@@ -452,7 +452,7 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
     }
 
     // The invariant that makes the pointer worth following, over the
-    // whole tree: every POISONED row names a row THIS TREE badges
+    // whole graph: every POISONED row names a row THIS GRAPH badges
     // FAILED, so one hop lands on words to read.
     for row in &rows {
         if let RowStatus::Poisoned { through, .. } = &row.status {
@@ -474,11 +474,11 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
 ///
 /// The kernel's standing for `post_a`, whose mate reads the shelf's
 /// copy, and for the union is poisoned through the refused shelf, and
-/// the tree draws both downstream of it. The properties panel's verdict
+/// the graph draws both downstream of it. The properties panel's verdict
 /// on a picked face, the
 /// placement editor's dropped pick and the blend loader each carry a standing,
 /// and each must
-/// carry the TREE's. The product's gather refusal is drawn by none of
+/// carry the GRAPH's. The product's gather refusal is drawn by none of
 /// them: the status badges the refused copy at its row, and the at-rest
 /// badge takes no verdict on a product that did not gather.
 #[test]
@@ -486,9 +486,9 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     use pncad::document::{NodeStanding, ProductError};
     use pncad::select::{Resolution, ResolveIndeterminate};
     use viewer::blend::{BlendEvent, BlendTool};
+    use viewer::nodes::DrawnBody;
     use viewer::placement::{PlacementEditor, PlacementEvent};
     use viewer::session::{FaceSelection, Selection, Standing};
-    use viewer::tree::DrawnBody;
 
     let tol = Tol::witness();
     let bench = common::asm::bench("panels-agree", tol);
@@ -522,7 +522,7 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     common::asm::refuse_shelf_chaining(&mut session, &bench, bench.post_a, bench.post_b);
     let offender = bench.shelf_i;
 
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     let (doc, ev) = session.landed_pair().expect("landed");
     // The kernel's own standing for each node.
     assert_eq!(
@@ -541,10 +541,10 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         }),
         "and the boolean through it too"
     );
-    // The tree's answer, which every other surface must carry.
+    // The graph's answer, which every other surface must carry.
     let drawn = |id| match common::status_of(&rows, id) {
         RowStatus::Poisoned { through, .. } => NodeStanding::Poisoned { node: id, through },
-        other => panic!("the tree draws {id:?} downstream, got {other:?}"),
+        other => panic!("the graph draws {id:?} downstream, got {other:?}"),
     };
     let post_a = drawn(bench.post_a);
     assert_eq!(
@@ -553,10 +553,10 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
             node: bench.post_a,
             through: offender
         },
-        "the tree points post_a at the refused shelf"
+        "the graph points post_a at the refused shelf"
     );
     assert_eq!(
-        tree::cause_row(bench.post_a, ev),
+        nodes::cause_row(bench.post_a, ev),
         Some(offender),
         "cause_row"
     );
@@ -597,7 +597,7 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         other => panic!("the blend loader refuses post_a, got {other:?}"),
     }
     // The pick index holds post_a undrawn, with its kernel standing, and
-    // badges nothing for it: the tree's row, downstream of the refused
+    // badges nothing for it: the graph's row, downstream of the refused
     // shelf, is the notice.
     let index = common::index_at(&session, common::asm::delta())
         .expect("a placement with no value does not refuse the index");
@@ -612,10 +612,10 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     assert_eq!(
         viewer::frame::index_badge(None, Some(&index), session.landed_pair()),
         None,
-        "no badge beside the tree's row"
+        "no badge beside the graph's row"
     );
 
-    // The product gather: its value is the kernel's, the tree draws the
+    // The product gather: its value is the kernel's, the graph draws the
     // refused copy downstream of the refused shelf, and the at-rest badge says
     // nothing about it.
     let refused = match session.product_fault() {
@@ -631,7 +631,7 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     assert_eq!(
         session.at_rest(),
         None,
-        "the at-rest badge takes no verdict on a gather refusal; the tree's row carries it"
+        "the at-rest badge takes no verdict on a gather refusal; the graph's row carries it"
     );
 
     // **The failure is loud at its own node and nowhere else**: its
@@ -649,7 +649,7 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     assert_eq!(
         failed,
         [offender],
-        "the tree draws the refused shelf alone FAILED"
+        "the graph draws the refused shelf alone FAILED"
     );
     for row in &rows {
         let loud = row.tone() == Tone::Actionable;
@@ -671,7 +671,7 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         .collect();
     assert_eq!(
         named, failed,
-        "the badge names exactly the rows the tree draws FAILED, none it draws POISONED"
+        "the badge names exactly the rows the graph draws FAILED, none it draws POISONED"
     );
     assert!(
         badge.label().starts_with("failed: "),
@@ -683,7 +683,7 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         None,
         "the product badge stays silent: the failed badge and the node's status carry it"
     );
-    // The held face waits on the refused shelf, said as the tree names
+    // The held face waits on the refused shelf, said as the graph names
     // it and linked to its node; the standing has no tone of its own, so
     // the Properties pane draws it quiet (`pane::properties`'
     // `verdict_tests`).
@@ -710,7 +710,7 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
 }
 
 /// **A document whose only non-`Ok` row is POISONED is not
-/// building** — the axis `tree::has_faults` reads, and the one that
+/// building** — the axis `nodes::has_faults` reads, and the one that
 /// is easy to collapse into [`RowStatus::tone`]'s.
 ///
 /// Every other `has_faults` assertion in this tree stands on a
@@ -720,24 +720,24 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
 /// nowhere but here.
 ///
 /// **Which fixes the shape of the fixture.** A `Poisoned` row's
-/// `through` names a row THIS TREE badges `Failed`
-/// ([`RowStatus::Poisoned`]'s own doc), so no tree can hold a poisoned
-/// row, a healthy cause and nothing else — and a tree that did hold a
+/// `through` names a row THIS GRAPH badges `Failed`
+/// ([`RowStatus::Poisoned`]'s own doc), so no graph can hold a poisoned
+/// row, a healthy cause and nothing else — and a graph that did hold a
 /// `Failed` row would satisfy the policy through that row instead,
 /// which is the case already covered. The one shape that carries this
-/// claim is therefore the one the tree draws when the chain does NOT
+/// claim is therefore the one the graph draws when the chain does NOT
 /// end at a failure: `Poisoned { message: None }`, which
-/// `tree::poisoned_through` mints for exactly that, reporting the
+/// `nodes::poisoned_through` mints for exactly that, reporting the
 /// broken invariant as absence rather than inventing a cause. `None`
 /// is the honest message here for the same reason: the wording
-/// `tree::downstream_wording` writes points at a row that carries the
+/// `nodes::downstream_wording` writes points at a row that carries the
 /// cause, and no row here does.
 #[test]
 fn a_downstream_failure_alone_is_a_fault_the_reader_cannot_act_on() {
     use pncad::document::RecipeNodeId;
     use viewer::test_support::spoken;
 
-    let row = |id: u64, status: RowStatus| tree::TreeRow {
+    let row = |id: u64, status: RowStatus| nodes::NodeRow {
         id: RecipeNodeId::new(0, id),
         spoken: spoken(RecipeNodeId::new(0, id), Some("Place")),
         which: None,
@@ -759,7 +759,7 @@ fn a_downstream_failure_alone_is_a_fault_the_reader_cannot_act_on() {
         ),
     ];
     assert!(
-        tree::has_faults(&rows),
+        nodes::has_faults(&rows),
         "a row showing someone else's failure still says the document is not building: {rows:?}"
     );
 }
@@ -781,12 +781,12 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
         BooleanValue, Doc, Node, NodeErrorKind, ProfileProgram, SplitSide, TargetAxis, ValuePayload,
     };
     use pncad::select::SplitHalf;
-    use viewer::tree::{Emptiness, EmptyWhy, Readout};
+    use viewer::nodes::{Emptiness, EmptyWhy, Readout};
 
     let tol = Tol::witness();
     let run = |doc: &Doc<ProfileProgram>| {
         let ev = evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
-        let rows = tree::rows(doc, Some(&ev), &viewer::parts::PartFiles::default());
+        let rows = nodes::rows(doc, Some(&ev), &viewer::parts::PartFiles::default());
         (ev, rows)
     };
 
@@ -997,7 +997,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
 /// stays pinned and its constraint rows are values alone.
 #[test]
 fn a_placements_constraint_rows_are_its_bundle() {
-    use viewer::tree::ConstraintRow;
+    use viewer::nodes::ConstraintRow;
 
     let tol = Tol::witness();
     let bench = common::asm::bench("auth16-children", tol);
@@ -1008,7 +1008,7 @@ fn a_placements_constraint_rows_are_its_bundle() {
         common::asm::seat_op(&bench, bench.post_b, common::asm::middle_seat_values()),
     );
 
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert!(
         rows.iter()
             .all(|row| row.id != pncad::document::RecipeNodeId::WORLD),
@@ -1064,7 +1064,7 @@ fn a_placements_constraint_rows_are_its_bundle() {
         bundle.iter().all(|c| c.value().is_some()),
         "the seat is gone, the copy pinned by values: {bundle:?}"
     );
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert_eq!(
         common::constraints_of(&session, bench.post_b).len(),
         bundle.len(),
@@ -1222,7 +1222,7 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
         "the premise: the commit wrote a Place first"
     );
     assert!(
-        tree::own_error(made, ev).is_some(),
+        nodes::own_error(made, ev).is_some(),
         "the premise: the subtract refuses on this pair"
     );
     let index = common::plate_index(&session);

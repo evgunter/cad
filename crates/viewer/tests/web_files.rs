@@ -12,10 +12,10 @@ use crate::common::{self, asm};
 use pncad::document::Doc;
 use pncad::geom_core::Tol;
 use viewer::docio;
+use viewer::nodes::RowStatus;
 use viewer::page::HandedFile;
 use viewer::platform::Folders;
 use viewer::session::{DocSession, Kept, OpOutcome, Refusal, SessionOp, no_document_directory};
-use viewer::tree::RowStatus;
 
 /// A file as a browser hands it over.
 fn handed(name: &str, bytes: &[u8]) -> HandedFile {

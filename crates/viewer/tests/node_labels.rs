@@ -13,8 +13,8 @@ use viewer::session::BooleanSpec;
 use pncad::document::{Doc, DocEdit, Label, Node, ProfileProgram, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use test_utils::refusal::tag;
+use viewer::nodes::{Headline, headline, proposed_label};
 use viewer::session::{Creation, DocSession, SessionOp};
-use viewer::tree::{Headline, headline, proposed_label};
 
 fn label(text: &str) -> Label {
     Label::new(text).expect("a valid label")
@@ -925,11 +925,11 @@ fn a_failed_row_speaks_its_node_with_the_label_it_has_now() {
     let doc = relabelled(&doc, extrude, "pocket", tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
-    let failed = |rows: &[viewer::tree::TreeRow]| match common::status_of(rows, extrude) {
-        viewer::tree::RowStatus::Failed { failure, .. } => failure.line.to_string(),
+    let failed = |rows: &[viewer::nodes::NodeRow]| match common::status_of(rows, extrude) {
+        viewer::nodes::RowStatus::Failed { failure, .. } => failure.line.to_string(),
         other => panic!("the extrude fails: {other:?}"),
     };
-    let before = failed(&session.tree_rows());
+    let before = failed(&session.node_rows());
     assert!(
         before.starts_with(&format!(
             "\"pocket\" ({}) failed: ",
@@ -942,7 +942,7 @@ fn a_failed_row_speaks_its_node_with_the_label_it_has_now() {
     let slot = relabelled(session.committed_doc(), extrude, "slot", tol);
     let files = viewer::parts::PartFiles::default();
     let over =
-        |doc: &Doc<ProfileProgram>| failed(&viewer::tree::rows(doc, Some(evaluation), &files));
+        |doc: &Doc<ProfileProgram>| failed(&viewer::nodes::rows(doc, Some(evaluation), &files));
     let expected = before.replacen("\"pocket\"", "\"slot\"", 1);
     assert_eq!(
         over(session.committed_doc()),
@@ -962,7 +962,7 @@ fn a_failed_row_speaks_its_node_with_the_label_it_has_now() {
     assert!(renamed.refusal.is_none(), "{:?}", renamed.refusal);
     session.pump();
     assert_eq!(
-        failed(&session.tree_rows()),
+        failed(&session.node_rows()),
         expected,
         "the rename moves the label and nothing else the row says"
     );

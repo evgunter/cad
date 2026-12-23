@@ -322,7 +322,7 @@ impl core::fmt::Display for AdmissionFault {
                 write!(
                     f,
                     "{node} is not in the document",
-                    node = crate::tree::spelled(node)
+                    node = crate::nodes::spelled(node)
                 )
             }
             Self::DrawsNothing { node } => {
@@ -330,14 +330,14 @@ impl core::fmt::Display for AdmissionFault {
                     f,
                     "{node} builds no body and is no outline, so the picture draws nothing \
                      of it",
-                    node = crate::tree::spelled(node)
+                    node = crate::nodes::spelled(node)
                 )
             }
             Self::NotASpace { space } => {
                 write!(
                     f,
                     "{space} is not a space of the document",
-                    space = crate::tree::said(
+                    space = crate::nodes::said(
                         // docless-speaker: admitted — a display fault's `Display` saying the spaces
                         // it carries, each already spoken by the document that raised it
                         // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only
@@ -350,32 +350,32 @@ impl core::fmt::Display for AdmissionFault {
                 f,
                 "{node} is not drawn: an operation reads it as a body, so it has no picture of \
                  its own to move",
-                node = crate::tree::spelled(node)
+                node = crate::nodes::spelled(node)
             ),
             Self::InTheWorld { node } => write!(
                 f,
                 "{node} is in the world, the product's space, so the free-move probe \
                  refuses. Free-move moves another shown space",
-                node = crate::tree::spelled(node)
+                node = crate::nodes::spelled(node)
             ),
             Self::NotEvaluated { node } => write!(
                 f,
                 "{node} has no picture yet: no evaluation of the current document has \
                  landed",
-                node = crate::tree::spelled(node)
+                node = crate::nodes::spelled(node)
             ),
             Self::DrawnInSpaces(in_spaces) => in_spaces.fmt(f),
             Self::Stranded { node } => write!(
                 f,
                 "{node} stands in no space: what it reads reaches none, so there is no \
                  picture of it to move",
-                node = crate::tree::spelled(node)
+                node = crate::nodes::spelled(node)
             ),
             Self::NoSpace { node } => write!(
                 f,
                 "{node} did not evaluate, so it has no place of its own for a free-move to \
                  move",
-                node = crate::tree::spelled(node)
+                node = crate::nodes::spelled(node)
             ),
             Self::DrawnOnAFrame {
                 node,
@@ -384,8 +384,8 @@ impl core::fmt::Display for AdmissionFault {
                 f,
                 "{node} is now drawn on a frame in {into}, so its own free-move is gone. It \
                  moves with {into} now",
-                node = crate::tree::spelled(node),
-                into = crate::tree::said(
+                node = crate::nodes::spelled(node),
+                into = crate::nodes::said(
                     // docless-speaker: admitted — a display fault's `Display` saying the spaces it
                     // carries, each already spoken by the document that raised it
                     // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
@@ -396,14 +396,14 @@ impl core::fmt::Display for AdmissionFault {
             Self::DrawnOnAFrame { node, into: None } => write!(
                 f,
                 "{node} is now drawn on a frame, so its own free-move is gone",
-                node = crate::tree::spelled(node),
+                node = crate::nodes::spelled(node),
             ),
             Self::MovedSpace { node, into } => write!(
                 f,
                 "{node} is now in {into}, not the space the free-move was drawn for, so \
                  that free-move is gone. A free-move of {node} moves the space it is in now",
-                node = crate::tree::spelled(node),
-                into = crate::tree::said(
+                node = crate::nodes::spelled(node),
+                into = crate::nodes::said(
                     // docless-speaker: admitted — a display fault's `Display` saying the spaces it
                     // carries, each already spoken by the document that raised it
                     // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
@@ -415,27 +415,27 @@ impl core::fmt::Display for AdmissionFault {
                 f,
                 "{node} was free-moved in {space}, which is not in the document, so that \
                  free-move is gone",
-                space = crate::tree::said(
+                space = crate::nodes::said(
                     // docless-speaker: admitted — a display fault's `Display` saying the spaces it
                     // carries, each already spoken by the document that raised it
                     // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
                     // document its mentions link in
                     &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
                 ),
-                node = crate::tree::spelled(node)
+                node = crate::nodes::spelled(node)
             ),
             Self::NotShown { node, space } => write!(
                 f,
                 "{node}'s free-move moves {space}, which is not shown — every body in it is \
                  read by an operation and drawn there — so there is no picture of it to move",
-                space = crate::tree::said(
+                space = crate::nodes::said(
                     // docless-speaker: admitted — a display fault's `Display` saying the spaces it
                     // carries, each already spoken by the document that raised it
                     // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
                     // document its mentions link in
                     &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
                 ),
-                node = crate::tree::spelled(node)
+                node = crate::nodes::spelled(node)
             ),
         }
     }
@@ -976,7 +976,7 @@ impl Unheld {
             Unstanding::NotShown => Self::NotShown,
             Unstanding::Framed(into) => Self::Framed {
                 into: into.map(|into| {
-                    crate::tree::said(
+                    crate::nodes::said(
                         &pncad::document::Said(
                             &doc.spoken_space(into),
                             pncad::document::Speaker::of(doc),
@@ -2200,14 +2200,14 @@ impl DisplayState {
                             .filter(|node| drawn.contains(node) && stands(node))
                             .or_else(|| drawn.iter().copied().find(stands))
                             .unwrap_or(held.node);
-                        let said = crate::tree::said(
+                        let said = crate::nodes::said(
                             &pncad::document::Said(
                                 &doc.spoken_space(space),
                                 pncad::document::Speaker::of(doc),
                             )
                             .sentence(),
                         );
-                        let witness_said = crate::tree::spelled(&doc.spoken(witness));
+                        let witness_said = crate::nodes::spelled(&doc.spoken(witness));
                         (
                             SavedKey::Space {
                                 space,
@@ -2219,7 +2219,7 @@ impl DisplayState {
                     }
                     FrameKey::Profile(node) => (
                         SavedKey::Profile(node),
-                        crate::tree::spelled(&doc.spoken(node)),
+                        crate::nodes::spelled(&doc.spoken(node)),
                     ),
                 };
                 SavedFrame {

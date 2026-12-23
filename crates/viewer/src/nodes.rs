@@ -245,7 +245,7 @@ impl RowStatus {
 /// **One recipe node's row**: what a graph box and the node's status
 /// read.
 #[derive(Clone, Debug, PartialEq)]
-pub struct TreeRow {
+pub struct NodeRow {
     /// The recipe node this row is.
     pub id: RecipeNodeId,
     /// The node as a sentence speaks it: its kind noun, its label when
@@ -282,7 +282,7 @@ pub struct TreeRow {
     /// failure's ([`crate::recourse::offers`]), then an instance's
     /// standing's ([`crate::recourse::standing_offers`]), read off the
     /// landed run only while it is the committed document's
-    /// (`DocSession::tree_rows`). Empty on every other row.
+    /// (`DocSession::node_rows`). Empty on every other row.
     pub offers: Vec<crate::recourse::Offer>,
     /// **An instance row's standing** in the session's read of its
     /// folder ([`crate::parts::StoreRead::standing`]): `None` on every
@@ -372,7 +372,7 @@ pub fn numbered_constraints(
     bundle.iter().enumerate().map(|(at, held)| (at + 1, held))
 }
 
-impl TreeRow {
+impl NodeRow {
     /// **How loud this row is drawn**: its status's tone
     /// ([`RowStatus::tone`]), except on an assertion's row, which is
     /// `Ok` and as loud as its verdict ([`Asserted::tone`]).
@@ -789,7 +789,7 @@ fn cleared(
         Some(selection) if !selection.names.is_empty() => {
             said(&entities_said(&selection.names, None, by))
         }
-        _ => crate::tree::said(&pncad::document::sentence!(
+        _ => crate::nodes::said(&pncad::document::sentence!(
             by.read(
                 doc.defined_by(var)
                     .and_then(|(node, _)| crate::world::copy_source(doc, node, 0))
@@ -1118,7 +1118,7 @@ impl core::fmt::Display for DrawnBody {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -1213,14 +1213,14 @@ impl Say for PickedName<'_> {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for PickedName<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -1350,7 +1350,7 @@ impl<P: PickedEntity> Say for HeldPick<P> {
 /// The sentence where no document is at hand: each node as kept.
 impl<P: PickedEntity> core::fmt::Display for HeldPick<P> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        crate::tree::display_said(self, Speaker::held(&self.said), f)
+        crate::nodes::display_said(self, Speaker::held(&self.said), f)
     }
 }
 
@@ -1429,7 +1429,7 @@ pub fn rows(
     doc: &Doc<ProfileProgram>,
     evaluation: Option<&Evaluation<f64>>,
     files: &PartFiles,
-) -> Vec<TreeRow> {
+) -> Vec<NodeRow> {
     let index = doc.read_index();
     row_nodes(doc, evaluation)
         .map(|(id, node)| row(doc, &index, id, node, evaluation, files))
@@ -1445,7 +1445,7 @@ pub(crate) fn row(
     node: &Node<ProfileProgram>,
     evaluation: Option<&Evaluation<f64>>,
     files: &PartFiles,
-) -> TreeRow {
+) -> NodeRow {
     let status = status_of(doc, id, evaluation, files);
     let (repair_at, readout) = match status {
         // failure-read: admitted — the reading itself: builds the row's status from the run and
@@ -1460,7 +1460,7 @@ pub(crate) fn row(
         ),
         RowStatus::Poisoned { .. } | RowStatus::Unevaluated | RowStatus::NoResult => (None, None),
     };
-    TreeRow {
+    NodeRow {
         id,
         spoken: doc.spoken(id),
         which: part_file(node, files),
@@ -2111,7 +2111,7 @@ pub fn interrogation_as_drawn(
 pub fn downstream_wording(through: &SpokenNode) -> String {
     format!(
         "upstream failure at {through} — its status says why",
-        through = crate::tree::spelled(through)
+        through = crate::nodes::spelled(through)
     )
 }
 
@@ -2119,7 +2119,7 @@ pub fn downstream_wording(through: &SpokenNode) -> String {
 /// and nothing about why — the why is drawn elsewhere, so this names
 /// only WHERE to go.
 pub fn link_wording(at: &SpokenNode) -> String {
-    format!("see {at}", at = crate::tree::spelled(at))
+    format!("see {at}", at = crate::nodes::spelled(at))
 }
 
 /// Another node whose own slot refused, when a `Failed` row's error
@@ -2361,7 +2361,7 @@ fn downstream_of_mate(id: RecipeNodeId, error: &NodeError) -> Option<Standing<'s
 /// document is building, and a poisoned row says it is not. Collapsing
 /// the two would make a document whose only fault is downstream report
 /// clean.
-pub fn has_faults(rows: &[TreeRow]) -> bool {
+pub fn has_faults(rows: &[NodeRow]) -> bool {
     rows.iter().any(|row| match row.status {
         // failure-read: admitted — the reading itself: builds the row's status from the run and
         // asks which node a failure is
@@ -2481,7 +2481,7 @@ mod picked_name {
         let on_copy = PickedName::new(&end, DrawnBody::new(place, 0));
         assert_eq!(
             on_copy.to_string(),
-            crate::tree::said(&Said(&on_copy, Speaker::TAG).sentence()),
+            crate::nodes::said(&Said(&on_copy, Speaker::TAG).sentence()),
             "with no document at hand, each node in words, its tag on hover"
         );
         assert_eq!(
@@ -2531,13 +2531,13 @@ mod picked_name {
         editor.pick(&doc, cap_on(place));
         editor.pick(&doc, cap_on(place));
         editor.pick(&doc, cap_on(second));
-        let plane = crate::tree::said(&mirror.line(by));
+        let plane = crate::nodes::said(&mirror.line(by));
         assert!(
             plane.ends_with(&format!("mirror plane: {}", cap(place))),
             "the mirror says the cap on the copy clicked: {plane}"
         );
         assert_eq!(
-            crate::tree::said(&crate::test_support::mate_line(
+            crate::nodes::said(&crate::test_support::mate_line(
                 &editor,
                 editor.active().expect("the pick started a row"),
                 by
@@ -2750,7 +2750,7 @@ mod plain_text_tests {
         let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut sites: Vec<String> = Vec::new();
         for path in test_utils::source::rust_sources(&src) {
-            if path.ends_with("tree.rs") {
+            if path.ends_with("nodes.rs") {
                 continue;
             }
             let text = std::fs::read_to_string(&path)
@@ -2771,7 +2771,7 @@ mod plain_text_tests {
         }
         assert!(
             sites.is_empty(),
-            "write a sentence as text through `tree::said` / `tree::display_said`: {sites:#?}"
+            "write a sentence as text through `nodes::said` / `nodes::display_said`: {sites:#?}"
         );
     }
 
@@ -2787,7 +2787,7 @@ mod plain_text_tests {
         assert_eq!(sentence_to_string(&code), 1);
         let formatted = production(
             "fn g() { format!(\"{}\", Said(x, by).sentence()); \
-             format!(\"{}\", crate::tree::said(&sentence!(by.node(n)))); }",
+             format!(\"{}\", crate::nodes::said(&sentence!(by.node(n)))); }",
         );
         assert_eq!(
             formatted_sentences(&formatted),

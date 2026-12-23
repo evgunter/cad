@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-05
 priority: P3
 cost: M
-refs: [8405, graph-layered-layout]
+refs: [8405]
 ---
 
 

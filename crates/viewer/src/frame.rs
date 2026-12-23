@@ -444,7 +444,7 @@ pub struct Message {
 /// property [`frame_status`]'s rank 1 reads.
 ///
 /// A notice's NEWS is what happened and why. It is said again when a
-/// surface the reader reads in words keeps carrying it — a tree row's
+/// surface the reader reads in words keeps carrying it — a node row's
 /// fault, which evaluation raises on every run — or when the reader's
 /// own repeat of the act that raised it raises it again, as a refusal
 /// or a declined pick does. **A symptom is not the news**: a seat
@@ -517,7 +517,7 @@ impl Message {
                 }
                 Run::ByTag(tagged) => Sentence::from(tagged.clone()),
                 Run::Mention(mention) => {
-                    let spelled = crate::tree::said(&Sentence::from(mention.clone()));
+                    let spelled = crate::nodes::said(&Sentence::from(mention.clone()));
                     if spelled.contains(NOTICE_MARK) {
                         unmarked(&spelled)
                     } else {
@@ -576,9 +576,9 @@ impl Message {
         &self.said
     }
 
-    /// The sentence shown on the line, as text ([`crate::tree::said`]).
+    /// The sentence shown on the line, as text ([`crate::nodes::said`]).
     pub fn text(&self) -> String {
-        crate::tree::said(&self.said)
+        crate::nodes::said(&self.said)
     }
 
     /// Whether anything will say its news again.
@@ -1256,7 +1256,7 @@ pub const LIST_SEPARATOR: &str = "; ";
 /// format literals.
 /// They are a typed value with a `Display` here, which is the shape
 /// the crate's other notices already have ([`crate::tools::ToolNotice`],
-/// [`crate::prefs::Notice`]) and the shape [`crate::tree::RowStatus`] is the model for:
+/// [`crate::prefs::Notice`]) and the shape [`crate::nodes::RowStatus`] is the model for:
 /// the payload stays separate from its rendering, and the count-and-join
 /// scaffolding is written once.
 ///
@@ -1620,7 +1620,7 @@ pub fn maintenance_notices(rows: &[Maintenance]) -> impl Iterator<Item = Message
         Maintenance::values_dropped(rows).map(|said| {
             Message::new(
                 Subject::Document,
-                crate::tree::said(
+                crate::nodes::said(
                     // docless-speaker: admitted — `refusal_message_untargeted` and
                     // `frame_status_untargeted` for a refusal no document on screen raised; two
                     // maintenance notices whose mentions were spoken by the document that raised
@@ -1864,7 +1864,7 @@ pub fn cursor_status(step: IdStep) -> StatusUpdate {
 /// The toolbar's badges are drawn in two colours and the split is a
 /// real rule: `weak` for a report a reader need not act on, the
 /// theme's `actionable` for a verdict they may. The node rows follow
-/// the same rule, stated by [`crate::tree::RowStatus::tone`]
+/// the same rule, stated by [`crate::nodes::RowStatus::tone`]
 /// — a poisoned row is [`Tone::Advisory`], deliberately QUIET, so the
 /// eye goes to the failed row a reader can do something about. A
 /// badge, a row, and a pane message drawn through
@@ -1995,9 +1995,9 @@ impl Badge {
     }
 
     /// [`Badge::said`] spelled as text, as the viewer names a node
-    /// ([`crate::tree::said`]).
+    /// ([`crate::nodes::said`]).
     pub fn label(&self) -> String {
-        crate::tree::said(&self.said)
+        crate::nodes::said(&self.said)
     }
 
     /// Whether a reader may need to act on it.
@@ -2782,7 +2782,7 @@ pub fn product_entry(doc: &Doc<ProfileProgram>, broken: bool) -> Option<Badge> {
         ),
         _ => sentence!("product: ", Sentence::joined(shown, ", ")),
     };
-    let all = crate::tree::said(&Sentence::joined(bodies.iter().map(named), ", "));
+    let all = crate::nodes::said(&Sentence::joined(bodies.iter().map(named), ", "));
     let detail = format!("{PRODUCT_MEANS}. It reads {all}");
     Some(Badge::read(Subject::Document, said, Tone::Advisory).detailed(detail))
 }
@@ -2863,7 +2863,7 @@ fn coincidence_cells(
             .iter()
             .filter_map(|cell| match cell {
                 NamedCell::Entity { name, .. } => Some((
-                    crate::tree::said(&pncad::document::sentence!(by.name(name))),
+                    crate::nodes::said(&pncad::document::sentence!(by.name(name))),
                     Selection::Node(instance),
                 )),
                 NamedCell::Tool { .. } | NamedCell::Piece { .. } => None,
@@ -2893,12 +2893,12 @@ fn coincidence_cells(
                 let Some(on) = on else {
                     let node = landed.operation_of(*input)?;
                     return Some((
-                        crate::tree::said(&pncad::document::sentence!(by.name(name))),
+                        crate::nodes::said(&pncad::document::sentence!(by.name(name))),
                         Selection::Node(node),
                     ));
                 };
-                let label = crate::tree::said(
-                    &Said(&crate::tree::PickedName::new(name, on), by).sentence(),
+                let label = crate::nodes::said(
+                    &Said(&crate::nodes::PickedName::new(name, on), by).sentence(),
                 );
                 let (node, body, name) = (on.node(), on.body(), name.clone());
                 Some(match name.kind {
@@ -2911,12 +2911,12 @@ fn coincidence_cells(
             NamedCell::Tool { input, .. } => {
                 let node = landed.operation_of(*input)?;
                 Some((
-                    crate::tree::said(&pncad::document::sentence!(by.node(node))),
+                    crate::nodes::said(&pncad::document::sentence!(by.node(node))),
                     Selection::Node(node),
                 ))
             }
             NamedCell::Piece { profile, .. } => Some((
-                crate::tree::said(&pncad::document::sentence!(by.node(*profile))),
+                crate::nodes::said(&pncad::document::sentence!(by.node(*profile))),
                 Selection::Node(*profile),
             )),
         })
@@ -2992,13 +2992,13 @@ pub fn check_rows(
             let (select, button) = match finding_node(finding, landed) {
                 Some(node) => (
                     Selection::Node(node),
-                    crate::tree::said(&pncad::document::sentence!(by.node(node))),
+                    crate::nodes::said(&pncad::document::sentence!(by.node(node))),
                 ),
                 None => {
                     let FindingSubject::Var(var) = finding.subject else {
                         unreachable!("only a variable's finding is about no node")
                     };
-                    (Selection::Variable(var), crate::tree::said(&by.read(var)))
+                    (Selection::Variable(var), crate::nodes::said(&by.read(var)))
                 }
             };
             CheckRow {
@@ -3056,20 +3056,20 @@ pub fn placement_offers(
             let said = if copy == node {
                 format!(
                     "a placed copy of {}: a feature on it belongs to this copy alone",
-                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
+                    crate::nodes::said(&pncad::document::sentence!(by.node(original)))
                 )
             } else {
                 format!(
                     "on the placed copy {} of {}: it belongs to that copy alone",
-                    crate::tree::said(&pncad::document::sentence!(by.node(copy))),
-                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
+                    crate::nodes::said(&pncad::document::sentence!(by.node(copy))),
+                    crate::nodes::said(&pncad::document::sentence!(by.node(original)))
                 )
             };
             return vec![PlacementOffer {
                 said,
                 label: format!(
                     "Go to the original body, {}",
-                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
+                    crate::nodes::said(&pncad::document::sentence!(by.node(original)))
                 ),
                 op: SessionOp::Follow(crate::session::Selection::Node(original)),
             }];
@@ -3084,11 +3084,11 @@ pub fn placement_offers(
                 said: format!(
                     "{} copies {}, which this body is built on",
                     said.counted,
-                    crate::tree::said(&pncad::document::sentence!(by.read(row.body)))
+                    crate::nodes::said(&pncad::document::sentence!(by.read(row.body)))
                 ),
                 label: repoint_label(
                     &said.named,
-                    &crate::tree::said(&pncad::document::sentence!(by.node(node))),
+                    &crate::nodes::said(&pncad::document::sentence!(by.node(node))),
                 ),
                 op: SessionOp::RepointPlacements {
                     source: row.source,
@@ -3129,7 +3129,7 @@ fn repointed(
             let copy = placements
                 .first()
                 .map_or_else(|| by.read(source), |&copy| sentence!(by.node(copy)));
-            let named = crate::tree::said(&sentence!("the copy ", copy));
+            let named = crate::nodes::said(&sentence!("the copy ", copy));
             Repointed {
                 counted: named.clone(),
                 named,
@@ -3179,7 +3179,7 @@ pub fn repoint_button(
     RepointButton {
         label: repoint_label(
             &said.named,
-            &crate::tree::said(&pncad::document::sentence!(by.node(node))),
+            &crate::nodes::said(&pncad::document::sentence!(by.node(node))),
         ),
         op: crate::world::repoint_check(doc, source, node, tol)
             .map(|()| SessionOp::RepointPlacements {
@@ -3255,7 +3255,7 @@ enum BadgeSite {
 /// never runs on a product that did not gather.
 ///
 /// **The local policy is the three the node rows own.**
-/// [`crate::tree::RowStatus`] has exactly three non-`Ok` states —
+/// [`crate::nodes::RowStatus`] has exactly three non-`Ok` states —
 /// `Failed`, `Poisoned`, `Unevaluated` — and
 /// [`ProductErrorKind::ReadFailed`], [`ProductErrorKind::ReadPoisoned`]
 /// and [`ProductErrorKind::UnknownNode`] — the classes of
@@ -3272,7 +3272,7 @@ enum BadgeSite {
 /// by [`failed_badge`], as a link to that node; a product badge would
 /// be a second, wordier copy of the same failure, and its words are the
 /// node's status's. The rows' own tone goes further:
-/// [`crate::tree::RowStatus::tone`] makes a poisoned row
+/// [`crate::nodes::RowStatus::tone`] makes a poisoned row
 /// [`Tone::Advisory`], reserving [`Tone::Actionable`] for the row a
 /// reader can act on, and the graph and the node's status draw that
 /// value; a badge
@@ -3366,7 +3366,7 @@ pub fn product_badge(fault: Option<&ProductError>, doc: &Doc<ProfileProgram>) ->
 
 /// **What the chrome badges about the nodes that failed on their own
 /// account**: each row drawn `Failed`
-/// ([`crate::tree::failed_rows`], the tree's own reading, not a second
+/// ([`crate::nodes::failed_rows`], the graph's own reading, not a second
 /// one), named as a link to its node, every one of them; `None` while
 /// the landed run failed nothing, or before a run has landed.
 ///
@@ -3383,7 +3383,7 @@ pub fn product_badge(fault: Option<&ProductError>, doc: &Doc<ProfileProgram>) ->
 /// stands until a run lands without the failure, on Open included.
 pub fn failed_badge(landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>) -> Option<Badge> {
     let (doc, evaluation) = landed?;
-    let failed = crate::tree::failed_rows(doc, evaluation);
+    let failed = crate::nodes::failed_rows(doc, evaluation);
     if failed.is_empty() {
         return None;
     }
@@ -3442,9 +3442,9 @@ pub fn scene_badge(error: Option<&SceneError>) -> Option<Badge> {
 /// body drawn twice, names of another document): nothing is drawn or
 /// picked until an index builds, and the label says so.
 ///
-/// **An undrawn copy is badged only when no tree row reports it.** A
+/// **An undrawn copy is badged only when no node row reports it.** A
 /// copy whose node's row is `Failed` or `Poisoned`
-/// ([`crate::tree::cause_row`]) has no value, so nothing of it can be
+/// ([`crate::nodes::cause_row`]) has no value, so nothing of it can be
 /// drawn, and that row is the notice; this badge adds nothing to it. A
 /// copy with a value that could not be drawn — not a body, no such
 /// body, a tessellation or indexing refusal — and a copy with no value
@@ -3474,7 +3474,7 @@ pub fn index_badge(
         .iter()
         .filter(|copy| {
             landed.is_none_or(|(_, evaluation)| {
-                crate::tree::cause_row(copy.node(), evaluation).is_none()
+                crate::nodes::cause_row(copy.node(), evaluation).is_none()
             })
         })
         .map(|copy| Said(copy, by).sentence())
@@ -3490,7 +3490,7 @@ pub fn index_badge(
     };
     let detail = unreported
         .iter()
-        .map(crate::tree::said)
+        .map(crate::nodes::said)
         .collect::<Vec<_>>()
         .join("\n");
     Some(Badge::read(UndrawnBody::SUBJECT, label, Tone::Actionable).detailed(detail))
@@ -3843,7 +3843,7 @@ mod tests {
 
     use crate::camera::{Camera, CameraOp, CameraOpError};
     use crate::display::{AdmissionFault, Held};
-    use crate::tree::RowStatus;
+    use crate::nodes::RowStatus;
 
     /// **One unproven coincidence between `cells`, about `subject`,
     /// reported over `doc`**: the Checks window's rows are read from
@@ -4257,7 +4257,7 @@ mod tests {
         // outside the product.
         let (part, block, _) = crate::test_support::boss_on_block("frame-product-entry", tol);
         let named = product_entry(&part, false).expect("a product is said");
-        let block = crate::tree::said(&sentence!(Speaker::of(&part).node(block)));
+        let block = crate::nodes::said(&sentence!(Speaker::of(&part).node(block)));
         assert_eq!(
             named.label(),
             format!("product: {block}"),
@@ -4314,7 +4314,7 @@ mod tests {
         let badge = product_badge(Some(&lineage), &empty_doc()).expect("a lineage fault badges");
         assert_eq!(
             badge.label(),
-            crate::tree::said(&lineage.spoken(&empty_doc())),
+            crate::nodes::said(&lineage.spoken(&empty_doc())),
             "the fault renders itself"
         );
         assert_eq!(

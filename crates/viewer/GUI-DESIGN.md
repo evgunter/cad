@@ -98,7 +98,7 @@ mated one.
   never exceptions or strings. Presentation is decided case by case.
   Which feature that is, is the payload's own answer: a node a failure
   merely reached draws POISONED and quiet, pointing at the node that
-  carries the cause (`crate::tree`).
+  carries the cause (`crate::nodes`).
 - Preview fidelity may degrade the chordal display tolerance, never ε,
   so preview cannot disagree with commit.
 - Typing a value mints a free variable (VARIABLES-DESIGN VR6) and
@@ -184,7 +184,7 @@ the letter. Ask:
   The POISONED status a node wears is wider than that DAG relation: a
   mate solve refuses across the placement graph, which the result DAG
   has no edges for, and those nodes draw as downstream of the mate the
-  fault names (`crate::tree`).
+  fault names (`crate::nodes`).
   The picture is partial the same way. The pick index and the scene
   draw every drawn body whose node has a value, and hold a body
   without one as undrawn, with its reason: a failure takes away its

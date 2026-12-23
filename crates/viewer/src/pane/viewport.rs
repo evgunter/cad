@@ -1220,7 +1220,7 @@ mod composed {
                     .on_face()
                     .filter(|_| create_drawn)
                     .and_then(crate::onface::OnFaceTool::face)
-                    .map(crate::tree::HeldPick::face),
+                    .map(crate::nodes::HeldPick::face),
                 a,
                 b,
             ],
@@ -2236,8 +2236,8 @@ impl ViewerBehavior<'_> {
         for (row, (stand_in, reader)) in pairs.into_iter().enumerate() {
             let said = format!(
                 "showing {} in place of {}",
-                crate::tree::spelled(&doc.spoken(stand_in)),
-                crate::tree::spelled(&doc.spoken(reader))
+                crate::nodes::spelled(&doc.spoken(stand_in)),
+                crate::nodes::spelled(&doc.spoken(reader))
             );
             egui::Area::new(ui.id().with(("stand-in caption", row)))
                 .order(egui::Order::Foreground)
@@ -2291,7 +2291,7 @@ impl ViewerBehavior<'_> {
         // the picture, and its size as last drawn.
         let mut shown: Vec<(
             RecipeNodeId,
-            &crate::tree::TreeRow,
+            &crate::nodes::NodeRow,
             &pncad::document::Failure,
             String,
             egui::Id,
@@ -2302,7 +2302,7 @@ impl ViewerBehavior<'_> {
             // headline and the row's offers at the site (GUI-DESIGN G6), never words of its own;
             // what this count cannot see there is the title's and the caption's words
             // (`stand_in_captions` reads the pick index, not a failure)
-            let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
+            let crate::nodes::RowStatus::Failed { failure, .. } = &row.status else {
                 continue;
             };
             // The failure's identity, the same in every notation: a
@@ -2511,7 +2511,7 @@ impl ViewerBehavior<'_> {
         if let (Some(corner), false) = (overflow_at, overflowed.is_empty()) {
             let names: Vec<String> = overflowed
                 .iter()
-                .map(|node| crate::tree::spelled(&doc.spoken(*node)))
+                .map(|node| crate::nodes::spelled(&doc.spoken(*node)))
                 .collect();
             let of = egui::Id::new((laid_out, overflow_width.to_bits(), &names));
             let drawn = egui::Area::new(overflow_id)
@@ -2941,7 +2941,7 @@ mod tests {
         session.pump();
         let fault = session.product_fault().expect("the gather refuses");
         // …and it is one a node's status carries, so the badge stays silent
-        // and the tree row is the channel. Both halves asserted, since
+        // and the node row is the channel. Both halves asserted, since
         // silence is only correct while the other channel speaks.
         assert!(
             product_badge(Some(fault), session.committed_doc()).is_none(),
@@ -2949,9 +2949,9 @@ mod tests {
         );
         assert!(
             session
-                .tree_rows()
+                .node_rows()
                 .iter()
-                .any(|row| matches!(row.status, crate::tree::RowStatus::Failed { .. })),
+                .any(|row| matches!(row.status, crate::nodes::RowStatus::Failed { .. })),
             "and its status does badge it"
         );
 
@@ -3602,8 +3602,8 @@ mod tests {
             .iter()
             .map(|face| {
                 let by = pncad::document::Speaker::of(landed).within(eval);
-                crate::tree::said(
-                    &pncad::document::Said(&crate::tree::PickedName::face(face), by).sentence(),
+                crate::nodes::said(
+                    &pncad::document::Said(&crate::nodes::PickedName::face(face), by).sentence(),
                 )
             })
             .collect();

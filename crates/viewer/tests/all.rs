@@ -175,6 +175,8 @@ mod moved_copy_pick;
 mod msolve3_placer_refused;
 #[path = "msolve5_unplaced_read_badge.rs"]
 mod msolve5_unplaced_read_badge;
+#[path = "node_badges.rs"]
+mod node_badges;
 #[path = "node_labels.rs"]
 mod node_labels;
 #[path = "offers.rs"]
@@ -279,8 +281,6 @@ mod subtract_tool_seat;
 mod takeovers;
 #[path = "theme.rs"]
 mod theme;
-#[path = "tree_badges.rs"]
-mod tree_badges;
 #[path = "undo_tree.rs"]
 mod undo_tree;
 #[path = "view_toggles.rs"]

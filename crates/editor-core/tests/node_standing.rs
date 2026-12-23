@@ -648,7 +648,7 @@ const READERS: [(&str, &str); 29] = [
          asks the family the `Members` standing names whether it is one of bodies",
     ),
     (
-        "crates/viewer/src/tree.rs",
+        "crates/viewer/src/nodes.rs",
         "the tree row renders a failed node's own error and links the node its error names \
          for repair, and a poisoned row renders its source's",
     ),

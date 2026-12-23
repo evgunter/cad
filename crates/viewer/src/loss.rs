@@ -79,7 +79,7 @@ pub(crate) fn losses(
         Some(if editor.rows().iter().enumerate().any(begun) {
             Loss::Mate
         } else {
-            Loss::Edits(crate::tree::spelled(said))
+            Loss::Edits(crate::nodes::spelled(said))
         })
     });
     let name = placement.and_then(|editor| match editor.asking()? {
@@ -184,7 +184,7 @@ mod tests {
         let along = Coord::slide(TargetAxis::X);
         let by = typed_value(&doc, along.clone(), "5 mm").expect("a length");
         typed.type_value(along, by);
-        let said = crate::tree::spelled(&doc.spoken(placement));
+        let said = crate::nodes::spelled(&doc.spoken(placement));
         assert_eq!(held(typed), [Loss::Edits(said)]);
 
         let mut begun = opened();
@@ -221,7 +221,7 @@ mod tests {
         let edit = drafts.profile_edit(&doc, profile).expect("held");
         edit.remove_loop(0);
         edit.changed();
-        let said = crate::tree::spelled(&doc.spoken(profile));
+        let said = crate::nodes::spelled(&doc.spoken(profile));
         assert_eq!(
             losses(Kept::File, &drafts, &Tools::new(), &doc),
             [Loss::Edits(said)]

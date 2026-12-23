@@ -574,7 +574,7 @@ pub(crate) fn edit_door_ui(
     }
     ui.label(format!(
         "profile {}",
-        crate::tree::spelled(&landed.spoken(node))
+        crate::nodes::spelled(&landed.spoken(node))
     ));
     let loops = edit.loops().len();
     // Whether the draft is ahead of the landed run: it holds what the
@@ -3638,7 +3638,7 @@ mod tests {
             .collect();
         assert_eq!(
             line,
-            vec![crate::tree::said(
+            vec![crate::nodes::said(
                 &pncad::document::Said(&expected[0], pncad::document::Speaker::TAG).sentence()
             )],
             "the status line carries it in its own words"

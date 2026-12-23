@@ -553,7 +553,7 @@ that decision's members of it, not the file's whole inventory (so
 | G1 layer 3 values and operations | `src/camera.rs` (`Camera`, `CameraOp`, `camera::apply`), `src/g1.rs` (`Slot`, the preview/commit rules both gestures obey), `src/session.rs` (`DocSession`, `DocSession::perform`, the operation doors) and its vocabularies `session::{select, refuse, op, author, delete, range}` (Module boundaries, below), `src/history.rs` (tree-shaped undo), `src/input.rs` (`ViewportEvent`), `src/tools.rs` and the per-tool modules |
 | G3 free-move and hiding as display state | `src/display.rs` |
 | G3 mate definition | `src/placement.rs`, `src/one_mate.rs` (the one mate offered for two refused together) |
-| Recipe graph, property panel, open/save, evaluation seam, scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every seam and every worker) with `src/generation.rs` (`Generation`, the counter every seam keys its answers by), `src/scene.rs` |
+| Recipe graph, property panel, open/save, evaluation seam, scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every seam and every worker) with `src/generation.rs` (`Generation`, the counter every seam keys its answers by), `src/scene.rs` |
 | Colour, themes, preferences | `src/theme.rs`, `src/prefs.rs`, `tests/theme.rs` |
 | GQ7 picking | `src/pickindex.rs` (the index and every query over it, up to what a pick MEANS — `PickIndex`, `IdMap`, `EDGE_PICK_RADIUS_PX`, `PickKinds`, `Aim`, `op_for`, `hovered_for`), `src/marks.rs` (what a frame marks over a built index — `highlight`, `edge_overlay`, `compose` with the `Held` picks and `drawn_patch`, `focus`), `src/pickcache.rs` (the index's lifecycle — `IndexInputs`, `PickCache`, `NotIndexed`), `crates/bvh` (`Bvh::ray`) and `camera::cursor_projection` (the id pass's 1×1 target transform, which is projection algebra rather than a mark) |
 | GQ6 toolkit, viewport, docking | `src/app.rs` (the frame loop and `ViewerApp`) with `src/pane/*` (the pane bodies), `src/widgets.rs` and `src/gpu.rs`, all behind the `app` feature; `Cargo.toml`. `src/frame.rs`, `src/platform.rs`, `src/page.rs` and `src/idpass.rs` are vocabularies and are built unconditionally. The authoring vocabularies the panels offer are `src/forms.rs` and `src/drafts.rs`, which name no toolkit type and are behind the feature only because the panels are |
@@ -1239,7 +1239,7 @@ tool's loads are built from the landed run alone, so `PickIndexError`,
 `UndrawnBody`, `IdMapError`, `EdgeNameFault`, `EdgeNamesRefused`, `PickError`,
 `DrawnBody`, `BlendEvent`, `PatchNameFault`, `idpass::IdAnswer` and
 `idpass::Disagreement` carry no document and implement `Say`; their
-`Display` is plain text as the viewer writes it (`tree::display_said`),
+`Display` is plain text as the viewer writes it (`nodes::display_said`),
 where a node no document says is words (`a node not in this
 document`), its tag on the hover of a drawn sentence (GUI-DESIGN G4).
 VR2 reads an unnamed variable "as a hex tag in diagnostics, as a node
@@ -1421,8 +1421,8 @@ would leave the class on its own.
 **The badges.** A `frame::Badge` carries its subject, a `frame::Tone`
 (`Advisory` for a report, `Actionable` for a verdict a reader may need
 to act on — the rule that a poisoned row stays `Advisory` is STATED by
-`tree::RowStatus::tone`, a row's whole loudness, a violated assertion's
-included, by `tree::TreeRow::tone`, and `pane::graph` and
+`nodes::RowStatus::tone`, a row's whole loudness, a violated assertion's
+included, by `nodes::NodeRow::tone`, and `pane::graph` and
 `pane::status` read that value rather than arguing it at their draw),
 an optional hover detail,
 and a `frame::Affordance`: `Read`
@@ -1466,7 +1466,7 @@ by a graph box's status indicator and a node status's badge, so what
 `Advisory` looks like is
 changed in one place or nowhere; what a click on a control means stays
 at the call site, which is why the draw hands the response back and
-names no window. `tree::RowStatus::badge`
+names no window. `nodes::RowStatus::badge`
 is the same shape at the row rather than the toolbar.
 
 **A failure is one value, and every surface that shows it draws that
@@ -1512,7 +1512,7 @@ the widest of what the pane draws, and when the selection changes. The
 tool forms at the pane's top are not held. The node's recipe graph box keeps its status as a glyph at
 its tone, a link that selects the node and so opens its status, and
 draws none of the words. The toolbar's `frame::failed_badge`
-names every node whose row is `Failed` (`tree::failed_rows`, the
+names every node whose row is `Failed` (`nodes::failed_rows`, the
 rows' own reading) as a link to it, loud,
 and says where and never what; a row the failure merely reached is
 `Poisoned`, quiet, and is not named. Every other surface a failure
@@ -1522,7 +1522,7 @@ selection that no longer resolves is a state and never an error
 `pane::properties::standing_verdict`), saying `this face waits on
 "Intersect 1", which failed` with the node a link, and a pick whose
 node is gone reads as not in the document; the pick is kept, and
-resolves again when its node does. `tree_badges`'
+resolves again when its node does. `node_badges`'
 `every_surface_names_the_row_the_tree_names_for_a_chained_node` pins
 what it can reach headless: of the rows only the failed one is
 loud, the failed badge is loud and names exactly the failed rows, the
@@ -1885,7 +1885,7 @@ is where the question of whether it should be broken at all is kept.
 
 `pane::graph` draws `DocSession::recipe_graph`: `graph::RecipeGraph`
 over the landed pair, each box wearing its node's row
-(`DocSession::tree_rows`, `DocSession::node_row` and the graph read
+(`DocSession::node_rows`, `DocSession::node_row` and the graph read
 one pair and share one dressing), so a box and its node's status say
 the same. It stands above the Properties pane in the starting layout
 (`app::initial_layout`), and like the viewport it is drawn outside the
@@ -1913,7 +1913,7 @@ lays it out again when the graph's input differs: it is current or
 absent.
 
 **A box** draws, on its first line, its status indicator, its kind
-glyph (`graph::kind_glyph`) and its name (`tree::headline`); on its
+glyph (`graph::kind_glyph`) and its name (`nodes::headline`); on its
 second, its readout (a measure's value, an assertion's or a
 clearance's verdict in its tone, an empty value's part) and its
 badges: the placed badge (`»`, with the count of placements past one),
@@ -2031,7 +2031,7 @@ window, so the id map stays one-to-one over the drawn bodies and a
 failure takes away its own picture and no other.
 `frame::index_badge` says an undrawn body, `Actionable` and by name,
 only where no `Failed` or `Poisoned` row stands for it
-(`tree::cause_row`): that row, worn by its graph box and said by its
+(`nodes::cause_row`): that row, worn by its graph box and said by its
 status, is the notice for a body with no value.
 The index refuses as a whole only for a fault of its own (`Ids`,
 `DrawnTwice`, `Names`), and `sync_scene` then puts
@@ -2623,7 +2623,7 @@ is its preview.
   (`PickedKind::Datum`): a datum picked whole fills a plane seat through
   its xy plane (`PlaneSeats::feed`) and a mate's far side through the
   role of the row's kind (`PlacementEditor::pick_datum`). With a
-  placement open, a tree pick on any other node seats nothing and says
+  placement open, a graph pick on any other node seats nothing and says
   so (`PlacementEvent::NotADatum`).
 - **New ring tube** and **New elbow tube** each insert a solid tube
   (`SessionOp::AddTube`, `Node::Tube`) at default radii, unplaced in
@@ -2693,9 +2693,9 @@ add-variable form and the selection's own buttons (re-point,
   order. A picked face picked again closes, and picked once more opens
   last. A face on another body is refused (`ShellEvent::OtherTarget`)
   and the held faces stand, as the blend tool refuses an edge on
-  another body. A tree pick holds the node whole (`Shelled::Whole`),
+  another body. A graph pick holds the node whole (`Shelled::Whole`),
   with no face, for the sealed hollow, so the commit waits only for the
-  body (`Seat::ShelledBody`). With faces held, a tree pick is refused
+  body (`Seat::ShelledBody`). With faces held, a graph pick is refused
   (`ShellEvent::FacesHeld`). The insert (`SessionOp::AddShell`) writes
   the wall at `shelltool::default_thickness`, a millimetre in the
   working unit, takes over what read the body, as a blend does, and
@@ -2764,7 +2764,7 @@ add-variable form and the selection's own buttons (re-point,
   its plane on the body it was picked on (`placement::plane_of`), and
   held as the mirror holds its own (`combine::PlaneSeats`, one value
   and one selection feed for both tools); the first face pick seats
-  the target too, a later one re-picks the plane, and a tree pick
+  the target too, a later one re-picks the plane, and a graph pick
   re-picks the target. A `Plane` variable, or a `Frame` read through
   its `xy`, is taken as the plane when the selection names it
   (`Selection::Variable`); no Properties row lists a pose variable, so
@@ -2949,7 +2949,7 @@ member again. At a one-body seat a click reads the member clicked, and
 a graph pick of a family there (a subtract's kept body) offers "each
 member", which writes a binder the graph shows. A row of separate pins
 intersected whole is empty: the operation's own box says so, and its
-status says why (`tree::EmptyWhy`). The seat decides all of this in one place
+status says why (`nodes::EmptyWhy`). The seat decides all of this in one place
 (`seats::Members::picked`, which a pick and a re-seat both ask). A
 combine reads its operands in one space; how one that stands in another
 gets there is the Place paragraph's. A member
@@ -3522,7 +3522,7 @@ and the product slot that read it, writing no placement's source; the
 other copies of the body are untouched, and the Properties pane says
 the result belongs to that placed copy, with a button to the original
 body (`frame::placement_offers`). Picked as the body itself (in the
-tree, or shown again in the View pane), it makes a new body, and that
+graph, or shown again in the View pane), it makes a new body, and that
 body offers, one explicit step per source, to redefine the sources the
 body's placements read onto it (`world::repoint_offer`,
 `SessionOp::RepointPlacements`; VARIABLES VR4): "Re-point bracket onto
@@ -3689,8 +3689,8 @@ display state — a hidden body or space, a free-move probe, where a space
 is drawn — never enters a bundle.
 
 **A placement's row is one line, and the Properties pane lists its
-constraints.** The row ends with how many it holds (`tree::bundle_summary`
-over `TreeRow::constraints`: `· 1 mate, 3 values`) and draws no line
+constraints.** The row ends with how many it holds (`nodes::bundle_summary`
+over `NodeRow::constraints`: `· 1 mate, 3 values`) and draws no line
 for any of them. The lines under a row are its run's results and
 what follows from them — a failure's words (a refused mate's carried
 refusals among them) and the offers that answer it, why an assertion

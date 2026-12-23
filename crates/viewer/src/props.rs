@@ -874,7 +874,7 @@ impl MemberFault {
         // same name, speaking the refusal a family over unlistable indices gets; its slot row
         // saying the node's words a second time is
         // `work/chrome/a-family-slots-member-fault-repeats-the-nodes-failure-words-in-properties.md`
-        let said = crate::tree::said(&spoken_by(&self.clone().node_error(), doc));
+        let said = crate::nodes::said(&spoken_by(&self.clone().node_error(), doc));
         SlotFault::Members {
             fault: Box::new(self),
             said,
@@ -916,7 +916,7 @@ impl core::fmt::Display for SlotFault {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, pncad::document::Speaker::TAG, f)
+        crate::nodes::display_said(self, pncad::document::Speaker::TAG, f)
     }
 }
 
@@ -979,7 +979,7 @@ impl MemberValues {
 
     /// The indices, as a sentence names them.
     fn indices(&self) -> String {
-        let names: Vec<String> = self.over.iter().map(crate::tree::spelled_var).collect();
+        let names: Vec<String> = self.over.iter().map(crate::nodes::spelled_var).collect();
         names.join(", ")
     }
 
@@ -990,7 +990,10 @@ impl MemberValues {
             .iter()
             .zip(at)
             .map(|(index, value)| {
-                format!("{index} = {value}", index = crate::tree::spelled_var(index))
+                format!(
+                    "{index} = {value}",
+                    index = crate::nodes::spelled_var(index)
+                )
             })
             .collect();
         at.join(", ")
@@ -1075,7 +1078,7 @@ impl MemberValues {
         // each with its members, each spoken by `doc` (G4).
         let mut groups: Vec<(String, Vec<&[i64]>)> = Vec::new();
         for (at, error) in self.refused() {
-            let said = crate::tree::said(
+            let said = crate::nodes::said(
                 &pncad::document::Said(error, pncad::document::Speaker::of(doc)).sentence(),
             );
             match groups.iter_mut().find(|(held, _)| *held == said) {
@@ -1468,7 +1471,7 @@ impl Written {
         Self {
             name: doc
                 .var_name(var)
-                .map(|_| crate::tree::spelled_var(&doc.spoken_var(var))),
+                .map(|_| crate::nodes::spelled_var(&doc.spoken_var(var))),
             expression: defined
                 .as_ref()
                 .and_then(Definition::driving)
@@ -1684,7 +1687,7 @@ pub fn field_text(row: &SlotRow, notation: Notation) -> Option<String> {
 /// its dimension, spelled only when it is drawn ([`Self::spelled`]).
 ///
 /// Carried unspelled so a row built before the working notation is
-/// known — a measure's tree row, an assertion's verdict — reads in the
+/// known — a measure's node row, an assertion's verdict — reads in the
 /// notation in force when it is DRAWN, and re-spells the frame that
 /// notation changes. Equality is BITWISE over the value: two
 /// readings are the same row when they hold the same bits, which is
@@ -1723,9 +1726,9 @@ impl Computed {
 ///
 /// One spelling for every computed value the chrome says: a driven
 /// slot's field ([`field_text`]), the refusal's affordance
-/// (`crate::session::Refusal::affordance_said`), a measure's tree row
-/// ([`crate::tree::Readout::Value`]) and an assertion's numbers
-/// ([`crate::tree::Asserted`]) — so one quantity never reads two ways.
+/// (`crate::session::Refusal::affordance_said`), a measure's node row
+/// ([`crate::nodes::Readout::Value`]) and an assertion's numbers
+/// ([`crate::nodes::Asserted`]) — so one quantity never reads two ways.
 /// The symbol is carried because nothing else says the unit: a
 /// computed slot's picker says `computed`, and a measure has no picker
 /// at all.
@@ -2268,7 +2271,7 @@ pub fn bit_equal(a: SlotValue, b: SlotValue) -> bool {
 /// **A variable as a person reads it**: its name, or, unnamed, the first
 /// slot in document order that reads it (VR2: "the depth of Extrude
 /// "base plate""), or, where no slot does, the operation defining it,
-/// else [`crate::tree::UNNAMED_VARIABLE`] — never its id.
+/// else [`crate::nodes::UNNAMED_VARIABLE`] — never its id.
 pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
     if let Some(name) = doc.var_name(var) {
         return name.to_string();
@@ -2284,10 +2287,10 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
             Some(format!(
                 "the {} of {}",
                 doc.node(node)?.slot_label(slot),
-                crate::tree::spelled(&doc.spoken(node))
+                crate::nodes::spelled(&doc.spoken(node))
             ))
         })
-        .unwrap_or_else(|| crate::tree::said(&pncad::document::Speaker::of(doc).read(var)))
+        .unwrap_or_else(|| crate::nodes::said(&pncad::document::Speaker::of(doc).read(var)))
 }
 
 /// The `FreeVar` a dimension, a value and a NOTATION mint — the
@@ -2654,7 +2657,7 @@ impl core::fmt::Display for SlotUnitFault {
                     f,
                     "{node} carries no expression in its {} slot",
                     slot.label(),
-                    node = crate::tree::spelled(node)
+                    node = crate::nodes::spelled(node)
                 )
             }
             Self::NotALiteral { node, slot } => write!(
@@ -2662,7 +2665,7 @@ impl core::fmt::Display for SlotUnitFault {
                 "the {} slot on {node} is computed, so it has no written unit to change — set \
                  an expression to change what it says",
                 slot.label(),
-                node = crate::tree::spelled(node)
+                node = crate::nodes::spelled(node)
             ),
             Self::Dimension { slot, source } => {
                 write!(

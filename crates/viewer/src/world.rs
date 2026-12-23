@@ -377,7 +377,7 @@ impl RunStanding {
                 // A family evaluated once per member built, as its members
                 // did: it lacks no value a reader reads.
                 // standing-read: admitted — `RunStanding::of` asks only whether a node built (a
-                // value, or a family evaluated once per member); the tree's re-read moves a
+                // value, or a family evaluated once per member); the graph's re-read moves a
                 // standing between failed and poisoned, never to or from a value, and the hover on
                 // a stand-in names its reader as the document says it
                 .filter(|&node| run.built(node).is_err())
@@ -1278,9 +1278,9 @@ fn repoint_offer_on(
 /// second half is its node's body 1. `None` for a variable no operation
 /// defines: a placement's piece ([`Doc::pick`]) is a piece of a copy,
 /// whose index among the bodies the copy draws the read does not say.
-pub fn read_body(doc: &Doc<ProfileProgram>, var: VarId) -> Option<crate::tree::DrawnBody> {
+pub fn read_body(doc: &Doc<ProfileProgram>, var: VarId) -> Option<crate::nodes::DrawnBody> {
     let (operation, port) = doc.defined_by(var)?;
-    Some(crate::tree::DrawnBody::new(operation, u32::from(port)))
+    Some(crate::nodes::DrawnBody::new(operation, u32::from(port)))
 }
 
 /// **The original body of `node`**: down the copies `node` is a copy of
@@ -1704,19 +1704,19 @@ impl core::fmt::Display for InSpaces {
             .spaces
             .iter()
             .map(|space| {
-                crate::tree::said(
+                crate::nodes::said(
                     // docless-speaker: admitted — `InSpaces`' `Display`, its spaces already spoken
                     // by the document that raised it
                     &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
                 )
             })
             .collect();
-        let spaces = crate::tree::listed(&said);
+        let spaces = crate::nodes::listed(&said);
         write!(
             f,
             "{node} is drawn through copies in {spaces}, so it stands in no one space: pick \
              the copy you mean",
-            node = crate::tree::spelled(&self.node)
+            node = crate::nodes::spelled(&self.node)
         )
     }
 }
