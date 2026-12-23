@@ -33,3 +33,9 @@ A listed rim that builds, or stops otherwise, reds its row. A touch is held with
 Read what widens the touch on the barrel's edge `5v1`, and what the seams across the cuts lack to be read, and tighten those readings, not the band. Then take the entries off both lists.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --ignore-default-filter -E 'test(/a_four_arc_barrel_fillets_whole|a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval/)'`.
+
+**2026-12-23 (PCERT, `pcert/mirrored-images`).** The stadium's sections
+stand as shared rows when it is turned about a generic axis, so four of
+its fillets across a cut now reach this row's touch (hi 5.3e-8 to
+5.6e-8): `band_mixed_chain_across_a_cut::TOUCH_UNREAD`. The slot's run
+at 0.1, off the grid, joins `SEAM_UNREAD` there.

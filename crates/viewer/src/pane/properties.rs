@@ -48,6 +48,11 @@ pub(crate) const REMOVE_CONSTRAINT: &str = "remove";
 /// The label on the button that opens a placement's editor.
 pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
 
+/// What [`EDIT_PLACEMENT`] says on hover: a person who wants a mate looks
+/// for the word.
+pub(crate) const EDITS_PLACEMENT: &str =
+    "where this copy stands: mates to other parts, offsets and turns";
+
 /// The width of the selected node's name, which is its label field.
 const LABEL_FIELD_WIDTH: f32 = 160.0;
 
@@ -89,7 +94,7 @@ impl ViewerBehavior<'_> {
         super::hold::reserved(ui);
         let edited = self.tools.edited(self.session.selection());
         if edited != Edited::Tool(ToolKind::Place) {
-            self.drafts.sync_placement_edits(None, &[]);
+            self.drafts.sync_placement_door(None);
         }
         match &edited {
             Edited::Tool(tool) => {
@@ -102,9 +107,9 @@ impl ViewerBehavior<'_> {
         super::hold::settle(ui, &edited, self.tools.edited_node());
     }
 
-    /// **The selected node's failure under an open tool**: its name and
-    /// its status, with the offers it carries, and nothing that edits
-    /// it. Nothing where the node did not fail. This pane is the one
+    /// **The selected node's failure under an open tool**: its name, what
+    /// is shown in its place, and its status, with the offers it carries,
+    /// and nothing that edits it. Nothing where the node did not fail. This pane is the one
     /// place a failure is read whole (GUI-DESIGN G6).
     fn failure_under_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Standing::Node {
@@ -122,6 +127,7 @@ impl ViewerBehavior<'_> {
             ui.separator();
             ui.strong(name);
         });
+        self.stand_in_ui(ui);
         self.node_status_ui(ui, node);
     }
 
@@ -135,6 +141,7 @@ impl ViewerBehavior<'_> {
         let standing = self.session.standing();
         super::hold::block(ui, "name", |ui| self.standing_ui(ui, &standing));
         self.stands_ui(ui);
+        self.stand_in_ui(ui);
         // Under the node's name, above everything that edits it: what
         // its run said, the one place a failure is put into words.
         // Its status draws each of its pieces as a block of its own
@@ -258,6 +265,33 @@ impl ViewerBehavior<'_> {
             listed(ui);
         }
         self.ops.extend(followed.map(SessionOp::Follow));
+    }
+
+    /// **What the picture shows of the selection in place of what**
+    /// ([`crate::pickindex::InPlace`]), where the selection is a stand-in
+    /// or a node one stands in for: the picture's own words, each node
+    /// named a link to it.
+    fn stand_in_ui(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.doc();
+        let node = self.session.selection().seat_node();
+        let said: Vec<_> = self
+            .index
+            .zip(node)
+            .map(|(index, node)| {
+                index
+                    .shown_in_place(self.unseen_display)
+                    .into_iter()
+                    .filter(|one| one.node == node || one.readers.contains(&node))
+                    .filter_map(|one| one.said(doc))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (k, said) in said.iter().enumerate() {
+            let followed = super::hold::block(ui, ("stand-in", k), |ui| {
+                crate::widgets::sentence(ui, said, doc, None)
+            });
+            self.ops.extend(followed.map(SessionOp::Follow));
+        }
     }
 
     /// **The Variables pane**: the document's variables, each its own
@@ -1246,7 +1280,7 @@ impl ViewerBehavior<'_> {
             let taken = out
                 .is_some_and(|label| {
                     crate::widgets::losing(ui, "take out", (node, body), |ui| {
-                        ui.add(egui::Button::new(label).wrap()).clicked()
+                        ui.add(egui::Button::new(label).wrap())
                     })
                 })
                 .then_some(SessionOp::TakeFromProduct { node, body });
@@ -1663,18 +1697,18 @@ impl ViewerBehavior<'_> {
     pub(crate) fn slot_notes_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
         let refused = (self.drafts.expr_target == Some((node, row.slot)))
             .then(|| {
-                crate::session::parse_text(self.session.committed_doc(), &self.drafts.expr_text)
-                    .err()
+                match crate::session::parse_text(
+                    self.session.committed_doc(),
+                    &self.drafts.expr_text,
+                ) {
+                    Err(refused) => Some(refused_words(&refused, row.dimension)),
+                    Ok(formula) => wrong_kind_words(row, &formula),
+                }
             })
             .flatten();
         super::hold::block(ui, ("refused", node, row.slot), |ui| {
             if let Some(refused) = refused {
-                crate::widgets::message_toned(
-                    ui,
-                    refused_words(&refused, row.dimension),
-                    &self.theme,
-                    Tone::Actionable,
-                );
+                crate::widgets::message_toned(ui, refused, &self.theme, Tone::Actionable);
             }
         });
         // The bound the node's failure states for this slot, beside the
@@ -1824,7 +1858,7 @@ impl ViewerBehavior<'_> {
             } else {
                 format!("{tag} ▾")
             };
-            ui.menu_button(label, |ui| {
+            crate::widgets::menu(ui, label, |ui| {
                 for offer in offered {
                     let named = self.session.committed_doc().var_name(offer.var).is_some();
                     let hover = if named { OFFER_HOVER } else { SHARE_HOVER };
@@ -2166,14 +2200,16 @@ impl ViewerBehavior<'_> {
     }
 }
 
-/// **An assertion's bound shape row**: the shapes its claim can take
-/// ([`crate::combine::shape_choices`]), the one it has chosen. Answers
+/// **An assertion's bound shape row**, `must be: at least`: the shapes
+/// its claim can take ([`crate::combine::shape_choices`]), the one it
+/// has chosen. It is named by what it chooses, and the value's row under
+/// it is the bound. Answers
 /// the shape a click chose, where it is another.
 pub(crate) fn bound_shape_row(ui: &mut egui::Ui, claim: &Claim) -> Option<BoundShape> {
     let held = claim.shape();
     let mut chosen = held;
     ui.horizontal(|ui| {
-        ui.label("bound");
+        ui.label("must be");
         for &(shape, label) in crate::combine::shape_choices(claim) {
             ui.radio_value(&mut chosen, shape, label);
         }
@@ -2337,7 +2373,7 @@ pub(crate) fn placement_door_buttons(
 ) -> Option<RecipeNodeId> {
     let mut clicked = None;
     for door in doors {
-        let button = ui.small_button(&door.says);
+        let button = ui.small_button(&door.says).on_hover_text(EDITS_PLACEMENT);
         let button = match &door.hover {
             Some(hover) => button.on_hover_text(hover),
             None => button,
@@ -2370,7 +2406,7 @@ pub(crate) fn placement_controls(
         ui.horizontal(|ui| {
             ui.label(&mate.said);
             let removes = crate::widgets::losing(ui, "remove mate", mate.mate, |ui| {
-                ui.small_button(REMOVE_CONSTRAINT).clicked()
+                ui.small_button(REMOVE_CONSTRAINT)
             });
             if removes {
                 clicks.remove = Some(mate.mate);
@@ -3102,6 +3138,20 @@ pub(crate) fn refused_words(
     format!("{symbol:?} is not a unit: {a} {dimension} {written}. Escape puts back the value held")
 }
 
+/// **What a slot's row says under refused text that reads as another
+/// kind of value** than the slot's, in the shape [`refused_words`] says
+/// a parse refusal; `None` where the slot takes that kind.
+fn wrong_kind_words(row: &SlotRow, typed: &pncad::document::Formula) -> Option<String> {
+    let (wanted, found) = (row.dimension, typed.dim());
+    (found != wanted && !typed.is_zero()).then(|| {
+        format!(
+            "that is {} {found}, and this is {} {wanted}. Escape puts back the value held",
+            found.article(),
+            wanted.article()
+        )
+    })
+}
+
 /// Where the variables list remembers the selection it last drew, so a
 /// variable selected since is brought into view once
 /// ([`ViewerBehavior::variables_ui`]).
@@ -3566,7 +3616,7 @@ mod layout_tests {
         );
         let refusal = Refusal::affordance_said(
             &[thickness],
-            SlotId::Distance,
+            Dimension::Length,
             Some(value),
             Notation::DEFAULT,
             pncad::document::Speaker::TAG,
@@ -4265,7 +4315,7 @@ mod verdict_tests {
     // Panicking is a test's failure mechanism (workspace lint note).
     #![allow(clippy::expect_used, clippy::panic)]
 
-    use editor_core::RecipeEditRef;
+    use editor_core::resolve::RecipeEditRef;
     use pncad::document::{
         Doc, HeldNodes, Label, NodeStanding, ProfileProgram, RecipeNodeId, SpokenVar, VarId,
         VarName,
@@ -4412,7 +4462,7 @@ mod verdict_tests {
         let gone = face(Resolution::Failed(ResolutionFailure {
             error: ResolveError::Vanished {
                 name: name.clone(),
-                diagnosis: editor_core::Diagnosis::BorderDelta {
+                diagnosis: editor_core::resolve::Diagnosis::BorderDelta {
                     node: block,
                     gone: Vec::new(),
                     new: Vec::new(),

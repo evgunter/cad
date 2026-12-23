@@ -5,7 +5,7 @@
 //! build does.
 //!
 //! It is a build and not a certificate, and only the gap's readings
-//! (`curve_carrier_gap`) are compared. Both nodes' records part from the
+//! (`CarrierRead::Gap`) are compared. Both nodes' records part from the
 //! `f64` build's at `point_in_loop_arm`, and the union leaves other
 //! questions undecided over the box (`curve_pair_meet_same`,
 //! `curve_pair_pose_parallel`).
@@ -14,15 +14,16 @@
 //! up to several of the box's widths off zero, and the node fails naming
 //! what it could not read (`HoldingsUnread`).
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::drive::SymbolicDials;
+use editor_core::eval::NodeValue;
 use editor_core::{
-    Bodies, CancelToken, EvalOptions, Evaluation, FreeVar, Node, NodeResult, ProfileDoc, evaluate,
+    Bodies, CancelToken, EvalOptions, Evaluation, FreeVar, Node, ProfileDoc, evaluate,
 };
 use geom_core::{Decide, Interval, Sign, Sym, Tol};
 
@@ -30,12 +31,11 @@ use crate::blocks::{block, block_on};
 use crate::fixture::insert;
 
 /// The signs a node's record holds of the gaps it read, in order.
-fn gaps<T: Decide + topo::AtRestPolicy>(node: Option<&NodeResult<T>>) -> Vec<Sign> {
+fn gaps<T: Decide + topo::AtRestPolicy>(node: &NodeValue<T>) -> Vec<Sign> {
     let signs: Vec<Sign> = node
-        .and_then(NodeResult::verdicts)
-        .expect("a built node holds its record")
+        .verdicts
         .iter()
-        .filter(|v| v.predicate == "curve_carrier_gap")
+        .filter(|v| v.predicate == geom::CarrierRead::Gap.key())
         .map(|v| v.sign)
         .collect();
     assert!(!signs.is_empty(), "the node read a gap");
@@ -73,21 +73,22 @@ fn a_block_flush_inside_another_unions_and_intersects_over_a_box_on_its_slide() 
             evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts, Tol::witness())
         });
     for (node, what) in [(union, "union"), (common, "intersection")] {
-        let got = boxed.result(node).expect("evaluated");
-        assert!(
-            matches!(got, NodeResult::Ok(_)),
-            "the {what}, slide ±{w:e}: {got:?}"
-        );
-        let escalations = got.escalations().expect("a built node holds its record");
+        let got = boxed.usable(node).unwrap_or_else(|standing| {
+            panic!(
+                "the {what}, slide ±{w:e}: {standing}: {:?}",
+                boxed.node_error(node)
+            )
+        });
+        let escalations = &got.escalations;
         assert!(
             !escalations
                 .iter()
-                .any(|e| e.source.predicate == Some("curve_carrier_gap")),
+                .any(|e| e.source.predicate == Some(geom::CarrierRead::Gap.key())),
             "the {what}, slide ±{w:e}, leaves a gap undecided: {escalations:?}"
         );
         assert_eq!(
-            gaps(witness.result(node)),
-            gaps(Some(got)),
+            gaps(witness.usable(node).expect("the f64 build")),
+            gaps(got),
             "the {what}, slide ±{w:e}, records each gap as the f64 build does"
         );
     }

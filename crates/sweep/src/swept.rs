@@ -47,12 +47,12 @@
 //! **says so at its own site**; that marker is the only thing tying
 //! the two together, and it is deliberately not deleted.
 
-pub(crate) use crate::rows::CosurfaceNames;
 use geom::{Curve3, Surface};
 use geom_brep::{
     EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource, MustCarryDescription,
     SketchSegment, WedgeRefusal,
 };
+use geom_core::decision::{Escalation, Names};
 use geom_core::{
     Affine3, Arc2, ArcSweep, Band, Decide, Indeterminate, Margin, Point2, Point3, Real,
     RigidMotion, RigidMotionError, Sign, Tol, UnitVec2, UnitVec3, Vec3,
@@ -235,11 +235,11 @@ impl<T: Real> Placing<T> {
 /// recorder sites from the command above will undercount by it.
 /// Stated as the command plus its one blind spot, rather than as a
 /// count or a list of names.
-pub(crate) fn decide<T: Decide>(
-    name: &'static str,
+pub(crate) fn decide<T: Decide, N: Names>(
+    name: N,
     margin: Margin<T>,
     band: Band,
-) -> Result<Sign, Indeterminate> {
+) -> Result<Sign, N::Escalation> {
     geom_core::k_stats::decide(name, margin, band)
 }
 
@@ -247,13 +247,50 @@ pub(crate) fn decide<T: Decide>(
 /// for a refusal that quotes the value it refused
 /// ([`geom_core::k_stats::decide_reported`]). Classification and
 /// recording are [`decide`]'s.
-pub(crate) fn decide_reported<T: Decide>(
-    name: &'static str,
+pub(crate) fn decide_reported<T: Decide, N: Names>(
+    name: N,
     margin: Margin<T>,
     band: Band,
-) -> Result<geom_core::Decided, Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     geom_core::k_stats::decide_reported(name, margin, band)
 }
+
+geom_core::decisions! {
+    /// Whether two adjacent swept walls share one surface, one decision
+    /// per verb and segment kind, so the K stream meters each apart.
+    pub enum CosurfaceRead {
+        /// An extrude's two line walls: the chords are collinear.
+        SidePlanes,
+        /// An extrude's two arc walls: the arcs' carriers are one circle.
+        SideCylinders,
+        /// A revolve's two line walls: the chords are collinear.
+        WallLines,
+        /// A revolve's two arc walls: the arcs' carriers are one circle.
+        WallArcs,
+    }
+}
+
+/// The two decisions one verb's cosurface reading takes, handed to the
+/// shared body by its caller.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CosurfaceRows {
+    /// Line against line (chord collinearity).
+    lines: CosurfaceRead,
+    /// Arc against arc (carrier identity).
+    arcs: CosurfaceRead,
+}
+
+/// The extrude's side walls.
+pub(crate) const SIDE_COSURFACE: CosurfaceRows = CosurfaceRows {
+    lines: CosurfaceRead::SidePlanes,
+    arcs: CosurfaceRead::SideCylinders,
+};
+
+/// The revolve's walls.
+pub(crate) const WALL_COSURFACE: CosurfaceRows = CosurfaceRows {
+    lines: CosurfaceRead::WallLines,
+    arcs: CosurfaceRead::WallArcs,
+};
 
 /// Whether an arc's carrier centre lies on the material side of its
 /// chord, from the segment's CANONICAL turn: `true` exactly when it is
@@ -1243,7 +1280,7 @@ pub(crate) fn describe_wrap_edge_fresh<T: Decide + topo::AtRestPolicy>(
 pub(crate) fn cosurface<T: Decide, S: SweptChord<T>>(
     prev: &S,
     next: &S,
-    names: CosurfaceNames,
+    rows: CosurfaceRows,
     band: Band,
 ) -> Result<bool, Indeterminate> {
     match (prev.kind().get(), next.kind().get()) {
@@ -1253,7 +1290,7 @@ pub(crate) fn cosurface<T: Decide, S: SweptChord<T>>(
             // its recorded director (meters, direct displacement).
             let margin = stride.director().get().perp_dot(next.b() - prev.a());
             Ok(matches!(
-                decide(names.lines(), Margin::of(margin), band)?,
+                decide(rows.lines, Margin::of(margin), band).map_err(Escalation::erased)?,
                 Sign::Zero
             ))
         }
@@ -1272,7 +1309,7 @@ pub(crate) fn cosurface<T: Decide, S: SweptChord<T>>(
             // direct — the profile crate's carrier-identity pattern).
             let margin = a1.centre.distance(a2.centre) + (a1.radius - a2.radius).abs();
             Ok(matches!(
-                decide(names.arcs(), Margin::of(margin), band)?,
+                decide(rows.arcs, Margin::of(margin), band).map_err(Escalation::erased)?,
                 Sign::Zero
             ))
         }
@@ -1383,7 +1420,7 @@ pub(crate) fn wall_runs(joins: &[Join]) -> Vec<Run> {
 pub(crate) fn cosurface_pairs<T: Decide, S: SweptChord<T>, E>(
     segs: &[S],
     walled: impl Fn(usize) -> bool,
-    names: CosurfaceNames,
+    rows: CosurfaceRows,
     band: Band,
     escalated: impl Fn(usize, Indeterminate) -> E,
 ) -> Result<Vec<bool>, E> {
@@ -1394,7 +1431,7 @@ pub(crate) fn cosurface_pairs<T: Decide, S: SweptChord<T>, E>(
             if !(walled(p) && walled(j)) {
                 return Ok(false);
             }
-            cosurface(&segs[p], &segs[j], names, band).map_err(|source| escalated(j, source))
+            cosurface(&segs[p], &segs[j], rows, band).map_err(|source| escalated(j, source))
         })
         .collect()
 }
@@ -1685,7 +1722,7 @@ where
     let mut verts = Vec::with_capacity(loops.len());
     let mut early: Vec<Option<R>> = (0..loops.len()).map(|_| None).collect();
     let outer = loops[0];
-    let (seed, start_face, anchor) = if profile::is_full_turn(outer) {
+    let (seed, start_face, anchor) = if profile::validate::is_full_turn(outer) {
         let seed = body.mvfs(far(0), geom_brep::FaceSense::ALONG)?;
         let (turn, swept) = full_turn(body, 0, seed.r#loop, start_cap)?;
         hes.push(vec![turn.near_in_wall]);
@@ -1711,7 +1748,7 @@ where
     };
     let start_surface = face_surface_key(body, start_face);
     for (li, segs) in loops.iter().enumerate().skip(1) {
-        if profile::is_full_turn(segs) {
+        if profile::validate::is_full_turn(segs) {
             let (turn, swept) =
                 full_turn_hole(body, anchor, far(li), start_face, tol, |b, ring, disc| {
                     full_turn(b, li, ring, disc)
@@ -1970,25 +2007,25 @@ pub(crate) fn validated_arc_radius<T: Real>(radius: T) -> geom_core::Size<T> {
 }
 
 /// **The premise a swept arc's wall stands on**, as a sweep names it
-/// where the wall's radius witness refuses: the profile's `arc_radius`
-/// gate decided the arc's radius positive on the run's band, so the
-/// same radius read on the same band is positive.
+/// where the wall's radius witness refuses: the profile's
+/// `Gate::ArcRadius` decided the arc's radius positive on the run's band,
+/// so the same radius read on the same band is positive.
 pub(crate) const ARC_RADIUS_PAST_THE_BAND: &str = "a validated arc's radius, which the profile's \
-     arc_radius gate decided past the band, was not decided positive where its wall is minted";
+     arc-radius gate decided past the band, was not decided positive where its wall is minted";
 
 /// **The premise a revolved arc's ring stands on**, where the torus's
-/// ring witness refuses: the profile's `arc_radius` gate decided the
-/// tube positive, and the revolve's `axis_arc_reach` the ring half
+/// ring witness refuses: the profile's `Gate::ArcRadius` decided the
+/// tube positive, and the revolve's `ClearanceDecision::ArcReach` the ring half
 /// `R − r`, each on the run's band, so the same two margins read on the
 /// same band are positive.
 pub(crate) const ARC_RING_PAST_THE_BAND: &str = "a revolved arc's torus, whose tube the profile's \
-     arc_radius gate and whose ring half the revolve's axis_arc_reach decided past the band, was \
-     not decided a ring where its wall is minted";
+     arc-radius gate and whose ring half the revolve's arc-reach reading decided past the \
+     band, was not decided a ring where its wall is minted";
 
 /// **The premise a revolved arc's sheet stands on**, where the spindle
-/// sheet's witness refuses: the profile's `arc_radius` gate decided the
-/// tube positive; the revolve's `axis_arc_center` decided the centre's
-/// radial coordinate `rc` nonzero and `axis_arc_reach` decided `rc − r`
+/// sheet's witness refuses: the profile's `Gate::ArcRadius` decided the
+/// tube positive; the revolve's `ClearanceDecision::ArcCenter` decided the centre's
+/// radial coordinate `rc` nonzero and `ClearanceDecision::ArcReach` decided `rc − r`
 /// not positive, each on the run's band, so a sheet at `R = rc` or at the
 /// horn's `R = r` reads its tube, its sphere end and its horn end as the
 /// range asks on the same band. Its far end `R + r`, the arc's farthest
@@ -1997,8 +2034,8 @@ pub(crate) const ARC_RING_PAST_THE_BAND: &str = "a revolved arc's torus, whose t
 /// ends on the axis it is the arc's sagitta over its chord along the
 /// axis, which the profile's straightness gate decided past the band.
 pub(crate) const ARC_SHEET_PAST_THE_BAND: &str = "a revolved arc's spindle sheet, whose tube the \
-     profile's arc_radius gate and whose centre and reach the revolve's axis_arc_center and \
-     axis_arc_reach decided past the band, was not decided a sheet where its wall is minted";
+     profile's arc-radius gate and whose centre and reach the revolve's readings decided past \
+     the band, was not decided a sheet where its wall is minted";
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

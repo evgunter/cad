@@ -711,6 +711,8 @@ mod blend_band_reach_rows;
 mod blend_bore_two_rims;
 #[path = "blend_carrier_frames_refuse.rs"]
 mod blend_carrier_frames_refuse;
+#[path = "blend_decision_endings.rs"]
+mod blend_decision_endings;
 #[path = "blend_dual_tangent.rs"]
 mod blend_dual_tangent;
 #[path = "blend_margin_payload_interval.rs"]
@@ -901,8 +903,6 @@ mod reach_split_gate_window;
 mod reach_wall_chord_rows;
 #[path = "readback_doors.rs"]
 mod readback_doors;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "review_4704_r1_probes.rs"]
 mod review_4704_r1_probes;
 #[path = "review_4781_r1_probes.rs"]
@@ -1696,3 +1696,5 @@ mod completion_refuses_a_stale_row;
 mod separation_reads_turned_directions;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
+#[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
+mod two_curved_rims_tangent_at_a_vertex_alone;

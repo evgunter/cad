@@ -20,11 +20,11 @@
 //! into arcs, so the pip-rim fillet's selection, recorded on the
 //! nominal die, names a whole rim no longer there (N5, `Vanished`,
 //! recourse a rebind); a pip moved to 0.8 runs its dimple into the
-//! band the box-edge fillet cuts away (`fillet3_ring_clearance`).
+//! band the box-edge fillet cuts away (`sweep::blend::BlendDecision::RingClearance`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::corpus::body_of;
-use editor_core::{DocEdit, FreeValue, FreeVar, Node, NodeErrorKind, NodeResult, RoleSeg};
+use editor_core::{DocEdit, FreeValue, FreeVar, Node, NodeErrorKind, RoleSeg};
 use geom_core::Tol;
 
 /// Each moved variable, as the document speaks it, with its nominal,
@@ -121,7 +121,7 @@ fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door_r
             .copied()
             .find(|&n| matches!(doc.node(n), Some(Node::Union { .. })))
             .expect("the pips' union");
-        if let Some(NodeResult::Failed(e)) = ev.nodes.get(&union) {
+        if let Some(e) = crate::fixture::own_failure(&ev, union) {
             panic!(
                 "{spoken} = {to}: the pips' union builds and names: {}",
                 e.kind
@@ -162,10 +162,7 @@ fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door_r
         let failed: Vec<_> = ev
             .order
             .iter()
-            .filter_map(|n| match ev.nodes.get(n) {
-                Some(NodeResult::Failed(e)) => Some((*n, &e.kind)),
-                _ => None,
-            })
+            .filter_map(|n| crate::fixture::own_failure(&ev, *n).map(|e| (*n, &e.kind)))
             .collect();
         let [(node, kind)] = failed.as_slice() else {
             panic!("{spoken} = {to}: one fillet refuses, not {failed:#?}");
@@ -234,7 +231,7 @@ fn die_meshes(
         })
         .expect("the die cuts its cube by the union");
     assert!(
-        matches!(ev.nodes.get(&die), Some(NodeResult::Ok(_))),
+        ev.usable(die).is_ok(),
         "{spoken}: the cube less the union builds and names"
     );
     meshes("the cube less the union", die);

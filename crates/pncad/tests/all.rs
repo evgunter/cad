@@ -739,7 +739,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     );
     assert_eq!(
         blend_size_refusal_is_matchable(&BlendSizeRefusal::Band(ClassifiedMargin {
-            predicate: "fillet3_size",
+            predicate: BlendDecision::Size.key(),
             reading: MarginDiag::value(1e-12),
             band,
             sign: Sign::Zero,
@@ -749,7 +749,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     assert_eq!(
         pair_miss_and_knife_refusal_are_matchable(
             PairMiss::NotCoaxial(ClassifiedMargin {
-                predicate: "fillet3_support_coaxiality",
+                predicate: BlendDecision::SupportCoaxiality.key(),
                 reading: MarginDiag::value(1e-3),
                 band,
                 sign: Sign::Positive,
@@ -1940,7 +1940,7 @@ fn use_statement_roots(code: &str) -> Vec<(usize, String)> {
 /// editor_core::{` on one line and the names on the next — so a name
 /// matched against a LINE is invisible whenever it is added inside an
 /// existing list, which is the cheapest spelling of the regressions
-/// the guards below forbid. The accumulation is [`pub_use_names`]'s,
+/// the guards below forbid. The accumulation is [`module_pub_use_names`]'s,
 /// which has always read statements.
 ///
 /// A `pub use` whose `;` never arrives is dropped rather than guessed
@@ -2053,10 +2053,10 @@ const FACADE_SOURCES: [(&str, &str); 14] = [
 /// Each regression above is one line someone could plausibly write.
 /// Exposing a key through an alias or a public field takes a
 /// coordinated edit in two crates, and its second half already reds
-/// [`every_document_layer_root_export_is_carried_or_listed`]: an
-/// aliased root export is a name that guard finds uncarried, and
-/// every `editor-core` type that names a key in a public signature is
-/// already in its `NOT_CARRIED` list. Neither class has a live
+/// `scripts/gates/facade-carries-every-root-export.sh`: an aliased
+/// root export is a name that gate finds uncarried, and every
+/// `editor-core` type that names a key in a public signature is
+/// interior, off `editor-core`'s root. Neither class has a live
 /// instance — the façade's sources and `editor-core`'s root contain
 /// no `as`-aliased `pub use` at all — and that is the weaker half of
 /// the reason, not the whole of it.
@@ -2281,7 +2281,7 @@ fn lib_doors_vocabulary_is_nameable() {
     named::<Option<pncad::document::Applied<pncad::document::ProfileProgram>>>(None);
     named::<Option<pncad::document::EditRecord>>(None);
     named::<Option<pncad::document::NodeValue<f64>>>(None);
-    named::<Option<pncad::document::NodeResult<f64>>>(None);
+    named::<Option<pncad::document::Stand<'static, f64>>>(None);
     named::<Option<pncad::document::EvalOutcome>>(None);
     named::<Option<pncad::document::PersistError>>(None);
     named::<Option<pncad::document::NonFiniteSite>>(None);
@@ -3135,9 +3135,7 @@ fn plate_param_authors_facade_only_and_its_saved_text_is_pinned() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let pncad::document::NodeResult::Ok(value) = ev.result(solid).expect("the node is live") else {
-        panic!("plate_param evaluated");
-    };
+    let value = ev.usable(solid).expect("plate_param evaluated");
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
         panic!("a union yields a body");
     };
@@ -5878,8 +5876,13 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
     let ev = asm2a_eval(&doc, &ws);
-    match ev.result(instance) {
-        Some(pncad::document::NodeResult::Failed(e)) => match &e.kind {
+    match ev
+        .usable(instance)
+        .err()
+        .filter(|s| matches!(s, pncad::document::NodeStanding::Failed { .. }))
+        .and_then(|_| ev.node_error(instance))
+    {
+        Some(e) => match &e.kind {
             pncad::document::NodeErrorKind::Part { doc_ref: r, fault } => {
                 assert_eq!(*r, doc_ref, "the refusal names WHICH reference");
                 assert!(
@@ -5925,18 +5928,26 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
 #[test]
 fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_minted() {
     use pncad::document::{
-        DocEdit, LoopProgram, Node, NodeErrorKind, NodeResult, PartFault, ProfileProgram,
-        ResolveFault,
+        DocEdit, Evaluation, LoopProgram, Node, NodeErrorKind, NodeStanding, PartFault,
+        ProfileProgram, ResolveFault,
     };
-    const RADIUS_ROWS: &[&str] = &pncad::geom::rows::RADIUS_ROWS;
     // The radius mints a node's own decision log holds.
-    let mints = |result: Option<&NodeResult<f64>>| match result {
-        Some(NodeResult::Ok(value)) => value
+    let mints = |ev: &Evaluation<f64>, node| match ev.usable(node) {
+        Ok(value) => value
             .verdicts
             .iter()
-            .filter(|v| RADIUS_ROWS.contains(&v.predicate))
+            .filter(|v| {
+                pncad::geom::RadiusMint::ALL
+                    .iter()
+                    .any(|m| m.key() == v.predicate)
+            })
             .count(),
-        _ => 0,
+        Err(_) => 0,
+    };
+    // The error `node` itself failed with, where its standing is a failure.
+    let own_failure = |ev: &Evaluation<f64>, node| match ev.usable(node) {
+        Err(NodeStanding::Failed { .. }) => ev.node_error(node).cloned(),
+        _ => None,
     };
     let evaluate = |doc: &pncad::document::ProfileDoc| {
         pncad::document::evaluate::<f64>(
@@ -5974,11 +5985,11 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
     // The control: at the process's ε the wall's radius is minted.
     let built = evaluate(&part);
     assert!(
-        matches!(built.result(body), Some(NodeResult::Ok(_))),
+        built.usable(body).is_ok(),
         "the control: the disc extrudes at the process's ε"
     );
     assert!(
-        mints(built.result(body)) > 0,
+        mints(&built, body) > 0,
         "the control: the wall's radius is minted in the extrude's log"
     );
 
@@ -5994,8 +6005,8 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
     let refused = evaluate(&elsewhere);
     assert!(
         matches!(
-            refused.result(body),
-            Some(NodeResult::Failed(e))
+            own_failure(&refused, body),
+            Some(e)
                 if matches!(e.kind, NodeErrorKind::ToleranceConflict { .. })
         ),
         "the evaluator refuses a document recorded at another ε"
@@ -6025,8 +6036,8 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
     let ev = asm2a_eval(&doc, &ws);
-    match ev.result(instance) {
-        Some(NodeResult::Failed(e)) => assert!(
+    match own_failure(&ev, instance) {
+        Some(e) => assert!(
             matches!(
                 &e.kind,
                 NodeErrorKind::Part {
@@ -6051,7 +6062,7 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
 /// with the assembly's.
 #[test]
 fn a_parts_load_refusal_mentions_the_parts_nodes_in_the_parts_document() {
-    use pncad::document::{Node, NodeErrorKind, NodeResult, PartFault, PartResolver};
+    use pncad::document::{Node, NodeErrorKind, NodeStanding, PartFault, PartResolver};
     let dir = WsDir::new("load-refusal-mentions");
     let part = pncad::document::ProfileDoc::empty(
         pncad::document::DocumentId::derive("load-refusal-part"),
@@ -6110,8 +6121,10 @@ fn a_parts_load_refusal_mentions_the_parts_nodes_in_the_parts_document() {
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
     let ev = asm2a_eval(&asm, &ws);
-    let Some(NodeResult::Failed(e)) = ev.result(instance) else {
-        panic!("the instance refuses: {:?}", ev.result(instance));
+    let (Err(NodeStanding::Failed { .. }), Some(e)) =
+        (ev.usable(instance), ev.node_error(instance))
+    else {
+        panic!("the instance refuses: {:?}", ev.stand(instance));
     };
     let NodeErrorKind::Part {
         fault: fault @ PartFault::Unresolved { message, .. },
@@ -7128,396 +7141,17 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 }
 
 // ---------------------------------------------------------------
-// The curated re-export lists, kept complete by a test.
+// The `pub use` reader the topology layer's guard uses. That every
+// root export of editor-core and profile is carried is
+// `scripts/gates/facade-carries-every-root-export.sh`'s.
 // ---------------------------------------------------------------
 
-/// `editor-core`'s root exports that the façade deliberately does
-/// NOT carry. Names, not reasons: the reasons cluster, and the
-/// clusters are what the header below states.
-///
-/// The families here, and why each stays interior:
-///
-/// - **Arena keys and the naming table's interior** (`EntityRef`,
-///   `EntityKey`, `Entry`, `NamingKey`, `entity_name`, `body_name`,
-///   `vertex_name`): body-lineage-scoped, meaningful only against the
-///   evaluation that minted them. Not carrying them IS the LB13
-///   boundary the guard above enforces.
-///
-///   `MeshPatchKey` and `TieWitness` are here with them, and the
-///   reason is worth stating because a previous revision of this file
-///   got it wrong: the seal is a **naming** barrier, not a capability
-///   one. Not carrying a type stops a consumer reaching it by
-///   accident — every remaining route is a contortion a reader can
-///   see — but a payload bound out of a carried enum can still be
-///   stored in a generic field and compared across evaluations. The
-///   list below is therefore cut to what a consumer needs to ASK, not
-///   to what it could be trusted not to misuse.
-/// - **Appearance** (`Appearance*`, `Attr*`, `Rgba8`,
-///   `*rebind_suggestions`, `enrich_appearance_loss*`): a GUI-side
-///   presentation layer with no authoring door yet.
-/// - **The witness/verdict/diff instrumentation** (`Branch*`,
-///   `Summary*`, `Verdict*`, `Witness*`, `NodeVerdict*`, `FlipSet`,
-///   `Diagnosis`, `UpstreamCause`, `GroupCutters`, `Implicated`,
-///   `DocDiff`, `NodeChange`, `diff_*`,
-///   `verdict_summary`, `Epoch`,
-///   `Tombstone`, `RecipeEditRef`): the editor's own re-evaluation
-///   telemetry, not a modelling vocabulary. GUI-2 carried these
-///   briefly as the payloads of a resolution failure and then put them
-///   back, on the reading that the panel renders the failure through
-///   its `Display`, so nothing consumed the payload types.
-///
-///   **That reading held for one consumer and there are two.** A Rust
-///   panel rendering `Display` has the payload one field away whenever
-///   it wants it; a Python caller holds a string and has nothing else.
-///   So the three types the arms ARE left this family — they are
-///   listed with the naming interior below, which is where the
-///   carriage is argued — and what stays here is what neither
-///   consumer reads: the diagnosis, the tombstone, the tie witness
-///   and the edit reference, bound out of an arm and branched on
-///   through the arm's own discriminant.
-/// - **Naming interior** (`Qualifier`, `Coset`, `Resolved`,
-///   `resolve_with_prior`): the shapes the name algebra works in, and
-///   the one resolution payload that holds an `EntityRef` outright.
-///
-///   **The resolution VERDICT left this family at GUI-2** — exactly
-///   three names: `resolve`, `RunCtx`, `Resolution`. It is not
-///   plumbing behind a door; it IS the door for the question a
-///   consumer that stores names must ask on every re-evaluation.
-///
-///   **Its three ARMS have left too** (`ResolutionFailure`,
-///   `ResolveError`, `ResolveIndeterminate`), and the argument is the
-///   same one a rung down. The verdict answers THAT a stored name did
-///   not resolve; which of six things happened to it is a different
-///   question, and the six ask for different repairs — a rebind, a
-///   refinement among tied candidates, a look upstream at a named
-///   node. A consumer that could name only the verdict read those out
-///   of `Display` prose, which is not an interface. `Resolved` stays:
-///   its field is an `EntityRef`, so carrying it would name a key
-///   type, and what a caller wants from a resolved verdict is the
-///   node, the body index and the kind, all of them values it reaches
-///   by field access already.
-/// - **Evaluation interior** (`EvalScalar`, `RunStatus`,
-///   `ContentKey`, `apply_with_names`, `derivation_nodes`): the
-///   service's own machinery behind `evaluate`. `remap_name` beside
-///   them: the split's and the inline's id rewrite of one name, for a
-///   Rust caller carrying its own names across a `NodeMap`; the
-///   Python surface holds no `NodeMap`, and the names a split or an
-///   inline carries reach it already rewritten. `RemapError` is its
-///   refusal, `Unmapped` (a node or a profile step the maps do not
-///   cover) or a ranked run the maps reorder, and both go where it
-///   goes.
-///   `FragmentGroups` beside them too: the fragment-group record a node
-///   value carries for the diagnosis ladder. A consumer can hold one
-///   (`Evaluation::groups`) and make an empty one, and can read
-///   nothing from it; what it records reaches a consumer as
-///   `Diagnosis::GroupResized`'s two counts.
-///
-///   **`eval`, `eval_count` and `EvalError` used to be in this family
-///   and were wrong to be.** They are not machinery behind
-///   `evaluate` — they are the EXPRESSION read side, the only way to
-///   answer "what does this slot say right now" for a slot driven by
-///   a parameter or by arithmetic. `Formula::literal_value` answers
-///   only for a lone written quantity, so without them a consumer holding the
-///   curated `Expr` + `VarEnv` pair had no door from an expression
-///   to its value and would have had to re-implement the evaluator to
-///   display one. `crate::document` carries all three now.
-/// - **Types whose curated face is a different shape**
-///   (`ProfilePayload`, `ProfilePartition`, `ParamValue`,
-///   `BifurcationKind`,
-///   `MetaValue`, `MetaInt`, `MetaError`, `from_value`,
-///   `to_value`): each has a curated door of its own or is machinery
-///   behind one.
-///
-///   **`ProgramRefusal` and `NamingError` were in this family and the
-///   reading did not hold for them.** Neither has a curated door of
-///   its own: `ProgramRefusal` is what `EditError::ProfileProgramRefused`
-///   holds and `NamingError` is what `NodeErrorKind::Naming` holds,
-///   and both carriers are curated — so a consumer could match either
-///   arm and had no way to name what it caught. That is the payload
-///   rule this list's own `NodeRefusal` entry states, and `crate::document`
-///   and `crate::select` carry them now. `BifurcationKind` stays: its
-///   carrier arm is not constructed before the M6 solver, so nothing
-///   can hold one to name.
-///
-///   **`AttrKind` and `ExprPath` were in it too, and the reading did
-///   not hold for them either.** Both are `EditError` payloads —
-///   `RebindAppearanceCollision` and `AppearanceNotSet` name a display
-///   attribute's KIND, `PathOffTree` names an expression ADDRESS — and
-///   neither has a curated door of its own, so the same payload rule
-///   carries them. Carrying them is not carrying their
-///   neighbourhoods: `Attr`, `AttrSet` and the appearance records stay
-///   out, because no curated carrier answers in those.
-///   **`MetaVersionError` left this family too, and what moved was
-///   the sentence that held it here.** It stayed on the reading that
-///   it is a nested REFUSAL rather than a leaf value, whose arm
-///   carried no inner word to name it by — so naming it was the
-///   per-arm-tag question and not the payload one. Both halves of
-///   that are spent: every refusal whose carrier projects a word now
-///   gains its own arm as a second attribute, so
-///   `EditError::MetaUnversioned` answers WHICH of the three ways a
-///   stored metadata value breaks the D7 producer convention, and the
-///   type that word is minted from has to be nameable to mint it.
-///   `crate::document` carries it now. Its neighbourhood does not
-///   come with it — `MetaValue` and `MetaInt` are the value tree
-///   and `MetaError` the producer boundary's own refusal, and no
-///   curated carrier answers in any of them.
-///
-///   **The at-rest check's vocabulary is not in this family.**
-///   `AtRestEvidence`, `InterferenceFinding` and their neighbours are
-///   what the `AtRest` resident's findings carry, and a consumer who
-///   cannot name a finding cannot read the answer to whether an
-///   assembly is at rest. `crate::document` carries them. `Product`
-///   and `product_recorded` came with them, and the reason is the door
-///   that takes a gathered product: `run_checks_on` is the canonical
-///   spelling of the check registry, and a consumer with several
-///   consumers of one document's product gathers once and feeds them.
-///   `product`/`product_named` stay the curated gather for a caller
-///   that wants only a body, and they cannot serve that one — a caller
-///   who cannot name `Product` cannot hold one.
-///
-///   **`CarriedAtRestFinding`, `CarriedFindings` and `Route` came with
-///   them**, because nothing else states them: what a part's own
-///   census could not look at crosses as one `CarriedAtRestFinding`
-///   per row, with the `Route` it arrived by. `CarriedFindings` is what
-///   an instantiated value carries up.
-///   **The hit-test service's NAMED half left this list at GUI-2**
-///   (`NodePick`, `NodePickError`, `PickHit`, `PickTarget`,
-///   `pick_face`, `HitTestError`, and `Ray` — a `bvh` re-export riding
-///   the service's door). GUI-1 held the whole service out on the
-///   argument that its inputs are display-side state the Python
-///   authoring surface does not hold. Its first consumer landed and
-///   that argument did not survive it: the service's whole public
-///   ANSWER is a `StableName`, the same currency `crate::select`'s
-///   other doors speak, and the alternative — the viewer taking a
-///   direct `editor-core` edge — hands layer 3 the arena keys the
-///   façade's curation exists to seal.
-///
-///   **`MeshPick` stays, and the raw-target lane is now closed on
-///   both sides of the seal.** It is the raw index a hand-assembled
-///   `PickTarget` needs, and leaving it unnameable here means no
-///   façade consumer can hold one. The kernel closed the same lane at
-///   the API: both raw mints (`MeshPick::build` and
-///   `PickTarget::new`) live behind `editor-core`'s `test-support`
-///   feature, which no consumer's manifest wires onto an edge of its
-///   own — the claim `scripts/gates/test-features-dev-only.sh` holds
-///   across every manifest in the repository, and the strongest one a
-///   feature carries, because a build COMMAND may always ask for a
-///   feature by name (that gate's header retracted the absolute this
-///   stanza used to make). `NodePick` is not
-///   merely the preferred door but the only one, and `PickTarget` is
-///   carried because `pick_face`'s signature names it, not because it
-///   can be built.
-///
-///   **`MeshPickError` left this list, and the construction argument
-///   above is untouched by that.** An index is BUILT and a refusal is
-///   RECEIVED, so nothing about carrying the payload gives a consumer
-///   a `MeshPick`. What it gives is the thing a curated list owes
-///   about a refusal it names: `NodePickError::Index` was the one arm
-///   of five whose payload could not be matched, while its siblings
-///   carry a curated `HitTestError`, a prelude-curated
-///   `TessellateError`, a `RecipeNodeId` and a `u32`.
-/// - **The analysis lane's INTERIOR residue** (`FlipEvidence`, `Turn`,
-///   `StructureFlip`, `AxisScalar`, `var_env_over`, `SeedScalar`,
-///   `seed_env`, `std_deviation`, `sensitivities`,
-///   `BindingViolation`; `ClearanceSeat`, which is how a clearance
-///   assertion hands the engine one resolved seat; and
-///   `ProfileLane`, the sealed fact that the `f64` lane is a profile's
-///   first pass).
-///
-///   **The rest of this family is now CARRIED**, by `crate::analysis`
-///   (M10-6): the driver and its box,
-///   the stackup and its field types, the reporting layer and the
-///   advisory estimator. The entry that stood here said the curated
-///   face "is the REPORTING surface — persisted, goldened stackups —
-///   which is where the façade row lands", and M10-6 built it, so the
-///   row landed; `crate::analysis` states why at its own head rather
-///   than here.
-///
-///   **`SeedError` left this family**, with `ParamBoxError` beside it:
-///   they are `NodeErrorKind`'s `Seed` and `ParamBox` payloads, so
-///   both are carried: a payload a consumer can match and cannot name
-///   is the defect. The seams that MINT them stay interior below.
-///
-///   What stays interior is what a consumer of the REPORTS does not
-///   hold: the flip evidence a refusal carries (read through the
-///   refusal's own `Display`), the two scalar CAPABILITY seams and
-///   their env plumbing, and `sensitivities` — the intermediate whose
-///   answer `stackup` already carries. `VerdictVector`, `VerdictRow`
-///   and `VerdictVectorKey` are the STRICT form of the verdict diff and
-///   are argued with the instrumentation family above.
-/// - **The mint** (`Mint` and its log's `Minted` entries): the chain
-///   and log a document mints its node and profile step ids from,
-///   which `Doc::mint` answers. The doors read it and a consumer never
-///   writes it; what a consumer holds is the ids themselves
-///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 99] = [
-    "AppearanceLoss",
-    "AppearanceLossCause",
-    "AppearanceKey",
-    "AppearanceMap",
-    "AppearanceRecord",
-    "AppearanceResolution",
-    "Attr",
-    "AttrSet",
-    "AxisScalar",
-    "BifurcationKind",
-    "BindingViolation",
-    "BranchCertification",
-    "BranchMarginEvidence",
-    "ClearanceSeat",
-    "ContentKey",
-    "Coset",
-    "Diagnosis",
-    "DocDiff",
-    "EntityKey",
-    "EntityRef",
-    "Entry",
-    "Epoch",
-    "EvalScalar",
-    "FlipEvidence",
-    "FlipSet",
-    "FragmentGroups",
-    "GroupCutters",
-    "Implicated",
-    "MeshPatchKey",
-    "MeshPick",
-    "MetaError",
-    "MetaInt",
-    "MetaValue",
-    "Mint",
-    "Minted",
-    "NamingKey",
-    "NodeChange",
-    "NodeVerdictDelta",
-    "NodeVerdicts",
-    "ParamValue",
-    "ProfileLane",
-    "ProfilePartition",
-    "ProfilePayload",
-    "Qualifier",
-    "RecipeEditRef",
-    "Resolved",
-    "Rgba8",
-    "RunStatus",
-    "SeedScalar",
-    "Unseedable",
-    "SlotPayload",
-    "StructureFlip",
-    "SummaryDelta",
-    "SummaryDiff",
-    "SummaryDivergence",
-    "SummaryShift",
-    "TieWitness",
-    "Tombstone",
-    "Turn",
-    "UpstreamCause",
-    "VerdictFlip",
-    "VerdictRow",
-    "VerdictSummary",
-    "VerdictVector",
-    "VerdictVectorKey",
-    "WitnessAge",
-    "WitnessBifurcation",
-    "WitnessDatum",
-    "appearance_rebind_suggestions",
-    "apply_with_names",
-    "body_name",
-    "derivation_nodes",
-    "derivation_reads",
-    "diff_summaries",
-    "diff_verdicts",
-    "enrich_appearance_loss",
-    "enrich_appearance_loss_with_prior",
-    "entity_name",
-    "from_value",
-    "var_env_over",
-    // The analysis's axis rule (VR8), which `analyzed_box` and the
-    // stackup's entry set read; a caller asks the box.
-    "is_axis",
-    "rebind_suggestions",
-    "remap_name",
-    "RemapError",
-    "Unmapped",
-    "resolve_with_prior",
-    "seed_env",
-    "sensitivities",
-    "std_deviation",
-    "to_value",
-    "verdict_summary",
-    "vertex_name",
-    // The run of some nodes' reads alone, which the certify door makes
-    // and keeps for its caller: a consumer holds
-    // `analysis::ClearanceMemo` and reads `ClearanceAnswer`s.
-    "ReadEvaluation",
-    "evaluate_reads",
-    // The traces a drawn profile reads, which the evaluation builds
-    // from the faces it read and hands the program's resolution. A
-    // modeller writes `DrawnOn` and the trace steps (carried) and
-    // reads the refusal (`TraceRefusal`, carried), never the traces.
-    "TracedFace",
-    "Traces",
-    // The same read and its display sampling, which `trace::sketch_trace`
-    // runs for a caller drawing a face's trace in a frame's plane.
-    "traced_faces",
-    "trace_marks",
-    // How a program's resolution lists a block's members: the
-    // evaluation hands it the document, and a modeller writes the
-    // block (`LoopProgram::Each`, carried) and never lists members.
-    "BlockMembers",
-];
-
-/// Every name a `pub use` statement of `src` introduces, restricted
-/// to statements whose path ROOT is `root` — so the answer is "which
-/// of that crate's names does this file carry", not "which leaf
-/// identifiers appear anywhere".
-///
-/// The restriction is what keeps the completeness check below from
-/// being satisfied by a coincidence: without it, a name re-exported
-/// from `sweep` or `topo` would count as carrying an identically
-/// spelled document-layer name, and the guard would pass while the
-/// name was uncarried.
-///
-/// **Every scanner in this family takes a BLANKED view**, never raw
-/// source: comments and literals are erased once by the caller, so
-/// prose naming a type is not read as an export and two scanners over
-/// one file cannot disagree about what the file says. A statement with
-/// no `::` (a whole-crate `pub use foo;`) introduces the crate name
-/// itself and belongs to no root.
-///
-/// A leading `::` is stripped before the root is read: the façade
-/// spells one of its layers with the absolute prefix, because that
-/// file's own module shadows the crate name.
-fn pub_use_names(code: &str, root: &str) -> std::collections::BTreeSet<String> {
-    let prefix = format!("{root}::");
-    let mut names = std::collections::BTreeSet::new();
-    let mut rest: &str = code;
-    while let Some(at) = rest.find("pub use ") {
-        rest = &rest[at + "pub use ".len()..];
-        let Some(end) = rest.find(';') else { break };
-        let stmt = rest[..end].trim_start();
-        let stmt = stmt.strip_prefix("::").unwrap_or(stmt);
-        rest = &rest[end + 1..];
-        if !stmt.starts_with(&prefix) {
-            continue;
-        }
-        let items = match (stmt.find('{'), stmt.rfind('}')) {
-            (Some(open), Some(close)) if open < close => stmt[open + 1..close].to_string(),
-            // A single path: the leaf is the name it introduces.
-            _ => stmt.rsplit("::").next().unwrap_or(stmt).to_string(),
-        };
-        for item in items.split(',') {
-            let item = item.trim();
-            if !item.is_empty() {
-                names.insert(item.rsplit("::").next().unwrap_or(item).to_string());
-            }
-        }
-    }
-    names
-}
-
-/// Every name a `pub use` statement introduces, with no root
-/// restriction — the form for reading a crate's OWN `lib.rs`, where
+/// Every name a `pub use` statement introduces — the form for reading a crate's OWN `lib.rs`, where
 /// each statement's root is one of that crate's modules.
+///
+/// It takes a BLANKED view, never raw source: comments and literals
+/// are erased by the caller, so prose naming a type is not read as an
+/// export.
 fn module_pub_use_names(code: &str) -> std::collections::BTreeSet<String> {
     let mut names = std::collections::BTreeSet::new();
     let mut rest: &str = code;
@@ -7540,181 +7174,18 @@ fn module_pub_use_names(code: &str) -> std::collections::BTreeSet<String> {
     names
 }
 
-/// **The curated lists are complete, and the incompleteness is a
-/// test rather than a habit.**
-///
-/// The façade exposes the document layer through hand-written `pub
-/// use` lists (`crate::document`, `crate::select`, `crate::prelude`)
-/// rather than a whole-crate re-export, because a whole-crate
-/// re-export would hand out arena keys. That choice buys the LB13
-/// boundary and costs a standing sync obligation: when the document
-/// layer grows a public name, nothing makes anyone carry it.
-///
-/// This is the mechanism. Every name the document layer exports at
-/// its root is either carried by one of the façade's `pub use` lists
-/// or listed in `NOT_CARRIED` above — and a name that is neither
-/// fails here, at the moment it lands, naming itself.
-///
-/// What it does NOT claim: that each `NOT_CARRIED` entry is
-/// individually argued (they are argued by family, in that constant's
-/// docs), and that the same completeness holds for the other kernel
-/// crates. It does not need to for them — they are re-exported whole,
-/// so their surfaces cannot drift from the façade's by construction.
-///
-/// This scan of the root's `pub use` text is the permanent mechanism.
-/// Reading the compiler's own view of the API instead — a
-/// rustdoc-JSON pass — buys a second, date-pinned nightly toolchain
-/// in a repository whose determinism argument opens with a pinned
-/// compiler, and stands guards whose claims are NEGATIVE on an
-/// explicitly unstable schema, where a format that moved reads green.
-/// Two blind spots stand in the export set this scan reads, and both
-/// are text-reachable: closing them is scanner work in this file, not
-/// a toolchain.
-///
-/// 1. A public name reachable only by module path
-///    (`editor_core::persist::Foo`) and never lifted to that crate's
-///    root. This scan reads the root, exactly as the first closure
-///    audit did, and that is the same structural hole that audit's
-///    second pass found. `editor_core` is not re-exported whole, so
-///    such a name is not reachable one hop past the façade either:
-///    the hole is an accounting one — public names growing with
-///    nobody made to decide about them — rather than a leak.
-/// 2. A `pub` item written DIRECTLY in `editor-core/src/lib.rs`
-///    rather than re-exported. That root declares 34 `pub mod` at
-///    column 0 and no `pub` item of any other kind — so nothing type-like
-///    escapes this scan today, held shut by the root's shape rather
-///    than by a rule. [`root_declared_pub_names`] is the mechanism
-///    that closes this, and closes it for the profile layer in this
-///    file; applied to this root it would add those module names to
-///    the export set, so a `mod`-excluding variant is what this root
-///    wants.
-///
-/// A third — a leaf name colliding across crates, so that carrying
-/// `Foo` from `sweep` looked like carrying the document layer's
-/// `Foo` — is CLOSED: the façade side counts only names introduced
-/// by a `pub use editor_core::…` statement, not every leaf in the
-/// file.
-///
-/// The one class no text scan reaches — a key exposed under an `as`
-/// alias, or as a public field or associated type of a carried type —
-/// has no live instance, and this guard is half its mitigation: a
-/// newly aliased root export is a new name here, uncarried, and fails
-/// (naming it with the `as` clause still attached, since the scanner
-/// takes the leaf of the statement).
-///
-/// A fourth is wider than this scan and is not its to close: **no
-/// instrument in the tree guards a public METHOD.** This scan's
-/// alphabet is root `pub use` leaf names; the Python side's member
-/// census reads a declaration's enum variants and bare-`pub` fields
-/// and never an `impl` block. So a method added to a carried type
-/// lands on the public surface with nothing made to decide about it —
-/// the same drift these guards exist to stop, one level in. Scheduled
-/// on `meta`'s slate as `no-instrument-guards-a-public-method`.
-#[test]
-fn every_document_layer_root_export_is_carried_or_listed() {
-    let kernel_lib =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../editor-core/src/lib.rs");
-    let src = std::fs::read_to_string(&kernel_lib)
-        .unwrap_or_else(|e| panic!("reading {}: {e}", kernel_lib.display()));
-    let exported = module_pub_use_names(&code_and_literals(&src));
-    assert_layer_root_exports_are_carried_or_listed(
-        "editor_core",
-        "the document layer",
-        &exported,
-        150,
-        &NOT_CARRIED,
-        "Carry each through `crate::document` or `crate::select`, or add it \
-         to NOT_CARRIED with the family it belongs to.",
-        "NOT_CARRIED",
-    );
-}
-
-/// The completeness check itself, shared by every layer guarded this
-/// way. It is one function rather than one copy per layer because
-/// hand-synced copies are how the sync obligation these guards exist
-/// to enforce fails in the first place.
-///
-/// `exported` is the layer's root surface, gathered by the caller —
-/// the two layers do not gather it identically, and that difference is
-/// the reason the gathering stays outside this function. Everything
-/// after it is common: the vacuity floor, the façade side restricted
-/// to `pub use <layer>::…` statements, the uncarried report, and the
-/// staleness report that keeps the exclusion list from outliving the
-/// decisions it records.
-fn assert_layer_root_exports_are_carried_or_listed(
-    layer: &str,
-    layer_prose: &str,
-    exported: &std::collections::BTreeSet<String>,
-    min_exports: usize,
-    not_carried: &[&str],
-    remedy: &str,
-    list_name: &str,
-) {
-    assert!(
-        exported.len() > min_exports,
-        "the scanner found only {} root exports for {layer_prose} — the \
-         file's shape changed and this guard was about to pass vacuously",
-        exported.len()
-    );
-
-    // The façade side: only what it carries FROM this layer. A
-    // `prelude` entry that re-exports through one of the façade's own
-    // curated modules loses nothing by the restriction — its origin is
-    // a statement in this same scan.
-    let mut carried = std::collections::BTreeSet::new();
-    for (_, facade_src) in FACADE_SOURCES {
-        carried.append(&mut pub_use_names(&code_and_literals(facade_src), layer));
-    }
-
-    let uncarried: Vec<&str> = exported
-        .iter()
-        .map(String::as_str)
-        .filter(|n| !carried.contains(*n) && !not_carried.contains(n))
-        .collect();
-    assert!(
-        uncarried.is_empty(),
-        "{layer_prose} exports {} name(s) the façade neither carries nor \
-         lists as deliberately interior:\n  {}\n{remedy}",
-        uncarried.len(),
-        uncarried.join("\n  ")
-    );
-
-    // The list decays in the other direction too: an entry that is no
-    // longer exported, or that the façade has since started carrying,
-    // is a stale exclusion claiming a decision nobody is making.
-    let stale: Vec<&str> = not_carried
-        .iter()
-        .copied()
-        .filter(|n| !exported.contains(*n) || carried.contains(*n))
-        .collect();
-    assert!(
-        stale.is_empty(),
-        "{list_name} lists {} name(s) that are no longer uncarried root \
-         exports — remove them:\n  {}",
-        stale.len(),
-        stale.join("\n  ")
-    );
-}
-
 // ---------------------------------------------------------------
-// The same completeness for the OTHER curated layer, and for the
-// claim that there are only two.
+// A layer's root as a consumer sees it, and the topology layer's
+// guard.
 // ---------------------------------------------------------------
 
 /// The source with every `#[cfg(…)]`-gated item removed, attribute and
 /// all.
 ///
-/// The two scanners below read a layer's root for the names it
-/// exports, and what the guard means by that is the surface a CONSUMER
-/// can name — the thing that must be carried through the façade or
-/// argued away. An item behind a `#[cfg]` is not that surface: no
-/// consumer's build graph turns the feature on (the profile layer's
-/// `test-support` is reached only through that crate's own self
-/// dev-dependency), so the name does not exist one hop past the
-/// façade, and asking the façade to carry it would advertise something
-/// unreachable. Without this the guard read the gate's TEXT and
-/// demanded a carrier statement for six sentences no build outside
-/// `profile/tests/` compiles.
+/// A guard reading a layer's source for the names it exports means the
+/// surface a CONSUMER can name. An item behind a `#[cfg]` is not that
+/// surface: no consumer's build graph turns the feature on, so the
+/// name does not exist one hop past the façade.
 ///
 /// Takes a BLANKED view and answers one with the gated spans blanked
 /// too: the attribute from its `#`, through its own bracket list
@@ -7763,68 +7234,7 @@ fn code_without_cfg_gated(code: &str) -> String {
     String::from_utf8(blanked).expect("blanking never splits a character")
 }
 
-/// Every `pub` item a crate root DECLARES rather than re-exports:
-/// `pub struct`/`enum`/`fn`/`trait`/`type`/`const`/`static`/`union`,
-/// plus the `pub mod` declarations, written at column 0.
-///
-/// Column 0 is the whole scope rule — an item inside a `mod` block in
-/// the same file is indented, and is not a root export. It is a rule
-/// about where the DECLARATION opens, not about where its name is
-/// written, so the keyword and the name are read as tokens across
-/// whatever whitespace separates them: `pub struct` on one line and
-/// its name on the next is one declaration and is counted.
-///
-/// [`module_pub_use_names`] alone misses all of these. For the
-/// document layer that costs nothing today, which is why its guard
-/// records it as a blind spot rather than closing it: that root is a
-/// module tree, its declarations are its interior modules — every one
-/// of them, whatever the count is on any given day — and the façade
-/// curates ACROSS them rather than carrying them. The profile layer's
-/// root is the opposite shape — a presented surface that declares
-/// five of the types the façade carries and one it deliberately does
-/// not — so for that layer the same omission would be a hole, and
-/// this closes it.
-fn root_declared_pub_names(code: &str) -> std::collections::BTreeSet<String> {
-    /// The identifier at the head of `text`, and what follows it.
-    fn token(text: &str) -> (String, &str) {
-        let text = text.trim_start();
-        let word: String = text
-            .chars()
-            .take_while(|c| c.is_alphanumeric() || *c == '_')
-            .collect();
-        (word.clone(), &text[word.len()..])
-    }
-
-    let mut names = std::collections::BTreeSet::new();
-    let mut from = 0usize;
-    while let Some(off) = code[from..].find("pub") {
-        let at = from + off;
-        from = at + "pub".len();
-        // Column 0 is the scope rule, and it is the whole test this
-        // site has to make: `republish` at column 0 puts its `pub`
-        // mid-word, so the byte before is not a newline, and
-        // `publish` at column 0 reads `lish` where a keyword must be.
-        if at != 0 && code.as_bytes()[at - 1] != b'\n' {
-            continue;
-        }
-        // `pub(crate)` reads no keyword here and is skipped, exactly as
-        // a visibility narrower than the root's surface should be.
-        let (keyword, tail) = token(&code[from..]);
-        if !matches!(
-            keyword.as_str(),
-            "mod" | "struct" | "enum" | "fn" | "trait" | "type" | "const" | "static" | "union"
-        ) {
-            continue;
-        }
-        let (name, _) = token(tail);
-        if !name.is_empty() {
-            names.insert(name);
-        }
-    }
-    names
-}
-
-/// **The three readers that used to read a statement through a LINE,
+/// **The two readers that used to read a statement through a LINE,
 /// each on the shape it used to miss.**
 ///
 /// Every one of them is a NEGATIVE-claim reader — it answers "no
@@ -7852,152 +7262,28 @@ fn the_root_readers_read_statements_not_lines() {
         "a `use` inside a string literal is a fixture, not an import"
     );
 
-    // (2) `root_declared_pub_names`, on a declaration whose NAME
-    // wrapped away from its keyword.
-    let wrapped_decl = "pub struct\n    Wrapped;\npub fn plain() {}\n";
-    let names = root_declared_pub_names(&code_and_literals(wrapped_decl));
-    assert!(
-        names.contains("Wrapped") && names.contains("plain"),
-        "a name on a continuation line is still the declaration's: {names:?}"
-    );
-    let nested = "mod inner {\n    pub struct Interior;\n}\n";
-    assert!(
-        root_declared_pub_names(&code_and_literals(nested)).is_empty(),
-        "column 0 is still the whole scope rule"
-    );
-
-    // (3) `code_without_cfg_gated`. The LINE was this reader's unit,
+    // (2) `code_without_cfg_gated`. The LINE was this reader's unit,
     // so an attribute sharing its line with the item it gates took
     // the item AFTER it as well — a root export silently absent from
     // the view a completeness guard then passes over.
     let inline_gate = "#[cfg(feature = \"x\")] pub struct Gated;\npub struct Kept;\n";
     let view = code_without_cfg_gated(&code_and_literals(inline_gate));
-    let names = root_declared_pub_names(&view);
     assert!(
-        !names.contains("Gated") && names.contains("Kept"),
-        "the gate ends where its ITEM ends, not where its line does: {names:?}"
+        !view.contains("Gated") && view.contains("Kept"),
+        "the gate ends where its ITEM ends, not where its line does: {view:?}"
     );
     // And the shape whose list wrapped, which the attribute's own
     // brackets now decide rather than a line test.
     let wrapped_gate = "#[cfg(\n    feature = \"x\"\n)]\npub struct Gated;\npub struct Kept;\n";
     let view = code_without_cfg_gated(&code_and_literals(wrapped_gate));
-    let names = root_declared_pub_names(&view);
     assert!(
-        !names.contains("Gated") && names.contains("Kept"),
-        "a wrapped `#[cfg(…)]` gates exactly the item under it: {names:?}"
+        !view.contains("Gated") && view.contains("Kept"),
+        "a wrapped `#[cfg(…)]` gates exactly the item under it: {view:?}"
     );
     assert_eq!(
         view.lines().count(),
         wrapped_gate.lines().count(),
         "blanked rather than deleted, so every line is where it was"
-    );
-}
-
-/// The profile layer's interior: root exports the façade's curated
-/// `profile` module does not carry, by family. One family, one entry.
-///
-/// - `decision_subject`, the words a refusal or a flip report states
-///   for one of the layer's predicates. It is exported for the
-///   document layer's one lookup over every owner's words
-///   (`editor-core`'s `decision::words`), which renders them into its
-///   own sentences; a modeller reads those sentences, never the table.
-/// - `is_full_turn`, the kernel's one home for "this loop is D1's full
-///   turn", asked over any per-segment slice by the builders (extrude,
-///   revolve, loft). A modeller asks a validated loop through its own
-///   `ValidatedLoop::is_full_turn`, which the façade carries with the
-///   type.
-/// - `PINNED_UNDER_GUIDANCE`, the predicates a guided validation does
-///   not run: what the evaluator's `f64` lane logs in the second pass's
-///   place is read off it. A fact between the profile layer and the
-///   evaluator, which a modeller never asks.
-/// - `pen` and its `Pen`, where a program's prefix leaves the tip:
-///   the document layer's trace resolution
-///   (`editor_core::trace`) runs a traced step from it. A modeller
-///   writes the traced step, and the document resolves it.
-/// - `prefix_emission` and its `PrefixEmission`, `Emission`,
-///   `PieceEmission` and `PieceCarrier`, what a program's prefix has
-///   emitted of each piece: where a read of an earlier piece's centre,
-///   start or ray resolves inside the document layer's resolution
-///   (PATHS-DESIGN §1b). A modeller writes the read, and the document
-///   resolves it.
-/// - `reversed_joint`, where joint `j` of a chain lands when the chain
-///   is reversed: the document layer's loop anchor
-///   (`editor_core::eval::anchor`) maps a canonical vertex back to the
-///   program's with it, and `CanonicalStructure::canonical_vertex`
-///   reads it too. A modeller names vertices as authored, and the
-///   document maps them.
-/// - `ErrorPlaces`, the segments and loops a profile refusal names
-///   (`ProfileError::places`): the document layer's record of the
-///   loops a failed profile wrote (`editor_core::WrittenLoops`) reads
-///   which to light off it. A modeller reads those loops' named
-///   places, never the refusal's index sets.
-///
-/// The list is checked in both directions — a future interior root
-/// export is a finding, and a stale entry fails. It once held
-/// `RawLoop`, the minting tier, which left the shipped root surface
-/// behind that crate's `test-support` feature instead
-/// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 12] = [
-    "Emission",
-    "ErrorPlaces",
-    "PINNED_UNDER_GUIDANCE",
-    "Pen",
-    "PieceCarrier",
-    "PieceEmission",
-    "PrefixEmission",
-    "decision_subject",
-    "is_full_turn",
-    "pen",
-    "prefix_emission",
-    "reversed_joint",
-];
-
-/// **The document layer's guard, for the other layer curated the same
-/// way.**
-///
-/// The façade re-exports ten of its twelve kernel layers whole, so
-/// their surfaces cannot drift from it by construction. Two are
-/// curated by hand instead, and each hand-written list carries the
-/// standing sync obligation the guard above describes: when the layer
-/// grows a public name, nothing makes anyone carry it. Only one of the
-/// two was watched, and the asymmetry was not a decision — the
-/// unwatched layer's `PathNoCornerReason` was missing from its carrier
-/// statement for eighteen days with nothing to say so.
-///
-/// This layer's root differs from the document layer's in one way that
-/// matters to the scan: it DECLARES types, so the export set is its
-/// `pub use` names plus its root declarations
-/// ([`root_declared_pub_names`]), and the guard's second blind spot —
-/// a `pub` item written directly in the root — is closed here rather
-/// than held shut by a coincidence.
-///
-/// The other two blind spots stand, unchanged and shared:
-///
-/// 1. A public name reachable only by module path and never lifted to
-///    the crate root. This scan reads the root.
-/// 2. A name the façade carries only under a SUBMODULE of this layer
-///    counts as carrying an identically spelled root name — the
-///    façade's arrival-spec statements name a submodule path, and four
-///    of the document layer's do too. Both would need the leaf's
-///    origin, not its spelling, to separate.
-#[test]
-fn every_profile_layer_root_export_is_carried_or_listed() {
-    let layer_lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../profile/src/lib.rs");
-    let src = std::fs::read_to_string(&layer_lib)
-        .unwrap_or_else(|e| panic!("reading {}: {e}", layer_lib.display()));
-    let code = code_without_cfg_gated(&code_and_literals(&src));
-    let mut exported = module_pub_use_names(&code);
-    exported.append(&mut root_declared_pub_names(&code));
-
-    assert_layer_root_exports_are_carried_or_listed(
-        "profile",
-        "the profile layer",
-        &exported,
-        40,
-        &PROFILE_NOT_CARRIED,
-        "Carry each through `crate::profile`, or add it to \
-         PROFILE_NOT_CARRIED with the family it belongs to.",
-        "PROFILE_NOT_CARRIED",
     );
 }
 
@@ -9170,7 +8456,7 @@ mod unit_vector_witness_through_the_facade {
 /// node alone, with every other node green.
 mod the_hollowed_box_through_the_facade {
     use pncad::document::{
-        CancelToken, EvalOptions, Evaluation, LoopProgram, Node, NodeErrorKind, NodeResult,
+        CancelToken, EvalOptions, Evaluation, LoopProgram, Node, NodeErrorKind, NodeStanding,
         ProfileDoc, ProfileProgram, RecipeNodeId, evaluate,
     };
     use pncad::geom_core::Tol;
@@ -9207,8 +8493,8 @@ mod the_hollowed_box_through_the_facade {
         (doc, cup)
     }
 
-    // `EvalScalar` is not on the façade (it is in this file's
-    // `NOT_CARRIED` roster), so a façade consumer cannot write this
+    // `EvalScalar` is not on the façade (it is interior to
+    // `editor_core::eval`), so a façade consumer cannot write this
     // helper generically at all — each scalar gets its own call, and
     // a macro is what spares the repetition.
     macro_rules! run {
@@ -9229,9 +8515,9 @@ mod the_hollowed_box_through_the_facade {
     fn the_box_hollows_at_f64() {
         let (doc, cup) = open_box();
         let ev: Evaluation<f64> = run!(f64, &doc);
-        for (id, r) in &ev.nodes {
+        for (id, r) in ev.stands() {
             assert!(
-                matches!(r, NodeResult::Ok(_)),
+                matches!(r, Ok(pncad::document::Stand::Value(_))),
                 "node {id:?} did not evaluate: {r:?}"
             );
         }
@@ -9282,8 +8568,8 @@ mod the_hollowed_box_through_the_facade {
             &EvalOptions::default(),
             Tol::witness(),
         );
-        let head = ev.nodes.get(&cup).expect("the shell node ran");
-        let NodeResult::Failed(e) = head else {
+        let head = ev.stand(cup);
+        let (Err(NodeStanding::Failed { .. }), Some(e)) = (head, ev.node_error(cup)) else {
             panic!("the shell did not refuse at a dual: {head:?}");
         };
         assert!(
@@ -9294,12 +8580,12 @@ mod the_hollowed_box_through_the_facade {
             "the refusal is not the typed shell-door absence: {:?}",
             e.kind
         );
-        for (id, r) in &ev.nodes {
-            if *id == cup {
+        for (id, r) in ev.stands() {
+            if id == cup {
                 continue;
             }
             assert!(
-                matches!(r, NodeResult::Ok(_)),
+                matches!(r, Ok(pncad::document::Stand::Value(_))),
                 "the refusal is not the shell's alone: {id:?} -> {r:?}"
             );
         }
@@ -9312,9 +8598,9 @@ mod the_hollowed_box_through_the_facade {
         use pncad::geom_core::interval::Interval;
         let (doc, cup) = open_box();
         let ev: Evaluation<Interval> = run!(Interval, &doc);
-        for (id, r) in &ev.nodes {
+        for (id, r) in ev.stands() {
             assert!(
-                matches!(r, NodeResult::Ok(_)),
+                matches!(r, Ok(pncad::document::Stand::Value(_))),
                 "node {id:?} did not evaluate at Interval: {r:?}"
             );
         }
@@ -9330,10 +8616,10 @@ mod the_hollowed_box_through_the_facade {
 
 /// The three consistency checks D1 puts on a stored arc.
 const CONSISTENCY: [&str; 4] = [
-    "arc_radius",
-    "arc_start_on_carrier",
-    "arc_landing",
-    "arc_sweep_range",
+    Gate::ArcRadius.key(),
+    Gate::ArcStartOnCarrier.key(),
+    Gate::ArcLanding.key(),
+    Gate::ArcSweepRange.key(),
 ];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
@@ -9407,7 +8693,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
     if 0.25 * landing_reach(tol) < d_shape_reach() {
         match d_shape(1.0, tol).map_err(|e| e.refusal().clone()) {
             Err(PathError::ArcMissBelowSceneResolution { read, .. }) => {
-                assert_eq!(read.gate().predicate(), "path_arc_landing");
+                assert_eq!(read.gate(), Gate::PathArcLanding);
             }
             other => panic!("the 40 km D past the scene's resolution: {other:?}"),
         }
@@ -9437,7 +8723,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
         let _ = Profile::new(SketchPlane::xy(), vec![far_d_shape(tol).into()]).validate(tol);
     });
     assert!(
-        asked.contains(&"arc_start_on_carrier"),
+        asked.contains(&Gate::ArcStartOnCarrier.key()),
         "the table decides the checks: {asked:?}"
     );
 }
@@ -9479,7 +8765,7 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
         pncad::sweep::loft_parameters(&tables, &places, 1, tol).expect("the tables skin");
     });
     assert!(
-        asked.contains(&"arc_start_on_carrier"),
+        asked.contains(&Gate::ArcStartOnCarrier.key()),
         "the tables decide the checks: {asked:?}"
     );
 }

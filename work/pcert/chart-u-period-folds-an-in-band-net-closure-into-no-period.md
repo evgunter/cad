@@ -40,6 +40,19 @@ every knot vector is clamped: `KnotVector`'s constructors, `clamped`,
 `bezier` and `unit_segment` in `crates/geom-core/src/spline/knots.rs`,
 admit no other.) The fix below covers `v` with `u`.
 
+**What such a net does past its seam.** A certificate reads a chart that
+closes by this rule in its cover, so a net whose boundary rows agree in
+points and not in weights reaches it. Nothing accepts on that agreement: the
+composite (`geom_core::spline::compose::tensor`) bounds a span on both
+sides of every seam its coefficients leave it on, whatever the rows' weights,
+so the bound holds the rows' own distance
+(`pcurve_cache::closed_seam_rows::a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused`).
+A point read (`eval_in_cover`) takes one side and only samples. A row that
+stays in the domain reads its own side and asks no closure. The volume lane
+refuses a face past the seam, and the wedge's stations decide their own
+distance across it. What the missing weight test costs is therefore a
+refusal later than it might be, by a bound and not by name.
+
 **Pinned** by `pcurves::net_period_rows::a_seam_a_near_band_offset_apart`
 (`crates/topo/src/pcurves.rs`): a prism net closed in `v` whose last row
 is moved off its first by `d`. Under the band's zero (`d` up to 0.5 ε)

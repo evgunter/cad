@@ -113,7 +113,7 @@ use geom_core::{Margin, Sign};
 
 use crate::names::borders::Obstacles;
 use crate::names::defer::{TieRows, mint_candidates};
-use crate::names::discriminate::{ON_MEMBER_EDGE, band};
+use crate::names::discriminate::{NameRead, band};
 use crate::names::emit::{
     DisagreeShape, Incidence, NamingError, SeamSidesShape, SeamVertexShape, UnionNameShape,
     edge_ends, ent, face_half_edges, read_held, vertex_point,
@@ -612,10 +612,10 @@ fn entity_name(union: RecipeNodeId, (member, of): &MemberEntity) -> StableName {
 ///   or through a `Merged` set) and it lies within `e`
 ///   along `e`'s carrier: a segment of its line where `e` is straight,
 ///   a span of its certified curve where `e` is curved
-///   ([`joined_along`], [`ON_MEMBER_EDGE`]); it runs ALONG `e` when
+///   ([`joined_along`], [`NameRead::OnMemberEdge`]); it runs ALONG `e` when
 ///   instead the two overlap over a length of that carrier;
 /// - a finished VERTEX sits at member `n`'s vertex `w` when it is at
-///   `w`'s point ([`ON_MEMBER_EDGE`]) and a face around it holds a face
+///   `w`'s point ([`NameRead::OnMemberEdge`]) and a face around it holds a face
 ///   of `n` that `w` lies on.
 ///
 /// The face test is what keeps two shells apart that only touch: a
@@ -848,7 +848,7 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
 
     /// Whether finished edge `k`, a piece of member edge `edge`, is the
     /// whole of it: its two ends at the member edge's two ends, read off
-    /// the points through [`ON_MEMBER_EDGE`], one end at each (a closed
+    /// the points through [`NameRead::OnMemberEdge`], one end at each (a closed
     /// edge's one end twice).
     fn holds_whole(&self, k: topo::EdgeKey, edge: &MemberEntity) -> Result<bool, NamingError> {
         let (member_body, member_edge) = member_edge(self.members, edge.0, edge.1.name())?;
@@ -859,8 +859,12 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
             let p = vertex_point(self.body, c);
             let mut at = Vec::with_capacity(2);
             for (i, q) in ends.iter().enumerate() {
-                let off = decide(ON_MEMBER_EDGE, Margin::of((p - *q).norm()), self.bnd)
-                    .map_err(|source| NamingError::Escalated { source })?;
+                let off = decide(
+                    NameRead::OnMemberEdge,
+                    Margin::of((p - *q).norm()),
+                    self.bnd,
+                )
+                .map_err(NamingError::escalated)?;
                 if off == Sign::Zero {
                     at.push(i);
                 }
@@ -1286,9 +1290,9 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
                 return Ok(false);
             }
             let gap = Margin::of((at - p).norm());
-            decide(ON_MEMBER_EDGE, gap, self.bnd)
+            decide(NameRead::OnMemberEdge, gap, self.bnd)
                 .map(|off| off == Sign::Zero)
-                .map_err(|source| NamingError::Escalated { source })
+                .map_err(NamingError::escalated)
         };
         let mut sides: [Option<bool>; 2] = [None, None];
         let mut piece = BTreeSet::new();
@@ -1376,7 +1380,7 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
     ///
     /// As [`EdgeReading::read`] and [`sense_along_line`]: there the
     /// senses are independent pairwise judgements of edges flush only
-    /// within `ON_MEMBER_EDGE`.
+    /// within `NameRead::OnMemberEdge`.
     fn compose(
         &self,
         v: topo::VertexKey,
@@ -1409,7 +1413,7 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
         let (like_body, like_edge) = member_edge(self.members, like.0, like.1.name())?;
         EdgeCarrier::of_edge(like_body, like_edge)?.runs_with_as(
             &EdgeCarrier::of_edge(of_body, of_edge)?,
-            ON_MEMBER_EDGE,
+            NameRead::OnMemberEdge,
             self.bnd,
         )
     }
@@ -1647,8 +1651,8 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
                     continue;
                 }
                 let gap = Margin::of((vertex_point(m.body, w) - p).norm());
-                let at = decide(ON_MEMBER_EDGE, gap, self.bnd)
-                    .map_err(|source| NamingError::Escalated { source })?;
+                let at = decide(NameRead::OnMemberEdge, gap, self.bnd)
+                    .map_err(NamingError::escalated)?;
                 if at != Sign::Zero {
                     continue;
                 }
@@ -4237,7 +4241,7 @@ mod tests {
     #[test]
     fn an_unglued_twin_refuses_as_a_duplicate_name() {
         let union = RecipeNodeId::new(0, 9);
-        let cell = |i: u64| crate::EntityRef {
+        let cell = |i: u64| crate::names::EntityRef {
             body: 0,
             key: EntityKey::Face(topo::FaceKey::from(slotmap::KeyData::from_ffi(i))),
         };

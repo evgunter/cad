@@ -3711,7 +3711,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
     }
 
     /// **A certified bound on how far `chart`'s unit normal turns over a
-    /// chain of `windows`** of its parameters, each meeting the next
+    /// chain of `windows`** of its knot domain, each meeting the next
     /// (`crate::offset_meters`' `window_normal_turn`), in radians: the
     /// angle between its normals at any two points of the windows is at
     /// most it, read off the chart's cells (each window's shape-operator
@@ -11668,17 +11668,21 @@ mod tests {
         use crate::edge_nurbs::{AnalyticRung3Refusal, PlaneNurbsRefusal};
         use crate::ssi::OneArcRefusal;
         let file = FileCoincidence::new(1e-6);
-        let undecided = OneArcRefusal::Undecided(Indeterminate {
+        let undecided = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
             predicate: Some("ssi_tube_one_arc"),
             terminal_sliver: false,
-        });
+        };
         for cause in [
             OneArcRefusal::Count { solutions: 0 },
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
-            undecided,
+            OneArcRefusal::Undecided(undecided),
+            OneArcRefusal::EndUndecided {
+                end: 1,
+                cause: undecided,
+            },
             OneArcRefusal::AlongSide { chart: 0 },
             OneArcRefusal::EndOnSides { sides: 2 },
             OneArcRefusal::NodeUnclaimed {

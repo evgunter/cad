@@ -437,35 +437,35 @@ fn the_verdict_sequence_is_unchanged_by_the_pick() {
     // the first already overran.
     let per_corner = |turn: Sign, fits: [Sign; 4]| {
         vec![
-            ("fillet_corner_arm", Positive),
-            ("fillet_corner_turn", turn),
-            ("fillet_enclosing_carrier", Positive),
-            ("fillet_enclosing_carrier", Positive),
-            ("fillet_offset_circles_external", Positive),
-            ("fillet_offset_circles_internal", Positive),
-            ("fillet_leg_reach", Positive),
-            ("fillet_leg_reach", Positive),
-            ("fillet_half_turn", Positive),
-            ("fillet_leg_fit", fits[0]),
-            ("fillet_leg_fit", fits[1]),
-            ("fillet_leg_reach", Positive),
-            ("fillet_leg_reach", Positive),
-            ("fillet_half_turn", Positive),
-            ("fillet_leg_fit", fits[2]),
-            ("fillet_leg_fit", fits[3]),
+            (profile::Gate::FilletCornerArm.key(), Positive),
+            (profile::Gate::FilletCornerTurn.key(), turn),
+            (profile::Gate::FilletEnclosingCarrier.key(), Positive),
+            (profile::Gate::FilletEnclosingCarrier.key(), Positive),
+            (profile::Gate::FilletOffsetCirclesExternal.key(), Positive),
+            (profile::Gate::FilletOffsetCirclesInternal.key(), Positive),
+            (profile::Gate::FilletLegReach.key(), Positive),
+            (profile::Gate::FilletLegReach.key(), Positive),
+            (profile::Gate::FilletHalfTurn.key(), Positive),
+            (profile::Gate::FilletLegFit.key(), fits[0]),
+            (profile::Gate::FilletLegFit.key(), fits[1]),
+            (profile::Gate::FilletLegReach.key(), Positive),
+            (profile::Gate::FilletLegReach.key(), Positive),
+            (profile::Gate::FilletHalfTurn.key(), Positive),
+            (profile::Gate::FilletLegFit.key(), fits[2]),
+            (profile::Gate::FilletLegFit.key(), fits[3]),
         ]
     };
     let mut expect = vec![
-        ("path_arc_center_radius", Positive),
-        ("path_fillet_radius", Positive),
-        ("path_arc_center_radius", Positive),
-        ("path_carrier_meet", Positive),
-        ("path_carrier_meet", Positive),
-        ("path_carrier_meet", Positive),
-        ("path_corner_advance_arc", Positive),
-        ("path_corner_reach_arc", Positive),
-        ("path_corner_advance_arc", Positive),
-        ("path_corner_reach_arc", Positive),
+        (profile::Gate::PathArcCenterRadius.key(), Positive),
+        (profile::Gate::PathFilletRadius.key(), Positive),
+        (profile::Gate::PathArcCenterRadius.key(), Positive),
+        (profile::Gate::PathCarrierMeet.key(), Positive),
+        (profile::Gate::PathCarrierMeet.key(), Positive),
+        (profile::Gate::PathCarrierMeet.key(), Positive),
+        (profile::Gate::PathCornerAdvanceArc.key(), Positive),
+        (profile::Gate::PathCornerReachArc.key(), Positive),
+        (profile::Gate::PathCornerAdvanceArc.key(), Positive),
+        (profile::Gate::PathCornerReachArc.key(), Positive),
     ];
     expect.extend(per_corner(
         Negative,
@@ -483,31 +483,31 @@ fn the_verdict_sequence_is_unchanged_by_the_pick() {
     });
     assert_eq!(esc, 0);
     let mut expect = vec![
-        ("path_arc_center_radius", Positive),
-        ("path_fillet_radius", Positive),
-        ("path_arc_center_radius", Positive),
-        ("path_carrier_meet", Positive),
-        ("path_carrier_meet", Positive),
-        ("path_carrier_meet", Positive),
-        ("path_corner_advance_arc", Positive),
-        ("path_corner_reach_arc", Positive),
-        ("path_corner_advance_arc", Positive),
-        ("path_corner_reach_arc", Positive),
+        (profile::Gate::PathArcCenterRadius.key(), Positive),
+        (profile::Gate::PathFilletRadius.key(), Positive),
+        (profile::Gate::PathArcCenterRadius.key(), Positive),
+        (profile::Gate::PathCarrierMeet.key(), Positive),
+        (profile::Gate::PathCarrierMeet.key(), Positive),
+        (profile::Gate::PathCarrierMeet.key(), Positive),
+        (profile::Gate::PathCornerAdvanceArc.key(), Positive),
+        (profile::Gate::PathCornerReachArc.key(), Positive),
+        (profile::Gate::PathCornerAdvanceArc.key(), Positive),
+        (profile::Gate::PathCornerReachArc.key(), Positive),
         // The first crossing's offset carriers are disjoint (internal
         // clearance Negative): no candidate, no reach/fit samples.
-        ("fillet_corner_arm", Positive),
-        ("fillet_corner_turn", Negative),
-        ("fillet_enclosing_carrier", Positive),
-        ("fillet_enclosing_carrier", Positive),
-        ("fillet_offset_circles_external", Positive),
-        ("fillet_offset_circles_internal", Negative),
+        (profile::Gate::FilletCornerArm.key(), Positive),
+        (profile::Gate::FilletCornerTurn.key(), Negative),
+        (profile::Gate::FilletEnclosingCarrier.key(), Positive),
+        (profile::Gate::FilletEnclosingCarrier.key(), Positive),
+        (profile::Gate::FilletOffsetCirclesExternal.key(), Positive),
+        (profile::Gate::FilletOffsetCirclesInternal.key(), Negative),
     ];
     expect.extend(per_corner(
         Positive,
         [Negative, Negative, Negative, Negative],
     ));
     // Within the half-turn class at this ε the corner's first candidate
-    // refuses on `fillet_half_turn`, and the log stops there.
+    // refuses on `profile::Gate::FilletHalfTurn`, and the log stops there.
     let half_turn = arc_arc(CASE_11131, R_11131)
         .err()
         .is_some_and(|e| crate::common::half_turn_radius(&e).is_some());
@@ -527,21 +527,21 @@ fn the_verdict_sequence_is_unchanged_by_the_pick() {
     assert_eq!(
         seq,
         vec![
-            ("path_director_norm", Positive),
-            ("path_fillet_radius", Positive),
-            ("path_arc_center_radius", Positive),
-            ("path_carrier_meet", Positive),
-            ("path_corner_advance", Negative),
-            ("path_corner_advance", Positive),
-            ("path_corner_reach_arc", Positive),
-            ("fillet_corner_arm", Positive),
-            ("fillet_corner_turn", Positive),
-            ("fillet_enclosing_carrier", Positive),
-            ("fillet_offset_line_circle", Zero),
-            ("fillet_leg_reach", Positive),
-            ("fillet_leg_reach", Positive),
-            ("fillet_leg_fit", Negative),
-            ("fillet_leg_fit", Negative),
+            (profile::Gate::PathDirectorNorm.key(), Positive),
+            (profile::Gate::PathFilletRadius.key(), Positive),
+            (profile::Gate::PathArcCenterRadius.key(), Positive),
+            (profile::Gate::PathCarrierMeet.key(), Positive),
+            (profile::Gate::PathCornerAdvance.key(), Negative),
+            (profile::Gate::PathCornerAdvance.key(), Positive),
+            (profile::Gate::PathCornerReachArc.key(), Positive),
+            (profile::Gate::FilletCornerArm.key(), Positive),
+            (profile::Gate::FilletCornerTurn.key(), Positive),
+            (profile::Gate::FilletEnclosingCarrier.key(), Positive),
+            (profile::Gate::FilletOffsetLineCircle.key(), Zero),
+            (profile::Gate::FilletLegReach.key(), Positive),
+            (profile::Gate::FilletLegReach.key(), Positive),
+            (profile::Gate::FilletLegFit.key(), Negative),
+            (profile::Gate::FilletLegFit.key(), Negative),
         ],
         "the line×arc tangent case's verdict log"
     );

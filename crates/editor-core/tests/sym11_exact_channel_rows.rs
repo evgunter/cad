@@ -23,7 +23,7 @@ use std::sync::Arc;
 
 use editor_core::ProfileDoc;
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
-use editor_core::{CancelToken, EvalOptions, NodeResult, evaluate};
+use editor_core::{CancelToken, EvalOptions, evaluate};
 use geom_core::sym::contradiction::{self, Report};
 use geom_core::sym::revalue::record;
 use geom_core::{SymCounts, SymRules, Tol};
@@ -41,7 +41,7 @@ use crate::m10_9_pins_interval::measured_studies;
 /// replay whole at [`PAST_NO_CEILING`]. The link replays whole too:
 /// rule H proves the extrude's attachment gate
 /// (`carrier_matches_mapped_source`) it stopped at. The bracket's and
-/// the pad's over-band span readings (`arc_span`, `line_span`) are
+/// the pad's over-band span readings (`profile::Gate::ArcSpan`, `profile::Gate::LineSpan`) are
 /// settled by the segments' ends, which lie on the other carrier, so
 /// the bracket and the pad replay whole.
 ///
@@ -158,9 +158,9 @@ fn replay_on_a_thread(
                 let (refusal, decisions) = record(|| {
                     let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
                         evaluate(&doc, None, &CancelToken::new(), &opts, tol);
-                    ev.order.iter().find_map(|id| match ev.result(*id) {
-                        Some(NodeResult::Failed(e)) => Some(format!("node {} — {}", id.0, e.kind)),
-                        _ => None,
+                    ev.order.iter().find_map(|id| {
+                        crate::fixture::own_failure(&ev, *id)
+                            .map(|e| format!("node {} — {}", id.0, e.kind))
                     })
                 });
                 let report = contradiction::check(&decisions).expect("inside the session");
