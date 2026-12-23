@@ -2,8 +2,10 @@
 id: main-red-rustdoc-topo-ray-walk-has-two-redundant-link-targets
 kind: issue
 title: Main red: rustdoc refuses topo, for two redundant explicit link targets in ray_walk.rs
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+pr: 10020
 ---
 
 

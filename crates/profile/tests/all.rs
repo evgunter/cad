@@ -105,6 +105,8 @@ mod review_fillet_attr_r2_probes;
 mod review_fillet_overrun_nearest_fit_r1_probes;
 #[path = "review_fillet_overrun_nearest_fit_r2_probes.rs"]
 mod review_fillet_overrun_nearest_fit_r2_probes;
+#[path = "two_arcs_beside_a_shallow_crossing.rs"]
+mod two_arcs_beside_a_shallow_crossing;
 
 #[path = "bool12_probes.rs"]
 mod bool12_probes;

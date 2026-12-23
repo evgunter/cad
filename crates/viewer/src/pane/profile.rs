@@ -359,6 +359,10 @@ struct HeldArgs<'d, 'o> {
 }
 
 impl ArgDoors for HeldArgs<'_, '_> {
+    fn notation(&self) -> Notation {
+        self.notation
+    }
+
     fn field(
         &mut self,
         ui: &mut egui::Ui,
@@ -614,7 +618,14 @@ pub(crate) fn edit_door_ui(
             if loops > 1 {
                 ui.label(format!("loop {index}"));
             }
-            if ui.button(REMOVE_LOOP).clicked() {
+            // The loop's own, not its place's: the next loop moves up
+            // to the place of the one removed. A loop with no committed
+            // step goes by its number in the draft.
+            let own = loop_keys[index].ok_or(edit.loop_number(index));
+            let removes = crate::widgets::losing(ui, "remove loop", (node, own), |ui| {
+                ui.button(REMOVE_LOOP).clicked()
+            });
+            if removes {
                 removed = Some(index);
             }
         });
@@ -904,7 +915,10 @@ pub(crate) fn edit_door_ui(
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
         }
     });
-    if discard_control(ui, edit.discardable()) {
+    let discard = super::hold::block(ui, ("discard", node), |ui| {
+        discard_control(ui, edit.discardable())
+    });
+    if discard {
         edit.revert();
         news.standing = None;
     }
@@ -1022,8 +1036,7 @@ fn new_loop(
 ) -> Option<Change> {
     let unit = edit
         .authored_unit(StepArg::Radius, notation)
-        .unwrap_or_else(|| notation.unit_of(pncad::quantity::UnitQuantity::Length))
-        .factor();
+        .unwrap_or_else(|| notation.unit_of(pncad::quantity::UnitQuantity::Length));
     let (steps, took) = crate::drafts::template_steps(
         kind,
         crate::drafts::TemplateRoom {
@@ -1166,7 +1179,7 @@ fn shape_word(kind: ShapeKind) -> &'static str {
 /// **The editor's add-loop row**, one button per template
 /// ([`ShapeKind`]): the template clicked, if one was.
 pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
-    ui.horizontal(|ui| {
+    let row = |ui: &mut egui::Ui| {
         let mut added = None;
         for (kind, _) in ShapeKind::ALL {
             if ui.button(add_loop_label(kind)).clicked() {
@@ -1174,8 +1187,21 @@ pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
             }
         }
         added
-    })
-    .inner
+    };
+    own_row(ui, "add loop", |ui| ui.horizontal(row).inner)
+}
+
+/// **A row under or between the editor's lists, drawn in ids of its
+/// own**, so its buttons keep theirs, and the keyboard with them, when a
+/// loop or a step arrives or leaves above it (egui counts a child's
+/// widgets from what came before the child).
+fn own_row<R>(
+    ui: &mut egui::Ui,
+    row: impl std::hash::Hash + core::fmt::Debug,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let id = egui::Id::new("profile editor row").with(row);
+    ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
 }
 
 /// **Why a driven argument keeps the draft pending**, if one does — said
@@ -1587,6 +1613,7 @@ pub(crate) fn step_rows_ui(
                                                     (index, option, state),
                                                     (&viewed, places[index], blank),
                                                     within,
+                                                    args.notation(),
                                                     tol,
                                                 ))
                                             });
@@ -1611,7 +1638,9 @@ pub(crate) fn step_rows_ui(
                         &viewed[..place.min(viewed.len())],
                         &viewed[(place + 1).min(viewed.len())..],
                     );
-                    if let Some(placed) = sketch::replaced(&was, step, around, within, tol) {
+                    if let Some(placed) =
+                        sketch::replaced(&was, step, around, within, args.notation(), tol)
+                    {
                         *step = placed;
                     }
                 }
@@ -1659,19 +1688,20 @@ pub(crate) fn step_rows_ui(
         }
     }
     rows.lit = rows.held.or(hovered);
-    let whole = ui
-        .horizontal(|ui| {
-            // **"Add step" only when there is no row to insert after.**
-            // Once the list has rows, every row's menu inserts after it
-            // — the last row's being the append — so a second control
-            // at the bottom would be the same move spelled twice.
-            if steps.is_empty() {
-                ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
-            } else {
-                ui.button("Clear").clicked().then_some(RowEdit::Clear)
-            }
-        })
-        .inner;
+    let empty = steps.is_empty();
+    let whole = own_row(ui, (salt, empty), |ui| {
+        ui.set_min_height(ui.spacing().interact_size.y);
+        // **"Add step" only when there is no row to insert after.**
+        // Once the list has rows, every row's menu inserts after it
+        // — the last row's being the append — so a second control
+        // at the bottom would be the same move spelled twice.
+        if steps.is_empty() {
+            ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
+        } else {
+            crate::widgets::losing(ui, "clear", salt, |ui| ui.button("Clear").clicked())
+                .then_some(RowEdit::Clear)
+        }
+    });
     edit.or(whole)
 }
 
@@ -1683,6 +1713,7 @@ fn reverb(
     (index, verb, state): (usize, Verb, Option<TipState>),
     (viewed, place, blank): (&[Step<f64>], usize, bool),
     within: Option<[[f64; 2]; 2]>,
+    notation: Notation,
     tol: Tol,
 ) -> RowEdit {
     let place = place.min(viewed.len());
@@ -1694,6 +1725,7 @@ fn reverb(
             state,
             (&viewed[..place], &viewed[after..]),
             within,
+            notation,
             tol,
         ),
     }
@@ -1991,10 +2023,11 @@ pub(crate) const DISCARD: &str = "Discard pending changes";
 /// clicked.
 pub(crate) fn discard_control(ui: &mut egui::Ui, pending: bool) -> bool {
     pending
-        && ui
-            .button(DISCARD)
-            .on_hover_text("drop the pending changes and show it as the document has it")
-            .clicked()
+        && crate::widgets::losing(ui, "discard", (), |ui| {
+            ui.button(DISCARD)
+                .on_hover_text("drop the pending changes and show it as the document has it")
+                .clicked()
+        })
 }
 
 #[cfg(test)]
@@ -4493,6 +4526,10 @@ mod tests {
     struct Drawn(Vec<pncad::document::StepArg>);
 
     impl crate::widgets::ArgDoors for Drawn {
+        fn notation(&self) -> crate::props::Notation {
+            crate::props::Notation::CANONICAL
+        }
+
         fn field(
             &mut self,
             _: &mut egui::Ui,

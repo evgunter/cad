@@ -1,12 +1,11 @@
 //! **Two arcs within ε of each other beside a shallow crossing are no
-//! loop.** Review row for PR 10043: red at `ca9bd9c37`, where these
-//! validate; on main (`35139514a`) they refuse as `SliverLoop`.
+//! loop.**
 //!
 //! Two unit circles `d` apart cross at ±90° at an angle of `d` radians,
 //! so they stay within ε of each other for `ε/d` either side of each
 //! crossing: 0.04 m at `d = 20ε`. Their internal clearance is `d`, past
-//! the band, so the pair reads as a proper secant and `seg::run_together`
-//! is never asked.
+//! the band, so the pair reads as a proper secant, and the arcs' middles
+//! are what says that they lie along each other.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Arc2, Interval, Point2, Tol};

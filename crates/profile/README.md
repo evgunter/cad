@@ -166,9 +166,10 @@ the path door and validation share (`path_junction_turn`,
   refuses.
 - **The simplicity pass reads where a loop meets itself**, not how long
   two neighbours run together past their joint, which is the joint's own
-  (DESIGN `[topology.census]`). Two segments that meet at two places and
-  stay within ε of each other between them are an overlap, whether the
-  two places are the loop's corners or not.
+  (DESIGN `[topology.census]`). In a loop of two or three segments
+  every pair are neighbours, so that loop is also read across: a third
+  corner on the segment opposite it is a touch, and two arcs whose
+  middles meet are an overlap.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however
