@@ -265,3 +265,215 @@ fn a_mate_on_a_datums_x_axis_does_not_come_back_on_its_z_axis() {
     eprintln!("carried: {to:?} {:?}", tool.let_go(at));
     assert_eq!(to.datum(), None, "the x axis came back as the z axis");
 }
+
+/// **Every face and edge drawn has a carrier the editor finds**, so a
+/// direction mate given it is never told its body does not evaluate, and
+/// one it cannot read is said by its shape: a pin beside a block, its halves,
+/// its mirror, a row of it, and an instance.
+#[test]
+fn every_entity_drawn_is_known_by_its_carrier() {
+    use pncad::document::Operand;
+    use viewer::placement::{MatePick, PlacementError};
+    let tol = Tol::witness();
+    let build = |op: &str| {
+        let mut session = common::inline_without_door(Doc::empty_derived(op, tol), tol);
+        let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.02]);
+        let circle = common::session_insert(
+            &mut session,
+            SessionOp::AddProfile {
+                loops: vec![common::circle_at([0.01, 0.01], 0.004)],
+            },
+        );
+        let pin = common::session_insert(
+            &mut session,
+            SessionOp::AddExtrude {
+                profile: circle,
+                distance: common::len(0.03),
+            },
+        );
+        let row = |input: Operand, axis| SessionOp::AddPattern {
+            input,
+            count: 2,
+            rule: PatternRuleSpec::Linear {
+                direction: viewer::PatternDirection::Axis(axis),
+                spacing: common::len(0.05),
+            },
+        };
+        use pncad::document::TargetAxis as T;
+        let _ = match op {
+            "instance" => {
+                let bench = asm::bench("r9792-carriers", tol);
+                return asm::open_bench(&bench, tol);
+            }
+            "plain" => pin,
+            "row" => common::session_insert(&mut session, row(pin.into(), T::X)),
+            "split" => {
+                let plane = common::cut_across(&session, pin, 0.01);
+                common::session_insert(
+                    &mut session,
+                    SessionOp::AddSplit {
+                        target: pin.into(),
+                        plane,
+                    },
+                )
+            }
+            "mirror" => {
+                let plane = common::cut_across(&session, pin, 0.04);
+                common::session_insert(
+                    &mut session,
+                    SessionOp::AddMirror {
+                        body: pin.into(),
+                        plane,
+                    },
+                )
+            }
+            _ => unreachable!(),
+        };
+        session.pump();
+        let (_, _) =
+            common::place_and_edit(&mut session, if op == "plain" { pin } else { block }.into());
+        session.pump();
+        session
+    };
+    let mut wrong = Vec::new();
+    for op in ["plain", "row", "split", "mirror", "instance"] {
+        let session = build(op);
+        let doc = session.committed_doc();
+        let index = asm::index_of(&session);
+        let copies = common::drawn_copies(doc);
+        let mut picks: Vec<MatePick> = (1..)
+            .map_while(|id| index.face_of(id).ok())
+            .map(MatePick::from)
+            .collect();
+        let faces = picks.len();
+        for node in viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy()) {
+            for body in 0..8 {
+                for &id in index.edges_in(node, body) {
+                    picks.push(
+                        viewer::session::EdgeSelection {
+                            name: index.edge_name_of(id).expect("named").clone(),
+                            node,
+                            body,
+                        }
+                        .into(),
+                    );
+                }
+            }
+        }
+        eprintln!(
+            "{op}: {faces} faces, {} picks, {} copies",
+            picks.len(),
+            copies.len()
+        );
+        assert!(faces > 6 && !copies.is_empty(), "premise: {op} is drawn");
+        for copy in &copies {
+            let blank = PlacementEditor::edit(doc, *copy).expect("placement");
+            // A row's own member on its own side is
+            // `a_standing_bodys_face_is_not_said_to_have_no_value`'s.
+            let own = |pick: &&MatePick| op != "row" || pick.node() != *copy;
+            for pick in picks.iter().filter(own) {
+                for kind in [VarKind::Direction, VarKind::Point] {
+                    // Both sides of one row, the pick on each in turn.
+                    let mut tool = blank.clone();
+                    tool.add_mate(kind);
+                    let events = tool.pick(doc, pick.clone());
+                    let _ = tool.reconcile(doc, session.landed_pair().expect("landed"));
+                    let said = tool.let_go(0);
+                    if said
+                        .as_deref()
+                        .is_some_and(|said| said.contains("the face") || said.contains("the edge"))
+                    {
+                        wrong.push(format!("{op}: {pick:?} {events:?}: {said:?}"));
+                    }
+                    let far = picks
+                        .iter()
+                        .find(|p| p.node() != pick.node() && p.node() != *copy);
+                    if let Some(far) = far {
+                        let _ = tool.pick(doc, far.clone());
+                        let (d, ev) = session.landed_pair().expect("landed");
+                        let out = tool.proposal(d, ev, tol);
+                        if matches!(
+                            out,
+                            Err(PlacementError::EntityUnknown { .. }
+                                | PlacementError::MemberUnread { .. })
+                        ) {
+                            wrong.push(format!("{op}: {pick:?}, {far:?}: {out:?}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let n = wrong.len();
+    wrong.truncate(6);
+    assert!(n == 0, "{n}: {wrong:#?}");
+}
+
+/// The sentence of a pick whose body has no value is one sentence.
+#[test]
+fn the_unknown_entitys_sentence_is_spaced_as_one() {
+    let said = viewer::placement::PlacementError::EntityUnknown {
+        row: 0,
+        side: MateSide::To,
+        kind: VarKind::Direction,
+    }
+    .to_string();
+    assert!(!said.contains("  "), "{said:?}");
+}
+
+/// **A row of copies mated by a face of one of its members** is refused
+/// as a plane mate by the door; as a direction mate it is not told that
+/// its body, which stands, does not evaluate.
+#[test]
+fn a_standing_bodys_face_is_not_said_to_have_no_value() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("r9792-row", tol), tol);
+    let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.02]);
+    let pin = common::xy_box_in(&mut session, [0.01, 0.01, 0.03]);
+    let row = common::session_insert(
+        &mut session,
+        SessionOp::AddPattern {
+            input: pin.into(),
+            count: 2,
+            rule: PatternRuleSpec::Linear {
+                direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: common::len(0.05),
+            },
+        },
+    );
+    let (_, copy) = common::place_and_edit(&mut session, block.into());
+    session.pump();
+    let doc = session.committed_doc();
+    let index = asm::index_of(&session);
+    let cap = |node: RecipeNodeId| {
+        (1..)
+            .map_while(|id| index.face_of(id).ok())
+            .find(|face| face.node == node && format!("{:?}", face.name.path).contains("Cap(End)"))
+            .expect("a cap")
+    };
+    let mut got = Vec::new();
+    for kind in [VarKind::Plane, VarKind::Direction] {
+        let mut tool = PlacementEditor::edit(doc, row).expect("the row is a placement");
+        tool.add_mate(kind);
+        for face in [cap(row), cap(copy)] {
+            let events = tool.pick(doc, face);
+            assert!(events.is_none(), "{events:?}");
+        }
+        common::into_to_space(&session, &mut tool);
+        let op = offered(&session, &mut tool);
+        let pending = tool.pending().map(ToString::to_string);
+        let refusal = op.is_some().then(|| {
+            let (d, ev) = session.landed_pair().expect("landed");
+            tool.proposal(d, ev, tol).err().map(|e| e.to_string())
+        });
+        got.push((kind, op.is_some(), pending, refusal));
+    }
+    assert!(!got[0].1, "premise: the plane mate is refused: {got:#?}");
+    assert!(
+        !got[1]
+            .2
+            .as_deref()
+            .is_some_and(|said| said.contains("does not evaluate, so")),
+        "{got:#?}"
+    );
+}
