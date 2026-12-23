@@ -1717,7 +1717,8 @@ impl<T: Real> Ellipse<T> {
                 let (up, down) = (k * over, k * under);
                 let (wu, wd) = (one / (one + up), one / (one + down));
                 let (near, held) = (d * wu, x * wd);
-                let short = (d * wide).min(zero);
+                // `l⁻`: `l` is `u² − c²`, so never under `−c²`.
+                let short = (d * wide).min(zero).max(-cc);
                 let taken = x.powi(2).min(cc) * up * wu;
                 g = g + ((near * wide).max(zero) + short - taken) - x * down * held;
                 excess = excess + ((near * (wide * wu)).max(zero) + short - taken * (one + wu))
