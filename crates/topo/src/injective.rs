@@ -2041,6 +2041,11 @@ pub(crate) struct Refine {
     /// face of one closed edge is measured, not derived: leaning past the
     /// bound on every face turns the notched rod red, and leaning past it
     /// here does not.
+    ///
+    /// Never at a vertex the pair shares alone that this side's cell does
+    /// not hold: such a cell is unpresented at every size, and what parts
+    /// the pair there is a smaller cell of the partner, which leaning past
+    /// the bound never asks for.
     pub(crate) disc: bool,
 }
 
@@ -2068,14 +2073,18 @@ impl Refine {
     fn read(
         (x, ex, px): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
         (y, ey, py): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
+        near: &Near,
     ) -> Option<Self> {
         Self::of(needs_smaller(x, ex, px), needs_smaller(y, ey, py)).map(|r| {
             let (piece, read) = match r.side {
                 Which::First => (x, px),
                 Which::Second => (y, py),
             };
+            let holds = !near.edges.is_empty() || near.vertices.iter().any(|&v| piece.holds(v));
             Self {
-                disc: matches!(read, Err(Unpresented::Local(_))) && bounded_by_one_curve(piece),
+                disc: holds
+                    && matches!(read, Err(Unpresented::Local(_)))
+                    && bounded_by_one_curve(piece),
                 ..r
             }
         })
@@ -24448,7 +24457,7 @@ fn first_order(
             EndExit::Split => Outcome::Split {
                 arm: CertificateArm::SecondOrder,
                 shared: SharedCell::Edge(edge),
-                refine: Refine::read((x, &ex, &px), (y, &ey, &py)),
+                refine: Refine::read((x, &ex, &px), (y, &ey, &py), near),
             },
             EndExit::Refuse => refused,
         };
@@ -24636,7 +24645,7 @@ fn first_order(
             refine: None,
         });
     }
-    let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
+    let refine = Refine::read((x, &ex, &px), (y, &ey, &py), near);
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let seamed = || seam_parted(x, y, (&px, &py), &classes, extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
