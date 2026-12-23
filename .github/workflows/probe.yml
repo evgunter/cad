@@ -7,20 +7,27 @@ name: probe
 # of their own, the rest hashed. Every test stops at the census cap
 # (.config/nextest-census.toml). It is a measurement, not a gate.
 #
-#   gh workflow run probe.yml --ref embedgate/landing-census-run -f legs=default
+#   gh workflow run probe.yml --ref embedgate/landing-census-run -f parts='["trial"]'
 
 on:
   workflow_dispatch:
     inputs:
-      legs:
-        description: "the eps legs"
+      parts:
+        description: "a JSON list of parts: trial, editor, 1/N .. N/N"
+        required: true
+        type: string
+        default: '["trial"]'
+      eps:
         required: true
         type: choice
         default: default
-        options: [default, 1e-6, 1e-12, all]
+        options: [default, 1e-6, 1e-12]
+      mesh_meter:
+        type: boolean
+        default: false
 
 concurrency:
-  group: landing-census-${{ github.ref }}-${{ inputs.legs }}
+  group: landing-census-${{ github.ref }}-${{ inputs.eps }}
   cancel-in-progress: false
 
 permissions:
@@ -54,12 +61,12 @@ jobs:
           version: ${{ steps.nextest.outputs.version }}
       - id: m
         env:
-          LEGS: ${{ inputs.legs }}
+          EPS: ${{ inputs.eps }}
+          PARTS: ${{ inputs.parts }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
-          legs = ["default", "1e-6", "1e-12"] if os.environ["LEGS"] == "all" else [os.environ["LEGS"]]
-          m = [{"eps": e, "part": p} for e in legs for p in ["dear-1/2", "dear-2/2"] + [f"{i}/6" for i in range(1, 7)]]
+          m = [{"eps": os.environ["EPS"], "part": p} for p in json.loads(os.environ["PARTS"])]
           for x in m:
               x["name"] = f"{x['eps']}-{x['part'].replace('/', 'of')}"
           print("matrix=" + json.dumps({"include": m}))
@@ -84,7 +91,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
@@ -105,12 +112,18 @@ jobs:
           PART: ${{ matrix.part }}
         run: |
           [ "$EPS" = default ] || export CAD_TOLERANCE_EPS="$EPS"
-          dear=$(sed 's/.*/test(=&)/' probes/landing-census/dear.txt | paste -sd'|')
-          if [ "${PART#dear-}" != "$PART" ]; then args=(-E "$dear" --partition "hash:${PART#dear-}"); else args=(-E "not ($dear)" --partition "hash:$PART"); fi
+          # The slow set, less what the census already reran on this gate.
+          skip=$(sed -E 's/^(\S+) (\S+)$/(binary_id(\1) \& test(=\2))/' probes/landing-census/skip.txt | paste -sd'|')
+          rest="not default() & not ($skip)"
+          case "$PART" in
+            trial) args=(-E "not default() & binary_id(test-utils::all)") ;;
+            editor) args=(-E "$rest & (package(editor-core) | package(viewer) | package(pncad))") ;;
+            *) args=(-E "$rest & not (package(editor-core) | package(viewer) | package(pncad))" --partition "hash:$PART") ;;
+          esac
           scripts/budgeted-run.sh 165m 5m cargo nextest run --archive-file "$RUNNER_TEMP/suite.tar.zst" \
             --workspace-remap "$GITHUB_WORKSPACE" \
             --tool-config-file "census:$GITHUB_WORKSPACE/.config/nextest-census.toml" \
-            --profile ci --ignore-default-filter --no-fail-fast "${args[@]}"
+            --profile ci --ignore-default-filter --no-fail-fast --no-tests=fail "${args[@]}"
       - if: always()
         run: cp target/nextest/ci/junit.xml "$RUNNER_TEMP/junit.xml"
       - if: always()
@@ -118,6 +131,7 @@ jobs:
         with: {name: "census-junit-${{ matrix.name }}", path: "${{ runner.temp }}/junit.xml", retention-days: 14}
 
   mesh-meter:
+    if: inputs.mesh_meter
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
