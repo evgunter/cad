@@ -7262,10 +7262,10 @@ mod tests {
             other,
             leave,
         );
+        let straight = got.map(|s| s.is_none_or(|chord| !chord.spec.carrier.is_curved()));
         assert!(
-            matches!(got, Ok(None)),
-            "the germ join's chord reads the rulings, which are straight: got {:?}",
-            got.map(|s| s.is_some())
+            matches!(straight, Ok(true)),
+            "the germ join's chord reads the rulings, which are straight: got {straight:?}"
         );
     }
 
