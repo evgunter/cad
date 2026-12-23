@@ -77,8 +77,8 @@ pub use geompred::{
 pub use groups::FragmentGroups;
 pub use interrogate::{
     BoundaryEdge, Denotation, InterrogateError, boundary_corners, denotation, edge_carrier_kind,
-    edge_frame, entity_pose, face_carrier_kind, face_frame, family_entity, member_entity,
-    member_table, vertex_position,
+    edge_frame, entity_measure, entity_pose, face_carrier_kind, face_frame, family_entity,
+    member_entity, member_table, vertex_position,
 };
 pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;

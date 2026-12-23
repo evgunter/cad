@@ -564,21 +564,24 @@ pub(crate) enum Prepared<T: topo::AtRestPolicy + Decide> {
     },
 }
 
-/// The planar face `face` of the body selected from: its body, a point of
-/// its plane and its outward normal, in that body's own coordinates.
+/// A planar face of the body selected from, in that body's own
+/// coordinates.
+struct PlanarFace<T: topo::AtRestPolicy + Decide> {
+    /// The body it is a face of.
+    on: crate::eval::Framed<T>,
+    /// A point of its plane.
+    point: geom_core::Point3<T>,
+    /// Its outward normal.
+    normal: geom_core::UnitVec3<T>,
+}
+
+/// The planar face `face` of the body selected from.
 fn planar_face<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     (var, table): (crate::VarId, &super::NameTable),
     face: &StableName,
     tol: geom_core::Tol,
-) -> Result<
-    (
-        crate::eval::Framed<T>,
-        geom_core::Point3<T>,
-        geom_core::UnitVec3<T>,
-    ),
-    SelectRefusal,
-> {
+) -> Result<PlanarFace<T>, SelectRefusal> {
     let unresolved = || SelectRefusal::FaceUnresolved {
         face: Box::new(face.clone()),
     };
@@ -604,7 +607,11 @@ fn planar_face<T: topo::AtRestPolicy + Decide>(
     let normal = geom_brep::OutwardNormal::from_chart(at.axis, at.sense).vec();
     let normal = geom_core::UnitVec3::new(normal, query::POSE_UNIT_NORM, Band::linear(tol)?)
         .map_err(|_| unresolved())?;
-    Ok((body.clone(), at.origin, normal))
+    Ok(PlanarFace {
+        on: body.clone(),
+        point: at.origin,
+        normal,
+    })
 }
 
 /// **Whether `face` leans as `lean` says against `pull`**: each way it can
@@ -679,19 +686,19 @@ pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
                 if value.dim() != Dimension::Length {
                     return Err(SelectRefusal::NotALength { dim: value.dim() });
                 }
-                let (on, origin, normal) = planar_face(ev, (var, table), face, tol)?;
+                let PlanarFace { on, point, normal } = planar_face(ev, (var, table), face, tol)?;
                 Ok(Prepared::Distance {
-                    plane: PoseValue::plane_through(origin, normal),
+                    plane: PoseValue::plane_through(point, normal),
                     on,
                     cmp: *cmp,
                     value: crate::expr::eval(value, params).map_err(SelectRefusal::BadValue)?,
                 })
             }
             GeomPred::FaceLean { pull, lean } => {
-                let (on, _, pull) = planar_face(ev, (var, table), pull, tol)?;
+                let on_pull = planar_face(ev, (var, table), pull, tol)?;
                 Ok(Prepared::Lean {
-                    pull,
-                    on,
+                    pull: on_pull.normal,
+                    on: on_pull.on,
                     lean: *lean,
                 })
             }
