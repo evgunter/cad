@@ -68,3 +68,8 @@ No seed of this row draws a different input that is red: every red above has the
   `CAD_FUZZ_SEED=0x4492baa7d98091a7`, decided Zero at `4.12e-7`;
 - `pcurve_cache::ellipse_lane_rows::an_ellipses_projected_envelope_covers_its_residual`,
   `CAD_FUZZ_SEED=0x5196e1eff0950dc6`, `Indeterminate` at `1.96e-6`.
+
+**2026-12-23 (SCALAR's PR 10086), one more seed at ε 1e-6**, red alike on
+main at `b5a964706`:
+`curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance`,
+`CAD_FUZZ_SEED=0xed28d96c37e27b7c`, `Indeterminate` at `9.83e-6`.
