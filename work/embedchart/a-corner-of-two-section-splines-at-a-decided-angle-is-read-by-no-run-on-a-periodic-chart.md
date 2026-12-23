@@ -4,7 +4,7 @@ kind: issue
 title: A periodic chart's corner of two section splines at a decided angle is read by no run: a spline's row has no form past the vertex, so it is not read alone either
 status: open
 opened: 2026-12-23
-refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator]
+refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator, a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading]
 ---
 
 ## Finding
@@ -40,9 +40,13 @@ edge, and the pair splits to the depth floor:
 `two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator`.
 Nothing measured was freed.
 
+That row's fix reads such a corner a second time over the axis the next edge
+is held on. Neither edge here is a coordinate line, so it does not reach this
+one; what is left is `a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading`.
+
 ## What a fix needs
 
-That separator first. Then the lean gate can go: argue the reflex corner (the
+A second reading of this corner, or a separator, first. Then the lean gate can go: argue the reflex corner (the
 run's zero turns there and the face is over a straight angle) and measure
 the cost of a corner that is `Local` at every depth where it is `Structural`
 today.

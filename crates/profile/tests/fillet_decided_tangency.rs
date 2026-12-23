@@ -1,6 +1,6 @@
 //! **A fillet on a decided offset tangency registers nothing it did
 //! not prove.** Where a fillet's two offset carriers are decided
-//! tangent (`fillet_offset_circles_*`, `fillet_offset_line_circle`
+//! tangent (`fillet_offset_circles_*`, `profile::Gate::FilletOffsetLineCircle`
 //! Zero), the one candidate centre is the point they would touch at,
 //! on them only to that decision: its rims are the radius to ε, not
 //! over the reals. Each corner here is built so its offset carriers

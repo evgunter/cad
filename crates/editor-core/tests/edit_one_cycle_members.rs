@@ -327,13 +327,16 @@ fn a_cup_a_size_edit_puts_inside_a_bands_region_vanishes_on_the_blends_verdict()
                 };
                 assert!(
                     matches!(
-                        diagnosis,
-                        editor_core::resolve::Diagnosis::PredicateFlip {
-                            predicate: "fillet3_face_clearance" | "fillet3_ring_clearance",
-                            from: geom_core::Sign::Positive,
-                            to: geom_core::Sign::Negative,
-                        }
-                    ),
+                                            diagnosis,
+                                            editor_core::resolve::Diagnosis::PredicateFlip {
+                                                predicate,
+                                                from: geom_core::Sign::Positive,
+                                                to: geom_core::Sign::Negative,
+                                            } if [
+                                                sweep::blend::BlendDecision::FaceClearance.key(),
+                                                sweep::blend::BlendDecision::RingClearance.key(),
+                    ].contains(&predicate)
+                                        ),
                     "{what} ({verb}): the face vanishes on a clearance flip, got {diagnosis:?}"
                 );
             }
