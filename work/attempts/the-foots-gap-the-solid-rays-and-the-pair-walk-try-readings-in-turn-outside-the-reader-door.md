@@ -385,3 +385,17 @@ them were not bisected. (BOXFINISH read-door lane)
   Each can answer with the region door's escalation left on the node. They
   did so before PR 9751 too, on the walk's own escalations. Not measured to
   bisect a leaf. (BOXFINISH chart-region-tilt lane)
+- 2026-12-23 — **The tilted cut no longer shows the pair walk's parting**
+  (READREACH, `readreach/one-view-of-ends`). The boxes the glue query
+  meets stand on the points' ends, which over a box are now their
+  expressions' and no longer reach a face pair the witness's do not. The
+  walk itself is unchanged: it still records what each reading tried, so
+  a leaf whose boxes do meet one pair more still parts. At ε 1e-9 the
+  cut certifies whole at ±0.05 (1 leaf), ±0.1 (2) and ±0.2 (5), none
+  parted, and the rows named above are re-cut (three renamed:
+  `the_cuts_root_leaf_hands_on_no_pair_more_than_the_witness`,
+  `a_tilted_cut_at_narrow_widths_certifies_whole`,
+  `a_tilted_cut_read_on_a_later_aim_certifies_whole`). The reproducer
+  that is left is the pocket
+  (`a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip`): door open, 20
+  leaves certify and 25 part, where none certified; door shut, as before.

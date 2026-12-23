@@ -2,10 +2,11 @@
 id: a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer
 kind: issue
 title: A validity check, a selection's arm and an off-log check over a box each stop at the value's own non-answer, where the expression would settle them
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
+closed: 2026-12-23
 ---
 
 
@@ -53,3 +54,15 @@ Signed: (BOXFINISH orchestrator)
   `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`.
 
 - 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).
+
+## Closed (2026-12-23): two of three done, the third kept once
+
+- **Validity**: `is_poison` and `is_bounded` at `Sym` ask whether the
+  value has ends, and the door gives a moving value ends where its own
+  number does not certify and its expression is shown defined at every
+  member (`Domain::Checked`). `readreach/one-view-of-ends`.
+- **Off-log checks**: `k_stats::check_unlogged` decides through
+  `Decide::sign_within`, so its sign was already the door's; its
+  validity guards ride the two reads above.
+- **A selection's arm**, with this row's two kinds of period ask, is
+  `a-values-validity-and-a-selections-arm-are-not-read-through-the-door`.

@@ -14,3 +14,7 @@ A correction to the line above: "an opaque node now means only a value found by 
 ## 2026-12-20: a seam in `sym/read.rs` from BOXFINISH
 
 BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a first-order form's remainder never exceeds `rad(v) + Σ|kᵢ|`, re-centring on `mid(v)` where it would (the form learns from its range as the range learns from the form), stated as `Affine`'s invariant. It closes BOXFINISH's wall-aim row; it files three rows here: the box-resolved normal form, the early forms across a moved bracket, and the wall's turn past `± 0.3`.
+
+## 2026-12-23: one view of a moving value's ends (`readreach/one-view-of-ends`)
+
+Every bracket and validity read of a `Sym` value that moves answers the read door's enclosure (`Sym::door_ends`); `door_bracket` and `DOOR` are deleted. Six rows close: the bracket row, the two-reads row, the merged validity row, the reported range, the chart windows and the invalid-and-straddling question. The arm row keeps a selection's arm alone. The two rows parked on the bracket row are open, each starting with its recount. A lift's bracket is the interim named on the tier-3 row. (one-view-of-ends lane)

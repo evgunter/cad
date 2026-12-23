@@ -2,10 +2,11 @@
 id: bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand
 kind: issue
 title: Generic kernel code decides on a value's bracket outside Decide::sign_within with the Sym in hand, so the read door does not reach it
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: H
+closed: 2026-12-23
 ---
 
 
@@ -64,3 +65,38 @@ Signed: (BOXFINISH orchestrator)
   `work/boxfinish/nothing-stops-a-new-reader-from-consulting-a-box-values-bracket-outside-the-read-door.md`
   did not catch `QuadLane::lift` at a box value. Either its reach or its
   exemption list is wider than its title says. (boxfinish/plate-past-the-junction lane)
+
+## Closed (2026-12-23): the door is where every bracket read answers (`readreach/one-view-of-ends`)
+
+No site was edited one by one. At `Sym` a value that moves has one view
+of its ends (`Sym::door_ends`, `sym::read::ends`): its own interval met
+with its expression's first-order enclosure, computed once per node per
+leaf, the enclosure a sign's read starts from too. `Bounds::ends`,
+`certified_bracket`, `structure_ends`, `bracket_read`, `is_poison`,
+`is_bounded` and `Interval::from_certified` all answer it, so every
+site this row lists does.
+
+**What the site list needed beyond that.** Four readers were sound only
+on the value's own number, because they compare or key by it, and two
+reals' equal ends are no one number:
+
+- `pcurve_cache`'s limb-2 memo keyed a round by its operands' ends. Two
+  charts with equal ends and different expressions shared one round. The
+  key now also holds what the round computes with (`limb2_memo::derived`,
+  the grid); `operands_with_equal_ends_and_other_expressions_share_no_round`
+  is red without it.
+- `chart_region`'s `exact_pair` and `exact_zero` read exact-bit identity:
+  they read `SpanLocate::point_value`, the build's own number.
+- `editor-core`'s `exactly_zero` already did.
+
+**What moved.** The tilted cut certifies whole at ±0.05, ±0.1 and ±0.2
+(0 of 1, 0 of 2 and 3 of 5 leaves before): the refused leaves were
+`Parted` at the glue query, whose boxes were wider than the points'
+spread. Members across every certified leaf build the witness's part.
+At ±0.4 and 48 leaves, 33 certify where 29 did, and 0.9995 of the box
+where 0.374 did.
+The tour's first drive, the plates, the annuli, the segment boss, the
+tab, the pad, the bracket and the link keep their verdicts.
+
+**Cost**, three runs each on one process: the tour's first drive 500 ms a
+replay before and 497 after; a 16-hole plate 7.1 s and 7.4 s.

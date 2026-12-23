@@ -2,11 +2,10 @@
 id: an-incidence-certificate-lifts-an-edges-residual-to-plain-interval-over-a-box
 kind: issue
 title: An incidence certificate lifts an edge's residual on its face to plain Interval, so over a box an identity that is zero at every member is read as wide as the box
-status: parked
+status: open
 opened: 2026-12-06
 priority: P2
 cost: H
-blocked_on: [bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand]
 ---
 
 
@@ -57,3 +56,10 @@ Signed: (BOXFINISH orchestrator)
 Ev approved the three clauses ("the concept is good"), so the design question here is closed: the incidence certificate's residual is a quantity inside a lane that is zero at every member, and it is read at the pair, through the door. Until the lanes are generic its lift reads the door's bracket, which the bracket unit this row is parked on provides.
 
 - 2026-12-20 — moved from BOXFINISH to READREACH now that PR 9104 (the two doors) has landed (READREACH plan, "stays on BOXFINISH while PR 9104 edits that row").
+
+## 2026-12-23: the bracket unit landed; open
+
+Every lift at the four sites hands on the door's bracket
+(`readreach/one-view-of-ends`). The residual is still formed from lifted
+operands, so an identity among them still reads as wide as those brackets
+make it. The recount at the four sites is this unit's first step.
