@@ -4,7 +4,7 @@ kind: unit
 title: Surface::Spheroid lands with its chart, residual, normal and poles, every other arm refusing typed, and nothing minting it
 status: open
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
 ---
@@ -141,3 +141,5 @@ orchestrator's call.
 - Review: **dual**. A new surface kind is an architectural decision
   that every later lane builds on, and the census's classification is
   the substance. Difficulty **H**.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

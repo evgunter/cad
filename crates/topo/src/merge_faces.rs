@@ -646,6 +646,10 @@ pub enum EdgeDescribeFailure {
     /// the face's normal at: [`crate::pcurves::pcurve_of`] derives none, or
     /// it is a null edge, which has no carrier.
     Unplaced,
+    /// Its faces read as meeting smoothly where a spline face's point was
+    /// read off a fit, which no smooth reading is every admitted fit's
+    /// ([`geom_brep::SeamEscalation::SmoothAtAFit`]): the lane's frontier.
+    SmoothAtAFit,
 }
 
 impl EdgeDescribeFailure {
@@ -667,6 +671,10 @@ impl EdgeDescribeFailure {
             Self::Unplaced => {
                 "it has no image in the parameterization of a spline face it bounds to read \
                  that face's direction at"
+            }
+            Self::SmoothAtAFit => {
+                "its faces read as meeting smoothly at a point a fitted boundary placed, and \
+                 another fit the boundary's certificate admits could read otherwise"
             }
         }
     }
@@ -3330,7 +3338,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// [`MergeCoplanarError::PeriodClosure`], naming the last edge the
     /// run killed, where no slot or more than one places every ring: the
-    /// run is left unmerged. A sphere zone whose last meridian the
+    /// run is left unmerged, and a slot that did not settle leaves its
+    /// undecided reading on the log beside the skip, at every scalar
+    /// ([`crate::pcurves::RingPlacementError::Undecided`]). A sphere zone whose last meridian the
     /// absorption killed is one: neither rim closes in the chart
     /// ([`crate::pcurves::RingPlacementError::OuterOpen`]), so no slot
     /// places the other, and the meridian stays.

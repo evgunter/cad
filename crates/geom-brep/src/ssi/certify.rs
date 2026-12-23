@@ -2606,6 +2606,7 @@ fn span_windows<T: geom_core::CertifiedBounds>(
 ) -> Option<Vec<ChartWindow>> {
     Some(
         span_hulls(pcurve)?
+            .1
             .into_iter()
             .map(|SpanHull { hull, mid, ends }| ChartWindow {
                 rect: hull.widened(pad),
@@ -2632,7 +2633,9 @@ pub(crate) type NodeHalves = [Option<(f64, f64)>; 2];
 
 /// Each nonempty span of the pcurve ([`SpanHull`]). `None` when any
 /// span's hull is refused ([`chart_tube`], [`span_windows`]).
-fn span_hulls<T: geom_core::CertifiedBounds>(pcurve: &NurbsCurve2<T>) -> Option<Vec<SpanHull>> {
+fn span_hulls<T: geom_core::CertifiedBounds>(
+    pcurve: &NurbsCurve2<T>,
+) -> Option<(&KnotVector, Vec<SpanHull>)> {
     let kv = pcurve.knots_f64_interim();
     let coords = pcurve.certified_coords();
     // One pair per chart channel, minted once: the coordinates and the
@@ -2660,7 +2663,7 @@ fn span_hulls<T: geom_core::CertifiedBounds>(pcurve: &NurbsCurve2<T>) -> Option<
             ends: (a, b),
         });
     }
-    Some(out)
+    Some((kv, out))
 }
 
 /// The most halvings a chain takes about one node end ([`chain_hulls`]):
@@ -2674,17 +2677,15 @@ const NODE_END_HALVINGS: usize = 128;
 /// `None` where the midpoint is not strictly inside it or a row does not
 /// read.
 fn halved_toward<T: geom_core::CertifiedBounds>(
-    pcurve: &NurbsCurve2<T>,
+    (pcurve, kv): (&NurbsCurve2<T>, &KnotVector),
     span: &SpanHull,
     end: usize,
 ) -> Option<[SpanHull; 2]> {
-    use geom_core::interval::certification::Certification as _;
     let (lo, hi) = span.ends;
     let mid = geom::mid_param(lo, hi);
     if !(lo < mid && mid < hi) {
         return None;
     }
-    let kv = pcurve.knots_f64_interim();
     let index = (kv.first_span()..=kv.last_span())
         .find(|&i| kv.knots()[i] <= lo && hi <= kv.knots()[i + 1])?;
     let coords = pcurve.certified_coords();
@@ -2697,17 +2698,14 @@ fn halved_toward<T: geom_core::CertifiedBounds>(
         let row = |channel: &[Interval]| {
             kv.with_coeffs(channel)?
                 .span(index)?
-                .restrict((Interval::point(a), Interval::point(b)))
+                .restrict((Interval::from_certified(a), Interval::from_certified(b)))
                 .ok()
         };
         let w = row(&weights)?;
         let hull = |channel: &[Interval]| -> Option<(f64, f64)> {
             let homogeneous: Vec<Interval> =
                 channel.iter().zip(&weights).map(|(&c, &w)| c * w).collect();
-            let h = dehomogenize(&row(&homogeneous)?, &w)?
-                .into_iter()
-                .reduce(Interval::hull)?;
-            h.is_certified().then_some((h.lo(), h.hi()))
+            least_and_greatest(&dehomogenize(&row(&homogeneous)?, &w)?)
         };
         Some(SpanHull {
             hull: UvRect {
@@ -2720,6 +2718,19 @@ fn halved_toward<T: geom_core::CertifiedBounds>(
     };
     let (low, high) = (part((lo, mid))?, part((mid, hi))?);
     Some(if end == 0 { [low, high] } else { [high, low] })
+}
+
+/// The least lower bound and the greatest upper one of `parts`, `None`
+/// where one of them is not certified.
+fn least_and_greatest(parts: &[Interval]) -> Option<(f64, f64)> {
+    let mut ends = (f64::INFINITY, f64::NEG_INFINITY);
+    for c in parts {
+        if !c.is_certified() {
+            return None;
+        }
+        ends = (ends.0.min(c.lo()), ends.1.max(c.hi()));
+    }
+    Some(ends)
 }
 
 /// Whether the box of half-widths `half` about `at` holds `hull`
@@ -2743,15 +2754,16 @@ const NODE_SPAN_SHARE: f64 = 0.5;
 /// halved toward the end until its last part lies strictly in the box,
 /// and every other part is halved until it is at most
 /// [`NODE_SPAN_SHARE`] as long as it is far from the end. A chain a march
-/// laid ends inside its node's box, graded toward it, and is not cut. The parts are the chain's spans, and the tube is proved
-/// over them as over any other. A function of the pcurve and `nodes`
-/// alone, so every reader of a certificate's tube lays the chain limb 3
-/// proved. `None` where a hull does not read, or no part lies in the box.
+/// laid ends inside its node's box, graded toward it, and is not cut. The
+/// parts are the chain's spans, and the tube is proved over them as over
+/// any other. A function of the pcurve and `nodes` alone, so every reader
+/// of a certificate's tube lays the chain limb 3 proved. `None` where a
+/// hull does not read, or no part lies in the box.
 fn chain_hulls<T: geom_core::CertifiedBounds>(
     pcurve: &NurbsCurve2<T>,
     nodes: NodeHalves,
 ) -> Option<Vec<SpanHull>> {
-    let mut hulls = span_hulls(pcurve)?;
+    let (kv, mut hulls) = span_hulls(pcurve)?;
     for (end, half) in nodes.into_iter().enumerate() {
         let Some(half) = half else { continue };
         let at = pcurve_end(pcurve, &hulls, end)?;
@@ -2790,7 +2802,7 @@ fn chain_hulls<T: geom_core::CertifiedBounds>(
                 return None;
             }
             halvings += 1;
-            let [near, far] = halved_toward(pcurve, &span, end)?;
+            let [near, far] = halved_toward((pcurve, kv), &span, end)?;
             hulls.extend([far, near]);
         }
         if end == 1 {
@@ -4613,7 +4625,7 @@ fn node_ends<T: CertifiedBounds>(
     form: &super::residual::ImplicitForm,
     band: Band,
 ) -> NodeHalves {
-    let Some(spans) = span_hulls(pcurve) else {
+    let Some((_, spans)) = span_hulls(pcurve) else {
         return [None, None];
     };
     let domain = wall.boxes().domain();
@@ -6561,7 +6573,7 @@ mod tests {
                 (r[0] < 0.3).then(|| (step * (1.5 + r[1]), step * (1.5 + r[2]))),
                 (r[3] < 0.3).then(|| (step * (1.5 + r[4]), step * (1.5 + r[5]))),
             ];
-            let hulls = span_hulls(&pc).unwrap();
+            let (_, hulls) = span_hulls(&pc).unwrap();
             let Some(ws) = chart_tube(&pc, pad, nodes, crate::ssi::ChartLayout::Runs) else {
                 continue;
             };

@@ -3869,6 +3869,7 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
         | CertifyError::UnresolvedSurface { .. }
         | CertifyError::IntersectionSameSurface { .. }
         | CertifyError::WrapOnNonPeriodic
+        | CertifyError::FitStated
         | CertifyError::Row {
             refusal: geom_brep::RowRefusal::Image(_),
             ..
@@ -4071,7 +4072,8 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             CertifyError::UnresolvedSurface { .. }
             | CertifyError::IntersectionSameSurface { .. }
             | CertifyError::PeriodicView(_)
-            | CertifyError::WrapOnNonPeriodic => (DEFECT.into(), Err(Aborts)),
+            | CertifyError::WrapOnNonPeriodic
+            | CertifyError::FitStated => (DEFECT.into(), Err(Aborts)),
             // A face pending its description is scaffolding a finished body
             // never holds: definite, beside the lever a builder takes.
             CertifyError::PendingSurface { .. } => {
@@ -4659,6 +4661,8 @@ fn classify_pcurve(
         }
         // Never produced at rest: only the loop windings raise it.
         M::JointWithoutRoom { .. } => (CLOSE, NOT_YET_ENDING, Ok(Refusal::Limit)),
+        // A fit's joint gap is the drawn fit's: the lane's frontier.
+        M::FitGap { .. } => (CLOSE, NOT_YET_ENDING, Ok(Refusal::Limit)),
         M::SingularTurn { .. } => (
             "a corner of the face on its surface's pole or apex names no one side of the point",
             crate::pcurves::SINGULAR_TURN_RECOURSE,
@@ -10782,7 +10786,8 @@ pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerS
 /// direction out of the wedge's point and the length a sign against it
 /// is levered at, with where its ray leaves ([`geom_brep::SideLength`]):
 /// every sign between two sides carries the gap between their rays'
-/// origins, none where the two leave one point.
+/// origins, whatever the two points read. A corner's own two bounds leave
+/// one point and carry none ([`WedgeSide::of_one_corner`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WedgeSide<T: Real> {
     dir: UnitVec3<T>,
@@ -10839,6 +10844,26 @@ impl<T: Real> WedgeSide<T> {
         match self.length {
             WedgeLength::Reach(l) => Some(l),
             WedgeLength::Middle { .. } => None,
+        }
+    }
+
+    /// **This side read against the wedge's other bound**: the two leave
+    /// one stored point, so no gap stands between them
+    /// ([`SideLength::unplaced`]). That point is one point key, or one foot
+    /// of the edge both run along; the two bounds need not be one corner's
+    /// or one vertex's (`splitting::section_cones` reads a wedge between two
+    /// corners at two vertices on one key).
+    fn of_one_corner(self) -> Self {
+        Self {
+            length: match self.length {
+                WedgeLength::Reach(l) => WedgeLength::Reach(l.unplaced()),
+                WedgeLength::Middle { a, b, chord } => WedgeLength::Middle {
+                    a: a.unplaced(),
+                    b: b.unplaced(),
+                    chord,
+                },
+            },
+            ..self
         }
     }
 
@@ -11009,6 +11034,8 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
         left_as(names.after_leaving(), a, d, after),
         left_as(names.before_arriving(), d, b, before),
     );
+    // Against each other the two bounds leave the corner's one point.
+    let (a, b) = (a.of_one_corner(), b.of_one_corner());
     // A corner whose bounds leave along one ray is, at first order, that
     // ray: a horn holds no side apart from it, the whole turn but a horn
     // every such side.
@@ -17594,6 +17621,34 @@ mod tests {
             )
             .placed_at(Point3::origin()),
         )
+    }
+
+    /// **A corner's own turn carries no gap, and a side read against it
+    /// does**: two halves from one foot, placed together, leave one point,
+    /// so their turn is read at each bound of the placed reach alone, two
+    /// entries under its row; the side's sign past a bound is read across
+    /// its gap, a second entry at each. Red where a corner's two bounds
+    /// carry the distance of their one point from itself.
+    #[test]
+    fn a_corners_own_turn_carries_no_gap() {
+        let foot = Point3::new(0.0, 0.0, 5e-9);
+        let x = geom_core::Vec3::new(1.0, 0.0, 0.0);
+        let y = geom_core::Vec3::new(0.0, 1.0, 0.0);
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = wedge_holds(
+            geom_core::Vec3::new(0.0, 0.0, 1.0),
+            placed_side(x, foot),
+            placed_side(y, foot),
+            placed_side(x + y, Point3::origin()),
+            Band::new(1e-9, 1e-8).unwrap(),
+        );
+        assert_eq!(got, Ok(true));
+        let log = bracket.finish();
+        let under = |row| log.verdicts.iter().filter(|v| v.predicate == row).count();
+        assert_eq!(under("pinch_corner_turn"), 2, "the turn, at both bounds");
+        assert_eq!(under("pinch_corner_after_leaving"), 2, "the far rows");
+        assert_eq!(under("pinch_corner_before_arriving"), 2, "the far rows");
+        assert_eq!(under("pinch_corner_straddle"), 4, "the side's floors alone");
     }
 
     /// **A side placed from another point carries the gap between its ray

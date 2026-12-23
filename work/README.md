@@ -233,6 +233,13 @@ the board. The bands (Ev, in chat, 2026-09-20):
   whose payoff is CI going red less often or the suite costing less;
   prose, citation and naming hygiene.
 
+**By default, a gap that a design page discloses is at least P1** (Ev,
+PR 9960). Where a page marks a rule *Not yet* (`CLAUDE.md`, "Working
+style"), the design makes a promise that the kernel does not keep, and
+everyone who relies on the rule has to know the exception. The default
+gives way where nobody is known to need it yet, or where its effect was
+measured and is small, and the row says which.
+
 **A band says what to do, never when.** Dispatch order weighs the band
 together with `cost` and `design`: a cheap P4 with the fix written in
 its body is often taken ahead of a P1 that needs a ruling first. That

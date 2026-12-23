@@ -140,6 +140,7 @@ use test_utils::source;
 // walk by `the_suite_is_gated_to_every_crate_it_walks`.
 test_utils::gated_to![
     "crates/bvh/src/",
+    "crates/dev-externals/src/",
     "crates/editor-core/src/",
     "crates/gate-features/src/",
     "crates/gate-features-app/src/",
@@ -541,10 +542,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/quad/trimmed.rs",
-        11,
+        9,
         3,
-        "2 are not yet dispositioned, the area's ends in the ratio test beside `face_extent`: \
-         they are settled when this file reads through `Bounds::ends` (PR 9769). `norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
+        "`norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
          remainder is `composite_piece`'s 3: the located cell's containment test only picks \
          which cell's polynomial the rule reads, and the rule then integrates at `chord.ell` of \
          the same chord, whose slope's decoration rides into the piece's value (an uncertified \
@@ -554,10 +554,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          clamped to the chart's domain to place the hull blocks the quotient's area reads. Each \
          block is read over its own cell, and a region the blocks do not cover reads refused \
          (`QuotientBlocks::area_over`), so a refused box moves coverage, never what a block \
-         encloses; and `area_settled`'s 2, whether a share's area is narrow enough to stand for \
-         the whole count's, conjoined with `face_extent` of the same area, which reads it through \
-         `lo_or_refuse`: an area that does not certify is `NaN` there, the gate refuses it, and \
-         the face is read again at the whole count. Every other read in `props/quad/` goes through \
+         encloses. The area's own ends, which `area_settled`, `lever_met` and `lever_in_reach` \
+         read to choose what to read next, go through `lo_or_refuse` and `certified_hi`, so an \
+         area that does not certify is `NaN` and no choice holds of it. Every other read in \
+         `props/quad/` goes through \
          `lo_or_refuse`/`certified_hi`/`mid` (`props/bracket.rs`), which are the guarded ones, \
          or asks `is_certified()` of the bracket it reads (`rotational.rs`)",
     ),
@@ -605,9 +605,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
-        40,
-        10,
-        "The 10 that ask are the chart tube's span-hull window (`span_hulls` refuses \
+        42,
+        12,
+        "The 12 that ask are the hull of a halved span's control row (`least_and_greatest`, 2, \
+         which refuses a row with an uncertified coefficient), the chart tube's span-hull window (`span_hulls` refuses \
          either window hull by name before padding it — a refused hull is NaI, and its NaN ends \
          name no window), and `cube_ends`' 6: `far`'s 4, a box's reach of the carrier's end, \
          which only select an apex or a link to try, each cube then held to \
@@ -697,12 +698,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     // (`hessian_over`'s two reads here stand without an argument).
     (
         "crates/geom-brep/src/ssi/node.rs",
-        28,
-        14,
-        "the 14 that ask are `krawczyk_split`'s 8 and `read_point`'s 2, the node's Krawczyk \
+        32,
+        17,
+        "the 17 that ask are `alone_in`'s 3, an entry of `I − H⁻¹·∇²φ` and its row's sum, each \
+         refused uncertified before it is read, `krawczyk_split`'s 8 and `read_point`'s 2, the node's Krawczyk \
          test and its critical-value door, moved here from `sweep/critical.rs` by PR 6897, and \
          `jet`'s 4, the closed rectangle the wall's jet is read over, read only once both its \
-         sides ask `is_certified()`. Of the other 14, `isolate_split`'s 8 compare the widths \
+         sides ask `is_certified()`. Of the other 15, `end_at_side`'s 1 is the length `newton_step` hands \
+         over only certified, `isolate_split`'s 8 compare the widths \
          of a box and the next one `krawczyk_split` returns, which only choose whether to read again: each is `range` of \
          two `f64` ends or the meet of a box with an image `krawczyk_split` asks \
          `is_certified()` before it meets them; `read`'s 2 are the value's ceiling in metres, \
@@ -742,7 +745,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          reading it. The other 2, `mid`'s, select the fold's centre and the preconditioner's \
          point, where any point is sound",
     ),
-    ("crates/geom-brep/src/ssi/residual.rs", 8, 8, ""),
+    ("crates/geom-brep/src/ssi/residual.rs", 10, 10, ""),
     ("crates/geom-brep/src/ssi/section.rs", 5, 5, ""),
     (
         "crates/geom-brep/src/within_band.rs",
@@ -949,8 +952,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        469,
-        191,
+        471,
+        193,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
          (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
@@ -984,9 +987,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (`spline_plane`'s normal norm, its low end read behind its own ask, so a normal \
          whose enclosure may hold zero is no plane), a strip's rectangle (`strip_rect`, an \
          edge end's place in the chart, no rectangle where it does not certify), and the \
-         change of side's readings (`passes`' stations and `where_it_meets`' pieces, a value \
-         that does not certify read as no side and no meeting, and `chart_placement`'s place \
-         in the other chart, none where it does not certify, and the box in space it places, \
+         change of side's readings (`passes`' stations and `met_from`'s pieces, a value \
+         that does not certify read as no side and no meeting, the value beside a piece at \
+         its far side alone, one that does not certify no reason to keep the piece, and \
+         `chart_placement`'s place in the other chart, none where it does not certify, and the box in space it places, \
          read only where its three coordinates certify), and a first partial at a collapsed \
          side (`unled_at_collapse` (2), one that does not certify read as holding zero, which \
          refuses the pair). Two functions hold reads their ask does not guard. \

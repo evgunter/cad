@@ -52,7 +52,14 @@ turned, the box of the same row holds points off it.
 
 ## What would close it
 
-Read the partner's side in its own frame, or by a mean-value form about the
-window's centre, which PR 9826 begins for a pair this reading misses. Rows
-to add: these pairs certify under every turn as they do on the axes, and
-the tangent rims of `rim_rows` do too.
+PR 9826 boxes the wall in a frame drawn from the pair's geometry. Its
+lane ran these pairs on its head `3b8cb7651` at six poses each: the
+cylinder at both far rows, and the sphere at 2, 3, 4 cm, certify in all
+six at 1e-6, 1e-9 and 1e-12; the shallow sphere certifies in all six at
+1e-9 and 1e-12. Once it lands this row holds what is left:
+
+- **the cone**, which that branch does not have, at the same poses;
+- **the sphere at × 0.13 and 1e-6**, which refuses in all six poses, on
+  the axes too: a window too coarse there, not the turn;
+- **the tangent rims** of `rim_rows`, turned. Its row
+  `a_turned_pairs_end_reads_the_same_step` holds the end's reading alone.
