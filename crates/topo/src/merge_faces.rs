@@ -326,9 +326,11 @@ fn outline_slots(
             Ok::<_, core::convert::Infallible>(match lifted(asked) {
                 Ok(()) if asked == slot => Ok(Sign::Positive),
                 Ok(()) => Ok(Sign::Negative),
-                Err(RingPlacementError::Undecided { cause, .. }) => {
-                    ended(AttemptEnd::Undecided(cause))
-                }
+                Err(RingPlacementError::Undecided { cause, .. }) => ended(
+                    cause
+                        .in_band()
+                        .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
+                ),
                 // The slot's own lift places some ring nowhere: no.
                 // Another's says nothing of this one.
                 Err(_) if asked == slot => Ok(Sign::Negative),
@@ -3353,21 +3355,22 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// slot and nothing of the readings.
     ///
     /// **Why another slot answers it.** Two slots cannot both place every
-    /// ring. A lift is closed in the chart's cover and bounded, a ring is
-    /// moved by whole periods alone, and two loops of a face do not meet,
-    /// so a loop one point of which reads inside another's lift lies
-    /// whole inside it. If slot `A` places `B`, a copy of `B`'s lift lies
-    /// strictly inside `A`'s range in `u`; if slot `B` places `A` as well, a
-    /// copy of `A`'s lift, `k` periods off, lies strictly inside `B`'s, and
-    /// so inside `A`'s own range. A range moved by `k` periods is strictly
-    /// inside itself for no `k`: its upper end asks `k < 0`, its lower
-    /// `k > 0`. Nothing here is a sphere's: it holds on any chart whose
-    /// closed channels repeat by a period.
+    /// ring. A lift is closed in the chart's cover, and a ring is moved by
+    /// whole periods alone. Where slot `A` places `B`, a point of `B` lies
+    /// strictly inside `A`'s lift, and two loops of a face do not cross, so
+    /// the region `B` bounds lies in the region `A` bounds and has strictly
+    /// less area. Were slot `B` to place `A` too, `A`'s would have strictly
+    /// less than `B`'s, and a move by whole periods keeps area. Loops that
+    /// touch without crossing are covered, and any chart whose closed
+    /// channels repeat by a period. A slot's answer is decided, so it holds
+    /// at every member of the run's box, and so does the no it gives the
+    /// others.
     ///
     /// # Errors
     ///
     /// [`MergeCoplanarError::PeriodClosure`], naming the last edge the
-    /// run killed, where no slot or more than one places every ring: the
+    /// run killed, where no slot places every ring, or more than one does,
+    /// which only loops that cross can, and no valid face has: the
     /// run is left unmerged, and a slot that did not settle leaves its
     /// undecided reading on the log beside the skip, at every scalar
     /// ([`crate::pcurves::RingPlacementError::Undecided`]). A sphere zone whose last meridian the

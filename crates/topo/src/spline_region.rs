@@ -50,7 +50,7 @@ use crate::body::Body;
 use crate::contain::{ContainDecision, ContainError, CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::pcurves::PIECE_VISITS;
-use crate::pcurves::Side;
+use crate::pcurves::{RingUnread, Side};
 use crate::spline_trim::{Patch, Rect, Trim, bezier_cells};
 use crate::validate::{decide, decide_reported};
 // What this arm's rows read of the trim beside what the arm itself does.
@@ -162,8 +162,8 @@ pub(super) fn spline_chart_placement<T: Decide>(
     match trim.place(&cells, Rect::point(u, v), band) {
         Side::In => Ok(Some(FaceContainment::In)),
         Side::Out => Ok(Some(FaceContainment::Out)),
-        Side::Near(None) => Ok(None),
-        Side::Near(Some(diag)) => Err(ContainError::Escalated {
+        Side::Near(RingUnread::Stopped(_)) => Ok(None),
+        Side::Near(RingUnread::InBand(diag)) => Err(ContainError::Escalated {
             decision: None,
             escalation: Escalation::Margin,
             diag,
@@ -282,8 +282,8 @@ fn carrier_walk<T: Decide<Value = T>>(
             match place(cell.rect) {
                 Side::In => Some(true),
                 Side::Out => Some(false),
-                Side::Near(diag) => {
-                    keep(&mut pending, diag);
+                Side::Near(why) => {
+                    keep(&mut pending, why.in_band());
                     None
                 }
             }
@@ -303,8 +303,8 @@ fn carrier_walk<T: Decide<Value = T>>(
                 let placed = inside.or_else(|| match place(Rect::point(cu, cv)) {
                     Side::In => Some(true),
                     Side::Out => None,
-                    Side::Near(diag) => {
-                        keep(&mut pending, diag);
+                    Side::Near(why) => {
+                        keep(&mut pending, why.in_band());
                         None
                     }
                 });

@@ -54,7 +54,7 @@ that what you need belongs at the root or below.
 | Chart-region overlap (Door 2) | `src/chart_region.rs` (`chart_region_overlap`, `glued_pair_overlap`, `world_carrier`, `cylinder_pair_overlap`, `interior_witness`), `src/chart.rs`, `src/chart_iso.rs`, `src/pcurves/decision.rs` (`branches_astride_as`), `src/pcurves/lift.rs` (`lifted_images`) |
 | The region a face or an edge can occupy | `src/cover.rs` (`face_cover`, `face_cover_toward`, `edge_cover`, `face_nearest`, `meet_within`): a face's carrier cover met with the trim constraints its one arm per kind proves, an edge's carrier cover over its span hulled with its ends, the ball where two covers meet within the band |
 | A loop's position in its face's chart | `src/pcurves/lift.rs` (`Lift`): the chain of the loop's chart images, each moved by the joint elements summed along it (`src/joint.rs`), and the face's boundary in the chart, through a pole or an apex along the face's turn there. `Lift::read` takes the rows a finished body stores, with no band, and a missing row is loud; `Lift::decided` runs the mint's own walk at the caller's band over a loop or an open run, mid-operation, and stores nothing. The caller names which, and neither falls back to the other. Every window, hull and winding is a method on it, and so is every joint's chart point: where a row meets a column it is the meet of the two lines those images hold fixed, exact wherever both lines are, and elsewhere it is the image's value there. A reader that works in enclosures (the embedding certificate's door) reads a joint as one enclosure of that point and of both images' values there, so it holds one reading of a joint and never two to compare; it reads a run of images on one line, through joints off the chart's singular set and running one way, as one side, its line one enclosure of the lines its members state. A row or column image stores the line it holds and one map along it, and no ends. A chart closed in a direction states its period by its domain's two ends, so an image on one end moved a whole period lies exactly on the other. `decide_joint` is the one decision of a joint's branch |
-| A face's rings in its outer loop's sheet | `src/pcurves_rings.rs` (`Body::face_lift`, `FaceLift`, `PlacedRing`, `RingPlacementError`, `place_ring`): each ring's lift moved by the one whole number of periods per closed channel that puts its first point in the region the outer loop's lift bounds, decided against the outer loop alone in the chart's cover, and left on the record as an escalation where it is undecided. An analytic chart reads the point by the ray parity over the lifted rows' chart boxes, each clearance metered by the chart's inf-side arms; a spline chart reads it by its trim (`src/spline_trim.rs`), which places its own rings by the same rule. An outer loop or a ring that does not close in the chart, a ring no shift places, one two shifts place, and a spline trim that is not read (`SplineTrimGap`: a pending chart, no Bézier cells, a period stated but not decided, a lift that winds, a row moved by a period on a channel the chart states but does not decide closed or onto the twin sheet, an image with no piece reading, a box with no value, naming the ring where it is a ring's chain) each answer typed; the work bounds of both readers live beside the rule, and the ray parity both run is `src/chain_parity.rs` (`ray_parity_as` over each family's `ChainPiece`) |
+| A face's rings in its outer loop's sheet | `src/pcurves_rings.rs` (`Body::face_lift`, `FaceLift`, `PlacedRing`, `RingPlacementError`, `place_ring`): each ring's lift moved by the one whole number of periods per closed channel that puts it in the region the outer loop's lift bounds, read at one of its points, decided against the outer loop alone in the chart's cover, and left on the record as an escalation where it is undecided. An analytic chart reads the point by the ray parity over the lifted rows' chart boxes, each clearance metered by the chart's inf-side arms; a spline chart reads it by its trim (`src/spline_trim.rs`), which places its own rings by the same rule. An outer loop or a ring that does not close in the chart, a ring no shift places, one two shifts place, and a spline trim that is not read (`SplineTrimGap`: a pending chart, no Bézier cells, a period stated but not decided, a lift that winds, a row moved by a period on a channel the chart states but does not decide closed or onto the twin sheet, an image with no piece reading, a box with no value, naming the ring where it is a ring's chain) each answer typed; the work bounds of both readers live beside the rule, and the ray parity both run is `src/chain_parity.rs` (`ray_parity_as` over each family's `ChainPiece`) |
 | A point against a spline face's trim | `src/spline_trim.rs` (`Trim`, `bezier_cells`, `Patch`, `ring_decks`, `chart_side`): a face's loops in its spline chart as rational Bézier pieces, each ring moved into its outer loop's cover by the ring rule, and a query placed by the ray parity of its centre (`src/chain_parity.rs`), every piece decided clear of it in metres through the chart's inf-side arms over a window; the chart's Bézier cells, which meter the window's arms and the boolean's carrier walk (`src/spline_region.rs`), each box widened by its `f64` rounding; and the side a face's loops encode in the chart, their signed area (by the strip form a cylinder face's is read by where they wind a closed channel) metered to a lower bound on the region's metric mean width over tiles of the loops' window read in the chart's cover (`Tiling`), and decided as a planar loop's winding is (`chart_side`, check 6's spline reading) |
 | A face's azimuth window on its chart | `src/chart_window.rs` (`face_azimuth_window`): the first-channel hull of the outer loop's lift, decided at the reader's band since its readers run mid-operation too, refusing in its own `ChartWindowError` |
 | Chart cells against a face's region | `src/cell_region.rs` (`cell_region`, `station_region`, `near_region_lifted`, `Near`, `CellRegion`): a cell of a face's stored chart, or a connected set of its carrier read about a piece (every carrier point within a reach of an edge's stretch or a point, on a plane of a straight piece's projection), decided `Inside`, `Outside` or `Undecided` off the face's edges on their carriers and its point-in-face door. A set is read only where its piece is shown to lie within the reach of the carrier and the reach is under a quarter of the carrier's own, so that the set is one piece; a carrier whose chart has a singular point leaves it undecided. A cell is cleared of a stop by its ball, a set by the piece's own distance to the stop (a near run) less its reach; a set's one station is placed as a cell's centre is, and an answer on the trim itself is undecided. Both steps decide at the trim's certified error, where the face's edges carry one: the cell's ball clears each stop past how far it may lie from the face's carrier (an `Intersection` between analytic surfaces whose certificate's locus pair holds the face's carrier by value carries its locus band's zero; a line edge adds its end residuals, since the point door reads its chord; a vertex takes the greatest of its edges' there with their end residuals), and the centre is placed by the point door at a band whose top is the greatest such error. A stop with no such bound is cleared at the verdict's band: a scaffold, chart, mapped or tangent-intersection edge, a null edge, a lone vertex, an edge of a moved body (its locus is matched by value to the carrier it was certified on), and every edge at `Sym` or `Probe` (whose values are never the same). A face with any such stop, or whose chart has a singular point (a cone, sphere, torus or spindle carrier, a spline's collapsed side), places its centre at the verdict's band; `src/pcurves/tier3.rs` (`loop_windings`) |
@@ -68,7 +68,7 @@ that what you need belongs at the root or below.
 | Point and solid containment | `src/contain.rs` (`contfp`, `curved_face_containment`, `face_placement`, `ContainError`), `src/region.rs` and its arms `src/sphere_region.rs`, `src/torus_region.rs`, `src/ruled_region.rs`, `src/spline_region.rs`, `src/solid_contain.rs` (`point_in_solid`, `SolidContainment`), `src/rim_wedge.rs`, `src/surface_group.rs` |
 | Instances, separation | `src/instance.rs` (disjoint graft), `src/separation.rs` (certified no-touch), `src/boxes.rs` (the certified-conservative boxes of faces and edges, `sweep_pad`), `src/separating.rs` (the narrow phase's separating axes, `apart`), `src/transform.rs` (rigid placement) |
 | Shell and offset surgery | `src/shell.rs`, `src/replace_face.rs`, `src/offset_general.rs`, `src/offset_together.rs`, `src/offset_axial.rs`, `src/merge_faces.rs` — decisions in `crates/geom-brep/README.md` (OFFSET-DESIGN). `shell` and `shell_open` take a finished body (`AtRestBody`): their thickness is measured into the solid's material. `replace_face_offset`, `replace_faces_offset`, `offset_surfaces_together`, `offset_planes_together` and `offset_charts_together` take construction state (`Body`), tier 2 in and tier 2 out: their argument is a distance along each chart's stored normal, which no face's sense decides, and `shell` runs them over a clone mid-construction. Their result becomes finished only through `AtRestBody::validate`, where an inside-out result refuses `NegativeVolume`. A move that carries a face through its neighbours inverts the body too, and refuses there on the rings it leaves outside the moved face (`RingOutsideOuter`) |
-| Queries, flush detection, read-back | `src/query.rs` (the EXACT/DECIDED atoms and `rim_of`; `crates/verbs/README.md` S1), `src/flush.rs`, `src/readback.rs`, `src/props.rs` (mass properties, `AtRestPolicy`), `src/ray_walk.rs` |
+| Queries, read-back | `src/query.rs` (the EXACT/DECIDED atoms and `rim_of`; `crates/verbs/README.md` S1), `src/readback.rs`, `src/props.rs` (mass properties, `AtRestPolicy`), `src/ray_walk.rs` |
 
 The census's sweeps and backstop examine only pairs whose padded boxes
 overlap. The pad is at least escalate + 2·zero, so a pair the boxes
@@ -152,10 +152,18 @@ sampled proximity. Identity is at the
 locus level: two descriptions of one locus may differ as charts
 (`u_ref`, seam), which C3's chart authorities answer for.
 
-Face-pair procedure: exclusion, structural rung, record rung, definite
+Two faces of two solids are read by the embedding question, around the
+ties between them, and each shell of either solid is decided outside the
+other (DESIGN `[topology.tiers]`, "Two solids of one body").
+
+**Where the code stands against that today.** The question is asked of
+one solid's faces only. Between two solids the census runs a face-pair
+procedure: exclusion, structural rung, record rung, definite
 separation/crossing by geometry, in-band ⇒ escalate. The exclusion step
-is `census::sweep_cross_solid_backstop`. A cross-solid pair with a curved
-side clears only
+is `census::sweep_cross_solid_backstop`, which cannot clear two curved
+faces that meet
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+A cross-solid pair with a curved side clears only
 
 - on a definitely-positive separation margin between certified reach boxes
   (`face_reach_in`), read along each world axis and then along the
@@ -213,7 +221,13 @@ tangent line runs through both, are read on the lane that confirms a
 two-carrier face–face record, where a material crescent is
 `CuspEdgesMissing` (C4).
 
-A record licenses a coincidence, never a side. Every meeting between
+A record licenses a coincidence, never a side, nor a pair of faces: no
+record excuses a meeting or a face from being read. The sides are read
+at every curve and area two solids share, and a shell that shares only
+points with the other solid is placed by one decided point of it
+(DESIGN `[topology.tiers]`).
+
+In the code today every meeting between
 two solids — found unrecorded by a sweep, named by a record, or backed by
 a recorded face pair — is read for sides, along one line between planar
 faces by tier 3′'s wedge reading where every sheet it levers runs at
@@ -225,8 +239,7 @@ point by a record or a finding — and every meeting at the point shares
 that verdict. A point two solids share a key at is read whether or not
 anything names it, and an undecided reading there refuses. A record's certificate licenses
 only what it checked (a patch record's opposed conformal interface; a
-vertex record's coincidence), so no record excuses a meeting or a face
-from being read.
+vertex record's coincidence).
 
 Refusals are typed with `CONTACT_RECOURSE`: move the geometry so the
 faces clearly touch or clearly part. There is no tolerance arm, since
@@ -557,7 +570,9 @@ once, so at full engagement union volume is the operands' sum.
 
 A rim with a determinate G1 jet carries `TangentIntersection`. Rim
 routing reads the material wedge of a junction, an edge of the result
-that both tangent faces bound (`docs/MATE-7-TANGENCY-DESIGN.md`). Read
+that both tangent faces bound, because two tangent faces at a rim are
+two different things: one wall continuing, which is a seam, or a pinch,
+which is a cusp or a slit. Read
 first, as the junction's test: π with opposite departures and both
 operands' rim edges convex ⇒ a `Junction`, whatever its bend; anything
 else ⇒ the rim is read as before, by the tangency table along its turn
@@ -629,9 +644,7 @@ geometric; mate solving is not here).
 
 How `topo` keeps DESIGN `[topology]`. This is the text DESIGN held
 before the rules and the mechanics were split (2026-10-17), verbatim
-except for its profile, sweep and parameterization paragraphs, which
-went to those crates' pages, and the wired-arm list, which went to
-`docs/KERNEL-VERBS.md`. Bracketed ids (`[topology]`, `[coincidence]` …) are `docs/DESIGN.md`'s clauses.
+except for its profile, sweep and parameterization paragraphs, which went to those crates' pages, the wired-arm list, which went to `docs/KERNEL-VERBS.md`, and "The embedding question", which came later. Bracketed ids (`[topology]`, `[coincidence]` …) are `docs/DESIGN.md`'s clauses.
 
 - Topology entities (`Solid / Shell / Face / Loop / HalfEdge / Edge /
   Vertex`) live in generational arenas and reference each other by
@@ -894,7 +907,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    face's side of every other, read by the point-in-face doors cut to
    one cycle, a torus's essential cycles as one pair:
    `CycleOffFaceSide`, `CycleSideUndecided`, `EssentialCyclesUnpaired`;
-   `src/one_region.rs`),
+   `src/one_region.rs`; an empty surface boundary on a closed surface is
+   signed by the face's sense, and a chart-free reader takes the wrap
+   tip's vertex as its datum of the face's side),
    **prefer-intrinsic
    enforcement** ([edges]) and the
    **orientation invariant** (a solid's shells leave infinity outside
@@ -1494,6 +1509,252 @@ What a caller observes:
 
 The record keeps "the pair and nothing else" ([topology.records]): the class
 is what a planar record means, not a stored or carried class.
+
+### The embedding question
+
+How DESIGN `[topology.tiers]`'s embedding question is proved: whether a
+solid's boundary, or two solids' boundaries, meet only at their ties
+(the places a body states it meets itself). It is asked inside the gate
+once tier 3 has passed. It reads tier 3's facts from its verdict and
+never decides one again over a cell. At every scalar it decides with the
+band every verdict decides with, K·ε ([tolerance.recourse]).
+
+**Pieces that do not meet.** Pieces of a solid's boundary, or of two
+solids', that do not meet (no shared edge or vertex, and no tie) are
+more than K·ε apart.
+
+**Faces that meet, and a face read against itself.** Where faces do
+meet, or a face is read against itself, the question reads from the
+verdict what tier 3 decided there (an edge's class and turn, an end, a
+tied vertex, a pole or apex vertex) and decides none of it. Beside what
+two faces share they are within the band of each other whatever their
+angle ([topology.census]), and so are the edges that meet there. So
+there the question cannot ask for distance between what meets. It asks
+what it asks of pieces that do not meet, as three distances:
+- **A part off what they share.** Each part of either face's boundary
+  that does not meet what they share (an edge with no vertex on it, a
+  vertex off it) is more than the band from the other face.
+- **An unshared edge that meets what they share.** Such an edge is
+  within the band of the other face beside each of its ends on what they
+  share, since every face is thin at its corner, and nowhere else. Where
+  it stops being within the band, its distance to that face is the band
+  itself, which no reading decides, so nothing asks where that is. The
+  edge is read instead as a *head* from each such end and a *rest*, and
+  nothing asks where one stops and the other starts. Every point of a
+  head is within the band of that face, to the model's precision
+  ([tolerance.measure]). Today's means: its greatest distance is at most
+  the band and ε. The rest is more than the band from that face, as a
+  part is. An edge with no rest refuses, unless the coincidence census
+  reads it lying in that face or along an edge of it from its two ends
+  ([topology.records]). It is then a contact the faces do not share;
+  with no record of its own, the gate tells it unrecorded, naming the
+  edge and the face. An edge of no extent is its vertex, and is asked
+  nothing here.
+- **Neither face wholly inside the other's band.** Neither face lies
+  wholly within the band of the other. A face is shown not to lie wholly
+  within it by one point of the face decided more than the band from the
+  other face, and a part or a rest that cleared is such a point. A face
+  refuses as within the band only where every point of it is decided so.
+
+**How those distances are read.**
+- Each is a distance to the other face itself, never to the surface or
+  the curve a cell lies on continued past it ([topology.census]).
+- A part, or a rest of an edge, is asked its least distance to the other
+  face as trimmed, read on its own pieces. That distance is bounded from
+  below over the face's surface less what is decided outside its trim,
+  and from above by points decided on the face. So nothing asks where on
+  the face the least is attained. More than the band clears the part or
+  the rest. A reading inside the band refuses, naming the part, the face
+  and the gap.
+- A head is asked its greatest distance to the other face, bounded from
+  above by points decided on the face.
+- A part's or a rest's distance is one between pieces that do not meet,
+  and it may refuse. Between cells of the two faces themselves a
+  distance only clears.
+- These are facts of the two faces. They are enclosed over the faces
+  themselves whatever cells the reading refines, and never read off a
+  cell the walk holds. Each is refined until it resolves against the
+  level it is asked at: the band, or for a head the band and ε
+  ([tolerance.measure]).
+
+**A certified pair of cells** is proved to meet only on what the cells
+share. No length gates that proof, and it answers for no part of a
+boundary. No rate in it is multiplied by a length. Each reading it
+stands on is one of two kinds:
+- a **sign**, read off its enclosure and held against no band;
+- a **distance**, decided within ε where the proof concedes it beside
+  what the cells share, and past the band where it stands a piece clear
+  of a separator.
+
+**A pair of cells shown to cross.** The proof can also show that two
+cells cross. One cell holds two points decided more than the band from
+the other face's surface, on opposite sides of it, joined by a path in
+the cell that is decided inside its own face; and every point where that
+path can meet that surface is decided inside the other face's trim, off
+what the two cells share. The two sides are distances decided past the
+band, with their signs, and the rest are placements in the faces;
+nothing inside the band is read, and no length or count decides it. The
+body is told that it crosses, and where. A pair neither certified nor
+shown to cross is split if splitting it could show either. If it could
+not, by any reading the question has, the pair is refused at once,
+naming the contact and the reading it lacks; its recourse is that
+reading, not a larger budget. The walk's budgets refuse the rest:
+between faces that meet, a touch from one side away from both faces'
+boundaries never resolves, and nor does a crossing no deeper than the
+band.
+
+**A side, and the order it is read at.** Where that proof parts two
+pieces, it shows a *side*. A piece of a face or of an edge touches a
+*separator* only on what is shared. Elsewhere it lies strictly to one
+side of it. A separator is the zero set of a function the proof chooses:
+a face's own surface, a plane, an edge's curve continued past its end.
+
+Follow that function along the piece, leaving what is shared. The
+piece's **order of contact** is the order of that function's first
+derivative there that is not zero. A piece that leaves the separator at
+an angle has order one. A piece tangent to it has order two or more.
+
+The side is read at the order of contact, by two readings over the
+piece:
+- The derivative of that order is decided one sign, off its enclosure.
+- The lower orders are zero on what is shared only to within the stored
+  data. How far they could carry the piece across the separator is
+  bounded as one distance and decided within ε. That crossing the proof
+  concedes. It is held within ε on its own, beside the error of the
+  shared edge or vertex itself; the two are not summed. Order zero is
+  among the lower orders: a shared vertex or edge lies on each of its
+  faces' surfaces only to within its residual ([tolerance.residuals]),
+  so the proof reads it as on a separator through it where its offset is
+  decided within ε. Today's means: the value of the separator's implicit
+  at the point the corner is presented from, over its gradient's length,
+  decided zero at the band; or each part read by what already decided
+  it, where a plane face's corner is spelled once from what its pair
+  shares (a shared line edge's end, the first edge read's where both are
+  shared, else the stored vertex) and a plane separator holds that cell
+  by its construction. It is spelled so only where tier 3 holds both
+  edges' end pins at the vertex, and otherwise from the end of the first
+  edge read. Along the cell the offset is zero by the plane's
+  construction. Off the face it is the cell's own error as tier 3
+  decided it, check 5 for the edge and check 3 for the vertex. The
+  frame's part is zero at each member by the frame's type, a rigid
+  motion whose rounding is zero at an enclosure scalar. Where the
+  separator is through the vertex and the corner is spelled from the
+  edge's end, the edge's end pin and its offset off the face are two
+  residuals at one point. Their recorded values are summed, each as its
+  decision counts it (an identity nothing, a value read its enclosure, a
+  pass at the band the band), and the sum is decided zero at the band,
+  so a sum holding two passes never decides.
+
+An order is not enough where its derivative's enclosure holds zero at a
+point of what is shared. No smaller cell holding that point changes
+that. The next order is then read. Orders one and two are read; a
+contact of order three or more is not. The order is the piece's, not its
+chart's: it is counted against distance along the piece from what is
+shared, so a zero that a chart's parameterisation makes where it
+collapses a side is not an order of contact.
+
+At order two the conceded distance is the **depth**. Take the
+derivatives of the piece's distance off the separator. The depth is (the
+largest first derivative on what is shared)² ÷ (2 × the least second
+derivative over the piece).
+
+A tangency is the body's or the proof's. That decides what a failure
+means.
+
+**The body's tangency.** Two cells leave what they share along a common
+tangent direction. Every separator between them is then tangent there,
+so order two cannot be avoided. Each cell leaves a point along its
+tangent directions: an edge along one ray, a face along its corner, a
+sector of its tangent plane. Two cells' directions meet past what they
+share only in these places, taken by the kinds of the two cells
+(anywhere else they part, or cross, at first order):
+- **two faces at their edge:** their half-planes coincide only where the
+  wedge closes, at the edge's end (a cusp or a knife slit);
+- **two edges at a vertex:** they leave along one ray, whatever faces
+  they bound (one face's corner closed to a horn, or two faces' corners
+  sharing a ray);
+- **an edge and a face at a vertex:** the edge leaves along a ray in the
+  face's tangent plane, inside its corner (on the corner's rim the ray
+  is one of the face's edges, the case above);
+- **two faces at a vertex:** their corners overlap in one tangent plane,
+  so they are tangent along a whole sector of directions.
+
+There the second derivative is the two cells' relative curvature across
+the contact, and the depth is how deep they could cross beside it. A
+cell where either reading does not resolve is split. Where no smaller
+cell can resolve it the question refuses, naming the contact; its
+recourse is the relative curvature's reciprocal ([tolerance.epsilon]).
+
+Two things are not decided again over a cell. That the two curvatures
+are apart is tier 3's fact where it holds one (an end, a tied vertex).
+How far the faces part is asked by the distances between faces that
+meet, listed above. Where tier 3 has not read a tangency of the body,
+the question refuses, naming the vertex or edge and the reading tier 3
+lacks.
+
+**The proof's tangency.** A cell is tangent to a separator the proof
+chose, and shares its leaving ray with no other cell. The body is valid
+whichever way the cell bends, so tier 3 keeps no fact of it. At the
+proof's tangency, where tier 3 holds no fact, the two readings are the
+only ones. Where the side does not resolve, the proof reads the cell
+another way. Where no reading presents the cell or a smaller one, the
+question refuses, naming the two faces and what they share. It does not
+refuse as a tangent contact.
+
+This arises at a face's corner where two of its edges meet at a
+*straight angle*: they leave the vertex along opposite rays. The corner
+is read from one edge, against that edge's curve continued past the
+vertex, and the other edge is tangent to that curve. Where the other
+edge bends to the face's side and its depth is within ε, the corner is
+read from the one edge. Otherwise the two edges are read as one curve
+through the vertex, where the chart has that reading. It asks no angle.
+
+A cell holds none of a face only where it lies off the face. A reading
+inside the band refuses as ambiguous, never as Holds or Violated. An
+exact value `x` enters the question as `[x, x]`. A stored bracket enters
+as itself, and the verdict then holds for the whole family.
+
+**Two solids, each outside the other.** Every piece of either boundary
+is decided outside the other solid (DESIGN `[topology.tiers]`). Today's
+means goes shell by shell, each shell against one other solid at a time,
+whatever it touches besides:
+- Where the shell shares a curve or an area with that solid, every piece
+  of it ends on that curve or on the area's rim. Tier 3′ reads the side
+  of every sheet leaving there, along the whole of it. An area's opposed
+  senses answer for the area alone, never for its rim.
+- Where it shares only points with that solid, or nothing, it is one
+  piece, since taking points out of a surface does not divide it. One
+  point of it, off the ties, is decided more than the band outside that
+  solid, or their boxes are apart. No side is read at a point tie
+  between two solids: at a point tie the gate confirms the point and,
+  where two faces are tangent there, how they part.
+
+A curve or an area counts as shared only as a value the side reading
+makes, and the verdict on two solids holds an entry for every shell of
+each, standing on the embedding question's answer for the pair. So a
+side nobody read, or a shell nobody placed, refuses. Two solids whose
+meeting a door carried unchanged owe no entry at that door (DESIGN
+`[topology.tiers]`, "An op answers only for what it made"). Inside one
+solid there is no other solid to be outside of, so there the sides are
+read at every tie, points included.
+
+Where two faces' materials meet over an area, a confirmed area record is
+a whole reading of that pair, and the question asks it nothing more.
+
+**What a finish asks.** The embedding certificate is one fact per pair
+of faces, of the two faces and the cells they share. A finish carries
+the fact of a pair it finds unchanged in a finished operand, by
+comparing the faces itself, and asks the rest. The gate's fixed work
+constant (DESIGN `[tolerance.measure]`) counts only what that finish
+asks: it is a backstop against an ask that would not end, not a bound on
+a body, so a carried fact costs it nothing and keeps no count.
+
+**Where the code stands against that today.** The certificate is built
+and no gate asks it: `AtRestBody` runs tier 3 and confirms the records
+it is handed (`work/embedgate/the-at-rest-gate-certifies-embedding.md`),
+a finish carries no fact of a pair, and no solid is placed outside
+another
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 
 ### At-rest census identity (CENSUS-REST-CLOSURE)
 
@@ -2358,8 +2619,7 @@ reads no extent.
 ## Related pages
 
 `docs/DESIGN.md` (`[topology]`, `[determinism]`); `crates/verbs/README.md`
-(VERB-SEAT-DESIGN, query doors at topo); `docs/MATE-7-TANGENCY-DESIGN.md`
-(rim tangency routing); `crates/editor-core/CHECKS.md`;
+(VERB-SEAT-DESIGN, query doors at topo); `crates/editor-core/CHECKS.md`;
 `crates/geom-brep/README.md` (curved geometry, offsets, shelling);
 `crates/editor-core/ASSEMBLY.md` (mates and the at-rest door);
 `docs/guide/assembly.md`.

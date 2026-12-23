@@ -326,6 +326,15 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     {
         return Some(reading.coincide.subject());
     }
+    // `geom_core`'s lever on a dimensionless direction, which the narrow
+    // phase's normals read.
+    if let Some(arm) = geom_core::decision::Decision::of_key(predicate) {
+        return Some(match arm {
+            geom_core::UnitDirection::Arm => {
+                "whether the reach a direction is read over has any length"
+            }
+        });
+    }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
         // Tier 3's tied vertex, which every door's finish reads.
@@ -554,11 +563,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | crate::solid_contain::POINT_AXIS => geom_core::DIRECTION_LENGTH_SUBJECT,
         crate::cover::SPHERE_SEAM => {
             "whether a sphere's seam direction is square to its polar axis"
-        }
-        // `geom_core`'s lever on a dimensionless direction, which the
-        // narrow phase's normals read.
-        geom_core::UNIT_DIRECTION_ARM => {
-            "whether the reach a direction is read over has any length"
         }
         crate::separating::PAIR_GAP => {
             "how far apart two faces lie along a direction that turns with them"
@@ -6254,7 +6258,7 @@ impl BooleanError {
                     geom_brep::ChartArmRefusal::Unbounded =>
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
-                        "the corner's position is not one point",
+                        "the corner's position or its reach is not a number",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(
@@ -12950,9 +12954,8 @@ mod tests {
     /// The non-finite chord arm gives the cause and a recourse that can
     /// WORK, and offers
     /// the coincidence recourse ZERO times — no tolerance lever
-    /// reaches an overflowed chord, so naming one would be the
-    /// wrong-recourse defect `memories/refusal-text-is-not-cause.md`
-    /// is about.
+    /// reaches an overflowed chord, so naming one would offer
+    /// a recourse that cannot work.
     ///
     /// This and the `SplitReduceError` twin are the only direct pins
     /// on the two wrapper arms: there is no end-to-end row that drives

@@ -91,7 +91,9 @@ use crate::entity::{EntityId, FaceKey, HalfEdgeKey, LoopKey};
 use crate::joint::Deck;
 use crate::joint::Winding;
 use crate::live::proven;
-use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, Side, SplineTrimGap};
+use crate::pcurves::{
+    Lift, RingMiss, RingPlacementError, RingStop, RingUnread, Shift, Side, SplineTrimGap,
+};
 use crate::validate::decide;
 
 /// A chart window's inf-side lever arm, gated as a length.
@@ -912,7 +914,7 @@ pub(crate) fn ring_decks<T: Decide>(
                 .start_box()
                 .ok_or_else(|| unread(Some(ring))(SplineTrimGap::NoBox))?;
             let read = trim.ring_shift(&cells, at, band);
-            crate::pcurves::placed::<T>(read, ring, SPLINE_TRIM_CLEAR, band)
+            crate::pcurves::placed::<T>(read, ring, band)
         })
         .collect()
 }
@@ -2042,7 +2044,8 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// **This outer trim with `rings` in its cover**, each moved by the
     /// ring rule ([`crate::pcurves::place_ring`]) with this trim's own
     /// reading of a point in the cover ([`Self::place_in_cover`]); `None`
-    /// where a ring has no place.
+    /// where a ring has no place, an undecided one on the record
+    /// ([`crate::pcurves::recorded`]).
     pub(crate) fn with_rings(
         self,
         cells: &[Patch<S>],
@@ -2051,9 +2054,8 @@ impl<S: Decide<Value = S>> Trim<S> {
     ) -> Option<Self> {
         let mut pieces = self.pieces.clone();
         for ring in rings {
-            let shift = self
-                .ring_shift(cells, ring.first()?.start_box()?, band)
-                .ok()?;
+            let read = self.ring_shift(cells, ring.first()?.start_box()?, band);
+            let shift = crate::pcurves::recorded::<S>(read, band).ok()?;
             // The deck's whole periods at the scalar: at `f64` the product
             // `k·p` the ring rule placed the candidate by (`Shift::offset`).
             let whole = |k: i32, p: Option<S>| p.map_or(S::zero(), |p| S::integer(k) * p);
@@ -2147,7 +2149,7 @@ impl<S: Decide<Value = S>> Trim<S> {
                 v: (q.v.0 - rv, q.v.1 + rv),
             };
             let Some(window) = window.overlap(self.domain) else {
-                return Side::Near(None);
+                return Side::Near(RingUnread::Stopped(RingStop::NoWindow));
             };
             let [ou, ov] = self.origin_value();
             let arms = match window_arms(cells, window.shifted(ou, ov), band) {
@@ -2163,7 +2165,7 @@ impl<S: Decide<Value = S>> Trim<S> {
             // only shortens it, so past here a halving is for an arm
             // alone.
             if let Err(diag) = self.exits_clear(q, window, arms, band) {
-                return Side::Near(diag.or(pending));
+                return Side::Near(RingUnread::of(diag.or(pending), RingStop::NoWindow));
             }
             return if copies {
                 self.copies(at, arms, band)
@@ -2171,7 +2173,7 @@ impl<S: Decide<Value = S>> Trim<S> {
                 self.copy(at, arms, band)
             };
         }
-        Side::Near(pending)
+        Side::Near(RingUnread::of(pending, RingStop::NoWindow))
     }
 
     /// `q`'s copy whose centre lies in the domain, a whole number of
@@ -2241,23 +2243,23 @@ impl<S: Decide<Value = S>> Trim<S> {
         };
         let (us, vs) = (shifts(0, q.u, self.reach.u), shifts(1, q.v, self.reach.v));
         if us.len() * vs.len() > COPIES {
-            return Side::Near(None);
+            return Side::Near(RingUnread::Stopped(RingStop::Work));
         }
-        let mut out = true;
         let mut near = None;
         for &du in &us {
             for &dv in &vs {
-                match self.copy(q.shifted(du, dv), arms, band) {
-                    Side::In => return Side::In,
-                    Side::Out => {}
-                    Side::Near(diag) => {
-                        out = false;
-                        near = near.or(diag);
+                match (self.copy(q.shifted(du, dv), arms, band), near) {
+                    (Side::In, _) => return Side::In,
+                    // The first in-band decision, ahead of any stop.
+                    (Side::Out, _) | (Side::Near(_), Some(RingUnread::InBand(_))) => {}
+                    (Side::Near(why @ RingUnread::InBand(_)), _) | (Side::Near(why), None) => {
+                        near = Some(why);
                     }
+                    (Side::Near(RingUnread::Stopped(_)), Some(RingUnread::Stopped(_))) => {}
                 }
             }
         }
-        if out { Side::Out } else { Side::Near(near) }
+        near.map_or(Side::Out, Side::Near)
     }
 
     /// One copy of the query in the cover: the ray parity of its centre
@@ -2292,7 +2294,7 @@ impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
         let b = self.bbox()?;
         Some(PieceBox {
             gap: [Gap::Bound(gap(q.u, b.u)), Gap::Bound(gap(q.v, b.v))],
-            extent: [b.u, b.v],
+            extent: [Some(b.u), Some(b.v)],
         })
     }
 

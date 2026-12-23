@@ -1869,7 +1869,7 @@ impl<T: Real> Body<T> {
     /// **A face's loops in one sheet** ([`crate::pcurves::FaceLift`]):
     /// its outer loop's lift as [`Body::loop_lift`] reads it, and each
     /// cycle ring's moved by the one whole number of periods per closed
-    /// channel that puts the ring's first point in the region the outer
+    /// channel that puts one point of the ring in the region the outer
     /// loop's lift bounds, decided at `band` against the outer loop
     /// alone (`crate::pcurves`' ring rule).
     ///

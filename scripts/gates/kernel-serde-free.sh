@@ -2,7 +2,7 @@
 # kernel-serde-free.sh — the kernel crates take NO serde dependency.
 # ONE home; ci.yml's `lint` job runs every gate in this directory.
 #
-# THE RULE (DESIGN.md's serde row, the F3/G1 layering rule): geometry
+# THE RULE (DESIGN.md's Crate landscape, the F3/G1 layering rule): geometry
 # and topology are the kernel; persistence is the document layer's job.
 # A kernel crate that gained serde derives would let a file rebuild an
 # arena field-by-field, bypassing the doors whose checks are the only
