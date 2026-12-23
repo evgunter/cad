@@ -78,3 +78,10 @@ for each to `crates/geom-brep/Cargo.toml`.
 - `repose-on-form-A.diff`: Form A's `gap.rs` (b74507d13) with this
   probe's re-posing behind `GAP_REPOSE=1`, as run on
   `sectarms/graze-row-reference` (1cb56be2a) with `GAP_MODE=wp`.
+- `move.py <name> <n> <KIND>`: for all three partner kinds, the least
+  move (a shift, and a turn levered at the core radius) that makes the
+  pair tangent, derived here; f64, so for eps 1e-9 and up. It can miss
+  a minimum, so read it capped by the critical gap.
+- `nearpar.py <eps>`: near-parallel double roots (the core running
+  almost along a line or a circle partner, off it along the core's
+  axis, two critical points merging).
