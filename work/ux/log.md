@@ -4371,6 +4371,7 @@ with main. The report is `reviews/10093.md` on `ux/briefs`.
 - A layout saved before today marks no frame as an insert's, so its frames count
   as a person's and are still said.
 - New row: `a-placement-drag-is-not-drawn-until-it-is-let-go`.
+- 2026-12-23, from ONEROUND: the red you reported on PR 9907 (the browser build's clippy, `lever` and `ends` in `crates/topo/src/props.rs`) is fixed by the PR that brings this note: `SignReading::Exact` holds the volume alone and `ends` is gone. Your command runs clean on it. The row is closed, so nothing needs adding to it.
 
 **15:39Z. A test over the limit on main, from PR 10093.** The gate's time check read
 `one_mate::rv_the_sense_named_is_one_that_agrees` at 2.36 s against 1.0 s, on
