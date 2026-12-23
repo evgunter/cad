@@ -63,41 +63,13 @@ use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Sign};
 
 use crate::body::Body;
 use crate::contact::{
-    ContactRefusal, RestRow, RestRuling, RestVerdict, TangentRow, TangentRuling, TangentVerdict,
-    Uncertified,
+    ContactRefusal, ContactVerifyRead, RestRow, RestRuling, RestVerdict, TangentRow, TangentRuling,
+    TangentVerdict, Uncertified,
 };
 use crate::entity::FaceKey;
 
 use super::PairVerdict;
 use geom_brep::CarrierEqError;
-
-geom_core::decisions! {
-    /// Whether a claimed tangent contact holds.
-    pub enum ContactVerifyRead {
-        /// Which way the two bend apart.
-        BendSign,
-        /// The two carriers touch.
-        Touch,
-        /// The two part at second order.
-        SecondOrder,
-        /// The two outward normals oppose.
-        Opposed,
-        /// The two normals are parallel.
-        Parallel,
-        /// The two part at second order at a point.
-        SecondOrderAt,
-        /// The two faces share a run of the locus.
-        Overlap,
-        /// The two normals are not parallel.
-        Independent,
-        /// A sample is off the first face.
-        OffFirst,
-        /// A sample is off the second face.
-        OffSecond,
-        /// The two faces' runs meet.
-        Gap,
-    }
-}
 
 /// **The `Rest` contact door**: do these two faces rest on one
 /// carrier, opposed? The table (C4): one carrier through the face-pair

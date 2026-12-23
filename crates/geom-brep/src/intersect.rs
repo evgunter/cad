@@ -4140,6 +4140,7 @@ fn coaxial_cone_torus<T: Decide>(
         let reach = r - d;
         let on_ray = |lambda: T| -> Result<bool, SectionError> {
             Ok(matches!(
+                // question-mark: not-a-search — the nappe of each circle; the section needs all.
                 decide(SectionPoseRead::ConeTorusStation, Margin::of(lambda), band)
                     .map_err(|e| SectionError::Escalated(e.erased()))?,
                 Sign::Positive

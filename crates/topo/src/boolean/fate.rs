@@ -50,32 +50,7 @@ use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::lineage::FaceDivisions;
 use crate::loop_side::side_of_a_loop_the_division_does_not_cross;
-
-geom_core::decisions! {
-    /// Which side of the other solid a corner or a ring falls on.
-    pub enum FateRead {
-        /// Which side of the other solid a corner leaves to.
-        Corner,
-        /// That side's two readings disagree.
-        CornerStraddle,
-        /// Which way a ring winds.
-        Ring,
-        /// The direction leaves the first bound inward.
-        WedgeAfterLeaving,
-        /// The direction is short of the second bound.
-        WedgeBeforeArriving,
-        /// The corner turns under or over a half turn.
-        WedgeTurn,
-        /// A corner of no turn is straight, or a spike.
-        WedgeStraight,
-        /// A side read at its arm's two bounds disagrees.
-        WedgeStraddle,
-        /// A direction along a bound leaves it to one side.
-        WedgeBend,
-        /// That side read at its arm's two bounds disagrees.
-        WedgeBendStraddle,
-    }
-}
+use crate::rows::FateRead;
 
 /// An edge of a kept coincident copy that bounds its region inside the
 /// dropped copy (module docs).
@@ -2262,7 +2237,7 @@ mod corner_bounds_rows {
         assert!(matches!(at(LeverBounds::Exact(above)), Ok(Holds::In)));
         assert!(matches!(at(LeverBounds::Exact(below)), Ok(Holds::Along)));
         // Read at both, the corner refuses with the straddle.
-        straddles(at(arm), crate::boolean::fate::FateRead::WedgeStraddle.key());
+        straddles(at(arm), FateRead::WedgeStraddle.key());
     }
 
     /// **A kept edge tangent to a bound is read one order down at both
@@ -2302,7 +2277,7 @@ mod corner_bounds_rows {
                 below: fixture_lever(1.0),
                 above: fixture_lever(5.0),
             }),
-            crate::boolean::fate::FateRead::WedgeBendStraddle.key(),
+            FateRead::WedgeBendStraddle.key(),
         );
     }
 

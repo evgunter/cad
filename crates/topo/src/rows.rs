@@ -16,8 +16,6 @@
 //! [`RoleNames`] holds names as text, since a caller outside the kernel
 //! names its own measure through it.
 
-use crate::FateRead;
-use crate::SlitRead;
 use crate::census::CensusRead;
 use crate::chart_region::ChartRegionRead;
 use crate::contain::ContainRead;
@@ -26,7 +24,6 @@ use crate::ruled_region::RuledRegionRead;
 use crate::side_reader::SideAtInfinityRead;
 use crate::solid_contain::SolidPointRead;
 use crate::sphere_region::SphereRegionRead;
-use crate::splitting::rules::SplitRuleRead;
 use crate::torus_region::TorusRegionRead;
 use crate::validate::AtRestRead;
 
@@ -538,6 +535,104 @@ pub(crate) const EF_CROSS_CONIC: ConicRows<CensusRead> =
 
 // ------------------------------------------------- wedges
 
+// What the engines decide a wedge under. An engine is a leaf
+// (`[topo.homes]`, `crates/topo/README.md`), so the names its bundle
+// here holds are declared here too.
+
+geom_core::decisions! {
+    /// Which side of the other solid a corner or a ring falls on.
+    pub enum FateRead {
+        /// Which side of the other solid a corner leaves to.
+        Corner,
+        /// That side's two readings disagree.
+        CornerStraddle,
+        /// Which way a ring winds.
+        Ring,
+        /// The direction leaves the first bound inward.
+        WedgeAfterLeaving,
+        /// The direction is short of the second bound.
+        WedgeBeforeArriving,
+        /// The corner turns under or over a half turn.
+        WedgeTurn,
+        /// A corner of no turn is straight, or a spike.
+        WedgeStraight,
+        /// A side read at its arm's two bounds disagrees.
+        WedgeStraddle,
+        /// A direction along a bound leaves it to one side.
+        WedgeBend,
+        /// That side read at its arm's two bounds disagrees.
+        WedgeBendStraddle,
+    }
+}
+
+geom_core::decisions! {
+    /// How an edge riding a face is cut into it.
+    pub enum SlitRead {
+        /// Which side of a pole a cut closes on.
+        ClosePoleSide,
+        /// Which side of a rider a wall leaves to.
+        RiderWallSide,
+        /// A wall is in the plane the rider rides.
+        RiderWallCoplanar,
+        /// A rider is on the curved face.
+        RiderOnCurved,
+        /// The direction leaves the first bound inward.
+        PassAfterLeaving,
+        /// The direction is short of the second bound.
+        PassBeforeArriving,
+        /// The corner turns under or over a half turn.
+        PassTurn,
+        /// A corner of no turn is straight, or a spike.
+        PassStraight,
+        /// A side read at its arm's two bounds disagrees.
+        PassStraddle,
+        /// A direction along a bound leaves it to one side.
+        PassBend,
+        /// That side read at its arm's two bounds disagrees.
+        PassBendStraddle,
+        /// That side read at its reach's two bounds disagrees.
+        RiderWallSideStraddle,
+        /// Which way a wall tangent to a curved face bends off it
+        /// across the line.
+        RiderWallBendAcross,
+        /// That bend read at its reach's two bounds disagrees.
+        RiderWallBendAcrossStraddle,
+        /// Which side of a closed edge's plane an outline point is
+        /// on.
+        ClosedDisc,
+        /// Two crossings along one edge are in order.
+        PartingOrder,
+        /// Two crossings of undecided order are at one point.
+        PartingOnePoint,
+        /// The order's two bounds disagree.
+        PartingStraddle,
+    }
+}
+
+geom_core::decisions! {
+    /// What a split's rules read of a corner on the plane.
+    pub enum SplitRuleRead {
+        /// The corner's face has an extent.
+        Extent,
+        /// A tangent corner parts from the plane at second order.
+        Osculation,
+        /// The direction leaves the first bound inward.
+        ConeCornerAfterLeaving,
+        /// The direction is short of the second bound.
+        ConeCornerBeforeArriving,
+        /// The corner turns under or over a half turn.
+        ConeCornerTurn,
+        /// A corner of no turn is straight, or a spike.
+        ConeCornerStraight,
+        /// A side read at its arm's two bounds disagrees.
+        ConeCornerStraddle,
+        /// A direction along a bound leaves it to one side.
+        ConeCornerBend,
+        /// That side read at its arm's two bounds disagrees.
+        ConeCornerBendStraddle,
+    }
+}
+
 /// The split's cone-corner reading (`splitting::section_cones`).
 pub(crate) const CONE_CORNER: WedgeNames<SplitRuleRead> = WedgeNames {
     after_leaving: SplitRuleRead::ConeCornerAfterLeaving,
@@ -646,10 +741,10 @@ pub(crate) const AIMED_RAY: RayRows<SideAtInfinityRead> = RayRows {
 
 /// Check 7's names (`validate`): the bracket's high end under
 /// `AtRestRead::Volume`, the refusal this check has always made, and its
-/// low end under `AtRestRead::VolumeEnclosure`.
+/// low end under `AtRestRead::VolumeLow`.
 pub const PLUS_V: RoleNames = RoleNames {
     high: crate::validate::AtRestRead::Volume.key(),
-    low: crate::validate::AtRestRead::VolumeEnclosure.key(),
+    low: crate::validate::AtRestRead::VolumeLow.key(),
 };
 
 #[cfg(test)]

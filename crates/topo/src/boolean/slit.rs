@@ -214,50 +214,7 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite, MevSite};
 use crate::lineage::{Fusions, LineageRows};
 use crate::live::proven;
-
-geom_core::decisions! {
-    /// How an edge riding a face is cut into it.
-    pub enum SlitRead {
-        /// Which side of a pole a cut closes on.
-        ClosePoleSide,
-        /// Which side of a rider a wall leaves to.
-        RiderWallSide,
-        /// A wall is in the plane the rider rides.
-        RiderWallCoplanar,
-        /// A rider is on the curved face.
-        RiderOnCurved,
-        /// The direction leaves the first bound inward.
-        PassAfterLeaving,
-        /// The direction is short of the second bound.
-        PassBeforeArriving,
-        /// The corner turns under or over a half turn.
-        PassTurn,
-        /// A corner of no turn is straight, or a spike.
-        PassStraight,
-        /// A side read at its arm's two bounds disagrees.
-        PassStraddle,
-        /// A direction along a bound leaves it to one side.
-        PassBend,
-        /// That side read at its arm's two bounds disagrees.
-        PassBendStraddle,
-        /// That side read at its reach's two bounds disagrees.
-        RiderWallSideStraddle,
-        /// Which way a wall tangent to a curved face bends off it
-        /// across the line.
-        RiderWallBendAcross,
-        /// That bend read at its reach's two bounds disagrees.
-        RiderWallBendAcrossStraddle,
-        /// Which side of a closed edge's plane an outline point is
-        /// on.
-        ClosedDisc,
-        /// Two crossings along one edge are in order.
-        PartingOrder,
-        /// Two crossings of undecided order are at one point.
-        PartingOnePoint,
-        /// The order's two bounds disagree.
-        PartingStraddle,
-    }
-}
+use crate::rows::SlitRead;
 
 /// Why an edge of the result lying in one of its faces is not parted
 /// ([`BooleanError::EdgeInFace`]).
@@ -1186,6 +1143,7 @@ pub(super) fn merge_slivers<T: Decide + crate::props::AtRestPolicy>(
         read.insert(face);
         let kept = proven(&body.half_edges, keep, EntityId::HalfEdge).edge;
         let killed = proven(&body.half_edges, kill, EntityId::HalfEdge).edge;
+        // question-mark: not-a-search — every sliver is closed or left by its own reading.
         let alone = !crate::census::line_holds_another_edge(body, [kept, killed], band)
             .map_err(super::ops::collinear_escalated)?;
         if !alone {
@@ -1197,6 +1155,7 @@ pub(super) fn merge_slivers<T: Decide + crate::props::AtRestPolicy>(
                 what: "the sliver's kef killed another face or edge",
             });
         }
+        // question-mark: not-a-search — every kept edge is described.
         super::ops::describe_edges(body, [kept], &[], band, tol)
             .map_err(super::ops::of_describe)?;
         slivers.push(Sliver { face, killed, kept });

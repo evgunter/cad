@@ -78,7 +78,6 @@ pub use levers::SplitLeverRead;
 pub(crate) use neighborhood::{EntryFault, bound_side};
 pub use order::SplitOrderRead;
 pub use parallel_face::SplitFaceRead;
-pub use rules::SplitRuleRead;
 mod order;
 pub mod parallel_face;
 #[cfg(test)]

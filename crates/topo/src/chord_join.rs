@@ -2997,6 +2997,7 @@ pub(crate) fn apex_section_ruling<T: geom_brep::ScalarLanes>(
         };
         let z = apex.onto_nappe_of(dir.get(), to);
         let into = apex.turn(from, z).min(apex.turn(z, to));
+        // question-mark: not-a-search — both rulings are read: exactly one may lie inside.
         match decide(ChordJoinRead::GermApex, Margin::levered(into, arm), band)
             .map_err(|e| ApexRulingFault::Escalated(e.erased()))?
         {
@@ -6673,7 +6674,6 @@ mod wall_ring_rows;
 mod tests {
     use super::*;
     use crate::entity::FaceKey;
-    use crate::splitting::join::SplitJoinRead;
     use geom_core::Tol;
 
     use geom_core::{Point3, Vec3};
@@ -7566,7 +7566,7 @@ mod tests {
             diag: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(SplitJoinRead::SectionArea.key()),
+                predicate: Some(ChordJoinRead::SectionLoop.key()),
                 terminal_sliver: false,
             },
         }

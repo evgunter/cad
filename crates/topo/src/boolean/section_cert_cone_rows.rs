@@ -366,7 +366,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     assert_eq!(shape(&both(&cone, &ring(1.0, 3.0))), apart);
     assert_eq!(
         tangent(&both(&cone, &ring(1.0, 1.0 + 0.2 / FRAC_1_SQRT_2))),
-        SectionCertRead::TorusConeNear.key()
+        SectionCertRead::TorusConeOpening.key()
     );
 }
 

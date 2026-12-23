@@ -434,7 +434,7 @@ geom_core::decisions! {
         /// The solid's volume is positive.
         Volume,
         /// The volume's low end is positive.
-        VolumeEnclosure,
+        VolumeLow,
         /// A lone ring's vertex stands off the outer loop's.
         RingVertexGap,
         /// A lone ring stands off the outer loop's edges.
@@ -8293,7 +8293,7 @@ impl crate::ray_walk::AttemptRefusal for WalkUnread {
 
 /// Check 7's names: the bracket's high end under `AtRestRead::Volume`, the
 /// refusal this check has always made, and its low end under
-/// `AtRestRead::VolumeEnclosure`, whether the sign is already certain.
+/// `AtRestRead::VolumeLow`, whether the sign is already certain.
 pub(crate) const PLUS_V: crate::props::RoleNames = crate::rows::PLUS_V;
 
 /// Check 7's certified sign, at every scalar that certifies, whichever

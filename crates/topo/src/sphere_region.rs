@@ -355,16 +355,14 @@ impl<T: Decide> SphereFaceRegion<T> {
                             raw.norm() / toward.norm(),
                             geom_brep::uniform_curvature_arm(self.charted.surface()),
                         );
-                        match decide(SphereRegionRead::Arm, arm, band) {
+                        match decide(SphereRegionRead::Arm, arm, band).map_err(|e| e.erased()) {
                             Ok(Sign::Positive) => self
                                 .ray(foot, tangent(a, raw))
                                 .and_then(|leg| region::read_leg(self, &leg, band)),
                             // Along the normal, or aimed at `p` or its antipode:
                             // no tangent direction to cast.
                             Ok(Sign::Zero | Sign::Negative) => Err(RayFault::Unread),
-                            Err(diag) => {
-                                Err(RayFault::InBand(RegionRefusal::Escalated(diag.erased())))
-                            }
+                            Err(diag) => Err(RayFault::InBand(RegionRefusal::Escalated(diag))),
                         }
                     }
                     Probe::Path(path) => region::read_path(self, foot, path, band),

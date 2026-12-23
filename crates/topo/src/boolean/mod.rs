@@ -85,11 +85,9 @@ pub use arcs::ArcOrderRead;
 pub use carrier_pair::CarrierWitnessRead;
 pub use carrier_touch::CarrierTouchRead;
 pub use combine::PlacedGraftError;
-pub use contact_verify::ContactVerifyRead;
 pub use edge_join::EdgeJoinRead;
 pub use face_reading::FaceReadingRead;
 pub use fan::FanRead;
-pub use fate::FateRead;
 pub use insert::InsertRead;
 pub use join::GermJoinRead;
 pub use node::NodeRead;
@@ -102,7 +100,6 @@ pub use reduce::ReduceRead;
 pub use reduce::factored_crossing::FactoredCrossingRead;
 pub use section_cert::SectionCertRead;
 pub use sectors::SectorPairRead;
-pub use slit::SlitRead;
 pub use spline_known::SplineKnownRead;
 pub use stretch_reading::StretchReadingRead;
 pub use trace::TraceRead;
@@ -637,7 +634,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
-        use crate::boolean::slit::SlitRead as R;
+        use crate::rows::SlitRead as R;
         return Some(match read {
             R::RiderOnCurved => Coincide::EdgeOnCurvedFace.subject(),
             R::RiderWallSide | R::RiderWallBendAcross | R::RiderWallCoplanar => {
@@ -699,7 +696,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
-        use crate::boolean::fate::FateRead as R;
+        use crate::rows::FateRead as R;
         return Some(match read {
             R::Corner
             | R::WedgeAfterLeaving

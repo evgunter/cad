@@ -168,33 +168,10 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::face_reach::UncoveredFace;
 use crate::live::{Proven, proven};
+use crate::rows::SplitRuleRead;
 use crate::sector_face::{ConeApex, SectorCarrier};
 use crate::star::{Bound, Star, StarFace};
 use crate::validate::decide;
-
-geom_core::decisions! {
-    /// What a split's rules read of a corner on the plane.
-    pub enum SplitRuleRead {
-        /// The corner's face has an extent.
-        Extent,
-        /// A tangent corner parts from the plane at second order.
-        Osculation,
-        /// The direction leaves the first bound inward.
-        ConeCornerAfterLeaving,
-        /// The direction is short of the second bound.
-        ConeCornerBeforeArriving,
-        /// The corner turns under or over a half turn.
-        ConeCornerTurn,
-        /// A corner of no turn is straight, or a spike.
-        ConeCornerStraight,
-        /// A side read at its arm's two bounds disagrees.
-        ConeCornerStraddle,
-        /// A direction along a bound leaves it to one side.
-        ConeCornerBend,
-        /// That side read at its arm's two bounds disagrees.
-        ConeCornerBendStraddle,
-    }
-}
 
 /// Rule (a): reclassify both bounding entries of every
 /// plane-coplanar sector (module docs for the derivation). Sweeps

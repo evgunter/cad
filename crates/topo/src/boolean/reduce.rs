@@ -2086,6 +2086,7 @@ fn settle_in_plane<T: geom_brep::ScalarLanes>(
                 || match at_corners? {
                     Some(held) => held,
                     None => {
+                        // question-mark: not-a-search — every piece is recorded or passed over by its own reading.
                         let (at, _) = contfp_decided(y, lie.face, plane.normal, mid, band)
                             .map_err(|e| esc(e, lie.x_is.other(), lie.face))?;
                         matches!(at, FaceContainment::In)

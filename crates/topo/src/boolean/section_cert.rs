@@ -464,14 +464,14 @@ use geom_brep::{AxisPose, ExtentBall, Reach, axis_pose};
 geom_core::decisions! {
     /// Which section two carriers have, and whether it is transverse.
     pub enum SectionCertRead {
-        /// A coaxial cone's near side is off the tube.
-        TorusConeNear,
+        /// A coaxial cone's opening nappe is off the tube.
+        TorusConeOpening,
         /// That side's two readings disagree.
-        TorusConeNearFloor,
-        /// A coaxial cone's far side is off the tube.
-        TorusConeFar,
+        TorusConeOpeningFloor,
+        /// A coaxial cone's mirror nappe is off the tube.
+        TorusConeMirror,
         /// That side's two readings disagree.
-        TorusConeFarFloor,
+        TorusConeMirrorFloor,
         /// Two coaxial cones' apexes stand apart.
         ConeApexes,
         /// That distance's two readings disagree.
@@ -1033,13 +1033,13 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
     match signs_across(
         [
             (
-                SectionCertRead::TorusConeNear.key(),
-                SectionCertRead::TorusConeNearFloor.key(),
+                SectionCertRead::TorusConeOpening.key(),
+                SectionCertRead::TorusConeOpeningFloor.key(),
                 r - (big_r * co - z * s).abs(),
             ),
             (
-                SectionCertRead::TorusConeFar.key(),
-                SectionCertRead::TorusConeFarFloor.key(),
+                SectionCertRead::TorusConeMirror.key(),
+                SectionCertRead::TorusConeMirrorFloor.key(),
                 r - (big_r * co + z * s).abs(),
             ),
         ],

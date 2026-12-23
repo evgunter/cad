@@ -11,10 +11,37 @@
 //! Upward layers RE-EXPORT these types; a parallel enum anywhere is
 //! the bug this module exists to make impossible.
 
-use crate::boolean::contact_verify::ContactVerifyRead;
 use geom_core::Indeterminate;
 
 use crate::entity::FaceKey;
+
+geom_core::decisions! {
+    /// Whether a claimed tangent contact holds.
+    pub enum ContactVerifyRead {
+        /// Which way the two bend apart.
+        BendSign,
+        /// The two carriers touch.
+        Touch,
+        /// The two part at second order.
+        SecondOrder,
+        /// The two outward normals oppose.
+        Opposed,
+        /// The two normals are parallel.
+        Parallel,
+        /// The two part at second order at a point.
+        SecondOrderAt,
+        /// The two faces share a run of the locus.
+        Overlap,
+        /// The two normals are not parallel.
+        Independent,
+        /// A sample is off the first face.
+        OffFirst,
+        /// A sample is off the second face.
+        OffSecond,
+        /// The two faces' runs meet.
+        Gap,
+    }
+}
 
 /// **What a boolean glues a cross-operand face pair as** (C4's
 /// continuation clause and its claim-free `Tangent`): the class its

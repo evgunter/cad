@@ -477,6 +477,7 @@ fn entered_faces<T: Decide>(
                     mut bounds,
                     mut sectors,
                 } = orbit
+                    // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .corner(body, i, tips, band)
                     .map_err(VertexRefusal::Star)?;
                 let pieces = sectors.len();
@@ -488,6 +489,7 @@ fn entered_faces<T: Decide>(
                     sectors,
                 };
                 corner
+                    // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .refine_first(pieces, &[Datum::Plane(plane.normal.get())], band)
                     .map_err(VertexRefusal::Star)?;
                 let mut cut_inside = false;
@@ -535,7 +537,6 @@ fn section_sine<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::boolean::reduce::ReduceRead;
     use crate::construction::{FaceSurface, MevSite};
     use crate::star::StarFault;
     use geom_core::Tol;
@@ -600,7 +601,7 @@ mod tests {
             Ok(PlaneSide::Above)
         };
         let decided = decide_vertex_on_plane(
-            ReduceRead::VertexFaceSide,
+            VertexSectionRead::Side,
             (&body, &SlitTips::of(&body)),
             (vertex, p),
             plane,
@@ -652,11 +653,10 @@ mod tests {
         let (body, vertex, at, mut plane) = wall_corner(psi, r);
         plane.origin = plane.origin + plane.normal.get() * delta;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let on_plane = decide_reported(ReduceRead::VertexFaceSide, Margin::of(0.0), band).unwrap();
+        let on_plane = decide_reported(VertexSectionRead::Side, Margin::of(0.0), band).unwrap();
         let far = |v: VertexKey| {
             let q = body.resolve_vertex_point(v, crate::live::Proven);
-            Offset::of(plane.origin, plane.normal.get(), q)
-                .side_as(ReduceRead::VertexFaceSide, band)
+            Offset::of(plane.origin, plane.normal.get(), q).side_as(VertexSectionRead::Side, band)
         };
         let offset = Offset::of(plane.origin, plane.normal.get() * sense, at);
         read_sections(

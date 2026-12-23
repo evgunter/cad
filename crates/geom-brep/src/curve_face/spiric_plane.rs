@@ -196,6 +196,7 @@ fn on_the_oval<T: Decide>(
     let mut out = Vec::new();
     for t in ts {
         let y = line.origin + line.dir.get() * t;
+        // question-mark: not-a-search — every root is kept or dropped by its own side.
         match decide(SpiricOvalRead::Side, Margin::of((y - center).dot(m)), band)
             .map_err(|e| MeetFault::Escalated(e.erased()))?
         {

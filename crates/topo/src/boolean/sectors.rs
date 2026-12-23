@@ -1266,6 +1266,7 @@ pub(super) fn junction_lump<T: Decide>(
             continue;
         }
         let at = other.resolve_vertex_point(vertex, crate::live::Proven);
+        // question-mark: which — the vertex at the point names the faces that meet there.
         let off = crate::validate::decide(
             SectorPairRead::JunctionSite,
             Margin::of((at - p).norm()),

@@ -1728,8 +1728,8 @@ pub use census::{
 pub use census::{census_traces, census_traces_planted};
 pub use contact::{
     CONTACT_RECOURSE, ContactFinding, ContactPair, ContactReach, ContactRefusal, ContactVerdict,
-    GlueClass, RestRow, RestRuling, RestVerdict, TangentRow, TangentRuling, TangentVerdict,
-    UNREAD_CONTACT_RECOURSE, Uncertified,
+    ContactVerifyRead, GlueClass, RestRow, RestRuling, RestVerdict, TangentRow, TangentRuling,
+    TangentVerdict, UNREAD_CONTACT_RECOURSE, Uncertified,
 };
 pub use entity::{
     Edge, EdgeKey, EntityId, Face, FaceKey, GeomRef, HalfEdge, HalfEdgeKey, Loop, LoopBoundary,
@@ -1838,11 +1838,10 @@ pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 pub use attach::AttachRead;
 pub use boolean::BooleanSiteRead;
 pub use boolean::{
-    ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, ContactVerifyRead,
-    EdgeJoinRead, FaceReadingRead, FactoredCrossingRead, FanRead, FateRead, GermJoinRead,
-    InsertRead, InteriorCutRead, NodeRead, OverlapRead, PairTouchRead, ReclassifyRead, ReduceRead,
-    SectionCertRead, SectorPairRead, SlitRead, SplineKnownRead, StretchReadingRead, TraceRead,
-    VertexGlueRead, ZipRead,
+    ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, EdgeJoinRead,
+    FaceReadingRead, FactoredCrossingRead, FanRead, GermJoinRead, InsertRead, InteriorCutRead,
+    NodeRead, OverlapRead, PairTouchRead, ReclassifyRead, ReduceRead, SectionCertRead,
+    SectorPairRead, SplineKnownRead, StretchReadingRead, TraceRead, VertexGlueRead, ZipRead,
 };
 pub use bound_side::BoundSideRead;
 pub use carve::{CarveError, NotOneSolid};
@@ -1904,6 +1903,7 @@ pub use replace_face::{
 pub use revert::RevertError;
 pub use rim_wedge::RimWedgeRead;
 pub use ring_path::{RingPathRead, SplineWallPathRead};
+pub use rows::{FateRead, SlitRead, SplitRuleRead};
 pub use ruled_region::RuledRegionRead;
 pub use sector_shape::ApexSectorRead;
 pub use separating::SeparatingRead;
@@ -1929,7 +1929,7 @@ pub use splitting::{
     classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
 };
 pub use splitting::{
-    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead, SplitOrderRead, SplitRuleRead,
+    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead, SplitOrderRead,
 };
 pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
