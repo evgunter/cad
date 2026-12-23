@@ -14,7 +14,7 @@ Found in contact-depth's fix pass (PR 8634, lane `embed/contact-depth`).
 ## Finding
 
 `contact_depth` reads the relative curvature over a cell from
-`Presented::along_twice_on` (`crates/topo/src/injective.rs:3445-3465`),
+`Presented::along_twice_on` (`crates/topo/src/injective.rs`),
 which takes the second derivative from `Surface::jet` at the cell's
 interval parameters. On a NURBS surface that interval jet is read from
 the derivative evaluation over the box, and on the first review's twist

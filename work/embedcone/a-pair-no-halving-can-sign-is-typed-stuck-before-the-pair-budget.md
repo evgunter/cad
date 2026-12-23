@@ -29,7 +29,7 @@ against the unit's head; run ids in PR 8930's body):
   21 refused asks either way; 18 of them `Budget(Pairs)` after, where
   before 12 were `Uncertified { Departure }` at a vertex and 6
   `Budget(Depth)`; splits 295,656 → 1,189,176.
-- `sweep` `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded`:
+- `sweep` `self_intersection_proves_injectivity::a_cone_cut_a_millionth_and_a_hundred_thousandth_past_a_graze_is_embedded`:
   every `10⁻⁶` pose spends the pair budget (65,530 splits) where it
   refused at the apex in 1,404 to 1,840.
 - `review_5956_r1_probes::r1_other_half_angles` and `r1_apex_down`: 4
@@ -74,7 +74,7 @@ ask. At ε 1e-6 the r1 rows refuse this way 56 and 38 times (run
 
 ## 2026-12-13 — the cone cut a millionth past a graze certifies once no run gates a cell (EMBED no-run-gate)
 
-Evidence only; the status is EMBEDCONE's. On `embed/no-run-gate` with main `7adcfa85a9` and near-run `7698d5dab5` merged, `a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded` reads `Embedded` at `δ = 10⁻⁶` in every pose, at f64 and the default ε. It takes 272 to 387 splits, with 70 to 120 cells certified and 3 pairs by kind. On main the walk spent the whole pair budget there. The row re-pins it `Embedded`, and its Interval twin still refuses at the apex window. This body no longer reaches the pair this issue types. The apex census rows above were not re-read.
+Evidence only; the status is EMBEDCONE's. On `embed/no-run-gate` with main `7adcfa85a9` and near-run `7698d5dab5` merged, `a_cone_cut_a_millionth_and_a_hundred_thousandth_past_a_graze_is_embedded` reads `Embedded` at `δ = 10⁻⁶` in every pose, at f64 and the default ε. It takes 272 to 387 splits, with 70 to 120 cells certified and 3 pairs by kind. On main the walk spent the whole pair budget there. The row re-pins it `Embedded`, and its Interval twin still refuses at the apex window. This body no longer reaches the pair this issue types. The apex census rows above were not re-read.
 
 ## 2026-12-15 — the needle funnel at `1e-6` is a few bands across at its cut (EMBEDWALK, `embedwalk/funnel-rest`)
 

@@ -8563,7 +8563,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
 /// Measured at the default ε. At `Interval` the split refuses
 /// ([`the_apex_window`]). Red if an exit moves: re-pin it.
 #[test]
-fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded() {
+fn a_cone_cut_a_millionth_and_a_hundred_thousandth_past_a_graze_is_embedded() {
     use topo::clearance::Embedding;
     let mut failed = Vec::new();
     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {

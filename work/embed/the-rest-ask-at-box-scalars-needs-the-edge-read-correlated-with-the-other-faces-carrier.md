@@ -39,4 +39,35 @@ example read in the scalar's own lanes rather than lifted to plain
 
 **Meanwhile.** When the rest ask is wired, it stands down at box
 scalars (`Interval`, `Sym`) until this reading exists. Those pairs keep
-today's reading by the cell walk.
+the cell walk's reading, which names no such edge: a cell's certificate
+proves that two cells meet only on what they share, and says nothing of
+how near one comes to the other.
+
+## 2026-12-23: what the stand-down leaves unsaid at `Interval`
+
+From the second review of PRs 8537 and 8634 (probe branch
+`embed/no-run-gate-review-3e9dcf`, `review_curved::neck_pairs`): a neck
+prism whose faces `X` and `Z` share a cell, with an edge that leaves it
+and comes back to 0.01, 0.5 or 0.95 of the band. The pair asked alone:
+
+| tree | `f64` | `Interval` |
+|---|---|---|
+| main at `e0bf0052da` | `Embedded` | `Embedded` |
+| PRs 8537 and 8634 | `Embedded` | `Embedded` |
+| those with the rest ask wired (`295010a98f`) | refused, the edge named | `Embedded` |
+
+- Main's length does not catch the pair at either scalar, so nothing is
+  lost when no length gates the certificate. The rest ask closes it at
+  `f64` alone.
+- **No whole body is known to show it.** The neck itself is rejected on
+  all three trees at both scalars, by another pair's part or by a
+  crossing. The argument that this is general is no proof: where the
+  returning edge comes near the face away from anything shared, the
+  walk's own distance is in the band and refuses, and beside a shared
+  cell the edge's other face usually meets the face there as a part. A
+  keel over a shallow groove, both its ends on the groove's wall,
+  asked at ten times the band it was built at, bears it out: at
+  `Interval` with the rest ask wired, and at `f64` without it, the walk
+  refuses it on `Departure`.
+- So the row stays P2. A whole body that reads `Embedded` at `Interval`
+  with such an edge in it would raise it.

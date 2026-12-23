@@ -1,10 +1,8 @@
-//! **What refuses a body in the band once no length gates a cell's
-//! certificate** (`docs/DESIGN.md` `[topology.tiers]`: "a certified pair
-//! of cells is proved to meet only on what the cells share: no length
-//! gates that proof"). The certificate then signs a narrow arm or a
-//! tongue in the band on its sides alone, so the one reading that refuses
-//! such a body is the asks' (`clearance::part_distance`), and it refuses
-//! by naming the part. Read on [`super`]'s fixtures, at the scalar of the
+//! **What refuses a body in the band**: no length gates a cell's
+//! certificate (`crates/topo/README.md`, "The embedding question"), so it
+//! signs a narrow arm or a tongue in the band on its sides alone, and the
+//! one reading that refuses such a body is the asks'
+//! (`clearance::part_distance`), by naming the part. Read on [`super`]'s fixtures, at the scalar of the
 //! module that compiles them.
 
 use super::*;
@@ -32,9 +30,9 @@ fn names_a_part(verdict: &Embedding) -> bool {
 /// (`a_part_within_the_band_of_the_other_face_refuses_by_name`).
 ///
 /// Red where the asks are not asked: the certificate signs every cell
-/// pair of these bodies on its sides, so the pair is `Embedded`. Red too
-/// where a run gates the certificate again and refuses first, at the
-/// departure, naming no part.
+/// pair of these bodies on its sides, so the pair is `Embedded`. A length
+/// that gates the certificate moves nothing here, since the ask is asked
+/// before the walk.
 #[test]
 fn a_narrow_arm_in_the_band_is_refused_by_the_asks_by_name() {
     let arms: [(&str, Build); 2] = [("the L", the_l), ("the notch", the_notch)];

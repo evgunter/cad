@@ -23,6 +23,14 @@ a walk early are gone: the departure's refusals at a run, and
 and whether that is what does it, is not traced. PR 8537 alone was not
 timed.
 
+The second review of the two PRs measured the same over a family (debug
+build, a loaded box): 84 hand-built tongues in the band, each under a
+budget of 4,096 pairs, take 111 s where main takes 37 s, 3.0 times. The
+worst single ones go from about 0.01 s to 2.4 s. The bodies built by a
+door, the narrow arms and the star prisms that it compared grow no split
+count past 1.3 times. No profile or boolean that it tried builds a body
+in the band, so what pays this is a body built or imported by hand.
+
 A related cost is in
 `work/embed/the-control-tongues-pair-a-g-refuses-departure-at-interval-at-eps-1e-12.md`:
 the control tongue at `Interval` at ε 1e-12 spends its pair budget in

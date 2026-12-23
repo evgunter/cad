@@ -1,11 +1,12 @@
-//! **Closed solids with a face that is narrow beside a shared edge and
-//! wide elsewhere along its line**, each with a control, read through
-//! the verdict door ([`crate::clearance::embedded`]). The file is
+//! **Closed solids with a face that comes near another beside what the
+//! two share**, each with a control, read through the verdict door ([`crate::clearance::embedded`]). The file is
 //! compiled once per scalar, under a module that names its `Scalar`
 //! (`at_f64`, `at_interval`): the rows are stated at those two scalars
 //! and are generic over none.
 //!
-//! In each body `S` leaves the plate `P` about their shared edge at a
+//! In the L, the notch and the taper, `S` is narrow beside the edge it
+//! shares with the plate `P` and wide elsewhere along that edge's line.
+//! It leaves the plate `P` about their shared edge at a
 //! sine of `5e-5` and is cut back to the width `a` over part of that
 //! edge, so `S`'s boundary first ends `a` from the edge while its far
 //! side stands a metre off. At `a = 2e-7` that first end is `1e-11`

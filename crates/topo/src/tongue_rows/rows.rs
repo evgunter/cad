@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::FaceKey;
-use crate::clearance::{Budgets, Crossing, Embedding};
+use crate::clearance::{Budgets, Crossing, Embedding, EngineRefusal};
 use crate::polyhedron_by_euler_ops::P;
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
 use geom_core::{Band, Point3, Real as _, Tol};
@@ -983,5 +983,63 @@ fn a_thin_wedge_whose_hinge_ends_at_an_acute_corner_is_embedded() {
         [[0.1022, 0.0628], [0.0242, 0.0451], [0.0054, 0.0303]],
         false,
         &[("Interval", 1e-12, &[("mirrored", "carrier_on_surface")])],
+    );
+}
+
+/// **A thin wedge whose hinge ends at an obtuse corner at both its ends
+/// is `Embedded`, and refused by its near corner once that is in the
+/// band.** `A` and `B` open by `phi` about a hinge one long and reach
+/// two across it. At each end both turn 175° onto an edge five long,
+/// whose far corner stands `5·sin 5°·phi = 0.436·phi` over the other
+/// face: every other part stands farther.
+/// - `phi` of five bands: the near corners clear by 2.2 bands, so the
+///   body is valid. At either end the two faces' edges part at a chord
+///   of `sin 5°·phi`, which times the two that the faces reach across
+///   the hinge is 0.87 of a band, and no cell reads the pair at an end
+///   that parts wider.
+/// - `phi` of two bands: the near corners stand 0.87 of a band off, and
+///   the asks refuse the pair by that part, while the far corner is four
+///   bands clear.
+///
+/// Red on the first where a length gates a cell's certificate, and on
+/// the second where the asks are not asked.
+#[test]
+fn a_thin_wedge_obtuse_at_both_ends_of_its_hinge_is_embedded_and_refused_in_the_band() {
+    let lean = 5.0_f64.to_radians();
+    let near = [1.0 + 5.0 * lean.cos(), 5.0 * lean.sin()];
+    let corners = [near, [0.5, 2.0], [1.0 - near[0], near[1]]];
+    let hinge = |bands: f64| {
+        let built = the_hinge(bands * band(), 1.0, corners);
+        let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the hinge");
+        let ask = |faces| {
+            let band = Band::linear(tol()).unwrap();
+            let got = crate::clearance::embedded(&geometric, faces, band, budgets());
+            println!(
+                "the hinge at {bands} bands, {SCALAR}: {:?} {:?}",
+                got.verdict, got.receipt
+            );
+            got.verdict
+        };
+        let all = built.body.faces().map(|(k, _)| k).collect();
+        [ask(vec![built.faces["A"], built.faces["B"]]), ask(all)]
+    };
+    for (read, got) in ["A, B", "every face"].into_iter().zip(hinge(5.0)) {
+        assert!(
+            matches!(got, Embedding::Embedded),
+            "{read} at {SCALAR}: {got:?}"
+        );
+    }
+    let [pair, whole] = hinge(2.0);
+    assert!(
+        matches!(
+            &pair,
+            Embedding::Refused(EngineRefusal::Sliver { near: Some(part), .. })
+                if part.length.1 < band()
+        ),
+        "A, B at {SCALAR}: refused by the near corner: {pair:?}"
+    );
+    assert!(
+        !matches!(whole, Embedding::Embedded),
+        "the body at {SCALAR}: {whole:?}"
     );
 }
