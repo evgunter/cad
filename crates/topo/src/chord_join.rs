@@ -3576,7 +3576,10 @@ fn cut_arc<T: Decide>(
 /// `None` is the straight chord drawn between the chord's own ends, which
 /// `mef_chord`/`mekr_chord` mint. A straight chord that two planes determine
 /// or a plane and a cylinder determine has a `spec`, their line
-/// ([`planes_chord`], [`ruling_chord`]).
+/// ([`planes_chord`], [`ruling_chord`]). The two solids' chords of one
+/// segment then run along one direction, read off one pair of faces, each
+/// through its own solid's vertex: where those stand apart within the band,
+/// the two lines are parallel and as far apart.
 pub(crate) struct SegmentCurve<T: Real> {
     /// The matched halves the curve runs between, from the first's site.
     halves: (HalfEdgeKey, HalfEdgeKey),

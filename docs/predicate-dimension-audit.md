@@ -2654,7 +2654,9 @@ Flagged, NOT fixed here (dispositions):
   hold the edge (F59, which `ruling_segment` asks too). What keeps it off
   the logged doors is that no answer rests on the pick: either line is
   certified on the log where the edge is minted and again where it is
-  described. Logged, a box that straddles the quarter would leave an
+  described. Both runs weigh the same two candidates, the planes' line and
+  the chord: which faces are cut is the join's, read before either.
+  Logged, a box that straddles the quarter would leave an
   escalation where the chord is certified.
 
   **Carried as `k_stats::choose(.., "F60")`**, its tie drawing the chord.
