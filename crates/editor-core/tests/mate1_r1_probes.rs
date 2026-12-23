@@ -227,9 +227,9 @@ fn r1_conjugation_through_a_non_identity_group_frame() {
 
     let ev = run(&doc, &o);
     assert!(
-        matches!(ev.result(top), Some(editor_core::NodeResult::Ok(_))),
+        ev.usable(top).is_ok(),
         "the placed top evaluates: {:?}",
-        ev.result(top)
+        ev.stand(top)
     );
 }
 

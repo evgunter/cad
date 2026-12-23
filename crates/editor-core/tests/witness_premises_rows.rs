@@ -15,10 +15,10 @@ use crate::fixture::tol;
 
 use corpus::plate_param::{HOLE_CENTRES, HOLE_R, HOLE_R_VALUE, PLATE_DEPTH};
 use corpus::{body_of, eval};
-use editor_core::VerdictVector;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, RefusalReason, certifying_vector};
 use editor_core::range::{RangeField, RangeSeed, derive};
+use editor_core::resolve::VerdictVector;
 use editor_core::{
     Dimension, DocEdit, EvalOutcome, Evaluation, FreeVar, ProfileDoc, VarName, apply,
 };
@@ -404,7 +404,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
                 assert!(
                     flipped
                         .turns()
-                        .any(|t| matches!(t, editor_core::Turn::Verdict { .. })),
+                        .any(|t| matches!(t, editor_core::drive::Turn::Verdict { .. })),
                     "a flip names a predicate: {flipped:?}"
                 );
             }

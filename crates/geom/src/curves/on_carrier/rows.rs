@@ -599,15 +599,6 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              closest pair's polish at it",
         ),
         (
-            "geom-brep/src/curve_face/store.rs",
-            1,
-            "`stored_beside` reads the member's tangent at the seed, for a dual's slope \
-             alone: the stored value does not move with it. Another branch's seed would \
-             give a wrong slope, which \
-             `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval` \
-             holds",
-        ),
-        (
             "topo/src/clearance/part_distance.rs",
             1,
             "a row's chord takes its ends at points of the edge, near the places it asks \

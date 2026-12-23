@@ -26,3 +26,5 @@ endpoint census), so nine spellings stand:
 **What closing this needs**: one production view in `test_utils::source` — the endpoint census's two functions moved there, since they are the one copy held to the gate's reader — with every census above reading it. Some of them may want a narrower view on purpose (the first-hit cuts are not that); each keeps its own cut only with that stated.
 
 Moved from TCOST to GREEN on 2026-11-20, by `git mv`, when TCOST merged into GREEN: TCOST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GREEN carries.
+
+- 2026-12-17: `crates/editor-core/tests/node_standing.rs`'s cut is deleted with its census (branch `ciw/node-standing-is-a-type`).

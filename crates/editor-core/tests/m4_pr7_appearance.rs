@@ -9,9 +9,10 @@ use crate::fixture;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    AppearanceLossCause, Attr, AttrKind, CancelToken, CapEnd, Dimension, DocEdit, EditError,
-    EntityKey, EntityKind, EvalOptions, Evaluation, Formula, FreeVar, Node, ProfileDoc,
-    RecipeNodeId, Rgba8, RoleSeg, StableName, VarName, evaluate,
+    AttrKind, CancelToken, CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions,
+    Evaluation, Formula, FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, StableName, VarName,
+    appearance::AppearanceLossCause, appearance::Attr, appearance::Rgba8, evaluate,
+    names::EntityKey,
 };
 use fixture::{DEPTH, desc, die, insert, len, minted, on_frame, square, step};
 use geom_core::Tol;
@@ -305,7 +306,7 @@ fn attribute_survives_no_flip_parameter_motion_on_the_die() {
     let face = final_table
         .iter()
         .find_map(|(n, e)| {
-            (n.kind == EntityKind::Face && matches!(e, editor_core::Entry::Unique(_)))
+            (n.kind == EntityKind::Face && matches!(e, editor_core::names::Entry::Unique(_)))
                 .then(|| n.clone())
         })
         .expect("final die table has a unique face");
@@ -512,7 +513,7 @@ fn poisoned_target_node_reports_the_failed_ancestor() {
         .find_map(|(n, e)| {
             (n.kind == EntityKind::Face
                 && n.node == uni
-                && matches!(e, editor_core::Entry::Unique(_)))
+                && matches!(e, editor_core::names::Entry::Unique(_)))
             .then(|| n.clone())
         })
         .expect("union mints face names");
@@ -628,7 +629,7 @@ fn tied_name(ev: &Evaluation<f64>, sub: RecipeNodeId) -> StableName {
         .unwrap()
         .iter()
         .find_map(|(n, e)| {
-            matches!(e, editor_core::Entry::Tied(c) if c.len() == 2).then(|| n.clone())
+            matches!(e, editor_core::names::Entry::Tied(c) if c.len() == 2).then(|| n.clone())
         })
         .expect("the U-cutter fixture ties")
 }

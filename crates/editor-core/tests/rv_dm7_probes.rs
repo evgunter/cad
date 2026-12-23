@@ -165,7 +165,7 @@ fn rv_a_deleted_mate_operand_is_silent_here_and_typed_at_the_solve() {
 /// saves the one the delete produced.
 #[test]
 fn rv_a_stranded_appearance_key_round_trips_after_the_delete() {
-    use editor_core::{Attr, Rgba8};
+    use editor_core::{appearance::Attr, appearance::Rgba8};
 
     let doc = ProfileDoc::empty_derived("rv_app_persist", Tol::witness());
     let (doc, _body) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
@@ -207,7 +207,7 @@ fn rv_a_stranded_appearance_key_round_trips_after_the_delete() {
 /// set in a live read, the stranded key cleared.
 #[test]
 fn rv_a_reported_appearance_strand_is_reattachable() {
-    use editor_core::{Attr, Rgba8};
+    use editor_core::{appearance::Attr, appearance::Rgba8};
 
     let doc = ProfileDoc::empty_derived("rv_app_rebind", Tol::witness());
     let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
