@@ -47,8 +47,8 @@ surface's own walks visit, so a frame's stored third axis too, and an
 uncertified scalar's ends. Two inputs that differed only there shared a key
 and now do not.
 
-Instructions per iteration at `f80a820d87`, before and after, for the first
-version of the change, which held neither and wrote the operands again for
-the rounds: `extrude` 10,996,559 to 10,136,531 (-7.8%), the union of two
-bricks 27,676,188 to 26,821,000 (-3.1%); `validate` and `revolve` are
-unchanged.
+Instructions per iteration, before at `f80a820d87` and after with this
+change alone on it: `extrude` 10,996,559 to 10,135,905 (-7.8%), the union of
+two bricks 27,676,188 to 26,820,676 (-3.1%); `validate` and `revolve` are
+unchanged. A first version, whose key held neither the third axis nor an
+uncertified scalar's ends, counted the same to 0.01%.
