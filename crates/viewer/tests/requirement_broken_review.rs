@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::common;
-use pncad::document::{ClearanceBounds, Dimension, Formula, Label, Node, NodeResult, RecipeNodeId};
+use pncad::document::{ClearanceBounds, Dimension, Formula, Label, Node, RecipeNodeId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{CertifyDone, CertifyRequest, CertifyService};
 use viewer::frame::{self, RequirementCount};
@@ -58,9 +58,38 @@ fn clearance(session: &mut DocSession, [a, b]: [RecipeNodeId; 2], bound: f64) ->
 /// 5 mm off the base breaks it at every one, and the badge says so.
 ///
 /// Red while a value's requirement over a family has no readout
-/// (`nodes::readout_of`): the badge reads `checks: clear`.
+/// (`nodes::requirement_readout`): the badge reads `checks: clear`.
 #[test]
 fn a_requirement_broken_at_every_member_is_not_clear() {
+    let (badge, word, said) = lifted_fins(false);
+    assert!(badge.contains("1 requirement broken"), "the badge: {badge}");
+    assert_eq!(word, "broken");
+    assert!(
+        said.ends_with("measured 5 mm at worst, broken on 3 of 3 members"),
+        "{said}"
+    );
+}
+
+/// **One broken at some members is broken, and says at how many**: the
+/// second fin is lifted 5 mm and the third 10 mm, the first not at all.
+///
+/// Red if the first member's verdict stands for them all (`holds`), or
+/// the number said is not the farthest off (`5 mm`).
+#[test]
+fn a_requirement_broken_at_some_members_says_at_how_many() {
+    let (badge, word, said) = lifted_fins(true);
+    assert!(badge.contains("1 requirement broken"), "the badge: {badge}");
+    assert_eq!(word, "broken");
+    assert!(
+        said.ends_with("measured 10 mm at worst, broken on 2 of 3 members"),
+        "{said}"
+    );
+}
+
+/// The three fins lifted off the base, each by 5 mm, or, `rising`, each
+/// 5 mm higher than the one before from none: the badge, the
+/// requirement's word, and what it says.
+fn lifted_fins(rising: bool) -> (String, &'static str, String) {
     use pncad::document::{
         BodyRead, Coord, DocEdit, FreeVar, Operand, Placed, TargetAxis, VarDecl, VarId, VarName,
     };
@@ -103,7 +132,14 @@ fn a_requirement_broken_at_every_member_is_not_clear() {
     let k = doc.var_named("k").expect("the index");
     let scalar = Formula::count_to_scalar(Formula::var(k, Dimension::Count)).expect("a count");
     let along = Formula::mul(scalar, len(0.05)).expect("a length");
-    let up = Formula::add(len(0.01), Formula::named(lift, Dimension::Length)).expect("a length");
+    let lift = Formula::named(lift, Dimension::Length);
+    let lift = if rising {
+        let k = Formula::count_to_scalar(Formula::var(k, Dimension::Count)).expect("a count");
+        Formula::mul(k, lift).expect("a length")
+    } else {
+        lift
+    };
+    let up = Formula::add(len(0.01), lift).expect("a length");
     let bundle = Placed::of(
         &doc,
         Vec::new(),
@@ -165,7 +201,7 @@ fn a_requirement_broken_at_every_member_is_not_clear() {
     session.pump();
     session.pump();
     let run = session.evaluation().expect("landed");
-    let Some(NodeResult::Members(family)) = run.result(id) else {
+    let Ok(pncad::document::Stand::Family(family)) = run.stand(id) else {
         panic!("the premise: one verdict per fin");
     };
     let broken = family
@@ -177,14 +213,18 @@ fn a_requirement_broken_at_every_member_is_not_clear() {
                 pncad::document::ValuePayload::Assertion(verdict) if verdict.holds() == Some(false))
         })
         .count();
-    assert_eq!(broken, 3, "the premise: each fin stands 5 mm off the base");
-    let row = session.node_row(id).expect("a row");
-    let said = badge(&session);
-    assert!(
-        said.contains("broken"),
-        "the badge says `{said}`, its box `{}`",
-        row.status_word()
+    assert_eq!(
+        broken,
+        if rising { 2 } else { 3 },
+        "the premise: the fins lifted off the base"
     );
+    let row = session.node_row(id).expect("a row");
+    let held = row.requirement().expect("a requirement has a verdict");
+    let in_mm = viewer::props::Notation {
+        length: pncad::prelude::MM,
+        ..viewer::props::Notation::DEFAULT
+    };
+    (badge(&session), row.status_word(), held.said(in_mm))
 }
 
 /// A certify seam that answers when the row says so.
@@ -257,6 +297,52 @@ fn a_clearance_that_holds_does_not_flash_pending_over_an_edit() {
     session.pump();
     seen.push(badge(&session));
     assert!(seen.iter().all(|said| *said == before), "{seen:?}");
+}
+
+/// **An answer is kept only for the same question**: with the certified
+/// answer owed, a rename keeps the last one, over two edits in a row too;
+/// a bound or a body that changed is pending until it is answered, and
+/// then reads the new answer.
+///
+/// Red if an answer is kept by its requirement alone (`holds` for
+/// `pending` at the bound of 20 mm, which is broken), or is dropped where
+/// a second edit stops the certify job (`pending` for the second
+/// `holds`).
+#[test]
+fn an_answer_is_kept_only_while_nothing_it_was_asked_of_changed() {
+    let word = |session: &DocSession, id| session.node_row(id).expect("a row").status_word();
+    let (mut session, seam, [left, right], id) = certified(0.005);
+    let mut seen = vec![word(&session, id)];
+    for name in ["renamed", "renamed again"] {
+        labelled(&mut session, left, name);
+        session.pump();
+        seen.push(word(&session, id));
+    }
+    let bound = pncad::document::SlotId::ClearanceBound(pncad::document::BoundEnd::Low);
+    // The right block drawn out to twice its height is as far from the
+    // left one, and another body.
+    let height = pncad::document::SlotId::Distance;
+    for (node, slot, value) in [(id, bound, 0.02), (right, height, 0.02)] {
+        performed(
+            &mut session,
+            SessionOp::SetSlot {
+                node,
+                slot,
+                value: viewer::props::SlotValue::Continuous(value),
+            },
+        );
+        session.pump();
+        seen.push(word(&session, id));
+        seam.answer();
+        session.pump();
+        seen.push(word(&session, id));
+    }
+    assert_eq!(
+        seen,
+        [
+            "holds", "holds", "holds", "pending", "broken", "pending", "broken"
+        ]
+    );
 }
 
 /// **A broken clearance stays marked over an edit that leaves it

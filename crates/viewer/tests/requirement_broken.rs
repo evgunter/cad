@@ -408,6 +408,53 @@ fn a_broken_requirement_marks_its_two_faces() {
     assert_eq!(lit.broken, BTreeSet::from([id]));
 }
 
+/// **A requirement asked of a face and a body marks the faces alone, and
+/// says why a place it is about is not marked**: the wall it was asked of
+/// and the two its answer names, though it was asked of the whole right
+/// block; and with the blocks hidden, that its place is on a hidden body.
+///
+/// *Breaks if* a whole body is kept beside a part that is named (an entry
+/// more, unlit as `WholeBody`), or a hidden place is said by nothing.
+#[test]
+fn a_broken_requirement_says_which_of_its_places_is_not_marked() {
+    use viewer::marks::{SiteMark, requirement_unlit};
+    let tol = Tol::witness();
+    let (doc, blocks) = blocks(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let face = wall(&session, blocks[0], SIDE);
+    let id = asked_of(
+        &mut session,
+        AssertedSeat::Face(face),
+        AssertedSeat::Body(blocks[1].into()),
+        0.02,
+    );
+    session.pump();
+    let sites = session.broken_sites(&session.requirement_rows());
+    let [site] = &sites[..] else {
+        panic!("one is broken: {sites:?}");
+    };
+    assert!(
+        site.entities.iter().all(|entity| entity.name.is_some()),
+        "a whole body beside its faces: {site:?}"
+    );
+    let index = common::plate_index(&session);
+    let lit = mark(&session, &index);
+    assert_eq!(requirement_unlit(&lit, id), None, "both are drawn");
+    let hidden = session.perform(SessionOp::SetSpaceHidden {
+        space: pncad::document::VarId::WORLD,
+        hidden: true,
+    });
+    assert!(hidden.refusal.is_none(), "{:?}", hidden.refusal);
+    session.pump();
+    let lit = mark(&session, &common::plate_index(&session));
+    assert_eq!(
+        requirement_unlit(&lit, id).as_deref(),
+        Some("a place it is about is lit nowhere: the body it lies on is hidden")
+    );
+    assert_eq!(requirement_unlit(&SiteMark::default(), id), None);
+}
+
 /// **Several broken at once are each marked, and a face two of them
 /// read names both on hover.**
 ///

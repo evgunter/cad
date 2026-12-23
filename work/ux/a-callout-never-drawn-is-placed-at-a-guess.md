@@ -14,7 +14,7 @@ closed: 2026-12-23
 ## Finding
 
 Found by the `ux/still-callouts` lane while making a still frame take one
-pass (`a-failure-callout-re-measures-every-frame`). `failure_callouts`
+pass (`a-failure-callout-re-measures-every-frame`). `callouts`
 (`crates/viewer/src/pane/viewport.rs`) places each callout by the size it
 was last drawn at, and one never drawn by `CALLOUT_UNMEASURED`, 420 by
 120 points. A callout with no place is not drawn, so it is not measured,

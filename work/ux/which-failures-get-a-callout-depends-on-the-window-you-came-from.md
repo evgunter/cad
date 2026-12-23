@@ -13,7 +13,7 @@ closed: 2026-12-23
 
 ## Finding
 
-Found by the review of PR 9798 (`ViewerBehavior::failure_callouts`,
+Found by the review of PR 9798 (`ViewerBehavior::callouts`,
 `crates/viewer/src/pane/viewport.rs`). The viewport draws a callout beside
 each failure that has room for one and says the others in one line, "and 2
 more failures: …".

@@ -340,20 +340,20 @@ fn copying(
         .collect()
 }
 
-/// **One entity of the site of `failed`, lit in `mark`** ([`site`]):
+/// **One entity `node`'s mark names, lit in `mark`** ([`site`]):
 /// `name`, or the whole body where it is `None`, on every unhidden one
 /// of the drawn parts `carrying` it; or why it lights nothing
 /// ([`SiteMark::unlit`], under `at_entry`).
 fn light(
     (index, display): (&PickIndex, &DisplayView),
     mark: &mut SiteMark,
-    (failed, at_entry): (RecipeNodeId, usize),
+    (of, at_entry): (RecipeNodeId, usize),
     carrying: &[(RecipeNodeId, u32)],
     name: Option<&StableName>,
 ) {
     use pncad::prelude::EntityKind;
     let Some(name) = name.filter(|name| name.kind != EntityKind::Body) else {
-        mark.unlit.insert((failed, at_entry), Unlit::WholeBody);
+        mark.unlit.insert((of, at_entry), Unlit::WholeBody);
         return;
     };
     let shown: Vec<(RecipeNodeId, u32)> = carrying
@@ -373,7 +373,7 @@ fn light(
                 let lit = !ids.is_empty();
                 if let Some(centre) = ids.first().and_then(|&id| index.patch_centre(id, display)) {
                     mark.anchors
-                        .entry(failed)
+                        .entry(of)
                         .or_insert([centre.x, centre.y, centre.z]);
                 }
                 mark.faces.extend(ids);
@@ -392,7 +392,7 @@ fn light(
                     drawn.get(drawn.len() / 2).copied()
                 }) {
                     mark.anchors
-                        .entry(failed)
+                        .entry(of)
                         .or_insert([middle.x, middle.y, middle.z]);
                 }
                 mark.edges.extend(ids);
@@ -408,7 +408,7 @@ fn light(
                 let lit = !legs.is_empty();
                 // Every leg starts at the drawn vertex.
                 if let Some([at, _]) = legs.first() {
-                    mark.anchors.entry(failed).or_insert([at.x, at.y, at.z]);
+                    mark.anchors.entry(of).or_insert([at.x, at.y, at.z]);
                 }
                 if lit && !mark.vertices.contains(&vertex) {
                     mark.vertices.push(vertex);
@@ -421,7 +421,7 @@ fn light(
             mark.lit
                 .entry((node, body, name.clone()))
                 .or_default()
-                .insert(failed);
+                .insert(of);
             any = true;
         }
     }
@@ -433,7 +433,7 @@ fn light(
         } else {
             Unlit::NotOnTheBody
         };
-        mark.unlit.insert((failed, at_entry), why);
+        mark.unlit.insert((of, at_entry), why);
     }
 }
 
