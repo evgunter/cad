@@ -63,5 +63,11 @@ An undecided pair whose faces share an edge is the edge's to decide
 (`build::choose`): where the build finds no edge it refuses on the one-record
 reading, with the ε_in that would join the two, and where the two planes
 definitely cross over their faces' run it builds the crease
-(`a_crease_is_read_over_its_faces_run`). The tracked corpus (131 STEP files) imports or refuses exactly as
-before at ε = 1e-9, 1e-6 and 1e-12.
+(`a_crease_is_read_over_its_faces_run`).
+
+**The tracked corpus** (134 STEP files, at ε = 1e-9, 1e-6 and 1e-12) moves in
+one file, `wild/framework/ExpansionCard_SelfTapping.stp`, which still refuses.
+It stopped at `#1008` on two planes 10 µm apart, in a part that declares
+3.95 µm. Two faces facing one way wear them and share no edge, so they stay
+two records, and the file goes on to refuse in another part, at `#5179`, on a
+snap relation 12.6 µm off in a part that declares 4.47 µm.
