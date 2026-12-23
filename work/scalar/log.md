@@ -1949,3 +1949,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - **The cone bite's 12 s:** PR 9541 is about 5.5 s of it (box readings up 48%). The other 6 s has no merge named; `ssi/enclose.rs` is the lead.
   - **The dual's speed bound:** PR 9203 did cause it (3 to 4 µs a foot before, 2 to 88 ms after, growing with the net). It keeps its own row.
 - **9799** is on its fix list and has been told that 9771 is in.
+
+## 2026-12-23 08:19Z — 9771's K sweep: nothing of ours
+
+- The driver lint, the one that gates, is green over the three ε. The large-K lint did not run, because the sweep stops before its dumps at three probe-only rows that main has failed since the 2026-12-20 and 12-21 nightlies. Nobody had a row for them; filed as `work/green/main-red-three-probe-rows-stop-the-nightlys-k-sweep-before-its-dumps.md` (P3).
+- `geom-brep` and `topo` are running here at the default ε on main with 9771 in it (`9c644a70557`). The lane stays open until that is read, for a fix-forward if one is owed.
