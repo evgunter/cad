@@ -22,3 +22,4 @@
 
 - PR 10015 (a proof answers for its Zeros; letter H, DUAL, concurrent pair, FULL): byte 31 → R1 is Fable. Drawn 2026-12-23 09:46Z. Frozen head 2ce089beac1e9c46d2622e6df521deb76100db26. Implementer in a cloud session of its own (session_013mPGJ2d8DJUrwCsdSNR9cy), 03:52:21Z to 09:45:58Z.
   - R1: session_013mPGJ3TwMYovhh7qbKST1R (claude-fable-5-2), dispatched 09:47:35Z. R2: session_013mPGJ2k5RsBtBBh2PTWVGJ (claude-opus-5-6), dispatched 09:47:37Z. The two briefs are one text. The orchestrator dispatched both and knows which is which.
+  - R2 delivered 11:01:00Z (4,403 s after dispatch; its one test followed at 11:01:15Z). Served by claude-opus-5-6. Context at the end 197,461; output 75,879; cache read 11,921,947; cache write 445,906. NOT-MERGEABLE-AS-IS; 1 MAJOR (demonstrated), 4 MINOR, 2 NOTE, 8 style items; ratings 4 / 3 / 4. No glimpse of the other lane. Nothing of it is on the PR or in the program's log until R1 has delivered.
