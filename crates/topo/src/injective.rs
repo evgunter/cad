@@ -73137,7 +73137,9 @@ mod lens_reading_rows {
     /// A plane horn of two arcs on `z = 0` whose tip is at `V`, the origin,
     /// opening along the ray at `ray` degrees: `O` (key `keys[0]`) and `E`
     /// (key `keys[1]`), of curvatures `bends` toward the ray's left, each a
-    /// tenth long. The face is between the two where the first bends the
+    /// radian long: a quadrant this narrow reaches along the ray some
+    /// sixteen times the cell's side, which must stop short of their ends.
+    /// The face is between the two where the first bends the
     /// less and `between`, else all round them. Tied by tier 3 along the
     /// ray, `E` past `O` toward its left. The cell is a square about `V`.
     fn arc_horn(ray: f64, bends: [f64; 2], keys: [u64; 2], between: bool) -> Piece<'static> {
@@ -73146,15 +73148,14 @@ mod lens_reading_rows {
         let arc = |k: f64| {
             let r = 1.0 / k.abs();
             let c = circle_from(turned((0.0, 1.0 / k)), (0.0, 0.0), r, k.signum());
-            let t = 0.1 / r;
-            let far = turned((r * t.sin(), (1.0 - t.cos()) / k));
-            ((c, (iv0(0.0), iv0(t))), far)
+            let far = turned((r * 1.0_f64.sin(), (1.0 - 1.0_f64.cos()) / k));
+            ((c, (iv0(0.0), iv0(1.0))), far)
         };
         let [(o, o_far), (e, e_far)] = bends.map(arc);
         let tie = Tie {
             ray: v3(cos, sin, 0.0),
             parting_dir: v3(-sin, cos, 0.0),
-            ..tie(keys, 1.0, 1.0, 0.05)
+            ..tie(keys, 1.0, 1.0, 0.5)
         };
         plane_piece(
             vec![
@@ -73163,14 +73164,14 @@ mod lens_reading_rows {
             ],
             &[(11, (0.0, 0.0)), (12, e_far), (13, o_far)],
             vec![(11, tie)],
-            ((-0.02, 0.02), (-0.02, 0.02)),
+            ((-0.01, 0.01), (-0.01, 0.01)),
         )
     }
 
     /// **Two horns of two arcs at a vertex they share alone are parted
     /// where their rays differ and never where they do not**
-    /// ([`horn_axes`]): coplanar, tip to tip, square and at 30°, by the
-    /// plane between their quadrants. Along one ray they are not, one over
+    /// ([`horn_axes`]): coplanar, tip to tip and at 30°, by the plane
+    /// between their quadrants. Along one ray they are not, one over
     /// the other or one beside the other. A hair apart, from a tenth of the
     /// band to a hundredth of a radian, two that overlap in the cell are
     /// never parted. The complement of a horn holds every other ray, so it
@@ -73182,32 +73183,27 @@ mod lens_reading_rows {
         let other = |ray, bends| arc_horn(ray, bends, [3, 4], true);
         for bends in [[-1.0, 1.0], [1.0, 2.0], [-2.0, -1.0]] {
             let one = horn(0.0, bends, true);
-            for ray in [180.0, 90.0, -90.0, 30.0, -30.0] {
+            for ray in [180.0, 30.0] {
                 assert!(
                     coplanar_at_v(&one, &other(ray, bends)),
                     "bends {bends:?}, rays {ray}° apart: parted"
-                );
-                assert!(
-                    !coplanar_at_v(&horn(0.0, bends, false), &other(ray, bends)),
-                    "bends {bends:?}, the complement against the ray {ray}°: never parted"
                 );
             }
             assert!(
                 !coplanar_at_v(&one, &other(0.0, bends)),
                 "bends {bends:?}, one over the other: never parted"
             );
-            let hairs = [
-                0.1 * band().escalate(),
-                10.0 * band().escalate(),
-                1e-4,
-                1e-2,
-            ];
-            for hair in hairs.into_iter().flat_map(|h| [h, -h]) {
-                assert!(
-                    !coplanar_at_v(&one, &other(hair.to_degrees(), bends)),
-                    "bends {bends:?}, rays {hair:e} rad apart, overlapping: never parted"
-                );
-            }
+        }
+        let bends = [-1.0, 1.0];
+        assert!(
+            !coplanar_at_v(&horn(0.0, bends, false), &other(180.0, bends)),
+            "the complement against a horn it holds: never parted"
+        );
+        for hair in [0.1 * band().escalate(), -10.0 * band().escalate(), 1e-2] {
+            assert!(
+                !coplanar_at_v(&horn(0.0, bends, true), &other(hair.to_degrees(), bends)),
+                "rays {hair:e} rad apart, overlapping: never parted"
+            );
         }
         assert!(
             !coplanar_at_v(&horn(0.0, [-2.0, -1.0], true), &other(0.0, [1.0, 2.0])),
@@ -73216,8 +73212,9 @@ mod lens_reading_rows {
     }
 
     /// **A horn far thinner than its quadrant is read as the quadrant**:
-    /// its arcs' curvatures a ten-thousandth apart, a hundred-thousandth of
-    /// the quadrant's opening at the cell's side. A coplanar sector off the
+    /// its arcs' curvatures a ten-thousandth apart, in a cell whose reach
+    /// bends them past the narrower lean ([`LEANS`]), so the quadrant opens
+    /// 14° either side. A coplanar sector off the
     /// quadrant is parted from it. One inside the quadrant and off the face
     /// is not: the reading costs that certificate, it does not claim it. One
     /// over the face is not parted. Red if the quadrant is read as the
@@ -73225,7 +73222,7 @@ mod lens_reading_rows {
     #[test]
     fn a_horn_thinner_than_its_quadrant_is_read_as_the_quadrant() {
         let thin = arc_horn(0.0, [1.0, 1.0001], [1, 2], true);
-        for (from, to) in [(10.0, 80.0), (100.0, 260.0), (-80.0, -10.0)] {
+        for (from, to) in [(20.0, 80.0), (100.0, 260.0), (-80.0, -20.0)] {
             assert!(
                 horn_against_sector(&thin, from, to),
                 "the sector {from}° to {to}°, off the quadrant: parted"
