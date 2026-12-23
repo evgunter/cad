@@ -377,7 +377,7 @@ impl Group {
     pub fn placements_changed(&self, doc: &Doc<ProfileProgram>) -> String {
         match &self.in_world {
             InWorld::OfOneMember(at) => {
-                format!(" in place of {}", crate::tree::name_of(doc, *at))
+                format!(" in place of {}", crate::nodes::name_of(doc, *at))
             }
             InWorld::Copies { .. } if self.is_written() => String::new(),
             InWorld::Copies { all, .. } => in_each(doc, all),
@@ -416,7 +416,7 @@ pub fn named(doc: &Doc<ProfileProgram>, bodies: &[VarId]) -> String {
         .iter()
         .map(|&body| {
             let read = BodyRead::plain(Operand::Var(body));
-            crate::tree::said_in(doc, &crate::combine::operand_said(doc, &read))
+            crate::nodes::said_in(doc, &crate::combine::operand_said(doc, &read))
         })
         .collect();
     match said.split_last() {

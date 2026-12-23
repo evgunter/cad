@@ -14,7 +14,7 @@
 //! The margin's expression graph, op by op, in the outward-rounded
 //! [`Interval`](crate::interval::Interval), with each document parameter at ONE point of the bracket
 //! the session recorded for it ([`Sym::param_over`](crate::sym::Sym::param_over)). Each node's
-//! reading is kept for the leaf's session (`Session::points`), so
+//! reading is kept for the leaf's session (`OverBrackets::points`), so
 //! a sub-graph several margins share is read once; nothing outlives the
 //! leaf.
 //!
@@ -138,7 +138,7 @@ fn plain_is_zero(sess: &Session, id: SymId) -> bool {
 /// `id`'s certified enclosure at the leaf's point, `None` where the
 /// reading declines (the module docs list when).
 fn reading(sess: &mut Session, id: SymId) -> Option<Interval> {
-    let mut memo = core::mem::take(&mut sess.points);
+    let mut memo = core::mem::take(&mut sess.over_brackets.points);
     let out = evaluate(
         sess,
         &mut memo,
@@ -152,7 +152,7 @@ fn reading(sess: &mut Session, id: SymId) -> Option<Interval> {
         &|x| Some(Interval::from_f64(x)),
         &select_arms,
     );
-    sess.points = memo;
+    sess.over_brackets.points = memo;
     out.filter(|x| x.is_certified())
 }
 
@@ -362,9 +362,14 @@ mod tests {
         SESSION.with(|s| {
             s.borrow().as_ref().map_or(0, |s| {
                 s.forms.len()
-                    + s.forms_early.len()
-                    + s.node.forms_door.len()
-                    + s.node.retries.iter().map(|m| m.len()).sum::<usize>()
+                    + s.over_brackets.forms_early.len()
+                    + s.node.node_forms.forms_door.len()
+                    + s.node
+                        .node_forms
+                        .retries
+                        .iter()
+                        .map(|m| m.len())
+                        .sum::<usize>()
             })
         })
     }
@@ -403,12 +408,16 @@ mod tests {
     /// What the leaf's point memo holds for `id`: `None` where it was
     /// never read, `Some(None)` where it declined.
     fn memo_of(id: SymId) -> Option<Option<Interval>> {
-        SESSION.with(|s| s.borrow().as_ref()?.points.get(&id).copied())
+        SESSION.with(|s| s.borrow().as_ref()?.over_brackets.points.get(&id).copied())
     }
 
     /// How many nodes the leaf's point memo holds.
     fn memo_len() -> usize {
-        SESSION.with(|s| s.borrow().as_ref().map_or(0, |s| s.points.len()))
+        SESSION.with(|s| {
+            s.borrow()
+                .as_ref()
+                .map_or(0, |s| s.over_brackets.points.len())
+        })
     }
 
     /// `id`'s reading at the leaf's point, as the refuter takes it.
@@ -740,10 +749,7 @@ mod tests {
     /// of `[-1, 1e-12]`, refuted; over `[0.25, 1]` it is an identity. The
     /// node is one node under both brackets, so a reading kept across the
     /// move refutes the identity. Red under the mutant that clears the
-    /// memo only on a parameter's first bracket. (It also needs the first
-    /// ask refuted: a climb under the first bracket would leave an early
-    /// form the second bracket reads, which is no session a drive opens,
-    /// since a leaf's brackets do not move.)
+    /// memo only on a parameter's first bracket.
     #[test]
     fn a_moved_bracket_clears_the_readings() {
         let m = |x: S| x.max(-x) - x;
