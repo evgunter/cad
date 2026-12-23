@@ -9,7 +9,8 @@
 //! with the march door where the caller holds them, and answers either
 //! the section ([`SectionRead::Built`]) or that the pair is read
 //! elsewhere ([`SectionRead::Elsewhere`], with the door that reads it,
-//! [`ClosedDoor`]):
+//! [`ClosedDoor`], which lists a coaxial cone pair's circles and two
+//! parallel cones' conic on the value, [`door_value`]):
 //! its match on kinds is exhaustive with no wildcard arm, so a kind added
 //! to [`SurfaceKind`] is a compile-time visit here as it is at `route`.
 //! With no march door it refuses a spline against an implicit surface
@@ -115,6 +116,7 @@ pub mod cone_torus;
 pub mod cones;
 pub mod conic_pairs;
 pub mod cylinders;
+pub mod door_value;
 pub mod gap;
 pub mod plane_cone;
 pub mod plane_torus;
@@ -131,6 +133,7 @@ pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, K
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
 pub use conic_pairs::{PlaneCylinderPose, PlaneSpherePose, SphereSpherePose};
 pub use cylinders::{CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement};
+pub use door_value::{DoorForm, DoorPose};
 pub use gap::Gap;
 pub use plane_cone::PlaneConePose;
 pub use plane_torus::{
@@ -1328,6 +1331,10 @@ pub enum PairPose<T: Real> {
     PlaneCylinder(PlaneCylinderPose<T>),
     /// Plane × cone.
     PlaneCone(PlaneConePose<T>),
+    /// A cone pair the value reads elsewhere, listed through its door
+    /// ([`ClosedDoor::on_the_value`]): a sphere or a torus on the cone's
+    /// axis, or two cones of one aperture on parallel axes.
+    Door(DoorPose<T>),
 }
 
 impl<T: Real> PairPose<T> {
@@ -1349,7 +1356,8 @@ impl<T: Real> PairPose<T> {
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
-            | Self::PlaneCone(_) => None,
+            | Self::PlaneCone(_)
+            | Self::Door(_) => None,
         }
     }
 }
@@ -1392,6 +1400,7 @@ impl<T: Decide> PairPose<T> {
             Self::SphereSphere(p) => p.operands(),
             Self::PlaneCylinder(p) => p.operands(),
             Self::PlaneCone(p) => p.operands(),
+            Self::Door(p) => p.operands(),
         }
     }
 
@@ -1427,6 +1436,7 @@ impl<T: Decide> PairPose<T> {
             Self::SphereSphere(p) => p.ball(),
             Self::PlaneCylinder(p) => p.region(),
             Self::PlaneCone(p) => p.region(),
+            Self::Door(p) => p.ball(),
         }
     }
 
@@ -1450,7 +1460,8 @@ impl<T: Decide> PairPose<T> {
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
-            | Self::PlaneCone(_) => false,
+            | Self::PlaneCone(_)
+            | Self::Door(_) => false,
         }
     }
 }
@@ -1782,8 +1793,11 @@ pub fn spline_pair_section<T: Decide>(
 /// through [`pair_section`]'s march door ([`spline_pair_section`] where
 /// rows are handed in) by the reader that asks it ([`builds`]). A
 /// cone against a torus is among them, though its coaxial pose is read
-/// elsewhere ([`ConeTorusPose`]), as a sphere on a cone's axis is, so a
-/// reader of a served pair still meets `Elsewhere` there.
+/// elsewhere ([`ConeTorusPose`]), as a sphere on a cone's axis and two
+/// cones of one aperture on parallel axes are, so a reader of a served
+/// pair still meets `Elsewhere` there; those three doors list their
+/// components on the value for a reader that carries them
+/// ([`ClosedDoor::on_the_value`]).
 #[must_use]
 pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
@@ -3023,7 +3037,8 @@ fn march_over_the_ball(
         PairPose::PlaneSphere(_)
         | PairPose::SphereSphere(_)
         | PairPose::PlaneCylinder(_)
-        | PairPose::PlaneCone(_) => {
+        | PairPose::PlaneCone(_)
+        | PairPose::Door(_) => {
             return Err(CarryError::Desync(
                 "a conic pair's march asked past its closed forms",
             ));

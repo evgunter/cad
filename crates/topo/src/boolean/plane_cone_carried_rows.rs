@@ -12,8 +12,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::join::{
-    StraightError, StraightExtent, face_pair_straight, germ_branch, germ_rides_carried,
-    pair_section_straight_at,
+    StraightError, face_pair_straight, germ_branch, germ_rides_carried, pair_section_straight_at,
 };
 use super::section_table::SectionTable;
 use super::{BooleanError, HalfGerm, Locus};
@@ -185,7 +184,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
     }
 }
 
-/// **A plane × cone pair is never framed by its kinds**, at any extent,
+/// **A plane × cone pair is never framed by its kinds**,
 /// in any pose: its section is the value's, carried.
 #[test]
 fn a_plane_cone_pair_is_never_framed_by_its_kinds() {
@@ -206,17 +205,12 @@ fn a_plane_cone_pair_is_never_framed_by_its_kinds() {
         ),
     ] {
         let plane = plane_at(at, normal);
-        for extent in [
-            StraightExtent::Radii,
-            StraightExtent::Region(geom_brep::ExtentBall::fixture(Point3::origin(), 3.0)),
-        ] {
-            for (x, y) in [(&plane, &cone), (&cone, &plane)] {
-                let got = pair_section_straight_at(x, y, extent.clone(), b);
-                assert!(
-                    matches!(got, Err(StraightError::Desync(_))),
-                    "{what}: plane×cone by its kinds, got {got:?}"
-                );
-            }
+        for (x, y) in [(&plane, &cone), (&cone, &plane)] {
+            let got = pair_section_straight_at(x, y, b);
+            assert!(
+                matches!(got, Err(StraightError::Desync(_))),
+                "{what}: plane×cone by its kinds, got {got:?}"
+            );
         }
     }
 }
