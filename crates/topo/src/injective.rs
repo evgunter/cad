@@ -22803,7 +22803,7 @@ fn parted_at_one_edge(
                     .filter(|v| ends.contains(v))
                     .collect(),
             };
-            let read = first_order(x, y, &alone, band, true, faces);
+            let read = first_order(x, y, &alone, band, true, faces, None);
             matches!(read, Outcome::Certified { .. }).then_some(read)
         })
 }
@@ -64589,6 +64589,8 @@ mod presentation_rows {
     mod shared_run_rows;
     #[cfg(test)]
     mod sphere_run_rows;
+    #[cfg(test)]
+    mod two_shared_sides_rows;
 }
 
 #[cfg(test)]
