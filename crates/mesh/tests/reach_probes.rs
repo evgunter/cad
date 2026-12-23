@@ -570,9 +570,14 @@ fn a_spiric_bounded_torus_wall_meshes_on_the_torus_row() {
         ("the sectioned vessel", vessel_quarter(), 1.0 / 128.0),
         ("the klein elbow", klein_elbow(0.275), 0.02),
     ] {
-        let hollow = topo::shell(&finished("the operand", operand, tol()), t, tol())
-            .unwrap_or_else(|e| panic!("{what} hollows, got {e:?}"))
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", operand, tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("{what} hollows, got {e:?}"))
+        .body;
         let spiric_faces: Vec<(SurfaceKind, Vec<Option<&str>>)> = hollow
             .faces()
             .filter_map(|(fk, face)| {

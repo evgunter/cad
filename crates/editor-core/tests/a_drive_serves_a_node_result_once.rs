@@ -337,6 +337,35 @@ fn a_store_of_another_table_or_of_none_is_not_read() {
     }
 }
 
+/// **A store built at another work allowance is not read**: it serves
+/// refusals among its entries, and one holds only for the allowance that
+/// made it ([`EvalOptions::allowance`]). An evaluation's prior serves
+/// values alone and is read at any (`a_capped_node_is_asked_again`).
+///
+/// Mutant: `PriorRefusal::of` without its allowance comparison reads it.
+#[test]
+fn a_store_of_another_work_allowance_is_not_read() {
+    let tol = Tol::witness();
+    let doc = registering(tol);
+    let (root, _, _) = root_and_half(&doc);
+    let shared = table();
+    let opts = EvalOptions {
+        allowance: geom_core::WorkAllowance::times(core::num::NonZeroU32::new(2).unwrap()),
+        ..opts_over(&root)
+    };
+    let store = Store::<Sym<Interval>>::new(&doc, &opts, Some(shared.token()));
+    let ev = with_session_memo_retry(
+        budget(),
+        SymRules::shipped(),
+        SymRetry::kept_atom(),
+        &shared,
+        || store.serve(&doc, &root, tol),
+    )
+    .0;
+    assert_eq!(ev.prior_refused, Some(PriorRefusal::Options));
+    assert_eq!(store.entries(), 0, "nothing is put in it");
+}
+
 /// **A deferring session takes no prior from another session**: a
 /// deferring session is on a table of its own, so an evaluation built
 /// in one is refused in the next whole ([`PriorRefusal::Table`]), and a

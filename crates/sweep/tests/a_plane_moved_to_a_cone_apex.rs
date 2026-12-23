@@ -136,7 +136,8 @@ fn a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts() {
         moved_gap.abs() / discr.abs()
     );
 
-    let plans = topo::offset_edge_plans_for_tests(&body, face, d, tol);
+    let plans =
+        topo::offset_edge_plans_for_tests(&body, face, d, tol, geom_core::WorkAllowance::ONE);
     assert!(!plans.is_empty(), "the cut face has rim edges");
     for (edge, plan) in plans {
         let carrier = body
@@ -303,7 +304,13 @@ fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
                  hyperbola starts {far:e} off the apex, past it"
             );
             let mut walls = 0;
-            for (edge, plan) in topo::offset_edge_plans_for_tests(&body, face, d, tol) {
+            for (edge, plan) in topo::offset_edge_plans_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
                 match plan {
                     Err(topo::ReplaceFaceError::EdgeSection {
                         other_kind: geom::SurfaceKind::Cone,
@@ -353,7 +360,7 @@ fn a_cap_moved_into_the_band_of_a_wedge_apex_escalates() {
             "{face:?}: the hyperbola starts {far:e} off the apex"
         );
         let mut moved = body.clone();
-        match topo::replace_face_offset(&mut moved, face, d, tol) {
+        match topo::replace_face_offset(&mut moved, face, d, tol, geom_core::WorkAllowance::ONE) {
             Err(topo::ReplaceFaceError::Escalated { source }) => assert_eq!(
                 source.predicate,
                 Some("pn_apex_pair_reach"),
@@ -432,11 +439,23 @@ fn a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge() {
                 Start::Served,
                 "{label}: the pair stands {bound:e} off the section over the wall edge"
             );
-            for (edge, plan) in topo::offset_edge_plans_for_tests(&body, face, d, tol) {
+            for (edge, plan) in topo::offset_edge_plans_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
                 assert!(matches!(plan, Ok(None)), "{label}, {edge:?}: got {plan:?}");
             }
             let mut walls = 0;
-            for (edge, spec) in topo::offset_edge_specs_for_tests(&body, face, d, tol) {
+            for (edge, spec) in topo::offset_edge_specs_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
                 let spec = spec.unwrap_or_else(|e| panic!("{label}, {edge:?}: refused {e:?}"));
                 // The cap's other edges are against planes: its wall
                 // edge is a generator, a line at the half-angle off the
@@ -474,7 +493,7 @@ fn a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge() {
             }
             assert_eq!(walls, 1, "{label}: the cap has one wall edge");
             let mut offset = body.clone();
-            topo::replace_face_offset(&mut offset, face, d, tol)
+            topo::replace_face_offset(&mut offset, face, d, tol, geom_core::WorkAllowance::ONE)
                 .unwrap_or_else(|e| panic!("{label}: the offset refused {e:?}"));
             solid_truth::assert_body_is(
                 &label,

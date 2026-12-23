@@ -327,8 +327,8 @@ pub enum BindingViolation {
     /// the other did not, or at another pin.
     Parts,
     /// The `f64` evaluation was built over other options than the
-    /// passes, the seed aside: a parameter box, symbols or a computing
-    /// frame ([`crate::RecordMispairing::Options`]).
+    /// passes, the seed aside: a parameter box, symbols, a computing
+    /// frame, or less allowed work, which it ran out of ([`crate::RecordMispairing::Options`]).
     Options,
 }
 
@@ -385,7 +385,8 @@ impl crate::Say for BindingViolation {
             ),
             Self::Options => f.write_str(
                 "the f64 build of record was built over other options than the sensitivity \
-                 passes (a parameter box, symbols or a computing frame)",
+                 passes (a parameter box, symbols, a computing frame, or less allowed work, \
+                 which it ran out of)",
             ),
             Self::Parts => f.write_str(
                 "the f64 build of record resolved other parts than the sensitivity \

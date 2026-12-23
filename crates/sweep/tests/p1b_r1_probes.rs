@@ -434,7 +434,14 @@ fn offsets_preserve_the_authority_census() {
         "the vessel declares nothing"
     );
     let cap = plane_face_at(&body, 0.4);
-    topo::replace_face_offset(&mut body, cap, 0.05, Tol::witness()).expect("the cap offsets");
+    topo::replace_face_offset(
+        &mut body,
+        cap,
+        0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the cap offsets");
     assert_eq!(
         authority_census(&body),
         before,
@@ -449,8 +456,14 @@ fn offsets_preserve_the_authority_census() {
     let mut body = tube(0.4, 0.8, 0.6);
     let before = authority_census(&body);
     let wall = cylinder_face_at(&body, 0.4);
-    topo::replace_face_offset(&mut body, wall, 0.05, Tol::witness())
-        .expect("the underived inner wall offsets");
+    topo::replace_face_offset(
+        &mut body,
+        wall,
+        0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the underived inner wall offsets");
     assert_eq!(
         authority_census(&body),
         before,

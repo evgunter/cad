@@ -129,6 +129,7 @@ fn r1p1_a_bulged_box_is_axial_and_hollows_to_its_closed_form() {
         &finished("the operand", topo::Body::clone(&body.clone()), tol),
         T,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| panic!("the bulged box hollows: {e:?}"))
     .body;
@@ -188,6 +189,7 @@ fn r1p2_a_sliver_wedge_with_no_cavity_must_refuse() {
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         ) {
             Ok(topo::Shelled { body: hollow, .. }) => {
                 let props = topo::mass_properties(

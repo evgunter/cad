@@ -69,6 +69,7 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
         ),
         t,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("a box thicker than twice the wall shells")
     .body;
@@ -161,6 +162,7 @@ fn shell_runs_no_intersection_machinery() {
         &finished("the operand", body.clone(), Tol::witness()),
         0.25,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("it shells")
     .body;
@@ -189,6 +191,7 @@ fn a_sealed_shelled_vessel_matches_its_closed_form() {
         &finished("the operand", vessel(r, h), Tol::witness()),
         t,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the vessel shells")
     .body;
@@ -237,6 +240,7 @@ fn an_opened_shelled_box_is_a_closed_thin_solid_with_a_rim() {
         t,
         &[top],
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("a box opens at its top")
     .body;
@@ -284,6 +288,7 @@ fn opening_two_faces_gives_two_rims_and_one_shell() {
         t,
         &[top, bottom],
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("a box opens at both caps")
     .body;
@@ -333,8 +338,13 @@ const INNER_TERM: fn() -> f64 = || box_volume(1.6, 2.6, 3.6) - box_volume(1.5, 2
 fn shelling_a_hollow_box_thickens_every_boundary() {
     let tol = Tol::witness();
     let hollow = hollow_box();
-    let shelled = topo::shell(&finished("the operand", hollow.clone(), tol), 0.05, tol)
-        .expect("a hollow box shells");
+    let shelled = topo::shell(
+        &finished("the operand", hollow.clone(), tol),
+        0.05,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("a hollow box shells");
     let body = topo::test_support::finished("body", topo::Body::clone(&shelled.body), tol);
     assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "tier 3");
     assert_eq!(body.solids().count(), 2, "one thin solid per operand shell");
@@ -381,8 +391,13 @@ fn the_hollow_boxs_record_names_both_walls_and_their_thin_solids() {
     let hollow = hollow_box();
     let (outer, void) = outer_and_void(&hollow);
     let (operand_solid, _) = hollow.solids().next().expect("one solid");
-    let shelled = topo::shell(&finished("the operand", hollow.clone(), tol), t, tol)
-        .expect("a hollow box shells");
+    let shelled = topo::shell(
+        &finished("the operand", hollow.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("a hollow box shells");
     let (body, record) = (&*shelled.body, &shelled.naming);
 
     let operand_faces: Vec<FaceKey> = hollow.faces().map(|(k, _)| k).collect();
@@ -444,6 +459,7 @@ fn the_clearance_gate_reads_across_shells() {
         &finished("the operand", hollow.clone(), Tol::witness()),
         0.15,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("0.25 < 0.30 refuses");
     let ShellError::WallClearance {
@@ -491,8 +507,13 @@ fn the_clearance_gate_reads_arc_bounded_footprints() {
     let one = crate::common::cavity::cut("lower void", &block(6.0, 6.0, 6.0, tol), &void(2.5, 1.0));
     let body = crate::common::cavity::cut("upper void", &one, &void(3.5, 3.2));
     assert_eq!(body.shells().count(), 3, "outer plus two voids");
-    let e = topo::shell(&finished("the operand", body.clone(), tol), 0.3, tol)
-        .expect_err("0.4 < 0.6 under overlapping caps refuses");
+    let e = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        0.3,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("0.4 < 0.6 under overlapping caps refuses");
     let ShellError::WallClearance {
         face,
         other,
@@ -555,6 +576,7 @@ fn assert_the_arm_walls_refuse(body: &Body<f64>, t: f64, why: &str) {
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err(why);
     let ShellError::WallClearance { face, other, .. } = e else {
@@ -631,6 +653,7 @@ fn assert_the_tilted_arm_walls_cross(body: &Body<f64>, t: f64, why: &str) -> f64
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err(why);
     let ShellError::OffsetsCross {
@@ -728,14 +751,19 @@ fn a_thick_wedge_at_the_crossing_lean_shells_to_its_closed_form() {
     let tol = Tol::witness();
     let t = 0.15;
     let body = arm_prism(0.5, 0.8, 0.5, 1.0);
-    let hollow = topo::shell(&finished("the wedge", body, tol), t, tol)
-        .unwrap_or_else(|e| {
-            panic!(
-                "a 0.5 foot holds two 0.15 walls, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        })
-        .body;
+    let hollow = topo::shell(
+        &finished("the wedge", body, tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "a 0.5 foot holds two 0.15 walls, got {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+    .body;
     assert_eq!(topo::validate_geometric(&hollow, tol), Ok(()), "tier 3");
     let props = topo::mass_properties(
         &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
@@ -786,14 +814,19 @@ fn the_tilted_read_turns_at_the_crossing_foot_at_metre_and_millimetre_extents() 
             &format!("scale {s}: a foot just under the crossing one refuses"),
         );
         let outside = foot + nudge;
-        let hollow = topo::shell(&finished("the arm", body(outside), tol), t, tol)
-            .unwrap_or_else(|e| {
-                panic!(
-                    "scale {s}: a foot just over the crossing one shells, got {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            })
-            .body;
+        let hollow = topo::shell(
+            &finished("the arm", body(outside), tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
+            panic!(
+                "scale {s}: a foot just over the crossing one shells, got {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        })
+        .body;
         assert_eq!(
             topo::validate_geometric(&hollow, tol),
             Ok(()),
@@ -827,14 +860,19 @@ fn the_tilted_read_turns_at_the_crossing_foot_at_metre_and_millimetre_extents() 
 fn a_dome_sectors_arc_bounded_end_walls_clear() {
     let tol = Tol::witness();
     let body = crate::common::shell_operands::dome_sector(1.0, 120.0);
-    let hollow = topo::shell(&finished("the sector", body, tol), 0.05, tol)
-        .unwrap_or_else(|e| {
-            panic!(
-                "the sector's end walls clear, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        })
-        .body;
+    let hollow = topo::shell(
+        &finished("the sector", body, tol),
+        0.05,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "the sector's end walls clear, got {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+    .body;
     assert_eq!(topo::validate_geometric(&hollow, tol), Ok(()), "tier 3");
     assert_eq!(hollow.shells().count(), 2, "outer + cavity");
 }
@@ -862,6 +900,7 @@ fn a_bowl_sectors_spiric_bounded_end_walls_clear() {
         &finished("the sector", bowl_sector(bulge, 120.0), tol),
         t,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| {
         panic!(
@@ -932,6 +971,7 @@ fn an_adjacent_pair_crossing_away_from_its_edge_refuses_at_the_offset_door() {
         &finished("the thin lip", lipped_block(0.1, 0.3, 0.2), tol),
         t,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("a lip 0.1 wide cannot hold two 0.1 walls");
     assert!(
@@ -945,6 +985,7 @@ fn an_adjacent_pair_crossing_away_from_its_edge_refuses_at_the_offset_door() {
         &finished("the thick lip", lipped_block(0.5, 0.6, 0.1), tol),
         t,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| {
         panic!(
@@ -987,8 +1028,13 @@ fn two_voids_refuse_across_their_gap_and_build_three_solids_below_it() {
         .collect();
     assert_eq!(void_shells.len(), 2);
 
-    let e = topo::shell(&finished("the operand", body.clone(), tol), 0.25, tol)
-        .expect_err("0.4 < 0.5 refuses");
+    let e = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        0.25,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("0.4 < 0.5 refuses");
     let ShellError::WallClearance {
         face, other, gap, ..
     } = e
@@ -1007,8 +1053,13 @@ fn two_voids_refuse_across_their_gap_and_build_three_solids_below_it() {
     assert_ne!(shell_of(face), shell_of(other), "one face of each void");
 
     let t = 0.15;
-    let shelled =
-        topo::shell(&finished("the operand", body.clone(), tol), t, tol).expect("0.4 > 0.3 builds");
+    let shelled = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("0.4 > 0.3 builds");
     let out = topo::test_support::finished("out", topo::Body::clone(&shelled.body), tol);
     assert_eq!(topo::validate_geometric(&out, tol), Ok(()), "tier 3");
     assert_eq!(out.solids().count(), 3);
@@ -1033,11 +1084,21 @@ fn two_voids_refuse_across_their_gap_and_build_three_solids_below_it() {
 #[test]
 fn shelling_a_hollow_vessel_thickens_every_boundary() {
     let tol = Tol::witness();
-    let hollow = topo::shell(&finished("the operand", vessel(1.0, 2.0), tol), 0.2, tol)
-        .expect("the vessel shells")
-        .body;
-    let shelled = topo::shell(&finished("the operand", hollow.clone(), tol), 0.05, tol)
-        .expect("a hollow vessel shells");
+    let hollow = topo::shell(
+        &finished("the operand", vessel(1.0, 2.0), tol),
+        0.2,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the vessel shells")
+    .body;
+    let shelled = topo::shell(
+        &finished("the operand", hollow.clone(), tol),
+        0.05,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("a hollow vessel shells");
     let body = topo::test_support::finished("body", topo::Body::clone(&shelled.body), tol);
     assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "tier 3");
     assert_eq!(body.solids().count(), 2);
@@ -1108,8 +1169,13 @@ fn the_full_period_torus_shells_solid_and_hollow_alike() {
     let pi2r = 2.0 * core::f64::consts::PI.powi(2) * big_r;
     let ring = |a: f64, b: f64| a * a - b * b;
 
-    let shelled = topo::shell(&finished("the operand", solid.clone(), tol), t, tol)
-        .expect("the solid torus shells");
+    let shelled = topo::shell(
+        &finished("the operand", solid.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the solid torus shells");
     let body = topo::test_support::finished("body", topo::Body::clone(&shelled.body), tol);
     assert_eq!(
         topo::validate_geometric(&body, tol),
@@ -1128,8 +1194,13 @@ fn the_full_period_torus_shells_solid_and_hollow_alike() {
         props.enclosure.volume_pad
     );
 
-    let shelled = topo::shell(&finished("the operand", hollow.clone(), tol), t, tol)
-        .expect("the hollow torus shells");
+    let shelled = topo::shell(
+        &finished("the operand", hollow.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the hollow torus shells");
     let body = topo::test_support::finished("body", topo::Body::clone(&shelled.body), tol);
     assert_eq!(
         topo::validate_geometric(&body, tol),
@@ -1165,13 +1236,19 @@ fn opening_the_hollow_boxs_outer_top_cups_the_outer_wall_only() {
     let (outer, void) = outer_and_void(&hollow);
     let top = plane_face_at(&hollow, 4.0);
     assert_eq!(hollow.get_face(top).expect("the top").shell, outer);
-    let sealed =
-        topo::shell(&finished("the operand", hollow.clone(), tol), t, tol).expect("sealed");
+    let sealed = topo::shell(
+        &finished("the operand", hollow.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("sealed");
     let opened = topo::shell_open(
         &finished("the operand", hollow.clone(), tol),
         t,
         &[top],
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .expect("opens at the outer top");
     let body = topo::test_support::finished("body", topo::Body::clone(&opened.body), tol);
@@ -1242,13 +1319,19 @@ fn opening_the_hollow_boxs_void_ceiling_cups_the_inner_wall_only() {
     let (_, void) = outer_and_void(&hollow);
     let ceiling = plane_face_at(&hollow, 4.0 - 0.25);
     assert_eq!(hollow.get_face(ceiling).expect("the ceiling").shell, void);
-    let sealed =
-        topo::shell(&finished("the operand", hollow.clone(), tol), t, tol).expect("sealed");
+    let sealed = topo::shell(
+        &finished("the operand", hollow.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("sealed");
     let opened = topo::shell_open(
         &finished("the operand", hollow.clone(), tol),
         t,
         &[ceiling],
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .expect("opens at the void's ceiling");
     let body = topo::test_support::finished("body", topo::Body::clone(&opened.body), tol);
@@ -1347,6 +1430,7 @@ fn shell_of_a_hollow_runs_no_intersection_machinery() {
         &finished("the operand", hollow.clone(), Tol::witness()),
         0.05,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("it shells")
     .body;
@@ -1389,7 +1473,8 @@ fn a_nonpositive_thickness_refuses_typed() {
         Tol::witness(),
     );
     for t in [0.0_f64, -0.1, f64::NAN, 1e-12] {
-        let e = topo::shell(&body, t, Tol::witness()).expect_err("no wall at this thickness");
+        let e = topo::shell(&body, t, Tol::witness(), geom_core::WorkAllowance::ONE)
+            .expect_err("no wall at this thickness");
         let ShellError::Thickness { refusal, .. } = &e else {
             panic!(
                 "t = {t}: expected the thickness gate, got {}",
@@ -1436,7 +1521,8 @@ fn an_overflowed_thickness_enclosure_refuses_at_the_mint() {
         ("[-1, 0]", Interval::from_bounds(-1.0, 0.0)),
         ("straddling zero", Interval::from_bounds(-1e-3, 1e-3)),
     ] {
-        let e = topo::shell(&body, t, Tol::witness()).expect_err("no wall at this thickness");
+        let e = topo::shell(&body, t, Tol::witness(), geom_core::WorkAllowance::ONE)
+            .expect_err("no wall at this thickness");
         let ShellError::Thickness { refusal, .. } = &e else {
             panic!("{what}: expected the thickness gate, got {e:?}")
         };
@@ -1468,6 +1554,7 @@ fn an_infinite_thickness_refuses_at_the_gate() {
         ),
         f64::INFINITY,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("an infinite wall must not build");
     assert!(
@@ -1502,6 +1589,7 @@ fn a_wall_past_the_reach_refuses_typed() {
         &finished("the operand", vessel(1.0, 6.0), Tol::witness()),
         1.2,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("a wall past the radius collapses the wall");
     assert!(
@@ -1537,6 +1625,7 @@ fn the_open_face_designation_gates_refuse_typed() {
         t,
         &[top, top],
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("a face designated twice");
     assert!(
@@ -1551,6 +1640,7 @@ fn the_open_face_designation_gates_refuse_typed() {
         t,
         &all,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("every face designated");
     assert!(
@@ -1571,6 +1661,7 @@ fn the_open_face_designation_gates_refuse_typed() {
         t,
         &walls,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("the remainder is disconnected");
     assert!(
@@ -1651,6 +1742,7 @@ fn a_curved_shelled_body_exports_its_cavity_as_a_void() {
         &finished("the operand", tube(0.6, 1.0, 2.0), Tol::witness()),
         0.1,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the tube shells")
     .body;
@@ -1737,6 +1829,7 @@ fn the_shell_cost_is_measured_not_asserted() {
             t,
             &open,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .expect("the fixture shells")
         .body;
@@ -1794,6 +1887,7 @@ fn the_hand_built_klein_wall_hollows_past_ring_nesting_to_its_measured_volume() 
         &finished("the operand", by_hand.clone(), Tol::witness()),
         t,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| panic!("the wall pair hollows, got {e:?}"))
     .body;
@@ -1860,6 +1954,7 @@ fn the_klein_wall_pair_seals_to_its_measured_volume_and_opens_to_the_hand_built_
         &finished("the operand", solid.clone(), Tol::witness()),
         KLEIN_WALL,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| panic!("the sealed arm hollows, got {e:?}"))
     .body;
@@ -1880,6 +1975,7 @@ fn the_klein_wall_pair_seals_to_its_measured_volume_and_opens_to_the_hand_built_
         KLEIN_WALL,
         &caps,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| panic!("the opened klein elbow shells: {e:?}"))
     .body;
@@ -1955,6 +2051,7 @@ fn the_klein_elbow_opens_at_one_cap_to_its_measured_volume() {
         KLEIN_WALL,
         &[cap],
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| panic!("the one-cap arm opens, got {e:?}"))
     .body;
@@ -2019,6 +2116,7 @@ fn a_hex_prism_with_a_coaxial_bore_hollows_to_its_closed_form() {
         &finished("the operand", body, Tol::witness()),
         t,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| panic!("the bored hex prism hollows: {e:?}"))
     .body;
@@ -2074,6 +2172,7 @@ fn assert_extrusion_hollows_axially(
         &finished("the operand", body, Tol::witness()),
         t,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| panic!("{what} hollows: {e:?}"))
     .body;
@@ -2201,9 +2300,15 @@ fn a_revolved_cap_opens_to_one_annular_rim() {
     let body = vessel(r, h);
     let chart = plane_chart_at_y(&body, h);
     assert_eq!(chart.len(), 1, "a full revolve builds its cap whole");
-    let cup = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-        .expect("the drum opens")
-        .body;
+    let cup = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        t,
+        &chart,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the drum opens")
+    .body;
 
     assert_eq!(topo::validate_geometric(&cup, tol), Ok(()), "tier 3");
     assert_eq!(cup.shells().count(), 1, "the rim fuses the cavity in");
@@ -2253,9 +2358,15 @@ fn an_annular_cap_opens_to_two_disjoint_rims() {
         1,
         "a full revolve builds its annular cap whole, so this cap is ONE face"
     );
-    let cup = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-        .expect("the tube opens")
-        .body;
+    let cup = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        t,
+        &chart,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the tube opens")
+    .body;
 
     assert_eq!(topo::validate_geometric(&cup, tol), Ok(()), "tier 3");
     assert_eq!(cup.shells().count(), 1);
@@ -2337,10 +2448,15 @@ fn the_old_rim_composition_refuses_at_the_glue_on_an_annular_cap() {
     let tol = Tol::witness();
     let t = 0.05;
     let (body, y) = (tube(0.30, 0.50, 0.40), 0.40);
-    let mut sealed = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-        .expect("the sealed shell")
-        .body
-        .into_body();
+    let mut sealed = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the sealed shell")
+    .body
+    .into_body();
     let mouth = plane_chart_at_y(&sealed, y);
     let counterpart = plane_chart_at_y(&sealed, y - t);
     assert_eq!(
@@ -2358,8 +2474,14 @@ fn the_old_rim_composition_refuses_at_the_glue_on_an_annular_cap() {
     let (o_from, n_from) = plane_of(&sealed, counterpart[0]);
     let (o_onto, _) = plane_of(&sealed, mouth[0]);
     let back = (o_onto - o_from).dot(n_from);
-    topo::replace_faces_offset(&mut sealed, &counterpart, back, tol)
-        .expect("the counterpart chart lifts onto the mouth plane");
+    topo::replace_faces_offset(
+        &mut sealed,
+        &counterpart,
+        back,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the counterpart chart lifts onto the mouth plane");
     assert_eq!(
         sealed.kfmrh(mouth[0], counterpart[0]),
         Err(topo::EulerOpError::FaceHasRings {
@@ -2393,10 +2515,15 @@ fn a_re_slit_annular_caps_old_glue_reaches_check_9_through_an_outer_edge() {
     let tol = Tol::witness();
     let t = 0.05;
     let (body, y) = (tube(0.30, 0.50, 0.40), 0.40);
-    let mut sealed = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-        .expect("the sealed shell")
-        .body
-        .into_body();
+    let mut sealed = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the sealed shell")
+    .body
+    .into_body();
     let mouth = plane_chart_at_y(&sealed, y);
     let counterpart = plane_chart_at_y(&sealed, y - t);
     assert_eq!(
@@ -2432,8 +2559,14 @@ fn a_re_slit_annular_caps_old_glue_reaches_check_9_through_an_outer_edge() {
     let (o_from, n_from) = plane_of(&sealed, counterpart[0]);
     let (o_onto, _) = plane_of(&sealed, mouth[0]);
     let back = (o_onto - o_from).dot(n_from);
-    topo::replace_faces_offset(&mut sealed, &counterpart, back, tol)
-        .expect("the counterpart chart lifts onto the mouth plane");
+    topo::replace_faces_offset(
+        &mut sealed,
+        &counterpart,
+        back,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the counterpart chart lifts onto the mouth plane");
     let carried = sealed
         .kfmrh_carried_redescriptions(mouth[0], counterpart[0])
         .expect("the glue's restatements");
@@ -2542,14 +2675,19 @@ fn oblique_planar_prisms_hollow_with_their_closed_forms() {
         ),
     ] {
         let body = prism(corners(&pts), 0.25, tol);
-        let hollow = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-            .unwrap_or_else(|e| {
-                panic!(
-                    "{what}: an oblique planar junction hollows now, got {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            })
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", body.clone(), tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
+            panic!(
+                "{what}: an oblique planar junction hollows now, got {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        })
+        .body;
         assert_eq!(
             topo::validate_geometric(&hollow, tol),
             Ok(()),
@@ -2600,7 +2738,13 @@ fn oblique_planar_prisms_open_at_their_cap() {
     ] {
         let body = prism(corners(&pts), 0.25, tol);
         let cap = plane_face_at(&body, 0.25);
-        match topo::shell_open(&finished("the operand", body.clone(), tol), t, &[cap], tol) {
+        match topo::shell_open(
+            &finished("the operand", body.clone(), tol),
+            t,
+            &[cap],
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ) {
             Ok(s) => {
                 let props = topo::mass_properties(
                     &topo::test_support::finished(
@@ -2682,9 +2826,14 @@ fn a_curved_face_at_the_junction_moves_by_its_kind() {
     )
     .expect("the frustum revolves")
     .body;
-    let hollow = topo::shell(&finished("the operand", frustum.clone(), tol), t, tol)
-        .expect("a cone frustum's junction is inside the axial door")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", frustum.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("a cone frustum's junction is inside the axial door")
+    .body;
     assert_eq!(topo::validate_geometric(&hollow, tol), Ok(()), "tier 3");
     assert_eq!(hollow.shells().count(), 2, "outer + cavity");
 
@@ -2694,8 +2843,13 @@ fn a_curved_face_at_the_junction_moves_by_its_kind() {
     // `sf2b_axial.rs` carries the closed form that says the branch
     // change did not move the answer.
     let drum = vessel(r, h);
-    topo::shell(&finished("the operand", drum.clone(), tol), t, tol)
-        .expect("the drum still hollows");
+    topo::shell(
+        &finished("the operand", drum.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the drum still hollows");
 }
 
 /// **The simultaneous door names its own scope, at the door.**
@@ -2846,10 +3000,15 @@ fn r2_probe_composed_door_vs_old_battery_on_a_check_9_body() {
     let tol = Tol::witness();
     let t = 0.05;
     for (what, body, y) in [("an axis-touching cap", vessel(0.5, 0.4), 0.4)] {
-        let mut sealed = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-            .expect("the sealed shell")
-            .body
-            .into_body();
+        let mut sealed = topo::shell(
+            &finished("the operand", body.clone(), tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect("the sealed shell")
+        .body
+        .into_body();
         let mouth = plane_chart_at_y(&sealed, y);
         let counterpart = plane_chart_at_y(&sealed, y - t);
         let plane_of = |b: &Body<f64>, f: FaceKey| match b.face_surface(f) {
@@ -2862,8 +3021,14 @@ fn r2_probe_composed_door_vs_old_battery_on_a_check_9_body() {
         let (o_from, n_from) = plane_of(&sealed, counterpart[0]);
         let (o_onto, _) = plane_of(&sealed, mouth[0]);
         let back = (o_onto - o_from).dot(n_from);
-        topo::replace_faces_offset(&mut sealed, &counterpart, back, tol)
-            .expect("the counterpart chart lifts onto the mouth plane");
+        topo::replace_faces_offset(
+            &mut sealed,
+            &counterpart,
+            back,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect("the counterpart chart lifts onto the mouth plane");
         for (&rim, &source) in mouth.iter().zip(&counterpart) {
             // Lifts RechartStrandsDescriptions: the old raw glue's body, stranded descriptions and all, is the probe's input.
             sealed
@@ -2918,10 +3083,15 @@ fn r2_probe_other_two_passes_dump() {
         ("tube".into(), tube(0.30, 0.50, 0.40)),
         (
             "vessel_sealed".into(),
-            topo::shell(&finished("the operand", vessel(0.5, 0.4), tol), t, tol)
-                .expect("sealed")
-                .body
-                .into_body(),
+            topo::shell(
+                &finished("the operand", vessel(0.5, 0.4), tol),
+                t,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            )
+            .expect("sealed")
+            .body
+            .into_body(),
         ),
     ];
     corpus.push((
@@ -2930,16 +3100,22 @@ fn r2_probe_other_two_passes_dump() {
             &finished("the operand", tube(0.30, 0.50, 0.40), tol),
             t,
             tol,
+            geom_core::WorkAllowance::ONE,
         )
         .expect("sealed")
         .body
         .into_body(),
     ));
     for (what, body, y) in [("corrupt_vessel", vessel(0.5, 0.4), 0.4)] {
-        let mut sealed = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-            .expect("sealed")
-            .body
-            .into_body();
+        let mut sealed = topo::shell(
+            &finished("the operand", body.clone(), tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect("sealed")
+        .body
+        .into_body();
         let mouth = plane_chart_at_y(&sealed, y);
         let counterpart = plane_chart_at_y(&sealed, y - t);
         let plane_of = |b: &Body<f64>, f: FaceKey| match b.face_surface(f) {
@@ -2952,7 +3128,14 @@ fn r2_probe_other_two_passes_dump() {
         let (o_from, n_from) = plane_of(&sealed, counterpart[0]);
         let (o_onto, _) = plane_of(&sealed, mouth[0]);
         let back = (o_onto - o_from).dot(n_from);
-        topo::replace_faces_offset(&mut sealed, &counterpart, back, tol).expect("lift");
+        topo::replace_faces_offset(
+            &mut sealed,
+            &counterpart,
+            back,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect("lift");
         for (&rim, &source) in mouth.iter().zip(&counterpart) {
             let carried = sealed
                 .kfmrh_carried_redescriptions(rim, source)
@@ -3682,6 +3865,7 @@ fn audit_cases() -> Vec<(&'static str, Body<f64>, Vec<FaceKey>, f64)> {
         &finished("the tube", tube(0.30, 0.50, 0.40), Tol::witness()),
         0.08,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the tube shells sealed")
     .body;
@@ -3760,6 +3944,7 @@ fn the_record_reads_against_the_body_on_every_arm() {
             t,
             &chart,
             tol,
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -3780,8 +3965,13 @@ fn the_sealed_boxs_record_names_every_wall_and_its_twin() {
     let (w, d, h, t) = (2.0, 3.0, 4.0, 0.25);
     let tol = Tol::witness();
     let source = block::<f64>(w, d, h, Tol::witness());
-    let shelled =
-        topo::shell(&finished("the operand", source.clone(), tol), t, tol).expect("the box shells");
+    let shelled = topo::shell(
+        &finished("the operand", source.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the box shells");
     let (body, record) = (&*shelled.body, &shelled.naming);
     let roles = face_roles(body);
     let role = |face: FaceKey| {
@@ -3832,6 +4022,7 @@ fn the_revolved_cups_surgery_retires_the_counterpart_and_the_cavity_shell() {
         t,
         &chart,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the drum opens");
     let record = &shelled.naming;
@@ -3899,6 +4090,7 @@ fn a_designated_face_with_a_hole_records_its_promoted_rim() {
             t,
             &chart,
             tol,
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -3954,6 +4146,7 @@ fn the_record_is_a_function_of_the_construction() {
                 t,
                 &chart,
                 tol,
+                geom_core::WorkAllowance::ONE,
             )
             .unwrap_or_else(|e| {
                 panic!(

@@ -117,8 +117,13 @@ fn r2a_valence4_nonconcurring_corner_refuses_typed() {
         (24, 48),
         "every vertex 4-valent (2E/V = 4)"
     );
-    let e = topo::shell(&finished("the operand", chamfered.clone(), tol), 0.02, tol)
-        .expect_err("a chamfered cube's corners do not concur under a uniform inset");
+    let e = topo::shell(
+        &finished("the operand", chamfered.clone(), tol),
+        0.02,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("a chamfered cube's corners do not concur under a uniform inset");
     let ShellError::Face { error, .. } = e else {
         panic!(
             "not the offset door's refusal: {e_at}",
@@ -253,14 +258,19 @@ fn r2a_bevel_kite_triangle_walls_in_closed_form() {
         ),
     ] {
         let body = prism(&pts, h);
-        let hollow = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-            .unwrap_or_else(|e| {
-                panic!(
-                    "{what} hollows, got {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            })
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", body.clone(), tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
+            panic!(
+                "{what} hollows, got {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        })
+        .body;
         let props = topo::mass_properties(
             &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
             tol,
@@ -442,6 +452,7 @@ fn r2a_one_curved_face_among_oblique_planes_takes_the_axial_door() {
         &finished("the operand", topo::Body::clone(&body.clone()), tol),
         t,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| {
         panic!(
@@ -478,7 +489,12 @@ fn r2a_straight_vertex_prism_through_shell_at_head() {
         &[(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         0.4,
     );
-    match topo::shell(&finished("the operand", body.clone(), tol), 0.05, tol) {
+    match topo::shell(
+        &finished("the operand", body.clone(), tol),
+        0.05,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(topo::Shelled { body: hollow, .. }) => {
             let props = topo::mass_properties(
                 &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),

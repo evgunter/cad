@@ -2285,7 +2285,9 @@ mod join_door {
                     })
             })
             .unwrap();
-        let out = crate::replace_face_offset(&mut body, far, 0.25, tol).unwrap();
+        let out =
+            crate::replace_face_offset(&mut body, far, 0.25, tol, geom_core::WorkAllowance::ONE)
+                .unwrap();
         assert!(out.joins.is_empty(), "{:?}", out.joins);
         assert_eq!(joinable_vertices(&body, band).unwrap(), vec![made.vertex]);
         assert_ne!(body.arena_counts(), whole, "the split stands");
@@ -2351,10 +2353,16 @@ mod join_door {
                 body.join_edges(band(), Tol::witness()).unwrap().len()
             }),
             ("replace_face_offset", |body, still| {
-                crate::replace_face_offset(body, still[0], 0.25, Tol::witness())
-                    .unwrap()
-                    .joins
-                    .len()
+                crate::replace_face_offset(
+                    body,
+                    still[0],
+                    0.25,
+                    Tol::witness(),
+                    geom_core::WorkAllowance::ONE,
+                )
+                .unwrap()
+                .joins
+                .len()
             }),
             ("offset_planes_together", |body, still| {
                 crate::offset_planes_together(body, &moved(body, still), band(), Tol::witness())

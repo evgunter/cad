@@ -62,6 +62,7 @@ fn probe_overthick_box_fails_loud() {
         ),
         1.9,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     );
     match r {
         Err(e) => println!(
@@ -90,6 +91,7 @@ fn probe_overhalf_slab_fails_loud() {
         &finished("the operand", operands::slab::<f64>(), Tol::witness()),
         0.6,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     );
     match r {
         Err(e) => println!(
@@ -117,6 +119,7 @@ fn probe_exact_half_slab_fails_loud() {
         &finished("the operand", operands::slab::<f64>(), Tol::witness()),
         0.5,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     );
     match r {
         Err(e) => println!(
@@ -158,6 +161,7 @@ fn probe_lshape_colliding_cavity_fails_loud() {
         &finished("the operand", l.clone(), Tol::witness()),
         0.6,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     );
     match r {
         Err(e) => println!(
@@ -206,6 +210,7 @@ fn probe_dumbbell_neck_collision_fails_loud() {
         &finished("the operand", db.clone(), Tol::witness()),
         0.3,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     );
     // **MAJ-1, closed (ordinal 82 -> fix pass).** At `259fde04` this
     // returned Ok, tier-3 VALIDATED, and reported volume 11.76 against
@@ -249,6 +254,7 @@ fn probe_shell_of_a_hollow_thickens_every_boundary() {
         &finished("the operand", hollow.clone(), Tol::witness()),
         0.05,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("a hollow operand thickens every boundary")
     .body;
@@ -318,6 +324,7 @@ fn probe_opened_box_census() {
         t,
         &[top],
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the PR's own green fixture")
     .body;
@@ -338,6 +345,7 @@ fn probe_opened_box_census() {
         t,
         &[top, bottom],
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the PR's own green fixture")
     .body;
@@ -362,6 +370,7 @@ fn probe_adjacent_two_face_opening() {
         t,
         &[top, side],
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => println!(
             "[probe] adjacent pair: typed refusal: {e_at}",
@@ -452,6 +461,7 @@ fn probe_opened_vessel_cup() {
         t,
         &top,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => panic!(
             "the revolved vessel cup must BUILD ({} top faces designated); the verb \
@@ -556,6 +566,7 @@ fn probe_stale_designation_refuses_typed() {
         0.25,
         &[foreign],
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("a stale designation must refuse");
     assert!(
@@ -587,8 +598,14 @@ fn probe_partial_group_refuses_and_leaves_body_untouched() {
 
     let mut work = v.clone();
     let before = format!("{work:?}");
-    let e = topo::replace_faces_offset(&mut work, &cyl[..1], -0.2, Tol::witness())
-        .expect_err("a partial group must refuse");
+    let e = topo::replace_faces_offset(
+        &mut work,
+        &cyl[..1],
+        -0.2,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("a partial group must refuse");
     assert!(
         matches!(e, topo::ReplaceFaceError::SharedSurfaceKey { .. }),
         "expected SharedSurfaceKey for the partial group, got {e_at}",
@@ -607,8 +624,14 @@ fn probe_partial_group_refuses_and_leaves_body_untouched() {
         .map(|(k, _)| k)
         .unwrap();
     let mixed = vec![cyl[0], cap];
-    let e = topo::replace_faces_offset(&mut work, &mixed, -0.2, Tol::witness())
-        .expect_err("a mixed group must refuse");
+    let e = topo::replace_faces_offset(
+        &mut work,
+        &mixed,
+        -0.2,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("a mixed group must refuse");
     assert!(
         matches!(e, topo::ReplaceFaceError::GroupChartsDiffer { .. }),
         "expected GroupChartsDiffer, got {e_at}",
@@ -621,8 +644,14 @@ fn probe_partial_group_refuses_and_leaves_body_untouched() {
     );
 
     // The empty group.
-    let e = topo::replace_faces_offset(&mut work, &[], -0.2, Tol::witness())
-        .expect_err("an empty group must refuse");
+    let e = topo::replace_faces_offset(
+        &mut work,
+        &[],
+        -0.2,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("an empty group must refuse");
     assert!(
         matches!(e, topo::ReplaceFaceError::EmptyGroup),
         "got {e_at}",
@@ -661,8 +690,14 @@ fn probe_late_err_leaves_body_untouched() {
         .unwrap();
     let mut work = elbow.clone();
     let before = format!("{work:?}");
-    let e = topo::replace_face_offset(&mut work, cap, -0.05, Tol::witness())
-        .expect_err("a seam's arc record cannot follow the moved corner");
+    let e = topo::replace_face_offset(
+        &mut work,
+        cap,
+        -0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("a seam's arc record cannot follow the moved corner");
     let topo::ReplaceFaceError::CarrierLaneUnsupported { what, .. } = e else {
         panic!(
             "expected the arc record's refusal, got {e_at}",

@@ -2046,8 +2046,10 @@ refused for what others spent before it, so questions may draw on one
 shared cap. Today's means: each cap is a constant of its own question,
 times one work factor, which the call states and the document does not
 record.
-*Not yet:* the code has neither the refusal nor the factor, and in a few
-places a spent bound starts another construction
+*Not yet:* the offset surface's fit is the one question whose caps read
+the factor and whose refusal says that a cap was reached. The other caps
+are constants, each with a refusal of its own, and in a few places a
+spent bound starts another construction
 (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
 
 **Every public mutation path preserves tier 1, checked at every

@@ -750,12 +750,13 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
         };
         for d in [0.05, -0.05] {
             let mut moved = bb.body.clone().into_body();
-            topo::replace_face_offset(&mut moved, flat, d, tol).unwrap_or_else(|e| {
-                panic!(
-                    "{op}, d = {d}: the flat face moves: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
+            topo::replace_face_offset(&mut moved, flat, d, tol, geom_core::WorkAllowance::ONE)
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "{op}, d = {d}: the flat face moves: {e_at}",
+                        e_at = e.render(geom_brep::recourse::Reading::Build)
+                    )
+                });
             let moved = topo::finish(topo::Built::of(moved), tol)
                 .unwrap_or_else(|e| panic!("{op}, d = {d}: the moved body is finished: {e:?}"));
             topo::validate_geometric(&moved, tol)

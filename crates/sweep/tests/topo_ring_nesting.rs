@@ -382,6 +382,7 @@ fn a_shelled_vessel_of_revolution_certifies_and_its_inverted_rim_does_not() {
         t,
         &top,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the vessel opens")
     .body;

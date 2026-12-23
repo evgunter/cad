@@ -173,8 +173,13 @@ fn r1p3_diagonal_voids_refuse_at_the_grown_footprint_gate() {
     let (_, voids) = roles(&body);
     assert_eq!(voids.len(), 2);
     let t = 0.15;
-    let e = topo::shell(&finished("the operand", body.clone(), tol()), t, tol())
-        .expect_err("the diagonal pair is read as facing");
+    let e = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("the diagonal pair is read as facing");
     let ShellError::WallClearance {
         face,
         other,
@@ -198,8 +203,13 @@ fn r1p3_diagonal_voids_refuse_at_the_grown_footprint_gate() {
     // Below the wall the same body builds: at t = 0.09 the walls need
     // 0.18 < 0.2 and the grown footprints (disjoint by 0.1 − 0.18 < 0)
     // overlap, but the gap decide passes.
-    let s = topo::shell(&finished("the operand", body.clone(), tol()), 0.09, tol())
-        .expect("clear of every wall");
+    let s = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        0.09,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("clear of every wall");
     assert_eq!(topo::validate_geometric(&s.body, tol()), Ok(()));
     assert_eq!(s.body.solids().count(), 3);
 }
@@ -235,8 +245,13 @@ fn r1p3_outer_shell_s_bend_refuses_above_the_wall_and_builds_below_it() {
     let riser_r = face_on(&s_bend, shell, (1.0, 0.0, 0.0), 1.0); // x = 1, y ∈ [0, 0.2]
     let riser_l = face_on(&s_bend, shell, (-1.0, 0.0, 0.0), -0.8); // x = 0.8, y ∈ [0.3, 0.5]
 
-    let e = topo::shell(&finished("the operand", s_bend.clone(), tol()), 0.12, tol())
-        .expect_err("the risers' offsets would cross");
+    let e = topo::shell(
+        &finished("the operand", s_bend.clone(), tol()),
+        0.12,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("the risers' offsets would cross");
     let ShellError::WallClearance {
         face, other, gap, ..
     } = e
@@ -256,8 +271,13 @@ fn r1p3_outer_shell_s_bend_refuses_above_the_wall_and_builds_below_it() {
     risers.sort();
     assert_eq!(named, risers, "the refusal names the two risers");
 
-    let s = topo::shell(&finished("the operand", s_bend.clone(), tol()), 0.09, tol())
-        .expect("below the wall it builds");
+    let s = topo::shell(
+        &finished("the operand", s_bend.clone(), tol()),
+        0.09,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("below the wall it builds");
     let out = &s.body;
     assert_eq!(topo::validate_geometric(out, tol()), Ok(()));
     let (o_r, _) = plane_of(out, s.naming.inner_of(riser_r).unwrap());
@@ -309,8 +329,13 @@ fn r1p1_cylindrical_void_in_a_box_through_the_axial_door() {
         "the box's sides parallel to the void's axis, its ends normal to it: the axial door"
     );
     let t = 0.1;
-    let s = topo::shell(&finished("the operand", hollow.clone(), tol()), t, tol())
-        .unwrap_or_else(|e| panic!("box with cylindrical void at t={t} hollows: {e:?}"));
+    let s = topo::shell(
+        &finished("the operand", hollow.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| panic!("box with cylindrical void at t={t} hollows: {e:?}"));
     let out = topo::test_support::finished("out", topo::Body::clone(&s.body), tol());
     let tier3 = topo::validate_geometric(&out, tol());
     let props = topo::mass_properties(&out, tol(), topo::test_support::pinned_resolution(tol()))
@@ -411,7 +436,7 @@ fn r1p6_open_a_void_ceiling_with_a_pillar_through_it() {
     let rings = body.get_face(ceiling).unwrap().rings.len();
     println!("[measured] the void's ceiling {ceiling:?} carries {rings} ring(s)");
     let t = 0.1;
-    match topo::shell_open(&body, t, &[ceiling], tol()) {
+    match topo::shell_open(&body, t, &[ceiling], tol(), geom_core::WorkAllowance::ONE) {
         Err(e) => println!(
             "[measured] open the holed void ceiling at t={t}: refuses {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -489,8 +514,13 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
     let top = face_on(&part, shell0, (0.0, 0.0, 1.0), 4.0);
 
     // 1. hollow it.
-    let first =
-        topo::shell(&finished("the operand", part.clone(), tol()), 0.25, tol()).expect("hollow");
+    let first = topo::shell(
+        &finished("the operand", part.clone(), tol()),
+        0.25,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("hollow");
     println!(
         "[e2e] hollow: solids={} shells={} thickened={:?}",
         first.body.solids().count(),
@@ -506,6 +536,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
         &finished("the operand", first.body.clone(), tol()),
         0.05,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("hollow twice");
     println!(
@@ -535,6 +566,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
         0.01,
         &[ceiling],
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("hollow, hollow, open is three verbs");
     let props = topo::mass_properties(
@@ -593,6 +625,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
         0.05,
         &[ceiling],
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("open the inner wall");
     let out = topo::test_support::finished("out", topo::Body::clone(&opened.body), tol());

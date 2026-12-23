@@ -89,8 +89,13 @@ fn r2_diagonal_voids_refuse_at_the_grown_footprint_gate() {
     // y; 2t = 0.6 exceeds both, so the grown footprints overlap and
     // the gap is short.
     let t = 0.3;
-    let e = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-        .expect_err("the diagonal pair is read as facing");
+    let e = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("the diagonal pair is read as facing");
     let ShellError::WallClearance {
         face, other, gap, ..
     } = e
@@ -135,8 +140,13 @@ fn r2_the_same_gate_hole_is_closed_on_a_single_shell_notched_operand() {
     assert_eq!(body.shells().count(), 1, "notches, not voids");
 
     let t = 0.3;
-    let e = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-        .expect_err("the notches' concave faces are read as facing");
+    let e = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("the notches' concave faces are read as facing");
     assert!(
         matches!(e, ShellError::WallClearance { .. }),
         "got {e_at}",
@@ -144,8 +154,13 @@ fn r2_the_same_gate_hole_is_closed_on_a_single_shell_notched_operand() {
     );
     // Below the wall it builds: at t = 0.1 the notch walls (0.4 apart
     // in x, footprints 0.5 apart in y) clear.
-    let s = topo::shell(&finished("the operand", body.clone(), tol), 0.1, tol)
-        .expect("clear of every wall");
+    let s = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        0.1,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("clear of every wall");
     assert_eq!(topo::validate_geometric(&s.body, tol), Ok(()));
     let props = topo::mass_properties(
         &topo::test_support::finished("the measured body", topo::Body::clone(&s.body), tol),
@@ -235,8 +250,13 @@ fn r2_a_thin_curved_wall_shells_silently_into_crossing_walls() {
     assert_eq!(body.shells().count(), 2, "outer plus one cylindrical void");
 
     let t = 0.15; // 2t = 0.30 > 0.20, the radial wall.
-    let shelled = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-        .expect("MEASURED: it builds silently");
+    let shelled = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("MEASURED: it builds silently");
     let out = topo::test_support::finished("out", topo::Body::clone(&shelled.body), tol);
     assert_eq!(topo::validate_geometric(&out, tol), Ok(()), "tier 3 green");
     assert_eq!(out.solids().count(), 2);
@@ -322,6 +342,7 @@ fn r2_an_island_under_its_walls_solid_is_refused_and_the_sorted_product_shells()
         ),
         0.25,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the small box shells")
     .body;
@@ -335,8 +356,13 @@ fn r2_an_island_under_its_walls_solid_is_refused_and_the_sorted_product_shells()
         2,
         "the island is a solid of its own"
     );
-    let shelled = topo::shell(&finished("the operand", cut_body.clone(), tol), 0.05, tol)
-        .expect("each solid shells");
+    let shelled = topo::shell(
+        &finished("the operand", cut_body.clone(), tol),
+        0.05,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("each solid shells");
     assert_eq!(
         shelled.body.solids().count(),
         3,
@@ -367,8 +393,13 @@ fn r2_each_thin_solid_pairs_its_own_voids_twin() {
     let voids = void_shells(&body);
     assert_eq!(voids.len(), 2);
 
-    let shelled = topo::shell(&finished("the operand", body.clone(), tol), 0.15, tol)
-        .expect("well clear of every wall");
+    let shelled = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        0.15,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("well clear of every wall");
     let out = &shelled.body;
     assert_eq!(out.solids().count(), 3);
     // `naming.inner` rows are (RESULT twin, SOURCE operand face).

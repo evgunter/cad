@@ -125,9 +125,14 @@ fn r1_e2e_box_beside_a_hollow_vessel_opened_on_its_void_ceiling() {
     );
 
     let t0 = 0.1;
-    let hollow = topo::shell(&finished("the operand", pair.clone(), tol()), t0, tol())
-        .expect("both solids hollow")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", pair.clone(), tol()),
+        t0,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("both solids hollow")
+    .body;
     let want = (24.0 - 1.8 * 2.8 * 3.8) + (pi * 2.0 - pi * 0.9 * 0.9 * 1.8);
     println!("[r1e2e-a] hollow volume {} want {want}", volume(&hollow));
     assert!(
@@ -150,13 +155,19 @@ fn r1_e2e_box_beside_a_hollow_vessel_opened_on_its_void_ceiling() {
     let (_, void) = outer_and_void_of(&hollow, ves);
 
     let t = 0.02;
-    let sealed = topo::shell(&finished("the operand", hollow.clone(), tol()), t, tol())
-        .expect("the sealed arm");
+    let sealed = topo::shell(
+        &finished("the operand", hollow.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the sealed arm");
     let opened = topo::shell_open(
         &finished("the operand", hollow.clone(), tol()),
         t,
         &cap(&hollow, void, y(), 1.9),
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the void ceiling opens");
 
@@ -202,9 +213,14 @@ fn r1_e2e_four_solids_hollowed_then_one_opened() {
     assert!((volume(&four) - 32.0).abs() < 1e-9);
 
     let t = 0.2;
-    let hollow = topo::shell(&finished("the operand", four.clone(), tol()), t, tol())
-        .expect("all four hollow")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", four.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("all four hollow")
+    .body;
     let want = 4.0 * (8.0 - 1.6 * 1.6 * 1.6);
     println!(
         "[r1e2e-b] four-solid hollow {} want {want}",
@@ -221,10 +237,16 @@ fn r1_e2e_four_solids_hollowed_then_one_opened() {
         t,
         &lid,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("one lid opens");
-    let sealed = topo::shell(&finished("the operand", four.clone(), tol()), t, tol())
-        .expect("the sealed arm");
+    let sealed = topo::shell(
+        &finished("the operand", four.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the sealed arm");
     assert_eq!(topo::validate_geometric(&opened.body, tol()), Ok(()));
     let m = mesh::tessellate(&opened.body, 5e-3, tol()).expect("tessellates");
     mesh::validate::check_mesh(&m).expect("watertight");

@@ -3304,14 +3304,15 @@ pub(crate) mod standing_tests {
     /// **The class of ending a standing offers**: an abort a defect, and
     /// a typed standing the ending its own recourse names
     /// ([`Refusal::recourse`]): a margin a sized tolerance, in band a
-    /// move, unsettled the last resort, a limit "not yet".
+    /// move, unsettled the last resort, a limit "not yet", a cap reached
+    /// a lever.
     fn standing_ends(standing: Result<Refusal, Aborts>) -> Ends {
         use geom_core::ladder::Ending;
         match standing {
             Err(Aborts) => Ends::Defect,
             Ok(refusal) => match refusal.recourse() {
                 Ending::Sized(_) => Ends::Sized,
-                Ending::Move => Ends::Lever,
+                Ending::Move | Ending::MoreWork(_) => Ends::Lever,
                 Ending::KernelLimit => Ends::KernelLimit,
                 Ending::NotYet => Ends::NotYet,
             },

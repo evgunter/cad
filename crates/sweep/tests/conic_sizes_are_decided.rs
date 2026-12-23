@@ -365,7 +365,13 @@ fn a_sphere_face_moved_past_every_finite_radius_refuses() {
         for face in faces {
             for d in [f64::INFINITY, f64::MAX, 1e306] {
                 let mut moved = body.clone();
-                let got = topo::replace_face_offset(&mut moved, face, d, t);
+                let got = topo::replace_face_offset(
+                    &mut moved,
+                    face,
+                    d,
+                    t,
+                    geom_core::WorkAllowance::ONE,
+                );
                 let reached = match (&got, d.is_infinite(), name) {
                     (
                         Err(
@@ -460,7 +466,13 @@ fn the_dome_moved_past_the_float_range_refuses_as_a_limit_at_interval() {
     for face in faces {
         for d in [1e306, 1e200, f64::MAX] {
             let mut moved = body.clone();
-            let got = topo::replace_face_offset(&mut moved, face, iv(d), t);
+            let got = topo::replace_face_offset(
+                &mut moved,
+                face,
+                iv(d),
+                t,
+                geom_core::WorkAllowance::ONE,
+            );
             let variant = matches!(
                 (&got, d == f64::MAX),
                 (Err(ReplaceFaceError::VertexBeyondRange { .. }), false)
@@ -504,18 +516,23 @@ fn a_joint_circle_moved_past_the_range_on_one_side_refuses() {
     assert!(wall.len() == 1 && dome.len() == 1, "one wall, one dome");
     let joint = |d: f64| {
         let moves: [(&[FaceKey], f64); 2] = [(&wall, d), (&dome, d)];
-        topo::offset_charts_edge_plans_for_tests(&body, &moves, Tol::witness())
-            .into_iter()
-            .filter(|(edge, _)| {
-                let halves = body.get_edge(*edge).expect("the edge resolves");
-                let sides: Vec<FaceKey> = [halves.he_plus, halves.he_minus]
-                    .into_iter()
-                    .filter_map(|he| body.face_of_half_edge(he))
-                    .collect();
-                sides.contains(&wall[0]) && sides.contains(&dome[0])
-            })
-            .map(|(_, plan)| plan)
-            .collect::<Vec<_>>()
+        topo::offset_charts_edge_plans_for_tests(
+            &body,
+            &moves,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .into_iter()
+        .filter(|(edge, _)| {
+            let halves = body.get_edge(*edge).expect("the edge resolves");
+            let sides: Vec<FaceKey> = [halves.he_plus, halves.he_minus]
+                .into_iter()
+                .filter_map(|he| body.face_of_half_edge(he))
+                .collect();
+            sides.contains(&wall[0]) && sides.contains(&dome[0])
+        })
+        .map(|(_, plan)| plan)
+        .collect::<Vec<_>>()
     };
     let far = joint(f64::MAX);
     assert!(

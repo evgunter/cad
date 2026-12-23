@@ -120,7 +120,13 @@ fn r2p2_the_apex_window_rows_inner_assertion_short_circuits() {
     ] {
         let faces = cone_faces(&body);
         let mut work = topo::Body::clone(&body);
-        match topo::replace_faces_offset(&mut work, &faces, -0.04, tol) {
+        match topo::replace_faces_offset(
+            &mut work,
+            &faces,
+            -0.04,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ) {
             Err(ReplaceFaceError::ApexWindow {
                 v_min,
                 v_max,
@@ -203,7 +209,7 @@ fn r2p5_the_rebaselined_row_asks_the_question_the_old_one_meant() {
         // negation rather than a product by −1.
         let realized = -(v_near + shift);
         let mut work = topo::Body::clone(&body);
-        let got = topo::replace_face_offset(&mut work, face, d, tol);
+        let got = topo::replace_face_offset(&mut work, face, d, tol, geom_core::WorkAllowance::ONE);
         println!("[r2p5] d={d:+}: shift={shift} v_near={v_near} realized={realized} -> {got:?}");
         if d < 0.0 {
             assert!(
@@ -271,6 +277,7 @@ fn r2p7_end_to_end_a_user_hollows_both_nappes_then_tries_the_per_chart_door() {
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         ) {
             Ok(topo::Shelled { body: h, .. }) => h,
             Err(e) => panic!(
@@ -308,7 +315,8 @@ fn r2p7_end_to_end_a_user_hollows_both_nappes_then_tries_the_per_chart_door() {
         // for to move ONE chart.
         let faces = cone_faces(&body);
         let mut work = topo::Body::clone(&body);
-        let got = topo::replace_faces_offset(&mut work, &faces, -T, tol);
+        let got =
+            topo::replace_faces_offset(&mut work, &faces, -T, tol, geom_core::WorkAllowance::ONE);
         println!("[r2p7] {what}: per-chart door on the same faces -> {got:?}");
     }
 }

@@ -171,8 +171,13 @@ fn r2_a_solid_inside_anothers_void_shells_and_never_gates() {
         "a solid inside a void is a valid body"
     );
     println!("[r2] roles of the nested operand: {:?}", roles(&body));
-    let s = topo::shell(&finished("the operand", body.clone(), tol()), t, tol())
-        .expect("both shell; the void wall and the cube face never gate");
+    let s = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("both shell; the void wall and the cube face never gate");
     let want = (box_volume(2.0, 3.0, 4.0) - box_volume(1.9, 2.9, 3.9))
         + (box_volume(1.6, 2.6, 3.6) - box_volume(1.5, 2.5, 3.5))
         + (box_volume(0.5, 0.5, 0.5) - box_volume(0.4, 0.4, 0.4));
@@ -202,8 +207,13 @@ fn r2_a_solid_inside_anothers_void_shells_and_never_gates() {
         &block(0.5, 0.5, 0.5, Tol::witness()),
         Vec3::new(2.02, 0.0, 0.0),
     );
-    topo::shell(&finished("the operand", thin.clone(), tol()), t, tol())
-        .expect("cross-solid 0.02 gap builds");
+    topo::shell(
+        &finished("the operand", thin.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("cross-solid 0.02 gap builds");
 }
 
 // ---------------------------------------------------------------------
@@ -217,13 +227,25 @@ fn r2_a_solid_inside_anothers_void_shells_and_never_gates() {
 #[test]
 fn r2_roles_are_read_per_hollow_solid_and_never_for_a_plain_one() {
     let pair = beside(&hollow_box(), &block(2.0, 3.0, 4.0, Tol::witness()), 10.0);
-    topo::shell(&finished("the operand", pair.clone(), tol()), 0.05, tol()).expect("shells");
+    topo::shell(
+        &finished("the operand", pair.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("shells");
     let plain = beside(
         &block(2.0, 3.0, 4.0, Tol::witness()),
         &block(2.0, 3.0, 4.0, Tol::witness()),
         10.0,
     );
-    topo::shell(&finished("the operand", plain.clone(), tol()), 0.05, tol()).expect("shells");
+    topo::shell(
+        &finished("the operand", plain.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("shells");
 }
 
 #[test]
@@ -301,9 +323,14 @@ fn hollow_vessel_want(t1: f64, t: f64, r: f64, h: f64, lid: bool) -> f64 {
 fn r2_lift_on_the_vessels_void_ceiling_alone_and_beside_a_box() {
     let y = Vec3::new(0.0, 1.0, 0.0);
     let (t1, t) = (0.1, 0.02);
-    let hv = topo::shell(&finished("the operand", vessel(1.0, 2.0), tol()), t1, tol())
-        .unwrap()
-        .body;
+    let hv = topo::shell(
+        &finished("the operand", vessel(1.0, 2.0), tol()),
+        t1,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap()
+    .body;
     let (_, void) = outer_and_void(&hv);
     let ceiling = cap(&hv, void, y, 2.0 - t1);
 
@@ -312,6 +339,7 @@ fn r2_lift_on_the_vessels_void_ceiling_alone_and_beside_a_box() {
         t,
         &ceiling,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the void ceiling opens");
     let props = topo::mass_properties(
@@ -349,13 +377,19 @@ fn r2_lift_on_the_vessels_void_ceiling_alone_and_beside_a_box() {
         (rs, voids[0])
     };
     let ceiling = cap(&pair, void, y, 2.0 - t1);
-    let sealed =
-        topo::shell(&finished("the operand", pair.clone(), tol()), t, tol()).expect("sealed");
+    let sealed = topo::shell(
+        &finished("the operand", pair.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("sealed");
     let opened = topo::shell_open(
         &finished("the operand", pair.clone(), tol()),
         t,
         &ceiling,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("opened on the vessel's void ceiling");
     // By OPERAND key: the box's entities survive under their keys in
@@ -413,6 +447,7 @@ fn r2_no_solid_is_only_the_empty_operand() {
         0.05,
         &[],
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_err();
     assert!(matches!(e, ShellError::NoSolid));
@@ -427,8 +462,13 @@ fn r2_no_solid_is_only_the_empty_operand() {
         10.0,
     );
     let three = beside(&two, &block(2.0, 3.0, 4.0, Tol::witness()), 20.0);
-    let s = topo::shell(&finished("the operand", three.clone(), tol()), 0.05, tol())
-        .expect("three build");
+    let s = topo::shell(
+        &finished("the operand", three.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("three build");
     assert_eq!(s.body.solids().count(), 3);
 }
 
@@ -454,8 +494,13 @@ fn r2_solid_order_assertion_on_a_body_with_a_freed_solid_slot() {
     println!("[r2] freed slot: solid order {order:?} (third = {third:?})");
     assert_eq!(order.len(), 2);
     assert_eq!(topo::validate_geometric(&body, tol()), Ok(()));
-    let s = topo::shell(&finished("the operand", body.clone(), tol()), 0.05, tol())
-        .expect("a freed slot in the arena is not a reorder");
+    let s = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("a freed slot in the arena is not a reorder");
     assert_eq!(s.body.solids().count(), 2);
     let one_wall = box_volume(2.0, 3.0, 4.0) - box_volume(1.9, 2.9, 3.9);
     assert!((volume(&s.body) - 2.0 * one_wall).abs() < 1e-12);
@@ -469,8 +514,13 @@ fn r2_solid_order_assertion_on_a_body_with_a_freed_solid_slot() {
     );
     let order: Vec<SolidKey> = body.solids().map(|(k, _)| k).collect();
     println!("[r2] reused slot: solid order {order:?} (reused = {reused:?})");
-    let s =
-        topo::shell(&finished("the operand", body.clone(), tol()), 0.05, tol()).expect("builds");
+    let s = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("builds");
     assert_eq!(s.body.solids().count(), 3);
     assert!((volume(&s.body) - 3.0 * one_wall).abs() < 1e-12);
 }
@@ -546,6 +596,7 @@ fn r2_e2e_consumer_seat() {
         &finished("the operand", assembly.clone(), tol()),
         0.05,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("both parts hollow in one call");
     let want = one_wall(0.05) + PI * (1.0 * 2.0 - 0.95 * 0.95 * 1.9);
@@ -575,11 +626,18 @@ fn r2_e2e_consumer_seat() {
     tess("1 (two hollow parts)", &hollowed.body);
 
     // ---- 2. Hollow, hollow, open on a box. ----
-    let first = topo::shell(&finished("the operand", part_a.clone(), tol()), 0.25, tol()).unwrap();
+    let first = topo::shell(
+        &finished("the operand", part_a.clone(), tol()),
+        0.25,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap();
     let second = topo::shell(
         &finished("the operand", first.body.clone(), tol()),
         0.05,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap();
     // Naming "the ceiling of the innermost cavity": the operand's top
@@ -609,6 +667,7 @@ fn r2_e2e_consumer_seat() {
         0.01,
         &[inner_ceiling],
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("hollow, hollow, open");
     let want = (box_volume(2.0, 3.0, 4.0) - box_volume(1.98, 2.98, 3.98))
@@ -633,6 +692,7 @@ fn r2_e2e_consumer_seat() {
         0.01,
         &[outer_of_innermost],
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("opens on the outer side too");
     // That twin is the ceiling of S2's OUTER shell (1.6 × 2.6 × 3.6), so
@@ -662,6 +722,7 @@ fn r2_e2e_consumer_seat() {
         0.02,
         &b_inner_ceiling,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("opened on the vessel's inner wall");
     // BOTH solids shell again: the box's thin solid becomes two more.
@@ -789,8 +850,13 @@ fn r2_move_shells_to_new_solid_keeps_every_chart_and_the_slab_thickens() {
     );
     assert_eq!(topo::validate_geometric(&body, tol()), Ok(()));
 
-    let shelled = topo::shell(&finished("the operand", body.clone(), tol()), 0.05, tol())
-        .expect("the split slab as two solids shells");
+    let shelled = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the split slab as two solids shells");
     assert_eq!(
         shelled.body.solids().count(),
         2,
@@ -819,7 +885,7 @@ fn r2_replace_faces_offset_on_one_solids_wearers_leaves_the_other_on_the_old_key
     );
     let before = volume(&body);
 
-    topo::replace_faces_offset(&mut body, &mine, -0.1, tol())
+    topo::replace_faces_offset(&mut body, &mine, -0.1, tol(), geom_core::WorkAllowance::ONE)
         .expect("one solid's wearers of a shared chart offset together");
 
     assert_ne!(
@@ -1010,8 +1076,13 @@ fn in_solid(body: &Body<f64>, solid: SolidKey, q: Point3<f64>) -> topo::SolidCon
 #[test]
 fn r2_two_solids_on_one_chart_with_opposed_senses_shell_independently() {
     let (body, ..) = opposed_pair();
-    let shelled = topo::shell(&finished("the operand", body.clone(), tol()), 0.1, tol())
-        .expect("each solid thickens on its own");
+    let shelled = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        0.1,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("each solid thickens on its own");
     assert_eq!(shelled.body.solids().count(), 2);
     assert_volume(&shelled.body, 2.0 * (1.0 - 0.8 * 0.8 * 0.8), "shelled");
     assert_eq!(topo::validate_geometric(&shelled.body, tol()), Ok(()));
@@ -1039,6 +1110,7 @@ fn r2_open_on_a_chart_two_solids_share_opens_only_the_named_solids() {
             t,
             &faces,
             tol(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -1071,6 +1143,7 @@ fn r2_open_on_a_chart_two_solids_share_opens_only_the_named_solids() {
             t,
             &faces,
             tol(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -1163,16 +1236,18 @@ fn r2_three_solids_on_one_sphere_chart_open_additively() {
     };
     let (top_cap, zone_up, zone_down, bottom_cap) = (at(0.5), at(0.3), at(-0.3), at(-0.5));
     let t = 0.05;
-    let closed = topo::shell(&body, t, tol).expect("the three pieces shell");
+    let closed =
+        topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE).expect("the three pieces shell");
     assert_eq!(topo::validate_geometric(&closed.body, tol), Ok(()));
     let closed = volume(&closed.body);
     let delta = |faces: &[FaceKey]| -> f64 {
-        let s = topo::shell_open(&body, t, faces, tol).unwrap_or_else(|e| {
-            panic!(
-                "opened at {faces:?}: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        let s = topo::shell_open(&body, t, faces, tol, geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| {
+                panic!(
+                    "opened at {faces:?}: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
         assert_eq!(topo::validate_geometric(&s.body, tol), Ok(()));
         assert_eq!(s.body.solids().count(), 3, "opened at {faces:?}");
         volume(&s.body) - closed
@@ -1226,7 +1301,14 @@ fn r2_replace_faces_offset_scopes_to_the_solid_across_shells_and_solids() {
     let mut one = split_slab(false);
     let solid = one.solids().next().unwrap().0;
     let tops = plane_face_at_z(&one, solid, 1.0);
-    let e = topo::replace_faces_offset(&mut one.clone(), &tops[..1], -0.1, tol()).unwrap_err();
+    let e = topo::replace_faces_offset(
+        &mut one.clone(),
+        &tops[..1],
+        -0.1,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_err();
     assert!(
         matches!(e, topo::ReplaceFaceError::SharedSurfaceKey { .. }),
         "one shell's wearer of the solid's chart: {e_at}",
@@ -1242,7 +1324,8 @@ fn r2_replace_faces_offset_scopes_to_the_solid_across_shells_and_solids() {
     .met()
     .expect("the pinned resolution is met")
     .volume;
-    topo::replace_faces_offset(&mut one, &tops, -0.1, tol()).expect("both of the solid's wearers");
+    topo::replace_faces_offset(&mut one, &tops, -0.1, tol(), geom_core::WorkAllowance::ONE)
+        .expect("both of the solid's wearers");
     // Two pieces under one solid is tier 3's refusal by count; tiers 1
     // and 2 hold.
     assert_eq!(topo::validate_closed(&one), Ok(()));
@@ -1268,13 +1351,21 @@ fn r2_replace_faces_offset_scopes_to_the_solid_across_shells_and_solids() {
     ]
     .concat();
     let before = volume(&two);
-    topo::replace_faces_offset(&mut two, &both, -0.1, tol()).expect("both solids' wearers");
+    topo::replace_faces_offset(&mut two, &both, -0.1, tol(), geom_core::WorkAllowance::ONE)
+        .expect("both solids' wearers");
     assert_eq!(topo::test_support::validate_completed(&two, tol()), Ok(()));
     assert_volume(&two, before - 2.0 * 2.5 * 0.1, "two solids, both tops");
 
     let (mut pair, down, up, top, _) = opposed_pair();
     let before = volume(&pair);
-    topo::replace_faces_offset(&mut pair, &[top], -0.1, tol()).expect("the lower's top alone");
+    topo::replace_faces_offset(
+        &mut pair,
+        &[top],
+        -0.1,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the lower's top alone");
     assert_eq!(topo::test_support::validate_completed(&pair, tol()), Ok(()));
     assert_volume(&pair, before - 0.1, "opposed pair: the lower shrinks only");
     use topo::SolidContainment::{In, Out};

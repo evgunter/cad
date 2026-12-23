@@ -158,8 +158,13 @@ fn r2_e2e_box_beside_vessel_opened_on_the_vessels_void_ceiling() {
     let ves_shell = pair.shells_of_solid(ves).unwrap()[0];
     let top = cap(&pair, ves_shell, Vec3::new(0.0, 1.0, 0.0), 2.0);
 
-    let hollow =
-        topo::shell(&finished("the operand", pair.clone(), tol()), t, tol()).expect("hollow both");
+    let hollow = topo::shell(
+        &finished("the operand", pair.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("hollow both");
     let want1 =
         (box_volume(2.0, 3.0, 4.0) - box_volume(1.9, 2.9, 3.9)) + (cyl(1.0, 2.0) - cyl(0.95, 1.9));
     println!(
@@ -182,6 +187,7 @@ fn r2_e2e_box_beside_vessel_opened_on_the_vessels_void_ceiling() {
         t2,
         &chart,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("open the vessel's void ceiling while the box stays sealed");
     let took = started.elapsed();
@@ -224,8 +230,13 @@ fn r2_e2e_four_solids_hollowed_once_then_one_opened() {
     assert_eq!(four.solids().count(), 4);
 
     let started = Instant::now();
-    let hollow = topo::shell(&finished("the operand", four.clone(), tol()), t, tol())
-        .expect("four solids hollow in one call");
+    let hollow = topo::shell(
+        &finished("the operand", four.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("four solids hollow in one call");
     let took_hollow = started.elapsed();
     let want1 = (box_volume(2.0, 3.0, 4.0) - box_volume(1.9, 2.9, 3.9))
         + (cyl(1.0, 2.0) - cyl(0.95, 1.9))
@@ -250,6 +261,7 @@ fn r2_e2e_four_solids_hollowed_once_then_one_opened() {
         t2,
         &lid,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("one lid opens while the other three solids shell sealed");
     let took_open = started.elapsed();
@@ -452,6 +464,7 @@ fn r2_subset_pass_leaves_a_retired_half_edges_row_and_the_whole_pass_drops_it() 
         0.2,
         &top,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("opens")
     .body;

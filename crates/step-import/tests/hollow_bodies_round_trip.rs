@@ -127,10 +127,15 @@ fn axis_y() -> RevolveAxis<f64> {
 
 /// `body` hollowed by the shell verb at `thickness`.
 fn shelled(body: Body<f64>, thickness: f64, tol: Tol) -> Body<f64> {
-    topo::shell(&finished("the operand", body, tol), thickness, tol)
-        .expect("the body shells")
-        .body
-        .into_body()
+    topo::shell(
+        &finished("the operand", body, tol),
+        thickness,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the body shells")
+    .body
+    .into_body()
 }
 
 #[test]

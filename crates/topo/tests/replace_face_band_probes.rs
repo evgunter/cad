@@ -29,8 +29,14 @@ fn commit(eps: f64, k: f64) -> Tol {
 /// recourse and without the carrier's own repairs.
 fn both_doors_refuse(tol: Tol, want: BandError) {
     let mut body = Body::<f64>::new();
-    let group = topo::replace_faces_offset(&mut body, &[], 0.1, tol);
-    let single = topo::replace_face_offset(&mut body, FaceKey::default(), 0.1, tol);
+    let group = topo::replace_faces_offset(&mut body, &[], 0.1, tol, geom_core::WorkAllowance::ONE);
+    let single = topo::replace_face_offset(
+        &mut body,
+        FaceKey::default(),
+        0.1,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    );
     for (door, got) in [
         ("replace_faces_offset", group),
         ("replace_face_offset", single),

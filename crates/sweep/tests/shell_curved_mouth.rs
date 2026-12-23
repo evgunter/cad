@@ -35,7 +35,13 @@ fn open(
     t: f64,
 ) -> Result<topo::Shelled<f64>, ShellError<f64>> {
     let tol = Tol::witness();
-    topo::shell_open(&finished("the operand", body.clone(), tol), t, faces, tol)
+    topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        t,
+        faces,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
 }
 
 /// The volume of a spherical cap of height `h` on a sphere of radius `rho`.
@@ -455,9 +461,14 @@ fn a_cone_tip_shells_through_its_apex_on_either_nappe() {
             (p.enclosure.volume, p.enclosure.volume_pad)
         };
 
-        let sealed = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-            .unwrap_or_else(|e| panic!("{what}: the sealed hollow builds, got {e:?}"))
-            .body;
+        let sealed = topo::shell(
+            &finished("the operand", body.clone(), tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("{what}: the sealed hollow builds, got {e:?}"))
+        .body;
         assert_eq!(
             topo::validate_geometric(&sealed, tol),
             Ok(()),
@@ -552,9 +563,14 @@ fn a_tangent_dome_shells_at_its_tangent_circle() {
         let solid =
             |rad: f64, base: f64| PI * rad * rad * (h - base) + 2.0 * PI * rad.powi(3) / 3.0;
         let sealed_want = solid(r, 0.0) - solid(a, t);
-        let hollow = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-            .unwrap_or_else(|e| panic!("r = {r}: the dome shells, got {e:?}"))
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", body.clone(), tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("r = {r}: the dome shells, got {e:?}"))
+        .body;
         assert_eq!(
             topo::validate_geometric(&hollow, tol),
             Ok(()),
@@ -629,9 +645,14 @@ fn a_dome_short_of_tangent_shells_at_its_upper_root() {
         let corner = centre + (inner * inner - a * a).sqrt();
         let outer = PI * r * r * h + cap_volume(rho, rho - (h - centre));
         let cavity = PI * a * a * (corner - t) + cap_volume(inner, inner - (corner - centre));
-        let hollow = topo::shell(&finished("the operand", body, tol), t, tol)
-            .unwrap_or_else(|e| panic!("gap = {gap:e}: the dome shells, got {e:?}"))
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", body, tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("gap = {gap:e}: the dome shells, got {e:?}"))
+        .body;
         assert_eq!(
             topo::validate_geometric(&hollow, tol),
             Ok(()),
@@ -976,9 +997,14 @@ fn a_voids_band_wall_opens_to_two_bands_of_its_twin() {
     let tol = Tol::witness();
     let (ri, ro, h, s, t) = (0.3, 0.5, 0.4, 0.08, 0.02);
     let tube = crate::common::shell_operands::tube(ri, ro, h);
-    let hollow = topo::shell(&finished("the tube", tube, tol), s, tol)
-        .expect("the tube shells sealed")
-        .body;
+    let hollow = topo::shell(
+        &finished("the tube", tube, tol),
+        s,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the tube shells sealed")
+    .body;
     let (vi, vo, vh) = (ri + s, ro - s, h - 2.0 * s);
     let outer_wall = annulus(ri, ro, h) - annulus(ri + t, ro - t, h - 2.0 * t);
     for (what, radius, dilated) in [

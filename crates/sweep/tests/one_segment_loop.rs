@@ -1274,17 +1274,18 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
     )
     .expect("the strut is the tube's wrap column");
     let d = 0.05;
-    let spec = topo::offset_edge_specs_for_tests(&body, wall, d, tol())
-        .into_iter()
-        .find(|(edge, _)| *edge == strut)
-        .map(|(_, spec)| spec)
-        .expect("the wrap edge is on the wall's boundary")
-        .unwrap_or_else(|e| {
-            panic!(
-                "the wrap edge plans: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+    let spec =
+        topo::offset_edge_specs_for_tests(&body, wall, d, tol(), geom_core::WorkAllowance::ONE)
+            .into_iter()
+            .find(|(edge, _)| *edge == strut)
+            .map(|(_, spec)| spec)
+            .expect("the wrap edge is on the wall's boundary")
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the wrap edge plans: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
     assert!(
         matches!(
             spec.description,

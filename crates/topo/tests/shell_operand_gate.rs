@@ -17,7 +17,7 @@
 
 use crate::common;
 
-use geom_core::{Tol, Vec2};
+use geom_core::{Tol, Vec2, WorkAllowance};
 use topo::{
     AtRestBody, Body, FaceKey, ShellDoor, ShellError, Shelled, ValidationError, mass_properties,
     shell,
@@ -26,12 +26,13 @@ use topo::{
 /// What every shell door answers at `f64`.
 type Answer = Result<Shelled<f64>, ShellError<f64>>;
 /// The sealed door's operand type at a certifying scalar.
-const _: fn(&AtRestBody<f64>, f64, Tol) -> Answer = shell::<AtRestBody<f64>>;
+const _: fn(&AtRestBody<f64>, f64, Tol, WorkAllowance) -> Answer = shell::<AtRestBody<f64>>;
 /// The opened door's.
-const _: fn(&AtRestBody<f64>, f64, &[FaceKey], Tol) -> Answer = topo::shell_open::<AtRestBody<f64>>;
+const _: fn(&AtRestBody<f64>, f64, &[FaceKey], Tol, WorkAllowance) -> Answer =
+    topo::shell_open::<AtRestBody<f64>>;
 /// The seat's door, which hands its operand to `shell_open`.
 type Door = ShellDoor<f64>;
-const _: fn(Door, &AtRestBody<f64>, f64, &[FaceKey], Tol) -> Answer =
+const _: fn(Door, &AtRestBody<f64>, f64, &[FaceKey], Tol, WorkAllowance) -> Answer =
     <Door as topo::ShellDoorOf<f64>>::open;
 
 /// The triangle (0,0), 80°, 190° on the unit circle, counterclockwise
@@ -83,7 +84,8 @@ fn the_counterclockwise_wedge_shells_to_its_closed_form_wall() {
 
     let operand =
         topo::finish(topo::Built::of(wedge(true)), tol).expect("the wedge is a finished body");
-    let shelled = shell(&operand, t, tol).expect("the counterclockwise wedge shells");
+    let shelled = shell(&operand, t, tol, geom_core::WorkAllowance::ONE)
+        .expect("the counterclockwise wedge shells");
     let volume = mass_properties(
         &topo::test_support::finished("the measured body", shelled.body.clone(), tol),
         tol,

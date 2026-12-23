@@ -419,15 +419,15 @@ pub struct BestBound {
 ///    over all the rounds ([`OFFSET_FIT_WORK`]). A stall on the same
 ///    round speaks instead, so this face never speaks for a round the
 ///    stall rule refused.
-/// 1. **A cap stopped the next round after a round that had not lowered
+/// 2. **A cap stopped the next round after a round that had not lowered
 ///    the bound** — [`Self::IdleAtWall`]. One idle round is neither a
 ///    stall nor a bound still falling, so it claims no reached cap
 ///    (DESIGN `[failure]`: a search that cannot tell the two apart says
 ///    that refining had stopped narrowing).
-/// 2. **Two rounds in a row did not lower the lowest bound, or the
+/// 3. **Two rounds in a row did not lower the lowest bound, or the
 ///    both-directions step could not grow the schedule at all** —
 ///    [`Self::RefinementStalled`]; no lever, more rounds cannot help.
-/// 3. **The last round's bound is not finite** —
+/// 4. **The last round's bound is not finite** —
 ///    [`Self::BoundNotFinite`], when a wall stopped the loop or on a
 ///    stall with no finite round behind it; it
 ///    carries the smallest finite bound any round
@@ -2874,7 +2874,8 @@ mod tests {
 
         // The first grid that carries a finite bound, which is also
         // the grid a `1e-3` request certifies at.
-        let (fit, cert) = super::fit_offset_at(&base, d, 1e-3, band).unwrap();
+        let (fit, cert) =
+            super::fit_offset_at(&base, d, 1e-3, band, super::WorkAllowance::ONE).unwrap();
         assert_eq!((cert.rounds, cert.cells), (4, 308));
         let comp = Composite::build(&base, &fit, d).unwrap();
         let (su, sv, sup) = sup_cell(&comp, reg.floor, d, ELow::Witness);
@@ -2917,7 +2918,9 @@ mod tests {
         // (`8.44e-7`; the componentwise assembly read `7.80e-7` and the
         // witness `8.40e-7`), and the sup is carried by `τ`, which this
         // bound does not reach.
-        let (fit5, cert5) = super::fit_offset_at(&base, d, sup.next_down(), band).unwrap();
+        let (fit5, cert5) =
+            super::fit_offset_at(&base, d, sup.next_down(), band, super::WorkAllowance::ONE)
+                .unwrap();
         assert_eq!((cert5.rounds, cert5.cells), (5, 364));
         let comp5 = Composite::build(&base, &fit5, d).unwrap();
         let (su5, sv5, sup5) = sup_cell(&comp5, reg.floor, d, ELow::Witness);
@@ -3225,7 +3228,8 @@ mod tests {
         const N: usize = 5;
         let band = Band::linear(Tol::witness()).unwrap();
         let (name, base, d, tol) = ("qc", quarter_cylinder(), 1e-6, 1e-3);
-        let (fit, _) = super::fit_offset_at(&base, d, tol, band).unwrap();
+        let (fit, _) =
+            super::fit_offset_at(&base, d, tol, band, super::WorkAllowance::ONE).unwrap();
         let comp = Composite::build(&base, &fit, d).unwrap();
         let (nu, nv) = comp.x.cell_counts();
         let box_sup = |ch: &[geom_core::spline::compose::patch::PatchSpans; 3], su, sv| {
@@ -3303,7 +3307,8 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         const N: usize = 11;
         let (name, base, d, tol) = ("qc", quarter_cylinder(), 1e-6, 1e-3);
-        let (fit, _) = super::fit_offset_at(&base, d, tol, band).unwrap();
+        let (fit, _) =
+            super::fit_offset_at(&base, d, tol, band, super::WorkAllowance::ONE).unwrap();
         let comp = Composite::build(&base, &fit, d).unwrap();
         let (nu, nv) = comp.x.cell_counts();
         let (mut worst, mut worst_at, mut checked) = (0.0f64, (0usize, 0usize), 0usize);
@@ -3552,14 +3557,21 @@ mod tests {
         let (d, tol) = (0.3, 1e-3);
         let band = Band::linear(Tol::witness()).unwrap();
         let unit = quarter_cylinder();
-        let (_, cert) = super::fit_offset_at(&unit, d, tol, band).unwrap();
-        let (_, scaled) = super::fit_offset_at(&weights_times_pow2(&unit, -300), d, tol, band)
-            .unwrap_or_else(|e| {
-                panic!(
-                    "the 2^-300 face refused: {e_at}",
-                    e_at = e.render(crate::recourse::Reading::Build)
-                )
-            });
+        let (_, cert) =
+            super::fit_offset_at(&unit, d, tol, band, super::WorkAllowance::ONE).unwrap();
+        let (_, scaled) = super::fit_offset_at(
+            &weights_times_pow2(&unit, -300),
+            d,
+            tol,
+            band,
+            super::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
+            panic!(
+                "the 2^-300 face refused: {e_at}",
+                e_at = e.render(crate::recourse::Reading::Build)
+            )
+        });
         assert_eq!(scaled.rounds, 3, "the 2^-300 face's rounds");
         assert_eq!(
             scaled.hull_sup.to_bits(),
@@ -3607,13 +3619,27 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod recourse_tests {
-    use super::{BestBound, OffsetFitError, OffsetFitWall, OffsetLimb};
+    use super::{BestBound, OffsetFitError, OffsetLimb};
     use crate::offset_meters::MeterError;
     use crate::patch_bound::PatchBoundError;
     use crate::recourse::{Classified, NARROW_SPAN_RECOURSE, Reading, Refused};
     use geom::curves::fit::FitError;
+    use geom_core::descent::{Capped, Descent};
     use geom_core::spline::SplineError;
-    use geom_core::{BandError, BandField};
+    use geom_core::work::{Cap, RanOut};
+    use geom_core::{BandError, BandField, WorkAllowance};
+
+    /// A cap of `size` run dry with `spent` of it used, at a factor of 1.
+    fn dry(unit: &'static str, size: usize, spent: usize) -> RanOut {
+        WorkAllowance::ONE
+            .of(Cap::new("a_cap", unit, size))
+            .ran_out(spent)
+    }
+
+    /// The same, met while the bound still fell.
+    fn capped(out: RanOut) -> Capped {
+        Descent::after(None, 2e-9, ()).capped(out).unwrap()
+    }
 
     /// **The recourse claim for the carrier tier 3 renders whole.**
     /// `ValidationError::ApproxCertification { error }` contributes a
@@ -3655,6 +3681,7 @@ mod recourse_tests {
             "larger magnitude",
             "less extreme",
             "widen",
+            "allow more work",
         ];
         let meter = MeterError::NormalFloor {
             floor: 0.0,
@@ -3699,11 +3726,11 @@ mod recourse_tests {
             },
             OffsetFitError::NonFiniteSample { uv: (0.5, 0.5) },
             OffsetFitError::SeedOverCap {
-                cap: 64,
+                capped: Descent::<()>::not_begun(dry("samples", 64, 0)).unwrap(),
                 grid: (9, 8),
             },
             OffsetFitError::WallReached {
-                wall: OffsetFitWall::SampleCap { cap: 64 },
+                capped: capped(dry("samples", 64, 60)),
                 rounds: 3,
                 grid: (64, 5),
                 achieved: 2e-9,
@@ -3714,10 +3741,18 @@ mod recourse_tests {
                 },
             },
             OffsetFitError::WallReached {
-                wall: OffsetFitWall::Work {
-                    budget: 512,
-                    spent: 480,
+                capped: capped(dry("samples fitted in total", 512, 480)),
+                rounds: 3,
+                grid: (32, 5),
+                achieved: 1.5e-9,
+                tolerance: 1e-9,
+                best: BestBound {
+                    bound: 1.5e-9,
+                    grid: (32, 5),
                 },
+            },
+            OffsetFitError::IdleAtWall {
+                out: dry("samples", 64, 60),
                 rounds: 3,
                 grid: (32, 5),
                 achieved: 2e-9,
@@ -3788,8 +3823,8 @@ mod recourse_tests {
             OffsetFitError::Band(bands[0]),
             OffsetFitError::Band(bands[1]),
         ];
-        // Fourteen variants; `Fit` at its two narrow-span arms and an
-        // unproven one, `WallReached` at both walls, which the
+        // Fifteen variants; `Fit` at its two narrow-span arms and an
+        // unproven one, `WallReached` at both caps, which the
         // message names in two different words, `BoundNotFinite` at
         // both of its `best` cases, which are two different messages sending the caller
         // to two different repairs, `Limb` at both limbs, which the
@@ -3797,7 +3832,7 @@ mod recourse_tests {
         // which it names as no number, `MintLimb` at its limb's NaN and
         // finite bounds, and `Band` at both arms `Band::linear` can
         // return.
-        assert_eq!(arms.len(), 22, "an arm was added without a row here");
+        assert_eq!(arms.len(), 23, "an arm was added without a row here");
         for arm in &arms {
             let msg = arm.render(crate::recourse::Reading::Build);
             let delegated = match arm {
@@ -3901,9 +3936,14 @@ mod recourse_tests {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod scripted_rounds {
     use super::{
-        OFFSET_FIT_SAMPLE_CAP, OFFSET_FIT_WORK, OffsetFitError, OffsetFitWall, Report,
+        OFFSET_FIT_SAMPLE_CAP, OFFSET_FIT_WORK, OffsetFitError, Report, WorkAllowance,
         refine_rounds_at,
     };
+    use core::num::NonZeroU32;
+
+    fn times(factor: u32) -> WorkAllowance {
+        WorkAllowance::times(NonZeroU32::new(factor).unwrap())
+    }
 
     /// Runs the loop from a 3 × 3 seed at chart speeds `speeds`, round
     /// `k` reporting `bound(k)` against a tolerance of 1, with one
@@ -3915,23 +3955,35 @@ mod scripted_rounds {
         whole: bool,
         bound: impl Fn(usize) -> f64,
     ) -> Result<usize, OffsetFitError> {
+        run_allowed(times(1), speeds, whole, bound)
+    }
+
+    /// [`run_over`] at `allowance`.
+    fn run_allowed(
+        allowance: WorkAllowance,
+        speeds: (f64, f64),
+        whole: bool,
+        bound: impl Fn(usize) -> f64,
+    ) -> Result<usize, OffsetFitError> {
         run_from(
             (vec![0.0, 0.5, 1.0], vec![0.0, 0.5, 1.0]),
+            allowance,
             speeds,
             whole,
             bound,
         )
     }
 
-    /// [`run_over`] from the seed `seed`.
+    /// [`run_allowed`] from the seed `seed`.
     fn run_from(
         seed: (Vec<f64>, Vec<f64>),
+        allowance: WorkAllowance,
         speeds: (f64, f64),
         whole: bool,
         bound: impl Fn(usize) -> f64,
     ) -> Result<usize, OffsetFitError> {
         let mut k = 0;
-        refine_rounds_at(seed, speeds, 0.1, 1.0, |us, vs| {
+        refine_rounds_at(seed, speeds, 0.1, 1.0, allowance, |us, vs| {
             let hull_sup = bound(k);
             k += 1;
             let (u1, v1) = if whole {
@@ -4041,7 +4093,7 @@ mod scripted_rounds {
     fn a_fallback_marking_is_not_an_idle_round() {
         let seed = (vec![0.0, 0.5, 1.0], vec![0.0, 5e-324, 1.0]);
         assert_eq!(
-            run_from(seed, (0.0, 1.0), false, script(&[5.0, 6.0, 0.5])).unwrap(),
+            run_from(seed, times(1), (0.0, 1.0), false, script(&[5.0, 6.0, 0.5])).unwrap(),
             2
         );
     }
@@ -4075,32 +4127,46 @@ mod scripted_rounds {
     #[test]
     fn a_seed_over_the_cap_refuses_before_round_0() {
         let side: Vec<f64> = (0..49).map(|i| f64::from(i) / 48.0).collect();
-        assert!(side.len() * side.len() > OFFSET_FIT_SAMPLE_CAP);
+        assert!(side.len() * side.len() > OFFSET_FIT_SAMPLE_CAP.size());
         let mut fitted = 0;
-        let r = refine_rounds_at((side.clone(), side), (1.0, 1.0), 0.1, 1.0, |_, _| {
-            fitted += 1;
-            Ok((
-                (),
-                Report {
-                    cells: 1,
-                    on_locus_max: 0.0,
-                    hull_sup: 0.5,
-                    failing: Vec::new(),
+        let mut at = |allowance| {
+            refine_rounds_at(
+                (side.clone(), side.clone()),
+                (1.0, 1.0),
+                0.1,
+                1.0,
+                allowance,
+                |_, _| {
+                    fitted += 1;
+                    Ok((
+                        (),
+                        Report {
+                            cells: 1,
+                            on_locus_max: 0.0,
+                            hull_sup: 0.5,
+                            failing: Vec::new(),
+                        },
+                    ))
                 },
-            ))
-        });
-        assert!(
-            matches!(
-                r,
-                Err(OffsetFitError::SeedOverCap {
-                    cap: OFFSET_FIT_SAMPLE_CAP,
-                    grid: (49, 49)
-                })
-            ),
-            "a 49 x 49 seed: {:?}",
-            r.as_ref().err()
+            )
+            .map(|(_, _, round)| (round, fitted))
+        };
+        match at(times(1)) {
+            Err(OffsetFitError::SeedOverCap {
+                capped,
+                grid: (49, 49),
+            }) => {
+                let out = capped.ran_out();
+                assert_eq!(out.cap(), OFFSET_FIT_SAMPLE_CAP);
+                assert_eq!((out.allowed(), out.spent()), (2304, 0));
+            }
+            other => panic!("a 49 x 49 seed: {other:?}"),
+        }
+        assert_eq!(
+            at(times(2)).unwrap(),
+            (0, 1),
+            "twice the cap admits the seed, and the refused run fitted nothing"
         );
-        assert_eq!(fitted, 0, "a round was fitted on a seed over the cap");
     }
 
     /// A loop that never certifies and never stalls, growing its grid
@@ -4112,13 +4178,16 @@ mod scripted_rounds {
         match run_at((1.0, 0.0), |k| 1e3 / (1.0 + k as f64)) {
             Err(
                 ref e @ OffsetFitError::WallReached {
-                    wall: OffsetFitWall::Work { budget, spent },
+                    capped,
                     grid,
                     rounds,
                     ..
                 },
             ) => {
-                assert_eq!(budget, OFFSET_FIT_WORK);
+                let out = capped.ran_out();
+                let (budget, spent) = (out.allowed(), out.spent());
+                assert_eq!(out.cap(), OFFSET_FIT_WORK);
+                assert_eq!(budget, OFFSET_FIT_WORK.size());
                 assert_eq!(grid.1, 3, "a still v is never refined");
                 assert_eq!(rounds as usize, grid.0 - 3, "one sample a round");
                 let fitted: usize = (3..=grid.0).map(|n| n * 3).sum();
@@ -4131,7 +4200,7 @@ mod scripted_rounds {
                     "the budget stops the first round that would pass it: {spent}"
                 );
                 assert!(
-                    grid.0 * grid.1 < OFFSET_FIT_SAMPLE_CAP,
+                    grid.0 * grid.1 < OFFSET_FIT_SAMPLE_CAP.size(),
                     "under the cap: {grid:?}"
                 );
                 assert!(
@@ -4154,12 +4223,14 @@ mod scripted_rounds {
     fn a_fast_growing_loop_ends_on_the_total_sample_cap() {
         match run_over((1.0, 0.0), true, |k| 1e3 / (1.0 + k as f64)) {
             Err(OffsetFitError::WallReached {
-                wall: OffsetFitWall::SampleCap { cap },
+                capped,
                 grid,
                 rounds,
                 ..
             }) => {
-                assert_eq!(cap, OFFSET_FIT_SAMPLE_CAP);
+                let cap = capped.ran_out().allowed();
+                assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
+                assert_eq!(cap, OFFSET_FIT_SAMPLE_CAP.size());
                 assert_eq!(grid, (513, 3), "u doubles its intervals each round");
                 assert_eq!(rounds, 8);
                 assert!(
@@ -4172,6 +4243,58 @@ mod scripted_rounds {
                 );
             }
             other => panic!("the cap's face: {other:?}"),
+        }
+    }
+
+    /// **The factor multiplies both caps, and is all that moves them**:
+    /// at twice the allowance each capped loop above runs on past where
+    /// it stopped, and stops on twice the cap; a loop that certifies does
+    /// so on the same round at every factor.
+    #[test]
+    fn the_factor_multiplies_both_caps_and_moves_no_answer() {
+        for (whole, cap) in [(false, OFFSET_FIT_WORK), (true, OFFSET_FIT_SAMPLE_CAP)] {
+            let stopped = |factor| match run_allowed(times(factor), (1.0, 0.0), whole, |k| {
+                1e3 / (1.0 + k as f64)
+            }) {
+                Err(OffsetFitError::WallReached { capped, rounds, .. }) => {
+                    assert_eq!(capped.factor().get(), factor);
+                    assert_eq!(capped.ran_out().cap(), cap);
+                    assert_eq!(capped.ran_out().allowed(), cap.size() * factor as usize);
+                    rounds
+                }
+                other => panic!("a cap reached: {other:?}"),
+            };
+            assert!(stopped(2) > stopped(1), "{cap:?}");
+        }
+        for factor in [1, 2, 8] {
+            let rounds = run_allowed(times(factor), (1.0, 1.0), false, script(&[5.0, 4.0, 0.5]));
+            assert_eq!(rounds.unwrap(), 2);
+        }
+    }
+
+    /// **A cap met on an idle round claims no reached cap**: one round
+    /// that did not lower the bound is no stall yet, and nothing shows
+    /// that refining was still narrowing it, so the refusal is not told
+    /// apart from a stall and sends nobody to a larger factor.
+    ///
+    /// Mutant: a [`geom_core::descent::Descent::capped`] that reads no
+    /// idle count answers `WallReached` here.
+    #[test]
+    fn a_cap_met_on_an_idle_round_is_not_a_cap_reached() {
+        // The cap stops round 9 of this schedule
+        // (`a_fast_growing_loop_ends_on_the_total_sample_cap`), so round
+        // 8 is the idle one.
+        let bound = |k: usize| if k < 8 { 1e3 / (1.0 + k as f64) } else { 500.0 };
+        match run_over((1.0, 0.0), true, bound) {
+            Err(ref e @ OffsetFitError::IdleAtWall { out, rounds: 8, .. }) => {
+                assert_eq!(out.cap(), OFFSET_FIT_SAMPLE_CAP);
+                assert_eq!(e.capped(), None);
+                assert!(
+                    e.render(crate::recourse::Reading::Build)
+                        .ends_with(geom_core::KERNEL_LIMIT_LAST_RESORT)
+                );
+            }
+            other => panic!("an idle round at the cap: {other:?}"),
         }
     }
 }

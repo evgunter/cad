@@ -113,7 +113,7 @@ fn shelled(label: &str, body: &Body<f64>, t: f64) -> Option<Body<f64>> {
             return None;
         }
     };
-    match topo::shell(&operand, t, tol()) {
+    match topo::shell(&operand, t, tol(), geom_core::WorkAllowance::ONE) {
         Ok(s) => {
             dump(label, &s.body);
             Some(s.body.into_body())
@@ -388,7 +388,12 @@ fn shell7_dump_corpus() {
         Revolution::Full,
     );
     dump("collinear cap, operand", &cap);
-    match topo::shell(&finished("the operand", cap.clone(), tol()), 0.05, tol()) {
+    match topo::shell(
+        &finished("the operand", cap.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(s) => dump("collinear cap", &s.body),
         Err(topo::ShellError::NotValid { findings: errors }) => {
             println!("[dump] collinear cap: shell NotValid {errors:?}")
@@ -410,7 +415,12 @@ fn shell7_dump_corpus() {
         Revolution::Full,
     );
     dump("two-arc sphere, operand", &ball);
-    match topo::shell(&finished("the operand", ball.clone(), tol()), 0.05, tol()) {
+    match topo::shell(
+        &finished("the operand", ball.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(s) => dump("two-arc sphere", &s.body),
         Err(topo::ShellError::NotValid { findings: errors }) => {
             println!("[dump] two-arc sphere: shell NotValid {errors:?}")

@@ -57,7 +57,12 @@ fn try_revolved(lp: ProfileLoop<f64>, turn: Revolution<f64>) -> Option<Body<f64>
 fn p2_the_torus_at_a_thickness_approaching_its_minor_radius() {
     for t in [0.4, 0.49, 0.499_999, SMALL_R, 0.6] {
         let body = tube_torus(R, SMALL_R);
-        match topo::shell(&finished("the operand", body.clone(), tol()), t, tol()) {
+        match topo::shell(
+            &finished("the operand", body.clone(), tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        ) {
             Ok(out) => {
                 let props = topo::mass_properties(
                     &topo::test_support::finished(
@@ -135,7 +140,7 @@ fn p3b_a_band_scale_major_radius_through_the_revolve_door() {
         // `work/flush/the-side-reader-refuses-a-body-thin-in-two-directions-whose-pairs-are-definite.md`):
         // every pose validates at rest.
         let operand = rev.body.clone();
-        match topo::shell(&operand, minor * 0.1, tol()) {
+        match topo::shell(&operand, minor * 0.1, tol(), geom_core::WorkAllowance::ONE) {
             Ok(out) => {
                 let props = topo::mass_properties(
                     &topo::test_support::finished(
@@ -182,7 +187,12 @@ fn p3_the_seam_decide_at_small_major_radii() {
             continue;
         };
         let t = minor * 0.1;
-        match topo::shell(&finished("the operand", rev.body.clone(), tol()), t, tol()) {
+        match topo::shell(
+            &finished("the operand", rev.body.clone(), tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        ) {
             Ok(out) => {
                 let props = topo::mass_properties(
                     &topo::test_support::finished(
@@ -357,8 +367,13 @@ fn e2e_a_consumer_shells_classifies_measures_and_tessellates_tori() {
 
     // 1. The SOLID torus.
     let solid = tube_torus(R, SMALL_R);
-    let shelled = topo::shell(&finished("the operand", solid.clone(), tol()), t, tol())
-        .expect("the solid torus shells");
+    let shelled = topo::shell(
+        &finished("the operand", solid.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the solid torus shells");
     assert_eq!(topo::validate_geometric(&shelled.body, tol()), Ok(()));
     let shelled_at_rest =
         topo::test_support::finished("the measured body", topo::Body::clone(&shelled.body), tol());
@@ -405,8 +420,13 @@ fn e2e_a_consumer_shells_classifies_measures_and_tessellates_tori() {
     .expect("the hollow torus builds")
     .body;
     assert_eq!(hollow.solids().count(), 1, "one solid, two shells");
-    let hs = topo::shell(&finished("the operand", hollow.clone(), tol()), t, tol())
-        .expect("the hollow torus shells");
+    let hs = topo::shell(
+        &finished("the operand", hollow.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the hollow torus shells");
     assert_eq!(topo::validate_geometric(&hs.body, tol()), Ok(()));
     let hp = topo::mass_properties(
         &topo::test_support::finished("the measured body", topo::Body::clone(&hs.body), tol()),
@@ -435,6 +455,7 @@ fn e2e_a_consumer_shells_classifies_measures_and_tessellates_tori() {
         &finished("the operand", hs.body.clone(), tol()),
         0.01,
         tol(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Ok(_) => eprintln!("[e2e] the twice-shelled hollow torus shells again"),
         Err(e) => eprintln!(
@@ -456,6 +477,7 @@ fn e2e_a_consumer_shells_classifies_measures_and_tessellates_tori() {
         t,
         &[any],
         tol(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Ok(out) => eprintln!(
             "[e2e] shell_open on a torus face: {} shells, {} rims",
@@ -524,7 +546,12 @@ fn p6_an_independent_corpus_differential() {
             Revolution::Full,
         );
         dump(&format!("frustum {r0}/{r1}/{h}, operand"), &body);
-        match topo::shell(&finished("the operand", body.clone(), tol()), 0.05, tol()) {
+        match topo::shell(
+            &finished("the operand", body.clone(), tol()),
+            0.05,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        ) {
             Ok(out) => dump(&format!("frustum {r0}/{r1}/{h}, shelled"), &out.body),
             Err(e) => println!(
                 "[r2dump] frustum {r0}/{r1}/{h}, shelled | refuses {e_at}",
@@ -536,7 +563,12 @@ fn p6_an_independent_corpus_differential() {
     for turn in [PI / 2.0, PI, 1.75 * PI] {
         let body = wedge(1.0, 2.0, turn);
         dump(&format!("wedge {turn:.3}, operand"), &body);
-        match topo::shell(&finished("the operand", body.clone(), tol()), 0.05, tol()) {
+        match topo::shell(
+            &finished("the operand", body.clone(), tol()),
+            0.05,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        ) {
             Ok(out) => dump(&format!("wedge {turn:.3}, shelled"), &out.body),
             Err(e) => println!(
                 "[r2dump] wedge {turn:.3}, shelled | refuses {e_at}",
@@ -560,7 +592,12 @@ fn p6_an_independent_corpus_differential() {
             continue;
         };
         dump(&format!("vase {bulge}, operand"), &vase);
-        match topo::shell(&finished("the operand", vase.clone(), tol()), 0.05, tol()) {
+        match topo::shell(
+            &finished("the operand", vase.clone(), tol()),
+            0.05,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        ) {
             Ok(out) => dump(&format!("vase {bulge}, shelled"), &out.body),
             Err(e) => println!(
                 "[r2dump] vase {bulge}, shelled | refuses {e_at}",
@@ -587,7 +624,12 @@ fn p6_an_independent_corpus_differential() {
     .expect("the elbow builds")
     .body;
     dump("elbow, operand", &elbow);
-    match topo::shell(&finished("the operand", elbow.clone(), tol()), 0.05, tol()) {
+    match topo::shell(
+        &finished("the operand", elbow.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(out) => dump("elbow, shelled", &out.body),
         Err(e) => println!(
             "[r2dump] elbow, shelled | refuses {e_at}",
@@ -611,7 +653,12 @@ fn p6_an_independent_corpus_differential() {
     .expect("hollow torus")
     .body;
     dump("hollow torus, operand", &hollow);
-    match topo::shell(&finished("the operand", hollow.clone(), tol()), 0.05, tol()) {
+    match topo::shell(
+        &finished("the operand", hollow.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(out) => dump("hollow torus, shelled", &out.body),
         Err(e) => println!(
             "[r2dump] hollow torus, shelled | refuses {e_at}",

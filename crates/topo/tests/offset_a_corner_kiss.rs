@@ -92,7 +92,14 @@ fn both_doors_offset_a_corner_kiss_at_either_sign() {
                     "planes" => {
                         topo::offset_planes_together(&mut body, &moves, band, tol()).map(|_| ())
                     }
-                    _ => topo::offset_surfaces_together(&mut body, &moves, band, tol()).map(|_| ()),
+                    _ => topo::offset_surfaces_together(
+                        &mut body,
+                        &moves,
+                        band,
+                        tol(),
+                        geom_core::WorkAllowance::ONE,
+                    )
+                    .map(|_| ()),
                 };
                 if door == "surfaces" {
                     assert!(
@@ -143,7 +150,14 @@ fn split_offset(door: &str, g: f64) -> (Result<(), String>, Body<f64>) {
         .collect();
     let out = match door {
         "planes" => topo::offset_planes_together(&mut body, &moves, band, tol()).map(|_| ()),
-        _ => topo::offset_surfaces_together(&mut body, &moves, band, tol()).map(|_| ()),
+        _ => topo::offset_surfaces_together(
+            &mut body,
+            &moves,
+            band,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .map(|_| ()),
     };
     (out.map_err(|e| format!("{e:?}")), body)
 }

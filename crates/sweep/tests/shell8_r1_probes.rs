@@ -69,9 +69,14 @@ fn r1_axial_door_leaves_the_other_solid_deep_identical() {
 fn r1_a_distant_box_does_not_lever_the_vessels_margins() {
     let t = 0.05;
     let (r, h) = (1.0, 2.0);
-    let alone = topo::shell(&finished("the operand", vessel(r, h), tol()), t, tol())
-        .expect("the vessel alone")
-        .body;
+    let alone = topo::shell(
+        &finished("the operand", vessel(r, h), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the vessel alone")
+    .body;
     let far = topo::shell(
         &finished(
             "the operand",
@@ -80,6 +85,7 @@ fn r1_a_distant_box_does_not_lever_the_vessels_margins() {
         ),
         t,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("a box 900 m away does not reach the vessel")
     .body;
@@ -216,8 +222,13 @@ fn r1_the_roles_read_is_per_hollow_solid() {
     use geom_core::k_stats::Bracket;
     let count = |what: &str, body: &Body<f64>| -> usize {
         let bracket = Bracket::open();
-        topo::shell(&finished("the operand", body.clone(), tol()), 0.02, tol())
-            .unwrap_or_else(|e| panic!("{what} shells, got {e:?}"));
+        topo::shell(
+            &finished("the operand", body.clone(), tol()),
+            0.02,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("{what} shells, got {e:?}"));
         bracket
             .finish()
             .verdicts
@@ -265,6 +276,7 @@ fn r1_a_hollow_and_a_plain_solid_shell_together() {
         &finished("the operand", topo::Body::clone(&body.clone()), tol()),
         t,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the mixed body shells")
     .body;
@@ -310,7 +322,12 @@ fn r1_a_part_inside_another_solids_void() {
         body.solids().count(),
         body.shells().count()
     );
-    match topo::shell(&finished("the operand", body.clone(), tol()), t, tol()) {
+    match topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(s) => {
             let vol = volume(&s.body);
             let cav = box_volume(1.5, 2.5, 3.5) - box_volume(1.46, 2.46, 3.46);
@@ -346,9 +363,14 @@ fn r1_a_part_inside_another_solids_void() {
 #[test]
 fn r1_the_lift_door_is_the_designated_faces_solids() {
     let (r, h, t1, t2) = (1.0, 2.0, 0.2, 0.05);
-    let hollow_vessel = topo::shell(&finished("the operand", vessel(r, h), tol()), t1, tol())
-        .expect("the vessel hollows")
-        .body;
+    let hollow_vessel = topo::shell(
+        &finished("the operand", vessel(r, h), tol()),
+        t1,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the vessel hollows")
+    .body;
     let pair = beside(&hollow_vessel, &block(2.0, 3.0, 4.0, Tol::witness()), 10.0);
     // The void's ceiling: the z = h - t1 plane on the vessel's solid.
     let ves = pair.solids().map(|(k, _)| k).next().unwrap();
@@ -371,6 +393,7 @@ fn r1_the_lift_door_is_the_designated_faces_solids() {
         t2,
         &ceiling,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the vessel's void ceiling opens beside a box")
     .body;
@@ -413,6 +436,7 @@ fn r1_the_solid_order_assertion_is_a_tautology_on_a_clone() {
         &finished("the operand", churned.clone(), tol()),
         0.02,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("it shells")
     .body;
@@ -449,9 +473,14 @@ fn r1_e2e_two_parts_one_body() {
         Ok(()),
         "the assembly is valid"
     );
-    let hollow = topo::shell(&finished("the operand", assembly.clone(), tol()), t, tol())
-        .expect("both parts hollow in one call")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", assembly.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("both parts hollow in one call")
+    .body;
     let wall_box = box_volume(2.0, 3.0, 4.0) - box_volume(1.9, 2.9, 3.9);
     let wall_ves =
         core::f64::consts::PI * (1.0 * 1.0 * 2.0 - (1.0 - t) * (1.0 - t) * (2.0 - 2.0 * t));
@@ -490,6 +519,7 @@ fn r1_e2e_two_parts_one_body() {
         t,
         &lid,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("the same thickness twice does not fit the wall it just built");
     println!(
@@ -502,6 +532,7 @@ fn r1_e2e_two_parts_one_body() {
         t2,
         &lid,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("a thinner second wall opens the box and leaves the vessel sealed")
     .body;
@@ -551,9 +582,14 @@ fn r1_e2e_two_parts_one_body() {
 #[test]
 fn r1_naming_the_inner_wall_after_two_hollowings() {
     let once = hollow_box();
-    let twice = topo::shell(&finished("the operand", once.clone(), tol()), 0.05, tol())
-        .expect("second hollow")
-        .body;
+    let twice = topo::shell(
+        &finished("the operand", once.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("second hollow")
+    .body;
     println!(
         "[r1] after two hollowings: solids={} shells={} faces={}",
         twice.solids().count(),

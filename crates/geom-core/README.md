@@ -24,6 +24,7 @@ topology.
 |---|---|
 | Scalars: `f64`, `Dual`, `Interval`, `Sym`, and the `Probe` recorder | `real.rs`, `dual.rs`, `interval.rs`, `sym.rs`, `k_stats.rs` |
 | Decisions and tolerance | `predicate.rs`, `tolerance.rs`, `bit_identity.rs` |
+| Allowed work | `work.rs`, the cap, its counter and the call's factor; `descent.rs`, the stop rule of a loop that refines, which alone can say that a cap was reached |
 | Refusal text | `told.rs`; `readable.rs`, for text that must read back exactly |
 | Exact arithmetic | `exact.rs`, and `exact/`: double-double, dyadic, and the ring of exact predicates |
 | Linear algebra | `linalg.rs`, `linalg/` |

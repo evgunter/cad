@@ -116,6 +116,7 @@ fn shelled(label: &str, body: &Body<f64>, t: f64, open: &[topo::FaceKey]) {
         t,
         open,
         tol(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Ok(s) => dump(label, &s.body),
         Err(e) => println!(

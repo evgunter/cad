@@ -105,7 +105,14 @@ fn a_copy_changed_after_import_leaves_the_measurement_as_it_was() {
     let before = certified.measure(settle()).unwrap().enclosure;
     let mut copy = topo::Body::clone(&certified);
     let face = copy.faces().next().map(|(f, _)| f).expect("a face");
-    topo::replace_face_offset(&mut copy, face, -0.25 * 1e-3, tol).expect("a box face moves");
+    topo::replace_face_offset(
+        &mut copy,
+        face,
+        -0.25 * 1e-3,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("a box face moves");
     let moved = topo::test_support::pinned_volume(
         "the moved box",
         &topo::test_support::finished("the moved box", copy, tol),

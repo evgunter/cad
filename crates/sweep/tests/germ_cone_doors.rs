@@ -348,8 +348,14 @@ fn an_offset_wedge_cap_refuses_naming_the_hyperbola() {
         for d in [0.05, -0.05] {
             let mut work = body.clone();
             let before = format!("{work:?}");
-            let e = topo::replace_face_offset(&mut work, cap, d, Tol::witness())
-                .expect_err("the moved cap cuts a hyperbola");
+            let e = topo::replace_face_offset(
+                &mut work,
+                cap,
+                d,
+                Tol::witness(),
+                geom_core::WorkAllowance::ONE,
+            )
+            .expect_err("the moved cap cuts a hyperbola");
             let ReplaceFaceError::EdgeSection {
                 kind,
                 other_kind,
@@ -402,7 +408,14 @@ fn an_offset_axis_normal_cap_passes_the_pose_gate() {
     let (origin, normal) = (frame.origin(), frame.axis());
     for d in [0.05, -0.05] {
         let mut work = body.clone();
-        topo::replace_face_offset(&mut work, disc, d, Tol::witness()).unwrap_or_else(|e| {
+        topo::replace_face_offset(
+            &mut work,
+            disc,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
             panic!(
                 "d {d}: the disc moves along the cone, got {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)

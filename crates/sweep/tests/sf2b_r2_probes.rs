@@ -119,6 +119,7 @@ fn r2_both_cone_nappes_hollow_to_their_closed_forms() {
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         ) {
             Ok(topo::Shelled { body: hollow, .. }) => {
                 assert_eq!(
@@ -176,7 +177,13 @@ fn r2_per_chart_door_on_a_mirror_nappe_cone() {
         let faces = cone_faces(&body);
         for signed in [-T, T] {
             let mut work = body.clone();
-            let got = topo::replace_faces_offset(&mut work, &faces, signed, tol);
+            let got = topo::replace_faces_offset(
+                &mut work,
+                &faces,
+                signed,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            );
             // The caps no longer stand in front of the cone chart: each
             // rim is the moved cone's section with its cap.
             if let Err(e) = got {
@@ -231,6 +238,7 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -306,6 +314,7 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
             &finished("the operand", topo::Body::clone(&wedge(r1, turn)), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         )
         .expect_err("the door refuses");
         let topo::ShellError::Face { error, .. } = err else {
@@ -375,6 +384,7 @@ fn r2_wedge_at_degenerate_turns() {
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
             tol,
+            geom_core::WorkAllowance::ONE,
         ) {
             Ok(topo::Shelled { body: hollow, .. }) => {
                 let v = topo::test_support::pinned_volume(
@@ -445,9 +455,14 @@ fn r2_the_carried_azimuth_survives_both_surfaces_moving() {
         .map(|(_, p)| p)
         .map(|p| p.z.atan2(p.x))
         .collect();
-    let hollow = topo::shell(&finished("the operand", pot.clone(), tol), T, tol)
-        .expect("the bellied pot hollows")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", pot.clone(), tol),
+        T,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the bellied pot hollows")
+    .body;
     let after: Vec<f64> = hollow
         .vertex_points()
         .map(|(_, p)| p)
@@ -471,7 +486,13 @@ fn r2_the_carried_azimuth_survives_both_surfaces_moving() {
         })
         .map(|(k, _)| k)
         .collect();
-    match topo::shell_open(&finished("the operand", pot.clone(), tol), T, &mouth, tol) {
+    match topo::shell_open(
+        &finished("the operand", pot.clone(), tol),
+        T,
+        &mouth,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(topo::Shelled { body: cup, .. }) => {
             let props = topo::mass_properties(
                 &topo::test_support::finished("the measured body", topo::Body::clone(&cup), tol),
@@ -509,7 +530,12 @@ fn r2_stepped_vase_lift_branch() {
         ]),
         Revolution::Full,
     );
-    match topo::shell(&finished("the operand", body.clone(), tol), t, tol) {
+    match topo::shell(
+        &finished("the operand", body.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(_) => println!("[r2] stepped vase SEALED: ok"),
         Err(e) => println!(
             "[r2] stepped vase SEALED: REFUSED {e_at}",
@@ -524,7 +550,13 @@ fn r2_stepped_vase_lift_branch() {
         })
         .map(|(k, _)| k)
         .collect();
-    match topo::shell_open(&finished("the operand", body.clone(), tol), t, &mouth, tol) {
+    match topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        t,
+        &mouth,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(topo::Shelled { body: cup, .. }) => println!(
             "[r2] stepped vase OPENED: ok, shells {} tier3 {:?}",
             cup.shells().count(),

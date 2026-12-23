@@ -52,7 +52,12 @@ fn shell<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
     body: Body<T>,
     t: f64,
 ) -> Result<Shelled<T>, ShellError<T>> {
-    topo::shell(&finished("the operand", body, tol()), T::from_f64(t), tol())
+    topo::shell(
+        &finished("the operand", body, tol()),
+        T::from_f64(t),
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
 }
 
 /// **The planar dumbbell** (`offd2_r1_probes`): two 2×2 blobs joined
@@ -258,6 +263,7 @@ fn a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first() {
                     &joined.body,
                     <Interval as geom_core::Real>::from_f64(0.1),
                     tol(),
+                    geom_core::WorkAllowance::ONE,
                 ),
             );
             let carried = |f: FaceKey| keys.face(f).expect("a vessel face is grafted");
@@ -593,6 +599,7 @@ fn a_cavity_the_engine_cannot_certify_refuses_uncertified() {
         &one_face_torus_cut(),
         Interval::from_bounds(0.1, 0.1),
         tol(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Err(ShellError::CavityUncertified {
             refusal:

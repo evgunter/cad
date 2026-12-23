@@ -4388,8 +4388,9 @@ pub struct EvalOptions {
     /// refused is asked again under this run's allowance, whatever that
     /// is, and a node it answered keeps its answer at a smaller one. A
     /// build of record ([`evaluate_recorded`]) is no prior: what it
-    /// refused stays refused in the run bound to it, so the record is
-    /// what to build again at a larger factor.
+    /// refused stays refused in the run bound to it, so one that ran out
+    /// of a smaller allowance than the run's is not that run's record
+    /// ([`RecordMispairing::Options`]).
     ///
     /// [`geom_core::WorkAllowance::ONE`] by default.
     pub allowance: geom_core::WorkAllowance,
@@ -5212,7 +5213,8 @@ pub enum RecordMispairing {
     /// The record decided at another tolerance.
     Tolerance,
     /// The record was built over other options: another parameter box,
-    /// symbols, a seed, or another computing frame.
+    /// symbols, a seed, another computing frame, or a smaller
+    /// [`EvalOptions::allowance`] that one of its nodes ran out of.
     Options,
     /// The document instantiates a part, and the record crossed the
     /// document seam over no resolver where the run has one, or over one
@@ -5239,7 +5241,7 @@ impl core::fmt::Display for RecordMispairing {
             Self::Tolerance => f.write_str("the build of record decided at another tolerance"),
             Self::Options => f.write_str(
                 "the build of record was built over other options (a parameter box, symbols, \
-                 a seed or a computing frame)",
+                 a seed, a computing frame, or less allowed work, which it ran out of)",
             ),
             Self::Resolver => f.write_str(
                 "the build of record crossed the document seam over no resolver where this \
@@ -5487,7 +5489,8 @@ where
 /// `record` is a build of this run's input: the base-scalar evaluation
 /// of the same document, at the same version (its content pin, so it
 /// was run with [`EvalOptions::pin`]), at the same tolerance, over the
-/// same options with no seed ([`EvalOptions::of_record`]), that built
+/// same options with no seed ([`EvalOptions::of_record`]), a larger
+/// allowance aside where the record ran out of none, that built
 /// something. A record that is not refuses every node
 /// ([`NodeErrorKind::RecordMispaired`], naming the first input it read
 /// otherwise). A record that did not complete built nothing at the
@@ -5630,6 +5633,18 @@ impl RecordBinding {
                 ..opts.clone()
             })
         {
+            return Err(RecordMispairing::Options);
+        }
+        // What the record refused, this run refuses before asking, so a
+        // node that ran out of a smaller allowance than this run's would
+        // be handed a refusal that this run might not make.
+        if record.nodes.values().any(|r| match r {
+            NodeResult::Failed(e) => e
+                .kind
+                .capped()
+                .is_some_and(|c| c.factor() < opts.allowance.factor()),
+            _ => false,
+        }) {
             return Err(RecordMispairing::Options);
         }
         let instantiates = doc

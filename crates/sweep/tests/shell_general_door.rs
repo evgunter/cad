@@ -65,6 +65,7 @@ fn a_spline_capped_box_moves_every_chart_onto_its_closed_form() {
         &moves,
         crate::common::approx::band(),
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| {
         panic!(
@@ -154,20 +155,23 @@ fn a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold_row() {
         &moves,
         crate::common::approx::band(),
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     );
     if eps < 3.2795e-12 {
         match &moved {
             Err(ReplaceFaceError::Fit {
                 error:
                     geom_brep::OffsetFitError::WallReached {
-                        wall: geom_brep::OffsetFitWall::SampleCap { .. },
+                        capped,
                         achieved,
                         grid,
                         ..
                     },
                 ..
             }) => assert!(
-                *grid == (45, 48) && (achieved - 3.2795e-12).abs() < 1e-15,
+                capped.ran_out().cap() == geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP
+                    && *grid == (45, 48)
+                    && (achieved - 3.2795e-12).abs() < 1e-15,
                 "eps {eps:e}: the cap's fit stopped at {achieved:e} on {grid:?}"
             ),
             other => {
@@ -223,20 +227,27 @@ fn shelling_a_spline_capped_box_builds_sealed_and_refuses_open() {
     let eps = Tol::witness().eps();
     let (body, cap) = box_with_bumped_cap(0.0);
     let at_rest = finished("the spline-capped box", body, Tol::witness());
-    let shelled = topo::shell(&at_rest, T, Tol::witness()).unwrap_or_else(|e| {
-        panic!(
-            "eps {eps:e}: the sealed shell builds: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let shelled = topo::shell(&at_rest, T, Tol::witness(), geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "eps {eps:e}: the sealed shell builds: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     let (volume, pad) = volume_of("the sealed shell", &shelled.body);
     let want = 4.0 - (2.0 - 2.0 * T).powi(2) * (1.0 - 2.0 * T);
     assert!(
         (volume - want).abs() <= pad + 10.0 * eps,
         "eps {eps:e}: the sealed shell weighs {volume} against its closed form {want}"
     );
-    let e = topo::shell_open(&at_rest, T, &[cap], Tol::witness())
-        .expect_err("an offset of a fit is not built");
+    let e = topo::shell_open(
+        &at_rest,
+        T,
+        &[cap],
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("an offset of a fit is not built");
     assert!(
         matches!(
             &e,
@@ -296,12 +307,13 @@ fn tangent_charts_shell_onto_their_closed_forms() {
     ] {
         let at_rest = finished(name, body, Tol::witness());
         for t in [0.1, 0.05] {
-            let shelled = topo::shell(&at_rest, t, Tol::witness()).unwrap_or_else(|e| {
-                panic!(
-                    "eps {eps:e}, {name} at {t}: the shell builds: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
+            let shelled = topo::shell(&at_rest, t, Tol::witness(), geom_core::WorkAllowance::ONE)
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "eps {eps:e}, {name} at {t}: the shell builds: {e_at}",
+                        e_at = e.render(geom_brep::recourse::Reading::Build)
+                    )
+                });
             let props = topo::mass_properties(
                 &topo::test_support::finished(
                     "the measured body",
@@ -372,21 +384,32 @@ fn a_collapse_names_the_move_that_made_it() {
     };
     let band = crate::common::approx::band();
     let mut through = body.clone();
-    let e = topo::offset_surfaces_together(&mut through, &moves(-2.5), band, Tol::witness())
-        .expect_err("a side moved past the far side collapses the rim");
+    let e = topo::offset_surfaces_together(
+        &mut through,
+        &moves(-2.5),
+        band,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("a side moved past the far side collapses the rim");
     assert!(
         matches!(e, ReplaceFaceError::ReanchorCollapse { offset, .. } if offset == -2.5),
         "eps {eps:e}: expected the collapse at the side's distance, got {e:?}"
     );
     let mut inside = body.clone();
-    topo::offset_surfaces_together(&mut inside, &moves(-1.0), band, Tol::witness()).unwrap_or_else(
-        |e| {
-            panic!(
-                "eps {eps:e}: a side moved inside the box moves: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        },
-    );
+    topo::offset_surfaces_together(
+        &mut inside,
+        &moves(-1.0),
+        band,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "eps {eps:e}: a side moved inside the box moves: {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    });
 }
 
 /// A stadium prism: a 2 × 1 rectangle with half discs on its short

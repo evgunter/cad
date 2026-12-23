@@ -21585,8 +21585,9 @@ mod offset_fit_door_rows {
     }
 
     /// The checks window ends each refinement refusal in its routed
-    /// sentence: a loop still improving when its sample cap ran out
-    /// names splitting the face and no loosening at all, and a
+    /// sentence: a loop still improving when a cap ran out names allowing
+    /// more work or splitting the face and no loosening at all, and
+    /// stands as the cap it reached; a cap met on an idle round and a
     /// loop that stopped improving names loosening as the last resort,
     /// whole, with nothing after it.
     #[test]
@@ -21596,27 +21597,32 @@ mod offset_fit_door_rows {
             bound: 1.5e-9,
             grid: (4, 5),
         };
-        let says = |error| {
-            ValidationError::ApproxCertification {
-                face: FaceKey::default(),
-                error,
-            }
-            .render(geom_brep::recourse::Reading::AtRest)
+        let finding = |error| ValidationError::ApproxCertification {
+            face: FaceKey::default(),
+            error,
         };
-        let split = [
-            says(OffsetFitError::WallReached {
-                wall: geom_brep::OffsetFitWall::SampleCap { cap: 64 },
+        let says = |error| finding(error).render(geom_brep::recourse::Reading::AtRest);
+        let out = |unit, size, spent| {
+            geom_core::WorkAllowance::ONE
+                .of(geom_core::work::Cap::new("a_cap", unit, size))
+                .ran_out(spent)
+        };
+        let capped = |unit, size, spent| {
+            geom_core::descent::Descent::after(None, 2e-9, ())
+                .capped(out(unit, size, spent))
+                .expect("a first round lowers the bound")
+        };
+        let more_work = [
+            finding(OffsetFitError::WallReached {
+                capped: capped("samples", 64, 60),
                 rounds: 3,
                 grid: (64, 5),
                 achieved: 2e-9,
                 tolerance: 1e-9,
                 best,
             }),
-            says(OffsetFitError::WallReached {
-                wall: geom_brep::OffsetFitWall::Work {
-                    budget: 512,
-                    spent: 480,
-                },
+            finding(OffsetFitError::WallReached {
+                capped: capped("samples fitted in total", 512, 480),
                 rounds: 3,
                 grid: (32, 5),
                 achieved: 2e-9,
@@ -21624,11 +21630,29 @@ mod offset_fit_door_rows {
                 best,
             }),
         ];
-        for msg in split {
-            assert!(msg.ends_with("Recourse: split the face"), "{msg}");
+        for finding in more_work {
+            let msg = finding.render(geom_brep::recourse::Reading::AtRest);
+            assert!(
+                msg.ends_with(
+                    "Recourse: allow more work, with a work factor above 1, or split the face"
+                ),
+                "{msg}"
+            );
             assert!(!msg.contains("loosen"), "{msg}");
+            assert!(
+                matches!(finding.refusal(), Ok(geom_core::ladder::Refusal::Capped(_))),
+                "{finding:?}"
+            );
         }
         let last_resort = [
+            says(OffsetFitError::IdleAtWall {
+                out: out("samples", 64, 60),
+                rounds: 3,
+                grid: (32, 5),
+                achieved: 2e-9,
+                tolerance: 1e-9,
+                best,
+            }),
             says(OffsetFitError::RefinementStalled {
                 rounds: 3,
                 grid: (5, 5),

@@ -123,7 +123,13 @@ fn consume(label: &str, body: &Body<f64>, want_volume: f64, want_shells: usize) 
 fn r2_e2e_sphere_zone_vase_hollowed_then_opened() {
     let (r, h, t) = (1.0, 1.5, 0.1);
     let v = sphere_zone_vase(r, h);
-    let sealed = topo::shell(&finished("the operand", v.clone(), tol()), t, tol()).expect("shells");
+    let sealed = topo::shell(
+        &finished("the operand", v.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("shells");
     let sealed_vol = topo::test_support::pinned_volume(
         "props",
         &topo::test_support::finished("the measured body", topo::Body::clone(&sealed.body), tol()),
@@ -134,8 +140,14 @@ fn r2_e2e_sphere_zone_vase_hollowed_then_opened() {
     let caps = cap_at_y(&v, h);
     assert!(!caps.is_empty(), "a top cap");
     println!("[r2] vase top cap faces: {}", caps.len());
-    let opened = topo::shell_open(&finished("the operand", v.clone(), tol()), t, &caps, tol())
-        .expect("opens");
+    let opened = topo::shell_open(
+        &finished("the operand", v.clone(), tol()),
+        t,
+        &caps,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("opens");
     let opened_vol = topo::test_support::pinned_volume(
         "props",
         &topo::test_support::finished("the measured body", topo::Body::clone(&opened.body), tol()),
@@ -161,8 +173,13 @@ fn r2_e2e_box_beside_vessel_hollowed_and_opened() {
     let b = block(2.0, 2.0, 2.0, Tol::witness());
     let v = vessel(1.0, 2.0);
     let pair = beside(&b, &v, 6.0);
-    let sealed = topo::shell(&finished("the operand", pair.clone(), tol()), 0.2, tol())
-        .expect("shells the pair");
+    let sealed = topo::shell(
+        &finished("the operand", pair.clone(), tol()),
+        0.2,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("shells the pair");
     let sealed_vol = topo::test_support::pinned_volume(
         "props",
         &topo::test_support::finished("the measured body", topo::Body::clone(&sealed.body), tol()),
@@ -184,6 +201,7 @@ fn r2_e2e_box_beside_vessel_hollowed_and_opened() {
         0.2,
         &caps,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("opens the pair");
     let opened_vol = topo::test_support::pinned_volume(
@@ -291,21 +309,36 @@ fn r2_multi_solid_pays_one_mint() {
     let b = block(2.0, 2.0, 2.0, Tol::witness());
     let v = vessel(1.0, 2.0);
     let pair = beside(&b, &v, 6.0);
-    let one = topo::shell(&finished("the operand", pair.clone(), tol()), 0.2, tol())
-        .expect("the pair shells");
+    let one = topo::shell(
+        &finished("the operand", pair.clone(), tol()),
+        0.2,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the pair shells");
     println!(
         "[r2] pair rows {} vs box {} + vessel {}",
         one.body.pcurves().count(),
-        topo::shell(&finished("the operand", b.clone(), tol()), 0.2, tol())
-            .expect("box")
-            .body
-            .pcurves()
-            .count(),
-        topo::shell(&finished("the operand", v.clone(), tol()), 0.2, tol())
-            .expect("vessel")
-            .body
-            .pcurves()
-            .count(),
+        topo::shell(
+            &finished("the operand", b.clone(), tol()),
+            0.2,
+            tol(),
+            geom_core::WorkAllowance::ONE
+        )
+        .expect("box")
+        .body
+        .pcurves()
+        .count(),
+        topo::shell(
+            &finished("the operand", v.clone(), tol()),
+            0.2,
+            tol(),
+            geom_core::WorkAllowance::ONE
+        )
+        .expect("vessel")
+        .body
+        .pcurves()
+        .count(),
     );
     let _ = Vec3::new(0.0, 0.0, 0.0);
     let _ = Tol::witness();

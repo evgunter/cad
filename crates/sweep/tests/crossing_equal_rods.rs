@@ -274,7 +274,8 @@ fn offsetting_the_mitred_wall_refuses_typed() {
         .map(|(k, _)| k)
         .collect();
     assert!(!walls.is_empty(), "A's wall");
-    let got = topo::replace_faces_offset(&mut body, &walls, 0.05, tol);
+    let got =
+        topo::replace_faces_offset(&mut body, &walls, 0.05, tol, geom_core::WorkAllowance::ONE);
     assert!(
         matches!(got, Err(topo::ReplaceFaceError::VertexDisagreement { .. })),
         "{got:?}"

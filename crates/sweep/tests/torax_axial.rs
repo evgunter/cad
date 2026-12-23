@@ -125,14 +125,19 @@ fn has_corner(body: &Body<f64>, rho: f64, h: f64, what: &str) {
 
 /// The sealed hollow, with tier 3 and the two-shell shape first.
 fn hollowed(what: &str, body: &Body<f64>) -> Body<f64> {
-    let out = topo::shell(&finished("the operand", body.clone(), tol()), T, tol())
-        .unwrap_or_else(|e| {
-            panic!(
-                "{what}: the axial door must hollow this, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        })
-        .body;
+    let out = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        T,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "{what}: the axial door must hollow this, got {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+    .body;
     assert_eq!(
         topo::validate_geometric(&out, tol()),
         Ok(()),
@@ -339,6 +344,7 @@ fn torax_the_torus_corners_survive_a_rigid_re_pose() {
             &finished("the operand", posed_first.clone(), tol()),
             T,
             tol(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -446,6 +452,7 @@ fn torax_a_wall_thicker_than_the_tube_refuses_typed() {
         &finished("the operand", torus_barrel(), tol()),
         6.0 / 64.0,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("a wall thicker than the tube has no cavity");
     println!(
@@ -502,6 +509,7 @@ fn torax_the_torus_arms_floor_is_the_ring_closing() {
         &finished("the operand", torus_barrel(), tol()),
         2.0 / 128.0,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("an offset tube that reaches the major radius has no ring left");
     println!("[torax] the closed ring refuses: {e:?}");
@@ -594,9 +602,14 @@ fn torax_the_klein_elbow_hollows_to_its_measured_volume() {
         (Point2::new(-r, 0.0), 1.0),
         (Point2::new(r, 0.0), 1.0),
     ])]);
-    let hollow = topo::shell(&finished("the operand", elbow.clone(), tol()), 0.05, tol())
-        .unwrap_or_else(|e| panic!("the elbow hollows, got {e:?}"))
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", elbow.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| panic!("the elbow hollows, got {e:?}"))
+    .body;
     let theta = core::f64::consts::FRAC_PI_2;
     assert_hollow_volume(
         "the klein elbow",
@@ -879,6 +892,7 @@ fn torax_the_sphere_lune_lifts_its_rims_onto_the_caps() {
             t,
             designated,
             tol(),
+            geom_core::WorkAllowance::ONE,
         )
     };
 
@@ -924,9 +938,14 @@ fn lune_cavity_volume(r: f64, t: f64) -> f64 {
 /// `shell` hollows the quarter-turn lune `body` to a tier-3 body whose
 /// wall is the quarter ball less [`lune_cavity_volume`].
 fn assert_hollow_lune(label: &str, body: &Body<f64>, r: f64, t: f64) {
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol()), t, tol())
-        .unwrap_or_else(|e| panic!("{label}: the hollow builds, got {e:?}"))
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| panic!("{label}: the hollow builds, got {e:?}"))
+    .body;
     assert_eq!(topo::validate_geometric(&hollow, tol()), Ok(()), "{label}");
     let volume = topo::test_support::pinned_volume(
         "the cavity's lens measures",
@@ -954,7 +973,8 @@ fn assert_hollow_lune(label: &str, body: &Body<f64>, r: f64, t: f64) {
 fn torax_the_half_turn_lune_refuses_at_an_edge_of_its_one_cap() {
     let t = 0.05;
     let body = finished("the operand", lune(0.3, core::f64::consts::PI), tol());
-    let e = topo::shell(&body, t, tol()).expect_err("the door refuses an edge of the cap");
+    let e = topo::shell(&body, t, tol(), geom_core::WorkAllowance::ONE)
+        .expect_err("the door refuses an edge of the cap");
     println!(
         "[torax] the half-turn lune: {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)

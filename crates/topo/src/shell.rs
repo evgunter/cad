@@ -7042,7 +7042,7 @@ mod tests {
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let stale = FaceKey::default();
         assert!(matches!(
-            shell_open(&finished("the brick", body, tol), 0.1, &[stale], tol),
+            shell_open(&finished("the brick", body, tol), 0.1, &[stale], tol, geom_core::WorkAllowance::ONE),
             Err(ShellError::OpenFaceStale { face }) if face == stale
         ));
     }
@@ -7128,7 +7128,7 @@ mod gate_reads_carried_records {
     fn the_shell_refuses_a_carried_record_its_gate_does_not_confirm() {
         let tol = Tol::witness();
         let operand = kiss_holding_a_false_record(tol);
-        match shell(&operand, 0.1, tol) {
+        match shell(&operand, 0.1, tol, geom_core::WorkAllowance::ONE) {
             Err(ShellError::NotValid { findings }) => {
                 assert!(the_false_record_alone(&findings), "{findings:?}");
             }
@@ -7151,7 +7151,7 @@ mod gate_reads_carried_records {
             .map(|(a, _)| a)
             .next()
             .expect("the fixture's face-face record");
-        match shell_open(&operand, 0.1, &[open], tol) {
+        match shell_open(&operand, 0.1, &[open], tol, geom_core::WorkAllowance::ONE) {
             Err(ShellError::Carry { refusal }) => assert!(
                 format!("{refusal:?}").starts_with("Unread { record: 1,"),
                 "{refusal:?}"

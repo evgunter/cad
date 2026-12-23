@@ -119,14 +119,19 @@ fn two_chord_area(r: f64, t: f64) -> f64 {
 /// a relative one flatters itself by eight orders of magnitude.
 fn wall(what: &str, body: &Body<f64>) -> f64 {
     let tol = Tol::witness();
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol), T, tol)
-        .unwrap_or_else(|e| {
-            panic!(
-                "{what}: the axial door must hollow this, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        })
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        T,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "{what}: the axial door must hollow this, got {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+    .body;
     assert_eq!(
         topo::validate_geometric(&hollow, tol),
         Ok(()),
@@ -251,9 +256,14 @@ fn a_torus_belly_and_a_tangent_bullet_hollow_through_the_axial_door() {
         ]),
         Revolution::Full,
     );
-    let hollow = topo::shell(&finished("the operand", torus_vase.clone(), tol), T, tol)
-        .expect("a torus wall is inside the axial kinds")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", torus_vase.clone(), tol),
+        T,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("a torus wall is inside the axial kinds")
+    .body;
     assert_eq!(
         topo::validate_geometric(&hollow, tol),
         Ok(()),

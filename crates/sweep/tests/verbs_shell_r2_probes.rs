@@ -161,8 +161,14 @@ fn r2_partial_revolve_axis_touching_cap() {
         };
         let chart = plane_chart_at_y(&body, h);
         println!("theta={theta}: cap chart has {} face(s)", chart.len());
-        let opened = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-            .map(|shelled| shelled.body);
+        let opened = topo::shell_open(
+            &finished("the operand", body.clone(), tol),
+            t,
+            &chart,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .map(|shelled| shelled.body);
         report(&format!("partial axis-touching theta={theta}"), &opened);
         if let Ok(cup) = &opened {
             assert_eq!(
@@ -221,8 +227,14 @@ fn r2_partial_revolve_annular_cap() {
     );
     let chart = plane_chart_at_y(&body, h);
     println!("partial annular: cap chart has {} face(s)", chart.len());
-    let opened = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-        .map(|shelled| shelled.body);
+    let opened = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        t,
+        &chart,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .map(|shelled| shelled.body);
     report("partial annular cap", &opened);
     if let Ok(cup) = &opened {
         assert_eq!(topo::validate_geometric(cup, tol), Ok(()));
@@ -254,8 +266,14 @@ fn r2_axis_at_one_end_only() {
         if chart.is_empty() {
             continue;
         }
-        let opened = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-            .map(|shelled| shelled.body);
+        let opened = topo::shell_open(
+            &finished("the operand", body.clone(), tol),
+            t,
+            &chart,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .map(|shelled| shelled.body);
         report(name, &opened);
         if let Ok(cup) = &opened {
             assert_eq!(topo::validate_geometric(cup, tol), Ok(()), "{name}");
@@ -288,16 +306,27 @@ fn r2_stepped_meridian_vase_mints_one_annular_rim() {
     );
     let chart = plane_chart_at_y(&body, h);
     println!("vase: mouth chart has {} face(s)", chart.len());
-    let opened = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-        .map(|shelled| shelled.body);
+    let opened = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        t,
+        &chart,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .map(|shelled| shelled.body);
     report("stepped vase", &opened);
     // This meridian is OBLIQUE at two of its steps, which revolve into
     // CONES, so the SEALED offset used to meet #1081's re-anchor door
     // and this row recorded that refusal and stopped. **The sealed
     // offset now succeeds** — the axial door solves those corners — and
     // that half is asserted here rather than skipped.
-    topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-        .expect("the stepped vase's SEALED hollow is inside the axial door");
+    topo::shell(
+        &finished("the operand", body.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the stepped vase's SEALED hollow is inside the axial door");
 
     // **And the OPENED arm succeeds too**, which this row asserts
     // rather than tolerating. An earlier cut of this change carried an
@@ -345,9 +374,15 @@ fn r2_my_own_annulus_splits_into_two_rims() {
         1,
         "a full revolve builds its annular cap whole"
     );
-    let cup = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-        .expect("my tube opens")
-        .body;
+    let cup = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        t,
+        &chart,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("my tube opens")
+    .body;
     assert_eq!(topo::validate_geometric(&cup, tol), Ok(()), "tier 3");
     assert_eq!(cup.shells().count(), 1);
     assert_eq!(
@@ -399,8 +434,14 @@ fn r2_two_holed_designation_refuses_typed() {
     .expect("a twice-holed rectangle extrudes");
     let top = plane_chart_at_z(&body, 0.6);
     println!("two-holed: top chart {} face(s)", top.len());
-    let opened = topo::shell_open(&finished("the operand", body.clone(), tol), 0.05, &top, tol)
-        .map(|shelled| shelled.body);
+    let opened = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        0.05,
+        &top,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .map(|shelled| shelled.body);
     report("two-holed designation", &opened);
     match opened {
         Err(ShellError::OpenFaceRimNotExpressible { what, .. }) => {
@@ -437,8 +478,14 @@ fn r2_one_holed_extrusion_opens() {
     let body =
         extruded(vec![outer, circle_loop(0.5, 0.5, 0.2)], 0.6).expect("a holed rectangle extrudes");
     let top = plane_chart_at_z(&body, 0.6);
-    let opened = topo::shell_open(&finished("the operand", body.clone(), tol), 0.05, &top, tol)
-        .map(|shelled| shelled.body);
+    let opened = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        0.05,
+        &top,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .map(|shelled| shelled.body);
     report("one-holed extrusion", &opened);
     if let Ok(cup) = &opened {
         assert_eq!(topo::validate_geometric(cup, tol), Ok(()));
@@ -665,6 +712,7 @@ fn r2_box_control_fingerprint() {
             0.05,
             &chart,
             tol,
+            geom_core::WorkAllowance::ONE,
         );
         match cup {
             Ok(topo::Shelled { body: cup, .. }) => {

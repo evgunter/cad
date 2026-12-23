@@ -167,6 +167,7 @@ fn r1a_hexagon_cavity_corners_sit_at_minus_t_on_all_three_planes() {
             &finished("the operand", body.clone(), Tol::witness()),
             t,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .map(|shelled| shelled.body.into_body()),
     ) else {
@@ -234,6 +235,7 @@ fn r1b_the_unpinned_oblique_fixtures_against_their_closed_forms() {
             &finished("the operand", body.clone(), Tol::witness()),
             t,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         ) {
             Ok(topo::Shelled { body: b, .. }) => {
                 let got = topo::test_support::pinned_volume(
@@ -329,6 +331,7 @@ fn r1c_chamfered_cube_is_a_valence_four_planar_corner() {
             &finished("the operand", chamfered.clone(), Tol::witness()),
             0.05,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .map(|shelled| shelled.body.into_body()),
     );
@@ -356,6 +359,7 @@ fn r1d_the_straight_footprint_vertex_through_shell() {
             &finished("the operand", body.clone(), Tol::witness()),
             t,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .map(|shelled| shelled.body.into_body()),
     ) {
@@ -514,6 +518,7 @@ fn r1e_conditioning_verdict_moves_with_the_offset_alone() {
                 &finished("the operand", body.clone(), Tol::witness()),
                 t,
                 Tol::witness(),
+                geom_core::WorkAllowance::ONE,
             ) {
                 Ok(topo::Shelled { body: b, .. }) => {
                     let got = topo::test_support::pinned_volume(
@@ -584,6 +589,7 @@ fn r1f_one_curved_face_among_planars() {
             &finished("the operand", body.clone(), Tol::witness()),
             0.02,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .map(|shelled| shelled.body.into_body()),
     );
@@ -605,6 +611,7 @@ fn r1g_box_control() {
             &finished("the operand", body.clone(), Tol::witness()),
             0.25,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .map(|shelled| shelled.body.into_body()),
     ) {
@@ -743,15 +750,26 @@ fn r1h_widened_bit_identity_dump() {
     for (name, b) in [
         (
             "sealed_box",
-            topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-                .unwrap()
-                .body,
+            topo::shell(
+                &finished("the operand", body.clone(), tol),
+                t,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            )
+            .unwrap()
+            .body,
         ),
         (
             "box_cup",
-            topo::shell_open(&finished("the operand", body.clone(), tol), t, &[top], tol)
-                .unwrap()
-                .body,
+            topo::shell_open(
+                &finished("the operand", body.clone(), tol),
+                t,
+                &[top],
+                tol,
+                geom_core::WorkAllowance::ONE,
+            )
+            .unwrap()
+            .body,
         ),
         (
             "box_tube",
@@ -760,6 +778,7 @@ fn r1h_widened_bit_identity_dump() {
                 t,
                 &[top, bottom],
                 tol,
+                geom_core::WorkAllowance::ONE,
             )
             .unwrap()
             .body,

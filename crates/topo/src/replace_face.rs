@@ -1920,7 +1920,7 @@ pub fn offset_edge_plans_for_tests<T: Decide + crate::props::AtRestPolicy>(
     EdgeKey,
     Result<Option<ReplaceFaceError<T>>, ReplaceFaceError<T>>,
 )> {
-    planned_edges(body, face, d, tol)
+    planned_edges(body, face, d, tol, allowance)
         .into_iter()
         .map(|(edge, plan)| (edge, plan.map(|p| p.refused)))
         .collect()
@@ -1944,7 +1944,7 @@ pub fn offset_edge_specs_for_tests<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Vec<(EdgeKey, Result<EdgeCurveSpec<T>, ReplaceFaceError<T>>)> {
-    planned_edges(body, face, d, tol)
+    planned_edges(body, face, d, tol, allowance)
         .into_iter()
         .map(|(edge, plan)| (edge, plan.map(|p| p.spec)))
         .collect()
@@ -1973,7 +1973,7 @@ pub fn offset_charts_edge_plans_for_tests<T: Decide + crate::props::AtRestPolicy
     EdgeKey,
     Result<Option<ReplaceFaceError<T>>, ReplaceFaceError<T>>,
 )> {
-    planned_charts(body, moves, tol)
+    planned_charts(body, moves, tol, allowance)
         .into_iter()
         .map(|(edge, plan)| (edge, plan.map(|p| p.refused)))
         .collect()
@@ -1986,8 +1986,9 @@ fn planned_edges<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(EdgeKey, Result<EdgePlan<T>, ReplaceFaceError<T>>)> {
-    planned_charts(body, &[(&[face], d)], tol)
+    planned_charts(body, &[(&[face], d)], tol, allowance)
 }
 
 #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
@@ -1996,6 +1997,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     moves: &[(&[FaceKey], T)],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(EdgeKey, Result<EdgePlan<T>, ReplaceFaceError<T>>)> {
     let band = Band::linear(tol).expect("the witness band");
     let charts: Vec<MovedChart<'_, T>> = moves
@@ -5811,8 +5813,16 @@ mod offset_fit_door_rows {
         let band = Band::linear(tol).unwrap();
         let (_, face) = crate::fixtures::approx_faced_body::<f64>();
         let base = Surface::Nurbs(Arc::new(crate::fixtures::bowed_patch()));
-        mint_offset(face, &base, 0.05, band, tol, WorkAllowance::ONE, door)
-            .map(crate::SurfaceSlot::of)
+        mint_offset(
+            face,
+            &base,
+            0.05,
+            band,
+            tol,
+            geom_core::WorkAllowance::ONE,
+            door,
+        )
+        .map(crate::SurfaceSlot::of)
     }
 
     /// **No door: the mint refuses**, naming the face and the scalar it
@@ -6984,7 +6994,7 @@ mod torn_body_rows {
         let (mut body, face) = cube();
         let stale = FaceKey::default();
         assert!(matches!(
-            replace_faces_offset(&mut body, &[face, stale], 0.1, tol),
+            replace_faces_offset(&mut body, &[face, stale], 0.1, tol, geom_core::WorkAllowance::ONE),
             Err(ReplaceFaceError::StaleFace { face }) if face == stale
         ));
     }
@@ -7003,7 +7013,7 @@ mod torn_body_rows {
             "replace_faces_offset",
             &mut body,
             &[&premise, crate::live::NAMES_ONLY_LIVE],
-            |b| replace_faces_offset(b, &[face], 0.1, tol),
+            |b| replace_faces_offset(b, &[face], 0.1, tol, geom_core::WorkAllowance::ONE),
         );
     }
 
@@ -7019,7 +7029,7 @@ mod torn_body_rows {
             GeomRef::Surface(dead)
         );
         assert_torn_op_panics("replace_faces_offset", &mut body, &[&premise], |b| {
-            replace_faces_offset(b, &[face], 0.1, tol)
+            replace_faces_offset(b, &[face], 0.1, tol, geom_core::WorkAllowance::ONE)
         });
     }
 
@@ -7036,7 +7046,7 @@ mod torn_body_rows {
             "replace_faces_offset",
             &mut body,
             &["loop walk from", crate::body::WALKS_CLOSE],
-            |b| replace_faces_offset(b, &[face], 0.1, tol),
+            |b| replace_faces_offset(b, &[face], 0.1, tol, geom_core::WorkAllowance::ONE),
         );
     }
 

@@ -5077,7 +5077,10 @@ pub(super) mod tests {
         ]);
         let hollow = |body: topo::Body<f64>, t: f64| -> topo::Body<f64> {
             let at_rest = topo::test_support::finished("the operand", body, tol);
-            topo::shell(&at_rest, t, tol).unwrap().body.into_body()
+            topo::shell(&at_rest, t, tol, geom_core::WorkAllowance::ONE)
+                .unwrap()
+                .body
+                .into_body()
         };
         let mut out = vec![
             (

@@ -5,8 +5,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::approx::{SADDLE_WALL_CAP_REACH, band, nurbs_walls, twisted_loft};
+use geom_brep::OffsetFitError;
 use geom_brep::offset_fit::{OFFSET_FIT_SAMPLE_CAP, fit_offset, fit_offset_at};
-use geom_brep::{OffsetFitError, OffsetFitWall};
 use geom_core::Tol;
 
 /// **The sample cap is a total, not a per-direction count.** At
@@ -25,16 +25,18 @@ fn a_saddle_wall_certifies_on_a_grid_longer_in_one_direction_than_a_square_cap()
     let walls = nurbs_walls(&twisted_loft(0.3));
     let (_, wall) = &walls[0];
     for d in [0.05, -0.05] {
-        let (fit, cert) = fit_offset_at(wall, d, 1e-9, band()).unwrap_or_else(|e| {
-            panic!(
-                "d = {d}: the saddle wall's fit refused at 1e-9: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        let (fit, cert) = fit_offset_at(wall, d, 1e-9, band(), geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| {
+                panic!(
+                    "d = {d}: the saddle wall's fit refused at 1e-9: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
         let grid = fit.control_counts();
         assert_eq!((grid, cert.rounds), ((49, 26), 9), "d = {d}");
         assert!(
-            grid.0 * grid.0 > OFFSET_FIT_SAMPLE_CAP && grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP,
+            grid.0 * grid.0 > OFFSET_FIT_SAMPLE_CAP.size()
+                && grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP.size(),
             "d = {d}: the grid {grid:?} no longer outgrows a square of the cap in one direction"
         );
         assert!(
@@ -65,19 +67,22 @@ fn a_saddle_wall_fits_at_the_runs_eps_or_stops_at_the_cap() {
         (0.01, SADDLE_WALL_CAP_REACH / 5.0),
         (-0.01, SADDLE_WALL_CAP_REACH / 5.0),
     ] {
-        match fit_offset(wall, d, tol) {
+        match fit_offset(wall, d, tol, geom_core::WorkAllowance::ONE) {
             Ok((_, cert)) => assert!(
                 eps >= reach && cert.hull_sup <= eps,
                 "eps {eps:e}, d = {d}: certified at {:e}",
                 cert.hull_sup
             ),
             Err(OffsetFitError::WallReached {
-                wall: OffsetFitWall::SampleCap { .. },
+                capped,
                 grid,
                 achieved,
                 ..
             }) => assert!(
-                eps < reach && grid == (62, 35) && (achieved - reach).abs() < reach * 1e-3,
+                capped.ran_out().cap() == geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP
+                    && eps < reach
+                    && grid == (62, 35)
+                    && (achieved - reach).abs() < reach * 1e-3,
                 "eps {eps:e}, d = {d}: the cap stopped {grid:?} at {achieved:e}"
             ),
             Err(e) => panic!("eps {eps:e}, d = {d}: {e:?}"),

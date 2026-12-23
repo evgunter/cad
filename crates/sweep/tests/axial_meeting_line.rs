@@ -371,8 +371,13 @@ fn a_notched_plates_meeting_line_is_read_past_its_notch_floor() {
 /// pose, so no meeting line crosses the shrunk tube.
 #[test]
 fn shelling_the_fat_elbow_still_hollows() {
-    topo::shell(&finished("the operand", fat_elbow(), tol()), 0.05, tol())
-        .unwrap_or_else(|e| panic!("the fat elbow hollows, got {e:?}"));
+    topo::shell(
+        &finished("the operand", fat_elbow(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| panic!("the fat elbow hollows, got {e:?}"));
 }
 
 /// **At `T = Interval` the refusal is the same**, its clearance

@@ -930,15 +930,26 @@ fn a_degree_two_widening_measures_against_the_oracle() {
         .find(|(_, f)| f.surface == key)
         .expect("the bowed wall has a face");
     let mut off = body.clone();
-    let got = topo::replace_face_offset(&mut off, fk, INTERIOR_COLUMN_SCALE / 16.0, Tol::witness());
+    let got = topo::replace_face_offset(
+        &mut off,
+        fk,
+        INTERIOR_COLUMN_SCALE / 16.0,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    );
     let (_, obowed, _, _) = flat_bowed_seam(&oracle, INTERIOR_COLUMN_SCALE);
     let (ofk, _) = oracle
         .faces()
         .find(|(_, f)| f.surface == obowed)
         .expect("the oracle's bowed wall has a face");
     let mut ooff = topo::Body::clone(&oracle);
-    let orc =
-        topo::replace_face_offset(&mut ooff, ofk, INTERIOR_COLUMN_SCALE / 16.0, Tol::witness());
+    let orc = topo::replace_face_offset(
+        &mut ooff,
+        ofk,
+        INTERIOR_COLUMN_SCALE / 16.0,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    );
     println!("E3 @ eps={eps:e}: offset(General-faced) {got:?}");
     println!("E3 @ eps={eps:e}: offset(oracle bowed)  {orc:?}");
     assert!(

@@ -256,7 +256,13 @@ fn cavity_report(what: &str, body: &Body<f64>, t: f64) {
     for m in &moves {
         let mut one = body.clone();
         let before = one.face_surface(m.faces[0]).cloned();
-        match topo::replace_faces_offset(&mut one, &m.faces, m.distance, tol) {
+        match topo::replace_faces_offset(
+            &mut one,
+            &m.faces,
+            m.distance,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ) {
             Ok(_) => {
                 let after = one.face_surface(m.faces[0]).cloned();
                 println!("  per-chart d={}: {before:?} -> {after:?}", m.distance);
@@ -295,7 +301,12 @@ fn sf2b_bellied_pot_sealed_and_opened() {
     let tol = Tol::witness();
     let t = 1.0 / 128.0;
     let body = bellied_pot();
-    match topo::shell(&finished("the operand", body.clone(), tol), t, tol) {
+    match topo::shell(
+        &finished("the operand", body.clone(), tol),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(topo::Shelled { body: p, .. }) => println!(
             "[pot] SEALED hollows: {} shells, props {:?}",
             p.shells().count(),
@@ -317,7 +328,13 @@ fn sf2b_bellied_pot_sealed_and_opened() {
         .map(|(k, _)| k)
         .collect();
     println!("[pot] mouth chart: {} face(s)", mouth.len());
-    match topo::shell_open(&finished("the operand", body.clone(), tol), t, &mouth, tol) {
+    match topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        t,
+        &mouth,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(topo::Shelled { body: p, .. }) => println!(
             "[pot] OPENED: {} shells, props {:?}",
             p.shells().count(),
@@ -347,7 +364,12 @@ fn sf2b_head_measurement() {
         ("the drum", drum()),
     ] {
         println!("=== {what} ===");
-        match topo::shell(&finished("the operand", body.clone(), tol), t, tol) {
+        match topo::shell(
+            &finished("the operand", body.clone(), tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ) {
             Ok(_) => println!("  HOLLOWS"),
             Err(e) => {
                 println!(

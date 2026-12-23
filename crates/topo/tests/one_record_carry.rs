@@ -824,7 +824,8 @@ fn a_record_on_a_cell_an_offset_trims_is_re_read() {
     let side = face_on(&base.body, 0, 4.0);
     let mut moved = topo::Body::clone(&base.body);
     let outcome =
-        topo::replace_face_offset(&mut moved, side, -0.5, tol()).expect("the side moves in");
+        topo::replace_face_offset(&mut moved, side, -0.5, tol(), geom_core::WorkAllowance::ONE)
+            .expect("the side moves in");
     let rest = outcome
         .carry_contacts(
             base.contacts(),
