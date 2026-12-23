@@ -2,8 +2,9 @@
 id: main-red-the-recourse-roster-lists-spline-composite-root-on-which-topo-no-longer-decides
 kind: issue
 title: Main red: topo's recourse roster lists spline_composite_root_on, which nothing in topo decides any more
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P1
 cost: E
 ---
@@ -29,3 +30,5 @@ still raise the name through geom-brep's composite reading
 can, `decision_words` in `crates/topo/src/boolean/mod.rs` keeps its arm; if
 not, that goes too. Check `spline_face_root_on` with it: the same commit
 took out a decision under that name.
+
+**Closed 2026-12-23:** main took out both names in `78da75f8e`.
