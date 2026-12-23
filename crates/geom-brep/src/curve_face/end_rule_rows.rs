@@ -605,3 +605,47 @@ fn a_run_between_two_points_stays_leaves_or_is_undecided() {
     // The middle is half the far place's turn: a quarter of its fall.
     assert!(matches!(read(20.0, 0.0, 60.0), Between::Leaves));
 }
+
+/// **`Stays` rests on a bound over each piece, never on its middle alone**
+/// (re-read of PR 9799). A unit circle square to the plane `z = 0`, centred
+/// on it, read over a whole turn between two of its crossings: the run's
+/// middle is the crossing between them, on the plane, and its quarters
+/// stand a metre off.
+///
+/// Mutant: a piece whose middle reads zero settled with no bound, red
+/// (`Stays`).
+#[test]
+fn a_run_whose_middle_is_on_the_surface_is_not_read_as_staying_by_it() {
+    use super::carrier_distance::{Between, between};
+    let plane = Surface::Plane { frame: frame() };
+    let circle = Curve3::Circle(geom::Circle::new(
+        Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_z()),
+        geom_core::Size::fixture(1.0),
+    ));
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let got = between(&plane, &circle, (quarter, 5.0 * quarter), band());
+    assert!(matches!(got, Between::Leaves), "{got:?}");
+}
+
+/// **A cone's bend is charged to a piece's bound** (re-read of PR 9799). A
+/// line touches the cone of half angle `π/4` at slant `√2` and runs round
+/// it, square to the ruling: its middle is on the cone with no slope, and a
+/// millimetre along it stands some `3.5·10⁻⁷` m off, past every band the
+/// rows run.
+///
+/// Mutant: a cone read with no reach, so with no curl in a piece's bound,
+/// red (`Stays`).
+#[test]
+fn a_line_touching_a_cone_is_not_read_as_staying_on_it() {
+    use super::carrier_distance::{Between, between};
+    let cone = Surface::Cone {
+        frame: frame(),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+    };
+    let line = Curve3::line(
+        Point3::new(1.0, 0.0, 1.0),
+        geom::stated_direction(Vec3::unit_y()),
+    );
+    let got = between(&cone, &line, (-1e-3, 1e-3), band());
+    assert!(matches!(got, Between::Leaves), "{got:?}");
+}
