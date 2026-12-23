@@ -1400,6 +1400,11 @@ fn the_cost_curve_is_flat_where_the_bound_is_broken() {
          of more than thirty to one: {costs:?}"
     );
 
+    // At the closest approach itself the bound holds, in one cell.
+    let kept = clearance_at_dials(&doc, &leaf, &left, &right, &at_least(0.5, cfg(65_536, 40)));
+    assert_eq!(kept.verdict(), &ClearanceVerdict::Holds);
+    assert_eq!(kept.receipt().splits, 0, "{}", kept.render());
+
     // The frontier: the pair's closest approach past `c` by a length in
     // the band. Nothing is ever definitely under it, nothing ever clears
     // it, and the run spends the whole dial before refusing, priced.

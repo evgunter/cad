@@ -874,7 +874,8 @@ fn a_nan_bound_is_not_refused_at_the_door() {
 /// ([`crate::m10_5_clearance_interval::in_doubt_from`]), whose cell-pair
 /// enclosures reach the band at every depth. That run refuses, priced, after thousands of cells,
 /// and it is those thousands of decisions that have to agree bit for
-/// bit across the two schedules.
+/// bit across the two schedules. A bound at the separation itself holds
+/// in one cell (DESIGN `[verdicts.bound]`), and does not spend it.
 #[test]
 fn the_fold_is_the_same_under_both_driver_schedules() {
     let (doc, a, b) = blocks(0.4);
@@ -890,6 +891,18 @@ fn the_fold_is_the_same_under_both_driver_schedules() {
             ..ClearanceConfig::default()
         },
     );
+    let at_the_gap = clearance_at_dials(
+        &doc,
+        &ParamBox::from_axes(BTreeMap::from([(
+            doc.var_named("gap").expect("the fixture declares the axis"),
+            BoxAxis::Fixed,
+        )])),
+        &sa,
+        &sb,
+        &query(ClearanceBound::at_least(0.4), ClearanceConfig::default()),
+    );
+    assert_eq!(at_the_gap.verdict(), &ClearanceVerdict::Holds);
+    assert_eq!(at_the_gap.receipt().splits, 0, "{}", at_the_gap.render());
     let mut folds = Vec::new();
     for parallel in [false, true, false] {
         let config = DriveConfig {

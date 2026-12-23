@@ -9940,6 +9940,10 @@ mod buried_rows {
 mod cylinder_window_rows;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod bound_tie_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod image_end_rows {
     use geom_brep::{Channel, Pcurve};
@@ -13933,10 +13937,13 @@ mod seated_windows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod claim_rows {
-    use super::{Ask, BoundVerdict, Budgets, ClearanceBound, Reading, Side, Sweep, Which};
+    use super::{
+        Ask, BoundVerdict, Budgets, CLEARANCE_SUPPORT_GAP, Cell, ClearanceBound, Hull, Reading,
+        Side, Sweep, Which, apart_about_loci, support_separation,
+    };
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z};
     use crate::{Body, FaceKey};
-    use geom_core::{Band, Interval, Real, Tol};
+    use geom_core::{Band, Interval, Point3, Real, Tol};
 
     /// What a claim answers.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14109,6 +14116,74 @@ mod claim_rows {
     fn a_clearance_is_in_doubt_only_past_its_bound() {
         sweeps_f64();
         sweeps_interval();
+    }
+
+    /// **A lower bound on the separation that falls short of a claim
+    /// proves nothing.** Two nested walls, radii 1 and 1.5, the outer's
+    /// axis 0.1 off the inner's: they are 0.52 apart at their nearest,
+    /// and `≥ 0.45` holds. At the root the support gap is a metre short of
+    /// the claim, a reading that breaks it, and no gap about either axis
+    /// clears it; their depths do. Red where a gap's broken reading
+    /// answers the pair.
+    #[test]
+    fn a_gap_short_of_a_claim_breaks_nothing() {
+        let wall = |radius: f64, x: f64| {
+            let mut body = Body::<f64>::new();
+            let frame = CylFrame {
+                origin: Point3::new(x, 0.0, 0.0),
+                ..CylFrame::canonical(radius)
+            };
+            let tol = Tol::witness();
+            let face = cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (0.0, 1.0), tol);
+            (body, face)
+        };
+        let ((inner, fa), (outer, fb)) = (wall(1.0, 0.0), wall(1.5, 0.1));
+        let windows = |body, face, which| {
+            Side {
+                body,
+                faces: vec![face],
+            }
+            .windows(which)
+            .unwrap()
+        };
+        let (wa, wb) = (
+            windows(&inner, fa, Which::First),
+            windows(&outer, fb, Which::Second),
+        );
+        let (x, y) = (&wa.of[0], &wb.of[0]);
+        let c = 0.45;
+        let ask = Ask::Below {
+            bound: Interval::from_f64(c),
+            strict: false,
+        };
+        let (a, b) = (Cell::of(x), Cell::of(y));
+        let (ha, hb) = (Hull::of(&x.surface, a), Hull::of(&y.surface, b));
+        let (sa, sb) = (&x.surface, &y.surface);
+        let support = support_separation((sa, a, &ha), (sb, b, &hb)).unwrap().1;
+        assert!(
+            matches!(
+                ask.read_at(CLEARANCE_SUPPORT_GAP, support, band()),
+                Reading::Answers
+            ),
+            "the support gap is short of the claim: {support:?}"
+        );
+        assert!(!apart_about_loci((sa, &ha), (sb, &hb), ask, band()));
+        let sweep = Sweep {
+            bound: ClearanceBound::at_least(c),
+            band: band(),
+            budgets: Budgets {
+                max_cell_depth: 1,
+                max_cell_pairs: 2,
+            },
+        };
+        let report = sweep.run(&wa, &wb, false, |pair| {
+            pair.ask.confirms(Interval::from_f64(0.52), band())
+        });
+        assert!(
+            matches!(report.verdict, BoundVerdict::Holds),
+            "{:?}",
+            report.verdict
+        );
     }
 
     /// **The strict question keeps the band on both sides**, and a claim

@@ -9243,9 +9243,12 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
 /// the walk ends at it, which is why pairs are left abandoned. Red,
 /// refused as a sliver, where the metric question ends at its first
 /// refusal as the embedding question does.
+///
+/// Bricks exactly `0.2` apart keep the bound (DESIGN `[verdicts.bound]`),
+/// so there the same walk meets no refusal and finds the same violation.
 #[test]
 fn a_metric_bound_reads_a_violation_past_a_refusal() {
-    fn at<T: Scalar>() -> String {
+    fn at<T: Scalar>(nearer: f64) -> String {
         use sweep::test_support::{brick, finished};
         let mut plate = void_touching_plate::<T>().into_body();
         // The box's six faces come first, its top the first of them;
@@ -9273,7 +9276,7 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
         // cells first lie in it: at 2ε, 3ε and 4ε that is before the apex
         // pair is confirmed at every tolerance the suite runs, and at 5ε
         // not at 1e-12.
-        let far = graft(5.0 + s + 0.2 - 3.0 * tol().eps());
+        let far = graft(5.0 + s + 0.2 - nearer * tol().eps());
         let window = |faces: Vec<FaceKey>, which| {
             Side {
                 body: &plate,
@@ -9299,8 +9302,8 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
         );
         assert!(report.receipt.holds(), "{:?}", report.receipt);
         assert!(
-            report.receipt.refused > 0 && report.receipt.abandoned > 0,
-            "a refusal is met, and the walk ends after the violation: {:?}",
+            (report.receipt.refused > 0) == (nearer > 0.0) && report.receipt.abandoned > 0,
+            "bricks {nearer}ε short are refused, and the walk ends after the violation: {:?}",
             report.receipt
         );
         let BoundVerdict::Violated(w) = &report.verdict else {
@@ -9309,7 +9312,9 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
         assert!(w.d < 0.2, "closer than the bound: {w:?}");
         class(&report.verdict)
     }
-    assert_eq!(at::<Interval>(), at::<f64>());
+    for nearer in [0.0, 3.0] {
+        assert_eq!(at::<Interval>(nearer), at::<f64>(nearer));
+    }
 }
 
 /// **Two bricks of one body a distance inside the band apart refuse by

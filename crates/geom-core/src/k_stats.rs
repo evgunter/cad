@@ -1727,6 +1727,10 @@ pub enum Kept {
 /// One verdict or one escalation is logged under `name`, as at every
 /// door: the sign that was decided, `Zero` where the second reading
 /// decided it. At a probe build each reading leaves its own sample.
+/// **So `Holds` is logged by either sign**, and a node that places
+/// something and read this door would part from its witness
+/// (ERROR-DESIGN E6) over a box that reaches the bound; a claim checks
+/// and places nothing, and is not in that comparison.
 ///
 /// # Errors
 ///
@@ -3606,6 +3610,22 @@ mod tests {
             }
         }
         assert!(settled > 0, "no undecided margin was settled");
+    }
+
+    /// **The reading turns at the band's zero, to the ulp**: a margin that
+    /// reaches past its bound by exactly `zero` holds however far inside
+    /// it reaches, and one ulp further is undecided.
+    #[test]
+    fn a_claim_on_a_bound_turns_at_the_bands_zero() {
+        use crate::interval::Interval;
+        let z = band().zero();
+        for hi in [z, 1.0] {
+            let read = |lo: f64| {
+                decide_bound("claim", Margin::of(Interval::from_bounds(lo, hi)), band()).ok()
+            };
+            assert_eq!(read(-z), Some(Kept::Holds), "to {hi}");
+            assert_eq!(read((-z).next_down()), None, "to {hi}");
+        }
     }
 
     /// **A margin that did not evaluate decides no claim**, and one with

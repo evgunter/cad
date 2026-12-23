@@ -1316,7 +1316,14 @@ Flagged, NOT fixed here (dispositions):
   distance between cells that do not touch in M (*Self-intersection
   scope*), so a coincidence at the run's tolerance is the violation the
   check exists to find. One name with
-  two readings would put two populations under one K row.
+  two readings would put two populations under one K row. Under
+  `clearance_margin` the bound is also read one-sided (DESIGN
+  `[verdicts.bound]`): where the band leaves `d − c` open, its part
+  past the bound alone (`min(d − c, 0)` for `≥`, `max(d − c, 0)` for
+  `≤`) is decided at the same site, and a Zero there answers as Zero
+  does. One reading of the two is logged (`k_stats::decide_bound`):
+  the whole margin's sign, the part's Zero where that alone decided, or
+  else the whole margin's escalation.
 
   A third compare, `clearance_support_gap` (`separated_by_support`),
   is asked of a pair whose box margin is indeterminate, and by the

@@ -16,7 +16,7 @@ use editor_core::analysis::ParamBox;
 use editor_core::clearance::{
     Budgets, ClearanceBound, ClearanceConfig, ClearanceQuery, ClearanceReport, clearance_at_dials,
 };
-use editor_core::{AssertionRelation, ClearanceBounds, Node, RecipeNodeId, ValuePayload};
+use editor_core::{AssertionRelation, Node, RecipeNodeId, ValuePayload};
 use geom_core::{Interval, Real, Sym, Tol};
 
 /// Half the box `gap` ranges over, in metres: the blocks stand
@@ -205,36 +205,15 @@ fn a_clearance_is_in_doubt_only_past_its_bound_over_a_box() {
     }
 }
 
-/// **A limit set to a stack's worst case is met over its whole box.** The
-/// blocks stand `0.35` to `0.45` apart, and `≤ 0.45` and `≤ 0.45 + ε/2`
-/// hold as the document asks them, with a proving pair.
-///
-/// Where the bound varies over the box with the gap (`≤ 0.4 + gap`, met
-/// at every point), the two enclosures overlap and the box decides
-/// nothing; the refusal says what the enclosure shows, that the pair may
-/// be past its bound, and not that it is. Red where it claims a
-/// violation.
+/// **A bound that varies over the box with the gap claims no
+/// violation.** `≤ 0.4 + gap` is met at every point, but the two
+/// enclosures overlap and the box decides nothing; the refusal says what
+/// the enclosure shows, that the pair may be past its bound, and not that
+/// it is. Red where it says that the pair is past it.
 #[test]
-fn a_limit_at_the_boxs_true_maximum_holds() {
-    let eps = Tol::witness().eps();
-    let f = clr::facing(&[
-        ClearanceBounds::AtMost(0.45),
-        ClearanceBounds::AtMost(0.45 + 0.5 * eps),
-    ]);
+fn a_bound_that_varies_with_the_gap_claims_no_violation() {
+    let f = clr::facing(&[]);
     let leaf = clr::axis_box(f.doc.var_named("gap").unwrap(), (-SPREAD, SPREAD));
-    for &id in &f.assertions {
-        let v = editor_core::drive::assertion_at(
-            &f.doc,
-            id,
-            &leaf,
-            editor_core::drive::SymbolicDials::default(),
-            &editor_core::Stop::default(),
-            Tol::witness(),
-        )
-        .unwrap()
-        .unwrap();
-        assert_eq!(v.holds(), Some(true), "{v:?}");
-    }
     let varying = ClearanceBound::AtMost(Interval::from_bounds(0.35, 0.45));
     let report = clearance(&f, &leaf, varying);
     assert_eq!(report.verdict().holds(), None, "{}", report.render());
@@ -243,42 +222,4 @@ fn a_limit_at_the_boxs_true_maximum_holds() {
         said.contains("may be within the upper bound at some of its points and past it at others"),
         "{said}"
     );
-}
-
-/// **A wall holds the thickness it was made with.** A box shelled to
-/// 2 mm, and a clearance of at least 2 mm between the outer and the
-/// inner face of its floor: the bound and the size are one number, and
-/// their difference as evaluated is rounding. Red where the band is read
-/// on both sides of the bound: the sweep then spends its budget.
-#[test]
-fn a_shelled_wall_keeps_the_clearance_it_was_made_with() {
-    use crate::corpus::cup;
-    use crate::fixture;
-    use editor_core::{EntityKind, RoleSeg, SitedRef};
-    let wall = 0.002;
-    let d = cup::document();
-    let blank = d
-        .doc
-        .ids()
-        .iter()
-        .copied()
-        .find(|&id| matches!(d.doc.node(id), Some(Node::Extrude { .. })))
-        .unwrap();
-    let (doc, shell) = fixture::insert(d.doc.clone(), Node::shell(blank, len(wall), Vec::new()));
-    let floor = cup::bottom(blank);
-    let outer = editor_core::carried(shell, fixture::out(&doc, blank), floor.clone());
-    let inner = fixture::minted(EntityKind::Face, shell, RoleSeg::Inner(floor.into()));
-    let (doc, claim) = fixture::insert(
-        doc,
-        Node::clearance(
-            SitedRef::new(shell, outer),
-            SitedRef::new(shell, inner),
-            ClearanceBounds::AtLeast(len(wall)),
-        ),
-    );
-    let ev = clr::eval_over::<Interval>(&doc, None);
-    let ValuePayload::Assertion(v) = &ev.usable(claim).unwrap().payload else {
-        panic!("a clearance's verdict");
-    };
-    assert_eq!(v.holds(), Some(true), "{v:?}");
 }
