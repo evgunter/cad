@@ -2644,7 +2644,7 @@ fn edge_line_span<T: Real>(
 /// edge is outside the exact sweeps; its contact obligations ride the
 /// curved arms and the records naming it — no blanket refusal. Tier 1
 /// guarantees every link resolves; an edge one does not is skipped.
-fn line_edges<T: Real>(body: &Body<T>) -> Vec<EdgeGeo<T>> {
+fn line_edges<T: Decide>(body: &Body<T>) -> Vec<EdgeGeo<T>> {
     body.edges
         .iter()
         .filter(|&(key, _)| edge_is_line(body, key))
@@ -2654,36 +2654,21 @@ fn line_edges<T: Real>(body: &Body<T>) -> Vec<EdgeGeo<T>> {
 
 /// One edge's census geometry ([`line_edges`]); `None` where a link
 /// does not resolve.
-fn edge_geo<T: Real>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
+fn edge_geo<T: Decide>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
     let (v0, v1) = body.edge_vertices(key)?;
     let (k0, k1) = (body.vertices.get(v0)?.point, body.vertices.get(v1)?.point);
     let p0 = *body.points.get(k0)?;
     let p1 = *body.points.get(k1)?;
     let sides = crate::readback::edge_sides(body, key).ok()?;
     let (f_plus, f_minus) = sides.faces();
-    let chord = p1 - p0;
-    let (sp0, sp1) = (p0, p1);
-    let mode = std::env::var("BF_F1").unwrap_or_default();
-    let (p0, p1, dir, len) = match (mode.as_str(), edge_line_span(body, key)) {
-        // the held direction through p0
-        ("1", Some((l, (a, b)))) => (p0, p1, l.dir, b - a),
-        // the held line itself, by its own parameters
-        ("held", Some((l, (a, b)))) => (l.at(a), l.at(b), l.dir, b - a),
-        // the held line itself, measured from the vertices' feet
-        ("foot", Some((l, _))) => {
-            let foot = |p: Point3<T>| {
-                let d = l.dir.get();
-                p - d.cross((p - l.origin).cross(d))
-            };
-            (foot(p0), foot(p1), l.dir, chord.dot(l.dir.get()))
-        }
-        _ => (p0, p1, UnitVec3::squared(chord), chord.norm()),
+    let held = body
+        .edge(key)?
+        .certified()
+        .and_then(|c| c.carrier().as_line());
+    let (line, len) = match held {
+        Some(held) => geom_brep::line_through(&held, (p0, p1)),
+        None => geom::Line::chord(p0, p1),
     };
-    if std::env::var("BF_W").is_ok() {
-        let w = |x: T| x.told_reading().ends().map_or(-1.0, |(a, b)| b - a);
-        println!("EGW {key:?} vertex {:.2e} {:.2e} {:.2e} read {:.2e} {:.2e} {:.2e} dir {:.2e} {:.2e} {:.2e} len {:.2e}", w(sp0.x), w(sp0.y), w(sp0.z), w(p0.x), w(p0.y), w(p0.z), w(dir.get().x), w(dir.get().y), w(dir.get().z), w(len));
-    }
-    let _ = sp1;
     Some(EdgeGeo {
         key,
         v0,
@@ -2691,7 +2676,7 @@ fn edge_geo<T: Real>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
         p0,
         p1,
         points: [Some(k0), Some(k1)],
-        dir,
+        dir: line.dir,
         len,
         f_plus,
         f_minus,
@@ -2818,16 +2803,21 @@ pub(crate) fn shared_segments<T: Real>(body: &Body<T>) -> Vec<CollinearOverlap<T
     let mut by_ends: std::collections::BTreeMap<[PointKey; 2], Vec<EdgeKey>> =
         std::collections::BTreeMap::new();
     let mut ends_of = std::collections::BTreeMap::new();
-    for e in line_edges(body) {
-        let [Some(p), Some(q)] = e.points else {
-            census_fault(
-                format_args!("line edge {:?}", e.key),
-                "it sits off its vertices' point keys, where a body's line edge always sits",
-            )
+    let line_edges = body.edges.iter().filter(|&(e, _)| edge_is_line(body, e));
+    for (e, _) in line_edges {
+        let ends = body.edge_vertices(e).and_then(|(v0, v1)| {
+            let at = |v| body.vertices.get(v).map(|v| v.point);
+            let (p, q) = (at(v0)?, at(v1)?);
+            Some(((p, *body.points.get(p)?), (q, *body.points.get(q)?)))
+        });
+        // An edge a link of which does not resolve is skipped, as
+        // [`line_edges`] skips it.
+        let Some(((p, at_p), (q, at_q))) = ends else {
+            continue;
         };
         let key = segment_key([p, q]);
-        ends_of.insert(key, [e.p0, e.p1]);
-        by_ends.entry(key).or_default().push(e.key);
+        ends_of.insert(key, [at_p, at_q]);
+        by_ends.entry(key).or_default().push(e);
     }
     let mut found = Vec::new();
     for (key, edges) in by_ends {
@@ -6169,7 +6159,7 @@ fn edge_crossings<T: geom::StoresFoot>(
     // Two straight segments from one point meet nowhere else unless they
     // run together, and a shared run is no cut either.
     let straight = stored.is_none_or(|c| !c.carrier().is_curved());
-    if matches!(edge, LoopEdge::Chord) && straight && shares_an_end(body, e, side.key) {
+    if matches!(edge, LoopEdge::Chord(_)) && straight && shares_an_end(body, e, side.key) {
         return Some(Vec::new());
     }
     let meets = |errors: &mut Vec<ValidationError>| {
@@ -6177,7 +6167,7 @@ fn edge_crossings<T: geom::StoresFoot>(
             .map_err(|r| refuse_crossing(face, r, errors))
             .ok()
     };
-    if !matches!(edge, LoopEdge::Chord) {
+    if !matches!(edge, LoopEdge::Chord(_)) {
         return meets(errors);
     }
     // A chord of no length is null scaffolding, a coincident copy of its
@@ -6221,11 +6211,11 @@ fn meetings<T: geom::StoresFoot>(
     // between its loop ends.
     let chord = geom::Curve3::line(a, UnitVec3::squared(b - a));
     let (boundary, at) = match (edge, stored) {
-        (LoopEdge::Chord, Some(curve)) => (
+        (LoopEdge::Chord(_), Some(curve)) => (
             CarrierSpan::new(curve.carrier(), curve.params()),
             CutAt::Crossing(side.key),
         ),
-        (LoopEdge::Chord, None) => (
+        (LoopEdge::Chord(_), None) => (
             CarrierSpan::new(&chord, (T::zero(), (b - a).norm())),
             CutAt::Crossing(side.key),
         ),
@@ -13765,7 +13755,7 @@ pub(crate) struct LinePass<T: Real> {
 /// sweep doors store a moving edge's line as wide as its chord today
 /// (`work/boxfinish/the-extrude-mints-its-plane-normals-and-a-cylinders-u-ref-through-arithmetic-over-the-box.md`),
 /// so over their bodies it changes none yet.
-pub(crate) fn line_passes<T: Real>(
+pub(crate) fn line_passes<T: Decide>(
     body: &Body<T>,
     (from, dir, top): (Point3<T>, UnitVec3<T>, T),
     keep: impl Fn(EdgeKey, FaceKey, FaceKey) -> bool,
@@ -18507,7 +18497,15 @@ mod tests {
     ) -> (Option<Vec<(f64, CutAt)>>, Vec<ValidationError>) {
         use crate::containment::LoopEdge;
         let mut errors = Vec::new();
-        let cuts = edge_crossings(body, e, face, &LoopEdge::Chord, side, band, &mut errors);
+        let cuts = edge_crossings(
+            body,
+            e,
+            face,
+            &LoopEdge::Chord(None),
+            side,
+            band,
+            &mut errors,
+        );
         (cuts, errors)
     }
 
