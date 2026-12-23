@@ -47,6 +47,31 @@ fn cylinder() -> Rim {
     }
 }
 
+/// [`rims`], a ring whose outer side the rim runs round, and the plane of
+/// the rim, its wall standing outward along it.
+fn every_rim() -> [Rim; 5] {
+    let tol = geom_core::Tol::witness();
+    let (rise, minor) = (0.5_f64, 0.08);
+    let (sin, cos) = rise.sin_cos();
+    let [cylinder, sphere, cone] = rims();
+    let ring = Rim {
+        what: "the torus",
+        partner: Surface::Torus {
+            frame: upright(-minor * sin),
+            ring: geom::RingTorus::fixture(R - minor * cos, minor, tol),
+        },
+        rise,
+    };
+    let plane = Rim {
+        what: "the plane",
+        partner: Surface::Plane {
+            frame: upright(0.0),
+        },
+        rise: -std::f64::consts::FRAC_PI_2,
+    };
+    [cylinder, sphere, cone, ring, plane]
+}
+
 /// The cylinder, a sphere whose circle of latitude the rim is, and a cone
 /// about `z` narrowing upward.
 fn rims() -> [Rim; 3] {
@@ -80,7 +105,9 @@ fn moved(partner: &Surface<f64>, by: &RigidMotion<f64>) -> Surface<f64> {
     match &mut partner {
         Surface::Cylinder { frame, .. }
         | Surface::Sphere { frame, .. }
-        | Surface::Cone { frame, .. } => *frame = frame.moved(by),
+        | Surface::Cone { frame, .. }
+        | Surface::Torus { frame, .. }
+        | Surface::Plane { frame } => *frame = frame.moved(by),
         _ => unreachable!("no other partner here"),
     }
     partner

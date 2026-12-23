@@ -1360,8 +1360,11 @@ pub(crate) type Across<'f> = &'f dyn Fn(Option<UvWindow>, bool) -> Interval;
 /// is a window with an edge on `side`, and `reader` reads `φ` along that
 /// side ([`super::section::SectionReader`], the boundary section's own
 /// arithmetic). The stretch is cut into `2^`[`STRIP_PIECES_LOG2`]
-/// pieces, each read for `φ` along it, and `|φ|` over them read against
-/// `eps` in metres ([`super::section::SectionReader::metres`]); the
+/// pieces, each read for `φ` along it, and `|φ|` over each read against
+/// `eps` in metres, over that piece's own points
+/// ([`super::section::SectionReader::metres_over`]), or over all of them
+/// at once where the looser reading of the whole side already answers
+/// ([`super::section::SectionReader::metres`]); the
 /// bound it answers ([`Reading::Within`]) is in `φ`'s own units, the
 /// units a partner's slope across the side is read in.
 pub(crate) fn read_stretch_by(
@@ -1371,15 +1374,19 @@ pub(crate) fn read_stretch_by(
 ) -> Reading {
     let (a, b) = along(side, r);
     let count = 1u32 << STRIP_PIECES_LOG2;
-    let mut sup = 0.0_f64;
-    for k in 0..count {
-        let m = magnitude(reader.over(nth_piece((a, b), count, k)));
-        if !m.is_finite() {
-            return Reading::Unread;
-        }
-        sup = max_bound(sup, m);
+    let pieces: Vec<_> = (0..count)
+        .map(|k| {
+            let piece = nth_piece((a, b), count, k);
+            (piece, magnitude(reader.over(piece)))
+        })
+        .collect();
+    if pieces.iter().any(|(_, m)| !m.is_finite()) {
+        return Reading::Unread;
     }
-    if reader.metres(sup) > eps {
+    let sup = pieces.iter().fold(0.0, |sup, &(_, m)| max_bound(sup, m));
+    let within = reader.metres(sup) <= eps
+        || (pieces.iter()).all(|&(piece, m)| reader.metres_over(piece, m) <= eps);
+    if !within {
         return Reading::Unread;
     }
     Reading::Within(sup)

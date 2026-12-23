@@ -165,6 +165,27 @@ struct Pieces {
 struct Scale {
     form: ImplicitForm,
     hull: Vec3<Interval>,
+    /// The curve itself in the partner's frame: each piece's parameter
+    /// interval, and the Bernstein coefficients of its three weighted
+    /// coordinates and of its weight.
+    curve: Vec<((f64, f64), [Vec<Interval>; 3], Vec<Interval>)>,
+}
+
+impl Scale {
+    /// The curve's points over `[a, b]` in the partner's frame, enclosed.
+    fn over(&self, a: f64, b: f64) -> Vec3<Interval> {
+        let [x, y, z] = [0, 1, 2].map(|axis| {
+            let cut: Vec<_> = (self.curve.iter())
+                .filter_map(|((k0, k1), coords, w)| {
+                    let (lo, hi) = (a.max(*k0), b.min(*k1));
+                    let cut = |row: &[Interval]| restrict_segment(row, (*k0, *k1), (lo, hi));
+                    (lo < hi || (lo == hi && a == b)).then(|| (cut(&coords[axis]), cut(w)))
+                })
+                .collect();
+            ratio_hull(cut.iter().map(|(h, w)| (h, w)))
+        });
+        Vec3::new(x, y, z)
+    }
 }
 
 impl Pieces {
@@ -240,11 +261,30 @@ impl Pieces {
             return None;
         }
         let hull = Vec3::new(hull(&coords[0]), hull(&coords[1]), hull(&coords[2]));
+        let refinement = to_beziers(kv)?;
+        let weighted = |row: &[Interval]| -> Vec<Interval> {
+            row.iter()
+                .zip(&weights)
+                .map(|(&c, &w)| Interval::point(w) * c)
+                .collect()
+        };
+        let [x, y, z] = coords.each_ref().map(|c| refinement.refine(&weighted(c)));
+        let w: Vec<Interval> = weights.iter().map(|&w| Interval::point(w)).collect();
+        let w = refinement.refine(&w);
+        let breaks: Vec<f64> = refinement.knots().breakpoints().collect();
+        let p = kv.degree();
+        let curve = (breaks.windows(2).enumerate())
+            .map(|(i, pair)| {
+                let cut = |row: &[Interval]| row.get(i * p..=i * p + p).map(<[_]>::to_vec);
+                Some(((pair[0], pair[1]), [cut(&x)?, cut(&y)?, cut(&z)?], cut(&w)?))
+            })
+            .collect::<Option<Vec<_>>>()?;
         Some(Self {
             pieces,
             scale: Some(Scale {
                 form: form.clone(),
                 hull,
+                curve,
             }),
             lift: form.lift(),
         })
@@ -256,6 +296,14 @@ impl Pieces {
         self.scale
             .as_ref()
             .map_or(sup, |s| s.form.ceiling_metres(sup, s.hull))
+    }
+
+    /// [`Pieces::metres`] over the stretch `[a, b]` alone, `|φ| ≤ sup`
+    /// along it, the form's divisor read over the curve's points there.
+    fn metres_over(&self, (a, b): (f64, f64), sup: f64) -> f64 {
+        self.scale
+            .as_ref()
+            .map_or(sup, |s| s.form.ceiling_metres(sup, s.over(a, b)))
     }
 
     /// An upper bound on `‖∇f‖` over the curve, which a slope of a
@@ -296,11 +344,7 @@ impl Pieces {
         // `W` from the same scaled weights as `h`: `φ = h/W` only when
         // both carry the one factor.
         let w: Vec<Interval> = weights.iter().map(|&w| Interval::point(w)).collect();
-        let add: Vec<f64> = kv
-            .interior_knots()
-            .flat_map(|(k, mult)| core::iter::repeat_n(k, p.saturating_sub(mult)))
-            .collect();
-        let refinement = RingRefinement::new(kv, &add).ok()?;
+        let refinement = to_beziers(kv)?;
         let (h, w) = (refinement.refine(&h), refinement.refine(&w));
         let knots = refinement.knots();
         let breaks: Vec<f64> = knots.breakpoints().collect();
@@ -374,6 +418,17 @@ impl Pieces {
             })
             .collect()
     }
+}
+
+/// The refinement that cuts a curve on `kv` into its Bézier pieces: every
+/// interior knot raised to multiplicity `p`.
+fn to_beziers(kv: &geom_core::spline::KnotVector) -> Option<RingRefinement> {
+    let p = kv.degree();
+    let add: Vec<f64> = kv
+        .interior_knots()
+        .flat_map(|(k, mult)| core::iter::repeat_n(k, p.saturating_sub(mult)))
+        .collect();
+    RingRefinement::new(kv, &add).ok()
 }
 
 /// The hull of the Bernstein ratios `h_i/W_i` of pieces (every weight
@@ -494,6 +549,16 @@ impl SectionReader {
     /// partner where `|φ| ≤ sup` along it: `sup` itself on a plane.
     pub(crate) fn metres(&self, sup: f64) -> f64 {
         self.pieces.metres(sup)
+    }
+
+    /// [`SectionReader::metres`] over the stretch `[a, b]` alone, where
+    /// `|φ| ≤ sup` along it. The divisor of a curved partner's form is
+    /// read over the points of the stretch, so on a short one this is
+    /// the distance itself, near enough. Over the whole curve's control
+    /// hull it is not: a quarter rim's hull reaches the axis, where half
+    /// of a cone's divisor is gone.
+    pub(crate) fn metres_over(&self, stretch: (f64, f64), sup: f64) -> f64 {
+        self.pieces.metres_over(stretch, sup)
     }
 
     /// The partner's `φ` over the stretch `[a, b]` of the curve, enclosed
