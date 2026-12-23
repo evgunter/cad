@@ -86,15 +86,15 @@ pub(super) enum Posed {
     AxisOffset = 9,
     /// [`Real::cone_foot`]'s offset along the first axis, over `at`,
     /// `by`, `apex`, `k` and `half_angle` (thirteen operands).
-    ConeRadialX = 10,
+    ConeRadialX = 14,
     /// [`Real::cone_foot`]'s offset along the second axis.
-    ConeRadialY = 11,
+    ConeRadialY = 15,
     /// [`Real::cone_foot`]'s offset along the third axis.
-    ConeRadialZ = 12,
+    ConeRadialZ = 16,
     /// [`Real::cone_foot`]'s height from the apex.
-    ConeHeight = 13,
+    ConeHeight = 17,
     /// [`Real::cone_foot`]'s standing off the cone.
-    ConeOffset = 14,
+    ConeOffset = 18,
 }
 
 impl Posed {
