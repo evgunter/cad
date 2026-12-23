@@ -1637,16 +1637,13 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
     /// its region's carry's) width, a limit of the measurement; a sum
     /// with no pad is the certified value, whose width is the body's or
     /// the box's.
-    fn own_sum(&self) -> (SignReading<T>, Option<SignLimit>) {
+    fn own_sum(&self) -> (T, Option<SignLimit>) {
         match self.reading() {
             SignReading::Bracket(e) => (
-                SignReading::exact(
-                    geom_core::SpanLocate::enclosure_hull(e.volume_lo, e.volume_hi),
-                    e.surface_area,
-                ),
+                geom_core::SpanLocate::enclosure_hull(e.volume_lo, e.volume_hi),
                 Some(SignLimit::Quadrature),
             ),
-            exact @ SignReading::Exact { .. } => (exact, None),
+            SignReading::Exact(volume) => (volume, None),
         }
     }
 
@@ -1665,13 +1662,13 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
     pub(crate) fn certify(&self, name: &'static str) -> Certified {
         match volume_sign::<T>() {
             VolumeSignRead::OwnSum => {
-                let (reading, limit) = self.own_sum();
-                certified_of(read_sign(reading, name), limit)
+                let (volume, limit) = self.own_sum();
+                certified_of(read_sign(SignReading::Exact(volume), name), limit)
             }
             VolumeSignRead::Rederived(lane) => certify_role(
                 |tight| {
                     lane.rederive(self.body, self.band, self.tol, self.runs, tight)
-                        .map(|r| (SignReading::exact(r.volume, r.area), r.limit()))
+                        .map(|r| (SignReading::Exact(r.volume), r.limit()))
                 },
                 name,
             ),
@@ -1688,29 +1685,9 @@ pub(crate) enum SignReading<U: Real> {
     /// One value, its sign read once and at both ends: a sum with no
     /// quadrature pad, or an interval, whose own width the decision
     /// already reads.
-    Exact {
-        /// The signed volume.
-        volume: U,
-        /// The surface area beside it, which no read of the sign takes.
-        lever: U,
-    },
+    Exact(U),
     /// A quadrature bracket, read end by end.
     Bracket(VolumeEnclosure<U>),
-}
-
-impl<U: Real> SignReading<U> {
-    /// One value and its lever, read once.
-    pub(crate) fn exact(volume: U, lever: U) -> Self {
-        Self::Exact { volume, lever }
-    }
-
-    /// `(low end, high end, lever)`: an exact volume's two ends are one.
-    pub(crate) fn ends(self) -> (U, U, U) {
-        match self {
-            Self::Exact { volume, lever } => (volume, volume, lever),
-            Self::Bracket(e) => (e.volume_lo, e.volume_hi, e.surface_area),
-        }
-    }
 }
 
 impl<T: Real> MassProperties<T> {
@@ -1719,7 +1696,7 @@ impl<T: Real> MassProperties<T> {
     /// its rounding is its reader's to enclose ([`certify_role`]).
     pub(crate) fn reading(&self) -> SignReading<T> {
         if self.volume_pad == 0.0 {
-            SignReading::exact(self.volume, self.surface_area)
+            SignReading::Exact(self.volume)
         } else {
             SignReading::Bracket(self.enclosure())
         }
@@ -1785,7 +1762,7 @@ pub(crate) fn read_sign<U: Decide>(reading: SignReading<U>, name: &'static str) 
         None => RoleRead::Unread(unread),
     };
     match reading {
-        SignReading::Exact { volume, .. } => {
+        SignReading::Exact(volume) => {
             let one = signed(volume);
             read(
                 role_at(BracketEnd::Low, one).or_else(|| role_at(BracketEnd::High, one)),
@@ -4512,7 +4489,7 @@ pub fn volume_role_door_reading(
         tol,
         runs: &certificate.runs,
     };
-    let (volume, _, _) = round.own_sum().0.ends();
+    let (volume, _) = round.own_sum();
     Ok((role, geom_core::CertifiedEnclosure::door_bracket(volume)))
 }
 
@@ -10275,13 +10252,7 @@ pub(crate) mod role_unread_rows {
 
     /// `[lo, hi]` as a re-derivation about the body answers it.
     fn certificate(lo: f64, hi: f64) -> super::IntervalRead {
-        Ok((
-            SignReading::exact(
-                Interval::from_bounds(lo, hi),
-                Interval::from_bounds(1.0, 1.0),
-            ),
-            None,
-        ))
+        Ok((SignReading::Exact(Interval::from_bounds(lo, hi)), None))
     }
 
     fn bracket(volume_lo: f64, volume_hi: f64) -> SignReading<f64> {
@@ -10322,7 +10293,7 @@ pub(crate) mod role_unread_rows {
         vec![
             (
                 "an exact zero",
-                Off::Sum(SignReading::exact(0.0, 1.0)),
+                Off::Sum(SignReading::Exact(0.0)),
                 Read::Zero,
             ),
             (
@@ -10452,10 +10423,7 @@ pub(crate) mod role_unread_rows {
             Some(SignLimit::Quadrature),
         ] {
             let nan = Interval::from_bounds(f64::NAN, f64::NAN);
-            let read = certify_role(
-                |_| Ok((SignReading::exact(nan, nan), limit)),
-                "role_unread_rows",
-            );
+            let read = certify_role(|_| Ok((SignReading::Exact(nan), limit)), "role_unread_rows");
             assert!(
                 matches!(read, Certified::Poisoned(_)),
                 "{limit:?}: {read:?}"
@@ -11060,7 +11028,7 @@ mod face_list_door_tests {
                     let positive = matches!(
                         walk_set(&mut [&mut part], |r: &[Round<'_, '_, f64>]| {
                             let positive = match r[0].reading() {
-                                SignReading::Exact { volume, .. } => volume > 0.0,
+                                SignReading::Exact(volume) => volume > 0.0,
                                 SignReading::Bracket(e) => e.volume_lo > 0.0,
                             };
                             if positive {

@@ -1425,7 +1425,7 @@ pub const fn pow2(e: i32) -> f64 {
 ///   [`UnitVec3::new`](crate::UnitVec3::new), which `sweep` reaches
 ///   for the revolve's sketch axis (`revolve::axis::AxisFrame::build`)
 ///   and for a path sweep's station tangents and chords
-///   (`sweep_path_tangent`, `sweep_path_chord`);
+///   (`sweep::PathCarryRead::Tangent`, `sweep::PathCarryRead::Chord`);
 /// - `topo`'s `sector_shape`, which asks it of each bounding chord
 ///   separately because its arm is their `min` and [`Real::min`]
 ///   propagates `NaN` but not infinity, so a `min` hides an
@@ -2109,7 +2109,7 @@ pub mod bounds_allowlist {
     //! **M5 PR 12 (orchestrator ruling 2026-08-03 applying the PR 11
     //! precedent; retroactive Ev review per the self-merge convention) — the
     //! edge-blend battery**, `sweep::blend::{battery, surgery, build}`: it
-    //! decides (its six `fillet3_*` funnel margins) and CONSUMES ENCLOSURES —
+    //! decides (its six `BlendDecision` funnel margins) and CONSUMES ENCLOSURES —
     //! a support's sup-normal-curvature hull through `curvature_lever_arm`, a
     //! blend's setback bound off the analytic arm — reporting each offending
     //! margin as an `f64` payload, which is a bracket read. Since

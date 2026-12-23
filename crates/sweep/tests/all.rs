@@ -76,6 +76,8 @@ mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
 #[path = "a_boxed_fillets_joints_are_read_by_the_census.rs"]
 mod a_boxed_fillets_joints_are_read_by_the_census;
+#[path = "a_boxed_lofts_finish_reads_every_crease.rs"]
+mod a_boxed_lofts_finish_reads_every_crease;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
@@ -224,6 +226,8 @@ mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
 mod a_reflex_corner_on_a_cells_side;
+#[path = "a_reversed_bodys_stated_images_are_its_own.rs"]
+mod a_reversed_bodys_stated_images_are_its_own;
 #[path = "a_revolve_takes_a_profile_on_either_side_of_its_axis.rs"]
 mod a_revolve_takes_a_profile_on_either_side_of_its_axis;
 #[path = "a_revolved_torus_holds_the_ring_its_wall_decided.rs"]
@@ -711,6 +715,8 @@ mod blend_band_reach_rows;
 mod blend_bore_two_rims;
 #[path = "blend_carrier_frames_refuse.rs"]
 mod blend_carrier_frames_refuse;
+#[path = "blend_decision_endings.rs"]
+mod blend_decision_endings;
 #[path = "blend_dual_tangent.rs"]
 mod blend_dual_tangent;
 #[path = "blend_margin_payload_interval.rs"]
@@ -901,8 +907,6 @@ mod reach_split_gate_window;
 mod reach_wall_chord_rows;
 #[path = "readback_doors.rs"]
 mod readback_doors;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "review_4704_r1_probes.rs"]
 mod review_4704_r1_probes;
 #[path = "review_4781_r1_probes.rs"]

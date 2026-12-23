@@ -20,7 +20,7 @@
 //! into arcs, so the pip-rim fillet's selection, recorded on the
 //! nominal die, names a whole rim no longer there (N5, `Vanished`,
 //! recourse a rebind); a pip moved to 0.8 runs its dimple into the
-//! band the box-edge fillet cuts away (`fillet3_ring_clearance`).
+//! band the box-edge fillet cuts away (`sweep::blend::BlendDecision::RingClearance`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::corpus::body_of;

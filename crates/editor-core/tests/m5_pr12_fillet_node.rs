@@ -249,11 +249,11 @@ fn an_inadmissible_radius_fails_the_node_typed() {
 /// HISTORY: the battery's clearance screen seeded its gap with
 /// `T::from_f64(f64::INFINITY)`. That is NaI at the certified interval
 /// scalar, NaI absorbs through `min`, and the margin reaching `decide`
-/// was NaN — so `fillet3_face_clearance` escalated `Invalid` for every
+/// was NaN — so `sweep::blend::BlendDecision::FaceClearance` escalated `Invalid` for every
 /// prism, the whole fillet op was outside the Interval lane, and
 /// `die_fillet` had to sit BESIDE the corpus registry rather than in
 /// it. The consequence the CI gate surfaced is the one that matters:
-/// a `fillet3_*` family that records ZERO samples in the K corpus,
+/// a `BlendDecision` family that records ZERO samples in the K corpus,
 /// which is a new predicate family with no telemetry at all.
 ///
 /// The fix is to seed the gap from the first sampled pair instead of
