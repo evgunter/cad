@@ -402,3 +402,11 @@ pub(crate) fn say_why(why: impl FnOnce() -> String) {
 pub(crate) fn why() -> String {
     WHY.with(|w| core::mem::take(&mut *w.borrow_mut()))
 }
+
+/// `RW_STRIP=1`: each cell the strip rule halves across.
+pub(crate) fn strip(say: impl FnOnce() -> String) {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if on() && *ON.get_or_init(|| std::env::var_os("RW_STRIP").is_some()) {
+        put(&format!("  STRIP\t{}", say()));
+    }
+}

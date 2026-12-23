@@ -9361,11 +9361,22 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
                         let lu = j.du.norm().hi() * (cell.u.1 - cell.u.0);
                         let lv = j.dv.norm().hi() * (cell.v.1 - cell.v.0);
                         let (ru, rv) = cell.relative(root);
-                        if lu > ratio * widest(root, Axis::V) && rv > rel {
-                            return Axis::V;
-                        }
-                        if lv > ratio * widest(root, Axis::U) && ru > rel {
-                            return Axis::U;
+                        let (wu, wv) = (widest(root, Axis::U), widest(root, Axis::V));
+                        let across = if lu > ratio * wv && rv > rel {
+                            Some(Axis::V)
+                        } else if lv > ratio * wu && ru > rel {
+                            Some(Axis::U)
+                        } else {
+                            None
+                        };
+                        if let Some(axis) = across {
+                            crate::walk_trace::strip(|| {
+                                format!(
+                                    "{:?} {axis:?} cell u {:.5}..{:.5} v {:.5}..{:.5} long {lu:.3e} {lv:.3e} face wide {wu:.3e} {wv:.3e} share {ru:.3} {rv:.3}",
+                                    root.face, cell.u.0, cell.u.1, cell.v.0, cell.v.1
+                                )
+                            });
+                            return axis;
                         }
                     }
                     None => {}
