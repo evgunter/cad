@@ -1914,3 +1914,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **9771:** the re-read of `3e753eb6213` closes both MAJORs. What is left is rows and text: a committed `f64` row for the steep unclosed arm, and the body. I read that delta and merge; no third review.
 - **9799:** the lane had read none of my messages since 02:35Z and spent the time on the reviewed code. It has the 16-item list since 05:23Z. Its measurements so far are of the old code: 1 of 36,033 tour crossings newly refused, tour 14m26s against main's 15m24s. The refusal count and the 1 km oracle are to be read again on the fixed code, the oracle with a curve that leaves the surface and comes back.
 - **9245:** the lane is done. On its head merged with main `25bb17a3965`, every crate's fast set passes at the default ε. The last run is on current main at three ε, because main's `injective` changed under it.
+
+## 2026-12-23 06:33Z — PR 9245 merged: an admitted fit is a pcurve arm of its own
+
+- Merged as `10324d64aba` on local evidence, listed in the PR body: every crate's fast set at the default ε, five crates' at three ε on main `df069a9519b`, and topo's again with main's `clearance` rework in. Nothing red is ours. `split_edge_loft_charts`' one red slow row is main's (`work/embedsmooth/split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677.md`).
+- **Least evidence:** the slow `spline_section_trims` rows, which mesh fitted boundaries at spline sections, had not finished in the lane. They are running here on the merged code.
+- **Open after it:** `a-joint-gap-at-a-fit-is-padded-as-if-the-chart-were-isometric` and `every-smooth-seam-at-a-fit-refuses`.
+- **9771:** `76957575642` changes `outward`: it proves the computed side before it forms a continuation, which is the first half of what `past` asks, and halves 20 times where it halved 64, so a reach errs long. No answer moves by the first and no arc falls short by the second; accepted on my read.
