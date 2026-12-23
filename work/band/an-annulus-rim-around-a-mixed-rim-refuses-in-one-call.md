@@ -4,7 +4,7 @@ kind: issue
 title: An annulus rim around a mixed rim refuses in one call
 status: open
 opened: 2026-11-12
-priority: P2
+priority: P1
 cost: M
 refs: [a-mixed-rim-and-an-annulus-rim-on-one-support-refuse-in-one-call, a-mixed-ring-inside-a-few-wide-arcs-refuses-at-the-support-meter]
 ---
@@ -24,3 +24,7 @@ Lifting the gate's arm was measured on the lane's scratch, by review lane band-g
 - **Before the exact read**, the arm lifted alone refused `RingClearance` at −0.45 for 2-, 4-, 8- and 16-arc discs alike: the meter read the whole trim circle's ranges across and along each strip separately. Windowing the annulus trims (each arc read between its own feet) brought an 8-arc disc to −0.0247 and let a 16-arc disc build at tier 3, ΔV 0.0164274846917665.
 
 So the meter no longer stops the pair: the exact read alone suffices, and the annulus trims need no windowing. What lifting the arm still owes is the gate's own reason, that each carve's walk survives the other's on the shared face (`surgery::shared_support_gate`'s docs); the disc is the witness to pin when it lands.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  filleting every edge of an ordinary disc with a rounded outline
+  refuses in one call and builds in two.

@@ -865,7 +865,7 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
         } => seats
             .iter()
             .map(|seat| match seat {
-                SeatHold::Written(_, SeatReads::Entities(_, on), _) => on.map(|on| on.node()),
+                SeatHold::Written(_, SeatReads::Entities(_, on, _), _) => on.map(|on| on.node()),
                 other => panic!("{side:?}: a seat reads an entity: {other:?}"),
             })
             .collect::<Vec<_>>(),
