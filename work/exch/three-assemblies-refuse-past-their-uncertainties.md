@@ -29,6 +29,9 @@ on face `#4789`, and at 1e-7 m on two planes that do not cross; at 6e-7 m
 the card stops on an edge off its surfaces (`#4937`); NIST's stops on a
 representation its placements do not cover (`#4120`) at 1e-7 to 3e-5 m.
 
+Framework's two are committed under
+`crates/step-import/tests/fixtures/wild/framework/`, pinned to these refusals.
+
 ## To decide
 
 Whether these writers' value means what D7 takes it to mean. It may be the
