@@ -3,8 +3,7 @@
 Head `bc69dc2725`, against fix 2 (`f7c35c582`) and main (`111c03afeb`).
 Read: `carrier_distance.rs` whole, `git show --remerge-diff bc69dc2725`,
 the callers of `run_within_reading`, `run_on`, `run_on_curve` and
-`between`, and the rows. The slow-set half (`hash:2/2`) is still running;
-nothing below rests on it.
+`between`, and the rows. The slow-set half (`hash:2/2`) is at the end.
 
 ## Verdict: APPROVE-WITH-FIXES
 
@@ -223,3 +222,35 @@ The two that matter most are marked.
   doc now covers any run with no diagnosis, but the key a refusal quotes
   is still `…_budget`, and `pose.rs:843` still says "not certified within
   its budget".
+
+## Runs: topo and sweep, slow set, `hash:2/2`
+
+On `bc69dc2725`, default ε, opt 2 with line tables, each test capped at 30
+minutes, four at a time: **1079 run, 1066 passed, 12 failed, 1 timed
+out.** The log names no `curve_face_end_run` predicate.
+
+Ten reds are in the PR body's list for `f7c35c582`:
+`every_sphere_offer_passes_just_below_it`,
+`an_hourglass_touches_at_the_apex_alone`,
+`a_tool_face_grazing_the_holding_face_…`,
+`other_spins_and_steeper_tilts_…`, `p10_the_sliver_family`,
+`a_ball_scraping_the_wall_…`, the thin-faces corners row,
+`every_door_s_slit_…`, `asymmetric_keels_…`, and the needle cavity.
+
+Three are not in it. Each is main's, by an item on main; I did not run
+main myself.
+
+- `a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row`:
+  "got Embedded". Open:
+  `work/embedwalk/main-red-the-drum-unions-ask-now-answers-embedded.md`,
+  which records the same first line on main `2a915dcfc3`, a commit this
+  merge holds.
+- `a_boxed_plates_volume_holds_every_members_exact_volume`: the profile
+  refuses at `ArcSpan` over a boxed radius. The item is closed:
+  `work/scalar/main-red-a-boxed-circle-refuses-its-own-profile-where-its-radius-moves-by-a-tenth.md`,
+  PR 10043's, mended on main by PR 10177 after the main merged here. It
+  should go with the next merge of main.
+- `the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded`:
+  timed out at 1800 s. Open:
+  `work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md`,
+  which has it passing on main in 4,908 s.
