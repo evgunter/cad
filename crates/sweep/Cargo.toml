@@ -63,6 +63,10 @@ profile = { path = "../profile" }
 topo = { path = "../topo" }
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+bvh = { path = "../bvh", features = ["test-support"] }
+dev-externals = { path = "../dev-externals" }
 # The agreement pin of a certificate read by its support (geom-brep's
 # `read-pins-testing`), on in this crate's tests only.
 geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }
@@ -70,7 +74,7 @@ geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }
 # test-only), for the rows that pin a computed value entered through
 # `Real::from_computed` rather than as a constant. `test-support` for
 # `geom_core::test_support::fixture_lever`, a row's stated arm.
-geom-core = { path = "../geom-core", features = ["sym-revalue-testing", "test-support"] }
+geom-core = { path = "../geom-core", features = ["sym-revalue-testing", "test-support", "identity-pass-testing", "sym-profile-testing"] }
 # `test-support` for `geom::Frame::admitted`, the `f64` door that keeps a
 # stated rigid fixture frame's bits.
 geom = { path = "../geom", features = ["test-support"] }

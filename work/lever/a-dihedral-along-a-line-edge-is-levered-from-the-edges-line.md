@@ -2,11 +2,12 @@
 id: a-dihedral-along-a-line-edge-is-levered-from-the-edges-line
 kind: unit
 title: A definite sign of a datum that turns about a known line is levered from that line: the line site with the curve read, and PR 7619's text
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: H
 refs: [7619, 7262, 8239]
+branch: lever/line-hinge
 ---
 
 
@@ -28,3 +29,28 @@ on 2026-12-20). PR 7619 stays open on purpose: its text merges with the
 code this row builds.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+## Re-scoped (2026-12-23): PR 9727's meter, for the readers it leaves
+
+Ev's answer on PR 9727 (2026-12-22) is later than PR 7619's and settles
+the lever: a wedge along an edge is read by the faces' greatest parting
+over the NARROWER face's run (`crates/topo/README.md`, tier 3), so
+"the farther face" above is superseded. RESTFRONT's
+`restfront/check4-meter` builds that meter and moves check 4 and the
+readers that ask its question. This unit stacks on that branch and
+moves the rest, so that every reader of a wedge along an edge shares
+one meter, curved edges included:
+
+- edges not yet stored (`topo::wedge_reach` with a carrier) and their
+  callers, `euler::certify_edge_spec`, `boolean/ops::describe_edges`,
+  `finish`'s seam reading;
+- the edge's own wedge read at a vertex (`splitting/rules`,
+  `boolean/edge_join`), as far as check4-meter leaves it;
+- `slit.rs`'s rider wall;
+- certification's parallelism check, capped by the same run: the row
+  `a-declared-tangencys-parallelism-check-is-levered-at-a-curvature-arm-the-reach-never-caps`,
+  claimed from HONEONE.
+
+Not here: a joint turn at a pole or apex, `rim_routing`, the slit's
+closed disc, and the two doors in
+`two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face`.

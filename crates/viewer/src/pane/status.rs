@@ -73,13 +73,15 @@ pub(crate) struct StatusClicks {
 /// is, is its badge's, read off [`TreeRow::tone`] on the first line.
 /// Sentences are drawn against `on_screen`
 /// ([`crate::widgets::sentence`]), so a node they name in this document
-/// is a link.
+/// is a link. `loses` answers what a lead's hover says goes with the editor
+/// open ([`crate::widgets::offer_control`]).
 pub(crate) fn status_ui(
     ui: &mut egui::Ui,
     row: &TreeRow,
     on_screen: &Doc<ProfileProgram>,
     theme: &Theme,
     notation: Notation,
+    loses: crate::widgets::Loses<'_>,
 ) -> StatusClicks {
     let mut clicks = StatusClicks::default();
     // Each piece of the section is a block of its own (`pane::hold`),
@@ -163,7 +165,7 @@ pub(crate) fn status_ui(
     // hold takes up, and never sideways along a shared line.
     for offer in &row.offers {
         let taken = pieces.add(ui, ("offer", offer_words(offer)), |ui| {
-            crate::widgets::offer_control(ui, offer, theme)
+            crate::widgets::offer_control(ui, offer, theme, loses)
         });
         clicks.offered = clicks.offered.take().or(taken);
     }
@@ -258,10 +260,11 @@ fn labelled_at(
 
 /// What an offer is told apart by: its button's label, or its words.
 fn offer_words(offer: &crate::recourse::Offer) -> String {
-    match offer {
-        crate::recourse::Offer::Unoffered(act) => act.words().to_string(),
-        other => other.label().unwrap_or_default().to_string(),
-    }
+    offer
+        .label()
+        .or(offer.words())
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// **The pieces of a status section**, each drawn as a block of its own
@@ -418,7 +421,14 @@ impl ViewerBehavior<'_> {
             return;
         };
         crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
-        let clicks = status_ui(ui, &row, self.session.doc(), &self.theme, *self.notation);
+        let clicks = status_ui(
+            ui,
+            &row,
+            self.session.doc(),
+            &self.theme,
+            *self.notation,
+            &|lead| self.leaving_loses(lead.way()),
+        );
         if let Some(followed) = clicks.followed {
             self.ops.push(SessionOp::Follow(followed));
         }
@@ -473,7 +483,15 @@ mod tests {
 
     /// `row`'s status section, drawn; what a click in it followed.
     fn drawn(ui: &mut egui::Ui, row: &TreeRow) -> Option<Selection> {
-        status_ui(ui, row, &screen(), &Theme::DEFAULT, Notation::DEFAULT).followed
+        status_ui(
+            ui,
+            row,
+            &screen(),
+            &Theme::DEFAULT,
+            Notation::DEFAULT,
+            &|_| None,
+        )
+        .followed
     }
 
     /// One headless frame of a line nested `level` steps, drawn the way
@@ -555,6 +573,7 @@ mod tests {
                 RecipeNodeId::new(0, test_utils::refusal::tagged(7)),
                 Some("Mate"),
             ),
+            name: "Mate".to_owned(),
             which: None,
             placements: Vec::new(),
             status: RowStatus::Failed {
@@ -565,7 +584,7 @@ mod tests {
                 carried: Vec::new(),
                 site: Vec::new(),
             },
-            repair_at,
+            repair_at: repair_at.map(Into::into),
             readout: None,
             offers: Vec::new(),
             standing: None,
@@ -614,7 +633,7 @@ mod tests {
                         crate::pane::hold::reserved(ui);
                         drawn(ui, &row(message));
                         ui.add_space(800.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default(), None);
                     });
             });
             let mut output = output;
@@ -719,7 +738,7 @@ mod tests {
     fn a_failures_link_to_the_node_to_repair_follows_to_it() {
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let row = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
-        let link = tree::link_wording(&spoken(placer, Some("Extrude")));
+        let link = tree::link_wording(&spoken(placer, Some("Extrude")).into());
         assert_eq!(link, "see Extrude", "the node by its kind (GUI-DESIGN G4)");
         assert_eq!(clicking(&row, &link), Some(Selection::Node(placer)));
         assert_eq!(
@@ -789,7 +808,7 @@ mod tests {
                         link_bottom.set(ui.cursor().top());
                         row_top.set(ui.label("ROW").rect.top());
                         ui.add_space(600.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default(), None);
                     });
             });
             output.textures_delta.clear();
@@ -855,7 +874,7 @@ mod tests {
                         drawn(ui, row);
                         row_top.set(ui.label("ROW").rect.top());
                         ui.add_space(600.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default(), None);
                     });
             });
             output.textures_delta.clear();
@@ -906,7 +925,7 @@ mod tests {
                         drawn(ui, row);
                         ui.label("ROW");
                         ui.add_space(600.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default(), None);
                     });
             });
             output.textures_delta.clear();
@@ -1135,6 +1154,7 @@ mod tests {
                 &screen(),
                 theme,
                 Notation::DEFAULT,
+                &|_| None,
             );
         });
         assert_eq!(find(&painted, FAILURE).ink, Some(voices.weak));
@@ -1150,7 +1170,7 @@ mod tests {
     #[test]
     fn a_poisoned_nodes_pointer_follows_to_the_node_it_names() {
         let through = RecipeNodeId::new(0, test_utils::refusal::tagged(7));
-        let pointer = tree::downstream_wording(&spoken(through, Some("Fillet")));
+        let pointer = tree::downstream_wording("Fillet");
         let row = TreeRow {
             status: RowStatus::Poisoned {
                 through,
@@ -1183,7 +1203,7 @@ mod tests {
     /// `row`'s status section, drawn in the default notation; what a
     /// click in it asked for.
     fn status_drawn(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme) -> StatusClicks {
-        status_ui(ui, row, &screen(), theme, Notation::DEFAULT)
+        status_ui(ui, row, &screen(), theme, Notation::DEFAULT, &|_| None)
     }
 
     /// [`status_drawn`], its answer dropped.
@@ -1193,7 +1213,7 @@ mod tests {
 
     /// [`status_drawn`], read in `notation`.
     fn status_drawn_in(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) {
-        status_ui(ui, row, &screen(), theme, notation);
+        status_ui(ui, row, &screen(), theme, notation, &|_| None);
     }
 
     /// What `painted` says, in paint order.
@@ -1475,6 +1495,7 @@ mod tests {
                 RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
                 Some("Split"),
             ),
+            name: "Split".to_owned(),
             which: None,
             placements: Vec::new(),
             status: RowStatus::Ok,
@@ -1892,6 +1913,7 @@ mod tests {
                 RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
                 Some("Instance"),
             ),
+            name: "InstantiatePart".to_owned(),
             which: Some(crate::test_support::PART_FILE.to_owned()),
             placements: Vec::new(),
             status: RowStatus::Ok,
@@ -2036,7 +2058,7 @@ mod tests {
             )],
             ..placer_refused_row(Some(repair.clone()))
         };
-        let link = tree::link_wording(&repair);
+        let link = tree::link_wording(&repair.into());
         let words = [
             FAILURE,
             carried[0].0,

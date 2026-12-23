@@ -683,7 +683,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
 
 /// **A general row whose image leaves the wall's knot rectangle between
 /// two nodes is not certified**: the dipping arc of the row above,
-/// certified alone through `PcurveCache::certify_general` as an edge
+/// certified alone through `PcurveCache::admit_fit` as an edge
 /// that owes no limb 3 would be, on two images.
 ///
 /// - **An image that follows the arc out**: the cubic through the arc's
@@ -722,7 +722,7 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
     };
     let lane = crate::FittedLane::<f64>::certified();
     let certify = |carrier: &Curve3<f64>, image: geom::NurbsCurve2<f64>| {
-        crate::PcurveCache::certify_general(image, span.0, span.1, carrier, &wall, band(), lane)
+        crate::PcurveCache::admit_fit(image, span.0, span.1, carrier, &wall, band(), lane)
     };
     // The arc's own chart points on the wall's plane: `u = (x + 1)/2`,
     // `v = z/2`, past the rim where the arc is.

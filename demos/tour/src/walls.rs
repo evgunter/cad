@@ -147,8 +147,8 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
     },
     // At the tour's scalar the union builds and meshes at 1e-6 and
     // 1e-9, and at 1e-9 its volume holds its mesh's
-    // (`lily::wall8_measures`). At 1e-6 the built union's volume
-    // refuses, on a trim piece's one-way test. At 1e-12 the union stops
+    // (`lily::wall8_measures`); at 1e-6 it holds its mesh's and the 1e-9
+    // certificate too. At 1e-12 the union stops
     // at its result's volume, on a leaf wall's face under a trim image
     // past the trimmed lane's span limit.
     // The K sweep's scalar, which has no march lane, reads the section
@@ -157,9 +157,6 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
     JoinStop {
         scene: "lily",
         wall: 8,
-        rows: &[
-            "a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6",
-            "a-trimmed-faces-round-cost-does-not-count-its-images-own-knots",
-        ],
+        rows: &["a-trimmed-faces-round-cost-does-not-count-its-images-own-knots"],
     },
 ];
