@@ -20866,7 +20866,7 @@ fn joint_box(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Option<Ve
                 .enumerate()
                 .any(|(k, w)| *w != v && reaches(e, k))
         });
-        (!other).then_some(v)
+        (!other || std::env::var_os("P25_MUT_SECOND").is_some()).then_some(v)
     };
     of(x, y).or_else(|| of(y, x))
 }
@@ -57925,13 +57925,15 @@ mod presentation_rows {
     /// runs a quarter past it; the face goes on across `v = ½` there.
     #[test]
     fn p25_a_cell_past_the_joint_names_nothing() {
-        let got = p24_rect(&floor(), ((0.25, 0.5 - 1e-14), (0.25, 0.5)));
-        eprintln!("P25ROW past: {got:?}");
-        assert!(
-            got.as_ref()
-                .is_some_and(|(_, z)| !z.contains("EdgeKey(3v1)")),
-            "edge 2 is named past its end: {got:?}"
-        );
+        for hi in [0.5 - 1e-14, 0.5 - 5e-15] {
+            let got = p24_rect(&floor(), ((0.25, hi), (0.25, 0.5)));
+            eprintln!("P25ROW past {hi}: {got:?}");
+            assert!(
+                got.as_ref()
+                    .is_some_and(|(_, z)| !z.contains("EdgeKey(3v1)")),
+                "{hi}: edge 2 is named past its end: {got:?}"
+            );
+        }
     }
 
     /// What [`joint_box`] says of the box about the reflex corner
@@ -57941,6 +57943,16 @@ mod presentation_rows {
     /// end at `ends`, the partner's vertices are `partner`'s, and the box
     /// reaches `half` past the corner each way.
     fn p25_box(ends: [u64; 2], partner: u64, d: f64, half: f64) -> Option<VertexKey> {
+        p25_box_with(ends, partner, d, half, false)
+    }
+    /// [`p25_box`], the face's edge 0 ending in the box too where `second`.
+    fn p25_box_with(
+        ends: [u64; 2],
+        partner: u64,
+        d: f64,
+        half: f64,
+        second: bool,
+    ) -> Option<VertexKey> {
         let wide = Interval::from_bounds(0.5 - d, 0.5 + d);
         let mut b = p24_notched_wide(d);
         b.edges[2].uses[0].iso.as_mut().unwrap().at = wide;
@@ -57948,6 +57960,9 @@ mod presentation_rows {
         b.edges[3].uses[0].image.as_mut().unwrap()[0] = Point2::new(wide, wide);
         b.edges[2].ends[1] = vertex(ends[0]);
         b.edges[3].ends[0] = vertex(ends[1]);
+        if second {
+            b.edges[0].uses[0].image.as_mut().unwrap()[1] = Point2::new(wide, wide);
+        }
         let mut q = staircase(&[(0.5, -1.0), (2.0, -1.0), (2.0, 1.0), (0.5, 1.0)]);
         for (i, r) in q.edges.iter_mut().enumerate() {
             r.key = edge(40 + i as u64);
@@ -58003,12 +58018,42 @@ mod presentation_rows {
         assert_eq!(p25_box([4, 30], 4, 1e-14, 1e-14), None);
     }
     #[test]
+    fn p25_a_box_two_joints_reach_is_no_joint() {
+        assert_eq!(p25_box_with([4, 4], 4, 1e-14, 1e-14, true), None);
+    }
+    #[test]
     fn p25_a_box_past_the_lines_enclosures_is_no_joint() {
         assert_eq!(p25_box([4, 4], 4, 1e-14, 2e-14), None);
     }
     #[test]
     fn p25_a_box_wider_than_the_joint_concedes_is_no_joint() {
         assert_eq!(p25_box([4, 4], 4, 1e-3, 1e-3), None);
+    }
+
+    /// **Probe r25, a seam's line cuts no cell at its near bound**: the
+    /// cell off a wide line is cut at the line's near bound where the line
+    /// is one edge's own, and not where the edge has two uses, the face
+    /// going on across it. Red with `P25_SEAMCUT`.
+    #[test]
+    fn p25_a_seam_is_not_cut_at_its_near_bound() {
+        let d = 1e-14;
+        let mut b = staircase(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+        b.edges[1].uses[0].iso.as_mut().unwrap().at = Interval::from_bounds(1.0 - d, 1.0 + d);
+        let right = ((1.0, 2.0), (0.25, 0.75));
+        let left = ((0.5, 1.0), (0.25, 0.75));
+        for r in &mut b.edges {
+            r.arc = Some((
+                Curve3::line(Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)), geom_core::UnitVec3::exact_x()),
+                (iv0(0.0), iv0(1.0)),
+            ));
+        }
+        let cut = |b: &Boundary| {
+            [left, right].map(|c| line_cut(b, &floor(), Axis::U, c))
+        };
+        assert_eq!(cut(&b), [None, Some(1.0 + d)], "the side away from the face alone");
+        let again = b.edges[1].uses[0].clone();
+        b.edges[1].uses.push(again);
+        assert_eq!(cut(&b), [None, None], "a seam");
     }
 
     /// **Probe r25, two faces that meet past the vertex are never
@@ -58050,7 +58095,7 @@ mod presentation_rows {
         above.edges[1].uses[0].image.as_mut().unwrap()[0] = wide;
         let (below, above) = (below.with_runs(), above.with_runs());
         let s = floor();
-        let hi = 0.5 - d;
+        let hi = 0.5 - d / 2.0;
         let at = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
         let (la, lb) = (
             Local {

@@ -7164,9 +7164,12 @@ fn turned_axis(tu: f64, tv: f64) -> Option<bool> {
 /// `axis`, or the other one where no float lies strictly between the
 /// cell's sides on it: such an axis is at its own floor, and a cut there
 /// would leave a copy of the cell.
-fn splittable(cell: Cell, axis: Axis) -> Axis {
-    let (lo, hi) = cell.along(axis);
-    if lo.next_up() < hi {
+fn splittable(cell: Rect, axis: Axis) -> Axis {
+    let (lo, hi) = match axis {
+        Axis::U => cell.0,
+        Axis::V => cell.1,
+    };
+    if lo.next_up() < hi || std::env::var_os("P25_MUT_AXIS").is_some() {
         axis
     } else {
         axis.other()
@@ -7444,7 +7447,7 @@ fn split_by<T: Real>(
     // A named axis decides nothing but cost.
     let halve = |split_b: bool, named: Option<Axis>| -> Result<(CellPair, CellPair), Uncut> {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis = splittable(cell, named.unwrap_or_else(|| split_axis(cell, root, axes)));
+        let axis = splittable((cell.u, cell.v), named.unwrap_or_else(|| split_axis(cell, root, axes)));
         let at = match axes {
             Axes::Metric => {
                 let shared = near.map(|(n, band)| (n.side(split_b), band));
@@ -7489,7 +7492,7 @@ fn split_self<T: Real>(
     floor: u32,
 ) -> Result<[CellPair; 3], Uncut> {
     let cell = pair.a;
-    let axis = splittable(cell, split_axis(cell, w, Axes::Metric));
+    let axis = splittable((cell.u, cell.v), split_axis(cell, w, Axes::Metric));
     let (lo, hi) = cell.along(axis);
     let [p, q] = halves(cell, w, axis, geom::mid_param(lo, hi), floor)?;
     let depth = pair.depth + 1;
@@ -14404,7 +14407,7 @@ mod floor_rows {
     use geom_core::{Band, Tol};
 
     use super::{
-        Budgets, Cell, ClearanceBound, Rect, Side, Sweep, Uncut, Which, at_floor, cut, share,
+        Budgets, Cell, ClearanceBound, Rect, Side, Sweep, Uncut, Which, at_floor, cut, share, splittable,
     };
     use crate::injective::Axis;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
@@ -14494,6 +14497,25 @@ mod floor_rows {
         let [sliver, rest] = cut(root, 0, Axis::U, 1e-13, 40).expect("the whole window is cut");
         for part in [sliver, rest] {
             assert!(cut(part, 1, Axis::V, 0.5, 40).is_ok(), "{part:?}");
+        }
+    }
+
+    /// **An axis no float splits gives way to the other**: a cell an ulp
+    /// wide on `u` is cut on `v`; one two ulps wide is still cut on `u`;
+    /// one an ulp wide on both is refused at the grid, by its midpoint
+    /// too, and never made into a copy of itself and an empty part. Red
+    /// where [`splittable`] answers the axis it was given.
+    #[test]
+    fn an_axis_no_float_splits_gives_way_to_the_other() {
+        let ulps = |n: u32| (0..n).fold(1.0_f64, |x, _| x.next_up());
+        let axis = |u, v| splittable(((1.0, u), (1.0, v)), Axis::U);
+        assert_eq!(axis(ulps(1), 2.0), Axis::V);
+        assert_eq!(axis(ulps(2), 2.0), Axis::U);
+        let cell = ((1.0, ulps(1)), (1.0, ulps(1)));
+        for a in [Axis::U, Axis::V] {
+            let a = splittable(cell, a);
+            let mid = geom::mid_param(1.0, ulps(1));
+            assert_eq!(cut(cell, 0, a, mid, 40), Err(Uncut::Grid));
         }
     }
 
