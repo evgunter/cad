@@ -2,10 +2,11 @@
 id: a-built-spline-edge-run-against-its-printed-one-refuses-as-an-internal-error
 kind: issue
 title: step-import: an edge whose built carrier is a spline running opposite to the printed one refuses as "internal: a built carrier that does not reverse"
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: importgate/spline-runs-back
 ---
 
 Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused.

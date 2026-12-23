@@ -610,11 +610,7 @@ fn compose_two_rims(
         .map_err(|e| format!("{what}: one-call result not tier-3 valid: {e:?}"))?;
     assert_eq!(one_call.band_faces.len(), 2, "{what}: one band per rim");
     let one = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&one_call.body),
-            tol(),
-        ),
+        &one_call.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -776,12 +772,7 @@ fn the_hostless_closed_forms_match_an_independent_derivation() {
         .volume;
         let out = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &arcs, r, tol())
             .unwrap_or_else(|e| panic!("{name} carves, got {e:?}"));
-        let after = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-            tol(),
-        )
-        .volume;
+        let after = topo::test_support::pinned_volume("the measured body", &out.body, tol()).volume;
         let delta = after - before;
         assert!(
             (delta - want).abs() <= 1e-12 * want.abs(),

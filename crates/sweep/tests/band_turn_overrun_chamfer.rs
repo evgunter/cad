@@ -419,7 +419,7 @@ fn the_overrun_carves_at_the_certified_scalar() {
             .expect("the pinned resolution is met")
             .volume;
         let p = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
