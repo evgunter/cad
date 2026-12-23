@@ -165,7 +165,7 @@ fn crossings((a, sa): (&Curve3<f64>, Run), (b, sb): (&Curve3<f64>, Run)) -> Vec<
 
 /// The readings a pair of these spans may refuse on, each a point or an end
 /// the band cannot place. A refusal on any other is a new one.
-const IN_BAND: [&str; 12] = [
+const IN_BAND: [&str; 13] = [
     geom::CarrierRead::Gap.key(),
     geom::CarrierRead::PieceClear.key(),
     MeetRead::Stretch.key(),
@@ -177,6 +177,7 @@ const IN_BAND: [&str; 12] = [
     PairWalkRead::FootClear.key(),
     PairWalkRead::OneSpline.key(),
     PairWalkRead::PairGap.key(),
+    PairWalkRead::Part.key(),
     PairWalkRead::Return.key(),
 ];
 

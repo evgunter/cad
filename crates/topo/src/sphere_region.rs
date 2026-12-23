@@ -856,6 +856,38 @@ mod tests {
         SphereFaceRegion::on(fixture_sphere(Point3::origin(), 1.0), sense, edges)
     }
 
+    /// **The room off a very short arc is its own distance**
+    /// ([`SphereFaceRegion::clearance`]): an arc of forty zeros of the
+    /// equator, and one that much short of a turn, from a dozen zeros of
+    /// arc to either side of its start. Zero inside, and the chord to the
+    /// start past it. Red where an arc's distance compares cosines, whose
+    /// difference is under their rounding there.
+    #[test]
+    fn the_room_off_a_very_short_arc_is_its_distance() {
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let zero = geom_core::Tol::witness().eps();
+        for i in 0..20 {
+            let start = 0.3 * f64::from(i);
+            let turn = core::f64::consts::TAU;
+            for end in [start + 40.0 * zero, start + turn - 40.0 * zero] {
+                let arc = circle_arc(z, core::f64::consts::FRAC_PI_2, x, (start, end), true, 1);
+                let at = |t: f64| arc.carrier.eval(t);
+                let (inside, past) = (at(start + 12.0 * zero), at(start - 12.0 * zero));
+                let (first, region) = (
+                    at(start),
+                    face(geom_brep::FaceSense::of_same_sense(true), vec![arc]),
+                );
+                let off = |m| region.clearance(usize::MAX, m);
+                assert!(off(inside).abs() < 1e-3 * zero, "inside, from {start}");
+                let chord = (past - first).norm();
+                assert!(
+                    (off(past) - chord).abs() < 1e-3 * zero,
+                    "past, from {start}"
+                );
+            }
+        }
+    }
+
     /// **The aim lands in the face**, on the sphere, for both senses:
     /// caps either side of a rim, a lune, zones whose rims' seams lie
     /// apart, a zone a thousandth wide, rims in unequal counts of arcs, a

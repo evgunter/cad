@@ -25,6 +25,11 @@
 //! `within`, ends before `reach`, and no point of `within` is decided off
 //! the cell where the pass read the span with no refusal.
 //!
+//! Every probe is a question of the body, recorded as one. `reach` rests
+//! on the probe read off, and `within` on the probes before it: over a box,
+//! one left undecided may stand off the cell at some member, whose stretch
+//! ends short of `within`, so the leaf is not to certify on it.
+//!
 //! A stretch is the cell's alone: another cell's meetings inside it are
 //! the reader's to weigh, as C5 has a stretch holding two meetings
 //! escalate.
@@ -41,9 +46,6 @@ geom_core::decisions! {
         Chord,
         /// Two parameters are one.
         Order,
-        /// The point stands past twice the band's escalation from the
-        /// face's carrier.
-        NearSurface,
     }
 }
 
@@ -65,13 +67,13 @@ pub struct Stretch<T> {
 const MAX_DOUBLINGS: u32 = 64;
 
 /// **The probe step, in escalations**, under a quarter of one. A probe
-/// stands a whole number of steps along the span, and what it is asked is
-/// decided at one escalation (a chord) or two (a surface's distance). A
-/// span square to what it leaves is as far off it as it has run, so a step
-/// dividing either would stand a probe on the threshold, where `f64`
-/// rounds to a side and an enclosure straddles. A whole number of steps of
-/// `29/128` is neither, and a span at a sine `p/q` meets either only where
-/// 29 divides `q`.
+/// stands a whole number of steps along the span, and what it is asked (an
+/// edge's contact, a vertex's chord) is decided at one escalation. A span
+/// square to what it leaves is as far off it as it has run, so a step
+/// dividing the escalation would stand a probe on the threshold, where
+/// `f64` rounds to a side and an enclosure straddles. No whole number of
+/// steps of `29/128` is one escalation, and a span at a sine `p/q` meets it
+/// only where 29 divides `q`.
 const STEP: f64 = 29.0 / 128.0;
 
 /// **The stretch of the span about `meeting`**, a meeting of the boundary
@@ -107,56 +109,11 @@ pub fn stretch<T: geom::StoresFoot>(
     }
 }
 
-/// **A run of `span` that holds every point of it joined to `at` near
-/// `surface`**: joined by points of the span within twice the band's
-/// escalation of the surface. It may hold more, so a point's place in it
-/// says nothing of whether the span stayed near the surface on the way
-/// there ([`super::carrier_distance::between`] says that).
-///
-/// Each end of the run is an end of the span, or a point decided past
-/// twice the escalation from the surface (`StretchRead::NearSurface`), read
-/// at the probes of a stretch ([`reach_toward`]), which step over what lies
-/// between them.
-///
-/// On a surface with no distance here (a spindle's sheet, a spline) it is
-/// the whole span.
-#[must_use]
-pub(super) fn near_surface<T: Decide>(
-    span: &Span<'_, T>,
-    surface: &geom::Surface<T>,
-    at: T,
-    band: Band,
-) -> (T, T) {
-    let (t0, t1) = super::ascending(span.params());
-    let far = |q: Point3<T>| {
-        super::carrier_distance::height(surface, q).is_some_and(|(dist, _)| {
-            decided_past(
-                StretchRead::NearSurface,
-                Margin::of(dist.abs()).less(band.escalate()),
-                band,
-            )
-        })
-    };
-    (
-        reach_toward(span, &far, at, t0, band).1,
-        reach_toward(span, &far, at, t1, band).1,
-    )
-}
-
-/// A point decided past the band from the vertex at `v`.
+/// A point decided past the band from the vertex at `v`: an undecided
+/// chord is not, and the probe steps on.
 fn chord_off<T: Decide>(q: Point3<T>, v: Point3<T>, band: Band) -> bool {
-    decided_past(StretchRead::Chord, Margin::norm3(q - v), band)
-}
-
-/// Whether a probe's `margin` is decided past the band: an undecided one is
-/// not, and the probe steps on.
-fn decided_past<T: Decide, A: geom_core::MarginTerms>(
-    name: StretchRead,
-    margin: Margin<T, A>,
-    band: Band,
-) -> bool {
     matches!(
-        geom_core::k_stats::decide(name, margin, band),
+        geom_core::k_stats::decide(StretchRead::Chord, Margin::norm3(q - v), band),
         Ok(Sign::Positive)
     )
 }
@@ -235,7 +192,7 @@ fn reach_toward<T: Decide>(
 mod rows {
     use geom::Curve3;
     use geom_core::k_stats::{Bracket, Verdict};
-    use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
+    use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 
     use super::super::{OnBoundary, located_stretched};
     use super::StretchRead;
@@ -357,48 +314,56 @@ mod rows {
         }
     }
 
-    /// What a run asks, in order, and how many questions it leaves
-    /// undecided: along a line through the origin that rises from the plane
-    /// `z = 0` at the sine `sin`, from there toward its parameter `to`, by
-    /// its distance from the plane and by its chord from the origin.
-    fn asked<T: Decide>((sin, cos): (f64, f64), to: f64) -> (Vec<Verdict>, usize) {
-        let line = Curve3::line(
-            Point3::origin(),
-            geom::stated_direction(Vec3::new(cos, 0.0, sin)),
-        )
-        .fixture_at::<T>(geom_core::lift::Embed);
-        let plane = geom::Surface::Plane {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    /// What a run asks, in order, and the questions it leaves undecided:
+    /// along a line that leaves a segment's middle at the sine `sin`, to its
+    /// parameter `to`, by the segment's contact and by the chord from where
+    /// it starts.
+    fn asked<T: geom::StoresFoot>(
+        (sin, cos): (f64, f64),
+        to: f64,
+    ) -> (Vec<Verdict>, Vec<Option<&'static str>>) {
+        let line = |dir| {
+            Curve3::line(Point3::origin(), geom::stated_direction(dir))
+                .fixture_at::<T>(geom_core::lift::Embed)
         };
+        let (line, x) = (line(Vec3::new(cos, sin, 0.0)), line(Vec3::unit_x()));
+        let edge = Span::new(&x, (T::from_f64(-1.0), T::one()));
         let (at, to) = (T::zero(), T::from_f64(to));
         let span = Span::new(&line, (at, to));
+        let contact = |q| matches!(edge.contact(q, T::zero(), band()), Ok(None));
+        let chord = |q| super::chord_off(q, Point3::origin(), band());
         let bracket = Bracket::open();
-        let _ = super::near_surface(&span, &plane, at, band());
-        let chord = |q: Point3<T>| super::chord_off(q, Point3::origin(), band());
-        let _ = super::reach_toward(&span, &chord, at, to, band());
+        for end in [at, to] {
+            let _ = super::reach_toward(&span, &contact, at, end, band());
+            let _ = super::reach_toward(&span, &chord, at, end, band());
+        }
         let recorded = bracket.finish();
-        (recorded.verdicts, recorded.escalations.len())
+        let undecided = recorded.escalations.iter();
+        (
+            recorded.verdicts,
+            undecided.map(|e| e.source.predicate).collect(),
+        )
     }
 
     /// **A run asks the same questions at `f64` and at a point
-    /// `Interval`**: spans that leave a plane square and at the sine `3/5`,
-    /// each way, the shortest read off the plane first at its end. The run
-    /// toward the end the line starts at has no length. Red where the
-    /// halving asks whether the run is wider than the step; where the step
-    /// is a quarter of the escalation, whose eighth probe on a square span
-    /// stands on the threshold; and where a run of no length is divided by.
+    /// `Interval`**: spans that leave an edge square and at the sine `3/5`,
+    /// each way, the shortest read off first at its end, and the run of no
+    /// length toward the end the line starts at. Red where the halving asks
+    /// whether the run is wider than the step; where the step is a quarter
+    /// of the escalation, whose fourth probe on a square span stands on the
+    /// threshold; and where a run of no length is divided by.
     #[test]
     fn a_run_asks_alike_at_f64_and_at_a_point_interval() {
         let esc = band().escalate();
         for slope in [(1.0, 0.0), (0.6, 0.8)] {
-            for to in [0.5, 0.3, -0.7, 3.5 * esc] {
+            for to in [0.5, 0.3, -0.7, 1.75 * esc] {
                 let (plain, boxed) = (asked::<f64>(slope, to), asked::<Interval>(slope, to));
                 assert!(
                     plain
                         .0
                         .iter()
-                        .any(|v| v.predicate == StretchRead::NearSurface.key()),
-                    "slope {slope:?} to {to:e}: a probe reads the plane"
+                        .any(|v| v.predicate == StretchRead::Chord.key()),
+                    "slope {slope:?} to {to:e}: a probe reads the chord"
                 );
                 assert_eq!(
                     plain, boxed,
@@ -406,5 +371,71 @@ mod rows {
                 );
             }
         }
+    }
+
+    /// **Over a box whose members leave the vertex at different places, the
+    /// stretch's undecided probe stays on the record.** A line starts from
+    /// anywhere within half an escalation of the vertex, so its chord at a
+    /// probe is off at some members and not at others. `within` runs past
+    /// that probe, which is right for the members still on, and a leaf over
+    /// the box must not certify on it. Red where the search drops its
+    /// undecided probes.
+    #[test]
+    fn a_box_whose_members_part_over_the_stretch_escalates() {
+        let esc = band().escalate();
+        let line = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_y()))
+            .fixture_at::<Interval>(geom_core::lift::Embed);
+        let span = Span::new(&line, (Interval::zero(), Interval::one()));
+        let vertex = Point3::new(
+            Interval::zero(),
+            Interval::from_bounds(-0.5 * esc, 0.5 * esc),
+            Interval::zero(),
+        );
+        let chord = |q| super::chord_off(q, vertex, band());
+        let bracket = Bracket::open();
+        let _ = super::reach_toward(&span, &chord, Interval::zero(), Interval::one(), band());
+        let undecided = bracket.finish().escalations;
+        assert!(
+            undecided
+                .iter()
+                .any(|e| e.source.predicate == Some(StretchRead::Chord.key())),
+            "a probe the members part over is left undecided on the record: {undecided:?}"
+        );
+    }
+
+    /// **And so does an edge's.** A line leaves the middle of an edge at a
+    /// sine that runs from 0.55 to 0.65 over the box, so some probe stands
+    /// off the edge at one member and on it at another. What the probe asks
+    /// is the edge's contact, by [`super::stretch`] itself. Red where that
+    /// contact is asked off the record.
+    #[test]
+    fn a_box_whose_members_part_over_an_edges_stretch_escalates() {
+        let about = |x: f64| match x {
+            0.6 => Interval::from_bounds(0.55, 0.65),
+            x => Interval::from_f64(x),
+        };
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: geom::stated_direction(Vec3::new(0.8, 0.6, 0.0)).fixture_at(about),
+        });
+        let x = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()))
+            .fixture_at::<Interval>(geom_core::lift::Embed);
+        let (zero, one) = (Interval::zero(), Interval::one());
+        let edges = [(
+            Point3::origin() - Vec3::unit_x(),
+            Span::new(&x, (-one, one)),
+        )];
+        let span = Span::new(&line, (zero, one));
+        let pass = located_stretched(&span, &edges, &[], band());
+        let [meeting] = pass.meetings() else {
+            panic!("one meeting, at the start: {:?}", pass.meetings())
+        };
+        let bracket = Bracket::open();
+        let _ = super::stretch(&span, &edges, &[], meeting, band());
+        let undecided = bracket.finish().escalations;
+        assert!(
+            !undecided.is_empty(),
+            "a probe the members part over is left undecided on the record"
+        );
     }
 }

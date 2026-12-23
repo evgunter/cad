@@ -169,7 +169,7 @@ pub(crate) fn circle_edge_hit<N: geom_core::decision::Names, T: geom::StoresFoot
         .map_err(|e| RegionRefusal::Escalated(e.diag))?
     {
         ConicHit::On(_) | ConicHit::End => Ok(true),
-        ConicHit::Off | ConicHit::Carrier => Ok(false),
+        ConicHit::Off => Ok(false),
         ConicHit::Unsettled => Err(RegionRefusal::RayExhausted),
     }
 }

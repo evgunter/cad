@@ -269,7 +269,6 @@ fn random_arcs<T: geom_brep::ScalarLanes>(lane: &str, cases: usize) {
             unminted += 1;
             let got = k.crossings(
                 crate::geometry::SurfaceKey::default(),
-                false,
                 normal_t::<T>(fr.1),
                 (
                     Point3::new(T::from_f64(c.x), T::from_f64(c.y), T::from_f64(c.z)),
@@ -372,7 +371,6 @@ fn random_arcs<T: geom_brep::ScalarLanes>(lane: &str, cases: usize) {
             let d = lift_v((dx, dy));
             match k.crossings(
                 crate::geometry::SurfaceKey::default(),
-                false,
                 normal_t::<T>(normal),
                 (lift(q), d),
                 band,
