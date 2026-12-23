@@ -35,7 +35,7 @@ history, and the draft dropped as the selection leaves, stand.
 
 ## Driven on 2026-12-23: the dropped draft is not low-stakes
 
-Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time. The band goes from P3 to P1 for the third behaviour alone.
+Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time, and replayed with the same result on `4e28e7d0e`. The band goes from P3 to P1 for the third behaviour alone.
 
 "An unclosed chain is short-lived" does not hold for a first part. The
 knob's outline is eight corners, each a round of ☰, `Insert step after`,
