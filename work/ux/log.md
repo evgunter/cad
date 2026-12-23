@@ -3577,3 +3577,21 @@ Ev's reported case is fixed. Ruled:
 
 The reviewer reads those two again. "Draw on…" needing two presses after a
 number is typed is main's too, and is filed.
+
+**01:46Z. 9820 (the loft's refusal) read on its delta: merge after two
+fixes.** Its advice is right for each pair and goes round for ever over three
+sections (a circle first, then a rectangle and a hexagon). Ruled: every
+section of a loft is asked to come to one count, the largest among the loops
+that can't be split, or the largest of all where every loop can. Following
+the advice then always ends. I read the last delta and merge.
+
+**9837 (callouts measured first)** is back with its reviewer at 71e10f489e.
+Docked callouts jump up to 577 points in a frame while panning; if main does
+it as much, it is filed and doesn't hold the PR up.
+
+**9782**: the rule for a second press gained two conditions from its reviewer
+before it was built: an earlier press must have changed what the pane edits,
+and the time runs from that press's release.
+
+My first merge of 9804 onto 9792 did not compile: one line of 9792 read the
+offset buffer in its old shape. The check before the push caught it.
