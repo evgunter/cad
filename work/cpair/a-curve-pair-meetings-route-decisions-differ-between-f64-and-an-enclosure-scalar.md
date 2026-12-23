@@ -74,3 +74,31 @@ is the same class from the build-record side.
   `meet` outside the census hands the subdivision driver escalations it
   cannot act on: refining the box does not change an answer that
   already decided.
+
+## 2026-12-23 — a logged caller parts the corpus (BOXES' axis-key unit)
+
+`axis_projection`, driven at its nominal, is where the first item owed
+is answered yes, and the parity test pins it here
+(`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`;
+`curve_pair_walk_held_end` Positive at `f64`, Zero at the box lane). It
+parted earlier, at the narrow phase's axis set, until that was repaired.
+
+Every walk that asks `held` there is reached from the Boolean's
+reduction: `topo` `boolean/reduce.rs` `curved_face_arm`, through
+`boolean/carrier_cross.rs` `read_boundary`. Both lanes ask 106 times, so
+the lanes make the same calls and their steps land differently: a step
+that is an end's own parameter at one lane is not at the other. Counts,
+`f64` against the box lane, of every predicate that differs in the
+document:
+
+- `curve_pair_pose_held_one_piece` 30:42, `curve_pair_walk_held_end`
+  177:165, `curve_pair_walk_span_order` 83:95;
+- `pcurve_chart_placement` 572:580, `pcurve_chart_cut_side` 455:459,
+  `pcurve_chart_radial_moving` 286:290, `pcurve_chart_orientation`
+  188:192, `pcurve_cylinder_chart_axial` 188:192,
+  `pcurve_cylinder_chart_incident` 192:196, `pcurve_envelope` 168:170,
+  `pcurve_interval_forward` 168:170. Not traced: whether these follow
+  from the walk or are a second cause.
+
+Raised to P1: `work/attempts/a-parted-leaf-panics-once-its-known-causes-are-closed.md`
+waits on it.
