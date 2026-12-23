@@ -103,7 +103,8 @@ and drop only its spurs. A profile has no such edges.
 - `chart_region`: its crossing rows (`_cross_span`, `_collinear_offset`,
   `_cross_order`, `_boundary`);
 - a cylinder face: `require_extent` on its level extent;
-- a body at rest: the census of cell pairs, `[topology.census]`;
+- a body at rest: the census of cell pairs, `[topology.census]`
+  (**wrong**, see the next section: no door asks it of a thin face);
 - **mid-operation, nothing**: a boolean, split, merge or fillet winds a
   thin loop and only the at-rest gate judges it. That is where the design
   puts the judgement, but the boolean's own door does not run the census
@@ -169,7 +170,8 @@ matched vertices' gap, which is a distance and is taken off as an area.
 `2A/(farthest reach)` against ε to ask whether a planar loop fixes a
 normal. It is the same shape of quotient, but it asks how well a
 direction is determined, and a wrong answer there tilts a frame. It
-refuses thin faces that are real. *I recommend* its own row.
+refuses thin faces that are real (**wrong**, see the next section). *I
+recommend* its own row.
 
 ### Not of this kind, and staying
 
@@ -207,3 +209,63 @@ area, for `Margin::of` over a quotient, and for
 the words Newell, shoelace, signed area, solid angle and turning, and
 read each hit that decides. An area divided by its lever in one function
 and decided in another, under none of those words, would be missed.
+
+## No site has a guard that holds (2026-12-23), before any build
+
+The orchestrator split the sites by one test: has a question about a
+distance already refused a sliver before the sign is read? Where it has,
+the sign is built now, and where the guard skips a case, the site waits
+for the designers with the others. Its first list was `profile`'s
+`loop_orientation`, `chart_region`'s orientation and three areas, the
+`props` signs, and `face_extent`. I put the sign alone in place at the
+first three and ran them on slivers (scratch code, not committed, ε 1e-9).
+**None of the four passes the test.**
+
+- **`loop_orientation`: the guard skips one case.** Two arcs over one
+  chord, less than ε/4 apart at the middle. Where the two circles stay
+  within ε of each other between their crossings, `seg::arc_arc` reads
+  only the crossings. Those are the loop's two corners, and are
+  discounted. The joints read a zero turn that reverses, and pass as
+  cusps. Of 2,000,000 random pairs of arcs, `SliverLoop` alone refuses
+  79,036 on main, all of them less than 0.26ε apart, and with the sign
+  alone all of those validate. So `SliverLoop`'s doc, "unreachable for
+  loops that passed simplicity", is false. Among 3,000,000 random thin
+  loops of two to eight corners, every loop thinner than ε that got
+  through was of this one shape.
+  The site also refuses real loops today: 100,922 pairs of arcs 10 to 15ε
+  apart escalate at `loop_orientation`, and at nothing else.
+- **`chart_region`: the guard comes after the sign, and asks about
+  something else.** `ScaledFace::build` orients each polygon first. The
+  crossing rows run later, and read one face against the other, never a
+  polygon against itself. I did not get a sliver through: at 0.3ε a later
+  row stopped a triangle, and the fixtures would not build the other thin
+  shapes. By the order alone it fails the test. It refuses real faces
+  too: a triangular face 12 or 18ε high passes tier 3 and escalates here.
+- **The `props` signs: nothing guards them.** A cylinder face with a hole
+  that leaves a frame 0.3ε or 3ε wide has only long edges, and its level
+  extent is a metre. With the sign alone it gets a definite side and an
+  area. Today the mean width refuses it.
+  I had named the census at rest as the guard. That was wrong. The gate
+  confirms the contact records that it is handed and searches for
+  nothing else, so no door asks it of a thin face
+  (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
+- **`face_extent`: nothing guards it**, for the same reason. I read this
+  one and did not run it. It differs from the rest in that it picks no
+  direction: the area is unsigned, and a lower bound above zero is true
+  of a sliver as well.
+
+**What could still be built before the designers answer:**
+
+1. `loop_orientation`, if its guard is completed first: two arcs whose
+   circles stay within ε of each other between their crossings, and which
+   both lie there, are one place, and refuse as an overlap. That is a
+   distance that the simplicity pass has already decided
+   (`carrier_circles_internal`). It would need the fuzz above again.
+2. `face_extent`, if a true statement about a sliver's area is allowed to
+   pass where today it is refused.
+
+Two sites went to rows of their own, as agreed:
+`a-volume-relation-is-held-against-epsilon-as-a-mean-thickness` and
+`work/tesslie/the-planar-chart-frame-asks-for-area-and-not-for-a-plane.md`.
+The census says of the second that it refuses thin faces that are real.
+That was wrong: the row has the check.
