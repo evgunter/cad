@@ -2,11 +2,12 @@
 id: a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray
 kind: issue
 title: a curved edge's definite sign at a corner is levered at its samples' chord from the vertex, which is no point's stand-off from the other direction's line
-status: parked
+status: dispatched
 opened: 2026-11-30
 priority: P1
 cost: H
-blocked_on: [a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges]
+branch: lever/corner-side
+refs: [a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges]
 ---
 
 
@@ -147,3 +148,10 @@ semi-axes 10 and 1 against a circle 1e-8 off its curvature, the second
 order gives the side that the edges themselves do not take (5.1e-13 one
 way, then 8.9e-3 the other). The unit that builds the answer owes a body
 for it.
+
+## Specified (2026-12-23)
+
+Ev approved the reading on PR 9905, decision 2. The specification is
+`crates/geom-core/README.md`, "*Two edges out of one point*", and
+`docs/DESIGN.md` `[topology.tiers]` item 3, both on `lever/ev-one-sided`.
+The brief is `briefs/corner-side.md` on `lever/briefs`.
