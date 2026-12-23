@@ -56,7 +56,7 @@ This track's are on `lever/briefs`.
 
 ## Order
 
-1. **The hinge**: `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line` (P1, H). Re-scope it on today's `edge_wedge` first, since PR 9514 rewrote the walk it edits.
+1. **The hinge**: `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line` (P1, H). It moves the wedge readers that RESTFRONT's check-4 meter (PR 9727) leaves, and caps certification's parallelism check by the same run. It is stacked on `restfront/check4-meter` and merges after that unit is on main.
 2. **Two design questions, at once.** Five parked P1 rows wait on them.
    - **Corners:** `a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges`. Its answer may need the signed line form that the claim types left out.
    - **A curved wall against the split plane:** `no-page-says-what-the-split-reads-of-a-curved-face-at-a-vertex`. The unit it gates is the split's other half (U2b).
