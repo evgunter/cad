@@ -91,4 +91,8 @@ pub fn decided_by_crossing(predicate: &str) -> bool {
     FAMILIES.iter().any(|decided| decided(predicate))
         || SHARED.contains(&predicate)
         || geom_brep::curve_face::decided_by_curve_face(predicate)
+        // A crossing on a spline, re-read where it is stored: the
+        // certificate decides it, on the pipeline's roots alone.
+        || predicate == geom_brep::StoredRootRead::SplineFaceOn.key()
+        || predicate == geom_brep::StoredRootRead::SplineCompositeBracket.key()
 }

@@ -929,7 +929,7 @@ impl<T: Decide> Found<T> {
 /// decided and none cleared, the gap at the pair reads zero while a
 /// parameter's place read it past its span and no end read near: the two
 /// readings disagree at rounding, and that refuses typed,
-/// `Meter { row: "curve_pair_meet_window_contact" }`.
+/// `Meter { row }` with `MeetRead::WindowContact`.
 fn window_off<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,

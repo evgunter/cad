@@ -1528,7 +1528,7 @@ pub fn folded_lever<T: Real>(
 /// hand-rolled sibling remains, issue 1439's work:
 /// `topo::boolean::contact_verify`'s, which meters
 /// `Margin::sagitta(|κ_rel| − drift, arm)` under its own predicate
-/// (`"contact_tangent_second_order"`). A new site spelling its own is a
+/// (`topo::ContactVerifyRead::SecondOrder`). A new site spelling its own is a
 /// silent non-comparability.
 ///
 /// The [`SecondOrder`] return carries the jet and the arm beside the

@@ -1306,7 +1306,7 @@ pub(super) fn turned<T: Decide>(
 /// whether `lines[1]` must be reversed to stand counterclockwise of
 /// `lines[0]` about `normal` by less than a half turn, and the line so
 /// turned. The sine `(l₀ × l₁)·n̂` of the two unit lines is decided at
-/// `lever` (`ruling_crossing_turn`): the node pass orders the four rays
+/// `lever` (`RulingRead::CrossingTurn`): the node pass orders the four rays
 /// by it (`topo` `boolean::vtxfac::node_runs`).
 ///
 /// # Errors
@@ -1360,7 +1360,7 @@ impl<T: Real> Bend<T> {
 /// partner otherwise. It reads the partner's relative curvature along
 /// the sector's middle there ([`Bend::curvature`], 1/m), decided as the
 /// sagitta `κ·L²/2` the two surfaces stand apart at `lever` along the
-/// middle (`ruling_crossing_side`): the node pass decides which sectors
+/// middle (`RulingRead::CrossingSide`): the node pass decides which sectors
 /// of each surface lie in the other's material by it (`topo`
 /// `boolean::vtxfac::node_run_sectors`).
 ///
@@ -1443,7 +1443,7 @@ mod crossing_rows {
     /// **A crossing's lines are put in their turn, decided**
     /// ([`super::crossing_turn`]): `l₁` a quarter turn counterclockwise of
     /// `l₀` about `n` stays; clockwise it is reversed; a sine in band
-    /// escalates `ruling_crossing_turn`, and one decided `Zero` refuses
+    /// escalates `RulingRead::CrossingTurn`, and one decided `Zero` refuses
     /// `Unordered`. The sine is levered, each way: at a lever of `4` a
     /// sine of half the band's escalation is decided (either sense), where
     /// the bare sine is in band; at a lever of `¼` one of two zero
@@ -1496,7 +1496,7 @@ mod crossing_rows {
     /// **A crossing's sector 0 names the surface on the normal's side,
     /// decided** ([`super::crossing_side`]): a positive relative curvature
     /// is the cone, a negative one the partner, either side the cone is
-    /// on; the sagitta `κ·L²/2` in band escalates `ruling_crossing_side`,
+    /// on; the sagitta `κ·L²/2` in band escalates `RulingRead::CrossingSide`,
     /// and one decided `Zero` refuses `Unordered`. The lever is squared,
     /// each way: at a lever of `4` a curvature of `3/16` of the band's
     /// escalation is decided (its sagitta is `1.5` of it), where `κ·L`

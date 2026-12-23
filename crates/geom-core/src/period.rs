@@ -989,14 +989,9 @@ crate::decisions! {
 /// two bounds on one quantity, so one row holds them, as the site's own
 /// spelling did.
 ///
-/// **Where its names are registered**: a reader that mints its own two
-/// names into one is a row bundle, registered in its crate's `rows`
-/// registry behind a type of that crate's (`topo::rows::ConicRows`,
-/// `geom_brep::rows::PeriodRows`), which alone can build one. A caller of
-/// [`TurnRows::exact`] with a name minted elsewhere (a parameter, a closed decision's `predicate()`, a
-/// shared site's const) is a plain site in this wrapper, whose uniqueness
-/// is the plain-site census's question
-/// (`work/onecopy/plain-predicate-sites-have-no-tree-wide-census.md`).
+/// A reader that reads both under names of its own holds them as a row
+/// bundle of its crate's (`topo`'s `rows::ConicRows`), which alone
+/// builds one.
 #[derive(Clone, Copy, Debug)]
 pub struct TurnRows<S, N = &'static str> {
     /// The headroom's row, `(period − extent)` at the rate.

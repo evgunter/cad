@@ -7,8 +7,8 @@
 //! tangent plane: the two sides cross there, a crossing tangency, and
 //! their section is node-joined through it (C5). The section value lists
 //! the node, with its four rays and which surface lies on its normal's
-//! side in each sector, decided (`ruling_crossing_turn`,
-//! `ruling_crossing_side`); the march carries its arcs to it
+//! side in each sector, decided (`geom_brep::RulingRead::CrossingTurn`,
+//! `geom_brep::RulingRead::CrossingSide`); the march carries its arcs to it
 //! (`geom_brep::ssi::crossing`); and the join's node pass mints it in
 //! both faces as it mints an equal cylinder pair's node
 //! (`topo::boolean::node::mint_nodes`, `NodePair::Cone`). Before that

@@ -1655,7 +1655,7 @@ fn a_whole_turns_end_feet_give_the_same_witnesses_in_both_lanes() {
 /// end's own point, over a box whose chord to the end decides zero and
 /// whose gap at the foot is in band: the end answers, and the carrier is
 /// not asked. Red where the carrier is read first (`f64` logs
-/// `curve_carrier_gap`, the box `curve_carrier_clear`).
+/// `geom::CarrierRead::Gap`, the box `geom::CarrierRead::Clear`).
 #[test]
 fn a_point_at_an_end_logs_alike_over_a_box() {
     use geom_core::k_stats::Bracket;
