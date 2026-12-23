@@ -21,6 +21,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
+use std::collections::BTreeSet;
+
 use crate::common;
 use pncad::document::AuthoredNode;
 use pncad::document::Bodies;
@@ -35,7 +37,7 @@ use pncad::document::Speaker;
 use pncad::document::SplitSide;
 use pncad::document::{
     Axis3, Dimension, DimensionError, Doc, DocEdit, EditError, Expr, Formula, LoopProgram, Node,
-    NodeError, NodeErrorKind, NodeResult, Operand, OperandSlot, ProfileProgram, RecipeNodeId,
+    NodeError, NodeErrorKind, NodeStanding, Operand, OperandSlot, ProfileProgram, RecipeNodeId,
     SlotId,
 };
 use pncad::geom_core::Tol;
@@ -130,6 +132,7 @@ fn a_two_body_union_authors_evaluates_saves_and_reloads() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![a.into(), b.into()]),
+            relates: Vec::new(),
         },
     );
     assert!(matches!(
@@ -264,6 +267,7 @@ fn a_combine_of_two_copies_is_their_union_and_writes_no_placement() {
     };
     let outcome = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![a_placement.into(), b_placement.into()]),
+        relates: Vec::new(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let union = outcome.minted[0];
@@ -345,6 +349,7 @@ fn a_combine_takes_the_operand_into_the_first_ones_space_by_its_coordinates() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![a.into(), b.into()]),
+            relates: Vec::new(),
         },
     );
     assert_volume(&mut session, union, va + vb - OVERLAP, tol);
@@ -371,6 +376,7 @@ fn a_combine_offers_the_re_point_of_the_operand_the_world_places() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![a.into(), b.into()]),
+            relates: Vec::new(),
         },
     );
     let doc = session.committed_doc();
@@ -485,6 +491,7 @@ fn subtraction_is_not_commutative_in_the_authored_order() {
                 from: a.into(),
                 tool: vec![b.into()],
             },
+            relates: Vec::new(),
         },
     );
     let b_minus_a = session_insert(
@@ -494,6 +501,7 @@ fn subtraction_is_not_commutative_in_the_authored_order() {
                 from: b.into(),
                 tool: vec![a.into()],
             },
+            relates: Vec::new(),
         },
     );
     let first = body_volume(&mut session, a_minus_b, tol);
@@ -511,6 +519,7 @@ fn subtraction_is_not_commutative_in_the_authored_order() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Intersect(vec![a.into(), b.into()]),
+            relates: Vec::new(),
         },
     );
     assert_volume(&mut session, meet, OVERLAP, tol);
@@ -541,7 +550,10 @@ fn the_boolean_door_refuses_a_non_body_operand_and_glues_a_repeated_body() {
                 tool: vec![wrong.into()],
             },
         ] {
-            let refused = session.perform(SessionOp::AddBoolean { spec });
+            let refused = session.perform(SessionOp::AddBoolean {
+                spec,
+                relates: Vec::new(),
+            });
             assert!(
                 matches!(
                     &refused.refusal,
@@ -559,6 +571,7 @@ fn the_boolean_door_refuses_a_non_body_operand_and_glues_a_repeated_body() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![a.into(), a.into()]),
+            relates: Vec::new(),
         },
     );
     assert_volume(&mut session, doubled, va, tol);
@@ -569,6 +582,7 @@ fn the_boolean_door_refuses_a_non_body_operand_and_glues_a_repeated_body() {
                 from: a.into(),
                 tool: vec![a.into()],
             },
+            relates: Vec::new(),
         },
     );
     session.pump();
@@ -932,6 +946,7 @@ fn a_re_pick_stands_before_its_node_with_each_upstream_bodys_covers() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![a.into(), half(SplitHalf::Above)]),
+            relates: Vec::new(),
         },
     );
     let plane = common::cut_across(&session, u, 0.004);
@@ -956,7 +971,11 @@ fn a_re_pick_stands_before_its_node_with_each_upstream_bodys_covers() {
     common::stand_as_the_tool_does(&mut session, &tools);
 
     let (doc, eval) = session.landed_pair().expect("landed");
-    let before = viewer::world::Picture::before(doc, &viewer::world::RunStanding::of(eval), s3);
+    let before = viewer::world::Picture::before(
+        doc,
+        &viewer::world::RunStanding::of(eval),
+        &BTreeSet::from([s3]),
+    );
     let view = session.display_view();
     assert_eq!(
         view.shown_drawn, before.drawn,
@@ -1137,6 +1156,7 @@ fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
         &mut session,
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         },
     );
     tools.open_repick(
@@ -1308,6 +1328,7 @@ fn several_bodies_are_not_one_body_at_a_seat() {
         for op in [
             SessionOp::AddBoolean {
                 spec: BooleanSpec::Union(vec![wrong.into(), body.into()]),
+                relates: Vec::new(),
             },
             SessionOp::place_where_it_stands(session.committed_doc(), wrong.into())
                 .expect("a body in a space"),
@@ -1593,7 +1614,7 @@ fn a_tree_pick_refuses_what_is_no_body_opens_a_pattern_and_asks_a_split_for_its_
     );
     let prompt = editor.prompt(&doc);
     assert!(
-        prompt.starts_with("editing the pattern ")
+        prompt.starts_with("editing the pattern of Extrude: ")
             && prompt.contains(": 3 members, its values read "),
         "the panel names it as the pattern: {prompt}"
     );
@@ -1694,6 +1715,7 @@ fn the_empty_values_step_clear_says_it_is_the_empty_value() {
                 from: a.into(),
                 tool: vec![a.into()],
             },
+            relates: Vec::new(),
         },
     );
     session.pump();
@@ -2495,6 +2517,7 @@ fn the_fused_door_mints_one_body_a_boolean_seat_takes() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![part.into(), fused.into()]),
+            relates: Vec::new(),
         },
     );
     let va = A[0] * A[1] * A[2];
@@ -2748,6 +2771,7 @@ fn a_refusal_at_any_body_seated_door_leaves_no_history_state() {
     for op in [
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![body.into(), other.into()]),
+            relates: Vec::new(),
         },
         SessionOp::AddSplit {
             target: body.into(),
@@ -2797,12 +2821,14 @@ fn a_refusal_at_any_body_seated_door_leaves_no_history_state() {
     for op in [
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![plane.into(), body.into()]),
+            relates: Vec::new(),
         },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Subtract {
                 from: body.into(),
                 tool: vec![plane.into()],
             },
+            relates: Vec::new(),
         },
         SessionOp::AddSplit {
             target: plane.into(),
@@ -2899,28 +2925,28 @@ fn a_zero_count_is_a_family_of_no_member_and_a_negative_one_refuses() {
         let eval = session.evaluation().expect("the inline seam landed");
         if count == 0 {
             let members = eval
-                .result(pattern)
-                .and_then(pncad::document::NodeResult::members)
+                .stand(pattern)
+                .ok()
+                .and_then(pncad::document::Stand::family)
                 .unwrap_or_else(|| panic!("a family of count {count} evaluates"))
+                .members
                 .members
                 .len();
             assert_eq!(members, 0, "a family of count {count} has no member");
         } else {
             assert!(
                 matches!(
-                    eval.result(pattern),
-                    Some(pncad::document::NodeResult::Failed(
-                        pncad::document::NodeError {
-                            kind: pncad::document::NodeErrorKind::IndexCountOutOfRange {
-                                count: -3,
-                                ..
-                            },
+                    own_failure(eval, pattern),
+                    Some(pncad::document::NodeError {
+                        kind: pncad::document::NodeErrorKind::IndexCountOutOfRange {
+                            count: -3,
                             ..
-                        }
-                    ))
+                        },
+                        ..
+                    })
                 ),
                 "a family of count {count} refuses typed: {:?}",
-                eval.result(pattern)
+                eval.stand(pattern)
             );
         }
     }
@@ -2968,8 +2994,7 @@ fn each_combining_tool_holds_its_picks_and_survives_a_vanished_one() {
             spec: BooleanSpec::Subtract {
                 from: first,
                 tool: second,
-            },
-        }) if first == BodyRead::from(a) && second == [BodyRead::from(b)]
+            }, .. }) if first == BodyRead::from(a) && second == [BodyRead::from(b)]
     ));
 
     // Deleting the REMOVED body's node drops that tool and leaves the
@@ -3104,6 +3129,7 @@ fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
         ToolKind::Loft => tools.loft().is_some(),
         ToolKind::Shell => tools.shell().is_some(),
         ToolKind::Repick => tools.repick().is_some(),
+        ToolKind::ProfileOnFace => tools.on_face().is_some(),
     })
 }
 
@@ -3266,18 +3292,14 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
             // about the member under test.
             Seat::Member => SessionOp::AddBoolean {
                 spec: BooleanSpec::Union(vec![body.into(), (filled(Seat::Member)).into()]),
-            },
-            Seat::IntersectMember => SessionOp::AddBoolean {
-                spec: BooleanSpec::Intersect(vec![
-                    body.into(),
-                    (filled(Seat::IntersectMember)).into(),
-                ]),
+                relates: Vec::new(),
             },
             Seat::SubtractFrom | Seat::SubtractTool => SessionOp::AddBoolean {
                 spec: BooleanSpec::Subtract {
                     from: (filled(Seat::SubtractFrom)).into(),
                     tool: vec![(filled(Seat::SubtractTool)).into()],
                 },
+                relates: Vec::new(),
             },
             Seat::SplitTarget => SessionOp::AddSplit {
                 target: filled(Seat::SplitTarget).into(),
@@ -3574,20 +3596,20 @@ fn the_seat_line_names_the_roles() {
     let mut boolean = BooleanTool::new();
     boolean.set_operation(BooleanOp::Subtract);
     assert_eq!(
-        viewer::tree::said(&boolean.line(Speaker::of(&doc))),
+        viewer::nodes::said(&boolean.line(Speaker::of(&doc))),
         "none picked"
     );
     boolean.pick(&doc, RecipeNodeId::new(0, tagged(3)));
     // The empty document holds neither pick, so each is said in words,
     // its tag on the line's hover (G4).
     assert_eq!(
-        viewer::tree::said(&boolean.line(Speaker::of(&doc))),
+        viewer::nodes::said(&boolean.line(Speaker::of(&doc))),
         "body kept: a node not in this document; body removed: none picked"
     );
     let mut pattern = PatternTool::new();
     pattern.pick(&doc, RecipeNodeId::new(0, tagged(7)));
     assert_eq!(
-        viewer::tree::said(&seat_line(pattern.seats(), Speaker::of(&doc))),
+        viewer::nodes::said(&seat_line(pattern.seats(), Speaker::of(&doc))),
         "patterned body: a node not in this document"
     );
 }
@@ -3605,7 +3627,7 @@ fn a_lost_picks_notice_names_the_node_as_the_seat_line_does() {
     boolean.set_operation(BooleanOp::Subtract);
     boolean.pick(&doc, RecipeNodeId::new(0, tagged(3)));
     boolean.pick(&doc, RecipeNodeId::new(0, tagged(4)));
-    let line = viewer::tree::said(&boolean.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&boolean.line(Speaker::of(&doc)));
     let events = boolean.reconcile(&doc);
     assert_eq!(events.len(), 2, "neither node is in the empty document");
     for event in &events {
@@ -3647,6 +3669,7 @@ fn a_tool_closes_on_its_own_committed_edit() {
                     (RecipeNodeId::new(0, tagged(1))).into(),
                     (RecipeNodeId::new(0, tagged(2))).into(),
                 ]),
+                relates: Vec::new(),
             },
         ),
         (
@@ -3667,6 +3690,20 @@ fn a_tool_closes_on_its_own_committed_edit() {
                 },
             },
         ),
+        (
+            ToolKind::ProfileOnFace,
+            SessionOp::DrawOnFace {
+                face: end_cap(RecipeNodeId::new(0, tagged(1))),
+                traced: Vec::new(),
+                chains: Vec::new(),
+            },
+        ),
+        (
+            ToolKind::ProfileOnFace,
+            SessionOp::DrawOnDatum {
+                datum: RecipeNodeId::new(0, tagged(1)),
+            },
+        ),
         // The re-pick tool opens aimed at a slot (`open_kind`), and its
         // edit is the re-pick of that slot.
         (
@@ -3680,8 +3717,21 @@ fn a_tool_closes_on_its_own_committed_edit() {
             },
         ),
     ];
+    // A labelled creation is its creation's commit.
+    let labelled = edits
+        .iter()
+        .filter_map(|(author, op)| {
+            let creation = viewer::session::Creation::of(op.clone()).ok()?;
+            let label = pncad::document::Label::new("named").expect("a label");
+            Some((*author, SessionOp::CreateLabelled { creation, label }))
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        !labelled.is_empty(),
+        "the premise: some edits create a node"
+    );
     let mut tools = Tools::new();
-    for (author, op) in &edits {
+    for (author, op) in edits.iter().chain(&labelled) {
         for open in ToolKind::ALL {
             open_kind(&mut tools, open, &repick);
             assert_eq!(tools.open_kind(), Some(open), "{open:?} is open");
@@ -4039,48 +4089,48 @@ fn the_body_seats_admissions_evaluate_as_bodies() {
     let pumped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| landed.pump()));
     assert!(pumped.is_ok(), "evaluating what the seat admitted panicked");
     let eval = landed.evaluation().expect("the inline seam landed");
-    let said = |result: Option<&NodeResult<f64>>| {
-        result.map(|result| match result {
-            NodeResult::Ok(_) => "Ok".to_string(),
-            NodeResult::Members(_) => "Members".to_string(),
-            NodeResult::Failed(error) => format!("{:?}", error.kind),
-            NodeResult::Poisoned { through } => format!("poisoned through {through:?}"),
-        })
+    let said = |id| match eval.stand(id) {
+        Ok(pncad::document::Stand::Value(_)) => Some("Ok".to_string()),
+        Ok(pncad::document::Stand::Family(_)) => Some("Members".to_string()),
+        Err(NodeStanding::Failed { .. }) => {
+            own_failure(eval, id).map(|error| format!("{:?}", error.kind))
+        }
+        Err(NodeStanding::Poisoned { through, .. }) => {
+            Some(format!("poisoned through {through:?}"))
+        }
+        Err(_) => None,
     };
     for (name, candidate, shell) in shells {
-        let (own, read) = (eval.result(candidate), eval.result(shell));
+        let (own, read) = (eval.stand(candidate), own_failure(eval, shell));
         let as_expected = match name {
             "empty intersect" => {
-                matches!(own, Some(NodeResult::Ok(_)))
+                matches!(own, Ok(pncad::document::Stand::Value(_)))
                     && matches!(
                         read,
-                        Some(NodeResult::Failed(NodeError {
+                        Some(NodeError {
                             kind: NodeErrorKind::EmptyOperand { input },
                             ..
-                        })) if *input == candidate
+                        }) if *input == candidate
                     )
             }
             _ => {
                 // A pattern is a family, evaluated once per member.
-                matches!(own, Some(NodeResult::Ok(_) | NodeResult::Members(_)))
-                    && matches!(
-                        read,
-                        Some(
-                            NodeResult::Ok(_)
-                                | NodeResult::Members(_)
-                                | NodeResult::Failed(NodeError {
-                                    kind: NodeErrorKind::Shell(_),
-                                    ..
-                                })
-                        )
-                    )
+                own.is_ok()
+                    && (eval.stand(shell).is_ok()
+                        || matches!(
+                            read,
+                            Some(NodeError {
+                                kind: NodeErrorKind::Shell(_),
+                                ..
+                            })
+                        ))
             }
         };
         assert!(
             as_expected,
             "the seat admits a {name} that evaluates as {:?}, its shell as {:?}",
-            said(own),
-            said(read)
+            said(candidate),
+            said(shell)
         );
     }
 }
@@ -4126,7 +4176,7 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             // and their body is picked by a face too; the placement
             // editor's far side may be a datum.
             ToolKind::Place | ToolKind::Mirror | ToolKind::Split => PickKinds::FacesAndDatums,
-            // The assertion tool seats faces, and bodies from the tree.
+            // The assertion tool seats faces, and bodies from the graph.
             ToolKind::Assertion => PickKinds::FacesOnly,
             ToolKind::Blend => PickKinds::EdgesOnly,
             ToolKind::Boolean | ToolKind::Pattern | ToolKind::Part => PickKinds::FacesAndEdges,
@@ -4137,6 +4187,8 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             // Its slot's: a split's plane is a face, a datum's frame
             // being what the slot door cannot write.
             ToolKind::Repick => PickKinds::FacesOnly,
+            // A profile is drawn on a face or a datum.
+            ToolKind::ProfileOnFace => PickKinds::FacesAndDatums,
         };
         assert_eq!(tools.pick_kinds(), want, "{kind:?}");
     }
@@ -4528,7 +4580,7 @@ fn the_part_seats_track_the_part_door() {
                     probe.pump();
                     let eval = probe.evaluation().expect("the inline seam landed");
                     matches!(
-                        eval.result(part).and_then(NodeResult::error),
+                        own_failure(eval, part),
                         Some(NodeError {
                             kind: NodeErrorKind::WrongOperand { .. },
                             ..
@@ -4594,9 +4646,9 @@ fn a_body_seat_reads_a_split_half_by_its_port() {
     tool.choose_half(0, SplitHalf::Below);
     assert!(matches!(tool.read(), Ok(read) if read == below));
     assert!(
-        viewer::tree::said(&seat_line(tool.seats(), Speaker::of(&doc))).ends_with("below half"),
+        viewer::nodes::said(&seat_line(tool.seats(), Speaker::of(&doc))).ends_with("below half"),
         "{}",
-        viewer::tree::said(&seat_line(tool.seats(), Speaker::of(&doc)))
+        viewer::nodes::said(&seat_line(tool.seats(), Speaker::of(&doc)))
     );
 }
 
@@ -4733,6 +4785,8 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             // holds no node with a body seat to open it on. Its body
             // seat is a `Seats`, the one this row reads for the split's.
             ToolKind::Repick => continue,
+            // It holds the face itself.
+            ToolKind::ProfileOnFace => continue,
         };
         assert_eq!(
             held,
@@ -4835,6 +4889,7 @@ fn a_union_across_two_flush_contacts_lands_as_one_action() {
                 from: block.into(),
                 tool: vec![channel.into()],
             },
+            relates: Vec::new(),
         },
     );
     // The boss, stood on the block's top: its own box, moved up by the
@@ -4847,6 +4902,7 @@ fn a_union_across_two_flush_contacts_lands_as_one_action() {
     let steps = session.history().len();
     let outcome = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![channelled.into(), boss.into()]),
+        relates: Vec::new(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let [union] = outcome.minted[..] else {
@@ -4932,6 +4988,7 @@ fn the_boolean_tools_picks_carry_their_ports_across_the_operation() {
     );
     let outcome = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![port(SplitHalf::Above), port(SplitHalf::Below)]),
+        relates: Vec::new(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
 }
@@ -5058,12 +5115,8 @@ fn a_combine_that_would_strand_a_pick_refuses_typed() {
         crate::fixture::insert(doc, place(Operand::pick(Operand::Node(held), vec![a_copy])));
     let mut session = crate::common::inline_without_door(doc, tol);
     session.pump();
-    let union = session_insert(
-        &mut session,
-        SessionOp::AddBoolean {
-            spec: BooleanSpec::Union(vec![seat.into(), b.into()]),
-        },
-    );
+    let combine = common::named(&session, BooleanSpec::Union(vec![seat.into(), b.into()]));
+    let union = session_insert(&mut session, combine);
     let doc = session.committed_doc();
     assert_eq!(
         doc.copied_read(held).map(|s| doc.through_sources(s).read),
@@ -5104,7 +5157,7 @@ fn picked_from_below(session: &DocSession, x: f64, y: f64) -> Selection {
 }
 
 /// The boolean tool, opened under `op` and fed `picks` through the
-/// tools' own selection door, as the viewport and the tree feed it.
+/// tools' own selection door, as the viewport and the graph feed it.
 fn boolean_fed(doc: &Doc<ProfileProgram>, op: BooleanOp, picks: Vec<Selection>) -> BooleanTool {
     let mut tools = Tools::new();
     tools.open(ToolKind::Boolean);
@@ -5150,7 +5203,7 @@ fn the_boolean_tool_unions_a_splits_two_halves_picked_in_the_viewport() {
         BooleanSpec::Union(vec![port(SplitHalf::Above), port(SplitHalf::Below)]),
         "the ray from above met the upper half, the ray from below the lower"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains("above half") && line.contains("below half"),
         "the panel names both halves: {line}"
@@ -5208,7 +5261,7 @@ fn a_boolean_reads_the_pattern_member_picked_in_the_viewport() {
         BooleanSpec::Union(vec![member(pattern, 0), inner.into()]),
         "the member chosen, by its index"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(line.contains("[0]"), "the panel spells the index: {line}");
     let union = session_insert(&mut session, tool.op().expect("committable"));
     assert_volume(&mut session, union, one + small, tol);
@@ -5233,6 +5286,24 @@ fn a_boolean_reads_the_pattern_member_picked_in_the_viewport() {
     assert_volume(&mut session, cut, one - small, tol);
 }
 
+/// **A relation over one copy of a family names the copy**: the control
+/// that places two members of one pattern says which two, and not the
+/// pattern twice.
+#[test]
+fn a_relation_over_a_member_names_which_member() {
+    let tol = Tol::witness();
+    let (session, body, pattern) = box_and_pattern(tol);
+    let doc = session.committed_doc();
+    let into = doc.output(body, 0).expect("the box's body");
+    let place = |at| viewer::session::Relation::Place {
+        body: member(pattern, at),
+        into,
+    };
+    let words = viewer::combine::relating_words(doc, BooleanOp::Union, &[place(0), place(1)])
+        .expect("two relations");
+    assert!(words.contains("[0]") && words.contains("[1]"), "{words}");
+}
+
 /// **A family picked in the graph is read whole, and a member chosen
 /// reads that member alone**: a graph pick names the node, so a boolean
 /// seat reads every member (`D10 [repetition]`) and the line says so;
@@ -5251,7 +5322,7 @@ fn a_family_picked_in_the_tree_is_read_whole_until_a_member_is_chosen() {
         BooleanSpec::Union(vec![pattern.into()]),
         "the family whole"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(line.contains("every member"), "{line}");
     let members = viewer::world::members_of(&doc, pattern).expect("a family of two");
     assert_eq!(members, [vec![0], vec![1]], "one index, its two values");
@@ -5260,7 +5331,7 @@ fn a_family_picked_in_the_tree_is_read_whole_until_a_member_is_chosen() {
         tool.spec().expect("chosen"),
         BooleanSpec::Union(vec![member(pattern, 1)])
     );
-    assert!(viewer::tree::said(&tool.line(Speaker::of(&doc))).contains("[1]"));
+    assert!(viewer::nodes::said(&tool.line(Speaker::of(&doc))).contains("[1]"));
     tool.choose_member(0, members[0].clone());
     assert_eq!(
         tool.spec().expect("re-chosen"),
@@ -5346,7 +5417,8 @@ fn a_member_picked_on_a_family_drawn_as_itself_reads_that_member() {
         ]),
         "member 1 of the family drawn as itself"
     );
-    let union = session_insert(&mut session, tool.op().expect("committable"));
+    let combine = common::named(&session, tool.spec().expect("both held"));
+    let union = session_insert(&mut session, combine);
     let doc = session.committed_doc();
     assert_eq!(
         doc.copied_read(copy).map(|s| doc.through_sources(s).read),
@@ -5516,10 +5588,10 @@ fn the_boolean_tools_member_reads_carry_across_the_operation() {
 
 /// **Every seat reads a member exactly where its door takes one**: a
 /// viewport pick on member 1 of a family nothing copies reads `[1]` at
-/// a seat [`Seat::reads_member`] says reads one and that reads a click
-/// as the member ([`Seat::reads_a_click_whole`] false: an intersect's
-/// member, the body kept), the family whole at a union's member and a
-/// subtract's tool until the member row chooses `[1]`, and the family whole at every other; and the boolean
+/// a seat [`Seat::reads_member`] says reads one and that takes no family
+/// whole ([`Seat::takes_every`] false: the body kept), the family whole
+/// at a member and a subtract's tool until the member row chooses `[1]`,
+/// and the family whole at every other; and the boolean
 /// door commits a member read at each of its seats. The match is
 /// exhaustive, so a seat added to the vocabulary is a seat this row has
 /// to place.
@@ -5536,7 +5608,7 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
         let mut seats = viewer::seats::Seats::one(seat);
         seats.pick_at(&doc, face.node, Some(face.body));
         let picked = seats.body_read(0).expect("seated");
-        let want = if seat.reads_member() && !seat.reads_a_click_whole() {
+        let want = if seat.reads_member() && !seat.takes_every() {
             member(pattern, 1)
         } else {
             pattern.into()
@@ -5553,7 +5625,6 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
         assert_eq!(read, want, "the {} seat, a member chosen", seat.name());
         let spec = match seat {
             Seat::Member => Some(BooleanSpec::Union(vec![read, body.into()])),
-            Seat::IntersectMember => Some(BooleanSpec::Intersect(vec![read, body.into()])),
             Seat::SubtractFrom => Some(BooleanSpec::Subtract {
                 from: read,
                 tool: vec![body.into()],
@@ -5576,7 +5647,10 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
         };
         if let Some(spec) = spec {
             let mut session = crate::common::inline_without_door(doc.clone(), tol);
-            let out = session.perform(SessionOp::AddBoolean { spec });
+            let out = session.perform(SessionOp::AddBoolean {
+                spec,
+                relates: Vec::new(),
+            });
             assert!(
                 out.refusal.is_none(),
                 "the {} door takes the member: {:?}",
@@ -5672,6 +5746,7 @@ fn a_transform_of_a_pattern_seats_where_evaluation_takes_it() {
     let mut session = crate::common::inline_without_door(doc, tol);
     let out = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![moved.into(), body.into()]),
+        relates: Vec::new(),
     });
     assert!(
         out.refusal.is_none(),
@@ -5682,9 +5757,9 @@ fn a_transform_of_a_pattern_seats_where_evaluation_takes_it() {
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
     assert!(
-        eval.result(made).and_then(NodeResult::error).is_none(),
+        own_failure(eval, made).is_none(),
         "the union of the family evaluates: {:?}",
-        eval.result(made).and_then(NodeResult::error)
+        own_failure(eval, made)
     );
 }
 
@@ -5710,6 +5785,7 @@ fn a_subtractions_kept_body_re_picks_onto_another_member_at_its_index() {
                 from: member(pattern, 0),
                 tool: vec![inner.into()],
             },
+            relates: Vec::new(),
         },
     );
     assert_volume(&mut session, cut, one, tol);
@@ -5784,13 +5860,13 @@ fn a_re_pick_whose_node_is_undone_away_closes_and_says_so() {
         .expect("a split's plane re-picks"),
     );
     common::stand_as_the_tool_does(&mut session, &tools);
-    assert_eq!(session.display().before(), Some(split));
+    assert_eq!(session.display().before(), &BTreeSet::from([split]));
     let undone = session.perform(SessionOp::Undo);
     assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
     session.pump();
     assert_eq!(
         session.display().before(),
-        None,
+        &BTreeSet::new(),
         "a picture before a node gone stands at the end"
     );
     let notices = tools.reconcile(session.committed_doc(), session.landed_pair());
@@ -5807,4 +5883,16 @@ fn a_re_pick_whose_node_is_undone_away_closes_and_says_so() {
             && said.contains("is gone, so its tool has nothing to write: the tool closed"),
         "the tool's name once, as its prefix: {said}"
     );
+}
+
+/// **The error `id` itself failed with**: `Some` exactly where its
+/// standing is `Failed` (a poisoned node's cause is its ancestor's).
+fn own_failure(
+    ev: &pncad::document::Evaluation<f64>,
+    id: pncad::document::RecipeNodeId,
+) -> Option<&pncad::document::NodeError> {
+    match ev.usable(id) {
+        Err(pncad::document::NodeStanding::Failed { .. }) => ev.node_error(id),
+        _ => None,
+    }
 }

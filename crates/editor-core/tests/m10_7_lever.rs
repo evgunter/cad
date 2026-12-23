@@ -43,8 +43,8 @@ use editor_core::AuthoredNode;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, LoopProgram,
-    MeasurePrimitive, NamePat, Node, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId, SegPat,
-    SegTag, Selector, SitedRef, ValuePayload, apply, evaluate, select,
+    MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SegPat, SegTag,
+    Selector, SitedRef, ValuePayload, apply, evaluate, select,
 };
 use fixture::len;
 use geom_core::Tol;
@@ -103,8 +103,8 @@ fn cap(ev: &Evaluation<f64>, site: RecipeNodeId, body: RecipeNodeId, end: CapEnd
 /// about the measure and not about the predicate.
 fn measures(half: f64, theta: f64) -> Result<f64, String> {
     let (ev, measure) = measured(half, theta);
-    match ev.result(measure) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(measure) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, .. } => Ok(*value),
             other => Err(format!("not a measure: {}", other.kind_name())),
         },

@@ -331,7 +331,7 @@ fn a_stand_in_is_told_from_the_body_the_outside_tint_and_the_marks() {
 /// them, and no stand-in tint keeps the pair apart under all three
 /// dichromacies (the best, a near-black at 0.9, measures 0.041). There
 /// a selected stand-in is told by the hover's words and its reader's
-/// tree row, not by colour.
+/// node row, not by colour.
 #[test]
 fn a_stand_in_under_a_state_mark_is_told_from_a_body_under_it() {
     for theme in Theme::ALL
@@ -491,6 +491,99 @@ fn a_site_edge_is_told_from_the_pick_lanes() {
             );
         }
     }
+}
+
+/// What binds each of a palette's two pair marks: every state and layer
+/// it can lie beside ([`site_against`]), a site, the lines the picture
+/// draws of profiles, the ground, and the other mark of the pair.
+fn pair_separations(theme: &Theme) -> Vec<(f64, String)> {
+    let [first, second] = theme.pair;
+    let mut out = Vec::new();
+    for (role, mark) in [("the first", first), ("the second", second)] {
+        let beside = site_against(theme)
+            .into_iter()
+            .chain([("a failure's site".to_string(), vec![theme.site])]);
+        for (other, marks) in beside {
+            let (worst, at) = cvd::worst_layered_separation(theme, &[mark], &marks);
+            out.push((worst, format!("{role} from {other}, {at}")));
+        }
+        let (worst, at) = cvd::worst_mark_line_separation(theme, mark);
+        out.push((worst, format!("{role}'s line from {at}")));
+        let (worst, at) = cvd::mark_against_ground(theme, mark);
+        out.push((worst, format!("{role} from the ground, {at}")));
+    }
+    let (worst, at) = cvd::worst_layered_separation(theme, &[first], &[second]);
+    out.push((worst, format!("the first from the second, {at}")));
+    out
+}
+
+/// **A pair's two marks are told from each other and from everything
+/// they are drawn beside**, in every palette, under the vision types the
+/// palette's own claim covers, across the shading range. Otherwise an
+/// entity a mate names reads as selected, or as the other role.
+#[test]
+fn a_pairs_marks_are_told_from_each_other_and_from_the_rest() {
+    for theme in Theme::ALL {
+        for (worst, at) in pair_separations(theme) {
+            assert!(
+                worst >= cvd::MIN_SEPARATION,
+                "{}: a pair's mark is only {worst:.4} apart, {at}, under the {:.4} bar",
+                theme.name,
+                cvd::MIN_SEPARATION,
+            );
+        }
+    }
+}
+
+/// **A pair's marks stand on everything they are drawn on**: the panel
+/// their swatches are on, the viewport's ground and the body, each at a
+/// contrast of [`GRAPHIC_CONTRAST`] or more, in every palette. A line is
+/// told from a pale body by its colour and still lost on a dark panel by
+/// its lightness, which no separation above measures.
+#[cfg(feature = "app")]
+#[test]
+fn a_pairs_marks_stand_on_the_panel_the_ground_and_the_body() {
+    for theme in Theme::ALL {
+        let [(_, panel), ..] = cvd::chrome_voices(theme);
+        for (role, mark) in [("first", theme.pair[0]), ("second", theme.pair[1])] {
+            let drawn = mark.over(theme.body);
+            assert!(
+                drawn.is_some(),
+                "{}: the {role} mark composites",
+                theme.name
+            );
+            for (on, under) in [
+                ("the panel", panel),
+                ("the ground", theme.ground),
+                ("the body", theme.body),
+            ] {
+                let measured = contrast(drawn.unwrap_or(theme.body), under);
+                println!("{}: the {role} on {on}: {measured:.2}", theme.name);
+                assert!(
+                    measured >= GRAPHIC_CONTRAST,
+                    "{}: the {role} mark on {on} is {measured:.2}:1, under {GRAPHIC_CONTRAST}:1",
+                    theme.name,
+                );
+            }
+        }
+    }
+}
+
+/// The contrast a graphic is held to against what it is drawn on (WCAG
+/// 2.1's 1.4.11).
+#[cfg(feature = "app")]
+const GRAPHIC_CONTRAST: f64 = 3.0;
+
+/// The contrast ratio of two colours, by their relative luminance
+/// (WCAG 2.1).
+#[cfg(feature = "app")]
+fn contrast(a: editor_core::appearance::Rgba8, b: editor_core::appearance::Rgba8) -> f64 {
+    let luminance = |c| {
+        let [r, g, b] = linear(c).map(f64::from);
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
 /// **A committed profile is told from the preview drawn over it, by
@@ -888,6 +981,25 @@ mod cvd {
         )
     }
 
+    /// The worst separation of an edge drawn in `mark` from the other
+    /// lines of the picture, and what binds.
+    pub(super) fn worst_mark_line_separation(theme: &Theme, mark: Mark) -> (f64, String) {
+        let line = mark.over(theme.body);
+        assert!(
+            line.is_some(),
+            "{}: the mark does not composite",
+            theme.name
+        );
+        worst_line_separation(
+            theme,
+            line.unwrap_or(theme.body),
+            &[
+                ("a committed profile", theme.profile),
+                ("a construction", theme.construction),
+            ],
+        )
+    }
+
     /// The closest `line` comes to the preview and to each of `lines`,
     /// under every vision type in [`KINDS`].
     fn worst_line_separation(
@@ -1025,6 +1137,36 @@ mod cvd {
                             format!("{name} under {} at shade {shade:.2}", name_of(*kind)),
                         );
                     }
+                }
+            }
+        }
+        worst
+    }
+
+    /// The worst separation of the body under `mark` from the ground,
+    /// across the shading range, and what binds.
+    pub(super) fn mark_against_ground(theme: &Theme, mark: Mark) -> (f64, String) {
+        let [r, g, b] = linear(theme.ground);
+        let ground = Color::new(f64::from(r), f64::from(g), f64::from(b));
+        let composited = mark.over(theme.body);
+        assert!(
+            composited.is_some(),
+            "{}: the mark does not composite",
+            theme.name
+        );
+        let [r, g, b] = linear(composited.unwrap_or(theme.body));
+        let ambient = f64::from(theme.ambient.get());
+        let mut worst = (f64::INFINITY, String::new());
+        for shade in [ambient, ambient + (1.0 - ambient) * 0.5, 1.0] {
+            let drawn = Color::new(
+                f64::from(r) * shade,
+                f64::from(g) * shade,
+                f64::from(b) * shade,
+            );
+            for kind in kinds_of(theme) {
+                let d = distance(seen(ground, *kind), seen(drawn, *kind));
+                if d < worst.0 {
+                    worst = (d, format!("under {} at shade {shade:.2}", name_of(*kind)));
                 }
             }
         }

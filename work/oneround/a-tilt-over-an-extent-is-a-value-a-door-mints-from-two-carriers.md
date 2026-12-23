@@ -2,10 +2,12 @@
 id: a-tilt-over-an-extent-is-a-value-a-door-mints-from-two-carriers
 kind: issue
 title: The All door's tilt bound waits for a tilt a door mints from the two carriers it reads, read at a site the extent derives
-status: open
+status: closed
+branch: oneround/face-pair-door
 opened: 2026-12-11
 priority: P1
 cost: H
+closed: 2026-12-20
 ---
 
 

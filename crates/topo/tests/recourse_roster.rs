@@ -314,6 +314,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SINGULAR_TURN"),
     // Whether a cover holds a face's stored vertex (`cover::holds_points`).
     NameCarrier::Const("COVER_HOLDS_POINT"),
+    // Whether a point looked for inside a plane face lies on the face's
+    // plane (`contain::inside_point`).
+    NameCarrier::Const("CARRIER_PAIR_INSIDE_POINT"),
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("advance_as"),
@@ -361,7 +364,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("span_clear_as"),
     // The identity data's names ([`IDENTITY`]).
     NameCarrier::Const("BOOL_WRAP_RIM"),
-    NameCarrier::Const("POINT_IN_LOOP_NORMAL"),
     NameCarrier::Const("POINT_IN_LOOP_PLANE"),
     NameCarrier::Const("POINT_IN_LOOP_QUERY"),
     NameCarrier::Const("RIM_CIRCLE_AXIS_PARALLEL"),
@@ -458,17 +460,17 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPHERE_SEAM"),
     NameCarrier::Const("RING_PLACE_ARM"),
     NameCarrier::Const("RING_PLACE_CLEAR"),
+    NameCarrier::Const("RING_PLACE_UNREAD"),
     NameCarrier::Const("SPLINE_REGION_CARRIER"),
     NameCarrier::Const("SPLINE_TRIM_ARM"),
     NameCarrier::Const("SPLINE_TRIM_CLEAR"),
     NameCarrier::Const("SPLIT_GATE_BOX_SIDE"),
-    NameCarrier::Const("TORUS_WITNESS"),
-    NameCarrier::Const("TORUS_WITNESS_STRADDLE"),
     NameCarrier::Const("TRACE_CROSSING_SENSE"),
     NameCarrier::Const("TRACE_PLANE_LEAD"),
     NameCarrier::Const("TRACE_PLANE_MISSES"),
     NameCarrier::Const("CELL_REGION_VERTEX"),
     NameCarrier::Const("CELL_REGION_NEAR"),
+    NameCarrier::Const("CELL_REGION_APEX_PLANE"),
     NameCarrier::Const("VERTEX_SECTION_SIDE"),
     NameCarrier::Const("VERTEX_SECTION_SINE"),
     NameCarrier::Const("VERTEX_SECTION_SINE_STRADDLE"),
@@ -507,6 +509,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("enclosure_reading"),
     NameCarrier::Call("face_placement"),
     NameCarrier::Call("face_placement_charted"),
+    NameCarrier::Call("face_placement_passed"),
     NameCarrier::Call("gap_zero_reading"),
     NameCarrier::Call("interval_sign_as"),
     NameCarrier::Call("lever_periods"),
@@ -581,6 +584,9 @@ const ARC_ROW: &str = "`ArcReach::name()`, the parity arc's row by its variant (
 const NOT_A_NAME: &str = "another type's `decide*` method, whose first argument is not a name";
 const SAME_NAMED: &str = "census.rs's point filter `bounded`, which shares the declared \
                           `ConicRows::bounded` carrier's token and takes no name";
+const SAME_NAMED_READINGS: &str = "the crossing search rows' closure `bounded` over a plate, which \
+                                   shares the declared `ConicRows::bounded` carrier's token and \
+                                   takes no name";
 const SAME_NAMED_TRAVEL: &str = "a spline wall piece's `travel()`, its extent from below and \
                                  direction of travel, which shares the declared `travel` carrier's \
                                  token and takes no name";
@@ -780,6 +786,10 @@ const INDIRECT: &[(&str, &str)] = &[
         SAME_NAMED,
     ),
     (
+        "injective/crossing_search_rows.rs: a_notched_plate_over_a_family_ends_at_its_verdict: plate",
+        SAME_NAMED_READINGS,
+    ),
+    (
         "census.rs: meeting_point: e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along)",
         SAME_NAMED,
     ),
@@ -789,6 +799,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("census.rs: span_clear_as: [T::zero(), reach]", NOT_FIRST),
     ("census.rs: span_clear_as: name", FORWARDS),
     ("census/curved.rs: decided_as: name", FORWARDS),
+    (
+        "census/pierce_rows.rs: a_rounding_long_spans_clearance_over_a_box_is_decided: pair.body",
+        CARRIER_CALL,
+    ),
     (
         "census/pierce_rows.rs: a_side_with_no_closed_form_clearance_is_not_read_clear: pair.body",
         CARRIER_CALL,
@@ -946,6 +960,20 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     ("pcurves/decision.rs: decide_plain_joint: chart", NOT_A_NAME),
+    // The same door, handed what arrives as an image states it, and the
+    // fitted-arm rows that ask it: each hands on the joint's chart.
+    (
+        "pcurves/decision.rs: decide_plain_joint_from: chart",
+        NOT_A_NAME,
+    ),
+    (
+        "pcurves/fitted_arm_rows.rs: joint_gap_reads: chart",
+        NOT_A_NAME,
+    ),
+    (
+        "pcurves/fitted_arm_rows.rs: a_fit_arriving_at_a_joint_is_charged_its_allowance: chart",
+        NOT_A_NAME,
+    ),
     // PR 7325 (`charttail/collapsed-column`): `decide_joint` now makes
     // the element and hands its chart to `decide_joint_by`, which decides
     // the deck; that call's first argument is the joint's chart, not a
@@ -1138,7 +1166,8 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_FIRST,
     ),
     ("contain.rs: face_placement: body", NOT_FIRST),
-    ("contain.rs: face_placement_charted: on_plane", FORWARDS),
+    ("contain.rs: face_placement_charted: body", NOT_FIRST),
+    ("contain.rs: face_placement_passed: on_plane", FORWARDS),
     ("link/second_order.rs: thorns: j", SAME_NAMED_AHEAD),
     ("solid_contain.rs: ray_crossings: ray", NOT_FIRST),
     ("torus_region.rs: aimed: apex.place - end.place", NOT_FIRST),

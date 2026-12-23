@@ -321,7 +321,7 @@ fn every_verb_the_editor_offers_loads_back_as_itself() {
                 on: None,
             },
         );
-        sketch::held_program(pncad::document::SpokenNode::absent(node), &program)
+        sketch::held_program(pncad::document::SpokenNode::absent(node).into(), &program)
             .unwrap_or_else(|refusal| panic!("{verb}: {refusal}"));
         let held = sketch::held_rows(&sketch::written_program(&doc, &program));
         let back = written_back(&held, MM);
@@ -644,6 +644,66 @@ fn a_driven_argument_loads_as_its_expression() {
         sketch::held_loops(session.committed_doc(), RecipeNodeId::new(0, 0)),
         Err(HeldRefusal::NotAProfile { .. })
     ));
+}
+
+/// **A typed `0` is a number like any other in the editor.** A slot
+/// holds it as the constant zero, in no unit, and it is no expression:
+/// its step has a view with no reading to take, a number moved over it
+/// is kept, one that left it alone leaves the constant, and in words
+/// it is `y = 0` with no computed value beside it.
+#[test]
+fn a_typed_zero_is_held_as_a_number() {
+    let loops = [square(0.0, 0.01)];
+    let (mut session, profile) = with_profile(&loops, Notation::CANONICAL);
+    let slot = SlotId::Profile {
+        loop_: 0,
+        step: 1,
+        arg: StepArg::TargetY,
+    };
+    let out = session.perform(SessionOp::SetSlotExpression {
+        node: profile,
+        slot,
+        text: "0".to_owned(),
+    });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    assert_eq!(
+        committed_expr(&session, profile, slot),
+        Formula::zero(Dimension::Length),
+        "premise: the slot holds the constant"
+    );
+    let corner = held(&session, profile)[0][1].clone();
+    let y = |step: &HeldStep| {
+        let (_, formula) = step
+            .args()
+            .into_iter()
+            .find(|(arg, _)| *arg == StepArg::TargetY)
+            .expect("a corner has a y");
+        formula
+    };
+    let view = corner
+        .step(&|_| None, Tol::witness())
+        .expect("a number needs no reading");
+    let written = |step| {
+        corner
+            .written(step, Notation::CANONICAL, &|_| None)
+            .expect("finite")
+    };
+    assert_eq!(
+        y(&written(view)),
+        Formula::zero(Dimension::Length),
+        "left alone, it stays as written"
+    );
+    let moved = Step::LineTo(Target::Point(Point2::new(0.01, 0.004)));
+    assert_eq!(
+        y(&written(moved)).literal_value(),
+        Some(0.004),
+        "moved, it is the number it was moved to"
+    );
+    let words = corner.words(session.committed_doc(), &[], Notation::CANONICAL);
+    assert!(
+        words.ends_with("y = 0"),
+        "said as the number it is: {words:?}"
+    );
 }
 
 /// **A profile with a step that runs to a written coordinate opens,

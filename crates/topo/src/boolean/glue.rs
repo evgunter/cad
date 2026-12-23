@@ -99,7 +99,7 @@ fn kept_of<S: Copy>(worn: &[(S, bool)], first: S) -> S {
 /// of the other side: its decided face and that face's closure under
 /// same-record adjacency ([`crate::one_record::moved_closure`]). The
 /// verdict is read over the two decided faces and every such face
-/// ([`super::carrier_pair::glue_extent`]). It proposes the pair; which
+/// (each held against the other side's carrier, [`super::carrier_pair::carrier_pair_decided_over`]). It proposes the pair; which
 /// record the faces end on is the class reading's
 /// (`[topo.one-record.kept]`).
 #[derive(Clone, Debug)]
@@ -364,7 +364,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 ones.push((found.len(), fa, fb, verdict));
                 found.push(None);
             }
-            Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
+            Ok(Ok(PairVerdict::Two(_) | PairVerdict::TwoKinds))
             | Err(PairUnread::OutsideInventory) => found.push(
                 distinct(a, fa, b, fb, band)?
                     .filter(|glue| !unglued(fa, fb, glue))
@@ -372,7 +372,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             ),
             // In band, or unread: left to the stage that meets the pair
             // (module doc).
-            Ok(Err(_)) | Err(PairUnread::Extent(_)) => {}
+            Ok(Err(_)) | Err(PairUnread::Extent(_) | PairUnread::InsideDisagrees { .. }) => {}
         }
     }
     // A one-carrier pair's verdict is the one read over every face it
@@ -818,27 +818,35 @@ mod face_read_rows {
     use geom::SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Torus};
 
     /// **A face is read wherever a pair it forms is built**: a torus, a
-    /// cylinder or a sphere against a body of spline walls (with planar
-    /// caps or with cone faces) is read through the march door, as a
-    /// plane is; against planes alone a torus forms the plane × torus
-    /// pair, and against a cone the cone × torus pair; a cone against
-    /// planes forms the plane × cone pair. Red where the filter reads only
-    /// classified pairs and excepts planes alone.
+    /// cylinder, a sphere or a cone against a body of spline walls (with
+    /// planar caps or with cone faces) is read through the march door, as
+    /// a plane is, and a spline wall against a body holding any of them;
+    /// against planes alone a torus forms the plane × torus pair, and
+    /// against a cone the cone × torus pair; a cone against planes forms
+    /// the plane × cone pair. A spline wall against a body of spline walls
+    /// alone is not read: that pair's reader takes the rows and corners
+    /// the two share, which this door does not hold
+    /// ([`geom_brep::pair_section::builds`]). Red where the filter reads
+    /// only classified pairs and excepts planes alone.
     #[test]
     fn a_face_is_read_wherever_a_pair_it_forms_is_built() {
-        for kind in [Torus, Cylinder, Sphere, Plane] {
+        for kind in [Torus, Cylinder, Sphere, Cone, Plane] {
             for partner in [&[Nurbs, Plane][..], &[Approx], &[Nurbs, Cone]] {
                 assert!(
                     super::face_read(kind, partner),
                     "{kind:?} against {partner:?}"
                 );
             }
+            assert!(
+                super::face_read(Nurbs, &[Nurbs, kind]),
+                "a spline wall against {kind:?}"
+            );
         }
         assert!(super::face_read(Torus, &[Plane]));
         assert!(super::face_read(Cone, &[Plane]));
         assert!(super::face_read(Torus, &[Cone, Plane]));
         assert!(super::face_read(Cone, &[Torus]));
-        assert!(!super::face_read(Nurbs, &[Nurbs, Cone]));
+        assert!(!super::face_read(Nurbs, &[Nurbs, Approx]));
     }
 }
 

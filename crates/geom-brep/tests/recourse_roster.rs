@@ -56,6 +56,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("EXTERNAL"),
     NameCarrier::Const("INTERNAL"),
     NameCarrier::Const("TANGENCY"),
+    // A point decided inside a face against its cover (`extent.rs`).
+    NameCarrier::Const("INSIDE_ON_COVER"),
     // A section node's ray sense (`pair_section.rs`) and the crossing
     // reader's two partner decisions (`ssi/crossing.rs`), each a `const`
     // its `decide` call names.
@@ -76,6 +78,11 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Table("Row"),
     NameCarrier::Table("TorusDatum"),
     NameCarrier::Table("Meter"),
+    // A piece of a spline wall decided off its partner, by the sweep and
+    // the sides alike.
+    NameCarrier::Const("EXCLUDED"),
+    // A wall point against a cone's apex (`ssi/residual.rs`).
+    NameCarrier::Const("AT_APEX"),
     NameCarrier::Const("SQUARE_ORDER"),
     NameCarrier::Const("RADII"),
     // The cone × torus pose's apex rows (`pair_section/cone_torus.rs`).
@@ -97,7 +104,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CONTACT_TOUCH_STRADDLE"),
     NameCarrier::Const("CONTACT_END_ORDER"),
     NameCarrier::Const("CONTACT_ROW_ON_PLANE"),
-    NameCarrier::Const("WEDGE_CONTACT_STATIONS"),
     NameCarrier::Const("DIHEDRAL_WEDGE"),
     NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
@@ -158,6 +164,19 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("foot_on"),
     NameCarrier::Call("reads"),
     NameCarrier::Call("stationary"),
+    // `certify`'s pin of one end and `pcurve_cache`'s incidence read,
+    // each deciding under its caller's name.
+    NameCarrier::Call("end_residual"),
+    NameCarrier::Call("incidence_read_at"),
+    // `pcurve_cache::projected`'s positive reads, `stopped_foot`'s
+    // pressed and plain row readings and `curve_pair::pose::window`'s
+    // `same_way`, each deciding under its caller's name.
+    NameCarrier::Call("positive"),
+    NameCarrier::Call("positive_bound"),
+    NameCarrier::Call("pressed"),
+    NameCarrier::Call("reading"),
+    NameCarrier::Call("require_positive_read"),
+    NameCarrier::Call("same_way"),
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("posed"),
     NameCarrier::Call("unread"),
@@ -180,6 +199,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("coincident_over_extent"),
     NameCarrier::Call("cone_cylinder_section"),
     NameCarrier::Call("constant_as"),
+    NameCarrier::Call("section_on"),
     NameCarrier::Call("definitely_as"),
     NameCarrier::Call("first_within"),
     NameCarrier::Call("gate"),
@@ -281,6 +301,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SWING"),
     NameCarrier::Const("TILT"),
     NameCarrier::Const("TOUCH_SPREAD"),
+    NameCarrier::Const("FOUND_RUN"),
+    NameCarrier::Const("FOUND_ONE"),
     NameCarrier::Const("TT_COINCIDENT"),
     NameCarrier::Const("WALL_ROUND_AXIS"),
     NameCarrier::Const("NET"),
@@ -348,6 +370,9 @@ const CARRIERS: &[NameCarrier] = &[
     // The claims' doors (`claim.rs`) decide as the rows their callers name.
     NameCarrier::Call("all_points_as"),
     NameCarrier::Call("some_point_as"),
+    // Whether the cover's range of a stand-off and its tilt's range meet,
+    // decided where they do not under this constant (`claim.rs`).
+    NameCarrier::Const("BOUNDS_MEET"),
 ];
 
 /// **The census meets the harness every roster shares**: no spelling it

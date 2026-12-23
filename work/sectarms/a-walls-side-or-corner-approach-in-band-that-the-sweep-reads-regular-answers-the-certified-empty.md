@@ -2,9 +2,11 @@
 id: a-walls-side-or-corner-approach-in-band-that-the-sweep-reads-regular-answers-the-certified-empty
 kind: issue
 title: a NURBS wall whose side or corner is its nearest approach to the partner, within the escalation band, while the partner's form slopes across that side off zero, answers the certified empty
-status: open
+status: review
 opened: 2026-12-15
 priority: P1
+branch: sectarms/side-approach-in-band
+pr: 9800
 ---
 
 

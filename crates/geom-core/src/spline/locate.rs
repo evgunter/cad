@@ -164,6 +164,8 @@ pub trait SpanLocate: sealed::Sealed + Real {
         ends: (f64, f64),
         held_ends: (Self, Self),
     ) -> Vec<Self> {
+        #[cfg(any(test, feature = "test-support"))]
+        super::restrictions::one();
         let p = span.degree();
         let knots = span.knots_f64_interim().knots();
         // Indexing justified: `p ≤ index ≤ last_span() = len − p − 2`.
@@ -226,6 +228,19 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// inputs that narrows the bracket can lift the refusal.
     fn structure_bracket(self) -> Option<(f64, f64)> {
         self.point_value().map(|v| (v, v))
+    }
+
+    /// **A finite middle of this value's bracket**
+    /// ([`bracket_mid`](crate::bracket_mid)), or `None` at poison and
+    /// where the middle is not finite. A place to start a search, to cut
+    /// a box, to choose a direction: any point near the value serves, so
+    /// it answers on an enclosure that does not certify, and nothing is
+    /// proved by comparing it. A bound is read from
+    /// [`Bounds::ends`](crate::Bounds::ends).
+    fn middle(self) -> Option<f64> {
+        self.structure_bracket()
+            .map(crate::param::bracket_mid)
+            .filter(|mid| mid.is_finite())
     }
 
     /// **Whether `other` is this value, on the value channel**: both

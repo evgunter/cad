@@ -40,9 +40,9 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::MM;
+use viewer::nodes::RowStatus;
 use viewer::props::{self, SlotDriver, SlotValue, in_written, rendering_unit};
 use viewer::session::{DocSession, RangeTarget, Refusal, SessionOp};
-use viewer::tree::RowStatus;
 
 /// The lighthouse's proportions, as the variables are first declared:
 /// base radius, tier ratio, tier height, and how deep each drum sinks
@@ -193,7 +193,7 @@ fn the_parametric_living_walk() {
         name: "story-lighthouse".to_owned(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    assert!(session.tree_rows().is_empty(), "an empty document");
+    assert!(session.node_rows().is_empty(), "an empty document");
     assert_eq!(session.history().len(), 1, "a fresh history: root only");
 
     // ── 2. The user declares the proportions FIRST — four variables,
@@ -325,6 +325,7 @@ fn the_parametric_living_walk() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![base.into(), tower_up.into()]),
+            relates: Vec::new(),
         },
     );
     // The union places the moved tower into the base's space where it
@@ -403,6 +404,7 @@ fn the_parametric_living_walk() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![hull.into(), lamp_up.into()]),
+            relates: Vec::new(),
         },
     );
     drive_lift(&mut session, lamp_up, 0.08, "height * 3.0 - embed * 2.0");
@@ -414,7 +416,7 @@ fn the_parametric_living_walk() {
     let got = body_volume(&mut session, lighthouse, tol);
     let want = lighthouse_volume(BASE_R, TAPER, HEIGHT, EMBED, LAMP_H);
     assert!(near(got, want), "lighthouse volume {got} vs {want}");
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     // Ten: the features, and no placement — the finished part lands
     // unplaced.
     assert_eq!(rows.len(), 10, "ten features and no placement");

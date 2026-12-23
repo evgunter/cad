@@ -44,6 +44,21 @@ use pncad::document::{SolvedPoses, solve_document};
 use pncad::geom_core::Point3;
 use viewer::camera::Camera;
 
+/// **The box named `label` as the graph strip paints it**, which is
+/// under a clip that starts right below the strip's header; `None` when
+/// no part of it is on screen.
+#[cfg(feature = "app")]
+pub fn box_in_strip<'d>(
+    d: &'d viewer::app::drive::Driver,
+    label: &str,
+) -> Option<&'d viewer::app::drive::Landed> {
+    let header = d.find("Find a node", 0).expect("the strip's header").y;
+    d.screen().iter().find(|landed| {
+        let under = landed.clip.top() - header;
+        landed.text == label && (0.0..20.0).contains(&under) && landed.visible().is_some()
+    })
+}
+
 /// **The placements of `doc` solved under `session`'s own seam** —
 /// each mated part resolved through the session's resolver the way its
 /// landed evaluation resolved it (`DocSession::eval_options`), through
@@ -349,6 +364,23 @@ pub fn gallery_ring_at(tol: Tol) -> String {
 
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
+/// Whether the two are one document, their product slots included, which
+/// `Doc::bit_eq` does not read
+/// (`work/doctail/doc-bit-eq-does-not-read-the-product-slot.md`).
+pub fn same_document(a: &Doc<ProfileProgram>, b: &Doc<ProfileProgram>) -> bool {
+    a.product() == b.product() && a.bit_eq(b)
+}
+
+/// **The Boolean tool's commit of `spec`**: the op it offers, carrying
+/// the placements its control names
+/// ([`viewer::session::DocSession::combine_offer`]).
+pub fn named(session: &DocSession, spec: viewer::session::BooleanSpec) -> SessionOp {
+    session
+        .combine_offer(&spec)
+        .op
+        .unwrap_or_else(|refusal| panic!("the combine is offered: {refusal}"))
+}
+
 /// **Perform one authoring op and answer the node it made**
 /// (`OpOutcome::made`), holding the session's contract on the rest of
 /// the action: every other edit inserts what the node is made of or
@@ -381,6 +413,7 @@ pub fn session_insert(session: &mut DocSession, op: SessionOp) -> RecipeNodeId {
                         ),
                         ..
                     }
+                    | DocEdit::SetMembers { .. }
                     | DocEdit::SetProduct { .. }
                     | DocEdit::DeleteNode { .. }
                     | DocEdit::DeclareVar { .. }
@@ -747,11 +780,11 @@ pub fn plane_inside(face: pncad::document::Operand, depth: f64) -> viewer::sessi
 
 /// **Every row of the session's graph built**: `Ok`, but a
 /// `new_space()`'s, which has no result to wear
-/// (`viewer::tree::RowStatus::NoResult`). `what` names the moment.
+/// (`viewer::nodes::RowStatus::NoResult`). `what` names the moment.
 pub fn assert_every_row_built(session: &DocSession, what: &str) {
-    use viewer::tree::RowStatus;
+    use viewer::nodes::RowStatus;
     let doc = session.graph_doc();
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         let want = if doc.node(row.id).is_some_and(viewer::graph::is_new_space) {
             RowStatus::NoResult
         } else {
@@ -761,32 +794,32 @@ pub fn assert_every_row_built(session: &DocSession, what: &str) {
     }
 }
 
-/// **One node's row out of a tree render.**
+/// **One node's row out of a graph render.**
 ///
 /// Panics rather than answering `None`: every id these rows pass is
 /// one the document holds, so a missing row is the failure, not a
 /// case to handle.
-pub fn row_of(rows: &[viewer::tree::TreeRow], id: RecipeNodeId) -> &viewer::tree::TreeRow {
+pub fn row_of(rows: &[viewer::nodes::NodeRow], id: RecipeNodeId) -> &viewer::nodes::NodeRow {
     rows.iter()
         .find(|row| row.id == id)
         .unwrap_or_else(|| panic!("node {id:?} has a row"))
 }
 
 /// **A placement's constraints as the Properties pane lists them**
-/// ([`viewer::tree::constraint_rows`]), off the committed document.
+/// ([`viewer::nodes::constraint_rows`]), off the committed document.
 pub fn constraints_of(
     session: &viewer::session::DocSession,
     id: RecipeNodeId,
-) -> Vec<viewer::tree::ConstraintRow> {
+) -> Vec<viewer::nodes::ConstraintRow> {
     let doc = session.committed_doc();
     let node = doc
         .node(id)
         .unwrap_or_else(|| panic!("node {id:?} is in the document"));
-    viewer::tree::constraint_rows(id, node)
+    viewer::nodes::constraint_rows(id, node)
 }
 
-/// One node's row status out of a tree render ([`row_of`]).
-pub fn status_of(rows: &[viewer::tree::TreeRow], id: RecipeNodeId) -> viewer::tree::RowStatus {
+/// One node's row status out of a graph render ([`row_of`]).
+pub fn status_of(rows: &[viewer::nodes::NodeRow], id: RecipeNodeId) -> viewer::nodes::RowStatus {
     row_of(rows, id).status.clone()
 }
 
@@ -1238,11 +1271,71 @@ pub fn proposed(
         .proposal(doc, ev, session.tol())
 }
 
+/// **A bundle whose copy would not stand**: `tool`'s plane rest with each
+/// of its flat faces read as a point, which a flat face has none of. The
+/// editor proposes no such bundle, so it is written here.
+///
+/// # Panics
+///
+/// Where `tool`'s one mate is no plane mate of two faces.
+pub fn points_off_flat_faces(
+    session: &DocSession,
+    tool: &viewer::placement::PlacementEditor,
+) -> SessionOp {
+    use pncad::document::pose::PoseDef;
+    use pncad::document::{
+        Constraint, ConstraintKind, Coord, Formula, Operand, TargetAxis, Value, VarKind,
+    };
+    let rest = viewer::placement::PlacementChoice {
+        kind: VarKind::Plane,
+        flip: true,
+        values: Vec::new(),
+    };
+    let rest = proposed(session, tool, rest).expect("the rest proposes");
+    let SessionOp::SetBundle {
+        placement,
+        base,
+        target,
+        constraints,
+    } = rest.op()
+    else {
+        panic!("the editor writes a bundle")
+    };
+    let as_point = |read: &mut Operand| {
+        let Operand::Pose(def) = &*read else {
+            panic!("a face's plane: {read:?}")
+        };
+        let PoseDef::Plane { face } = &**def else {
+            panic!("a face's plane: {def:?}")
+        };
+        *read = Operand::Pose(Box::new(PoseDef::Point { of: face.clone() }));
+    };
+    let mut mate = constraints
+        .iter()
+        .find_map(|c| c.mate().cloned())
+        .expect("the rest's mate");
+    as_point(&mut mate.on.read);
+    as_point(&mut mate.to.read);
+    mate.sensed = None;
+    let spins = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z].map(|axis| {
+        ConstraintKind::Value(Value {
+            coord: Coord::Spin(Some(axis)),
+            by: Formula::literal(0.0, pncad::document::Dimension::Angle).expect("zero radians"),
+        })
+    });
+    SessionOp::SetBundle {
+        placement,
+        base,
+        target,
+        constraints: Constraint::numbered(std::iter::once(ConstraintKind::Mate(mate)).chain(spins)),
+    }
+}
+
 /// **The Place tool opened by a graph pick on `node`**, nothing open
 /// before ([`viewer::placement::PlacementEditor::pick_node`]): the editor,
 /// or what it said instead.
 #[allow(clippy::result_large_err)]
-pub fn tree_picked(
+pub fn graph_picked(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     node: RecipeNodeId,
 ) -> Result<viewer::placement::PlacementEditor, viewer::placement::PlacementEvent> {
@@ -1269,7 +1362,7 @@ pub fn view_picked(
 }
 
 /// **The Place tool on `half` of `split`**: the split picked whole in
-/// the tree, then its half chosen
+/// the graph, then its half chosen
 /// ([`viewer::placement::PlacementEditor::choose_half`]).
 #[allow(clippy::result_large_err)]
 pub fn half_picked(
@@ -1277,7 +1370,7 @@ pub fn half_picked(
     split: RecipeNodeId,
     half: pncad::select::SplitHalf,
 ) -> Result<viewer::placement::PlacementEditor, viewer::placement::PlacementEvent> {
-    let mut tool = tree_picked(doc, split)?;
+    let mut tool = graph_picked(doc, split)?;
     assert!(
         tool.awaiting_half()
             .is_some_and(|waits| waits.id() == split),
@@ -1499,9 +1592,8 @@ pub fn place_and_edit(
 
 /// **The editor's target set to the space its first live row's `to`
 /// reads, where that is not the target**, as one change of the draft
-/// made with the rest of it ([`viewer::placement::PlacementEditor::set_target`]).
-/// A row that wants the panel's two-step "Into <space>" calls
-/// `PlacementEditor::retarget_into` instead.
+/// made with the rest of it ([`viewer::placement::PlacementEditor::set_target`]),
+/// as the panel's "Into <space>" makes it.
 pub fn into_to_space(session: &DocSession, tool: &mut viewer::placement::PlacementEditor) {
     let (doc, ev) = session.landed_pair().expect("landed");
     let &(_, space) = tool
@@ -1546,7 +1638,7 @@ pub fn product_assemble(session: &DocSession) -> RecipeNodeId {
 /// is open, at the document's end otherwise. A pick on the session's
 /// index then names what the person sees.
 pub fn stand_as_the_tool_does(session: &mut DocSession, tools: &viewer::tools::Tools) {
-    if let Some(stand) = tools.standing(session.display().before()) {
+    if let Some(stand) = tools.standing(session.committed_doc(), session.display().before()) {
         let stood = session.perform(stand);
         assert!(stood.refusal.is_none(), "{:?}", stood.refusal);
     }

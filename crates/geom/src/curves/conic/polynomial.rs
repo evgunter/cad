@@ -1055,7 +1055,7 @@ impl<T: Real> ConicPoly<T> {
     /// and holds it where the slope ([`Self::slope`], which no position
     /// enters) runs from one sign to the other across it; a sign misread
     /// at an end is a crest at that end, where the end reads it. Wider,
-    /// the window's own test decides ([`ArcWindow::crest_outside`]),
+    /// the window's own test decides ([`ArcWindow::at_crest`]),
     /// which cancels to a few ulps of the swing, and is charged what a
     /// misjudged one costs, an end read for a crest: a short chain's
     /// charge of the swing.

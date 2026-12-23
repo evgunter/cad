@@ -22,10 +22,10 @@ use pncad::geom_core::Tol;
 use pncad::prelude::MM;
 use viewer::evalseam::{CertifyDone, CertifyRequest, CertifyService};
 use viewer::generation::Generation;
+use viewer::nodes::{Certified, NodeRow, Readout};
 use viewer::props::Notation;
 use viewer::session::{AssertedSeat, DocSession, SessionOp};
 use viewer::test_support::{CLEARANCE_SIDE as SIDE, STEP_GAP as GAP, len, two_blocks_apart};
-use viewer::tree::{Certified, Readout, TreeRow};
 
 /// Millimetres, so every bound reads as written.
 const IN_MM: Notation = Notation {
@@ -110,6 +110,8 @@ impl CertifyService for Recording {
         self.ready.borrow_mut().pop()
     }
 
+    fn forget(&mut self) {}
+
     fn busy(&self) -> bool {
         !self.ready.borrow().is_empty()
     }
@@ -128,6 +130,7 @@ impl Recording {
             generation: request.generation,
             answers: clearances_at_nominal(
                 &request.doc,
+                &mut pncad::analysis::ClearanceMemo::new(),
                 request.resolver,
                 &pncad::document::Stop::default(),
                 request.tol,
@@ -147,9 +150,9 @@ impl Recording {
     }
 }
 
-/// The clearance row `id` reads, out of the session's tree.
-fn cleared(session: &DocSession, id: RecipeNodeId) -> viewer::tree::Cleared {
-    let rows: Vec<TreeRow> = session.tree_rows();
+/// The clearance row `id` reads, out of the session's graph.
+fn cleared(session: &DocSession, id: RecipeNodeId) -> viewer::nodes::Cleared {
+    let rows: Vec<NodeRow> = session.node_rows();
     let row = rows
         .into_iter()
         .find(|row| row.id == id)
@@ -187,7 +190,7 @@ fn a_landing_asks_the_certify_seam_only_when_it_holds_a_clearance() {
         "the requirement's landing asks once, under its own generation"
     );
     assert_eq!(cleared(&session, id).answer, Certified::Certifying);
-    assert_eq!(cleared(&session, id).state(), viewer::tree::CERTIFYING);
+    assert_eq!(cleared(&session, id).state(), viewer::nodes::CERTIFYING);
 }
 
 /// **A newer request cancels the older job, and its answer is dropped**:
@@ -276,7 +279,7 @@ fn a_cancelled_evaluation_leaves_its_row_saying_certifying_stopped() {
     assert_eq!(row.state(), "not certified");
     assert_eq!(
         row.sentence().map(|said| said.to_string()).as_deref(),
-        Some(viewer::tree::CERTIFY_STOPPED)
+        Some(viewer::nodes::CERTIFY_STOPPED)
     );
 }
 
@@ -298,7 +301,7 @@ fn a_cancelled_evaluation_leaves_its_row_saying_certifying_stopped() {
 fn each_certified_verdict_reads_as_its_equation_in_the_documents_words() {
     let tol = Tol::witness();
     let (mut session, left, right) = scene(tol, None);
-    let said = |id| viewer::tree::spelled(&session.doc().spoken(id));
+    let said = |id| viewer::nodes::spelled(&session.doc().spoken(id));
     let (l, r) = (said(left), said(right));
     assert_eq!(l, "left", "the premise: the left block by its label");
     let cases = [
@@ -380,15 +383,15 @@ fn a_face_seat_reads_as_the_face_the_document_names() {
     session.pump();
     let row = cleared(&session, id);
     let doc = session.doc();
-    let wall = viewer::tree::said(&pncad::document::sentence!(
+    let wall = viewer::nodes::said(&pncad::document::sentence!(
         pncad::document::Speaker::of(doc).name(&face.name)
     ));
     assert_eq!(
         row.equation(IN_MM),
         format!(
             "clearance({wall}, {}) ≥ 5 mm",
-            viewer::tree::spelled(&doc.spoken(right)),
-            wall = viewer::tree::said(&pncad::document::sentence!(wall))
+            viewer::nodes::spelled(&doc.spoken(right)),
+            wall = viewer::nodes::said(&pncad::document::sentence!(wall))
         ),
     );
     assert_eq!(row.state(), "Holds", "{:?}", row.answer);
@@ -1286,10 +1289,14 @@ fn a_bound_that_does_not_evaluate_names_its_own_end() {
         assert!(written.refusal.is_none(), "{:?}", written.refusal);
         session.pump();
         let eval = session.evaluation().expect("landed");
-        let error = eval
-            .result(id)
-            .and_then(pncad::document::NodeResult::error)
-            .expect("the bound fails");
+        assert!(
+            matches!(
+                eval.usable(id),
+                Err(pncad::document::NodeStanding::Failed { .. })
+            ),
+            "the bound fails"
+        );
+        let error = eval.node_error(id).expect("the bound fails");
         assert!(
             matches!(&error.kind, NodeErrorKind::Expr { slot, .. } if *slot == SlotId::ClearanceBound(end)),
             "{choice:?} {end:?}: {:?}",

@@ -44,8 +44,10 @@ use std::sync::Arc;
 use geom::cover::ParamWindow;
 use geom::{Curve3, StoresFoot};
 use geom_core::bisect::PIECE_BUDGET;
-use geom_core::k_stats::decide;
-use geom_core::{Band, Decide, Indeterminate, Margin, NonzeroSign, Point3, Real, Sign, Vec3};
+use geom_core::k_stats::{decide, decide_reported};
+use geom_core::{
+    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Sign, Vec3,
+};
 
 use super::{AllOnSideOrZero, SomeNonzero, at_least};
 use crate::curve_face::carrier_distance::{
@@ -328,7 +330,13 @@ pub fn edge_side<T: crate::ScalarLanes>(
             .map_err(|_| EdgeSideRefusal::from(Unread::NoRegion))
     };
     let against = values[1 - read].clone();
-    let Some(Found { side, at, floor }) = found else {
+    let Some(Found {
+        side,
+        at,
+        floor,
+        margin,
+    }) = found
+    else {
         return Ok(EdgeSide::Together(Together {
             part: reach(part.params)?,
             against,
@@ -361,17 +369,19 @@ pub fn edge_side<T: crate::ScalarLanes>(
             band,
             side: Some(side),
             floor,
+            margin,
         },
     }))
 }
 
 /// A point of the edge read, clear of the other: its side, its parameter
-/// and its distance.
+/// and its distance, and the margin that was decided at.
 #[derive(Clone, Copy, Debug)]
 struct Found<V> {
     side: NonzeroSign,
     at: V,
     floor: V,
+    margin: MarginDiag,
 }
 
 fn half<T: Real>() -> T {
@@ -520,12 +530,13 @@ fn against_wall<T: crate::ScalarLanes>(
     match found {
         Departed::On { whole: true } => Ok(None),
         Departed::On { whole: false } => Err(Unread::Unsettled.into()),
-        Departed::Off { side, at } => {
+        Departed::Off { side, at, margin } => {
             let stands = distance(&values, part.carrier.value_view().eval(at));
             Ok(Some(Found {
                 side: if above_is_left { side } else { flipped(side) },
                 at,
                 floor: stands.ok_or(Unread::Wall)?.0.abs(),
+                margin,
             }))
         }
     }
@@ -834,9 +845,9 @@ fn clear<V: StoresFoot<Value = V>>(
     (share, stands): (u64, Stands<V>),
     most: [V; 2],
 ) -> Result<Walked<V>, EdgeSideRefusal> {
-    let sign = decide("edge_side_stands_clear", Margin::of(stands.off), pair.band)
+    let stood = decide_reported("edge_side_stands_clear", Margin::of(stands.off), pair.band)
         .map_err(EdgeSideRefusal::InBand)?;
-    let (k, side) = match sign {
+    let (k, side) = match stood.sign {
         Sign::Positive => (0, NonzeroSign::Positive),
         Sign::Negative => (1, NonzeroSign::Negative),
         Sign::Zero => return Err(Unread::Unsettled.into()),
@@ -852,6 +863,7 @@ fn clear<V: StoresFoot<Value = V>>(
         side,
         at: pair.part.param(share),
         floor: stands.off.abs(),
+        margin: stood.margin,
     })))
 }
 
