@@ -2,10 +2,13 @@
 id: the-one-chart-reading-misses-a-shared-pole-whose-joints-round-an-ulp-short-of-the-poles-latitude
 kind: issue
 title: The one-chart reading misses a pole both faces share where their joints round two ulps short of the pole's latitude: step 2 finds no pole vertex, so the seam siblings spend the pair budget
-status: open
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: E
+branch: embedgate/pole-joints
+pr: 10055
+closed: 2026-12-23
 ---
 
 
@@ -122,3 +125,15 @@ measured: every probe here holds it.
 
 `crates/topo/src/injective.rs` is EMBED's ground, so the fix announces the
 seam.
+
+## Closed
+
+2026-12-23 by PR 10055. `injective::pole_band` ends the band at every
+boundary box within the canonical sheet's slack of a pole, on either side
+of it, so steps 2 and 4 both read a joint there as at the pole. The
+one-chart reading does so only where what it then concedes is within ε in
+metres. The function serves all three readers. Run on the lune fixture,
+`sphere_pole_slivers` had the same fault, in cells a few floats tall, and
+`sphere_chain` read the same with the change as without it. What the
+reading still concedes by an angle alone, a cluster's width, is EMBED's
+`the-sphere-readers-concede-a-fixed-angle-so-on-a-large-sphere-the-concession-passes-epsilon`.
