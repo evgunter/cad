@@ -2877,23 +2877,27 @@ fn reflected<T: Decide>(
     band: Band,
 ) -> bool {
     let mirror = r.at_hi + r.at_hi - j.tb;
-    match super::ring([j.point], k.point_at(mirror), band) {
+    // Which branch a ring that may hold the reflection is on, the angle below
+    // reads. Decided, it answers past an open ring; undecided, both stand and
+    // both roots are read.
+    let open = match super::ring([j.point], k.point_at(mirror), band) {
         super::Ring::Out => return true,
-        // Which branch a ring that may hold the reflection is on, the angle
-        // below reads, and an angle it leaves undecided reads both roots.
-        super::Ring::In => {}
-        super::Ring::Open(open) => {
-            let _ = open.stands();
-        }
-    }
+        super::Ring::In => None,
+        super::Ring::Open(open) => Some(open),
+    };
     let tau = T::pi() + T::pi();
     let turn = mirror - j.tb;
     let least = (turn - tau * (turn / tau + T::from_f64(0.5)).floor()).abs();
     let ring = e / k.speed_hi();
-    matches!(
-        geom_core::k_stats::param_order(row::REFLECTION_FAR, least, ring),
-        Ok(Sign::Negative | Sign::Zero)
-    )
+    let angle = geom_core::k_stats::param_order(row::REFLECTION_FAR, least, ring);
+    match (open, angle.is_ok()) {
+        (Some(open), true) => open.passed(),
+        (Some(open), false) => {
+            let _ = open.stands();
+        }
+        (None, _) => {}
+    }
+    matches!(angle, Ok(Sign::Negative | Sign::Zero))
 }
 
 /// **A first harmonic's roots along `k` still owed**, `found` the angles
@@ -3019,6 +3023,52 @@ mod held_bound_rows {
             floor >= truth - 1e-9,
             "the floor {floor} far under the least |H| {truth}"
         );
+    }
+
+    /// **A reflection's angle answers past an open ring, and leaves it on the
+    /// log where it does not.** On an ellipse boxed from a sliver to a
+    /// millimetre across, the reflection of a point near its vertex is on the
+    /// other branch, at a distance the box leaves open and an angle it does
+    /// not. On a circle, a point boxed from the vertex on leaves both open.
+    /// Red where the open distance stands though the angle decides, and where
+    /// it is on no log though the angle is open too.
+    #[test]
+    fn a_reflections_angle_answers_past_an_open_ring() {
+        use geom_core::{Interval, Real, Size, k_stats::Bracket};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let k = Interval::from_f64;
+        let left = |across: Interval, theta: Interval| {
+            let frame = geom::Frame::new(
+                Point3::new(k(0.0), k(0.0), k(0.0)),
+                Vec3::new(k(0.0), k(0.0), k(1.0)),
+                Vec3::new(k(1.0), k(0.0), k(0.0)),
+            );
+            let c = geom::Ellipse::new(frame, Size::fixture(k(1.0)), Size::fixture(across));
+            let r = Range {
+                lo: k(-1.0),
+                hi: k(1.0),
+                at_hi: k(0.0),
+                roots: RootsFrom::Crossings {
+                    cross_lo: k(0.0),
+                    cross_hi: k(0.0),
+                },
+            };
+            let j = Candidate {
+                point: c.point_at(theta),
+                ta: k(0.0),
+                tb: theta,
+                bound: None,
+            };
+            let bracket = Bracket::open();
+            let offered = reflected(&c, &r, &j, k(1e-8), band);
+            let log = bracket.finish().escalations;
+            let same = |p: Option<&str>| p == Some("curve_pair_meet_same");
+            let open = log.iter().filter(|e| same(e.source.predicate)).count();
+            (offered, open)
+        };
+        let boxed = Interval::from_bounds;
+        assert_eq!(left(boxed(1e-10, 1e-3), k(0.1)), (false, 0), "decided");
+        assert_eq!(left(k(1.0), boxed(0.0, 1e-3)), (false, 1), "open too");
     }
 
     /// **A found meeting's run counts the slant**: a line beside a unit

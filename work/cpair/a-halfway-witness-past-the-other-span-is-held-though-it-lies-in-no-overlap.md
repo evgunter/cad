@@ -24,12 +24,12 @@ run is found `Found::finish` refuses on it, unless a meeting's ring holds it.
 3.56 ε past `b`; `meet(b, a)` answers one meeting, rightly. The feet are named
 about each span's own middle, so the two orders ask of different points.
 
-Over 40,000 random pairs of overlapping lines and circles, 105 answer in one
+Over 40,000 random pairs of overlapping lines and circles, 96 answer in one
 order alone. Not all are this: a meeting's point is its first span's, up to
 the zero from the other's, and that moves its ring too. Holding only the spans'
-own middles as undecided brings the 105 to 30, and wins back about 200 answers
-of 76,214 in a denser draw. That passes over an undecided reading, so it was
-not taken.
+own middles as undecided was tried when the count was 105: it left 30, and won
+back about 200 answers of 76,214 in a denser draw. That passes over an
+undecided reading, so it was not taken.
 
 ## Owed
 

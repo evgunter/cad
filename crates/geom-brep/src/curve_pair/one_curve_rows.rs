@@ -553,6 +553,59 @@ fn a_stretch_is_read_across_the_seam() {
     assert_eq!(read(0.1, r * 0.1_f64.cos()), Ok(()), "two crossings");
 }
 
+/// **An overlap over a closed span's seam is a run or a refusal past the
+/// escalation**: a circle's and an ellipse's whole turn, closed and up to 0.9
+/// of the zero short of it, and a short span laid over the seam. The seam is
+/// an end of the turn and ends nothing on the curve: it stands inside the
+/// overlap, and its ring takes in both ends of the short span. Red where two
+/// ends in one meeting's ring are not asked whether they are one point; in
+/// the last pose neither is on the list, each being left undecided.
+#[test]
+fn an_overlap_over_a_seam_is_a_run_or_a_refusal() {
+    let turn = core::f64::consts::TAU;
+    let round = circle([0.0; 3], [0.0, 0.0, 1.0], 0.5);
+    let oval = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 0.5, 0.3);
+    let z = band().zero();
+    for (what, c, speed) in [("circle", &round, 0.5), ("ellipse", &oval, 0.3)] {
+        for (short, before, after) in [
+            (0.0, 0.9, 9.9),
+            (0.0, 9.9, 0.9),
+            (0.0, 5.0, 9.9),
+            (0.4, 0.5, 9.8),
+            (0.9, 9.1, 1.05),
+        ] {
+            let whole = Span::new(c, (0.0, turn - short * z / speed));
+            let over = Span::new(c, (-before * z / speed, after * z / speed));
+            for met in either_way(&whole, &over) {
+                assert!(
+                    met.as_ref().map_or(true, Meetings::shares_a_run),
+                    "{what}, {short} short, from {before} before to {after} after: {met:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A joined end is its vertex, and an overlap is as long as the vertices
+/// are apart**: a span 10.5 times the zero long, its start joined to a vertex
+/// 0.9 inside it, lies in a longer one. Between the vertices it is no longer
+/// than the escalation, so it is one meeting, in either order.
+#[test]
+fn an_overlap_is_read_between_its_vertices() {
+    let l = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
+    let z = band().zero();
+    let vertex = Point3::new(0.9 * z, 0.0, 0.0);
+    let nested = Span::new(&l, (0.0, 10.5 * z)).joined(super::SpanEnd::Start, vertex, band());
+    for met in either_way(&Span::new(&l, (-1.0, 1.3)), &nested) {
+        let met = met.unwrap();
+        assert_eq!(
+            (met.points.len(), met.shares_a_run()),
+            (1, false),
+            "{met:?}"
+        );
+    }
+}
+
 /// **An end in the gap of the other span's refuses the pair, though another
 /// end meets**: a sliver of a line, seven times the zero long, that starts
 /// five times the zero inside a long span. Red where the ends' undecided

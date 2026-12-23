@@ -970,7 +970,8 @@ impl<T: Decide> Found<T> {
     /// Between, it is two meetings, the point halfway in the gap of both. A
     /// touch's point can stand up to the zero from the overlap's end, so
     /// about each edge one order of the spans can refuse where the other
-    /// answers.
+    /// answers. And no one meeting stands for two ends apart
+    /// (`one_meeting_holds_one_end`).
     fn finish(
         self,
         a: &Span<'_, T>,
@@ -1000,7 +1001,11 @@ impl<T: Decide> Found<T> {
         let fault = match held {
             Some(fault) => Some(fault),
             None if a_run(shared, &this.points) => None,
-            None => stretches(a, b, &this.points, band)
+            None => shared
+                .map_or(Ok(()), |_| {
+                    one_meeting_holds_one_end(a, b, &this.points, band)
+                })
+                .and_then(|()| stretches(a, b, &this.points, band))
                 .and_then(|()| {
                     let swapped: Vec<_> = this
                         .points
@@ -1142,6 +1147,58 @@ fn joined_to_ends<T: Decide>(
         }
     }
     points
+}
+
+/// **Whether the ends of two spans of one curve that a meeting's ring holds
+/// are one point**: each pair of them in the ring of the other. Two apart are
+/// ends of an overlap longer than one meeting may be, or of two overlaps
+/// parted by a gap in the zero, and the meeting stands between them: at the
+/// seam of a closed span, which ends nothing on the curve, or at an end up to
+/// the zero from another. The ring then hides both, listed or left
+/// undecided, so every end is asked and not the list alone.
+///
+/// An end whose own ring is open is passed: read on the other span it is
+/// held already, and off it, it is in no overlap.
+///
+/// # Errors
+///
+/// The straddle of a pair apart, or the reading that leaves one undecided.
+fn one_meeting_holds_one_end<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    points: &[Meeting<T>],
+    band: Band,
+) -> Result<(), MeetFault> {
+    let row = "curve_pair_meet_same";
+    let read = |p: Point3<T>, q: Point3<T>| {
+        geom_core::k_stats::decide_reported(row, geom_core::Margin::norm3(p - q), band)
+    };
+    for m in points {
+        let mut inside: Vec<Point3<T>> = Vec::new();
+        for (_, end) in a.ends().chain(b.ends()) {
+            match ring([m.point], end, band) {
+                Ring::In => {}
+                Ring::Out => continue,
+                Ring::Open(open) => {
+                    open.passed();
+                    continue;
+                }
+            }
+            for &other in &inside {
+                match ring([other], end, band) {
+                    Ring::In => {}
+                    Ring::Out => {
+                        let (within, apart) = (read(m.point, end)?, read(other, end)?);
+                        let straddle = geom_core::k_stats::straddle(row, within, apart, band);
+                        return Err(MeetFault::Escalated(straddle));
+                    }
+                    Ring::Open(open) => return Err(MeetFault::Escalated(open.stands())),
+                }
+            }
+            inside.push(end);
+        }
+    }
+    Ok(())
 }
 
 /// **Whether each meeting is the one meeting of its stretch** (C5): two
