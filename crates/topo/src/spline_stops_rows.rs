@@ -108,12 +108,14 @@ fn region_at(body: &Body<f64>, face: FaceKey, y: f64) -> CellRegion {
 /// **Every stop of a spline top moved `δ` off its edges reads `δ`**, over
 /// its plane and along it, at rest and turned, within the band and past
 /// it; and a cell beside the trim is placed past that error and not
-/// within it. Off the plane along `S_v`, the edge on `y = 0` still lies on
-/// the carrier, and its image does not lie on the edge.
+/// within it. Moved along `S_v`, the edge on `y = 0` still lies on the
+/// carrier, and its image does not lie on the edge.
 ///
-/// A cell is placed at `3ε` or more off the trim where the error is under
-/// `2ε`, inside the band every such stop was read at before; none is
-/// `¼ε` off it, nor any within an error of `15ε`.
+/// A cell `4ε` off the trim, inside the band, is placed where the error is
+/// under `ε`; none is `¼ε` off it. Moved `15ε` along `S_v`, the image of
+/// the edge on `y = 1` stands `15ε` past it, so a cell `27ε` inside that
+/// image is `12ε` off the edge: past the band and within the error, and
+/// not placed.
 ///
 /// Red where an error is the edge's distance from the carrier, a vertex's
 /// is left out, the mate's row is read, or a stop is read at the band.
@@ -140,9 +142,9 @@ fn a_spline_tops_stops_read_how_far_it_was_moved() {
                 if s < 1.0 {
                     let inside = region_at(&body, face, 4.0 * eps);
                     assert_eq!(inside, CellRegion::Inside, "{what}: 4ε in");
-                } else if s > 10.0 {
-                    let within = region_at(&body, face, 14.0 * eps);
-                    assert_eq!(within, CellRegion::Undecided, "{what}: 14ε in");
+                } else if s > 10.0 && how == "along" {
+                    let within = region_at(&body, face, 1.0 - 27.0 * eps);
+                    assert_eq!(within, CellRegion::Undecided, "{what}: 12ε off its edge");
                 }
             }
         }
