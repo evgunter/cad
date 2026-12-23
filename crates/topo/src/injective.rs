@@ -13855,8 +13855,8 @@ fn bends_onto_face(
 /// `advance` from the vertex along the axis the read edge runs on is decided
 /// `onward` ([`SELF_INTERSECTION_CORNER_STRAIGHT`]), the way the read edge
 /// came to the vertex. One leaving the other way runs back along the read
-/// edge's own ray: a tied vertex, tier 3's, which the order-two reading does
-/// not read. The one test of all three readers ([`leaves_line`],
+/// edge's own ray: a tied vertex, tier 3's, which [`leaves_curve`] alone
+/// reads at order two, beside the tie ([`horn_beside`]). The one test of all three readers ([`leaves_line`],
 /// [`leaving`], [`leaves_curve`]), each handing in its edge's advance at the
 /// vertex.
 fn straight_angle(advance: Interval, onward: Sign) -> bool {
@@ -15578,6 +15578,16 @@ fn line_advances(l: &Leaving, column: Axis, toward: Sign) -> bool {
 /// is read over the columns' `g′` and `g″` (`ts`), so halving the piece
 /// does not tighten those.
 ///
+/// **At a plane's horn** `η′` holds zero at the vertex too, and the edge
+/// leaves back along the curve's own ray. Where tier 3 keeps the tie
+/// there and puts the edge past the curve toward the face
+/// ([`horn_beside`]), the piece at the vertex is read by the same bend
+/// and the same depth. The columns behind the vertex are the ones the
+/// curve came by, and `g′` and `g″` are read over them, so `η` is the
+/// height over the curve itself there. The face is then between the two:
+/// the loop's traversal names the curve's side it is on, and the edge
+/// stands on that side.
+///
 /// **Defence, not load-bearing.** The height alone keeps the edge on
 /// the face's side wherever it is in the columns, since `g′` is read
 /// over every column (`ts`); the advance and the walk's `gone` each keep
@@ -15646,6 +15656,9 @@ fn leaves_curve(
         })
         .flatten();
     let metres_per_unit = speed[0].max(speed[1]);
+    let horn = std::cell::LazyCell::new(|| {
+        horn_beside(piece, th, end, (jet, column), above, vertex) == Some(true)
+    });
     // The advance along the columns, one strict sign over the whole run.
     let mut advance: Option<Sign> = None;
     let read = |t: Interval, order| {
@@ -15659,12 +15672,14 @@ fn leaves_curve(
                     SELF_INTERSECTION_CORNER_DEPARTS,
                 )
             }
-            // One straight-angle test, over the piece: its advance decided
-            // `onward` along the columns. The piece holds the vertex, so
-            // this holds at the vertex too (a horn leaves back along the
-            // curve's own ray there), and over the whole piece (a cusp
-            // turns back inside it).
-            (AtOrder::Two, Some(g)) if straight_angle(ha * away, onward) => {
+            // One test over the piece: its advance decided `onward` along
+            // the columns, a straight angle, or back, a horn. The piece
+            // holds the vertex, so this holds at the vertex too, and over
+            // the whole piece (a cusp turns back inside it).
+            (AtOrder::Two, Some(g))
+                if straight_angle(ha * away, onward)
+                    || (straight_angle(ha * away, onward.flip()) && *horn) =>
+            {
                 let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
                 let bend = || g.bend(ha, (h.second_rate(a, t), h.second_rate(b, t)));
                 bends_onto_face(rate, bend, metres_per_unit, band).then_some(Sign::Positive)
@@ -15687,6 +15702,40 @@ fn leaves_curve(
         Walked::Reflex => Some(Leaves::Reflex),
         Walked::Unread => None,
     }
+}
+
+/// **Whether a plane's horn of two curves opens toward the face**
+/// ([`leaves_curve`]): tier 3 keeps a tie at the corner's vertex between
+/// the read curve and the other edge, at the ends they have there, and
+/// its parting puts the other edge past the curve toward the face
+/// (`above` it on the axis across `column`). `None` where no tie is kept
+/// or the chart is no plane's.
+fn horn_beside(
+    piece: &Piece<'_>,
+    th: &Through,
+    end: End,
+    ((fu, fv, _), column): (RectJet, Axis),
+    above: bool,
+    vertex: [Interval; 2],
+) -> Option<bool> {
+    let Surface::Plane { .. } = piece.surface else {
+        return None;
+    };
+    let b = piece.boundary;
+    let (e, o) = (b.edges.get(th.corner.read)?, b.edges.get(th.corner.other)?);
+    let tied = LensVertex::tied(
+        b,
+        th.corner.vertex,
+        vertex,
+        (e.key, o.key),
+        [Some(th.end), Some(end)],
+    )?;
+    let across = match column {
+        Axis::U => fv,
+        Axis::V => fu,
+    } * at(if above { 1.0 } else { -1.0 });
+    let toward_face = (tied.tie.parting_dir * at(tied.past)).dot(across);
+    Some(enclosure_sign_as(toward_face, SELF_INTERSECTION_DEPARTURE_SIDE) == Some(Sign::Positive))
 }
 
 /// **What a run's other edge adds to `R`** ([`graph_read`]): its reach
@@ -46835,10 +46884,10 @@ mod presentation_rows {
         );
     }
 
-    /// **A horn of two circles is read alone in no case**: the radius-½
-    /// circle leaves `(1, 0)` upward, along the unit arc's own ray, not
-    /// its continuation ([`straight_angle`]). Red if the column advance is
-    /// dropped from [`leaves_curve`]'s straight angle.
+    /// **A horn of two circles tier 3 keeps no tie at is read alone in no
+    /// case**: the radius-½ circle leaves `(1, 0)` upward, along the unit
+    /// arc's own ray, not its continuation ([`straight_angle`]). Red if
+    /// [`leaves_curve`] reads a horn without its tie ([`horn_beside`]).
     #[test]
     fn a_horn_of_two_circles_is_read_alone_in_no_case() {
         let horn = circle_arc_about(
@@ -71813,6 +71862,90 @@ mod lens_reading_rows {
                 assert!(
                     matches!(read, Err(Some(Unpresented::Local(_)))),
                     "{what}, mirrored {mirrored}, {why}: not read: {read:?}"
+                );
+            }
+        }
+    }
+
+    /// A plane horn of two arcs on `z = 0`, leaving `V` (11) at the origin
+    /// along `+x`: `E` (key 2) of radius a half bending toward `+y`, and
+    /// `O` (key 1) of curvature `kappa` toward `+y`, each a radian long.
+    /// The loop runs out along `O` and back along `E`, so the face is on
+    /// `E`'s `−y` side: between the two where `kappa < 2`. Tier 3's tie at
+    /// `V` parts `E` past `O` along `+y·parting`, none at zero. The edge at
+    /// index `shared` is on the shared cell, with `V`. Read by
+    /// [`present_plane`]: the key of the zero's one edge, or `None` where
+    /// it is not read so.
+    fn horn_of_two_arcs(kappa: f64, parting: f64, shared: usize) -> Option<EdgeKey> {
+        use super::margin_rows::key;
+        let arc = |k: f64| {
+            let r = 1.0 / k.abs();
+            let c = circle_from((0.0, 1.0 / k), (0.0, 0.0), r, k.signum());
+            let far = (r * 1.0_f64.sin(), (1.0 - 1.0_f64.cos()) / k);
+            ((c, (iv0(0.0), iv0(1.0))), far)
+        };
+        let ((o, o_far), (e, e_far)) = (arc(kappa), arc(2.0));
+        let ties = if parting == 0.0 {
+            Vec::new()
+        } else {
+            vec![(11, tie([1, 2], 1.0, parting, 0.5))]
+        };
+        let base = plane_piece(
+            vec![rim(1, [11, 13], o, true), rim(2, [11, 12], e, false)],
+            &[(11, (0.0, 0.0)), (12, e_far), (13, o_far)],
+            ties,
+            ((-0.002, 0.004), (-0.002, 0.002)),
+        );
+        let local: &'static Local = Box::leak(Box::new(Local {
+            edges: vec![0, 1],
+            vertices: vec![key(11)],
+        }));
+        let piece = Piece { local, ..base };
+        match present_plane(&piece, &[shared], &[key(11)], band()) {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Curve(_, c) if c.run.is_none() => match *c.along.edges.as_slice() {
+                    [k] => Some(k),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// **A plane horn of two arcs is read from its shared one, the other's
+    /// side from tier 3's tie and its bend** ([`horn_beside`],
+    /// [`leaves_curve`]): bent apart, and bent one way with the other the
+    /// flatter, from either arc. Tied away, or with no tie kept, it is not
+    /// read. Where `O` bends past `E` the face on `E`'s far side is no
+    /// horn, and it is not read whatever the tie says: the bend is decided
+    /// against a tie that lies. Red if the side is read off the tie alone,
+    /// or off the bend alone.
+    #[test]
+    fn a_plane_horn_of_two_arcs_is_read_from_its_tie_and_its_bend() {
+        use super::margin_rows::key;
+        for (kappa, what) in [(-1.0, "bent apart"), (1.0, "bent one way")] {
+            for shared in [0, 1] {
+                assert_eq!(
+                    horn_of_two_arcs(kappa, 1.0, shared),
+                    Some(key([1, 2][shared])),
+                    "{what}, edge {shared} shared, tied toward the face"
+                );
+                for (parting, why) in [(-1.0, "tied away"), (0.0, "no tie kept")] {
+                    assert_eq!(
+                        horn_of_two_arcs(kappa, parting, shared),
+                        None,
+                        "{what}, edge {shared} shared, {why}"
+                    );
+                }
+            }
+        }
+        for (parting, why) in [(-1.0, "its own tie"), (1.0, "a tie that lies")] {
+            for shared in [0, 1] {
+                assert_eq!(
+                    horn_of_two_arcs(4.0, parting, shared),
+                    None,
+                    "bent past, edge {shared} shared, {why}"
                 );
             }
         }
