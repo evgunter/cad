@@ -1506,13 +1506,17 @@ mod tests {
         for path in &files {
             let raw = std::fs::read_to_string(path).expect("a readable source file");
             // Only a file whose text holds a rung's name is lexed.
-            if path != &home && !rungs.iter().any(|name| raw.contains(name.as_str())) {
+            if path != &home
+                && !rungs
+                    .iter()
+                    .any(|name| test_utils::source::holds(&raw, name))
+            {
                 continue;
             }
             let code = test_utils::source::code_only(&raw);
             for name in &rungs {
                 assert_eq!(
-                    code.contains(name.as_str()),
+                    test_utils::source::holds(&code, name),
                     path == &home,
                     "{}: `{name}` is named by the code of `sector_shape`, where the rungs \
                      are decided, and by no other file's",

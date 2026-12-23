@@ -603,13 +603,16 @@ mod tests {
             ["Arm", "Reflex", "Straight"].map(|rung| format!("geom_brep::SectorRead::{rung}"));
         for path in crate::source_walk::crate_sources() {
             let raw = std::fs::read_to_string(&path).expect("a readable source file");
-            if !rungs.iter().any(|name| raw.contains(name.as_str())) {
+            if !rungs
+                .iter()
+                .any(|name| test_utils::source::holds(&raw, name))
+            {
                 continue;
             }
             let code = test_utils::source::code_only(&raw);
             for name in &rungs {
                 assert!(
-                    !code.contains(name.as_str()),
+                    !test_utils::source::holds(&code, name),
                     "{} names the sector-shape rung `{name}`: the rungs are decided in \
                      `geom_brep::sector_shape`; call it",
                     path.display()
