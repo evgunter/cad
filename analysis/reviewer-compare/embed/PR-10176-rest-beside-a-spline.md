@@ -10,3 +10,5 @@
 - R1 in: 2026-12-23T20:19:25Z (91 min), served `claude-fable-5-2`. **APPROVE-WITH-FIXES, 0 MAJOR / 5 MINOR / 4 NOTE**, fourteen style items, rubric 3/4/3. Tokens 140 / 69,243 / 224,021 / 15,152,772. Report `PR-10176-R1.md`, pushed only once R2 is in.
 - R2 in: 2026-12-23T20:56:41Z (2 h 8 min), served `claude-opus-5-6`. **APPROVE-WITH-FIXES, 0 MAJOR / 4 MINOR / 3 NOTE**, seven style items, rubric 3/4/3. Report `PR-10176-R2.md`.
 - Coding byte 169 drawn 2026-12-23T20:57:08Z: A = R2, B = R1.
+- R2 tokens 128 / 68,728 / 342,427 / 18,876,871.
+- Fix pass: session_018u3gVHg6sQx2Tsv1zJrebj (Opus), dispatched 2026-12-23T20:57:58Z, before the blind coding returned. Brief `briefs/fix-rest-beside-a-spline.md` @ 3f95848e97a. Every finding of either report is TAKEN or put as a question, but A's N1 and N3 in part (the slow set) and B's M4 (the row that did not finish: it is main's, 1,143 s there).
