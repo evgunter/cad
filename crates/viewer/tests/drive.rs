@@ -1260,8 +1260,14 @@ mod document_name_and_checks_window {
         driver.settle().expect("settles");
         driver
             .click("New profile", 0)
-            .expect("an edit no file holds, for a chosen file to ask about");
+            .expect("an edit the folder keeps");
         driver.settle().expect("settles");
+        // Past a fork, which opening the file again does not reach, so
+        // that a chosen file asks.
+        for step in ["Undo", "Add", "New ring tube"] {
+            driver.click(step, 0).expect("clicked");
+            driver.settle().expect("settles");
+        }
         for window in Floating::ALL {
             match window {
                 Floating::Checks => open_checks(&mut driver),

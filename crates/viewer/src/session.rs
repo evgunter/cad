@@ -8148,6 +8148,7 @@ impl core::fmt::Debug for DocSession {
             resolver,
             store,
             read_head,
+            head_moved,
             handed,
             folders,
             notation,
@@ -8175,6 +8176,7 @@ impl core::fmt::Debug for DocSession {
             )
             .field("store", &format_args!("{}", store.summary()))
             .field("read_head", read_head)
+            .field("head_moved", head_moved)
             .field("handed", handed)
             .field("folders", folders)
             .field("derived", derived)

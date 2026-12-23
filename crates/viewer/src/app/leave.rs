@@ -102,17 +102,19 @@ impl ViewerApp {
         }
     }
 
-    /// `ops`, without those that leave the document: the last of them is
+    /// `ops`, without those that leave the document, and the frame's
+    /// offers without theirs (**Reopen <file>**): the last of them is
     /// settled once the rest have landed ([`Self::settle_leaving`]).
-    pub(super) fn hold_leaving(&mut self, ops: Vec<SessionOp>) -> Vec<SessionOp> {
-        let mut stay = Vec::with_capacity(ops.len());
-        for op in ops {
-            match Leave::of(op) {
-                Ok(leave) => self.leave = Some(leave),
-                Err(op) => stay.push(op),
+    pub(super) fn hold_leaving(&mut self, mut ops: Vec<SessionOp>) -> Vec<SessionOp> {
+        for held in [&mut ops, &mut self.offered] {
+            for op in core::mem::take(held) {
+                match Leave::of(op) {
+                    Ok(leave) => self.leave = Some(leave),
+                    Err(op) => held.push(op),
+                }
             }
         }
-        stay
+        ops
     }
 
     /// **Leave the document, or ask first**: after this frame's ops have

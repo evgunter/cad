@@ -2728,7 +2728,7 @@ impl ViewerApp {
             });
         }
         if form {
-            self.new_document_form(ui, field);
+            self.new_document_form(ui, ops, field);
         }
         for door in doors {
             if ui.button(door.label).clicked() {
@@ -2754,7 +2754,7 @@ impl ViewerApp {
     /// `Refusal::new_document_name`, the door's own name check, so the
     /// button cannot offer a click the door refuses. Out of it the
     /// button shows that refusal's own words.
-    fn new_document_form(&mut self, ui: &mut egui::Ui, width: f32) {
+    fn new_document_form(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, width: f32) {
         let Some(name) = self.drafts.new_doc_name.as_mut() else {
             return;
         };
