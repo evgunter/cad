@@ -2,10 +2,12 @@
 id: a-vertex-within-eps-of-a-face-is-read-by-where-its-edge-continued-meets-it
 kind: issue
 title: A vertex within ε of a face is read by where its edge, continued, meets it
-status: open
+status: closed
 priority: P2
 opened: 2026-12-15
+closed: 2026-12-23
 cost: H
+pr: 9771
 ---
 
 
@@ -37,3 +39,11 @@ on a continuation that is no part of the edge. Whether the lane can
 read it so with a certificate local to the end (the edge one-signed
 inward with a margin, no crossing of the piece) is the question; the
 census row pins the refusal until then.
+
+## 2026-12-22: answered by SCALAR's unit `a-recorded-end-is-crosss-meeting`
+
+`past_the_end` now reads an end ON as the end's meeting, by the vertex's own distance (DL5.2). The continuation only bounds the meeting's outward arc. The census row's `0.1ε`-below case builds closed at the closed form on both unions (`a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed`, re-pinned in the same PR). The row can close at that PR's merge.
+
+## Closed by PR 9771 (2026-12-23)
+
+As the section above says: a vertex within ε of the face is on it, at that vertex, and the census row builds.
