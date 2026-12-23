@@ -47,6 +47,12 @@ failure-output = "immediate-final"
 #   25.0 s  geom-brep pair_section::spline_implicit::node_rows::a_node_pair_carries_however_it_is_turned
 #   45 to 145 s  geom-brep pair_section::spline_implicit::rest_rows::a_leaning_rims_answer_does_not_turn (alone; beside others)
 #    0.9 s  geom-brep pair_section::spline_implicit::rest_rows::a_rim_leaning_least_at_an_end_certifies_however_it_is_held
+# Pits whose tips fuse under a plate's top (this box, dev, alone):
+#   0.74 s  topo::all a_fused_tip_rests_on_a_face_its_seam_leaves_alone::two_pits_fused_at_their_tips_rest_on_the_top
+#   0.91 s  topo::all a_fused_tip_rests_on_a_face_its_seam_leaves_alone::the_rest_lands_on_the_piece_of_a_divided_top_that_holds_the_tip
+#   0.52 s  topo::all a_fused_tip_rests_on_a_face_its_seam_leaves_alone::a_union_fusing_a_pits_tip_keeps_its_rest_beside_an_arch
+#   0.53 s  topo::all a_fused_tip_rests_on_a_face_its_seam_leaves_alone::a_fused_corner_of_the_face_records_no_rest
+#   0.56 s  topo::all a_fused_tip_rests_on_a_face_its_seam_leaves_alone::tips_off_the_top_record_no_rest
 # Three lofts built as a mismatch refusal advises (this box, dev, alone):
 #    1.6 s  sweep::all a_loft_says_what_its_sections_differ_in::the_advised_points_build_a_loft_that_does_not_twist
 # The document's side of the same: pairs of outlines lofted, refused and as advised (this box, dev, four at a time):
@@ -3176,6 +3182,7 @@ not (
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds) | test(=self_intersection_proves_injectivity::a_flat_cone_on_its_base_holds_in_every_pose) | test(=self_intersection_proves_injectivity::a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turned) | test(=self_intersection_proves_injectivity::half_bodies_of_revolution_hold_in_every_pose) | test(=self_intersection_proves_injectivity::a_lens_walled_cap_holds_against_its_walls_at_its_tip_at_both_scalars) | test(=self_intersection_proves_injectivity::lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars) | test(=self_intersection_proves_injectivity::a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(topo::all) & test(=hollow_island::the_islands_sort_at_a_dual_as_at_f64)) |
+  (binary_id(topo::all) & (test(=a_fused_tip_rests_on_a_face_its_seam_leaves_alone::two_pits_fused_at_their_tips_rest_on_the_top) | test(=a_fused_tip_rests_on_a_face_its_seam_leaves_alone::the_rest_lands_on_the_piece_of_a_divided_top_that_holds_the_tip) | test(=a_fused_tip_rests_on_a_face_its_seam_leaves_alone::a_union_fusing_a_pits_tip_keeps_its_rest_beside_an_arch) | test(=a_fused_tip_rests_on_a_face_its_seam_leaves_alone::a_fused_corner_of_the_face_records_no_rest) | test(=a_fused_tip_rests_on_a_face_its_seam_leaves_alone::tips_off_the_top_record_no_rest))) |
   (binary_id(topo) & test(=role_battery_tests::a_duals_volume_roles_are_its_bases_on_the_battery)) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
   (binary_id(sweep::all) & test(=a_part_turn_of_a_spindle_capped_frustum_finishes_at_home::a_part_turn_of_a_spindle_capped_frustum_finishes_with_its_share_of_the_volume)) |

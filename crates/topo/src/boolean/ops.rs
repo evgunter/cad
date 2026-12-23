@@ -4327,8 +4327,9 @@ pub(super) struct Descendants {
     /// The vertex fusions, in mint order, result keys: the zips'
     /// ([`Self::absorb_fusions`]).
     vertices: Fusions,
-    /// Every vertex a row of `vertices` names (dead OR kept): its point
-    /// rests were consumed into seam structure.
+    /// Every vertex a row of `vertices` names (dead OR kept): on a seam,
+    /// which consumed its rest on a face the seam bounds
+    /// ([`seam_takes_the_rest`]).
     fused: std::collections::BTreeSet<VertexKey>,
     /// Each operand's null-edge copies, in its clone keys: the vertices
     /// one null edge joins, on one point by construction.
@@ -5073,10 +5074,10 @@ fn tagged(d: &ReductionContacts) -> Vec<Tagged<'_>> {
 /// vertices that coincided: the edges cross or overlap there), and one
 /// landing on an edge and a face an edge-face record.
 ///
-/// **A vertex a zip fused** sits on the seam, on the boundary of the
-/// face a vertex-on-face record named: the substituted pair is an
-/// incidence, and it collapses as one, read off the fusion: the zip's
-/// own divisions are in no row of [`Descendants::fragments`].
+/// **A vertex a zip fused** sits on the seam. Where the seam bounds the
+/// face a vertex-on-face record named, the substituted pair is an
+/// incidence and collapses as one; elsewhere the vertex rests on the face
+/// still, and the record lands ([`seam_takes_the_rest`]).
 ///
 /// **Every record cites the decisions that back it** (D1 (ii)). A
 /// record one input record became cites what that record cited; a pair
@@ -6570,13 +6571,28 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
     // Vertex-on-face records: the vertex's own key, the face chased.
     let mut confirms = super::records::Confirms::new(1);
     for (([(vs, vc), (fs, fc)], cites), found) in vf_rows {
-        // A vertex a zip fused sits on the seam, on the boundary of the
-        // face it rested on: the substituted pair is an incidence.
         let Cell::Vertex(v) = vc else {
             unreachable!("a vertex-on-face row's first end is its vertex")
         };
         if view(vs).vertex(v).is_some_and(|k| desc.fused.contains(&k)) {
-            continue;
+            // The face as the result holds it: the pieces the join left of
+            // a row the reduction found, the one piece a carried row was
+            // placed on.
+            let pieces = match (fc, found) {
+                (Cell::Face(f), Some(_)) => {
+                    face_pieces(desc, &incidence[fs.index()], (fs, Keys::Recut), f).0
+                }
+                _ => vec![fc],
+            };
+            let at = desc.live(body, vs, view(vs), vc)?;
+            if seam_takes_the_rest(
+                body,
+                at,
+                |piece| desc.live(body, fs, view(fs), piece),
+                pieces,
+            )? {
+                continue;
+            }
         }
         for (x, y) in place_found(
             body,
@@ -6607,6 +6623,40 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
         }
     }
     Ok(out)
+}
+
+/// **Whether a vertex a zip fused rests on a face no more**, because the
+/// seam it was fused on bounds it: the result's cell `at` holds the
+/// vertex, and `pieces` are what the cut left of the face, each read in
+/// the result by `live`.
+///
+/// A zip fuses vertices along the seam of two faces, and the face a
+/// vertex rested on need be neither: two cuts' tips fused under a third
+/// face still rest on it. So the seam takes the rest only where `at`
+/// bounds a piece, and one piece answers for all: the pieces of one face
+/// are parts of one surface with no interior in common, so a point on
+/// one's boundary is inside no other. A vertex the output stage's merge
+/// swallowed into a face is that face's, whose meeting with another is
+/// no point's rest.
+///
+/// # Errors
+///
+/// As `live`.
+fn seam_takes_the_rest<T: Real>(
+    body: &Body<T>,
+    at: Option<Cell>,
+    live: impl Fn(Cell) -> Result<Option<Cell>, BooleanError>,
+    pieces: Vec<Cell>,
+) -> Result<bool, BooleanError> {
+    let Some(at @ (Cell::Vertex(_) | Cell::Edge(_))) = at else {
+        return Ok(true);
+    };
+    for piece in pieces {
+        if live(piece)?.is_some_and(|f| super::records::incident(body, [at, f])) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// A face of a row the reduction found, divided after the row was

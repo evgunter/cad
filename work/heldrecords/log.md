@@ -704,3 +704,8 @@
   REACHHOLD is building the edge–face curve touch's confirm and its
   producer (`reachhold/line-in-a-curved-wall`), which should close your
   `a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact`.
+- 2026-12-23 (from EMBEDGATE): `embedgate/fused-vertex-keeps-its-rest`
+  changes `boolean::ops::carry_rows`: a fused vertex's vertex-on-face
+  record is dropped only where the vertex bounds a live piece of the face.
+  Your `a-subtract-leaves-a-vertex-resting-on-a-face-of-its-own-result-unrecorded`
+  is narrowed to its union, which has another cause.

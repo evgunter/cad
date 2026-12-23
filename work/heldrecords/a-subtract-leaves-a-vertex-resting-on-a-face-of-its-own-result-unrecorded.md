@@ -1,7 +1,7 @@
 ---
 id: a-subtract-leaves-a-vertex-resting-on-a-face-of-its-own-result-unrecorded
 kind: issue
-title: A pyramid hanging across a cavity, subtracted, leaves its tip resting on a face of the one result solid with no record: the flipped gate refuses it
+title: A union at a reflex tangent site leaves a vertex on a face of its own result unrecorded; the subtract that did the same records it
 status: open
 opened: 2026-12-07
 priority: P2
@@ -33,3 +33,20 @@ Same shape, a union: `crates/sweep/tests/rest_zip_admission.rs`
 `EdgeFaceOverlap`).
 
 README tier 3 (iii): the op's defect, refused typed.
+
+## 2026-12-23: the subtract is fixed, the union is what is left (EMBEDGATE)
+
+The hanging pyramid's record was dropped in `boolean::ops::carry_rows`,
+which skipped the vertex-on-face row of every vertex a zip fused. The zip
+fuses the two pits' tips, and the top they rest on is no face of that
+seam. The skip now asks whether the vertex bounds a live piece of the
+face (`boolean::ops::seam_takes_the_rest`). All four rows of the first
+list pass on the gate branch with it (measured on
+`embedgate/merge-main-2`), and
+`crates/topo/tests/a_fused_tip_rests_on_a_face_its_seam_leaves_alone.rs`
+pins the records on main.
+
+**Left here**: the union at `rest_zip_admission`'s reflex site. Logging
+every row the new condition reads, that test reaches none, so its missing
+record has another cause. Not traced, and not re-measured since
+2026-12-07.

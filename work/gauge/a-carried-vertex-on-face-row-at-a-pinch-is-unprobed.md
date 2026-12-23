@@ -2,8 +2,9 @@
 id: a-carried-vertex-on-face-row-at-a-pinch-is-unprobed
 kind: issue
 title: No fixture carries a vertex-on-face row whose vertex sits at a pinch, where the remap's strict rule drops a fused vertex's rest
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-23
 priority: P3
 cost: M
 ---
@@ -89,3 +90,15 @@ pinch.
 
 Owed, unchanged: the fixture this row describes, carried through
 `BooleanInputs`, and its tier-3′ verdict.
+
+## 2026-12-23: probed, and the skip dropped a real touch (EMBEDGATE)
+
+Two pyramids hanging at one point of a plate's top, cut one after the
+other: the second cut's zip fuses the two tips, and the fused tip still
+rests inside the top, which neither pyramid cuts. `carry_rows` skipped
+both the row the operand carried and the one the op decided itself, so
+the result held no record. It now skips a fused vertex's row only where
+the vertex bounds a live piece of the face
+(`boolean::ops::seam_takes_the_rest`). Pinned by
+`crates/topo/tests/a_fused_tip_rests_on_a_face_its_seam_leaves_alone.rs`,
+the carried row's fixture this row asked for among its scenes.
