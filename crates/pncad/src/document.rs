@@ -108,6 +108,9 @@ pub use editor_core::{
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use editor_core::{OperandRead, ReadIndex};
+// What each placement copies (`Doc::copy_index`), for a reader that names
+// a placement by it.
+pub use editor_core::{Copied, CopyIndex, CopyOf};
 // The delete door's companion query: which nodes a delete of one node
 // must take with it, in an order the door accepts. A GUI both states
 // the cost of the button and builds the sequence behind it from this.
