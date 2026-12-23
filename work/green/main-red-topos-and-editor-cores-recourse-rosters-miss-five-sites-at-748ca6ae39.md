@@ -27,3 +27,14 @@ is red on a stale entry: `spline_composite_root_on` is listed as
 `topo::boolean::BooleanError`'s and nothing in the crate decides it since
 `93b54b7baf` ("a crossing's trim side is asked of its curve against the
 edge"). Read off the message and the history; not run on main alone.
+
+**And one that PR 9852 left (2026-12-23, seen on PR 10008 with that main
+merged in).** `topo`'s row stops first on `curve_carrier_clear`, "nothing in
+the crate's src decides it": `3216653cbe` made `geom`'s names enums, and the
+roster looks for the string. Read off the message and the history; not run on
+main alone.
+
+**Beside it, `geom`'s seed list** (same day, same way):
+`curves::on_carrier::rows::a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound`
+is red because main's `READERS` lists `topo/src/clearance/part_distance.rs`
+twice. Every other count agrees, so taking one of the two out is the cure.
