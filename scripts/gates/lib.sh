@@ -3002,15 +3002,17 @@ gate_selftest_homes() {
 # assignment that captured it, so what a CI reader sees is whatever the
 # tool wrote, with no gate name, no `::error::` framing and no statement
 # of what was not decided. TOOL is shadowed by a stub that exits
-# non-zero; the gate must fail WITH a diagnosis containing WANT.
+# non-zero; the gate must fail WITH a diagnosis containing WANT. The stub
+# reads its input to the end first: one that quits early can kill the stage
+# feeding it, and the gate then names that stage instead.
 gate_selftest_without_tool() {
   local tool=$1 want=$2
   local tmp bin out
   tmp=$(mktemp -d); bin=$(mktemp -d)
   gate_plant_clean "$tmp"
-  printf '#!/bin/sh\nexit 9\n' > "$bin/$tool"
+  printf '#!/bin/sh\nwhile read -r _; do :; done\nexit 9\n' > "$bin/$tool"
   chmod +x "$bin/$tool"
-  if out=$(PATH="$bin:$PATH" "$0" --root "$tmp" ${GATE_SELFTEST_ARGS[@]+"${GATE_SELFTEST_ARGS[@]}"} 2>&1); then
+  if out=$(PATH="$bin:$PATH" "$0" --root "$tmp" ${GATE_SELFTEST_ARGS[@]+"${GATE_SELFTEST_ARGS[@]}"} 2>&1 </dev/null); then
     rm -rf "$tmp" "$bin"
     printf 'SELFTEST FAILED: the gate PASSED with %s failing — a gate that cannot read its subject has not cleared it\n%s\n' "$tool" "$out" >&2
     exit 1
