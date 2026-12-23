@@ -102,6 +102,94 @@ fn read_door_cost() {
     }
 }
 
+/// A plate of `holes` round holes in a row of unit cells, extruded, each
+/// hole's radius and centre a parameter of its own and the depth one more,
+/// each `± half`: `3 · holes + 1` moving parameters.
+fn many_parameter_plate(holes: usize, half: f64) -> ProfileDoc {
+    let mut doc = ProfileDoc::empty_derived("many-parameter-plate", Tol::witness());
+    let name = |n: &str, i: usize| VarName::new(&format!("{n}_{i}")).expect("a legal name");
+    let mut declare = |n: VarName, value: f64| {
+        doc = step(
+            std::mem::replace(&mut doc, ProfileDoc::empty_derived("taken", Tol::witness())),
+            DocEdit::DeclareVar {
+                name: n,
+                def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                    dim: Dimension::Length,
+                    value,
+                    display_unit: UnitSym::canonical_for(Dimension::Length),
+                    distribution: Some(uniform(half)),
+                }),
+            },
+        )
+        .0;
+    };
+    declare(name("depth", 0), 0.5);
+    for i in 0..holes {
+        declare(name("r", i), 0.25);
+        declare(name("x", i), f64::from(u32::try_from(i).unwrap()) + 0.5);
+        declare(name("y", i), 0.5);
+    }
+    let p = |n: &str, i: usize| Formula::named(name(n, i), Dimension::Length);
+    let w = f64::from(u32::try_from(holes).unwrap());
+    let mut loops = vec![
+        LoopProgram::polygon([(0.0, 0.0), (w, 0.0), (w, 1.0), (0.0, 1.0)])
+            .expect("finite plate corners"),
+    ];
+    loops.extend((0..holes).map(|i| LoopProgram::Circle {
+        centre: [p("x", i), p("y", i)],
+        radius: p("r", i),
+    }));
+    let (doc, prof) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops,
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    insert(
+        doc,
+        Node::Extrude {
+            profile: prof.into(),
+            distance: p("depth", 0),
+        },
+    )
+    .0
+}
+
+/// **The door's cost against the number of moving parameters**: the
+/// plate with 4, 16 and 64 of them, one leaf each, timed.
+#[test]
+#[ignore = "instrument: prints the drive's time by moving parameters"]
+fn read_door_many_parameters() {
+    for holes in [1_usize, 5, 21] {
+        let doc = many_parameter_plate(holes, 1.0e-3);
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        for run in 0..3 {
+            let t0 = std::time::Instant::now();
+            let v = drive(
+                &doc,
+                &analyzed,
+                &DriveConfig {
+                    max_leaves: 1,
+                    symbolic: door_dials(editor_core::drive::SymbolicDials::default()),
+                    ..DriveConfig::default()
+                },
+                &editor_core::Stop::default(),
+                Tol::witness(),
+            )
+            .expect("the document's nominal builds");
+            println!(
+                "PARAMS {}: run {run}: certified {} refused {} in {:.3} s",
+                3 * holes + 1,
+                v.certified().len(),
+                v.refused().len(),
+                t0.elapsed().as_secs_f64()
+            );
+        }
+    }
+}
+
 /// Where the tilted cut's `f64` build changes its decisions between
 /// offsets 0.399574 and 0.399576, bisected to the `f64`.
 #[test]

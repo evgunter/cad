@@ -926,6 +926,8 @@ mod a_keel_ring_names_its_two_edges;
 mod a_mate_on_a_full_turn_bore_names;
 #[path = "a_mirror_is_a_construction.rs"]
 mod a_mirror_is_a_construction;
+#[path = "a_random_cuts_certified_leaves_hold_no_change.rs"]
+mod a_random_cuts_certified_leaves_hold_no_change;
 #[path = "a_range_stated_is_a_range_that_builds.rs"]
 mod a_range_stated_is_a_range_that_builds;
 #[path = "a_refusals_record_is_its_own_sizes.rs"]
