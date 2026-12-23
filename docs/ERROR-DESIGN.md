@@ -221,8 +221,8 @@ asked: is the body's boundary free of self-intersection, and is
 - **`Holds`**: certified over the whole leaf and all pairs of cells.
 - **`Violated`**: at one parameter point and one pair of points, decided
   at `f64`.
-- **`Refused`**: a sliver or a spent budget. `d − c` is a margin like
-  any other.
+- **`Refused`**: a sliver or a spent budget. For a clearance the sliver
+  is on the violating side alone (DESIGN `[verdicts.bound]`).
 
 Leaves are subdivided in parameters, and inside each the faces are
 subdivided in their own domains, candidate pairs coming from interval
@@ -304,8 +304,11 @@ loses exactly its uses. It prunes nothing, and its advisory entries say
 
 An assertion is a requirement recorded in the document, versioned with
 it, as a test suite is. A value and its bound are scalar variables of
-one dimension. **It checks and never places**, so a failing one is a
-report and stops no build.
+one dimension. How a length is held against its bound is DESIGN
+`[verdicts.bound]`. A claim on a volume also states its tolerance, a
+third variable of that dimension (DESIGN `[tolerance.measure]`). **It
+checks and never places**, so a failing one is a report and stops no
+build.
 
 What is derived is cached under the content it was read from: the
 recipe, the box, ε and K.
