@@ -1,0 +1,129 @@
+diff --git a/crates/geom-brep/src/contact.rs b/crates/geom-brep/src/contact.rs
+index 36ae8ae893b..55c4f263a65 100644
+--- a/crates/geom-brep/src/contact.rs
++++ b/crates/geom-brep/src/contact.rs
+@@ -781,7 +781,7 @@ fn factors<'r, T: Decide>(
+             form,
+             crossing: CrossingArm::Folded(LazyArm::known(r.arm), None),
+             touching: crate::ReachBounds::exact(r.arm),
+-            closes: Closes::Apex(r.apex),
++            closes: Closes::EitherEnd,
+         },
+         // Past the product's degree cap the sine stands at the arm's
+         // bound from above, which decides no crossing.
+@@ -938,15 +938,15 @@ fn end_read_factor<T: Decide>(
+     };
+     let n = coefficients.len() - 1;
+     for order in 1..=2_usize.min(n) {
+-        let lower = coefficients[..order]
+-            .iter()
+-            .fold(T::zero(), |m, b| m.max(b.abs()));
+-        if !matches!(
+-            touch(lower * most, conceding, band),
+-            Ok(geom_core::k_stats::Magnitude::Zero)
+-        ) {
+-            return None;
+-        }
++        let conceded = |adverse: &dyn Fn(T) -> T| {
++            let lower = coefficients[..order]
++                .iter()
++                .fold(T::zero(), |m, b| m.max(adverse(*b)));
++            matches!(
++                touch(lower * most, conceding, band),
++                Ok(geom_core::k_stats::Magnitude::Zero)
++            )
++        };
+         let quotient = Bern(
+             (0..=n - order)
+                 .map(|j| {
+@@ -980,8 +980,8 @@ fn end_read_factor<T: Decide>(
+             },
+         );
+         match read {
+-            Ok(Ok(Sign::Positive)) => return Some(NonzeroSign::Positive),
+-            Ok(Ok(Sign::Negative)) => return Some(NonzeroSign::Negative),
++            Ok(Ok(Sign::Positive)) if conceded(&|b| -b) => return Some(NonzeroSign::Positive),
++            Ok(Ok(Sign::Negative)) if conceded(&|b| b) => return Some(NonzeroSign::Negative),
+             // Neither sign answered at this order: the next order is read,
+             // or the piece stays undecided.
+             _ => {}
+@@ -1016,7 +1016,7 @@ fn end_read<T: Decide>(
+     let mut sign = None;
+     for f in &factors(p, arms, faces) {
+         let conceding = match f.closes {
+-            Closes::EitherEnd => edge_touching,
++            Closes::EitherEnd => { let _ = edge_touching; f.touching }
+             Closes::Apex(_) => f.touching,
+         };
+         let closing = f
+diff --git a/crates/geom-brep/src/edge_wedge.rs b/crates/geom-brep/src/edge_wedge.rs
+index 5356661aaf6..8dc20e9b9fb 100644
+--- a/crates/geom-brep/src/edge_wedge.rs
++++ b/crates/geom-brep/src/edge_wedge.rs
+@@ -3390,6 +3390,66 @@ mod cone_ruling_rows {
+         );
+     }
+ 
++    #[test]
++    fn zz_end_probe() {
++        let (cone, carrier) = (cone(), ruling());
++        let b = band();
++        println!("band zero {:e} esc {:e} samples {}", b.zero(), b.escalate(), crate::CERT_SAMPLES);
++        let cls = |s1: &Surface<f64>, s2: &Surface<f64>, c: &geom::Curve3<f64>, t: f64| d1(s1, s2, c, &[t]);
++        // first t (log bisection) in (lo, hi) where D1 stops reading `is`.
++        let until = |s1: &Surface<f64>, s2: &Surface<f64>, c: &geom::Curve3<f64>, stop: &str, hi: f64| {
++            let (mut lo, mut up) = (1e-13_f64, hi);
++            if !stop.contains(&cls(s1, s2, c, up)) { return f64::NAN; }
++            for _ in 0..60 {
++                let m = (lo * up).sqrt();
++                if stop.contains(&cls(s1, s2, c, m)) { up = m } else { lo = m }
++            }
++            up
++        };
++        let show = |name: String, s1: &Surface<f64>, s2: &Surface<f64>, c: &geom::Curve3<f64>, span: (f64, f64)| {
++            let r = reader(s1, s2, c, span)[1].clone();
++            let m = must_carry(s1, s2, c, span);
++            let st: Vec<f64> = (1..8).map(|i| span.0 + (span.1 - span.0) * f64::from(i) / 8.0).collect();
++            let walk = WedgeWalk::along_edge(
++                crate::SideFace { surface: s1, sense: crate::FaceSense::ALONG },
++                crate::SideFace { surface: s2, sense: crate::FaceSense::ALONG }, c, span.0, span.1);
++            let w = edge_wedge_over(&walk, reach(), band());
++            let w = format!("{w:?}"); let m = format!("{m:?}"); let r = format!("{r:?}");
++            println!("{name} span {span:?} stations {} | reader {:.60} | must {:.60} | check4 {:.60}", d1(s1, s2, c, &st), r, m, w);
++        };
++        for th in [2.0e-8, 2.2e-8, 3e-8, 5e-8, 1e-7, 1.6e-7, 1.8e-7, 3.3e-7, 1e-6, 1e-3, 0.02, 0.17, 0.5, 1.5] {
++            let p = plane(th);
++            println!("theta {th:e}: smooth-or-escalated until D1 leaves S at t={:e}? transverse from t={:e}", until(&cone, &p, &carrier, "ET", 1.0), until(&cone, &p, &carrier, "T", 1.0));
++            show(format!("  th={th:e}"), &cone, &p, &carrier, (0.0, 1.0));
++        }
++        let p = plane(1e-3);
++        println!("theta 1e-3 at 1e-6: {}", d1(&cone, &p, &carrier, &[1e-6]));
++        println!("-- split of theta=3.3e-7 and 1e-3");
++        for (th, a) in [(3.3e-7, 1e-4), (3.3e-7, 1e-3), (3.3e-7, 1e-2), (3.3e-7, 0.1), (1e-3, 1e-7), (1e-3, 1e-6), (1e-3, 1e-5), (1e-3, 1e-4)] {
++            let p = plane(th);
++            show(format!("  th={th:e} left "), &cone, &p, &carrier, (0.0, a));
++            show(format!("  th={th:e} right"), &cone, &p, &carrier, (a, 1.0));
++        }
++        println!("-- 90 degrees at an apex of half-angle a");
++        for al in [0.5_f64, 0.1, 0.05, 0.01] {
++            let cone = Surface::Cone { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()), half_angle: geom::HalfAngle::fixture(al) };
++            let (s, c) = al.sin_cos();
++            let carrier = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), geom::stated_direction(Vec3::new(s, 0.0, c)));
++            let p = Surface::Plane { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()) };
++            println!("a={al}: transverse from t={:e}; at 1e-9 {} 1e-8 {}", until(&cone, &p, &carrier, "T", 1.0), d1(&cone, &p, &carrier, &[1e-9]), d1(&cone, &p, &carrier, &[1e-8]));
++            show(format!("  a={al}"), &cone, &p, &carrier, (0.0, 1.0));
++        }
++        println!("-- mitre: ellipse (cos t, cos t, sin t), corner at t=pi/2");
++        let cyl = |axis: Vec3<f64>| Surface::Cylinder { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, Vec3::unit_z()), radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()) };
++        let (a, bb) = (cyl(Vec3::unit_x()), cyl(Vec3::unit_y()));
++        let e = geom::Curve3::ellipse(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, -1.0, 0.0).normalize(), geom_core::Size::fixture(2.0_f64.sqrt()), geom_core::Size::fixture(1.0), Vec3::new(1.0, 1.0, 0.0).normalize()).unwrap();
++        let q = core::f64::consts::FRAC_PI_2;
++        for d in [1e-10, 5e-10, 6e-10, 8e-10, 1e-9, 5e-9, 7e-9, 8e-9, 1e-8, 1e-7] {
++            println!("  corner - {d:e} rad: {} (distance along edge {:e})", d1(&a, &bb, &e, &[q - d]), d * 2.0_f64.sqrt());
++        }
++        show("  mitre".into(), &a, &bb, &e, (0.0, q));
++    }
++
+     /// **P5: a cylinder's ruling reads as the cone's does away from its
+     /// apex.** A cylinder of radius `1e-3` and a plane turned by `1e-7`
+     /// about its ruling: the margin is `1e-10` everywhere, a touch at

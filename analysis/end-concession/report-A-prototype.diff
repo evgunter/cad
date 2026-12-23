@@ -1,0 +1,156 @@
+diff --git a/crates/geom-brep/src/contact.rs b/crates/geom-brep/src/contact.rs
+index 36ae8ae893b..dbae2ca69e0 100644
+--- a/crates/geom-brep/src/contact.rs
++++ b/crates/geom-brep/src/contact.rs
+@@ -930,6 +930,7 @@ fn end_read_factor<T: Decide>(
+     (least, most): (T, T),
+     end: End,
+     band: Band,
++    length: Option<T>,
+ ) -> Option<NonzeroSign> {
+     let arm = f.crossing.get()?;
+     let coefficients: Vec<T> = match end {
+@@ -941,10 +942,14 @@ fn end_read_factor<T: Decide>(
+         let lower = coefficients[..order]
+             .iter()
+             .fold(T::zero(), |m, b| m.max(b.abs()));
+-        if !matches!(
+-            touch(lower * most, conceding, band),
+-            Ok(geom_core::k_stats::Magnitude::Zero)
+-        ) {
++        let rule = std::env::var("END_RULE").unwrap_or_default();
++        let by_value = length.is_none() || rule.is_empty() || rule == "value";
++        if by_value
++            && !matches!(
++                touch(lower * most, conceding, band),
++                Ok(geom_core::k_stats::Magnitude::Zero)
++            )
++        {
+             return None;
+         }
+         let quotient = Bern(
+@@ -956,6 +961,30 @@ fn end_read_factor<T: Decide>(
+                 .collect(),
+         );
+         let (lo, hi) = quotient.hull();
++        if let (false, Some(length)) = (by_value, length) {
++            // The least of the quotient's magnitude, and the x past which it
++            // outweighs the lower orders: q*x^k > |b0| + n|b1|x.
++            let q = lo.max(-hi).max(T::zero());
++            // The quotient is decided off zero before the place divides by it.
++            if crate::dihedral::decide_positive(CONTACT_END_ORDER, Margin::levered(q * least, arm), band).is_err() {
++                continue;
++            }
++            let b0 = coefficients[0].abs()
++                + if rule == "stretch" { T::from_f64(band.zero()) / (arm.length() * least) } else { T::zero() };
++            let x = if order == 1 {
++                b0 / q
++            } else {
++                let b = T::integer(u32::try_from(n).unwrap()) * coefficients[1].abs();
++                (b + (b * b + T::integer(4_u32) * q * b0).sqrt()) / (T::integer(2_u32) * q)
++            };
++            let zero = crate::dihedral::decide_magnitude("contact_end_place", Margin::of(x * length), band);
++            if std::env::var("END_TRACE").is_ok() {
++                eprintln!("   end order {order} {end:?}: place {:?} -> {zero:?}", x * length);
++            }
++            if !matches!(zero, Ok(geom_core::k_stats::Magnitude::Zero)) {
++                continue;
++            }
++        }
+         // The quotient's sign, tried positive (its least bounded off zero)
+         // and then negative (its greatest): the reader door's question,
+         // which records its answer once. Every `CONTACT_END_ORDER`
+@@ -1013,15 +1042,19 @@ fn end_read<T: Decide>(
+         Some(Some((_, Some(hi)))) => arms.touching.folded(hi),
+         _ => arms.touching,
+     };
++    let length = faces.map(|f| {
++        geom::carrier_speed::length_hi(f.carrier, p.param(p.num), p.param(p.num + 1))
++    });
++    let derived = length.is_some()
++        && !matches!(std::env::var("END_RULE").as_deref(), Err(_) | Ok("" | "value"));
+     let mut sign = None;
+     for f in &factors(p, arms, faces) {
+         let conceding = match f.closes {
+             Closes::EitherEnd => edge_touching,
+             Closes::Apex(_) => f.touching,
+         };
+-        let closing = f
+-            .closes_at(end)
+-            .then(|| end_read_factor(f, conceding, norms, end, band));
++        let closing = (derived || f.closes_at(end))
++            .then(|| end_read_factor(f, conceding, norms, end, band, length));
+         let read = closing
+             .flatten()
+             .or_else(|| crossing_sign(core::slice::from_ref(f), norms, band))?;
+diff --git a/crates/geom-brep/src/edge_wedge.rs b/crates/geom-brep/src/edge_wedge.rs
+index 5356661aaf6..ef714854dc1 100644
+--- a/crates/geom-brep/src/edge_wedge.rs
++++ b/crates/geom-brep/src/edge_wedge.rs
+@@ -3426,4 +3426,66 @@ mod cone_ruling_rows {
+             "must-carry: {verdict:?}"
+         );
+     }
++
++    /// Two unit cylinders whose axes make the angle `beta`, and the ellipse
++    /// they share across it through their common top point (0,0,1), where
++    /// its parameter is zero. The sine there is about `s*sin(beta)`.
++    fn crossed(beta: f64) -> (Surface<f64>, Surface<f64>, geom::Curve3<f64>) {
++        let (s, c) = (beta / 2.0).sin_cos();
++        let cyl = |axis: Vec3<f64>| Surface::Cylinder {
++            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, Vec3::unit_z()),
++            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
++        };
++        let e = geom::Curve3::ellipse(
++            Point3::new(0.0, 0.0, 0.0),
++            Vec3::unit_x(),
++            geom_core::Size::fixture(1.0 / c),
++            geom_core::Size::fixture(1.0),
++            Vec3::unit_y(),
++        )
++        .unwrap();
++        (cyl(Vec3::new(c, s, 0.0)), cyl(Vec3::new(c, -s, 0.0)), e)
++    }
++
++    #[test]
++    fn end_fork_a_probe() {
++        let q = core::f64::consts::FRAC_PI_2;
++        let show = |name: &str, a: &Surface<f64>, b: &Surface<f64>, c: &geom::Curve3<f64>, span: (f64, f64)| {
++            let [touch, crease] = reader(a, b, c, span);
++            let mc = must_carry(a, b, c, span);
++            let walk = WedgeWalk::along_edge(
++                crate::SideFace { surface: a, sense: crate::FaceSense::ALONG },
++                crate::SideFace { surface: b, sense: crate::FaceSense::ALONG },
++                c, span.0, span.1,
++            );
++            let four = edge_wedge_over(&walk, reach(), band());
++            let at = |x: f64| span.0 + (span.1 - span.0) * x;
++            let ts: Vec<f64> = [1e-9, 1e-6, 1e-4, 1e-3, 1e-2, 0.125, 0.5, 0.875].iter().map(|&x| at(x)).collect();
++            let sines: Vec<String> = ts.iter().map(|&t| {
++                let p = c.eval(t);
++                let (na, nb) = (crate::implicit::implicit_gradient(a, p).normalize(), crate::implicit::implicit_gradient(b, p).normalize());
++                format!("{:+.1e}", na.cross(nb).dot(c.deriv(t).normalize()))
++            }).collect();
++            let short = |s: String| s.chars().take(150).collect::<String>();
++            println!("## {name}\n  crease-read {}\n  touch-read {}\n  must-carry {}\n  check4 {}\n  D1 {} sines {:?}",
++                short(format!("{crease:?}")), short(format!("{touch:?}")), short(format!("{mc:?}")), short(format!("{four:?}")), d1(a, b, c, &ts), sines);
++        };
++        let (cn, r) = (cone(), ruling());
++        for th in [1.5, 0.5, 0.05, 1e-3, 1e-5, 1e-6, 1e-7] {
++            show(&format!("apex theta {th} (0,1)"), &cn, &plane(th), &r, (0.0, 1.0));
++        }
++        for th in [1.5, 0.05, 3.3e-7] {
++            for a in [1e-10, 5e-9, 1e-3] {
++                show(&format!("theta {th} ({a},1)"), &cn, &plane(th), &r, (a, 1.0));
++            }
++        }
++        let _ = q;
++        for beta in [q, 0.5, 1e-2, 1e-4, 1e-6] {
++            let (a, b, e) = crossed(beta);
++            for s0 in [0.0, 5e-10, -5e-10, -0.9e-9 / beta, 0.9e-9 / beta] {
++                // e's parameter: (cos, sin) with u = +y, so the top is q.
++                show(&format!("crossed beta {beta} from {s0}"), &a, &b, &e, (q + s0, q + 1.0));
++            }
++        }
++    }
+ }
