@@ -2,11 +2,13 @@
 id: a-closed-splines-length-is-read-off-its-stored-opening-not-its-own-parameter
 kind: unit
 title: A closed spline's length bound is read off its stored opening, not in its own parameter
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: boxfinish/a-loops-length-is-read-in-its-own-parameter
+pr: 10069
+closed: 2026-12-23
 ---
 
 `geom::carrier_speed::length_hi(carrier, a, b)` promises an upper bound
@@ -26,3 +28,11 @@ nearly every reading was zero; a stretch across the forward loop's seam
 of 3.40 m read 1.47 m, and one of 2.84 m past it read 0.
 
 **Review tier:** single, FULL, M (a bound that other proofs rest on).
+
+**No body on main reads it wrongly.** An edge's readers are handed the
+clamped view over its span (`geom_brep::EdgeCurve::carrier`), in the
+loop's own parameter, and that view's length was always read rightly; no
+reader of `stored_carrier` asks for a length. PR 10069 has the audit,
+reader by reader. A loop handed straight to
+`geom_brep::WedgeWalk::along_edge` was certified a crease whose sign
+flips inside a span.
