@@ -277,7 +277,7 @@ pub trait Reads<T: Real>: MapScalar<T> {
         self.walked(&crate::lift::Middles::new())
     }
 
-    /// **Each number's bracket's lower end** ([`crate::Bounds::lo`]):
+    /// **Each number's bracket's lower end** ([`crate::Bounds::ends`]):
     /// at a point scalar the record itself, at an enclosure its lower
     /// corner, NaN at poison.
     fn lower_ends(&self) -> Self::At<f64>

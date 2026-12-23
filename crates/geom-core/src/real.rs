@@ -1729,7 +1729,7 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 ///
 /// **It clears the first thing an entry owes** — that its reads stay
 /// on the prune/report side — vacuously and checkably: the file
-/// contains no [`Bounds`] read at all. No `lo`, no `hi`, no
+/// contains no [`Bounds`] read at all. No `ends`, no
 /// comparison; the bound is spelled once, as the supertraits of the
 /// `verbs::DoorScalar` alias (and its blanket impl), which each run
 /// door's `impl<T: DoorScalar>` header names, purely so the callee's
@@ -1792,8 +1792,8 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 ///
 /// # Semantics
 ///
-/// `[lo(), hi()]` brackets every real number the scalar stands for. For
-/// `f64` the bracket is the value itself (`lo` = `hi`); for the interval
+/// [`Bounds::ends`] brackets every real number the scalar stands for. For
+/// `f64` the bracket is the value itself, both ends; for the interval
 /// scalar it is the enclosure of the **true** value of the computation —
 /// not of any particular `f64` evaluation of it. A libm-computed `f64` can
 /// land *outside* a tight enclosure of a transcendental result (libm makes
@@ -1805,16 +1805,13 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 /// transcendental results (exact operations — `+`, `·`, `sqrt` — are
 /// correctly rounded at `f64` and may be asserted contained).
 ///
-/// Poison surfaces honestly rather than narrowing: a poisoned `f64` yields
-/// NaN from both accessors, and the interval scalar yields NaN from both
-/// accessors for **both** the ill-formed interval (NaI) and the empty one.
-/// Empty and NaI are deliberately indistinguishable through this trait:
-/// IEEE 1788's canonical empty pair (+∞, −∞) would let `hi() ≤ ε` PASS for
-/// a poisoned-to-empty residual, and failing certification outranks
-/// representational honesty. A NaN bracket fails every downstream
-/// `residual ≤ ε` certification loudly (`NaN ≤ ε` is false under every
-/// comparison direction — the D4 ¶2 fail-loud path): certification treats
-/// such a bracket as failed, never as data.
+/// Poison has no ends: a NaN `f64`, the ill-formed interval (NaI) and the
+/// empty one each answer `None`, and so does an enclosure whose
+/// computation left a domain. IEEE 1788's canonical empty pair (+∞, −∞)
+/// would let an upper end `≤ ε` PASS for a poisoned-to-empty residual, so
+/// it is never handed out. A reader that carries the refusal on as a
+/// number reads `NaN` ([`crate::interval::certified_hi`]), which fails
+/// every `residual ≤ ε` (the D4 ¶2 fail-loud path).
 ///
 /// # The two shapes that are not decisions (#990, ratified 2026-08-27)
 ///
@@ -1886,29 +1883,13 @@ pub trait Bounds: crate::spline::SpanLocate {
     /// wrappers. At a dual it says its value was defined; it does not
     /// make a dual certify ([`CertifiedEnclosure`]).
     fn ends(self) -> Option<crate::Ends>;
-
-    /// The infimum of the bracket the scalar carries — the value itself
-    /// where the bracket is a point, NaN where the value is poison.
-    fn lo(self) -> f64;
-
-    /// The supremum of the bracket the scalar carries — the value itself
-    /// where the bracket is a point, NaN where the value is poison.
-    fn hi(self) -> f64;
 }
 
-/// `f64` brackets itself exactly: `lo` = `hi` = the value. NaN stays NaN —
-/// poison surfaces through the bracket, never silently narrows away.
+/// `f64` brackets itself exactly: both ends are the value, and NaN has
+/// none.
 impl Bounds for f64 {
     fn ends(self) -> Option<crate::Ends> {
         crate::Ends::of(self, self)
-    }
-
-    fn lo(self) -> f64 {
-        self
-    }
-
-    fn hi(self) -> f64 {
-        self
     }
 }
 
@@ -1981,7 +1962,7 @@ pub mod bounds_allowlist {
     //! `edge_box`, a vertex point widened by the sweep pad) and
     //! `census::Candidates` drives the tree's queries, deciding nothing —
     //! the exact sweeps that follow decide. The read is necessary: the
-    //! tree's boxes are `f64` brackets read through `Bounds::lo`/`hi`
+    //! tree's boxes are `f64` brackets read through `Bounds::ends`
     //! (`bvh::Aabb::from_points`), and without them there is no tree to
     //! query; the census is decision code on the same scalar, so the
     //! bracket door stands beside `Decide`. The read decides nothing: a
@@ -2028,7 +2009,7 @@ pub mod bounds_allowlist {
     //! the pruning grant, in the disjointness direction the #571 rule
     //! allows: a box miss can only clear a pair, never make one meet. The
     //! read is necessary (the ring boxes are brackets read through
-    //! `Bounds::lo`/`hi`) and stands beside `Decide` because the arms
+    //! `Bounds::ends`) and stands beside `Decide` because the arms
     //! that follow decide on the same scalar. It reads no bound
     //! its callers do not already carry (`tier3_local_checks_marked`, under
     //! the at-rest validator's own entry).
@@ -2039,7 +2020,7 @@ pub mod bounds_allowlist {
     //! the C10 tree, deciding nothing. Sole `Bounds` fails (`face_box`'s
     //! cylinder rule decides the axis length through the funnel) and sole
     //! `Decide` fails (the boxes are `f64` brackets, read through
-    //! `Bounds::lo`/`hi`).
+    //! `Bounds::ends`).
     //!
     //! `Separation::of`, `Separation::certify` and `image` carry **no**
     //! [`CertifiedEnclosure`](super::CertifiedEnclosure), and their box NON-overlap answer is a GRANT
@@ -2237,7 +2218,7 @@ pub mod bounds_allowlist {
     //! feet and its miss are structure read in `f64` (the carrier's held
     //! knots, a foot's chart point and the miss at the scalar's
     //! midpoint), which [`Real`](super::Real) offers no read for but
-    //! `Bounds::lo`/`hi`. Those reads place feet and knots, and three of
+    //! `Bounds::ends`. Those reads place feet and knots, and three of
     //! them are compared with the band as raw `f64`: the miss against
     //! the image's share of its zero (whether a span takes a knot); at
     //! the path's entry, how far apart the wall's points within the

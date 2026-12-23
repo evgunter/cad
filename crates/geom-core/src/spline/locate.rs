@@ -226,7 +226,14 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// `Interval`, the value part's at the wrappers. A structure
     /// refusal carries it as its margin (C6), so a refinement of the
     /// inputs that narrows the bracket can lift the refusal.
-    fn structure_bracket(self) -> Option<(f64, f64)> {
+    ///
+    /// **It does not ask.** An enclosure whose computation left a domain
+    /// (`sqrt([-1, 4])`) keeps ordinary ends, which bound only the part
+    /// of the value that was defined, so a comparison of them can grant
+    /// what the value does not support. [`Self::structure_ends`] asks.
+    /// `clippy.toml` lists this read: each production use says why its
+    /// answer is right on such an enclosure.
+    fn unasked_ends(self) -> Option<(f64, f64)> {
         self.point_value().map(|v| (v, v))
     }
 
@@ -248,8 +255,9 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// proved by comparing it. A bound is read from
     /// [`Bounds::ends`](crate::Bounds::ends).
     fn middle(self) -> Option<f64> {
-        self.structure_bracket()
-            .map(crate::param::bracket_mid)
+        #[expect(clippy::disallowed_methods, reason = "home: a middle is a place, which any point of the bracket serves")]
+        let ends = self.unasked_ends();
+        ends.map(crate::param::bracket_mid)
             .filter(|mid| mid.is_finite())
     }
 
@@ -288,10 +296,13 @@ pub trait SpanLocate: sealed::Sealed + Real {
         structure: &'a super::knots::KnotStructure,
         held: &[Self],
     ) -> Option<SpanSet<'a>> {
-        let (t_lo, t_hi) = self.structure_bracket()?;
+        #[expect(clippy::disallowed_methods, reason = "carried: the spans are read at the parameter itself, whose refusal the reading carries")]
+        let (t_lo, t_hi) = self.unasked_ends()?;
         let mut brackets = Vec::with_capacity(held.len());
         for k in held {
-            brackets.push(k.structure_bracket()?);
+            #[expect(clippy::disallowed_methods, reason = "carried: the spans are read over the knots themselves, whose refusal the reading carries")]
+            let ends = k.unasked_ends()?;
+            brackets.push(ends);
         }
         let (first_span, last_span) = (structure.first_span(), structure.last_span());
         let possible = (first_span..=last_span).filter(|&i| {

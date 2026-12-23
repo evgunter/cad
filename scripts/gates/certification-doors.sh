@@ -125,7 +125,7 @@
 # the promotion is a diff a human reads.
 #
 # KNOWN GAP 2: HOLDERS. A file that holds a certification value and
-# calls no door — reads `is_certified()` and `lo()`/`hi()` on an
+# calls no door — reads `is_certified()` and `ends()` on an
 # `Interval` it was handed, with `Real` in scope — never names the
 # module, so it is outside the key by construction. Today:
 # `geom-brep/src/ssi.rs`'s `pcurve_windows` and its twin in
@@ -136,9 +136,10 @@
 # in `probe_tube_chart` (the plane normal) and `geom/src/net.rs`'s
 # `certified_coords` (`Interval::from_certified` is inherent, the crossing
 # INTO certification arithmetic, and is called from files that hold a
-# lane `T: Real` legitimately). That population is
-# `geom-core/tests/certified_endpoint_census.rs`'s, which asks the
-# different question such a read owes (`is_certified` first).
+# lane `T: Real` legitimately). What such a file reads of the value's ends
+# is held by the type: `Bounds::ends` answers nothing for a refusal, and
+# the one read that does not ask (`SpanLocate::unasked_ends`) is listed in
+# `clippy.toml`.
 #
 # KNOWN GAP 3: A VALUE HANDED ON. A listed file may pass an `Interval`
 # to a helper in an unlisted file with `Real` in scope; the helper is a
@@ -187,16 +188,6 @@
 # typed `Interval` in a listed file reaches neither (E0599), and
 # `from_certified` is the one door from a lane in. The selftest's near
 # misses keep a `T: Decide` bound passing for exactly this reason.
-#
-# THE SIBLING INSTRUMENT is the census,
-# `crates/geom-core/tests/certified_endpoint_census.rs`: the same
-# population asked a different question (does a certification read ask
-# `is_certified` first). Its `the_door_importers_are_the_gate_s_allowlist`
-# row reads the list below out of this file and holds the two in step,
-# so a file added here without the census knowing, or the other way,
-# reds there. It draws the production/test line as `lib.sh` does and
-# keys each statement as this gate does, so the two instruments read
-# one population by one rule.
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"

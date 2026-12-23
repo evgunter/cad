@@ -794,8 +794,9 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
             };
             let chord = a.distance(b);
             let between = chord.structure_positive();
+            #[expect(clippy::disallowed_methods, reason = "domain: a distance, read for a refusal's margin")]
             if !between
-                && let Some((chord_lo, chord_hi)) = chord.structure_bracket()
+                && let Some((chord_lo, chord_hi)) = chord.unasked_ends()
                 && chord_hi > 0.0
             {
                 return Err(undecided(ArcSweepDecision::Endpoints, chord_lo, chord_hi));

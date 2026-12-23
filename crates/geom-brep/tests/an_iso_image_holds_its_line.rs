@@ -550,7 +550,7 @@ fn a_period_moved_seam_column_is_its_other_end() {
 /// linear, so it lies on no coordinate line at all. The structural zero is the scalar's plain constant, not its value
 /// channel (`SpanLocate::plain_constant`).
 ///
-/// Red under a reading of the value channel (`structure_bracket`): the
+/// Red under a reading of the value channel (`unasked_ends`): the
 /// image then reads as the column `u = 1`.
 #[test]
 fn a_dual_linear_term_that_moves_with_the_parameter_is_not_held() {

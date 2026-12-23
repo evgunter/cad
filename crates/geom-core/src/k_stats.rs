@@ -3087,14 +3087,6 @@ impl Bounds for Probe {
     fn ends(self) -> Option<crate::Ends> {
         Bounds::ends(self.0)
     }
-
-    fn lo(self) -> f64 {
-        self.0
-    }
-
-    fn hi(self) -> f64 {
-        self.0
-    }
 }
 
 /// `Probe` certifies exactly as `f64` does, and for the same reason: it

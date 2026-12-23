@@ -221,7 +221,9 @@ struct Pair {
 /// certified ends ([`least_magnitude`]).
 fn lo(x: Interval) -> f64 {
     use geom_core::spline::SpanLocate as _;
-    x.structure_bracket().map_or(0.0, |(l, _)| l.max(0.0))
+    #[expect(clippy::disallowed_methods, reason = "domain: a distance or a signed distance, whose true value every defined value brackets")]
+    let ends = x.unasked_ends();
+    ends.map_or(0.0, |(l, _)| l.max(0.0))
 }
 
 /// **The bracket of a place**: a parameter, or a point to read the
@@ -231,7 +233,9 @@ fn lo(x: Interval) -> f64 {
 /// [`hi`].
 fn place(x: Interval) -> (f64, f64) {
     use geom_core::spline::SpanLocate as _;
-    x.structure_bracket().unwrap_or((f64::NAN, f64::NAN))
+    #[expect(clippy::disallowed_methods, reason = "place: a parameter or a point to read at, which any point of the bracket serves")]
+    let ends = x.unasked_ends();
+    ends.unwrap_or((f64::NAN, f64::NAN))
 }
 
 /// The middle of a place's bracket ([`place`]).
@@ -250,14 +254,18 @@ fn width(enc: &Point3<Interval>) -> f64 {
 /// says why a clamped enclosure's is read).
 fn lo_signed(x: Interval) -> f64 {
     use geom_core::spline::SpanLocate as _;
-    x.structure_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
+    #[expect(clippy::disallowed_methods, reason = "domain: a distance or a signed distance, whose true value every defined value brackets")]
+    let ends = x.unasked_ends();
+    ends.map_or(f64::NEG_INFINITY, |(l, _)| l)
 }
 
 /// The high end of a value's enclosure, `+∞` where it is poison
 /// ([`lo`]).
 fn hi(x: Interval) -> f64 {
     use geom_core::spline::SpanLocate as _;
-    x.structure_bracket().map_or(f64::INFINITY, |(_, h)| h)
+    #[expect(clippy::disallowed_methods, reason = "domain: a distance or a signed distance, whose true value every defined value brackets")]
+    let ends = x.unasked_ends();
+    ends.map_or(f64::INFINITY, |(_, h)| h)
 }
 
 /// Whether `d` is decided more than the band, at the gap's site. An

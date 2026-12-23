@@ -1284,7 +1284,7 @@ mod tests {
             |q| reader.lever(q, Band::linear(Tol::witness()).unwrap()),
         );
         let mid = |x: T| {
-            x.structure_bracket()
+            x.unasked_ends()
                 .map_or(f64::NAN, |(lo, hi)| geom_core::mid_param(lo, hi))
         };
         (mid(at.x), mid(at.y))

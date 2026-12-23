@@ -437,7 +437,9 @@ fn runs_ascend<T: SpanLocate>(a: T, b: T, index: usize) -> Result<(), SplineErro
         return Ok(());
     }
     let step = b - a;
-    match step.structure_bracket() {
+    #[expect(clippy::disallowed_methods, reason = "payload: the refusal's margin, on a step already refused")]
+    let ends = step.unasked_ends();
+    match ends {
         Some((lo, hi)) if hi > 0.0 && lo != hi => Err(SplineError::KnotRunsUndecided {
             index,
             margin: crate::MarginDiag::enclosure(lo, hi),

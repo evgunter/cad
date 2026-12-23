@@ -86,7 +86,7 @@ impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
 }
 
 /// **A value's bracket read as an enclosure** ([`Interval::from_bounds`]
-/// over [`Bounds::lo`] and [`Bounds::hi`]): the driver's spelling, which
+/// over [`Bounds::ends`]): the driver's spelling, which
 /// reads the bracket without certifying it. The same ends as
 /// [`Certified`], so it keeps a size and a decided sign as that lift
 /// does; only the decoration differs.
@@ -256,7 +256,7 @@ impl<T: crate::SpanLocate> Walk<T> for PointValues {
     type To = f64;
 }
 
-/// **Each number's bracket's lower end** ([`Bounds::lo`]): the walk of
+/// **Each number's bracket's lower end** ([`Bounds::ends`]): the walk of
 /// a record's lower ends ([`crate::scalar_map::Reads::lower_ends`]).
 pub struct LowerEnds(());
 
@@ -281,7 +281,7 @@ impl<T: Bounds> Walk<T> for LowerEnds {
 }
 
 /// **Each number's bracket's middle** ([`crate::param::bracket_mid`] of
-/// [`crate::SpanLocate::structure_bracket`]), NaN at poison: the walk of
+/// [`crate::SpanLocate::unasked_ends`]), NaN at poison: the walk of
 /// a record's middles ([`crate::scalar_map::Reads::bracket_middles`]).
 pub struct Middles(());
 

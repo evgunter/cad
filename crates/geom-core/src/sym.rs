@@ -5821,14 +5821,6 @@ impl<T: Bounds> Bounds for Sym<T> {
     fn ends(self) -> Option<crate::Ends> {
         self.own_number().ends()
     }
-
-    fn lo(self) -> f64 {
-        Bounds::lo(self.own_number())
-    }
-
-    fn hi(self) -> f64 {
-        Bounds::hi(self.own_number())
-    }
 }
 
 /// Certification delegates: whether the computation was defined on the
@@ -5891,8 +5883,10 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
         self.own_number().structure_positive()
     }
 
-    fn structure_bracket(self) -> Option<(f64, f64)> {
-        self.own_number().structure_bracket()
+    fn unasked_ends(self) -> Option<(f64, f64)> {
+        #[expect(clippy::disallowed_methods, reason = "home: the value channel's own answer")]
+        let ends = self.own_number().unasked_ends();
+        ends
     }
 
     fn structure_ends(self) -> Option<crate::Ends> {

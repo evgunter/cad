@@ -120,7 +120,7 @@ where
     let speed_hi = |a: f64, b: f64| {
         carrier
             .speed_hi_between_at(a, b)
-            .structure_bracket()
+            .unasked_ends()
             .unwrap()
             .1
     };

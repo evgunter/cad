@@ -330,13 +330,16 @@ fn held_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> (T, T) {
 /// clamped bracket's end is read: every value read so is a distance
 /// (`geom::cover::low_end` says when that is a reading).
 fn key_lo<T: SpanLocate>(x: T) -> f64 {
-    x.structure_bracket()
-        .map_or(f64::NEG_INFINITY, |(lo, _)| lo)
+    #[expect(clippy::disallowed_methods, reason = "domain: a distance, whose true value every defined value brackets")]
+    let ends = x.unasked_ends();
+    ends.map_or(f64::NEG_INFINITY, |(lo, _)| lo)
 }
 
 /// The high end of `x`'s bracket, for ordering; poison reads highest.
 fn key_hi<T: SpanLocate>(x: T) -> f64 {
-    x.structure_bracket().map_or(f64::INFINITY, |(_, hi)| hi)
+    #[expect(clippy::disallowed_methods, reason = "domain: a distance, whose true value every defined value brackets")]
+    let ends = x.unasked_ends();
+    ends.map_or(f64::INFINITY, |(_, hi)| hi)
 }
 
 /// **The distance from a part (an edge's span, or a point) to a set of
@@ -639,7 +642,7 @@ impl<T: SpanLocate> NearRun<T> {
     #[cfg(test)]
     #[must_use]
     pub(crate) fn state(&self) -> NearRunState {
-        let bracket = |x: T| x.structure_bracket().unwrap_or((f64::NAN, f64::NAN));
+        let bracket = |x: T| x.unasked_ends().unwrap_or((f64::NAN, f64::NAN));
         let span = |p: &RunPiece<T>| p.span.map(|(a, b)| (bracket(a), bracket(b)));
         NearRunState {
             cuts: self.cuts,
@@ -716,16 +719,19 @@ impl<T: SpanLocate> NearRun<T> {
         // `geom::cover::low_end` states, and the reason; that no clamp
         // hiding a value under ε has been built is not.
         let low = self.read(&from, of, &to, floor);
-        let low = if low.structure_bracket().is_some() {
+        #[expect(clippy::disallowed_methods, reason = "domain: whether a distance is poison")]
+        let ends = low.unasked_ends();
+        let low = if ends.is_some() {
             low
         } else {
             T::zero()
         };
+        #[expect(clippy::disallowed_methods, reason = "domain: whether a distance is poison")]
         let high = from
             .on
             .iter()
             .flat_map(|p| to.on.iter().map(move |q| (*p - *q).norm()))
-            .filter(|h| h.structure_bracket().is_some())
+            .filter(|h| h.unasked_ends().is_some())
             .reduce(|x, y| if key_hi(y) < key_hi(x) { y } else { x });
         if let Some(h) = high
             && self.high.is_none_or(|(best, _)| key_hi(h) < key_hi(best))

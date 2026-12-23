@@ -1300,14 +1300,6 @@ impl Bounds for Interval {
             .then(|| crate::Ends::of(self.0.lo(), self.0.hi()))
             .flatten()
     }
-
-    fn lo(self) -> f64 {
-        self.0.lo()
-    }
-
-    fn hi(self) -> f64 {
-        self.0.hi()
-    }
 }
 
 /// The certified door, refusing exactly where [`Decide::sign_within`]
@@ -1462,8 +1454,8 @@ impl crate::spline::SpanLocate for Interval {
         self.ends()?.point()
     }
 
-    fn structure_bracket(self) -> Option<(f64, f64)> {
-        let (lo, hi) = (Bounds::lo(self), Bounds::hi(self));
+    fn unasked_ends(self) -> Option<(f64, f64)> {
+        let (lo, hi) = (self.0.lo(), self.0.hi());
         (!self.is_poison() && lo <= hi).then_some((lo, hi))
     }
 

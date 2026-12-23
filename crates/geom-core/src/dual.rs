@@ -1313,8 +1313,10 @@ where
         self.value.structure_positive()
     }
 
-    fn structure_bracket(self) -> Option<(f64, f64)> {
-        self.value.structure_bracket()
+    fn unasked_ends(self) -> Option<(f64, f64)> {
+        #[expect(clippy::disallowed_methods, reason = "home: the value part's own answer")]
+        let ends = self.value.unasked_ends();
+        ends
     }
 
     fn structure_ends(self) -> Option<crate::Ends> {
@@ -1404,7 +1406,7 @@ impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
 /// Labelled an extension deliberately. `docs/ERROR-DESIGN.md` **E9**
 /// (*tangent poison never refuses*) is scoped to **leaf refusal** —
 /// "refusal is decided solely by value-channel predicates and
-/// W-certificates" — and says nothing about [`Bounds::lo`]/[`Bounds::hi`],
+/// W-certificates" — and says nothing about [`Bounds::ends`],
 /// which did not exist for a dual when it was written. Calling that a
 /// ratification would be reading a settled decision into a text that
 /// never addressed the question.
@@ -1469,14 +1471,6 @@ where
 {
     fn ends(self) -> Option<crate::Ends> {
         self.value.ends()
-    }
-
-    fn lo(self) -> f64 {
-        self.value.lo()
-    }
-
-    fn hi(self) -> f64 {
-        self.value.hi()
     }
 }
 

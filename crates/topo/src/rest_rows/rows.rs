@@ -36,7 +36,7 @@ fn at(body: &Body<T>, v: VertexKey) -> Point3<f64> {
     use geom_core::spline::SpanLocate as _;
     let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
     p.map(|x| {
-        let (a, b) = x.structure_bracket().unwrap();
+        let (a, b) = x.unasked_ends().unwrap();
         geom::mid_param(a, b)
     })
 }
