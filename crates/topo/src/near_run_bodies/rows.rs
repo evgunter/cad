@@ -484,16 +484,18 @@ fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embeddi
 
 /// **[`read_pair`] of a body tier 3 refuses for an edge along a face at a
 /// vertex** ([`crate::ValidationError::EdgeAlongFaceUnread`]) and for
-/// nothing else, on the facts it kept: a tongue whose tip hangs in the band
+/// nothing else, `along` its vertex, edge and face, on the facts it kept: a tongue whose tip hangs in the band
 /// over `A` is closed there by an edge that never leaves the band of `A` or
 /// `B`, so the body is refused before the question is asked. The row reads
 /// the question's own answer to the same nearness.
-fn read_pair_refused_along(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embedding) {
+fn read_pair_refused_along(
+    what: &str,
+    built: &Built,
+    faces: [&str; 2],
+    along: &[[u64; 3]],
+) -> (Embedding, Embedding) {
     let geometric = crate::test_support::geometric_but(&built.body, tol(), |findings| {
-        !findings.is_empty()
-            && findings
-                .iter()
-                .all(|e| matches!(e, crate::ValidationError::EdgeAlongFaceUnread { .. }))
+        crate::test_support::flat_along(findings, along)
     })
     .unwrap_or_else(|e| panic!("{what}: tier 3 refuses an edge along a face alone: {e:?}"));
     ask(built, &geometric, faces)
@@ -1132,22 +1134,19 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
     // or more (ε up to `5e-8`); at a wider band its edge is in the band
     // and the body is not built.
     let micro = 5e-6 >= 10.0 * band();
-    // With each, whether tier 3 refuses its closing edge along a face: the
-    // set-back tongue's leaves the face at a sine decided over its length.
+    // With each, what tier 3 refuses: its closing edge along `A` at the
+    // vertex they share. The set-back tongue's leaves `A` at a sine decided
+    // over its length, and nothing is refused.
+    const CLOSING: [[u64; 3]; 1] = [[14, 20, 1]];
     let mut bodies = vec![
-        ("the tongue", the_tongue(h, 1e-2, 0.2, 1.5), true),
-        ("the tongue set back", the_tongue(h, 1e-2, 2.0, 1.5), false),
+        ("the tongue", the_tongue(h, 1e-2, 0.2, 1.5), &CLOSING[..]),
+        ("the tongue set back", the_tongue(h, 1e-2, 2.0, 1.5), &[]),
     ];
     if micro {
-        bodies.push(("the flap over A", the_tongue(h, 5e-6, 0.2, 1.5), true));
+        bodies.push(("the flap over A", the_tongue(h, 5e-6, 0.2, 1.5), &CLOSING));
     }
     for (what, built, along) in bodies {
-        let read = if along {
-            read_pair_refused_along
-        } else {
-            read_pair
-        };
-        let (pair, body) = read(what, &built, ["A", "B"]);
+        let (pair, body) = read_pair_refused_along(what, &built, ["A", "B"], along);
         assert!(
             names_a_part_in_band(&pair, h, &built, TONGUE_IN_BAND),
             "{what} at {SCALAR}: A, B: {pair:?}"
@@ -1220,7 +1219,12 @@ fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
 fn a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds() {
     let h = 0.5 * band();
     let built = the_notched_tongue(h);
-    let (pair, body) = read_pair_refused_along("the notched tongue", &built, ["A", "B"]);
+    let (pair, body) = read_pair_refused_along(
+        "the notched tongue",
+        &built,
+        ["A", "B"],
+        &[[12, 22, 7], [16, 23, 10]],
+    );
     assert!(
         names_a_part_in_band(&pair, h, &built, NOTCHED_TONGUE_IN_BAND),
         "the notched tongue at {SCALAR}: A, B: {pair:?}"

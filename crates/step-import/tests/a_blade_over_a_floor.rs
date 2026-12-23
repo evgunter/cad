@@ -79,20 +79,35 @@ impl W {
             rows.join(", ")
         ))
     }
-    fn face(&mut self, surf: u64, sense: &str, uses: &[(u64, bool)]) -> u64 {
-        let oes: Vec<String> = uses
-            .iter()
-            .map(|&(ec, fwd)| {
-                let s = if fwd { ".T." } else { ".F." };
-                format!(
-                    "#{}",
-                    self.emit(format!("ORIENTED_EDGE('', *, *, #{ec}, {s});"))
-                )
-            })
-            .collect();
-        let lp = self.emit(format!("EDGE_LOOP('', ({}));", oes.join(", ")));
-        let b = self.emit(format!("FACE_OUTER_BOUND('', #{lp}, .T.);"));
-        self.emit(format!("ADVANCED_FACE('', (#{b}), #{surf}, {sense});"))
+    /// A face of `loops`, the outer one first.
+    fn face(&mut self, surf: u64, sense: &str, loops: &[Vec<(u64, bool)>]) -> u64 {
+        let mut bounds = Vec::new();
+        for (i, uses) in loops.iter().enumerate() {
+            let oes: Vec<String> = uses
+                .iter()
+                .map(|&(ec, fwd)| {
+                    let s = if fwd { ".T." } else { ".F." };
+                    format!(
+                        "#{}",
+                        self.emit(format!("ORIENTED_EDGE('', *, *, #{ec}, {s});"))
+                    )
+                })
+                .collect();
+            let lp = self.emit(format!("EDGE_LOOP('', ({}));", oes.join(", ")));
+            let kind = if i == 0 {
+                "FACE_OUTER_BOUND"
+            } else {
+                "FACE_BOUND"
+            };
+            bounds.push(format!(
+                "#{}",
+                self.emit(format!("{kind}('', #{lp}, .T.);"))
+            ));
+        }
+        self.emit(format!(
+            "ADVANCED_FACE('', ({}), #{surf}, {sense});",
+            bounds.join(", ")
+        ))
     }
     fn placement(&mut self, at: P, n: P, r: P) -> u64 {
         let c = self.pt(at);
@@ -298,7 +313,8 @@ struct Solid<'a> {
     edge: Edge,
     /// The places of the spline edge, each from its end at `x = 0`, by `y`.
     splines: Vec<(&'a str, &'a str, f64)>,
-    /// The plane faces: a loop and the outward normal.
+    /// The plane faces: a loop, any further ones each after a [`RING`], and
+    /// the outward normal.
     planes: Vec<(Vec<&'a str>, P)>,
     /// The ruled faces: a loop, the two edges by index, and whether
     /// the chart's normal is outward.
@@ -319,17 +335,21 @@ impl Solid<'_> {
         let loops = self.planes.iter().map(|(lp, n)| (lp, Err(*n)));
         let ruled = self.ruled.iter().map(|(lp, q, up)| (lp, Ok((*q, *up))));
         for (lp, kind) in loops.chain(ruled) {
-            let mut uses = Vec::new();
-            for (i, &a) in lp.iter().enumerate() {
-                let b = lp[(i + 1) % lp.len()];
-                if let Some(&e) = edges.get(&(b, a)) {
-                    uses.push((e, false));
-                } else {
-                    let e = *edges
-                        .entry((a, b))
-                        .or_insert_with(|| w.edge(vert[a], at[a], vert[b], at[b]));
-                    uses.push((e, true));
+            let mut loops = Vec::new();
+            for ring in lp.split(|n| *n == RING) {
+                let mut uses = Vec::new();
+                for (i, &a) in ring.iter().enumerate() {
+                    let b = ring[(i + 1) % ring.len()];
+                    if let Some(&e) = edges.get(&(b, a)) {
+                        uses.push((e, false));
+                    } else {
+                        let e = *edges
+                            .entry((a, b))
+                            .or_insert_with(|| w.edge(vert[a], at[a], vert[b], at[b]));
+                        uses.push((e, true));
+                    }
                 }
+                loops.push(uses);
             }
             let (surface, sense) = match kind {
                 Err(n) => {
@@ -345,7 +365,7 @@ impl Solid<'_> {
                     (s, if up { ".T." } else { ".F." })
                 }
             };
-            faces.push(w.face(surface, sense, &uses));
+            faces.push(w.face(surface, sense, &loops));
         }
         let fl: Vec<String> = faces.iter().map(|k| format!("#{k}")).collect();
         let shell = w.emit(format!("CLOSED_SHELL('', ({}));", fl.join(", ")));
@@ -378,6 +398,9 @@ impl Solid<'_> {
         )
     }
 }
+
+/// Between two loops of one face in a [`Solid`]'s plane.
+const RING: &str = "ring";
 
 const X: P = (1.0, 0.0, 0.0);
 const Y: P = (0.0, 1.0, 0.0);
@@ -438,30 +461,43 @@ fn blade(edge: Edge) -> Solid<'static> {
     }
 }
 
-/// **[`blade`] with its slot closed at both ends of the edge**: the edge
-/// ends at the floor's far side, at a vertex of the floor.
+/// **[`blade`] with its slot closed at both ends of the edge**: a hole
+/// through the block, walled at `x = 4` as at the origin, where the edge
+/// ends at a vertex of the floor.
 fn closed(edge: Edge) -> Solid<'static> {
     let mut solid = blade(edge);
-    solid.points.retain(|(n, _)| *n != "dm");
-    solid.points.push(("cm", (4.0, 0.0, 0.0)));
-    for (_, end, _) in &mut solid.splines {
-        if *end == "dm" {
-            *end = "cm";
+    for (name, at) in &mut solid.points {
+        if name.starts_with('b') {
+            at.0 = 5.0;
+        }
+        if *name == "dm" {
+            *name = "cm";
         }
     }
-    let plane_loops = solid.planes.iter_mut().map(|(l, _)| l);
-    let ruled_loops = solid.ruled.iter_mut().map(|(l, ..)| l);
-    for l in plane_loops.chain(ruled_loops) {
-        for n in l.iter_mut().filter(|n| **n == "dm") {
-            *n = "cm";
-        }
-        // The floor's far side, split at its middle, either way along it.
-        for (p, q) in [("c0", "c1"), ("c1", "c0")] {
-            if let Some(i) = l.windows(2).position(|w| w == [p, q]) {
-                l.insert(i + 1, "cm");
-            }
-        }
-    }
+    solid.splines[1].1 = "cm";
+    solid.planes = vec![
+        (vec!["a0", "a3", "a2", "a1"], minus(X)),
+        (vec!["a0", "a1", "b1", "b0"], minus(Z)),
+        (vec!["a3", "b3", "b2", "a2"], Z),
+        (
+            vec!["a0", "b0", "b3", "a3", RING, "c0", "e0", "g0", "d0"],
+            minus(Y),
+        ),
+        (
+            vec!["a1", "a2", "b2", "b1", RING, "d1", "g1", "e1", "c1"],
+            Y,
+        ),
+        (vec!["b0", "b1", "b2", "b3"], X),
+        (vec!["e0", "o", "g0"], X),
+        (vec!["o", "e1", "g1"], X),
+        (vec!["c0", "d0", "cm"], minus(X)),
+        (vec!["cm", "d1", "c1"], minus(X)),
+        (vec!["o", "e0", "c0", "cm", "c1", "e1"], Z),
+    ];
+    solid.ruled = vec![
+        (vec!["g0", "o", "cm", "d0"], [0, 1], false),
+        (vec!["o", "g1", "d1", "cm"], [1, 2], false),
+    ];
     solid
 }
 

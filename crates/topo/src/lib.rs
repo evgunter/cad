@@ -1334,6 +1334,34 @@ pub mod test_support {
         })
     }
 
+    /// **Whether `findings` are exactly these edges flat along a face at a
+    /// vertex** ([`crate::AlongRefused::Flat`]), each by the slots of its
+    /// vertex, edge and face, in any order: for a row whose body tier 3
+    /// refuses for nothing else.
+    #[cfg(test)]
+    pub(crate) fn flat_along(findings: &[crate::ValidationError], at: &[[u64; 3]]) -> bool {
+        use slotmap::Key;
+        fn slot(k: impl Key) -> u64 {
+            k.data().as_ffi() & u64::from(u32::MAX)
+        }
+        let mut found: Vec<[u64; 3]> = findings
+            .iter()
+            .filter_map(|e| match e {
+                crate::ValidationError::EdgeAlongFaceUnread {
+                    vertex,
+                    edge,
+                    face,
+                    cause: crate::AlongRefused::Flat,
+                } => Some([slot(*vertex), slot(*edge), slot(*face)]),
+                _ => None,
+            })
+            .collect();
+        let mut want = at.to_vec();
+        found.sort_unstable();
+        want.sort_unstable();
+        found.len() == findings.len() && found == want
+    }
+
     /// **Tier 3's facts on a body it refuses for `expected` findings**:
     /// for a row that asks the embedding question of a body tier 3 refuses
     /// at rest ([`crate::validate::ConstructionFacts`]). The facts are the

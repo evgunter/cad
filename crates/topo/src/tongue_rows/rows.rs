@@ -586,15 +586,12 @@ fn the_pair_read(
 /// [`the_pair_read`] of a body tier 3 refuses for an edge that never leaves
 /// the band of a face it runs along from a vertex
 /// ([`crate::ValidationError::EdgeAlongFaceUnread`]) and for nothing else,
-/// on the facts it kept.
+/// the dip's two such edges, on the facts it kept.
 fn the_pair_read_refused_along(
     build: impl FnOnce() -> Built,
 ) -> Result<crate::clearance::EmbeddingReport, Unbuilt> {
     the_pair_read_but(build, |findings| {
-        !findings.is_empty()
-            && findings
-                .iter()
-                .all(|e| matches!(e, crate::ValidationError::EdgeAlongFaceUnread { .. }))
+        crate::test_support::flat_along(findings, &[[12, 26, 7], [13, 24, 7]])
     })
 }
 
