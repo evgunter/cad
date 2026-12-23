@@ -2139,3 +2139,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - The rule is now one: a place is a vertex up to what the operation has recorded as one place, and two straight edges between the same two places bound nothing, whoever minted them. The lane first checks that the record is there. The same reviewer reads the fix.
 - **10084**: its rows agree with main in every decision count, 48 rows. Its merge with today's main is being checked here.
 - **The tilted cut's repair** is read ahead of its PR. The whole span is read now, so three far readings could newly refuse a crossing: a member not read, a meeting whose way there is undecided, a fault. The lane answers for each in the PR's body.
+
+## 2026-12-23 15:08Z — 10084 merged
+
+- **10084** (the refusals that blamed a sound operand) merged as `f78581230bf`. On its merge with main: 9,157 of 9,157 in `geom-brep` and `topo`, and all 35 parity rows that were run.
+- **10086**: its lane ran the whole gate script and found one more fault, a closure that a ratchet counts; its earlier "all gates clean" had compared with nothing. It fixes that and starts its suites again. The red fuzz row in `curve_face` is main's own, on the same seed, and the lane files it to GREEN.
+- **10104**: the reviewer's fuzz of 1,722 ops is on its rows branch, for the lane to run on the fix.
+- Filed to ONEROUND: a plain build of `topo` warns twice since PR 9907 (P3).
