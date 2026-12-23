@@ -11,16 +11,21 @@ use super::*;
 
 type Boxed = geom_core::Sym<Interval>;
 
-/// The box scalars, each with how it takes a parameter over a bracket.
+/// The box scalars, each with how it takes a parameter over a bracket and
+/// gives one back.
 trait Over: Decide + crate::props::AtRestPolicy {
     const LANE: &'static str;
     fn over(name: &str, lo: f64, hi: f64) -> Self;
+    fn bracket(self) -> (f64, f64);
 }
 
 impl Over for Interval {
     const LANE: &'static str = "Interval";
     fn over(_: &str, lo: f64, hi: f64) -> Self {
         Interval::from_bounds(lo, hi)
+    }
+    fn bracket(self) -> (f64, f64) {
+        (geom_core::Bounds::lo(self), geom_core::Bounds::hi(self))
     }
 }
 
@@ -29,6 +34,9 @@ impl Over for Boxed {
     fn over(name: &str, lo: f64, hi: f64) -> Self {
         let symbol = geom_core::ParamSymbol::new(test_utils::symbol_id(name));
         Boxed::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
+    }
+    fn bracket(self) -> (f64, f64) {
+        (geom_core::Bounds::lo(self), geom_core::Bounds::hi(self))
     }
 }
 
@@ -222,20 +230,16 @@ struct Lap {
     turned: bool,
 }
 
-type Read = Option<Option<(f64, f64, f64, f64)>>;
+type Read = Option<Option<((f64, f64), (f64, f64))>>;
 
-fn read_lap<T: Over>(l: &Lap, h: [f64; 4], band: Band) -> Read
-where
-    T: geom_core::Bounds,
-{
+fn read_lap<T: Over>(l: &Lap, h: [f64; 4], band: Band) -> Read {
     let v = |name: &str, at: f64, h: f64| T::over(name, at - h, at + h);
     let (from, length) = (
         v("from", l.from, h[0]),
         v("length", l.length, h[1].min(l.length)),
     );
     let (g0, g1) = (v("g0", l.g.0, h[2]), v("g1", l.g.1, h[3]));
-    lap(l, from, length, (g0, g1), band)
-        .map(|o| o.map(|(lo, hi)| (lo.lo(), lo.hi(), hi.lo(), hi.hi())))
+    lap(l, from, length, (g0, g1), band).map(|o| o.map(|(lo, hi)| (lo.bracket(), hi.bracket())))
 }
 
 fn lap<T: Decide>(l: &Lap, from: T, length: T, g: (T, T), band: Band) -> Option<Option<(T, T)>> {
@@ -342,7 +346,7 @@ fn a_boxs_overlap_answer_is_every_members() {
             let wrong = match got {
                 None => false,
                 Some(None) => max > 3.01 * eps,
-                Some(Some((a, b, c, d))) => {
+                Some(Some(((a, b), (c, d)))) => {
                     let (lo, hi) = (l.from + l.g.0.max(0.0), l.from + l.length + l.g.1.min(0.0));
                     min < (K - 2.01) * eps
                         || lo < a - 1.01 * eps
