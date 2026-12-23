@@ -4,4 +4,5 @@
 - Dispatched 2026-12-23. Protocol `docs/DESIGN-FORK-PROTOCOL.md` as of that date's main.
 - Arm byte 196: not below 86, so two designers.
 - Label byte 60: even, so Opus is A and Fable is B.
-- Exact versions: recorded when the reports arrive.
+- Versions, as the transcripts report them: A Opus 5.6, B Fable 5.2.
+- First reports: `A-round1.md`, `B-round1.md`.
