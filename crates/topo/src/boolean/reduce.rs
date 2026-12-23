@@ -11677,7 +11677,9 @@ mod end_rule_rows {
     /// [`wall_crossing`] of the span of the line that enters the unit
     /// ball at `at`, a point of the cap below `z = 0.5`, `along` zero
     /// bands along from its start, heading along `d`; the span stops
-    /// short of the line's other root.
+    /// short of the line's other root and decided off the sphere at every
+    /// `ε` the rows run at (about `50ε` inside the ball at `ε = 1e-6` and
+    /// the rows' shallowest slope, `0.01`).
     fn read(at: Point3<f64>, d: Vec3<f64>, along: f64) -> Result<SpanVerdict<f64>, BooleanError> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
@@ -11697,7 +11699,7 @@ mod end_rule_rows {
             &sphere,
             &line,
             0.0,
-            1e-3,
+            1e-2,
             band,
             &super::door_escalates,
         )
