@@ -1124,3 +1124,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-23 11:49Z — PR 10023 has PR 10014's test gap, found by its own lane: on the lift of a cut or slit face, four broken versions leave 987 fast tests green (piece order, a piece's turn, a ring's walk reversed, `Walk::tied` never set). No wrong listing found. Rows go in its fix pass, after both reviews; the head stays frozen.
 - 2026-12-23 11:50Z — Check-in. Gate cb999c9339 (PR 9876 in); busy mode still on; no lane idle without a run. Main's gate scripts pass on 2c673e2a6d, which holds PR 9971; clippy still running. Next check-in 12:55Z.
 - 2026-12-23 11:51Z — PR 10023: R2's report is in, APPROVE-WITH-FIXES, no MAJOR, no wrong certificate in 210,000 cone pairs at three ε. Held until R1's arrives; nothing passed on to the lane.
+- 2026-12-23 11:52Z — Main at 2c673e2a6d (PR 9971 in): clippy exit 0, gate scripts exit 0. That stands in for the hosted lint my merge cancelled.
