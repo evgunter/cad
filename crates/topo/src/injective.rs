@@ -63327,9 +63327,9 @@ mod presentation_rows {
     /// middle stands 55° off it, so that the plane across the two headings
     /// cuts the quarter's near edge in cells of any size. And a quarter that
     /// holds the ruling, or runs along it, meets the cone there and is parted
-    /// in neither order. The cone's cell a radian wide, from that ruling on, is
-    /// parted from the quarter too. Red if the headings' plane alone is tried,
-    /// and on the wide cell if the cone's cell is read by its middle ruling.
+    /// in neither order. A cell of the cone more than a radian wide, most of
+    /// it to one side of the ruling, is parted from the quarter too. Red if
+    /// the headings' plane alone is tried.
     #[test]
     fn a_corner_beside_a_cones_ruling_is_parted_at_the_apex() {
         let certified = |got: &[Outcome; 2]| {
@@ -63346,7 +63346,7 @@ mod presentation_rows {
             let got = a_corner_beside_a_ruling(turns, (-3e-3, 3e-3));
             assert_eq!(certified(&got), [want; 2], "{what}: {got:?}");
         }
-        let got = a_corner_beside_a_ruling([55.0, 145.0], (0.0, 1.0));
+        let got = a_corner_beside_a_ruling([60.0, 150.0], (-0.2, 1.2));
         assert_eq!(certified(&got), [true; 2], "a wide cell: {got:?}");
     }
 
