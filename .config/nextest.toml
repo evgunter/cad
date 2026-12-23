@@ -1785,6 +1785,10 @@ failure-output = "immediate-final"
 # past the bar when PR 9734's fix pass edited its file's module doc (the
 # gate's re-run alone, PR 9734's first head, run 50789251559):
 #    0.657 s sweep::all four_crossings_on_one_section_circle::a_slab_crossing_one_section_circle_four_times_builds_under_every_boolean
+# Two drums touching at a recorded pair of vertices, each tangent pair of
+# faces asked (local, opt 1, in a run of the whole fast set beside a build):
+#    0.50 s  topo tied_vertex::across_rows::faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie
+#    2.7 s   topo tied_vertex::across_rows::faces_that_overlap_at_a_recorded_pair_are_not_embedded
 # The quieting rule held on sphere pairs, a ball on a plate and a
 # chamfered press fit, every candidate pair authored and run, and the
 # loud sphere and aligned-seam rows (a 4-core box another build was
@@ -1802,6 +1806,7 @@ not (
   (binary_id(sweep::all) & (test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses))) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |
+  (binary_id(topo) & (test(=tied_vertex::across_rows::faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie) | test(=tied_vertex::across_rows::faces_that_overlap_at_a_recorded_pair_are_not_embedded))) |
   (binary_id(topo) & (test(=record_ties::a_recorded_slit_is_shared_and_only_there) | test(=record_ties::a_recorded_span_is_shared_and_only_there) | test(=record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else) | test(=record_ties::two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only))) |
   (binary_id(sweep::all) & test(=shell_cavity_embedded::the_curved_dumbbell_refuses_its_neck_at_f64)) |
   (binary_id(topo) & (test(=rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_f64::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=rest_rows::at_interval::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets))) |
