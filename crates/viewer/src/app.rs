@@ -12100,11 +12100,29 @@ mod properties_pane_tests {
     /// One frame drawn as a window at a scale draws it.
     struct Shot {
         passes: u64,
-        /// Whether egui's warning of repeated passes was painted.
+        /// Whether egui's warning of repeated passes, or of one id used
+        /// twice, was painted.
         warned: bool,
         /// Whether another frame was asked for at once.
         asks: bool,
-        overflows: bool,
+        /// The overflow line's count, where it is drawn.
+        line: Option<String>,
+        /// Where each callout and the overflow line stand.
+        areas: Vec<egui::Rect>,
+        viewport: egui::Rect,
+        /// The dots the drawn callouts' leaders start from.
+        dots: Vec<egui::Pos2>,
+        /// Whether a callout is painted before a shadow or a stand-in's
+        /// caption, which then lies over it.
+        words_under: bool,
+    }
+
+    /// Each shape in `shape`, in the order painted.
+    fn each_shape<'a>(shape: &'a egui::Shape, out: &mut Vec<&'a egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| each_shape(shape, out)),
+            shape => out.push(shape),
+        }
     }
 
     /// Draw one frame at `scale`, `dt` seconds after the last, the
@@ -12132,37 +12150,165 @@ mod properties_pane_tests {
             .into_iter()
             .map(|landed| (landed.text, landed.allocated))
             .collect();
+        let viewport = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Callback(callback) => Some(callback.rect),
+                _ => None,
+            })
+            .expect("the picture is drawn");
+        let ids: Vec<egui::Id> = driven
+            .app
+            .session
+            .failed_rows()
+            .iter()
+            .map(|(node, _)| crate::pane::viewport::callout_area(*node))
+            .chain([crate::pane::viewport::overflow_area()])
+            .collect();
+        let areas = driven.ctx.memory(|memory| {
+            ids.iter()
+                .filter(|id| {
+                    let layer = egui::LayerId::new(egui::Order::Foreground, **id);
+                    memory.areas().is_visible(&layer)
+                })
+                .filter_map(|id| memory.area_rect(*id))
+                .collect()
+        });
+        let dots = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Circle(circle) if circle.radius == 4.0 => Some(circle.center),
+                _ => None,
+            })
+            .collect();
+        let areas: Vec<egui::Rect> = areas;
+        let mut painted = Vec::new();
+        for clipped in &output.shapes {
+            each_shape(&clipped.shape, &mut painted);
+        }
+        let caption = |shape: &egui::Shape| matches!(shape, egui::Shape::Text(text) if text.galley.text().starts_with("showing "));
+        // A callout's own frame, the picture's own words aside.
+        let first = painted.iter().position(|shape| match shape {
+            egui::Shape::Rect(rect) if rect.blur_width == 0.0 => areas.iter().any(|area| {
+                let off = (rect.rect.min - area.min).abs() + (rect.rect.max - area.max).abs();
+                off.max_elem() < 4.0
+            }),
+            _ => false,
+        });
+        assert_eq!(first.is_some(), !areas.is_empty(), "each area has a frame");
+        let under = painted.iter().rposition(|shape| {
+            caption(shape) || matches!(shape, egui::Shape::Rect(rect) if rect.blur_width > 0.0)
+        });
+        let words_under = first.zip(under).is_some_and(|(first, under)| first < under);
         Shot {
+            words_under,
             passes: driven.ctx.cumulative_pass_nr() - before,
-            warned: runs.iter().any(|(run, _)| run.contains("PERF WARNING")),
+            warned: runs
+                .iter()
+                .any(|(run, _)| run.contains("PERF WARNING") || run.starts_with('🔥')),
             asks: output.viewport_output[&egui::ViewportId::ROOT].repaint_delay
                 < std::time::Duration::from_millis(50),
-            overflows: overflows(&runs),
+            line: runs
+                .iter()
+                .find(|(run, _)| run.starts_with("and ") && run.contains(" more failure"))
+                .map(|(run, _)| run.clone()),
+            areas,
+            viewport,
+            dots,
         }
     }
 
-    /// **What is wrong with `driven` left alone at `scale`**, empty when
-    /// nothing is. Frames are drawn only while one is asked for, as a
-    /// real window's are; that must end, and every frame after it takes
-    /// one pass and paints no warning.
-    fn left_alone_faults(driven: &mut Driven, scale: f32, at: &str) -> Vec<String> {
+    /// What is wrong with one frame's layout: more than one callout, over
+    /// a third of the viewport; a shadow or a caption over a callout; a callout or the line over
+    /// another or past the viewport's edge, a callout over the point a
+    /// drawn callout's leader starts from, or the line out of the
+    /// viewport's top right corner.
+    fn laid_out_faults(drawn: &Shot, at: &str) -> Vec<String> {
         let mut faults = Vec::new();
-        let asked = (0..60)
-            .take_while(|_| shot(driven, scale, 0.016).asks)
-            .count();
-        if asked == 60 {
-            faults.push(format!("{at}: still asking for frames after 60"));
+        if drawn.words_under {
+            faults.push(format!("{at}: a shadow or a caption over a callout"));
         }
-        for frame in 0..6 {
-            let drawn = shot(driven, scale, 1.0);
-            if drawn.passes != 1 {
+        // The line's area is the last.
+        let line = drawn.line.is_some().then(|| drawn.areas.len() - 1);
+        if let Some(line) = line {
+            let corner = drawn.viewport.right_top() + egui::vec2(-8.0, 8.0);
+            let off = drawn.areas[line].right_top() - corner;
+            // A pixel, at the coarsest scale drawn here.
+            if off.x.abs().max(off.y.abs()) > 1.5 {
+                faults.push(format!("{at}: the line is {off:?} from its corner"));
+            }
+            // One row of a width the viewport alone decides.
+            let size = drawn.areas[line].size();
+            let wide = (drawn.viewport.width() - 16.0).min(240.0);
+            if (size.x - wide).abs() > 0.1 || size.y > 40.0 {
                 faults.push(format!(
-                    "{at}, still frame {frame}: {} passes",
-                    drawn.passes
+                    "{at}: the line is {size:?}, not {wide} wide and a row"
                 ));
             }
+        }
+        let callouts = &drawn.areas[..line.unwrap_or(drawn.areas.len())];
+        let taken: f32 = callouts.iter().map(egui::Rect::area).sum();
+        if callouts.len() > 1 && taken > drawn.viewport.area() / 3.0 + 1.0 {
+            faults.push(format!(
+                "{at}: {} callouts take {taken} of {}",
+                callouts.len(),
+                drawn.viewport.area()
+            ));
+        }
+        for (i, a) in drawn.areas.iter().enumerate() {
+            for b in &drawn.areas[i + 1..] {
+                let over = a.intersect(*b);
+                if over.width() > 1.0 && over.height() > 1.0 {
+                    faults.push(format!("{at}: {a:?} over {b:?}"));
+                }
+            }
+            if !drawn.viewport.expand(0.1).contains_rect(*a) {
+                faults.push(format!("{at}: {a:?} past {:?}", drawn.viewport));
+            }
+            for dot in drawn.dots.iter().filter(|dot| a.contains(**dot)) {
+                if Some(i) == line {
+                    continue;
+                }
+                faults.push(format!("{at}: {a:?} over the anchor {dot:?}"));
+            }
+        }
+        faults
+    }
+
+    /// **What is wrong with `driven` left alone at `scale`**, empty when
+    /// nothing is. Its first frame takes one pass and is already the
+    /// layout every later one draws, to the bit, and that layout is
+    /// sound ([`laid_out_faults`]). Frames are drawn while one is asked
+    /// for, as a real window's are, and that ends.
+    fn left_alone_faults(driven: &mut Driven, scale: f32, at: &str) -> Vec<String> {
+        let first = shot(driven, scale, 0.016);
+        let mut faults = laid_out_faults(&first, at);
+        if first.passes != 1 {
+            faults.push(format!("{at}, its first frame: {} passes", first.passes));
+        }
+        let mut asks = first.asks;
+        for frame in 1..=66 {
+            if !asks && frame <= 60 {
+                continue;
+            }
+            let drawn = shot(driven, scale, if asks { 0.016 } else { 1.0 });
+            asks = drawn.asks;
+            if frame == 60 && asks {
+                faults.push(format!("{at}: still asking for frames after 60"));
+            }
+            if drawn.passes != 1 {
+                faults.push(format!("{at}, frame {frame}: {} passes", drawn.passes));
+            }
             if drawn.warned {
-                faults.push(format!("{at}, still frame {frame}: egui's warning painted"));
+                faults.push(format!("{at}, frame {frame}: egui's warning painted"));
+            }
+            if first.areas != drawn.areas || first.line != drawn.line {
+                faults.push(format!(
+                    "{at}, frame {frame}: drawn first as {:?} {:?}, then {:?} {:?}",
+                    first.line, first.areas, drawn.line, drawn.areas
+                ));
             }
         }
         faults
@@ -12286,7 +12432,7 @@ mod properties_pane_tests {
                     );
                     faults.extend(left_alone_faults(&mut driven, scale, &at));
                     layouts += 1;
-                    lines += usize::from(shot(&mut driven, scale, 1.0).overflows);
+                    lines += usize::from(shot(&mut driven, scale, 1.0).line.is_some());
                 }
             }
         }
@@ -12297,13 +12443,329 @@ mod properties_pane_tests {
         faults
     }
 
-    /// **No seeded layout takes a second pass at rest**, nor asks for
-    /// frames without end, nor paints egui's warning: up to nine
-    /// failures under long, short and unspaced names, over windows,
-    /// scales, zooms, views and themes.
+    /// **Every seeded layout of failures is drawn once and is sound**
+    /// ([`left_alone_faults`]): up to nine failures under long, short
+    /// and unspaced names, over windows, scales, views and themes.
     #[test]
-    fn no_seeded_layout_of_failures_takes_a_second_pass_at_rest() {
-        let faults = [seeded(&[0, 1, 102], false), seeded(&[3104], true)].concat();
+    fn every_seeded_layout_of_failures_is_drawn_once_and_is_sound() {
+        let faults = seeded(&[0, 1, 102], false);
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// The same at egui's zoom steps, where a point is no whole number
+    /// of pixels.
+    #[test]
+    fn every_seeded_layout_of_failures_at_a_zoom_is_drawn_once_and_is_sound() {
+        let faults = seeded(&[3011, 3014, 3104, 3116], true);
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// **The copies laid out for their sizes are out of reach**: they
+    /// are hidden from a screen reader, which is told of each callout
+    /// once, and take no click from the toolbar in the window's top left
+    /// corner, where a copy at the origin would cover it.
+    #[test]
+    fn a_callouts_measured_copy_takes_no_click_and_is_told_to_no_screen_reader() {
+        let mut driven = failing(WINDOW, 1, 1);
+        driven.ctx.enable_accesskit();
+        driven.quiet();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, driven.window)),
+            time: Some(driven.time + 1.0),
+            ..Default::default()
+        };
+        let (app, frame) = (&mut driven.app, &mut driven.frame);
+        let output = driven
+            .ctx
+            .run_ui(input, |ui| eframe::App::ui(app, ui, frame));
+        let told = output
+            .platform_output
+            .accesskit_update
+            .expect("a screen reader is told of the frame");
+        let nodes: std::collections::BTreeMap<_, _> = told.nodes.iter().cloned().collect();
+        let mut read = vec![told.tree.as_ref().expect("a tree").root];
+        let mut controls = 0;
+        while let Some(node) = read.pop().and_then(|id| nodes.get(&id)) {
+            if node.is_hidden() {
+                continue;
+            }
+            controls += usize::from(node.label() == Some("×"));
+            read.extend(node.children());
+        }
+        let laid_out = nodes.values().filter(|n| n.label() == Some("×")).count();
+        assert_eq!((controls, laid_out), (2, 4), "read, and laid out");
+
+        let mut driven = failing(WINDOW, 1, 1);
+        let (_, undo) = driven
+            .quiet()
+            .into_iter()
+            .find(|(run, _)| run == "Undo")
+            .expect("the toolbar's Undo");
+        let copies = shot(&mut driven, 1.0, 1.0).areas;
+        assert!(
+            copies.iter().any(|drawn| {
+                egui::Rect::from_min_size(egui::Pos2::ZERO, drawn.size()).contains(undo.center())
+            }),
+            "the premise: Undo, at {undo:?}, would be under a copy at the origin"
+        );
+        driven.click_at(undo.center());
+        driven.settle();
+        assert_eq!(
+            driven.app.session.failed_rows().len(),
+            1,
+            "Undo took the click"
+        );
+    }
+
+    /// **A callout is there to click on the frame after it is first
+    /// drawn**: its control puts it away, and a name in the overflow
+    /// line selects its node.
+    #[test]
+    fn a_callout_takes_its_clicks() {
+        let mut driven = failing(WINDOW, 1, 1);
+        let before = shot(&mut driven, 1.0, 1.0).areas.len();
+        let away = driven
+            .quiet()
+            .into_iter()
+            .find(|(run, _)| run == "×")
+            .expect("a put-away control")
+            .1;
+        driven.click_at(away.center());
+        assert_eq!(
+            (before, shot(&mut driven, 1.0, 1.0).areas.len()),
+            (2, 1),
+            "one callout is put away"
+        );
+
+        let mut driven = failing(egui::vec2(460.0, 360.0), 0, 4);
+        let names: Vec<String> = (0..4).map(|i| format!("runner {i}")).collect();
+        label_failures(&mut driven, &names);
+        let painted = driven.quiet();
+        assert!(overflows(&painted), "the premise: an overflow line");
+        let link = shot(&mut driven, 1.0, 1.0);
+        let line = *link.areas.last().expect("the line's area");
+        let (name, at) = painted
+            .into_iter()
+            .find(|(run, rect)| names.contains(run) && line.contains_rect(*rect))
+            .expect("a name in the line");
+        // A wrapped run's rect starts at its line's start: its last
+        // characters are its own.
+        driven.click_at(at.right_center() - egui::vec2(4.0, 0.0));
+        driven.settle();
+        let on = names.iter().position(|n| *n == name).expect("a name");
+        let node = driven.app.session.failed_rows()[on].0;
+        assert_eq!(
+            driven.app.session.selection(),
+            &crate::session::Selection::Node(node)
+        );
+    }
+
+    /// **The overflow line keeps its corner as the view moves**: the
+    /// plate panned a few points a frame, so its failed edges cross the
+    /// viewport at several heights, the line's corner among them. The
+    /// line says no point of the picture, so none moves it, and every
+    /// frame is sound ([`laid_out_faults`]).
+    #[test]
+    fn the_overflow_line_keeps_its_corner_as_the_view_moves() {
+        let mut driven = failing(egui::vec2(900.0, 500.0), 2, 5);
+        let home = driven.app.camera;
+        let mut faults = Vec::new();
+        for up in [-0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03] {
+            for step in -70..70 {
+                driven.app.camera = crate::camera::apply(
+                    &home,
+                    &crate::camera::CameraOp::Pan {
+                        right: f64::from(step) * 0.001,
+                        up,
+                    },
+                )
+                .expect("a pan");
+                let drawn = shot(&mut driven, 1.0, 0.016);
+                let at = format!("panned {step} steps at {up}");
+                assert!(drawn.line.is_some(), "the premise: a line, {at}");
+                faults.extend(laid_out_faults(&drawn, &at));
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// **The overflow line leads with its count, and its hover names
+    /// every failure in it**, the ones its row has no room for among
+    /// them; the row says it was cut.
+    #[test]
+    fn the_overflow_lines_hover_names_every_failure_in_it() {
+        let mut driven = failing(egui::vec2(900.0, 360.0), 0, 8);
+        let names: Vec<String> = (0..8)
+            .map(|i| format!("intake manifold runner {i}"))
+            .collect();
+        label_failures(&mut driven, &names);
+        let drawn = shot(&mut driven, 1.0, 1.0);
+        let count = drawn.line.clone().expect("the premise: an overflow line");
+        let row = *drawn.areas.last().expect("the line's area");
+        let painted = driven.quiet();
+        assert!(
+            painted
+                .iter()
+                .any(|(run, at)| run.ends_with('…') && row.contains(at.min)),
+            "the row is cut: {painted:?}"
+        );
+        // Over the count, and over a link.
+        for at in [
+            row.left_center() + egui::vec2(30.0, 0.0),
+            row.right_center() - egui::vec2(30.0, 0.0),
+        ] {
+            driven.quiet();
+            let hover: Vec<String> = driven
+                .hovered(at)
+                .into_iter()
+                .map(|(run, _)| run)
+                .filter(|run| run.starts_with(&count) && *run != count)
+                .collect();
+            assert_eq!(hover.len(), 1, "one hover at {at:?}: {hover:?}");
+            let said = names.iter().filter(|name| hover[0].contains(*name)).count();
+            assert!(
+                count.starts_with(&format!("and {said} more")),
+                "{count:?} names {said}: {hover:?}"
+            );
+        }
+    }
+
+    /// **The overflow line's hover is inside the window**, so every name
+    /// in it can be read in a narrow one.
+    #[test]
+    fn the_overflow_lines_hover_is_inside_a_narrow_window() {
+        let window = egui::vec2(460.0, 700.0);
+        let mut driven = failing(window, 4, 6);
+        let drawn = shot(&mut driven, 1.0, 1.0);
+        let count = drawn.line.clone().expect("the premise: an overflow line");
+        let row = *drawn.areas.last().expect("the line's area");
+        driven.quiet();
+        let hover = driven
+            .hovered(row.left_center() + egui::vec2(30.0, 0.0))
+            .into_iter()
+            .find(|(run, _)| run.starts_with(&count) && *run != count)
+            .expect("the premise: the hover")
+            .1;
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
+        assert!(screen.contains_rect(hover), "{hover:?} in {screen:?}");
+    }
+
+    /// **A tool window covers a stand-in's caption**, whichever was shown
+    /// first.
+    #[test]
+    fn a_tool_window_covers_a_stand_ins_caption() {
+        for window_first in [true, false] {
+            let window = egui::vec2(900.0, 500.0);
+            let mut driven = failing(window, usize::from(!window_first), 0);
+            driven.app.checks_shown = window_first;
+            shot(&mut driven, 1.0, 1.0);
+            if window_first {
+                let fresh = failing(window, 1, 0);
+                driven.app = fresh.app;
+            }
+            driven.app.checks_shown = true;
+            shot(&mut driven, 1.0, 1.0);
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
+            let first = |said: &str| painted.iter().position(|run| run.starts_with(said));
+            let caption = first("showing ").expect("the premise: a caption");
+            let title = first("Checks").expect("the premise: the window");
+            assert!(caption < title, "window first: {window_first}, {painted:?}");
+        }
+    }
+
+    /// **The hover of a line too long for a low window scrolls to its
+    /// last name**, the pointer on it.
+    #[test]
+    fn the_overflow_lines_hover_scrolls_in_a_low_window() {
+        let window = egui::vec2(1000.0, 160.0);
+        let mut driven = failing(window, 0, 30);
+        let names: Vec<String> = (0..30)
+            .map(|i| format!("a long name for an intake manifold runner {i}"))
+            .collect();
+        label_failures(&mut driven, &names);
+        let drawn = shot(&mut driven, 1.0, 1.0);
+        let count = drawn.line.clone().expect("the premise: an overflow line");
+        let row = *drawn.areas.last().expect("the line's area");
+        driven.quiet();
+        let hover = |painted: Vec<(String, egui::Rect)>| {
+            let said = painted
+                .into_iter()
+                .find(|(run, _)| run.starts_with(&count) && *run != count);
+            said.expect("the hover").1
+        };
+        let at = hover(driven.hovered(row.left_center() + egui::vec2(30.0, 0.0)));
+        assert!(at.bottom() > window.y, "the premise: too long, {at:?}");
+        let on = egui::pos2(at.center().x, window.y / 2.0);
+        driven.hovered(on);
+        for _ in 0..30 {
+            driven.frame(vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -100.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+        }
+        let end = hover(driven.hovered(on));
+        assert!(end.bottom() <= window.y, "{end:?} in {window:?}");
+    }
+
+    /// **A stand-in's caption lies under every callout by every route**,
+    /// though the caption is drawn first in one and a callout in another.
+    #[test]
+    fn a_caption_lies_under_the_callouts_by_every_route() {
+        let window = egui::vec2(900.0, 500.0);
+        let mut faults = Vec::new();
+        for from in [window, egui::vec2(100.0, 100.0), egui::vec2(300.0, 250.0)] {
+            let mut driven = failing(from, 4, 5);
+            driven.window = window;
+            shot(&mut driven, 1.0, 1.0);
+            let drawn = shot(&mut driven, 1.0, 1.0);
+            faults.extend(laid_out_faults(&drawn, &format!("from {from:?}")));
+            let painted = driven.quiet();
+            assert!(
+                painted.iter().any(|(run, _)| run.starts_with("showing ")),
+                "the premise: a stand-in's caption"
+            );
+        }
+        // The line's row is no wider than a very narrow viewport's room.
+        let mut driven = failing(egui::vec2(110.9, 317.0), 3, 5);
+        let drawn = shot(&mut driven, 0.8, 1.0);
+        faults.extend(laid_out_faults(&drawn, "a narrow viewport"));
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// **The same window says the same failures in the overflow line
+    /// whichever window it was reached from.**
+    #[test]
+    fn the_line_names_the_same_failures_by_every_route() {
+        let mut faults = Vec::new();
+        let mut lines = 0;
+        let mut dice = Dice(24_u64.wrapping_mul(15_485_863) + 3);
+        let (fillets, docked) = (dice.below(5), 1 + dice.below(5));
+        let mut driven = failing(WINDOW, fillets, docked);
+        for _ in 0..8 {
+            let window = egui::vec2(700.0 + 800.0 * dice.unit(), 300.0 + 500.0 * dice.unit());
+            let mut by = |routes: &[egui::Vec2]| {
+                for stop in routes {
+                    driven.window = *stop;
+                    left_alone_faults(&mut driven, 1.0, "");
+                }
+                driven.window = window;
+                let drawn = shot(&mut driven, 1.0, 1.0);
+                (drawn.line, drawn.areas)
+            };
+            let wide = by(&[egui::vec2(1600.0, 1200.0)]);
+            let narrow = by(&[egui::vec2(1600.0, 1200.0), egui::vec2(460.0, 400.0)]);
+            let nudged = by(&[window + egui::vec2(1.0, 0.0)]);
+            lines += usize::from(wide.0.is_some());
+            if wide != narrow || nudged != narrow {
+                faults.push(format!(
+                    "{fillets}+{docked} {window:?}: from a wide window {wide:?}, a narrow one \
+                     {narrow:?}, one a point wider {nudged:?}"
+                ));
+            }
+        }
+        assert!(lines > 0, "the premise: an overflow line");
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
@@ -12373,10 +12835,10 @@ mod properties_pane_tests {
     }
 
     /// **A failed elbow with a tube mated to it is still in a narrow
-    /// viewport**: its one failure has no room for a callout, and the
-    /// overflow line wraps, for the elbow's own name in the narrowest
-    /// windows and for a long label in a wider one, with a tool open and
-    /// without.
+    /// viewport**: its one failure is said in fewer points than a
+    /// callout runs to where there is room, wrapped, for the elbow's own
+    /// name in the narrowest windows and for a long label in a wider one,
+    /// with a tool open and without.
     #[test]
     fn a_failed_elbow_with_a_tube_mated_to_it_is_still_in_a_narrow_viewport() {
         let mut faults = Vec::new();
@@ -12396,11 +12858,128 @@ mod properties_pane_tests {
         driven.window = egui::vec2(460.0, 900.0);
         faults.extend(left_alone_faults(&mut driven, 1.5, "labelled"));
         assert!(
-            shot(&mut driven, 1.5, 1.0).overflows,
-            "the premise: the failure is in the overflow line"
+            !shot(&mut driven, 1.5, 1.0).areas.is_empty(),
+            "the premise: the failure is said on the picture"
         );
         driven.app.tools.open(crate::tools::ToolKind::Place);
         faults.extend(left_alone_faults(&mut driven, 1.5, "labelled, a tool open"));
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// **Every failure is said once**: in a callout, or by name in the
+    /// overflow line, whose count is of the ones it names.
+    #[test]
+    fn every_failure_is_in_a_callout_or_in_the_line() {
+        let mut faults = Vec::new();
+        let mut lines = 0;
+        let mut driven = failing(WINDOW, 4, 5);
+        let names: Vec<String> = (0..9).map(|i| format!("part{i}")).collect();
+        label_failures(&mut driven, &names);
+        for (w, h) in [(1280, 700), (900, 500), (460, 700), (700, 420), (300, 300)] {
+            driven.window = egui::vec2(w as f32, h as f32);
+            let drawn = shot(&mut driven, 1.0, 1.0);
+            let rows = driven.app.session.failed_rows();
+            let callouts = driven.ctx.memory(|memory| {
+                rows.iter()
+                    .map(|(node, _)| crate::pane::viewport::callout_area(*node))
+                    .filter(|id| {
+                        let layer = egui::LayerId::new(egui::Order::Foreground, *id);
+                        memory.areas().is_visible(&layer)
+                    })
+                    .count()
+            });
+            let said = drawn.line.as_ref().map_or(0, |line| {
+                let count = line.trim_start_matches("and ").split(' ').next();
+                count.and_then(|n| n.parse().ok()).expect("a count")
+            });
+            lines += usize::from(said > 0);
+            if callouts + said != rows.len() {
+                faults.push(format!(
+                    "{w}x{h}: {callouts} callouts and {:?}, of {}",
+                    drawn.line,
+                    rows.len()
+                ));
+            }
+        }
+        assert!(lines > 0, "the premise: an overflow line");
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// The overflow line's top right corner, where the line is drawn.
+    fn line_corner(driven: &mut Driven) -> Option<egui::Pos2> {
+        let drawn = shot(driven, 1.0, 1.0);
+        drawn.line.as_ref()?;
+        drawn.areas.last().map(egui::Rect::right_top)
+    }
+
+    /// **The overflow line stays where it is as the view moves**: it
+    /// comes and goes, but a pan of a few points carries it nowhere.
+    #[test]
+    fn the_overflow_line_does_not_jump_as_the_view_moves() {
+        use crate::camera::{CameraOp, apply};
+        let mut faults = Vec::new();
+        let mut lines = 0;
+        for up in [-0.030, -0.035, -0.040] {
+            let mut driven = failing(egui::vec2(900.0, 500.0), 2, 5);
+            let home = driven.app.camera;
+            driven.app.camera = apply(&home, &CameraOp::Pan { right: 0.02, up }).expect("a pan");
+            let mut was = line_corner(&mut driven);
+            for step in 0..140 {
+                let pan = CameraOp::Pan {
+                    right: -0.0008,
+                    up: 0.0,
+                };
+                driven.app.camera = apply(&driven.app.camera, &pan).expect("a pan");
+                let now = line_corner(&mut driven);
+                lines += usize::from(now.is_some());
+                if let (Some(was), Some(now)) = (was, now)
+                    && was.distance(now) > 20.0
+                {
+                    faults.push(format!("up {up}, step {step}: {was:?} to {now:?}"));
+                }
+                was = now;
+            }
+        }
+        assert!(lines > 0, "the premise: an overflow line");
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// **A failure that arrives moves no callout from under a resting
+    /// pointer**, where the overflow line comes with it.
+    #[test]
+    fn a_failure_arriving_moves_no_callout_under_the_pointer() {
+        let mut faults = Vec::new();
+        for (fillets, docked) in [(0, 3), (2, 2), (3, 4)] {
+            let mut driven = failing(WINDOW, fillets, docked);
+            driven.window = egui::vec2(460.0, 700.0);
+            let ids: Vec<egui::Id> = driven
+                .app
+                .session
+                .failed_rows()
+                .iter()
+                .map(|(node, _)| crate::pane::viewport::callout_area(*node))
+                .collect();
+            shot(&mut driven, 1.0, 1.0);
+            let stands = |driven: &Driven, id| {
+                let layer = egui::LayerId::new(egui::Order::Foreground, id);
+                driven.ctx.memory(|memory| {
+                    let shown = memory.areas().is_visible(&layer);
+                    shown.then(|| memory.area_rect(id)).flatten()
+                })
+            };
+            let was: Vec<_> = ids.iter().map(|id| stands(&driven, *id)).collect();
+            let under = was.iter().position(Option::is_some).expect("a callout");
+            driven.app.perform_batch(vec![SessionOp::AddExtrude {
+                profile: startup_node(0),
+                distance: crate::test_support::len(0.0),
+            }]);
+            driven.settle();
+            shot(&mut driven, 1.0, 1.0);
+            let now = stands(&driven, ids[under]);
+            if now != was[under] {
+                faults.push(format!("{fillets}+{docked}: {:?} to {now:?}", was[under]));
+            }
+        }
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
