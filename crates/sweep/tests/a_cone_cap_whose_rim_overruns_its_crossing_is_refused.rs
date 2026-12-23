@@ -32,7 +32,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, UnitVec3, Vec3};
 use profile::{ProfileLoop, RawLoop};
 use sweep::{Revolution, revolve};
-use topo::construction::{Construct as _, FaceSurface, Rechart};
+use topo::construction::{Construct as _, FaceSurface, MevSite, Rechart};
 use topo::{Body, Built, EulerOpError};
 
 use crate::revolve_common::{axis_y, validated};
@@ -136,7 +136,8 @@ fn split_at(body: &mut Body<f64>, t: f64, tol: Tol) {
 }
 
 /// The stub, its slanted cap described on the cone and its rim split `off`
-/// ε past each crossing.
+/// ε past each crossing, with the cone's apex a vertex of the cap: a ruling
+/// runs to it from the rim's vertex furthest from the crossings.
 fn coned(stub: &Body<f64>, off: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
     let mut b = Body::clone(stub);
     let node = 3.0 * FRAC_PI_4;
@@ -201,6 +202,21 @@ fn coned(stub: &Body<f64>, off: f64, tol: Tol) -> Result<Body<f64>, EulerOpError
         tol,
     )?;
     b.kvfs(seed.solid)?;
+    let (he, from) = b
+        .half_edges()
+        .filter(|(he, _)| b.face_of_half_edge(*he) == Some(cap))
+        .map(|(he, _)| (he, b.half_edge_start_point(he).unwrap()))
+        .min_by(|(_, p), (_, q)| p.y.abs().total_cmp(&q.y.abs()))
+        .unwrap();
+    let mut ruling = EdgeCurveSpec::line_between(from, Point3::origin());
+    ruling.description = EdgeDescriptionSpec::Chart {
+        surface: cone,
+        image: None,
+        wrap: true,
+        declared: None,
+    };
+    let site = MevSite::Fan { he1: he, he2: he };
+    b.mev(site, Point3::origin(), ruling, tol)?;
     Ok(b)
 }
 
