@@ -678,3 +678,42 @@ fn a_question_over_a_deleted_placement_is_dropped() {
     let _ = editor.reconcile(&committed, s.landed_pair().expect("landed"));
     assert_eq!(editor.asking(), None);
 }
+
+/// **"Into" is no press where it takes the product's body out of the
+/// world**: the placement is in the product, and moving it into the wide
+/// box's space leaves the product with a fault it did not have.
+///
+/// *Red at c85ca5563*: `DocSession::tried` reads only the nodes that lose
+/// their value, and the product is no node.
+#[test]
+fn into_is_no_press_where_it_breaks_the_product() {
+    let tol = Tol::witness();
+    let mut s = empty("review-product", tol);
+    let small = common::xy_box_in(&mut s, SMALL);
+    let wide = common::xy_box_in(&mut s, WIDE);
+    s.pump();
+    let placed = world_place(&mut s, small);
+    let set = s.perform(SessionOp::SetProduct {
+        bodies: vec![placed.into()],
+    });
+    assert!(set.refusal.is_none(), "{:?}", set.refusal);
+    s.pump();
+    assert!(s.product_fault().is_none(), "the premise");
+    let mut tools = editing(&s, placed);
+    picks(
+        &s,
+        &mut tools,
+        face(placed, cap(small, CapEnd::End)),
+        face(wide, cap(wide, CapEnd::End)),
+    );
+    let space = s.committed_doc().node_space(wide).expect("a space");
+    if !relating(&s, &tools).into.contains_key(&space) {
+        return;
+    }
+    tools
+        .placement_mut()
+        .expect("open")
+        .set_target(viewer::session::PlaceTarget::space(space));
+    run_out(&mut s, &mut tools);
+    assert!(s.product_fault().is_none(), "{:?}", s.product_fault());
+}
