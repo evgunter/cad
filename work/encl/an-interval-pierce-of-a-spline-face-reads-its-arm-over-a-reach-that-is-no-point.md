@@ -50,6 +50,7 @@ compares `Dual<Interval>` with `Interval`, so it moves with this fix.
 The arm is read outward from the reach's and the point's brackets
 (`ChartArmCells::arm_outward`, BOXFINISH's
 `a-spline-walls-crossing-arm-is-read-only-where-the-reach-is-an-exact-number-so-a-lofts-finish-parts-the-lanes`).
-The reach is read at its lower end, not the upper one this row proposed: the arm is the largest
-radius within the reach that the curvature bound allows, so it only grows with the reach. The
-`Interval` row above answers as `f64` does.
+The chart is walked to the reach's upper end, as this row proposed, so that a crease any member's
+reach takes in refuses; the arm itself is cut at the lower end, since it is the largest radius
+within the reach that the curvature bound allows and so only grows with the reach. The `Interval`
+row above answers as `f64` does.
