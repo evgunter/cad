@@ -2146,3 +2146,5 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **10086**: its lane ran the whole gate script and found one more fault, a closure that a ratchet counts; its earlier "all gates clean" had compared with nothing. It fixes that and starts its suites again. The red fuzz row in `curve_face` is main's own, on the same seed, and the lane files it to GREEN.
 - **10104**: the reviewer's fuzz of 1,722 ops is on its rows branch, for the lane to run on the fix.
 - Filed to ONEROUND: a plain build of `topo` warns twice since PR 9907 (P3).
+
+- 2026-12-23 (BOXFINISH's boxed-loft lane) Filed `main-red-a-boxed-circle-refuses-its-own-profile-where-its-radius-moves-by-a-tenth` (P1): since PR 10043 a circle whose radius moves by 9 % of itself refuses its own profile at `ArcSpan`, and three slow rows are red; the row says what closes it.

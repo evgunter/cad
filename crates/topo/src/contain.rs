@@ -1336,8 +1336,8 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
 /// of it.
 ///
 /// `None` is the honest remainder: a boundary edge that is not a line, a
-/// circle or an ellipse, or a point on the region's boundary that the
-/// walk above did not place. A region no path settles refuses as a
+/// circle, an ellipse or a spline, or a point on the region's boundary
+/// that the walk above did not place. A region no path settles refuses as a
 /// planar face's does.
 fn ruled_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,

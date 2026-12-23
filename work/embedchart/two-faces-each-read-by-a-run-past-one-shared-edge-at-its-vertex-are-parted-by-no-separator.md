@@ -58,18 +58,18 @@ parts the first reading (`across_the_line`).
 columns hold a sliver of the section at the vertex. Its rate box is a
 difference quotient of rounding ([-1.2, 14.3] where the rate at the vertex
 is 5.872), so the seam's leave was undecided. The rate is now read off a
-longer stretch of the same piece too (`Pieces::rate_over`).
+longer stretch of the same piece too (`Pieces::rate_near`).
 
-**A next edge on neither axis** (2026-12-23, `embedgate/corner-frame`) has the
-second reading too: the corner is read in columns along the next edge itself,
-straight or curved, at any angle under a straight one (`along_the_next_edge`).
-That replaces the reading over the line's axis, which is its case for a
-coordinate line.
+**What stays.** A corner whose other edge is held on neither axis has no
+such second reading; it has a row of its own,
+`a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading`,
+which closed by reading every such corner in columns along its next edge, the
+coordinate line's too (`along_the_next_edge`, in `across_the_line`'s place).
 
 ## Bodies that reach it (2026-12-23)
 
 With both corner readings in (a torus's coordinate line beside a projected
-row, PR 9971, and the one-shared straight run, `embedgate/one-shared-run`),
+row, PR 9971, and the one-shared straight run, PR 9967),
 on main plus PR 9880's diff (f64, ε 1e-9; `embedgate/torus-line-beside-a-row-ab-probe`):
 
 - **The rod in the tube's shadow**
@@ -107,4 +107,7 @@ alone):
 
 That corner is
 `a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`,
-which waits on this row.
+which waits on
+`a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading`:
+neither of its edges is a coordinate line, so `across_the_line` gives it no
+second reading.

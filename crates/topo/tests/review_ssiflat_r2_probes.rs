@@ -85,7 +85,7 @@ fn diameter<T: Real>(c: &NurbsCurve3<T>) -> T {
 
 /// One call at the SSI door, at an explicit band — the whole
 /// certificate, with the tolerance a parameter.
-fn certify_at<T>(radius: f64, arc: (f64, f64), band: Band) -> Result<SsiCertificate<T>, SsiError>
+fn certify_at<T>(radius: f64, arc: (f64, f64), band: Band) -> Result<SsiCertificate, SsiError>
 where
     T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEnclosure,
 {

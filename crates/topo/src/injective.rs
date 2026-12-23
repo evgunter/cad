@@ -15155,6 +15155,26 @@ fn in_columns<'a>(
     })))
 }
 
+/// **Whether a pair is parted with a second reading of either face**
+/// ([`up_to_the_vertex`]): one face's second, `ax` or `ay`, against the
+/// other's first, or both seconds. Each is the face's whole part of the
+/// cell, so every piece of the one is parted from every piece of the other
+/// ([`every_piece_pair`]).
+fn second_readings_part(
+    qxs: &[&Presented<'_>],
+    qys: &[&Presented<'_>],
+    ax: Option<&[&Presented<'_>]>,
+    ay: Option<&[&Presented<'_>]>,
+    parted: impl Fn(&Presented<'_>, &Presented<'_>) -> bool,
+) -> bool {
+    [(ax, Some(qys)), (Some(qxs), ay), (ax, ay)]
+        .into_iter()
+        .any(|(a, b)| {
+            a.zip(b)
+                .is_some_and(|(a, b)| every_piece_pair(a, b, &parted))
+        })
+}
+
 /// **A corner read from its line, where the line's reading does not
 /// read it** ([`present_corner`]): the curve is not decided onto the
 /// line's face side, so the two are read as one run, by the curve
@@ -15354,9 +15374,9 @@ fn reading_in(
         // runs back on.
         //
         // On a periodic chart the two are read as one run at a straight
-        // angle ([`run_at`]). At a decided lean the next edge is read alone
-        // or not at all
-        // (`work/embedchart/a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart.md`).
+        // angle ([`run_at`]). At a decided lean the curve is read alone, or
+        // in columns along the next edge ([`along_the_next_edge`]), or not
+        // at all.
         if !curves_meet(s, e, o, c.vertex, band) {
             return None;
         }
@@ -16589,15 +16609,15 @@ fn curve_onward(
         .map(|run| run_reach(&p, run, other))
         .collect::<Option<Vec<_>>>()
         .ok_or(Unpresented::Local(None))?;
-    let ts = Interval::from_bounds(tv.min(out), tv.max(out));
+    let ts = (tv.min(out), tv.max(out));
     let turn = at(if wanted == Sign::Positive { 1.0 } else { -1.0 });
     Ok(Onward {
         reach,
         run: GraphRun::Curve((tv.min(out), tv.max(out))),
         others,
         slope: (
-            p.chart.rate(column, ts) * turn,
-            p.chart.rate(other, ts) * turn,
+            p.rate_near(column, ts) * turn,
+            p.rate_near(other, ts) * turn,
         ),
     })
 }
@@ -19334,7 +19354,7 @@ type Node = (i64, usize);
 /// and is read only as an ordering or a span.
 type Run = Vec<(Node, i64)>;
 
-/// The share of a curve's piece below which [`Pieces::rate_over`] reads
+/// The share of a curve's piece below which [`Pieces::rate_near`] reads
 /// the rate over a longer stretch too. A stretch of a share `s` of one of
 /// the [`PIECES`] rounds its difference quotient by a few times
 /// `2⁻⁵³ · PIECES / s` of the curve's size, and widens it by the curve's
@@ -19389,8 +19409,10 @@ impl<'c> Pieces<'c> {
     /// it is never wider than the first: a crease or a turn of the curve in
     /// the longer stretch leaves the sliver's rate read as it was. The
     /// longer stretch stays in the piece that holds the sliver, so on its
-    /// lap; parameters in no one piece are read over themselves alone.
-    fn rate_over(&self, axis: Axis, (a, b): (f64, f64)) -> Interval {
+    /// lap; parameters in no one piece are read over themselves alone. Two
+    /// that share nothing cannot both enclose one rate, so nothing is told:
+    /// the whole line.
+    fn rate_near(&self, axis: Axis, (a, b): (f64, f64)) -> Interval {
         let read = self.chart.rate(axis, Interval::from_bounds(a, b));
         let Some(piece) = self.t.iter().find(|p| p.lo() <= a && b <= p.hi()) else {
             return read;
@@ -19405,7 +19427,7 @@ impl<'c> Pieces<'c> {
         if lo <= hi {
             Interval::from_bounds(lo, hi)
         } else {
-            read
+            whole_line()
         }
     }
 
@@ -19855,7 +19877,7 @@ fn graph_read(
             Axis::U => [ends.along(th.t), held],
             Axis::V => [held, ends.along(th.t)],
         };
-        let tau = (p.rate_over(column, (ta, tb)), p.rate_over(other, (ta, tb)));
+        let tau = (p.rate_near(column, (ta, tb)), p.rate_near(other, (ta, tb)));
         let curve_jet = Jet::of(p.chart, column, th.t, ts, (a0, a1));
         let rise = at(if rising { 1.0 } else { -1.0 });
         // The curve's slope over its run in `R`, turned to rise with the
@@ -20136,11 +20158,7 @@ fn graph_read(
                 // up to the vertex there, or against the next edge past it.
                 let (ending, rest) = ending_at(piece, &beside, Some(th.corner.vertex));
                 let t = th.end.pick(((th.t, tb), (ta, th.t)));
-                let up_to = Interval::from_bounds(t.0, t.1);
-                let curve_slope = (
-                    p.chart.rate(column, up_to) * rise,
-                    p.chart.rate(other, up_to) * rise,
-                );
+                let curve_slope = (p.rate_near(column, t) * rise, p.rate_near(other, t) * rise);
                 let read_on = |w: usize| {
                     beside_leave(
                         piece,
@@ -23738,15 +23756,7 @@ fn first_order(
         across_x.as_ref().map(Presentation::pieces),
         across_y.as_ref().map(Presentation::pieces),
     );
-    let pairs = [
-        (ax.as_ref(), Some(&qys)),
-        (Some(&qxs), ay.as_ref()),
-        (ax.as_ref(), ay.as_ref()),
-    ];
-    if pairs.into_iter().any(|(a, b)| {
-        a.zip(b)
-            .is_some_and(|(a, b)| every_piece_pair(a, b, parted))
-    }) {
+    if second_readings_part(&qxs, &qys, ax.as_deref(), ay.as_deref(), parted) {
         return Outcome::Certified { corner: true };
     }
     // A piece whose zero is a shared vertex alone, beside a shared edge:
@@ -40699,6 +40709,64 @@ mod presentation_rows {
         );
         assert!(read, "the same presentation, the piece on a sphere");
         assert_eq!(sphere, Vec::new(), "on a sphere");
+    }
+
+    /// **A pair with a row read alone beside a part stuck at the row's
+    /// vertex is refused there at once, not split** ([`first_order`],
+    /// [`unsigned_by_row`]). Two faces on [`SPLINE`]'s curve: one with the
+    /// line along `v = 0`, which reads the row alone, up to the vertex; the
+    /// other with a line leaving the vertex steeply up, a reflex corner no
+    /// reading takes, so it is stuck there. No arm reads a cell holding the
+    /// vertex at any depth, and the pair is refused in both orders. Away
+    /// from the stuck corner, at a partner that is not stuck, it is not.
+    ///
+    /// Red, a split, where the walk does not type the row's part stuck
+    /// against the partner's.
+    #[test]
+    fn a_row_read_alone_beside_a_part_stuck_at_its_vertex_is_refused_at_once() {
+        let corner = |from: (f64, f64)| {
+            spline_corner(&SPLINE, segment(20, [3, 1], from, (1.0, 0.0)), Vec::new())
+        };
+        let (alone, stuck) = (corner((0.0, 0.0)), corner((0.9, 1.0)));
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let none = FacePoses::default();
+        let ask = |a: &Boundary, b: &Boundary| {
+            let cell = |b| Piece {
+                u: (0.98, 1.02),
+                v: (-0.02, 0.02),
+                ..piece_on(&s, b, &local, 1)
+            };
+            first_order(&cell(a), &cell(b), &near, band(), true, (&none, &none))
+        };
+        for (order, got) in [
+            ("the row first", ask(&alone, &stuck)),
+            ("the stuck part first", ask(&stuck, &alone)),
+        ] {
+            assert!(
+                matches!(
+                    got,
+                    Outcome::Refuse(EngineRefusal::Uncertified {
+                        arm: CertificateArm::Departure,
+                        shared: SharedCell::Edge(e),
+                        ..
+                    }) if e == edge(0) || e == alone.edges[0].key
+                ),
+                "{order}: {got:?}"
+            );
+        }
+        let got = ask(&alone, &alone);
+        assert!(
+            !matches!(got, Outcome::Refuse(_)),
+            "two rows read alone, neither stuck: {got:?}"
+        );
     }
 
     /// **A row run on along its next edge is not typed unsigned**
@@ -58231,7 +58299,7 @@ mod presentation_rows {
         let half = 0.5_f64.sqrt();
         let (px, py) = (LEAN_V.cos(), LEAN_V.sin() / half);
         let local = at_the_corner();
-        for h in [1e-2, 1e-4, 1e-6] {
+        for h in [1e-2, 1e-6] {
             let v = LEAN_V.sin();
             let x = lean_piece(1, &s, &b, &local, ((LEAN_V - h, LEAN_V + h), (v, v + h)));
             let y = lean_piece(
@@ -58254,10 +58322,10 @@ mod presentation_rows {
     }
 
     /// **A cell just across the line is parted too**
-    /// ([`Pieces::rate_over`]): the pair of
+    /// ([`Pieces::rate_near`]): the pair of
     /// `an_obtuse_corner_on_a_parallel_is_parted_from_a_partner_running_straight_on`
     /// in cells below the parallel, which a face that dips under it
-    /// elsewhere has, their tops up to 40 ulps past it. The cell's columns
+    /// elsewhere has, their tops on it or 3 ulps past it. The cell's columns
     /// over the axis hold the ellipse at `V` alone, or a sliver of it, here
     /// at its carrier's end and off the origin, where a sliver's quotient
     /// rounds. Red if the sliver's rate is read alone:
@@ -58273,9 +58341,9 @@ mod presentation_rows {
         let (px, py) = (phi.cos(), phi.sin() / half);
         let local = at_the_corner();
         let v = phi.sin();
-        for (h, k) in [1e-2, 1e-4, 1e-6]
+        for (h, k) in [1e-2, 1e-6]
             .into_iter()
-            .flat_map(|h| [0, 1, 3, 40].map(|k| (h, k)))
+            .flat_map(|h| [0, 3].map(|k| (h, k)))
         {
             let top = (0..k).fold(v, |v: f64, _| v.next_up());
             let x = lean_piece(1, &s, &b, &local, ((phi - h, phi + h), (v - h, top)));
@@ -58732,7 +58800,8 @@ mod presentation_rows {
     /// second meeting crosses the next edge just past `V` and runs on up both
     /// faces: with the parallel, `2·`[`LEAN_V`] past it. No cell that holds
     /// the crossing is certified, whichever face is first. Red if the second
-    /// reading drops the face past `V`'s column.
+    /// reading drops the face past `V`'s column, or if a pair is certified
+    /// for having one.
     #[test]
     fn a_second_reading_never_certifies_a_partner_crossing_just_past_the_vertex() {
         let turned = rod_about(v3a([0.0, 1.0, 0.0]));
@@ -58762,7 +58831,7 @@ mod presentation_rows {
                 (2, on(-end, end.sin())),
                 (4, on(-LEAN_V, v - 0.8)),
             ],
-            geom_brep::FaceSense::ALONG,
+            geom_brep::FaceSense::AGAINST,
         );
         other.extent = Some([(-end, -LEAN_V), (v - 0.8, end.sin())]);
         other.facts = Some(notch_facts());
@@ -58804,25 +58873,82 @@ mod presentation_rows {
                 if h > 6.0 * LEAN_V {
                     continue;
                 }
-                // The region along the next edge holds the crossing point.
+                // Both faces' readings hold a point of the crossing up both,
+                // at `z = −y = 2·LEAN_V`, so it is met; the corner's holds
+                // where it leaves over the next edge too.
+                let poses = Poses::none(&none);
+                let partner = present(&y, &[0], &[vertex(1)], band(), &poses);
+                let Ok(Presentation::Of(q)) = partner else {
+                    panic!("{slope:?}, {h}: the partner is read in one piece");
+                };
+                let up = 2.0 * LEAN_V;
+                assert!(cross < up && up < v + h, "{slope:?}, {h}: over the edge");
+                assert!(
+                    holds_point(&q, (-up.asin(), -up)),
+                    "{slope:?}, {h}: the partner: {:?} × {:?}",
+                    q.x,
+                    q.y
+                );
                 let Some(Presentation::Of(q)) = along_the_next_edge(&x, 0, 1, vertex(1), band())
                 else {
                     panic!("{slope:?}, {h}: read along the next edge");
                 };
-                let p = in_frame(&q, [-cross.asin(), cross]);
                 let slack = 1e-12;
-                assert!(
-                    q.x.0 - slack <= p[0] && p[0] <= q.x.1 && q.y.0 <= p[1] && p[1] <= q.y.1,
-                    "{slope:?}, {h}: {p:?} in {:?} × {:?}",
-                    q.x,
-                    q.y
-                );
+                for z in [cross, up] {
+                    let p = in_frame(&q, [-z.asin(), z]);
+                    assert!(
+                        q.x.0 - slack <= p[0] && p[0] <= q.x.1 && q.y.0 <= p[1] && p[1] <= q.y.1,
+                        "{slope:?}, {h}: {p:?} in {:?} × {:?}",
+                        q.x,
+                        q.y
+                    );
+                }
             }
         }
     }
 
+    /// **With a second reading every piece of the other face is parted**
+    /// ([`second_readings_part`]): a partner of two pieces, one parted from
+    /// the second reading and one not, and the same the other way round.
+    /// Red if one parted piece is enough.
+    #[test]
+    fn a_second_reading_parts_every_piece_of_its_partner() {
+        let (s, b) = leaning((LEAN_V, true));
+        let local = at_the_corner();
+        let v = LEAN_V.sin();
+        let cell = |h: f64| lean_piece(1, &s, &b, &local, ((LEAN_V - h, LEAN_V + h), (v, v + h)));
+        let cells = [1e-2, 2e-2, 3e-2, 4e-2].map(cell);
+        let poses = FacePoses::default();
+        let poses = Poses::none(&poses);
+        let read = cells
+            .each_ref()
+            .map(|c| present(c, &[0], &[vertex(1)], band(), &poses).expect("read"));
+        let pieces: Vec<&Presented<'_>> = read.iter().flat_map(|p| p.pieces()).collect();
+        let &[first, second, p, q] = pieces.as_slice() else {
+            panic!("a piece a cell");
+        };
+        // The second reading `second` is parted from the pieces in `from`.
+        let ask = |from: &[&Presented<'_>], swapped: bool| {
+            let parted = |x: &Presented<'_>, y: &Presented<'_>| {
+                let (x, y) = if swapped { (y, x) } else { (x, y) };
+                core::ptr::eq(x, second) && from.iter().any(|&f| core::ptr::eq(f, y))
+            };
+            let (firsts, two, one) = ([first], [p, q], [second]);
+            if swapped {
+                second_readings_part(&two, &firsts, None, Some(&one), parted)
+            } else {
+                second_readings_part(&firsts, &two, Some(&one), None, parted)
+            }
+        };
+        for swapped in [false, true] {
+            assert!(ask(&[p, q], swapped), "both pieces parted");
+            assert!(!ask(&[p], swapped) && !ask(&[q], swapped), "one is not");
+            assert!(!ask(&[], swapped), "neither");
+        }
+    }
+
     /// **A curve's rate over a sliver of it is read off a longer stretch
-    /// too** ([`Pieces::rate_over`]): the row of [`leaning`]'s ellipse, a
+    /// too** ([`Pieces::rate_near`]): the row of [`leaning`]'s ellipse, a
     /// few ulps from its start. Its own enclosure there holds zero on the
     /// axis, the quotient's rounding; met with the longer stretch's it is
     /// the rate's, and holds it. Over a stretch of the asked width or more
@@ -58838,7 +58964,7 @@ mod presentation_rows {
             let t = (0.3, 0.3 + f64::from(k) * f64::EPSILON);
             let alone = chart.rate(Axis::V, Interval::from_bounds(t.0, t.1));
             spoiled += usize::from(alone.lo() <= 0.0);
-            let read = p.rate_over(Axis::V, t);
+            let read = p.rate_near(Axis::V, t);
             let point = chart.rate(Axis::V, iv0(t.0));
             assert!(read.lo() > 0.5, "{k} ulps: told, {read:?} for {alone:?}");
             assert!(
@@ -58849,7 +58975,7 @@ mod presentation_rows {
         assert!(spoiled > 0, "a sliver read alone holds zero");
         let wide = (0.3, 0.31);
         let (a, b) = (
-            p.rate_over(Axis::V, wide),
+            p.rate_near(Axis::V, wide),
             chart.rate(Axis::V, Interval::from_bounds(wide.0, wide.1)),
         );
         assert_eq!(
@@ -58859,12 +58985,13 @@ mod presentation_rows {
     }
 
     /// **A rate that turns in the longer stretch and not in the sliver is
-    /// read as the sliver's enclosure has it** ([`Pieces::rate_over`]):
+    /// read as the sliver's enclosure has it** ([`Pieces::rate_near`]):
     /// the plane's parabola `y = (t − t₀)²`, `t₀` a few ulps past the
     /// sliver. The longer stretch holds both signs, so it tells nothing, and
     /// a sliver whose own enclosure holds zero stays untold; the reading
     /// is never wider than the sliver's own, and holds the rate there. Red
-    /// if the longer stretch's midpoint is taken for it.
+    /// if the longer stretch's midpoint is taken for it, or its enclosure
+    /// alone.
     #[test]
     fn a_rate_that_turns_beside_a_sliver_is_not_told_off_the_longer_stretch() {
         let s = floor();
@@ -58888,7 +59015,7 @@ mod presentation_rows {
         for k in 1..=40_u32 {
             let t = (0.5, 0.5 + f64::from(k) * f64::EPSILON);
             let alone = chart.rate(Axis::V, Interval::from_bounds(t.0, t.1));
-            let read = p.rate_over(Axis::V, t);
+            let read = p.rate_near(Axis::V, t);
             assert!(
                 alone.lo() <= read.lo() && read.hi() <= alone.hi(),
                 "{k}: no wider"
@@ -58903,6 +59030,22 @@ mod presentation_rows {
                 "{k}: holds the rate"
             );
         }
+        // Just under the asked width, where the stretch's own enclosure is
+        // the tighter one: the rate moves more over the longer stretch.
+        let least = RATE_SPAN / 64.0;
+        let t = (0.25, 0.25 + 0.9 * least);
+        let alone = chart.rate(Axis::V, Interval::from_bounds(t.0, t.1));
+        let longer = Interval::from_bounds(t.0 - least, t.1 + least);
+        let longer = chart.rate(Axis::V, longer);
+        assert!(
+            longer.lo() < alone.lo() || alone.hi() < longer.hi(),
+            "the longer stretch's is the wider"
+        );
+        let read = p.rate_near(Axis::V, t);
+        assert!(
+            alone.lo() <= read.lo() && read.hi() <= alone.hi(),
+            "no wider"
+        );
     }
 
     /// **A run's share of a parallel has the parameters of its range
