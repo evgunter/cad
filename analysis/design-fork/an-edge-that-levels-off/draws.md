@@ -6,3 +6,8 @@ The statement given to both is statement.md.
 
 Round 0, B: the hug is valid: nothing answers to its length. Tier 3 decides the side at the vertex, a head may be any length and height within the band, the rest must exist and clear, the pair proof shows one side. Text: a head has no greatest length, said outright; the leading term's coefficient is the offset less the rest over the factors (a quotient), the derivative being today's means; the tie says nothing of height further along. Framing partly rejected (no check is missing once the rest is wired). Proposes changing ratified text (the coefficient, PR 9909). Confidence: likely; no principled length limit, sure.
 Tokens (harness): B 211,416 first report.
+Round 0, A: a head must be leaving as well as within the band, read as a sign (the derivative at its order beside the end, the first past it), so a level run refuses at any height within the band and a run that keeps rising is a thin wedge and stays embedded. Text: the README's head sentence, building DESIGN's "stays within the band only as it leaves". Framing partly rejected (the head lost a clause; the certificate isn't short of one). Proposes changing ratified text (PR 9619's sentence). Confidence: sure that only a sign can part a hug from a wedge, likely that the head owns it, unsure on the residual slope.
+Tokens (harness): A 136,585 first report.
+
+Agreed at round 0: no length limit; no distance parts a hug from a wedge; a run that keeps rising is embedded; PR 9753's sentence was wrong. Apart: an exactly level run within the band (A refuses it by the head, B embeds it and weakens the certificate's coefficient to a quotient).
+Round 1: each is shown the other's round 0 and round1-correction.md (the statement described the bend body wrongly).
