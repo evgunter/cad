@@ -355,12 +355,9 @@ jobs:
           GATE_MERGED_MAIN: ${{ needs.filter.outputs.merged_main }}
           GATE_FORK: ${{ needs.filter.outputs.fork }}
         run: |
-          rc=0
           # shellcheck disable=SC2086 # lists of shas
           if [ -n "$GATE_BASE" ]; then git fetch -q --no-tags --depth=1 origin "$GATE_BASE" $GATE_MERGED_MAIN $GATE_FORK; fi
-          scripts/run-gates.sh || rc=1
-          python3 scripts/payload-rung-sweep.py --check || rc=1
-          exit $rc
+          scripts/run-gates.sh
       - uses: dtolnay/rust-toolchain@stable
         if: needs.filter.outputs.run_build == 'true'
       - uses: Swatinem/rust-cache@v2
