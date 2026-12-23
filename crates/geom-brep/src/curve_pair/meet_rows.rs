@@ -4029,9 +4029,9 @@ fn spans_near_a_turn_stand_apart_past_their_end() {
     let horn = [flat_circle(1.0, 1.0), flat_circle(1.0 + 1e-6, 1.0 + 1e-6)];
     for (what, pair, turn, want) in [
         ("circles", &circles, 1.0, true),
-        ("circles", &circles, 6.28, true),
+        ("circles", &circles, TAU - 0.0032, true),
         ("ellipses", &ellipses, 1.0, true),
-        ("ellipses", &ellipses, 6.28, true),
+        ("ellipses", &ellipses, TAU - 0.0032, true),
         ("a horn", &horn, 1.0, true),
         ("a horn", &horn, 6.0, false),
     ] {

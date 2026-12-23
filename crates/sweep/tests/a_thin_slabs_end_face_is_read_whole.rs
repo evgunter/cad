@@ -55,8 +55,8 @@ use sweep::{ExtrudeError, Extrusion, extrude};
 use topo::clearance::{Budgets, CellBudget, Embedding, EngineRefusal, embedded};
 use topo::validate::ConstructionFacts;
 use topo::{
-    AtRestBody, Body, FaceKey, FinishedBody as _, Geometric, Isometry, LeafBody, NotFinished,
-    Reflection, SelfMeetingUnread, ValidationError, VertexKey,
+    AtRestBody, Body, FaceKey, Geometric, Isometry, LeafBody, NotFinished, Reflection,
+    SelfMeetingUnread, ValidationError, VertexKey,
 };
 
 /// The pair budget the embedding question is asked at: the cavity door's
