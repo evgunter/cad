@@ -46,7 +46,7 @@ The first user is SSIEDGE's follow-on to PR 8918: on a spline chart, an image wh
 
 ## The design (2026-12-23)
 
-Weighed by two designers in three rounds, who agree. The rule is in
+`[ev]` PR 10010. Weighed by two designers in three rounds, who agree. The rule is in
 `docs/DESIGN.md` `[failure]`, with `[loud-failure]`, `[failure.taxonomy]`
 row 6, `[tolerance.recourse]` and `[tolerance.measure]`. It changes one
 thing in what this row asked for: a search that *stalls* is not a cap
