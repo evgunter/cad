@@ -6555,18 +6555,15 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     )
                     .into_iter()
                 };
+                let hull = chart.and_then(|(_, meet)| extent_of(meet, lifted()));
                 // Read on an axis with no period, on a chart with no
                 // singular set, only (`face_extent`), where a met corner
-                // is one chart point: so a loop that winds is taken whole
-                // and its met hull read.
-                let each = chart.and_then(|(_, meet)| extent_of([false; 2], meet, lifted()));
-                loops = loops.zip(each).map(|(all, h)| {
+                // is one chart point: so the met hull is read.
+                loops = loops.zip(hull.as_ref()).map(|(all, h)| {
                     [0, 1].map(|k| (all[k].0.min(h.met[k].0), all[k].1.max(h.met[k].1)))
                 });
                 let ends = image_ends(&rows, |x| lift.of(x));
                 if role.is_outer() {
-                    let (periodic, meet) = chart?;
-                    let hull = extent_of(periodic, meet, lifted());
                     out.extent = hull.as_ref().map(|h| h.met);
                     out.unmet = hull.as_ref().map(|h| h.unmet);
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
@@ -6954,24 +6951,16 @@ struct ChartHull {
 /// A joint where both rows hold the axis is a line continuing or two
 /// meridians at a pole, and is not met.
 ///
-/// A row that is no coordinate line, or reads an axis by its box, may
-/// wind (a helix-shaped harmonic read at its ends), so a hull wrapping
-/// an axis `periodic` marks is not taken where such a row's own hull
-/// spans a whole turn of it. Where none does, no row winds by itself (a
-/// box holds its row's continuous lift, and an end-read row moves
-/// monotonically between its ends), so the hull is a true bound of the
-/// loop's lift. Rows that wind only together make a loop that does not
-/// close, and `injective::face_extent` leaves its periodic axes free
-/// ([`Boundary::closes`]; its row
-/// `a_torus_faces_axis_is_free_where_its_loop_winds_or_spans_a_turn`).
-/// A row whose box or end does not certify
-/// (`None` as an item) is `None`, and no reader may take the face's
-/// extent as known.
-fn extent_of(
-    periodic: [bool; 2],
-    meet: Meet,
-    rows: impl Iterator<Item = Option<Row>>,
-) -> Option<ChartHull> {
+/// The hull holds the loop's lift whatever its rows do: a box holds its
+/// row's continuous lift, and an end-read row moves monotonically between
+/// its ends. So a row that winds an axis by itself, as an oval round a
+/// torus's tube does, widens the hull on that axis to a turn and leaves
+/// the other as it is. What the hull says of the FACE is the reader's:
+/// `injective::face_extent` leaves free an axis it spans a turn of, and,
+/// where the loop does not close ([`Boundary::closes`]), both periodic
+/// axes. `None` only where a row's box or end does not certify (`None` as
+/// an item), and then no reader may take the face's extent as known.
+fn extent_of(meet: Meet, rows: impl Iterator<Item = Option<Row>>) -> Option<ChartHull> {
     let unmet = rows.collect::<Option<Vec<Row>>>()?;
     let mut rows = unmet.clone();
     let mut corners = Vec::new();
@@ -7022,19 +7011,7 @@ fn extent_of(
         }
         hull.iter().all(|h| h.0 <= h.1).then_some(hull)
     };
-    // Each row is read unmet, as its own reads stand before a corner
-    // narrows its end: a meet only shrinks a row, so the unmet read is
-    // the wider.
-    let may_wind = unmet.iter().any(|r| {
-        let wide = r.held.is_none() || r.axes.iter().any(|a| matches!(a, AxisRead::Box(_)));
-        wide && hull(core::slice::from_ref(r)).is_some_and(|h| injective::wraps(periodic, h))
-    });
     let (met, unmet) = (hull(&rows)?, hull(&unmet)?);
-    // The wrap is read on the unmet hull, which holds the met one, so a
-    // loop wraps here wherever its met hull does.
-    if may_wind && injective::wraps(periodic, unmet) {
-        return None;
-    }
     Some(ChartHull {
         met,
         unmet,
@@ -10263,15 +10240,9 @@ mod extent_rows {
     }
 
     /// [`extent_of`]'s met hull on a chart with no singular set.
-    fn hull(
-        periodic: [bool; 2],
-        rows: impl Iterator<Item = Option<Row>>,
-    ) -> Option<[(f64, f64); 2]> {
-        extent_of(periodic, super::Meet::Enclosed, rows).map(|h| h.met)
+    fn hull(rows: impl Iterator<Item = Option<Row>>) -> Option<[(f64, f64); 2]> {
+        extent_of(super::Meet::Enclosed, rows).map(|h| h.met)
     }
-
-    /// A cylinder's chart: its azimuth periodic, its height not.
-    const CYLINDER: [bool; 2] = [true, false];
 
     /// The arch's chart points at `0` and `t`.
     fn flat(t: f64) -> [[geom_core::interval::Interval; 2]; 2] {
@@ -10312,7 +10283,6 @@ mod extent_rows {
             "the arch is read at its ends on u and by its box on v: {ends:?} {v:?}"
         );
         let [(_, _), (_, top)] = hull(
-            CYLINDER,
             [super::certified_lift(|lift| {
                 row_of(
                     &geom_brep::LiftedImage::Placed(arch()),
@@ -10388,8 +10358,7 @@ mod extent_rows {
                 ),
                 "sense {sense}: the arc is read by its enclosure"
             );
-            let [(u_lo, u_hi), (v_lo, v_hi)] =
-                hull([true, false], [row()].into_iter()).expect("an extent");
+            let [(u_lo, u_hi), (v_lo, v_hi)] = hull([row()].into_iter()).expect("an extent");
             let far = p.eval(PI);
             assert!(
                 far.y > p.eval(t0).y.max(p.eval(t1).y) + 0.2,
@@ -10416,45 +10385,6 @@ mod extent_rows {
                  [{u_lo}, {u_hi}] against {first} {last}"
             );
         }
-    }
-
-    /// **A bulging row a whole turn wide gives no extent on a periodic
-    /// axis**: its own box spans the turn, so it may wind, and its hull
-    /// is a loop that wraps, which bounds nothing. On an axis that is not
-    /// periodic it is taken. Red if the per-row whole-turn check is
-    /// dropped, or read on every axis.
-    #[test]
-    fn a_bulging_extent_a_whole_turn_wide_is_unknown() {
-        assert!(
-            hull(
-                CYLINDER,
-                [super::certified_lift(|lift| row_of(
-                    &geom_brep::LiftedImage::Placed(arch()),
-                    (Interval::from_f64(0.0), Interval::from_f64(TAU)),
-                    flat(TAU),
-                    lift,
-                    (None, true),
-                ))
-                .flatten()]
-                .into_iter()
-            )
-            .is_none(),
-            "a turn-wide superset reads unknown"
-        );
-        let wide = [super::certified_lift(|lift| {
-            row_of(
-                &geom_brep::LiftedImage::Placed(arch()),
-                (Interval::from_f64(0.0), Interval::from_f64(TAU)),
-                flat(TAU),
-                lift,
-                (None, true),
-            )
-        })
-        .flatten()];
-        assert!(
-            hull([false, false], wide.into_iter()).is_some(),
-            "a superset a turn wide on an axis that is not periodic is taken"
-        );
     }
 
     /// **A spline section's row gives its face an extent that holds it.**
@@ -10523,7 +10453,7 @@ mod extent_rows {
             ),
             "read by its box"
         );
-        let [(u_lo, u_hi), (v_lo, v_hi)] = hull(CYLINDER, [row].into_iter()).expect("an extent");
+        let [(u_lo, u_hi), (v_lo, v_hi)] = hull([row].into_iter()).expect("an extent");
         let top = (0..=200)
             .map(|k| p.eval(t0 + (t1 - t0) * f64::from(k) / 200.0))
             .inspect(|q| {
@@ -10566,8 +10496,7 @@ mod extent_rows {
         })
         .flatten()
         .expect("a fit beside reads a row");
-        let [(u_lo, u_hi), (v_lo, v_hi)] =
-            hull(CYLINDER, [Some(boxed)].into_iter()).expect("an extent");
+        let [(u_lo, u_hi), (v_lo, v_hi)] = hull([Some(boxed)].into_iter()).expect("an extent");
         let read = super::certified_lift(|lift| row_at_interval(&image, span, lift))
             .flatten()
             .expect("a fit beside is read at the interval scalar");
@@ -10633,7 +10562,7 @@ mod extent_rows {
             ),
             "read by its box"
         );
-        let [(u_lo, u_hi), (v_lo, v_hi)] = hull(CYLINDER, [row].into_iter()).expect("an extent");
+        let [(u_lo, u_hi), (v_lo, v_hi)] = hull([row].into_iter()).expect("an extent");
         let top = (0..=200)
             .map(|k| p.eval(f64::from(k) / 200.0))
             .inspect(|q| {
@@ -10799,64 +10728,10 @@ mod extent_rows {
     /// joint is not met.
     #[test]
     fn a_monotone_row_entering_from_a_held_line_ends_on_the_line() {
-        let [(u_lo, _), _] = hull(
-            CYLINDER,
-            corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
-        )
-        .expect("an extent");
+        let [(u_lo, _), _] =
+            hull(corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter()).expect("an extent");
         assert_eq!(u_lo, 0.0, "the extent starts on the line u = 0");
     }
-
-    /// **A helix is read at its ends and still not taken across a whole
-    /// turn**: `u = t`, `v = t` over `[0, 2π]` moves monotonically on both
-    /// axes, so it is read at its ends, but it is no coordinate line and
-    /// winds a turn of the cylinder's azimuth, so its hull is a loop that
-    /// wraps, not an extent. Red if the whole-turn guard reads only rows
-    /// read by a box.
-    #[test]
-    fn a_helix_a_whole_turn_long_gives_no_extent() {
-        let helix = Pcurve::Harmonic {
-            u: Channel::Angle {
-                phase: 0.0,
-                winding: 1,
-            },
-            v: Channel::Free {
-                c: 0.0,
-                a: 0.0,
-                b: 0.0,
-                l: 1.0,
-            },
-        };
-        let at = |t: f64| [Interval::from_f64(t), Interval::from_f64(t)];
-        let row = super::certified_lift(|lift| {
-            row_of(
-                &geom_brep::LiftedImage::Placed(helix.clone()),
-                (Interval::from_f64(0.0), Interval::from_f64(TAU)),
-                [at(0.0), at(TAU)],
-                lift,
-                (None, true),
-            )
-        })
-        .flatten();
-        assert!(
-            matches!(
-                row,
-                Some(Row {
-                    axes: [AxisRead::Ends, AxisRead::Ends],
-                    held: None,
-                    ..
-                })
-            ),
-            "read at its ends, holding nothing"
-        );
-        assert!(
-            hull(CYLINDER, [row].into_iter()).is_none(),
-            "a turn wide: no extent"
-        );
-    }
-
-    /// A torus's two periodic axes.
-    const TORUS: [bool; 2] = [true, true];
 
     /// A row read by its box on both axes, `ends` in chain order.
     fn boxed(ends: [[f64; 2]; 2], u: (f64, f64), v: (f64, f64)) -> Option<Row> {
@@ -10888,101 +10763,22 @@ mod extent_rows {
         ]
     }
 
-    /// **A loop through a seam's two uses, notched by a curve, keeps its
-    /// extent**: the hull spans a turn of `u` on the seam's lines, read
-    /// exactly, and the notch's box spans `0.1` of it, so no row winds and
-    /// the hull bounds `v` to `[0, π]`. Red if any row that is no
-    /// coordinate line drops a hull that wraps.
+    /// **A curved row bounds the hull by its own box, a turn wide or
+    /// not**: a loop through a seam's two uses, notched by a curve. The
+    /// hull spans the seam's turn of `u`, and `v` is `[0, π]` whether the
+    /// notch's box is `0.1` or a whole turn of `u` wide, as an oval's
+    /// round a tube is. Red if a row a turn wide on one axis costs the
+    /// hull on the other.
     #[test]
-    fn a_seamed_loop_notched_by_a_curve_keeps_its_extent() {
-        let notch = boxed([[1.3, PI], [1.4, PI]], (1.3, 1.4), (2.97, PI));
-        let got = hull(TORUS, seamed_loop(1.3, 1.4, notch).into_iter());
-        assert_eq!(
-            got,
-            Some([(0.0, TAU), (0.0, PI)]),
-            "the seam's turn of u, and v from parallel to parallel"
-        );
-    }
-
-    /// **A notch whose own box spans a turn drops the extent**: the box
-    /// is `[0, 2π]` on `u` (the turn test's own end), so the row may wind
-    /// and the hull is a loop that wraps. Red if the guard reads the
-    /// loop's hull alone, or a row's turn strictly past `2π`.
-    #[test]
-    fn a_notch_whose_box_spans_a_turn_drops_the_extent() {
-        let notch = boxed([[1.3, PI], [1.4, PI]], (0.0, TAU), (2.97, PI));
-        assert_eq!(
-            hull(TORUS, seamed_loop(1.3, 1.4, notch).into_iter()),
-            None,
-            "a row a turn wide: no extent"
-        );
-    }
-
-    /// **Rows that each span less than a turn but wind one together**:
-    /// two half-turn helices `u = v = t`, the loop's closing joint not met
-    /// (a loop that winds). Each row is narrower than a turn, so the hull
-    /// is taken across the turn; [`crate::injective`]'s `face_extent`
-    /// leaves a periodic axis free where the loop does not close
-    /// ([`Boundary::closes`]). Red if a hull with a row that is no
-    /// coordinate line is dropped for its wrap alone.
-    #[test]
-    fn two_half_turn_helices_winding_together_give_the_turns_hull() {
-        let half = |t0: f64, t1: f64, meets: bool| {
-            let at = |t: f64| [Interval::from_f64(t), Interval::from_f64(t)];
-            Some(Row {
-                ends: [at(t0), at(t1)],
-                axes: [AxisRead::Ends; 2],
-                held: None,
-                joint: None,
-                meets,
-            })
-        };
-        assert_eq!(
-            hull(
-                CYLINDER,
-                [half(0.0, PI, true), half(PI, TAU, false)].into_iter()
-            ),
-            Some([(0.0, TAU), (0.0, TAU)]),
-            "the two halves' hull"
-        );
-    }
-
-    /// **A notch taller than a turn on an axis with no period keeps the
-    /// extent**: a cylinder loop through its seam's two uses, notched by a
-    /// row whose box spans `0.1` of the azimuth and more than a turn of
-    /// the height. No row winds a periodic axis, so the hull is taken.
-    /// Red if the per-row turn test reads every axis, not the periodic
-    /// ones.
-    #[test]
-    fn a_notch_taller_than_a_turn_on_a_cylinder_keeps_its_extent() {
-        let notch = boxed([[1.3, PI], [1.4, PI]], (1.3, 1.4), (PI, PI + 7.0));
-        assert_eq!(
-            hull(CYLINDER, seamed_loop(1.3, 1.4, notch).into_iter()),
-            Some([(0.0, TAU), (0.0, PI + 7.0)]),
-            "the seam's turn of u, and v to the notch's top"
-        );
-    }
-
-    /// **A wrap on box rows alone is taken**: a closing loop whose turn of
-    /// `u` is spanned by two box rows, each under a turn, with no
-    /// coordinate line across the wrap. No row winds by its own hull, so
-    /// the hull is taken. Red if the wrap is dropped unless it lies on
-    /// coordinate lines.
-    #[test]
-    fn a_wrap_on_box_rows_alone_is_taken() {
-        let x = |u: f64| (u, u);
-        let rows = vec![
-            boxed([[0.0, 0.0], [3.5, 0.0]], (0.0, 3.5), (-0.1, 0.1)),
-            boxed([[3.5, 0.0], [6.4, 0.0]], (3.5, 6.4), (-0.1, 0.1)),
-            stated([[x(6.4), x(0.0)], [x(6.4), x(1.0)]], Some(Axis::U), None),
-            stated([[x(6.4), x(1.0)], [x(0.0), x(1.0)]], Some(Axis::V), None),
-            stated([[x(0.0), x(1.0)], [x(0.0), x(0.0)]], Some(Axis::U), None),
-        ];
-        assert_eq!(
-            hull(TORUS, rows.into_iter()),
-            Some([(0.0, 6.4), (-0.1, 1.0)]),
-            "the rows' hull"
-        );
+    fn a_curved_row_a_turn_wide_on_one_axis_leaves_the_other_bounded() {
+        for u in [(1.3, 1.4), (0.0, TAU)] {
+            let notch = boxed([[1.3, PI], [1.4, PI]], u, (2.97, PI));
+            assert_eq!(
+                hull(seamed_loop(1.3, 1.4, notch).into_iter()),
+                Some([(0.0, TAU), (0.0, PI)]),
+                "a notch over {u:?}: the seam's turn of u, v from parallel to parallel"
+            );
+        }
     }
 
     /// **A spline net's joint is not met**: its two rows' ends need hold
@@ -10991,7 +10787,6 @@ mod extent_rows {
     #[test]
     fn a_spline_nets_joint_is_not_met() {
         let h = extent_of(
-            CYLINDER,
             super::Meet::Not,
             corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
         )
@@ -11007,7 +10802,6 @@ mod extent_rows {
     #[test]
     fn a_disjoint_joint_on_a_chart_with_no_singular_set_keeps_its_own_end() {
         let h = extent_of(
-            [false, false],
             super::Meet::Enclosed,
             corner_chain((-TAU - 1e-14, -TAU + 1e-14), (0.0, 0.0)).into_iter(),
         )
@@ -11035,8 +10829,7 @@ mod extent_rows {
             stated([[(0.0, 0.0), p], [(q, q), p]], Some(Axis::V), None),
             stated([[(q, q), p], [(q, q), held]], Some(Axis::U), None),
         ];
-        let h =
-            extent_of([true, true], super::Meet::Enclosed, chain.into_iter()).expect("an extent");
+        let h = extent_of(super::Meet::Enclosed, chain.into_iter()).expect("an extent");
         assert_eq!(h.met, h.unmet, "the disjoint joint is not met");
         assert_eq!(h.met[1], (-PI, held.1), "v from −π to the held line");
     }
@@ -11049,7 +10842,6 @@ mod extent_rows {
     #[test]
     fn a_corner_on_a_chart_with_a_singular_set_is_recorded_by_its_vertex() {
         let h = extent_of(
-            CYLINDER,
             super::Meet::Recorded,
             corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
         )
@@ -11062,7 +10854,6 @@ mod extent_rows {
             "recorded at its vertex"
         );
         let apart = extent_of(
-            [false, false],
             super::Meet::Recorded,
             corner_chain((-TAU - 1e-14, -TAU + 1e-14), (0.0, 0.0)).into_iter(),
         )
@@ -11126,7 +10917,7 @@ mod extent_rows {
                 ],
                 "only the closing joint of a winding lift is not met"
             );
-            extent_of([false, false], super::Meet::Enclosed, rows.into_iter())
+            extent_of(super::Meet::Enclosed, rows.into_iter())
                 .expect("an extent")
                 .met[0]
                 .0

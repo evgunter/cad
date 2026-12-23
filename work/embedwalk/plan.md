@@ -21,14 +21,13 @@ sector rods, before a lane builds it.
   `the-depth-gaps-f64-rounding-is-of-the-pads-order-near-the-least-tolerance`
   (design open; it now carries the placed motion's measured f64 term),
   `coaxial-cone-walls-a-thin-gap-apart-have-no-depth-that-parts-them`;
-- the extent and sheets: `a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced`,
+- the extent and sheets: `a-winding-loop-whose-hull-is-a-rounding-short-of-a-turn-reads-as-bounding-its-face`,
   `spiric-extent-overshoots-the-sheet-slack-at-interval`,
   `a-face-whose-loop-holds-a-free-form-row-places-no-seam-line`,
   `a-face-with-no-line-on-a-periodic-axis-reads-its-sheet-off-the-stored-lift-unchecked`,
   `a-contradicted-extent-refuses-with-no-typed-cause`,
   `an-analytic-face-may-cover-its-carrier-more-than-once`;
 - the rest: `the-mirrored-rim-band-at-interval-runs-out-of-depth-in-the-distance-arm`,
-  `one-face-torus-cut-refuses-across-its-meridian`,
   `three-refusal-sites-of-the-embedding-ask-are-reached-by-no-built-body`.
 
 **A lesson of the 2026-11-25 sitting, for whoever dispatches here:** a

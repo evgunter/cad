@@ -579,31 +579,34 @@ fn one_face_torus_cut() -> topo::AtRestBody<Interval> {
     }
 }
 
-/// **A cavity the engine cannot certify refuses `CavityUncertified`**,
-/// never Ok: the one-face torus cut's cavity keeps its two torus faces
-/// meeting along the full meridian, and the departure certificate does
-/// not discharge that pair, the refusal the operand itself has at both
-/// scalars. The row waits on
-/// `work/embed/one-face-torus-cut-refuses-across-its-meridian.md`; when
-/// that row is fixed this cavity certifies and the row moves to a body
-/// the engine still refuses.
+/// **A one-face torus cut's cavity holds at `Interval`**
+/// ([`one_face_torus_cut`]): its two torus faces meet along the whole
+/// meridian, each closed on itself round the tube. Red if a face whose
+/// loop goes round the tube has no extent along the ring.
 #[test]
-fn a_cavity_the_engine_cannot_certify_refuses_uncertified() {
-    match topo::shell(
+fn a_one_face_torus_cuts_cavity_holds_across_its_meridian() {
+    topo::shell(
         &one_face_torus_cut(),
         Interval::from_bounds(0.1, 0.1),
         tol(),
-    ) {
-        Err(ShellError::CavityUncertified {
-            refusal:
-                topo::clearance::EngineRefusal::Uncertified {
-                    arm: topo::clearance::CertificateArm::Departure,
-                    ..
-                },
-        }) => {}
-        other => panic!(
-            "the one-face torus cut's cavity refuses uncertified at Interval: {:?}",
-            other.map(|_| ())
-        ),
-    }
+    )
+    .expect("the cavity shells at Interval");
+}
+
+/// **A cavity the engine cannot certify refuses `CavityUncertified`**,
+/// never Ok and never with a witness: the vessel's coaxial void again
+/// ([`vessel_with_void`]), dilated until its rim stands off the eroded
+/// wall by the middle of the run's band. No reading decides the two
+/// apart or together there, whatever the certificate learns to read.
+/// Red if a cavity left undecided is inserted.
+#[test]
+fn a_cavity_the_engine_cannot_certify_refuses_uncertified() {
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
+    let gap = 0.5 * (band.zero() + band.escalate());
+    let got = shell(vessel_with_void::<Interval>(), 0.5 * (0.05 - gap));
+    assert!(
+        matches!(got, Err(ShellError::CavityUncertified { .. })),
+        "a gap of {gap:e} m, in the band: {:?}",
+        got.map(|_| ())
+    );
 }
