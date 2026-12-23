@@ -128,9 +128,13 @@ fn read(body: &Body<f64>, face: FaceKey, part: &Part, pose: &RigidMotion<f64>) -
     })
 }
 
-/// The poses each row is read in: at rest, and turned and `1e11 ε` out.
+/// The poses each row is read in: at rest, and turned and `1e11 ε` out, a
+/// hundred metres at most. Farther out a cubic's near run to the trim reads
+/// nothing
+/// (`a-splines-rate-over-a-span-is-read-off-its-control-points-where-they-stand`),
+/// and there is no trim distance to hand on.
 fn poses() -> [(&'static str, RigidMotion<f64>); 2] {
-    let out = 1e11 * band().zero();
+    let out = (1e11 * band().zero()).min(100.0);
     let turned = RigidMotion::rotation_about_normalized_axis(
         Point3::origin(),
         Vec3::new(2.0, 3.0, 6.0).normalize(),
@@ -401,14 +405,10 @@ fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
 
 /// **A slot and a tongue four bands wide**: a part over the slot is not
 /// placed by the face about it, nor one over the tongue by the space about
-/// that. Each such part is one straight piece, which its own station places,
-/// so these hold the station and the refusal, and no stop.
-///
-/// A curve from half a band over the slot's middle line, up over its side and
-/// down over the face is the one its middle's station does not answer: that
-/// is over the slot and its end's foot on the face. Red where a run hands its
-/// side on past a piece that stands clear, and where the part's own distance
-/// to the trim is not used.
+/// that. Each part is one straight piece, which its own station places, so
+/// these hold the station and the refusal. They hold no stop of the trim:
+/// that is `a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began`'s,
+/// whose curves no station of their own answers.
 #[test]
 fn a_part_over_a_slot_clears_and_one_over_a_tongue_refuses() {
     let b = band().escalate();
@@ -442,17 +442,6 @@ fn a_part_over_a_slot_clears_and_one_over_a_tongue_refuses() {
         tol(),
     );
     let along = |y: f64| Part::Line(p(0.6, y, 1.0 + 0.5 * b), p(2.9, y, 1.0 + 0.5 * b));
-    // Over the slot's side, `y = 2` bands, it stands 2.3 bands up; its middle
-    // is over `y = 1` band.
-    let climb = |h: f64| {
-        let at = |x: f64, y: f64, h: f64| p(x, y * b, 1.0 + h * b);
-        Part::Cubic([
-            at(0.6, 0.0, 0.5),
-            at(1.4, 0.0, 3.0),
-            at(2.1, 0.0, 3.0),
-            at(2.9, 8.0, h),
-        ])
-    };
     let mut wrong = every_row(
         &slotted.body,
         top_of(&slotted),
@@ -466,18 +455,6 @@ fn a_part_over_a_slot_clears_and_one_over_a_tongue_refuses() {
             (
                 "over the slot's side",
                 along(4.0 * b),
-                0.5 * b,
-                Want::InBand,
-            ),
-            (
-                "up out of the slot, down two bands over the face",
-                climb(2.0),
-                2.0 * b,
-                Want::Clear,
-            ),
-            (
-                "up out of the slot, down half a band over the face",
-                climb(0.5),
                 0.5 * b,
                 Want::InBand,
             ),
@@ -691,30 +668,53 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// **A trim with no error of its own is cleared at the band.** The unit
-/// cube left at the scaffolding door, its edges carrying no locus: a line
-/// over its top's plane by half a band with its feet 0.95 of a band outside
+/// The unit cube's top face, its plane lifted `1.5ε` off its edges, and the
+/// lifted plane's height: no edge is shown within `ε` of the face, so its
+/// trim has no error of its own and every stop of it is read at the band.
+fn top_off_its_edges() -> (Body<f64>, FaceKey, f64) {
+    let height = 1.0 + 1.5 * band().zero();
+    let mut cube = fixtures::geometric_cube::<f64>(tol()).body;
+    let (top, frame) = cube
+        .faces()
+        .find_map(|(k, _)| match *cube.face(k).unwrap().surface().unwrap() {
+            geom::Surface::Plane { frame }
+                if frame.axis_unit().get().z.abs() > 0.5
+                    && (frame.origin().z - 1.0).abs() < 1e-12 =>
+            {
+                Some((k, frame))
+            }
+            _ => None,
+        })
+        .unwrap();
+    let o = frame.origin();
+    let lifted = geom::Frame::new(p(o.x, o.y, height), frame.axis(), frame.u_ref());
+    cube.set_face_surface_unvouched_for_tests(
+        top,
+        crate::construction::FaceSurface::New {
+            surface: geom::Surface::Plane { frame: lifted },
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
+    (cube, top, height)
+}
+
+/// **A trim with no error of its own is cleared at the band**
+/// ([`top_off_its_edges`]): a line
+/// over the top's plane by half a band with its feet 0.95 of a band outside
 /// the edge stands past the band and is handed on, its feet within the band
 /// of a stop; so is one that starts half outside, whose station the door
 /// places; with its feet two bands outside a line clears.
 ///
 /// Red where such a stop is read at no error: the second is then cleared by
-/// a trim whose own place is not known so finely.
+/// a trim whose own place is not known so finely; and where the part's own
+/// distance to the trim is taken for its projection's.
 #[test]
 fn a_trim_with_no_error_of_its_own_is_cleared_at_the_band() {
     let b = band().escalate();
-    let cube = fixtures::geometric_cube::<f64>(tol()).body;
-    let top = cube
-        .faces()
-        .map(|(k, _)| k)
-        .find(|&k| match cube.face(k).unwrap().surface().unwrap() {
-            geom::Surface::Plane { frame } => {
-                frame.axis_unit().get().z.abs() > 0.5 && (frame.origin().z - 1.0).abs() < 1e-12
-            }
-            _ => false,
-        })
-        .unwrap();
-    let beside = |f: f64| Part::Line(p(0.2, -f * b, 1.0 + 0.5 * b), p(0.8, -f * b, 1.0 + 0.5 * b));
+    let (cube, top, height) = top_off_its_edges();
+    let over = |x: f64, y: f64| p(x, y, height + 0.5 * b);
+    let beside = |f: f64| Part::Line(over(0.2, -f * b), over(0.8, -f * b));
     let wrong = every_row(
         &cube,
         top,
@@ -727,10 +727,7 @@ fn a_trim_with_no_error_of_its_own_is_cleared_at_the_band() {
             ),
             (
                 "from half out to 0.95 of a band out",
-                Part::Line(
-                    p(0.5, -0.5, 1.0 + 0.5 * b),
-                    p(0.5, -0.95 * b, 1.0 + 0.5 * b),
-                ),
+                Part::Line(over(0.5, -0.5), over(0.5, -0.95 * b)),
                 0.95_f64.hypot(0.5) * b,
                 Want::HandedOn,
             ),
@@ -850,32 +847,25 @@ fn a_circle_on_the_faces_own_carrier_far_from_it_clears_in_a_few_pieces() {
 }
 
 /// **Feet clear of the trim where the carrier points about the part are
-/// not.** An arc about
-/// the drum of radius 1 stands 0.9 of a band off its wall's cylinder and
-/// 1.1 bands over its rim, 1.42 bands from the face, and crosses the azimuth
-/// of the rim's vertex. That vertex ends the seam too, whose edge certifies no
-/// error, so it is cleared at the band; and the carrier points within 0.9 of
-/// a band of the arc come within 0.52 of it. Only
-/// the box of its feet, 1.1 bands off, clears there. Red where the box is
-/// not read.
+/// not.** Beside a corner of a face whose trim is known to the band
+/// ([`top_off_its_edges`]), an arc 0.9 of a band over its plane, whose feet
+/// pass 1.1 bands outside the corner: 1.42 bands from the face. The carrier
+/// points within 0.9 of a band of it come within the band of the corner, so
+/// only the box of its feet clears there. Red where the box is not read.
 #[test]
-fn feet_a_band_off_a_vertex_are_read_by_their_box() {
+fn feet_a_band_off_a_corner_are_read_by_their_box() {
     let b = band().escalate();
-    let (drum, wall) = drum_and_wall();
-    let half = 2.5 * b.sqrt();
-    let across = Part::Arc(
-        p(0.0, 0.0, 1.0 + 1.1 * b),
+    let (cube, top, height) = top_off_its_edges();
+    let out = Vec3::new(-1.0, -1.0, 0.0).normalize();
+    let arc = Part::Arc(
+        p(0.0, 0.0, height + 0.9 * b) + out * (0.5 + 1.1 * b),
         Vec3::new(0.0, 0.0, 1.0),
-        Vec3::new(1.0, 0.0, 0.0),
-        1.0 + 0.9 * b,
-        (-half, half),
+        -out,
+        0.5,
+        (-0.3, 0.4),
     );
     let truth = 0.9_f64.hypot(1.1) * b;
-    let wrong = every_row(
-        &drum,
-        wall,
-        &[("across the vertex", across, truth, Want::Clear)],
-    );
+    let wrong = every_row(&cube, top, &[("past the corner", arc, truth, Want::Clear)]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
