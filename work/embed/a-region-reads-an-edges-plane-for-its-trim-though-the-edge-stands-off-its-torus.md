@@ -2,7 +2,7 @@
 id: a-region-reads-an-edges-plane-for-its-trim-though-the-edge-stands-off-its-torus
 kind: issue
 title: A torus region reads the edge's plane for its trim, so a point is placed on the wrong side of an edge that stands off the torus where that plane grazes it
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P1
 cost: M
