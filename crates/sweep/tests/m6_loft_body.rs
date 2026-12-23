@@ -278,10 +278,10 @@ mod certified {
         )
         .expect("mass properties");
         let (lo, hi) = (
-            geom_core::Bounds::lo(m.enclosure.volume)
-                - geom_core::Bounds::hi(m.enclosure.volume_pad),
-            geom_core::Bounds::hi(m.enclosure.volume)
-                + geom_core::Bounds::hi(m.enclosure.volume_pad),
+            geom_core::test_support::RawEnds::lo(m.enclosure.volume)
+                - geom_core::test_support::RawEnds::hi(m.enclosure.volume_pad),
+            geom_core::test_support::RawEnds::hi(m.enclosure.volume)
+                + geom_core::test_support::RawEnds::hi(m.enclosure.volume_pad),
         );
         assert!(lo <= 9.0 && 9.0 <= hi, "9 ∈ [{lo}, {hi}]");
         // The same two ceilings the f64 row carries, against the same
@@ -291,8 +291,8 @@ mod certified {
         // `Interval`. Both pads come out bit-identical to the f64
         // lane's, so the constants are shared deliberately.
         let (vpad, apad) = (
-            geom_core::Bounds::hi(m.enclosure.volume_pad),
-            geom_core::Bounds::hi(m.enclosure.area_pad),
+            geom_core::test_support::RawEnds::hi(m.enclosure.volume_pad),
+            geom_core::test_support::RawEnds::hi(m.enclosure.area_pad),
         );
         assert!(
             vpad < 1e-6,

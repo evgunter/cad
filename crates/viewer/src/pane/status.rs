@@ -93,7 +93,7 @@ pub(crate) fn status_ui(
     let headline = !matches!(row.status, RowStatus::Ok) || row.readout.is_some();
     if headline || standing.is_some() {
         pieces.add(ui, ("headline", String::new()), |ui| {
-            ui.horizontal_wrapped(|ui| {
+            crate::widgets::row(ui, |ui| {
                 ui.weak(STATUS_LEAD);
                 verdict(ui, row, theme, notation);
                 if let Some(badge) = standing {

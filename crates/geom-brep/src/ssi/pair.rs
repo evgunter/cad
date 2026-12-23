@@ -917,7 +917,8 @@ pub(crate) fn branch_witness(
 mod tests {
     use geom::NurbsSurface;
     use geom_core::spline::KnotVector;
-    use geom_core::{Band, Bounds, Point3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Point3};
 
     use super::Section;
     use crate::ssi::enclose::Box3;

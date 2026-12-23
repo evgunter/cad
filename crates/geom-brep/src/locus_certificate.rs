@@ -267,12 +267,7 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
     /// interval past the turn is no piece of what was proved.
     #[must_use]
     pub fn covers_curve(&self, carrier: &Curve3<T>, params: (T, T)) -> bool {
-        if [params.0, params.1]
-            .iter()
-            .any(|t| t.lo().is_nan() || t.hi().is_nan())
-        {
-            return false;
-        }
+        // NaN where either end does not certify, which lies in no span.
         let (lo, hi) = crate::carrier_net::outer_ends(params);
         let held = &self.0.carrier;
         if held.same_content_by(carrier, T::same_value) {
@@ -294,13 +289,17 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
         match T::WITNESS {
             Witness::Inexact => {
                 let (w0, w1) = turn.view_window();
-                let whole = p0 <= b0.lo() && b1.hi() <= p1;
+                let (o0, o1) = crate::carrier_net::outer_ends((b0, b1));
+                let whole = p0 <= o0 && o1 <= p1;
                 inside || whole && w0 <= lo && hi <= w1
             }
             Witness::Exact => {
                 let (s0, s1) = self.0.span;
-                let on_the_base_turn =
-                    s0.same_value(b0) && s1.same_value(b1) || b0.hi() <= p0 && p1 <= b1.lo();
+                let on_the_base_turn = s0.same_value(b0) && s1.same_value(b1)
+                    || b0
+                        .ends()
+                        .zip(b1.ends())
+                        .is_some_and(|(b0, b1)| b0.hi() <= p0 && p1 <= b1.lo());
                 inside && on_the_base_turn
             }
         }

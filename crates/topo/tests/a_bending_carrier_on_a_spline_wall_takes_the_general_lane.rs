@@ -23,6 +23,7 @@
 use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, LaneGap, Pcurve, PcurveCertifyError};
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Point3, Tol};
 use std::sync::Arc;
 use topo::construction::Construct;

@@ -1029,8 +1029,9 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
 }
 
 /// A span's outer ends.
-fn ends<T: geom_core::Bounds>(span: (T, T)) -> (f64, f64) {
-    (span.0.lo(), span.1.hi())
+fn ends<T: geom_core::Bounds>((t0, t1): (T, T)) -> (f64, f64) {
+    let of = |t: T| t.ends().expect("a span's end certifies");
+    (of(t0).lo(), of(t1).hi())
 }
 
 /// **The partner's copy, run back, reads the proof**: the flat quarter
