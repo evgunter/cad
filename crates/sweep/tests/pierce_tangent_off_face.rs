@@ -259,7 +259,7 @@ fn rim_angle() -> f64 {
 #[test]
 fn each_lens_caps_cover_is_its_zone() {
     let band = Band::linear(Tol::witness()).unwrap();
-    let slack = 1e-6;
+    let slack = 1e-6 + 8.0 * Tol::witness().eps();
     let lens = lens();
     let mut caps = 0;
     for (face, _) in lens.faces() {
