@@ -2,12 +2,13 @@
 id: a-point-past-a-spans-end-leaves-its-carriers-reading-on-the-record
 kind: issue
 title: A point past a span's end leaves its carrier's reading on the record, so a box and its witness part with no decision turned
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P1
 cost: H
 branch: boxfinish/a-foots-reading-is-recorded-once
 refs: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node]
+pr: 9931
 ---
 
 
