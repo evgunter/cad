@@ -4,3 +4,4 @@
 - Unit: PR 8537 whole, and PR 8634 since `1b22872a13` (which two reviews and two delta reviews read under an earlier experiment). One pair reads both.
 - Frozen heads `8aabd9489b5bfa5e1e0a7839bee9e00a14ffdba2` and `6e767eccfe37053c4033c2c37bdb4c4a090d900e`, base `e0bf0052daed5e02f6d193ddfe98b9fad46f497f`. Brief `briefs/review-no-run-gate.md` @ 86dfe2552ec on `embed/w3-briefs`. Protocol a1a39cc344c.
 - Implementer of the part since main moved: session_018u3gVF8uqrdGpknsE3CTq6 (Opus), dispatched 2026-12-23T10:37:56Z, reported 16:48:49Z. PR 8537's own code is of 2026-12-06 to 12-14, by earlier lanes (versions: see those sessions, else unknown).
+- Byte drawn 2026-12-23T16:50:52Z: **209** → R1 = **Fable**.
