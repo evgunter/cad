@@ -8,7 +8,7 @@
 //! falls between them: the screen passes, and before the host-boundary
 //! meter each of the four refusing rows below carved a tier-3-valid
 //! body whose band spans the notch or the cut. Each row pins the exact
-//! backstop's reading (`fillet3_ring_clearance`) and carves its twin on
+//! backstop's reading (`sweep::blend::BlendDecision::RingClearance`) and carves its twin on
 //! the other side of the same zero.
 //!
 //! - a washer whose bottom annulus carries a box notch from the BORE
@@ -95,7 +95,7 @@ const BORE_FOOT: usize = 0;
 /// [`notched_washer`]'s outer rim on its bottom, `(2, 0)`.
 const OUTER_FOOT: usize = 1;
 
-/// The definite `fillet3_ring_clearance` refusal a request reads, as
+/// The definite `sweep::blend::BlendDecision::RingClearance` refusal a request reads, as
 /// `(reading, bounded)`.
 fn refusal(name: &str, err: BlendError) -> (f64, bool) {
     let BlendError::RingClearance {

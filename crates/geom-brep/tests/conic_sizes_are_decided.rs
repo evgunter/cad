@@ -44,7 +44,7 @@ fn a_plane_cylinder_rim_reads_a_radius_its_mint_decided() {
     let in_band = 0.5 * (band.zero() + band.escalate());
     let verdict = |radius: f64| match Radius::given(radius, band) {
         Err(NotARadius::NotPositive(RadiusNotPositive { site, verdict })) => {
-            assert_eq!(site, "surface_radius_positive", "radius {radius:e}");
+            assert_eq!(site, geom::RadiusMint::Convention, "radius {radius:e}");
             verdict.map(|d| d.sign)
         }
         got => panic!("radius {radius:e} is refused as not positive: {got:?}"),
@@ -52,7 +52,10 @@ fn a_plane_cylinder_rim_reads_a_radius_its_mint_decided() {
     assert_eq!(verdict(-1.0), Ok(Sign::Negative), "a negative radius");
     assert_eq!(verdict(0.0), Ok(Sign::Zero), "a zero radius");
     let undecided = verdict(in_band).expect_err("a radius in the band is undecided");
-    assert_eq!(undecided.predicate, Some("surface_radius_positive"));
+    assert_eq!(
+        undecided.predicate,
+        Some(geom::RadiusMint::Convention.key())
+    );
     assert!(!undecided.margin.is_invalid(), "in band: {undecided:?}");
     let poisoned = verdict(f64::NAN).expect_err("a poisoned radius is undecided");
     assert!(poisoned.margin.is_invalid(), "NaN: {poisoned:?}");

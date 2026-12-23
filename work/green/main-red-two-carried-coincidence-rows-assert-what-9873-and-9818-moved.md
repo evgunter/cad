@@ -31,3 +31,11 @@ result is read and in nothing either row asserts. A probe of main at
 The first wants the words the sentence now says. The second needs another
 measure of a replay than the resolver's count, since that count can no longer
 tell one replay from two.
+
+## Update, 2026-12-23
+
+PR 9877 re-worded the first row's assertion, and it passes in PR 9530's slow set
+(run 51326509861, merged with main `42c927aa72`). The second is still red on
+main at `42c927aa72`, probe run 51342022834. Probe run 51309875303 shows both
+red on main at `9fd4c9ebb5`; run 51300656583, cited above, was replaced before
+it ran.

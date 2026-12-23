@@ -786,15 +786,13 @@ pub(crate) fn select_refusal(
     // raise rather than being swallowed.
     let mut fields = refusal_fields(py, select_refusal_tag(err));
     let message = match err {
-        R::InBand {
-            name, predicate, ..
-        } => {
+        R::InBand { name, read, .. } => {
             let name = match crate::py::doc::name_text(py, name) {
                 Ok(t) => t,
                 Err(failed) => return failed,
             };
             fill(&mut fields, "name", text(&name));
-            fill(&mut fields, "predicate", text(predicate));
+            fill(&mut fields, "predicate", text(read.key()));
             err.spoken(doc, evaluation).to_string()
         }
         R::TiedDisagrees {
