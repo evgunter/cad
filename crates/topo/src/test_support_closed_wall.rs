@@ -19,8 +19,11 @@ use crate::{Body, SurfaceKey};
 /// The wall's three rows of control: each one's scale and height.
 const BARREL: [(f64, f64); 3] = [(1.0, 0.0), (1.3, 0.5), (1.0, 1.0)];
 
-/// **A wall closed in `u`**: a rounded 16-gon of inradius 1 from `z = 0` to
-/// `z = 1`, one quadratic net smooth in `u` over `[0, period]`, a knot every
+/// [`barrel`]'s rows for a straight wall, a prism's.
+const STRAIGHT: [(f64, f64); 3] = [(1.0, 0.0), (1.0, 0.5), (1.0, 1.0)];
+
+/// **A wall closed in `u`, bulging between its rims**: a rounded 16-gon of
+/// inradius 1 from `z = 0` to `z = 1`, one quadratic net smooth in `u` over `[0, period]`, a knot every
 /// sixteenth, its seam at `(1, 0)`, where its last row stands `gap` metres
 /// inside its first.
 ///
@@ -29,6 +32,16 @@ const BARREL: [(f64, f64); 3] = [(1.0, 0.0), (1.3, 0.5), (1.0, 1.0)];
 /// For a `period` that is no positive length.
 #[must_use]
 pub fn barrel(period: f64, gap: f64) -> NurbsSurface<f64> {
+    closed_wall(BARREL, period, gap)
+}
+
+/// [`barrel`], closed over `[0, 1]`, with straight generators.
+#[must_use]
+pub fn straight_barrel() -> NurbsSurface<f64> {
+    closed_wall(STRAIGHT, 1.0, 0.0)
+}
+
+fn closed_wall(rows: [(f64, f64); 3], period: f64, gap: f64) -> NurbsSurface<f64> {
     let corner = |k: i32| {
         let half = std::f64::consts::PI / 16.0;
         let (y, x) = (f64::from(2 * k + 1) * half).sin_cos();
@@ -44,23 +57,27 @@ pub fn barrel(period: f64, gap: f64) -> NurbsSurface<f64> {
         KnotVector::clamped(knots, 2).unwrap(),
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
         ring.iter()
-            .flat_map(|&(x, y)| BARREL.map(|(s, z)| Point3::new(s * x, s * y, z)))
+            .flat_map(|&(x, y)| rows.map(|(s, z)| Point3::new(s * x, s * y, z)))
             .collect(),
         vec![1.0; 54],
     )
     .unwrap()
 }
 
-/// The volume inside a [`barrel`] that closes: its section's area times the
-/// integral of its scale squared up its height. The section is the 16-gon
-/// less a third of the triangle each corner's parabola cuts, and the scale
-/// at height `z` is `1 + 0.6 z (1 − z)`.
+/// The area of a [`barrel`]'s section at scale 1: the 16-gon less a third of
+/// the triangle each corner's parabola cuts.
 #[must_use]
-pub fn barrel_volume() -> f64 {
+pub fn barrel_section() -> f64 {
     let turn = std::f64::consts::PI / 16.0;
     let half = turn.tan();
-    let section = 16.0 * (half - half * half * (2.0 * turn).sin() / 6.0);
-    section * (1.0 + 0.2 + 0.36 / 30.0)
+    16.0 * (half - half * half * (2.0 * turn).sin() / 6.0)
+}
+
+/// The volume inside a [`barrel`] that closes: its section times the integral
+/// of its scale squared up its height, `1 + 0.6 z (1 − z)` at height `z`.
+#[must_use]
+pub fn barrel_volume() -> f64 {
+    barrel_section() * (1.0 + 0.2 + 0.36 / 30.0)
 }
 
 /// Knot line `k` of a [`barrel`] of `period`, in its cover.
@@ -131,7 +148,11 @@ fn rim(
 /// The generator at `u`, stated as the wall's column.
 fn generator(wall: &NurbsSurface<f64>, key: SurfaceKey, u: f64) -> EdgeCurveSpec<f64> {
     let foot = at(wall, u, 0.0);
-    let control = BARREL.map(|(s, z)| Point3::new(s * foot.x, s * foot.y, z));
+    // The net's first column stands at `(s, 0, z)`, `s` its row's scale.
+    let rows = &wall.control()[..3];
+    let control = rows
+        .iter()
+        .map(|p| Point3::new(p.x * foot.x, p.x * foot.y, p.z));
     let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(
@@ -141,7 +162,7 @@ fn generator(wall: &NurbsSurface<f64>, key: SurfaceKey, u: f64) -> EdgeCurveSpec
         carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(
                 KnotVector::clamped(knots, 2).unwrap(),
-                control.to_vec(),
+                control.collect(),
                 vec![1.0; 3],
             )
             .unwrap(),

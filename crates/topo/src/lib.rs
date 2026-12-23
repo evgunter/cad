@@ -768,7 +768,9 @@ pub mod test_support {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
-    pub use crate::test_support_closed_wall::{barrel, barrel_solid, barrel_volume};
+    pub use crate::test_support_closed_wall::{
+        barrel, barrel_section, barrel_solid, barrel_volume, straight_barrel,
+    };
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::{
