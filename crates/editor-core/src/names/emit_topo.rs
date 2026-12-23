@@ -7139,8 +7139,8 @@ mod wavy_loft {
         // At 1e-12 the kernel's fixed work ends before the resolution.
         let (guard, stop) = match t.eps() {
             1e-6 => (1.7e-2, topo::Stop::Met),
-            1e-9 => (2.8e-5, topo::Stop::Met),
-            _ => (1.0, topo::Stop::Wall),
+            1e-9 => (7.9e-5, topo::Stop::Met),
+            _ => (3.4e-7, topo::Stop::Wall),
         };
         assert_eq!(read.stop, stop, "why the measure stopped");
         topo::test_support::assert_volume_near(

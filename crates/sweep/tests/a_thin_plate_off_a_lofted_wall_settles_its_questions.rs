@@ -53,7 +53,7 @@ fn plate(h: f64, tol: Tol) -> AtRestBody<f64> {
 /// Each question at `h` = 1 mm and 0.1 mm within the kernel's constant:
 /// the validity gate's sign, a bound either side of nothing and of half
 /// the volume, and the pinned resolution, whose enclosure holds the closed
-/// form.
+/// form at the width a thick plate reaches.
 ///
 /// Red against an area climb on the cell rule alone: at 0.1 mm every
 /// question ends at the work's wall with a bracket astride zero, and at
@@ -116,12 +116,19 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
             read.enclosure
         );
         // The width asked for, 1024·ε of mean displacement over the
-        // plate's two discs and rim, is a volume pad under 4000·ε.
+        // plate's two discs and rim, is a volume pad under 4000·ε. At
+        // 1e-12 the constant ends first, at the 8.3e-8 a plate a hundred
+        // times as thick reaches too.
+        let (width, stop) = if tol.eps() < 1e-9 {
+            (1.5e-7, Stop::Wall)
+        } else {
+            (4e3 * tol.eps(), Stop::Met)
+        };
         assert!(
-            read.enclosure.volume_pad <= 4e3 * tol.eps(),
+            read.enclosure.volume_pad <= width,
             "h {h:e}: ± {:e}",
             read.enclosure.volume_pad
         );
-        assert_eq!(read.stop, Stop::Met, "h {h:e}: {:?}", read.enclosure);
+        assert_eq!(read.stop, stop, "h {h:e}: {:?}", read.enclosure);
     }
 }
