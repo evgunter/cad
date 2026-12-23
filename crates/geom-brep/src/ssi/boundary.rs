@@ -226,6 +226,11 @@ pub(crate) struct BoundaryPass<S = [f64; 4]> {
     /// Cells beside a side or a corner within the band of the plane that
     /// the plane is certified to miss, which the accounting excludes.
     pub clear: Vec<UvRect>,
+    /// The sides whose whole length lies in the band of the partner, not
+    /// decided Zero, and that it is certified to miss: the pass reports
+    /// nothing there, and whether the wall meets the partner along one is
+    /// not decided.
+    pub undecided: Vec<ChartSide>,
     /// The branch ends, in side order and ascending along each side.
     pub crossings: Vec<Crossing<S>>,
 }
@@ -994,6 +999,7 @@ impl<P: Partner> Pass<'_, P> {
         let mut contacts = Vec::new();
         let mut regions: Vec<UvRect> = Vec::new();
         let mut clear: Vec<UvRect> = Vec::new();
+        let mut undecided: Vec<ChartSide> = Vec::new();
         let mut sections = Vec::new();
         // The roots of the sides within the band whose strips hold the
         // locus apart from them.
@@ -1028,6 +1034,7 @@ impl<P: Partner> Pass<'_, P> {
                         }
                         Some(SideClass::Clear { strip }) => {
                             clear.push(strip);
+                            undecided.push(side);
                             section
                         }
                         // The locus lies inside a strip beside the side, so
@@ -1192,6 +1199,7 @@ impl<P: Partner> Pass<'_, P> {
             contacts,
             regions,
             clear,
+            undecided,
             crossings,
         })
     }
@@ -1377,14 +1385,12 @@ pub(crate) fn read_stretch_by(
     let count = 1u32 << STRIP_PIECES_LOG2;
     let mut sup = 0.0_f64;
     for k in 0..count {
-        let m = magnitude(reader.stretch(nth_piece((a, b), count, k)).distance());
-        if !m.is_finite() {
+        let piece = nth_piece((a, b), count, k);
+        let m = magnitude(reader.stretch(piece).distance());
+        if !(m.is_finite() && reader.metres(piece) <= eps) {
             return Reading::Unread;
         }
         sup = max_bound(sup, m);
-    }
-    if reader.metres(sup) > eps {
-        return Reading::Unread;
     }
     Reading::Within(sup)
 }

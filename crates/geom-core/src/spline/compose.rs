@@ -1182,6 +1182,43 @@ pub fn canonical_composite(
     Ok(form)
 }
 
+/// **The gauge of a [`CanonicalSurface`] along a curve**: a polynomial
+/// `g` of the curve's point such that `f/g` and `g` alone give the point's
+/// distance from the surface in closed form, `f` the surface's canonical
+/// form. Written over [`canonical_composite`]'s own denominator, so that
+/// row over row the composite's numerator over this one is `f/g`.
+///
+/// - the cone's is `z`, the height above the apex: with `u = |z| sin α`,
+///   a point at distance `d` from the double cone has `|f| = d(2u ± d)`;
+/// - the torus's is `S = x² + y² + z² + R² − r²`: with `a = D² − r²`, `D`
+///   the point's distance from the tube's core circle, `f = a(2S − a)`.
+///
+/// `None` for the other forms, whose distance is a function of `f` alone,
+/// and for data that is not three-dimensional.
+#[must_use]
+pub fn canonical_gauge(
+    data: &CurveCertData<'_>,
+    surface: &CanonicalSurface,
+) -> Option<BernsteinSpans> {
+    if data.dims() != 3 {
+        return None;
+    }
+    let w = data.weight_channel();
+    match *surface {
+        CanonicalSurface::Cone { .. } => Some(ch_mul(&data.weighted_channel(2), &w)),
+        CanonicalSurface::Torus { major, minor } => {
+            let w2 = ch_mul(&w, &w);
+            let g = [0, 1, 2].map(|d| data.weighted_channel(d));
+            let shift = major.sqr() - minor.sqr();
+            let shifted = ch_add(&sum_of_squares(&g), &ch_scale_left(shift, &w2));
+            Some(ch_mul(&shifted, &w2))
+        }
+        CanonicalSurface::Plane
+        | CanonicalSurface::Cylinder { .. }
+        | CanonicalSurface::Sphere { .. } => None,
+    }
+}
+
 /// **How one span of a net is posed against the canonical torus**: about
 /// the torus's centre, or about a point `k` of the tube's core. Both are
 /// the same polynomial, so the pose decides nothing; it picks the

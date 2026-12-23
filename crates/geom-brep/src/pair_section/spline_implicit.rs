@@ -150,6 +150,8 @@ mod node_rows;
 #[cfg(test)]
 mod rest_rows;
 #[cfg(test)]
+mod rim_off_rows;
+#[cfg(test)]
 mod side_rows;
 mod sides;
 mod sweep;
@@ -751,8 +753,9 @@ pub(super) fn classified<T: Decide>(
 /// # Errors
 ///
 /// The pass's refusal and the whole reading's, mapped (module docs);
-/// [`SectionError::Escalated`] at a critical point in band, and, where the
-/// section would have no component, at a point of a side or a cell the
+/// [`SectionError::Escalated`] at a critical point in band, along a side in
+/// band over its whole length that the pass reports nothing of
+/// ([`sides::none_undecided`]), and, where the section would have no component, at a point of a side or a cell the
 /// sweep declined at within the band ([`never_empty_in_band`]); the
 /// sides' reading's refusal there, its cell budget spent
 /// ([`crate::ssi::SsiError::CellBudget`]) or a stretch that does not
@@ -768,6 +771,7 @@ pub(super) fn section(
     let (reading, read_band) = pivot.reading(&pose, band)?;
     let (reach, pass) = {
         let pass = reading.pass().map_err(super::whole_reading_refused)?;
+        sides::none_undecided(&pass.undecided, reading.boxes(), reading.form(), read_band)?;
         let reach = pass
             .crossings
             .iter()

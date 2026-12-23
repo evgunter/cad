@@ -41,10 +41,10 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::max_bound;
 use geom_core::k_stats::decide;
-use geom_core::spline::compose::{CurveCertData, canonical_composite};
+use geom_core::spline::compose::{CurveCertData, canonical_composite, canonical_gauge};
 use geom_core::spline::weight_scale::unit_scale_exact;
 use geom_core::spline::{RingRefinement, restrict_segment};
-use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Real, Sign, SupSpeed, Vec3};
 
 use super::SsiError;
 use super::exhaust::{ParamSpan, SweepFloor, isolate_section};
@@ -160,12 +160,54 @@ struct Pieces {
 
 /// **A partner's `φ` in metres along a curve, read by its form**: `φ` is the
 /// partner's canonical form `f` ([`ImplicitForm`]), read against the band
-/// through its divisor over the curve's control hull in the partner's
-/// frame, which holds every point of the curve.
+/// at the foot ([`ImplicitForm::foot_metres`]), and, looser, through its
+/// divisor over the curve's control hull in the partner's frame, which
+/// holds every point of the curve.
 struct Scale {
     form: ImplicitForm,
     hull: Vec3<Interval>,
+    /// The form's gauge over each piece, on the denominators `W`
+    /// ([`canonical_gauge`]); `None` for a form that has none, whose gauge
+    /// is 1.
+    gauge: Option<Vec<Vec<Interval>>>,
 }
+
+impl Scale {
+    /// The form's distance over the rows `h`, `W` and gauge of a stretch
+    /// of one piece ([`ImplicitForm::foot_metres`]). `φ` over the gauge,
+    /// and the gauge, are quotients of rows on one basis, so each lies in
+    /// the hull of its coefficients' quotients where the denominators are
+    /// of one sign: `φ` is divided coefficient by coefficient by what
+    /// divides it there, as [`ratio_hull`] divides it by the weights. No
+    /// bound where the gauge is not of one sign over the stretch (a curve
+    /// level with the cone's apex somewhere).
+    fn foot(
+        &self,
+        (h, w): (&[Interval], &[Interval]),
+        gauge: Option<&[Interval]>,
+    ) -> (f64, Option<f64>) {
+        let g = gauge.unwrap_or(w);
+        if !one_signed(hull(g)) {
+            return (0.0, None);
+        }
+        let quotient = |n: &[Interval], d: &[Interval]| {
+            hull(&n.iter().zip(d).map(|(n, d)| *n / *d).collect::<Vec<_>>()).abs()
+        };
+        self.form.foot_metres(quotient(h, g), quotient(g, w))
+    }
+}
+
+/// `[lo, hi]` cut to `[a, b]`, where they overlap.
+fn overlap((k0, k1): (f64, f64), (a, b): (f64, f64)) -> Option<(f64, f64)> {
+    let (lo, hi) = (a.max(k0), b.min(k1));
+    (lo < hi || (lo == hi && a == b)).then_some((lo, hi))
+}
+
+/// How many times [`Pieces::distance_metres`] halves a curve's pieces to
+/// settle its distance against the band (D9, a fixed rule): a Bernstein
+/// row's hull closes on its values fourfold a halving, so what is left
+/// after these is a distance on the band's own edge.
+const DISTANCE_HALVINGS: u32 = 8;
 
 impl Pieces {
     /// The curve's pieces: every interior knot raised to multiplicity
@@ -239,12 +281,18 @@ impl Pieces {
         if pieces.is_empty() || pieces.iter().any(|(_, h, w)| h.len() != w.len()) {
             return None;
         }
+        let gauge = canonical_gauge(&data, &form.form().canonical())
+            .map(|g| g.spans().to_vec())
+            .filter(|g| {
+                g.len() == pieces.len() && g.iter().zip(&pieces).all(|(g, p)| g.len() == p.1.len())
+            });
         let hull = Vec3::new(hull(&coords[0]), hull(&coords[1]), hull(&coords[2]));
         Some(Self {
             pieces,
             scale: Some(Scale {
                 form: form.clone(),
                 hull,
+                gauge,
             }),
             lift: form.lift(),
         })
@@ -256,6 +304,105 @@ impl Pieces {
         self.scale
             .as_ref()
             .map_or(sup, |s| s.form.ceiling_metres(sup, s.hull))
+    }
+
+    /// The gauge's rows over the stretches [`Self::over`] cuts `[a, b]`
+    /// in; `None` for a form that has none.
+    fn gauge_over(&self, a: f64, b: f64) -> Option<Vec<Vec<Interval>>> {
+        let gauges = self.scale.as_ref()?.gauge.as_ref()?;
+        let cut = |((k, _, _), g): (&Piece, &Vec<Interval>)| {
+            overlap(*k, (a, b)).map(|cut| restrict_segment(g, *k, cut))
+        };
+        Some(self.pieces.iter().zip(gauges).filter_map(cut).collect())
+    }
+
+    /// **An upper bound in metres on the distance of the stretch `[a, b]`
+    /// from the partner**, over its pieces' rows: the lesser of the
+    /// reading at the foot ([`Scale::foot`]) and [`Self::metres`].
+    fn metres_over(&self, a: f64, b: f64) -> f64 {
+        let (phi, feet) = self.read_over(a, b);
+        let ceiling = self.metres(magnitude(phi));
+        let foot = feet
+            .into_iter()
+            .map(|(_, upper)| upper)
+            .reduce(|x, y| x.zip(y).map(|(x, y)| max_bound(x, y)));
+        foot.flatten().map_or(ceiling, |foot| foot.min(ceiling))
+    }
+
+    /// **A lower bound in metres on the distance of the curve's point at
+    /// `t` from the partner**: the greater of the reading at the foot and
+    /// the floor over the curve's control hull
+    /// ([`ImplicitForm::floor_metres`]), which reads a point the foot does
+    /// not, one level with a cone's apex.
+    fn metres_at(&self, t: f64) -> f64 {
+        let (phi, feet) = self.read_over(t, t);
+        let floor = self
+            .scale
+            .as_ref()
+            .map_or(phi, |s| s.form.floor_metres(phi, s.hull));
+        feet.into_iter()
+            .map(|(lower, _)| lower)
+            .fold(super::enclose::zero_free_lower_bound(floor), f64::max)
+    }
+
+    /// `|φ|` over the stretch `[a, b]`, and each of its pieces read at the
+    /// foot; no piece where `φ` is the plane's distance itself.
+    fn read_over(&self, a: f64, b: f64) -> (Interval, Vec<(f64, Option<f64>)>) {
+        let rows = self.over(a, b);
+        let phi = ratio_hull(rows.iter().map(|(h, w)| (h, w))).abs();
+        let Some(scale) = &self.scale else {
+            return (phi, Vec::new());
+        };
+        let gauges = self.gauge_over(a, b);
+        let gauge = |i: usize| gauges.as_ref()?.get(i).map(Vec::as_slice);
+        let feet = rows
+            .iter()
+            .enumerate()
+            .map(|(i, (h, w))| scale.foot((h, w), gauge(i)))
+            .collect();
+        (phi, feet)
+    }
+
+    /// **The curve's greatest distance from the partner in metres,
+    /// enclosed as far as `band` needs**: each piece cut in equal
+    /// stretches, bounded above over each ([`Self::metres_over`]) and below
+    /// at their ends ([`Self::metres_at`]). An upper bound alone never shows
+    /// a curve past the band; a point of it does. The stretches are halved,
+    /// [`DISTANCE_HALVINGS`] times at most, until the enclosure lies within
+    /// one of the band's three regions.
+    fn distance_metres(&self, band: Band) -> Interval {
+        let read = |halvings: u32| {
+            let count = 1_u32 << halvings;
+            let (mut lower, mut upper) = (0.0_f64, 0.0_f64);
+            for ((a, b), _, _) in &self.pieces {
+                let at = |k: u32| {
+                    if k == count {
+                        *b
+                    } else {
+                        a + (b - a) * f64::from(k) / f64::from(count)
+                    }
+                };
+                lower = lower.max(self.metres_at(*a));
+                for k in 0..count {
+                    lower = lower.max(self.metres_at(at(k + 1)));
+                    upper = max_bound(upper, self.metres_over(at(k), at(k + 1)));
+                }
+            }
+            (lower.min(upper), upper)
+        };
+        let settled = |(lower, upper): (f64, f64)| {
+            upper <= band.zero()
+                || lower >= band.escalate()
+                || (lower > band.zero() && upper < band.escalate())
+        };
+        let mut found = read(0);
+        for halvings in 1..=DISTANCE_HALVINGS {
+            if settled(found) {
+                break;
+            }
+            found = read(halvings);
+        }
+        Interval::from_bounds(found.0, found.1)
     }
 
     /// An upper bound on `‖∇f‖` over the curve, which a slope of a
@@ -339,12 +486,9 @@ impl Pieces {
     fn cuts(&self, a: f64, b: f64) -> Vec<(&Piece, (f64, f64))> {
         let mut out = Vec::new();
         for piece in &self.pieces {
-            let (k0, k1) = piece.0;
-            let (lo, hi) = (a.max(k0), b.min(k1));
-            if lo > hi || (lo == hi && a != b) {
-                continue;
+            if let Some(cut) = overlap(piece.0, (a, b)) {
+                out.push((piece, cut));
             }
-            out.push((piece, (lo, hi)));
         }
         out
     }
@@ -490,10 +634,10 @@ impl SectionReader {
         Pieces::implicit_enclosed(knots, control, weights, form).map(|pieces| Self { pieces })
     }
 
-    /// An upper bound in metres on the curve's distance from the
-    /// partner where `|φ| ≤ sup` along it: `sup` itself on a plane.
-    pub(crate) fn metres(&self, sup: f64) -> f64 {
-        self.pieces.metres(sup)
+    /// An upper bound in metres on the distance from the partner of the
+    /// stretch `[a, b]` of the curve ([`Pieces::metres_over`]).
+    pub(crate) fn metres(&self, (a, b): (f64, f64)) -> f64 {
+        self.pieces.metres_over(a, b)
     }
 
     /// Whether `φ` is the plane's distance read by its origin and normal,
@@ -718,19 +862,18 @@ fn read_section(
             })?,
         })
     };
-    match decide(
-        "ssi_boundary_on_partner",
-        Margin::of(pieces.metres(sup)),
-        band,
-    ) {
+    let metres = pieces.distance_metres(band);
+    match decide("ssi_boundary_on_partner", Margin::of(metres), band) {
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) => return on(true),
-        Err(cause) if cause.margin.is_invalid() => {
-            return Err(super::TraceDecision::BoundarySection.escalated(cause));
-        }
         // In band: the curve lies within the band's reach of the plane,
         // and the caller reports it as a region, not a crossing.
-        Err(_) => return on(false),
+        Err(cause) if !cause.margin.is_invalid() && metres.hi() < band.escalate() => {
+            return on(false);
+        }
+        // Refused, or on the band's outer edge: neither a curve past it nor
+        // one within its reach.
+        Err(cause) => return Err(super::TraceDecision::BoundarySection.escalated(cause)),
     }
 
     roots(curve, pieces, speed, floor_meters, arm, band)
@@ -933,6 +1076,122 @@ mod tests {
     use geom_core::{Band, Interval, Point3, SupSpeed, Vec3};
 
     use super::{BoundarySection, SIDE_SIGN_HALVINGS, SignBudget, SsiError, refined_sign};
+
+    /// **A curve's distance from a cone or a torus is its own**, on
+    /// quarter circles of known offset `d` about the axis: up both nappes
+    /// of a cone and near its apex, and round the tube of a ring torus,
+    /// each to either side of the surface. The reading is never under `d`,
+    /// and over it by no more than the form's rounding and `O(d)` of it.
+    /// Red against a distance read over the circle's control box alone, two
+    /// to fourteen times over here.
+    #[test]
+    fn a_circle_reads_its_own_distance_from_a_cone_and_a_torus() {
+        use geom::Surface;
+        let upright = geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+        // The quarter circle about `z` of radius `r` at height `z`.
+        let quarter = |r: f64, z: f64| {
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            let p = |x: f64, y: f64| Point3::new(r * x, r * y, z);
+            let weights = vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0];
+            NurbsCurve3::new(knots, vec![p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0)], weights).unwrap()
+        };
+        let read = |partner: &Surface<f64>, curve: &NurbsCurve3<f64>| {
+            let form = super::ImplicitForm::of(partner).unwrap();
+            let pieces = super::Pieces::implicit(curve, &form).unwrap();
+            pieces.distance_metres(Band::new(1e-9, 1e-8).unwrap())
+        };
+        // `d` itself is off by the rounding of the circle's own numbers.
+        let holds = |what: String, read: Interval, d: f64| {
+            let (d, round) = (d.abs(), 1e-15);
+            let slack = d * 1e-3 + 2e-14;
+            assert!(
+                read.is_certified()
+                    && (d - slack..=d + round).contains(&read.lo())
+                    && (d - round..=d + slack).contains(&read.hi()),
+                "{what}: read {read:?}, {d:e} off"
+            );
+        };
+        let (alpha, major, minor) = (0.5_f64, 1.0, 0.1);
+        let cone = Surface::Cone {
+            frame: upright,
+            half_angle: geom::HalfAngle::fixture(alpha),
+        };
+        let torus = Surface::Torus {
+            frame: upright,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+        };
+        for d in [1e-6, -1e-6, 1e-9, -1e-9, 1e-12, -1e-12] {
+            for along in [-1.0_f64, 0.05, 0.4, 1.0] {
+                // Off the generator at `|along|` from the apex.
+                let (sin, cos) = alpha.sin_cos();
+                let r = along.abs() * sin + d * cos;
+                let z = (along.abs() * cos - d * sin) * along.signum();
+                let got = read(&cone, &quarter(r, z));
+                holds(format!("the cone {along} up"), got, d);
+            }
+            for turn in 0..8 {
+                let (sin, cos) = (f64::from(turn) * core::f64::consts::FRAC_PI_4).sin_cos();
+                let from_core = minor + d;
+                let got = read(&torus, &quarter(major + from_core * cos, from_core * sin));
+                holds(format!("the torus at {turn}/8"), got, d);
+            }
+        }
+    }
+
+    /// **A side level with a cone's apex is decided on both sides of the
+    /// band**, though the gauge is zero all along it. Quarter circles about
+    /// the axis at the apex's height, each point `d` from the cone: within
+    /// ε it is on the partner, in band it is near it, and past the band it
+    /// is searched for roots, as is a straight side level with the apex a
+    /// metre off. Just past the band, where the bound below still reads in
+    /// band, it refuses. Red against a bound below read at the foot alone,
+    /// which shows no such side past the band.
+    #[test]
+    fn a_side_level_with_the_apex_is_decided_on_both_sides_of_the_band() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let alpha = 0.5_f64;
+        let cone = geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(alpha),
+        };
+        let form = super::ImplicitForm::of(&cone).unwrap();
+        let read = |curve: &NurbsCurve3<f64>, size: f64| {
+            let speed = SupSpeed::new(4.0 * size);
+            super::implicit_section(curve, &form, speed, 1e-3 * size, 1.0, band)
+        };
+        let level = |d: f64| {
+            let r = d / alpha.cos();
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            let p = |x: f64, y: f64| Point3::new(r * x, r * y, 0.0);
+            let weights = vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0];
+            let net = vec![p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0)];
+            read(&NurbsCurve3::new(knots, net, weights).unwrap(), r)
+        };
+        let on = |k: f64| match level(k * band.zero()) {
+            Ok(BoundarySection::On { zero, .. }) => Some(zero),
+            other => panic!("{k} ε off: {other:?}"),
+        };
+        assert_eq!((on(0.5), on(0.95)), (Some(true), Some(true)), "within ε");
+        assert_eq!((on(1.1), on(9.0)), (Some(false), Some(false)), "in band");
+        assert!(
+            matches!(level(11.0 * band.zero()), Err(SsiError::Escalated { .. })),
+            "just past the band: {:?}",
+            level(11.0 * band.zero())
+        );
+        let none = |what: &str, got: Result<BoundarySection, SsiError>| match &got {
+            Ok(BoundarySection::Roots {
+                interior,
+                at_start: None,
+                at_end: None,
+            }) if interior.is_empty() => {}
+            _ => panic!("{what}: {got:?}"),
+        };
+        none("20 ε off", level(20.0 * band.zero()));
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let ends = vec![Point3::new(-1.0, 1.0, 0.0), Point3::new(1.0, 1.0, 0.0)];
+        let side = NurbsCurve3::new(knots, ends, vec![1.0; 2]).unwrap();
+        none("a metre off", read(&side, 1.0));
+    }
 
     /// **A refused slope is no graze.** A root whose slope hull was
     /// refused (`NaN`) refuses typed where the slope is decided; a zero

@@ -8,7 +8,9 @@
 //! wall's nearest approach is on a side, `φ`'s slope across the side is
 //! off zero, no critical point lies near it, and every cell reads regular
 //! or excluded. So a section with no component asks the sides themselves
-//! before it says the surfaces are apart.
+//! before it says the surfaces are apart ([`past_the_band`]), and a section
+//! that has one asks the sides the pass found in the band along their whole
+//! length ([`none_undecided`]).
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::k_stats::check_unlogged;
@@ -16,7 +18,7 @@ use geom_core::{Band, Interval, Sign};
 
 use super::sweep::{EXCLUDED, certified_metres, in_band};
 use crate::intersect::SectionError;
-use crate::ssi::boundary::{ChartEnd, SIDES};
+use crate::ssi::boundary::{ChartEnd, ChartSide, SIDES};
 use crate::ssi::enclose::{ChartPhi, NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::{SIDE_ENCLOSURE_REFUSED, SSI_MAX_CELLS};
 use crate::ssi::one_arc::side_readers;
@@ -38,7 +40,35 @@ pub(super) fn past_the_band(
     form: &ImplicitForm,
     band: Band,
 ) -> Result<(), SectionError> {
-    let read = stretches(boxes, form, band).map_err(super::super::whole_reading_refused)?;
+    these_past_the_band(&SIDES, boxes, form, band)
+}
+
+/// **No side the boundary pass left `undecided` lies in the band**
+/// ([`crate::ssi::boundary::BoundaryPass::undecided`]), whatever else the
+/// section holds: such a side's whole length is in the band, so an answer
+/// that listed the section's other components and said nothing of it would
+/// decide what the band does not.
+///
+/// # Errors
+///
+/// [`past_the_band`]'s, on those sides alone.
+pub(super) fn none_undecided(
+    undecided: &[ChartSide],
+    boxes: &NurbsBoxes<'_, f64>,
+    form: &ImplicitForm,
+    band: Band,
+) -> Result<(), SectionError> {
+    these_past_the_band(undecided, boxes, form, band)
+}
+
+/// [`past_the_band`] on `sides`.
+fn these_past_the_band(
+    sides: &[ChartSide],
+    boxes: &NurbsBoxes<'_, f64>,
+    form: &ImplicitForm,
+    band: Band,
+) -> Result<(), SectionError> {
+    let read = stretches(sides, boxes, form, band).map_err(super::super::whole_reading_refused)?;
     read.into_iter()
         .find_map(|metres| in_band(metres, band))
         .map_or(Ok(()), |why| Err(SectionError::Escalated(why)))
@@ -62,6 +92,7 @@ pub(super) fn past_the_band(
 /// reading of it does not certify, and [`SsiError::CellBudget`] past
 /// [`SSI_MAX_CELLS`] stretches.
 fn stretches(
+    sides: &[ChartSide],
     boxes: &NurbsBoxes<'_, f64>,
     form: &ImplicitForm,
     band: Band,
@@ -70,7 +101,13 @@ fn stretches(
     let (ud, vd) = (wall.knot_values_u().domain(), wall.knot_values_v().domain());
     let mut budget = Budget::new(SSI_MAX_CELLS);
     let mut kept = Vec::new();
+    if sides.is_empty() {
+        return Ok(kept);
+    }
     for (side, reader) in SIDES.into_iter().zip(side_readers(boxes, form)) {
+        if !sides.contains(&side) {
+            continue;
+        }
         let reader = reader.ok_or(SsiError::UnsupportedCertificate {
             what: SIDE_ENCLOSURE_REFUSED,
         })?;

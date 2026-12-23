@@ -2893,8 +2893,8 @@ pub enum TraceDecision {
     TorusTorusAxis,
     /// `ssi_boundary_on_partner` and `ssi_boundary_corner`: how far a
     /// side or a corner of the wall lies from its partner. Every arm is
-    /// reported (a region in the band), so only a poisoned distance
-    /// escalates it.
+    /// reported (a region in the band), so only a poisoned distance, or a
+    /// side's on the band's outer edge, escalates it.
     BoundarySection,
 }
 

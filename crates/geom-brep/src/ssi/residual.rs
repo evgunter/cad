@@ -27,6 +27,11 @@
 //!   before anything reads it. On the cone it is `ρ cos α + |z| sin α`,
 //!   zero at the apex alone, so the ceiling there is the lesser of that
 //!   quotient and `√|f|` ([`Meters::apex_root`]).
+//!   A box as wide as a curve reads that lower bound at its least radial
+//!   reach, however far from there the curve stands, so a curve's ceiling
+//!   is also read at the foot ([`ImplicitForm::foot_metres`]), from `f`
+//!   over a gauge that is a polynomial of the curve's point, and the
+//!   lesser is taken.
 //!
 //! **The cone's zero set is the double cone**, both nappes through the
 //! apex, as every section of carriers reads it (C5). Its form is a
@@ -529,6 +534,58 @@ impl ImplicitForm {
             })
             .filter(|d| d.is_certified() && d.hi().is_finite())
             .map_or(f64::INFINITY, |d| d.hi().max(0.0))
+    }
+
+    /// **The distance at the foot, enclosed**: bounds in metres, below and
+    /// above, on the distance from the surface of a point where `|f/g|` is
+    /// `ratio` and `|g|` is `gauge`, `g` the form's gauge
+    /// ([`geom_core::spline::compose::canonical_gauge`]), or 1 where it has
+    /// none. The two part by a relative `O(d)`, so within the band each is
+    /// the distance to its rounding.
+    ///
+    /// Every curved form factors as `|f| = x(2y ± x)`, so with `t = |f|/y`
+    /// the distance `x` lies between `t/(1 + √(1 + t/y))` and
+    /// `t/(1 + √(1 − t/y))`:
+    ///
+    /// - the cylinder's and the sphere's `y` is the radius and `x` the
+    ///   distance `d`;
+    /// - the cone's `y` is `|z| sin α` and `x` the distance;
+    /// - the torus's `y` is `S` and `x = |D² − r²|`, which is `d(2r ± d)`,
+    ///   so `d` is read from `x` once more, by the tube's radius `r`.
+    ///
+    /// The bound above is `None` where its root does not certify: a point
+    /// as far off as the surface is from its own axis, centre, apex or core.
+    pub(crate) fn foot_metres(&self, ratio: Interval, gauge: Interval) -> (f64, Option<f64>) {
+        let one = Interval::point(1.0);
+        let below = |t: Interval, y: Interval| t / (one + (one + t / y).sqrt());
+        let above = |t: Interval, y: Interval| {
+            let under = one - t / y;
+            (under.is_certified() && under.lo() >= 0.0).then(|| t / (one + under.sqrt()))
+        };
+        if !(ratio.is_certified() && gauge.is_certified() && gauge.lo() > 0.0) {
+            return (0.0, None);
+        }
+        let end = |c: f64| Interval::point(c.max(0.0));
+        let least = Interval::point(gauge.lo());
+        // Both bounds grow with `t`; the one below grows with `y`, and the
+        // one above falls with it, so each is read at the least `y`.
+        let read = |f: &dyn Fn(Interval, Interval) -> Option<Interval>, ratio: Interval| {
+            Some(match self.form {
+                Form::Plane => ratio,
+                Form::Cylinder { radius } | Form::Sphere { radius } => {
+                    f(ratio / radius, radius * least)?
+                }
+                Form::Cone { sin, .. } => f(ratio / sin, least * sin)?,
+                Form::Torus { minor, .. } => f(f(ratio, least)? / minor, minor)?,
+            })
+        };
+        let lower = read(&|t, y| Some(below(t, y)), end(ratio.lo()))
+            .filter(|d| d.is_certified())
+            .map_or(0.0, |d| d.lo().max(0.0));
+        let upper = read(&above, end(ratio.hi()))
+            .filter(|d| d.is_certified() && d.hi().is_finite())
+            .map(|d| d.hi().max(0.0));
+        (lower, upper)
     }
 
     /// The partner's residual at `p` in metres

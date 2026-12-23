@@ -89,8 +89,9 @@ pub(super) fn whole(
 /// ([`super::super::whole_reading_refused`]); the sweep's
 /// [`SectionError::Escalated`] at a critical point in band and its
 /// [`SectionError::Pinched`] at a node on a cone's apex; where the sweep
-/// declines otherwise, the whole reading's ([`whole`]); and, where the
-/// section would have no component, [`super::sides::past_the_band`]'s and
+/// declines otherwise, the whole reading's ([`whole`]);
+/// [`super::sides::none_undecided`]'s; and, where the section would have no
+/// component, [`super::sides::past_the_band`]'s and
 /// [`super::never_empty_in_band`]'s.
 pub(super) fn section(
     pose: SplineImplicitPose<f64>,
@@ -110,6 +111,7 @@ pub(super) fn section(
         let pass = reading
             .pass()
             .map_err(super::super::whole_reading_refused)?;
+        super::sides::none_undecided(&pass.undecided, reading.boxes(), &form, band)?;
         pass.crossings
             .iter()
             .map(|c| ChartReach::side(c.at.side))
