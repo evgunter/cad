@@ -24746,9 +24746,11 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
 /// grown to them only by what a rounding explains
 /// ([`Curved::misses_by_a_rounding`]): the search that finds the piece reads
 /// the image's boxes, the side its chart's columns, and where the two end at
-/// one point each rounds it its own way. Each face's side is asked on its
-/// own chart, and where either stands farther out no graph is built: the
-/// other's growth would hold it too. The root, the slope and both faces' signs are read over
+/// one point each rounds it its own way. A side farther out does not grow
+/// it. Where the other face's side grows the piece that far, it holds this
+/// one's too, and this one is read zero there: `ψ` vanishes on the carrier
+/// over all of the grown piece, whichever side it was grown for, and these
+/// are this side's own points on it. The root, the slope and both faces' signs are read over
 /// the piece as grown, never as found, so an edge that turns within the
 /// growth builds no graph.
 ///
@@ -24876,10 +24878,7 @@ fn graph_pieces<'a>(
             end: r.end,
         }),
     };
-    // The parameters on this edge of the sides the graph reads: `None`
-    // where a side read along it stands past the piece, so that it is read
-    // under no graph, the other's growth of the piece included.
-    let sides = [px, py]
+    let piece = [px, py]
         .into_iter()
         .filter_map(|p| {
             // A side on the shared cell or a curve; not the rest of
@@ -24899,24 +24898,13 @@ fn graph_pieces<'a>(
                 | Zero::Through(..) => return None,
             };
             let ending = along.ending(reached, end.as_ref())?;
-            if along.edges != [e.key] {
-                return None;
-            }
-            // One the piece holds as found needs no more of it.
-            let held = along.whole
-                || overhang(ending, reached) == 0.0
+            let grows = along.whole
                 || curve.is_some_and(|c| {
                     (c.past.is_some() && c.run.is_none())
                         || c.misses_by_a_rounding(p, ending, reached, span)
                 });
-            match curve {
-                None => held.then_some(Some(ending)),
-                Some(_) => Some(held.then_some(ending)),
-            }
+            (along.edges == [e.key] && grows).then_some(ending)
         })
-        .collect::<Option<Vec<_>>>()?;
-    let piece = sides
-        .into_iter()
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
     let q0 = pmid(laps.eval(middle)?);
@@ -26168,20 +26156,21 @@ mod presentation_rows {
         }
     }
 
-    /// **Each face's side is asked on its own chart, axis by axis, before
-    /// the piece is grown** ([`Curved::misses_by_a_rounding`],
-    /// [`graphs_of`]): the parabola's two parts over `x ∈ [0.25, 0.3]`, the
-    /// upper one's parameters starting `1e-13` below the piece. On a chart
-    /// whose coordinates run to 1000 on both axes that is a rounding, and
-    /// the piece holds them; on one where they do so on one axis alone, the
-    /// other tells the two starts apart, and no graph is built. Where the
-    /// lower part starts there too, on a chart that tells them apart, none
-    /// is either, though the upper part's growth would hold it. Red if one
-    /// axis alone is asked, if one slack is taken for both, or if a side the
-    /// other's growth holds is not asked, or if parameters that are not the
-    /// curve's own are taken for its points.
+    /// **A side past the piece grows it only where its own chart, on each
+    /// axis, tells the two apart by no more than a rounding**
+    /// ([`Curved::misses_by_a_rounding`], [`graphs_of`]): the parabola's two
+    /// parts over `x ∈ [0.25, 0.3]`, the upper one's parameters starting
+    /// `1e-13` below the piece. On a chart whose coordinates run to 1000 on
+    /// both axes that is a rounding, and the piece holds them; on one where
+    /// they do so on one axis alone, the other tells the two starts apart,
+    /// the piece stays as found and the pair is not parted. Where the lower
+    /// part starts there too, on a chart that tells them apart, the upper
+    /// part's growth holds it, its points the edge's own, and the pair is
+    /// parted. Red if one axis alone is asked, if one slack is taken for
+    /// both, or if parameters that are not the curve's own are taken for its
+    /// points.
     #[test]
-    fn each_side_past_the_piece_is_asked_on_its_own_chart_on_both_axes() {
+    fn a_side_past_the_piece_grows_it_by_a_rounding_on_both_axes_of_its_chart() {
         let near = floor();
         let c = net_on(
             2,
@@ -26204,9 +26193,17 @@ mod presentation_rows {
         assert_eq!(ask(far, out, 0.63).0.map(|p| p.0), Some(out), "held");
         for off in [(1000.0, 0.0), (0.0, 1000.0)] {
             let reached = ask(off, 0.63, 0.63).0.expect("a piece").0;
-            assert_eq!(ask(off, reached - 1e-13, 0.63).0, None, "off by {off:?}");
+            let (piece, parted) = ask(off, reached - 1e-13, 0.63);
+            assert_eq!(
+                piece.map(|p| p.0),
+                Some(reached),
+                "off by {off:?}: as found"
+            );
+            assert!(!parted, "off by {off:?}");
         }
-        assert_eq!(ask(far, out, out).0, None, "the lower part's own chart");
+        let (piece, parted) = ask(far, out, out);
+        assert_eq!(piece.map(|p| p.0), Some(out), "the upper part's growth");
+        assert!(parted, "the lower part inside it");
         // Parameters that are another edge's of the run, not the curve's.
         let below = net_side(
             &near,
@@ -26231,11 +26228,13 @@ mod presentation_rows {
                 false,
             ));
         }
+        let (piece, parted) = net_graph(&b, &other, &below);
         assert_eq!(
-            net_graph(&b, &other, &below).0,
-            None,
-            "not the curve's own parameters"
+            piece.map(|p| p.0),
+            Some(from),
+            "not the curve's own parameters: as found"
         );
+        assert!(!parted, "not the curve's own parameters");
     }
 
     /// **The root is read over the piece as grown** ([`graph_root`]): the
