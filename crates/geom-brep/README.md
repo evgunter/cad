@@ -116,8 +116,12 @@ no tube is needed (`intersect::tube_bounds`).
   what stopped it.
 - **The proof at rest is the proof that was first made.** A validator
   that certifies an edge again runs the same functions on the stored
-  carrier and gets the same answer. So nothing that only a search knew
-  may be needed.
+  carrier, over the span first proved, and gets the same answer. So
+  nothing that only a search knew may be needed.
+- **A proof over a span is a proof over each piece of it** (O5). Limb 2
+  holds at every point. For limb 3, the surfaces meet in one arc in the
+  boxes of the tube that cover the piece, and it is part of the one arc
+  proved for the whole.
 - **Whether a carrier can be certified belongs to the scalar's type.**
   Making an edge works at any scalar that decides. Certifying it is a
   separate function, which a scalar without that arithmetic cannot call.
@@ -296,9 +300,7 @@ kinds its rung, and the pose then says whether a closed form serves.
 - **Rung 3**: every other pose of the analytic kinds, and a spline with
   anything.
 - *Not built*: a spindle torus with anything
-  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`); a
-  cone against a spline
-  (`work/sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm.md`);
+  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
   and two cones through one apex, two on parallel axes with one
   aperture, and a cone whose apex touches a torus that it is not coaxial
   with (`work/sectcone/three-cone-poses-have-no-section.md`).
@@ -352,7 +354,9 @@ a plane along a cone's side meets it in that line.
 - A cone's apex on another surface is a node or a touch by the same
   rule, read from the cone's own form. *Not yet*: a crossing tangency of
   a cone and a sphere refuses
-  (`work/sectcone/a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose.md`).
+  (`work/sectcone/a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose.md`),
+  and so does a spline wall that crosses itself at a cone's apex
+  (`work/sectarms/a-spline-wall-crossing-a-cone-at-its-apex-lists-no-node.md`).
 
 #### Two curves
 
@@ -420,10 +424,21 @@ The fourth has one question and one answer, for every reader:
   near a vertex would be counted twice.
 - **A root is solved or proposed.** A closed form gives a root that
   later work may differentiate. A search gives a proposal: a candidate,
-  and the bracket that it is proved to lie in. Where it stands, on its
-  span or in a face, is decided for every point of that bracket, or
-  refused. It is stored through one door, which each scalar passes in
-  its own way (DL5.2, DL5.3).
+  and the bracket that it is proved to lie in. Where it stands on its
+  span is decided for every point of that bracket, or refused. It is
+  stored through one door, which each scalar passes in its own way
+  (DL5.2, DL5.3).
+- **A crossing's side of a face's boundary is asked of the span.** Where
+  the span is certified to stay on the surface from the crossing to a
+  point where it meets the boundary, the two are one meeting, and it
+  stands at that point (DL5.2). Where the span leaves the surface in
+  between, the boundary point belongs to another crossing. Where the
+  span is shown to meet no part of the boundary so, the crossing's own
+  point says which side it is on. Where neither is shown, or two such
+  points are decided apart, the reading refuses. Today `Stored::near`
+  gives the part of the span to read, `Stored::until` decides what lies
+  in between, and `stored_beside` gives the point's parameter the
+  tangent of the equation that it solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
   distance.
@@ -804,8 +819,6 @@ span, and each vertex's one stored point.
   kind forgets, to the place nearest a given point. The surface does not
   move. Only a coincidence needs this, since a measure reads no datum at
   a lever.
-- **`[geom-brep.face-anchored.bound]`** `topo`'s `props::rounding_bound`
-  takes its levers from the face's own extent, for the same reason.
 
 Two tests guard this: `topo`'s
 `sliding_every_record_along_its_symmetry_moves_no_reading`, and
@@ -934,14 +947,23 @@ two fits that are tangent along their edge, and a concave crease between
 two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.
 
-**O5 — A certificate is read only where the data it was made from is the
-same.** It is a fact about exact data, its *support*. One that the
-kernel derived in this process is read wherever that support is bit for
-bit the same. Everywhere else it is derived again, by the routine that
-first made it (`OffsetFitLane::recertify`). None is read from outside
-the process: a document stores its recipe, and an import derives its
-own. This is the rule for faces and for edges alike. A scalar with no
-fitting lane refuses `ApproxLaneUnsupported`.
+**O5 — A certificate is read only for what it proves.** It is a fact
+about exact data, its *support*, and one about a curve is proved over a
+span of it. One that the kernel derived in this process is read wherever
+its support is bit for bit the same, and for any piece of that span,
+since what holds at every point of a curve holds at every point of a
+piece of it. So it may stand where proving the piece alone would stop at
+a limit of the kernel, and it never claims more than was proved. What is
+about the piece's own ends or size is asked of the piece. Everywhere
+else a certificate is derived again, by the routine that first made it
+(`OffsetFitLane::recertify`). None is read from outside the process: a
+document stores its recipe, and an import derives its own. This is the
+rule for faces and for edges alike. A scalar with no fitting lane
+refuses `ApproxLaneUnsupported`.
+
+- *Not yet*: an edge cut from a proved curve is proved again over its
+  own span
+  (`work/sect/a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span.md`).
 
 **O6 — The area of a spline or fitted wall is as tight as a fixed grid
 makes it.** The enclosure is sound, and no tolerance drives its width.

@@ -79,6 +79,12 @@ fn act_on(session: &mut DocSession, node: RecipeNodeId) -> ProductAct {
     act.answer.expect("a body")
 }
 
+/// What the door says of `node`'s body, alone and placed nowhere.
+fn placing(session: &DocSession, node: RecipeNodeId) -> String {
+    let said = viewer::nodes::name_of(session.committed_doc(), node);
+    format!("Place {said} into the world and add to the product")
+}
+
 /// Why `copy` has no space of its own to go to, once tried.
 fn leave_of(session: &mut DocSession, copy: RecipeNodeId) -> Option<&'static str> {
     let held = session.tried_out(|session| session.own_space_held(copy));
@@ -269,7 +275,7 @@ fn two_bodies_made_from_one_mated_body_are_not_a_group() {
         "the cut reads the plate, not the blank"
     );
     let act = act_on(&mut session, blank);
-    assert_eq!(act.label, "Add to the product", "{:?}", act.held);
+    assert_eq!(act.label, placing(&session, blank), "{:?}", act.held);
 }
 
 /// **Taking a pattern out of a group leaves the plate it was mated on**:
@@ -347,7 +353,7 @@ fn a_press_leaves_the_plates_other_copy_as_it_was() {
         panic!("two plates")
     };
     for plate in plates {
-        let named = viewer::tree::name_of(doc, plate);
+        let named = viewer::nodes::name_of(doc, plate);
         assert!(held.contains(&named), "{named}: {held}");
     }
     did(&mut session, add_op(first));
@@ -395,7 +401,7 @@ fn bodies_mated_to_one_datum_are_not_a_group() {
         copies.push(copy);
     }
     let act = act_on(&mut session, copies[0]);
-    assert_eq!(act.label, "Add to the product");
+    assert_eq!(act.label, placing(&session, copies[0]));
 }
 
 /// **Every member taken out in turn, and one put back**: the placement

@@ -26,7 +26,7 @@ use crate::vertex_section::VertexRefusal;
 /// (`Sphere`, `Torus`, `Nurbs`, `Approx`) refuses typed only when the
 /// plane MAY meet it: when its padded reach along the plane's normal
 /// (`census::face_reach_toward`, the face's cover at this body's
-/// scalar, with a sphere face's pole-side cut along the normal) is not
+/// scalar, met with the face's own support along the normal) is not
 /// definitely on one side of the plane
 /// ([`reach_clears`]). Behind a reach that clears, the face has no
 /// vertex on or across the plane, no edge crossing it and no section

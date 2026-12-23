@@ -30,7 +30,7 @@ step minted both (an "Add part…" insert). A space minted by an earlier
 Witness: `crates/viewer/tests/assembly_walk.rs` `the_exit_demo_walk`. Stage 5
 unpins post_b (`common::asm::unpin`, a `SetBundle` into `NewSpace`). Stage 6
 mates it into the shelf's space (`common::into_to_space`). After the reopen,
-`tree_rows` holds five rows, and the fifth is that orphaned space. The test
+`node_rows` holds five rows, and the fifth is that orphaned space. The test
 now pins that count.
 
 Open question for the owner: is a viewer-minted space the person never named

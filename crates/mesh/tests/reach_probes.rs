@@ -2157,8 +2157,7 @@ fn a_ring_stored_a_period_away_meshes_where_the_door_moves_it() {
 ///   and the mesh is the body's: the cone's certificate is the flat
 ///   triangle's own deviation (`mesh`'s `cert::cert_cone`), where a
 ///   bound over the triangle's chart box refused `CertificateExceeded`
-///   at the finer δ. At `s = 10⁻³` the door answers
-///   `Undecided { cause: None }`: no in-band decision stopped it, so the
+///   at the finer δ. At `s = 10⁻³` the door answers `Undecided`: the
 ///   reading of the outer loop ran past its work bounds or found no
 ///   window with lever arms round the ring's point.
 /// - **A torus outer loop with spirics, which meshes**: the donut less a

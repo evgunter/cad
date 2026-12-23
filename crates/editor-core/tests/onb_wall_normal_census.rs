@@ -23,7 +23,7 @@
 
 use crate::corpus;
 
-use editor_core::{CancelToken, EvalOptions, NodeResult, ValuePayload, evaluate};
+use editor_core::{CancelToken, EvalOptions, Stand, ValuePayload, evaluate};
 use geom::Surface;
 use geom_core::Tol;
 use test_utils::seam_census::SeamClasses;
@@ -57,8 +57,10 @@ fn no_corpus_face_sits_on_the_frame_seam() {
     for doc in corpus::documents() {
         let ev = eval(&doc.doc);
         let mut c = SeamClasses::default();
-        for result in ev.nodes.values() {
-            let NodeResult::Ok(v) = result else { continue };
+        for (_, result) in ev.stands() {
+            let Ok(Stand::Value(v)) = result else {
+                continue;
+            };
             let ValuePayload::Body(b) = &v.payload else {
                 continue;
             };
@@ -122,8 +124,10 @@ fn axis_tie_census_over_the_band4_corpus() {
         let ev = eval(&doc.doc);
         let mut c = SeamClasses::default();
         let mut bodies = 0usize;
-        for result in ev.nodes.values() {
-            let NodeResult::Ok(v) = result else { continue };
+        for (_, result) in ev.stands() {
+            let Ok(Stand::Value(v)) = result else {
+                continue;
+            };
             let ValuePayload::Body(b) = &v.payload else {
                 continue;
             };

@@ -480,7 +480,7 @@ fn a_split_port_read_is_its_half() {
     let above_rows: Vec<editor_core::StableName> =
         fixture::half(&ev, split, editor_core::SplitHalf::Above)
             .iter()
-            .filter(|(_, e)| matches!(e, editor_core::Entry::Unique(_)))
+            .filter(|(_, e)| matches!(e, editor_core::names::Entry::Unique(_)))
             .map(|(n, _)| n.clone())
             .collect();
     let port_read = doc

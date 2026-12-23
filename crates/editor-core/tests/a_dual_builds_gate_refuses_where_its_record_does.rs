@@ -29,7 +29,8 @@
 use crate::corpus;
 use crate::fixture::{self, len, on_frame, square};
 use editor_core::{
-    Bodies, CancelToken, DocumentId, EvalOptions, Evaluation, Frame, Node, NodeResult, ProfileDoc,
+    Bodies, CancelToken, DocumentId, EvalOptions, Evaluation, Frame, Node, NodeStanding,
+    ProfileDoc, RecipeNodeId,
 };
 use geom_core::{Decide, Dual64, Tol};
 
@@ -90,11 +91,18 @@ pub(crate) fn documents() -> Vec<(&'static str, ProfileDoc)> {
 }
 
 /// What a node's result says: its arm, and a refusal whole.
-fn standing<T: topo::AtRestPolicy + Decide>(result: &NodeResult<T>) -> String {
-    match result {
-        NodeResult::Ok(_) | NodeResult::Members(_) => "built".to_owned(),
-        NodeResult::Failed(e) => format!("refused {:?}", e.kind),
-        NodeResult::Poisoned { .. } => "poisoned".to_owned(),
+fn standing<T: topo::AtRestPolicy + Decide>(ev: &Evaluation<T>, id: RecipeNodeId) -> String {
+    match ev.stand(id) {
+        Ok(_) => "built".to_owned(),
+        Err(NodeStanding::Failed { .. }) => {
+            let e = ev.node_error(id).expect("a failed node has its error");
+            format!("refused {:?}", e.kind)
+        }
+        Err(NodeStanding::Poisoned { .. }) => "poisoned".to_owned(),
+        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+            "absent".to_owned()
+        }
+        Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
     }
 }
 
@@ -104,18 +112,15 @@ fn parted<T: topo::AtRestPolicy + Decide>(
     dual: &Evaluation<T>,
 ) -> Vec<String> {
     let mut parted = Vec::new();
-    for (id, theirs) in &plain.nodes {
-        let ours = dual
-            .nodes
-            .get(id)
-            .map_or_else(|| "absent".to_owned(), standing);
-        let theirs = standing(theirs);
+    for (id, _) in plain.stands() {
+        let ours = standing(dual, id);
+        let theirs = standing(plain, id);
         if ours != theirs {
             parted.push(format!("{id:?}: f64 {theirs}, dual {ours}"));
         }
     }
-    for id in dual.nodes.keys() {
-        if !plain.nodes.contains_key(id) {
+    for (id, _) in dual.stands() {
+        if standing(plain, id) == "absent" {
             parted.push(format!("{id:?}: f64 absent, dual present"));
         }
     }
@@ -137,12 +142,8 @@ fn a_dual_builds_gate_refuses_where_its_record_does_node_for_node() {
             &opts,
             tol,
         );
-        nodes += plain.nodes.len();
-        refused += plain
-            .nodes
-            .values()
-            .filter(|r| !matches!(r, NodeResult::Ok(_) | NodeResult::Members(_)))
-            .count();
+        nodes += plain.stands().count();
+        refused += plain.stands().filter(|(_, stand)| stand.is_err()).count();
         for line in parted(&plain, &dual) {
             parted_at.push(format!("{name}: {line}"));
         }
@@ -210,8 +211,8 @@ fn the_cost_of_a_dual_build_at_one_slot() {
             tol,
         );
         let (mut c, mut g) = (0.0, 0.0);
-        for id in dual.nodes.keys() {
-            let Some(v) = dual.value(*id) else { continue };
+        for (id, _) in dual.stands() {
+            let Some(v) = dual.value(id) else { continue };
             let body = match &v.payload {
                 editor_core::ValuePayload::Body(b) => crate::fixture::in_space(b),
                 editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Body {

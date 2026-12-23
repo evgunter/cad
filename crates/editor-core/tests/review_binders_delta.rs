@@ -184,12 +184,12 @@ fn d_a_file_whose_binder_yields_nothing_loads_and_evaluation_refuses() {
     let ev = fixture::run(&doc, &Default::default());
     assert!(
         matches!(
-            ev.result(r.row),
-            Some(editor_core::NodeResult::Failed(e))
+            crate::fixture::own_failure(&ev, r.row),
+            Some(e)
                 if matches!(e.kind, editor_core::NodeErrorKind::YieldsNothing { .. })
         ),
         "the k-reader refuses YieldsNothing: {}",
-        short(&ev.result(r.row))
+        short(&ev.stand(r.row))
     );
 }
 
@@ -330,7 +330,7 @@ fn d_a_yield_removed_while_its_reader_stays_is_reported_and_loads() {
     // The binder now yields nothing: what does the door say to the
     // next edit, and what does evaluation say?
     let ev = fixture::run(&after.doc, &Default::default());
-    eprintln!("union result: {}", short(&ev.result(r.union)));
+    eprintln!("union result: {}", short(&ev.stand(r.union)));
 }
 
 /// Claim 4 `Nothing`, off its own door: emptying a binder's yields by
@@ -390,7 +390,7 @@ fn d_an_instance_of_a_part_whose_product_is_a_family() {
     );
     let o = fixture::resolver::with_resolver(store);
     let ev = fixture::run(&doc, &o);
-    eprintln!("instance result: {}", short(&ev.result(inst)));
+    eprintln!("instance result: {}", short(&ev.stand(inst)));
     let gathered = editor_core::product_recorded(&doc, &ev, Tol::witness());
     eprintln!(
         "host product: {}",
@@ -414,10 +414,7 @@ fn d_refactors_over_a_binder_leave_loadable_documents() {
         let failed: Vec<String> = doc
             .ids()
             .into_iter()
-            .filter_map(|id| match ev.result(id) {
-                Some(editor_core::NodeResult::Failed(e)) => Some(short(&e.kind)),
-                _ => None,
-            })
+            .filter_map(|id| crate::fixture::own_failure(&ev, id).map(|e| short(&e.kind)))
             .collect();
         eprintln!("{what}: failures {failed:?}");
     };

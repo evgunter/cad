@@ -114,3 +114,11 @@ with one row per copy
 (`spline_region::rows::a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells`,
 `spline_incidence::rows::a_cell_with_a_weight_not_shown_positive_has_no_floor`):
 two rows for one guard, which one home would make one.
+
+**The floors differ again** (2026-12-23, `pcert/folded-chart-incidence`).
+geom-brep's floor now reads two slabs beside the box, the second across a
+cell's longer diagonal: on a chart whose parameter directions run nearly
+parallel, the box and the first slab alone spent the whole visit cap on cells
+beside the sample's. topo's `Patch::floor` reads the box only, so its walk
+keeps at least as many such cells and should end unsettled there too (read,
+not run). One home gives topo both slabs.

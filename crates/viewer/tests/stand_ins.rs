@@ -211,7 +211,7 @@ fn a_failed_unions_operands_are_drawn_as_stand_ins() {
     for operand in [torus, block] {
         assert_eq!(
             picture.stands_in_for(operand, 0),
-            Some(union),
+            [union],
             "each operand stands in for the failed union"
         );
     }
@@ -246,8 +246,9 @@ fn a_failed_unions_operands_are_drawn_as_stand_ins() {
         assert_eq!(
             viewer::marks::stand_in_said(&index, doc, Some(&hover_on(&index, operand))),
             Some(format!(
-                "standing in for {}, which has no value",
-                viewer::tree::spelled(&doc.spoken(union))
+                "showing {} in place of {}",
+                viewer::nodes::name_of(doc, operand),
+                viewer::nodes::spelled(&doc.spoken(union))
             )),
             "a hover on a stand-in names the union"
         );
@@ -287,13 +288,17 @@ fn a_poisoned_chain_draws_the_last_good_body_on_each_branch() {
     let session = landed(doc, tol);
     let run = session.evaluation().expect("landed");
     assert!(
-        run.node_error(a).is_some() && run.result(c).and_then(|r| r.poisoned_through()) == Some(a),
+        run.node_error(a).is_some()
+            && matches!(
+                run.usable(c),
+                Err(pncad::document::NodeStanding::Poisoned { through, .. }) if through == a
+            ),
         "the premise: the shell fails, and the union is poisoned through it"
     );
 
     let picture = picture(&session);
-    assert_eq!(picture.stands_in_for(e, 0), Some(a), "E stands in for A");
-    assert_eq!(picture.stands_in_for(d, 0), Some(c), "D stands in for C");
+    assert_eq!(picture.stands_in_for(e, 0), [a], "E stands in for A");
+    assert_eq!(picture.stands_in_for(d, 0), [c], "D stands in for C");
     let index = common::plate_index(&session);
     assert_eq!(
         drawn(&index),
@@ -356,7 +361,7 @@ fn a_body_a_built_mirror_and_a_failed_subtract_read_is_drawn() {
     let picture = picture(&session);
     assert_eq!(
         picture.stands_in_for(block, 0),
-        Some(subtract),
+        [subtract],
         "the block stands in for the subtract"
     );
     assert!(
@@ -403,7 +408,8 @@ fn fixing_the_failure_re_hides_the_stand_ins_and_keeps_the_authors_toggles() {
         session.pump();
     };
     let on = |session: &DocSession, node| session.toggles().body_on(node);
-    let stands_in = |session: &DocSession, node| picture(session).stands_in_for(node, 0).is_some();
+    let stands_in =
+        |session: &DocSession, node| !picture(session).stands_in_for(node, 0).is_empty();
 
     assert!(
         shells.iter().all(|&shell| has_value(&session, shell)),
@@ -509,7 +515,7 @@ fn a_poisoned_assembles_operands_are_drawn_once_and_its_toggle_hides_none() {
         .collect();
     assert_eq!(of_d.len(), 1, "D is drawn by one drawing: {of_d:?}");
     assert!(of_d[0].within.is_empty(), "its own, as no piece of the ⊔");
-    assert_eq!(picture.stands_in_for(d, 0), Some(u), "D stands in for U");
+    assert_eq!(picture.stands_in_for(d, 0), [u], "D stands in for U");
 
     let off = session.perform(SessionOp::SetBodyOn { node: u, on: false });
     assert!(off.refusal.is_none(), "{:?}", off.refusal);
@@ -568,7 +574,7 @@ fn a_frame_on_a_space_only_a_stand_in_shows_is_restored_on_reopen() {
     );
     let mut session = landed(doc, tol);
     assert!(!has_value(&session, a), "the premise: the placement fails");
-    assert_eq!(picture(&session).stands_in_for(e, 0), Some(a));
+    assert_eq!(picture(&session).stands_in_for(e, 0), [a]);
     let frame = Frame::translation([0.0, 0.0, 0.05]);
     for op in [
         SessionOp::BeginFreeMove { node: e },
@@ -684,8 +690,8 @@ fn a_reader_with_no_value_gives_back_the_one_member_it_reads() {
         "the premise: the union over the row builds, and the shell fails"
     );
     let picture = picture(&whole);
-    assert_eq!(picture.stands_in_for(pattern, 1), Some(failed));
-    assert_eq!(picture.stands_in_for(pattern, 0), None);
+    assert_eq!(picture.stands_in_for(pattern, 1), [failed]);
+    assert_eq!(picture.stands_in_for(pattern, 0), []);
     assert_eq!(
         members_drawn(&common::plate_index(&whole), pattern),
         BTreeSet::from([1]),
@@ -707,13 +713,12 @@ fn a_reader_with_no_value_gives_back_the_one_member_it_reads() {
     );
 }
 
-/// **A body two readers with no value read stands in for the first in
-/// document order**, and its hover names that one.
+/// **A body two readers with no value read stands in for both, in
+/// document order**, and its hover names both.
 ///
-/// *Breaks if* the reader a stand-in names depends on anything but
-/// document order, or the hover names another.
+/// *Breaks if* the picture, or the hover, keeps one of them.
 #[test]
-fn a_body_two_failed_readers_read_names_the_first() {
+fn a_body_two_failed_readers_read_names_both() {
     let tol = Tol::witness();
     let doc = Doc::empty_derived("stand-ins-two", tol);
     let (doc, e) = world_box(&doc, [0.0, 0.0], 0.01, tol);
@@ -725,14 +730,16 @@ fn a_body_two_failed_readers_read_names_the_first() {
         !has_value(&session, first) && !has_value(&session, second),
         "the premise: both shells fail"
     );
-    assert_eq!(picture(&session).stands_in_for(e, 0), Some(first));
+    assert_eq!(picture(&session).stands_in_for(e, 0), [first, second]);
     let index = common::plate_index(&session);
     let doc = session.committed_doc();
     assert_eq!(
         viewer::marks::stand_in_said(&index, doc, Some(&hover_on(&index, e))),
         Some(format!(
-            "standing in for {}, which has no value",
-            viewer::tree::spelled(&doc.spoken(first))
+            "showing {} in place of {} and {}",
+            viewer::nodes::name_of(doc, e),
+            viewer::nodes::spelled(&doc.spoken(first)),
+            viewer::nodes::spelled(&doc.spoken(second))
         ))
     );
 }
@@ -791,7 +798,7 @@ fn a_built_patterns_source_is_no_stand_in() {
     let picture = picture(&session);
     assert_eq!(
         picture.stands_in_for(body, 0),
-        None,
+        [],
         "a built pattern's source stands in for nothing"
     );
     assert!(

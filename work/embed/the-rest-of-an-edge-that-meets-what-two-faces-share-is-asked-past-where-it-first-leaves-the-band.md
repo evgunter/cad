@@ -4,7 +4,7 @@ kind: issue
 title: The rest of an edge that meets what two faces share is asked past where it first leaves the band of the other face (DESIGN [topology.tiers]'s second distance, not built by near-run)
 status: dispatched
 opened: 2026-12-14
-priority: P1
+priority: P0
 branch: embed/rest-ask-wired
 blocked_on: [a-rests-head-stops-at-the-vertex-where-it-leaves-the-face-beside-an-ellipse-or-spline-edge, a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier]
 ---

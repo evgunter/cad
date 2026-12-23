@@ -1050,8 +1050,8 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
             }
             error => SplitFinishError::Merge { side, error },
         })?;
-    if !merged.placeholders.is_empty() {
-        return Err(SplitFinishError::Desync(FinishDesync::MergePlaceholders {
+    if !merged.pending.is_empty() {
+        return Err(SplitFinishError::Desync(FinishDesync::MergePending {
             side,
         }));
     }
@@ -1168,7 +1168,7 @@ pub enum FinishDesync {
     /// A key the finish was reading does not resolve.
     Unresolved(Unresolved),
     /// The coplanar merge a side ends with left pending faces.
-    MergePlaceholders {
+    MergePending {
         /// The side whose merge left them.
         side: PlaneSide,
     },
@@ -1237,7 +1237,7 @@ impl core::fmt::Display for FinishDesync {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Unresolved(unresolved) => write!(f, "in the body being split, {unresolved}"),
-            Self::MergePlaceholders { side } => write!(
+            Self::MergePending { side } => write!(
                 f,
                 "the merge of the piece on the {} side of the plane left pending faces",
                 side.word()
@@ -4179,7 +4179,7 @@ mod desync_rows {
 
     /// **Every desync arm says what it found and ends in the defect
     /// ending at a door, and in nothing as a payload.** The arms no body
-    /// here can be built into (the merge's placeholders, a null edge's
+    /// here can be built into (the merge's pending faces, a null edge's
     /// missing copy, a section face off its loops, a side with no shell)
     /// are read as rendered.
     #[test]
@@ -4191,7 +4191,7 @@ mod desync_rows {
                 "the geometry of vertex",
             ),
             (
-                FinishDesync::MergePlaceholders {
+                FinishDesync::MergePending {
                     side: PlaneSide::Above,
                 },
                 "pending faces",

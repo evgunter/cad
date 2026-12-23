@@ -393,8 +393,12 @@ fn spiric_rate_box<T: SpanLocate>(
     if !regime {
         return Err(NoSpeedBound::OffRegime);
     }
-    let geom::SpiricWindow { f: (fa, fb), sin } =
-        geom::spiric_window(major, minor, offset, (t0, t1));
+    let geom::SpiricWindow { f: (fa, fb), sin } = geom::spiric_window(
+        major,
+        minor,
+        offset,
+        &geom::curves::boxes::ArcWindow::new(t0, t1),
+    );
     let f = (fa.min(fb), fa.max(fb));
     let cos = trig_range(T::one(), T::zero(), t0, t1);
     let rho = (major + minor * cos.0, major + minor * cos.1);

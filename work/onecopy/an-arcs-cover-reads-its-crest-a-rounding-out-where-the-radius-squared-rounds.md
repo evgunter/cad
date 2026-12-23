@@ -51,7 +51,7 @@ hypot that rounds once.
   moves in the drum family: radii 1 and 2 hold, and 0.3, 0.7, 0.9, 1.1
   and 1.3 still refuse (234 / 282 / 140 / 210 / 140 cells).
 - **Both readers compute the amplitude.** `ArcWindow::extent` (the
-  crest's value) and `ArcWindow::crest_outside` (the selector deciding
+  crest's value) and `ArcWindow::at_crest` (the selector deciding
   whether the crest is inside the span) each compute `√(p² + q²)`. A
   fix to one alone desynchronises the selector from the value; they
   change together.

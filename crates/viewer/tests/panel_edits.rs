@@ -19,7 +19,7 @@ use pncad::prelude::MM;
 use pncad::quantity::WrittenLength;
 use viewer::props::{SlotDriver, SlotValue};
 use viewer::session::{DocSession, Refusal, Selection, SessionOp};
-use viewer::{props, tree};
+use viewer::{nodes, props};
 
 #[test]
 fn a_property_edit_emits_exactly_one_committed_docedit() {
@@ -737,6 +737,7 @@ test_utils::f6_variants! {
         NotOffered,
         OfferIsNamed,
         ConstantRefused,
+        EntryReadsNoVariable,
         EmptyName,
         NotAFileName,
         WrongNodeKind,
@@ -1010,10 +1011,10 @@ fn the_tree_selects_a_node_and_the_property_panel_follows() {
     let mut session = DocSession::inline(doc, tol);
     session.pump();
 
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     let ids: Vec<_> = rows.iter().map(|row| row.id).collect();
     assert!(ids.contains(&profile) && ids.contains(&extrude));
-    assert!(!tree::has_faults(&rows));
+    assert!(!nodes::has_faults(&rows));
 
     assert!(session.slot_rows().is_empty(), "nothing selected yet");
     session.perform(SessionOp::Select(Selection::Node(extrude)));
@@ -2015,10 +2016,14 @@ fn a_delete_removes_the_parameter_and_its_reader_refuses_unresolved() {
 
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
-    let error = eval
-        .result(extrude)
-        .and_then(pncad::document::NodeResult::error)
-        .expect("the reader fails");
+    assert!(
+        matches!(
+            eval.usable(extrude),
+            Err(pncad::document::NodeStanding::Failed { .. })
+        ),
+        "the reader fails"
+    );
+    let error = eval.node_error(extrude).expect("the reader fails");
     // The slot reads the anonymous definition its formula lowered to,
     // whose refusal is the slot's own: the variable it cannot read.
     assert!(

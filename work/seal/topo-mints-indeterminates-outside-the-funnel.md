@@ -247,7 +247,7 @@ The final state:
 2. **Gate rejections keep the decided margin.** The `_reported` doors fold
    into the plain ones, and `MarginKind::Invalid` means poison and nothing
    else. This closes
-   `work/verdict/decide-positive-synthesizes-invalid-for-a-decided-zero.md`.
+   `decide-positive-synthesizes-invalid-for-a-decided-zero` (PR 3979; `docs/doc-ledger/verdict-leaves-the-tracker.md`).
 3. **Class (b) definite contradictions become typed facts, on no log.**
    A new `geom_core::Definite { predicate, sign, margin, band }` is the
    evidence type. Contradiction errors become

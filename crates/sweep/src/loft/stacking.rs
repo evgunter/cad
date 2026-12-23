@@ -5,8 +5,10 @@
 //! arc pair the curve-pair reader cannot settle is left to the embedding
 //! certificate (`work/lathe/self-overlapping-spines-build-and-validate.md`).
 
+use super::LoftRead;
 use geom::Curve3;
 use geom_brep::curve_pair::{self, Hit, MeetKind, Span, SpanEnd};
+use geom_core::decision::Escalation;
 use geom_core::ladder::read_identity;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use profile::{SketchPlane, ValidatedProfile};
@@ -94,7 +96,9 @@ impl Pinned {
 ///
 /// The escalation, where the band cannot call the distance.
 fn corner_pinned<T: Decide>(a: Point3<T>, b: Point3<T>, band: Band) -> Result<bool, Indeterminate> {
-    Ok(decide("loft_corner_pinned", Margin::norm3(b - a), band)? == Sign::Zero)
+    let decided =
+        decide(LoftRead::CornerPinned, Margin::norm3(b - a), band).map_err(Escalation::erased)?;
+    Ok(decided == Sign::Zero)
 }
 
 /// Whether every control row of a segment's two section curves decides
@@ -109,15 +113,11 @@ fn rim_pinned<T: Decide>(
     read_identity(
         a.iter()
             .zip(b)
-            .map(|(p, q)| (LOFT_RIM_PINNED, Margin::norm3(*q - *p))),
+            .map(|(p, q)| (LoftRead::RimPinned, Margin::norm3(*q - *p))),
         band,
     )
     .holds()
 }
-
-/// [`rim_pinned`]'s predicate name, carried to the funnel by
-/// [`read_identity`].
-const LOFT_RIM_PINNED: &str = "loft_rim_pinned";
 
 /// **The stacking door**, at the site the skin follows ([`fn@super::build`]):
 /// slab `s` is the pair of sections `(s, s + 1)`, read on their
@@ -640,10 +640,11 @@ fn facing_both<T: Decide>(
     let count = T::integer(count.max(1));
     let facing = |place: &SketchPlane<T>| {
         decide(
-            "loft_stacking",
+            LoftRead::Stacking,
             Margin::of(d.dot(place.normal().get()) / count),
             band,
         )
+        .map_err(Escalation::erased)
     };
     match facing(&places[slab]).map_err(|source| LoftError::StackingEscalated { slab, source })? {
         Sign::Positive => {}

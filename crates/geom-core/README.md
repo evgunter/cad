@@ -13,6 +13,7 @@ topology.
 | Levers and extents | At what length a tilt is held against ε, and what region that length is read off |
 | The session box | What is asked whether it is in the box, and who asks |
 | A stored frame | What twelve rounded numbers mean as a rigid motion |
+| A stored direction | What three stored numbers mean as a unit vector, and what a line's parameter is |
 | The recourse rules at each door | How a refusal ends |
 | A number told to a person | How a number in a sentence is held and spelled |
 | The spline layer's pairing rule (S1) | Why a span cannot be used with the wrong knots |
@@ -426,9 +427,10 @@ Each of these is read from below and from above.
 
 **One predicate asks whether the region that geometry occupies is in the
 box**, never whether a carrier's stored terms are. The box bounds each
-coordinate, so it is a cube. A region is in it only where its cover is.
-One with a point known to be outside is refused as past the box, and one
-whose cover alone reaches outside is refused as a limit.
+coordinate, so it is a cube. A region is in it only where a bound that
+holds it is: its cover, and toward a wall that cover passes, its own
+support that way. One with a point known to be outside is refused as past
+the box, and one whose bound alone reaches outside is refused as a limit.
 
 It is asked by the door at which the region comes to exist, before
 anything is decided on it: certification, of an edge and its ends; the
@@ -453,6 +455,41 @@ share it is held by their construction, or decided at the band.
 **No door takes twelve numbers.** A motion is made by a construction, as
 an axis and an angle, so a mirror, a scale and a shear cannot be
 spelled.
+
+*Not yet:* a product is still kept or squared by how far a measured
+defect stands from a rounding charge
+(`work/oneround/a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect.md`),
+takes no step, and `RigidMotion::check_rigid` still takes twelve numbers
+(`work/oneround/a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation.md`).
+
+## A stored direction
+
+**A stored direction means the unit vector along its three numbers, and
+one read, which returns that vector, is the only way to them.** Nothing
+can claim that three numbers are unit already, and nothing measures how
+far from unit they are. One type serves every direction that is stored
+or moved.
+
+Today it stores the vector as it was given or computed, and the read
+divides by the length. At `Interval` the read gives each component's
+range over the box. Every vector of finite nonzero length is a direction
+exactly, so nothing makes one unit again: an operation that moves a
+direction stores the image it computed. A direction is made by deciding
+that a vector has one.
+
+A frame is not three directions. It means the rotation nearest its axes,
+which are corrected together (above), and it hands an axis out as a
+direction.
+
+**A line's point at `t` is its origin plus `t` times that unit vector**,
+so `t` is arc length. A rigid motion keeps arc length, so moving a line
+changes no parameter on it.
+
+*Not yet:* a direction is held as numbers taken to be unit. Its image is
+kept or made unit by how far its length stands from a rounding charge, a
+line's parameter is rescaled by that length, and three doors take three
+numbers as unit
+(`work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`).
 
 ## The recourse rules at each door
 

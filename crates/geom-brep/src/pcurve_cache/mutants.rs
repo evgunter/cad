@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 61] = [
+pub(super) const SITES: [&str; 63] = [
     "class-circle",
     "beside-placed-as-stated",
     "fit-held-as-stated",
@@ -55,6 +55,8 @@ pub(super) const SITES: [&str; 61] = [
     "ruling-unplaced",
     "meridian-standoff-unread",
     "spline-floor-net",
+    "spline-one-slab",
+    "spline-heights-from-origin",
     "spline-on-cut-short",
     "spline-shown-unread",
     "spline-refine-neighbour-run",
@@ -543,4 +545,19 @@ pub(crate) fn beside_placed_as_stated() -> bool {
 /// `sector_rows::an_end_at_a_corner_of_the_chart_is_cleared_on_its_rim_edge`).
 pub(crate) fn sector_nearest_edge_only() -> bool {
     on("sector-nearest-edge-only")
+}
+
+/// A spline chart cell's floor reads the slab about the cell's own plane
+/// alone, not the one across its longer diagonal (its row is
+/// `spline_incidence::rows::a_sample_on_a_sheared_chart_reads_on_it`).
+pub(super) fn spline_one_slab() -> bool {
+    on("spline-one-slab")
+}
+
+/// A spline chart cell's slab heights are taken from the net's origin, not
+/// from the sample (its row is
+/// `spline_incidence::rows::a_sample_on_a_sheared_chart_reads_on_it`, at
+/// `Interval`).
+pub(super) fn spline_heights_from_origin() -> bool {
+    on("spline-heights-from-origin")
 }

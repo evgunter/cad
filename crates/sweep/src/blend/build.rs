@@ -420,7 +420,7 @@ fn repeated_meet_gate(meets: &[Meet]) -> Result<(), BlendError> {
 
 /// **Both doors' size**: the request's number minted once, through the
 /// one mint as given ([`Size::given`]), then decided positive on the
-/// band (`fillet3_size`, [`BlendDecision::Size`]), before anything else
+/// band (`BlendDecision::Size`, [`BlendDecision::Size`]), before anything else
 /// is metered. A number that is no size refuses
 /// [`BlendError::Size`] with [`BlendSizeRefusal::Size`]; a size the band
 /// decides zero refuses it with [`BlendSizeRefusal::Band`], carrying the
@@ -441,7 +441,7 @@ fn request_size<T: Decide>(size: T, band: Band) -> Result<Size<T>, BlendError> {
             band,
         )))),
         Sign::Negative => unreachable!(
-            "fillet3_size decided a minted size negative: the mint admits only a size above \
+            "the size gate decided a minted size negative: the mint admits only a size above \
              zero somewhere"
         ),
     }
@@ -524,7 +524,7 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
     body: &Body<T>,
     faces: &CornerFaces,
     links: &CornerLinks<'_, T>,
-    convexity: super::battery::Convexity,
+    convexity: geom_brep::Convexity,
     (center, radius, band): (Point3<T>, T, Band),
 ) -> Result<geom::Frame<T>, BlendError> {
     // The two tokens describe ONE corner. This is the total check:
@@ -538,7 +538,7 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
             "a corner's chart was offered the face orbit of a different vertex",
         ));
     }
-    let convex = matches!(convexity, super::battery::Convexity::Convex);
+    let convex = matches!(convexity, geom_brep::Convexity::Convex);
     // `(score, u_ref, axis)` for one candidate edge: the chart aimed
     // along it, scored by how nearly the third support's normal is
     // parallel to its axis. The score is side-blind (`|n_c × axis|`
@@ -729,9 +729,9 @@ mod tests {
 
     use super::super::BlendError;
     use super::super::admit::{AdmittedOpen, CornerFaces, CornerLinks, OpenBand};
-    use super::super::battery::Convexity;
     use super::super::chain::{Chain, ChainClosure, Link};
     use crate::test_support::{L, all_links, cube};
+    use geom_brep::Convexity;
 
     /// An empty fan is the corruption refusal; a stale key's `None`
     /// stays one; a live fan passes through untouched.
