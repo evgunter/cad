@@ -28,6 +28,7 @@ fn at_most(body: &Body<f64>, bound: f64, tolerance: f64) -> Result<Stop, MassPro
         tolerance,
         name: NAME,
     };
+    // Raw door: the measurement's own refusal is the subject.
     topo::test_support::measure_unvalidated(
         body,
         Tol::witness(),
@@ -349,6 +350,7 @@ fn a_join_is_held_to_its_volume_in_either_order() {
                     hi: c(volume + tolerance),
                     name: NAME,
                 };
+                // Raw door: the measurement's own refusal is the subject.
                 topo::test_support::measure_unvalidated(
                     &body,
                     tol,

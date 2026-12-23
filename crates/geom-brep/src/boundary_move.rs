@@ -91,7 +91,7 @@ const MOST_PARTS: usize = 2048;
 
 /// `x` as an interval.
 fn at(x: f64) -> Interval {
-    Interval::from_f64(x)
+    Interval::from_bounds(x, x)
 }
 
 /// `π·ρ²·length + 4π/3·ρ³`: every point within `ρ` of a curve of
@@ -99,6 +99,20 @@ fn at(x: f64) -> Interval {
 fn tube(length: Interval, rho: Interval) -> Interval {
     let pi = Interval::pi();
     pi * rho.powi(2) * length + ball(rho)
+}
+
+/// The greatest slant height of a cone face, from above: how far a point
+/// of it stands from its apex `site`, which is greatest on its boundary,
+/// read off its edges' covers. An edge with no cover answers an
+/// uncertified number, which [`bounded`] refuses.
+fn slant(site: geom_core::Point3<Interval>, loops: &[Vec<LoopEdge<Interval>>]) -> Interval {
+    let site = geom::cover::Site::Point(site);
+    loops.iter().flatten().fold(Interval::zero(), |far, e| {
+        let cover = e
+            .carrier
+            .cover_over(geom::cover::ParamWindow::new(e.t0, e.t1));
+        cover.map_or(at(f64::NAN), |cover| far.max(cover.distance_range(&site).1))
+    })
 }
 
 /// The volume of a ball of radius `rho`.
@@ -181,14 +195,8 @@ pub fn face_excess(
         Surface::Torus { ring, .. } => ringed(ring.minor_radius()),
         Surface::Spindle { sheet, .. } => ringed(sheet.minor_radius()),
         Surface::Cone { frame, half_angle } => {
-            // The farthest point of a cone face from its apex is on its
-            // boundary, and an edge reaches no farther than one end of it
-            // and its length.
-            let reach = loops.iter().flatten().fold(zero, |reach, e| {
-                let end = (e.traversal_start() - frame.origin()).norm();
-                reach.max(end + length(e))
-            });
-            excess(Interval::tau() * half_angle.get().cos() * reach, zero)
+            let slant = slant(frame.origin(), loops);
+            excess(Interval::tau() * half_angle.get().cos() * slant, zero)
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             let Some(chart) = surface.spline_chart() else {

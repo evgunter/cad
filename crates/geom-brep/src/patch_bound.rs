@@ -165,6 +165,9 @@ pub enum PatchBoundError {
     /// ([`NARROW_SPAN`](crate::recourse::NARROW_SPAN)), as [`Self::RefinementFailed`] is. The answer
     /// is a typed refusal, never a second partial read as zero.
     DerivedKnots,
+    /// A knot that is an enclosure wider than a point: a part of a span is
+    /// read between two numbers, and its span has none ([`Parts`]).
+    WideKnots,
 }
 
 impl PatchBoundError {
@@ -194,6 +197,11 @@ impl PatchBoundError {
                 " for bounding. ",
                 crate::recourse::narrow_span_recourse!()
             ),
+            Self::WideKnots => {
+                "NURBS face whose knots are ranges and not single numbers, which is read \
+                 only at single numbers. Recourse: describe the face at one value of its \
+                 parameters"
+            }
             Self::DegreeAboveCeiling => {
                 "rational NURBS face of degree above 18 in a direction, past the degree its \
                  second-derivative bound reaches (three times the degree, at most 56). \
@@ -678,7 +686,7 @@ fn span_extent(kv: &KnotVector, span: usize) -> (f64, f64) {
 /// its first point, `offset_fit` its whole patch about the control
 /// net's bbox midpoint.
 fn comp_nets(n: &NurbsSurface<Interval>) -> TensorChannels<'_, 3> {
-    let nv = n.knots_v_f64_interim().control_count();
+    let nv = n.knot_values_v().structure().control_count();
     TensorChannels::from_fn(n.knots_u_f64_interim(), n.knots_v_f64_interim(), |i, j| {
         // Row-major layout: control[iu·nv + iv] — the net's own.
         let p = n.control()[i * nv + j];
@@ -1200,7 +1208,6 @@ fn cells_of_block(
 pub(crate) struct Parts<'n> {
     n: &'n NurbsSurface<Interval>,
     scaled: Vec<f64>,
-    held: (Vec<Interval>, Vec<Interval>),
 }
 
 impl<'n> Parts<'n> {
@@ -1209,30 +1216,33 @@ impl<'n> Parts<'n> {
     /// # Errors
     ///
     /// [`PatchBoundError::DegreeZero`], [`PatchBoundError::NonPositiveWeight`],
-    /// [`PatchBoundError::DegreeAboveCeiling`].
+    /// [`PatchBoundError::DegreeAboveCeiling`], [`PatchBoundError::WideKnots`].
     pub(crate) fn of(n: &'n NurbsSurface<Interval>) -> Result<Self, PatchBoundError> {
-        let (kv_u, kv_v) = (n.knots_u_f64_interim(), n.knots_v_f64_interim());
-        if kv_u.degree() == 0 || kv_v.degree() == 0 {
+        let knots = [n.knot_values_u(), n.knot_values_v()];
+        if knots.iter().any(|k| k.degree() == 0) {
             return Err(PatchBoundError::DegreeZero);
+        }
+        if !knots.iter().all(|k| k.is_point()) {
+            return Err(PatchBoundError::WideKnots);
         }
         Ok(Self {
             n,
             scaled: quotient_weights(n)?,
-            held: (held(kv_u), held(kv_v)),
         })
     }
 
     /// The span cells the parts lie in, in order.
     pub(crate) fn spans(&self) -> Vec<SpanCell> {
-        let (kv_u, kv_v) = (self.n.knots_u_f64_interim(), self.n.knots_v_f64_interim());
-        let along = |kv: &KnotVector| -> Vec<(usize, (f64, f64))> {
-            (kv.first_span()..=kv.last_span())
-                .filter_map(|i| kv.span(i))
-                .map(|s| (s.index(), span_extent(kv, s.index())))
+        // Every knot is a point ([`Self::of`]), so its lower end is it.
+        let along = |knots: &geom_core::spline::Knots<Interval>| -> Vec<(usize, (f64, f64))> {
+            let (kinds, at) = (knots.structure(), knots.values());
+            (kinds.first_span()..=kinds.last_span())
+                .filter(|&i| kinds.span_is_nonempty(i))
+                .map(|i| (i, (at[i].lo(), at[i + 1].lo())))
                 .collect()
         };
-        let vs = along(kv_v);
-        along(kv_u)
+        let vs = along(self.n.knot_values_v());
+        along(self.n.knot_values_u())
             .into_iter()
             .flat_map(|(iu, eu)| vs.iter().map(move |&(iv, ev)| ((iu, iv), eu, ev)))
             .collect()
@@ -1242,16 +1252,26 @@ impl<'n> Parts<'n> {
     /// `part.0`.
     pub(crate) fn cell(&self, part: SpanCell) -> PatchCell {
         let ((iu, iv), eu, ev) = part;
-        let (kv_u, kv_v) = (self.n.knots_u_f64_interim(), self.n.knots_v_f64_interim());
-        let (Some(su), Some(sv)) = (kv_u.span(iu), kv_v.span(iv)) else {
+        let spans = (
+            self.n.knot_values_u().span(iu),
+            self.n.knot_values_v().span(iv),
+        );
+        let (Some(su), Some(sv)) = spans else {
             unreachable!("a part names a span cell `spans` gave")
         };
         let ends = |(lo, hi): (f64, f64)| (Interval::point(lo), Interval::point(hi));
         let axes = (
-            CellAxis::Part(su, &self.held.0, ends(eu)),
-            CellAxis::Part(sv, &self.held.1, ends(ev)),
+            CellAxis::Part(su.span(), su.values(), ends(eu)),
+            CellAxis::Part(sv.span(), sv.values(), ends(ev)),
         );
-        let mut cells = cells_of_block(self.n, &self.scaled, (su, sv), axes, (eu, ev), (1, 1));
+        let mut cells = cells_of_block(
+            self.n,
+            &self.scaled,
+            (su.span(), sv.span()),
+            axes,
+            (eu, ev),
+            (1, 1),
+        );
         let Some(cell) = cells.pop() else {
             unreachable!("a block read whole is one cell")
         };

@@ -599,34 +599,43 @@ impl Claim<Interval> {
     /// was left open at.
     ///
     /// The number is offered to be typed back, where it is added to its
-    /// bound again and read against the same enclosure; it is charged a
-    /// few roundings of the largest number in that sum, so it is not
-    /// refused for the last place.
+    /// bound again and read against the same enclosure, so it is widened
+    /// until that sum, rounded against the claim, still clears.
     pub(crate) fn holds_at(self, (lo, hi): (f64, f64), change: f64) -> HoldsAt {
         use geom_core::Bounds;
-        let at = Interval::from_f64;
-        let charged = |x: Interval, of: &[Interval]| {
-            let most = of.iter().fold(at(change), |sum, x| sum + x.abs());
-            x + most * at(16.0 * f64::EPSILON)
+        let at = |x: f64| Interval::from_bounds(x, x);
+        // The least `t` at or past `from`, going up, that `room(t)` clears.
+        let widened = |from: f64, room: &dyn Fn(Interval) -> Interval| {
+            let mut t = at(from);
+            // By what it is short, and after that by twice the rounding left.
+            for by in [1.0, 2.0, 2.0, 2.0, 2.0] {
+                let short = room(t).lo();
+                if short >= 0.0 {
+                    break;
+                }
+                t = at((t - at(short) * at(by)).hi());
+            }
+            t.hi()
         };
-        let (down, up) = (at(lo) - at(change), at(hi) + at(change));
+        let (volume_lo, volume_hi, change) = (at(lo), at(hi), at(change));
         match self.kind {
             ClaimKind::Relation {
                 op: RelOp::Le,
                 bound,
                 ..
-            } => HoldsAt::Tolerance(charged(up - bound, &[bound, at(hi)]).hi().max(0.0)),
+            } => HoldsAt::Tolerance(widened(0.0, &|t| (bound + t) - volume_hi - change)),
             ClaimKind::Relation {
                 op: RelOp::Ge,
                 bound,
                 ..
-            } => HoldsAt::Tolerance(charged(bound - down, &[bound, at(lo)]).hi().max(0.0)),
+            } => HoldsAt::Tolerance(widened(0.0, &|t| volume_lo - (bound - t) - change)),
+            // Each end moved out from the one claimed.
             ClaimKind::Range {
                 lo: least,
                 hi: most,
             } => HoldsAt::Range {
-                lo: (-charged(-down, &[at(lo)])).lo().min(least.lo()),
-                hi: charged(up, &[at(hi)]).hi().max(most.hi()),
+                lo: -widened(-least.lo(), &|t| volume_lo + t - change),
+                hi: widened(most.hi(), &|t| t - volume_hi - change),
             },
         }
     }
@@ -637,7 +646,7 @@ impl Claim<Interval> {
     /// one, where no smaller ε is known to decide it.
     pub(crate) fn clearance(self, (lo, hi): (f64, f64)) -> Option<f64> {
         use geom_core::Bounds;
-        let at = Interval::from_f64;
+        let at = |x: f64| Interval::from_bounds(x, x);
         // From `[lo, hi]` to one threshold, on whichever side it is clear.
         let to = |threshold: Interval| {
             let (above, below) = ((at(lo) - threshold).lo(), (threshold - at(hi)).lo());

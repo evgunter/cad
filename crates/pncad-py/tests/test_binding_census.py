@@ -1606,6 +1606,9 @@ BOUND_AS = {
     # word, and what a deciding predicate decided as its `verdict`'s.
     "Stop": "MassMeasurement.stop",
     "SettleVerdict": "MassMeasurement.verdict",
+    # What an undetermined claim would hold at crosses on the refusal:
+    # `ValidationError.tolerance` or `.range`.
+    "HoldsAt": "Body.measure",
     # A sign's verdict: `"outer"` or `"void"`, the same words.
     "ShellRole": "MassMeasurement.verdict",
     # `MassMeasurement::met`'s refusal: Python raises `ValidationError`

@@ -4279,6 +4279,7 @@ mod measure_door_rows {
         }
     }
 
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: `measure_to`'s own bound, in its rows
     fn asked<T: AtRestPolicy + geom_core::Bounds>(
         body: &Body<T>,
         faces: &[FaceKey],
@@ -4368,6 +4369,7 @@ mod measure_door_rows {
     /// the change is left out, and where the tolerance told is short.
     #[test]
     fn a_claim_at_the_volume_itself_is_told_what_it_would_hold_at() {
+        // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: `measure_to`'s own bound, in its rows
         fn row<T: AtRestPolicy + geom_core::Bounds>() {
             let c = T::from_f64;
             let cube = crate::test_support_fixtures::brick::<T>(
@@ -4417,6 +4419,7 @@ mod measure_door_rows {
     /// widened by what a move of the faces changes.
     #[test]
     fn a_plate_is_held_to_its_volume_within_the_tolerance_claimed() {
+        // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: `measure_to`'s own bound, in its rows
         fn row<T: AtRestPolicy + geom_core::Bounds>() {
             let tol = Tol::witness();
             let eps = tol.eps();
@@ -4487,6 +4490,7 @@ mod measure_door_rows {
     /// comparison divides by the area.
     #[test]
     fn an_empty_body_is_held_to_its_zero_volume() {
+        // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: `measure_to`'s own bound, in its rows
         fn row<T: AtRestPolicy + geom_core::Bounds>() {
             let empty = Body::<T>::new();
             let zero = T::zero();
@@ -9217,6 +9221,12 @@ mod wiring_rows {
             quad_lane::certified_edge::<T> as fn(_) -> _,
         ) {
             return Err("lift_edge is not `quad_lane::certified_edge`");
+        }
+        if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().lift_surface,
+            quad_lane::certified_surface::<T> as fn(_) -> _,
+        ) {
+            return Err("lift_surface is not `quad_lane::certified_surface`");
         }
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().lift_traversed,
