@@ -38,3 +38,26 @@ bodies end at `stuck_together` with no lens instead.
 Not traced: why the torus presentation fails at the section (its curve
 turning on both chart axes there, or a wall beside it), nor any other rod.
 Found by EMBEDGATE's `runaway-walks` lane.
+
+## Four more tests stop here on the gate
+
+The landing census (`probes/landing-census/causes.tsv` on
+`embedgate/landing-census`) classes four slow `sweep` tests with the rods:
+a torus face, a plane face, their fitted section edge, `Departure`, at the
+same exit as the rods' first bodies.
+
+| test | on the gate |
+|---|---|
+| `germ_coplanar_conic::every_op_refuses_or_answers_its_closed_form` | 84 s, the cheapest to ask |
+| `germ_interior_oval::the_corner_bar_builds_its_lenses` | 438 s |
+| `germ_torus_doors::subtract_and_intersect_reach_the_doors_union_does` | 497 s |
+| `germ_plane_torus_frame::the_donuts_corner_bar_builds_at_its_end_squares` | past 600 s |
+
+All four also log a pair stuck together at the root with the torus face
+`Structural`, at `graph_read`'s return for a reflex corner.
+`spline_spiric_operands::a_poke_into_the_cavitys_torus_band_builds` stops
+near it, at another line of `injective.rs`. Three tests of a plane and a
+torus were not traced and may belong here:
+`germ_plane_torus_frame::a_band_pose_under_the_tubes_top_…`, and
+`section_end_poses`'s `a_torus_section_read_square_…` and
+`the_torus_square_lever_…`.
