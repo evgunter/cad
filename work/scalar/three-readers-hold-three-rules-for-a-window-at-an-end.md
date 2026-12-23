@@ -2,11 +2,13 @@
 id: three-readers-hold-three-rules-for-a-window-at-an-end
 kind: issue
 title: window_at_an_end, region::landings and carrier_distance::departure each hold their own rule for a window at an end
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-23
 priority: P2
 cost: M
 refs: [a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run, 9249, 9241]
+pr: 9771
 ---
 
 Found by the review of PR 9249 (MINOR 3 and a style finding, `likely`). Three readers each decide, by their own rule, whether a refused window is an end's meeting:
@@ -30,3 +32,7 @@ PR 9688 (`crates/geom-brep/README.md`, merged 2026-12-21) settles the question t
 - `region::landings`' gate asks where a window's root stands against the leg, not what the edge's end owns.
 
 Neither calls `ends_agree`, so no dropped-call row applies. With that reading the row can close.
+
+## Closed by PR 9771 (2026-12-23)
+
+As the section above proposes: one of the three readers is gone, and the two left ask another question than whose the window is.

@@ -2,12 +2,14 @@
 id: a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run
 kind: issue
 title: A recorded end a few float steps from its shallow crossing refuses as Escalated since PR 9249 made its window the end's run
-status: dispatched
+status: closed
 opened: 2026-12-14
+closed: 2026-12-23
 priority: P1
 cost: M
 refs: [a-past-the-end-window-is-a-point-that-misses-the-root-inside-the-span, a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone, three-readers-hold-three-rules-for-a-window-at-an-end, 9249, 9241]
 branch: scalar/a-recorded-end-is-crosss-meeting
+pr: 9771
 ---
 
 Found by the review of PR 9249 (`scalar/a-past-the-end-window-holds-its-root`, MAJOR 1, demonstrated). Ruled 2026-12-14: the refusal stays, and the reading is filed here.
@@ -44,3 +46,10 @@ The re-scoped route is built in the composite walk, not in a reader. An end the 
 An end the band reads in its gap keeps today's window (`[ev]` PR 9733). The 9249 row (`ε 10⁻⁹`) now answers the stop's meeting, and a mutant answering the end alone reds the `10⁻¹²` row (`end_window_rows::an_end_read_on_is_its_meeting_with_an_arc_that_holds_the_crossing`).
 
 At `Interval` this row's fixture still refuses, in an arm this unit did not change: that case is `two-composite-end-arms-decide-on-by-a-length-along-the-crossing`'s.
+
+## Closed by PR 9771 (2026-12-23)
+
+An end the composite walk reads ON is `cross`'s meeting, and its arc holds the crossing it stands for, or the walk refuses `Tangency`. That is this row's reading at `f64` and at a dual. What is left is not this row's:
+- **At `Interval`** the fixture above still refuses: `two-composite-end-arms-decide-on-by-a-length-along-the-crossing` (P2).
+- **An end in the band's gap** keeps its window: SPLICE's `[ev]` PR 9733.
+- **An end flat to order 4 or more** (degree 5 and up) refuses `Tangency` where its side cannot be told from rounding within a width past it.
