@@ -198,9 +198,9 @@ pub use narrowing::Narrow;
 pub use parts::{PartChooser, PartEntry, Unpickable};
 pub use pickcache::{NotIndexed, unindexed};
 pub use pickindex::{
-    EDGE_PICK_RADIUS_PX, EdgeId, EdgeNameFault, EdgeNames, EdgeNamesRefused, EdgePick, IdMap,
+    Aim, EDGE_PICK_RADIUS_PX, EdgeId, EdgeNameFault, EdgeNames, EdgeNamesRefused, EdgePick, IdMap,
     IdMapError, PatchId, PatchNameFault, PickError, PickIndex, PickIndexError, PickKinds,
-    UndrawnBody, VERTEX_PICK_RADIUS_PX, VertexNameFault,
+    SEAT_VERTEX_PICK_RADIUS_PX, UndrawnBody, VERTEX_PICK_RADIUS_PX, VertexNameFault,
 };
 pub use placement::{
     MATE_KINDS, MatePick, MateRow, MateSeat, PlaceDoor, PlacementChoice, PlacementEditor,
