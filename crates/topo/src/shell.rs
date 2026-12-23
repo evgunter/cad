@@ -899,7 +899,12 @@ fn cavity_refusal_said(
         R::Budget { .. } => {
             "the search spent its budget with pairs of walls still undecided".into()
         }
-        R::BracketBudget { .. } => {
+        R::BracketBudget { near: Some(_), .. } => {
+            "a part of a wall's boundary may stand within the ambiguity band's width of a wall \
+             it meets, undecided when the search for its distance spent its budget"
+                .into()
+        }
+        R::BracketBudget { near: None, .. } => {
             "two walls that share nothing may stand within the ambiguity band's width, \
              undecided when the search for their distance spent its budget"
                 .into()

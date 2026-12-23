@@ -166,14 +166,13 @@ pub(crate) enum Read {
     Clear,
     /// A distance found within the band: the two points' distance.
     InBand(Interval),
-    /// Neither, where the reading stopped ([`RunStop`]).
-    Undecided(RunStop),
+    /// Neither, where the reading stopped ([`RunStop`]), and the bracket
+    /// `(low, high)` of the distance as it stood.
+    Undecided(RunStop, (f64, f64)),
     /// **Stalled at the band**: the bracket `(low, high)` of the
     /// distance, its low end in the band, after [`STALL_CUTS`] idle cuts
-    /// in a row: cuts that lowered no end and left a half at the low of
-    /// the pair they cut, so took no pair off those tied at the least
-    /// low. Its high end may be past the band: a deeper reading might
-    /// clear it.
+    /// in a row (what a cut pays by is stated there). Its high end may be
+    /// past the band: a deeper reading might clear it.
     AtBand((f64, f64)),
 }
 
@@ -686,8 +685,11 @@ fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 
 /// that are none of its rectangle's image ([`Cell`]'s `capped`); on a
 /// plane, whose own readings along its normal are exact ([`off_flat`],
 /// [`off_carrier_along`]); and where a partial or the stretch's rate does
-/// not evaluate or the partials have no normal.
+/// not evaluate, the partials have no normal, or the range does not
+/// certify ([`lo`] says which ends may be read off a bracket that does
+/// not; this one is a range of mean values, not of a distance).
 fn along_the_normal(s: &Stretch<'_>, surface: &geom::Surface<Interval>, cell: Cell) -> Option<f64> {
+    use geom_core::CertifiedEnclosure as _;
     if cell.capped || is_plane(surface) {
         return None;
     }
@@ -701,7 +703,8 @@ fn along_the_normal(s: &Stretch<'_>, surface: &geom::Surface<Interval>, cell: Ce
     let on = surface.point_jet(cu, cv).point;
     let part = s.mean((s.mid - on).dot(n), s.rate()?.dot(n));
     let gap = (part - du.dot(n) * step(cell.u) - dv.dot(n) * step(cell.v)) / n.norm();
-    let low = lo_signed(gap).max(-hi(gap));
+    let (low, high) = gap.certified_bracket()?;
+    let low = low.max(-high);
     low.is_finite().then_some(low)
 }
 
@@ -978,7 +981,7 @@ pub(super) fn read_to_face(
             return Read::AtBand((low, high_at));
         }
         if cuts >= RUN_CUTS {
-            return Read::Undecided(RunStop::Cuts);
+            return Read::Undecided(RunStop::Cuts, (low, high_at));
         }
         let pair = live.remove(k);
         let kept = live.len();
@@ -1033,17 +1036,19 @@ pub(super) fn read_to_face(
         };
         if !cut {
             // At the floor of both: keep it read, cut nothing more.
-            return Read::Undecided(RunStop::Floor);
+            return Read::Undecided(RunStop::Floor, (low, high_at));
         }
         cuts += 1;
-        // A cut pays where it lowers the high end, or leaves nothing at
-        // the low of the pair it cut: each half dropped or read above it.
-        // Each half's low is at least its pair's, and every pair holds a
-        // low at least the least's, so a cut that pays either moves an
-        // end or takes one pair off those tied at the least low.
-        // Below zero a low says how far two ranges overlap, which any cut
-        // lessens a little, so there the halves pay only once they have
-        // shrunk it by its share since it last paid ([`BELOW_ZERO_SHARE`]).
+        // Whether the cut paid ([`STALL_CUTS`]). It pays where it lowers
+        // the high end. Else its halves must rise: above their pair's low
+        // where that is a distance, which takes a pair off those tied at
+        // the least; and where it is below zero, an overlap any cut
+        // lessens a little, to the overlap's share since it last paid
+        // ([`BELOW_ZERO_SHARE`]). That is measured from `paid_at` and not
+        // from the pair's own low, so that two cuts which shrink an overlap
+        // to its share between them pay. No row tells the two apart: from
+        // the pair's own low the arcs of `rows::beside_a_quarter_wall`
+        // run 240 cuts idle in place of 232.
         let halves = &mut live[kept..];
         let risen = if pair.low < 0.0 {
             let from = if pair.paid_at.is_finite() {
@@ -1825,30 +1830,38 @@ fn station_near(
 }
 
 /// **How many idle cuts in a row stop a part's reading at the band**
-/// ([`Read::AtBand`]), its low end in the band. A cut is idle where it
-/// lowers no end of the bracket and leaves a half at the low of the pair
-/// it cut; a cut that takes a pair off those tied at the least low pays,
-/// so a frontier of tied pairs worked through one by one is progress.
+/// ([`Read::AtBand`]), its low end in the band. A cut pays where it lowers
+/// the bracket's high end, or where both its halves rise off the low of the
+/// pair it cut: above it, or, where that low is below zero, to
+/// [`BELOW_ZERO_SHARE`] of what it was when a cut last paid. Any other cut
+/// is idle.
 ///
-/// Measured with the stall off (`STALL_CUTS` past [`RUN_CUTS`]), topo's
-/// fast set and its slow rows of the asks beside what two faces share
-/// (the near-run bodies, the caps, the tongues but the far corners, the
-/// revolved notch but its band rows, the narrow faces, the share-nothing
-/// rows, the vertex-alone pyramid and the rests), at ε 1e-9, 1e-6 and
-/// 1e-12: the longest idle run a paying cut ended in a reading that then
-/// decided is 23 cuts over the part asks (the control tongue's needle, ε
-/// 1e-9) and 105 over the rests (the slotted pyramid's walls at ε 1e-12,
-/// 75 at 1e-9;
-/// `rest_rows::oracle::every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance`
-/// reads them at half the stall). The longest measured on any body is 215,
-/// on a thin lemon's lune (`sweep`'s
-/// `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`, read
-/// on the at-rest gate, ε 1e-9): a point against a spindle's wall. The
-/// constant stands a sixth over that, no more, so a body a little worse
-/// refuses. The tour's coil springs run 46. The slit ring's edge at the
-/// band, which no cut decides, runs idle past it and stalls
+/// **An idle run grows with a part's length over its gap.** Pairs are cut
+/// least low first, so level by level, and a pair whose two sides are of a
+/// size is cut twice before its overlap falls to its share: once on the
+/// piece, once on the cell. Every first cut of a level then comes before any
+/// second, and the run is about as long as the level has pairs.
+///
+/// **The margin is thin.** The longest idle run ended by a cut that paid, in
+/// a reading that went on to clear:
+///
+/// | reading | cuts |
+/// |---|---:|
+/// | an arc seven bands off a spline wall a million ε across, at three ε (`rows::an_arc_beside_a_spline_wall_never_clears_inside_the_band`) | 232 |
+/// | a thin lemon's lune, a point against a spindle's wall (`sweep`'s `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`, on the at-rest gate, ε 1e-9) | 215 |
+/// | the rests of the planar bodies, which `rest_rows::oracle::every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance` reads at half this constant | 105 |
+/// | the tour's coil springs, on the gate, ε 1e-9 | 46 |
+///
+/// So a part a little longer over its gap stalls, and is refused at the band.
+/// The constant cannot simply be raised: the slit ring's edge at the band,
+/// which no cut decides, stalls at 256
 /// (`share_nothing_rows::a_slit_ring_is_refused_by_the_caps_edge_across_its_slit`),
-/// and at 1024 its row no longer refuses as it states.
+/// and at 1024 that row no longer refuses as it states.
+///
+/// **A part lying on the other face is not sure to stall**, since its pairs
+/// go on halving their overlaps: such a reading ends at the first level of
+/// more pairs than this, or at [`RUN_CUTS`], whichever comes first
+/// (`rows::an_arc_on_a_wall_is_read_at_the_band_or_at_its_budget`).
 ///
 /// It is not `geom_brep::descent`'s stop rule: that one tracks one
 /// bound over rounds that each rebuild the whole object, at a patience
@@ -1859,11 +1872,13 @@ pub(crate) const STALL_CUTS: u32 = 256;
 /// a cut of a pair whose ranges overlap along the cell's normal
 /// ([`along_the_normal`]) pays once both halves' overlap is at most this
 /// share of what it was when one last paid. A cut that lessens it by less is
-/// idle, so a pair whose overlap does not close stalls.
+/// idle.
 ///
-/// A choice. Clipped at zero instead, no cut pays until a half's low passes
-/// zero: a strip a ten-thousandth as wide as it is long, bowed beside a
-/// spline wall, then runs 393 cuts idle before one that pays, and 24 so.
+/// A choice, between two costs. Clipped at zero instead, no cut pays until a
+/// half's low passes zero: a bowed strip 20,000 times as long as it is
+/// thick, beside a spline wall, then runs 393 cuts idle before one that pays,
+/// and 24 so. At 0.9, or where any rise pays, an arc lying on a cylinder
+/// spends [`RUN_CUTS`] where it stalls at 1,033 cuts so.
 pub(crate) const BELOW_ZERO_SHARE: f64 = 0.5;
 
 /// **What the wholeness search came to** ([`a_point_clear_of`]).
@@ -2090,7 +2105,7 @@ fn a_point_clear_of(
                 tally.met(Met::ClearOff);
                 bound
             }
-            Read::Undecided(_) | Read::AtBand(_) => {
+            Read::Undecided(..) | Read::AtBand(_) => {
                 tally.met(Met::Undecided);
                 bound
             }
@@ -2366,9 +2381,10 @@ fn across_its_longer_side(
 /// - a part's reading stalled with its low end in the band
 ///   ([`STALL_CUTS`]): an [`EngineRefusal::BandGap`] naming the part and
 ///   its bracket;
-/// - a part's reading undecided at its budget ([`CellBudget::RunCuts`])
-///   or at the cutter's floor ([`CellBudget::RunFloor`]), on the two
-///   faces, which names no part;
+/// - a part's reading undecided at its budget: an
+///   [`EngineRefusal::BracketBudget`] naming the part and its bracket;
+/// - one undecided at the cutter's floor ([`CellBudget::RunFloor`]), on
+///   the two faces, which names no part;
 /// - a face with no part whose search for a point clear of the other
 ///   spent its budget ([`CellBudget::WitnessCells`]) or met a cell it
 ///   cannot halve ([`CellBudget::WitnessFloor`]).
@@ -2451,14 +2467,24 @@ pub(super) fn ask(
                         })),
                     });
                 }
-                Read::Undecided(stop) => {
+                Read::Undecided(RunStop::Cuts, separation) => {
+                    return Some(EngineRefusal::BracketBudget {
+                        predicate: SELF_INTERSECTION_GAP,
+                        a: x.face,
+                        b: y.face,
+                        max_bracket_pairs: RUN_CUTS as usize,
+                        separation,
+                        near: Some(Box::new(NearPart {
+                            shared,
+                            of,
+                            stranger,
+                            length: separation,
+                        })),
+                    });
+                }
+                Read::Undecided(RunStop::Floor, _) => {
                     return Some(EngineRefusal::Budget {
-                        stop: match stop {
-                            RunStop::Cuts => CellBudget::RunCuts {
-                                max_run_cuts: RUN_CUTS,
-                            },
-                            RunStop::Floor => CellBudget::RunFloor,
-                        },
+                        stop: CellBudget::RunFloor,
                         a: x.face,
                         b: y.face,
                     });
@@ -2542,8 +2568,14 @@ pub(super) mod rows {
     /// a dense sample of both finds. The row's own premise: some wide
     /// cell's reading is weak, under half the sampled least where that is a
     /// tenth or more, and some small one's is within a hundredth of it. A
-    /// capped cell and a plane's have none. Red where a side's mean value is
-    /// taken over less than its extent, or the direction's length is dropped.
+    /// capped cell and a plane's have none.
+    ///
+    /// And against a point just past a corner of a cell bent more than a
+    /// radian along one side and a thousandth along the other, below its
+    /// chord, where the corner is the cell's nearest point and the other
+    /// side adds nothing to hide a short one: a cylinder's cell bent along
+    /// `u`, a torus's along `v`. Red there where that side's mean value is
+    /// taken over half its extent.
     #[test]
     fn a_reading_along_a_cells_normal_is_a_distance_from_below_at_any_normal() {
         const N: u32 = 5;
@@ -2605,6 +2637,39 @@ pub(super) mod rows {
             }
         }
         assert!(weak > 0 && near > 0, "weak {weak}, near {near}");
+        // On axes square to the box's, so that its enclosures hide nothing.
+        let frame = geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+        let radius = geom::Radius::fixture(0.7, Tol::witness());
+        let cylinder = Surface::Cylinder { frame, radius };
+        let ring = geom::RingTorus::fixture(1.0, 0.3, Tol::witness());
+        let torus = Surface::Torus { frame, ring };
+        let (bent, thin) = ((0.1, 2.5), (0.0, 0.001));
+        for (wanted, surface, u, v) in [
+            ("cylinder", cylinder, bent, thin),
+            ("torus", torus, thin, bent),
+        ] {
+            let lifted = surface.clone().fixture_at(geom_core::lift::Certified);
+            let centre = (f64::midpoint(u.0, u.1), f64::midpoint(v.0, v.1));
+            let middle = surface.eval(centre.0, centre.1);
+            let normal = surface.normal(centre.0, centre.1);
+            for corner in [(u.0, v.0), (u.1, v.1)] {
+                let q = surface.eval(corner.0, corner.1);
+                // Away from the middle: the side the corner stands on.
+                let side = if normal.dot(q - middle) < 0.0 {
+                    -1.0
+                } else {
+                    1.0
+                };
+                let off = 0.01;
+                let p = q + normal * (side * off);
+                let stretch = Stretch::point(p.map(|x| Interval::from_bounds(x, x)));
+                let low = along_the_normal(&stretch, &lifted, Cell::bare(&lifted, u, v)).unwrap();
+                assert!(
+                    low <= off * (1.0 + 1e-12),
+                    "{wanted} at {corner:?}: read {low}"
+                );
+            }
+        }
     }
 
     /// The distance from `p` to the whole carrier, in closed form at
@@ -3529,73 +3594,103 @@ pub(super) mod rows {
         );
     }
 
-    /// **An arc beside a spline wall never clears inside the band, and
-    /// clears past it.** The wall is a quarter of a cylinder of radius
-    /// `1e6·ε` as a rational spline; the part a concentric quarter arc,
-    /// `gap` bands outside it all along or inside it, so the gap is the
-    /// distance. Within the band it reads `InBand`; seven bands off it
-    /// reads `Clear`, which boxes alone do not reach in `RUN_CUTS`. Red
-    /// where the reading along the cell's normal reads past the distance,
-    /// or where a cut that closes an overlap counts as idle.
-    #[test]
-    fn an_arc_beside_a_spline_wall_never_clears_inside_the_band() {
+    /// **What a concentric arc reads against a wall**, as the part of an
+    /// edge ([`super::read_to_face`]), at the stall's constant: the wall a
+    /// quarter of a cylinder of radius and height `r` about `z`, its carrier
+    /// or the same quarter as a rational spline; the arc of radius `r + off`
+    /// at half its height, clear of the wall's ends, so `|off|` is the
+    /// distance. `decided` is whether the region decides the wall's cells
+    /// and stations inside, or none of them.
+    fn beside_a_quarter_wall(r: f64, spline: bool, off: f64, decided: bool) -> super::Read {
         use super::super::{CellRegion, FaceRead, PartGap, RegionAnswer, RegionAsk, Regions};
-        use super::{Read, STALL_CUTS, read_to_face};
         use crate::injective::near_run::{Keyed, PartAt};
-        let tol = Tol::witness();
-        let band = geom_core::Band::linear(tol).unwrap();
-        let r = 1.0e6 * tol.eps();
-        let along = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
-        let up = geom_core::spline::KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
-        let control = [(r, 0.0), (r, r), (0.0, r)]
-            .iter()
-            .flat_map(|&(x, y)| [0.0, r].map(|z| Point3::new(x, y, z)))
-            .collect();
-        let half = core::f64::consts::FRAC_1_SQRT_2;
-        let wall = Surface::Nurbs(std::sync::Arc::new(
-            geom::NurbsSurface::new(
-                along.unwrap(),
-                up,
+        let band = geom_core::Band::linear(Tol::witness()).unwrap();
+        let circle = |z: f64, r: f64| {
+            Curve3::circle(
+                Point3::new(0.0, 0.0, z),
+                Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(r),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+        };
+        let (wall, chart) = if spline {
+            use geom_core::spline::KnotVector;
+            let control = [(r, 0.0), (r, r), (0.0, r)]
+                .iter()
+                .flat_map(|&(x, y)| [0.0, r].map(|z| Point3::new(x, y, z)))
+                .collect();
+            let half = core::f64::consts::FRAC_1_SQRT_2;
+            let net = geom::NurbsSurface::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
                 control,
                 vec![1.0, 1.0, half, half, 1.0, 1.0],
+            );
+            (
+                Surface::Nurbs(std::sync::Arc::new(net.unwrap())),
+                ((0.0, 1.0), (0.0, 1.0)),
             )
-            .unwrap(),
-        ))
-        .fixture_at(geom_core::lift::Certified);
+        } else {
+            (
+                Surface::Cylinder {
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::unit_z(),
+                        Vec3::unit_x(),
+                    ),
+                    radius: geom::Radius::fixture(r, Tol::witness()),
+                },
+                ((0.0, core::f64::consts::FRAC_PI_2), (0.0, r)),
+            )
+        };
+        let wall = wall.fixture_at(geom_core::lift::Certified);
         let boundary = crate::injective::Boundary::default();
         let face = FaceRead {
             face: crate::FaceKey::default(),
             surface: &wall,
             boundary: &boundary,
-            root: Cell::bare(&wall, (0.0, 1.0), (0.0, 1.0)),
+            root: Cell::bare(&wall, chart.0, chart.1),
             posed: false,
             side_b: true,
             cell_on: Box::new(|u, v| Cell::bare(&wall, u, v)),
         };
-        let read = |bands: f64| {
-            let arc = Curve3::circle(
-                Point3::new(0.0, 0.0, 0.5 * r),
-                Vec3::new(0.0, 0.0, 1.0),
-                geom_core::Size::fixture(r + bands * band.escalate()),
-                Vec3::new(1.0, 0.0, 0.0),
-            )
-            .fixture_at(geom_core::lift::Certified);
-            // Clear of the wall's ends, so every nearest point is its own.
-            let span = [0.1, 1.4].map(|t| Interval::from_bounds(t, t));
-            let mut whole = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
-                RegionAsk::Cell(_) | RegionAsk::Near(..) => RegionAnswer::Cell(CellRegion::Inside),
-                RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::In)),
-                RegionAsk::Part(..) => RegionAnswer::Part(PartGap::Unread),
-            };
-            read_to_face(
-                &PartAt::Edge(&arc, (span[0], span[1])),
-                &face,
-                &Keyed::of(&boundary),
-                &mut Regions { read: &mut whole },
-                band,
-                STALL_CUTS,
-            )
+        let arc = circle(0.5 * r, r + off).fixture_at(geom_core::lift::Certified);
+        let span = [0.1, 1.4].map(|t| Interval::from_bounds(t, t));
+        let mut region = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
+            RegionAsk::Cell(_) | RegionAsk::Near(..) => RegionAnswer::Cell(if decided {
+                CellRegion::Inside
+            } else {
+                CellRegion::Undecided
+            }),
+            RegionAsk::Station(_) => {
+                RegionAnswer::Station(decided.then_some(crate::FaceContainment::In))
+            }
+            RegionAsk::Part(..) => RegionAnswer::Part(PartGap::Unread),
         };
+        super::read_to_face(
+            &PartAt::Edge(&arc, (span[0], span[1])),
+            &face,
+            &Keyed::of(&boundary),
+            &mut Regions { read: &mut region },
+            band,
+            super::STALL_CUTS,
+        )
+    }
+
+    /// **An arc beside a spline wall never clears inside the band, and
+    /// clears past it** ([`beside_a_quarter_wall`], `1e6·ε` across). Within
+    /// the band it reads `InBand`; seven bands off it reads `Clear`, which
+    /// boxes alone do not reach in `RUN_CUTS`. At 0.99 of the band the
+    /// found distance's enclosure may cross the band's edge, so only a
+    /// false `Clear` is refused there. Red where the reading along the
+    /// cell's normal reads past the distance, or where a cut that closes an
+    /// overlap counts as idle.
+    #[test]
+    fn an_arc_beside_a_spline_wall_never_clears_inside_the_band() {
+        use super::Read;
+        let tol = Tol::witness();
+        let k = geom_core::Band::linear(tol).unwrap().escalate();
+        let read = |bands: f64| beside_a_quarter_wall(1.0e6 * tol.eps(), true, bands * k, true);
         for bands in [-0.9, -0.5, 0.0, 0.5, 0.9] {
             let got = read(bands);
             assert!(matches!(got, Read::InBand(_)), "{bands} bands: {got:?}");
@@ -3608,6 +3703,32 @@ pub(super) mod rows {
             let got = read(bands);
             assert!(matches!(got, Read::Clear), "{bands} bands: {got:?}");
         }
+    }
+
+    /// **An arc on a wall whose region decides nothing is read at the band
+    /// or at its budget, its bracket kept either way** ([`STALL_CUTS`]):
+    /// no point of the wall is placed, so the bracket is all a refusal has
+    /// to show. On a unit cylinder it stalls. On one of radius `1e-3`, whose
+    /// cells are halved across their turn long after they are longer along
+    /// the axis, a cut goes on paying to [`super::RUN_CUTS`]
+    /// (`work/embed/a-part-readings-cells-are-halved-on-the-longer-parameter-radians-against-metres.md`).
+    /// The low end is a distance, never below zero. Red at a share of 0.9
+    /// or 1 ([`super::BELOW_ZERO_SHARE`]), and where an overlap is handed out
+    /// as the low end.
+    #[test]
+    fn an_arc_on_a_wall_is_read_at_the_band_or_at_its_budget() {
+        use super::{Read, RunStop};
+        let on_the_wall = |r| beside_a_quarter_wall(r, false, 0.0, false);
+        let got = on_the_wall(1.0);
+        assert!(
+            matches!(got, Read::AtBand((0.0, h)) if h == f64::INFINITY),
+            "a unit cylinder: {got:?}"
+        );
+        let got = on_the_wall(1.0e-3);
+        assert!(
+            matches!(got, Read::Undecided(RunStop::Cuts, (0.0, h)) if h == f64::INFINITY),
+            "a small one: {got:?}"
+        );
     }
 
     /// **A frontier of more pairs than the stall tied at the least low,

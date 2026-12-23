@@ -614,6 +614,12 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              (`work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md`)",
         ),
         (
+            "topo/src/clearance/part_distance.rs",
+            1,
+            "a row's chord beside an edge: its ends are the edge's points at the feet, \
+             where any two points of the edge nearby make a chord of it",
+        ),
+        (
             "topo/src/solid_contain/curved_edges.rs",
             1,
             "the ray's foot iteration carries its point to the closest approach, which \

@@ -793,11 +793,10 @@ fn a_void_read_off_its_volume_is_refined_past_round_zero() {
 }
 
 /// **A bowed strip is embedded**, by the embedding question's part ask
-/// between a cap and the spline wall beside it. The strip is `1e6·ε`
-/// across and `100·ε` thick: the cap's far arc stands seven bands from
-/// that wall at its nearest, along arcs that run at up to 45° to every
-/// axis of the build, over ten thousand times that far. A strip whose arcs
-/// stand within the band is refused by the loft, so the reading's refusal
+/// between a cap and the spline wall beside it. The strip is `2e6·ε`
+/// across and `100·ε` thick, 20,000 to 1: the cap's far arc stands seven
+/// bands from that wall at its nearest, along arcs that run at up to 45° to
+/// every axis of the build. A strip whose arcs stand within the band is refused by the loft, so the reading's refusal
 /// there is a row of its own (`topo`'s
 /// `an_arc_beside_a_spline_wall_never_clears_inside_the_band`).
 #[test]

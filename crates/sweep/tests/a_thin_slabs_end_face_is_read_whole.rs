@@ -444,10 +444,11 @@ fn shows(pair: [FaceKey; 2], verdict: &Embedding) -> Option<Shows> {
         }) if names(*a, *b, pair) && *low < edge && *high > 0.5 * (edge + loose_distance()) => {
             Some(Shows::Loose)
         }
-        Embedding::Refused(EngineRefusal::Budget {
-            stop: CellBudget::RunCuts { .. },
+        Embedding::Refused(EngineRefusal::BracketBudget {
             a,
             b,
+            near: Some(_),
+            ..
         }) if names(*a, *b, pair) => Some(Shows::Spent),
         _ => None,
     }
@@ -456,7 +457,7 @@ fn shows(pair: [FaceKey; 2], verdict: &Embedding) -> Option<Shows> {
 /// **The loose pairs of each mirrored slab at the band's edge**, asked
 /// alone: `(width, which pair, the pair, its verdict)`. Each is refused with
 /// its bracket's high end at the distance it stands, past the band. The ones
-/// that spend their cuts show no bracket and are pinned as that
+/// that spend their cuts are pinned as that, whatever their bracket
 /// ([`Row::spent`]): never counted as loose. **Red here with `Embedded` is
 /// the bound tightened: re-pin it so.**
 fn the_loose_pairs(got: &[(f64, usize, [FaceKey; 2], Embedding)], row: &Row) {
