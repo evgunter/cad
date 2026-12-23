@@ -702,26 +702,30 @@
 //! meeting's stretch (C5).
 //!
 //! **In one plane** (`curve_pair_pose_found_run`). The residual is
-//! `R(θ) = c₀ + A·cos(θ − θ_hi)`. Take the extreme of `R` *nearer* `θ_J`,
-//! crest or trough, at an angle `δ ≤ π/2` from it: `|R′(θ_J)| = A·sin δ`,
-//! and the extreme's value `x` differs from `R(θ_J)` by
-//! `A(1 − cos δ) ≤ A·sin²δ = R′(θ_J)²/A`, which holds as `0 ≤ cos δ ≤ 1`
-//! there. From `J` through that extreme to `J`'s reflection in it `R` runs
-//! from `R(θ_J)` to `x` and back, so `|R| ≤ |R(θ_J)| + R′(θ_J)²/A` all
-//! along, and the distance is at most `√((|R(θ_J)| + R′(θ_J)²/A)² + H²)`
-//! at `H`'s largest. Both extremes reflect `J` to one point of the conic,
-//! so which is nearer is not decided. That bound read zero:
-//! - **No other stretch.** `|x| ≤ z`, and `R` is monotone from `x` to the
-//!   other extreme, `2A` away. `A` is read definite first
-//!   (`curve_pair_pose_swing`), so `2A > 2e ≥ e + z`, the other extreme is
-//!   past `e`, and `|R| ≤ c` is one arc about `x`, never the turn, for
-//!   every `c ≤ e`. It holds `J`. A thin swing decides nothing here: it
-//!   refuses before this is read.
+//! `R(θ) = c₀ + A·cos(θ − θ_hi)`, and the one root `J` leaves owed is its
+//! reflection ("The spans' ends, and deflation"). Take the extreme of `R`
+//! *nearer* `θ_J`, crest or trough, at an angle `δ ≤ π/2` from it:
+//! `|R′(θ_J)| = A·sin δ` and `δ ≤ (π/2)·sin δ` there, so the reflection is
+//! `2δ ≤ π·|R′(θ_J)|/A` off, and the arc to it at most
+//! `ℓ = π·|C′|max·|R′(θ_J)|/A`. Both extremes reflect `J` to one point of
+//! the conic, so which is nearer is not decided. Every point of that arc
+//! is within `ℓ` of `J`'s, so within `g + ℓ` of the line, `g` `J`'s own
+//! distance from it. That sum read zero, the reflection is `J` by the ring
+//! rule, and the extreme lies within the zero of the line:
+//! - **No other stretch.** The extreme's value `x` has `|x| ≤ z`, and `R`
+//!   is monotone from it to the other extreme, `2A` away. `A` is read
+//!   definite first (`curve_pair_pose_swing`), so `2A > 2e ≥ e + z`, the
+//!   other extreme is past `e`, and `|R| ≤ c` is one arc about the nearer,
+//!   never the turn, for every `c ≤ e`. It holds `J`. A thin swing decides
+//!   nothing here: it refuses before this is read.
 //! - **Past `J`'s reflection** that arc runs on, and is still `J`'s: out
-//!   from `x`, `|R|` stays within `z` and then only grows.
+//!   from the extreme, `|R|` stays within `z` and then only grows.
 //! - **The slant.** In the plane `H` is constant and the distance's sets
-//!   nest as `|R|`'s do. A lean leaves `√(c² + H²)` for `c`, at most
-//!   `z/2` parts in `e/z` past `e`, which no reading calls two.
+//!   nest as `|R|`'s do. What a lean below the zero leaves is the item
+//!   "In one plane" above names.
+//!
+//! An end near a tangency and not on it, its reflection off it past the
+//! zero, is solved for as before, whatever the band holds between them.
 //!
 //! **Across the plane** (`curve_pair_pose_found_one`). Let the line's unit
 //! direction make the cosine `ν` with the conic's axis, and `ρ` be the
@@ -1778,7 +1782,7 @@ fn line_conic<T: geom::StoresFoot>(
         }))
     };
     if let [j] = known
-        && level.found_run(j.tb, swing, band)
+        && level.found_run(j.tb, (k.speed_hi(), swing), band)
     {
         return Ok(Pose::Generic(Vec::new()));
     }
@@ -1911,15 +1915,15 @@ impl<T: Decide> Slant<T> {
 
     /// **Whether the meeting found at `theta` is the whole of what the
     /// pair meets in** (`curve_pair_pose_found_run`; module docs, "A found
-    /// meeting that is all of them"), `swing` `R`'s: the most the distance
-    /// can be from the found meeting to its reflection in `R`'s nearer
-    /// extreme, read in the zero band.
-    fn found_run(&self, theta: T, swing: T, band: Band) -> bool {
-        let r = self.big_r(theta).abs() + self.r.slope(theta).powi(2) / swing;
-        let (lo, hi) = self.h.extremes();
-        let h = lo.abs().max(hi.abs());
-        let gap = (r.powi(2) + h.powi(2)).sqrt();
-        first_road(Sign::Zero, || decide(row::FOUND_RUN, Margin::of(gap), band))
+    /// meeting that is all of them"): its reflection, the one root it
+    /// leaves owed, runs no distance from it. `speed` is the conic's
+    /// greatest and `swing` `R`'s. Read in the zero band.
+    fn found_run(&self, theta: T, (speed, swing): (T, T), band: Band) -> bool {
+        let gap = (self.big_r(theta).powi(2) + self.big_h(theta).powi(2)).sqrt();
+        let run = T::pi() * speed * self.r.slope(theta).abs() / swing;
+        first_road(Sign::Zero, || {
+            decide(row::FOUND_RUN, Margin::of(gap + run), band)
+        })
     }
 
     /// The residual's two roots, rising then falling: where `R` does not
@@ -3032,7 +3036,7 @@ mod held_bound_rows {
                 e: 1e-8,
                 zero: 1e-9,
             };
-            slant.found_run(core::f64::consts::FRAC_PI_2, r.swing(), band)
+            slant.found_run(core::f64::consts::FRAC_PI_2, (1.0, r.swing()), band)
         };
         assert!(run(0.0), "in the plane");
         assert!(!run(5e-9), "over it by half the gap");

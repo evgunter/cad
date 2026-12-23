@@ -162,7 +162,7 @@ fn chord<T: StoresFoot>(r: T, sag: T, past: f64) -> (Curve3<T>, Curve3<T>, T) {
 /// The chord's middle lies `sag` off the circle: past the escalation the
 /// two are two meetings (C5), so exactly one is a wrong answer, at small
 /// circles where they stand a few `E` apart as at large. Red where the
-/// found run's bound leaves out the slope's term.
+/// reading leaves out how far the reflection runs.
 #[test]
 fn a_chords_second_meeting_is_found_or_refused() {
     let mut found = 0;
@@ -246,25 +246,54 @@ fn a_shallow_crossing_is_solved_for() {
 }
 
 /// **What the first reading leaves open is not left on the log.** An end
-/// `0.8` of the zero outside the circle, the line turned `3.2e-5` off the
-/// tangent there: the found run's bound is `1.3` of the zero, in the
-/// band's gap, so the pose solves, and what stands is the solve's own
-/// refusal. Red where the abandoned reading's escalation stays beside it.
+/// on the circle, the line turned `3e-9` off the tangent there: the found
+/// meeting's reflection is `4.7` of the zero off it, in the band's gap, so
+/// the pose solves, and its reflection rings. Red where the abandoned
+/// reading's escalation stays beside the answer.
 #[test]
 fn an_abandoned_first_reading_leaves_no_escalation() {
     let c = circle(0.0, 0.0, 0.5);
-    for turn in [3.2e-5_f64, -3.2e-5] {
-        let from = Point3::new(0.5 + 0.8 * Z, 0.0, 0.0);
+    for turn in [3e-9_f64, -3e-9] {
+        let from = Point3::new(0.5, 0.0, 0.0);
         let l = line(from, [turn.sin(), turn.cos(), 0.0]);
         let (a, b) = (Span::new(&c, (0.0, FRAC_PI_2)), Span::new(&l, (0.0, 1.0)));
         for (met, open) in both(&a, &b) {
-            assert!(met.is_err(), "turned {turn:e}: the solve refuses");
+            let n = met.as_ref().map(|m| m.points.len());
+            assert!(matches!(n, Ok(1)), "turned {turn:e}: {met:?}");
             assert!(
                 !open.contains(&"curve_pair_pose_found_run"),
                 "turned {turn:e}: {open:?}"
             );
         }
     }
+}
+
+/// **A leaning crossing whose end stands off the circle is its one
+/// meeting**: the line starts `0.8` of the zero outside and passes in at
+/// under a degree to the plane and to the tangent, so its nearest point is
+/// off its end. The two are within the zero over one stretch, which the end
+/// lies on (C5). Red where the crossing is polished to a second point of
+/// that stretch, which then escalates (`curve_pair_meet_stretch`).
+#[test]
+fn a_leaning_crossing_off_its_end_is_one_meeting() {
+    let r = 7.626484754803153e-1;
+    let (turn, tilt) = (7.298177011422868e-3_f64, 1.4977396925128016e-2_f64);
+    let dir = [
+        -turn.sin() * tilt.cos(),
+        turn.cos() * tilt.cos(),
+        tilt.sin(),
+    ];
+    let from = Point3::new(r + 0.8 * Z, 0.0, 0.0);
+    // The line within the zero of the circle: from its end on, in one run.
+    let within = |i: u32| off(r, from, Vec3::from_array(dir), f64::from(i) * 1e-10) <= Z;
+    let run = (0..=100_000).take_while(|&i| within(i)).count();
+    assert!(run > 0 && (0..=100_000).skip(run).all(|i| !within(i)));
+    let (c, l) = (circle(0.0, 0.0, r), line(from, dir));
+    is_one(
+        &Span::new(&c, (0.0, 0.999 * TAU)),
+        &Span::new(&l, (0.0, 1.0)),
+        "leaning",
+    );
 }
 
 /// The distances from `p + u·s` to the circle of radius `r` about the
