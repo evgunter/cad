@@ -12,7 +12,7 @@ use pncad::document::{
     Dimension, Doc, Node, Operand, ProfileProgram, RecipeNodeId, SlotId, VarId, VarKind,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::placement::{PlacementEditor, PlacementError};
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 

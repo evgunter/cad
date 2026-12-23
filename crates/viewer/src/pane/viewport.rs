@@ -6227,7 +6227,7 @@ mod tests {
         use crate::session::{Hovered, Refusal};
         use pncad::document::{Doc, Frame, RecipeNodeId, VarId};
         use pncad::geom_core::{Point3, Tol};
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
 
         /// How far the free-move carries the drawn-on space, along `+x`:
         /// clear of every other drawing.

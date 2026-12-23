@@ -285,7 +285,7 @@ mod driven {
         body: RecipeNodeId,
         name: &'static str,
     ) -> (RecipeNodeId, RecipeNodeId) {
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
         let (c1, c2) = (
             copied_as(session, body, name),
             copied_as(session, body, name),

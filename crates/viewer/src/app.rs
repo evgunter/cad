@@ -5980,7 +5980,7 @@ mod tests {
     fn a_mirror_of_a_pattern_leaves_each_member_on_the_toolbar() {
         use pncad::document::{Node, Operand};
         let mirror = |app: &mut ViewerApp| -> SessionOp {
-            let doc = app.session.committed_doc();
+            let doc = app.session.committed_doc().clone();
             let body = doc
                 .ids()
                 .into_iter()
@@ -6108,7 +6108,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
-        let doc = app.session.committed_doc();
+        let doc = app.session.committed_doc().clone();
         let body = doc
             .ids()
             .into_iter()
@@ -6578,10 +6578,7 @@ mod properties_pane_tests {
     #[test]
     fn the_placement_panel_shows_its_held_picks() {
         let (_, painted) = painted_with_tool(crate::tools::ToolKind::Place, |_| {
-            let cap = Selection::Face(cap_of(
-                driven.app.session.committed_doc(),
-                pncad::prelude::CapEnd::End,
-            ));
+            let cap = Selection::Face(plate_cap(pncad::prelude::CapEnd::End));
             vec![cap.clone(), cap]
         });
         let row = ["on:", "plane", "to:", "plane: pick a flat face"];
@@ -15145,12 +15142,12 @@ mod properties_pane_tests {
             let mate = Mate {
                 on: plane(Operand::select(
                     Operand::Node(extrude()),
-                    vec![cap_of(driven.app.session.committed_doc(), CapEnd::Start).name],
+                    vec![cap_of(app.session.committed_doc(), CapEnd::Start).name],
                 ))
                 .into(),
                 to: plane(Operand::select(
                     Operand::Node(extrude()),
-                    vec![cap_of(driven.app.session.committed_doc(), CapEnd::End).name],
+                    vec![cap_of(app.session.committed_doc(), CapEnd::End).name],
                 ))
                 .into(),
                 sensed: Some(Sensed::new(MateSense::Opposed)),
@@ -15571,7 +15568,7 @@ mod properties_pane_tests {
                 kind: pncad::prelude::EntityKind::Face,
                 node: block,
                 path: vec![editor_core::test_support::cap_role(
-                    doc,
+                    session.committed_doc(),
                     block,
                     pncad::prelude::CapEnd::End,
                 )],
@@ -15603,7 +15600,7 @@ mod properties_pane_tests {
         use crate::test_support::{MATING_AT, MATING_HEIGHT, tube_section, two_mating_bodies};
         use pncad::document::VarKind;
         use pncad::geom_core::Point3;
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
         const BUTTON: &str = "replace mates 1 and 2 with one frame mate";
         let tol = pncad::tolerance::witness();
         let (doc, bodies, copies) = two_mating_bodies([&tube_section, &tube_section], tol);
@@ -16529,7 +16526,7 @@ mod properties_pane_tests {
     mod mate_rows {
         use super::*;
         use pncad::document::VarKind;
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
 
         /// The two blocks of [`crate::test_support::two_blocks_apart`]
         /// under the app, the right one's copy rested on the left one's
@@ -18397,6 +18394,13 @@ mod properties_pane_tests {
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
+    /// [`cap_of`] on the plate the app starts on.
+    fn plate_cap(end: pncad::prelude::CapEnd) -> crate::session::FaceSelection {
+        let (doc, _) =
+            crate::scene::plate_with_hole(pncad::tolerance::witness()).expect("the plate authors");
+        cap_of(&doc, end)
+    }
+
     /// A cap of the startup extrude, as a face pick on its drawn copy:
     /// the extrude's cap, which the copy carries as it is, on the
     /// placement.
@@ -18515,7 +18519,7 @@ mod properties_pane_tests {
             driven.settle();
             let boss = driven.boss_on(&crate::session::FaceSelection {
                 node: extrude(),
-                ..cap_of(pncad::prelude::CapEnd::End)
+                ..plate_cap(pncad::prelude::CapEnd::End)
             });
             let top = driven.hold_the_top_cap();
             (driven, top, boss)
@@ -21289,7 +21293,7 @@ mod properties_pane_tests {
         };
         use pncad::geom::SurfaceKind;
         use pncad::geom_core::Point2;
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
         use pncad::profile::{Step, Target};
         use pncad::select::{all_faces, all_vertices, vertex_position};
 
@@ -21361,14 +21365,11 @@ mod properties_pane_tests {
                 )],
             };
             let name = match kind {
-                SurfaceKind::Plane if z == 0.0 => cap(session.committed_doc(), CapEnd::Start),
-                SurfaceKind::Plane => cap(session.committed_doc(), CapEnd::End),
+                SurfaceKind::Plane if z == 0.0 => cap(CapEnd::Start),
+                SurfaceKind::Plane => cap(CapEnd::End),
                 SurfaceKind::Cylinder => {
                     let (_, ev) = session.landed_pair().expect("the cylinder landed");
-                    let caps = [
-                        cap(session.committed_doc(), CapEnd::Start),
-                        cap(session.committed_doc(), CapEnd::End),
-                    ];
+                    let caps = [cap(CapEnd::Start), cap(CapEnd::End)];
                     let walls: Vec<_> = all_faces(ev, cylinder)
                         .into_iter()
                         .filter(|name| !caps.contains(name))
@@ -26762,7 +26763,7 @@ mod properties_pane_tests {
         driven.settle();
         let top = crate::session::FaceSelection {
             node: extrude(),
-            ..cap_of(pncad::prelude::CapEnd::End)
+            ..plate_cap(pncad::prelude::CapEnd::End)
         };
         driven.app.perform_batch(vec![draw_op(&top)]);
         driven.settle();
@@ -29700,7 +29701,11 @@ mod properties_pane_tests {
                     let name = StableName {
                         kind: pncad::prelude::EntityKind::Face,
                         node: slab,
-                        path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                        path: vec![editor_core::test_support::cap_role(
+                            driven.app.session.committed_doc(),
+                            slab,
+                            pncad::select::CapEnd::End,
+                        )],
                     };
                     let on = MatePick::from(FaceSelection {
                         name: name.clone(),
@@ -29986,7 +29991,11 @@ mod properties_pane_tests {
                         name: StableName {
                             kind: pncad::prelude::EntityKind::Face,
                             node: boss,
-                            path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                            path: vec![editor_core::test_support::cap_role(
+                                driven.app.session.committed_doc(),
+                                boss,
+                                pncad::select::CapEnd::End,
+                            )],
                         },
                         node: copies[1],
                         body: 0,
@@ -30040,7 +30049,11 @@ mod properties_pane_tests {
                         name: StableName {
                             kind: pncad::prelude::EntityKind::Face,
                             node: boss,
-                            path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                            path: vec![editor_core::test_support::cap_role(
+                                driven.app.session.committed_doc(),
+                                boss,
+                                pncad::select::CapEnd::End,
+                            )],
                         },
                         node: copies[1],
                         body: 0,
@@ -30505,7 +30518,11 @@ mod properties_pane_tests {
                 name: pncad::prelude::StableName {
                     kind: pncad::prelude::EntityKind::Face,
                     node: crate::world::original_of(doc, copy),
-                    path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        doc,
+                        crate::world::original_of(doc, copy),
+                        pncad::select::CapEnd::End,
+                    )],
                 },
                 node: copy,
                 body: 0,
@@ -31894,7 +31911,7 @@ mod properties_pane_tests {
                     kind: pncad::prelude::EntityKind::Face,
                     node: extrude(),
                     path: vec![editor_core::test_support::cap_role(
-                        &doc,
+                        driven.app.session.committed_doc(),
                         extrude(),
                         pncad::select::CapEnd::End,
                     )],
@@ -31958,7 +31975,7 @@ mod properties_pane_tests {
                     kind: pncad::prelude::EntityKind::Face,
                     node: extrude(),
                     path: vec![editor_core::test_support::cap_role(
-                        &doc,
+                        driven.app.session.committed_doc(),
                         extrude(),
                         pncad::select::CapEnd::End,
                     )],
@@ -32706,10 +32723,7 @@ mod properties_pane_tests {
         /// or a line says a pick is wanted.
         #[test]
         fn a_datums_landed_mate_reads_as_landed() {
-            let cap = Selection::Face(cap_of(
-                driven.app.session.committed_doc(),
-                pncad::prelude::CapEnd::End,
-            ));
+            let cap = Selection::Face(plate_cap(pncad::prelude::CapEnd::End));
             for face_first in [true, false] {
                 let mut driven = Driven::with(Vec::new());
                 driven.select(if face_first {

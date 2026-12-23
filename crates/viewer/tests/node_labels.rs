@@ -620,17 +620,18 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         node: cylinder,
         body: 0,
     };
+    let start = editor_core::test_support::cap_role(
+        session.committed_doc(),
+        cylinder,
+        pncad::prelude::CapEnd::Start,
+    );
     run(
         &mut session,
         SessionOp::DrawOnFace {
             face: pick(pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: cylinder,
-                path: vec![editor_core::test_support::cap_role(
-                    session.committed_doc(),
-                    cylinder,
-                    pncad::prelude::CapEnd::Start,
-                )],
+                path: vec![start],
             }),
             traced: vec![pick(wall)],
             chains: vec![
@@ -756,11 +757,12 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         node: block,
         body: 0,
     };
+    let [start, end] = [pncad::prelude::CapEnd::Start, pncad::prelude::CapEnd::End].map(cap);
     run(
         &mut session,
         SessionOp::AddAssertion {
-            a: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::Start)),
-            b: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::End)),
+            a: viewer::session::AssertedSeat::Face(start),
+            b: viewer::session::AssertedSeat::Face(end),
             claim: viewer::session::AssertedClaim::Value {
                 measure: pncad::document::PairMeasure::Gap,
                 relation: pncad::document::AssertionRelation::AtLeast,

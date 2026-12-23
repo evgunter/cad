@@ -1429,20 +1429,21 @@ fn a_revolve_result_is_matchable_through_the_prelude() {
 fn revolved_kind_is_matchable(kind: &RevolvedKind<f64>) -> &'static str {
     match kind {
         RevolvedKind::Partial {
-            start_cap,
-            end_cap,
+            caps,
             start_meridians,
             end_meridians,
             ..
         } => {
-            named::<FaceKey>(*start_cap);
-            named::<FaceKey>(*end_cap);
+            for cap in caps {
+                named::<FaceKey>(cap.start);
+                named::<FaceKey>(cap.end);
+            }
             named::<&Vec<Vec<Option<EdgeKey>>>>(start_meridians);
             named::<&Vec<Vec<Option<EdgeKey>>>>(end_meridians);
             "partial"
         }
         RevolvedKind::Full { wire, meridians } => {
-            named::<bool>(*wire);
+            named::<&Vec<bool>>(wire);
             named::<&Vec<Vec<Option<EdgeKey>>>>(meridians);
             "full"
         }
@@ -6410,7 +6411,7 @@ fn asm_r2b_child_crossing_probe() {
 
     // A mated pair (the minting subject), then a THIRD instance
     // carrying an authored crossing record (the wire subject).
-    let (doc, ids) = asm_r2a_mated_assembly("asm-r2b-probe-asm", doc_ref, body);
+    let (doc, ids) = asm_r2a_mated_assembly("asm-r2b-probe-asm", doc_ref, body.clone());
     // The `outer` is this document's name for a face: the first
     // instance's end cap, the part's own name, carried by that instance's copy.
     let outer = FaceName::new((*face(CapEnd::End)).clone())
@@ -8464,7 +8465,7 @@ mod the_hollowed_box_through_the_facade {
     };
     use pncad::geom_core::Tol;
     use pncad::prelude::StableName;
-    use pncad::select::{CapEnd, EntityKind, RoleSeg};
+    use pncad::select::{CapEnd, EntityKind};
 
     /// The unit box with its top cap designated: the blank and the
     /// hollowed node, in one document.
@@ -8848,16 +8849,17 @@ fn moving_the_only_world_placement_moves_no_body_bit_and_moves_the_step_bytes() 
         .product()
         .and_then(|var| doc.operation_of(var))
         .expect("the copy is the product");
+    let drawn = doc.clone();
     let cap = |end| pncad::prelude::StableName {
         kind: pncad::select::EntityKind::Face,
         node: body,
-        path: vec![editor_core::test_support::cap_role(&doc, body, end)],
+        path: vec![editor_core::test_support::cap_role(&drawn, body, end)],
     };
     let (doc, measure) = insert(
         doc,
         Node::measure(&MeasurePrimitive::Distance {
-            a: SitedRef::new(placement, cap(&doc, pncad::select::CapEnd::Start)),
-            b: SitedRef::new(placement, cap(&doc, pncad::select::CapEnd::End)),
+            a: SitedRef::new(placement, cap(pncad::select::CapEnd::Start)),
+            b: SitedRef::new(placement, cap(pncad::select::CapEnd::End)),
         }),
     );
     let mut moved = pncad::document::stand();

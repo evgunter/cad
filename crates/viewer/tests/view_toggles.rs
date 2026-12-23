@@ -19,7 +19,7 @@
 use crate::common;
 use pncad::document::{Bodies, BodyRead, Doc, Node, Operand, ProfileProgram, RecipeNodeId, VarId};
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::display::{BodyToggle, DisplayView, Held, SpaceToggles};
 use viewer::pickcache::{CacheStep, PickCache};
 use viewer::pickindex::PickIndex;
@@ -847,6 +847,7 @@ fn drawn_on_a_box(
     let (doc, other) = extrude(&doc, 3.0 * SIDE, tol);
     let (doc, third) = extrude(&doc, 6.0 * SIDE, tol);
     let (mut session, _) = landed(doc, tol);
+    let top = editor_core::test_support::cap_role(session.committed_doc(), cube, CapEnd::End);
     let drawn = common::session_insert(
         &mut session,
         SessionOp::DrawOnFace {
@@ -854,11 +855,7 @@ fn drawn_on_a_box(
                 name: StableName {
                     kind: EntityKind::Face,
                     node: cube,
-                    path: vec![editor_core::test_support::cap_role(
-                        session.committed_doc(),
-                        cube,
-                        CapEnd::End,
-                    )],
+                    path: vec![top],
                 },
                 node: cube,
                 body: 0,

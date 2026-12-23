@@ -18,7 +18,7 @@ use pncad::document::{
     RecipeNodeId, SolvedPoses, VarId, stand,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::nodes::RowStatus;
 use viewer::placement::PlacementEditor;
 use viewer::session::{BooleanSpec, DocSession, PlaceTarget, Refusal, SessionOp};
@@ -62,19 +62,15 @@ fn mated_bolts(tag: &str, tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, 
     session.pump();
     let c1 = placed(&mut session, bolt);
     let c2 = placed(&mut session, bolt);
+    let [start, end] =
+        [CapEnd::Start, CapEnd::End].map(|end| cap(session.committed_doc(), bolt, end));
     common::commit_mate(
         &mut session,
         SessionOp::AddMate {
             placement: c2,
             mate: Box::new(crate::fixture::rest(
-                Operand::select(
-                    Operand::Node(bolt),
-                    vec![cap(session.committed_doc(), bolt, CapEnd::Start)],
-                ),
-                Operand::select(
-                    Operand::Node(c1),
-                    vec![cap(session.committed_doc(), bolt, CapEnd::End)],
-                ),
+                Operand::select(Operand::Node(bolt), vec![start]),
+                Operand::select(Operand::Node(c1), vec![end]),
             )),
             values: Vec::new(),
         },

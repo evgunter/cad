@@ -3309,7 +3309,7 @@ mod tests {
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{ArcData, Step, Target};
 
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
 
     use super::{Drafts, Edited, ProfileEdit, RowEdit};
     use crate::forms::ShapeKind;

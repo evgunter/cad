@@ -98,7 +98,8 @@ fn a_boss_drawn_extruded_and_combined_writes_no_placement() {
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     let placed = common::world(session.committed_doc());
-    let (_, boss) = boss_on(&mut session, top_of(session.committed_doc(), cube));
+    let top = top_of(session.committed_doc(), cube);
+    let (_, boss) = boss_on(&mut session, top);
     let union = combined(&mut session, Operand::from(cube), boss);
     let doc = session.committed_doc();
     assert_eq!(placed, [cube], "the box is placed once");
@@ -242,9 +243,10 @@ fn a_face_on_no_body_is_refused_at_the_door() {
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     let steps = session.history().len();
+    let top = top_of(session.committed_doc(), cube);
     let out = session.perform(footprint_on(FaceSelection {
         node: profile,
-        ..top_of(cube)
+        ..top
     }));
     assert!(
         matches!(
@@ -449,7 +451,8 @@ fn a_drawn_profiles_face_re_picks_and_the_boss_moves_with_it() {
     let (doc, cube) = boxed(tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
-    let (profile, boss) = boss_on(&mut session, top_of(session.committed_doc(), cube));
+    let top = top_of(session.committed_doc(), cube);
+    let (profile, boss) = boss_on(&mut session, top);
     let z = |points: &[[f64; 3]]| {
         points
             .iter()
@@ -619,7 +622,6 @@ fn cap_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId, end: CapEnd) -> Sta
 /// A profile of `loops` drawn by the library's door on `body`'s `end`
 /// cap under `on`: the document and the profile.
 fn drawn_on_cap(
-    doc: &editor_core::ProfileDoc,
     doc: &Doc<ProfileProgram>,
     body: RecipeNodeId,
     end: CapEnd,
@@ -692,9 +694,9 @@ fn an_empty_profile_stands_where_a_drawn_one_does() {
     let (doc, body) = unplaced_box(tol);
     let nearest = editor_core::OnFace::nearest;
     for end in [CapEnd::Start, CapEnd::End] {
-        let (d0, empty) = drawn_on_cap(&doc, &doc, body, end, Vec::new(), nearest(), tol);
+        let (d0, empty) = drawn_on_cap(&doc, body, end, Vec::new(), nearest(), tol);
         let disc = vec![common::circle_at([0.0, 0.0], 0.003)];
-        let (d1, full) = drawn_on_cap(&doc, &doc, body, end, disc, nearest(), tol);
+        let (d1, full) = drawn_on_cap(&doc, body, end, disc, nearest(), tol);
         let e = chart_of(&d0, empty, tol).unwrap_or_else(|e| panic!("{end:?}: empty charts: {e}"));
         let f = chart_of(&d1, full, tol).unwrap_or_else(|e| panic!("{end:?}: disc charts: {e}"));
         assert_eq!(bits(&e), bits(&f), "{end:?}: one frame, every bit");
@@ -716,7 +718,7 @@ fn an_empty_profile_written_backwards_still_refuses() {
             orient: Some(orient),
             ..editor_core::OnFace::nearest()
         };
-        let (d, empty) = drawn_on_cap(&doc, &doc, body, end, Vec::new(), on, tol);
+        let (d, empty) = drawn_on_cap(&doc, body, end, Vec::new(), on, tol);
         let refused = chart_of(&d, empty, tol);
         assert!(
             matches!(

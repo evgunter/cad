@@ -8,7 +8,7 @@
 use crate::common;
 use pncad::document::{Doc, Operand, ProfileProgram, RecipeNodeId, VarId};
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::session::{DocSession, SessionOp};
 
 type D = Doc<ProfileProgram>;

@@ -198,7 +198,7 @@ fn grow(session: &mut DocSession, rng: &mut Rng, log: &mut Vec<String>) {
             format!("delete {b:?}"),
         ),
         _ => {
-            use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+            use pncad::prelude::{CapEnd, EntityKind, StableName};
             // A copy resting on another copy of the same body.
             let copies: Vec<RecipeNodeId> = all
                 .iter()
@@ -899,7 +899,7 @@ fn held_copy_as(
     body: RecipeNodeId,
     name: &'static str,
 ) -> [RecipeNodeId; 2] {
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
     let place = |session: &mut DocSession| {
         let op = common::place_named(session.committed_doc(), body, name);
         let out = session.perform(op);

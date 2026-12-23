@@ -4342,7 +4342,7 @@ mod tests {
 
     use pncad::document::{Doc, ProfileProgram, RecipeNodeId, Speaker};
     use pncad::geom_core::Tol;
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
 
     use super::{
         Picked, assertion_claim_rows, clear_picks_button, mate_picks_row, part_selector_rows,
@@ -5266,7 +5266,7 @@ mod sketch_face_said {
     #![allow(clippy::expect_used)]
 
     use pncad::document::{Label, Speaker};
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
 
     use crate::onface::OnFaceTool;
     use crate::session::{DocSession, FaceSelection, Selection, SessionOp};
@@ -5371,7 +5371,7 @@ mod tools_respeak {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use pncad::document::{Label, RecipeNodeId};
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
 
     use crate::session::{DocSession, EdgeSelection, FaceSelection, Selection, SessionOp};
     use crate::tools::{ToolKind, ToolNotice, Tools};
@@ -5381,7 +5381,7 @@ mod tools_respeak {
     /// with the tools re-spoken after every op as the op loop does.
     fn picked_renamed_deleted(
         kind: ToolKind,
-        pick: impl Fn(RecipeNodeId, RecipeNodeId) -> Vec<Selection>,
+        pick: impl Fn(&pncad::document::ProfileDoc, RecipeNodeId, RecipeNodeId) -> Vec<Selection>,
     ) -> (DocSession, Tools, String) {
         let tol = pncad::tolerance::witness();
         let (doc, block, boss) = crate::test_support::boss_on_block("tools-respeak", tol);
@@ -5399,7 +5399,7 @@ mod tools_respeak {
         perform(&mut session, &mut tools, label("base"));
         session.pump();
         tools.open(kind);
-        let picks: Vec<SessionOp> = pick(block, boss)
+        let picks: Vec<SessionOp> = pick(session.committed_doc(), block, boss)
             .into_iter()
             .map(SessionOp::Select)
             .collect();
@@ -5446,12 +5446,12 @@ mod tools_respeak {
             .collect()
     }
 
-    fn face(node: RecipeNodeId) -> FaceSelection {
+    fn face(doc: &pncad::document::ProfileDoc, node: RecipeNodeId) -> FaceSelection {
         FaceSelection {
             name: StableName {
                 kind: EntityKind::Face,
                 node,
-                path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(doc, node, CapEnd::End)],
             },
             node,
             body: 0,
@@ -5469,7 +5469,7 @@ mod tools_respeak {
             ToolKind::Part,
         ] {
             let (session, mut tools, last) =
-                picked_renamed_deleted(kind, |block, _| vec![Selection::Node(block)]);
+                picked_renamed_deleted(kind, |_, block, _| vec![Selection::Node(block)]);
             let said: Vec<String> = dropped(&session, &mut tools)
                 .into_iter()
                 .map(|notice| match notice {
@@ -5492,9 +5492,10 @@ mod tools_respeak {
     /// and both drops name the block by its last label.
     #[test]
     fn the_mirror_tool_says_its_lost_body_and_plane_by_their_last_label() {
-        let (session, mut tools, last) = picked_renamed_deleted(ToolKind::Mirror, |block, _| {
-            vec![Selection::Face(face(block))]
-        });
+        let (session, mut tools, last) =
+            picked_renamed_deleted(ToolKind::Mirror, |doc, block, _| {
+                vec![Selection::Face(face(doc, block))]
+            });
         let said = read(&session, &mut tools);
         assert_eq!(
             said,
@@ -5514,21 +5515,18 @@ mod tools_respeak {
 
     #[test]
     fn the_blend_tool_says_its_lost_target_by_its_last_label() {
-        let (session, mut tools, last) = picked_renamed_deleted(ToolKind::Blend, |block, _| {
-            vec![Selection::Edge(EdgeSelection {
-                name: StableName {
-                    kind: EntityKind::Edge,
+        let (session, mut tools, last) =
+            picked_renamed_deleted(ToolKind::Blend, |doc, block, _| {
+                vec![Selection::Edge(EdgeSelection {
+                    name: StableName {
+                        kind: EntityKind::Edge,
+                        node: block,
+                        path: vec![editor_core::test_support::cap_role(doc, block, CapEnd::End)],
+                    },
                     node: block,
-                    path: vec![editor_core::test_support::cap_role(
-                        session.committed_doc(),
-                        block,
-                        CapEnd::End,
-                    )],
-                },
-                node: block,
-                body: 0,
-            })]
-        });
+                    body: 0,
+                })]
+            });
         assert_eq!(
             read(&session, &mut tools),
             [format!(
@@ -5558,7 +5556,7 @@ mod tools_respeak {
         );
         let on_copy = FaceSelection {
             node: copy,
-            ..face(boss)
+            ..face(session.committed_doc(), boss)
         };
         let picks = [
             Selection::Face(on_copy),

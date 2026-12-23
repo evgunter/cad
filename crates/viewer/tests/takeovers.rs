@@ -468,7 +468,11 @@ fn a_face_of_a_union_of_the_copy_is_rebound() {
     let underside = Operand::select(
         Operand::Node(small),
         vec![StableName {
-            path: vec![editor_core::test_support::cap_role(&doc, path:, pncad::prelude::CapEnd::Start)],
+            path: vec![editor_core::test_support::cap_role(
+                &doc,
+                small,
+                pncad::prelude::CapEnd::Start,
+            )],
             node: small,
             kind: block_top.kind,
         }],

@@ -1008,13 +1008,11 @@ fn square_drawn_on(session: &mut DocSession, body: RecipeNodeId, on: RecipeNodeI
             })
             .expect("a wall")
     };
+    let top = top_of(session.committed_doc(), body);
     landed(
         session,
         SessionOp::DrawOnFace {
-            face: viewer::session::FaceSelection {
-                node: on,
-                ..top_of(body)
-            },
+            face: viewer::session::FaceSelection { node: on, ..top },
             traced: vec![viewer::session::FaceSelection {
                 name: wall,
                 node: on,
@@ -1086,12 +1084,10 @@ fn a_body_reached_first_as_a_plane_then_as_a_body_offers() {
             selection: vec![carried],
         },
     );
+    let top = top_of(session.committed_doc(), body);
     let out = session.perform(SessionOp::AddMirror {
         body: a.into(),
-        plane: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
-            node: x,
-            ..top_of(body)
-        }),
+        plane: viewer::session::ToolPlane::Face(viewer::session::FaceSelection { node: x, ..top }),
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();
@@ -1249,12 +1245,10 @@ fn a_mirror_whose_plane_is_on_a_copy_is_not_on_that_copy() {
     let (session, c) = common::world_copy_by_hand_in(&session, body, tol);
     let (mut session, d) = common::world_copy_by_hand_in(&session, other, tol);
     assert!(c < d, "C is minted first");
+    let top = top_of(session.committed_doc(), body);
     let out = session.perform(SessionOp::AddMirror {
         body: d.into(),
-        plane: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
-            node: c,
-            ..top_of(body)
-        }),
+        plane: viewer::session::ToolPlane::Face(viewer::session::FaceSelection { node: c, ..top }),
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();

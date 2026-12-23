@@ -1949,16 +1949,14 @@ fn the_offer_leaves_out_a_placement_read_through_a_mate() {
             CapEnd::Start,
         )],
     };
+    let top = top_name(session.committed_doc(), body);
     common::commit_mate(
         &mut session,
         SessionOp::AddMate {
             placement: c1,
             mate: Box::new(crate::fixture::rest(
                 Operand::select(Operand::Node(body), vec![bottom]),
-                Operand::select(
-                    Operand::Node(c2),
-                    vec![top_name(session.committed_doc(), body)],
-                ),
+                Operand::select(Operand::Node(c2), vec![top]),
             )),
             values: Vec::new(),
         },

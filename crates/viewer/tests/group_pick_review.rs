@@ -13,7 +13,7 @@ use pncad::document::{
     Bodies, BodyRead, Doc, Node, Operand, ProfileProgram, RecipeNodeId, VarId, VarKind,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::nodes::RowStatus;
 use viewer::placement::PlacementEditor;
 use viewer::session::{BooleanSpec, DocSession, FaceSelection, Relating, SessionOp};
@@ -255,7 +255,7 @@ fn the_second_offer_lands_on_ordinary_bodies() {
             picks(
                 &s,
                 &mut tools,
-                face(placed, cap(&doc, small, CapEnd::End)),
+                face(placed, cap(s.committed_doc(), small, CapEnd::End)),
                 pick,
             );
             Some((relating(&s, &tools).here?, tools))

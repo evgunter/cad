@@ -10,7 +10,7 @@
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{Node, Operand, VarKind};
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::placement::PlacementEditor;
 use viewer::session::{DatumSeat, DocSession, FaceSelection, SessionOp};
 
@@ -436,15 +436,12 @@ fn the_datum_doors_row_takes_every_pick_across_its_landings() {
     let mut tool =
         PlacementEditor::edit(session.doc(), datum).expect("the editor opens on a datum");
     tool.add_mate(VarKind::Plane);
+    let drawn = session.committed_doc().clone();
     let cap = |end| FaceSelection {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![editor_core::test_support::cap_role(
-                session.committed_doc(),
-                block,
-                end,
-            )],
+            path: vec![editor_core::test_support::cap_role(&drawn, block, end)],
         },
         node: block,
         body: 0,

@@ -6,7 +6,7 @@
 use crate::common;
 use pncad::document::{Doc, Node, Operand, ProfileProgram, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::recourse::ProductAct;
 use viewer::session::{DocSession, SessionOp};
 

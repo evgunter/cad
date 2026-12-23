@@ -942,7 +942,8 @@ fn what_rests_on_a_members_world_copy_stays_when_it_becomes_the_groups() {
                 .read,
         )
         .expect("the bolt");
-    let resting = rested_in_the_world(&mut session, bolt, place, cap(&doc, plate, CapEnd::End));
+    let top = cap(doc, plate, CapEnd::End);
+    let resting = rested_in_the_world(&mut session, bolt, place, top);
     let stands = |session: &DocSession| {
         common::solve(session, session.committed_doc(), Tol::witness())
             .relative(resting)

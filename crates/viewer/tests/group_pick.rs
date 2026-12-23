@@ -445,7 +445,6 @@ fn each_offer_names_what_the_document_it_makes_leaves_behind() {
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     };
     let (mut session, tools, placed, wide) = held_from_the_world(
-        session.committed_doc(),
         "group-pick-leaves",
         |session, wide| {
             let space = session.committed_doc().node_space(wide).expect("a space");
@@ -521,8 +520,9 @@ fn into_names_the_reader_it_would_strand() {
     assert!(named.refusal.is_none(), "{:?}", named.refusal);
     session.pump();
     let small = viewer::world::original_of(session.committed_doc(), placed);
+    let drawn = session.committed_doc().clone();
     let face = |node: RecipeNodeId, body: RecipeNodeId| FaceSelection {
-        name: top_of(session.committed_doc(), body),
+        name: top_of(&drawn, body),
         node,
         body: 0,
     };
@@ -597,7 +597,7 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
     let mut on_copy = tools.placement().expect("open").clone();
     on_copy.focus(0);
     let face = FaceSelection {
-        name: top_of(&doc, wide),
+        name: top_of(session.committed_doc(), wide),
         node: copy,
         body: 0,
     };
@@ -608,7 +608,7 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
 
     // A mate already written against a body in the world.
     let (mut session, mut tools, placed, _) =
-        held_from_the_world(&doc, "group-pick-written", |_, _| {}, tol);
+        held_from_the_world("group-pick-written", |_, _| {}, tol);
     let here = relating(&session, &tools).here.expect("the second offer");
     tools.placement_mut().expect("open").land(here.op.clone());
     assert!(session.perform(here.op.clone()).refusal.is_none());

@@ -26,7 +26,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
-use pncad::select::{CapEnd, EntityKind, RoleSeg};
+use pncad::select::{CapEnd, EntityKind};
 use pncad::workspace::Workspace;
 use viewer::nodes::{CarriedLine, NodeRow, RowStatus};
 use viewer::parts::PartFiles;

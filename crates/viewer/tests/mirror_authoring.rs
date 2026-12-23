@@ -965,12 +965,13 @@ fn a_plane_in_another_space_is_refused_through_an_image_or_a_re_picked_body() {
         tol,
     );
     session.pump();
+    let face = own_cap(session.committed_doc(), b);
     let (image_b, _) = mirror_in(
         &mut session,
         SessionOp::AddMirror {
             body: b.into(),
             plane: viewer::session::ToolPlane::Face(FaceSelection {
-                name: own_cap(session.committed_doc(), b),
+                name: face,
                 node: b,
                 body: 0,
             }),

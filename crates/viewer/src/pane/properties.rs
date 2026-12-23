@@ -4358,7 +4358,7 @@ mod tests {
     fn the_entity_headers_delete_is_the_feature_its_label_names() {
         use crate::nodes::PickedName;
         use crate::session::FaceSelection;
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
         let node = |n| RecipeNodeId::new(0, test_utils::refusal::tagged(n));
         let (named, drawn) = (node(3), node(5));
         let face = |path| FaceSelection {
@@ -4385,7 +4385,7 @@ mod tests {
                 named
             ),
         );
-        let cap = face(vec![RoleSeg::Cap(CapEnd::End)]);
+        let cap = face(vec![editor_core::test_support::synthetic_cap(CapEnd::End)]);
         let (said, feature) = super::entity_header(&PickedName::face(&cap), by);
         assert_eq!(
             (said.to_string(), feature),
@@ -4698,7 +4698,7 @@ mod verdict_tests {
         Doc, HeldNodes, Label, NodeStanding, ProfileProgram, RecipeNodeId, SpokenVar, VarId,
         VarName,
     };
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
     use pncad::select::{Resolution, ResolutionFailure, ResolveError, ResolveIndeterminate};
 
     use super::standing_verdict;

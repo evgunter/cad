@@ -8,7 +8,7 @@
 
 use pncad::document::{RecipeNodeId, VarId, VarKind};
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, FaceSelection, Selection, SessionOp};
 use viewer::tools::{ToolKind, Tools};

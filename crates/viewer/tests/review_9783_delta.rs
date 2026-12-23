@@ -11,7 +11,7 @@ use pncad::document::{
     BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, SlotId, VarId,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::recourse::{Failure, Offer, ProductAct, offers};
 use viewer::session::{BooleanSpec, DocSession, SessionOp};
 

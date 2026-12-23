@@ -36,7 +36,7 @@ use pncad::document::{
     RecipeNodeId, RecordedProgramError, SlotId,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName, ValuePayload};
+use pncad::prelude::{CapEnd, EntityKind, StableName, ValuePayload};
 use pncad::quantity::{WrittenAngle, WrittenLength};
 use viewer::props;
 use viewer::props::Notation;
@@ -1753,7 +1753,9 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![editor_core::test_support::cap_role(session.committed_doc(), block, CapEnd::Start), editor_core::test_support::cap_role(session.committed_doc(), path:, CapEnd::End)],
+            path: [CapEnd::Start, CapEnd::End]
+                .map(|end| editor_core::test_support::cap_role(session.committed_doc(), block, end))
+                .into(),
         },
         ..start.clone()
     };
