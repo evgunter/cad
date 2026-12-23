@@ -1217,8 +1217,8 @@ impl Tools {
     /// row's far side (create, then edit); with none named, a plane's.
     /// A datum made seated ([`SessionOp::AddDatum`]'s `seat`) holds that
     /// row already. A seat that did not land is the row's first pick, as
-    /// if clicked, and the editor's own panel says why. An `AddDatum` that made nothing forgets what was
-    /// awaited.
+    /// if clicked, and the editor's own panel says why. An `AddDatum`
+    /// that made nothing forgets what was awaited.
     pub fn datum_made(
         &mut self,
         op: &SessionOp,
