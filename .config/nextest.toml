@@ -2491,8 +2491,6 @@ failure-output = "immediate-final"
 #   0.29 s  editor-core::all emit_union_borders::a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls
 default-filter = """
 not (
-  (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::projected::a_spindle_bound_is_this_sheets_distance_at_interval)) |
-  (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set)) |
   (binary_id(sweep::all) & (test(=section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation) | test(=torus_touch_off_faces::a_touch_along_a_parallel_refuses_off_its_face) | test(=split_section_rings::a_flat_cut_answers_whatever_the_gap_between_crossings_on_different_faces))) |
   (binary_id(topo) & test(=link::dir_fuzz::a_cone_reads_alike_in_both_pictures)) |
