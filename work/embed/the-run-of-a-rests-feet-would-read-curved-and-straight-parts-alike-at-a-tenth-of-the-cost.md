@@ -52,9 +52,52 @@ from the trim, so a rest takes tens of pieces.
 
 **What it would replace:** `by_projection` and `by_placement` both.
 
-**What it needs.**
-- A reach local to the piece on a cone, where
-  `cell_region::one_disc_radius` answers `None`, so `by_placement` declines
-  at once. `embed/near-region-singular-charts` states one.
-- The danger is a rest cleared that comes back to the face. None was seen,
-  and no body made to show one was asked: the pinch, and the returning edge.
+## Built (2026-12-23, `embed/rest-feet-run`)
+
+`part_distance::by_feet` (`crates/topo/src/clearance/part_distance.rs`)
+replaces `by_projection` and `by_placement`, for points, parts and rests.
+
+**Why a foot off the face clears.** The carrier points within the band of a
+point of the part are one connected set (`cell_region::cuts_in_one_piece`,
+which gives a cone a reach local to the piece). The trim is past the band
+from the point, so none of them is on it, and they lie on one side of it
+together with the point's nearest carrier point, its foot. The first design
+went by the line to the nearest face point being square to the carrier; that
+needs one foot and a smooth carrier, and this needs neither.
+
+**Why one station places a run.** Each piece's feet lie in a connected set
+that misses every stop past its error (`cell_region::near_is_free`, whose
+stop-clearing step is `cell_region::clears_every_stop`). Consecutive pieces
+share an end, whose foot is in both sets.
+
+**What it decides, against the two it replaces** (both asked side by side of
+every part, `f64` and `Interval`):
+
+| bodies | asks | decided by the old and not the new | by the new and not the old |
+|---|---|---|---|
+| topo's rest, near-run, notch, tongue, stratum and vertex-alone rows | 51 472 | 0 | 185 |
+| sweep's `ci` rows | 314 | 0 | 0 |
+
+No ask was decided two ways. On topo's rows the readings take 10.8 s in all
+against 23.7 s.
+
+**Rows** (`part_distance/feet_rows.rs`): each a clear beside a near miss,
+with its distance in closed form, at rest and moved. They cover parts that
+come down over the face, a slot and a tongue, laps of a closed carrier, a
+cone and a sphere's pole, a trim with no error of its own, and a circle on
+the face's own cylinder or ring torus far from the face.
+
+**A circle on the face's own carrier.** A rocker's rim on its plate's
+cylinder took 65 537 pieces before, for its distance to the carrier is
+nothing all along. It clears at once where the part's box is past the band
+from the face's window, and by its feet where the boxes overlap: 17 asks of
+the face's door for the cylinder's, 35 and 47 for the torus's.
+
+**Mutants.** Red: a run that hands its side on past a piece that stands
+clear; an unplaced run read as clear; stops dropped, or arcs alone; a set read at no
+reach; a stop with no error of its own read at none; a set of two pieces of
+the carrier taken for one (a line between a cone's two nappes then clears at
+0.79 of a band from the face). Two guards of the argument no row
+distinguishes: that the carrier is cut in one piece at the band as well as
+at the set's reach, and that a cone's box of feet is read only on its nearer
+line. On every fixture tried another guard refuses the same part.
