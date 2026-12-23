@@ -2737,6 +2737,10 @@ fn about<T: Real>(around: &Around<T>, p: Point3<T>) -> T {
 /// `p`'s distance from `circle`, off the plane and the centre it stores:
 /// its height over the plane and how far it stands in the plane from the
 /// radius.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a distance bound off the circle's stored centre, which it holds exactly, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
 fn off_circle<T: Real>(circle: &Circle<T>, p: Point3<T>) -> T {
     let (centre, axis) = circle.plane();
     let from = p - centre;

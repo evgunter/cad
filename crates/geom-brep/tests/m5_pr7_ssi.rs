@@ -187,7 +187,7 @@ fn threaded_cylinder() -> Surface<f64> {
 
 /// The ℝ³ arm's tube radius, in metres: the cylinder × sphere lane
 /// proves a spatial tube, and a chart tube there is a routing defect.
-fn spatial_radius(cert: &geom_brep::SsiCertificate<f64>) -> f64 {
+fn spatial_radius(cert: &geom_brep::SsiCertificate) -> f64 {
     match cert.tube {
         SsiTube::Spatial { radius, .. } => radius,
         SsiTube::Chart { .. } | SsiTube::TwoChart { .. } => {
@@ -925,7 +925,7 @@ fn displaced(curve: &NurbsCurve3<f64>, i: usize, d: f64) -> NurbsCurve3<f64> {
     .expect("structure unchanged")
 }
 
-fn certify_against(carrier: &NurbsCurve3<f64>) -> Result<geom_brep::SsiCertificate<f64>, SsiError> {
+fn certify_against(carrier: &NurbsCurve3<f64>) -> Result<geom_brep::SsiCertificate, SsiError> {
     let (s, c) = (sphere(), threaded_cylinder());
     ssi::certify_rung3(
         carrier,
