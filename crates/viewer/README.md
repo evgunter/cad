@@ -25,7 +25,8 @@ both are in [`GUI-DESIGN.md`](GUI-DESIGN.md).
 | Left click | select what is under the pointer |
 | Hover | highlight what is under the pointer |
 
-The toolbar's **Controls** button shows the same table. It is
+The toolbar's **Controls** button shows the same table, with the keys
+under it. It is
 `InputMap::DEFAULT.bindings` (`src/input.rs`), which the viewer itself
 reads, and a test holds this copy to it.
 
@@ -40,6 +41,35 @@ reads, and a test holds this copy to it.
   Properties pane, under *Display*, move the space that the selected
   body is in, with everything in it. That changes only how it is drawn.
   A body in the world cannot be moved.
+
+## Keys
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+N | start a new document |
+| Ctrl+O | open a document |
+| Ctrl+S | save the document |
+| Ctrl+Shift+S | save the document to another file |
+| Ctrl+Z | undo the last change |
+| Ctrl+Shift+Z or Ctrl+Y | redo the change last undone |
+
+On a Mac it is ⌘ in place of Ctrl. Each button's hover says its keys,
+and the **Controls** window lists them. The table is `Control::keyed`
+(`src/app/keys.rs`), which the hovers, the window and the reader of the
+keys all read, and a test holds this copy to it.
+
+- **A key does what its button does.** Where the button is greyed, the
+  status line says why, in the words of the button's hover.
+- **In a text field, Undo and Redo are the field's first.** Once what
+  was typed there since it took the keyboard is taken back, the next
+  Undo is the document's, as a click on the button would be. Moving the
+  caret does not count as something to take back.
+- **Any of these keys but a field's own Undo or Redo leaves the field**,
+  as a click on the button does. So what is typed is entered before the
+  save, and text that is refused stays, with its reason.
+- **A page has only the keys that a browser gives it.** Ctrl+N is the
+  browser's, and on a Mac so is ⌘Y, so a page neither says nor reads
+  them.
 
 ## Working in it
 
@@ -403,6 +433,7 @@ changes the rule above.
 | `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
+| `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
 | `app::page` | the file controls of a build that runs in a page |
 | `pane` | the pane bodies' parent |
@@ -417,6 +448,7 @@ changes the rule above.
 | `pane::viewport` | the viewport pane |
 | `widgets` | the helpers over `egui::Ui` that the panes share |
 | `widgets::escape` | every read of the Escape key |
+| `widgets::typing` | how far a text field's own undo reaches, and leaving the field |
 | `gpu` | the wgpu viewport renderer |
 
 `session` is a driver and also the parent of the vocabularies below, so
@@ -973,6 +1005,16 @@ body that face is on, by name, as the other pick, where the picture draws
 that body or what one feature made of it. It is seated first, so
 that a subtraction keeps it. It is offered and never taken unasked: two
 bodies are what the person made.
+
+**A click on that body is the offer taken**, while the one pick held is
+what the tool opened on: it is seated first under every operation, so
+that a change of operation does not turn a cut round. While a
+subtraction waits for that click, the line under the offer says who will
+be kept. Once a person has picked, their order is what they said, and
+every pick goes after the ones before it. The order decides more than a
+subtraction: a union or an intersection stands in its first member's
+space, where that one can hold it, and a merged face keeps the first
+member's frame.
 
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the

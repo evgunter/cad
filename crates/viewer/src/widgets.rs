@@ -53,6 +53,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 pub(crate) mod escape;
+pub(crate) mod typing;
 
 use eframe::egui;
 use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
@@ -80,7 +81,7 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const CLOSE: &str = "Close";
 
 /// **The door to a form or a tool**: the one button that opens what
-/// `label` names, drawn while it is closed. Every door in the chrome is
+/// `label` names, drawn while it is closed. Every door in the panes is
 /// drawn here, so a door looks one way wherever it stands; what a click
 /// opens is the caller's, which is why this answers the response.
 pub(crate) fn door(ui: &mut egui::Ui, label: impl Into<egui::WidgetText>) -> egui::Response {
@@ -1955,7 +1956,9 @@ pub(crate) fn type_over(ctx: &egui::Context, field: egui::Id) {
 /// The whole text of the edit `field` selected: `egui::DragValue`'s own
 /// `select_all_text`, over the public `egui::TextEdit` state, since the
 /// widget selects only on the frame focus arrives, and only the length
-/// of its own render.
+/// of its own render. Its undo begins here too: what egui kept before is
+/// of an earlier edit, or the render a driven field's expression
+/// replaces.
 fn select_all(ctx: &egui::Context, field: egui::Id) {
     let mut state = egui::TextEdit::load_state(ctx, field).unwrap_or_default();
     state
@@ -1965,6 +1968,7 @@ fn select_all(ctx: &egui::Context, field: egui::Id) {
             // The edit clamps it to its text.
             egui::text::CCursor::new(usize::MAX),
         )));
+    state.clear_undoer();
     state.store(ctx, field);
 }
 

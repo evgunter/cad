@@ -3287,29 +3287,57 @@ impl ViewerBehavior<'_> {
         if clear {
             self.tools.clear_picks();
         }
+        self.cut_row(ui);
         self.stands_on_row(ui);
+    }
+
+    /// **What the subtraction does with its picks**
+    /// ([`crate::combine::BooleanTool::cut_said`]), under the closing row.
+    fn cut_row(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.committed_doc();
+        let by = frame::landed_speaker(self.session.landed_pair());
+        let said = self.tools.boolean().and_then(|tool| tool.cut_said(by));
+        let followed = super::hold::block(ui, "combine cuts", |ui| {
+            crate::widgets::sentence(ui, &said?, doc, None)
+        });
+        self.ops.extend(followed.map(SessionOp::Follow));
     }
 
     /// **The body the boolean tool's one pick stands on, offered as the
     /// other** ([`crate::world::stands_on`]): the document says which it
     /// is, and one press picks it. Under the closing row, so nothing
     /// above it moves as it arrives and leaves.
+    ///
+    /// While the pick is the tool's own, a click on that body is the same
+    /// press (`Tools::feed`), so a subtraction, whose line says that pick
+    /// is kept, says under the button that the click turns it round.
     fn stands_on_row(&mut self, ui: &mut egui::Ui) {
         let doc = self.session.committed_doc();
         let under = self.tools.stands_on(doc, &self.session.run_standing());
         let taken = super::hold::block(ui, "combine stands on", |ui| {
             let (under, over) = (under?, self.tools.boolean()?.picks().first().copied()?);
             let said = crate::nodes::said_in(doc, &Said(&under, Speaker::of(doc)).sentence());
-            ui.button(format!("Pick {said} too"))
-                .on_hover_text({
-                    let over = crate::nodes::name_of(doc, over);
+            let over = crate::nodes::name_of(doc, over);
+            let clicked = ui
+                .button(format!("Pick {said} too"))
+                .on_hover_text(format!(
+                    "{over} stands on {said}. {said} goes first: a subtraction keeps {said} and \
+                     cuts {over} from it"
+                ))
+                .clicked();
+            let subtracts = self
+                .tools
+                .boolean()
+                .is_some_and(|tool| tool.operation() == BooleanOp::Subtract);
+            if subtracts && self.tools.holds_its_own_pick() {
+                crate::widgets::message(
+                    ui,
                     format!(
-                        "{over} stands on {said}. {said} goes first: a subtraction keeps {said} \
-                         and cuts {over} from it"
-                    )
-                })
-                .clicked()
-                .then_some(under)
+                        "{over} stands on {said}: picking {said} keeps {said} and removes {over}"
+                    ),
+                );
+            }
+            clicked.then_some(under)
         });
         if let Some(under) = taken {
             self.tools.pick_under(doc, under);

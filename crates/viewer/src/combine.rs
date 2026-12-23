@@ -265,6 +265,28 @@ impl BooleanTool {
         }
     }
 
+    /// **What a subtraction does with its picks, as a sentence**: the
+    /// line names each body by its role, and a glance at it reads as a
+    /// confirmation, whichever way round the two are. `None` for a member
+    /// list, and until a body is held on each side.
+    pub(crate) fn cut_said(&self, by: Speaker<'_>) -> Option<Sentence> {
+        if !matches!(self.held, BooleanPicks::Cut { .. }) {
+            return None;
+        }
+        let mut seated = self.seated(by).into_iter().map(|(_, held)| held);
+        let kept = seated.next()??;
+        let removed: Vec<Sentence> = seated.flatten().collect();
+        if removed.is_empty() {
+            return None;
+        }
+        let mut said = Sentence::from("this cuts ");
+        said.append(Sentence::joined(removed, " and "));
+        said.append(" out of ".into());
+        said.append(kept);
+        said.append(", which stays".into());
+        Some(said)
+    }
+
     /// Feed one node pick; `doc` routes it, and does not judge it. A
     /// pick on a copy seats the copy.
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
