@@ -1329,3 +1329,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 21:20Z **Tangent tie**: draft PR 10218 into the gate, d7c67a506c, stacked on 10165; frees none of the 15 tests by itself. Its two reviews (H) wait for 10165 to merge, so the diff shows its own change alone.
 
 2026-12-23 21:23Z **Review rows**: PR 10219 carries fifteen merged units' rows, data only. Five rows (10028, 10076, 10100, 10135, 10151) wait in `rows-ready/` on `analysis/reviewer-compare/embedgate-1223` until their units merge; the five pairs' reports and codings are on that branch too. Four concurrent pairs' lists went out before the blind coding ended (9967, 10023, 10055, 10076): from here on the coding comes first. PR 10076's row must also say that its reviews ended before Ev's condition was met.
+
+2026-12-23 21:23Z **Merge 3** holds main at 41e77190d8 and the gate at 758e427dbb (81b220626a), the workspace compiles, no test run on it yet. Only 10100 is left to take in. Where both sides had an enclosure of an arc's distance off a cone, it takes what the two share.
