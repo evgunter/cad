@@ -541,7 +541,10 @@ fn a_trim_past_its_seam_lays_the_net_past_it_and_a_rounding_is_charged() {
             env: pt((0.0, 0.0)).0,
         };
         let (chords, net) = trim_in_cover(vec![chord], &wall, band()).unwrap();
-        (chords[0].env.hi(), net.is_some())
+        (
+            chords[0].env.hi(),
+            net.control().len() > wall.control().len(),
+        )
     };
     for general in [true, false] {
         assert_eq!(read((0.0, 0.2), (1.0, 0.8), general), (0.0, false));

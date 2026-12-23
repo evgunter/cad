@@ -4,7 +4,7 @@
 //! that channel (C4), and a face's boundary may run past the seam in it.
 //! The trimmed lane reads one net over one knot domain, so the face is given
 //! one: the chart's own net repeated over every lap the boundary touches
-//! ([`trim_in_cover`], [`CoverNet`]).
+//! ([`trim_in_cover`]).
 //!
 //! What stands between that net and the chart in its cover, and where each
 //! part is charged:
@@ -27,9 +27,9 @@ use geom::{NurbsCurve3, NurbsSurface};
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification as _;
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Margin, Point3, Sign};
+use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Point3};
 
-use super::{PatchNet, RVec3, TrimChord};
+use super::TrimChord;
 use crate::chart_cover::laps::{Laps, laps};
 use crate::chart_cover::repeated::{COVER_LAPS, repeat_rows, touched};
 use crate::props::PropsError;
@@ -39,158 +39,113 @@ fn refuse(what: &'static str) -> PropsError {
     PropsError::QuadratureUnsupported { what }
 }
 
-/// **A chart's net repeated over the laps a face touches** (module docs): two
-/// knot vectors, the bracketed control net (row-major, `v` fastest) and its
-/// weights.
-#[derive(Clone, Debug)]
-pub struct CoverNet {
-    knots: [KnotVector; 2],
-    control: Vec<RVec3>,
-    weights: Vec<f64>,
+const DEFECT: &str = "a closed chart whose net does not repeat past its seam";
+
+/// `chart`'s own net.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a chart's stored net crossed
+// into certification arithmetic
+fn bracketed<T: Decide + Bounds + CertifiedEnclosure>(
+    chart: &NurbsSurface<T>,
+) -> Result<NurbsSurface<Interval>, PropsError> {
+    let ring = |x: T| Interval::from_certified(x);
+    let knots = |k: &Knots<T>| k.map(ring).map_err(|_| refuse(DEFECT));
+    let control = (chart.control().iter())
+        .map(|p| Point3::new(ring(p.x), ring(p.y), ring(p.z)))
+        .collect();
+    let weights = chart.weights().iter().map(|&w| ring(w)).collect();
+    let (ku, kv) = (knots(chart.knot_values_u())?, knots(chart.knot_values_v())?);
+    NurbsSurface::new(ku, kv, control, weights).map_err(|_| refuse(DEFECT))
 }
 
-impl CoverNet {
-    /// The bracketed control net.
-    #[must_use]
-    pub fn control(&self) -> &[RVec3] {
-        &self.control
-    }
-
-    /// The patch net over these knots and weights, its control `control`:
-    /// [`Self::control`], or that carried by a translation.
-    ///
-    /// # Errors
-    ///
-    /// As [`PatchNet::new`].
-    pub fn net(&self, control: &[RVec3]) -> Result<PatchNet<'_>, PropsError> {
-        PatchNet::new(&self.knots[0], &self.knots[1], control, &self.weights)
-    }
-
-    /// `chart`'s own net.
-    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a chart's stored net crossed
-    // into certification arithmetic
-    fn of<T: Decide + Bounds + CertifiedEnclosure>(chart: &NurbsSurface<T>) -> Self {
-        let ring = |x: T| Interval::from_certified(x);
-        Self {
-            knots: [
-                chart.knots_u_f64_interim().clone(),
-                chart.knots_v_f64_interim().clone(),
-            ],
-            control: chart
-                .control()
-                .iter()
-                .map(|p| [ring(p.x), ring(p.y), ring(p.z)])
-                .collect(),
-            weights: chart.weights_f64_interim().to_vec(),
-        }
-    }
-
-    /// The same patch with its two channels exchanged.
-    fn transposed(&self) -> Self {
-        let [ku, kv] = &self.knots;
-        let (nu, nv) = (ku.control_count(), kv.control_count());
-        let order = || (0..nv).flat_map(move |j| (0..nu).map(move |i| i * nv + j));
-        Self {
-            knots: [kv.clone(), ku.clone()],
-            control: order().map(|k| self.control[k]).collect(),
-            weights: order().map(|k| self.weights[k]).collect(),
-        }
-    }
-
-    /// This polynomial net cut into its Bézier cells in `u`, its weights
-    /// dropped: the same patch, each interior knot held at the degree.
-    fn celled_u(&self) -> Result<Self, PropsError> {
-        let defect = || refuse("a closed chart's net that does not cut into its knot cells");
-        let [ku, kv] = &self.knots;
-        let (degree, nv) = (ku.degree(), kv.control_count());
-        let add: Vec<f64> = ku
-            .interior_knots()
-            .flat_map(|(k, m)| core::iter::repeat_n(k, degree.saturating_sub(m)))
-            .collect();
-        let held = Knots::from(ku.clone())
-            .map(Interval::point)
-            .map_err(|_| defect())?;
-        let columns = (0..nv)
-            .map(|j| {
-                let control: Vec<_> = (self.control.iter().skip(j).step_by(nv))
-                    .map(|&[x, y, z]| Point3::new(x, y, z))
-                    .collect();
-                let weights = vec![Interval::point(1.0); control.len()];
-                NurbsCurve3::new(held.clone(), control, weights)
-                    .ok()?
-                    .refine_knots(&add)
-                    .ok()
-            })
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(defect)?;
-        let knots = columns.first().ok_or_else(defect)?.knots_f64_interim();
-        let control: Vec<RVec3> = (0..knots.control_count())
-            .flat_map(|i| columns.iter().map(move |c| c.control()[i]))
-            .map(|p| [p.x, p.y, p.z])
-            .collect();
-        Ok(Self {
-            weights: vec![1.0; control.len()],
-            knots: [knots.clone(), kv.clone()],
-            control,
+/// A polynomial net cut into its Bézier cells in `u`, its weights ones: the
+/// same patch, each interior knot of `runs` held at the degree.
+fn celled_u(net: &NurbsSurface<Interval>, runs: &[(f64, usize)]) -> Option<NurbsSurface<Interval>> {
+    let ku = net.knot_values_u();
+    let nv = net.control_counts().1;
+    let inner = runs.get(1..runs.len().checked_sub(1)?)?;
+    let add: Vec<f64> = (inner.iter())
+        .flat_map(|&(k, m)| core::iter::repeat_n(k, ku.degree().saturating_sub(m)))
+        .collect();
+    let columns = (0..nv)
+        .map(|j| {
+            let control: Vec<_> = net.control().iter().skip(j).step_by(nv).copied().collect();
+            let ones = vec![Interval::point(1.0); control.len()];
+            let column = NurbsCurve3::new(ku.clone(), control, ones).ok()?;
+            column.refine_knots(&add).ok()
         })
-    }
+        .collect::<Option<Vec<_>>>()?;
+    let knots = columns.first()?.knot_values().clone();
+    let control: Vec<_> = (0..columns.first()?.control().len())
+        .flat_map(|i| columns.iter().map(move |c| c.control()[i]))
+        .collect();
+    let ones = vec![Interval::point(1.0); control.len()];
+    NurbsSurface::new(knots, net.knot_values_v().clone(), control, ones).ok()
+}
 
-    /// This net repeated in `u` over the laps `from ..= to` of `laps`, and
-    /// how far a moved knot stands from where it belongs, at most.
-    fn repeated_u(&self, laps: Laps, (from, to): (i32, i32)) -> Result<(Self, f64), PropsError> {
-        let drift = |k: f64| {
-            let (lo, hi) = self.knots[0].domain();
-            let period = Interval::point(hi) - Interval::point(lo);
-            (from..=to)
-                .map(|n| {
-                    let at = Interval::point(k) + Interval::point(f64::from(n)) * period;
-                    (at - Interval::point(laps.lifted(k, n))).mag()
-                })
-                .fold(0.0, f64::max)
-        };
-        let (lo, hi) = self.knots[0].domain();
-        let moved = (self.knots[0].interior_knots())
-            .map(|(k, _)| k)
-            .chain([lo, hi])
-            .map(drift)
-            .fold(0.0, f64::max);
-        let polynomial = self.weights.windows(2).all(|w| w[0] == w[1]);
-        let nv = self.knots[1].control_count();
-        let same_ends = self.weights[..nv] == self.weights[self.weights.len() - nv..];
-        if !same_ends || (moved > 0.0 && !polynomial) {
-            return Err(refuse(
-                "a face across the seam of a closed chart with unequal weights, whose \
-                 seam's two rows differ in weight or whose knots do not move a whole lap \
-                 exactly — its net is not repeated past the seam",
-            ));
-        }
-        let celled;
-        let net = if moved > 0.0 {
-            celled = self.celled_u()?;
-            &celled
-        } else {
-            self
-        };
-        // The seam's row holds both laps' own.
-        let hull = |a: RVec3, b: RVec3| core::array::from_fn(|c| Interval::hull(a[c], b[c]));
-        let (knots, control, weights) = repeat_rows(
-            (&net.knots[0], nv),
-            (&net.control, &net.weights),
-            (laps, from, to),
-            hull,
-        )
-        .ok_or(refuse(
-            "a closed chart whose knots do not repeat past its seam",
-        ))?;
-        Ok((
-            Self {
-                knots: [knots, net.knots[1].clone()],
-                control,
-                weights,
-            },
-            moved,
-        ))
+/// A knot vector's runs, each knot a single number, or `None`.
+fn runs(knots: &Knots<Interval>) -> Option<Vec<(f64, usize)>> {
+    (knots.runs())
+        .map(|(k, m)| (k.lo() == k.hi()).then_some((k.lo(), m)))
+        .collect()
+}
+
+/// `net` repeated in `u` over the laps `from ..= to` of `laps`, and how far a
+/// moved knot stands from where it belongs, at most.
+fn repeated_u(
+    net: &NurbsSurface<Interval>,
+    laps: Laps,
+    (from, to): (i32, i32),
+) -> Result<(NurbsSurface<Interval>, f64), PropsError> {
+    let own = runs(net.knot_values_u()).ok_or(refuse(DEFECT))?;
+    let (lo, hi) = net.knot_values_u().domain();
+    let drift = |k: f64| {
+        (from..=to)
+            .map(|n| {
+                let at = Interval::point(k) + Interval::point(f64::from(n)) * (hi - lo);
+                (at - Interval::point(laps.lifted(k, n))).mag()
+            })
+            .fold(0.0, f64::max)
+    };
+    let moved = own.iter().map(|&(k, _)| drift(k)).fold(0.0, f64::max);
+    let nv = net.control_counts().1;
+    let weights = net.weights();
+    let same_ends = (weights[..nv].iter())
+        .zip(&weights[weights.len() - nv..])
+        .all(|(a, b)| a.lo() == b.lo() && a.hi() == b.hi());
+    if !same_ends || (moved > 0.0 && net.constant_weight().is_none()) {
+        return Err(refuse(
+            "a face across the seam of a closed chart with unequal weights, whose \
+             seam's two rows differ in weight or whose knots do not move a whole lap \
+             exactly — its net is not repeated past the seam",
+        ));
     }
+    let celled;
+    let net = if moved > 0.0 {
+        celled = celled_u(net, &own).ok_or(refuse(DEFECT))?;
+        &celled
+    } else {
+        net
+    };
+    // The seam's row holds both laps' own.
+    let hull = |a: Point3<Interval>, b: Point3<Interval>| {
+        Point3::new(
+            Interval::hull(a.x, b.x),
+            Interval::hull(a.y, b.y),
+            Interval::hull(a.z, b.z),
+        )
+    };
+    let own = runs(net.knot_values_u()).ok_or(refuse(DEFECT))?;
+    let repeated = repeat_rows(
+        (net.knot_values_u().degree(), &own, nv),
+        (net.control(), net.weights()),
+        (laps, from, to),
+        hull,
+    )
+    .and_then(|(ku, control, weights)| {
+        let ku = Knots::from(ku).map(Interval::point).ok()?;
+        NurbsSurface::new(ku, net.knot_values_v().clone(), control, weights).ok()
+    });
+    Ok((repeated.ok_or(refuse(DEFECT))?, moved))
 }
 
 /// The chart coordinates a chord touches along `axis`, at most.
@@ -207,17 +162,18 @@ fn reach(chord: &TrimChord, axis: ChartAxis) -> (f64, f64) {
         })
 }
 
-/// **A trim's chords beside the net they are read on**: `None` is the
-/// chart's own, and a [`CoverNet`] stands in for it where the boundary runs
-/// past a seam of `chart` (module docs), the chords' envelopes widened by
-/// what stands between the two.
+/// **A trim's chords beside the net they are read on**, in certification
+/// arithmetic: `chart`'s own, or, where the boundary runs past a seam of it,
+/// the net repeated over the laps it touches (module docs), the chords'
+/// envelopes widened by what stands between the two.
 ///
-/// How far each chord runs past a seam, in metres, is read under
-/// `props_trim_past_seam`. A run in the band's zero is read on the boundary
-/// cell, as it is: the chart past the seam and the lane's reading of it
-/// differ over a strip of area at most the run times the edge's length each,
-/// so the pair of them widens the chord's envelope by twice the run. Any
-/// other run takes the net.
+/// Both readings hold the face wherever its boundary runs, so which is taken
+/// is a choice of cost and asks no band: a boundary no chord of which runs
+/// past a seam by more than the band's zero is read on the boundary cell, as
+/// it is. The chart past the seam and the lane's reading of it differ there
+/// over a strip of area at most the run times the edge's length each, so the
+/// pair of them widens the chord's envelope by twice the run. Any other
+/// boundary takes the net.
 ///
 /// # Errors
 ///
@@ -230,7 +186,8 @@ pub fn trim_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
     mut chords: Vec<TrimChord>,
     chart: &NurbsSurface<T>,
     band: Band,
-) -> Result<(Vec<TrimChord>, Option<CoverNet>), PropsError> {
+) -> Result<(Vec<TrimChord>, NurbsSurface<Interval>), PropsError> {
+    let mut net = bracketed(chart)?;
     let charge = |chord: &mut TrimChord, past: f64| {
         chord.env = chord.env + Interval::point(2.0) * Interval::point(past);
     };
@@ -238,21 +195,13 @@ pub fn trim_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
         .iter()
         .map(|c| past_the_seams(c, chart, band))
         .collect::<Result<Vec<f64>, _>>()?;
-    // The net answers for a run the band does not decide as for one past it.
-    let on_boundary = |past: f64| {
-        past == 0.0
-            || matches!(
-                geom_core::k_stats::decide("props_trim_past_seam", Margin::<T>::bound(past), band),
-                Ok(Sign::Zero | Sign::Negative)
-            )
-    };
-    if past.iter().all(|&p| on_boundary(p)) {
+    if past.iter().all(|&p| p <= band.zero()) {
         for (chord, past) in chords.iter_mut().zip(past) {
             if past > 0.0 {
                 charge(chord, past);
             }
         }
-        return Ok((chords, None));
+        return Ok((chords, net));
     }
 
     let metres = crate::ssi::certify::escape_meter(chart);
@@ -260,7 +209,6 @@ pub fn trim_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
         ChartAxis::U => metres((x, 0.0)),
         ChartAxis::V => metres((0.0, x)),
     };
-    let mut net = CoverNet::of(chart);
     for axis in [ChartAxis::U, ChartAxis::V] {
         let Some(laps) = laps(chart, axis, band) else {
             continue;
@@ -280,9 +228,9 @@ pub fn trim_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
         let mut drift = 0.0;
         if (from, to) != (0, 0) {
             (net, drift) = match axis {
-                ChartAxis::U => net.repeated_u(laps, (from, to))?,
+                ChartAxis::U => repeated_u(&net, laps, (from, to))?,
                 ChartAxis::V => {
-                    let (turned, drift) = net.transposed().repeated_u(laps, (from, to))?;
+                    let (turned, drift) = repeated_u(&net.transposed(), laps, (from, to))?;
                     (turned.transposed(), drift)
                 }
             };
@@ -298,7 +246,7 @@ pub fn trim_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
             }
         }
     }
-    Ok((chords, Some(net)))
+    Ok((chords, net))
 }
 
 /// How far `chord`'s image runs past the seams of the channels `chart`
@@ -386,19 +334,18 @@ mod tests {
 
     /// The net's own point at `(u, v)`, its polynomial basis summed in
     /// certification arithmetic.
-    fn point(net: &CoverNet, (u, v): (f64, f64)) -> RVec3 {
-        let nv = net.knots[1].control_count();
-        let along = |kv: &KnotVector, x: f64, p: &[RVec3]| {
-            let points = p.iter().map(|&[x, y, z]| Point3::new(x, y, z)).collect();
-            let knots = Knots::from(kv.clone()).map(Interval::point).unwrap();
-            let c = NurbsCurve3::new(knots, points, vec![Interval::point(1.0); p.len()]).unwrap();
-            let q = c.eval(Interval::point(x));
-            [q.x, q.y, q.z]
+    fn point(net: &NurbsSurface<Interval>, (u, v): (f64, f64)) -> [Interval; 3] {
+        let nv = net.control_counts().1;
+        let along = |knots: &Knots<Interval>, x: f64, p: Vec<Point3<Interval>>| {
+            let ones = vec![Interval::point(1.0); p.len()];
+            let c = NurbsCurve3::new(knots.clone(), p, ones).unwrap();
+            c.eval(Interval::point(x))
         };
-        let rows: Vec<RVec3> = (net.control.chunks(nv))
-            .map(|row| along(&net.knots[1], v, row))
+        let rows = (net.control().chunks(nv))
+            .map(|row| along(net.knot_values_v(), v, row.to_vec()))
             .collect();
-        along(&net.knots[0], u, &rows)
+        let q = along(net.knot_values_u(), u, rows);
+        [q.x, q.y, q.z]
     }
 
     /// **The repeated net is the wall in its cover, and charges what it is
@@ -414,11 +361,15 @@ mod tests {
             let over = 1.4 * period;
             let (chords, net) =
                 trim_in_cover(vec![chord(0.9 * period, over)], &wall, band()).unwrap();
-            let (net, env) = (net.unwrap(), chords[0].env.hi());
+            let (net, env) = (net, chords[0].env.hi());
             assert_eq!(env > 0.0, rounds, "period {period}: {env:e} charged");
             // Where a knot rounds, each cell is a patch of its own, which its
             // two knots' rounding does not bend.
-            let cut = net.knots[0].interior_knots().all(|(_, m)| m == 2);
+            let cut = net.knot_values_u().structure().multiplicities()[1..]
+                .iter()
+                .rev()
+                .skip(1)
+                .all(|&m| m == 2);
             assert_eq!(cut, rounds, "period {period}: cut into cells");
             for k in 0..=40 {
                 let u = over * f64::from(k) / 40.0;
@@ -436,7 +387,7 @@ mod tests {
         let gap = 0.25 * band().zero();
         let wall = wall(1.0, gap, 1.0);
         let (_, net) = trim_in_cover(vec![chord(0.9, 1.4)], &wall, band()).unwrap();
-        let seam = point(&net.unwrap(), (1.0, 0.0));
+        let seam = point(&net, (1.0, 0.0));
         assert!(
             seam[0].lo() <= 1.0 && 1.0 + gap <= seam[0].hi(),
             "the seam's row is {:?}",
@@ -485,7 +436,7 @@ mod tests {
             )
         };
         let (_, net) = read(1.0).unwrap();
-        assert!(net.unwrap().weights.contains(&0.7));
+        assert!(net.constant_weight().is_none());
         assert!(matches!(
             read(1.1),
             Err(PropsError::QuadratureUnsupported { what }) if what.contains("unequal weights")

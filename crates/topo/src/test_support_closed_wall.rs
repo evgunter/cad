@@ -70,7 +70,7 @@ fn closed_wall(rows: [(f64, f64); 3], period: f64, gap: f64) -> NurbsSurface<f64
 pub fn barrel_section() -> f64 {
     let turn = std::f64::consts::PI / 16.0;
     let half = turn.tan();
-    16.0 * (half - half * half * (2.0 * turn).sin() / 6.0)
+    16.0 * (half - half.powi(2) * (2.0 * turn).sin() / 6.0)
 }
 
 /// The volume inside a [`barrel`] that closes: its section times the integral

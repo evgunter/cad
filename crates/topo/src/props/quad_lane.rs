@@ -2141,25 +2141,16 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     }
     // A boundary past the seam of its closed chart is read on the chart's
     // net repeated over the laps it touches.
-    let (chords, cover) = quad::trim_in_cover(chords, payload, band)?;
-    if let Some(cover) = cover {
-        let control = about(cover.control().to_vec(), centre);
-        let net = cover.net(&control)?;
-        return quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept);
-    }
+    let (chords, chart) = quad::trim_in_cover(chords, payload, band)?;
     let control = about(
-        payload
-            .control()
-            .iter()
-            .map(|p| [ring(p.x), ring(p.y), ring(p.z)])
-            .collect(),
+        chart.control().iter().map(|p| [p.x, p.y, p.z]).collect(),
         centre,
     );
     let net = PatchNet::new(
-        payload.knots_u_f64_interim(),
-        payload.knots_v_f64_interim(),
+        chart.knots_u_f64_interim(),
+        chart.knots_v_f64_interim(),
         &control,
-        payload.weights_f64_interim(),
+        chart.weights_f64_interim(),
     )?;
     quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept)
 }
