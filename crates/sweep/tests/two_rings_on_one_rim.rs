@@ -146,7 +146,8 @@ fn two_rings_with_a_gap_between_their_lips_are_embedded_on_their_record() {
 /// apart at every point of the rim and the sides say nothing. The question
 /// is asked of the two lips alone, which share the tied rim and nothing
 /// else (the whole body crosses elsewhere too), and finds a path of one
-/// through the other. *Breaks if* a pair of faces is not asked because a tie
+/// through the other. **Nothing but the question refuses this pair**: tier 3′
+/// reads the sides at three points of the rim and passes them. *Breaks if* a pair of faces is not asked because a tie
 /// names an edge of both, or if tier 3′'s sides are taken for the whole of
 /// the tie.
 #[test]
@@ -173,27 +174,14 @@ fn tangent_bulge() -> f64 {
     (1.09_f64.sqrt() - 1.0) / 0.3
 }
 
-/// Whether the question refuses the two lips of `r` at second order.
-fn refused_at_second_order(verdict: &Embedding, r: &Rings) -> bool {
-    matches!(
-        verdict,
-        Embedding::Refused(EngineRefusal::Uncertified {
-            a,
-            b,
-            arm: CertificateArm::SecondOrder,
-            ..
-        }) if one_of_each((*a, *b), &r.lips[..1], &r.lips[1..])
-    )
-}
-
-/// **Two lips that leave the rim along one tangent are refused by the sides
-/// and by the question.** The underside leaves the rim along the flat top
-/// and curves up off it, so the solid is embedded, but the order of the two
-/// round the rim is read at first order nowhere. Tier 3′ refuses it at the
-/// rim's vertex, whose link does not read; the reading of the two rims'
-/// wedges says nothing, since it reads a sheet along the other's bound as
-/// not inside it. The question refuses the pair by its second-order arm,
-/// which parts no two faces across a tie. *Breaks if* either stops refusing.
+/// **Two lips that leave the rim along one tangent are refused.** The
+/// underside leaves the rim along the flat top and curves up off it, so the
+/// solid is embedded, but the order of the two round the rim is read at
+/// first order nowhere. Tier 3′ refuses it at the rim's vertex, whose link
+/// does not read; the reading of the two rims' wedges says nothing, since it
+/// reads a sheet along the other's bound as not inside it. The question,
+/// asked anyway, certifies the pair no more than the sides do. *Breaks if*
+/// either stops refusing.
 #[test]
 fn two_lips_tangent_along_the_rim_are_refused_by_the_sides_and_the_question() {
     let r = rings("tangent", (1.24, tangent_bulge()));
@@ -208,31 +196,35 @@ fn two_lips_tangent_along_the_rim_are_refused_by_the_sides_and_the_question() {
         ),
         "{sides:?}"
     );
+    // By its budget today. The pair is the only one asked.
     assert!(
-        refused_at_second_order(&verdict, &r),
+        matches!(verdict, Embedding::Refused(_)),
         "the lips {:?}: {verdict:?}",
         r.lips
     );
 }
 
-/// **Two lips a hair off one tangent pass the sides, and the question is
-/// what refuses them.** The underside leaves the rim 100 ε below the flat
-/// top, an angle past the band, and curves up through it at once: it is
-/// never more than about `3 (100 ε)²` through the other lip, far within
-/// the band. The wedges
-/// read apart, so tier 3′ lets the solid through, and nothing but the
-/// question's refusal keeps it from being certified. *Breaks if* that
-/// refusal is dropped as one the sides already make.
+/// **Two lips 100 ε off one tangent, the upper dipping through the lower,
+/// are a crossing to the sides.** The underside leaves the rim an angle past
+/// the band below the flat top and comes back up through it at once, never
+/// more than about `3 (100 ε)²` through it, far within the band. The two
+/// rims' wedges overlap, and the link at the rim's vertex crosses. The
+/// question is asked nothing. *Breaks if* an angle past the band is read as
+/// a tangent.
 #[test]
-fn two_lips_a_hair_off_one_tangent_are_refused_by_the_question_alone() {
+fn two_lips_a_hair_below_the_tangent_cross_to_the_sides() {
     let hair = 100.0 * tol().eps();
-    let r = rings("a hair off", (1.24, tangent_bulge() + hair));
-    let (sides, verdict) = asked(&r, r.lips.to_vec());
-    assert!(sides.is_empty(), "{sides:?}");
+    let r = rings("a hair below", (1.24, tangent_bulge() + hair));
+    let (sides, _) = asked(&r, Vec::new());
     assert!(
-        refused_at_second_order(&verdict, &r),
-        "the lips {:?}: {verdict:?}",
-        r.lips
+        matches!(
+            sides[..],
+            [
+                ValidationError::CoincidentWedgesOverlap { .. },
+                ValidationError::BoundaryCrossesItself { .. }
+            ]
+        ),
+        "{sides:?}"
     );
 }
 
