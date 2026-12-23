@@ -123,32 +123,33 @@ fn walked_per_entry(label: &str, doc: Doc<ProfileProgram>, tol: Tol) -> [f64; 3]
     [still, hovered, turned]
 }
 
-/// **A frame walks the document as many times at three times the size**,
-/// in each shape of document whose rows ask something of the whole of
-/// it. Red where a row's own question walks the document: at three times
-/// the size each entry is then walked close to three times as often.
-#[test]
-fn a_frame_walks_a_larger_document_no_more_often() {
+/// **A frame walks the document as many times at three times the size.**
+/// Red where a row's own question walks the document: each entry is then
+/// walked close to three times as often.
+fn walks_no_more_often(name: &str, shape: fn(u8, Tol) -> Doc<ProfileProgram>) {
     let tol = pncad::tolerance::witness();
-    type Shape = fn(u8, Tol) -> Doc<ProfileProgram>;
-    let shapes: [(&str, Shape); 3] = [
-        ("bodies", bodies),
-        ("copies", copies),
-        ("variables", variables),
-    ];
-    for (name, shape) in shapes {
-        let small = walked_per_entry("frame-steps-small", shape(6, tol), tol);
-        let large = walked_per_entry("frame-steps-large", shape(18, tol), tol);
-        for (frame, small, large) in [
-            ("still", small[0], large[0]),
-            ("hovered", small[1], large[1]),
-            ("turned", small[2], large[2]),
-        ] {
-            println!("{name} {frame}: {small:.1} walks at 6, {large:.1} at 18");
-            assert!(
-                large <= 1.3 * small,
-                "{name}, {frame}: {small:.1} walks of the document at 6, {large:.1} at 18"
-            );
-        }
+    let small = walked_per_entry(&format!("frame-steps-{name}-4"), shape(4, tol), tol);
+    let large = walked_per_entry(&format!("frame-steps-{name}-12"), shape(12, tol), tol);
+    for (at, frame) in ["still", "hovered", "turned"].into_iter().enumerate() {
+        let (small, large) = (small[at], large[at]);
+        assert!(
+            large <= 1.3 * small,
+            "{name}, {frame}: {small:.1} walks of the document at 4, {large:.1} at 12"
+        );
     }
+}
+
+#[test]
+fn a_frame_walks_many_bodies_no_more_often() {
+    walks_no_more_often("bodies", bodies);
+}
+
+#[test]
+fn a_frame_walks_many_copies_no_more_often() {
+    walks_no_more_often("copies", copies);
+}
+
+#[test]
+fn a_frame_walks_many_variables_no_more_often() {
+    walks_no_more_often("variables", variables);
 }
