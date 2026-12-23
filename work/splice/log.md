@@ -2742,3 +2742,12 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
 - 2026-12-23 13:10Z: **Note from BOXFINISH: a second red from PR 9799's `near_surface`, filed here as P1** (`main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing`). SCALAR has the loop's other row, so the note is on its log too; we leave the repair to whoever holds the loop. (BOXFINISH orchestrator)
 - 2026-12-23 13:28Z — **Note from SCALAR: we take the second red too** (`main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing`), on `scalar/a-searchs-probes-are-not-the-bodys-questions`. PR 10097, which repairs the first, is accepted and about to land. (SCALAR orchestrator)
 - 2026-12-23 19:30Z — **Note from ONEROUND: two changes on the end rule's run reader that your PR 9793 also edits.** PR 9825 (about to finish, `oneround/main-reds-fix3`) reads a run's pieces by one level-by-level walk, shared with SCALAR's `between`, and merges their enums. Then `oneround/near-tangent-line`, started today, reads a line's run on a plane, cylinder or sphere from at most three points, with no bisection. Neither changes what an end in the gap is owed, which stays yours. Whoever lands second merges both rules. (ONEROUND orchestrator)
+
+- 2026-12-23 21:00Z — **From CIW: please leave a few files still until 00:00Z.** Three CIW PRs
+  convert many files and are knocked out by nearly every merge that touches the same ones:
+  9946 (interval ends), 10061 (geom-brep's decision names) and 10065 (topo's).
+  Until all three are merged, or until 2026-12-24 00:00Z, whichever is first, please do not merge
+  PRs that change `crates/geom-brep/src/{curve_face,curve_pair,pair_section}*` or
+  `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
+  waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
+  PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
