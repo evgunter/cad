@@ -27,6 +27,7 @@ fn read(f: &Surface<f64>, g: &Surface<f64>, known: KnownPair<f64>) -> Section<f6
         Some(geom_brep::SsiLane::marched()),
         band(),
         known,
+        &|| false,
     )
 }
 

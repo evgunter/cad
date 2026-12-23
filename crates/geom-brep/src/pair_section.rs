@@ -136,7 +136,9 @@ pub use plane_cone::PlaneConePose;
 pub use plane_torus::{
     PlaneTorusMeridian, PlaneTorusPose, PtCut, PtPinch, PtStance, plane_torus_closed_form,
 };
-pub use spline_implicit::{FaceEnds, FacesDeclined, FacesRead, RingAngles, SplineImplicitPose};
+pub use spline_implicit::{
+    FaceChart, FaceEnds, FacesDeclined, FacesRead, ImplicitFace, RingAngles, SplineImplicitPose,
+};
 pub use spline_pair::{KnownPair, KnownRow, SplinePairPose};
 pub use torus::{
     AxisPose, CtStance, CylinderTorusPose, Ring, SphereTorusPose, StStance, TorusGap,
@@ -2809,6 +2811,8 @@ pub struct SsiLane<T: geom_core::Certifies> {
     /// Whether a closed loop of a spline wall and an implicit surface's
     /// section can lie inside both faces ([`FacesRead`]).
     faces: fn(&SplineImplicitPose<T>, &FaceEnds<T>, Band) -> FacesRead,
+    /// [`Self::faces`] of two implicit surfaces' faces.
+    implicit_faces: fn([(&geom::Surface<T>, &ImplicitFace<T>); 2], Band) -> FacesRead,
     /// How far a tube's boxes reach along a direction.
     extents_along: ExtentsAlong<T>,
 }
@@ -2833,6 +2837,7 @@ impl SsiLane<f64> {
             whole: spline_implicit::whole,
             spline_pair: spline_pair::section,
             faces: spline_implicit::faces_read,
+            implicit_faces: spline_implicit::implicit_faces_read,
             extents_along,
         }
     }
@@ -2871,7 +2876,7 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///
 /// ```compile_fail,E0277
 /// use geom_brep::{
-///     CarryError, FaceEnds, FacesRead, FittedCarrier, PairSection, SectionError,
+///     CarryError, FaceEnds, FacesRead, FittedCarrier, ImplicitFace, PairSection, SectionError,
 ///     SplineImplicitPose, SplinePairPose,
 /// };
 /// use geom_core::Band;
@@ -2891,6 +2896,9 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///         unimplemented!()
 ///     }
 ///     fn faces(self, _p: &SplineImplicitPose<f64>, _f: &FaceEnds<f64>, _b: Band) -> FacesRead {
+///         unimplemented!()
+///     }
+///     fn implicit_faces(self, _p: [(&geom::Surface<f64>, &ImplicitFace<f64>); 2], _b: Band) -> FacesRead {
 ///         unimplemented!()
 ///     }
 ///     fn extents_along(
@@ -2949,6 +2957,14 @@ pub trait SsiLaneOf<T: Real>:
     /// inside both faces, `face` the implicit one's ends.
     fn faces(self, pose: &SplineImplicitPose<T>, face: &FaceEnds<T>, band: Band) -> FacesRead;
 
+    /// Whether a closed loop of two implicit surfaces' section can lie
+    /// inside both faces.
+    fn implicit_faces(
+        self,
+        pair: [(&geom::Surface<T>, &ImplicitFace<T>); 2],
+        band: Band,
+    ) -> FacesRead;
+
     /// **How far each box of a tube the march found reaches** along the
     /// direction `along.1` from the point `along.0`: certified bounds on
     /// `along.1·(q − along.0)` over the box's points `q`, to decide
@@ -2994,6 +3010,14 @@ impl<T: geom_core::Certifies> SsiLaneOf<T> for SsiLane<T> {
         (self.faces)(pose, face, band)
     }
 
+    fn implicit_faces(
+        self,
+        pair: [(&geom::Surface<T>, &ImplicitFace<T>); 2],
+        band: Band,
+    ) -> FacesRead {
+        (self.implicit_faces)(pair, band)
+    }
+
     fn extents_along(self, along: (Point3<T>, Vec3<T>), boxes: &[TubeBox]) -> Vec<(f64, f64)> {
         (self.extents_along)(along, boxes)
     }
@@ -3033,6 +3057,14 @@ impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
     }
 
     fn faces(self, _pose: &SplineImplicitPose<T>, _face: &FaceEnds<T>, _band: Band) -> FacesRead {
+        match self {}
+    }
+
+    fn implicit_faces(
+        self,
+        _pair: [(&geom::Surface<T>, &ImplicitFace<T>); 2],
+        _band: Band,
+    ) -> FacesRead {
         match self {}
     }
 
@@ -5161,6 +5193,12 @@ mod wiring {
             super::spline_implicit::faces_read as fn(_, _, _) -> _,
         ) {
             return Err("faces is not `spline_implicit::faces_read`");
+        }
+        if !std::ptr::fn_addr_eq(
+            SsiLane::marched().implicit_faces,
+            super::spline_implicit::implicit_faces_read as fn(_, _) -> _,
+        ) {
+            return Err("implicit_faces is not `spline_implicit::implicit_faces_read`");
         }
         Ok(())
     }

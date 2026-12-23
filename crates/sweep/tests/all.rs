@@ -586,6 +586,8 @@ mod the_lift_reads_one_held_line;
 mod the_nary_door_reads_a_cut_in_accumulation_through_its_pieces;
 #[path = "the_two_faces_asked_first.rs"]
 mod the_two_faces_asked_first;
+#[path = "the_two_implicit_faces_asked_first.rs"]
+mod the_two_implicit_faces_asked_first;
 #[path = "tilted_sphere_pair.rs"]
 mod tilted_sphere_pair;
 #[path = "tilted_sphere_pair_k_rows.rs"]

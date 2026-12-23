@@ -1,0 +1,397 @@
+//! Rows for the two faces' reading of two implicit faces ([`super::patch`]).
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::{PI, TAU};
+
+use geom::{Frame, HalfAngle, Radius, RingTorus, Surface};
+use geom_core::{Band, Point3, Tol, Vec3};
+
+use super::implicit_fuzz::{Face, cleared, moved, traced, upright};
+use super::patch::Patch;
+
+pub(super) fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+fn radius(r: f64) -> Radius<f64> {
+    Radius::new(r, band()).unwrap()
+}
+
+/// A face of `surface` over the angles `turn` and, along the meridian, the
+/// heights or the angles `along`.
+fn face(surface: Surface<f64>, turn: (f64, f64), along: (f64, f64)) -> Face {
+    Face {
+        surface,
+        turn,
+        along,
+    }
+}
+
+fn torus(frame: Frame<f64>, major: f64, minor: f64) -> Surface<f64> {
+    Surface::Torus {
+        frame,
+        ring: RingTorus::new(major, minor, band()).unwrap(),
+    }
+}
+
+/// The bottle's two faces that no reading of their whole surfaces settles:
+/// the bulb's inner blend from neck to flare, and half of the loop's outer
+/// wall on its 270° arc, that half the angles `tube`.
+fn the_bottles(tube: (f64, f64)) -> [Face; 2] {
+    let at = |x, z, axis, u| Frame::new(Point3::new(x, 0.0, z), axis, u);
+    let blend = torus(at(0.0, 2.58, Vec3::unit_z(), Vec3::unit_x()), 0.55, 0.325);
+    let wall = torus(at(1.2, 3.0, Vec3::unit_y(), -Vec3::unit_x()), 1.2, 0.275);
+    [
+        face(blend, (0.0, TAU), (PI, PI + PI / 6.0)),
+        face(wall, (0.0, 1.5 * PI), tube),
+    ]
+}
+
+/// **The bottle's pair clears**, in either order: the tori nearly touch
+/// 0.4 mm apart at (−0.234, 0, 2.656), above the blend's end and on the
+/// quarter turn that the loop's wall leaves out, and the two faces stand well
+/// apart.
+#[test]
+fn the_bottles_blend_and_loop_wall_clear() {
+    for tube in [(0.0, PI), (PI, TAU)] {
+        let [blend, wall] = the_bottles(tube);
+        assert!(cleared(&blend, &wall), "{tube:?}");
+        assert!(cleared(&wall, &blend), "{tube:?}, swapped");
+    }
+}
+
+/// One face of each kind, bulging at the angle 0 and the middle of its
+/// meridian, where the curvature of each is known to be outward: its chart
+/// window a third of a turn, and as wide along the meridian as `half` a
+/// side.
+fn bulges() -> [(&'static str, Face); 4] {
+    let turn = (-1.0, 1.0);
+    let frame = upright();
+    [
+        (
+            "cylinder",
+            face(
+                Surface::Cylinder {
+                    frame,
+                    radius: radius(0.5),
+                },
+                turn,
+                (-0.4, 0.4),
+            ),
+        ),
+        (
+            "cone",
+            face(
+                Surface::Cone {
+                    frame,
+                    half_angle: HalfAngle::new(0.5).unwrap(),
+                },
+                turn,
+                (0.6, 1.4),
+            ),
+        ),
+        (
+            "sphere",
+            face(
+                Surface::Sphere {
+                    frame,
+                    radius: radius(0.6),
+                },
+                turn,
+                (-0.4, 0.4),
+            ),
+        ),
+        ("torus", face(torus(frame, 0.8, 0.4), turn, (-1.0, 1.0))),
+    ]
+}
+
+/// The point of `f` at the shares `(a, s)` of its two windows, its normal
+/// there and the direction round the axis.
+fn on(f: &Face, (a, s): (f64, f64)) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
+    let lerp = |(lo, hi): (f64, f64), t: f64| lo + (hi - lo) * t;
+    let turn = lerp(f.turn, a);
+    let p = f.at(turn, lerp(f.along, s));
+    let round = f.frame().tangential(turn);
+    (p, f.normal(p), round)
+}
+
+/// `b` stood outside `a` against it, their normals opposed, at the shares
+/// `at` of `a`'s windows and `there` of `b`'s, pressed `depth` in, with their
+/// meridians `spin` apart; and the point of `a` it stands at.
+fn pressed(
+    (a, at): (&Face, (f64, f64)),
+    (b, there): (&Face, (f64, f64)),
+    depth: f64,
+    spin: f64,
+) -> (Face, Point3<f64>) {
+    let (p, n, u) = on(a, at);
+    let (q, m, x) = on(b, there);
+    let (s, c) = spin.sin_cos();
+    let u = u * c + n.cross(u) * s;
+    (moved(b, (q, m, x), (p - n * depth, -n, u)), p)
+}
+
+/// The kinds two by two, each pair with its place in the list.
+fn kinds() -> Vec<(usize, String, Face, Face)> {
+    let faces = bulges();
+    let pairs = (0..faces.len()).flat_map(|i| (i..faces.len()).map(move |j| (i, j)));
+    pairs
+        .enumerate()
+        .map(|(k, (i, j))| {
+            let ((ka, a), (kb, b)) = (&faces[i], &faces[j]);
+            (k, format!("{ka} against {kb}"), a.clone(), b.clone())
+        })
+        .collect()
+}
+
+/// The depths a loop is pressed to, a third of a metre across to three ε
+/// deep.
+fn depths() -> [f64; 6] {
+    let eps = band().zero_width().get();
+    [0.02, 1e-3, 1e-5, 1e3 * eps, 30.0 * eps, 3.0 * eps]
+}
+
+/// **A loop in the middle of both faces does not clear**, at every depth
+/// for some two kinds and at two of them for each two. That it lies inside
+/// both is traced ([`traced`]).
+#[test]
+fn a_loop_in_the_middle_of_two_faces_declines() {
+    for (k, kinds, a, b) in kinds() {
+        for depth in [depths()[k % 6], depths()[(k + 3) % 6]] {
+            let (b, p) = pressed((&a, (0.5, 0.5)), (&b, (0.5, 0.5)), depth, 0.7);
+            let room = traced(&a, &b, p, 4.0 * depth.sqrt()).expect("the loop closes");
+            assert!(room > 0.0, "{kinds}, {depth:e} deep: not inside, {room:e}");
+            assert!(!cleared(&a, &b), "{kinds}, {depth:e} deep");
+        }
+    }
+}
+
+/// **A loop just inside an end does not clear, and one past it does**: the
+/// end of one of the two faces is brought down to a twentieth of the loop's
+/// own reach beyond it, and then to twice that reach short of its middle.
+#[test]
+fn a_loop_at_an_end_declines_and_one_past_it_clears() {
+    let eps = band().zero_width().get();
+    for (k, kinds, a, b) in kinds() {
+        let depth = depths()[(k + 1) % 6];
+        let (b, p) = pressed((&a, (0.5, 0.5)), (&b, (0.5, 0.5)), depth, 0.7);
+        let first = k % 2 == 0;
+        let f = if first { &a } else { &b };
+        // The pair with that face's high end at `at`.
+        let ended = |at: f64| {
+            let cut = Face {
+                along: (f.along.0, at),
+                ..f.clone()
+            };
+            if first {
+                (cut, b.clone())
+            } else {
+                (a.clone(), cut)
+            }
+        };
+        let inside = |(a, b): &(Face, Face)| {
+            traced(a, b, p, 4.0 * depth.sqrt()).expect("the loop closes") > 0.0
+        };
+        let mid = 0.5 * (f.along.0 + f.along.1);
+        let (mut lo, mut hi) = (mid, f.along.1);
+        for _ in 0..60 {
+            let m = 0.5 * (lo + hi);
+            if inside(&ended(m)) {
+                hi = m;
+            } else {
+                lo = m;
+            }
+        }
+        let what = format!("{kinds}, {depth:e} deep, the first's end {first}");
+        let held = ended(hi + 0.05 * (hi - mid));
+        assert!(inside(&held), "{what}: the loop is not inside");
+        assert!(!cleared(&held.0, &held.1), "{what}: at the end");
+        // Short of the loop, and of where the two stand within the band.
+        let left = ended(mid - 2.0 * (hi - mid) - 10.0 * eps.sqrt());
+        assert!(cleared(&left.0, &left.1), "{what}: past the end");
+    }
+}
+
+/// **Either face may be the wall that shows it**: a loop beside a
+/// cylinder's face about its axis is past none of the ends read of the
+/// cylinder as a partner, and off its patch as the wall. Both orders clear.
+#[test]
+fn a_loop_past_a_cylinders_side_clears_in_either_order() {
+    let [(_, a), ..] = bulges();
+    let (b, p) = pressed((&a, (0.5, 0.5)), (&a, (0.5, 0.5)), 1e-3, 0.7);
+    assert!(traced(&a, &b, p, 0.2).is_some_and(|room| room > 0.0));
+    let beside = Face {
+        turn: (0.4, 1.0),
+        ..a.clone()
+    };
+    assert!(cleared(&beside, &b) && cleared(&b, &beside));
+    assert!(!cleared(&a, &b) && !cleared(&b, &a));
+}
+
+/// **A touch just inside an end is nothing's to clear**: half an ε inside
+/// the end of either face, where [`super::read`] would set a wall aside as
+/// the edge's. Nothing is left to an edge here.
+#[test]
+fn a_touch_within_the_band_of_an_end_declines() {
+    let eps = band().zero_width().get();
+    for (kind, a) in &bulges() {
+        let share = |f: &Face, metres: f64| {
+            let long = (f.at(0.0, f.along.1) - f.at(0.0, f.along.0)).norm();
+            1.0 - metres / long
+        };
+        let at = (0.5, share(a, 0.5 * eps));
+        let [.., (_, ball), _] = bulges();
+        let (ball, _) = pressed((a, at), (&ball, (0.5, 0.5)), 0.0, 0.0);
+        assert!(!cleared(a, &ball), "{kind}");
+        assert!(!cleared(&ball, a), "{kind}, swapped");
+    }
+}
+
+/// **A loop that crosses a side of the rectangle inside the face does not
+/// clear**: round a post through a ball, across both faces' seams; round a
+/// ball's pole and across it; through a cone's apex; and round a ring's
+/// tube and about its axis. The two faces hold every one of them.
+#[test]
+fn a_loop_across_a_seam_a_pole_or_an_apex_declines() {
+    let whole = (0.0, TAU);
+    let frame = |o: [f64; 3], axis: Vec3<f64>, u: Vec3<f64>| {
+        Frame::new(Point3::new(o[0], o[1], o[2]), axis, u)
+    };
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let post = |frame, r: f64, half: f64| {
+        let surface = Surface::Cylinder {
+            frame,
+            radius: radius(r),
+        };
+        face(surface, whole, (-half, half))
+    };
+    let ball = |frame, r: f64| {
+        let surface = Surface::Sphere {
+            frame,
+            radius: radius(r),
+        };
+        face(surface, whole, (-r, r))
+    };
+    let cone = |along| {
+        let surface = Surface::Cone {
+            frame: upright(),
+            half_angle: HalfAngle::new(0.5).unwrap(),
+        };
+        face(surface, whole, along)
+    };
+    let ring = face(torus(upright(), 1.0, 0.3), whole, whole);
+    for (what, a, b) in [
+        (
+            "a post along a ball's axis",
+            post(upright(), 0.3, 2.0),
+            ball(upright(), 1.0),
+        ),
+        (
+            "a post across a ball's pole",
+            post(frame([0.1, 0.0, 0.0], z, x), 0.1, 2.0),
+            ball(upright(), 1.0),
+        ),
+        (
+            "a post through a ball off its poles",
+            post(frame([0.0, 0.2, 0.1], x, y), 0.3, 2.0),
+            ball(upright(), 1.0),
+        ),
+        (
+            "a ball about a cone's apex",
+            cone((0.0, 2.0)),
+            ball(frame([0.05, 0.0, 0.02], x, y), 0.5),
+        ),
+        (
+            "a ball through a cone's apex",
+            cone((0.0, 2.0)),
+            ball(frame([0.0, 0.0, 0.5], x, y), 0.5),
+        ),
+        (
+            "a ball on a ring's core",
+            ring.clone(),
+            ball(frame([1.0, 0.0, 0.0], y, x), 0.5),
+        ),
+        (
+            "a post cutting a ring's tube about its axis",
+            ring,
+            post(frame([0.05, 0.0, 0.0], z, x), 1.0, 2.0),
+        ),
+    ] {
+        assert!(!cleared(&a, &b), "{what}");
+        assert!(!cleared(&b, &a), "{what}, swapped");
+    }
+}
+
+/// **Faces of one surface clear only where they are decided apart**: two
+/// bands of one cylinder with a gap between them, and two that overlap.
+#[test]
+fn two_faces_of_one_surface_clear_only_apart() {
+    let [(_, whole), ..] = bulges();
+    let band_of = |along| Face {
+        along,
+        ..whole.clone()
+    };
+    let low = band_of((-0.4, -0.1));
+    assert!(cleared(&low, &band_of((0.0, 0.4))));
+    assert!(!cleared(&low, &band_of((-0.2, 0.4))));
+}
+
+/// **A patch stands on its surface to within what it says, over the whole
+/// of the face and ε past its ends**, for each kind, on arcs up to a whole
+/// turn; and where a coordinate is too large for the band to hold its
+/// rounding, the pair declines.
+#[test]
+fn a_patch_holds_its_face_and_stands_on_the_surface() {
+    let eps = band().zero_width().get();
+    let tilted = Frame::new(
+        Point3::new(0.3, -0.2, 0.5),
+        Vec3::new(2.0, 3.0, 6.0) / 7.0,
+        Vec3::new(6.0, 2.0, -3.0) / 7.0,
+    );
+    let mut faces: Vec<_> = bulges().into_iter().collect();
+    for (name, f) in bulges() {
+        let along = if name == "torus" { (0.0, TAU) } else { f.along };
+        faces.push((
+            name,
+            Face {
+                turn: (0.3, 0.3 + TAU),
+                along,
+                ..f
+            },
+        ));
+    }
+    for (name, f) in faces {
+        let (at, n, x) = on(&f, (0.5, 0.5));
+        let f = moved(
+            &f,
+            (at, n, x),
+            (tilted.origin(), tilted.axis(), tilted.u_ref()),
+        );
+        let patch = Patch::of(&f.surface, &f.read().chart, eps).expect("it reads");
+        assert!(patch.off < 1e-13, "{name}: {}", patch.off);
+        for i in 0..=40 {
+            for j in 0..=40 {
+                let p = patch.wall.eval(f64::from(i) / 40.0, f64::from(j) / 40.0);
+                assert!(f.off(p).abs() <= patch.off + 1e-15, "{name}: {i} {j}");
+            }
+        }
+        for (v, end) in [(0.0, f.along.0), (1.0, f.along.1)] {
+            let p = patch.wall.eval(0.0, v);
+            let past = (p - f.at(f.turn.0, end)).norm();
+            assert!(past < 3.0 * eps, "{name}: {past:e} past an end");
+            if !matches!(f.surface, Surface::Torus { .. }) {
+                let height = (p - f.frame().origin()).dot(f.frame().axis());
+                let beyond = if v == 0.0 { end - height } else { height - end };
+                assert!(beyond > 0.9 * eps, "{name}: {beyond:e} past an end");
+            }
+        }
+    }
+    let far = |x: f64| {
+        let [(_, a), ..] = bulges();
+        let (at, n, u) = on(&a, (0.5, 0.5));
+        let put = |y: f64| moved(&a, (at, n, u), (Point3::new(x, y, 0.0), n, u));
+        cleared(&put(0.0), &put(3.0))
+    };
+    assert!(far(0.0) && !far(1e12));
+}

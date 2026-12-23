@@ -1,0 +1,220 @@
+//! **An implicit face's surface as a spline wall**, for [`super`] to read
+//! two implicit faces by its one rule: the rectangle of the surface's chart
+//! that holds the face, as the rational patch it is.
+//!
+//! A cylinder, cone, sphere and torus are each a line or a circle turned
+//! about an axis, so over a rectangle of its two parameters each is a
+//! rational patch exactly, `σ`: a product of rational arcs of degree two,
+//! or an arc and a line. The patch read is `σ` with its net rounded, and
+//! each point of it stands within [`Patch::off`] metres of `σ`'s at the same
+//! parameters.
+//!
+//! **What the rounding costs.** Let `γ` be a loop of the true section, `D`
+//! the disc it bounds in the rectangle, and `φ`, `φ̃` the partner's form over
+//! `σ` and over the patch, which differ by at most the pad `δ` in metres.
+//! `γ` meets no cell excluded or set aside, whose margin is past the band
+//! and `δ` within its zero. Where `φ` stands farther than `2δ` off zero
+//! somewhere in `D`, `φ̃` there is farther off zero than on `γ`, so it has a
+//! critical point inside `D`, and [`super`]'s argument holds of the patch as
+//! it stands. Where it does not, the two surfaces part by no more than
+//! `2δ` over all of `D`, a rounding, which is a touch at any band the pad is
+//! within.
+
+use core::f64::consts::{FRAC_PI_2, TAU};
+
+use geom::{Frame, NurbsSurface, Surface};
+use geom_core::spline::KnotVector;
+use geom_core::{Bounds, Interval, Point3, Real};
+
+use super::ends::FaceChart;
+use crate::ssi::boundary::ChartEnd;
+use crate::ssi::{ChartAxis, ChartSide};
+
+/// The widest turn one arc of a patch takes, a third of a circle: its
+/// middle weight is then a half at least.
+const ARC: f64 = TAU / 3.0;
+
+/// A patch, and how far its net's rounding may put a point of it off the
+/// surface, in metres.
+pub(super) struct Patch {
+    pub(super) wall: NurbsSurface<f64>,
+    pub(super) off: f64,
+    /// Whether each side of its rectangle bounds the face, so that no loop
+    /// inside the face reaches it: `[about the axis, along the meridian]`,
+    /// each `[low, high]`.
+    bounds: [[bool; 2]; 2],
+}
+
+/// A rational curve's clamped net: its degree, its interior knots each
+/// doubled, its points and their weights.
+struct Net<const N: usize> {
+    knots: KnotVector,
+    points: Vec<([Interval; N], Interval)>,
+}
+
+/// The rational arcs `(cos a, sin a)` for `a` over `(lo, hi)`.
+fn arcs((lo, hi): (f64, f64)) -> Option<Net<2>> {
+    let n = ((hi - lo) / ARC).ceil().max(1.0);
+    let count = n as usize;
+    let at = |k: usize| {
+        if k == count {
+            hi
+        } else {
+            lo + (hi - lo) * (k as f64 / n)
+        }
+    };
+    let mut knots = vec![0.0; 3];
+    let mut points = Vec::with_capacity(2 * count + 1);
+    let one = Interval::from_f64(1.0);
+    let on = |a: Interval| {
+        let (s, c) = a.sin_cos();
+        [c, s]
+    };
+    points.push((on(Interval::from_f64(at(0))), one));
+    for k in 0..count {
+        let (a, b) = (Interval::from_f64(at(k)), Interval::from_f64(at(k + 1)));
+        let half = Interval::from_f64(0.5);
+        let (_, w) = ((b - a) * half).sin_cos();
+        points.push((on((a + b) * half).map(|x| x / w), w));
+        points.push((on(b), one));
+        let knot = (k + 1) as f64 / n;
+        knots.extend([knot; 2]);
+    }
+    knots.push(1.0);
+    Some(Net {
+        knots: KnotVector::clamped(knots, 2).ok()?,
+        points,
+    })
+}
+
+/// The segment from `a` to `b`.
+fn segment(a: [Interval; 2], b: [Interval; 2]) -> Option<Net<2>> {
+    let one = Interval::from_f64(1.0);
+    Some(Net {
+        knots: KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).ok()?,
+        points: vec![(a, one), (b, one)],
+    })
+}
+
+impl Patch {
+    /// The patch of `surface` over `chart`, `slack` metres longer along the
+    /// meridian at each end the surface goes on past. `None` for a plane, a
+    /// spindle and a spline, for a cone's face on both its nappes, and for a
+    /// rectangle that is not finite.
+    pub(super) fn of(surface: &Surface<f64>, chart: &FaceChart<f64>, slack: f64) -> Option<Self> {
+        let finite = |(a, b): (f64, f64)| a.is_finite() && b.is_finite() && a < b;
+        if !finite(chart.turn) || !finite(chart.along) {
+            return None;
+        }
+        // Less than a whole turn.
+        let part = |(a, b): (f64, f64)| b - a < TAU;
+        let (lo, hi) = (chart.along.0 - slack, chart.along.1 + slack);
+        let p = Interval::from_f64;
+        // The meridian as `(distance off the axis, height)`.
+        let (frame, meridian, along): (Frame<f64>, Net<2>, _) = match *surface {
+            Surface::Cylinder { frame, radius } => {
+                let r = p(radius.get());
+                (frame, segment([r, p(lo)], [r, p(hi)])?, [true; 2])
+            }
+            Surface::Cone { frame, half_angle } => {
+                let (s, c) = p(half_angle.get()).sin_cos();
+                let at = |h: f64| [p(h) * s / c, p(h)];
+                // One nappe, ended at the apex where the face's heights
+                // reach it.
+                let (lo, hi, bounds) = if chart.along.0 > slack {
+                    (lo, hi, [true; 2])
+                } else if chart.along.1 < -slack {
+                    (lo, hi, [true; 2])
+                } else if chart.along.0 >= -slack && hi > 0.0 {
+                    (0.0, hi, [false, true])
+                } else if chart.along.1 <= slack && lo < 0.0 {
+                    (lo, 0.0, [true, false])
+                } else {
+                    return None;
+                };
+                (frame, segment(at(lo), at(hi))?, bounds)
+            }
+            Surface::Sphere { frame, radius } => {
+                let r = radius.get();
+                let latitude = |h: f64| {
+                    if h.abs() < r {
+                        ((h / r).asin(), true)
+                    } else {
+                        (FRAC_PI_2.copysign(h), false)
+                    }
+                };
+                let (from, to) = (latitude(lo), latitude(hi));
+                if from.0 >= to.0 {
+                    return None;
+                }
+                let mut arc = arcs((from.0, to.0))?;
+                for (at, _) in &mut arc.points {
+                    *at = at.map(|x| x * p(r));
+                }
+                (frame, arc, [from.1, to.1])
+            }
+            Surface::Torus { frame, ring } => {
+                let (major, minor) = (p(ring.major_radius()), p(ring.minor_radius()));
+                let mut arc = arcs(chart.along)?;
+                for ([out, up], _) in &mut arc.points {
+                    *out = major + *out * minor;
+                    *up = *up * minor;
+                }
+                (frame, arc, [part(chart.along); 2])
+            }
+            _ => return None,
+        };
+        let turn = arcs(chart.turn)?;
+        let (o, x, y, z) = (
+            frame.origin().map(p),
+            frame.u_ref().map(p),
+            frame.v_ref().map(p),
+            frame.axis().map(p),
+        );
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        // How far a point of the net stands off its own, the widest a
+        // weight is read of itself, and the net's reach from its first.
+        let (mut off, mut loose, mut reach) = (0.0_f64, 0.0_f64, 0.0_f64);
+        let finite_ends = |i: Interval| i.lo().is_finite() && i.hi().is_finite();
+        let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
+        let wide = |i: Interval| (i.hi() - mid(i)).max(mid(i) - i.lo());
+        for ([c, s], wu) in &turn.points {
+            for ([out, up], wv) in &meridian.points {
+                let q = o + (x * *c + y * *s) * *out + z * *up;
+                let w = *wu * *wv;
+                if !([q.x, q.y, q.z, w].into_iter().all(finite_ends) && w.lo() > 0.0) {
+                    return None;
+                }
+                let at = Point3::new(mid(q.x), mid(q.y), mid(q.z));
+                off = off.max(wide(q.x) + wide(q.y) + wide(q.z));
+                loose = loose.max(wide(w) / w.lo());
+                let first = *control.first().unwrap_or(&at);
+                reach = reach.max((at - first).norm());
+                control.push(at);
+                weights.push(mid(w));
+            }
+        }
+        // A point of the patch is a mean of the net's points by its weights.
+        // Each weight off by a share `loose` of itself moves the mean by no
+        // more than `2·loose/(1 − loose)` of the net's reach across.
+        let off = off + 8.0 * loose * reach;
+        let wall = NurbsSurface::new(turn.knots, meridian.knots, control, weights).ok()?;
+        Some(Self {
+            wall,
+            off,
+            bounds: [[part(chart.turn); 2], along],
+        })
+    }
+
+    /// Whether `side` of the patch's rectangle bounds the face.
+    pub(super) fn bounds(&self, side: ChartSide) -> bool {
+        let sides = match side.fixed {
+            ChartAxis::U => self.bounds[0],
+            ChartAxis::V => self.bounds[1],
+        };
+        match side.end {
+            ChartEnd::Low => sides[0],
+            ChartEnd::High => sides[1],
+        }
+    }
+}
