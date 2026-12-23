@@ -344,6 +344,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // it, its measure does not), one numeric decision; and each edge's
     // certification asks it of the edge first, 36 more.
     ("session_box_reach", [0, 37]),
+    ("session_box_stored_reach", [0, 46]),
     ("side_cylinders_cosurface", [2, 0]),
     ("side_planes_cosurface", [0, 2]),
     // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
@@ -588,6 +589,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // decision; and each edge's certification asks it of the
             // edge first, 24 more.
             ("session_box_reach", [0, 25]),
+            ("session_box_stored_reach", [0, 34]),
             ("side_cylinders_cosurface", [2, 0]),
             // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
             // the extrude mints each curved wall's radius through it

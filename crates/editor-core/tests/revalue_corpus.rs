@@ -585,15 +585,14 @@ fn holds_until_parting(
 /// `7464 → 7542` checks (the ask off reads main's pin, from SYM's re-pin
 /// with PR 9136's axial gate,
 /// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
-/// The session box's doors then asked every stored carrier length
-/// against the run's rounding reach (`session_box_stored_reach`): 100
-/// more decisions and 140 more checks before the parting, `3345 → 3445`
-/// compared and `7542 → 7682` checks, at every ε row.
+/// The session box's doors then asked each carrier's stored extent
+/// (`session_box_stored_reach`): 106 of the decisions compared are its,
+/// and the checks rose by 88, at every ε row.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (4415, 4061),
+        (4521, 4149),
         PerRow {
             at_1e6: 3008,
             at_1e9: 3034,
@@ -631,10 +630,9 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// edge's ask is one `session_box_reach` decision, read in the stream
 /// (choice or check) of the step that certifies the edge: measured, 51 of
 /// the boss's asks before the parting are choices and 42 checks, where
-/// the plate's split 78 and 78. The doors then asked every stored
-/// carrier length against the run's rounding reach
-/// (`session_box_stored_reach`): `2626 → 2697` compared and `4084 →
-/// 4173` checks, at every ε row.
+/// the plate's split 78 and 78. The doors then asked each carrier's
+/// stored extent (`session_box_stored_reach`): 65 of the decisions
+/// compared are its, and the checks rose by 67, at every ε row.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // The counts and floors are this row's since a point's rays left the
@@ -646,7 +644,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2948, 2540),
+        (3013, 2607),
         PerRow {
             at_1e6: 1968,
             at_1e9: 1873,
@@ -708,7 +706,7 @@ rows! {
 /// 1e-6 and 1e-12 the move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 /// The in-step comparison's count includes the session box's ask of
-/// each certified edge: 3093 compared.
+/// each certified edge and of each carrier's stored extent: 3125 compared.
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -717,7 +715,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3093,",
+            "compared: 3125,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],

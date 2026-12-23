@@ -151,11 +151,9 @@ M = [
     (
         "K3 recourse loosens without the last resort",
         SB,
-        """    "Recourse: model the piece with its carrier's points nearer the origin and its radii \\
-     shorter; or loosen the tolerance, ",
+        """     tolerance, ",
     geom_core::kernel_limit_last_resort!()""",
-        """    "Recourse: model the piece with its carrier's points nearer the origin and its radii \\
-     shorter; or loosen the tolerance",
+        """     tolerance",
     """
         "",
     ),

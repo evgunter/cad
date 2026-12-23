@@ -50,9 +50,9 @@ apex is past 731 km, in a file declaring 1e-7 m or looser: a 100 m tank
 narrowing 0.3 mm over 10 m, and a 200 mm tube narrowing 0.1 µm over 1 m.
 At the least ε it refused a 200 mm tube narrowing 0.05 mm over 1 m.
 
-`step-import`'s `generators_through` now holds the line at its foot by
-the seam where the door would not admit it at the apex, and at the apex
-otherwise (so a cone that reaches its apex keeps its bits). With that,
+`step-import`'s `generators_through` now holds a cylinder's and a cone's
+line at the foot of the point it runs through, and never at the frame's
+origin. With that,
 over ten sizes, three declared coincidences and both ε, every seamed
 frustum main imports imports, and so do some that main refuses.
 

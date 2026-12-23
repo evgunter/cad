@@ -189,8 +189,8 @@ its size and shape. In short:
   place along an axis and radius sum past 1 km.
 - **Slender cones from STEP files** were refused at both, through the
   seam line the importer anchored at the apex. The importer now holds
-  that line at its foot by the seam where the door would not admit the
-  apex (`step-import`'s `generators_through`), and every seamed frustum
+  a cone's and a cylinder's ruling at the foot of the point it runs
+  through (`step-import`'s `generators_through`), and every seamed frustum
   of the sweep that main imports imports.
 
 ## 5. The least ε in CI
