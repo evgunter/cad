@@ -1469,3 +1469,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 23:33Z **Merge 3 pushed** (1365c4308b: main f6c8ec80dd, gate 2d7db92975), compiles with every target, not yet run. Its conversions for PR 9769 read against the code: every uncertified read refuses. **PR 10100's head goes into merge 3, the torus reflex branch and the tangent site directly**, not by way of main, whose merges hold for PR 10065; the histories join when it lands. Merge 3 takes no main past f6c8ec80dd: PR 10065's enum port is merge 4's.
 
 2026-12-23 23:33Z PR 10258 merged to main (review rows for PRs 10028 and 10135; lint green, data only).
+
+2026-12-23 23:34Z **Two cylinder walls at a vertex:** the half rod is built (`embedgate/two-shared-sides` ce5ee4e640), both unions `Embedded` at three ε, no split count up over 91 asks; draft PR after sweep and the slow rows (M, one review). Ellipse rims written, uncompiled. The tangent site starts now on 10100's head.
