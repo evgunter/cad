@@ -5,7 +5,7 @@
 //! two part documents beside the assembly that pins them. The rows
 //! here pin the three display-layer claims — the open path wires a
 //! resolver under the directory rule; a hidden instance leaves the
-//! picture and the pick index but never the document or the tree; a
+//! picture and the pick index but never the document or the graph; a
 //! free-move probe admits only a shown space other than the world (DI5), moves every copy
 //! in it as one, draws visibly distinct, and is DISCARDED when the
 //! landing of a pin to the world says the space is gone.
@@ -23,10 +23,10 @@ use pncad::geom_core::Tol;
 use viewer::display::{self, AdmissionFault, DisplayFault};
 use viewer::frame;
 use viewer::marks;
+use viewer::nodes::RowStatus;
 use viewer::pickindex::IdMap;
 use viewer::scene::SceneMesh;
 use viewer::session::{DocSession, Refusal, Selection, SessionOp};
-use viewer::tree::RowStatus;
 
 // --- the resolver (deliverable 1) ---------------------------------
 
@@ -43,7 +43,7 @@ fn the_open_path_wires_a_resolver_and_the_assembly_evaluates() {
     );
     // The assembly actually evaluates: every row ok, and the product
     // gathers the three placed solids.
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert_eq!(
         rows.len(),
         4,
@@ -63,7 +63,7 @@ fn a_session_with_no_backing_file_resolves_nothing_and_refuses_typed() {
     let tol = Tol::witness();
     let bench = asm::bench("noresolver", tol);
     // The same document VALUE, held in memory: no file, so no store —
-    // the viewer's no-file refusal renders as the tree's badges.
+    // the viewer's no-file refusal renders as the graph's badges.
     let history = viewer::docio::open(&bench.asm_path, tol)
         .expect("the file opens")
         .0;
@@ -94,7 +94,7 @@ fn a_missing_part_document_refuses_typed_and_badges_the_row() {
     std::fs::remove_file(bench.dir.join(format!("{}.pncad", bench.post.id)))
         .expect("the post file removes");
     let session = asm::open_bench(&bench, tol);
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     let status_of = |id: RecipeNodeId| common::status_of(&rows, id);
     for post in [bench.post_a, bench.post_b] {
         match status_of(post) {
@@ -210,10 +210,10 @@ fn hiding_drops_scene_and_picks_but_keeps_tree_and_document() {
         index.ids_in(bench.post_a, 0),
         asm::index_of(&session).ids_in(bench.post_a, 0)
     );
-    // The tree KEEPS the row, and the document is untouched.
+    // The graph KEEPS the row, and the document is untouched.
     assert!(
-        session.tree_rows().iter().any(|row| row.id == bench.post_b),
-        "the tree keeps the hidden instance"
+        session.node_rows().iter().any(|row| row.id == bench.post_b),
+        "the graph keeps the hidden instance"
     );
     assert!(session.doc().node(bench.post_b).is_some());
     assert!(
@@ -472,7 +472,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
     assert_eq!(
         display::drawing_check(&measured, measure),
         Err(AdmissionFault::DrawsNothing {
-            node: viewer::tree::Named::of(&measured, measure)
+            node: viewer::nodes::Named::of(&measured, measure)
         }),
         "a node that IS in the document and draws nothing names itself"
     );
@@ -480,7 +480,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
     assert_eq!(
         display::drawing_check(doc, absent),
         Err(AdmissionFault::NoSuchNode {
-            node: viewer::tree::Named::of(doc, absent)
+            node: viewer::nodes::Named::of(doc, absent)
         }),
         "an id the document does not hold is the ABSENT refusal"
     );
@@ -496,7 +496,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
             .to_string(),
         format!(
             "{} builds no body and is no outline, so the picture draws nothing of it",
-            viewer::tree::spelled(&measured.spoken(measure))
+            viewer::nodes::spelled(&measured.spoken(measure))
         ),
     );
 }

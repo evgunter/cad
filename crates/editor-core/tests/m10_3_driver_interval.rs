@@ -103,8 +103,7 @@ pub(crate) fn unit_square() -> LoopProgram<Formula> {
 /// **The slab**: a square extruded by a depth that is a document
 /// parameter. A depth is signed, so over a box that straddles zero the
 /// extrude builds on both sides and refuses definitely only in its
-/// coincidence zone, which the driver prices `Budget` at the floor
-/// (`work/verdict/coincidence-zone-priced-budget-at-the-floor.md`).
+/// coincidence zone.
 pub(crate) fn slab(nominal: f64, half: f64) -> ProfileDoc {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {

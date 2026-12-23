@@ -420,10 +420,21 @@ The fourth has one question and one answer, for every reader:
   near a vertex would be counted twice.
 - **A root is solved or proposed.** A closed form gives a root that
   later work may differentiate. A search gives a proposal: a candidate,
-  and the bracket that it is proved to lie in. Where it stands, on its
-  span or in a face, is decided for every point of that bracket, or
-  refused. It is stored through one door, which each scalar passes in
-  its own way (DL5.2, DL5.3).
+  and the bracket that it is proved to lie in. Where it stands on its
+  span is decided for every point of that bracket, or refused. It is
+  stored through one door, which each scalar passes in its own way
+  (DL5.2, DL5.3).
+- **A crossing's side of a face's boundary is asked of the span.** Where
+  the span is certified to stay on the surface from the crossing to a
+  point where it meets the boundary, the two are one meeting, and it
+  stands at that point (DL5.2). Where the span leaves the surface in
+  between, the boundary point belongs to another crossing. Where the
+  span is shown to meet no part of the boundary so, the crossing's own
+  point says which side it is on. Where neither is shown, or two such
+  points are decided apart, the reading refuses. Today `Stored::near`
+  gives the part of the span to read, `Stored::until` decides what lies
+  in between, and `stored_beside` gives the point's parameter the
+  tangent of the equation that it solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
   distance.

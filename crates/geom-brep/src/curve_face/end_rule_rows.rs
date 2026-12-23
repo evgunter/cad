@@ -570,3 +570,84 @@ fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
         "the run's pieces read from the root's enclosure do not certify it: run {run:?}"
     );
 }
+
+/// **A run between two of a span's points stays, leaves, or is neither
+/// shown** ([`super::carrier_distance::between`]), on a unit circle whose top
+/// stands `over` zero bands above the plane `z = 0`.
+///
+/// - Nine tenths of a band over at the top, between its two crossings: within
+///   the zero throughout. `Stays`.
+/// - Five over: in the band's gap, and never past it. `Undecided`, with the
+///   diagnosis.
+/// - Twenty over, between places five over and well under the plane: the
+///   run's middle reads in the gap, and a later one off. `Leaves`.
+///
+/// Mutant: a middle in the gap ending the walk, red at the third.
+#[test]
+fn a_run_between_two_points_stays_leaves_or_is_undecided() {
+    use super::carrier_distance::{Between, between};
+    let plane = Surface::Plane { frame: frame() };
+    let read = |over: f64, from: f64, to: f64| {
+        // The circle turns from its top; a place `h` zero bands under the top
+        // stands at about `√(2h·ε)`.
+        let circle = Curve3::Circle(geom::Circle::new(
+            Frame::new(
+                Point3::new(0.0, 0.0, over * eps() - 1.0),
+                Vec3::unit_y(),
+                Vec3::unit_z(),
+            ),
+            geom_core::Size::fixture(1.0),
+        ));
+        let turn = |under: f64| under.signum() * (2.0 * under.abs() * eps()).sqrt();
+        between(&plane, &circle, (turn(from), turn(to)), band())
+    };
+    assert!(matches!(read(0.9, -0.9, 0.9), Between::Stays));
+    assert!(matches!(read(5.0, -5.0, 5.0), Between::Undecided(Some(_))));
+    // The middle is half the far place's turn: a quarter of its fall.
+    assert!(matches!(read(20.0, 0.0, 60.0), Between::Leaves));
+}
+
+/// **`Stays` rests on a bound over each piece, never on its middle alone**
+/// (re-read of PR 9799). A unit circle square to the plane `z = 0`, centred
+/// on it, read over a whole turn between two of its crossings: the run's
+/// middle is the crossing between them, on the plane, and its quarters
+/// stand a metre off.
+///
+/// Mutant: a piece whose middle reads zero settled with no bound, red
+/// (`Stays`).
+#[test]
+fn a_run_whose_middle_is_on_the_surface_is_not_read_as_staying_by_it() {
+    use super::carrier_distance::{Between, between};
+    let plane = Surface::Plane { frame: frame() };
+    let circle = Curve3::Circle(geom::Circle::new(
+        Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_z()),
+        geom_core::Size::fixture(1.0),
+    ));
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let got = between(&plane, &circle, (quarter, 5.0 * quarter), band());
+    assert!(matches!(got, Between::Leaves), "{got:?}");
+}
+
+/// **A cone's bend is charged to a piece's bound** (re-read of PR 9799). A
+/// line touches the cone of half angle `π/4` at slant `√2` and runs round
+/// it, square to the ruling: its middle is on the cone with no slope, and `s`
+/// along it stands some `0.35·s²` off. The run's ends stand ten escalations
+/// off.
+///
+/// Mutant: a cone read with no reach, so with no curl in a piece's bound,
+/// red (`Stays`).
+#[test]
+fn a_line_touching_a_cone_is_not_read_as_staying_on_it() {
+    use super::carrier_distance::{Between, between};
+    let cone = Surface::Cone {
+        frame: frame(),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+    };
+    let line = Curve3::line(
+        Point3::new(1.0, 0.0, 1.0),
+        geom::stated_direction(Vec3::unit_y()),
+    );
+    let end = (30.0 * band().escalate()).sqrt();
+    let got = between(&cone, &line, (-end, end), band());
+    assert!(matches!(got, Between::Leaves), "{got:?}");
+}

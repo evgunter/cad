@@ -1,9 +1,10 @@
 //! **A conic arc's floors read a floor under every point of a box**:
 //! [`ConicArc::distance_floor`], which a segment's miss of a loop arc
 //! (`segment_misses`) reads, and the arc's cover's nearest distance
-//! (`crate::cover::arc_cover`), which the containment touch gate and the
-//! clearance cell door read through
-//! `containment::arc_distance_floor`. Each is taken as a
+//! (`crate::cover::arc_cover`), which the containment touch gate reads
+//! through `containment::arc_distance_floor`, and the clearance cell door,
+//! off a cover its lifted edge keeps, through
+//! `containment::held_arc_floor`. Each is taken as a
 //! lower bound on the distance from the arc of every point the reading's
 //! box holds, so a reading above one of them is a wrong answer, not a
 //! refusal.

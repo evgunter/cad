@@ -3473,7 +3473,9 @@ impl DoorCheck for PcurveCheck {
     }
 }
 
-pub use crate::recourse::{FITTED_GRADE_DOOR_RECOURSE, PLACEHOLDER_RECOURSE, fitted_door_recourse};
+pub use crate::recourse::{
+    FITTED_GRADE_DOOR_RECOURSE, PENDING_SURFACE_RECOURSE, fitted_door_recourse,
+};
 
 /// How a refusal of a [`PcurveCheck`] ends: as a span decision read on
 /// the image where the check restates one ([`SpanDecision`]), and
@@ -16283,6 +16285,7 @@ fn spiric_off_own_chart(why: &'static str) -> OffChart {
 // Check 4's per-arm lemma, swept, in a module of its own so the per-file
 // test gate can skip the sweep without skipping the deterministic rows.
 mod closed_bound;
+mod held_row;
 pub(crate) mod patch;
 pub mod projected;
 mod rate;
@@ -16290,6 +16293,7 @@ mod speed;
 pub(crate) mod spline_incidence;
 mod stated;
 mod trig;
+pub use held_row::{HeldRow, span_piece};
 pub use projected::{
     FramedCarrier, PoleEnd, ProjectedChart, ProjectedImage, SectorChannel, SingularEnds,
     reads_singular_ends,

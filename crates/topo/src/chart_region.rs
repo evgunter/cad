@@ -160,6 +160,7 @@ use geom_core::{
 use crate::body::Body;
 use crate::entity::{FaceKey, HalfEdgeKey, LoopKey};
 use crate::ray_walk::{self, ParityRows, RayFault};
+use crate::stands::Strict;
 use crate::validate::{decide, decide_nonzero, decide_positive};
 
 /// The certified overlap answer (both outcomes are *definite*; every
@@ -415,6 +416,12 @@ pub(crate) const EDGE_SCALE_RECOURSE: &str =
 /// What [`ChartRegionError::Escalated`] leaves undecided.
 pub(crate) const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
 
+impl ray_walk::AttemptRefusal for ChartRegionError {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        ray_walk::ending_of(self.refusal())
+    }
+}
+
 impl ChartRegionError {
     /// **This refusal's standing** ([`geom_core::ladder::Refusal`]), by
     /// the `[failure.taxonomy]` row each variant's doc puts it in.
@@ -644,7 +651,7 @@ impl ChartRegionError {
                 f,
                 "chart-region: face {face}: {}. {}",
                 geom_brep::PENDING_SURFACE,
-                crate::pcurves::PLACEHOLDER_RECOURSE
+                crate::pcurves::PENDING_SURFACE_RECOURSE
             ),
             Self::NoOutline(_) => write!(
                 f,
@@ -3534,7 +3541,8 @@ fn point_in_polygon<T: Decide>(
     if ray_walk::on_boundary(poly, q, &ROWS, band).map_err(escalate)? {
         return Ok(PolyContainment::OnBoundary);
     }
-    let inside = ray_walk::walk(
+    let side = ray_walk::walk(
+        "chart_region_point_read",
         &SCHEDULE_2D,
         |r| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
@@ -3545,13 +3553,13 @@ fn point_in_polygon<T: Decide>(
                 ray_walk::ray_verdict(poly, q, d, side_axis, &ROWS, band),
                 escalate,
             )
+            .map(Strict::of_inside)
         },
         || ChartRegionError::RayExhausted,
     )?;
-    Ok(if inside {
-        PolyContainment::In
-    } else {
-        PolyContainment::Out
+    Ok(match side {
+        Strict::In => PolyContainment::In,
+        Strict::Out => PolyContainment::Out,
     })
 }
 
