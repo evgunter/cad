@@ -505,6 +505,141 @@ fn the_recorded_pipes_along_the_tangent_read_transverse() {
     );
 }
 
+/// **A pose whose core passes `k` from the partner's axis** at its angle
+/// `near`, a circle's or a cone's, and whose level stands `off` from the
+/// spine distance there: beside the axis the foot turns about it, by half a
+/// turn in some `k/R` of the core. Whether the distance has a critical
+/// value there depends on how the core leans on the axis, and the draw
+/// leaves that open.
+fn pose_by_the_axis(g: &mut fuzz::Rng, cone: bool, k: f64, off: f64) -> Option<Pose> {
+    let tol = Tol::witness();
+    let big = g.log_uniform(0.1, 30.0);
+    let axis = unit_vector(g);
+    let u_ref = square_to(g, axis);
+    let center = Point3::new(0.0, 0.0, 0.0);
+    let near = g.range(0.0, TAU);
+    let v = axis.cross(u_ref);
+    let radial = u_ref * near.cos() + v * near.sin();
+    let tangent = v * near.cos() - u_ref * near.sin();
+    let partner_axis = unit_vector(g);
+    let across = partner_axis.cross(tangent);
+    if across.norm() < 0.1 {
+        return None;
+    }
+    let up = big * g.range(0.2, 1.5) * if g.unit() < 0.5 { 1.0 } else { -1.0 };
+    let o = center + radial * big + across.normalize() * (k * big) - partner_axis * up;
+    let frame = geom::Frame::new(o, partner_axis, square_to(g, partner_axis));
+    let ring = |big: f64, r: f64| geom::RingTorus::fixture(big, r, tol);
+    let (minor, partner) = if cone {
+        let half_angle = g.range(0.15, 1.4);
+        let half_angle_of = geom::HalfAngle::fixture(half_angle);
+        (
+            up.abs() * half_angle.sin() + off,
+            Surface::Cone {
+                frame,
+                half_angle: half_angle_of,
+            },
+        )
+    } else {
+        let big2 = big * g.log_uniform(0.3, 3.0);
+        let r = big * g.log_uniform(0.02, 0.9);
+        let level = big2.hypot(up) + off;
+        let rc = if level > r { level - r } else { r - level };
+        if rc < 1e-3 * big || rc > 0.9 * big2 {
+            return None;
+        }
+        (
+            r,
+            Surface::Torus {
+                frame,
+                ring: ring(big2, rc),
+            },
+        )
+    };
+    if minor < 1e-3 * big || minor > 0.95 * big {
+        return None;
+    }
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(center, axis, u_ref),
+        ring: ring(big, minor),
+    };
+    let what = format!("{k:e} from the axis: {torus:?}, {partner:?}");
+    Some(Pose {
+        torus,
+        partner,
+        near,
+        what,
+    })
+}
+
+/// How far past the band's outer edge a pose beside the axis is decided:
+/// within a few ε of the axis the foot has turned by a finite angle, which
+/// the bound on the skew takes at its most. The most seen undecided is
+/// `1.15`, over some 12,500 poses (2026-12-23).
+const BY_THE_AXIS: f64 = 1.5;
+
+/// **A core that passes by the partner's axis reads no side its gap
+/// contradicts, and is decided clear of the band.** Half the poses are set
+/// back on a level of a true critical value, and half are left at the
+/// distance the core passes at, critical or not.
+///
+/// Mutants: the bound that holds whatever the foot's azimuth
+/// (`Round::askew`) dropped from a cell's skew, and `ρ` read past the band
+/// where the slope's bound only divides by it, each of which leaves a pose
+/// clear of tangency undecided.
+#[test]
+fn a_core_by_the_partners_axis_reads_no_side_its_gap_contradicts() {
+    let mut g = fuzz::start("torus_gap_near_tangent::by_the_axis");
+    let mut tally = [[0usize; 3]; 2];
+    for k in 0..fuzz::scaled(80) {
+        let cone = k % 2 == 1;
+        let eps = [1e-6, 1e-9, 1e-12][(k / 2) % 3];
+        let band = Band::linear_at(Tol::witness(), eps).unwrap();
+        let off = g.log_uniform(1e-2 * band.zero(), 30.0 * band.escalate())
+            * if g.unit() < 0.5 { 1.0 } else { -1.0 };
+        let by = g.log_uniform(1e-10, 1e-2);
+        let Some(mut pose) = pose_by_the_axis(&mut g, cone, by, off) else {
+            continue;
+        };
+        let gap_of = |p: &Pose| Truth::of(&p.torus, &p.partner).gap(p.near);
+        if g.unit() < 0.5 {
+            let slipped = gap_of(&pose);
+            let Some(back) = [slipped, -slipped]
+                .into_iter()
+                .filter_map(|by| relevelled(&pose, by))
+                .min_by(|a, b| gap_of(a).total_cmp(&gap_of(b)))
+                .and_then(|p| relevelled(&p, off))
+            else {
+                continue;
+            };
+            pose = back;
+        }
+        let Some(got) = read(&pose, band) else {
+            continue;
+        };
+        let (gap, lost) = (gap_of(&pose), rounding(&pose.torus, &pose.partner));
+        let said = || {
+            format!(
+                "pose {k} at ε {eps:e}, {by:e} from the axis, its true gap {gap:e}, read \
+                 {got:?}: {}; {}",
+                pose.what,
+                fuzz::replay()
+            )
+        };
+        match got {
+            Some(true) => assert!(gap <= band.zero() + lost, "{}", said()),
+            Some(false) => assert!(gap >= band.escalate() - lost, "{}", said()),
+            None => assert!(gap < BY_THE_AXIS * band.escalate(), "{}", said()),
+        }
+        tally[usize::from(cone)][match got {
+            Some(true) => 0,
+            Some(false) => 1,
+            None => 2,
+        }] += 1;
+    }
+    println!("[by the partner's axis] tangent, transverse, undecided, by kind: {tally:?}");
+}
+
 // ---------------------------------------------------------------------
 // Far from the world origin
 // ---------------------------------------------------------------------
@@ -529,11 +664,11 @@ fn relevelled(pose: &Pose, by: f64) -> Option<Pose> {
     let grow = |s: &mut Surface<f64>| match s {
         Surface::Cylinder { radius, .. } => {
             let r = radius.get() + by;
-            (r > 0.0).then(|| *radius = geom::Radius::fixture(r, tol))
+            (r > 1e-3).then(|| *radius = geom::Radius::fixture(r, tol))
         }
         Surface::Torus { ring, .. } => {
             let (big, r) = (ring.major_radius(), ring.minor_radius() + by);
-            (r > 0.0 && r < big).then(|| *ring = geom::RingTorus::fixture(big, r, tol))
+            (r > 1e-3 && r < 0.95 * big).then(|| *ring = geom::RingTorus::fixture(big, r, tol))
         }
         _ => unreachable!("a cylinder or a torus"),
     };

@@ -138,8 +138,14 @@ pub fn bisect_within<P, R>(
 }
 
 /// [`bisect_within`], breadth first: every piece of one size is read
-/// before any half of one. For a walk whose answer may lie anywhere and
-/// whose budget one stretch that no cut settles could spend.
+/// before any half of one.
+///
+/// **Which order.** Depth first where the first answer along the parameter
+/// is the one wanted, or where every stretch settles: it holds few pieces
+/// at once and reads in order. Breadth first where any answer will do and a
+/// stretch may never settle, a distance inside the ambiguity band along a
+/// run of the curve: depth first spends the whole budget in that stretch,
+/// and never reads the answer past it.
 ///
 /// # Errors
 ///

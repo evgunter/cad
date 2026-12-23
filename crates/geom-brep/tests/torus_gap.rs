@@ -849,7 +849,9 @@ fn tube_circles_at_scale(g: &mut fuzz::Rng, b: geom_core::Band, poses: usize) {
 /// the least distances stand past the zero band from the level `|r₁ − r₂|`,
 /// and the greatest one between them stands in it (`0.290` and `0.708` of
 /// ε = 1e-6, worked at 50 digits), so the pair is tangent. The search at
-/// scale's own draws.
+/// scale's own draws. Mutant: the cells walked depth first, which spends the
+/// budget where the distance stands in the ambiguity band before it reaches
+/// the maximum.
 #[test]
 fn a_maximum_between_two_near_touches_reads_tangent() {
     let ring = |[c, a, u]: [[f64; 3]; 3], big: f64, r: f64| {

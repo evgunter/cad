@@ -469,9 +469,15 @@ impl<T: Decide> Sweep<'_, T> {
         let big = self.core.circle.radius();
         let (two, three) = (T::from_f64(2.0), T::from_f64(3.0));
         let far = r.reach + reach;
+        // Proved, not decided on the band: `ρ_lo` is a divisor and no
+        // reading of the pose, so any positive one holds the bound.
         let smooth_lo = |rho: T| {
-            self.positive_as(self.rows.smooth(), Margin::of(rho - reach))
-                .then_some(rho - reach)
+            let lo = rho - reach;
+            matches!(
+                prove(self.rows.smooth(), Margin::sign_of(lo)),
+                Ok(Sign::Positive)
+            )
+            .then_some(lo)
         };
         let rho3 = |lo: T| {
             (three * big.powi(2) + lo * big) / lo

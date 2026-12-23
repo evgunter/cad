@@ -51,11 +51,11 @@ fn rotation(frame: &geom::Frame<f64>) -> [V3; 2] {
     [step[0], step[1]]
 }
 
-/// **What `f64` can lose on a pose's gap**: [`ROUNDING_ULPS`] ulps of the
-/// pose's own size, its two spines' radii, its two offsets and how far its
-/// anchors stand apart. The sweep is plain `f64`, so a gap this near an edge
-/// of the band may be read on either side of that edge. The pose's distance
-/// from the world origin is not in it.
+/// **The rounding of a pose's own size**: [`ROUNDING_ULPS`] ulps of its two
+/// spines' radii, its two offsets and how far its anchors stand apart. The
+/// sweep is plain `f64`, so a gap this near an edge of the band may be read
+/// on either side of that edge. It is no share of ε: at a metre it is some
+/// `10⁻¹⁵`. The pose's distance from the world origin is not in it.
 pub(crate) fn rounding(t: &Surface<f64>, partner: &Surface<f64>) -> f64 {
     let extent = |s: &Surface<f64>| match s {
         Surface::Torus { ring, .. } => ring.major_radius() + ring.minor_radius(),
@@ -67,7 +67,9 @@ pub(crate) fn rounding(t: &Surface<f64>, partner: &Surface<f64>) -> f64 {
     ROUNDING_ULPS * f64::EPSILON * (extent(t) + extent(partner) + apart)
 }
 
-/// About four times the most a draw of the searches has shown.
+/// The most a reading was seen past an edge is `0.44` ulp, over some 75,000
+/// readings at ε 1e-12 (twelve runs of the two searches at
+/// `CAD_FUZZ_EFFORT=20`, 2026-12-23).
 const ROUNDING_ULPS: f64 = 2.0;
 
 #[derive(Clone, Copy)]
