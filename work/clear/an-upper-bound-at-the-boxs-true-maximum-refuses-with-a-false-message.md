@@ -8,6 +8,7 @@ closed: 2026-12-23
 priority: P3
 cost: M
 branch: clear/wall-at-its-bound
+pr: 10161
 ---
 
 
