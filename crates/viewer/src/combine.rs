@@ -34,7 +34,7 @@ use pncad::select::SplitHalf;
 use pncad::topo::BooleanOp;
 
 use crate::seats::{
-    FaceRole, PlaneRole, Port, Seat, SeatError, SeatEvent, Seats, pick_said, picks_line,
+    FaceRole, PlaneRole, Port, Seat, SeatError, SeatEvent, Seated, Seats, pick_said, picks_line,
 };
 use crate::session::{
     AssertedClaim, AssertedSeat, BooleanSpec, FaceSelection, PartSelectSpec, PatternDirection,
@@ -234,15 +234,6 @@ impl BooleanTool {
             .collect()
     }
 
-    /// The held picks' names, in [`Self::picks`]' order.
-    pub(crate) fn picked(&self) -> Vec<String> {
-        self.held
-            .each()
-            .into_iter()
-            .map(|(_, (node, _))| crate::tree::spelled(node))
-            .collect()
-    }
-
     /// Whether anything is held.
     pub fn is_empty(&self) -> bool {
         self.held.each().is_empty()
@@ -254,18 +245,23 @@ impl BooleanTool {
     /// ([`crate::seats::picks_line`]), each pick said by `by` as a seat
     /// says one ([`crate::seats::pick_said`]).
     pub fn line(&self, by: Speaker<'_>) -> Sentence {
+        picks_line(self.seated(by))
+    }
+
+    /// The line's items: each pick by its role, an open seat's `None`.
+    pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
         let said = |i: usize| {
             self.held
                 .at(i)
                 .map(|(node, port)| pick_said(by, node, port, self.seat(i)))
         };
         match &self.held {
-            BooleanPicks::Members(members) => {
-                picks_line((0..members.len()).map(|i| (self.pick_called(i), said(i))))
-            }
-            BooleanPicks::Cut { tools, .. } => {
-                picks_line((0..=tools.len().max(1)).map(|i| (self.pick_called(i), said(i))))
-            }
+            BooleanPicks::Members(members) => (0..members.len())
+                .map(|i| (self.pick_called(i), said(i)))
+                .collect(),
+            BooleanPicks::Cut { tools, .. } => (0..=tools.len().max(1))
+                .map(|i| (self.pick_called(i), said(i)))
+                .collect(),
         }
     }
 
@@ -744,17 +740,16 @@ impl PlaneSeats {
         self.plane.respeak(doc);
     }
 
-    /// **The panel's held-picks line**: the body seat and the plane,
+    /// **The panel's held-picks line, by item**: the body seat and the plane,
     /// each said by `by` — the body seat's node (the body a click on a
     /// copy seats), the plane on the copy it was clicked on, or as the
     /// variable it is. A node `by` does not hold is said as the tool
     /// kept it.
-    fn line(&self, by: Speaker<'_>) -> Sentence {
-        let body = self.seats.said(by, 0);
-        picks_line([
-            (self.seat.name(), body),
-            (self.plane.role.name(), self.plane.said(by)),
-        ])
+    fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
+        vec![
+            (self.seat.name().to_owned(), self.seats.said(by, 0)),
+            (self.plane.role.name().to_owned(), self.plane.said(by)),
+        ]
     }
 }
 
@@ -913,7 +908,12 @@ impl<E: PlaneEdit> PlaneTool<E> {
 
     /// **The panel's held-picks line** ([`PlaneSeats`]).
     pub fn line(&self, by: Speaker<'_>) -> Sentence {
-        self.held.line(by)
+        picks_line(self.seated(by))
+    }
+
+    /// The line's items ([`PlaneSeats`]).
+    pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
+        self.held.seated(by)
     }
 
     /// **The one committed edit**: `E`'s, over the held body and
@@ -1572,6 +1572,23 @@ impl RepickTool {
     /// **The panel's held-picks line**: the slot, by its label, and
     /// what it is to read, said by `by`.
     pub fn line(&self, by: Speaker<'_>) -> Sentence {
+        picks_line([self.seated(by)])
+    }
+
+    /// How many picks are held: a set's each.
+    pub(crate) fn count(&self) -> usize {
+        match &self.held {
+            Repicking::Edges(tool) => tool.count(),
+            Repicking::Faces(tool) => tool.faces().len(),
+            Repicking::Seat(_)
+            | Repicking::Plane(_)
+            | Repicking::Reference { .. }
+            | Repicking::Frame(_) => 1,
+        }
+    }
+
+    /// The line's one item.
+    pub(crate) fn seated(&self, by: Speaker<'_>) -> Seated {
         let label = self.slot.label();
         let said = match &self.held {
             Repicking::Seat(seats) => seats.said(by, 0),
@@ -1593,7 +1610,7 @@ impl RepickTool {
             }),
             Repicking::Faces(tool) => tool.target().map(|_| tool.line(by)),
         };
-        picks_line([(label.as_str(), said)])
+        (label, said)
     }
 
     /// **The one committed edit**: the slot written with what is held
@@ -2124,6 +2141,11 @@ impl AssertionTool {
     /// **The panel's held-picks line**: each seat said by `by` — a body
     /// as a seat says its node, a face as the chrome says a held pick.
     pub fn line(&self, by: Speaker<'_>) -> Sentence {
+        picks_line(self.seated(by))
+    }
+
+    /// The line's items.
+    pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
         let said = |i: usize| match &self.picks[i] {
             Some(AssertedPick::Body(node)) => {
                 Some(pick_said(by, node, &Port::ALONE, asserted(i).0))
@@ -2132,10 +2154,9 @@ impl AssertionTool {
             Some(AssertedPick::Minted(reference)) => Some(minted_said(reference, by)),
             None => None,
         };
-        picks_line([
-            (asserted(0).1.name(), said(0)),
-            (asserted(1).1.name(), said(1)),
-        ])
+        (0..2)
+            .map(|i| (asserted(i).1.name().to_owned(), said(i)))
+            .collect()
     }
 
     /// **The one committed edit**: `claim` between the two seats, or a
@@ -3144,15 +3165,21 @@ impl LoftTool {
     /// skin order, one more said open while fewer than two are held,
     /// each said by `by` as a seat says its pick.
     pub fn line(&self, by: Speaker<'_>) -> Sentence {
-        let shown = self.sections.len().max(2);
-        picks_line((0..shown).map(|i| {
-            (
-                pncad::document::OperandSlot::Section(i).label(),
-                self.sections
-                    .get(i)
-                    .map(|node| pick_said(by, node, &Port::ALONE, Seat::LoftSection)),
-            )
-        }))
+        picks_line(self.seated(by))
+    }
+
+    /// The line's items.
+    pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
+        (0..self.sections.len().max(2))
+            .map(|i| {
+                (
+                    pncad::document::OperandSlot::Section(i).label(),
+                    self.sections
+                        .get(i)
+                        .map(|node| pick_said(by, node, &Port::ALONE, Seat::LoftSection)),
+                )
+            })
+            .collect()
     }
 
     /// The survival step ([`crate::seats`]): a section whose node left
