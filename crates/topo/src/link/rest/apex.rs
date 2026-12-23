@@ -105,8 +105,8 @@ pub(super) fn at_apex<T: Decide>(
 /// A ruling's side of a plane at the nappe's arm
 /// ([`metric::rise_sign`]): every ruling a nappe reads is one
 /// ([`at_apex`]).
-fn rise_sign<N: geom_core::decision::Names, T: Decide>(
-    name: N,
+fn rise_sign<T: Decide>(
+    name: LinkRead,
     arm: geom_brep::LeverBounds<T>,
     (u, n): (Vec3<T>, Vec3<T>),
     rd: Reading<T>,
@@ -154,7 +154,7 @@ fn off_planes<T: Decide>(
             };
             if matches!(
                 metric::settle_charged_at_arm(
-                    (LinkRead::Plane.key(), LinkRead::NappeStraddle),
+                    (LinkRead::Plane, LinkRead::NappeStraddle),
                     l,
                     rd.band,
                     |at| {
@@ -173,7 +173,7 @@ fn off_planes<T: Decide>(
             // the direction toward them is the plane's normal off the
             // axis, normalized.
             let spread = metric::settle_at_arm(
-                (LinkRead::OffsetTie.key(), LinkRead::NappeStraddle),
+                (LinkRead::OffsetTie, LinkRead::NappeStraddle),
                 l,
                 |at| circle(at)[1],
                 plain,
@@ -387,7 +387,7 @@ fn whole_nappes<T: Decide>(
             halves.push(&lobes[j]);
             let [(d0, _), (d1, _)] = a.ends;
             let apart = metric::settle_at_arm(
-                (LinkRead::OffsetTie.key(), LinkRead::NappeStraddle),
+                (LinkRead::OffsetTie, LinkRead::NappeStraddle),
                 l,
                 |at| Distance::apart_at(d0.unit(), d1.unit(), at),
                 Reading::plain(rd.band),

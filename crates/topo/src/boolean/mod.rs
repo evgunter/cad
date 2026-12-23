@@ -536,8 +536,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         return Some(match read {
             // The end rule's run, read on the face's carrier
             // (`geom_brep::curve_face::carrier_distance::run_within`): whether
-            // a crossing is its edge's end's.
-            R::Run | R::At | R::OffAxis | R::Plane => CrossingDecision::OnEdge.subject(),
+            // a crossing is its edge's end's, or one meeting with a place
+            // the edge meets the face's boundary
+            // (`curve_face::Stored::until`).
+            R::Run | R::Off | R::At | R::OffAxis | R::Plane => CrossingDecision::OnEdge.subject(),
             _ => return None,
         });
     }
@@ -3937,6 +3939,21 @@ pub enum PoisonedDatum {
 
 /// What is not read where an edge crosses a face beside the face's boundary
 /// ([`BooleanError::CurvedPierceUnsupported`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home). A Rust
+/// caller can already name and match it, since `pncad` re-exports `topo`
+/// whole. The Python door says which refusal it rides in
+/// (`curved_pierce_unsupported`) and carries its sentence, which says what
+/// is not read. Publishing it owes the CUR3 property row
+/// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
+/// Python word per arm, both the façade crate's to write.
+///
+/// **The falsifier is a Python caller who must act on which of the three
+/// is not read** without reading the sentence. All three sentences end in
+/// one recourse, `geom_core::MOVE_RECOURSE`. When the façade carries the
+/// reading, delete this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrimUnread {
     /// The edge comes within the band of the boundary at two places decided

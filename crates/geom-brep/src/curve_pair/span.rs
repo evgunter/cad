@@ -174,6 +174,8 @@ use geom_core::k_stats::{self, decide_reported, straddle};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
+use crate::curve_face::carrier_distance::Run;
+
 geom_core::decisions! {
     /// Where a point of an edge's carrier stands on the edge's span.
     pub enum SpanRead {
@@ -1157,7 +1159,7 @@ impl<'a, T: Decide> Span<'a, T> {
     pub fn place_root(
         &self,
         t: T,
-        mut joined: impl FnMut(SpanEnd, (T, T)) -> bool,
+        mut joined: impl FnMut(SpanEnd, Run<T>) -> bool,
         band: Band,
     ) -> Result<RootPlace<T>, Indeterminate> {
         if !self.ended {
@@ -1289,7 +1291,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 _ => a,
             };
             let to = self.end(end).0;
-            let got = joined(end, (at, to)).then(|| EndRun {
+            let got = joined(end, Run { root: at, end: to }).then(|| EndRun {
                 at,
                 run: (at.min(to), at.max(to)),
             });

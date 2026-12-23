@@ -71,7 +71,10 @@ macro_rules! row {
                     "{what}, {order}: faces, rings, skipped merges ({:?})",
                     made.naming.merge_skipped
                 );
-                let asked = |name: Option<&str>| name.is_some_and(|n| n.starts_with("ring_place_"));
+                let asked = |name: Option<&str>| {
+                    name.and_then(<topo::RingPlaceRead as geom_core::decision::Decision>::of_key)
+                        .is_some()
+                };
                 assert!(
                     log.verdicts.iter().any(|v| asked(Some(v.predicate))),
                     "{what}, {order}: the merge asked the ring door"
