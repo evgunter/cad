@@ -2266,3 +2266,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+- 2026-12-23 22:23Z — safety check: every lane works or waits on a review. 10215 compiles merged with main at `3a06d87f9d` (after 9946). `sectarms/r3-node-ends-main` is pushed (a392f224ed), its 1e-9 suite being read. Main merged into this branch. (SECTARMS orchestrator)
