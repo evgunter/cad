@@ -941,8 +941,9 @@ fn place_callouts(
 }
 
 /// **Where each callout stands, none over another**: one pass over the
-/// callouts sorted docked first, then by where each wants to stand, top
-/// to bottom. Each takes the free place nearest the one it wants
+/// callouts sorted docked first, those with no point on the model before
+/// those whose point is out of view, then by where each wants to stand,
+/// top to bottom. Each takes the free place nearest the one it wants
 /// (above its anchor, or under the docked ones already placed), inside
 /// `rect` less a gap, clear by a gap of every callout placed before it
 /// and of the square about each of their anchors, so what a callout
@@ -977,8 +978,10 @@ fn place_each(
         .collect();
     let mut order: Vec<usize> = (0..wanted.len()).collect();
     let rank = |i: usize| match wanted[i].stands {
-        Stands::Docked => 0,
-        Stands::Over(_) => 1,
+        // One with no point on the model never leaves the edge, so one
+        // whose point has left the view docks after it, and moves none.
+        Stands::Docked => u8::from(wanted[i].sited),
+        Stands::Over(_) => 2,
     };
     order.sort_by(|&a, &b| {
         (rank(a), desired[a].top(), desired[a].left())
@@ -6499,6 +6502,28 @@ mod callout_leader_tests {
         let places = place_callouts(rect, &wanted, line_in(rect));
         let drawn: Vec<bool> = places.iter().map(Option::is_some).collect();
         assert_eq!(drawn, [false, false, true, true]);
+    }
+
+    /// **A callout whose point leaves the view moves no docked one**: it
+    /// docks after those that have no point on the model, though it is
+    /// tried before them.
+    #[test]
+    fn a_callout_whose_point_leaves_the_view_moves_no_docked_one() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 500.0));
+        let at = |stands: Stands, sited: bool| CalloutWanted {
+            size: egui::vec2(200.0, 50.0),
+            stands,
+            sited,
+        };
+        let docked = [at(Stands::Docked, false), at(Stands::Docked, false)];
+        let places = |stands: Stands| {
+            let wanted = [at(stands, true), docked[0], docked[1]];
+            place_callouts(rect, &wanted, line_in(rect))
+        };
+        let in_view = places(Stands::Over(egui::pos2(350.0, 400.0)));
+        let out_of_view = places(Stands::Docked);
+        assert!(in_view.iter().chain(&out_of_view).all(Option::is_some));
+        assert_eq!(in_view[1..], out_of_view[1..]);
     }
 
     /// **Nothing an area draws is painted outside the viewport**, though
