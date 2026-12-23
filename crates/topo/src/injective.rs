@@ -48961,8 +48961,9 @@ mod presentation_rows {
     }
 
     /// **[`g1_top`] read beside `P` at twelve cells about the node**, from
-    /// 0.02 wide to 1e-6, centred and off-centre.
-    fn g1_reads(alpha: f64) -> Vec<(f64, f64, Read)> {
+    /// 0.02 wide to 1e-6, centred and off-centre: each by `P`, the face
+    /// above it, and the zero's run and `past`.
+    fn g1_reads(alpha: f64) -> Vec<(f64, f64, [Option<String>; 2])> {
         let s = cylinder();
         let local = Local {
             edges: vec![0, 1],
@@ -48977,44 +48978,52 @@ mod presentation_rows {
                     (0.5 - w, 0.5 + w),
                 );
                 let piece = quadrant_piece(&s, &b, &local, 1, cell);
-                seen.push((
-                    w,
-                    off,
-                    read(present_chart(&piece, &[0], &[vertex(1)], band())),
-                ));
+                let got = seam_read_on(&piece, &[0])
+                    .unwrap_or_else(|e| panic!("α {alpha}, {w} wide, off {off}: {e}"));
+                assert_eq!(got.side, Side::YLo, "α {alpha}, {w} wide, off {off}");
+                let zero = [
+                    got.run.map(|r| format!("{r:?}")),
+                    got.past.map(|v| format!("{v:?}")),
+                ];
+                seen.push((w, off, zero));
             }
         }
         seen
     }
 
-    /// **A G1 joint of two curves on a cylinder, one shared, is typed
-    /// unread at every depth** ([`g1_top`], `T` above `P` continued). The
-    /// reading alone decides the next curve's height over `P` continued
-    /// from its rate at the node, which is zero there; and on a periodic
-    /// chart no run is read. So the corner has no reading at any depth,
-    /// and `reading` gives it none: `Structural`, at all twelve cells.
-    /// Red if the corner is offered a reading again (each cell `Local`,
-    /// the walk spent on it to its depth floor).
+    /// **A G1 joint of two curves on a cylinder, one shared, is read alone
+    /// where the next bends onto the face's side** ([`g1_top`], `T` above
+    /// `P` continued; [`leaves_curve`] at order two): `P` continued past the
+    /// node bounds the face there, its zero on the shared cell. In the two
+    /// cells 0.02 wide the bend is not resolved and the corner is read as
+    /// the run, which holds the face too; in the ten smaller, alone. Red
+    /// where the corner is given no reading, or is read only as the run.
     #[test]
-    fn a_g1_joint_of_two_curves_on_a_cylinder_is_typed_unread_at_every_depth() {
-        let seen = g1_reads(-0.3);
-        assert!(
-            seen.iter().all(|(_, _, r)| *r == Read::Structural),
-            "a G1 joint beside P is read at no depth: {seen:?}"
-        );
+    fn a_g1_joint_bending_onto_the_face_side_on_a_cylinder_is_read_alone() {
+        for (w, off, zero) in g1_reads(-0.3) {
+            let want = if w > 0.01 { on_along_t() } else { [None, None] };
+            assert_eq!(zero, want, "{w} wide, off {off}");
+        }
+    }
+
+    /// The zero of [`g1_top`] read as the run: past the node, along `T`.
+    fn on_along_t() -> [Option<String>; 2] {
+        [
+            Some(format!("{:?}", edge(14))),
+            Some(format!("{:?}", vertex(1))),
+        ]
     }
 
     /// **A G1 joint whose next curve bends below the shared one continued
     /// is never read alone** ([`g1_top`], `α > 0`): a reading of `P` alone
-    /// would not hold the face there. Red if any of the twelve cells is
-    /// presented.
+    /// would leave out the face between the two. Each of the twelve cells is
+    /// read as the run of both, past the node along `T`. Red if any is read
+    /// alone.
     #[test]
     fn a_g1_joint_bending_off_the_face_side_is_never_read_alone() {
-        let seen = g1_reads(0.3);
-        assert!(
-            seen.iter().all(|(_, _, r)| !matches!(r, Read::Of(..))),
-            "T below P continued: no reading of P alone holds the face: {seen:?}"
-        );
+        for (w, off, zero) in g1_reads(0.3) {
+            assert_eq!(zero, on_along_t(), "{w} wide, off {off}: P on along T");
+        }
     }
 
     /// **Two node sectors that overlap are never certified**: `X` is the
@@ -50119,26 +50128,41 @@ mod presentation_rows {
         assert!(got.is_empty(), "read with a copy across R: {got:#?}");
     }
 
-    /// **A next curve tangent to the shared one continued at the vertex,
-    /// falling under it to second order, is not read alone**: its height's
-    /// rate is zero at the vertex. Red if [`reading`] offers a curve beside
-    /// a curve on a periodic chart where they lean on each other by no
-    /// decided amount and a cell then reads it.
+    /// **A next curve tangent to the shared one continued at the vertex is
+    /// read alone where it falls under it to second order, onto the face's
+    /// side, and only as the run where it rises over it** ([`leaves_curve`]
+    /// at order two): its height's rate is zero at the vertex either way.
+    /// Red if the second is read alone, which would leave out the face
+    /// between the two.
     #[test]
-    fn a_next_curve_tangent_to_the_shared_one_is_not_read_alone() {
-        let a = phase();
-        let k = 0.05;
-        let b = periodic_beside(
-            Harmonic {
+    fn a_next_curve_tangent_to_the_shared_one_is_read_alone_only_on_the_faces_side() {
+        let (s, a) = (cylinder(), phase());
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let run = (Some(edge(11)), Some(vertex(1)));
+        for (k, want) in [(0.05, (None, None)), (-0.05, run)] {
+            let next = Harmonic {
                 p0: [iv0(0.0), iv0(-0.4 - k)],
                 pa: [iv0(0.0), iv0(a.sin() + k)],
                 pb: [iv0(0.0), iv0(-a.cos())],
                 pl: [iv0(-1.0), iv0(0.0)],
-            },
-            -2.0,
-        );
-        let got = presented_beside(&b, &BESIDE_CELLS);
-        assert!(got.is_empty(), "tangent next read alone: {got:#?}");
+            };
+            let b = periodic_beside(next, -2.0);
+            for (u, v) in BESIDE_CELLS {
+                let piece = about_the_seam(&s, &b, &local, 1, (u, v));
+                let got = seam_read_on(&piece, &[0]);
+                // The face is under the rising curve: below it over `u`, and
+                // past it over `v`, which the run may be read over.
+                let under = |side| matches!(side, Side::YHi | Side::XLo);
+                assert!(
+                    got.as_ref()
+                        .is_ok_and(|g| (g.run, g.past) == want && under(g.side)),
+                    "{k} under, {u:?} × {v:?}: {got:?}"
+                );
+            }
+        }
     }
 
     /// **A next curve whose height over the shared one changes sign in `R`
