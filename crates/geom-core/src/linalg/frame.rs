@@ -137,28 +137,30 @@ use crate::predicate::{
 use crate::real::Real;
 use crate::tolerance::Tol;
 
-/// Which caller-supplied input a [`FrameError`] refusal is about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum FrameInput {
-    /// [`point_at`]'s aim: the displacement from eye to target, whose
-    /// length was not definitely nonzero (the two points coincide, sit
-    /// inside the ambiguity band, or one of them is poisoned).
-    Aim,
-    /// [`point_at`]'s roll reference, whose perpendicular offset from
-    /// the aim line was not definitely nonzero: it is parallel or
-    /// antiparallel to the aim, too short to state a direction, or
-    /// poisoned.
-    ///
-    /// It also names a reference whose own perpendicular offset has no
-    /// finite length — a reference past [`Vec3::norm`]'s ~1e154
-    /// overflow band, whose cross product with the unit aim overflows
-    /// — through [`FrameError::NonFiniteLength`]. That is this
-    /// input's own failure, decided here: the aim is asked about
-    /// first, at its own name.
-    RollReference,
-    /// [`mirror_across_plane`]'s plane normal, whose length was not
-    /// definitely nonzero.
-    MirrorNormal,
+crate::decisions! {
+    /// Which caller-supplied input a [`FrameError`] refusal is about: the
+    /// decision whether it has a length is decided under it.
+    pub enum FrameInput {
+        /// [`point_at`]'s aim: the displacement from eye to target, whose
+        /// length was not definitely nonzero (the two points coincide, sit
+        /// inside the ambiguity band, or one of them is poisoned).
+        Aim,
+        /// [`point_at`]'s roll reference, whose perpendicular offset from
+        /// the aim line was not definitely nonzero: it is parallel or
+        /// antiparallel to the aim, too short to state a direction, or
+        /// poisoned.
+        ///
+        /// It also names a reference whose own perpendicular offset has no
+        /// finite length — a reference past [`Vec3::norm`]'s ~1e154
+        /// overflow band, whose cross product with the unit aim overflows
+        /// — through [`FrameError::NonFiniteLength`]. That is this
+        /// input's own failure, decided here: the aim is asked about
+        /// first, at its own name.
+        RollReference,
+        /// [`mirror_across_plane`]'s plane normal, whose length was not
+        /// definitely nonzero.
+        MirrorNormal,
+    }
 }
 
 impl FrameInput {
@@ -335,10 +337,10 @@ pub fn point_at<T: Decide>(
 ) -> Result<RigidMotion<T>, FrameError> {
     let band = Band::linear(tol).map_err(FrameError::Band)?;
     let aim = target - eye;
-    let unit = UnitVec3::new(aim, "frame_point_at_aim", band)
+    let unit = UnitVec3::new(aim, FrameInput::Aim, band)
         .map_err(|e| refused_direction(e, FrameInput::Aim))?;
     let perp = roll_reference.cross(unit.get());
-    RigidMotion::from_aim(eye, unit, perp, "frame_point_at_roll_offset", band)
+    RigidMotion::from_aim(eye, unit, perp, FrameInput::RollReference, band)
         .map_err(|e| refused_direction(e.error, FrameInput::RollReference))
 }
 
@@ -434,7 +436,7 @@ pub fn mirror_across_plane<T: Decide>(
     let band = Band::linear(tol).map_err(FrameError::Band)?;
     // The witness is read back at once: the Householder entries are
     // its components, and no door below takes the type.
-    let n = UnitVec3::new(normal, "frame_mirror_normal", band)
+    let n = UnitVec3::new(normal, FrameInput::MirrorNormal, band)
         .map_err(|e| refused_direction(e, FrameInput::MirrorNormal))?;
     Ok(mirror_across_unit_plane(point, n))
 }

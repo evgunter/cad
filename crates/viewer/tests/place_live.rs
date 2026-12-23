@@ -294,13 +294,11 @@ fn flushed_across_spaces(session: &DocSession, mut tool: PlacementEditor) -> Pla
 }
 
 /// **A `to` picked in another space is held, then "Into <space>" and
-/// the mate land as two steps** (Ev, `[ev]` PR 6600): the flush the door
-/// refuses lands nothing and is held; "Into" the wide box's space is a
-/// target change of its own, which lands alone, the copy's bundle as it
-/// was; the held flush is then made over it and lands as the second
-/// step, one `SetBundle` holding it.
+/// the mate land as one step**: the flush the door refuses lands nothing
+/// and is held; "Into" the wide box's space sets the target of the whole
+/// draft, which then passes, one `SetBundle` holding both.
 #[test]
-fn a_held_cross_space_mate_lands_after_into_its_space_in_two_steps() {
+fn a_held_cross_space_mate_lands_with_into_its_space_in_one_step() {
     let tol = Tol::witness();
     let (mut session, tool, copy) = small_placed_beside_wide("place-live-held", tol);
     let before = session.committed_doc().clone();
@@ -325,31 +323,22 @@ fn a_held_cross_space_mate_lands_after_into_its_space_in_two_steps() {
     tools
         .placement_mut()
         .expect("open")
-        .retarget_into(wide_space);
-    let into = offered(&session, tools.placement_mut().expect("open")).expect("the target passes");
+        .set_target(viewer::session::PlaceTarget::space(wide_space));
+    let into = offered(&session, tools.placement_mut().expect("open")).expect("both pass");
     assert!(
-        matches!(&into, SessionOp::SetBundle { placement, target, constraints, base }
+        matches!(&into, SessionOp::SetBundle { placement, target, constraints, .. }
             if *placement == copy
                 && *target == viewer::session::PlaceTarget::space(wide_space)
-                && *constraints == base.constraints),
-        "the target alone, the bundle as it was: {into:?}"
+                && constraints.iter().filter(|c| c.mate().is_some()).count() == 1),
+        "one SetBundle holding the target and the flush: {into:?}"
     );
-    assert!(landed(&mut session, &mut tools, into), "the target lands");
+    assert!(landed(&mut session, &mut tools, into), "it lands");
     assert_eq!(session.history().len(), states + 1, "as one undo step");
     assert_eq!(
         session.committed_doc().node_space(copy),
         Some(wide_space),
         "the copy is into the wide box's space"
     );
-    let flush =
-        offered(&session, tools.placement_mut().expect("open")).expect("the held flush passes");
-    assert!(
-        matches!(&flush, SessionOp::SetBundle { placement, constraints, .. }
-            if *placement == copy && constraints.iter().filter(|c| c.mate().is_some()).count() == 1),
-        "one SetBundle holding the flush the door refused: {flush:?}"
-    );
-    assert!(landed(&mut session, &mut tools, flush), "the flush lands");
-    assert_eq!(session.history().len(), states + 2, "the second undo step");
     let editor = tools.placement().expect("the editor stays open");
     assert!(editor.pending().is_none(), "nothing held once it passes");
     assert_eq!(
@@ -514,17 +503,17 @@ fn every_way_out_of_a_held_draft_says_it() {
         (
             "a tool's menu entry",
             Box::new(|tools| tools.open(ToolKind::Boolean)),
-            "another tool was opened",
+            "a tool was opened",
         ),
         (
             "the profile-on-a-face entry",
             Box::new(|tools| tools.open(ToolKind::ProfileOnFace)),
-            "another tool was opened",
+            "a tool was opened",
         ),
         (
             "a finding's assertion",
             Box::new(|tools| tools.open_assertion(viewer::combine::AssertionTool::new())),
-            "another tool was opened",
+            "a tool was opened",
         ),
         (
             "edit placement on another node",
@@ -555,14 +544,14 @@ fn every_way_out_of_a_held_draft_says_it() {
             "the document changed under them",
         ),
     ];
-    let on = viewer::tree::spelled(&doc.spoken(copy));
+    let on = viewer::tree::name_of(doc, copy);
     for (door, leave, why) in &doors {
         let mut tools = Tools::new();
         tools.open_placement(held.clone());
         assert!(!tools.has_dropped(), "{door}: nothing let go of yet");
         leave(&mut tools);
         let said: Vec<String> = tools
-            .take_dropped()
+            .take_dropped(None)
             .iter()
             .map(ToString::to_string)
             .collect();
@@ -576,9 +565,12 @@ fn every_way_out_of_a_held_draft_says_it() {
 
         // The same door over an editor that holds nothing says nothing.
         tools.open_placement(edit(copy).expect("a placement"));
-        let _ = tools.take_dropped();
+        let _ = tools.take_dropped(None);
         leave(&mut tools);
-        assert!(tools.take_dropped().is_empty(), "{door}: nothing was held");
+        assert!(
+            tools.take_dropped(None).is_empty(),
+            "{door}: nothing was held"
+        );
     }
 }
 
@@ -616,7 +608,7 @@ fn closing_loses_only_what_lands_nowhere() {
     assert!(tool.pick(session.doc(), top).is_none());
     assert!(offered(&session, &mut tool).is_none(), "half a mate");
     assert_eq!(
-        tool.closing_loses().map(pncad::document::SpokenNode::id),
+        tool.closing_loses().map(viewer::tree::Named::id),
         Some(copy),
         "the side picked is lost"
     );
@@ -630,7 +622,7 @@ fn a_bundle_changed_under_a_held_mate_says_it_went() {
     let tol = Tol::witness();
     let (mut session, tool, copy) = small_placed_beside_wide("place-live-reload", tol);
     let held = flushed_across_spaces(&session, tool.clone());
-    let on = viewer::tree::spelled(&session.committed_doc().spoken(copy));
+    let on = viewer::tree::name_of(session.committed_doc(), copy);
     let left = |event: &viewer::tools::ToolNotice| {
         use viewer::placement::PlacementEvent;
         use viewer::tools::ToolNotice;
@@ -663,7 +655,7 @@ fn a_bundle_changed_under_a_held_mate_says_it_went() {
         let events = holding.reconcile(doc, session.landed_pair());
         assert!(!events.iter().any(left), "{what}: said once: {events:?}");
         let said: Vec<String> = holding
-            .take_dropped()
+            .take_dropped(None)
             .iter()
             .map(ToString::to_string)
             .collect();
@@ -676,7 +668,10 @@ fn a_bundle_changed_under_a_held_mate_says_it_went() {
         );
         let events = quiet.reconcile(doc, session.landed_pair());
         assert!(events.iter().any(left), "{what}: its own news: {events:?}");
-        assert!(quiet.take_dropped().is_empty(), "{what}: nothing was held");
+        assert!(
+            quiet.take_dropped(None).is_empty(),
+            "{what}: nothing was held"
+        );
     }
 }
 
