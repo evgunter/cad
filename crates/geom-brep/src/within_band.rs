@@ -194,10 +194,11 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 /// every point is within all of it. `None` where either is past its half,
 /// and for any other pair.
 ///
-/// The enclosure's symbolic identity ([`crate::edge_nurbs::limb2`]) holds
-/// the two parts over one denominator, and with full mantissas its
-/// coefficients can pass the tier's bound where neither part's do. Its
-/// number is then as wide as the box moves the line in its own plane.
+/// The enclosure's symbolic identity ([`crate::edge_nurbs::limb2`]) is of
+/// the two parts' sum ([`crate::implicit::residual_along`]) over one
+/// denominator, and with full mantissas its coefficients can pass the
+/// tier's bound where neither part's do. Its number is then as wide as the
+/// box moves the line in its own plane.
 ///
 /// # Errors
 ///
@@ -212,7 +213,7 @@ fn line_parts_lie<T: Decide>(
         return Ok(None);
     };
     let slope = line.dir.get().dot(frame.axis());
-    let start = (line.origin - frame.origin()).dot(frame.axis()) + t0 * slope;
+    let start = crate::implicit::residual_along(surface, carrier, t0);
     let rise = (t1 - t0) * slope;
     let twice = |part: T| Margin::of(part * T::from_f64(2.0));
     let start = decide_reported("within_band_line_start", twice(start), band)?;
