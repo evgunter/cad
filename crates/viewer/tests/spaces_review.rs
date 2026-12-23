@@ -413,4 +413,115 @@ mod driven {
             "zoom, jumps, frames captioned of 90: {seen:?}"
         );
     }
+
+    /// **No caption stands under a body of another space**: `A` at the
+    /// left in its own space, a copy of `B` at the right in `A`'s, and a
+    /// copy of `W` between them in the world. What a person reads a caption
+    /// as naming is the body right over it, so where that is `W` alone the
+    /// caption says of a body in the world that it is not there.
+    ///
+    /// Red while a caption is centred under the box about all its space's
+    /// bodies whatever stands in the gap.
+    #[test]
+    fn no_caption_is_under_a_body_of_another_space() {
+        use pncad::document::VarId;
+        let tol = pncad::tolerance::witness();
+        let (doc, a) = block(
+            &Doc::empty_derived("between", tol),
+            [-0.04, 0.0],
+            [0.01; 3],
+            tol,
+        );
+        let (doc, b) = block(&doc, [0.03, 0.0], [0.01; 3], tol);
+        let (doc, w) = block(&doc, [-0.005, 0.0], [0.01; 3], tol);
+        let into = doc.node_space(a).expect("a space");
+        let (doc, _) = super::copy(&doc, b.into(), into, tol);
+        let (doc, world) = super::copy(&doc, w.into(), VarId::WORLD, tol);
+        let mut d = on("review-between", doc);
+        let mid = d.in_viewport(0.5, 0.5).expect("view");
+        d.drag(
+            mid,
+            mid + vec2(0.0, -57.0),
+            Button::Middle,
+            Modifiers::NONE,
+            1,
+        )
+        .expect("tilts");
+        let (mut shown, mut under) = (0, Vec::new());
+        for step in 0..30 {
+            d.drag(
+                mid,
+                mid + vec2(6.0, 0.0),
+                Button::Middle,
+                Modifiers::NONE,
+                1,
+            )
+            .expect("orbits");
+            for (_, at) in captions(&d) {
+                shown += 1;
+                // The first body straight over the caption's middle.
+                for up in 1..12u8 {
+                    let p = at.center_top() - vec2(0.0, 10.0 * f32::from(up));
+                    d.click_at(p, Button::Primary, Modifiers::NONE, 1)
+                        .expect("clicks");
+                    if let Some(node) = d.session().selection().seat_node() {
+                        if node == world {
+                            under.push((step, at));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        assert!(
+            under.is_empty(),
+            "{} of {shown} captions of A's space stand under the world's body, the first {:?}",
+            under.len(),
+            under.first()
+        );
+    }
+
+    /// **A line that names a space by the variable's name still says who
+    /// else stands there**: a copy in `A`'s space, that space named
+    /// `bench`. The name says nothing of `A`, so `A` is among "with".
+    ///
+    /// Red while the space's owner is left out whatever the space is
+    /// named by.
+    #[test]
+    fn a_named_spaces_owner_is_said_to_stand_there() {
+        use pncad::document::{DocEdit, Label, VarName};
+        let tol = pncad::tolerance::witness();
+        let (doc, a) = block(
+            &Doc::empty_derived("named", tol),
+            [0.0, 0.0],
+            [0.01; 3],
+            tol,
+        );
+        let (doc, b) = block(&doc, [0.02, 0.0], [0.01; 3], tol);
+        let into = doc.node_space(a).expect("a space");
+        let (doc, copied) = super::copy(&doc, b.into(), into, tol);
+        let label = |doc: &D, node, text| {
+            let label = Some(Label::new(text).expect("a label"));
+            super::edited(doc, DocEdit::SetLabel { node, label }, tol).0
+        };
+        let doc = label(&label(&doc, a, "Left"), copied, "Right");
+        let name = Some(VarName::new("bench").expect("a name"));
+        let named = DocEdit::RenameVar {
+            var: into.into(),
+            name,
+        };
+        let (doc, _) = super::edited(&doc, named, tol);
+        let mut d = on("review-named", doc);
+        for nth in 0.. {
+            d.click("Right", nth).expect("a box selects it");
+            if d.session().selection() == &Selection::Node(copied) {
+                break;
+            }
+        }
+        assert!(
+            d.shows("in `bench`, not in the world, with Left"),
+            "{}",
+            d.dump()
+        );
+    }
 }
