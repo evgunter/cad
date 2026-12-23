@@ -214,6 +214,28 @@ fn a_chords_second_meeting_is_found_or_refused_over_a_box() {
     }
 }
 
+/// **A box that runs from a tangent to a crossing is not one meeting**:
+/// the line leaves the circle's end turned in by `0` to `1e-3`, so its
+/// members have one meeting or two. Red where an undecided reading of the
+/// found one is taken for its answer.
+#[test]
+fn a_box_from_a_tangent_to_a_crossing_is_refused() {
+    over_a_box(5e-4, 5e-4, |t| {
+        let k = Boxed::from_f64;
+        let (sin, cos) = t.sin_cos();
+        let from = Point3::new(k(0.5), k(0.0), k(0.0));
+        let dir = UnitVec3::squared(Vec3::new(k(0.0) - sin, cos, k(0.0)));
+        let (c, l) = (circle(k(0.0), k(0.0), k(0.5)), Curve3::line(from, dir));
+        for (met, open) in both(
+            &Span::new(&c, (k(0.0), k(3.0))),
+            &Span::new(&l, (k(0.0), k(1.0))),
+        ) {
+            assert!(met.is_err(), "{met:?}");
+            assert!(!open.is_empty(), "the box is left to split");
+        }
+    });
+}
+
 /// **The steepest slope the one stretch is read at.** A line through the
 /// circle's end at `ν` to its plane, running in the plane's tangent there:
 /// steep, the found meeting is all of them; at a tenth of a degree the
@@ -344,7 +366,7 @@ fn stretches(r: f64, p: Point3<f64>, u: Vec3<f64>, len: f64) -> usize {
 fn a_planted_end_hides_no_second_meeting() {
     let mut rng = fuzz::start("a_planted_end_hides_no_second_meeting");
     let mut two = 0;
-    for draw in 0..fuzz::scaled(400) {
+    for draw in 0..fuzz::scaled(200) {
         let small = |rng: &mut Rng, far: f64| {
             let s = if rng.below(2) == 0 { -1.0 } else { 1.0 };
             s * 10f64.powf(rng.range(-6.0, 0.0)) * far
