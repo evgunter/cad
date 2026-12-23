@@ -31,3 +31,8 @@
 
 - Spec deviations: reported, heads end at 10.9 eps and halving kept at creases and seams; not reported, the run-off's unchecked place, the verdict moved at 10.97 to 11 eps, the small gain at uneven speed.
 - A MAJOR, so the second review runs, on Opus, on the fix pass's head.
+
+## The fix pass and the second review
+
+- Fix pass: session_018u3gVJnC1RY17zcJSTvFzd (Opus), 2026-12-23T16:29:31Z to 2026-12-23T19:06:48Z. Tokens in/out/cache write/cache read: 151/108,895/354,133/23,927,258.
+- Second reviewer: **Opus**, session_018u3gVKV1vV3Vsime2pL2vH, dispatched 2026-12-23T19:11:04Z on the head `43eceb981b`, base `3c28e30856` (PR 9999), the whole unit. Brief `briefs/review-head-by-a-guess-second.md` @ ecb9ae3a469.
