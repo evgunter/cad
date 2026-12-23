@@ -40,7 +40,7 @@ fn bump() -> geom::NurbsSurface<f64> {
 }
 
 /// The unit cube with its top on [`bump`] at `sense`, and the top face.
-fn bumped_cube(sense: bool) -> (Body<f64>, FaceKey) {
+fn bumped_cube(sense: geom_brep::FaceSense) -> (Body<f64>, FaceKey) {
     let cube = crate::test_support_fixtures::prism::<f64>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,
@@ -139,7 +139,7 @@ fn minted<T: crate::props::AtRestPolicy>(
 #[test]
 fn a_vertex_piercing_a_nurbs_wall_reads_its_side_in_either_sense() {
     for sense in [true, false] {
-        let (cube, top) = bumped_cube(sense);
+        let (cube, top) = bumped_cube(geom_brep::FaceSense::of_same_sense(sense));
         for (toward, above) in [(-1.0, true), (1.0, false)] {
             let (mut prism, corner) = prism_at_the_bump(toward);
             let classes = classify(&mut prism, corner, (&cube, top), Some(UV))
@@ -167,10 +167,10 @@ fn a_vertex_piercing_a_nurbs_wall_reads_its_side_in_either_sense() {
 /// would read the reverted wall as the original and leave them.
 #[test]
 fn a_vertex_piercing_a_reverted_nurbs_wall_reads_every_edge_swapped() {
-    let (cube, top) = bumped_cube(true);
+    let (cube, top) = bumped_cube(geom_brep::FaceSense::ALONG);
     let reverted = cube.revert().unwrap();
     assert!(
-        !reverted.get_face(top).unwrap().sense,
+        reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
         "the reverted wall is the sense-false one"
     );
     for (toward, above) in [(-1.0, true), (1.0, false)] {
@@ -194,7 +194,7 @@ fn a_vertex_piercing_a_reverted_nurbs_wall_reads_every_edge_swapped() {
 /// face had an arm: the pass reads no foot of its own.
 #[test]
 fn a_pierce_of_a_spline_face_with_no_chart_point_refuses_the_kind() {
-    let (cube, top) = bumped_cube(true);
+    let (cube, top) = bumped_cube(geom_brep::FaceSense::ALONG);
     let (mut prism, corner) = prism_at_the_bump(-1.0);
     let got = classify(&mut prism, corner, (&cube, top), None);
     assert!(
@@ -224,12 +224,12 @@ fn a_pierce_on_a_crease_of_the_pierced_chart_refuses_by_name() {
         .flat_map(|&(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
         .collect();
     let ridge = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap();
-    let (mut cube, top) = bumped_cube(true);
+    let (mut cube, top) = bumped_cube(geom_brep::FaceSense::ALONG);
     cube.set_face_surface_unvouched_for_tests(
         top,
         crate::construction::FaceSurface::New {
             surface: geom::Surface::Nurbs(std::sync::Arc::new(ridge.clone())),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -268,8 +268,8 @@ fn pierce_at<T: crate::props::AtRestPolicy>(
             *point = point.map(seeded);
         }
         for (_, slot) in &mut body.surfaces {
-            if let crate::SurfaceSlot::Described(surface) = slot {
-                *surface = surface.map_scalar(Stated(seeded));
+            if let Some(surface) = slot.plain_mut_for_tests() {
+                *surface = surface.fixture_at(Stated(seeded));
             }
         }
         body
@@ -286,8 +286,8 @@ fn pierce_at<T: crate::props::AtRestPolicy>(
         .set_face_surface_unvouched_for_tests(
             top,
             crate::construction::FaceSurface::New {
-                surface: geom::Surface::Nurbs(std::sync::Arc::new(chart.map_scalar(&constant))),
-                sense: true,
+                surface: geom::Surface::Nurbs(std::sync::Arc::new(chart.fixture_at(&constant))),
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -337,16 +337,15 @@ struct ValueReading {
 ///
 /// At each, what a `Dual64` build's mint built on the value channel
 /// ([`ValueReading`]: classes, germs, ring) is the `f64` build's, bit
-/// for bit, and a refusal is the same refusal with the same payload. A
-/// `Dual<Interval>` build is compared with the `Interval` build: on the
-/// crease both refuse it by name, and on the bump both refuse the lever
-/// (`Poisoned`: the sectors' reach is an enclosure wider than a point,
-/// `work/encl/an-interval-pierce-of-a-spline-face-reads-its-arm-over-a-reach-that-is-no-point.md`),
-/// so no `Interval` pierce of a spline face reaches a germ until that
-/// row lands. The dual bodies carry the tangent `1e3·(0.37 − x)·(0.9 +
+/// for bit, and a refusal is the same refusal with the same payload. The
+/// `Interval` build answers as the `f64` one: the sectors' reach is an
+/// enclosure wider than a point there, and the arm is read outward from
+/// it. A `Dual<Interval>` build is compared with the `Interval`
+/// build. The dual bodies carry the tangent `1e3·(0.37 − x)·(0.9 +
 /// x)` on every stored number `x`, so a reading that took a number with
 /// its tangent folded in moves by hundreds. Red where a dual refuses
-/// where its base answers, or builds otherwise.
+/// where its base answers, or builds otherwise, and at `Interval` where
+/// the arm refuses a reach that is no single number.
 #[test]
 fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
     use SideCode::{In, Out};
@@ -393,6 +392,21 @@ fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
             "{what}: Dual64 builds as f64"
         );
         let at_interval = pierce_at::<Interval>(&chart, uv, point, |x| x);
+        match (&at_f64, &at_interval) {
+            (Ok(at_f64), Ok(at_interval)) => {
+                assert_eq!(at_interval.classes, at_f64.classes, "{what} at Interval");
+                assert_eq!(
+                    at_interval.germs.len(),
+                    at_f64.germs.len(),
+                    "{what} at Interval"
+                );
+            }
+            (
+                Err(BooleanError::NormalAtSplineCrease { .. }),
+                Err(BooleanError::NormalAtSplineCrease { .. }),
+            ) => {}
+            _ => panic!("{what}: Interval answers as f64: {at_interval:?}"),
+        }
         let at_dual_interval = pierce_at::<DualInterval>(
             &chart,
             uv,
@@ -485,7 +499,7 @@ fn a_ring_vertex_in_a_nurbs_wall_leaves_it_minted_in_either_sense() {
     let p = dome().eval(UV.0, UV.1);
     let reverted = cube.revert().unwrap();
     assert!(
-        !reverted.get_face(top).unwrap().sense,
+        reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
         "the reverted wall is the sense-false one"
     );
     rings_as_found(cube, top, p, "sense true");

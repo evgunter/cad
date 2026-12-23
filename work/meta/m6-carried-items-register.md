@@ -22,7 +22,7 @@ Consolidated register per Ev's ask at M6 closure (PR #243 comment 5224869607). O
 - **Internal-tangency fixture row** (#161 §2c, never-reached lull item): rides the C7 implementation, whose subject it is.
 
 ## Sense-gate residuals (#226)
-Re-homed 2026-12-09 when VERDICT closed `m6-sense-gate-recorded-residuals`: conic-trimmed cylinder walls and circle/ellipse planar caps are closed; the rimless band's naming half is RESTFRONT's `same-surface-faces-sharing-an-edge-need-not-carry-one-sense-bit`; NURBS faces are RESTFRONT's `a-spline-faces-material-side-is-read-by-no-sense-gate`; the remaining planar loops are RESTFRONT's `check-6-planar-arm-skips-ellipse-and-nurbs-loops`.
+Re-homed 2026-12-09 when VERDICT closed `m6-sense-gate-recorded-residuals`: conic-trimmed cylinder walls and circle/ellipse planar caps are closed; the rimless band's naming half is RESTFRONT's `same-surface-faces-sharing-an-edge-need-not-carry-one-sense-bit`; NURBS faces are `a-spline-faces-material-side-is-read-by-no-sense-gate` (RESTFRONT's, claimed by BOXFINISH 2026-12-20); the remaining planar loops are RESTFRONT's `check-6-planar-arm-skips-ellipse-and-nurbs-loops`.
 
 ## Hygiene / opportunistic
 - **Canary-gated latency refresh** (never-reached lull item): banked hygiene, opportunistic at the next lull; canary must be healthy (the 20-45× CPU pin history).
@@ -32,7 +32,7 @@ Re-homed 2026-12-09 when VERDICT closed `m6-sense-gate-recorded-residuals`: coni
 ## Re-banked M5 frontiers (grounds + triggers in DESIGN.md; unchanged by M6 closure, listed so this register is total)
 - Canal-surface blend: consumer-gated (re-opens with Band-3 fillet breadth).
 - Cyl×sphere germ chords: the SSI lift removed the storage half; the join-lane analog remains (chase when a consumer lands).
-- NURBS extent test: the certified-extent argument has never been derived (C12.1, per-arm).
+- NURBS extent test: discharged without one (2026-12-14, `sectarms/flush-regate`): a NURBS face's pairs on the containment fallback are the section pass's, as a torus's are.
 - Joined-path sweep lane + the ≥0.5-turn frontier (#222); rational flux/area lane (arc-bearing profile walls).
 - Fillet family named refusals incl. the tangent-seam case (lily wall 6; verified still refusing at walk assembly).
 

@@ -265,7 +265,7 @@ fn cone_colour(cone: Cone, theme: &Theme) -> egui::Color32 {
 /// **What a box says it is**: its name, as it is drawn and as the find
 /// field matches it.
 fn label(row: &TreeRow) -> String {
-    let tree::Headline { lead, muted } = tree::headline(&row.spoken, row.which.as_deref());
+    let tree::Headline { lead, muted } = tree::headline(row.name.clone(), row.which.as_deref());
     match muted {
         Some(muted) => format!("{lead} {muted}"),
         None => lead,
@@ -308,8 +308,18 @@ pub(crate) fn around(
 /// **The session's recipe graph and its selection's neighbourhood**,
 /// a variable's readers read off the document the graph is drawn from
 /// ([`DocSession::graph_doc`]), so the marks agree with the arrows.
+#[cfg(test)]
 pub(crate) fn graph_around(session: &DocSession) -> (RecipeGraph, Around) {
-    let graph = session.recipe_graph();
+    graph_around_sharing(session, &[])
+}
+
+/// [`graph_around`], the boxes of `built` wearing the rows the frame
+/// already built ([`DocSession::recipe_graph_sharing`]).
+pub(crate) fn graph_around_sharing(
+    session: &DocSession,
+    built: &[(pncad::document::RecipeNodeId, crate::tree::TreeRow)],
+) -> (RecipeGraph, Around) {
+    let graph = session.recipe_graph_sharing(built);
     let around = around(&graph, session.selection(), |var| {
         session.graph_doc().var_readers(var)
     });
@@ -375,6 +385,8 @@ pub(crate) fn arrow_shapes(
 pub(crate) fn status_glyph(status: &RowStatus) -> Option<&'static str> {
     match status {
         RowStatus::Ok => Some("⏺"),
+        // failure-read: admitted — `status_glyph` reads which glyph a box's indicator is; it says
+        // no word
         RowStatus::Failed { .. } => Some("⊗"),
         RowStatus::Poisoned { .. } => Some("◑"),
         RowStatus::Unevaluated => Some("○"),
@@ -399,13 +411,16 @@ pub(crate) const BEHIND_GLYPH: &str = "↻";
 
 /// **What a box's second line says of its value**: a measure's value,
 /// an assertion's or a clearance's verdict in its tone, or which part
-/// of the value is empty. `None` on a node whose status says why it
+/// of the value is empty, whose why is the status line's. `None` on a node whose status says why it
 /// has no value, which the indicator shows.
 fn readout(row: &TreeRow, theme: &Theme, notation: Notation) -> Option<egui::RichText> {
     if !matches!(row.status, RowStatus::Ok) {
         return None;
     }
     let readout = row.readout.as_ref()?;
+    if let crate::tree::Readout::Empty(emptiness) = readout {
+        return Some(egui::RichText::new(emptiness.short()));
+    }
     Some(crate::pane::status::readout_said(
         readout,
         row.tone(),
@@ -808,7 +823,7 @@ impl ViewerBehavior<'_> {
     /// and the ops its clicks name.
     /// Answers the height the graph wants ([`GraphClicks::wanted`]).
     pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) -> f32 {
-        let (graph, around) = graph_around(self.session);
+        let (graph, around) = graph_around_sharing(self.session, self.failed_rows);
         let clicks = draw_graph(
             ui,
             &graph,
@@ -823,6 +838,7 @@ impl ViewerBehavior<'_> {
             *self.row_hovered = clicks.hovered;
         }
         if let Some(to) = clicks.select {
+            // select-pick: admitted — a recipe graph's box clicked: the pick of its node
             self.ops.push(SessionOp::Select(Selection::Node(to)));
         }
         if let Some(to) = clicks.followed {
@@ -877,7 +893,10 @@ mod tests {
     /// A failed status, its words [`FAILURE`].
     fn failed() -> RowStatus {
         RowStatus::Failed {
-            message: FAILURE.into(),
+            failure: Box::new(pncad::document::Failure::said(
+                pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                FAILURE.into(),
+            )),
             carried: Vec::new(),
             site: Vec::new(),
         }
@@ -909,7 +928,7 @@ mod tests {
     }
 
     /// **Every glyph the graph draws is in egui's bundled fonts**, the
-    /// rule beside `crate::app::GLYPH_REMOVE`: a glyph in none of them
+    /// rule beside `crate::app::GLYPH_HANDLE`: a glyph in none of them
     /// is drawn as the missing-glyph box, and nothing reports it.
     #[test]
     fn every_glyph_the_graph_draws_is_in_the_bundled_fonts() {
@@ -926,7 +945,11 @@ mod tests {
         let glyphs: Vec<&str> = KIND_GLYPHS
             .into_iter()
             .chain(statuses)
-            .chain([BEHIND_GLYPH, crate::app::GLYPH_WORLD])
+            .chain([
+                BEHIND_GLYPH,
+                crate::app::GLYPH_WORLD,
+                crate::app::GLYPH_HANDLE,
+            ])
             .collect();
         let mut missing = Vec::new();
         landed_after(1, |ui| {
@@ -995,7 +1018,10 @@ mod tests {
         let mut rows = graph.rows_mut();
         let failed = rows.next().expect("the profile");
         failed.status = RowStatus::Failed {
-            message: FAILURE.into(),
+            failure: Box::new(pncad::document::Failure::said(
+                pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                FAILURE.into(),
+            )),
             carried: Vec::new(),
             site: Vec::new(),
         };
@@ -1003,10 +1029,7 @@ mod tests {
         let poisoned = rows.next().expect("the extrude");
         poisoned.status = RowStatus::Poisoned {
             through,
-            message: Some(tree::downstream_wording(&crate::test_support::spoken(
-                through,
-                Some("Profile"),
-            ))),
+            message: Some(tree::downstream_wording("Profile")),
         };
         drop(rows);
         let drawn = painted(&graph, 2, &Selection::None);
@@ -1050,7 +1073,8 @@ mod tests {
         let profile = rows.next().expect("the profile");
         profile.placements = Vec::new();
         let instance = rows.next().expect("the extrude");
-        instance.spoken = crate::test_support::spoken(instance.id, Some("InstantiatePart"));
+        instance.spoken = crate::test_support::spoken(instance.id, Some("Instance"));
+        instance.name = crate::tree::spelled(&instance.spoken);
         instance.which = Some("bracket.pncad".to_owned());
         drop(rows);
         let copies = |n: u64| -> Vec<RecipeNodeId> {
@@ -1066,11 +1090,8 @@ mod tests {
             drop(rows);
             let drawn = painted(&graph, 1, &Selection::None);
             let said: Vec<&str> = drawn.iter().map(|l| l.text.as_str()).collect();
-            let named = format!(
-                "InstantiatePart {} — bracket.pncad",
-                test_utils::refusal::tag(graph.boxes()[1].id().0.digest())
-            );
-            assert!(said.contains(&named.as_str()), "{named:?} among {said:?}");
+            let named = "Instance — bracket.pncad";
+            assert!(said.contains(&named), "{named:?} among {said:?}");
             assert_eq!(
                 said.iter()
                     .filter(|text| text.contains(crate::app::GLYPH_WORLD))
@@ -1235,6 +1256,7 @@ mod tests {
             ),
             tol,
         );
+        let doc = distinctly_labelled(doc);
         let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
         let ctx = egui::Context::default();
         for (selected, marked) in [(room, placed), (placed, room)] {
@@ -1721,6 +1743,7 @@ mod tests {
             },
             tol,
         );
+        let doc = distinctly_labelled(doc);
         let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
         (
             graph,
@@ -1728,6 +1751,43 @@ mod tests {
             depth,
             [profile, extrude, placed, tip, tip_placed, again, joined],
         )
+    }
+
+    /// **`doc` with every unlabelled node labelled apart**, by its kind
+    /// and a count (`Extrude 1`, `Extrude 2`, …), as a creation labels
+    /// it: a box is named by its label or its kind alone
+    /// (GUI-DESIGN G4), so two unlabelled boxes of one kind read alike,
+    /// and a row that finds a box by its painted name needs them apart.
+    fn distinctly_labelled(
+        doc: pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> pncad::document::Doc<pncad::document::ProfileProgram> {
+        let tol = pncad::tolerance::witness();
+        let unlabelled: Vec<RecipeNodeId> = doc
+            .ids()
+            .into_iter()
+            .filter(|&id| doc.label(id).is_none())
+            .collect();
+        unlabelled
+            .into_iter()
+            .enumerate()
+            .fold(doc, |doc, (i, node)| {
+                crate::test_support::edited(
+                    &doc,
+                    pncad::document::DocEdit::SetLabel {
+                        node,
+                        label: Some(
+                            pncad::document::Label::new(format!(
+                                "{} {}",
+                                doc.spoken(node).kind().unwrap_or("node"),
+                                i + 1
+                            ))
+                            .expect("a label"),
+                        ),
+                    },
+                    tol,
+                )
+                .0
+            })
     }
 
     /// What one frame painted: its clicks, its text and its shapes,

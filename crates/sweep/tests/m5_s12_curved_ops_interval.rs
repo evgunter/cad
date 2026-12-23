@@ -214,7 +214,7 @@ mod certified {
         let reversed = out
             .faces()
             .filter(|(fk, _)| !matches!(out.face_surface(*fk), Ok(Surface::Plane { .. })))
-            .filter(|(_, f)| !f.sense)
+            .filter(|(_, f)| !f.sense.same_sense())
             .count();
         assert!(
             reversed > 0,

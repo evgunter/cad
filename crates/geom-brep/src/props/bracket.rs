@@ -17,6 +17,7 @@ pub(super) fn pt(x: f64) -> Interval {
 /// `τ` as a bracket: it lies between the `f64` nearest it, which rounds
 /// below, and that value's successor.
 pub(super) fn tau_bracket() -> Interval {
+    // period: home — an enclosure or bracket of τ itself, the number, not a turn
     Interval::hull(
         pt(core::f64::consts::TAU),
         pt(core::f64::consts::TAU.next_up()),
@@ -35,6 +36,11 @@ pub(super) fn tau_bracket() -> Interval {
 /// that turns the decoration back into the value those readers expect.
 pub(super) fn lo_or_refuse(x: Interval) -> f64 {
     if !x.is_certified() { f64::NAN } else { x.lo() }
+}
+
+/// [`lo_or_refuse`]'s upper twin.
+pub(super) fn hi_or_refuse(x: Interval) -> f64 {
+    if !x.is_certified() { f64::NAN } else { x.hi() }
 }
 
 /// **A bracket read as an exact `f64`**: `Some` only for a point bracket

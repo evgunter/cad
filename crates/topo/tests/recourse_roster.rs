@@ -167,9 +167,15 @@ const DOORS: &[&Door] = &[
 /// The names under no door's prefix, or under another door's, with the
 /// door that decides each.
 const EXCEPTIONS: &[(&str, &Door)] = &[
-    // A unit test's lever in `splitting::containment`'s own tests
+    // A unit test's lever in `containment`'s own tests
     // (`2f5ace802a`), named without the fixture prefix.
     ("containment_test_gap", &UNIT_TEST),
+    // The joint move's point-onto-point decision (`euler.rs`,
+    // `decide_magnitude_reported`), refused as
+    // `EulerOpError::PointsUndecided`: the Euler operators' door.
+    ("vertices_join", &RECHART),
+    // `order_two`'s own tests' site, handed to `depth_within`.
+    ("order_two_rows", &UNIT_TEST),
     // The face normal's reads, which the boolean's pierce point takes.
     ("cone_at_apex", &BOOLEAN),
     ("cone_off_axis", &BOOLEAN),
@@ -211,8 +217,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("sector_apex_tilt_straddle", &BOOLEAN),
     ("sector_apex_window", &BOOLEAN),
     ("sector_apex_window_straddle", &BOOLEAN),
-    ("session_box_point", &BOOLEAN),
-    ("session_box_reach", &BOOLEAN),
     ("spline_pair_shared_corner", &BOOLEAN),
     // Whether a crossing or meeting a spline edge or face found lies on
     // the face (`boolean::reduce`, SCALAR's `113470b685`), the boolean's
@@ -226,12 +230,11 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // names the boolean's, the first to raise them.
     ("spline_trim_arm", &BOOLEAN),
     ("spline_trim_clear", &BOOLEAN),
-    ("spline_trim_weight", &BOOLEAN),
     ("stands_across_meeting", &BOOLEAN),
     ("tangent_lump_senses", &BOOLEAN),
-    ("vertex_section_clear", &BOOLEAN),
     ("vertex_section_side", &BOOLEAN),
-    ("vertex_section_resolution", &BOOLEAN),
+    ("vertex_section_sine", &BOOLEAN),
+    ("vertex_section_sine_straddle", &BOOLEAN),
     // The sector side the boolean's sectors and the split's rules both
     // read; the boolean's is the first door to raise it.
     ("enters_material", &BOOLEAN),
@@ -265,9 +268,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("walk_slot_d", &UNIT_TEST),
     ("rh_straddle", &UNIT_TEST),
     ("t", &UNIT_TEST),
-    // `boolean::join`'s unit row that builds an ellipse frame's
-    // escalation by hand, under the curve door's own name.
-    ("ellipse_frame", &UNIT_TEST),
     // `offset_axial`'s unit row does the same for a spiric's frame.
     ("spiric_frame", &UNIT_TEST),
 ];
@@ -275,12 +275,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
 /// The carriers that hand a name to a funnel from somewhere other than
 /// the call.
 const CARRIERS: &[NameCarrier] = &[
-    // `geom_core::running::dehomogenized`, `Tracked::dehomogenized` and
-    // `Tracked::net_drift` hand their caller's name to `Rounded::divisor`
-    // in geom-core.
-    NameCarrier::Call("dehomogenized"),
-    NameCarrier::Call("net_drift"),
-    NameCarrier::Const("SPLINE_TRIM_WEIGHT"),
     NameCarrier::Const("NEAR"),
     NameCarrier::Const("FAR"),
     // The tangent rows' closed table (`TangentRow::predicate`).
@@ -301,7 +295,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("side_as"),
     NameCarrier::Call("left_as"),
     NameCarrier::Call("slots_as"),
-    NameCarrier::Const("VERTEX_SECTION_RESOLUTION"),
     NameCarrier::Const("SECTION_PIN_RESOLUTION"),
     NameCarrier::Const("CROSS_TURN"),
     NameCarrier::Const("ARM_INF"),
@@ -324,14 +317,26 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("advance_as"),
+    // The link's readings of a cone of directions at both bounds of an
+    // arm, which hand their callers' names and straddle rows on to
+    // `geom_brep::settle_at_bounds` (`link::metric`).
+    NameCarrier::Call("settle_at_arm"),
+    NameCarrier::Call("settle_charged_at_arm"),
+    NameCarrier::Call("settle_at_sides"),
+    NameCarrier::Call("rise_sign"),
+    // Their straddle rows, each declared once (`link.rs`).
+    NameCarrier::Const("LINK_PLANE_STRADDLE"),
+    NameCarrier::Const("LINK_WEDGE_STRADDLE"),
+    NameCarrier::Const("LINK_AHEAD_STRADDLE"),
+    NameCarrier::Const("LINK_ARC_STRADDLE"),
+    NameCarrier::Const("LINK_SECOND_ORDER_STRADDLE"),
+    NameCarrier::Const("LINK_NAPPE_STRADDLE"),
     NameCarrier::Call("all_as"),
     NameCarrier::Call("apart_as"),
     NameCarrier::Call("arc_leaving_as"),
     NameCarrier::Call("azimuth_turn_as"),
     NameCarrier::Call("before_as"),
     NameCarrier::Call("branches_astride_as"),
-    NameCarrier::Call("clear_of_arc_as"),
-    NameCarrier::Call("clear_of_boundary_as"),
     NameCarrier::Call("clears_as"),
     NameCarrier::Call("escalation_as"),
     NameCarrier::Call("first_count_as"),
@@ -393,6 +398,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("EE_OVERLAP_CHARGED"),
     NameCarrier::Const("END_VERTEX"),
     NameCarrier::Const("FACTORED_PLANE_SIDE"),
+    NameCarrier::Const("FACTORED_END_ON_PARTNER"),
     NameCarrier::Const("FACTORED_IN_BISECTOR"),
     NameCarrier::Const("RUN_BOX_APART"),
     NameCarrier::Const("GAP"),
@@ -416,6 +422,11 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("LINK_TIE"),
     NameCarrier::Const("LINK_WEDGE"),
     NameCarrier::Const("SELF_INTERSECTION_MONOTONE"),
+    NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_SIDE"),
+    NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_MONOTONE"),
+    // The opposed pair's depth, read in turn through the reader door
+    // (`census.rs`, `pm_census_opposed_sink_corner`).
+    NameCarrier::Const("OPPOSED_SINK_CORNER"),
     NameCarrier::Const("SELF_INTERSECTION_NAPPE"),
     NameCarrier::Const("NEAREST_FOOT"),
     NameCarrier::Const("SELF_INTERSECTION_ON_SHARED"),
@@ -428,7 +439,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("REGION_ON_PLANE"),
     NameCarrier::Const("REGION_SIDE"),
     NameCarrier::Const("REGION_SLOPE"),
-    NameCarrier::Const("RIDER_HULL_OFF"),
     NameCarrier::Const("RIDER_ON_CURVED"),
     NameCarrier::Const("RIDER_WALL_BEND_ACROSS"),
     NameCarrier::Const("ROW"),
@@ -441,8 +451,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SECTOR_APEX_TILT_STRADDLE"),
     NameCarrier::Const("SECTOR_APEX_WINDOW"),
     NameCarrier::Const("SECTOR_APEX_WINDOW_STRADDLE"),
-    NameCarrier::Const("SESSION_BOX_POINT"),
-    NameCarrier::Const("SESSION_BOX_REACH"),
     NameCarrier::Const("CELL_REGION_SINGULAR"),
     NameCarrier::Const("SELF_INTERSECTION_SPAN"),
     NameCarrier::Const("SPAN_ORDER_CHARGED"),
@@ -450,6 +458,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPHERE_SEAM"),
     NameCarrier::Const("RING_PLACE_ARM"),
     NameCarrier::Const("RING_PLACE_CLEAR"),
+    NameCarrier::Const("RING_PLACE_UNREAD"),
     NameCarrier::Const("SPLINE_REGION_CARRIER"),
     NameCarrier::Const("SPLINE_TRIM_ARM"),
     NameCarrier::Const("SPLINE_TRIM_CLEAR"),
@@ -460,8 +469,11 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("TRACE_PLANE_LEAD"),
     NameCarrier::Const("TRACE_PLANE_MISSES"),
     NameCarrier::Const("CELL_REGION_VERTEX"),
-    NameCarrier::Const("VERTEX_SECTION_CLEAR"),
+    NameCarrier::Const("CELL_REGION_NEAR"),
+    NameCarrier::Const("CELL_REGION_APEX_PLANE"),
     NameCarrier::Const("VERTEX_SECTION_SIDE"),
+    NameCarrier::Const("VERTEX_SECTION_SINE"),
+    NameCarrier::Const("VERTEX_SECTION_SINE_STRADDLE"),
     // The star's germ line and order (`star/cut.rs`, `star/order.rs`).
     NameCarrier::Const("GERM_LINE"),
     NameCarrier::Const("GERM_ORDER"),
@@ -488,12 +500,15 @@ const CARRIERS: &[NameCarrier] = &[
     // "decided as" the row it is handed.
     NameCarrier::Call("charged_cmp"),
     NameCarrier::Call("clear_as"),
+    NameCarrier::Call("clear_at_band"),
+    NameCarrier::Call("stop_clear"),
     NameCarrier::Call("contains_step"),
     NameCarrier::Call("decided_as"),
     NameCarrier::Call("definite_as"),
     NameCarrier::Call("definitely_positive"),
     NameCarrier::Call("enclosure_reading"),
     NameCarrier::Call("face_placement"),
+    NameCarrier::Call("face_placement_charted"),
     NameCarrier::Call("gap_zero_reading"),
     NameCarrier::Call("interval_sign_as"),
     NameCarrier::Call("lever_periods"),
@@ -527,6 +542,23 @@ const CARRIERS: &[NameCarrier] = &[
     // The funnels the tree-wide reference row found their callers'
     // names behind.
     NameCarrier::Call("first_within"),
+    NameCarrier::Call("depth_within"),
+    NameCarrier::Call("ahead_of"),
+    NameCarrier::Call("on_the_sheet"),
+    NameCarrier::Call("enclosure_sign_as"),
+    NameCarrier::Const("RIDER_CLOSED_DISC"),
+    NameCarrier::Const("SELF_INTERSECTION_PENCIL"),
+    NameCarrier::Const("MOVED_RADIUS"),
+    NameCarrier::Const("SPLIT_SIDE_FACE_REACH"),
+    NameCarrier::Const("SPLIT_EDGE_SIDE"),
+    NameCarrier::Const("FRAME_RADIUS"),
+    NameCarrier::Const("SELF_INTERSECTION_CORNER_BEND"),
+    NameCarrier::Const("SELF_INTERSECTION_CORNER_DEPTH"),
+    NameCarrier::Const("SELF_INTERSECTION_CORNER_STRAIGHT"),
+    NameCarrier::Const("SITE"),
+    // The joint move's point-onto-point decision (`euler.rs`), and the
+    // refusal fixture that names it.
+    NameCarrier::Const("VERTICES_JOIN"),
 ];
 
 const NOT_FIRST: &str = "a declared carrier's call whose name is not its first argument, named \
@@ -541,21 +573,36 @@ const CLOSED_TYPE: &str = "a closed type's `predicate()`, whose names the census
 const CARRIER_CALL: &str = "a declared carrier's call holding no literal name: the name comes from \
                             its enclosing function's caller or a binding, named here by the call's \
                             first argument";
+const DIR_READER: &str = "a cone of directions' reading (`Dir::side`, `Dir::against` in \
+                          `link/dir.rs`), handing its caller's pair of `link_` names on to the \
+                          declared `settle_at_sides`; its token is too common to declare \
+                          crate-wide, and its callers pass the declared consts";
+const ARC_ROW: &str = "`ArcReach::name()`, the parity arc's row by its variant (`LINK_ARC` or \
+                       `LINK_ARC_REACH`), handed with its straddle row to the declared \
+                       `settle_at_sides` as `clears_as` hands it to its own carrier";
 const NOT_A_NAME: &str = "another type's `decide*` method, whose first argument is not a name";
 const SAME_NAMED: &str = "census.rs's point filter `bounded`, which shares the declared \
                           `ConicRows::bounded` carrier's token and takes no name";
+const SAME_NAMED_READINGS: &str = "the crossing search rows' closure `bounded` over a plate, which \
+                                   shares the declared `ConicRows::bounded` carrier's token and \
+                                   takes no name";
 const SAME_NAMED_TRAVEL: &str = "a spline wall piece's `travel()`, its extent from below and \
                                  direction of travel, which shares the declared `travel` carrier's \
                                  token and takes no name";
 
 const ROW_AND_STRADDLE: &str = "a row and its straddle handed to the both-bounds door as a pair of \
                                 declared consts, each read where it is declared";
-const PAIRED: &str = "a row and its floor handed on as an array: its literals are read, the rest \
-                      forwards its caller's name";
 const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its callers' names, read where \
                                 its callers call it (a declared carrier, or a `decide*` spelling); \
                                 keyed by its `fn` until the census keys a closure by its binding \
                                 (`work/onecopy/the-census-keys-no-closure-forwarder-by-its-binding.md`)";
+
+const SAME_NAMED_SINE: &str = "the revolved notch rows' fixture `sine()`, which shares the declared \
+                               `sine` carrier's token and takes no name";
+const SAME_NAMED_AHEAD: &str = "link/second_order.rs's closure `ahead_of`, which shares the \
+                                declared `ahead_of` carrier's token and takes a horn's index";
+const LOCAL_DECIDE: &str = "a closure bound as `decide` over a value and its reach, whose name is \
+                            the declared carrier call it wraps";
 
 const ROWS_NAME: &str = "a declared `geom_brep::ReachRows` carrier, read off its own \
                          module's path or its `name` field";
@@ -600,10 +647,6 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     (
-        "boolean/cone_frame_rows.rs: declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops: x",
-        NOT_A_NAME,
-    ),
-    (
         "boolean/contact_verify.rs: a_rim_the_pose_reads_tangent_can_still_escalate_along_the_rim: &first",
         NOT_A_NAME,
     ),
@@ -611,21 +654,14 @@ const INDIRECT: &[(&str, &str)] = &[
         "boolean/contact_verify.rs: on_surface_at: row.predicate()",
         CLOSED_TYPE,
     ),
-    ("contain.rs: face_placement: on_plane", FORWARDS),
     // `geom_brep`'s pose doors (`ConeTorusPose::decide`,
     // `ConeRuledPose::decide*`) take the two surfaces first, not a name.
-    ("boolean/join.rs: conic_section_frame_at: sa", NOT_A_NAME),
-    ("boolean/join.rs: line_of: name", CLOSURE_FORWARDS),
-    (
-        "boolean/join.rs: travel: [name, \"bool_join_arc_clear\"]",
-        PAIRED,
-    ),
+    ("boolean/join.rs: conic_section_straight_at: sa", NOT_A_NAME),
     (
         "boolean/offer_rows.rs: -: Vec3::new(1.0, 0.0, 0.0)",
         NOT_A_NAME,
     ),
     ("boolean/ops.rs: apply_cut_ins: name", CLOSURE_FORWARDS),
-    ("boolean/ops.rs: carried: pending", NOT_A_NAME),
     ("boolean/ops.rs: ledger: &mut pending", NOT_A_NAME),
     ("boolean/ops.rs: vertices_meet: predicate", FORWARDS),
     (
@@ -637,7 +673,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("boolean/recl.rs: resolve_edge_edge: band", CARRIER_CALL),
     ("boolean/reduce.rs: vf: row", NOT_A_NAME),
     ("boolean/reduce.rs: vv: row", NOT_A_NAME),
-    ("region.rs: place: at", CARRIER_CALL),
     ("region.rs: short_of_end: end.row", ROW_FIELD),
     ("region.rs: side_at_closest_as: cross", FORWARDS),
     ("rim_wedge.rs: touch: a", CARRIER_CALL),
@@ -733,11 +768,12 @@ const INDIRECT: &[(&str, &str)] = &[
     ("bound_side.rs: first_order_as: predicate", FORWARDS),
     ("bound_side.rs: read: dir", CARRIER_CALL),
     ("bound_side.rs: read_plane_side: dir", CARRIER_CALL),
-    ("cell_region.rs: cell_region_lifted: boundary", CARRIER_CALL),
     ("cell_region.rs: cell_region_lifted: row", CLOSURE_FORWARDS),
     ("cell_region.rs: clear_as: row", FORWARDS),
-    ("cell_region.rs: clear_of_arc_as: row", FORWARDS),
-    ("cell_region.rs: clear_of_boundary_as: row", FORWARDS),
+    ("cell_region.rs: clear_at_band: row", FORWARDS),
+    ("cell_region.rs: stop_clear: row", FORWARDS),
+    ("cell_region.rs: clear_of_boundary: row", CLOSURE_FORWARDS),
+    ("cell_region.rs: clear_of_arc_as: row", CLOSURE_FORWARDS),
     ("census.rs: charged_cmp: name", FORWARDS),
     ("census.rs: enclosure_reading: straddle", FORWARDS),
     ("census.rs: face_holds: body", NOT_FIRST),
@@ -747,6 +783,10 @@ const INDIRECT: &[(&str, &str)] = &[
     (
         "census.rs: meeting_point: a.p0 + a.dir.get() * s",
         SAME_NAMED,
+    ),
+    (
+        "injective/crossing_search_rows.rs: a_notched_plate_over_a_family_ends_at_its_verdict: plate",
+        SAME_NAMED_READINGS,
     ),
     (
         "census.rs: meeting_point: e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along)",
@@ -799,6 +839,7 @@ const INDIRECT: &[(&str, &str)] = &[
         "chord_join/torus_chord_rows.rs: a_chord_on_an_oval_is_an_arc_on_its_own_parameter: FaceKey::default()",
         CARRIER_CALL,
     ),
+    ("clearance.rs: read: self.predicate", CLOSED_TYPE),
     ("clearance.rs: pair: bound.predicate()", CLOSED_TYPE),
     (
         "clearance.rs: reading: self.as_bound().predicate()",
@@ -806,7 +847,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("injective.rs: definite_as: row", FORWARDS),
     ("injective.rs: interval_sign_as: row", FORWARDS),
-    ("injective.rs: of: carrier", CARRIER_CALL),
     ("injective.rs: present_plane: x", CLOSURE_FORWARDS),
     (
         "link.rs: a_corner_off_the_point_by_its_tie_reads_nothing_in_band: band",
@@ -828,15 +868,29 @@ const INDIRECT: &[(&str, &str)] = &[
         CARRIER_CALL,
     ),
     ("link.rs: read_as: name", FORWARDS),
-    ("link.rs: reads_given: p", CARRIER_CALL),
     ("link.rs: settle_as: name", FORWARDS),
     ("link.rs: settle_reported: name", FORWARDS),
     ("link.rs: sign_as: name", FORWARDS),
     ("link.rs: sign_over: name", FORWARDS),
     ("link.rs: touches: name", CLOSURE_FORWARDS),
     ("link.rs: why_as: name", FORWARDS),
-    ("link.rs: winds: p", CARRIER_CALL),
     ("link.rs: zero_refused: name", FORWARDS),
+    ("link.rs: rise_sign: names", FORWARDS),
+    ("link.rs: settle_at_arm: names", FORWARDS),
+    ("link.rs: settle_at_sides: names.0", FORWARDS),
+    ("link.rs: settle_charged_at_arm: names.0", FORWARDS),
+    ("link/picture.rs: clears: p", CARRIER_CALL),
+    (
+        "link/picture.rs: clears: (name, LINK_ARC_STRADDLE)",
+        ARC_ROW,
+    ),
+    ("link.rs: settle_at_sides: names.1", FORWARDS),
+    ("link/dir.rs: side: names", DIR_READER),
+    ("link/dir.rs: against: names", DIR_READER),
+    (
+        "link/rest/apex.rs: rise_sign: (name, super::super::LINK_NAPPE_STRADDLE)",
+        FORWARDS,
+    ),
     ("offset_axial.rs: azimuth_turn_as: name", FORWARDS),
     ("offset_axial.rs: classify: names", CLOSURE_FORWARDS),
     ("offset_axial.rs: reauthor: name", CLOSURE_FORWARDS),
@@ -888,7 +942,6 @@ const INDIRECT: &[(&str, &str)] = &[
         "pcurves/lift_rows.rs: lift: DescribedChart::of(surface)",
         NOT_A_NAME,
     ),
-    ("pcurves/mint.rs: net_closes_as: name", FORWARDS),
     ("chain_parity.rs: ray_parity_as: name", FORWARDS),
     // `Gap::decide`: one channel's gap from the query to a piece's box,
     // metered by that channel's arm, decided under the name
@@ -897,20 +950,25 @@ const INDIRECT: &[(&str, &str)] = &[
     // not clear; it is halved, and where it cannot be the query reads
     // `Side::Near` with this diagnostic.
     ("chain_parity.rs: decide: name", FORWARDS),
-    // `Floor::decide`: a spline cell's floor, the box gap less the read's
-    // and the cut's rounding, decided under the name its caller hands it;
-    // its one caller is the spline region's carrier walk
-    // (`cell.floor(q).decide(SPLINE_REGION_CARRIER, ..)`, a declared
-    // const). A refusal there leaves the cell walked rather than
-    // skipped and is kept as the walk's pending diagnostic: a walk that
-    // ends unsettled on it escalates the face placement as
-    // `ContainError::Escalated` on `ContainDecision::Carrier`.
-    ("spline_trim.rs: decide: name", FORWARDS),
     (
         "pcurves/pole_slit_tests.rs: only_a_net_closed_in_v_decides_a_v_element: super::DescribedChart::of(s)",
         NOT_A_NAME,
     ),
     ("pcurves/decision.rs: decide_plain_joint: chart", NOT_A_NAME),
+    // The same door, handed what arrives as an image states it, and the
+    // fitted-arm rows that ask it: each hands on the joint's chart.
+    (
+        "pcurves/decision.rs: decide_plain_joint_from: chart",
+        NOT_A_NAME,
+    ),
+    (
+        "pcurves/fitted_arm_rows.rs: joint_gap_reads: chart",
+        NOT_A_NAME,
+    ),
+    (
+        "pcurves/fitted_arm_rows.rs: a_fit_arriving_at_a_joint_is_charged_its_allowance: chart",
+        NOT_A_NAME,
+    ),
     // PR 7325 (`charttail/collapsed-column`): `decide_joint` now makes
     // the element and hands its chart to `decide_joint_by`, which decides
     // the deck; that call's first argument is the joint's chart, not a
@@ -920,14 +978,6 @@ const INDIRECT: &[(&str, &str)] = &[
     // `decide_plain_joint`, whose first argument is the face's chart
     // (`DescribedChart::of(surface)`), not a name: the test fixtures
     // `joint` and `joint_at`.
-    (
-        "pcurves/collapsed_side_rows.rs: joint: DescribedChart::of(surface).unwrap()",
-        NOT_A_NAME,
-    ),
-    (
-        "pcurves/collapsed_side_rows.rs: joint_at: DescribedChart::of(surface).unwrap()",
-        NOT_A_NAME,
-    ),
     // The sheet-apex rows build their joints the same way.
     (
         "pcurves/sheet_apex_rows.rs: joint: DescribedChart::of(surface)",
@@ -953,7 +1003,7 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     (
-        "props.rs: a_shell_of_no_quadrature_face_reads_about_its_first_faces_start: &faces",
+        "props.rs: a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_vertex: &faces",
         NOT_A_NAME,
     ),
     ("props.rs: at_round_zero: faces", NOT_A_NAME),
@@ -963,12 +1013,18 @@ const INDIRECT: &[(&str, &str)] = &[
     ("props.rs: read_sign: name", CLOSURE_FORWARDS),
     ("props.rs: read_sign: names.high()", ROW_FIELD),
     ("props.rs: read_sign: names.low()", ROW_FIELD),
-    ("props.rs: resolution_runs: faces", NOT_A_NAME),
-    ("props.rs: resume_to: &wanted", NOT_A_NAME),
+    ("props.rs: walked: &faces", NOT_A_NAME),
+    ("props.rs: walked_runs: &faces", NOT_A_NAME),
+    ("props.rs: drum_runs: &faces", NOT_A_NAME),
+    (
+        "props.rs: mass_properties_closed_form_of: faces",
+        NOT_A_NAME,
+    ),
+    ("props.rs: refine_batch: &reads", NOT_A_NAME),
     ("props.rs: settle_on: e", NOT_FIRST),
     ("props.rs: slots_as: name", FORWARDS),
     (
-        "props.rs: the_enclosure_holds_the_vertex_polyhedrons_exact_volume: &faces",
+        "props.rs: the_enclosure_holds_the_exact_volume_read_through_the_records: &faces",
         NOT_A_NAME,
     ),
     (
@@ -980,13 +1036,10 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     ("props.rs: volume_about: &faces", NOT_A_NAME),
-    ("props.rs: walk_set: &open", NOT_A_NAME),
     ("props/quad_lane.rs: runs: &faces", NOT_A_NAME),
     ("props/settle.rs: contains_step: e", NOT_FIRST),
     ("props/settle.rs: contains_step: name", FORWARDS),
     ("props/settle.rs: relation_step: name", FORWARDS),
-    ("ray_walk.rs: advance_as: row", FORWARDS),
-    ("ray_walk.rs: apart_as: row", FORWARDS),
     ("ray_walk.rs: closest: k", CARRIER_CALL),
     ("ray_walk.rs: closest: order", CLOSURE_FORWARDS),
     ("ray_walk.rs: first_count_as: order", FORWARDS),
@@ -995,9 +1048,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("ray_walk.rs: ray_crossings: rows.advance()", ROW_FIELD),
     ("ray_walk.rs: ray_crossings: rows.side()", ROW_FIELD),
     ("ring_path.rs: path_parity: name", CLOSURE_FORWARDS),
-    ("ring_path.rs: spline_crossings: ", SAME_NAMED_TRAVEL),
     ("ring_path/spline_wall.rs: paths: ", SAME_NAMED_TRAVEL),
-    ("ring_path/spline_wall.rs: reach: ", SAME_NAMED_TRAVEL),
     (
         "ring_path/spline_wall_rows.rs: an_iso_pieces_arm_reaches_across_the_turn_its_chord_does_not: ",
         SAME_NAMED_TRAVEL,
@@ -1011,18 +1062,18 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("side_reader.rs: aimed_ray: body", CARRIER_CALL),
     (
-        "splitting/containment.rs: old_span_rule: rows.rows().turn()",
+        "containment.rs: old_span_rule: rows.rows().turn()",
         ROW_FIELD,
     ),
     (
-        "splitting/containment.rs: read_identity#1(data.iter().map(|&(name, m, _)| (name, m)))",
+        "containment.rs: read_identity#1(data.iter().map(|&(name, m, _)| (name, m)))",
         IDENTITY,
     ),
     (
-        "splitting/containment.rs: the_span_rule_tags_an_over_wound_margin_and_a_straddle: ",
+        "containment.rs: the_span_rule_tags_an_over_wound_margin_and_a_straddle: ",
         ACCESSOR_LIKE_A_DOOR,
     ),
-    ("splitting/containment.rs: walk_schedule: arm_row", FORWARDS),
+    ("containment.rs: walk_schedule: arm_row", FORWARDS),
     ("splitting/order.rs: lex_cmp_as: name", FORWARDS),
     (
         "splitting/order.rs: one_ulp_apart_orders_strictly: &p",
@@ -1032,24 +1083,15 @@ const INDIRECT: &[(&str, &str)] = &[
         "splitting/order.rs: sort_indices_by_point: &points[b]",
         CARRIER_CALL,
     ),
-    ("splitting/pieced_arc.rs: contact: rows.end()", ROW_FIELD),
-    (
-        "splitting/pieced_arc.rs: pieces_contact: rows.clear()",
-        ROW_FIELD,
-    ),
-    (
-        "splitting/pieced_arc.rs: pieces_contact: rows.leaf()",
-        ROW_FIELD,
-    ),
-    (
-        "splitting/pieced_arc.rs: pieces_contact: rows.on()",
-        ROW_FIELD,
-    ),
+    ("pieced_arc.rs: contact: rows.end()", ROW_FIELD),
+    ("pieced_arc.rs: pieces_contact: rows.clear()", ROW_FIELD),
+    ("pieced_arc.rs: pieces_contact: rows.leaf()", ROW_FIELD),
+    ("pieced_arc.rs: pieces_contact: rows.on()", ROW_FIELD),
     (
         "splitting/section_loops.rs: outlines_disjoint: body",
         CARRIER_CALL,
     ),
-    ("splitting/spline_arc.rs: all_as: row", FORWARDS),
+    ("spline_arc.rs: all_as: row", FORWARDS),
     (
         "sector_shape.rs: apex_extrema_inside: (SECTOR_APEX_TILT, SECTOR_APEX_TILT_STRADDLE)",
         ROW_AND_STRADDLE,
@@ -1083,11 +1125,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("validate.rs: tier3_local_checks_marked: body", CARRIER_CALL),
     ("validate.rs: wedge_holds_tied: ", ACCESSOR_LIKE_A_DOOR),
     (
-        "validate.rs: wedge_holds_tied: (name, names.straddle())",
-        CLOSURE_FORWARDS,
-    ),
-    ("validate.rs: wedge_holds_tied: name", CLOSURE_FORWARDS),
-    (
         "validate.rs: wedge_holds_tied: names.after_leaving()",
         CARRIER_CALL,
     ),
@@ -1096,12 +1133,70 @@ const INDIRECT: &[(&str, &str)] = &[
         CARRIER_CALL,
     ),
     (
-        "validate.rs: wedge_holds_tied: names.straight()",
-        CARRIER_CALL,
+        "vertex_section.rs: posed: (VERTEX_SECTION_SINE, VERTEX_SECTION_SINE_STRADDLE)",
+        ROW_AND_STRADDLE,
     ),
-    ("validate.rs: wedge_holds_tied: names.turn()", CARRIER_CALL),
     ("vertex_section.rs: decide_vertex_on_plane: name", FORWARDS),
     ("vertex_section.rs: side_as: name", FORWARDS),
+    (
+        "boolean/ops/interior_cuts.rs: closing_meridians: name",
+        CLOSURE_FORWARDS,
+    ),
+    (
+        "boolean/ops/interior_cuts.rs: read_loop_tube: name",
+        CLOSURE_FORWARDS,
+    ),
+    (
+        "boolean/plane_torus_carried_rows.rs: the_table_holds_every_pose_through_the_production_path: &sp",
+        NOT_A_NAME,
+    ),
+    ("cell_region.rs: clear_of_arc_as: ARC_ROWS", ROW_FIELD),
+    ("cell_region.rs: clear_of_boundary: ARC_ROWS", ROW_FIELD),
+    (
+        "census.rs: a_point_inside_a_line_edge_reads_each_half_at_its_own_reach: ",
+        ACCESSOR_LIKE_A_DOOR,
+    ),
+    (
+        "census.rs: a_point_inside_a_line_edge_reads_each_half_at_its_own_reach: geom_brep::SideLength::from(r)",
+        NOT_FIRST,
+    ),
+    ("contain.rs: face_placement: body", NOT_FIRST),
+    ("contain.rs: face_placement_charted: on_plane", FORWARDS),
+    ("link/second_order.rs: thorns: j", SAME_NAMED_AHEAD),
+    ("solid_contain.rs: ray_crossings: ray", NOT_FIRST),
+    ("torus_region.rs: aimed: apex.place - end.place", NOT_FIRST),
+    ("injective.rs: enclosure_sign_as: row", FORWARDS),
+    ("one_record.rs: read_as: name", FORWARDS),
+    ("order_two.rs: depth_within: site", FORWARDS),
+    ("region.rs: spread: (radius * s).abs()", LOCAL_DECIDE),
+    ("region.rs: spread: at", CARRIER_CALL),
+    ("region.rs: spread: radius", LOCAL_DECIDE),
+    ("region.rs: spread: s", LOCAL_DECIDE),
+    (
+        "revolved_notch_bodies/rows.rs: a_proved_crossing_outranks_a_refusal_the_asks_hold: ",
+        SAME_NAMED_SINE,
+    ),
+    (
+        "revolved_notch_bodies/rows.rs: a_refusal_the_asks_hold_is_never_lifted_by_the_walk: ",
+        SAME_NAMED_SINE,
+    ),
+    ("revolved_notch_bodies/rows.rs: clear: ", SAME_NAMED_SINE),
+    (
+        "revolved_notch_bodies/rows.rs: every_pose: ",
+        SAME_NAMED_SINE,
+    ),
+    ("revolved_notch_bodies/rows.rs: slope: ", SAME_NAMED_SINE),
+    (
+        "revolved_notch_bodies/rows.rs: the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses: ",
+        SAME_NAMED_SINE,
+    ),
+    ("solid_contain.rs: ahead_of: site", FORWARDS),
+    ("torus_region.rs: on_the_sheet: row", FORWARDS),
+    ("validate.rs: decide: (a, b)", NOT_FIRST),
+    ("validate.rs: decide: other.origin()", NOT_FIRST),
+    ("validate.rs: lines_meet: row", CLOSURE_FORWARDS),
+    ("validate.rs: wedge_holds_tied: a", NOT_FIRST),
+    ("validate.rs: wedge_holds_tied: x", NOT_FIRST),
 ];
 
 fn src() -> std::path::PathBuf {
@@ -1125,24 +1220,6 @@ fn door_of(name: &str) -> Vec<&'static Door> {
 /// whole of `src`.
 #[test]
 fn every_decided_name_has_its_door_and_every_site_is_read() {
-    // Pinned red at every ε row (the census reads no ε) while
-    // `work/ciw/the-source-reader-takes-a-path-attribute-spelled-in-a-string-for-a-mount`
-    // stays open: the shared harness reads `live.rs`'s string literal
-    // `"#[path = \""` as a mount it cannot follow.
-    test_utils::pinned_red::row(
-        1e-9,
-        &test_utils::pinned_red::EVERY_ROW,
-        "topo's recourse roster",
-        &[
-            "live.rs:",
-            "neither a `#[path = …]` mount nor an `include!` of a data file",
-        ],
-        every_site_is_read,
-    );
-}
-
-/// The row [`every_decided_name_has_its_door_and_every_site_is_read`] runs.
-fn every_site_is_read() {
     let census = predicate_census(&src(), CARRIERS);
     the_doors_are_well_formed();
     names_have_doors(&census);

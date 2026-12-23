@@ -48,7 +48,7 @@ fn own_line(doc: &ProfileDoc, node: RecipeNodeId, dir: &Path, tol: Tol) -> Strin
     };
     let evaluation = evaluate::<f64>(doc, None, &CancelToken::new(), &opts, tol);
     match evaluation.result(node) {
-        Some(NodeResult::Failed(error)) => error.spoken(doc, &evaluation).to_string(),
+        Some(NodeResult::Failed(error)) => viewer::tree::said(&error.spoken(doc, &evaluation)),
         other => panic!("{node:?} fails in its own document: {other:?}"),
     }
 }
@@ -87,7 +87,7 @@ fn texts(carried: &[CarriedLine]) -> Vec<Text> {
         .iter()
         .map(|level| Text {
             document: level.document.clone(),
-            line: level.line.to_string(),
+            line: viewer::tree::said(&level.line),
         })
         .collect()
 }
@@ -222,12 +222,12 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
         "the instance row names its part by file name"
     );
     let RowStatus::Failed {
-        message, carried, ..
+        failure, carried, ..
     } = &row.status
     else {
         panic!("the instance's own operation failed: {:?}", row.status);
     };
-    let (message, carried) = (&message.to_string(), &texts(carried));
+    let (message, carried) = (&viewer::tree::said(&failure.line), &texts(carried));
     eprintln!("DRAWN\n{message}");
     for (level, carried) in carried.iter().enumerate() {
         let indent = "  ".repeat(level + 1);
@@ -359,12 +359,12 @@ fn a_poisoned_part_product_draws_the_failure_that_poisoned_it() {
 
     let (_, row) = opened(path, instance, tol);
     let RowStatus::Failed {
-        message, carried, ..
+        failure, carried, ..
     } = &row.status
     else {
         panic!("the instance's own operation failed: {:?}", row.status);
     };
-    let (message, carried) = (&message.to_string(), &texts(carried));
+    let (message, carried) = (&viewer::tree::said(&failure.line), &texts(carried));
     eprintln!("DRAWN\n{message}");
     for (level, carried) in carried.iter().enumerate() {
         let indent = "  ".repeat(level + 1);
@@ -578,12 +578,12 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
 
     let (_, row) = opened(path, instance, tol);
     let RowStatus::Failed {
-        message, carried, ..
+        failure, carried, ..
     } = &row.status
     else {
         panic!("the instance fails: {:?}", row.status);
     };
-    let (message, carried) = (&message.to_string(), &texts(carried));
+    let (message, carried) = (&viewer::tree::said(&failure.line), &texts(carried));
     assert_eq!(
         carried
             .iter()

@@ -34,7 +34,7 @@ fn show_tree(session: &DocSession) {
             ""
         };
         let message = match &row.status {
-            viewer::tree::RowStatus::Failed { message, .. } => format!("  [{message}]"),
+            viewer::tree::RowStatus::Failed { failure, .. } => format!("  [{}]", failure.line),
             viewer::tree::RowStatus::Poisoned {
                 message: Some(pointer),
                 ..
@@ -351,12 +351,12 @@ fn main() {
             .into_owned();
         let mut this_doc_failed = false;
         for row in &rows {
-            if row.spoken.kind() == Some("InstantiatePart") {
+            if row.spoken.kind() == Some("Instance") {
                 match &row.status {
-                    RowStatus::Failed { message, .. } => {
+                    RowStatus::Failed { failure, .. } => {
                         instantiate_failures += 1;
                         this_doc_failed = true;
-                        println!("   {file}: InstantiatePart FAILED [{message}]");
+                        println!("   {file}: InstantiatePart FAILED [{}]", failure.line);
                     }
                     other => panic!(
                         "{file}: InstantiatePart should fail typed without a resolver, got {other:?}"

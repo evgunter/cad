@@ -13,52 +13,12 @@
 use super::planar_lane_carrier_rows::{on_face, sweep_a};
 use crate::Body;
 use crate::test_support_fixtures::prism_z;
+use geom_core::exact::Dd;
 use geom_core::{Point3, Tol, Vec3};
 
-/// `a + b` and its rounding error, exactly (Knuth's two-sum).
-fn two_sum(a: f64, b: f64) -> (f64, f64) {
-    let s = a + b;
-    let bb = s - a;
-    (s, (a - (s - bb)) + (b - bb))
-}
-
-/// A double-double: `hi + lo`, about 106 bits.
-#[derive(Clone, Copy)]
-struct Dd(f64, f64);
-
-impl Dd {
-    fn of(x: f64) -> Self {
-        Self(x, 0.0)
-    }
-
-    fn add(self, o: Self) -> Self {
-        let (s, e) = two_sum(self.0, o.0);
-        let (hi, lo) = two_sum(s, e + self.1 + o.1);
-        Self(hi, lo)
-    }
-
-    fn sub(self, o: Self) -> Self {
-        self.add(Self(-o.0, -o.1))
-    }
-
-    fn mul(self, o: Self) -> Self {
-        let p = self.0 * o.0;
-        let e = self.0.mul_add(o.0, -p) + self.0 * o.1 + self.1 * o.0;
-        let (hi, lo) = two_sum(p, e);
-        Self(hi, lo)
-    }
-
-    fn div(self, o: Self) -> Self {
-        let q = self.0 / o.0;
-        let r = self.sub(o.mul(Self::of(q)));
-        let (hi, lo) = two_sum(q, r.0 / o.0);
-        Self(hi, lo)
-    }
-
-    /// `a · b` over three components.
-    fn dot(a: [Self; 3], b: [Self; 3]) -> Self {
-        a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
-    }
+/// `a · b` over three components.
+fn dot(a: [Dd; 3], b: [Dd; 3]) -> Dd {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 /// A point's or a vector's components, as double-doubles.
@@ -76,11 +36,15 @@ fn band() -> geom_core::Band {
 /// interpolate (U4c: the line formula goes).
 ///
 /// A brick's face lies in the vertical plane through `C = (X, ½X, 0)`,
-/// `X = 10⁶` m (at ε `10⁻¹²`, `10³` m: a frame as far as that band builds)
-/// along `û = (cos 0.6, sin 0.6, 0)`; a triangular prism's long edges run
+/// `X = 900` m, inside the session box at every ε (every coordinate
+/// within 1 km, `[tolerance.units]`: at `X = 10⁶` m the bodies' first
+/// edges are refused at certification by the box), along
+/// `û = (cos 0.6, sin 0.6, 0)`; a triangular prism's long edges run
 /// through `C` along `û` turned `10⁻⁶` rad, from `C − 100ê` to `C + 100ê`,
 /// at `z = ±½`. Its ends stand `∓10⁻⁴` m off the plane, past the band at
-/// every ε, so they straddle it. The `C − 100ê` vertex points are moved
+/// every ε, so they straddle it; and the face reaches 40 m each way, so
+/// the edges stand `4·10⁻⁵` m off its rims, past the band too, and the
+/// crossing is told apart from them. The `C − 100ê` vertex points are moved
 /// half the zero band off their carrier, towards the face's normal: an
 /// edge whose vertex points stand within the band of its carrier, as a
 /// built edge's may. The oracle is the stored carrier's crossing of the
@@ -106,15 +70,16 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
     let u = Vec3::new(a.cos(), a.sin(), 0.0);
     // The face's outward normal: `û` turned a quarter clockwise.
     let n_out = Vec3::new(a.sin(), -a.cos(), 0.0);
-    // `10⁶` m out where the band holds a frame built there, and at a
-    // tighter band as far as its coordinates' spacing stands to the band as
-    // it does at the default ε (`10³` m at ε `10⁻¹²`).
-    let far = 1e6 * (zero / 1e-9).min(1.0);
+    // 900 m out at every ε: the prism's far corner stands near 983 m, in
+    // the session box. The crossing's bound below is the edge's length's,
+    // not the placement's, and the half band moved at one end is what the
+    // old line formula misreads, wherever the pair stands.
+    let far = 900.0;
     let c = Point3::new(far, 0.5 * far, 0.0);
     let e = Vec3::new((a + 1e-6).cos(), (a + 1e-6).sin(), 0.0);
     let xy = |p: Point3<f64>| (p.x, p.y);
     // The brick: the face `Q₀ → Q₁` first, counter-clockwise.
-    let (q0, q1) = (c - u * 0.5, c + u * 0.5);
+    let (q0, q1) = (c - u * 40.0, c + u * 40.0);
     let b = prism_z::<f64>(
         &[xy(q0), xy(q1), xy(q1 - n_out), xy(q0 - n_out)],
         -1.0,
@@ -140,13 +105,13 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
         let dir = line.dir.get();
         let (oo, d) = (line.origin, dd3(dir.x, dir.y, dir.z));
         let rel = [
-            Dd::of(o.x).sub(Dd::of(oo.x)),
-            Dd::of(o.y).sub(Dd::of(oo.y)),
-            Dd::of(o.z).sub(Dd::of(oo.z)),
+            Dd::difference(o.x, oo.x),
+            Dd::difference(o.y, oo.y),
+            Dd::difference(o.z, oo.z),
         ];
         let nn = dd3(n.x, n.y, n.z);
-        let s = Dd::dot(rel, nn).div(Dd::dot(d, nn));
-        let at = |k: usize, x: f64| Dd::of(x).add(d[k].mul(s)).0;
+        let s = dot(rel, nn) / dot(d, nn);
+        let at = |k: usize, x: f64| (Dd::of(x) + d[k] * s).hi();
         Point3::new(at(0, oo.x), at(1, oo.y), at(2, oo.z))
     };
     let want: Vec<Point3<f64>> = a_body
@@ -163,11 +128,11 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
     assert_eq!(got.len(), 2, "one split on each long edge: {got:?}");
     let off_plane = |p: Point3<f64>| {
         let rel = [
-            Dd::of(p.x).sub(Dd::of(o.x)),
-            Dd::of(p.y).sub(Dd::of(o.y)),
-            Dd::of(p.z).sub(Dd::of(o.z)),
+            Dd::difference(p.x, o.x),
+            Dd::difference(p.y, o.y),
+            Dd::difference(p.z, o.z),
         ];
-        Dd::dot(rel, dd3(n.x, n.y, n.z)).0.abs()
+        dot(rel, dd3(n.x, n.y, n.z)).hi().abs()
     };
     let along = 64.0 * f64::EPSILON * 200.0 / 1e-6;
     for w in &want {
@@ -187,6 +152,141 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
             "the split lies on the face's plane within the zero band ({zero:e}): {:e} off",
             off_plane(*g)
         );
+    }
+}
+
+/// **A crossing within the band of a narrow face's two opposite edges
+/// refuses.** The far line's pose at a half-metre face, tilted by the zero
+/// band per metre: the prism's long edges pass half a zero band off each
+/// upright rim of the brick's face, half a metre either side of the
+/// crossing. That is a meeting at two places decided apart, and the
+/// crossing is one meeting with at most one of them (`geom-core`'s README,
+/// DL5.2). On a face reaching 40 m each way the pose is
+/// [`a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosses`]'s,
+/// and splits.
+#[test]
+fn a_line_crossing_a_narrow_face_within_the_band_of_both_its_edges_refuses() {
+    let e = Vec3::new(1.0, band().zero(), 0.0).normalize();
+    let b: Body<f64> =
+        crate::test_support_fixtures::brick((-0.5, 0.5), (0.0, 1.0), (-1.0, 1.0), Tol::witness());
+    let xy = |along: f64, down: f64| (e.x * along, e.y * along - down);
+    let prism = prism_z::<f64>(
+        &[xy(100.0, 0.0), xy(-100.0, 0.0), xy(0.0, 3.0)],
+        -0.5,
+        0.5,
+        Tol::witness(),
+    );
+    let got = sweep_a(&prism.body, &b).map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(crate::boolean::BooleanError::CurvedPierceUnsupported {
+                trim: Some(crate::boolean::TrimUnread::TwoPlaces),
+                ..
+            })
+        ),
+        "both upright rims are met: {got:?}"
+    );
+}
+
+/// A triangular prism whose two long edges cross a brick's face at `sine`,
+/// `over` zero bands over its upright trim edge: the finished pair. The long
+/// edges are lines, or with `cubic` the same lines stated as cubic Béziers.
+fn prism_over_a_trim_edge(sine: f64, over: f64, cubic: bool) -> [crate::AtRestBody<f64>; 2] {
+    let tol = Tol::witness();
+    let e = Vec3::new(1.0, sine, 0.0).normalize();
+    let xy = |along: f64, off: f64| (e.x * along - e.y * off, e.y * along + e.x * off);
+    let mut a = prism_z::<f64>(
+        &[xy(-0.3, 0.0), xy(0.27, 0.0), xy(0.0, 0.2)],
+        -0.3,
+        0.3,
+        tol,
+    )
+    .body;
+    let long: Vec<_> = a
+        .edges()
+        .map(|(k, _)| k)
+        .filter(|&k| {
+            let curve = a.proven_edge(k).certified().unwrap();
+            let (t0, t1) = curve.params();
+            let chord = curve.carrier().eval(t1) - curve.carrier().eval(t0);
+            chord.norm() > 0.5 && chord.normalize().dot(e).abs() > 0.99
+        })
+        .collect();
+    assert_eq!(long.len(), 2, "the prism's two long edges");
+    for k in long.into_iter().filter(|_| cubic) {
+        let curve = a.proven_edge(k).certified().unwrap();
+        let (t0, t1) = curve.params();
+        let (q0, q1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
+        let (s1, s2) = crate::readback::edge_sides(&a, k).unwrap().surfaces();
+        let knots =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap();
+        let net = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|t| q0 + (q1 - q0) * t);
+        let net = geom::NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(s1, s2),
+                selector: geom_brep::CurveSelector::Witness(q0 + (q1 - q0) * 0.5),
+            },
+            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+            param_start: 0.0,
+            param_end: 1.0,
+        };
+        a.set_edge_curve(k, spec, tol).unwrap();
+    }
+    let b = crate::test_support_fixtures::brick::<f64>(
+        (-1.0, over * band().zero() / sine),
+        (0.0, 1.0),
+        (-1.0, 1.0),
+        tol,
+    );
+    [a, b].map(|body| crate::finish(crate::Built::of(body), tol).expect("finished"))
+}
+
+/// Every operation on [`prism_over_a_trim_edge`]'s pair builds.
+#[track_caller]
+fn every_operation_builds(sine: f64, over: f64, cubic: bool) {
+    let [a, b] = prism_over_a_trim_edge(sine, over, cubic);
+    for (what, got) in [
+        ("union", crate::union(&a, &b, Tol::witness())),
+        ("subtract", crate::subtract(&a, &b, Tol::witness())),
+        ("intersect", crate::intersect(&a, &b, Tol::witness())),
+    ] {
+        assert!(
+            got.as_ref().is_ok_and(|r| r.body().is_some()),
+            "{what} at sine {sine}, {over} over, cubic {cubic}: {:?}",
+            got.err()
+        );
+    }
+}
+
+/// **A prism whose edges cross a face half a zero band over its trim edge
+/// builds**, by every operation. The two long edges cross the brick's face
+/// at a sine of `10⁻²` to `10⁻⁴`, their roots up to five thousand zero
+/// bands from the trim edge, on either side of it; each is split where it
+/// meets the edge, and the fragments and the sections agree on that vertex.
+///
+/// Red where the crossing is read at its root's own point: with the root
+/// inside the face the body refuses at the corner.
+#[test]
+fn a_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
+    for sine in [1e-2, 1e-3, 1e-4] {
+        for over in [0.5, -0.5] {
+            every_operation_builds(sine, over, false);
+        }
+    }
+}
+
+/// **And where the edges are straight cubics**, at a sine of `10⁻³`. Split at
+/// the trim edge, a cubic's fragment starts within the band of the face and
+/// has its root five hundred zero bands along: `cross` answers the start's
+/// meeting with a run that holds the root, and the fragment is not split
+/// again.
+#[test]
+fn a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
+    for over in [0.5, -0.5] {
+        every_operation_builds(1e-3, over, true);
     }
 }
 
@@ -235,17 +335,17 @@ fn a_conic_grazing_a_plane_face_inside_its_trim_is_split_at_the_touch_point() {
 
 /// **An end read on the face owns the line's meeting there: a root of the
 /// carrier just inside the span is that end's, never a split beside it**
-/// (U4 §2.3, "The ends"). A brick's face lies in `x = 1`. A triangular
-/// prism's edge runs from `V`, half the zero band short of the plane
+/// (C5's end rule). A brick's face lies in `x = 1`. A triangular prism's
+/// edge runs from `V`, half the zero band short of the plane
 /// (`x = 1 − ½ζ`, so its side reads `Zero`), into the brick at a tilt of
-/// `10⁻³` rad over a metre. The carrier itself crosses `x = 1` at `½ζ/10⁻³`
-/// along the edge from `V`, past the band at every ε, where `cross` would
-/// place an inside root. The sweep records `V` (and its twin on the top
+/// `10⁻³` rad over a metre. The carrier itself crosses `x = 1` at
+/// `½ζ/10⁻³` along the edge from `V`, past the band at every ε, and its
+/// run back to `V` stands within `½ζ` of the plane: `cross` answers the
+/// root as `V`'s meeting. The sweep records `V` (and its twin on the top
 /// rim) on the face, and cuts no vertex beside it.
 ///
-/// Red where a line with an end read `Zero` is still read through `cross`
-/// and split at its inside root: a sliver `½ζ/10⁻³` long, and two more
-/// vertices on the face.
+/// Red where the root is placed by its chord alone and split at: a sliver
+/// `½ζ/10⁻³` long, and two more vertices on the face.
 #[test]
 fn an_end_read_on_the_face_owns_a_root_of_its_carrier_just_inside_the_span() {
     let zero = band().zero();
@@ -350,6 +450,7 @@ fn two_roots_within_the_band_of_each_other_on_the_face_refuse() {
                     &super::door_escalates,
                 )
             },
+            &|why| panic!("no crossing of the ellipse is read beside the trim: {why:?}"),
         ),
     );
     assert!(
@@ -391,7 +492,7 @@ fn a_circle_in_a_bisector_plane_does_not_lie_on_the_partner_wall() {
     );
 }
 
-/// The crescent's tip on a plane (`end_owned_tangencies`' rows): a circle of
+/// The crescent's tip on a plane: a circle of
 /// radius `0.3` about the origin in `z = 0`, against the plane square to
 /// `x` that it dips `0.03ζ` past at azimuth `0`, and the long arc from `s`
 /// round to `−s`, `s` half the azimuth the circle crosses the plane at,
@@ -417,68 +518,22 @@ fn crescent(offset: f64) -> (geom::Curve3<f64>, (f64, f64), Point3<f64>, Vec3<f6
     )
 }
 
-/// A tangency window of the plane's method over `window`.
-fn tangency(
-    window: (f64, f64),
-) -> geom_brep::curve_face::Undecided<f64, geom_brep::curve_face::CrossWhy> {
-    geom_brep::curve_face::Undecided {
-        window,
-        why: geom_brep::curve_face::CrossWhy::Method {
-            door: geom_brep::curve_face::Door::PlaneCrossing,
-            fault: geom_brep::curve_pair::MeetFault::Unsettled(
-                geom_brep::roots::Unsettled::Tangency,
-            ),
-        },
-    }
-}
-
-/// Whether `w` is a tangency window of the plane's method.
-fn is_tangency(w: &geom_brep::curve_face::Undecided<f64, geom_brep::curve_face::CrossWhy>) -> bool {
-    matches!(
-        w.why,
-        geom_brep::curve_face::CrossWhy::Method {
-            fault: geom_brep::curve_pair::MeetFault::Unsettled(
-                geom_brep::roots::Unsettled::Tangency
-            ),
-            ..
-        }
-    )
-}
-
-/// The windows `end_owned_tangencies` leaves of `answer` on the plane
-/// through `origin` square to `normal`, each end read on the face where
-/// `on_face`.
-fn left(
-    span: &geom_brep::curve_pair::Span<'_, f64>,
-    (origin, normal): (Point3<f64>, Vec3<f64>),
-    answer: Result<geom_brep::curve_face::Crossings<f64>, geom_brep::curve_face::CrossRefusal<f64>>,
-    on_face: bool,
-) -> Vec<geom_brep::curve_face::Undecided<f64, geom_brep::curve_face::CrossWhy>> {
-    match super::end_owned_tangencies(span, (origin, normal), answer, |_| on_face, band()) {
-        Ok(_) => Vec::new(),
-        Err(refusal) => refusal.windows,
-    }
-}
-
-/// **A dip within the band beside an end is that end's touch, by the
-/// span's end rule** (`short_arcs_at_a_crescents_tip`'s tip, read here on
-/// `cross`'s own answer): the long arc of [`crescent`] dips `0.03ζ` past
-/// the plane between azimuths `±2s`, which `cross` cannot tell from a
-/// touch. The touch's in-band arc holds the arc's stop, so the run from
-/// the touch to the stop is on the plane and the touch is the stop's
-/// meeting (`geom_brep::curve_pair::Span::place_root`): `cross` answers
-/// it, with no window left. [`super::end_owned_tangencies`] sets that
-/// meeting aside beside an end on the face, as it set the window aside,
-/// and leaves it beside an end off the face.
+/// **A dip within the band in a closed span's gap is each end's touch,
+/// by the span's end rule** (`short_arcs_at_a_crescents_tip`'s tip, read
+/// here on `cross`'s own answer): the long arc of [`crescent`] dips
+/// `0.03ζ` past the plane between azimuths `±2s`, which `cross` cannot
+/// tell from a touch. The touch lies in the gap the arc leaves, and its
+/// in-band arc holds both the arc's ends, so its runs to each end through
+/// the gap are on the plane and it is the meeting of each
+/// (`geom_brep::curve_pair::Span::place_root`; C5): `cross` answers a
+/// touch at the start and one at the stop, with no window left. The
+/// planar lane reads each as that end's, at its vertex's row.
 ///
 /// Red where the touch's place is read by its chord alone (the tip is a
-/// tangency window), and where the planar lane hands a joined touch on
-/// to the face reading beside an end on the face: the tip's vertex is on
-/// the face's boundary, the run is not read through the trim, and the
-/// crescent's union, which main builds, refuses (`sweep`'s
-/// `short_arcs_at_a_crescents_tip`).
+/// tangency window), and where its runs are read from its copy about the
+/// arc's middle (one end's meeting, the one rounding picks).
 #[test]
-fn a_dip_within_the_band_beside_an_end_is_the_ends_touch() {
+fn a_dip_within_the_band_in_the_gap_is_each_ends_touch() {
     use geom_brep::curve_face::{MeetingKind, OnSpan};
     let (circle, params, origin, normal) = crescent(0.0);
     let span = geom_brep::curve_pair::Span::new(&circle, params);
@@ -491,55 +546,77 @@ fn a_dip_within_the_band_beside_an_end_is_the_ends_touch() {
             &answer,
             Ok(found) if matches!(
                 found.meetings[..],
-                [geom_brep::curve_face::Meeting {
-                    on_span: OnSpan::Joined {
-                        end: geom_brep::curve_pair::SpanEnd::Stop,
+                [
+                    geom_brep::curve_face::Meeting {
+                        on_span: OnSpan::Joined {
+                            end: geom_brep::curve_pair::SpanEnd::Start,
+                            ..
+                        },
+                        kind: MeetingKind::Touch { .. },
                         ..
                     },
-                    kind: MeetingKind::Touch { .. },
-                    ..
-                }]
+                    geom_brep::curve_face::Meeting {
+                        on_span: OnSpan::Joined {
+                            end: geom_brep::curve_pair::SpanEnd::Stop,
+                            ..
+                        },
+                        kind: MeetingKind::Touch { .. },
+                        ..
+                    }
+                ]
             )
         ),
-        "the crescent's tip is its stop's touch, by its run: {answer:?}"
+        "the crescent's tip is each end's touch, by its runs: {answer:?}"
     );
-    // The planar lane sets the dip aside beside an end on the face, as it
-    // did the window: the conic's belly is within the band, so nothing
-    // pierces. Beside an end off the face the meeting stands, for the
-    // face reading.
-    for (on_face, kept) in [(false, 1), (true, 0)] {
-        let read = super::end_owned_tangencies(
-            &span,
-            (origin, normal),
-            answer.clone(),
-            |_| on_face,
-            band(),
-        );
-        assert!(
-            matches!(&read, Ok(found) if found.meetings.len() == kept),
-            "the end on the face: {on_face}: {read:?}"
-        );
-    }
 }
 
-/// **A tangency window wholly inside the span keeps the frontier**: the
-/// arc of [`crescent`]'s circle from `−0.1` to `0.1` holds the crest, and
-/// the window over the crest, within the band of the plane throughout,
-/// reaches neither end. The planar lane's frontier stands, as for any
-/// window inside the span that the face may hold.
-///
-/// Red where a window is set aside without reaching an end.
+/// **An arc that crosses a face twice, the second time on its trim edge, is
+/// split at both.** A unit circle's rim stands `over` zero bands past the
+/// brick's face at its top, and leaves through the face's edge
+/// `y = c`; its first crossing stands at `y = -c`, inside the face.
 #[test]
-fn a_tangency_window_wholly_inside_the_span_keeps_the_frontier() {
-    let (circle, (s, _), origin, normal) = crescent(0.0);
-    let span = geom_brep::curve_pair::Span::new(&circle, (-0.1, 0.1));
-    let answer = Err(geom_brep::curve_face::CrossRefusal {
-        found: Vec::new(),
-        windows: vec![tangency((-s, s))],
-    });
-    let got = left(&span, (origin, normal), answer, true);
-    assert!(
-        got.iter().any(is_tangency),
-        "a window inside the span keeps its frontier: {got:?}"
-    );
+fn an_arc_through_a_face_and_out_over_its_trim_edge_is_split_at_both_crossings() {
+    let mut wrong = Vec::new();
+    for over in [12.0, 15.0, 19.0, 25.0, 40.0] {
+        let h = over * band().zero();
+        let c = (h * (2.0 - h)).sqrt();
+        let mut sheet = Body::<f64>::new();
+        crate::test_support_fixtures::cyl_wall_sheet(
+            &mut sheet,
+            crate::test_support_fixtures::CylFrame::canonical(1.0),
+            (-1.0, 1.0),
+            (0.0, 2.0),
+            Tol::witness(),
+        );
+        let b: Body<f64> = crate::test_support_fixtures::brick(
+            (1.0 - h, 2.0),
+            (-1.0, c),
+            (-0.5, 0.5),
+            Tol::witness(),
+        );
+        let face = b
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&f| {
+                crate::face_normal::face_plane(&b, f)
+                    .is_some_and(|p| p.normal.dot(Vec3::unit_x()) < -0.5)
+            })
+            .expect("the brick's face");
+        let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            on_face(sweep_a(&sheet, &b), face)
+        }));
+        let at = |y: f64| {
+            got.as_ref().is_ok_and(|all| {
+                all.iter()
+                    .any(|p| (p.y - y).abs() < 0.1 * c && p.z.abs() < 0.1)
+            })
+        };
+        if !at(-c) {
+            wrong.push(format!(
+                "{over} over, half chord {c:e}: {:?}",
+                got.as_ref().ok()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

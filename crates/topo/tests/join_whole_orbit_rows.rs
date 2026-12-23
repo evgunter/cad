@@ -178,7 +178,7 @@ fn a_split_through_the_reflex_corner_whose_run_holds_the_whole_orbit() {
         // Every null-edge pair is `(copy, original)`, whichever end
         // the copy took: the corner's is the whole-orbit strut, whose
         // copy is its below end.
-        let pairs = &r.naming.vertex_pairs;
+        let pairs = r.naming.vertex_copies.rows();
         for &(copy, _) in pairs {
             assert!(
                 a.get_vertex(copy).is_none(),

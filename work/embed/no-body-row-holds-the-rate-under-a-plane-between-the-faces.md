@@ -2,11 +2,14 @@
 id: no-body-row-holds-the-rate-under-a-plane-between-the-faces
 kind: issue
 title: No finished body pins the composed rate under a plane between the faces: a creased pair is read under a carrier, and the sum put back turns no body row red
-status: open
+status: closed
+closed: 2026-12-14
 opened: 2026-12-01
 priority: P2
 cost: M
 ---
+
+**Closed: superseded** (2026-12-14): the rate it asks a row for (the sine composed under a plane between the faces) is not read on the head: beside what two faces share the question asks distances (`topo::clearance::part_distance`), not a rate.
 
 
 Found by `embed/near-run`'s mutants. The embedding question's rate

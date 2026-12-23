@@ -321,7 +321,7 @@ fn every_verb_the_editor_offers_loads_back_as_itself() {
                 on: None,
             },
         );
-        sketch::held_program(pncad::document::SpokenNode::absent(node), &program)
+        sketch::held_program(pncad::document::SpokenNode::absent(node).into(), &program)
             .unwrap_or_else(|refusal| panic!("{verb}: {refusal}"));
         let held = sketch::held_rows(&sketch::written_program(&doc, &program));
         let back = written_back(&held, MM);
@@ -673,7 +673,7 @@ fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
         "the pen step has no view outside an evaluation"
     );
     let words = pen.words(session.doc(), &[], Notation::CANONICAL);
-    assert!(words.starts_with("line_to"), "{words}");
+    assert!(words.starts_with("line to"), "{words}");
     let canonical = Notation::CANONICAL;
     set(
         &mut held,

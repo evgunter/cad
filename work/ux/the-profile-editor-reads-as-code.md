@@ -2,10 +2,13 @@
 id: the-profile-editor-reads-as-code
 kind: issue
 title: the profile editor shows each step as three rows of identifiers and unlabelled controls
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+branch: ux/profile-rows
+closed: 2026-12-14
+pr: 9161
 ---
 
 ## Finding

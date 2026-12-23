@@ -62,8 +62,8 @@ fn z_face(body: &Body<f64>, sign: f64) -> FaceKey {
 // slab, FLUSH with the slab's `x = 0` end and narrower in y, so the two
 // trims share a boundary segment and the region walk must refuse it
 // before the interior-witness rung can answer. (A pair whose trims are
-// bit-identical takes `bit_equal_cyclic`'s fast path and never reaches
-// the rung at all — which is why the fixture is not two equal squares.)
+// one region is answered by its matched area and never reaches the
+// rung at all — which is why the fixture is not two equal squares.)
 // ---------------------------------------------------------------------
 
 /// The slab, its TOP the A-side face: `[0, len] × [0, 1]` at `z = 1`.
@@ -307,7 +307,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
                 a.top_face,
                 FaceSurface::New {
                     surface: surface.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -317,7 +317,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
                 b.bottom_face,
                 FaceSurface::New {
                     surface: b_surface.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();

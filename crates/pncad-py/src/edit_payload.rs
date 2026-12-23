@@ -275,7 +275,9 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             fault: Some((fault, held)),
             ..none
         },
-        EditError::WouldCycle { at } | EditError::ReadSiteMissingNode { at } => EditPayload {
+        EditError::WouldCycle { at }
+        | EditError::ReadsItsReader { at }
+        | EditError::ReadSiteMissingNode { at } => EditPayload {
             node: Some(at.id()),
             ..none
         },
@@ -283,6 +285,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         | EditError::SetLoftSectionsOnNonLoft { node }
         | EditError::LoftSectionsSpelled { node }
         | EditError::SetProgramOnNonProfile { node }
+        | EditError::SetDrawnOnNonProfile { node }
         | EditError::WitnessOnNonSketch { node }
         | EditError::DuplicateWitnessEntry { node }
         | EditError::TakeOverRepeatsCopy { node }
@@ -713,6 +716,10 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         // (the `ProductError` arm's precedent, same refusal one door
         // over).
         EditError::EvaluationOfAnotherDocument { .. } => none,
+        EditError::CountOutdated { assertion } => EditPayload {
+            node: Some(assertion.id()),
+            ..none
+        },
         EditError::DeclareNamesMissingNode { name }
         | EditError::RebindTargetMissingNode { name }
         | EditError::RebindUnknownName { name }

@@ -44,8 +44,9 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::curve_pair::{self, Hit, Span, SpanEnd};
 use geom_brep::{Pcurve, PcurveCache};
+use geom_core::interval::certified_hi;
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Band, Bounds as _, Interval, Point3, Vec3};
+use geom_core::{Band, Bounds as _, Ends, Interval, Point3, Vec3};
 
 use crate::entities::{EdgeSpec, EdgeUse, FaceSpec, LoopSpec, SolidSpec};
 use crate::error::StepImportError;
@@ -400,7 +401,7 @@ fn crossing_knots(solid: &SolidSpec, f: usize, along_v: bool, eps_in: f64) -> Ve
         return knots;
     }
     let feet = feet(solid, f, s);
-    let lifted = s.map_scalar(|x| Interval::from_bounds(x, x));
+    let lifted = geom_core::scalar_map::Included::included::<geom_core::Interval>(&**s);
     knots
         .into_iter()
         .filter(|&knot| {
@@ -423,15 +424,16 @@ fn crossing_knots(solid: &SolidSpec, f: usize, along_v: bool, eps_in: f64) -> Ve
 
 /// Face `f`'s boundary samples on its chart `s`: each edge at nine
 /// points, each read by projection as `[u, v, |S_u|, |S_v|]` at its
-/// foot. A sample whose projection fails is no evidence, and is left
-/// out.
+/// projection run's best iterate, whatever stopped the run. A sample
+/// whose projection held no iterate is no evidence, and is left out.
 fn feet(solid: &SolidSpec, f: usize, s: &NurbsSurface<f64>) -> Vec<[f64; 4]> {
     let mut out = Vec::new();
     for u in solid.faces[f].loops.iter().flat_map(|l| &l.uses) {
         let spec = &solid.edges[&u.edge];
         for i in 0..=8 {
             let t = spec.t0 + (spec.t1 - spec.t0) * f64::from(i) / 8.0;
-            let Ok(foot) = s.project(spec.carrier.eval(t)) else {
+            let p = spec.carrier.eval(t);
+            let Some(foot) = s.project(p).best else {
                 continue;
             };
             let jet = s.ders(foot.u, foot.v);
@@ -453,7 +455,7 @@ const CLEAR_BUDGET: usize = 4096;
 struct Cell {
     u: (f64, f64),
     v: (f64, f64),
-    image: [Interval; 3],
+    image: [Ends; 3],
 }
 
 /// Whether face `f`'s boundary is CERTIFIED clear of the chart past the
@@ -490,7 +492,10 @@ fn clear_of(
     eps_in: f64,
 ) -> bool {
     let (sup_u, sup_v) = lifted.stretch_sup();
-    let speed = if along_v { sup_v.get() } else { sup_u.get() }.hi();
+    let Some(speed) = if along_v { sup_v.get() } else { sup_u.get() }.ends() else {
+        return false;
+    };
+    let speed = speed.hi();
     let setback = eps_in / speed;
     if !setback.is_finite() {
         return false;
@@ -522,11 +527,8 @@ fn clear_of(
     let mut cell = |u: (f64, f64), v: (f64, f64)| -> Option<Cell> {
         budget = budget.checked_sub(1)?;
         let p = lifted.rect_enclosure(u, v);
-        let image = [p.x, p.y, p.z];
-        image
-            .iter()
-            .all(|c| c.lo() <= c.hi())
-            .then_some(Cell { u, v, image })
+        let image = [p.x.ends()?, p.y.ends()?, p.z.ends()?];
+        Some(Cell { u, v, image })
     };
     // A box within `ε_in` of the line at every point, read two ways.
     // Across a chord: the line runs within `bent` of its chord (see
@@ -542,18 +544,18 @@ fn clear_of(
         (Some(r), Some(ends)) => worst(r.iter().map(|&p| segment_reach(p, ends))),
         _ => f64::NAN,
     };
-    let near = |bx: &[Interval; 3]| {
+    let near = |bx: &[Ends; 3]| {
         let across = ends.is_some_and(|ends| {
             let corners = (0..8).map(|i: u8| {
-                let pick = |c: &Interval, bit: u8| if i & bit == 0 { c.lo() } else { c.hi() };
+                let pick = |c: &Ends, bit: u8| if i & bit == 0 { c.lo() } else { c.hi() };
                 Point3::new(pick(&bx[0], 1), pick(&bx[1], 2), pick(&bx[2], 4))
             });
             worst(corners.map(|c| segment_reach(c, ends))) + bent <= eps_in
         });
         across || {
-            let mid = |c: &Interval| geom::mid_param(c.lo(), c.hi());
+            let mid = |c: &Ends| geom::mid_param(c.lo(), c.hi());
             let centre = Point3::new(mid(&bx[0]), mid(&bx[1]), mid(&bx[2]));
-            let Ok(foot) = s.project(centre) else {
+            let Some(foot) = s.project(centre).best else {
                 return false;
             };
             let on = if along_v {
@@ -561,8 +563,9 @@ fn clear_of(
             } else {
                 lifted.rect_enclosure((knot, knot), (foot.v, foot.v))
             };
-            let gap = Vec3::new(bx[0] - on.x, bx[1] - on.y, bx[2] - on.z);
-            gap.norm().hi() <= eps_in
+            let [x, y, z] = bx.map(Interval::from);
+            let gap = Vec3::new(x - on.x, y - on.y, z - on.z);
+            certified_hi(gap.norm()) <= eps_in
         }
     };
     let (bu, bv) = (breaks(du, ru), breaks(dv, rv));
@@ -580,7 +583,8 @@ fn clear_of(
         if ends.is_some_and(|ends| on_the_line(spec, ends, bent, eps_in)) {
             return true;
         }
-        let carrier = spec.carrier.map_scalar(geom_core::lift::Embed);
+        let carrier =
+            geom_core::scalar_map::Included::included::<geom_core::Interval>(&spec.carrier);
         let piece = |a: f64, b: f64| piece_box(&carrier, a, b);
         parts(
             &piece,
@@ -633,7 +637,7 @@ fn segment_reach(p: Point3<f64>, (a, b): (Point3<f64>, Point3<f64>)) -> f64 {
     let i = |x: f64| Interval::from_bounds(x, x);
     let lift = |q: Point3<f64>| Vec3::new(i(q.x), i(q.y), i(q.z));
     let gap = lift(p) - (lift(a) + (lift(b) - lift(a)) * i(t));
-    gap.norm().hi()
+    certified_hi(gap.norm())
 }
 
 /// Whether `spec` lies within `eps_in` of the iso line at every point,
@@ -666,8 +670,8 @@ fn worst(xs: impl Iterator<Item = f64>) -> f64 {
 /// where a piece has no box, a piece no wider than `pad` still meets a
 /// cell, or the budget `cell` spends runs out.
 fn parts(
-    piece: &dyn Fn(f64, f64) -> Option<[Interval; 3]>,
-    near: &dyn Fn(&[Interval; 3]) -> bool,
+    piece: &dyn Fn(f64, f64) -> Option<[Ends; 3]>,
+    near: &dyn Fn(&[Ends; 3]) -> bool,
     (a, b): (f64, f64),
     cells: Vec<Cell>,
     pad: f64,
@@ -716,18 +720,15 @@ fn parts(
 /// the piece halves. `None` for a carrier with no cover, or a box the
 /// door poisons. Read here rather than through `topo`'s edge cover,
 /// which reads a body's certified edge curve: there is no body yet.
-fn piece_box(carrier: &Curve3<Interval>, a: f64, b: f64) -> Option<[Interval; 3]> {
+fn piece_box(carrier: &Curve3<Interval>, a: f64, b: f64) -> Option<[Ends; 3]> {
     let window =
         geom::cover::ParamWindow::new(Interval::from_bounds(a, a), Interval::from_bounds(b, b));
     let bx = carrier.cover_over(window).ok()?.aabb(0.0);
-    let out = [
-        (bx.min_x, bx.max_x),
-        (bx.min_y, bx.max_y),
-        (bx.min_z, bx.max_z),
-    ];
-    out.iter()
-        .all(|&(lo, hi)| lo <= hi)
-        .then(|| out.map(|(lo, hi)| Interval::from_bounds(lo, hi)))
+    Some([
+        Interval::from_bounds(bx.min_x, bx.max_x).ends()?,
+        Interval::from_bounds(bx.min_y, bx.max_y).ends()?,
+        Interval::from_bounds(bx.min_z, bx.max_z).ends()?,
+    ])
 }
 
 /// The side of a knot line a boundary piece lies on, in the chart: below
@@ -926,11 +927,12 @@ fn split_face_once(
     };
     let line = Span::new(&reading, read_span);
     // The chart's side of a point: its coordinate across the line, read
-    // at its foot, which must lie within the band of it.
+    // at the projection run's best iterate, which must lie within the
+    // band of it: its distance bounds the point's from above.
     let side_at = |p: Point3<f64>| -> Option<Side> {
         let f = s
             .project(p)
-            .ok()
+            .best
             .filter(|f| f.distance <= band.escalate())?;
         let across = if along_v { f.v } else { f.u };
         if across < knot {
@@ -945,7 +947,7 @@ fn split_face_once(
     // The parameter along `column` (an iso curve of the chart) of a point
     // within the band of it.
     let on = |column: &NurbsCurve3<f64>, p: Point3<f64>| {
-        let f = column.project(p).ok()?;
+        let f = column.project(p).best?;
         (f.distance <= band.escalate()).then_some(f.t)
     };
     // The chart's iso pcurve at `at` an edge runs along, certified, as
@@ -1981,7 +1983,13 @@ mod tests {
             );
             let turned: Vec<_> = parts(&solid, sense)
                 .into_iter()
-                .map(|(n, a)| (n, PolygonOrientation::of_face(sense).to_interior(a)))
+                .map(|(n, a)| {
+                    (
+                        n,
+                        PolygonOrientation::of_face(geom_brep::FaceSense::of_same_sense(sense))
+                            .to_interior(a),
+                    )
+                })
                 .collect();
             assert_eq!(
                 turned.iter().map(|p| p.0).collect::<Vec<_>>(),
@@ -2242,7 +2250,7 @@ mod tests {
                         let (a, b) = (lp.uses[i], lp.uses[(i + 1) % n]);
                         let end = use_end(solid, a);
                         assert_eq!(end, use_start(solid, b), "the loop closes");
-                        let foot = s.project(solid.vertices[&end]).unwrap();
+                        let foot = s.project(solid.vertices[&end]).best.unwrap();
                         assert!(foot.distance < 1e-9, "a corner lies on its piece's chart");
                         (lo, hi) = (lo.min(foot.u), hi.max(foot.u));
                     }

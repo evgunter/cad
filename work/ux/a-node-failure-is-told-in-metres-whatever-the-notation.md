@@ -2,11 +2,14 @@
 id: a-node-failure-is-told-in-metres-whatever-the-notation
 kind: issue
 title: a failed node's sentence is flattened to metres at the kernel seam, so the status and the profile pane say one refusal in two units
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
 refs: [a-failure-reads-in-kernel-vocabulary]
+branch: ux/failure-at-site
+closed: 2026-12-14
+pr: 9168
 ---
 
 

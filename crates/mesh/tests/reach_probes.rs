@@ -178,9 +178,13 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
 ///   point) reds here; a thin triangle does not;
 /// - it encloses the body's own volume to within its chordal deficit,
 ///   `δ` times the body's area, both read off the B-rep
-///   (`validate::check_volume`). The volume is not read on a body with a
-///   spline face: its mass properties cost seconds a δ there, and the
-///   rows meshing such bodies here are about their creases;
+///   (`validate::check_volume`). On a body thinner than δ the band is
+///   wide: it admits a mesh that encloses nothing once that deficit
+///   reaches the volume, and one turned inside out once it reaches twice
+///   the volume, and `tessellate` owes no region there (`[mesh.boundary]`).
+///   The volume is not read on a body with a spline face: its mass
+///   properties cost seconds a δ there, and the rows meshing such bodies
+///   here are about their creases;
 /// - on every analytic curved face, each triangle:
 ///   - **winds outward**: its normal, as the mesh winds it, has a
 ///     positive dot with the face's outward normal at each of its corners
@@ -305,7 +309,11 @@ fn geometry_reading(
 /// `radial` the direction of `p` from the axis, a sphere's direction from its centre, a torus's or a
 /// spindle's from the point of its tube's centre circle nearest `p`.
 /// `None` on a plane or a spline surface.
-fn outward(surface: &geom::Surface<f64>, sense: bool, p: Point3<f64>) -> Option<Vec3<f64>> {
+fn outward(
+    surface: &geom::Surface<f64>,
+    sense: geom_brep::FaceSense,
+    p: Point3<f64>,
+) -> Option<Vec3<f64>> {
     use geom::Surface as S;
     let radial = |w: Vec3<f64>, axis: Vec3<f64>| w - axis * w.dot(axis);
     let n = match *surface {
@@ -338,7 +346,7 @@ fn outward(surface: &geom::Surface<f64>, sense: bool, p: Point3<f64>) -> Option<
         }
         _ => return None,
     };
-    Some(if sense { n } else { -n })
+    Some(sense.signed(n))
 }
 
 /// **The distance from `p` to an analytic curved surface**, from its
@@ -1531,12 +1539,17 @@ fn a_needle_funnel_cut_at_its_apex_meshes_at_every_delta() {
 /// each half meshes to the triangle count its ungraded lattice gives:
 /// 554 triangles above, the lattice's 544 and 10 more from the fold
 /// rebuild of its triangles beside the apex that face away from the cone
-/// at a corner, and 358 below. The half below is the cone within
+/// at a corner, and 362 below. The half below is the cone within
 /// `h = 10⁻³` of the apex, whose radius is far inside δ, so its azimuth
 /// step is vacuous: it is counted at the angular cap, two columns over
 /// its quarter turn however that window was read (here 1.3e-14 long),
 /// which `repeat_columns` lifts to three, and its rows are laid at
-/// `ρ_max` times the cap. The half above has a finite step under the
+/// `ρ_max` times the cap. `ρ_max` is the cut section's slant box's
+/// largest, times `sin α`: the image's slant is the section's height
+/// held as the section is, whose box over the edge reads the rim's own
+/// slant, `1.0002e-3` (`h/cos α`), where the slant restated as a free
+/// harmonic read `1.0021e-3`; a radius a fifth of a percent smaller
+/// lays four more triangles (358 on the free slant). The half above has a finite step under the
 /// cap, and the cap moves neither. What the row is for is that the grading
 /// leaves a quarter-turn face alone: with the quarter-turn exemption taken
 /// out of `reach_graded` the half above holds 578. The count is held at
@@ -1585,7 +1598,7 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
     if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
         assert_eq!(
             counts,
-            vec![554, 358],
+            vec![554, 362],
             "the halves' triangles, above and below"
         );
     }
@@ -2144,8 +2157,7 @@ fn a_ring_stored_a_period_away_meshes_where_the_door_moves_it() {
 ///   and the mesh is the body's: the cone's certificate is the flat
 ///   triangle's own deviation (`mesh`'s `cert::cert_cone`), where a
 ///   bound over the triangle's chart box refused `CertificateExceeded`
-///   at the finer δ. At `s = 10⁻³` the door answers
-///   `Undecided { cause: None }`: no in-band decision stopped it, so the
+///   at the finer δ. At `s = 10⁻³` the door answers `Undecided`: the
 ///   reading of the outer loop ran past its work bounds or found no
 ///   window with lever arms round the ring's point.
 /// - **A torus outer loop with spirics, which meshes**: the donut less a

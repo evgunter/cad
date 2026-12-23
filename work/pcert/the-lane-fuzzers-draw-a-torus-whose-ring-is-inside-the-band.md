@@ -61,3 +61,10 @@ glibc 2.39; red/green before → after, and whether the output is the same:
 - `a_circles_projected_envelope_covers_its_residual`, `CAD_FUZZ_SEED=0x998ee7a9a8f78a21` (effort 1): default: green → green, 1e-6: red → red, 1e-12: green → green.
 
 No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.
+
+**2026-12-14 (PR 9159 triage), two more seeds at ε 1e-6**, red alike on
+`conic/polynomial` plus main:
+- `curve_face::circle_torus::in_band_sweep::a_circle_grazing_a_torus_is_answered_truly_or_not_at_all`,
+  `CAD_FUZZ_SEED=0x4492baa7d98091a7`, decided Zero at `4.12e-7`;
+- `pcurve_cache::ellipse_lane_rows::an_ellipses_projected_envelope_covers_its_residual`,
+  `CAD_FUZZ_SEED=0x5196e1eff0950dc6`, `Indeterminate` at `1.96e-6`.

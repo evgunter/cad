@@ -11,9 +11,7 @@ use crate::curves::n1r2_fixtures;
 
 use std::sync::Arc;
 
-use geom::surfaces::{
-    ApproxSurface, ApproxWindow, OffsetCertificate, SurfaceDescription, SurfaceSpec,
-};
+use geom::surfaces::{ApproxSurface, ApproxWindow, SurfaceDescription, SurfaceSpec};
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::Span;
 use geom_core::spline::basis::ders_basis_funs;
@@ -30,7 +28,7 @@ fn n1r2_curve_dual_lift_evaluates_to_source_on_adversarial_nets() {
     let mut worst_d2 = 0.0f64;
     for (name, c) in curves3() {
         let e = Curve3::Nurbs(Arc::new(c.clone()));
-        let ed: Curve3<Dual64> = e.map_scalar(geom_core::lift::Embed);
+        let ed: Curve3<Dual64> = e.fixture_at(geom_core::lift::Embed);
         for t in params(c.knots_f64_interim()) {
             let p = ed.eval(Dual::variable(t));
             let q = e.eval(t);
@@ -100,7 +98,7 @@ fn n1r2_curve_dual_lift_evaluates_to_source_on_adversarial_nets() {
 #[test]
 fn n1r2_curve2_dual_lift_evaluates_to_source() {
     for (name, c) in curves2() {
-        let cd = c.map_scalar(Dual::constant);
+        let cd = c.fixture_at(Dual::constant);
         for t in params(c.knots_f64_interim()) {
             let p = cd.eval(Dual::variable(t));
             let q = c.eval(t);
@@ -132,7 +130,7 @@ fn n1r2_curve2_dual_lift_evaluates_to_source() {
 fn n1r2_surface_dual_lift_evaluates_to_source_on_adversarial_nets() {
     for (name, s) in surfaces() {
         let e = Surface::Nurbs(Arc::new(s.clone()));
-        let ed: Surface<Dual64> = e.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+        let ed: Surface<Dual64> = e.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
         assert!(matches!(&ed, Surface::Nurbs(_)), "{name}");
         let us = params(s.knots_u_f64_interim());
         let vs = params(s.knots_v_f64_interim());
@@ -205,18 +203,8 @@ fn n1r2_surface_dual_lift_evaluates_to_source_on_adversarial_nets() {
 }
 
 #[test]
-fn n1r2_approx_lift_carries_record_and_evaluates_to_source() {
+fn n1r2_approx_lift_evaluates_to_source() {
     let fit = Arc::new(surfaces()[0].1.clone());
-    let certificate = OffsetCertificate {
-        distance: 0.5,
-        cells: 9,
-        samples: 5,
-        on_locus_max: 3e-9,
-        hull_sup: 4e-9,
-        normal_floor: 0.25,
-        curvature_reach: 2.5,
-        rounds: 7,
-    };
     let spec = SurfaceSpec {
         description: SurfaceDescription::Offset {
             base: Arc::clone(&fit),
@@ -225,13 +213,12 @@ fn n1r2_approx_lift_carries_record_and_evaluates_to_source() {
         fit: (*fit).clone(),
         window: ApproxWindow::of(&*fit),
     };
-    let approx = ApproxSurface::certify(spec, |_, _, _| Ok::<_, ()>(certificate)).unwrap();
+    let approx = ApproxSurface::new(spec);
     let s = Surface::Approx(Arc::new(approx));
-    let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+    let sd: Surface<Dual64> = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
     let Surface::Approx(l) = &sd else {
         panic!("variant")
     };
-    assert_eq!(format!("{:?}", l.certificate()), format!("{certificate:?}"));
     let SurfaceDescription::Offset { base, d } = l.description();
     assert_eq!(d.value.to_bits(), 0.5f64.to_bits());
     assert_eq!(base.weights_f64_interim(), fit.weights_f64_interim());
@@ -261,7 +248,7 @@ fn n1r2_one_poisoned_point_lifts_to_a_poisoned_net() {
     control[4] = Point3::new(f64::NAN, f64::NAN, f64::NAN);
     let c = NurbsCurve3::new(knots, control, vec![1.0, 2.0, 0.5, 1.0, 1.0]).unwrap();
     let e = Curve3::Nurbs(Arc::new(c));
-    let ed = e.map_scalar(geom_core::lift::Embed);
+    let ed = e.fixture_at(geom_core::lift::Embed);
     // Where the poisoned point is outside the window: finite and identical.
     let p = ed.eval(Dual::variable(0.1));
     let q = e.eval(0.1);

@@ -24,7 +24,9 @@ pub mod bisect;
 pub mod bit_identity;
 pub mod certify_half;
 pub mod constant;
+pub mod decision;
 pub mod dual;
+mod ends;
 pub mod exact;
 pub mod interval;
 pub mod k_stats;
@@ -36,6 +38,7 @@ pub mod one_line;
 mod param;
 pub mod period;
 pub mod predicate;
+pub mod prose;
 pub mod readable;
 pub mod real;
 pub mod rows;
@@ -72,30 +75,31 @@ pub const GOLDEN_SECTION: f64 = 0.618_033_988_749_895;
 pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt};
 pub use certify_half::CertifyHalf;
 pub use constant::{Constant, Integer, Lit, Natural, Share};
+pub use decision::{Decision, Escalation, Names, Predicate};
 pub use dual::{
     CompiledSlotCount, Dual, Dual64, Dual64x4, DualInterval, SlotCount, Slots, Tangent, TangentSlot,
 };
+pub use ends::Ends;
 pub use interval::Interval;
 #[cfg(feature = "probe")]
 pub use k_stats::{MarginSample, Probe, SampleOutcome};
 pub use linalg::{
-    Affine3, Angle, FrameError, FrameInput, LEAST_TURN_CONDITIONING, LengthOutOfFormat,
-    LeveredUnitError, Mat3, MotionPart, Negated, NoDirection, OrthoAxis, OrthonormalizeError,
-    PlaneUnitTarget, Point2, Point3, RigidMotion, RigidMotionError, TurnError, Turns,
-    UNIT_DIRECTION_ARM, UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction,
-    not_rigid_reading,
+    Affine3, Angle, FrameError, FrameInput, LeastTurn, LengthOutOfFormat, LeveredUnitError, Mat3,
+    MotionPart, Negated, NoDirection, OrthoAxis, OrthonormalizeError, PlaneUnitTarget, Point2,
+    Point3, RigidCheck, RigidMotion, RigidMotionError, TurnError, Turns, UnitDirection, UnitVec2,
+    UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction, not_rigid_reading,
 };
 pub use line2::{Line2, LineMeet};
 pub use param::{bracket_mid, mid_param};
 pub use predicate::{
     Allowance, Band, BandError, BandField, BandWidth, COINCIDENCE_RECOURSE, Culprit,
-    DAMAGED_FILE_ENDING, DEFAULT_K, DIRECTION_LENGTH_SUBJECT, Decide, Decided, EndingKind,
-    ErrorTextReading, FileCoincidence, Indeterminate, IndeterminatePayload, IndeterminateUnder,
-    InfSpeed, KERNEL_DEFECT_ENDING, KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE,
-    KERNEL_OR_FILE_DEFECT_ENDING, Lever, MOVE_RECOURSE, Margin, MarginDiag, MarginKind,
-    MarginTerms, MissReading, MissSource, MissingRecourse, NOT_YET_ENDING, NonzeroSign,
+    DAMAGED_FILE_ENDING, DEFAULT_K, DIRECTION_LENGTH_SUBJECT, Decide, Decided, EdgeReach,
+    EndingKind, ErrorTextReading, FileCoincidence, Indeterminate, IndeterminatePayload,
+    IndeterminateUnder, InfSpeed, KERNEL_DEFECT_ENDING, KERNEL_LIMIT_LAST_RESORT,
+    KERNEL_LIMIT_RECOURSE, KERNEL_OR_FILE_DEFECT_ENDING, Lever, MOVE_RECOURSE, Margin, MarginDiag,
+    MarginKind, MarginTerms, MissReading, MissSource, MissingRecourse, NOT_YET_ENDING, NonzeroSign,
     RANGE_ENDING, RANGE_RECOURSE, Recourse, RefusedReading, SPLIT_PLANE_RECOURSE, Sign, SizedPass,
-    SizedWords, StoredCulprit, SupSpeed, UNNAMED_DECISION, UNNAMED_PREDICATE,
+    SizedWords, StoredCulprit, Story, SupSpeed, UNNAMED_DECISION, UNNAMED_PREDICATE,
     UNREADABLE_FILE_MARGIN_NOTE, UNREADABLE_MARGIN_NOTE, UNREADABLE_STORED_MARGIN_NOTE,
     UndecidedRefusal, UnderTail, floor_note, lever_recourse, noted,
 };
@@ -114,7 +118,7 @@ pub use spline::{KnotVector, SpanLocate, SpanSet, SplineError};
 pub use structure::{structure_ascends, structure_nonzero};
 pub use sym::{ParamSymbol, Sym, SymBudget, SymCounts, SymId, SymRetry, SymRules};
 pub use told::{
-    Compared, Dimension, Member, Position, Sentence, Tell, Told, ToldIn, WIDEST_NUMBER,
+    Compared, Dimension, Member, Position, Sentence, Tell, Told, ToldIn, WIDEST_NUMBER, ordinal,
 };
 pub use tolerance::{
     EpsilonSource, Tol, Tolerance, ToleranceEnvError, ToleranceEnvErrorKind, ToleranceError,

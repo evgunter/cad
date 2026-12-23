@@ -8,6 +8,7 @@
 //! module that compiles them.
 
 use super::*;
+use crate::clearance::Crossing;
 
 /// A fixture of [`super`], built at a width in a pose.
 type Build = fn(f64, Pose) -> Built;
@@ -150,13 +151,15 @@ fn a_rim_lying_a_rounding_off_another_face_reads_the_walks_crossing_in_the_band(
         let built = wall_over_a_rim(pose);
         let (a, b) = (built.faces["A"], built.faces["B"]);
         let crosses_a_b = |verdict: &Embedding| match verdict {
-            Embedding::Crosses(c) => {
-                (c.faces == (a, b) || c.faces == (b, a)) && c.distance < band()
-            }
+            Embedding::Crosses(Crossing::Coincidence {
+                faces, distance, ..
+            }) => (*faces == (a, b) || *faces == (b, a)) && *distance < band(),
             _ => false,
         };
         let crosses_a = |verdict: &Embedding| match verdict {
-            Embedding::Crosses(c) => (c.faces.0 == a || c.faces.1 == a) && c.distance < band(),
+            Embedding::Crosses(Crossing::Coincidence {
+                faces, distance, ..
+            }) => (faces.0 == a || faces.1 == a) && *distance < band(),
             _ => false,
         };
         let (pair, whole) = read_pair(&what, &built, ["A", "B"]);

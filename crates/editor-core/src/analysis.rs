@@ -448,7 +448,7 @@ pub fn analyzed_box<P>(doc: &Doc<P>, policy: &AnalysisPolicy) -> AnalyzedBox {
 /// nominals. The session refusal guards the binding only: a value bound
 /// inside a session and read after it ends is read as `T` alone, which
 /// the state with no spelling for a session-less span closes
-/// (`work/boxfinish/a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval.md`).
+/// (`work/readreach/a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval.md`).
 pub trait AxisScalar: geom_core::Real {
     /// The value an axis over the offset span `[lo, hi]` binds, or why
     /// this scalar does not bind it.
@@ -651,7 +651,7 @@ where
     }
 
     fn axis_of_in(scope: u64, var: VarId, lo: f64, hi: f64) -> Result<Self, SpanRefusal> {
-        named_span::<T>(geom_core::ParamSymbol::new(var.0.digest() ^ scope), lo, hi)
+        named_span::<T>(symbol_in(scope, var), lo, hi)
     }
 
     fn scalar_name() -> String {
@@ -1607,6 +1607,12 @@ pub fn symbol_scope(id: crate::ident::DocumentId, pin: Option<&crate::ident::Con
         })
 }
 
+/// **The symbol `var` enters a run as**, in the document version
+/// `scope` names ([`symbol_scope`]).
+pub(crate) fn symbol_in(scope: u64, var: VarId) -> geom_core::ParamSymbol {
+    geom_core::ParamSymbol::new(var.0.digest() ^ scope)
+}
+
 /// [`var_env_symbolic`] for the version `pin` names: a part's document
 /// at the pin its reference holds.
 pub fn var_env_symbolic_pinned<T: AxisScalar + geom_core::predicate::Decide, P>(
@@ -1879,6 +1885,7 @@ pub fn std_deviation(param: &SpokenVar, dist: &Distribution) -> Result<f64, Meas
 /// The standard normal density `φ(x) = exp(−x²/2)/√(2π)` —
 /// [`std_deviation`]'s truncation arm is its only consumer.
 fn std_normal_pdf(x: f64) -> f64 {
+    // period: constant — a 2π that is no period
     libm::exp(-0.5 * x.powi(2)) / f64::sqrt(2.0 * core::f64::consts::PI)
 }
 

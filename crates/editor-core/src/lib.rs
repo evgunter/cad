@@ -23,6 +23,7 @@ pub mod checks;
 pub mod clearance;
 pub mod coincide;
 pub mod continuation;
+mod copies;
 mod decision;
 pub mod diff;
 pub mod distribution;
@@ -114,15 +115,16 @@ pub use checks::at_rest::{
     CarriedFindings, CarriedInterference, CopyRef, FaceSite, InterferenceFinding, Overlap,
     PinnedDoc, Route, RouteHop, Unlocalized,
 };
-pub use checks::quieting::{OpposedPair, Quieting, QuietingRef};
+pub use checks::quieting::{OpposedPair, Quieting, QuietingRef, Recount};
 pub use checks::{
     Advisory, CheckEvidence, CheckFinding, CheckId, CheckKind, CheckRefusal, ChecksConfig,
-    ChecksError, ChecksReport, DoorFindings, DoorJob, FindingSubject, Severity, Subject,
-    enforce_checks, run_checks, run_checks_at_rest_on, run_checks_on, subject_body,
+    ChecksError, ChecksReport, DoorFindings, DoorJob, FindingSubject, PiecesAnswer, Severity,
+    Subject, enforce_checks, run_checks, run_checks_at_rest_on, run_checks_on, subject_body,
 };
 pub use coincide::{
     CitedInput, NamedCell, NamedCoincidence, Proof, Residual, RowOrigin, Rung, Unreplayed,
 };
+pub use copies::{Copied, CopyIndex, CopyOf};
 pub use diff::{DocDiff, NodeChange};
 pub use distribution::{Distribution, DistributionFault, DistributionField};
 pub use doc::{
@@ -130,16 +132,16 @@ pub use doc::{
     OperandRead, ReadIndex, Unused, VarName,
 };
 pub use drive::{
-    BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, DriveConfig, DriveRefusal,
-    FlipEvidence, LeafResults, MeasureAccounting, MemoDial, ParamBoxVerdict, ReasonClass, Receipt,
-    RefusalReason, RefusedLeaf, StructureFlip, Turn, Unsettled, drive,
+    BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, Deciding, DriveConfig,
+    DriveRefusal, FlipEvidence, LeafResults, MeasureAccounting, MemoDial, ParamBoxVerdict,
+    ReasonClass, Receipt, RefusalReason, RefusedLeaf, StructureFlip, Turn, Unsettled, drive,
 };
 pub use edit::{
     Applied, BoundShapeFault, CarryForwardDoor, DEFINITION_NODE_BOUND, DocEdit, DrawnOnFace,
     EditError, EditRecord, FaceUnread, IndexFault, LoftFault, Maintenance, MaintenanceNet,
     MeasureOutcome, Measured, OnFace, ProductReadFault, Recorded, Recording, SlotValue,
     SourceFault, Took, YieldsFault, apply, apply_replayed, cascade_delete_order, chart_on_face,
-    draw_on_face, measure, nearest_to_face, slot_admits,
+    draw_on_face, measure, nearest_to_face, reading_refusal, slot_admits,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use eval::ComputingTwist;
@@ -147,24 +149,27 @@ pub use eval::measure::ObservedRefusal;
 pub use eval::store::NodeStoreSize;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
-    Citing, ContentBits, ContentKey, DEFAULT_MEMBER_BUDGET, DirectionRefusal, Epoch, EvalCounters,
-    EvalOptions, EvalOutcome, EvalScalar, Evaluation, FamilyBodies, FamilyPlace, FamilyResult,
-    Framed, Held, NamingKey, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeResult, NodeStanding, NodeValue, NotNamed, PartFault, PathPlace, PathSweepRefusal, Piece,
-    Pieces, PoseValue, ProfileLane, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand,
-    SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate, traced_faces,
+    Citing, ContentBits, ContentKey, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal,
+    Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, Failure, FailureLever,
+    FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, NamingKey, NaryAt, NodeError,
+    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed,
+    PartFault, PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces,
+    Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, StoodBy, Stop, Stopped,
+    ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits, evaluate,
+    failure_notation, traced_faces,
 };
 pub use eval::{
-    BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
+    BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, ReadEvaluation, RecordMispairing,
+    evaluate_reads, evaluate_recorded,
 };
 pub use refusal::Refusal;
 pub use sentence::{
     Labelled, LabelledBy, Labels, PASS_A_RESOLVER, RAISE_THE_MEMBER_BUDGET, Recourse, Staged,
 };
 pub use spoken::{
-    FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName, SaidNode,
-    SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar, display_said,
-    held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
+    ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
+    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
+    ToldText, display_said, held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
 };
 
 pub use expr::{
@@ -196,18 +201,19 @@ pub use measure::{
 pub use meta::{MetaError, MetaInt, MetaValue, MetaVersionError, from_value, to_value};
 pub use mint::{Mint, MintId, Minted};
 pub use names::{
-    CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal, CrossingSensesShape,
-    CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName, EntityKey, EntityKind,
-    EntityNamed, EntityRef, Entry, FaceName, FragmentGroups, GeomPred, InterrogateError, JoinShape,
-    KindMismatch, LeafRole, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable,
-    NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef,
-    ProfileVertexRef, Qualifier, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
-    SEL_PLANE_DISTANCE, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat,
-    SegTag, SelectRefusal, Selector, Sense, ShortTie, Side, SplitHalf, StableName, SurfaceKindSet,
-    TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute,
-    band, band_rim, carried, denotation, edge_carrier_kind, edge_frame, face_carrier_kind,
-    face_frame, family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body,
-    role_leaf, select, select_member, select_where, select_where_member, vertex_position,
+    BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
+    CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
+    EntityKey, EntityKind, EntityNamed, EntityRef, Entry, FaceName, FragmentGroups, GeomPred,
+    InterrogateError, JoinShape, KindMismatch, LeafRole, MemberAt, MeridianEnd, NameOrigin,
+    NamePat, NameRef, NameTable, NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole,
+    PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimShare, RimSupport, RolePath, RoleSeg,
+    RunLine, SEL_PLANE_DISTANCE, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle,
+    SegPat, SegTag, SelectRefusal, Selector, Sense, ShortTie, Side, SplitHalf, StableName,
+    SurfaceKindSet, TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
+    all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
+    edge_carrier_kind, edge_frame, entity_pose, face_carrier_kind, face_frame, family_entity,
+    leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf, select,
+    select_member, select_where, select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
@@ -219,7 +225,8 @@ pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
 pub use part::{PartResolver, ResolveFailure, ResolveFault};
 pub use persist::{NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError};
 pub use persist::{
-    PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load, save,
+    PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load,
+    load_refusal_said, save,
 };
 pub use placement::{AxisRefusal, Frame, FrameFault};
 #[cfg(debug_assertions)]

@@ -310,7 +310,11 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), shelf_bottom.clone());
-    let held_line = tool.line(0, viewer::frame::landed_speaker(session.landed_pair()));
+    let held_line = viewer::tree::said(&viewer::test_support::mate_line(
+        &tool,
+        0,
+        viewer::frame::landed_speaker(session.landed_pair()),
+    ));
 
     // The SECOND pick's instance is deleted out from under the tool.
     session.perform(SessionOp::DeleteNode {
@@ -334,19 +338,15 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     // The notice says the pick in the panel's words on the frame
     // before — the copy as the document spoke it when it was picked —
     // though the document that dropped it no longer holds it.
-    let tag = |node: RecipeNodeId| test_utils::refusal::tag(node.0.digest());
     // The shelf's underside is the start cap of the part's own extrude,
-    // a node the assembly does not hold, picked on the shelf's instance.
-    let said = format!(
-        "the start cap of node {}, on InstantiatePart {}",
-        tag(shelf_bottom.name.node),
-        tag(bench.shelf_i),
-    );
+    // a node the assembly does not hold, picked on the shelf's instance:
+    // words, its tag on hover (G4).
+    let said = "the start cap of a node not in this document, on Instance";
     assert!(held_line.ends_with(&format!("to: {said}")), "{held_line:?}");
     assert_eq!(
-        Said(&events[0], viewer::frame::landed_speaker(Some((doc, eval))))
-            .sentence()
-            .to_string(),
+        viewer::tree::said(
+            &Said(&events[0], viewer::frame::landed_speaker(Some((doc, eval)))).sentence()
+        ),
         format!("the mate 1 to pick ({said}) no longer resolves; the tool dropped it")
     );
     let row = &tool.rows()[0];
@@ -1234,13 +1234,13 @@ fn a_mate_row_names_the_picked_node_as_the_panel_does() {
     let proposal = common::proposed(&session, &tool, asm::seat_choice())
         .expect("an incomplete row holds nothing back");
     assert!(proposal.mates.is_empty(), "the bundle leaves it out");
-    let spoken = format!(
-        "InstantiatePart {}",
-        test_utils::refusal::tag(bench.post_b.0.digest())
-    );
-    let panel = tool.line(0, viewer::frame::landed_speaker(session.landed_pair()));
+    let panel = viewer::tree::said(&viewer::test_support::mate_line(
+        &tool,
+        0,
+        viewer::frame::landed_speaker(session.landed_pair()),
+    ));
     assert!(
-        panel.contains(&spoken) && !panel.contains("\"post\""),
+        panel.contains("on Instance") && !panel.contains("post"),
         "the panel says the node by the landed label: {panel}"
     );
 }
@@ -1541,7 +1541,7 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
 /// and the panel names it as the pattern**: a pick on member 1 in the
 /// picture, the family picked in the graph, and the Properties'
 /// `edit placement` each open the family's placement, and each says
-/// "editing the pattern …: 2 members, its values read …".
+/// "editing the copies of …: 2 members, its values read …".
 #[test]
 fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
     let tol = Tol::witness();
@@ -1581,7 +1581,7 @@ fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
         })
         .collect();
     assert!(
-        prompts[0].starts_with("editing the pattern ")
+        prompts[0].starts_with("editing the pattern of ")
             && prompts[0].contains(": 2 members, its values read "),
         "the panel names it as the pattern: {}",
         prompts[0]
@@ -1771,7 +1771,7 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
     } else {
         pncad::document::VarKind::Plane
     };
-    tool.choose_kind(0, other);
+    tool.choose_kind(0, other, session.landed_pair());
     assert!(
         tool.rows()[0].loaded().is_some() && !tool.incomplete(0),
         "a loaded row is never incomplete: {:?}",
@@ -1779,9 +1779,10 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
     );
     let (doc, ev) = session.landed_pair().expect("landed");
     let refused = tool.proposal(doc, ev, tol);
-    let Err(PlacementError::SeatEmpty { row: 0, side, seat }) = refused else {
+    let Err(PlacementError::KindDoesNotRead { row: 0, side, .. }) = refused else {
         panic!("its empty seat holds the draft: {refused:?}")
     };
+    let seat = viewer::placement::MateSeat::One;
     // Said as every seated tool says a pick still to make.
     let role = match seat.name() {
         Some(word) => format!("{} {word}", side.name()),
@@ -1855,7 +1856,7 @@ fn a_landing_focuses_no_row_it_wrote_and_keeps_every_rows_number() {
     let op = tool
         .offer(doc, ev, tol, |op| session.bundle_door(op))
         .unwrap_or_else(|| panic!("the mate commits: {:?}", tool.pending()));
-    tool.choose_kind(0, pncad::document::VarKind::Axis);
+    tool.choose_kind(0, pncad::document::VarKind::Axis, Some((doc, ev)));
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
@@ -1934,6 +1935,116 @@ fn a_fourth_pick_after_a_landed_mate_starts_a_second_row() {
     assert!(tool.incomplete(1) && tool.active() == Some(1));
 }
 
+/// **A landed mate stands through the frame's reconcile, says its
+/// faces, and strikes as itself**: a cold mate landed, then the
+/// reconcile the app runs every frame, leaves mate 1 the loaded row as
+/// written, its line naming the face each side reads and the draft
+/// equal to the bundle; with a second row begun, striking mate 1 takes
+/// mate 1 out and keeps the begun row.
+///
+/// Red if reconcile empties a side as written (the panel then reads
+/// `none picked` and the draft holds `no mate 1 on picked yet`), or if
+/// the strike lands on the other row.
+#[test]
+#[allow(clippy::result_large_err)]
+fn a_landed_mate_stands_through_reconcile_and_strikes_as_itself() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placestands", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
+    asm::unpin(&mut session, bench.post_b);
+    session.pump();
+    let doc = session.committed_doc();
+    let mut tool = PlacementEditor::new();
+    for pick in [&post_top, &post_top, &shelf_bottom] {
+        assert!(tool.pick(doc, pick.clone()).is_none());
+    }
+    let mut tool = tool.chosen(asm::seat_choice()).expect("a seat choice");
+    common::into_to_space(&session, &mut tool);
+    let picked = viewer::test_support::mate_line(
+        &tool,
+        0,
+        pncad::document::Speaker::of(session.committed_doc()),
+    );
+    let land = |session: &mut DocSession, tool: &mut PlacementEditor, what: &str| {
+        let (doc, ev) = session.landed_pair().expect("landed");
+        let op = tool
+            .offer(doc, ev, tol, |op| session.bundle_door(op))
+            .unwrap_or_else(|| panic!("{what} commits: {:?}", tool.pending()));
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{what}: {:?}", outcome.refusal);
+        session.pump();
+        let dropped = tool.landed(session.committed_doc());
+        assert!(
+            dropped.is_empty(),
+            "{what}: the landing made every change: {dropped:?}"
+        );
+        let events = tool.reconcile(
+            session.committed_doc(),
+            session.name_run().expect("a landed run"),
+        );
+        assert!(
+            events.is_empty(),
+            "{what}: reconcile lost nothing: {events:?}"
+        );
+    };
+    land(&mut session, &mut tool, "the first mate");
+    let doc = session.committed_doc();
+    let loaded = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
+    assert_eq!(
+        tool.rows(),
+        loaded.rows(),
+        "mate 1 reconciled is the bundle's"
+    );
+    for side in [MateSide::On, MateSide::To] {
+        assert!(
+            tool.rows()[0].side(side).is_written(),
+            "mate 1's {side:?} is as written after reconcile: {:?}",
+            tool.rows()[0]
+        );
+    }
+    assert!(
+        tool.closing_loses().is_none() && tool.pending().is_none(),
+        "the landed draft is the bundle: {:?}",
+        tool.pending()
+    );
+    let said = |tool: &PlacementEditor, row: usize| {
+        viewer::test_support::mate_line(
+            tool,
+            row,
+            pncad::document::Speaker::of(session.committed_doc()),
+        )
+    };
+    let line = said(&tool, 0);
+    assert_eq!(line, picked, "mate 1 says the faces its picks were");
+    let text = viewer::tree::said(&line);
+    assert!(
+        text.starts_with("on: ") && text.contains("; to: ") && !text.contains("as written"),
+        "mate 1 says each side's face: {text}"
+    );
+
+    // A second row begun (one pick), then mate 1 struck: the strike
+    // takes mate 1 out of the bundle and keeps the second row as it was.
+    let doc = session.committed_doc();
+    assert!(tool.pick(doc, post_top.clone()).is_none());
+    assert!(tool.incomplete(1) && tool.active() == Some(1));
+    let begun = tool.rows()[1].clone();
+    tool.strike(0, true);
+    land(&mut session, &mut tool, "the strike");
+    assert_eq!(
+        tool.rows(),
+        [begun],
+        "mate 1 is gone and the begun row kept"
+    );
+    let doc = session.committed_doc();
+    let bundle = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
+    assert!(
+        bundle.rows().is_empty(),
+        "the bundle holds no mate: {:?}",
+        bundle.rows()
+    );
+}
+
 /// **A turn with no row focused is refused, not dropped**: the choice
 /// would set the next row's kind and turn nothing.
 #[test]
@@ -2000,7 +2111,7 @@ fn a_change_made_while_a_strike_lands_follows_its_row() {
     let op = tool
         .offer(doc, ev, tol, |op| session.bundle_door(op))
         .unwrap_or_else(|| panic!("the strike commits: {:?}", tool.pending()));
-    tool.choose_kind(1, other);
+    tool.choose_kind(1, other, Some((doc, ev)));
     tool.strike(0, false);
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

@@ -13,9 +13,10 @@ use geom::Curve3;
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::pose::{Pose, culled, pose};
-use crate::curve_face::conic_oracle::exact::{Dd, truth};
+use crate::curve_face::conic_oracle::exact::truth;
 use crate::curve_face::conic_oracle::{ellipse, unit};
 use crate::curve_pair::Span;
+use geom_core::exact::Dd;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("the witness band: {e:?}"))
@@ -210,7 +211,7 @@ fn a_definite_clearance_answers_apart_where_the_closed_rungs_refuse() {
 /// exact oracle's crossings. Clear by `10·Kε`, the cull decides `Apart`;
 /// crossing by any of 40 stored gaps from an ulp of `10⁶` up to `10·Kε`,
 /// it never does. Read only at an ε whose rounding reach covers the
-/// `10⁶`-m lever (`geom_core::tolerance::rounding_reach`), where a short
+/// `10⁶`-m lever (the run's `Tol::rounding_reach`), where a short
 /// chain's rounding at that scale fits the band's headroom.
 ///
 /// Mutant: the sphere's `g` read through the harmonic extremes `c₀ ∓ A₁`
@@ -221,8 +222,7 @@ fn a_definite_clearance_answers_apart_where_the_closed_rungs_refuse() {
 fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
     let b = band();
     let far = 1e6;
-    let k = b.escalate() / b.zero();
-    if geom_core::tolerance::rounding_reach(b.zero(), k) < 2.0 * far {
+    if Tol::witness().rounding_reach() < 2.0 * far {
         test_utils::vacuity::stood_down(
             "the 1e6 m lever",
             "the band's rounding reach does not cover a 1e6 m lever at this ε",
@@ -242,7 +242,7 @@ fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
         )
     };
     // The stored gap `far − 1 − ρ`, exactly.
-    let stored_gap = |radius: f64| Dd::of(far).sub(Dd::of(1.0)).sub(Dd::of(radius)).to_f64();
+    let stored_gap = |radius: f64| (Dd::of(far) - Dd::of(1.0) - Dd::of(radius)).hi();
     let gap = 10.0 * b.escalate();
     let clear = ring(far - 1.0 - gap);
     let g = stored_gap(far - 1.0 - gap);

@@ -244,9 +244,10 @@ pub enum Parting {
         /// The step they parted at.
         step: usize,
     },
-    /// One path ends at `step` and the other walks on.
+    /// One run's steps of this walk run out at `step` and the other's go
+    /// on (the record itself may go on with the other walk's steps).
     Ended {
-        /// The shorter path's length.
+        /// The shorter walk's length.
         step: usize,
     },
 }
@@ -257,6 +258,66 @@ impl Parting {
     pub fn step(self) -> usize {
         match self {
             Self::Mark { step, .. } | Self::Step { step } | Self::Ended { step } => step,
+        }
+    }
+}
+
+/// **Where two runs' records part, by walk** ([`Comparison::parted`]):
+/// the comparison's own [`Parting`], tagged with the walk it was read
+/// along, its step counted along that walk; or a check that moved, which
+/// no walk reads as a parting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartedAt {
+    /// The choices and their candidates parted.
+    Choices(Parting),
+    /// The checks and their candidates parted, before the choices did.
+    Checks(Parting),
+    /// Both walks agree and the records do not: the checks are the same,
+    /// in the same order, and one of them stands elsewhere against the
+    /// choices (answered before a choice in one run and after it in the
+    /// other).
+    Moved {
+        /// The checks the two records share before they differ
+        /// ([`FirstDifference::checks`]): the step along the checks.
+        step: usize,
+    },
+}
+
+impl PartedAt {
+    /// The step along the walk it is read on (the checks, for a moved
+    /// check).
+    #[must_use]
+    pub fn step(self) -> usize {
+        match self {
+            Self::Choices(p) | Self::Checks(p) => p.step(),
+            Self::Moved { step } => step,
+        }
+    }
+}
+
+impl Comparison {
+    /// **Whether a decision turned**, in either part: the one test of it
+    /// the readers share.
+    #[must_use]
+    pub fn turned(&self) -> bool {
+        self.branch.flip().is_some() || self.checks.flip().is_some()
+    }
+
+    /// **Where the records part, where nothing turned**
+    /// ([`Self::turned`]): the branch's parting, else the checks', else a
+    /// moved check; `None` where a decision turned or the two records are
+    /// equal.
+    #[must_use]
+    pub fn parted(&self) -> Option<PartedAt> {
+        match (self.branch, self.checks) {
+            (FirstTurn::Turned(_), _) | (_, FirstTurn::Turned(_)) => None,
+            (FirstTurn::Parted(p), FirstTurn::Agree | FirstTurn::Parted(_)) => {
+                Some(PartedAt::Choices(p))
+            }
+            (FirstTurn::Agree, FirstTurn::Parted(p)) => Some(PartedAt::Checks(p)),
+            (FirstTurn::Agree, FirstTurn::Agree) => {
+                self.first.map(|f| PartedAt::Moved { step: f.checks })
+            }
         }
     }
 }
@@ -305,8 +366,9 @@ impl FirstTurn {
 ///   checks), and where the records actually parted is
 ///   [`Comparison::first`].
 ///
-/// Beside them, where the whole records first differ, as the drive's
-/// [`crate::drive::RefusalReason::Parted`] states it.
+/// Beside them, where the whole records first differ, and the entries
+/// there. Where nothing turned, [`Comparison::parted`] names the walk that
+/// parted: what the drive's [`crate::drive::RefusalReason::Parted`] says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Comparison {
     /// Along the choices and their candidates.
@@ -317,8 +379,6 @@ pub struct Comparison {
     /// Where the whole records first differ, every step read; `None`
     /// where they are equal.
     pub first: Option<FirstDifference>,
-    /// The old record's length in steps, every decision and candidate.
-    pub length: usize,
 }
 
 /// **Where two whole records first differ**: the step, from zero, and
@@ -327,6 +387,9 @@ pub struct Comparison {
 pub struct FirstDifference {
     /// The step along the whole record.
     pub step: usize,
+    /// The checks and checks' candidates the two records share before
+    /// it: the step along the checks.
+    pub checks: usize,
     /// The old run's entry.
     pub old: Option<RecordStep>,
     /// The new run's entry.
@@ -340,12 +403,19 @@ pub struct FirstDifference {
 /// the whole records first differ: a check behind an earlier difference
 /// (one that changed sides of a choice, say) follows a stretch the two
 /// runs did not take alike, so it may answer another question, and the
-/// checks part there instead.
+/// checks part there instead. Where both walks agree and the records do
+/// not, a check stands elsewhere against the choices: no walk parts, and
+/// [`Comparison::parted`] names it [`PartedAt::Moved`]. So records that
+/// differ turn, part in one walk, or hold a moved check.
 #[must_use]
 pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
     let (old, new) = (old.walk(), new.walk());
     let first = first_index(&old, &new).map(|step| FirstDifference {
         step,
+        checks: old[..step]
+            .iter()
+            .filter(|e| e.role() == Role::Check)
+            .count(),
         old: old.get(step).copied(),
         new: new.get(step).copied(),
     });
@@ -384,7 +454,6 @@ pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
         branch,
         checks,
         first,
-        length: old.len(),
     }
 }
 

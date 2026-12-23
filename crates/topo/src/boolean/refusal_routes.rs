@@ -34,8 +34,8 @@ use geom_brep::recourse::{
 };
 use geom_core::Indeterminate;
 
+use crate::Escalation;
 use crate::boolean::ContainDecision;
-use crate::splitting::Escalation;
 
 use crate::contact::GlueClass;
 
@@ -702,8 +702,7 @@ impl Coincide {
 /// **A same-direction parallelism reading** ([`super::sectors::parallel_same_as`]):
 /// the name its levered sine is decided under, and the coincidence an
 /// in-band reading refuses as. Each reading's one home: the sites that
-/// read it pass it, [`super::decision_words`] states its words, and the
-/// site census credits each site that passes it with its coincidence.
+/// read it pass it, and [`super::decision_words`] states its words.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Parallelism {
     pub predicate: &'static str,
@@ -1047,18 +1046,15 @@ pub enum SelfCheck {
     /// margin decided a sign a norm cannot take. No caller's extent
     /// reads negative, so no declaration or move of the parts reads it.
     Normals,
-    /// Which way a germ turns about the conic section it lies on
-    /// (`bool_join_arc_facing`): a zero sense is a radial germ,
-    /// malformed germ data (`JoinDesync`).
-    ArcFacing,
     /// Which way a ring run of the section winds
     /// (`bool_ring_run_winding`): a zero area is a degenerate run
     /// (`JoinDesync`).
     RingWinding,
     /// Which way a one-vertex seam edge runs against its partner
     /// (`bool_zip_one_vertex_sense`, `zip::one_vertex_sense`): the two
-    /// halves leave one point along one conic, so a tangent too short
-    /// to read is a degenerate seam.
+    /// halves leave one point along one closed curve, or one arc between
+    /// two rays of a node, so a tangent or a span too short to read, or
+    /// a reading in band, is a degenerate seam.
     SeamSense,
 }
 
@@ -1072,7 +1068,6 @@ impl SelfCheck {
             Self::Normals => {
                 "whether two planes are parallel over an extent whose lever arm reads negative"
             }
-            Self::ArcFacing => "which way a germ turns about the section it lies on",
             Self::RingWinding => "which way a ring run of the section winds",
             Self::SeamSense => "which way a seam that closes at one vertex runs",
         }
@@ -1217,6 +1212,7 @@ pub(crate) const NEIGHBOUR_OFFSET: SizedDecision = SizedDecision {
 /// The maximal-faces gate's ending for an offset in band: the lever,
 /// and the tolerance its margin gives.
 pub(crate) fn neighbour_ending(offset: &Indeterminate) -> String {
+    // reads-at: build — the maximal-faces gate runs inside the Boolean's build
     NEIGHBOUR_OFFSET.recourse(RefusedArm::Undecided(offset), Reading::Build)
 }
 
@@ -1251,8 +1247,11 @@ impl Ending {
     fn recourse(self, diag: &Indeterminate) -> String {
         let arm = RefusedArm::Undecided(diag);
         match self {
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Sized(decision) => decision.recourse(arm, Reading::Build),
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Lever(lever) => LeverOnly { lever }.recourse(arm, Reading::Build),
+            // reads-at: build — the ending is read at the Boolean that built the geometry
             Self::Unsized(decision) => decision.recourse(arm, Reading::Build),
             Self::Placement(decision, escalation) => decision.lever_ending(escalation, diag),
             Self::Census(decision) => crate::CensusEscalation {
@@ -2434,10 +2433,6 @@ pub(in crate::boolean) mod tests {
                 "whether two planes are parallel over an extent whose lever arm reads negative",
                 Ending::Defect,
             ),
-            BooleanDecision::SelfCheck(SelfCheck::ArcFacing) => (
-                "which way a germ turns about the section it lies on",
-                Ending::Defect,
-            ),
             BooleanDecision::SelfCheck(SelfCheck::RingWinding) => {
                 ("which way a ring run of the section winds", Ending::Defect)
             }
@@ -3319,7 +3314,7 @@ pub(in crate::boolean) mod tests {
                         along,
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -3399,7 +3394,7 @@ pub(in crate::boolean) mod tests {
             half.face,
             crate::euler::FaceSurface::New {
                 surface: plane(p0, along, diagonal),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a face takes a plane through its diagonal");
@@ -3629,6 +3624,7 @@ pub(in crate::boolean) mod tests {
                     face,
                     edge: EdgeKey::default(),
                     band: b,
+                    trim: None,
                 },
                 None,
             ),
@@ -3673,6 +3669,7 @@ pub(in crate::boolean) mod tests {
             face,
             edge: EdgeKey::default(),
             band: b,
+            trim: None,
         }
         .render(geom_brep::recourse::Reading::Build);
         assert!(

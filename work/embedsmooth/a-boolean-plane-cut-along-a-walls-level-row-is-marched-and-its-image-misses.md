@@ -62,3 +62,28 @@ as the boolean, so a split by a plane along a wall's level row is the
 same statement and wants the same level-row question; not witnessed
 separately. `boolean/slit.rs:3171` restates a floor × wall edge from a
 line's chord or a kept arc, not a spline row, and is out of this class.
+
+## A transverse cut refuses the same way (2026-12-14)
+
+Measured by lane `scalar/a-stretched-line-keeps-its-general-image` on
+main `a5b01a29e3`, through the public doors. The loft is the
+offset square prism (`sweep`'s `m8_4_intersection_iso.rs` `prism`:
+a 2 × 2 square lofted through `z = 0, 1, 2`, the middle section offset
+`+0.5` in `x`, v-degree 2), so the `x = ±1` walls bow. The cutter is a
+slab extruded 3 up from a `[-3, 3]²` sketch on
+`SketchPlane::from_frame` of the rotation by `tilt` about `+y` through
+`(0, 0, 1)`; `topo::subtract(prism, slab)`:
+
+```
+tilt 0.3: Err(Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted,
+  error: PlaneNurbs(Limb { limb: ImageMiss,
+  margin: MarginDiag(Value(4.2972741896074496e-5, ..)) }) }))))
+tilt 0.1: the same, margin 4.758583989961089e-6
+```
+
+The same lane and refusal as the witness above, but **not its class**:
+the tilted plane crosses the bowed walls along no row, so the level-row
+question would not take this cut, and the march's own image is what
+misses. With the middle section unoffset (every wall planar) the same
+cut builds, and its straight cuts across the flat spline walls come out
+as `Nurbs` carriers with `General` rows, not lines.

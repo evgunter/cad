@@ -119,6 +119,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
 use crate::body::Body;
+use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::ray_walk::{self, RayFault, SegmentRows};
 use crate::region::{
@@ -126,7 +127,7 @@ use crate::region::{
     circle_edge_hit, in_band, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
-use crate::splitting::containment::ConicRows;
+use crate::stands::Strict;
 use crate::validate::decide;
 
 /// A conic edge's boundary reading's rows (module docs).
@@ -227,7 +228,7 @@ pub(crate) struct RuledFaceRegion<T: geom_core::Real> {
     surface: Ruled<T>,
     /// The face's sense bit: `false` points its outward normal at the
     /// axis.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// The face's reach: the cylinder's radius, or the cone face's ball
     /// about the apex. Its scale is the lever of the crossing's sine.
     reach: RuledReach<T>,
@@ -309,10 +310,10 @@ impl<T: Decide> region::Course<T> for LegShape<T> {
         }
     }
 
-    fn span(&self, end: Option<T>) -> ((T, T), bool) {
+    fn span(&self) -> ((T, T), bool) {
         match self {
-            Self::Parallel(round) => round.span(end),
-            Self::Ruling(line) => line.span(end),
+            Self::Parallel(round) => round.span(),
+            Self::Ruling(line) => line.span(),
         }
     }
 }
@@ -329,7 +330,7 @@ type Leg<T> = region::Leg<T, LegShape<T>>;
 /// composite ([`region::landings`]). The premise is that every edge lies on the face's
 /// surface, as a line on a cylinder or a cone is then a ruling and a
 /// conic a plane section: tier 3 places each edge on both its faces'
-/// carriers at rest (at a dual, [`crate::Replay`]'s "A tier-3 premise at a dual"), and on the
+/// carriers at rest (at a dual, [`crate::OverBase`]'s "A tier-3 premise at a dual"), and on the
 /// reduction's working copies an edge a face gains is a section of its carrier with the other
 /// operand's, on both by construction.
 ///
@@ -378,6 +379,7 @@ pub(crate) fn ruled_face_region<T: Decide>(
     let Some(edges) = region::boundary(body, face, ruled)? else {
         return Ok(None);
     };
+    // cover-reader: two-sided — each boundary edge's cover bounds a ruled face's scale, the lever of its crossing sines: every Zero abandons the path, and a decided sine places a crossing, so a bigger cover places crossings the true scale reads in band, a smaller one abandons paths it decides
     let covers: Vec<_> = edges
         .iter()
         .map(|e| crate::cover::edge_cover(body, e.edge))
@@ -459,11 +461,15 @@ impl<T: Decide> RuledFaceRegion<T> {
         };
         if at_apex {
             return ray_walk::walk(
+                <Self as region::Legs<T>>::READ,
                 targets(&self.edges),
-                |target| region::read_leg(self, &self.apex_generator(target, band)?, band),
+                |target| {
+                    region::read_leg(self, &self.apex_generator(target, band)?, band)
+                        .map(Strict::of_inside)
+                },
                 exhausted,
             )
-            .map(Some);
+            .map(|side| Some(side == Strict::In));
         }
         if let Ruled::Cone { .. } = self.surface
             && !self.reaches_nappe(foot.at(), band)?
@@ -609,7 +615,7 @@ impl<T: Decide> RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Region<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Region<T> for RuledFaceRegion<T> {
     fn edges(&self) -> &[Edge<T>] {
         &self.edges
     }
@@ -632,7 +638,7 @@ impl<T: Decide> Region<T> for RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Paths<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
     /// `p`'s parallel, or its ruling run `forward` outward.
     fn single(
         &self,
@@ -729,13 +735,14 @@ impl<T: Decide> RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Legs<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
     type Course = LegShape<T>;
 
     const AT: &'static str = "bool_ruled_region_at";
 
     const COMPONENT: &'static str = "bool_ruled_region_component";
 
+    const READ: &'static str = "bool_ruled_region_read";
     const SIDE_ROWS: (&'static str, &'static str) =
         ("bool_ruled_region_order", "bool_ruled_region_cross");
 

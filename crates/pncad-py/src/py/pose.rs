@@ -175,17 +175,9 @@ pub(crate) fn scalar_at(
     let found = formula.dim();
     Err(pyo3::exceptions::PyValueError::new_err(format!(
         "the {what} reads {} {expected}, not {} {found}",
-        article(expected),
-        article(found)
+        expected.article(),
+        found.article()
     )))
-}
-
-/// The indefinite article agreeing with `dim`'s noun.
-fn article(dim: d::Dimension) -> &'static str {
-    match dim {
-        d::Dimension::Angle => "an",
-        d::Dimension::Length | d::Dimension::Count | d::Dimension::Scalar => "a",
-    }
 }
 
 fn select(at: super::doc::BodyArg, name: &str) -> PyResult<d::Operand> {

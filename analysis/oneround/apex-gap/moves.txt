@@ -1,0 +1,152 @@
+== eps 1e-9: 20943 bodies {'cone': 18876, 'cylinder': 520, 'cylinder-rim': 520, 'sphere': 143, 'torus-cap': 143, 'torus-inner-equator': 143, 'torus-outer': 143, 'torus-axis': 143, 'plane-plane': 312}
+     94 cone           decided->decided   ApexPoint -> TiltedEllipse
+        e.g. a=1e-4 tau=1e-6a off=0e0 at=gen1 lever=1000 exactgap=-8.987168916056352e-18
+    146 cone           decided->decided   OpenConic -> ApexLinePair
+        e.g. a=1e-4 tau=-1e-2a off=0e0 at=genb32 lever=1 exactgap=8.554296480013464e-16
+     52 cone           decided->decided   TiltedEllipse -> ApexPoint
+        e.g. a=1e-4 tau=1e-2a off=1e-15 at=genb32 lever=1 exactgap=9.8738161195698e-16
+     39 cone           decided->refuse    ApexPoint -> Escalated:pn_apex_point_reach
+        e.g. a=1e-4 tau=1e-4a off=1e-15 at=skew1024 lever=1 exactgap=2.5813063961363096e-17
+     10 cone           decided->refuse    ApexPoint -> Escalated:pn_apex_section_floor
+        e.g. a=1e-4 tau=1e-4a off=1e-15 at=genb32 lever=1 exactgap=6.96701074402744e-16
+     15 cone           decided->refuse    ApexTangentLine -> Escalated:pn_apex_section
+        e.g. a=1e-3 tau=-1e-6a off=0e0 at=genb1 lever=1 exactgap=-5.806203498084047e-17
+    129 cone           decided->refuse    OpenConic -> Escalated:pn_apex_on_plane
+        e.g. a=1e-4 tau=-5e-1a off=1e-9 at=gen1024 lever=1 exactgap=1.0000067102260546e-9
+    210 cone           decided->refuse    OpenConic -> Escalated:pn_apex_pair_reach
+        e.g. a=1e-4 tau=-1e-2a off=1e-15 at=skew32 lever=1 exactgap=1.7185850418494377e-15
+      4 cone           decided->refuse    OpenConic -> Escalated:pn_apex_section
+        e.g. a=1e-4 tau=0e0a off=1e-9 at=genb1024 lever=1000 exactgap=9.999629945852803e-10
+    107 cone           decided->refuse    TiltedEllipse -> Escalated:pn_apex_on_plane
+        e.g. a=1e-4 tau=1e-6a off=1e-9 at=near lever=1000 exactgap=1.0000000000000003e-9
+    184 cone           decided->refuse    TiltedEllipse -> Escalated:pn_apex_point_reach
+        e.g. a=1e-4 tau=1e-4a off=0e0 at=gen1 lever=1 exactgap=1.12440779813908e-17
+      1 cone           decided->refuse    TiltedEllipse -> Escalated:pn_apex_section_floor
+        e.g. a=1e-2 tau=1e-6a off=-1e-15 at=exact32 lever=1 exactgap=-9.13930644228964e-16
+    169 cone           refuse->decided    Escalated:pn_apex_on_plane -> OpenConic
+        e.g. a=1e-4 tau=-5e-1a off=1e-9 at=skew32 lever=1 exactgap=9.999991300156698e-10
+    129 cone           refuse->decided    Escalated:pn_apex_on_plane -> TiltedEllipse
+        e.g. a=1e-4 tau=1e-6a off=1e-9 at=gen32 lever=1000 exactgap=9.999994579477675e-10
+    236 cone           refuse->decided    Escalated:pn_apex_pair_reach -> ApexLinePair
+        e.g. a=1e-4 tau=-5e-1a off=0e0 at=exact1024 lever=1 exactgap=-0e0
+    292 cone           refuse->decided    Escalated:pn_apex_point_reach -> ApexPoint
+        e.g. a=1e-4 tau=1e-2a off=0e0 at=exact32 lever=1 exactgap=-0e0
+      3 cone           refuse->decided    Escalated:pn_apex_section_floor -> TiltedEllipse
+        e.g. a=1e-2 tau=1e-9a off=0e0 at=gen1024 lever=1000 exactgap=-1.348176676048171e-14
+    136 cone           refuse->decided    Escalated:pn_apex_tangent_reach -> ApexTangentLine
+        e.g. a=1e-4 tau=-1e-6a off=0e0 at=skew1024 lever=1 exactgap=-0e0
+     10 cone           refuse->refuse     Escalated:pn_apex_on_plane -> Escalated:pn_apex_pair_reach
+        e.g. a=5e-1 tau=-5e-1a off=1e-9 at=skew32 lever=1 exactgap=9.999993596167262e-10
+     10 cone           refuse->refuse     Escalated:pn_apex_on_plane -> Escalated:pn_apex_point_reach
+        e.g. a=5e-1 tau=5e-1a off=1e-9 at=genb1 lever=1 exactgap=9.999999735118841e-10
+     81 cone           refuse->refuse     Escalated:pn_apex_on_plane -> Escalated:pn_apex_section
+        e.g. a=1e-4 tau=-1e-6a off=1e-9 at=exact32 lever=1 exactgap=9.999995914408877e-10
+     30 cone           refuse->refuse     Escalated:pn_apex_on_plane -> Escalated:pn_apex_section_floor
+        e.g. a=1e-4 tau=-1e-4a off=1e-9 at=genb32 lever=1 exactgap=9.999994071778785e-10
+     11 cone           refuse->refuse     Escalated:pn_apex_on_plane -> Escalated:pn_apex_tangent_reach
+        e.g. a=1e-1 tau=0e0a off=1e-9 at=exact32 lever=1 exactgap=9.999999094653744e-10
+     12 cone           refuse->refuse     Escalated:pn_apex_pair_reach -> Escalated:pn_apex_on_plane
+        e.g. a=5e-1 tau=-5e-1a off=1e-9 at=skew1 lever=1 exactgap=1.0000000075469974e-9
+     12 cone           refuse->refuse     Escalated:pn_apex_point_reach -> Escalated:pn_apex_on_plane
+        e.g. a=5e-1 tau=5e-1a off=1e-9 at=genb1024 lever=1 exactgap=1.0000335818654237e-9
+     71 cone           refuse->refuse     Escalated:pn_apex_section -> Escalated:pn_apex_on_plane
+        e.g. a=1e-4 tau=-1e-6a off=1e-9 at=genb1024 lever=1 exactgap=1.0000043010251332e-9
+      3 cone           refuse->refuse     Escalated:pn_apex_section -> Escalated:pn_apex_section_floor
+        e.g. a=1e-4 tau=-1e-4a off=1e-15 at=genb32 lever=1 exactgap=5.080265156915367e-16
+      1 cone           refuse->refuse     Escalated:pn_apex_section -> Escalated:pn_apex_tangent_reach
+        e.g. a=5e-1 tau=0e0a off=-1e-9 at=gen1 lever=1 exactgap=-9.99999942775194e-10
+     15 cone           refuse->refuse     Escalated:pn_apex_section_floor -> Escalated:pn_apex_on_plane
+        e.g. a=1e-4 tau=-1e-4a off=1e-9 at=exact1 lever=1 exactgap=1.000000003965024e-9
+      1 cone           refuse->refuse     Escalated:pn_apex_section_floor -> Escalated:pn_apex_section
+        e.g. a=1e-2 tau=-1e-9a off=-1e-13 at=genb1024 lever=1000 exactgap=-5.777857502883431e-14
+      2 cone           refuse->refuse     Escalated:pn_apex_tangent_reach -> Escalated:pn_apex_on_plane
+        e.g. a=5e-1 tau=0e0a off=1e-9 at=exact32 lever=1 exactgap=1.00000080702545e-9
+      1 cone           refuse->refuse     Escalated:pn_apex_tangent_reach -> Escalated:pn_apex_section
+        e.g. a=5e-1 tau=0e0a off=-1e-9 at=gen1024 lever=1000 exactgap=-9.999675380599126e-10
+      1 sphere         decided->refuse    TangentPoint -> Escalated:ps_center_gap
+        e.g. g=-1e-9 at=exact32 exactgap=-1.000000001e0
+      2 sphere         refuse->decided    Escalated:ps_center_gap -> TangentPoint
+        e.g. g=1e-9 at=skew32 exactgap=-9.999999990000005e-1
+      3 torus-cap      decided->refuse    TangentCircle -> Escalated:pt_cap_gap
+        e.g. g=1e-9 at=genb1024 exactgap=-4.9999999899997594e-1
+      1 torus-cap      refuse->decided    Escalated:pt_cap_gap -> TangentCircle
+        e.g. g=1e-9 at=gen32 exactgap=-4.999999990000001e-1
+      4 torus-inner-equator refuse->refuse     Err:RoutesToGeneralRung -> Escalated:pt_spiric_two_ovals
+        e.g. g=1e-9 at=exact1 exactgap=-1.499999999e0
+      1 torus-inner-equator refuse->refuse     Escalated:pt_spiric_two_ovals -> Err:RoutesToGeneralRung
+        e.g. g=1e-9 at=skew32 exactgap=-1.4999999990000008e0
+== eps 1e-12: 20943 bodies {'cone': 18876, 'cylinder': 520, 'cylinder-rim': 520, 'sphere': 143, 'torus-cap': 143, 'torus-inner-equator': 143, 'torus-outer': 143, 'torus-axis': 143, 'plane-plane': 312}
+    302 cone           decided->decided   ApexPoint -> TiltedEllipse
+        e.g. a=1e-4 tau=1e-9a off=1e-15 at=skew1024 lever=1000 exactgap=2.5813062338474987e-17
+    144 cone           decided->decided   OpenConic -> ApexLinePair
+        e.g. a=1e-4 tau=-5e-1a off=0e0 at=exact32 lever=1 exactgap=-0e0
+     71 cone           decided->decided   OpenConic -> ApexTangentLine
+        e.g. a=1e-4 tau=-1e-9a off=0e0 at=exact32 lever=1 exactgap=-0e0
+     28 cone           decided->decided   TiltedEllipse -> ApexPoint
+        e.g. a=1e-3 tau=1e-2a off=0e0 at=genb1 lever=1 exactgap=-3.4097803871135373e-18
+     62 cone           decided->refuse    ApexPoint -> Escalated:pn_apex_point_reach
+        e.g. a=1e-4 tau=1e-2a off=0e0 at=gen1 lever=1 exactgap=3.0910175753806083e-18
+      9 cone           decided->refuse    ApexPoint -> Escalated:pn_apex_section_floor
+        e.g. a=1e-2 tau=1e-9a off=0e0 at=genb1 lever=1 exactgap=-1.8454798186518524e-17
+    349 cone           decided->refuse    OpenConic -> Escalated:pn_apex_on_plane
+        e.g. a=1e-4 tau=-5e-1a off=1e-11 at=genb1 lever=1 exactgap=9.999966794572152e-12
+    192 cone           decided->refuse    OpenConic -> Escalated:pn_apex_pair_reach
+        e.g. a=1e-4 tau=-5e-1a off=0e0 at=gen32 lever=1 exactgap=4.475600423462671e-16
+      3 cone           decided->refuse    OpenConic -> Escalated:pn_apex_section
+        e.g. a=1e-3 tau=-1e-9a off=0e0 at=gen1024 lever=1 exactgap=1.9222225586222793e-14
+     68 cone           decided->refuse    OpenConic -> Escalated:pn_apex_tangent_reach
+        e.g. a=1e-4 tau=-1e-9a off=0e0 at=genb32 lever=1 exactgap=-1.2035332069336758e-15
+    284 cone           decided->refuse    TiltedEllipse -> Escalated:pn_apex_on_plane
+        e.g. a=1e-4 tau=1e-9a off=1e-11 at=exact32 lever=1000 exactgap=9.999686890804974e-12
+    142 cone           decided->refuse    TiltedEllipse -> Escalated:pn_apex_point_reach
+        e.g. a=1e-4 tau=5e-1a off=0e0 at=gen32 lever=1 exactgap=-4.176477588353939e-16
+     98 cone           refuse->decided    Escalated:pn_apex_on_plane -> OpenConic
+        e.g. a=1e-4 tau=-1e-6a off=1e-11 at=genb1024 lever=1 exactgap=1.0008332455059465e-11
+     96 cone           refuse->decided    Escalated:pn_apex_on_plane -> TiltedEllipse
+        e.g. a=1e-4 tau=1e-4a off=1e-11 at=near lever=1 exactgap=1e-11
+    104 cone           refuse->decided    Escalated:pn_apex_pair_reach -> ApexLinePair
+        e.g. a=1e-4 tau=-5e-1a off=0e0 at=exact1 lever=1 exactgap=-0e0
+    178 cone           refuse->decided    Escalated:pn_apex_point_reach -> ApexPoint
+        e.g. a=1e-4 tau=5e-1a off=0e0 at=exact1 lever=1 exactgap=-0e0
+      1 cone           refuse->decided    Escalated:pn_apex_section_floor -> TiltedEllipse
+        e.g. a=1e-2 tau=1e-9a off=0e0 at=gen1 lever=1 exactgap=-1.316578785203292e-17
+     84 cone           refuse->decided    Escalated:pn_apex_tangent_reach -> ApexTangentLine
+        e.g. a=1e-4 tau=-1e-9a off=0e0 at=skew1 lever=1 exactgap=-0e0
+      4 cone           refuse->refuse     Escalated:pn_apex_on_plane -> Escalated:pn_conic_type
+        e.g. a=1e-2 tau=-1e-9a off=1e-11 at=exact1 lever=1 exactgap=1.0000004831254629e-11
+      1 cone           refuse->refuse     Escalated:pn_apex_section -> Escalated:pn_apex_section_floor
+        e.g. a=1e-2 tau=-1e-9a off=1e-15 at=gen32 lever=1 exactgap=3.0265837839535936e-16
+      2 cone           refuse->refuse     Escalated:pn_apex_tangent_reach -> Escalated:pn_apex_section
+        e.g. a=1e-3 tau=-1e-9a off=0e0 at=gen32 lever=1 exactgap=6.006945495694623e-16
+     13 cone           refuse->refuse     Escalated:pn_conic_type -> Escalated:pn_apex_on_plane
+        e.g. a=1e-3 tau=1e-9a off=1e-11 at=skew1 lever=1 exactgap=9.999997521007759e-12
+      3 sphere         decided->refuse    Circle -> Escalated:ps_center_gap
+        e.g. g=1e-11 at=exact1024 exactgap=-9.999999999900192e-1
+      1 sphere         decided->refuse    Empty -> Escalated:ps_center_gap
+        e.g. g=-1e-11 at=skew1 exactgap=-1.0000000000099998e0
+      1 sphere         refuse->decided    Escalated:ps_center_gap -> Empty
+        e.g. g=-1e-11 at=exact32 exactgap=-1.0000000000100002e0
+      1 torus-axis     decided->refuse    SpiricOvals -> Escalated:pt_axis_plane_gap
+        e.g. g=1e-11 at=exact1024 exactgap=-9.989579030810888e-12
+      1 torus-axis     refuse->decided    Escalated:pt_axis_plane_gap -> SpiricOvals
+        e.g. g=-1e-11 at=skew32 exactgap=1.0000064660280338e-11
+      2 torus-axis     refuse->decided    Escalated:pt_axis_plane_gap_floor -> SpiricOvals
+        e.g. g=1e-11 at=skew32 exactgap=-1.0000064660280338e-11
+      1 torus-axis     refuse->refuse     Escalated:pt_axis_plane_gap -> Escalated:pt_axis_plane_gap_floor
+        e.g. g=-1e-11 at=genb1 exactgap=1.0000013814807886e-11
+      2 torus-axis     refuse->refuse     Escalated:pt_axis_plane_gap_floor -> Escalated:pt_axis_plane_gap
+        e.g. g=1e-11 at=genb32 exactgap=-9.999938952645842e-12
+      2 torus-cap      decided->refuse    ConcentricCircles -> Escalated:pt_cap_gap
+        e.g. g=1e-11 at=exact32 exactgap=-4.999999999900002e-1
+      2 torus-cap      decided->refuse    Empty -> Escalated:pt_cap_gap
+        e.g. g=-1e-11 at=genb1 exactgap=-5.000000000099999e-1
+      2 torus-inner-equator decided->refuse    SpiricOvals -> Escalated:pt_spiric_two_ovals_floor
+        e.g. g=1e-11 at=genb1 exactgap=-1.49999999999e0
+      1 torus-inner-equator refuse->decided    Escalated:pt_spiric_two_ovals_floor -> SpiricOvals
+        e.g. g=1e-11 at=genb32 exactgap=-1.499999999989999e0
+      1 torus-inner-equator refuse->refuse     Err:RoutesToGeneralRung -> Escalated:pt_spiric_two_ovals
+        e.g. g=-1e-11 at=genb1024 exactgap=-1.5000000000099951e0
+      1 torus-inner-equator refuse->refuse     Escalated:pt_spiric_two_ovals -> Err:RoutesToGeneralRung
+        e.g. g=-1e-11 at=exact32 exactgap=-1.5000000000100004e0
+      1 torus-inner-equator refuse->refuse     Escalated:pt_spiric_two_ovals_floor -> Escalated:pt_spiric_two_ovals
+        e.g. g=-1e-11 at=genb1 exactgap=-1.5000000000099998e0

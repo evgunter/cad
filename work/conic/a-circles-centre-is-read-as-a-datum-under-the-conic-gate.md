@@ -19,6 +19,8 @@ No construction mints an arc-held circle today, so each of these reads a stored 
 ## The functions (every `°` not placed in another family)
 
 - geom-brep: `curve_face/circle_torus.rs` `axes`°, `meridian`°; `edge_nurbs.rs` `arc_rim_measured`°; `pair_section/gap.rs` `read`°, `critical_gap`°; `pair_section/winds.rs` `azimuth`°, `clear`°; `tangent.rs` `tangent_span_bounds`°; `props/curved.rs` `require_one_chart_branch`°, `cylinder_windings`°, `cylinder_boundary`°, `require_on_cone`°, `cone_boundary`°, `sphere_loop`°, `sphere_boundary`°, `torus_chart_loop`°, `torus_classify`°
+- geom-brep: `implicit.rs` `circle_sphere_harmonic` (the circle × sphere zero lane's factored extremes, `(D∓ − r)(D∓ + r)/2r`, read off the stored centre's offset along and across the circle's axis: whether and where a circle meets a sphere)
+- geom: `curves/on_carrier.rs` `clearance` (its circle arm: a point's distance from the whole circle, from the stored centre's height and distance along its axis, which the carrier's clear/near decisions read) and `distance_within` (its circle arm: whether a point's foot lies in the arc, and its distance from the arc)
 - mesh: `sizing.rs` `sphere_face_widest_cos`° (one designer reads this as a linear height harmonic, so an extent read, not a datum)
 - step-import: `adopt.rs` `mapped_self_description`°; `normalize.rs` `mint_band`°, `seam_vertex_on_loop`°, `wall_inversion`°
 - sweep: `blend/arms.rs` `chamfer_setback_point`°, `frustum_rim_side`°; `blend/battery.rs` `frustum_arm`°, `curved_arm`°; `blend/reach.rs` `circular_reach`°; `blend/surgery.rs` `arc_past`°, `arc_distance`°, `arc_along`°, `of`°, `arc_within`°; `test_support.rs` `arcs_at`°, `circle_arcs_where`°
@@ -56,6 +58,8 @@ reading:
 - `boolean/ops.rs` `CutSection::Circle`'s `foot`
 - `sweep/src/blend/junction.rs` `rim_trim_circles`'s `(centre, Size)` pairs
 - `step-import/src/on_built.rs` `Conic::of`'s `center`
+
+Re-pointed here by `conic/chart-image` (PR 9152), which converted the rest of each function: geom-brep `pcurve_cache.rs` `derive_class_zero`° (the cone arm's rim class: the rim circle's centre on the axis and its height), `torus_oblique_circle`° (the Villarceau gates on the circle's centre); `props/curved.rs` `cone_loop_winding`° (a rim's turn carried to the axis about its centre).
 
 ## Decided (Ev, PR 7523, 2026-11-23): `Centre`, a datum no decision reads
 

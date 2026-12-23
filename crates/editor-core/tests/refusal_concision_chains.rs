@@ -45,70 +45,7 @@ pub(crate) fn as_the_viewer_shows_it(kind: NodeErrorKind) -> String {
 /// The rows that may name an arena key: each reports a corrupt body, a
 /// kernel invariant or a kernel finding, where the key is what the bug
 /// report needs. Every other row names what it is about in words.
-const KERNEL_KEYED: &[&str] = &[
-    "Revolve/VoidInsertion",
-    "Split/Reduce/ConsecutiveOnSectors",
-    "Split/Reduce/StaleVertex",
-    "Split/Reduce/LoneVertex",
-    "Split/Reduce/NullEdgeAtVertex",
-    "Split/Reduce/UnrecordedSide",
-    "Split/Reduce/UncoveredFace",
-    "Split/Reduce/FaceReachUnread",
-    "Split/Reduce/CrossingInsertion",
-    "Split/Reduce/LineageRow",
-    "Split/Join/LineageRow",
-    "Boolean/Join/LineageRow",
-    "Split/Join/SectionLoopMixed",
-    "Split/Join/CutInvariant",
-    "Split/Join/Corrupt",
-    "Split/Join/SectionInvariant",
-    "Boolean/Join/SectionLoopMixed",
-    "Boolean/Join/CutInvariant",
-    "Boolean/Join/Corrupt",
-    "Boolean/Join/SectionInvariant",
-    "Split/Finish/Desync(Unresolved)",
-    "Split/Finish/Desync(NullEdgeUncopied)",
-    "Split/Finish/Desync(SectionLoops)",
-    "Split/Finish/Desync(LoopNotACycle)",
-    "Split/Finish/Desync(NoShell)",
-    "Split/Finish/Desync(CoincidentUnheld)",
-    "Split/Finish/Desync(CoincidentMerged)",
-    "Split/Finish/Desync(CoincidentOneCell)",
-    "Split/Finish/Carve",
-    "Split/Finish/LineageRow",
-    "Split/Finish/TornComponent",
-    "Split/Finish/UnclassifiableComponent",
-    "Split/Finish/NestingContradiction",
-    "Split/Finish/SlitUnplaced",
-    "Split/Finish/ResultInvalid",
-    "Split/Finish/CellOffItsSide(Verdict)",
-    "Split/Finish/CellOffItsSide(Point)",
-    "NotFinished/ScaffoldingEmptyLoop",
-    "NotFinished/ScaffoldingStrutVertex",
-    "Blend/BodyNotIntact/Unresolved",
-    "Blend/BodyNotIntact/Unwalked",
-    "Blend/BodyNotIntact/Disagrees",
-    "Blend/BodyNotIntact/Scaffolding",
-    "Blend/SurgeryInvariant",
-    "Naming/SplitLineage",
-    "Naming/UnsupportedSeamVertex",
-    "Naming/SeamVertexPartners",
-    "Naming/SharedRim",
-    "Naming/ChordOffRim",
-    "Naming/ClosedCarrierUnread",
-    "Naming/CarrierUnplaced",
-    "Naming/PartnerUnread",
-    "Naming/UnsupportedCrossingSenses",
-    "Naming/UnsupportedSeamSides",
-    "Naming/UnsupportedJoin",
-    "Naming/WayInZeroBand",
-    "Naming/JoinedPieceOffRoot",
-    "Naming/BandVerdictsDisagree",
-    "Shell/NotValid",
-    "Shell/Partition",
-    "Shell/Insert",
-    "Shell/Rim",
-];
+const KERNEL_KEYED: &[&str] = &[];
 
 /// The rows admitted over the word budget, each at a ceiling and filed
 /// with its owner: a row over its ceiling is red. A row that shortens
@@ -128,12 +65,12 @@ const OVER_BUDGET: &[(&str, usize)] = &[
 /// here is English the person reads, not a pipeline stage.
 pub(crate) const ALLOWED_LABELS: &[(&str, &str)] = &[
     // A check finding's labels as its own `Display` says them, with no
-    // document at hand (`check at-rest: placement 000000000004 output
-    // 0: …`): the check the person ran, named as the menu names it, and
-    // the placement it ran on, by its tag.
+    // document at hand (`check connectedness: body 000000000004: …`):
+    // the check the person ran, named as the menu names it, and the body
+    // it found, by its variable's tag.
     ("Check/", "check at-rest"),
     ("Check/", "check connectedness"),
-    ("Check/", "placement 000000000004 output 0"),
+    ("Check/", "body 000000000004"),
     // The mate solve names the constraint it refused (`constraint #9 of
     // node 7: …`).
     ("Mate/", "constraint #9 of node 000000000007"),
@@ -151,7 +88,7 @@ pub(crate) const FILED: &[(&str, &str)] = &[
     // work/hone/reach-refusals-short-of-the-shape-guard.md
     (
         "Split/Reduce/CrossingInsertion",
-        "inserting the plane crossing on edge EdgeKey    refused",
+        "inserting the plane crossing on edge 4294967295v1   refused",
     ),
     // work/lathe/carve-refusals-short-of-the-shape-guard.md
     (
@@ -175,18 +112,18 @@ pub(crate) const FILED: &[(&str, &str)] = &[
     // work/hone/reach-refusals-short-of-the-shape-guard.md
     (
         "Split/Join/SectionInvariant",
-        "curved-section invariant at face FaceKey",
+        "curved-section invariant at face 4294967295v1",
     ),
     (
         "Boolean/Join/SectionInvariant",
-        "curved-section invariant at face FaceKey",
+        "curved-section invariant at face 4294967295v1",
     ),
     // work/lathe/carve-refusals-short-of-the-shape-guard.md
-    ("Blend/SurgeryInvariant", "at face FaceKey"),
+    ("Blend/SurgeryInvariant", "at face 4294967295v1"),
     // work/chrome/unowned-viewer-refusals-short-of-the-shape-guard.md
     (
         "Naming/SplitLineage",
-        "split lineage of edge EdgeKey  cycles",
+        "split lineage of edge 4294967295v1 cycles",
     ),
 ];
 
@@ -204,17 +141,6 @@ pub(crate) const FILED_DECLARE: &[&str] = &[];
 /// The rows that render a key or a hex id, by exact row id and the
 /// exact span, each filed with its owner.
 pub(crate) const ADMISSIONS: &[Admission<'static>] = &[
-    // A smooth-join refusal names its edge by key.
-    Admission {
-        row: "Extrude/SmoothJoinRefuted",
-        span: "EdgeKey(null)",
-        filed: "work/lathe/sweep-arms-the-weld-renders-fall-short-of-the-shape-guard.md",
-    },
-    Admission {
-        row: "Revolve/SmoothJoinRefuted",
-        span: "EdgeKey(null)",
-        filed: "work/lathe/sweep-arms-the-weld-renders-fall-short-of-the-shape-guard.md",
-    },
     // A document named by its hex id: the reference loop.
     Admission {
         row: "Part/ReferenceCycle",
@@ -296,7 +222,7 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Split/Reduce/ConsecutiveOnSectors",
     "Split/Reduce/StaleVertex",
     "Split/Reduce/LoneVertex",
-    "Split/Reduce/NullEdgeAtVertex",
+    "Split/Reduce/NoCarrierAtVertex",
     "Split/Reduce/UnrecordedSide",
     "Split/Reduce/UncoveredFace",
     // work/germ/a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness.md
@@ -857,7 +783,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SkinError`'s arms, for the `Skin/` rows.
         pub(super) const SKIN_ERROR: SkinError = [
-            TooFewSections, SectionShapeMismatch, Section, Profile, DomainNotUnit,
+            TooFewSections, SectionShapeMismatch, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
             StationNotFinite, Band,
@@ -894,7 +820,7 @@ mod kernel {
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
-            ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, Size,
+            ChamferArmUnsupported, WedgeUnsettled, Escalated, Repeated, ContactUnbuilt, Size,
         ComputedSize, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
@@ -926,7 +852,7 @@ mod kernel {
             JunctionTurnWithinTolerance, JunctionCusp, CuspDoublesBackOverLeg,
             SeamTurnWithinTolerance, SeamArrivalOffDirection,
             SeamArrivalLeverTooShort, ContinuationTargetOffRay, NoCornerForFillet,
-            NoCornerOfPair, FilletOffsetLeverTooShort, FilletArcFlattenedInStorage,
+            NoCornerOfPair, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
             SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
             NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
@@ -975,7 +901,7 @@ mod kernel {
             SectionGermsEscalated,
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
             UnderflowedSectorChord,
-            ConsecutiveOnSectors, StaleVertex, LoneVertex, NullEdgeAtVertex,
+            ConsecutiveOnSectors, StaleVertex, LoneVertex, NoCarrierAtVertex,
             UnrecordedSide, FaceReachUnread, UncoveredFace, PendingFace, CrossingInsertion, Euler,
             LineageRow,
         ];
@@ -992,7 +918,8 @@ mod kernel {
             SectionInvariant, SectionUnwalked, SectionUnarmed, RunImageNotYet,
             SingularTurn, RunImageIncidence, RingIslandUnread, DegeneratePath,
             RunEdgeCarrierUnsupported,
-            TangentChordEscalated, TangentChordBendEscalated, TangentChordRefuted,
+            TangentChordEscalated, TangentChordBendEscalated, TangentChordUnspanned,
+            TangentChordRefuted,
             SectionCrossings, SectionDepartureGrazes, SectionArcTangent,
         ];
     }
@@ -1006,7 +933,7 @@ mod kernel {
             WholeBodySideEscalated,
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
             UnplacedHole, NestingContradiction, ArcNotReadInPlane, SlitUnplaced, SlitHoming,
-            CellOffItsSide, ResultInvalid, OnVertexUnplaced, KeelPartnerAmbiguous,
+            CellOffItsSide, ResultInvalid, OnVertexUnplaced,
             ResultNotAtRest, ResultEscalated, Carry, EdgeJoin, Merge,
         ];
     }
@@ -1033,7 +960,7 @@ mod kernel {
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
-            ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
+            DeclaredLineCollapses, DeclaredLineBeyondRange, ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
             TogetherPartialSet, TogetherCorner, TogetherChartMixed,
             TogetherFaceRepeated, TogetherEdgeDisagreement, TogetherAxialUnsupported,
             TogetherNotAxial, TogetherAxialCorner, TogetherAxialEdge, TogetherConicArc,
@@ -1223,10 +1150,10 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             welded(levels)
         }
         NodeErrorKind::Blend { error, .. } => one("BlendError", error),
-        NodeErrorKind::Skin(e) => {
+        NodeErrorKind::Skin { error: e, .. } => {
             use sweep::{ProfileRefusal as S, SkinError as E};
-            let mut levels = vec![level("SkinError", e)];
-            match e {
+            let mut levels = vec![level("SkinError", &**e)];
+            match &**e {
                 E::Section { source, .. } | E::Profile(source) => {
                     levels.push(level("ProfileRefusal", source));
                     match source {
@@ -1236,6 +1163,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 }
                 E::TooFewSections { .. }
                 | E::SectionShapeMismatch { .. }
+                | E::PlacementCount { .. }
+                | E::NotCompatible { .. }
                 | E::DomainNotUnit { .. }
                 | E::NoParameterStep { .. }
                 | E::BadDegree { .. }
@@ -2651,8 +2580,8 @@ fn split() -> Vec<(String, NodeErrorKind)> {
         ("StaleVertex", R::StaleVertex { vertex }),
         ("LoneVertex", R::LoneVertex { vertex }),
         (
-            "NullEdgeAtVertex",
-            R::NullEdgeAtVertex {
+            "NoCarrierAtVertex",
+            R::NoCarrierAtVertex {
                 vertex,
                 edge: topo::EdgeKey::default(),
             },
@@ -2923,6 +2852,10 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 J::TangentChordBendEscalated { face, diag: diag() },
             ),
             (
+                "TangentChordUnspanned",
+                J::TangentChordUnspanned { face, diag: diag() },
+            ),
+            (
                 "TangentChordRefuted",
                 J::TangentChordRefuted {
                     face,
@@ -3009,21 +2942,22 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             F::Desync(D::SolidsUnmerged { solids: 2 }),
         ),
         (
-            "Desync(CoincidentUnheld)",
-            F::Desync(D::CoincidentUnheld {
-                edges: [topo::EdgeKey::default(); 2],
-            }),
-        ),
-        (
             "Desync(CoincidentMerged)",
             F::Desync(D::CoincidentMerged {
-                edges: [topo::EdgeKey::default(); 2],
+                edge: topo::EdgeKey::default(),
             }),
         ),
         (
             "Desync(CoincidentOneCell)",
             F::Desync(D::CoincidentOneCell {
                 edges: [topo::EdgeKey::default(); 2],
+            }),
+        ),
+        (
+            "Desync(CellUnstated)",
+            F::Desync(D::CellUnstated {
+                side: topo::PlaneSide::Above,
+                cell: topo::Cell::Edge(topo::EdgeKey::default()),
             }),
         ),
         (
@@ -3100,6 +3034,29 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 edge,
                 escalation: geom_brep::WedgeEscalation::at(geom_brep::WedgeRung::End, diag())
                     .at_station(5),
+            },
+        ),
+        (
+            "WedgeEscalated(normal)",
+            F::WedgeEscalated {
+                edge,
+                escalation: geom_brep::WedgeEscalation::at(geom_brep::WedgeRung::Normal, diag())
+                    .at_station(1),
+            },
+        ),
+        (
+            "WedgeEscalated(image)",
+            F::WedgeEscalated {
+                edge,
+                escalation: geom_brep::WedgeEscalation::at(geom_brep::WedgeRung::Image, diag())
+                    .at_station(1),
+            },
+        ),
+        (
+            "WedgeEscalated(span)",
+            F::WedgeEscalated {
+                edge,
+                escalation: geom_brep::WedgeEscalation::at(geom_brep::WedgeRung::Span, diag()),
             },
         ),
         (
@@ -3180,13 +3137,6 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 vertex,
                 face,
                 error: topo::ContainError::RayExhausted(LoopKey::default()),
-            },
-        ),
-        (
-            "KeelPartnerAmbiguous",
-            F::KeelPartnerAmbiguous {
-                keel: edge,
-                facing: vec![edge, edge],
             },
         ),
         (
@@ -3275,8 +3225,8 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     use topo::TransformError as E;
     [
         (
-            "NullScaffold",
-            E::NullScaffold {
+            "NoCarrier",
+            E::NoCarrier {
                 edge: topo::EdgeKey::default(),
             },
         ),
@@ -3290,8 +3240,8 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     .into_iter()
     .map(|(n, e)| row(&format!("Transform/{n}"), NodeErrorKind::Transform(e)))
     .chain([row(
-        "Mirror/NullScaffold",
-        NodeErrorKind::Mirror(E::NullScaffold {
+        "Mirror/NoCarrier",
+        NodeErrorKind::Mirror(E::NoCarrier {
             edge: topo::EdgeKey::default(),
         }),
     )])
@@ -3316,29 +3266,29 @@ fn motion() -> Vec<(String, NodeErrorKind)> {
         (
             "NotRigid/scale",
             E::NotRigid {
-                check: "transform_rigid_col0_unit",
+                check: geom_core::RigidCheck::Col0Unit,
             },
         ),
         (
             "NotRigid/shear",
             E::NotRigid {
-                check: "transform_rigid_col01_orth",
+                check: geom_core::RigidCheck::Col01Orth,
             },
         ),
         (
             "NotRigid/mirror",
             E::NotRigid {
-                check: "transform_rigid_det_plus_one",
+                check: geom_core::RigidCheck::DetPlusOne,
             },
         ),
         (
             "Undecided",
             E::Undecided {
-                check: "transform_rigid_col01_orth",
+                check: geom_core::RigidCheck::Col01Orth,
                 source: Indeterminate {
                     margin: MarginDiag::value(5.0e-9),
                     band,
-                    predicate: Some("transform_rigid_col01_orth"),
+                    predicate: Some(geom_core::RigidCheck::Col01Orth.key()),
                     terminal_sliver: false,
                 },
             },
@@ -3793,17 +3743,95 @@ fn offset_fit_routes() -> Vec<(String, NodeErrorKind)> {
     rows
 }
 
+/// A loft's skin refusal over three profiles.
+fn skinned(error: sweep::SkinError) -> NodeErrorKind {
+    NodeErrorKind::Skin {
+        error: Box::new(error),
+        sections: (1..=3).map(|n| RecipeNodeId::new(0, tagged(n))).collect(),
+    }
+}
+
 fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
-    use sweep::SkinError as E;
+    use sweep::LoopForm as F;
+    use sweep::{SectionMismatch::Vertices, SkinError as E};
+    let outline = |vertices, form, number| sweep::LoopOutline {
+        // The two loops of a pair, by their numbers.
+        section: if number == Some(1) { 0 } else { 2 },
+        vertices,
+        form,
+        number,
+    };
+    let mismatched = |mismatch| E::SectionShapeMismatch {
+        section: 2,
+        mismatch,
+    };
     vec![
         ("TooFewSections", E::TooFewSections { have: 1, need: 2 }),
         (
             "SectionShapeMismatch",
-            E::SectionShapeMismatch {
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Path, Some(1)),
+                this: outline(9, F::Path, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(kernel)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Unsaid, Some(1)),
+                this: outline(9, F::Unsaid, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(circle)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Rectangle, Some(1)),
+                this: outline(2, F::Circle, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(circle first)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(2, F::Circle, Some(1)),
+                this: outline(4, F::Path, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(split)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Path, Some(1)),
+                this: outline(7, F::SplitCircle, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(rectangle)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Rectangle, Some(1)),
+                this: outline(8, F::Path, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(loops)",
+            mismatched(sweep::SectionMismatch::Loops { first: 2, this: 1 }),
+        ),
+        (
+            "PlacementCount",
+            E::PlacementCount {
+                sections: 3,
+                placements: 1,
+            },
+        ),
+        (
+            "NotCompatible",
+            E::NotCompatible {
                 section: 2,
                 expected: 4,
                 found: 5,
-                what: "segments",
             },
         ),
         (
@@ -3928,7 +3956,7 @@ fn skin() -> Vec<(String, NodeErrorKind)> {
         .into_iter()
         .map(|(n, e)| (n.to_owned(), e))
         .chain(section_arms())
-        .map(|(n, e)| row(&format!("Skin/{n}"), NodeErrorKind::Skin(e)))
+        .map(|(n, e)| row(&format!("Skin/{n}"), skinned(e)))
         .collect()
 }
 
@@ -4080,6 +4108,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 face,
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
+                fit: None,
                 cross_chain: false,
             },
         ),
@@ -4089,6 +4118,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 face,
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
+                fit: None,
                 cross_chain: true,
             },
         ),
@@ -4120,7 +4150,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "KnifeEdge(no room)",
             E::KnifeEdge {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 margin: decided("fillet3_knife_room", -1e-3, Sign::Negative),
                 refusal: KnifeRefusal::NoRoom { radius: 1.2 },
             },
@@ -4128,7 +4158,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "BallDoesNotFit",
             E::BallDoesNotFit {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 margin: decided("fillet3_ball_room", -0.2, Sign::Negative),
                 radius: 0.6,
             },
@@ -4227,7 +4257,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "SpineUnsupported",
             E::SpineUnsupported {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 supports: "cone–torus",
                 miss: PairMiss::Kinds,
             },
@@ -4235,7 +4265,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "SpineUnsupported(NotCoaxial)",
             E::SpineUnsupported {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 supports: "a curved support pair off one axis",
                 miss: PairMiss::NotCoaxial(decided(
                     "fillet3_support_coaxiality",
@@ -4247,7 +4277,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "ChamferArmUnsupported",
             E::ChamferArmUnsupported {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 supports: "cylinder–sphere",
                 miss: PairMiss::Kinds,
             },
@@ -4255,7 +4285,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "ChamferArmUnsupported(NotCoaxial)",
             E::ChamferArmUnsupported {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 supports: "non-(plane–plane / cylinder–plane)",
                 miss: PairMiss::NotCoaxial(decided(
                     "fillet3_support_coaxiality",
@@ -4267,7 +4297,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(radius)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::RadiusHeadroom,
                 source: escalated("fillet3_radius_headroom"),
             },
@@ -4275,7 +4308,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(clearance)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::FaceClearance,
                 source: escalated("fillet3_face_clearance"),
             },
@@ -4291,7 +4327,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact-arm)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::ContactArm,
                 source: escalated("dihedral_arm"),
             },
@@ -4299,7 +4338,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact-wedge)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::ContactWedge,
                 source: escalated("dihedral_wedge"),
             },
@@ -4307,7 +4349,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::ContactSecondOrder,
                 source: escalated("tangent_second_order"),
             },
@@ -4328,7 +4373,24 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 source: escalated("fillet3_ring_clearance"),
             },
         ),
-        ("RepeatedEdge", E::RepeatedEdge { edge }),
+        (
+            "Repeated",
+            E::Repeated {
+                meet: sweep::blend::Meet::Edge(edge),
+            },
+        ),
+        (
+            "ContactUnbuilt",
+            E::ContactUnbuilt {
+                contact: topo::Contact::new(
+                    &topo::Body::<f64>::new(),
+                    topo::Cell::Edge(edge),
+                    topo::Cell::Face(topo::FaceKey::default()),
+                )
+                .expect("two cells of an empty body bound nothing"),
+                why: sweep::blend::ContactUnbuilt::Transverse,
+            },
+        ),
         (
             "Size",
             E::Size {
@@ -4717,16 +4779,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "FilletOffsetLeverTooShort",
-            P::FilletOffsetLeverTooShort {
-                side: FilletLeg::Incoming,
-                carrier_radius: l(0.2),
-                offset_radius: l(0.3),
-                least_lever: l(1e-12),
-                margin: l(1e-3),
-            },
-        ),
-        (
             "FilletArcFlattenedInStorage",
             P::FilletArcFlattenedInStorage {
                 turn: a(1e-9),
@@ -5110,7 +5162,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (EscalatedAt::Door, Gate::FilletCornerArm),
         (EscalatedAt::Door, Gate::FilletLegReach),
         (EscalatedAt::Door, Gate::FilletLegFit),
-        (EscalatedAt::Door, Gate::FilletOffsetLever),
         (EscalatedAt::Door, Gate::FilletEnclosingCarrier),
         (EscalatedAt::Door, Gate::PathContinuationTargetOffset),
         (EscalatedAt::Door, Gate::PathSeamArrivalTurn),
@@ -5192,7 +5243,10 @@ fn uncovered_face() -> topo::FaceUncovered {
     use topo::construction::Construct;
     let mut body = topo::Body::<f64>::new();
     let made = body
-        .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(
+            geom_core::Point3::new(0.0, 0.0, 0.0),
+            geom_brep::FaceSense::ALONG,
+        )
         .expect("the seed vertex-face-shell");
     let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band");
     topo::face_cover(&body, made.face, band).expect_err("the placeholder has no cover")
@@ -6368,8 +6422,11 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 S::CavityCrosses {
                     face,
                     other,
-                    stations: [(0.5, 0.25), (0.75, 0.5)],
-                    distance: 1e-16,
+                    crossing: topo::clearance::Crossing::Coincidence {
+                        faces: (face, other),
+                        stations: [(0.5, 0.25), (0.75, 0.5)],
+                        distance: 1e-16,
+                    },
                 },
             ),
             (
@@ -6665,16 +6722,16 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 "ReanchorCollapse",
                 R::ReanchorCollapse { edge, offset: -1.0 },
             ),
+            ("DeclaredLineCollapses", R::DeclaredLineCollapses { edge }),
+            (
+                "DeclaredLineBeyondRange",
+                R::DeclaredLineBeyondRange { edge },
+            ),
             (
                 "ReanchorInconclusive",
                 R::ReanchorInconclusive {
                     edge,
-                    error: geom::ProjectionInconclusive {
-                        iterations: 50,
-                        last_t: 0.5,
-                        last_orthogonality: 1e-3,
-                        last_distance: 0.1,
-                    },
+                    error: geom::one_foot::FootUnsettled::Unproved { last: 0.5 },
                 },
             ),
             (
@@ -6815,14 +6872,12 @@ fn every_check_finding_renders_within_the_budget() {
 /// A shell's role off its volume is the sign of the volume's enclosure
 /// alone (D10). At ε 1e-9 a brick less a needle `1 × 10.5ε × 10.5ε`,
 /// turned off the axes, holds the needle as a cavity no aimed ray reads
-/// (each meets a wedge); read through the structural
-/// door, which holds no interval lane, its volume lies within its sums'
-/// rounding, so its role is unresolved in that scalar: a capability limit
-/// of the measurement, with no tolerance offered and no defect claimed.
-/// Read through the certifying door, its enclosure decides it a void. A
-/// certified enclosure that holds zero is the kernel's or the file's, and
-/// the one real body that reaches it, a cube whose planes are NaN, is
-/// pinned at topo's own door (`pieces::tests::a_poisoned_role_beside_two_pieces_offers_no_tolerance`).
+/// (each meets a wedge). At `f64` both doors read its role off the
+/// interval re-derivation of its volume, which decides it a void. At a
+/// dual the same cavity builds and reads so, its role read at the base on
+/// the body copied out. A
+/// poisoned enclosure is the kernel's or the file's, pinned at topo's own
+/// door (`pieces::tests::a_poisoned_role_beside_two_pieces_offers_no_tolerance`).
 /// No row the window writes itself advises lowering the tolerance.
 #[test]
 fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
@@ -6833,88 +6888,74 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
         CheckFinding {
             check: CheckId::Connectedness,
             subject: editor_core::FindingSubject::Output {
-                placement: RecipeNodeId::new(0, tagged(4)),
-                output_ix: 0,
+                read: editor_core::VarId(RecipeNodeId::new(0, tagged(4)).0),
+                member: Vec::new(),
             },
             evidence,
             quiet: None,
         }
         .to_string()
     };
-    let head = "check connectedness: placement 000000000004 output 0: ";
+    let head = "check connectedness: body 000000000004: ";
     if (tol.eps() - 1e-9).abs() < 1e-15 {
-        let at_rest = |b| topo::finish(b, tol).expect("the brick is at rest");
-        let outer = at_rest(topo::Built::of(topo::test_support::brick::<f64>(
-            (-1.0, 2.0),
-            (-1.0, 2.0),
-            (-1.0, 2.0),
-            tol,
-        )));
-        let w = 10.5 * tol.eps();
+        use geom_core::Dual64;
+        use topo::AtRestPolicy as _;
+        let w = topo::test_support::needle_width(tol);
         // Turned off the axes: every aimed ray at the cavity meets a wedge
         // (a face it passes within the band of two edges of), where along
         // the axes a ray aimed at the cavity's end reads it.
-        let (x, y, z) = {
-            let n = (37.0_f64 * 37.0 + 21.0 * 21.0 + 13.0 * 13.0).sqrt();
-            (37.0 / n, -21.0 / n, 13.0 / n)
+        let (size, at) = ([1.0, w, w], [0.0, 0.0, 0.0]);
+        let plain = {
+            let at_rest = |b| topo::finish(b, tol).expect("the brick is at rest");
+            let outer = at_rest(topo::Built::of(topo::test_support::brick::<f64>(
+                (-1.0, 2.0),
+                (-1.0, 2.0),
+                (-1.0, 2.0),
+                tol,
+            )));
+            let needle = at_rest(topo::Built::of(topo::test_support::turned_brick::<f64>(
+                size, at, tol,
+            )));
+            let cut = topo::subtract(&outer, &needle, tol).expect("the needle cavity builds");
+            cut.body().expect("a body").body.clone()
         };
-        let (s, c) = 0.7_f64.sin_cos();
-        let k = 1.0 - c;
-        let r = [
-            [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
-            [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
-            [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
-        ];
-        let needle = at_rest(topo::Built::of(topo::test_support::mapped_cube::<f64>(
-            move |a, b, cc| {
-                let p = [a, b * w, cc * w];
-                let at = |i: usize| r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2];
-                geom_core::Point3::new(at(0), at(1), at(2))
-            },
+        let roles = |c: Vec<topo::ShellClassification<f64>>| -> Vec<topo::ShellRole> {
+            c.iter().map(|c| c.role).collect()
+        };
+        let want = [topo::ShellRole::Outer, topo::ShellRole::Void];
+        assert_eq!(
+            roles(
+                topo::classify_shells(&plain, tol).expect("the certifying door reads the cavity")
+            ),
+            want
+        );
+        assert_eq!(
+            roles(
+                topo::classify_shells_structural(&plain, tol)
+                    .expect("the structural door reads the cavity at f64")
+            ),
+            want
+        );
+        // At a dual the same Boolean builds the cavity: a role no aimed ray
+        // reads is read at the dual's base, on the body copied out.
+        let at_rest = |b| Dual64::finish(b, tol).expect("the brick is at rest");
+        let outer = at_rest(topo::Built::of(topo::test_support::brick::<Dual64>(
+            (-1.0, 2.0),
+            (-1.0, 2.0),
+            (-1.0, 2.0),
             tol,
         )));
-        let cut = topo::subtract(&outer, &needle, tol).expect("the needle cavity builds");
-        let body = &cut.body().expect("a body").body;
-        // The door names the first ray set aside at a corner or a wedge
-        // beside the volume's refusal; the refusal is the volume's.
-        let source = match topo::classify_shells_structural(body, tol)
-            .expect_err("the lane-free door reads no role for the needle cavity")
-        {
-            topo::ShellClassifyError::Corner { volume, .. } => *volume,
-            other => other,
-        };
-        assert!(
-            matches!(
-                source,
-                topo::ShellClassifyError::SignUnresolved {
-                    limit: topo::SignLimit::Scalar,
-                    ..
-                }
-            ),
-            "{source:?}"
-        );
-        let words = "the sign of a shell's volume cannot be read: this scalar carries no \
-                     interval to certify its sums, and the volume lies within their rounding";
-        let ending = geom_core::NOT_YET_ENDING;
-        assert_eq!(
-            source.render(geom_brep::recourse::Reading::Build),
-            format!("{words}. {ending}")
-        );
-        let text = render(CheckEvidence::Unsupported {
-            source: source.clone(),
-        });
-        assert!(text.starts_with(head), "{text}");
-        assert!(text.ends_with(&format!("{words}. {ending}")), "{text}");
-        assert!(
-            !text.contains("tolerance") && !text.contains("defect"),
-            "{text}"
-        );
-        let roles: Vec<topo::ShellRole> = topo::classify_shells(body, tol)
-            .expect("the certifying door reads the cavity")
-            .iter()
-            .map(|c| c.role)
-            .collect();
-        assert_eq!(roles, [topo::ShellRole::Outer, topo::ShellRole::Void]);
+        let needle = at_rest(topo::Built::of(topo::test_support::turned_brick::<Dual64>(
+            size, at, tol,
+        )));
+        let cut = topo::subtract(&outer, &needle, tol).expect("the dual builds the needle cavity");
+        let dual_roles: Vec<topo::ShellRole> =
+            topo::classify_shells_structural(&cut.body().expect("a body").body, tol)
+                .expect("the dual reads the cavity at its base")
+                .iter()
+                .map(|c| c.role)
+                .collect();
+        assert_eq!(dual_roles, want, "the dual's roles are f64's");
     }
     // A band failure is the run's configuration, not the shell-role
     // decision: the finding forwards its payload and adds no lever.
@@ -6922,6 +6963,7 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     let unowned = render(CheckEvidence::Escalated {
         source: topo::ShellClassifyError::Band { error },
     });
+    assert!(unowned.starts_with(head), "{unowned}");
     assert!(unowned.ends_with(&error.to_string()), "{unowned}");
     assert!(!unowned.contains("thicken"), "{unowned}");
     for (name, finding) in &check_findings() {
@@ -6954,8 +6996,8 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     let finding = |check, evidence| CheckFinding {
         check,
         subject: editor_core::FindingSubject::Output {
-            placement: RecipeNodeId::new(0, tagged(4)),
-            output_ix: 0,
+            read: editor_core::VarId(RecipeNodeId::new(0, tagged(4)).0),
+            member: Vec::new(),
         },
         evidence,
         quiet: None,
@@ -6968,6 +7010,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                 E::Connectedness {
                     actual: 2,
                     expected: 1,
+                    answer: editor_core::PiecesAnswer::None,
                 },
             ),
         ),
@@ -7033,10 +7076,6 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                     },
                 },
             ),
-        ),
-        (
-            "StaleExpectation",
-            finding(CheckId::Connectedness, E::StaleExpectation { expected: 2 }),
         ),
         (
             "Interference(bounded)",

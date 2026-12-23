@@ -164,6 +164,8 @@ pub trait SpanLocate: sealed::Sealed + Real {
         ends: (f64, f64),
         held_ends: (Self, Self),
     ) -> Vec<Self> {
+        #[cfg(any(test, feature = "test-support"))]
+        super::restrictions::one();
         let p = span.degree();
         let knots = span.knots_f64_interim().knots();
         // Indexing justified: `p ≤ index ≤ last_span() = len − p − 2`.
@@ -226,6 +228,39 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// inputs that narrows the bracket can lift the refusal.
     fn structure_bracket(self) -> Option<(f64, f64)> {
         self.point_value().map(|v| (v, v))
+    }
+
+    /// **A finite middle of this value's bracket**
+    /// ([`bracket_mid`](crate::bracket_mid)), or `None` at poison and
+    /// where the middle is not finite. A place to start a search, to cut
+    /// a box, to choose a direction: any point near the value serves, so
+    /// it answers on an enclosure that does not certify, and nothing is
+    /// proved by comparing it. A bound is read from
+    /// [`Bounds::ends`](crate::Bounds::ends).
+    fn middle(self) -> Option<f64> {
+        self.structure_bracket()
+            .map(crate::param::bracket_mid)
+            .filter(|mid| mid.is_finite())
+    }
+
+    /// **Whether `other` is this value, on the value channel**: both
+    /// brackets ([`SpanLocate::structure_bracket`]) one point, the same
+    /// real. A structure two records share where they hold one value (a
+    /// row both nets of a junction hold) is read here, so it is one
+    /// answer at a value scalar and at every wrapper over it; a derivative
+    /// or a symbol a wrapper carries beside the value takes no part.
+    /// `false` at poison, and for any bracket wider than a point: two
+    /// enclosures with the same ends are not proven to hold one real value
+    /// (each is computed on its own), so equal wide enclosures are never
+    /// read as one.
+    fn same_structure(self, other: Self) -> bool {
+        match (self.structure_bracket(), other.structure_bracket()) {
+            // `==` on the ends: a bracket is never NaN, and `−0` is `0`,
+            // the one real both stand for.
+            #[allow(clippy::float_cmp)]
+            (Some((a, b)), Some((c, d))) => a == b && c == d && a == c,
+            _ => false,
+        }
     }
 
     /// **The spans of a carrier whose knots are held in the scalar** and
@@ -375,6 +410,25 @@ mod tests {
 
     fn kv() -> KnotVector {
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0], 2).unwrap()
+    }
+
+    /// **One value only where both brackets are one point**: equal
+    /// points agree, two equal wide enclosures do not (each may hold a
+    /// different real), and a dual's derivative takes no part.
+    #[test]
+    fn same_structure_reads_one_point_and_no_wide_enclosure() {
+        use crate::Interval;
+        assert!(0.25_f64.same_structure(0.25));
+        assert!(!0.25_f64.same_structure(0.5));
+        let point = Interval::from_bounds(0.25, 0.25);
+        assert!(point.same_structure(Interval::from_bounds(0.25, 0.25)));
+        let wide = Interval::from_bounds(0.25, 0.5);
+        assert!(!wide.same_structure(Interval::from_bounds(0.25, 0.5)));
+        assert!(!wide.same_structure(point));
+        assert!(Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.25, -3.0)));
+        assert!(!Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.5, 1.0)));
+        assert!(!f64::NAN.same_structure(f64::NAN));
+        assert!(Interval::from_bounds(-0.0, 0.0).same_structure(Interval::from_bounds(0.0, 0.0)));
     }
 
     /// `Span`'s fields are private (that is the point), so the

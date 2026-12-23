@@ -7,7 +7,7 @@
 //!
 //! - [`PcurveCache::certify`] on a stated closed-form image (an iso
 //!   column);
-//! - [`PcurveCache::certify_general`] and [`PcurveCache::certify_fitted`]
+//! - [`PcurveCache::admit_fit`] and [`PcurveCache::certify_stated_image`]
 //!   on a stated curve-in-UV;
 //! - [`PcurveCache::recertify`], a row certified on the wall restated at
 //!   rest against a carrier moved off it;
@@ -110,7 +110,7 @@ pub(crate) fn ring<T: Decide>() -> Surface<T> {
         weights,
     )
     .unwrap();
-    Surface::Nurbs(Arc::new(net.map_scalar(T::from_f64)))
+    Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64)))
 }
 
 /// The ruling at `RULING` rad, at radius `place`'s, rising `z = t` over
@@ -141,7 +141,7 @@ fn column_curve<T: Decide>() -> Arc<NurbsCurve2<T>> {
         vec![1.0, 1.0],
     )
     .unwrap();
-    Arc::new(image.map_scalar(T::from_f64))
+    Arc::new(image.fixture_at(T::from_f64))
 }
 
 /// The doors' readings for the ruling at `place`, each named.
@@ -166,14 +166,29 @@ fn doors<T: geom_core::Certifies>(
             PcurveCache::certify(column(), t0, t1, &carrier, &wall, b).map(|_| ()),
         ),
         (
-            "certify_general",
-            PcurveCache::certify_general(column_curve(), t0, t1, &carrier, &wall, b, Some(lane))
-                .map(|_| ()),
+            "admit_fit",
+            PcurveCache::admit_fit(
+                std::sync::Arc::unwrap_or_clone(column_curve::<f64>()),
+                t0,
+                t1,
+                &carrier,
+                &wall,
+                b,
+                lane,
+            )
+            .map(|_| ()),
         ),
         (
-            "certify_fitted",
-            PcurveCache::certify_fitted(column_curve(), t0, t1, &carrier, &wall, b, lane)
-                .map(|_| ()),
+            "certify_stated_image",
+            PcurveCache::certify_stated_image(
+                &Pcurve::General(column_curve()),
+                (t0, t1),
+                &carrier,
+                &wall,
+                b,
+                Some(lane),
+            )
+            .map(|_| ()),
         ),
         (
             "recertify",
@@ -305,10 +320,9 @@ fn at_a_dual_an_off_carrier_ends_off_the_chart_not_at_the_fitted_door() {
     type T = geom_core::Dual64;
     let (c, b) = (<T as geom_core::Real>::from_f64, band());
     let general = |place| {
-        PcurveCache::certify_general(
-            column_curve::<T>(),
-            c(0.0),
-            c(1.0),
+        PcurveCache::certify_stated_image(
+            &super::Pcurve::General(column_curve::<T>()),
+            (c(0.0), c(1.0)),
             &ruling::<T>(place),
             &ring::<T>(),
             b,
@@ -336,10 +350,9 @@ fn general_without_a_lane<T: Decide>(
     (t0, t1): (f64, f64),
     chart: &Surface<T>,
 ) -> Result<(), PcurveCertifyError> {
-    PcurveCache::certify_general(
-        image,
-        T::from_f64(t0),
-        T::from_f64(t1),
+    PcurveCache::certify_stated_image(
+        &super::Pcurve::General(image),
+        (T::from_f64(t0), T::from_f64(t1)),
         &ruling::<T>(Place::On),
         chart,
         band(),
@@ -361,7 +374,7 @@ fn bowed_curve<T: Decide>() -> Arc<NurbsCurve2<T>> {
         vec![1.0, 1.0, 1.0],
     )
     .unwrap();
-    Arc::new(image.map_scalar(T::from_f64))
+    Arc::new(image.fixture_at(T::from_f64))
 }
 
 /// **A defective general image refuses as its defect where no fitted
@@ -515,14 +528,14 @@ fn an_analytic_chart_reads_the_carrier_before_the_fitted_lane() {
         )
     };
     let general = |r| {
-        PcurveCache::certify_general(
-            column_curve::<f64>(),
+        PcurveCache::admit_fit(
+            std::sync::Arc::unwrap_or_clone(column_curve::<f64>()),
             0.0,
             1.0,
             &line(r),
             &cylinder,
             b,
-            Some(FittedLane::certified()),
+            FittedLane::certified(),
         )
         .map(|_| ())
     };
@@ -691,10 +704,9 @@ mod a_dual_row_door_refuses_where_its_base_does {
             lane: Option<impl crate::FittedLaneOf<T>>,
         ) -> Result<(), PcurveCertifyError> {
             let c = T::from_f64;
-            PcurveCache::certify_general(
-                column_curve::<T>(),
-                c(0.0),
-                c(1.0),
+            PcurveCache::certify_stated_image(
+                &super::Pcurve::General(column_curve::<T>()),
+                (c(0.0), c(1.0)),
                 &ruling::<T>(Place::Off),
                 &ring::<T>(),
                 band(),
@@ -754,7 +766,7 @@ mod a_dual_row_door_refuses_where_its_base_does {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, Tol::witness()),
             }
-            .map_scalar(geom_core::lift::Embed);
+            .fixture_at(geom_core::lift::Embed);
             let ruling = |r: f64| {
                 let (line, _) = geom::Line::chord(
                     Point3::new(c(r), c(0.0), c(0.0)),

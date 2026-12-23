@@ -9,10 +9,11 @@
 # after classifying.
 #
 # A red runs scripts/closure-red.py in a job of its own, the only one here
-# holding a write token: it comments on the PR, and once the PR has merged it
-# files an issue on GREEN's slate unless every failing test is already named
-# by an open work/ item. A ci.yml dispatch that gates a PR's merge has no run
-# here; the PR's own pull_request runs do.
+# holding a write token: it comments on the PR, and once the PR has merged
+# into main it files an issue on GREEN's slate unless every failing test is
+# already named by an open work/ item; a PR merged into another branch gets
+# its comment and nothing is filed. A ci.yml dispatch that gates a PR's
+# merge has no run here; the PR's own pull_request runs do.
 name: closure
 
 on:
@@ -30,15 +31,33 @@ jobs:
   closure:
     name: closure tests (outside the gate)
     runs-on: ubuntu-latest
-    if: github.event.pull_request.draft != true
+    # The quoted word is the busy-mode switch, `normal` or `busy`: set it with
+    # `scripts/ci-busy.py on|off`, whose header says what the mode does.
+    if: github.event.pull_request.draft != true && 'busy' != 'busy'
     timeout-minutes: 120
+    # At most ten of these hold or wait for a runner at once, across every
+    # PR, so the runs no merge waits for queue behind each other and not in
+    # front of the gates. A run shown as pending is waiting for its slot, read
+    # off the run number's last digit as in probe.yml. `queue: max` keeps up
+    # to 100 waiting on each slot; without it a slot keeps one and cancels the
+    # others, a merged PR's run among them. `report` takes no slot.
+    concurrency:
+      group: >-
+        ${{ format('closure-slot-{0}',
+        endsWith(github.run_number, '1') && '1' || endsWith(github.run_number, '2') && '2' ||
+        endsWith(github.run_number, '3') && '3' || endsWith(github.run_number, '4') && '4' ||
+        endsWith(github.run_number, '5') && '5' || endsWith(github.run_number, '6') && '6' ||
+        endsWith(github.run_number, '7') && '7' || endsWith(github.run_number, '8') && '8' ||
+        endsWith(github.run_number, '9') && '9' || '0') }}
+      queue: max
+      cancel-in-progress: false
     permissions:
       contents: read
     outputs:
       other_red: ${{ steps.outcome.outputs.other_red }}
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
@@ -72,12 +91,14 @@ jobs:
         with:
           shared-key: build-default
           save-if: false
-      - name: integration-test binaries build at opt-level 0
+      - name: integration tests and three unit-test harnesses build at opt-level 0
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
             echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack (the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
       - name: install cargo-nextest (pinned, official prebuilt)
@@ -85,38 +106,37 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
-      - name: the scope resolves every member with the --workspace features
-        id: features
-        if: steps.classify.outputs.CLOSURE_SCOPE != ''
-        env:
-          SCOPE: ${{ steps.classify.outputs.CLOSURE_SCOPE }}
-        run: |
-          # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          python3 scripts/check-gate-features.py $SCOPE
       - name: build
         id: build
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
         env:
           SCOPE: ${{ steps.classify.outputs.CLOSURE_SCOPE }}
         run: |
+          # With topo in the scope, four parallel compiles can exceed the
+          # 16 GB hosted runner: topo's unit-test harness alone peaks past
+          # 7 GB, editor-core's and sweep's integration binaries at 6.1 and
+          # 5.5 GB. Every closure build that died by runner shutdown had
+          # topo in its scope (70/70 builds without topo passed).
+          jobs=""
+          case " $SCOPE " in *" -p topo "*) jobs="--build-jobs 2" ;; esac
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo nextest run --no-run --profile ci $SCOPE
-      - name: every integration binary built went through the opt-level-0 wrapper
+          cargo nextest run --tests --no-run --profile ci $jobs $SCOPE
+      - name: every opt-0 test binary built went through the opt-level-0 wrapper
         id: wrapper
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
           cat "$CAD_OPT0_LOG"
           bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
+            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
             exit 1
           fi
           if [ "$seen" -ne "$built" ]; then
-            echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
+            echo "::error::the build wrote $built opt-0 test binaries and the opt-level-0 wrapper logged $seen"
             exit 1
           fi
       # crates/verbs/src/mono_anchors.rs pays only while editor-core links
@@ -134,7 +154,7 @@ jobs:
         run: |
           rc=0
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo nextest run --profile ci $SCOPE \
+          cargo nextest run --tests --profile ci $SCOPE \
             ${TEST_FILTER:+-E "$TEST_FILTER"} --no-fail-fast --no-tests=warn || rc=$?
           # The diff edits no test in these crates, so every test meets the 1 s
           # backstop and none the 0.25 s bar. Before nextest-failures.py, which
@@ -160,7 +180,7 @@ jobs:
         id: outcome
         if: always()
         env:
-          OUTCOMES: ${{ steps.classify.outcome }} ${{ steps.features.outcome }} ${{ steps.build.outcome }} ${{ steps.wrapper.outcome }} ${{ steps.anchors.outcome }} ${{ steps.doctests.outcome }}
+          OUTCOMES: ${{ steps.classify.outcome }} ${{ steps.build.outcome }} ${{ steps.wrapper.outcome }} ${{ steps.anchors.outcome }} ${{ steps.doctests.outcome }}
         run: |
           case " $OUTCOMES " in *" failure "*) echo "other_red=true";; *) echo "other_red=false";; esac | tee -a "$GITHUB_OUTPUT"
       - name: keep the failing rows for the reporter
@@ -198,7 +218,11 @@ jobs:
           OTHER_RED: ${{ needs.closure.outputs.other_red }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          other=()
-          [ "$OTHER_RED" = false ] || other=(--other-red)
+          # other_red is unset when the job stopped before its outcome step ran.
+          case "$OTHER_RED" in
+            false) other=() ;;
+            true) other=(--other-red) ;;
+            *) other=(--unfinished) ;;
+          esac
           scripts/closure-red.py --pr "$PR" --run-url "$RUN_URL" \
             --failures "$RUNNER_TEMP/closure-failures/nextest-failures.txt" "${other[@]}"

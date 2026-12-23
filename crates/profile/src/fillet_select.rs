@@ -46,8 +46,8 @@
 //! a selection rule and not a predicate, and why the lift inherits that
 //! status unchanged.
 
-use crate::sugar::ArcFilletCandidate;
-use geom_core::Bounds;
+use crate::sugar::{ArcFilletCandidate, UndecidedCandidate};
+use geom_core::{Bounds, Ends};
 
 /// Nearest-the-authored-corner branch selection (M5 S8; Ev's ruling,
 /// in-chat 2026-07-30): the index of the surviving candidate to build,
@@ -142,6 +142,14 @@ pub(crate) fn nearest_candidate(setbacks: &[[f64; 2]]) -> usize {
     best
 }
 
+/// A length's rank on the diagnostic channel: its lower end, and behind
+/// every length that has one where it does not certify.
+// sole-bounds: selection — the ladder's one read of a setback: a choice among valid fillets, which
+// an uncertified length does not win
+pub(crate) fn rank<T: Bounds>(length: T) -> f64 {
+    length.ends().map_or(f64::INFINITY, Ends::lo)
+}
+
 /// The **lifted** ladder (LIB-G2 §3b): the same S8 rule over the PATHS
 /// algebra's joint corner×candidate space, plus the bracket read that
 /// feeds it.
@@ -157,7 +165,7 @@ pub(crate) fn nearest_candidate(setbacks: &[[f64; 2]]) -> usize {
 /// The rule is [`nearest_candidate`] verbatim — same channel, same
 /// three rungs, same non-equivariant rung-3 residual — and this
 /// function exists to state that identity in code rather than in prose,
-/// and to keep the `.lo()` bracket read (the S8 diagnostic channel) in
+/// and to keep the lower-end read (the S8 diagnostic channel) in
 /// the one module the discipline lets take a **sole-bound**
 /// `T: Bounds`. Its dominance story is the module docs' two-level
 /// factoring: within a corner it is S8's argument verbatim; across
@@ -176,12 +184,49 @@ pub(crate) fn nearest_candidate(setbacks: &[[f64; 2]]) -> usize {
 /// `joints` is never empty at the call site (the caller refuses with
 /// the `NoCornerOfPair` envelope first); an empty slice returns 0,
 /// matching [`nearest_candidate`]'s own total shape.
+// sole-bounds: handed-off — Track V's ground; S88 hands it off and re-derives the citation
 pub(crate) fn nearest_joint<T: Bounds>(joints: &[ArcFilletCandidate<T>]) -> usize {
+    let setbacks: Vec<[f64; 2]> = joints.iter().map(|c| c.setbacks.map(rank)).collect();
+    nearest_candidate(&setbacks)
+}
+
+/// What the ladder ranks first over a joint space with undecided
+/// members ([`first_in_ladder`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Pick {
+    /// The survivor at this index builds.
+    Joint(usize),
+    /// The undecided candidate at this index ranks first, so the call
+    /// answers with its escalation.
+    Undecided(usize),
+}
+
+/// **The pick over survivors and undecided candidates alike**: the
+/// [`nearest_joint`] ladder over every corner-side candidate whose fit
+/// was read and not decided Negative, the survivors first and the
+/// undecided after them. A call asks for the fillet the ladder ranks
+/// first, so a candidate whose fit is undecided answers only where the
+/// ladder ranks it ahead of every survivor; behind one, it could not be
+/// the fillet asked for whichever way its fit were decided.
+// sole-bounds: selection — the S8 ladder on the diagnostic channel, as `nearest_joint`; an undecided candidate is ranked, never decided
+pub(crate) fn first_in_ladder<T: Bounds>(
+    joints: &[ArcFilletCandidate<T>],
+    undecided: &[UndecidedCandidate<T>],
+) -> Pick {
+    // An undecided candidate whose setback does not certify may be the
+    // nearest, so it ranks ahead of every survivor.
+    let nearest = |s: T| s.ends().map_or(f64::NEG_INFINITY, Ends::lo);
     let setbacks: Vec<[f64; 2]> = joints
         .iter()
-        .map(|c| [c.setbacks[0].lo(), c.setbacks[1].lo()])
+        .map(|c| c.setbacks.map(rank))
+        .chain(undecided.iter().map(|u| u.setbacks.map(nearest)))
         .collect();
-    nearest_candidate(&setbacks)
+    let first = nearest_candidate(&setbacks);
+    if first < joints.len() {
+        Pick::Joint(first)
+    } else {
+        Pick::Undecided(first - joints.len())
+    }
 }
 
 #[cfg(test)]
@@ -246,5 +291,55 @@ mod tests {
         let tied = [[1.5, 2.5], [1.5, 2.5]];
         let joints: Vec<_> = tied.iter().map(|r| mk(*r)).collect();
         assert_eq!(nearest_joint(&joints), 0);
+    }
+
+    /// **An undecided candidate answers only where the ladder ranks it
+    /// first**: behind a survivor it decides nothing, ahead of every
+    /// survivor it is the pick, and a tie keeps the survivor (it is
+    /// enumerated first).
+    #[test]
+    fn an_undecided_candidate_answers_only_where_it_ranks_first() {
+        use crate::gate::{Gate, decide};
+        use crate::sugar::{ArcFilletCandidate, UndecidedCandidate};
+        use geom_core::{Point2, Sign};
+        let mk = |sb: [f64; 2]| ArcFilletCandidate {
+            t1: Point2::new(0.0, 0.0),
+            t2: Point2::new(0.0, 0.0),
+            bulge: 0.0,
+            center: Point2::new(0.0, 0.0),
+            centre_held: crate::Held::ByConstruction,
+            sense: crate::sugar::ArcSweep::Ccw,
+            fit_in: Sign::Positive,
+            fit_out: Sign::Positive,
+            setbacks: sb,
+        };
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).expect("the run's band");
+        let pending = |sb: [f64; 2]| UndecidedCandidate {
+            escalation: decide(
+                Gate::FilletLegFit,
+                geom_core::Margin::of(3.0 * tol.eps()),
+                band,
+            )
+            .expect_err("a margin in the band escalates"),
+            setbacks: sb,
+        };
+        let joints = [mk([1.0, 1.0])];
+        assert_eq!(
+            first_in_ladder(&joints, &[pending([2.0, 2.0])]),
+            Pick::Joint(0)
+        );
+        assert_eq!(
+            first_in_ladder(&joints, &[pending([0.5, 0.5])]),
+            Pick::Undecided(0)
+        );
+        assert_eq!(
+            first_in_ladder(&joints, &[pending([1.0, 1.0])]),
+            Pick::Joint(0)
+        );
+        assert_eq!(
+            first_in_ladder::<f64>(&[], &[pending([3.0, 3.0])]),
+            Pick::Undecided(0)
+        );
     }
 }

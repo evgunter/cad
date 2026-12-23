@@ -2,11 +2,10 @@
 id: the-box-test-and-curved-faces-read-a-cells-carrier-where-its-faces-part-is-asked
 kind: issue
 title: The box test and curved faces still read a cell's carrier where the face's part is asked
-status: parked
+status: open
 opened: 2026-12-07
 priority: P2
 cost: M
-blocked_on: [curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented]
 ---
 
 
@@ -118,3 +117,17 @@ it, pin the lone-curve arm on a periodic axis stored a turn off, and decide
 the concession posture first. Parked, P2, on the residue row, which is what
 holds the witnesses. The box test is its own row,
 `the-box-test-reads-two-cells-carrier-boxes-where-their-faces-parts-are-asked`.
+
+## Its trigger fired (2026-12-16, lane `curved-traces`)
+
+The residue row it was parked on,
+`curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented`,
+closed today. None of its remaining witnesses refuses on a curved cell
+read whole where its part is asked. The two classes left were a
+thin sliver's departure, now
+`a-thin-curved-sliver-holding-both-shared-edges-is-halved-along-its-length-until-its-cells-are-as-short-as-it-is-wide`,
+and a vertex shared alone on the distance path, now
+`valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`.
+So this row has no measured witness. It is opened rather than closed:
+whether the posture question above is still worth deciding without a
+witness is the orchestrator's call.

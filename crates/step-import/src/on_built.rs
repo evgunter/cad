@@ -80,8 +80,8 @@
 
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::certification::Certification as _;
-use geom_core::interval::{cross, max_bound, norm_sup};
-use geom_core::{Bounds, Interval, Point3, Vec3};
+use geom_core::interval::{certified_hi, cross, max_bound, middle_of, norm_sup};
+use geom_core::{Bounds, Ends, Interval, Point3, Vec3};
 
 use crate::entities::EdgeSpec;
 use crate::recognize_curve::circle_locus_within;
@@ -156,20 +156,20 @@ pub(crate) fn bitwise_twin(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
 /// window, a line's segment, a conic's arc), which holds every point the
 /// trim does. `None` where no cover is read.
 fn trim_cover(spec: &EdgeSpec) -> Option<geom::cover::Cover<Interval>> {
-    let carrier = spec.carrier.map_scalar(geom_core::lift::Embed);
+    let carrier = geom_core::scalar_map::Included::included::<geom_core::Interval>(&spec.carrier);
     let window = geom::cover::ParamWindow::new(Interval::point(spec.t0), Interval::point(spec.t1));
     carrier.cover_over(window).ok()
 }
 
 /// A built line at the certification scalar: its origin exact, and its
 /// direction the polar enclosure of the `f64` direction's normalization
-/// ([`geom_core::UnitVec3::map_scalar`]), the same point set, since a
+/// (`UnitVec3`'s walk), the same point set, since a
 /// line's distance reads its direction only up to length.
 fn exact_line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> geom::Line<Interval> {
     let [ox, oy, oz] = pt(origin);
     geom::Line {
         origin: Point3::new(ox, oy, oz),
-        dir: dir.map_scalar(Interval::point),
+        dir: geom_core::scalar_map::Included::included::<geom_core::Interval>(&dir),
     }
 }
 
@@ -180,7 +180,9 @@ fn exact_line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> geom::Line<
 /// is read.
 fn printed_off_line(spec: &EdgeSpec, line: geom::Line<f64>) -> f64 {
     let site = geom::cover::Site::Line(exact_line(line.origin, line.dir));
-    trim_cover(spec).map_or(f64::NAN, |cover| cover.distance_range(&site).1.hi())
+    trim_cover(spec).map_or(f64::NAN, |cover| {
+        certified_hi(cover.distance_range(&site).1)
+    })
 }
 
 /// **The printed carrier's farthest from the segment `[a, b]` over its
@@ -228,18 +230,15 @@ fn segment_reach(
 ) -> f64 {
     let d = sub(pt(b), pt(a));
     let length2 = geom_core::interval::norm_sq(&d);
-    if !(length2.lo() > 0.0) {
+    if !length2.ends().is_some_and(|l| l.lo() > 0.0) {
         return f64::NAN;
     }
     let start = geom_core::interval::dot(&pt(a), &d);
     let length = length2.sqrt();
-    let past = ((Interval::zero() - (lo - start)) / length)
-        .hi()
-        .max(((hi - start - length2) / length).hi())
-        .max(0.0);
-    (Interval::point(across.hi()).sqr() + Interval::point(past).sqr())
-        .sqrt()
-        .hi()
+    let before = certified_hi((Interval::zero() - (lo - start)) / length);
+    let after = certified_hi((hi - start - length2) / length);
+    let past = max_bound(max_bound(before, after), 0.0);
+    certified_hi((Interval::point(certified_hi(across)).sqr() + Interval::point(past).sqr()).sqrt())
 }
 
 /// The componentwise enclosure of `p` (exact).
@@ -316,23 +315,20 @@ fn arc_on_circle(
             values.push(a + b * cs + c * sn);
         }
         let amp = (b.sqr() + c.sqr()).sqrt();
-        let (bm, cm) = (
-            geom::mid_param(b.lo(), b.hi()),
-            geom::mid_param(c.lo(), c.hi()),
-        );
         // The critical direction is read off the coefficients' middles:
         // it is off the true one by at most their widths over the
         // amplitude, in radians, so the slack is four times that plus a
         // margin for the azimuth's own rounding. Where the amplitude is
         // not certified apart from zero the direction means nothing and
         // both values are taken.
-        let spread = (b.hi() - b.lo()) + (c.hi() - c.lo());
-        let slack = if amp.lo() > 0.0 {
-            (4.0 * spread / amp.lo()).max(1e-9)
-        } else {
-            f64::INFINITY
-        };
-        if !slack.is_finite() || slack >= 1.0 {
+        let slack = amp
+            .ends()
+            .filter(|amp| amp.lo() > 0.0)
+            .map_or(f64::INFINITY, |amp| {
+                (4.0 * (b.width() + c.width()) / amp.lo()).max(1e-9)
+            });
+        let (bm, cm) = (middle_of(b), middle_of(c));
+        if bm.is_nan() || cm.is_nan() || !slack.is_finite() || slack >= 1.0 {
             values.push(a + amp);
             values.push(a - amp);
             return values;
@@ -348,23 +344,27 @@ fn arc_on_circle(
     let hs = extremes(alpha, beta, gamma);
     let ss = extremes(big_a, big_b, big_c);
     let h_max = hs.iter().map(|h| h.mag()).fold(0.0_f64, max_bound);
-    let s_min = ss
-        .iter()
-        .map(|x| x.lo())
-        .fold(f64::INFINITY, geom_core::interval::min_bound);
-    let s_max = ss.iter().map(|x| x.hi()).fold(0.0_f64, max_bound);
-    let inner = iv(s_min) - iv(h_max).sqr();
-    let rho_min = if inner.lo() > 0.0 {
-        inner.sqrt().lo()
-    } else {
-        0.0
+    let Some(ss) = ss.iter().map(|x| x.ends()).collect::<Option<Vec<_>>>() else {
+        return f64::NAN;
     };
-    let rho_max = iv(s_max).sqrt().hi();
-    let radial = (iv(r2) - iv(rho_min))
-        .hi()
-        .max((iv(rho_max) - iv(r2)).hi())
-        .max(0.0);
-    (iv(h_max).sqr() + iv(radial).sqr()).sqrt().hi()
+    let s_min = ss.iter().map(|x| x.lo()).fold(f64::INFINITY, f64::min);
+    let s_max = ss.iter().map(|x| x.hi()).fold(0.0_f64, f64::max);
+    // The nearest the arc comes to the built axis, zero where the bound
+    // reaches it.
+    let rho_min = (iv(s_min) - iv(h_max).sqr())
+        .ends()
+        .filter(|inner| inner.lo() > 0.0)
+        .and_then(|inner| Interval::from(inner).sqrt().ends())
+        .map_or(0.0, Ends::lo);
+    let rho_max = certified_hi(iv(s_max).sqrt());
+    let radial = max_bound(
+        max_bound(
+            certified_hi(iv(r2) - iv(rho_min)),
+            certified_hi(iv(rho_max) - iv(r2)),
+        ),
+        0.0,
+    );
+    certified_hi((iv(h_max).sqr() + iv(radial).sqr()).sqrt())
 }
 
 /// **A conic as `c + cos θ·A + sin θ·B`** (module docs): its centre, its
@@ -380,8 +380,10 @@ struct Conic {
 }
 
 impl Conic {
-    /// The circle's or ellipse's form on its own parameter; `None` for
-    /// any other curve.
+    /// The circle's or ellipse's centre form in its principal anomaly,
+    /// along its principal directions: its own parameter on a circle and
+    /// on an ellipse held at its centre, `θ₀` on from it on one held on
+    /// its arc. `None` for any other curve.
     #[expect(
         clippy::disallowed_methods,
         reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -399,7 +401,7 @@ impl Conic {
                 })
             }
             Curve3::Ellipse(e) => {
-                let (u, n) = (e.u_ref(), e.axis());
+                let (u, n) = (e.plane_basis().0, e.axis());
                 Some(Self {
                     center: e.frame().origin(),
                     a: u * e.semi_u(),

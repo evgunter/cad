@@ -23,7 +23,7 @@ An orientation triad in a corner, a ground grid with its spacing
 labelled in the working unit, the sketch plane drawn while a profile
 is being edited, and a legend (or hover) for the edge colours.
 
-## Landed (`ux/viewport`)
+## Landed (PR 8981)
 
 An orientation triad in the viewport's lower-left corner (each world
 axis as it points on screen, labelled, the ones pointing away dimmed)
@@ -35,5 +35,5 @@ The green edges are profile outlines (`Theme::profile`) lying on body
 edges: the plate's section at its bottom face, the revolve's profile at
 its seam.
 
-Still open: a ground grid, the sketch plane drawn while a profile is
+Still open, and what this row now tracks: a ground grid, the sketch plane drawn while a profile is
 edited, and a legend (or hover) for the line colours.

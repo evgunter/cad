@@ -52,3 +52,35 @@ sign.
 
 **The tests that say it is closed.** The document above validates over
 its box, and what the extrude then refuses is reported by payload.
+
+## A fused verb's side arc beside its fillet stops the same way (2026-12-20, boxfinish/side-arcs-record-radials)
+
+Measured on main `69edb32daf` at `Sym<Interval>`, shipped rules,
+each parameter carrying its bracket (`Sym::param_over`), validated
+guided by the `f64` record. The loop: `arc_fillet(Center { c, Cw,
+p })`, fillet `r = 0.5`, `toward(1, 0)` to `(4, 0)`, then
+`line_to (4, 3)`, `(−1, 3)`, `Start`, with `c = (0, 0)` and
+`p = (0, 2)` at the centre of the box. Every refusal is the pair
+segment 0 × segment 1, the `Center` side's arc and the fillet arc,
+adjacent and tangent at their shared vertex:
+
+| box | `1e-6` | `1e-5` | `1e-4` | `1e-3` | `1e-2` |
+|---|---|---|---|---|---|
+| `p.y` | ok | `arc_span` ±3.2e-9 | `carrier_circles_external` ±4.6e-8 | ±4.6e-6 | ±4.6e-4 |
+| `r` (`± h/5`) | ok | ok | `arc_span` ±5.5e-9 | `carrier_circles_external` ±8.5e-8 | ±8.6e-6 |
+| `c.x` | ok | ok | `carrier_circles_external` [−7.5e-9, 5.0e-9] | [−7.5e-7, 5.0e-7] | [−7.5e-5, 5.0e-5] |
+
+The width goes as the box squared. The fillet's centre is on the
+side's offset circle by the intersection's algebra, but the margin
+`‖c₁ − c₂‖ − (r₁ + r₂)` reads it back through a root of a form that is
+not a square. So a side arc of a fused verb validates over no box
+wider than about `1e-5`, and recording its radials cannot move this
+stop: neither `carrier_circles_external` nor `arc_span` reads a
+radial. A line×line fillet beside a line along an exact axis does
+validate over `±0.1` (`profile`
+`a_filleted_rectangle_along_its_axes_validates_over_a_box`); the same
+rectangle with its sides set by an `f64` quarter angle refuses
+`line_span` ±8.1e-4 at `±0.01`, because its director is not an axis.
+The pair reading this row names, a shared vertex taken from the loop's
+structure rather than from the carriers, would close the arc×arc case
+as well.

@@ -98,12 +98,7 @@ fn kinds() -> Vec<(&'static str, Pcurve<f64>, f64, f64)> {
             0.25,
             1.75,
         ),
-        (
-            "Fitted",
-            Pcurve::Fitted(nurbs(vec![1.0, 1.0, 1.0])),
-            0.0,
-            1.0,
-        ),
+        ("Fitted", fit(), 0.0, 1.0),
         (
             "General",
             Pcurve::General(nurbs(vec![1.0, 0.5, 2.0])),
@@ -162,10 +157,12 @@ fn kinds() -> Vec<(&'static str, Pcurve<f64>, f64, f64)> {
             Pcurve::FocalSection(FocalImage {
                 u0: 0.7,
                 t0: 0.375,
-                v0: 2.5,
-                va: -0.75,
-                vb: 0.125,
-                vl: -1.0,
+                second: geom_brep::Channel::Free {
+                    c: 2.5,
+                    a: -0.75,
+                    b: 0.125,
+                    l: -1.0,
+                },
                 beta: 0.3,
                 sense: -1.0,
             }),
@@ -174,6 +171,53 @@ fn kinds() -> Vec<(&'static str, Pcurve<f64>, f64, f64)> {
         ),
         ("Projected", projected_on_plane(), 0.0, 1.0),
     ]
+}
+
+/// A fit, made as every fit is, by the fitted lane's door
+/// (`PcurveCache::admit_fit`): the polynomial net `nurbs([1, 1,
+/// 1])` admitted on the flat bilinear patch `S(u, v) = (u, v, 0)` over
+/// `[0, 2] × [−2, 2]`, its carrier the net itself lifted to `z = 0`.
+fn fit() -> Pcurve<f64> {
+    let net = nurbs(vec![1.0, 1.0, 1.0]);
+    let flat = Surface::Nurbs(Arc::new(
+        geom::NurbsSurface::new(
+            kv(vec![0.0, 0.0, 2.0, 2.0], 1),
+            kv(vec![-2.0, -2.0, 2.0, 2.0], 1),
+            vec![
+                Point3::new(0.0, -2.0, 0.0),
+                Point3::new(0.0, 2.0, 0.0),
+                Point3::new(2.0, -2.0, 0.0),
+                Point3::new(2.0, 2.0, 0.0),
+            ],
+            vec![1.0; 4],
+        )
+        .unwrap(),
+    ));
+    let carrier = Curve3::Nurbs(Arc::new(
+        geom::NurbsCurve3::new(
+            net.knot_values().clone(),
+            net.control()
+                .iter()
+                .map(|q| Point3::new(q.x, q.y, 0.0))
+                .collect(),
+            net.weights().to_vec(),
+        )
+        .unwrap(),
+    ));
+    let fit = geom_brep::PcurveCache::admit_fit(
+        Arc::unwrap_or_clone(net),
+        0.0,
+        1.0,
+        &carrier,
+        &flat,
+        Band::new(1e-9, 1e-8).unwrap(),
+        geom_brep::FittedLane::<f64>::certified(),
+    )
+    .expect("the net is admitted on the flat patch it lies on")
+    .pcurve()
+    .clone();
+    assert!(matches!(fit, Pcurve::Fitted(_)), "a fit: {fit:?}");
+    fit
 }
 
 /// A spline's projected image on a plane chart: its mapped net.
@@ -198,14 +242,15 @@ fn projected_on_plane() -> Pcurve<f64> {
 
 /// Which kinds have a reflected locus at all: every one but a spiric
 /// WALL image, whose two channels ride one `sense`
-/// (`Pcurve::mirror_v`'s docs carry the derivation).
+/// (`Pcurve::mirror_v`'s docs carry the derivation), and a fit, which
+/// nothing maps (DL5.3): the door answers `None` for both.
 fn reflects(p: &Pcurve<f64>) -> bool {
     !matches!(
         p,
         Pcurve::Spiric {
             image: SpiricImage::Wall { .. },
             ..
-        }
+        } | Pcurve::Fitted(_)
     )
 }
 
@@ -345,7 +390,9 @@ fn a_spiric_wall_image_has_no_reflection_and_the_door_says_so() {
 fn the_nurbs_arms_are_map_points_and_agree_with_a_re_validated_rebuild() {
     let mut seen = 0;
     for (name, p, _, _) in kinds() {
-        let (Pcurve::Fitted(img) | Pcurve::General(img)) = &p else {
+        // A fit maps nowhere (DL5.3); the stated net is the NURBS arm
+        // `map_points` serves.
+        let Pcurve::General(img) = &p else {
             continue;
         };
         seen += 1;
@@ -364,12 +411,12 @@ fn the_nurbs_arms_are_map_points_and_agree_with_a_re_validated_rebuild() {
             format!("{via_door:?}"),
             "{name}: map_points differs from the re-validated rebuild"
         );
-        let Some(Pcurve::Fitted(m) | Pcurve::General(m)) = p.mirror_v() else {
+        let Some(Pcurve::General(m)) = p.mirror_v() else {
             panic!("{name}: the variant moved")
         };
         assert_eq!(format!("{:?}", *m), format!("{via_door:?}"), "{name}");
     }
-    assert_eq!(seen, 2, "both NURBS kinds were exercised");
+    assert_eq!(seen, 1, "the stated NURBS kind was exercised");
 }
 
 /// `shift_branch` through the same door, in every kind: the first
@@ -382,7 +429,17 @@ fn the_nurbs_arms_are_map_points_and_agree_with_a_re_validated_rebuild() {
 fn shift_branch_translates_u_and_leaves_v_bit_identical_in_every_kind() {
     let (k, period) = (2, Period::new(core::f64::consts::TAU));
     for (name, p, t0, t1) in kinds() {
-        let s = p.shift_branch(k, period);
+        let Some(s) = p.shift_branch(k, period) else {
+            assert!(
+                matches!(p, Pcurve::Fitted(_)),
+                "{name}: only a fit refuses the shift"
+            );
+            continue;
+        };
+        assert!(
+            !matches!(p, Pcurve::Fitted(_)),
+            "{name}: nothing maps a fit (DL5.3)"
+        );
         assert_eq!(
             core::mem::discriminant(&s),
             core::mem::discriminant(&p),
@@ -457,21 +514,20 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
     let band = Band::linear(Tol::witness()).unwrap();
     let mut arena: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
     let key = arena.insert(plane(Vec3::unit_z()));
+    let circle = Curve3::circle(
+        Point3::new(0.3, 0.4, 0.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let cases: Vec<PlaneCase> = vec![
         (
             "Harmonic",
-            Pcurve::free_harmonic(
-                Point2::new(0.3, 0.4),
-                Vec2::new(1.0, 0.0),
-                Vec2::new(0.0, 1.0),
-                Vec2::new(0.0, 0.0),
-            ),
-            Curve3::circle(
-                Point3::new(0.3, 0.4, 0.0),
-                Vec3::unit_z(),
-                geom_core::Size::fixture(1.0),
-                Vec3::unit_x(),
-            ),
+            // A conic's plane image is its heights along the chart's
+            // axes, minted from the circle.
+            geom_brep::chart_pcurve(&circle, &plane(Vec3::unit_z()), band)
+                .expect("a circle's plane image"),
+            circle.clone(),
             0.2,
             1.4,
         ),

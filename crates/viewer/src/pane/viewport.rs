@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use eframe::egui;
-use pncad::document::{Doc, Evaluation, ProfileProgram};
+use pncad::document::{Doc, Evaluation, ProfileProgram, RecipeNodeId};
 
 use crate::app::{ViewerBehavior, chrome};
 use crate::camera::{self, Camera, CameraOp};
@@ -19,7 +19,8 @@ use crate::input::{self, PickAction, PointerButton, ViewportEvent, ViewportSize}
 use crate::marks;
 use crate::narrowing::Narrow;
 use crate::pickcache;
-use crate::pickindex::{PickIndex, PictureKey};
+use crate::pickindex::{Aim, PickIndex, PictureKey};
+use crate::placement::Offered;
 use crate::screen::{self, view_of};
 use crate::session::SessionOp;
 use crate::sketch::{self, PreviewLoop, TIP_MARK_PX, heading};
@@ -47,18 +48,24 @@ fn push_segment(
     lane.leg(from, to);
 }
 
+/// How wide the editor's lit step is drawn over its legs, in points:
+/// wider than a profile's own line, so it reads over it.
+const LIT_STEP_WIDTH: f32 = 3.0;
+
+/// How near two step numbers' places on the pane are, in points, to be
+/// said as one label.
+const LABEL_MERGE_PX: f32 = 4.0;
+
 /// **One drawn loop, placed on its plane and appended to a lane.**
 ///
 /// A loop that closes ([`sketch::LoopEnd::closes`]) wraps — the last
 /// point joins the first, which is the same thing `ProfileLoop` means
-/// by being closed by construction. One that does not must not: the
-/// leg back to the start is the provisional close `sketch::preview`
-/// walked the chain under and nobody authored, so the wrap is dropped
-/// and what is drawn is the authored legs exactly. A loop of one
-/// vertex has no leg and is held as its point ([`marks::LegLane::point`]),
-/// so a fit still frames it. The polyline is
-/// [`sketch::PreviewLoop::drawn_on`]'s, which the pick index measures
-/// against too.
+/// by being closed by construction. One that does not close must not
+/// wrap: nobody has written a leg back to the start, so what is drawn
+/// is the authored legs exactly. A loop of one vertex has no leg and is
+/// held as its point ([`marks::LegLane::point`]), so a fit still frames
+/// it. The polyline is [`sketch::PreviewLoop::drawn_on`]'s, which the
+/// pick index measures against too.
 fn push_loop(
     lane: &mut marks::LegLane,
     plane: &pncad::profile::SketchPlane<f64>,
@@ -90,15 +97,42 @@ fn push_points(lane: &mut marks::LegLane, points: &[pncad::geom_core::Point3<f64
 /// depend on the camera it is choosing.
 fn drawn_extent(
     scene: &[[f32; 3]],
-    profiles: &marks::LegLane,
+    profiles: &CommittedLanes,
     preview: &marks::LegLane,
 ) -> Option<bvh::Aabb> {
     crate::narrowing::drawn_box(
         scene
             .iter()
-            .chain(profiles.corners())
+            .chain(profiles.profiles.corners())
+            .chain(profiles.stand_ins.corners())
             .chain(preview.corners()),
     )
+}
+
+/// **A failing place that is a point** ([`CommittedLanes::lit_points`]):
+/// the plane it is drawn on, the point, and the heading its cross is
+/// turned to — the chain's own where it is a cut loop's tip, as the edit
+/// preview's refused tip is, else `x`.
+pub(crate) type LitPoint = (pncad::profile::SketchPlane<f64>, [f64; 2], [f64; 2]);
+
+/// **The lanes the committed outlines are drawn in**
+/// ([`push_committed`]): the profiles that validated and the datums,
+/// the failed profiles standing in as the loops they wrote
+/// (`sketch::StandIn`), and the place on those loops each failure
+/// names.
+#[derive(Debug, Default)]
+pub(crate) struct CommittedLanes {
+    /// The validated profiles' loops, and the datums' origins.
+    pub(crate) profiles: marks::LegLane,
+    /// The failed profiles' loops ([`marks::EdgeOverlay::stand_ins`]).
+    pub(crate) stand_ins: marks::LegLane,
+    /// Their failing places, in the site's lane ([`marks::EdgeOverlay::site`]).
+    pub(crate) lit: marks::LegLane,
+    /// Their failing places that are a point (where a loop refused by
+    /// its replay or its resolve stops: `sketch::StandIn::points`), each
+    /// on the plane it is drawn on: marked by a cross once the camera is
+    /// settled, at [`sketch::TIP_MARK_PX`] on screen ([`LitPoint`]).
+    pub(crate) lit_points: Vec<LitPoint>,
 }
 
 /// What a frame's camera half takes: the camera it starts from, what
@@ -108,13 +142,18 @@ pub(crate) struct CameraFrame<'a> {
     pub(crate) camera: &'a Camera,
     /// The scene's drawn corners ([`crate::scene::SceneMesh::positions`]).
     pub(crate) scene: &'a [[f32; 3]],
-    /// The committed profiles' lane ([`push_committed`]).
-    pub(crate) profiles: marks::LegLane,
+    /// The committed outlines' lanes ([`push_committed`]).
+    pub(crate) profiles: CommittedLanes,
     /// The datums shown, drawn at their size on screen once the camera
     /// is settled ([`push_committed`]).
     pub(crate) datums: &'a [sketch::ShownDatum],
     /// The doors' previews.
     pub(crate) previews: &'a Previews,
+    /// Whether the edit door's preview is drawn in place of its node's
+    /// committed drawing ([`DisplayView::previewed_node`]). Where it is
+    /// not, nothing in the editor waits and the document's drawing is
+    /// the picture: the preview draws its step marks and no loop.
+    pub(crate) edit_in_place: bool,
     /// What the doors' fillet steps construct.
     pub(crate) constructions: &'a Constructions,
     /// Whether a fit is owed this frame.
@@ -137,6 +176,10 @@ pub(crate) struct FramedCamera {
     pub(crate) events: camera::Folded,
     /// The committed profiles' segments.
     pub(crate) profiles: Vec<[f32; 3]>,
+    /// The failed profiles' segments ([`CommittedLanes::stand_ins`]).
+    pub(crate) stand_ins: Vec<[f32; 3]>,
+    /// Their failing places' segments ([`CommittedLanes::lit`]).
+    pub(crate) lit: Vec<[f32; 3]>,
     /// The previews' loops, then their step marks and the split
     /// tool's plane.
     pub(crate) preview: Vec<[f32; 3]>,
@@ -164,6 +207,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         mut profiles,
         datums,
         previews,
+        edit_in_place,
         constructions,
         fit,
         input: map,
@@ -171,7 +215,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         events,
     } = frame;
     let mut preview = marks::LegLane::default();
-    push_previews(&mut preview, previews);
+    push_previews(&mut preview, previews, edit_in_place);
     let fit = viewport.aspect().filter(|_| fit).map(|aspect| {
         let op = CameraOp::Frame {
             extent: drawn_extent(scene, &profiles, &preview),
@@ -187,17 +231,25 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     // what says why.
     let view = view_of(&events.camera, viewport).ok();
     let mut steps = marks::LegLane::default();
-    push_previews_marks(&mut steps, previews, view);
+    // A refused tip a failed profile's lit point already marks is marked
+    // once, by the lit cross: the preview's gives way to it.
+    let lit: Vec<_> = (profiles.lit_points.iter())
+        .map(|(plane, at, _)| plane.to_world(pncad::geom_core::Point2::from_array(*at)))
+        .collect();
+    push_previews_marks(&mut steps, previews, view, &lit);
     // Outside the fit, for the step marks' reason and one of its own:
     // a carrier is a whole circle, and one large enough to fillet
     // against would frame everything else as a speck.
     let mut construction = marks::LegLane::default();
     push_constructions(&mut construction, constructions, view);
-    push_datums(&mut profiles, datums, view);
+    push_datums(&mut profiles.profiles, datums, view);
+    push_lit_points(&mut profiles.lit, &profiles.lit_points, view);
     FramedCamera {
         fit,
         events,
-        profiles: profiles.into_segments(),
+        profiles: profiles.profiles.into_segments(),
+        stand_ins: profiles.stand_ins.into_segments(),
+        lit: profiles.lit.into_segments(),
         preview: [preview.into_segments(), steps.into_segments()].concat(),
         construction: construction.into_segments(),
         view,
@@ -241,13 +293,13 @@ fn push_step_marks(
     lane: &mut marks::LegLane,
     drawn: &sketch::ProfilePreview,
     view: Option<screen::View>,
+    lit: &[pncad::geom_core::Point3<f64>],
 ) {
     let plane = drawn.plane;
     for polyline in &drawn.loops {
         let points = &polyline.points;
         let refused_tip = match &polyline.end {
-            sketch::LoopEnd::Refused(cut) if cut.closes => polyline.vertices.first().copied(),
-            sketch::LoopEnd::Refused(_) => polyline.vertices.last().copied(),
+            sketch::LoopEnd::Refused(cut) => polyline.cut_tip(cut.closes),
             sketch::LoopEnd::Closed | sketch::LoopEnd::Unfinished(_) => None,
         };
         for &at in &polyline.vertices {
@@ -260,9 +312,12 @@ fn push_step_marks(
                 continue;
             };
             if refused_tip == Some(at) {
-                let at_offset = offsets(here, [dx, dy], tick);
-                push_segment(lane, &plane, at_offset(-0.5, -0.5), at_offset(0.5, 0.5));
-                push_segment(lane, &plane, at_offset(-0.5, 0.5), at_offset(0.5, -0.5));
+                let marked = (lit.iter()).any(|p| {
+                    (p.x - world.x).abs() + (p.y - world.y).abs() + (p.z - world.z).abs() <= 1.0e-12
+                });
+                if !marked {
+                    push_stop_cross(lane, &plane, here, [dx, dy], tick);
+                }
                 continue;
             }
             push_heading_mark(lane, &plane, here, [dx, dy], tick);
@@ -314,7 +369,7 @@ fn push_heading_mark(
 /// drawn once the frame's camera is settled ([`frame_camera`]), and only
 /// its origin joins this lane, as a point a fit frames.
 pub(crate) fn push_committed(
-    lane: &mut marks::LegLane,
+    lanes: &mut CommittedLanes,
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
     chord: f64,
@@ -323,13 +378,17 @@ pub(crate) fn push_committed(
     let committed = sketch::committed(doc, evaluation, chord, display.previewed_node());
     let mut datums = Vec::new();
     for profile in &committed.drawn {
-        if profile.datum {
-            if let Some(datum) = sketch::shown_datum(profile, display) {
-                lane.point(datum.origin);
-                datums.push(datum);
+        let mark = match &profile.kind {
+            sketch::OutlineDrawing::Datum => {
+                if let Some(datum) = sketch::shown_datum(profile, display) {
+                    lanes.profiles.point(datum.origin);
+                    datums.push(datum);
+                }
+                continue;
             }
-            continue;
-        }
+            sketch::OutlineDrawing::Profile => None,
+            sketch::OutlineDrawing::StandIn(mark) => Some(mark),
+        };
         let polylines: Vec<_> = profile
             .loops
             .iter()
@@ -339,11 +398,79 @@ pub(crate) fn push_committed(
         else {
             continue;
         };
+        let lane = match mark {
+            Some(mark) => {
+                let plane = sketch::carried_plane(
+                    profile.plane,
+                    display.outline_map(profile.frame, profile.copy),
+                );
+                for polyline in &mark.lit {
+                    match polyline[..] {
+                        // A place with no leg is marked once the
+                        // camera is settled, at its size on screen.
+                        [at] => {
+                            // A point the fit frames now; its cross is
+                            // sized once the camera is settled.
+                            lanes
+                                .stand_ins
+                                .point(plane.to_world(pncad::geom_core::Point2::from_array(at)));
+                            // Turned to the chain's heading at the tip it
+                            // marks, as the preview's cross there is.
+                            let heading = (profile.loops.iter())
+                                .find_map(|lp| {
+                                    let tip = lp.cut_tip(lp.end.closes())?;
+                                    (lp.points[tip] == at)
+                                        .then(|| heading(&lp.points, tip, lp.end.closes()))?
+                                })
+                                .unwrap_or([1.0, 0.0]);
+                            lanes.lit_points.push((plane, at, heading));
+                        }
+                        _ => {
+                            let world: Vec<_> = (polyline.iter())
+                                .map(|&at| plane.to_world(pncad::geom_core::Point2::from_array(at)))
+                                .collect();
+                            push_points(&mut lanes.lit, &world);
+                        }
+                    }
+                }
+                &mut lanes.stand_ins
+            }
+            None => &mut lanes.profiles,
+        };
         for polyline in shown.iter() {
             push_points(lane, polyline);
         }
     }
     (committed.undrawn.len(), datums)
+}
+
+/// **Each failing place that is a point, marked as a cross** at
+/// [`sketch::TIP_MARK_PX`] on screen, on the plane it is drawn on; none
+/// without a view.
+fn push_lit_points(lane: &mut marks::LegLane, points: &[LitPoint], view: Option<screen::View>) {
+    for (plane, here, heading) in points {
+        let world = plane.to_world(pncad::geom_core::Point2::from_array(*here));
+        lane.point(world);
+        let Some(tick) = view.and_then(|view| view.screen_metres_at(world, TIP_MARK_PX)) else {
+            continue;
+        };
+        push_stop_cross(lane, plane, *here, *heading, tick);
+    }
+}
+
+/// **The cross a place where a loop stops is marked with**, `tick`
+/// across, turned to `heading`: the edit preview's refused tip and a
+/// failed profile's lit point alike.
+fn push_stop_cross(
+    lane: &mut marks::LegLane,
+    plane: &pncad::profile::SketchPlane<f64>,
+    here: [f64; 2],
+    heading: [f64; 2],
+    tick: f64,
+) {
+    let at_offset = offsets(here, heading, tick);
+    push_segment(lane, plane, at_offset(-0.5, -0.5), at_offset(0.5, 0.5));
+    push_segment(lane, plane, at_offset(-0.5, 0.5), at_offset(0.5, -0.5));
 }
 
 /// **The shown datums at their size on screen** ([`sketch::ShownDatum::sized`]),
@@ -421,6 +548,546 @@ pub(crate) fn scale_bar(
     (points >= SCALE_BAR_LEAST_POINTS).then_some((metres, points))
 }
 
+/// The widest a failure's callout is drawn.
+const CALLOUT_WIDTH: f32 = 420.0;
+
+/// How far above its anchor a callout's foot stands, so the entity it
+/// points at stays in view and pickable: also the side of the square
+/// about every anchor no callout covers.
+const CALLOUT_CLEARANCE: f32 = 48.0;
+
+/// The most of the viewport the callouts take together, unless one alone
+/// takes more: they leave most of the picture free, as a picture whose
+/// faults hide the thing that is wrong does not help anyone fix it.
+const CALLOUT_SHARE: f32 = 1.0 / 3.0;
+
+/// The gap between two callouts, and between one and the viewport's edge.
+const CALLOUT_GAP: f32 = 8.0;
+
+/// The widest the overflow line is, its frame included: room for its
+/// count and a name or two, and little enough that a callout stands
+/// beside it in a viewport of moderate width.
+const OVERFLOW_WIDTH: f32 = 240.0;
+
+/// What the overflow line's hover leaves of the window on each side: its
+/// frame, and a gap.
+const HOVER_MARGIN: egui::Vec2 = egui::vec2(16.0, 16.0);
+
+/// The narrowest room a callout or the overflow line is drawn in: under
+/// it nothing legible fits, and nothing is drawn.
+const CALLOUT_LEAST: f32 = 48.0;
+
+/// Where the copies laid out for their sizes stand ([`laid_out_size`]):
+/// farther out than a window is wide, and a power of two, so the sizes
+/// egui rounds to parts of a point come out as they do on screen.
+const COPIES_AT: egui::Pos2 = egui::pos2(-16384.0, -16384.0);
+
+/// **The size `contents` is drawn at, before it is placed or drawn**:
+/// laid out in an invisible copy. The copy stands far outside any
+/// window, since an invisible widget still takes the clicks of what is
+/// under it. Its id is its own (`id`, distinct for each copy in a
+/// frame), and it is hidden from a screen reader. This is not egui's
+/// sizing pass, which lays a row out another way than the one drawn.
+fn laid_out_size(
+    ctx: &egui::Context,
+    id: egui::Id,
+    contents: impl FnOnce(&mut egui::Ui),
+) -> egui::Vec2 {
+    let id = id.with("laid out");
+    let mut ui = egui::Ui::new(
+        ctx.clone(),
+        id,
+        egui::UiBuilder::new()
+            .layer_id(egui::LayerId::new(egui::Order::Foreground, id))
+            .max_rect(egui::Rect::from_min_size(
+                COPIES_AT,
+                ctx.content_rect().size(),
+            ))
+            .invisible(),
+    );
+    ctx.accesskit_node_builder(id, |node| node.set_hidden());
+    contents(&mut ui);
+    ui.min_size()
+}
+
+/// **Draw `contents` in an area of its own at `place`**, painting
+/// nothing outside `within`. egui draws an area it holds no size for
+/// invisibly and shows it a frame late; `place` is the size
+/// ([`laid_out_size`]), so the area is given it first.
+fn draw_placed<R>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    place: egui::Rect,
+    within: egui::Rect,
+    contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let area = || {
+        egui::Area::new(id)
+            .order(egui::Order::Foreground)
+            .fixed_pos(place.min)
+            .default_size(place.size())
+            .constrain(false)
+    };
+    if egui::AreaState::load(ctx, id).is_none() {
+        area().show(ctx, |ui| ui.allocate_space(place.size()));
+    }
+    area()
+        .show(ctx, |ui| {
+            ui.set_clip_rect(ui.clip_rect().intersect(within));
+            contents(ui)
+        })
+        .inner
+}
+
+/// What a callout says, and what it is drawn with.
+struct CalloutWords<'a> {
+    title: &'a pncad::document::Sentence,
+    headline: pncad::document::Sentence,
+    offers: &'a [crate::recourse::Offer],
+    doc: &'a pncad::document::Doc<pncad::document::ProfileProgram>,
+    notation: crate::props::Notation,
+    theme: &'a crate::theme::Theme,
+}
+
+/// What was clicked in a callout.
+struct CalloutClicked {
+    followed: Option<crate::session::Selection>,
+    taken: Option<crate::widgets::Taken>,
+    close: bool,
+}
+
+/// A callout's contents, wrapped to `width` in `frame`; `loses` answers
+/// a lead's hover ([`crate::widgets::offer_control`]).
+fn callout_contents(
+    ui: &mut egui::Ui,
+    frame: egui::Frame,
+    width: f32,
+    words: &CalloutWords<'_>,
+    loses: crate::widgets::Loses<'_>,
+) -> CalloutClicked {
+    frame
+        .show(ui, |ui| {
+            ui.set_max_width(width);
+            let (followed, close) = ui
+                .horizontal(|ui| {
+                    // The title wraps short of the control beside it.
+                    let control = egui::WidgetText::from(PUT_AWAY)
+                        .into_galley(
+                            ui,
+                            Some(egui::TextWrapMode::Extend),
+                            f32::INFINITY,
+                            egui::TextStyle::Button,
+                        )
+                        .size()
+                        .x
+                        + 2.0 * ui.spacing().button_padding.x
+                        + ui.spacing().item_spacing.x;
+                    let title = (ui.available_width() - control).max(0.0);
+                    let followed = ui
+                        .scope(|ui| {
+                            ui.set_max_width(title);
+                            crate::widgets::sentence(
+                                ui,
+                                words.title,
+                                words.doc,
+                                Some((words.theme, crate::frame::Tone::Actionable)),
+                            )
+                        })
+                        .inner;
+                    let close = ui
+                        .small_button(PUT_AWAY)
+                        .on_hover_text("put this callout away until the failure changes")
+                        .clicked();
+                    (followed, close)
+                })
+                .inner;
+            let followed =
+                crate::widgets::sentence(ui, &words.headline, words.doc, None).or(followed);
+            // Each offer on a line of its own, its bound beside it: one
+            // arriving ahead of another moves it down, never sideways
+            // under a resting pointer.
+            let mut taken = None;
+            for offer in words.offers {
+                ui.horizontal_wrapped(|ui| {
+                    taken = taken.take().or(crate::widgets::offer_control(
+                        ui,
+                        offer,
+                        words.theme,
+                        loses,
+                    ));
+                    if let Some(bound) = offer.bound(words.notation) {
+                        ui.label(crate::app::voiced(
+                            egui::RichText::new(bound).strong(),
+                            words.theme,
+                            crate::frame::Tone::Actionable,
+                        ));
+                    }
+                });
+            }
+            CalloutClicked {
+                followed,
+                taken,
+                close,
+            }
+        })
+        .inner
+}
+
+/// The height of the overflow line inside its frame: one row, whatever
+/// its names are written in.
+fn overflow_row(style: &egui::Style) -> f32 {
+    let text = egui::TextStyle::Body.resolve(style).size;
+    (1.5 * text).max(style.spacing.interact_size.y).ceil()
+}
+
+/// **The overflow line's contents: one row of `size` in `frame`**. It
+/// leads with how many failures have no callout, then a link to each as
+/// far as they fit, the first that does not cut with "…". Its hover
+/// names them all. Answers the link clicked, by its place in `names`.
+fn overflow_contents(
+    ui: &mut egui::Ui,
+    frame: egui::Frame,
+    size: egui::Vec2,
+    names: &[&String],
+) -> Option<usize> {
+    frame
+        .show(ui, |ui| {
+            let (row, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            let count = format!(
+                "and {} more failure{}:",
+                names.len(),
+                if names.len() == 1 { "" } else { "s" }
+            );
+            let every = names
+                .iter()
+                .map(|name| name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let all = format!("{count} {every}");
+            let mut line = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(row)
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
+            line.set_clip_rect(line.clip_rect().intersect(row));
+            line.add(egui::Label::new(count).truncate());
+            let width = |ui: &egui::Ui, text: &str| {
+                egui::WidgetText::from(text)
+                    .into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Extend),
+                        f32::INFINITY,
+                        egui::TextStyle::Body,
+                    )
+                    .size()
+                    .x
+            };
+            let cut = width(&line, "…");
+            let mut followed = None;
+            for (k, name) in names.iter().enumerate() {
+                let left = line.available_width();
+                if left < cut {
+                    break;
+                }
+                // A name another follows leaves room for the "…" that
+                // would say so.
+                let more = if k + 1 < names.len() {
+                    line.spacing().item_spacing.x + cut
+                } else {
+                    0.0
+                };
+                let fits = width(&line, name) + more <= left;
+                let text = if fits || more == 0.0 {
+                    (*name).clone()
+                } else {
+                    format!("{name}…")
+                };
+                let link = egui::RichText::new(text).color(line.visuals().hyperlink_color);
+                let link = egui::Label::new(link)
+                    .truncate()
+                    .show_tooltip_when_elided(false)
+                    .sense(egui::Sense::click());
+                let link = line
+                    .add(link)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if link.clicked() {
+                    followed = Some(k);
+                }
+                if !fits {
+                    break;
+                }
+            }
+            ui.interact(row, ui.id().with("every name"), egui::Sense::hover())
+                .on_hover_ui(|ui| {
+                    // The one place on the picture that names them all:
+                    // inside the window, scrolled where that is too low.
+                    let window = ui.ctx().content_rect().size() - 2.0 * HOVER_MARGIN;
+                    ui.set_max_width(ui.spacing().tooltip_width.min(window.x));
+                    egui::ScrollArea::vertical()
+                        .max_height(window.y)
+                        .show(ui, |ui| ui.label(all));
+                });
+            followed
+        })
+        .inner
+}
+
+/// The area the callout of `node`'s failure is drawn in.
+pub(crate) fn callout_area(node: RecipeNodeId) -> egui::Id {
+    egui::Id::new(("failure callout", node))
+}
+
+/// The area the overflow line is drawn in.
+pub(crate) fn overflow_area() -> egui::Id {
+    egui::Id::new("failure callouts overflow")
+}
+
+/// The label of the control that puts a callout away.
+const PUT_AWAY: &str = "×";
+
+/// **Whether the segment `leader` passes through `rect`**, read at
+/// points a pixel or two apart along it: a leader is a few hundred
+/// points long at most, and a callout tens of points across.
+fn crosses(leader: [egui::Pos2; 2], rect: egui::Rect) -> bool {
+    let [from, to] = leader;
+    let steps = ((to - from).length() / 2.0).ceil().max(1.0);
+    // Leader lengths are a few hundred points, so the count is small.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let steps = steps as usize;
+    (0..=steps).any(|k| {
+        #[allow(clippy::cast_precision_loss)]
+        let t = k as f32 / steps as f32;
+        rect.contains(from + (to - from) * t)
+    })
+}
+
+/// Where a callout wants to stand.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stands {
+    /// A callout with no point in view: the viewport's top left.
+    Docked,
+    /// A callout over the point on the picture its failure is at.
+    Over(egui::Pos2),
+}
+
+impl Stands {
+    fn anchor(self) -> Option<egui::Pos2> {
+        match self {
+            Self::Over(at) => Some(at),
+            Self::Docked => None,
+        }
+    }
+}
+
+/// **What a callout asks of the layout** ([`place_callouts`]): its
+/// size ([`laid_out_size`]) and where it wants to stand.
+#[derive(Clone, Copy, Debug)]
+struct CalloutWanted {
+    size: egui::Vec2,
+    stands: Stands,
+    /// Whether its failure's site has a point on the model, in view or
+    /// not.
+    sited: bool,
+}
+
+/// **Where the overflow line stands, drawn or not**: one row in the
+/// viewport's top right corner, of a size only `rect` and the style
+/// decide. It says no point of the picture, so nothing about the model
+/// or its failures moves it, and the callouts keep clear of it from the
+/// first one on, so its arrival moves none of them. `None` where the
+/// viewport has no room for it.
+fn overflow_place(rect: egui::Rect, frame: egui::Frame, style: &egui::Style) -> Option<egui::Rect> {
+    let room = rect.shrink(CALLOUT_GAP);
+    let size = egui::vec2(
+        OVERFLOW_WIDTH.min(room.width()),
+        overflow_row(style) + frame.total_margin().sum().y,
+    );
+    (room.width() >= CALLOUT_LEAST && room.height() >= size.y)
+        .then(|| egui::Rect::from_min_size(egui::pos2(room.right() - size.x, room.top()), size))
+}
+
+/// **Which callouts are drawn, and where**. They are tried in one order:
+/// those whose failure's site has a point on the model, as a callout is
+/// there to show where the fault is, then the rest, each group in the
+/// order given. The first that together take at most [`CALLOUT_SHARE`]
+/// of `rect` are placed, and the first whatever it takes; where none of
+/// those has a place, the first that has one alone is. So which are tried
+/// is decided by the failures and their sizes and not by the camera, and
+/// one is drawn wherever one fits. `None` is a callout said in the
+/// overflow line instead, whose rect is `line`.
+fn place_callouts(
+    rect: egui::Rect,
+    wanted: &[CalloutWanted],
+    line: egui::Rect,
+) -> Vec<Option<egui::Rect>> {
+    let mut tried: Vec<usize> = (0..wanted.len()).collect();
+    tried.sort_by_key(|&i| !wanted[i].sited);
+    let mut left = CALLOUT_SHARE * rect.area();
+    let within = tried
+        .iter()
+        .take_while(|&&i| {
+            left -= wanted[i].size.x * wanted[i].size.y;
+            left >= 0.0
+        })
+        .count()
+        .max(1)
+        .min(tried.len());
+    let mut places = vec![None; wanted.len()];
+    let first: Vec<CalloutWanted> = tried[..within].iter().map(|&i| wanted[i]).collect();
+    for (&i, place) in tried.iter().zip(place_each(rect, &first, line)) {
+        places[i] = place;
+    }
+    if places.iter().all(Option::is_none) {
+        let alone = |&i: &usize| Some((i, place_each(rect, &[wanted[i]], line).pop()??));
+        if let Some((i, place)) = tried.iter().find_map(alone) {
+            places[i] = Some(place);
+        }
+    }
+    places
+}
+
+/// **Where each callout stands, none over another**: one pass over the
+/// callouts sorted docked first, those with no point on the model before
+/// those whose point is out of view, then by where each wants to stand,
+/// top to bottom. Each takes the free place nearest the one it wants
+/// (above its anchor, or under the docked ones already placed), inside
+/// `rect` less a gap, clear by a gap of every callout placed before it
+/// and of the square about each of their anchors, so what a callout
+/// points at stays pickable, and of the overflow line's rect, `line`,
+/// over an anchor or not. `None` is a callout with no such place.
+fn place_each(
+    rect: egui::Rect,
+    wanted: &[CalloutWanted],
+    line: egui::Rect,
+) -> Vec<Option<egui::Rect>> {
+    let room = rect.shrink(CALLOUT_GAP);
+    let mut taken: Vec<egui::Rect> = wanted
+        .iter()
+        .filter_map(|w| w.stands.anchor())
+        .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE)))
+        .chain([line])
+        .collect();
+    let inside = |r: egui::Rect| {
+        let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
+        let dy = (room.top() - r.top()).max(0.0) - (r.bottom() - room.bottom()).max(0.0);
+        r.translate(egui::vec2(dx, dy))
+    };
+    let desired: Vec<egui::Rect> = wanted
+        .iter()
+        .map(|w| match w.stands {
+            Stands::Over(at) => egui::Rect::from_min_size(
+                egui::pos2(at.x - w.size.x / 2.0, at.y - CALLOUT_CLEARANCE - w.size.y),
+                w.size,
+            ),
+            Stands::Docked => egui::Rect::from_min_size(room.min, w.size),
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..wanted.len()).collect();
+    let rank = |i: usize| match wanted[i].stands {
+        // One with no point on the model never leaves the edge, so one
+        // whose point has left the view docks after it, and moves none.
+        Stands::Docked => u8::from(wanted[i].sited),
+        Stands::Over(_) => 2,
+    };
+    order.sort_by(|&a, &b| {
+        (rank(a), desired[a].top(), desired[a].left())
+            .partial_cmp(&(rank(b), desired[b].top(), desired[b].left()))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut placed = vec![None; wanted.len()];
+    // The leaders drawn so far, each from its anchor to its callout: a
+    // callout placed later stands off them as it stands off a callout.
+    let mut leaders: Vec<[egui::Pos2; 2]> = Vec::new();
+    for i in order {
+        let want = desired[i];
+        let anchor = wanted[i].stands.anchor();
+        let free = |r: &egui::Rect, taken: &[egui::Rect]| {
+            room.contains_rect(*r)
+                && !taken
+                    .iter()
+                    .any(|t| t.expand(CALLOUT_GAP / 2.0).intersects(r.shrink(0.5)))
+                && !leaders
+                    .iter()
+                    .any(|leader| crosses(*leader, r.expand(CALLOUT_GAP / 2.0)))
+                // Its own leader passes under no rect taken but its own
+                // anchor's square, where it starts.
+                && anchor.is_none_or(|at| {
+                    taken
+                        .iter()
+                        .filter(|t| !t.contains(at))
+                        .all(|t| !crosses([at, r.clamp(at)], *t))
+                })
+        };
+        // Beside every rect taken, on each of its four sides, from the
+        // place wanted and from each of those once more: two moves reach
+        // a corner between two taken rects.
+        let beside = |from: egui::Rect, taken: &[egui::Rect]| -> Vec<egui::Rect> {
+            let size = from.size();
+            let mut out = Vec::with_capacity(4 * taken.len());
+            for t in taken {
+                out.push(egui::Rect::from_min_size(
+                    egui::pos2(from.left(), t.top() - CALLOUT_GAP - size.y),
+                    size,
+                ));
+                out.push(egui::Rect::from_min_size(
+                    egui::pos2(from.left(), t.bottom() + CALLOUT_GAP),
+                    size,
+                ));
+                out.push(egui::Rect::from_min_size(
+                    egui::pos2(t.left() - CALLOUT_GAP - size.x, from.top()),
+                    size,
+                ));
+                out.push(egui::Rect::from_min_size(
+                    egui::pos2(t.right() + CALLOUT_GAP, from.top()),
+                    size,
+                ));
+            }
+            out.into_iter().map(inside).collect()
+        };
+        let first = inside(want);
+        let mut candidates = vec![first];
+        let once = beside(first, &taken);
+        for c in &once {
+            if !free(c, &taken) {
+                candidates.extend(beside(*c, &taken));
+            }
+        }
+        candidates.extend(once);
+        let away = |r: &egui::Rect| {
+            let d = r.min - want.min;
+            d.x.abs() + d.y.abs()
+        };
+        let best = candidates
+            .into_iter()
+            .filter(|c| free(c, &taken))
+            .min_by(|a, b| {
+                away(a)
+                    .partial_cmp(&away(b))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+        if let Some(best) = best {
+            taken.push(best);
+            if let Some(at) = anchor {
+                leaders.push([at, best.clamp(at)]);
+            }
+            placed[i] = Some(best);
+        }
+    }
+    placed
+}
+
+/// The type the picture's own labels are written in: the bearings' and
+/// the spaces' captions'.
+pub(super) fn label_font() -> egui::FontId {
+    egui::FontId::proportional(12.0)
+}
+
+/// The corner the bearings' triad is drawn in, from the view's lower
+/// left, and the height of the strip along its foot the scale bar and
+/// its figure stand in.
+const TRIAD_CORNER: egui::Vec2 = egui::vec2(88.0, 88.0);
+const SCALE_STRIP: f32 = 46.0;
+
 /// **The viewport's bearings**, painted over the picture: an
 /// orientation triad in the lower-left corner — each world axis drawn
 /// from one centre the way it points on screen, labelled, the ones
@@ -439,7 +1106,7 @@ fn paint_bearings(
     let painter = ui.painter_at(rect);
     let ink = ui.visuals().text_color();
     let dim = ui.visuals().weak_text_color();
-    let font = egui::FontId::proportional(12.0);
+    let font = label_font();
     let reach = 26.0_f32;
     let centre = rect.left_bottom() + egui::vec2(reach + 18.0, -(reach + 18.0));
     let mut axes = triad(camera);
@@ -632,6 +1299,8 @@ fn push_circle(
     radius: f64,
 ) {
     let at = |k: u32| {
+        // period: angle — an angle by construction at f64, where Period::angle() would read the
+        // same τ
         let turn = std::f64::consts::TAU * f64::from(k) / f64::from(CONSTRUCTION_LEGS_PER_TURN);
         [
             centre.x + radius * pncad::geom_core::Real::cos(turn),
@@ -666,9 +1335,15 @@ fn drawn_previews(previews: &Previews) -> impl Iterator<Item = &sketch::ProfileP
 /// is not in the document (`EdgeOverlay::preview`). A loop whose replay
 /// refused a step draws the prefix before it, and one that replayed
 /// but does not VALIDATE draws whole: both are cases where looking at
-/// it is the whole point.
-pub(crate) fn push_previews(lane: &mut marks::LegLane, previews: &Previews) {
-    for drawn in drawn_previews(previews) {
+/// it is the whole point. The edit door's preview draws only while it
+/// stands `edit_in_place` ([`CameraFrame::edit_in_place`]): otherwise
+/// its node is drawn as the document has it.
+pub(crate) fn push_previews(lane: &mut marks::LegLane, previews: &Previews, edit_in_place: bool) {
+    let loops = ProfileDoors {
+        create: previews.create.as_ref(),
+        edit: previews.edit.as_ref().filter(|_| edit_in_place),
+    };
+    for drawn in (loops.into_array().into_iter()).filter_map(|p| p?.as_ref().ok()) {
         push_preview(lane, drawn);
     }
 }
@@ -679,9 +1354,10 @@ pub(crate) fn push_previews_marks(
     lane: &mut marks::LegLane,
     previews: &Previews,
     view: Option<screen::View>,
+    lit: &[pncad::geom_core::Point3<f64>],
 ) {
     for drawn in drawn_previews(previews) {
-        push_step_marks(lane, drawn, view);
+        push_step_marks(lane, drawn, view, lit);
     }
 }
 
@@ -723,9 +1399,9 @@ pub(crate) use composed::{Composed, frame_marks};
 /// gather held picks for.
 mod composed {
     use crate::display::DisplayView;
-    use crate::drafts::Drafts;
     use crate::marks::{self, EdgeOverlay, Highlight};
     use crate::pickindex::PickIndex;
+    use crate::placement::Offered;
     use crate::session::DocSession;
     use crate::tools::Tools;
 
@@ -772,6 +1448,24 @@ mod composed {
             self
         }
 
+        /// Add the failed profiles' lanes: the loops they wrote, and
+        /// the place on them each failure names ([`super::CommittedLanes`]).
+        pub(crate) fn with_stand_ins(mut self, loops: Vec<[f32; 3]>, lit: Vec<[f32; 3]>) -> Self {
+            self.edges.stand_ins = loops;
+            self.edges.site.extend(lit);
+            self
+        }
+
+        /// `edges` alone, for the renderer's own rows — a test door, so a
+        /// frame cannot reach it.
+        #[cfg(test)]
+        pub(crate) fn of_edges(edges: EdgeOverlay) -> Self {
+            Self {
+                highlight: Highlight::default(),
+                edges,
+            }
+        }
+
         /// Nothing marked and no lanes, for the renderer's own rows —
         /// a test door, so a frame cannot reach it.
         #[cfg(test)]
@@ -795,15 +1489,16 @@ mod composed {
     ///
     /// A clearance row's witness pair is marked while the row is the
     /// selection or `row_hovered` names it ([`marks::witness`]).
+    /// `candidates` are the corners the pick asks for ([`asked_corners`]).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn frame_marks(
         on_screen: Option<&PickIndex>,
         display: &DisplayView,
         session: &DocSession,
         tools: &Tools,
-        drafts: &Drafts,
         create_drawn: bool,
         row_hovered: Option<pncad::document::RecipeNodeId>,
+        candidates: &[crate::session::VertexSelection],
     ) -> Composed {
         let Some(index) = on_screen else {
             return Composed {
@@ -811,36 +1506,35 @@ mod composed {
                 edges: EdgeOverlay::default(),
             };
         };
-        // One tool is open at a time, so the placement editor's active
-        // row's two held faces, the mirror's or the split's plane and
-        // the assertion tool's face seats share these two slots.
-        // The placement editor's edge and vertex picks are drawn as geometry.
-        let mate = tools
-            .placement()
-            .map(crate::placement::PlacementEditor::active_picks);
+        // One tool is open at a time, so the mirror's or the split's
+        // plane and the assertion tool's face seats share these two
+        // slots.
         let plane = tools
             .mirror()
             .and_then(crate::combine::MirrorTool::face)
             .or_else(|| tools.split().and_then(crate::combine::SplitTool::face));
-        let [a, b] = match (mate, plane, tools.assertion()) {
-            (Some(picks), _, _) => picks.map(|pick| pick.and_then(|held| held.pick().face())),
-            (None, Some(plane), _) => [Some(plane), None],
-            (None, None, Some(tool)) => [tool.face(0), tool.face(1)],
-            (None, None, None) => [None, None],
+        let [a, b] = match (plane, tools.assertion()) {
+            (Some(plane), _) => [Some(plane), None],
+            (None, Some(tool)) => [tool.face(0), tool.face(1)],
+            (None, None) => [None, None],
         };
-        let entities = mate.map_or([None, None], |picks| {
-            picks.map(|pick| match pick.map(crate::tree::HeldPick::pick) {
-                Some(crate::placement::MatePick::Edge(edge)) => Some(marks::HeldEntity::Edge(edge)),
-                Some(crate::placement::MatePick::Vertex(vertex)) => {
-                    Some(marks::HeldEntity::Vertex(vertex))
-                }
-                Some(crate::placement::MatePick::Face(_)) | None => None,
-            })
-        });
+        let editor = tools.placement();
+        let pairs = editor
+            .and_then(|editor| Some(editor.pairs(editor.lit_row()?)))
+            .unwrap_or_default();
         let held = marks::Held {
-            faces: [drafts.marked_face(create_drawn), a, b],
+            faces: [
+                tools
+                    .on_face()
+                    .filter(|_| create_drawn)
+                    .and_then(crate::onface::OnFaceTool::face)
+                    .map(crate::tree::HeldPick::face),
+                a,
+                b,
+            ],
             edges: tools.blend().and_then(crate::blend::BlendTool::held_edges),
-            entities,
+            pairs: &pairs,
+            candidates,
         };
         let (mut highlight, mut edges) =
             marks::compose(index, display, session.selection(), session.hover(), &held);
@@ -866,7 +1560,57 @@ mod composed {
                 );
             }
         }
+        if let (Some(editor), Some(landed)) = (editor, session.landed_pair()) {
+            let legs = |pair: &marks::Paired, gives| {
+                marks::given(index, display, landed.1, session.tol(), &pair.what, gives)
+            };
+            for pair in &pairs {
+                if let Some(gives) = pair.gives {
+                    edges.given[pair.role as usize].extend(legs(pair, gives));
+                }
+            }
+            // One held already is drawn as held.
+            if let Some(Offered::Seats(pair)) = session
+                .hover()
+                .and_then(|over| editor.offered(Some(landed), over))
+                && !pairs.contains(&pair)
+            {
+                edges.offered[pair.role as usize] = match pair.gives {
+                    Some(gives) => legs(&pair, gives),
+                    None => marks::drawn_legs(index, display, &pair.what),
+                };
+            }
+        }
         Composed { highlight, edges }
+    }
+}
+
+/// **The vertices the focused mate's empty point seats ask for**, gathered
+/// once a frame: the pick reaches further for them, and the marks draw
+/// them. Each corner on a side with such a seat
+/// ([`PlacementEditor::point_candidates`]), and, where the side has its
+/// rim and no corner is on that, the rim's joints
+/// ([`PlacementEditor::rims_without_a_point`], [`PickIndex::rim_joints`]).
+///
+/// [`PlacementEditor::point_candidates`]: crate::placement::PlacementEditor::point_candidates
+/// [`PlacementEditor::rims_without_a_point`]: crate::placement::PlacementEditor::rims_without_a_point
+pub(crate) fn asked_corners(
+    on_screen: Option<&PickIndex>,
+    display: &DisplayView,
+    session: &crate::session::DocSession,
+    tools: &crate::tools::Tools,
+) -> Vec<crate::session::VertexSelection> {
+    match (on_screen, tools.placement()) {
+        (Some(index), Some(editor)) => {
+            let mut asked = editor.point_candidates(session.doc(), index.drawn_corners(display));
+            if let Some(eval) = session.evaluation() {
+                for rim in editor.rims_without_a_point() {
+                    asked.extend(index.rim_joints(eval, &rim));
+                }
+            }
+            asked
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -1341,6 +2085,7 @@ impl ViewerBehavior<'_> {
             profiles,
             datums: &datums,
             previews: self.profile_previews,
+            edit_in_place: self.unseen_display.previewed_node().is_some(),
             constructions: self.profile_constructions,
             fit: std::mem::take(self.pending_fit),
             input: &self.input,
@@ -1422,6 +2167,8 @@ impl ViewerBehavior<'_> {
         // 2026-09-15 ruling — the pick itself, which would otherwise
         // answer about geometry the screen is not showing.
         let on_screen = drawn_index(self.index, self.scene_key.clone());
+        let asked = asked_corners(on_screen, &display, self.session, self.tools);
+        let aim = Aim::asking(kinds, &asked);
         // Read before the loop spends `actions`: whether a pick action
         // below asks the ray at this frame's cursor, and so words its
         // refusal itself ([`cursor_news`] reads it).
@@ -1431,7 +2178,28 @@ impl ViewerBehavior<'_> {
                 if skips_the_ray(action, step) {
                     continue;
                 }
-                match index.op_under(eval, self.camera, viewport, action, &display, kinds) {
+                let op = index.op_under(eval, self.camera, viewport, action, &display, aim);
+                // **A click on the edited profile is also a click on one
+                // of its steps**, read on the frame it is made from the
+                // segment the pick chose, or not at all: the editor
+                // brings that step's row into view
+                // ([`crate::drafts::Drafts::step_focus`]).
+                // select-pick: admitted — reads the viewport's own deselect, to say a miss; and
+                // reads a pick of a profile, to open the step clicked
+                if let (input::PickAction::Select(cursor), Ok(SessionOp::Select(selection))) =
+                    (action, &op)
+                    && let Some(node) = selection.node()
+                    && let Some((drawn, _)) = self.edited_drawing(node)
+                    && let Ok(Some(pick)) =
+                        index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)
+                    && pick.node == node
+                    && let Some(polyline) = drawn.loops.get(pick.loop_)
+                    && let Some(step) = sketch::step_of_segment(polyline, pick.segment)
+                {
+                    self.drafts.step_focus = Some((pick.loop_, step));
+                    ui.ctx().request_repaint();
+                }
+                match op {
                     // A hover that changes nothing is not queued: an
                     // operation per frame that performs no transition
                     // is churn in the one log a test reads.
@@ -1444,6 +2212,8 @@ impl ViewerBehavior<'_> {
                         // Said here, where the click is known to be a
                         // viewport pick; a deselect in the graph is
                         // no attempt to seat anything and stays quiet.
+                        // select-pick: admitted — reads the viewport's own deselect, to say a miss;
+                        // and reads a pick of a profile, to open the step clicked
                         if matches!(op, SessionOp::Select(crate::session::Selection::None))
                             && let Some(kind) = self.tools.open_kind()
                         {
@@ -1481,9 +2251,9 @@ impl ViewerBehavior<'_> {
             &display,
             self.session,
             self.tools,
-            self.drafts,
             self.profile_was_drawn.create,
             self.row_was_hovered,
+            &asked,
         )
         .with_site(
             on_screen
@@ -1499,10 +2269,20 @@ impl ViewerBehavior<'_> {
         {
             let site =
                 landed.and_then(|doc| marks::site_said(self.site, doc, self.session.hover()));
-            response.clone().on_hover_text(match site {
+            response.clone().on_hover_text_at_pointer(match site {
                 Some(site) => format!("{said}; {site}"),
                 None => said,
             });
+        }
+        // A click that would seat what the row's kind reads nothing off
+        // draws nothing, so the hover says what to pick instead.
+        if let Some(Offered::Unread(said)) = self
+            .tools
+            .placement()
+            .zip(self.session.hover())
+            .and_then(|(editor, over)| editor.offered(self.session.landed_pair(), over))
+        {
+            response.clone().on_hover_text_at_pointer(said);
         }
         // Held names are mapped onto the drawn picture; while they are
         // judged by a newer run (`DocSession::name_run`), one that
@@ -1513,9 +2293,29 @@ impl ViewerBehavior<'_> {
             .clone()
             .filter(|_| !self.session.names_ahead_of_the_picture())
             .map(|refused| frame::Spelled::in_landed(refused, landed));
+        // What a caption stands clear of, read only where one is drawn;
+        // not what a hover marks, which comes and goes with the pointer.
+        let captioned = self.index.is_some_and(|index| index.mixes_spaces(&display));
+        let outlines = if captioned {
+            [
+                &framed.profiles,
+                &framed.stand_ins,
+                &framed.lit,
+                &framed.preview,
+                &framed.construction,
+            ]
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect()
+        } else {
+            Vec::new()
+        };
         let mut construction = framed.construction;
         construction.extend(self.revolve_axes_lane(&display));
-        let marks = composed.with_lanes(framed.profiles, framed.preview, construction);
+        let marks = composed
+            .with_lanes(framed.profiles, framed.preview, construction)
+            .with_stand_ins(framed.stand_ins, framed.lit);
 
         // **Held, not said.** A view matrix that cannot be formed is
         // true of this camera on every frame until it moves somewhere
@@ -1653,6 +2453,418 @@ impl ViewerBehavior<'_> {
             pixels_per_point,
             *self.notation,
         );
+        let steps = self.step_overlay(ui, rect, viewport, pixels_per_point);
+        let stand_ins = self.stand_in_captions(ui, rect);
+        self.failure_callouts(ui, rect, viewport, pixels_per_point);
+        if captioned
+            && let Some(eye) =
+                super::captions::Eye::new(self.camera, rect, viewport, pixels_per_point)
+        {
+            let overlays = [self.overlays(ui, rect), stand_ins, steps].concat();
+            self.space_captions(ui, eye, &display, &outlines, &overlays);
+        }
+    }
+
+    /// **What is written over the picture as it was last drawn**: the
+    /// bearings' corner and strip and the failures' callouts, which a
+    /// space's caption stands clear of.
+    fn overlays(&self, ui: &egui::Ui, rect: egui::Rect) -> Vec<egui::Rect> {
+        let foot = |size: egui::Vec2| {
+            egui::Rect::from_min_size(egui::pos2(rect.left(), rect.bottom() - size.y), size)
+        };
+        let areas = self
+            .failed_rows
+            .iter()
+            .map(|(node, _)| callout_area(*node))
+            .chain([overflow_area()]);
+        ui.ctx().memory(|memory| {
+            [
+                foot(TRIAD_CORNER),
+                foot(egui::vec2(rect.width(), SCALE_STRIP)),
+            ]
+            .into_iter()
+            .chain(
+                areas
+                    .filter(|&id| {
+                        memory
+                            .areas()
+                            .is_visible(&egui::LayerId::new(egui::Order::Foreground, id))
+                    })
+                    .filter_map(|id| memory.area_rect(id)),
+            )
+            .collect()
+        })
+    }
+
+    /// **The edited profile's drawing, and the loops it draws**, where
+    /// `node` is the profile the editor holds and its preview is drawn:
+    /// one read of the held draft for the frame. The drawing carries
+    /// which step drew each of its legs ([`sketch::PreviewLoop::legs`]).
+    fn edited_drawing(
+        &self,
+        node: pncad::document::RecipeNodeId,
+    ) -> Option<(&sketch::ProfilePreview, Vec<Vec<pncad::profile::Step<f64>>>)> {
+        if self.drafts.profile_edit.as_ref().map(|edit| edit.node) != Some(node)
+            || !self.profile_was_drawn.edit
+        {
+            return None;
+        }
+        let Some(Ok(drawn)) = &self.profile_previews.edit else {
+            return None;
+        };
+        let loops = self
+            .drafts
+            .door_loops(self.session.doc(), self.session.tol())?
+            .loops;
+        Some((drawn, loops))
+    }
+
+    /// **The edited profile's steps, over the picture**: each step's
+    /// number at its own point ([`sketch::step_points`]), and the step
+    /// the editor lights ([`crate::drafts::Drafts::step_lit`]) drawn
+    /// over its legs. Drawn from the editor's own preview and the
+    /// replay's record of which step drew each leg, so the number at a
+    /// point is the one its row carries and the refusals use.
+    ///
+    /// A refused chain is numbered over the prefix it draws, from that
+    /// prefix's own replay. A loop the record does not map — one with a
+    /// step that lowers against the pen, whose row is shown as written —
+    /// is neither numbered nor lit, and a click on it opens no row. The
+    /// steps are drawn on the edited drawing's own plane: a profile also
+    /// shown through a copy is numbered where the editor draws it.
+    fn step_overlay(
+        &mut self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        viewport: ViewportSize,
+        pixels_per_point: f64,
+    ) -> Vec<egui::Rect> {
+        let mut written = Vec::new();
+        let Some(node) = self.drafts.profile_edit.as_ref().map(|edit| edit.node) else {
+            return written;
+        };
+        let Some((drawn, loops)) = self.edited_drawing(node) else {
+            return written;
+        };
+        let Some(aspect) = viewport.aspect() else {
+            return written;
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let scale = pixels_per_point as f32;
+        // A drawn point's place on the pane, in points.
+        #[allow(clippy::cast_possible_truncation)]
+        let on_pane = |point: [f64; 2]| -> Option<egui::Pos2> {
+            let world = drawn
+                .plane
+                .to_world(pncad::geom_core::Point2::from_array(point));
+            let ndc = self.camera.project(world, aspect).ok()??;
+            let px = viewport.cursor_of([ndc[0], ndc[1]])?;
+            Some(rect.min + egui::vec2(px[0] as f32, px[1] as f32) / scale)
+        };
+        let painter = ui.painter_at(rect);
+        let lit = self.drafts.step_lit;
+        for (index, (polyline, steps)) in drawn.loops.iter().zip(&loops).enumerate() {
+            let Some(owners) = polyline.legs() else {
+                continue;
+            };
+            // Numbers sharing a place on the pane are said once, together.
+            let mut labels: Vec<(egui::Pos2, Vec<usize>)> = Vec::new();
+            for (step, point) in sketch::step_points(steps, polyline) {
+                let Some(at) = on_pane(point) else {
+                    continue;
+                };
+                match labels
+                    .iter_mut()
+                    .find(|(place, _)| place.distance(at) < LABEL_MERGE_PX)
+                {
+                    Some((_, said)) => said.push(step),
+                    None => labels.push((at, vec![step])),
+                }
+            }
+            for (at, steps) in labels {
+                let text = steps
+                    .iter()
+                    .map(usize::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let galley = painter.layout_no_wrap(
+                    text,
+                    egui::FontId::proportional(11.0),
+                    ui.visuals().strong_text_color(),
+                );
+                let at = at + egui::vec2(6.0, -6.0);
+                let frame = egui::Rect::from_min_size(
+                    at - egui::vec2(2.0, galley.size().y),
+                    galley.size() + egui::vec2(4.0, 0.0),
+                );
+                written.push(frame);
+                painter.rect_filled(
+                    frame,
+                    2.0,
+                    ui.visuals().extreme_bg_color.gamma_multiply(0.8),
+                );
+                painter.galley(
+                    frame.min + egui::vec2(2.0, 0.0),
+                    galley,
+                    egui::Color32::PLACEHOLDER,
+                );
+            }
+            let Some((_, step)) = lit.filter(|(at, _)| *at == index) else {
+                continue;
+            };
+            for leg in owners
+                .iter()
+                .enumerate()
+                .filter(|(_, owner)| **owner == step)
+                .map(|(leg, _)| leg)
+            {
+                let line: Vec<egui::Pos2> = sketch::leg_points(polyline, leg)
+                    .into_iter()
+                    .filter_map(&on_pane)
+                    .collect();
+                painter.add(egui::Shape::line(
+                    line,
+                    egui::Stroke::new(LIT_STEP_WIDTH, ui.visuals().selection.bg_fill),
+                ));
+            }
+        }
+        written
+    }
+
+    /// **What each stand-in is standing in for, said on the picture**:
+    /// "showing Extrude 1 in place of Fillet 1" along the viewport's
+    /// foot, one line per pair, so the tint a stand-in wears is
+    /// explained where it is seen ([`PickIndex::stand_in_pairs`]).
+    /// Answers where they stand.
+    fn stand_in_captions(&self, ui: &mut egui::Ui, rect: egui::Rect) -> Vec<egui::Rect> {
+        let mut places = Vec::new();
+        let Some(index) = self.index else {
+            return places;
+        };
+        let doc = self.session.doc();
+        let pairs = index.stand_in_pairs();
+        let mut foot = rect.bottom() - 64.0;
+        for (row, (stand_in, reader)) in pairs.into_iter().enumerate() {
+            let said = format!(
+                "showing {} in place of {}",
+                crate::tree::name_of(doc, stand_in),
+                crate::tree::name_of(doc, reader)
+            );
+            let frame = egui::Frame::popup(ui.style());
+            let width = rect.width() - 2.0 * CALLOUT_GAP - frame.total_margin().sum().x;
+            let caption = |ui: &mut egui::Ui| {
+                frame.show(ui, |ui| {
+                    ui.set_max_width(width.max(0.0));
+                    let said = egui::RichText::new(&said).italics();
+                    ui.add(egui::Label::new(said).selectable(false));
+                });
+            };
+            let id = ui.id().with(("stand-in caption", row));
+            let size = laid_out_size(ui.ctx(), id, caption);
+            let place = egui::Rect::from_min_size(
+                egui::pos2(
+                    rect.center().x - size.x / 2.0,
+                    (foot - size.y).max(rect.top()),
+                ),
+                size,
+            );
+            // Painted on the picture itself, so every callout and every
+            // window is over it, whichever was drawn first.
+            let mut on = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(place));
+            on.set_clip_rect(on.clip_rect().intersect(rect));
+            caption(&mut on);
+            foot = place.top() - CALLOUT_GAP / 2.0;
+            places.push(place);
+        }
+        places
+    }
+
+    /// **Each failure drawn at its site** (GUI-DESIGN G6): a callout
+    /// with the failure value's title, its headline in the failure's
+    /// notation and the row's offers with the bound a lead states, on a
+    /// leader from the entity its site lights
+    /// ([`crate::marks::SiteMark::anchors`]) to the callout as drawn; a
+    /// failure whose site lights nothing, or stands out of view, docks at
+    /// the viewport's top edge. Every callout's size is known before any is
+    /// placed ([`laid_out_size`]), then all are placed ([`place_callouts`]),
+    /// none over another nor over the anchor of one drawn, and together
+    /// they leave most of the picture free; the rest are said in one row in
+    /// the top right corner, "and 2 more failures:", naming the failed
+    /// nodes as links to them ([`overflow_contents`]), and that corner is
+    /// kept clear whether the row is drawn or not. Nothing is kept between
+    /// frames but which are put away.
+    /// Each can be put away until its failure changes. Every word is the
+    /// failure value's, its offers the frame's failed row's
+    /// ([`ViewerBehavior::failed_rows`]).
+    fn failure_callouts(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+        viewport: ViewportSize,
+        pixels_per_point: f64,
+    ) {
+        let Some((doc, _)) = self.session.landed_pair() else {
+            return;
+        };
+        let notation = *self.notation;
+        let theme = self.theme;
+        let ink = crate::app::chrome(theme.site.tint);
+        let ctx = ui.ctx().clone();
+        // The shadows are painted on the picture, under every callout: egui
+        // stacks areas by when each was first drawn, and a shadow is all
+        // of one callout that reaches another.
+        let popup = egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(1.5, ink));
+        let frame = popup.shadow(egui::Shadow::NONE);
+        let Some(line_place) = overflow_place(rect, frame, ui.style()) else {
+            return;
+        };
+        // The width a callout's words wrap to.
+        let room = rect.shrink(CALLOUT_GAP).width();
+        let width = (room - frame.total_margin().sum().x).clamp(0.0, CALLOUT_WIDTH);
+        // Gather: each failure not put away, its words, its anchor on
+        // the picture, and its size.
+        let mut shown: Vec<(RecipeNodeId, CalloutWords<'_>, String, egui::Id)> = Vec::new();
+        let mut wanted: Vec<CalloutWanted> = Vec::new();
+        for (node, row) in self.failed_rows {
+            // failure-read: admitted — `failure_callouts` draws the failure value's title and
+            // headline and the row's offers at the site (GUI-DESIGN G6), never words of its own;
+            // what this count cannot see there is the title's and the caption's words
+            // (`stand_in_captions` reads the pick index, not a failure)
+            let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
+                continue;
+            };
+            // The failure's identity, the same in every notation: a
+            // callout put away stays away when the reader changes units,
+            // and comes back when the failure itself changes.
+            let line = failure
+                .line(pncad::geom_core::Notation::CANONICAL)
+                .to_string();
+            let put_away = egui::Id::new(("failure callout put away", *node));
+            if ctx.data(|data| data.get_temp::<String>(put_away)) == Some(line.clone()) {
+                continue;
+            }
+            let anchor = match self.site.anchors.get(node) {
+                Some(&[x, y, z]) => match viewport.aspect().map(|aspect| {
+                    self.camera
+                        .project(pncad::geom_core::Point3::new(x, y, z), aspect)
+                }) {
+                    // In view, or behind the eye or past the screen's edge:
+                    // the latter docks.
+                    Some(Ok(ndc)) => ndc
+                        .and_then(|ndc| viewport.cursor_of([ndc[0], ndc[1]]))
+                        .map(|px| {
+                            egui::pos2(
+                                rect.min.x + (px[0] / pixels_per_point) as f32,
+                                rect.min.y + (px[1] / pixels_per_point) as f32,
+                            )
+                        })
+                        .filter(|at| rect.contains(*at)),
+                    // A projection the camera refuses is told, not folded
+                    // into "off screen".
+                    Some(Err(refused)) => {
+                        self.notices.push(crate::frame::Message::new(
+                            crate::frame::Subject::Document,
+                            format!("the callout for a failure could not be placed: {refused}"),
+                            crate::frame::Retold::Never,
+                        ));
+                        None
+                    }
+                    None => None,
+                },
+                None => None,
+            };
+            let id = callout_area(*node);
+            let words = CalloutWords {
+                title: &failure.title,
+                headline: failure.headline(notation),
+                offers: &row.offers,
+                doc,
+                notation,
+                theme: &theme,
+            };
+            wanted.push(CalloutWanted {
+                size: laid_out_size(&ctx, id, |ui| {
+                    callout_contents(ui, frame, width, &words, &|_| None);
+                }),
+                stands: anchor.map_or(Stands::Docked, Stands::Over),
+                sited: self.site.anchors.contains_key(node),
+            });
+            shown.push((*node, words, line, id));
+        }
+        if shown.is_empty() {
+            return;
+        }
+        let names: Vec<String> = shown
+            .iter()
+            .map(|(node, ..)| crate::tree::name_of(doc, *node))
+            .collect();
+        let places = place_callouts(rect, &wanted, line_place);
+        let said: Vec<usize> = (0..places.len()).filter(|&i| places[i].is_none()).collect();
+        // Draw: each callout where it was placed, its leader to it.
+        let nodes: Vec<RecipeNodeId> = shown.iter().map(|(node, ..)| *node).collect();
+        let painter = ui.painter_at(rect);
+        let line_drawn = (!said.is_empty()).then_some(line_place);
+        for place in places.iter().flatten().chain(&line_drawn) {
+            painter.add(popup.shadow.as_shape(*place, popup.corner_radius));
+        }
+        for ((node, words, line, id), (place, want)) in
+            shown.into_iter().zip(places.into_iter().zip(&wanted))
+        {
+            let Some(place) = place else {
+                continue;
+            };
+            let clicked = draw_placed(&ctx, id, place, rect, |ui| {
+                callout_contents(ui, frame, width, &words, &|lead| {
+                    self.leaving_loses(lead.way())
+                })
+            });
+            if let Some(on) = want.stands.anchor() {
+                painter.line_segment([on, place.clamp(on)], egui::Stroke::new(1.5, ink));
+                painter.circle_filled(on, 4.0, ink);
+            }
+            if clicked.close {
+                ctx.data_mut(|data| {
+                    data.insert_temp(egui::Id::new(("failure callout put away", node)), line);
+                });
+            }
+            if let Some(followed) = clicked.followed {
+                self.ops.push(crate::session::SessionOp::Follow(followed));
+            }
+            self.take_callout_offer(node, clicked.taken);
+        }
+        if !said.is_empty() {
+            let named: Vec<&String> = said.iter().map(|&i| &names[i]).collect();
+            let size = line_place.size() - frame.total_margin().sum();
+            let followed = draw_placed(&ctx, overflow_area(), line_place, rect, |ui| {
+                overflow_contents(ui, frame, size, &named)
+            });
+            if let Some(k) = followed {
+                self.ops.push(crate::session::SessionOp::Follow(
+                    crate::session::Selection::Node(nodes[said[k]]),
+                ));
+            }
+        }
+    }
+
+    /// What a callout's offer control answered: an op offered, or a lead
+    /// opening a field on the failed node's own rows, so the node is
+    /// selected first.
+    fn take_callout_offer(&mut self, node: RecipeNodeId, taken: Option<crate::widgets::Taken>) {
+        match taken {
+            Some(crate::widgets::Taken::Op(op)) => self.offered.push(op),
+            Some(crate::widgets::Taken::Lead(lead)) => {
+                self.ops.push(crate::session::SessionOp::Follow(
+                    crate::session::Selection::Node(node),
+                ));
+                if let Some(notice) =
+                    self.drafts
+                        .take_lead(lead, self.tools, self.session.committed_doc())
+                {
+                    self.notices.push(notice);
+                }
+            }
+            None => {}
+        }
     }
 
     /// **The selected revolve's axis, or the axes of the revolves that
@@ -1698,8 +2910,8 @@ impl ViewerBehavior<'_> {
     /// door's profile is not a node while it is composed, and comes to
     /// rest when its add is accepted (`Drafts::accepted`), so it has
     /// nothing to leave out.
-    fn committed_lane(&mut self) -> (marks::LegLane, Vec<sketch::ShownDatum>) {
-        let mut profiles = marks::LegLane::default();
+    fn committed_lane(&mut self) -> (CommittedLanes, Vec<sketch::ShownDatum>) {
+        let mut profiles = CommittedLanes::default();
         let mut datums = Vec::new();
         if let Some((doc, evaluation)) = self.session.landed_pair() {
             (self.viewport_reads.profiles_undrawn, datums) = push_committed(
@@ -1731,9 +2943,9 @@ mod tests {
     use eframe::egui;
 
     use super::{
-        RayQuestion, configure_input, cursor_news, drawn_extent, drawn_index, egui_buttons,
-        frame_camera, land, pointer_events, push_committed, push_loop, push_preview, push_previews,
-        push_segment, push_step_marks, ray_asked_at, viewer_button,
+        CommittedLanes, RayQuestion, configure_input, cursor_news, drawn_extent, drawn_index,
+        egui_buttons, frame_camera, land, pointer_events, push_committed, push_loop, push_preview,
+        push_previews, push_segment, push_step_marks, ray_asked_at, viewer_button,
     };
     use crate::camera::{self, Camera, CameraOp, fold_recorded};
     use crate::display::DisplayView;
@@ -2667,9 +3879,10 @@ mod tests {
             .iter()
             .map(|face| {
                 let by = pncad::document::Speaker::of(landed).within(eval);
-                pncad::document::Said(&crate::tree::PickedName::face(face), by)
-                    .sentence()
-                    .to_string()
+                crate::tree::said_in(
+                    landed,
+                    &pncad::document::Said(&crate::tree::PickedName::face(face), by).sentence(),
+                )
             })
             .collect();
         (unassigned, from_ray, spoken, news)
@@ -3346,11 +4559,11 @@ mod tests {
     #[test]
     fn an_authored_loop_with_one_far_corner_draws_its_other_legs() {
         let plane = pncad::profile::SketchPlane::xy();
-        let polyline = PreviewLoop {
-            points: vec![[0.0, 0.0], [1.0, 0.0], [7.0e307, 0.0], [0.0, 1.0]],
-            vertices: vec![0, 1, 2, 3],
-            end: sketch::LoopEnd::Closed,
-        };
+        let polyline = PreviewLoop::unmapped(
+            vec![[0.0, 0.0], [1.0, 0.0], [7.0e307, 0.0], [0.0, 1.0]],
+            vec![0, 1, 2, 3],
+            sketch::LoopEnd::Closed,
+        );
         let mut lane = marks::LegLane::default();
         push_loop(&mut lane, &plane, &polyline);
         assert_eq!(lane.undrawn(), 2, "the two legs that reach the far corner");
@@ -3375,14 +4588,15 @@ mod tests {
     #[test]
     fn the_drawn_extent_is_the_loops_and_the_scene_and_not_the_step_marks() {
         let nothing = marks::LegLane::default();
-        assert_eq!(drawn_extent(&[], &nothing, &nothing), None);
+        let no_outline = CommittedLanes::default();
+        assert_eq!(drawn_extent(&[], &no_outline, &nothing), None);
 
         let drawn = chain(Vec::new());
         let mut loops = marks::LegLane::default();
         push_preview(&mut loops, &drawn);
         let mut steps = marks::LegLane::default();
-        push_step_marks(&mut steps, &drawn, Some(a_view()));
-        let extent = drawn_extent(&[], &nothing, &loops).expect("the chain draws");
+        push_step_marks(&mut steps, &drawn, Some(a_view()), &[]);
+        let extent = drawn_extent(&[], &no_outline, &loops).expect("the chain draws");
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
         for [x, y] in drawn.loops.iter().flat_map(|l| l.points.iter().copied()) {
             lo = [lo[0].min(x), lo[1].min(y)];
@@ -3404,20 +4618,24 @@ mod tests {
         );
 
         let scene = [[0.5, 0.5, 0.5], [2.0, 2.0, 2.0], [1.0, 1.0, 1.0]];
-        let joined = drawn_extent(&scene, &nothing, &loops).expect("both draw");
+        let joined = drawn_extent(&scene, &no_outline, &loops).expect("both draw");
         assert!(
             near(joined.min_x, lo[0]) && joined.max_x == 2.0 && joined.max_z == 2.0,
             "the scene's box joins the loops': {joined:?}"
         );
 
-        let lone = PreviewLoop {
-            points: vec![[0.02, -0.03]],
-            vertices: vec![0],
-            end: sketch::LoopEnd::Unfinished(None),
-        };
+        let lone = PreviewLoop::unmapped(
+            vec![[0.02, -0.03]],
+            vec![0],
+            sketch::LoopEnd::Unfinished(None),
+        );
         let mut point = marks::LegLane::default();
         push_loop(&mut point, &pncad::profile::SketchPlane::xy(), &lone);
         assert!(point.segments().is_empty(), "one vertex is no leg");
+        let point = CommittedLanes {
+            profiles: point,
+            ..CommittedLanes::default()
+        };
         let at = drawn_extent(&[], &point, &nothing).expect("the vertex frames");
         assert!(
             near(at.min_x, 0.02) && near(at.max_y, -0.03) && at.min_x == at.max_x,
@@ -3457,9 +4675,10 @@ mod tests {
         let framed = frame_camera(super::CameraFrame {
             camera: &far,
             scene: &[],
-            profiles: marks::LegLane::default(),
+            profiles: CommittedLanes::default(),
             datums: &[],
             previews: &previews,
+            edit_in_place: true,
             constructions: &super::Constructions::default(),
             fit: true,
             input: &map,
@@ -3502,6 +4721,7 @@ mod tests {
                 crate::screen::view_of(&fit.camera, viewport)
                     .expect("the fitted camera has a view"),
             ),
+            &[],
         );
         assert_eq!(
             framed.preview,
@@ -3551,7 +4771,7 @@ mod tests {
     fn painted_preview(drawn: &ProfilePreview) -> Vec<[[f64; 2]; 2]> {
         let mut lane = marks::LegLane::default();
         push_preview(&mut lane, drawn);
-        push_step_marks(&mut lane, drawn, Some(a_view()));
+        push_step_marks(&mut lane, drawn, Some(a_view()), &[]);
         lane.segments()
             .chunks_exact(2)
             .map(|pair| pair_2d([pair[0], pair[1]]))
@@ -3627,12 +4847,11 @@ mod tests {
     /// before it on screen, with a cross where it stops.** The
     /// `arc_fillet_arc` the form hands an author who picks that verb
     /// at this tip is refused on arrival; what is painted is the two
-    /// legs before it, not the provisional close back to the start,
-    /// and at the tip a cross on the heading's diagonals with no
-    /// arrowhead.
+    /// legs before it, not a leg back to the start, and at the tip a
+    /// cross on the heading's diagonals with no arrowhead.
     ///
     /// Red if the refused loop draws nothing (the `expect` panics), if
-    /// it draws its provisional close, or if its tip is marked like any
+    /// it draws a leg back to the start, or if its tip is marked like any
     /// other vertex.
     #[test]
     fn a_refused_step_paints_the_chain_before_it_and_a_cross_at_its_tip() {
@@ -3648,7 +4867,7 @@ mod tests {
         assert!(joins(&painted, [0.01, 0.0], TIP), "{painted:?}");
         assert!(
             !joins(&painted, TIP, [0.0, 0.0]),
-            "the provisional close is not painted: {painted:?}"
+            "no leg back to the start is painted: {painted:?}"
         );
         let (centred, arrow) = tip_marks(&painted, TIP, ARRIVING);
         assert_eq!(
@@ -3881,9 +5100,10 @@ mod tests {
             frame_camera(super::CameraFrame {
                 camera: &camera,
                 scene: &[],
-                profiles: marks::LegLane::default(),
+                profiles: CommittedLanes::default(),
                 datums: &[],
                 previews: &previews,
+                edit_in_place: true,
                 constructions,
                 fit: false,
                 input: &map,
@@ -3932,9 +5152,10 @@ mod tests {
             frame_camera(super::CameraFrame {
                 camera: &camera,
                 scene: &[],
-                profiles: marks::LegLane::default(),
+                profiles: CommittedLanes::default(),
                 datums: &[],
                 previews: &previews,
+                edit_in_place: true,
                 constructions,
                 fit: true,
                 input: &map,
@@ -3958,7 +5179,7 @@ mod tests {
         super::push_constructions(&mut lane, &constructions, None);
         let built = lane.extent().expect("constructed");
         let mut kept = marks::LegLane::default();
-        super::push_previews(&mut kept, &previews);
+        super::push_previews(&mut kept, &previews, true);
         let kept = kept.extent().expect("kept");
         assert!(
             built.max_x > kept.max_x + 0.5 && built.min_y < kept.min_y - 0.5,
@@ -4132,11 +5353,11 @@ mod tests {
     /// it, going on** — at every state no `line_to` leaves, as the
     /// lattice table lists them. The steps that put the tip there are
     /// not a leg anybody can draw yet, so what is painted is the two
-    /// legs, not the provisional close, and the tip keeps its
+    /// legs, not a leg back to the start, and the tip keeps its
     /// arrowhead: the chain is unfinished, not refused.
     ///
     /// Red if such a chain draws nothing (the `expect` panics), if its
-    /// provisional close is painted, or if its tip is crossed.
+    /// leg back to the start is painted, or if its tip is crossed.
     #[test]
     fn an_unclosable_tip_is_painted_as_the_legs_before_it_going_on() {
         let mut walked = Vec::new();
@@ -4162,7 +5383,7 @@ mod tests {
             assert!(joins(&painted, [0.01, 0.0], TIP), "{state:?}");
             assert!(
                 !joins(&painted, TIP, [0.0, 0.0]),
-                "{state:?}: the provisional close is not painted"
+                "{state:?}: no leg back to the start is painted"
             );
             let (centred, arrow) = tip_marks(&painted, TIP, ARRIVING);
             assert_eq!(centred.len(), 1, "{state:?}: one tick: {centred:?}");
@@ -4177,8 +5398,8 @@ mod tests {
 
     /// **A chain cut at an unclosable tip whose last leg lands on its
     /// start is painted closed.** The walked-back prefix is the square
-    /// the author's own legs close; its last leg is authored, not the
-    /// provisional close, so it is painted.
+    /// the author's own legs close; its last leg is authored, not
+    /// invented, so it is painted.
     ///
     /// Red if an unfinished loop is read as never closing.
     #[test]
@@ -4208,9 +5429,8 @@ mod tests {
     /// start — where the drawn steps end — carries the cross and no
     /// arrowhead.
     ///
-    /// Red if the drawn prefix is replayed only under the provisional
-    /// close (the closing leg goes unpainted and the cross lands on
-    /// `(0, 0.01)`).
+    /// Red if the drawn prefix is read only as an open path (the closing
+    /// leg goes unpainted and the cross lands on `(0, 0.01)`).
     #[test]
     fn a_chain_that_closed_and_went_on_is_painted_closed() {
         use pncad::geom_core::Point2;
@@ -4244,8 +5464,7 @@ mod tests {
     /// where the loop closes.
     ///
     /// Red if such a chain paints nothing (the `expect` panics), if it
-    /// paints the close nobody wrote or a fillet resolved against it,
-    /// or if its tip is crossed.
+    /// paints the close nobody wrote, or if its tip is crossed.
     #[test]
     fn a_close_refused_on_its_geometry_is_painted_as_the_legs_written() {
         for fixture in crate::test_support::geometry_refused_closes() {
@@ -4274,11 +5493,7 @@ mod tests {
                     fixture.steps
                 );
             }
-            let (tip, heading) = if fixture.closes {
-                ([0.0, 0.0], [1.0, 0.0])
-            } else {
-                (TIP, ARRIVING)
-            };
+            let (tip, heading) = fixture.tip;
             let (centred, arrow) = tip_marks(&painted, tip, heading);
             assert_eq!(centred.len(), 1, "{:?}: {centred:?}", fixture.steps);
             assert_eq!(arrow, 2, "{:?}: an arrowhead", fixture.steps);
@@ -4395,20 +5610,21 @@ mod tests {
                 create: None,
                 edit: Some(preview.clone()),
             };
-            let edited = drafts.edited_in_place(previews.edit.as_ref());
-            let mut committed = marks::LegLane::default();
+            let edited = drafts.edited_in_place(previews.edit.as_ref(), &doc, Some(&doc));
+            let mut committed = CommittedLanes::default();
             let display = DisplayView::none()
                 .previewing(edited.map(|node| crate::display::PreviewedProfile::of(node, None)));
             let (undrawn, _) = push_committed(&mut committed, &doc, &evaluation, chord, &display);
+            let committed = committed.profiles;
             assert_eq!(undrawn, 0, "the square draws when it is drawn at all");
             let mut drawn = marks::LegLane::default();
-            push_previews(&mut drawn, &previews);
+            push_previews(&mut drawn, &previews, true);
             (preview, segments(&committed), segments(&drawn))
         };
 
-        let mut control = marks::LegLane::default();
+        let mut control = CommittedLanes::default();
         push_committed(&mut control, &doc, &evaluation, chord, &DisplayView::none());
-        let control = segments(&control);
+        let control = segments(&control.profiles);
         assert!(
             joins(&control, [0.0, 0.0], [side, 0.0]),
             "the control: the square is painted when nothing edits it: {control:?}"
@@ -4505,9 +5721,9 @@ mod tests {
             &session.display_view(),
             session,
             &crate::tools::Tools::new(),
-            &crate::drafts::Drafts::default(),
             false,
             row,
+            &[],
         )
     }
 
@@ -4700,9 +5916,11 @@ mod tests {
         /// The legs the viewport's outline lane draws under `view`.
         fn lane(session: &DocSession, view: &DisplayView) -> Vec<[[f32; 3]; 2]> {
             let (doc, eval) = session.landed_pair().expect("the bench lands");
-            let mut lane = crate::marks::LegLane::default();
-            push_committed(&mut lane, doc, eval, chord(), view);
-            lane.segments()
+            let mut lanes = super::CommittedLanes::default();
+            push_committed(&mut lanes, doc, eval, chord(), view);
+            lanes
+                .profiles
+                .segments()
                 .chunks_exact(2)
                 .map(|pair| [pair[0], pair[1]])
                 .collect()
@@ -5329,5 +6547,250 @@ mod tests {
                 "and not where it is no longer drawn"
             );
         }
+    }
+}
+
+/// **A callout's leader passes under no other callout** (PR 9168, delta
+/// review 3): `place_callouts` over seeded anchors and sizes, at the
+/// three window sizes the claim names and up to eight failures.
+#[cfg(test)]
+mod callout_leader_tests {
+    #![allow(clippy::expect_used)]
+
+    use eframe::egui;
+
+    use super::{CALLOUT_WIDTH, CalloutWanted, Stands, place_callouts};
+
+    /// A row in the top right corner of `rect`, as the overflow line's.
+    fn line_in(rect: egui::Rect) -> egui::Rect {
+        let size = egui::vec2(240.0, 36.0);
+        egui::Rect::from_min_size(
+            egui::pos2(rect.right() - 8.0 - size.x, rect.top() + 8.0),
+            size,
+        )
+    }
+
+    /// **A callout whose point the overflow line covers stands beside
+    /// the line, or, with no room there, has no place.**
+    #[test]
+    fn a_callout_whose_point_the_line_covers_stands_clear_of_the_line() {
+        let wanted = [CalloutWanted {
+            size: egui::vec2(60.0, 30.0),
+            stands: Stands::Over(egui::pos2(150.0, 20.0)),
+            sited: true,
+        }];
+        for (height, fits) in [(200.0, true), (60.0, false)] {
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(256.0, height));
+            let line = line_in(rect);
+            assert!(line.contains(egui::pos2(150.0, 20.0)), "the premise");
+            let places = place_callouts(rect, &wanted, line);
+            assert_eq!(places[0].is_some(), fits, "{height} high: {places:?}");
+            assert!(places[0].is_none_or(|at| !at.intersects(line)));
+        }
+    }
+
+    /// **One callout is drawn wherever one fits**, though the first has no
+    /// place, and though the one that fits takes more than its share.
+    #[test]
+    fn one_callout_is_drawn_wherever_one_fits() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
+        let docked = |width: f32, height: f32| CalloutWanted {
+            size: egui::vec2(width, height),
+            stands: Stands::Docked,
+            sited: false,
+        };
+        let (wide, large) = (docked(400.0, 30.0), docked(280.0, 130.0));
+        let drawn = |wanted: &[CalloutWanted]| -> Vec<bool> {
+            place_callouts(rect, wanted, line_in(rect))
+                .iter()
+                .map(Option::is_some)
+                .collect()
+        };
+        assert_eq!(drawn(&[large, large]), [true, false]);
+        assert_eq!(
+            drawn(&[wide, wide, large, large]),
+            [false, false, true, false]
+        );
+        assert_eq!(drawn(&[]), [false; 0]);
+    }
+
+    /// **A failure with a point on the model is drawn before one with
+    /// none**, though it is later in the list and its point is out of
+    /// view, so its callout is docked as the others are.
+    #[test]
+    fn a_failure_with_a_point_on_the_model_is_drawn_first() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
+        let wanted = [false, false, true, true].map(|sited| CalloutWanted {
+            size: egui::vec2(200.0, 50.0),
+            stands: Stands::Docked,
+            sited,
+        });
+        let places = place_callouts(rect, &wanted, line_in(rect));
+        let drawn: Vec<bool> = places.iter().map(Option::is_some).collect();
+        assert_eq!(drawn, [false, false, true, true]);
+    }
+
+    /// **A callout whose point leaves the view moves no docked one**: it
+    /// docks after those that have no point on the model, though it is
+    /// tried before them.
+    #[test]
+    fn a_callout_whose_point_leaves_the_view_moves_no_docked_one() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 500.0));
+        let at = |stands: Stands, sited: bool| CalloutWanted {
+            size: egui::vec2(200.0, 50.0),
+            stands,
+            sited,
+        };
+        let docked = [at(Stands::Docked, false), at(Stands::Docked, false)];
+        let places = |stands: Stands| {
+            let wanted = [at(stands, true), docked[0], docked[1]];
+            place_callouts(rect, &wanted, line_in(rect))
+        };
+        let in_view = places(Stands::Over(egui::pos2(350.0, 400.0)));
+        let out_of_view = places(Stands::Docked);
+        assert!(in_view.iter().chain(&out_of_view).all(Option::is_some));
+        assert_eq!(in_view[1..], out_of_view[1..]);
+    }
+
+    /// **Nothing an area draws is painted outside the viewport**, though
+    /// its place reaches past it.
+    #[test]
+    fn an_area_reaching_past_the_viewport_is_cut_to_it() {
+        let ctx = egui::Context::default();
+        let within = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0));
+        let place = egui::Rect::from_min_size(egui::pos2(60.0, 10.0), egui::vec2(80.0, 30.0));
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            super::draw_placed(ui.ctx(), egui::Id::new("a callout"), place, within, |ui| {
+                ui.painter().rect_filled(place, 0.0, egui::Color32::RED);
+            });
+        });
+        output.textures_delta.clear();
+        let cuts: Vec<egui::Rect> = output
+            .shapes
+            .iter()
+            .filter(|drawn| drawn.shape.visual_bounding_rect() == place)
+            .map(|drawn| drawn.clip_rect)
+            .collect();
+        assert_eq!(cuts.len(), 1, "the premise: the area's one shape");
+        assert!(within.contains_rect(cuts[0]), "{cuts:?}");
+    }
+
+    /// Whether the segment `a`–`b` meets `rect`, exactly (Liang–Barsky).
+    fn meets(a: egui::Pos2, b: egui::Pos2, rect: egui::Rect) -> bool {
+        let d = b - a;
+        let (mut t0, mut t1) = (0.0_f32, 1.0_f32);
+        for (p, q) in [
+            (-d.x, a.x - rect.left()),
+            (d.x, rect.right() - a.x),
+            (-d.y, a.y - rect.top()),
+            (d.y, rect.bottom() - a.y),
+        ] {
+            if p == 0.0 {
+                if q < 0.0 {
+                    return false;
+                }
+            } else {
+                let r = q / p;
+                if p < 0.0 {
+                    t0 = t0.max(r);
+                } else {
+                    t1 = t1.min(r);
+                }
+            }
+        }
+        t0 <= t1
+    }
+
+    /// A seeded stream in `[0, 1)`.
+    struct Seeded(u64);
+
+    impl Seeded {
+        fn next(&mut self) -> f32 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            #[allow(clippy::cast_precision_loss)]
+            let unit = ((self.0 >> 40) as f32) / ((1_u64 << 24) as f32);
+            unit
+        }
+    }
+
+    /// How many leaders pass under another callout, shrunk by two points
+    /// so a graze at a corner is not counted, with the first few named.
+    fn crossings(window: egui::Vec2, failures: u32, trials: u64) -> (usize, usize, Vec<String>) {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
+        let mut seeded =
+            Seeded(0x9168 ^ (u64::from(failures) << 32) ^ u64::from(window.x.to_bits()));
+        let (mut placed_count, mut crossed) = (0, 0);
+        let mut named = Vec::new();
+        for trial in 0..trials {
+            let wanted: Vec<CalloutWanted> = (0..failures)
+                .map(|_| CalloutWanted {
+                    size: egui::vec2(
+                        CALLOUT_WIDTH.min(window.x - 40.0),
+                        80.0 + 90.0 * seeded.next(),
+                    ),
+                    sited: true,
+                    stands: if seeded.next() > 0.15 {
+                        Stands::Over(egui::pos2(
+                            20.0 + (window.x - 40.0) * seeded.next(),
+                            20.0 + (window.y - 40.0) * seeded.next(),
+                        ))
+                    } else {
+                        Stands::Docked
+                    },
+                })
+                .collect();
+            let places = place_callouts(rect, &wanted, line_in(rect));
+            for (i, (place, want)) in places.iter().zip(&wanted).enumerate() {
+                let (Some(place), Some(at)) = (place, want.stands.anchor()) else {
+                    continue;
+                };
+                placed_count += 1;
+                for (j, other) in places.iter().enumerate() {
+                    let Some(other) = other else { continue };
+                    if i == j {
+                        continue;
+                    }
+                    if meets(at, place.clamp(at), other.shrink(2.0)) {
+                        crossed += 1;
+                        if named.len() < 3 {
+                            named.push(format!(
+                                "{window:?} n={failures} trial {trial}: the leader of callout \
+                                 {i} ({at:?} to {:?}) passes under callout {j} at {other:?}",
+                                place.clamp(at)
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        (placed_count, crossed, named)
+    }
+
+    #[test]
+    fn no_leader_passes_under_another_callout_at_three_window_sizes() {
+        let mut broken = Vec::new();
+        let mut total = (0, 0);
+        for window in [
+            egui::vec2(1600.0, 1200.0),
+            egui::vec2(1000.0, 600.0),
+            egui::vec2(800.0, 500.0),
+        ] {
+            for failures in 2..=8 {
+                let (placed, crossed, named) = crossings(window, failures, 300);
+                total = (total.0 + placed, total.1 + crossed);
+                if crossed > 0 {
+                    broken.push(format!(
+                        "{window:?} n={failures}: {crossed} crossings over {placed} leaders\n  {}",
+                        named.join("\n  ")
+                    ));
+                }
+            }
+        }
+        println!("leaders placed={} crossed={}", total.0, total.1);
+        assert!(total.0 > 0, "the premise: some anchored callout is placed");
+        assert!(broken.is_empty(), "{}", broken.join("\n"));
     }
 }

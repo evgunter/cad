@@ -2,12 +2,12 @@
 id: two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic
 kind: issue
 title: one_stated_conic reads two arcs of one section ellipse as two conics where they are stated a half turn apart (every plane cap a cone's split mints, since the anchored ellipse) or a quarter turn apart with the semi-axes exchanged, so the cap refuses at its two-arc corner and no cut cone is embedded
-status: parked
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: E
 branch: embed/conic-symmetry
-blocked_on: [a-sections-two-arcs-seamed-a-quarter-turn-apart-are-two-statements-a-rounding-apart]
+closed: 2026-12-15
 ---
 
 
@@ -219,3 +219,66 @@ land with PR 7605 (cone-image), where a cut cone holds.
 
 A full revolve's wall is one band, so a cone's cut through the wall alone states its section as one closed ellipse and no pair reaches `one_stated_conic`: both wall cuts are embedded at `f64` and at `Interval` in all four placements. A cut out through a cap still states two arcs where the wall's wrap edge cuts its wall arc: of 288 such cuts, 111 state two arcs, 58 a quarter turn and 53 a half (`a-sections-two-arcs-seamed-a-quarter-turn-apart-are-two-statements-a-rounding-apart`, which carries the scan). The scan figures above (864 wall-alone half turns, 26 and 40 of 66 cap cuts) predate one band. The owed body rows now stand where a cap cut's two arcs hold: a cut cone whose wall cut holds reads no admission.
 
+## 2026-12-13: the blocker closed with PR 9138 (CONIC orchestrator)
+
+`conic/quarter-turn` (PR 9138) closes
+`work/conic/a-sections-two-arcs-seamed-a-quarter-turn-apart-are-two-statements-a-rounding-apart.md`.
+`chord_arc` now seams every arc of a section on one axis the ellipse
+alone decides (`Ellipse::seamed_across`), so any two arcs of one
+section are one statement or a half turn apart, both exact
+`restatements()`. On its 1,152-split scan the two-arc cap cuts read
+[one seam 25, half 86, quarter 0]. The quarter turn this row stayed
+open on is no longer minted, and `one_stated_conic` admits nothing new.
+
+What is left here is a measurement: whether the cap cut
+(`a_cap_cut_under_a_generic_tilt_refuses_on_its_cut_cap_alone`, if
+still present) and the cut cones now read `Embedded` where the cone's
+image is read. If they do, this row closes; if one still refuses, the
+cause is a different row's. Opened rather than re-parked, since nothing
+else is known to gate it.
+
+## 2026-12-15: measured on main `4de806883a` (`embedcone/quarter-turn-measured`)
+
+**The pins this row names are gone from main.** The cone-image landing
+(PR 7605, merged 2026-12-01) and its successors re-stated them: no
+`…refuses_on_its_cut_cap_alone`, `…refuses_on_a_cap` or
+`a_needle_and_a_near_flat_cone_cut_read_as_any_cone` row is left.
+`CAP_CUT` is this row's generic-tilt cap cut,
+`((0.7, 0.31, 0.9), (0.86, 0.3, 0.7), false)`, and
+`a_split_cone_holds_through_its_wall_and_out_through_its_cap` pins it and
+`CAP_CUT_TOWARD_A_RULING` `Embedded` at both scalars. The cone's image
+of a section arc is read on main.
+
+**Every pose, every scalar.** The two cap cuts, as built, turned, a
+hundred out, mirrored, off the grid and non-dyadic, at `f64` and at
+`Interval`: `Embedded` in 24 of 24 asks at the default ε and in 24 of 24
+at 1e-6. At 1e-12 it is 23 of 24. The cap cut mirrored at `Interval` is
+not built: its mirror's rows refuse an escalated `pcurve_envelope`
+(`work/pcert/the-mirror-of-a-split-cone-escalates-its-pcurve-envelope-at-1e-12.md`,
+evidence added there). That is no embedding verdict. Over the 1,152-split scan
+(`a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap`),
+the 111 two-arc cap cuts (101 one statement, 10 two statements of one
+locus, no half or quarter turn) read `Embedded` as built at both
+scalars.
+
+**No cut cone's verdict rests on `one_stated_conic`.** Two mutants were
+switched in by environment on a scratch tree and never pushed, and each
+was run over the whole `self_intersection_proves_injectivity` file
+(165 rows) and the 111 two-arc cuts:
+
+- `one_conic_read` answering `Some(false)` for every pair of ellipses, so
+  no two ellipse arcs are ever one conic: 165 of 165 green, and 111 of 111
+  `Embedded`. A cap cut's two shared arcs are read as one run (`runs_through`
+  on the plane, `ruled_run` on the cone) when `continues` declines. So
+  the positive body pin this row owed has no body to stand on: the
+  admission is pinned by `injective`'s unit rows alone.
+- `one_stated_conic` admitting every pair of ellipses: 111 of 111 still
+  `Embedded`. Two rows go red, `a_nodes_corners_hold` (the `f64` ∩ on
+  the grid refuses `Departure` at an edge) and
+  `a_nodes_lens_is_parted_by_its_pencil` (a solid refuses `SecondOrder`
+  at a node). Those are the body-level negatives. Their docs and the
+  split rod's row now say so.
+
+So the measurement this row was left owing is taken. The quarter turn is
+not minted, the cap cut and the cut cones are `Embedded`, and the
+admission's body negative stands on the node rows.

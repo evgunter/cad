@@ -1,5 +1,5 @@
 //! **A geometry without its tangent** (DL5.2's place row, the crate
-//! README, "Reading a bracket where nothing certifies").
+//! README, "Numbers in and out of a scalar").
 //!
 //! A place is an `f64` the code chose to evaluate at. It is handed to an
 //! evaluator as an `f64`, and the evaluator answers at a scalar that
@@ -7,27 +7,24 @@
 //! evaluators exist only there. A geometry held at a dual is first read
 //! without its tangent, through the family it belongs to
 //! ([`OverScalar`]), into a [`ValueView`]: the geometry itself where its
-//! scalar carries no tangent, a copy at a dual.
+//! scalar carries no tangent, its projection at a dual.
 
 use core::ops::Deref;
 
-use crate::lift::Lift;
 use crate::real::Real;
 
 /// **A geometry type over a scalar**, as a family: `At<S>` is the type
-/// at scalar `S`, and [`OverScalar::map`] carries one to another through
-/// a map of every scalar it holds. It is how [`Real::view`] names the
-/// type it reads without its tangent while `geom_core` does not know it.
+/// at scalar `S`, and [`OverScalar::projected`] is its projection
+/// ([`crate::scalar_map::MapScalar::projected`]). It is how
+/// [`Real::view`] names the type it reads without its tangent while
+/// `geom_core` does not know it, and borrows where the scalar is its own
+/// value scalar.
 pub trait OverScalar {
     /// The type at scalar `S`.
     type At<S: Real>;
 
-    /// `x` with `f` applied to every scalar it holds, its structure
-    /// carried over. A view is bit-identical to what a dual's value part
-    /// computes only if `f` reaches every scalar and nothing else
-    /// changes. `f` is a sealed lift ([`Lift`]), so a size or a decided
-    /// witness `x` holds crosses with it.
-    fn map<S: Real, U: Real>(x: &Self::At<S>, f: impl Lift<S, U>) -> Self::At<U>;
+    /// `x` at `S::Value`: its projection.
+    fn projected<S: Real>(x: &Self::At<S>) -> Self::At<S::Value>;
 }
 
 /// **A value without its tangent** ([`Real::view`]): the value itself
@@ -64,8 +61,8 @@ mod tests {
     impl OverScalar for Row {
         type At<S: Real> = Vec<S>;
 
-        fn map<S: Real, U: Real>(x: &Vec<S>, f: impl crate::lift::Lift<S, U>) -> Vec<U> {
-            x.iter().map(|&s| f.of(s)).collect()
+        fn projected<S: Real>(x: &Vec<S>) -> Vec<S::Value> {
+            x.iter().map(|&s| s.without_tangent()).collect()
         }
     }
 

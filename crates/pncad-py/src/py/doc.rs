@@ -209,7 +209,7 @@ fn edit_err_saying(py: Python<'_>, err: &d::EditError, message: String) -> PyErr
 /// keeps one map the only speller of its words. Where
 /// none does — a `serde_json` failure, a mate head or parameter name
 /// whose constructor refuses with one struct — the word is minted in
-/// `crate::tags`, where the tag inventory reads it.
+/// `crate::tags`.
 ///
 /// **This door's set of refusals is closed** because it takes a
 /// [`BoundaryEdit`] rather than a word: another boundary refusal is a
@@ -1696,14 +1696,19 @@ impl Doc {
     /// **Author the assertion a check carries** (`CheckEvidence.quieting`),
     /// as one action: a split's unnamed tool named first (a variable two
     /// readers share is named), the measure, whose insert mints each
-    /// reference's selection and pose, then the assertion, `= 0` over its
-    /// output; all land or none does. Answers the assertion's id, the
-    /// node the quieted finding names.
+    /// reference's selection and pose, then the assertion holding its
+    /// output to the claim's bound; all land or none does. Answers the
+    /// assertion's id, the node the quieted finding names. Where this
+    /// document already holds an assertion that says it, that one is
+    /// answered and nothing is written, so a loop over a family's findings
+    /// writes one.
     ///
     /// `quieting` must be one the checks of this document found; one of
     /// another document raises `EditError` with variant
-    /// `evaluation_of_another_document` before anything is applied, and a
-    /// refusal of the insert door raises its own `EditError`. A later
+    /// `evaluation_of_another_document` before anything is applied, one
+    /// whose body another assertion counts since raises it with variant
+    /// `count_outdated`, and a refusal of the insert door raises its own
+    /// `EditError`. A later
     /// version of this document is fine: the claim is spelled for this
     /// one as it stands, and a name it no longer resolves refuses.
     fn assert_quieting(
@@ -1719,17 +1724,51 @@ impl Doc {
             };
             return Err(edit_err(py, &foreign));
         }
-        let done = claim
-            .edits(&self.inner, Tol::witness())
+        let mut action = d::Recording::start(&self.inner, Tol::witness());
+        let assertion = claim
+            .record(&mut action)
             .map_err(|err| edit_err(py, &err))?;
-        let assertion = done
-            .minted
-            .last()
-            .copied()
-            .flatten()
-            .unwrap_or_else(|| unreachable!("the last edit inserts the assertion"));
+        if action.is_empty() {
+            return Ok(NodeId(assertion));
+        }
+        let done = action.finish().map_err(|err| edit_err(py, &err))?;
         self.take_up(done.doc, done.maintenance);
         Ok(NodeId(assertion))
+    }
+
+    /// **Write the number a failing count's finding carries**
+    /// (`CheckEvidence.recount`) in its assertion, one edit. Answers the
+    /// assertion's id, the node the quieted finding names: the same node,
+    /// its label kept.
+    ///
+    /// A `recount` the checks of another document found raises `EditError`
+    /// with variant `evaluation_of_another_document`, and one whose
+    /// assertion says anything but `recount.was` raises it with variant
+    /// `count_outdated`. One it says already is answered, with nothing
+    /// written, so a loop over a family's findings writes one number.
+    fn recount(&mut self, py: Python<'_>, recount: &super::checks::Recount) -> PyResult<NodeId> {
+        let (recount, found) = recount.minted();
+        if found.id() != self.inner.id() {
+            let foreign = d::EditError::EvaluationOfAnotherDocument {
+                expected: self.inner.id(),
+                found: found.id(),
+            };
+            return Err(edit_err(py, &foreign));
+        }
+        if let Some(held) = recount.held_in(&self.inner) {
+            return Ok(NodeId(held));
+        }
+        let done = self
+            .inner
+            .apply(
+                &recount
+                    .edit(&self.inner)
+                    .map_err(|err| edit_err(py, &err))?,
+                Tol::witness(),
+            )
+            .map_err(|err| edit_err(py, &err))?;
+        self.take_up(done.doc, done.maintenance);
+        Ok(NodeId(recount.assertion()))
     }
 
     /// **A profile drawn on a face** (DM1): `outline` drawn on the chart
@@ -4700,6 +4739,48 @@ impl DocEdit {
                 members: members.bodies(),
             },
         }
+    }
+
+    /// **Put a live profile on a frame, or take it off one**: the frame
+    /// it is drawn on (a `Frame` read: a datum, or a `PoseDef` such as a
+    /// face's chart) and the faces it traces, written whole; `frame`
+    /// `None` makes it free, in its own coordinates. Every reader of the
+    /// profile moves with it. `DocEdit.set_param` at its `frame` slot
+    /// re-points the frame alone and keeps what it traces.
+    ///
+    /// Every check `Doc.insert` makes of a profile is remade of the
+    /// rewritten one: `slot_var_kind` for a read of the wrong kind,
+    /// `would_cycle` for a frame that reads the profile through its reads,
+    /// `reads_its_reader` for one that reads it through a space it reads
+    /// by name (a datum placed into the space of what is drawn on it, which
+    /// every edit door refuses), and `profile_program_refused`
+    /// for a step that reads a trace the new frame and list do not hold:
+    /// any trace, on a profile drawn free. A node that is no profile refuses
+    /// `set_drawn_on_non_profile`. Raises `ValueError` for faces traced
+    /// with no frame: a free profile traces nothing.
+    #[staticmethod]
+    #[pyo3(signature = (node, frame, traced = None))]
+    fn set_drawn_on(
+        node: &NodeId,
+        frame: Option<OperandArg>,
+        traced: Option<Vec<OperandArg>>,
+    ) -> PyResult<Self> {
+        let traced = traced.unwrap_or_default();
+        let on = match frame {
+            Some(frame) => Some(d::DrawnOn {
+                frame: frame.read(),
+                faces: traced.into_iter().map(OperandArg::read).collect(),
+            }),
+            None if traced.is_empty() => None,
+            None => {
+                return Err(pyo3::exceptions::PyValueError::new_err(
+                    "a free profile traces no face: give the frame its faces are on",
+                ));
+            }
+        };
+        Ok(Self {
+            inner: d::DocEdit::SetDrawnOn { node: node.0, on },
+        })
     }
 
     /// **Write a `Node.loft`'s sections whole, each with its

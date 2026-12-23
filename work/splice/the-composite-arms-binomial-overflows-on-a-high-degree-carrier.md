@@ -2,8 +2,11 @@
 id: the-composite-arms-binomial-overflows-on-a-high-degree-carrier
 kind: issue
 title: The composite arm's binomial overflows usize on a high-degree carrier, a panic in dev and wrapped weights in release
-status: open
+status: closed
 opened: 2026-11-23
+priority: P1
+cost: E
+closed: 2026-12-20
 ---
 
 
@@ -24,3 +27,13 @@ Found by the measurement lane of `work/scalar/a-crossing-parameters-check-bounds
 A binomial that cannot wrap on any degree the carrier's door admits (an exact wider integer, or the weights formed in certification arithmetic by the recurrence), or a typed refusal above the degree it is exact to. A row at the degree that overflows today.
 
 The reproduction is not committed as a test: it is red in dev and silently passes in release. The carrier is `segment(9, ..)` of `crates/geom-brep/src/curve_face/composite/crossing_parameter_rows.rs` against that file's torus frame with radii 10 and 1.
+
+## Closed
+
+Cured by commit 59d7f3754b (2026-11-26), which gave the composite's rows one home: its products are `geom_core::spline::derivative::row_product`, whose binomials (`geom_core::spline::pieces::binomial`) fold in `u128` and are exact to `BINOMIAL_EXACT_MAX` = 56, and the walk (`composite/walk.rs`, the piece rows' degree filter) refuses a composite whose slope row passes `QUOTIENT_MAX_DEGREE` with `CompositeRefusal::Unread("the composite's degree passes the exact binomials' degree")` before any product is formed. The arm's own `usize` binomial is gone.
+
+Re-run 2026-12-20 through `curve_face::cross`, dev and release alike: against the 10 m by 1 m torus the straight segment of degree 7 is crossed inside; degrees 8, 9, 14, 15, 20, 32, 40, 64 and 100 are each refused with that reason, as `MeetFault::Unsupported`. No panic, no wrapped weight. Carrier degree 8 is now refused where it was estimated to overflow.
+
+Held by `curve_face::composite::crossing_parameter_rows::past_the_exact_binomials_the_composite_arm_refuses_typed` (degree 7 answered, degrees 8, 9 and 40 refused for the binomials' degree). Loosening the walk's filter by eight degrees turns it red at degree 8 (a touch refusal in place of the binomials' reason).
+
+The sweep that went with this closure filed `work/splice/the-line-patch-arms-binomial-weights-pass-2-53-on-a-high-degree-patch.md`, `work/quad/a-rational-rims-power-form-reads-binomials-past-the-exact-degree.md` and `work/nurbs/the-binomial-folds-u128-overflows-past-degree-125.md`.

@@ -5,18 +5,28 @@ priority-seam cut across the infra group (`work/green/log.md`).
 
 ## State
 
-No orchestrator holds the track (`status: ready`, 2026-12-09). The sitting
-of 2026-12-09 closed every P0 and P1 row, including a P0 filed mid-sitting
-(the near-square rod minus a box): the tiered closure gate (seen
-firing with its scope), three closure.yml reds (one pncad doctest, fixed
-on main), and four sweep reds, by re-pin where main's new reading is
-right and by `pinned_red::row` with the fix filed on its owner where it
-is a miss (PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
+GREEN is a standing daily job (Ev, 2026-12-22): the GREEN orchestrator
+reads each night's nightly and opens a sitting whenever a P0 or P1 row is
+open, closing it (`status: ready`) when none is. The 12-22 sitting closed
+every P1 then open: the topo roster's `OPPOSED_SINK_CORNER` (PR 9795), the
+four rows before the 12-20 window (PR 9883: pinned; SECTARMS, BOXFINISH,
+PYDOOR rows), the six sweep loft rows and their two editor-core twins
+(PRs 9849, 9919: PR 9514 re-blessed, PR 9677 pinned on EMBEDSMOOTH), the
+corpus placements' bits (PR 9840: PR 9413's arena order), twelve unrowed
+nightly reds (PR 9828) and VIGIL's composed-tour memory row (PR 9977:
+held on EMBEDSMOOTH's new P1, PR 9514's symbolic touch per piece).
+
+PR 9514 (EMBEDSMOOTH's whole-edge contact reader) is the largest single
+source of moves this week: re-blessed verdicts, and the time and memory
+costs that now take the nightly's runners (EMBEDSMOOTH's P1s).
+
+The sitting before it (2026-12-09) closed every P0 and P1 row then open
+(PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
 its margin and band, not the decision's name alone
 (`crates/sweep/tests/common/escalation.rs`, `in_band_on`); the rows
 still pinned by name are `three-pierce-curvature-pins-read-the-decision-and-not-its-margin`.
 
-**Open at handback:**
+**Open at the 12-23 handback:**
 - **P2 and below only.** The board has them; the nightly-health rows
   (`the-nightly-is-red-on-nineteen-of-twenty-scheduled-runs`, the full
   suite's build budget) are the ones that hide new reds.
@@ -74,8 +84,7 @@ Away-channel tag `(S-TCOST orchestrator)`. Unit names occupy
 `TCOST-<n>`, kernel units `TCOST-K<n>`, build-side units `TCOST-B<n>`.
 The A/B ordinal band **S-TCOST = 1400–1499** is claimed and closed —
 three ordinals drawn (1400–1402) and no more, since the protocol is off
-for this program (§Review); `docs/MODEL-AB-LOG.md`'s banding entry is
-the record.
+for this program (§Review).
 
 ### Charter (Ev, in-chat, 2026-09-02 — in substance)
 
@@ -189,8 +198,7 @@ with high risk of being wrong which deserves a full review"*. So there
 is **one default and one exception**:
 
 - **Default: a style review** (`docs/prompts/reviewer-style-lane.md` by
-  path), plus the unit's own claims to falsify. No arm is drawn, no
-  ordinal is claimed, nothing is recorded in `docs/MODEL-AB-LOG.md`.
+  path), plus the unit's own claims to falsify.
 - **Exception: a full review**, where the unit carries a **high risk of
   being WRONG** — whether a defect could land and go unseen. What raises
   it here: a claim of bit-identical output that only a digest can check,
@@ -203,9 +211,9 @@ is **one default and one exception**:
 The orchestrator names which track a unit gets **in its dispatch**, with
 the reason, so a reviewer knows what standard is being applied to them.
 
-Hosted CI is the only gate. Implementer dispatches point at
-`docs/prompts/implementer-discipline.md` by path; reviewer dispatches
-point at `docs/prompts/reviewer-style-lane.md` by path.
+Implementer dispatches point at `docs/prompts/implementer-discipline.md`
+by path; reviewer dispatches point at
+`docs/prompts/reviewer-style-lane.md` by path.
 
 ### Process
 

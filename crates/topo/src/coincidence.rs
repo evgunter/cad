@@ -225,6 +225,11 @@ pub enum DecisionSite {
     /// decides with a margin, spelled in its input cells
     /// ([`Relation::Meet`] where a cell was read as one it lies in).
     VertexFusion,
+    /// A boolean's meeting of two edges it minted, one on each of a
+    /// carried record's two cells, at one point of both interiors: the
+    /// margin its carry's reading of the pair decided, spelled in the
+    /// record's two input cells ([`Relation::Meet`]).
+    MintedEdgesMeet,
     /// A boolean's edge join: two edges of its inputs made one edge
     /// because each carrier was read on one iso family of one chart
     /// through a regular point they share, or one edge was read on the

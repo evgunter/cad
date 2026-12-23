@@ -54,9 +54,11 @@
 //!   (unit; `u_ref ⊥ axis`, ⊥ `normal`), unchecked per the crate
 //!   docs' rule.
 
+pub mod along;
 pub mod approx;
 pub mod boxes;
 pub mod half_angle;
+pub mod inversion;
 pub mod nurbs;
 pub mod projection;
 pub mod radius;
@@ -74,10 +76,18 @@ use crate::datum::{AnalyticData, DatumValue};
 use crate::frame::Frame;
 
 use crate::azimuth;
-pub use approx::{ApproxSurface, ApproxWindow, OffsetCertificate, SurfaceDescription, SurfaceSpec};
+pub use along::JetAlong;
+pub use approx::{
+    ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, SurfaceDescription,
+    SurfaceSpec,
+};
 pub use half_angle::{HalfAngle, HalfAngleRefusal};
+pub use inversion::{
+    INVERT_DEPTH, INVERT_FLOOR, INVERT_MAX_CELLS, INVERT_SAME_FOOT, SurfaceInversion,
+    SurfaceInversionRefusal,
+};
 pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
-pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
+pub use projection::{SurfaceProjection, SurfaceProjectionRun};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
 pub use ring::{NotARing, NotARingTorus, RingTorus};
 pub use sheet::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
@@ -279,18 +289,13 @@ pub enum Surface<T: Real> {
 
     /// An **approximating** surface: a fitted NURBS standing in for a
     /// surface the kernel cannot represent exactly, carrying the
-    /// intensional description of what it approximates and a
-    /// certificate bounding the distance between them
+    /// intensional description of what it approximates
     /// ([`ApproxSurface`]).
     ///
     /// The fit **is** the geometry: every evaluator, box and mesh arm
-    /// delegates to it, and the certificate says how far that stands
-    /// from the intent. The description is what re-certification
-    /// measures against — the validator re-derives per face and never
-    /// trusts the stored certificate.
-    ///
-    /// The payload is certified by construction ([`ApproxSurface`] has
-    /// no other door).
+    /// delegates to it. The certificate bounding its distance from the
+    /// description is a fact a body holds about a face, on the face's
+    /// surface slot, and is read there by its support (O5).
     ///
     /// **Its own kind, not `Nurbs`** ([`SurfaceKind::Approx`]), and its
     /// fit as geometry: evaluation, boxes, pcurves and sections read the
@@ -331,14 +336,16 @@ pub enum SurfaceKind {
 }
 
 impl<T: Real> Surface<T> {
-    /// **Whether `other` is this surface by content, each value read by
-    /// `same`**: one kind, and every value that states an analytic
-    /// surface one by `same`. A spline or approximating surface is the
-    /// same allocation (`Arc::ptr_eq`): no reader compares their content
-    /// today. The one home of the walk, beside
-    /// [`crate::Curve3::same_content_by`].
+    /// **Whether `other` shares this surface's content, each value read
+    /// by `same`**: one kind, and every value that states an analytic
+    /// surface one by `same`; a spline or approximating surface is the
+    /// same allocation (`Arc::ptr_eq`). A payload is answered by its
+    /// address here, and by value only through its own `same_values`
+    /// ([`NurbsSurface::same_values`], [`ApproxSurface::same_values`]),
+    /// which the slot's carry reads. [`crate::Curve3::same_content_by`]
+    /// reads a curve's payload by value instead.
     #[must_use]
-    pub fn same_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+    pub fn shares_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         let point = |p: Point3<T>, q: Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
         let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
         let frame = |f: &Frame<T>, g: &Frame<T>| {
@@ -395,6 +402,22 @@ impl<T: Real> Surface<T> {
             ) => false,
         }
     }
+    /// The approximating surface this is, or `None` for every other
+    /// kind.
+    #[must_use]
+    pub fn approx(&self) -> Option<&Arc<ApproxSurface<T>>> {
+        match self {
+            Self::Approx(a) => Some(a),
+            Self::Plane { .. }
+            | Self::Cylinder { .. }
+            | Self::Cone { .. }
+            | Self::Sphere { .. }
+            | Self::Torus { .. }
+            | Self::Spindle { .. }
+            | Self::Nurbs(_) => None,
+        }
+    }
+
     /// Which variant this surface is.
     ///
     /// **No wildcard arm**: a new [`Surface`] variant is a compile error
@@ -738,6 +761,8 @@ fn revolved_jet<T: Real>(
 /// gives it a zero, and at `Interval` an enclosure of `R` that holds
 /// no zero gives the point `±1`, never the hull.
 pub fn meridian_side<T: Real>(major_radius: T) -> T {
+    // copysign-mint: asked — meridian_side, a revolved circle's sgn R, decided clear of zero at
+    // rest
     major_radius.unit_sign()
 }
 
@@ -764,6 +789,7 @@ pub fn sheet_apex<T: Real>(major_radius: T, minor_radius: T) -> SheetApex<T> {
     let radicand = ((minor_radius - major_radius) * (minor_radius + major_radius)).max(T::zero());
     let height = radicand.sqrt();
     SheetApex {
+        // atan2: upper-half — y is never negative, so the read lies clear of the cut
         height,
         v: height.atan2(-major_radius),
     }
@@ -1700,7 +1726,7 @@ mod tests {
         fn first_derivatives_match_duals(u in -10.0..10.0f64, v in -1.4..1.4f64) {
             for (name, s) in all_surfaces() {
                 let v = sheet_v(&s, v);
-                let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+                let sd = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
                 let pf = s.eval(u, v);
 
                 let pu = sd.eval(Dual::variable(u), Dual::constant(v));
@@ -1727,7 +1753,7 @@ mod tests {
         fn second_derivatives_match_duals(u in -10.0..10.0f64, v in -1.4..1.4f64) {
             for (name, s) in all_surfaces() {
                 let v = sheet_v(&s, v);
-                let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+                let sd = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
 
                 let duu = sd.deriv_u(Dual::variable(u), Dual::constant(v));
                 let uu = s.deriv_uu(u, v);
@@ -1844,7 +1870,7 @@ mod tests {
     #[test]
     fn described_nurbs_lifts_as_its_payload_at_dual() {
         let s = arch_sheet_nurbs();
-        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+        let sd: Surface<Dual64> = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (0.5, 0.5), (0.8, 0.1), (1.0, 1.0)] {
             let p = sd.eval(Dual::variable(u), Dual::constant(v));
             let q = s.eval(u, v);
@@ -1873,23 +1899,16 @@ mod tests {
         );
     }
 
-    /// The approximating variant lifts as its payload too — the fit IS
-    /// the geometry, so the lifted surface evaluates to the source —
-    /// and the description, window and certificate ride along verbatim.
+    /// **The approximating variant walks as its payload**, a fixture
+    /// built at a dual and the dual's projection alike: the fit is the
+    /// geometry, so each evaluates to the source bit for bit, the
+    /// description and window kept, and the dual's projection and its
+    /// value view stay approximating surfaces. Red with the projection or
+    /// the view demoting the variant, or moving a value.
     #[test]
-    fn approx_lifts_as_its_payload_with_its_record() {
+    fn approx_walks_as_its_payload() {
         let Surface::Nurbs(fit) = arch_sheet_nurbs() else {
             panic!("fixture is a NURBS");
-        };
-        let certificate = OffsetCertificate {
-            distance: 0.25,
-            cells: 4,
-            samples: 3,
-            on_locus_max: 1e-9,
-            hull_sup: 2e-9,
-            normal_floor: 0.5,
-            curvature_reach: 1.5,
-            rounds: 2,
         };
         let spec = SurfaceSpec {
             description: SurfaceDescription::Offset {
@@ -1899,15 +1918,13 @@ mod tests {
             fit: (*fit).clone(),
             window: ApproxWindow::of(&*fit),
         };
-        let approx = ApproxSurface::certify(spec, |_, _, _| Ok::<_, ()>(certificate)).unwrap();
+        let approx = ApproxSurface::new(spec);
         let s = Surface::Approx(Arc::new(approx));
-        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+        let sd: Surface<Dual64> = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Approx(lifted) = &sd else {
             panic!("an approximating surface lifted to another variant");
         };
         assert_eq!(lifted.window(), ApproxWindow::of(&*fit));
-        assert_eq!(lifted.certificate().hull_sup, certificate.hull_sup);
-        assert_eq!(lifted.certificate().rounds, certificate.rounds);
         let SurfaceDescription::Offset { d, .. } = lifted.description();
         assert_eq!(d.value, 0.25);
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (1.0, 1.0)] {
@@ -1916,6 +1933,22 @@ mod tests {
             assert_eq!(p.x.value.to_bits(), q.x.to_bits(), "(u, v) = ({u}, {v}): x");
             assert_eq!(p.y.value.to_bits(), q.y.to_bits(), "(u, v) = ({u}, {v}): y");
             assert_eq!(p.z.value.to_bits(), q.z.to_bits(), "(u, v) = ({u}, {v}): z");
+        }
+        let projected: Surface<f64> = geom_core::scalar_map::MapScalar::projected(&sd);
+        let view = sd.value_view();
+        for (what, back) in [("the projection", &projected), ("the view", &*view)] {
+            assert!(
+                matches!(back, Surface::Approx(_)),
+                "{what} of an approximating surface is one"
+            );
+            for (u, v) in [(0.0, 0.0), (0.3, 0.6), (1.0, 1.0)] {
+                let (p, q) = (back.eval(u, v), s.eval(u, v));
+                assert_eq!(
+                    [p.x, p.y, p.z].map(f64::to_bits),
+                    [q.x, q.y, q.z].map(f64::to_bits),
+                    "{what} at (u, v) = ({u}, {v})"
+                );
+            }
         }
     }
 
@@ -1978,7 +2011,7 @@ mod tests {
         let Surface::Nurbs(source) = &s else {
             panic!("fixture is a NURBS");
         };
-        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+        let sd: Surface<Dual64> = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Nurbs(lifted) = &sd else {
             panic!("a described NURBS lifted to another variant");
         };
@@ -2067,7 +2100,7 @@ mod tests {
         #[test]
         fn evaluators_instantiate_and_residuals_enclose_zero() {
             for (name, s) in all_surfaces() {
-                let si = s.map_scalar(geom_core::lift::Embed);
+                let si = s.fixture_at(geom_core::lift::Embed);
                 let (u, v) = (Interval::from_f64(0.7), Interval::from_f64(0.4));
                 // Instantiation coverage: every method at interval type.
                 let _ = si.eval(u, v);
@@ -2088,7 +2121,7 @@ mod tests {
                 );
             }
 
-            let sphere = all_surfaces()[3].1.map_scalar(geom_core::lift::Embed);
+            let sphere = all_surfaces()[3].1.fixture_at(geom_core::lift::Embed);
             let (center, r) = match sphere {
                 Surface::Sphere { frame, radius, .. } => {
                     let center = frame.origin();
@@ -2103,7 +2136,7 @@ mod tests {
                 assert!(res.hi() - res.lo() < 1e-12);
             }
 
-            let cyl = all_surfaces()[1].1.map_scalar(geom_core::lift::Embed);
+            let cyl = all_surfaces()[1].1.fixture_at(geom_core::lift::Embed);
             let (origin, axis, r) = match cyl {
                 Surface::Cylinder { frame, radius, .. } => {
                     let (origin, axis) = (frame.origin(), frame.axis());
@@ -2125,7 +2158,7 @@ mod tests {
         #[test]
         fn plane_encloses_f64_evaluation() {
             let p = all_surfaces()[0].1.clone();
-            let pi_ = p.map_scalar(geom_core::lift::Embed);
+            let pi_ = p.fixture_at(geom_core::lift::Embed);
             for (uu, vv) in [(0.0, 0.0), (1.75, -3.5), (1234.5, 0.125)] {
                 let q = p.eval(uu, vv);
                 let qi = pi_.eval(Interval::from_f64(uu), Interval::from_f64(vv));
@@ -2141,7 +2174,7 @@ mod tests {
         #[test]
         fn wide_boxes_enclose_sampled_images() {
             let p = all_surfaces()[0].1.clone(); // plane: exact ops, assertable
-            let pi_ = p.map_scalar(geom_core::lift::Embed);
+            let pi_ = p.fixture_at(geom_core::lift::Embed);
             let ub = Interval::from_bounds(-1.0, 2.0);
             let vb = Interval::from_bounds(0.5, 0.75);
             let img = pi_.eval(ub, vb);
@@ -2162,7 +2195,7 @@ mod tests {
         #[test]
         fn described_nurbs_lifts_as_its_payload_at_interval() {
             let s = super::arch_sheet_nurbs();
-            let si = s.map_scalar(geom_core::lift::Embed);
+            let si = s.fixture_at(geom_core::lift::Embed);
             for (u, v) in [(0.0, 0.0), (0.3, 0.6), (0.5, 0.5), (0.8, 0.1), (1.0, 1.0)] {
                 let p = si.eval(Interval::from_f64(u), Interval::from_f64(v));
                 let q = s.eval(u, v);
@@ -2198,7 +2231,7 @@ mod tests {
             let Surface::Nurbs(source) = &s else {
                 panic!("fixture is a NURBS");
             };
-            let si = s.map_scalar(geom_core::lift::Embed);
+            let si = s.fixture_at(geom_core::lift::Embed);
             let Surface::Nurbs(lifted) = &si else {
                 panic!("a described NURBS lifted to another variant");
             };
@@ -2243,7 +2276,7 @@ mod tests {
         /// NaI in → NaI out.
         #[test]
         fn poison_propagates_at_interval() {
-            let si = all_surfaces()[1].1.map_scalar(geom_core::lift::Embed);
+            let si = all_surfaces()[1].1.fixture_at(geom_core::lift::Embed);
             let p = si.eval(Interval::from_f64(f64::NAN), Interval::zero());
             assert!(p.x.is_poison() && p.y.is_poison() && p.z.is_poison());
         }

@@ -2,12 +2,11 @@
 id: a-construction-whose-centre-runs-off-still-stores-a-centre
 kind: unit
 title: a construction whose centre runs off still stores a centre: four mints hold a point of their arc
-status: parked
+status: open
 opened: 2026-11-22
 priority: P1
 cost: H
 refs: [7258, 7203]
-blocked_on: [a-section-conic-is-anchored-at-a-general-point-of-its-arc, the-cone-sections-chart-image-and-its-kin-are-stated-from-the-conics-centre, the-certified-lanes-harmonics-of-a-conic-are-formed-about-its-centre]
 ---
 
 
@@ -68,3 +67,10 @@ The mint is accepted on the centre datum's caller list holding only reporters of
 ## Moved to CONIC (2026-11-23)
 
 Moved from ONEROUND by `git mv` when that track was split on Ev's answer to PR 7523 (`work/conic/log.md`); the id and the body above are unchanged.
+
+## Unparked (2026-12-14, CONIC orchestrator)
+
+Its last blocker, `a-section-conic-is-anchored-at-a-general-point-of-its-arc`,
+closes with PR 9159: a conic can now be held at a general point of its arc.
+The row is open for the next sitting; none was started in this one (wind-down).
+

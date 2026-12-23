@@ -766,7 +766,7 @@ where
         + geom_core::CertifiedBounds,
 {
     let cfg = editor_core::ChecksConfig {
-        connectedness: editor_core::Severity::Off,
+        connectedness: editor_core::Advisory::Off,
         unproven_coincidence: editor_core::Advisory::Off,
         unused: editor_core::Advisory::Off,
         ..editor_core::ChecksConfig::default()
@@ -4438,6 +4438,16 @@ pub fn section_ids(doc: &ProfileDoc, loft: RecipeNodeId) -> Vec<editor_core::Sec
         .and_then(Node::loft_section_ids)
         .and_then(|ids| ids.into_iter().collect())
         .unwrap_or_else(|| panic!("{loft:?} is a loft whose sections carry ids"))
+}
+
+/// The pair of face points a clearance witness carries.
+///
+/// # Panics
+///
+/// When the witness is a point of one seat in the other's material.
+pub fn pair(w: &editor_core::clearance::Witness) -> &editor_core::clearance::GeometryWitness {
+    w.pair()
+        .unwrap_or_else(|| panic!("a pair of face points: {:?}", w.evidence))
 }
 
 /// **A clearance at `bounds` between two selections over `leaf`, asked

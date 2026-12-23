@@ -411,14 +411,18 @@ impl Chain {
                     .map(|k| {
                         #[allow(clippy::cast_precision_loss)]
                         let s = k as f64 / samples as f64;
-                        let uv = row.pcurve.eval(enter + (exit - enter) * s);
+                        let uv = row.image.eval(enter + (exit - enter) * s);
                         (uv.x, uv.y)
                     })
                     .collect()
             })
             .collect();
         Self {
-            forms: lift.rows().iter().map(|row| form(&row.pcurve)).collect(),
+            forms: lift
+                .rows()
+                .iter()
+                .map(|row| form(row.image.stored_form()))
+                .collect(),
             decks: lift.rows().iter().map(|row| row.lift).collect(),
             winding: lift.winding().expect("a whole loop has a winding").deck,
             closes: lift.closes_in_chart(),
@@ -470,6 +474,12 @@ impl Chain {
         }
         out
     }
+}
+
+/// The orientation a closed polygon draws, read exactly.
+fn orientation(poly: &[(f64, f64)]) -> Option<geom_brep::PolygonOrientation> {
+    let points: Vec<[f64; 2]> = poly.iter().map(|&(u, v)| [u, v]).collect();
+    geom_brep::PolygonOrientation::of_polygon(&points)
 }
 
 /// Twice the signed area of a closed polygon.
@@ -562,7 +572,7 @@ fn loops_of(name: &str, body: &Body<f64>, samples: usize) -> Vec<LoopFact> {
                 body: name.to_owned(),
                 face: fk,
                 chart,
-                sense: face.sense,
+                sense: face.sense.same_sense(),
                 ring,
                 seam,
                 chain: Chain::read(body, lk, samples),
@@ -905,7 +915,9 @@ fn not_closing(facts: &[LoopFact]) -> Vec<String> {
         if crossings(&poly) != (0, 0) {
             fail("the polygon is not simple");
         }
-        if (shoelace(&poly) > 0.0) != (f.sense == f.ring.is_none()) {
+        if (orientation(&poly) == Some(geom_brep::PolygonOrientation::CounterClockwise))
+            != (f.sense == f.ring.is_none())
+        {
             fail("the polygon is wound against the face");
         }
         let boxed = c
@@ -1182,7 +1194,7 @@ fn the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon() {
                     && c.inner_joints(f.chart) == [Joint::Meets; 3]
                     && poly.len() == 4 * samples
                     && crossings(&poly) == (0, 0)
-                    && shoelace(&poly) < 0.0
+                    && orientation(&poly) == Some(geom_brep::PolygonOrientation::Clockwise)
                     && !c.window,
                 "{} at {samples} an edge: crossings {:?}, 2A {}\n{}",
                 f.body,

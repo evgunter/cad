@@ -249,11 +249,30 @@ pub fn box_with_approx_cap(d: f64, target: f64) -> (Body<f64>, FaceKey) {
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    assert!(
-        matches!(approx, Surface::Approx(_)),
-        "the door mints the variant"
-    );
-    box_with_spline_cap(approx)
+    box_with_spline_cap(fitted(&approx, target))
+}
+
+/// A plain slot on `surface`, which is not an approximating one.
+pub fn plain(surface: Surface<f64>) -> topo::SurfaceSlot<f64> {
+    topo::SurfaceSlot::plain(surface).expect("a plain chart")
+}
+
+/// The slot of a fitted offset, its certificate derived on it at the
+/// `target` it was fitted to (`SurfaceSlot::forged_for_tests`: the
+/// derivation is the kernel's, the target the fixture's), held as
+/// decided there. A finish reads it where the target is the run's ε and
+/// derives it everywhere else.
+pub fn fitted(approx: &geom_brep::CertifiedOffset, target: f64) -> topo::SurfaceSlot<f64> {
+    topo::SurfaceSlot::forged_for_tests(approx.spec(), |d, f, w| {
+        geom_brep::certify_offset_over_at(d, f, w, target, band()).map(|c| {
+            let at = geom::OffsetClassification {
+                tolerance: target,
+                band: band(),
+            };
+            (c, at)
+        })
+    })
+    .expect("the fit certifies at the target it was fitted to")
 }
 
 /// **A box whose top cap wears `chart`, a spline chart of the cap plane
@@ -261,16 +280,16 @@ pub fn box_with_approx_cap(d: f64, target: f64) -> (Body<f64>, FaceKey) {
 /// [`box_with_approx_cap`] runs, for any chart with that
 /// parameterization: a [`planar_patch`] at `z = 1` as plain `Nurbs`, or
 /// its certified `Approx`.
-pub fn box_with_spline_cap(chart: Surface<f64>) -> (Body<f64>, FaceKey) {
+pub fn box_with_spline_cap(chart: topo::SurfaceSlot<f64>) -> (Body<f64>, FaceKey) {
     let mut body = unit_box();
     let face = top_face(&body);
     // Lifts RechartStrandsDescriptions: the spline chart goes on first; the edges are re-described on it after.
     let surface = body
         .set_face_surface_unvouched_for_tests(
             face,
-            FaceSurface::New {
-                surface: chart,
-                sense: true,
+            FaceSurface::Slot {
+                slot: chart,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the attach-layer door accepts a live face");
@@ -358,7 +377,7 @@ pub fn box_with_bumped_cap(bump: f64) -> (Body<f64>, FaceKey) {
         }
     }
     let cap = NurbsSurface::new(kv.clone(), kv, control, vec![1.0; 9]).unwrap();
-    box_with_spline_cap(Surface::Nurbs(Arc::new(cap)))
+    box_with_spline_cap(plain(Surface::Nurbs(Arc::new(cap))))
 }
 
 /// Every NURBS wall of `body`, keyed.
@@ -400,30 +419,51 @@ pub struct ReattachRefusal {
 /// kernel's own formula (`geom_brep::certify`'s iso arm), replicated
 /// so the fixture has a NUMBER where the refusal gives a verdict.
 fn iso_residual(body: &Body<f64>, spec: &EdgeCurveSpec<f64>) -> Option<f64> {
-    let geom_brep::EdgeDescriptionSpec::Chart {
-        surface,
-        image: Some(ref image),
-        ..
-    } = spec.description
-    else {
-        return None;
-    };
+    match spec.description {
+        geom_brep::EdgeDescriptionSpec::Chart {
+            surface,
+            image: Some(ref image),
+            ..
+        } => image_residual(body, spec, surface, image),
+        // A shared row is an image on each wall: the larger residual is
+        // the one the re-attach classifies first.
+        geom_brep::EdgeDescriptionSpec::Intersection {
+            pair,
+            selector:
+                geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(ref row)),
+        } => pair
+            .keys()
+            .into_iter()
+            .zip(row.images())
+            .filter_map(|(surface, image)| image_residual(body, spec, surface, image))
+            .reduce(f64::max),
+        _ => None,
+    }
+}
+
+/// [`iso_residual`] of `spec`'s carrier against its iso-line `image` on
+/// `surface`.
+fn image_residual(
+    body: &Body<f64>,
+    spec: &EdgeCurveSpec<f64>,
+    surface: SurfaceKey,
+    image: &topo::Pcurve<f64>,
+) -> Option<f64> {
     let (p0, pl) = image.iso_line_form()?;
-    let (u, v0, v1) = (
-        p0.x,
-        p0.y + pl.y * spec.param_start,
-        p0.y + pl.y * spec.param_end,
-    );
+    // A column holds `u` and a row `v`: the held coordinate's velocity is
+    // zero, so its end values are its point's, bit for bit.
+    let (a, b) = (p0 + pl * spec.param_start, p0 + pl * spec.param_end);
     let s = body.get_surface(surface).ok()?;
     let n = f64::from(geom_brep::CERT_SAMPLES - 1);
     let mut worst = 0.0_f64;
     for i in 0..geom_brep::CERT_SAMPLES {
         // The schedule parameter is the KERNEL's own
-        // (`geom_brep::sample_param`), so only the `v` affine map is
+        // (`geom_brep::sample_param`), so only the image's affine map is
         // replicated here — and `reattach_certifies_at` cross-checks
         // even that against the real classifier.
         let t = geom_brep::sample_param(spec.param_start, spec.param_end, i);
-        let v = v0 + (v1 - v0) * (f64::from(i) / n);
+        let f = f64::from(i) / n;
+        let (u, v) = (a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
         worst = worst.max(spec.carrier.eval(t).distance(s.eval(u, v)));
     }
     Some(worst)
@@ -473,17 +513,15 @@ pub fn try_approx_walls(
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 )
             });
-        if let Surface::Approx(a) = &approx {
-            let kv = a.fit().knots_v_f64_interim().knots();
-            fit_interior_v = kv[FIT_DEGREE + 1..kv.len() - (FIT_DEGREE + 1)].to_vec();
-        }
+        let kv = approx.fit().knots_v_f64_interim().knots();
+        fit_interior_v = kv[FIT_DEGREE + 1..kv.len() - (FIT_DEGREE + 1)].to_vec();
         // Lifts RechartStrandsDescriptions: the Approx chart goes on first; the edges are re-described on it after.
         let new = body
             .set_face_surface_unvouched_for_tests(
                 face,
-                FaceSurface::New {
-                    surface: approx,
-                    sense: true,
+                FaceSurface::Slot {
+                    slot: fitted(&approx, target),
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .expect("the attach-layer door accepts a live face");

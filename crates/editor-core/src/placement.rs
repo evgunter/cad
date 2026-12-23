@@ -181,6 +181,8 @@ impl Frame {
             .map_err(|e| AxisRefusal(NodeRefusal::from(e)))?;
         // The value the fraction stands for; the rotation reads the
         // fraction itself.
+        // period: angle — an angle by construction at f64, where Period::angle() would read the
+        // same τ
         let radians = core::f64::consts::TAU * (turns.num() as f64) / (turns.den() as f64);
         Ok(Self {
             columns: Mat3::rotation_about_unit_by(dir, geom_core::Angle::of_turns(radians, turns))
@@ -338,7 +340,7 @@ impl Frame {
         // A reflection is refused first, by its determinant's sign alone.
         if self.determinant() <= 0.0 {
             return Some(FrameFault::NotRigid {
-                check: "transform_rigid_det_plus_one",
+                check: geom_core::RigidCheck::DetPlusOne,
             });
         }
         match RigidMotion::check_rigid(&self.affine_f64()) {
@@ -384,7 +386,7 @@ pub enum FrameFault {
         /// The rigidity check that refused, which
         /// [`geom_core::not_rigid_reading`] puts in words; routing,
         /// never rendered by name.
-        check: &'static str,
+        check: geom_core::RigidCheck,
     },
 }
 
@@ -400,7 +402,7 @@ impl core::fmt::Display for FrameFault {
             Self::NotRigid { check } => write!(
                 f,
                 "is not a rigid motion within its rounding: {}",
-                geom_core::not_rigid_reading(check)
+                geom_core::not_rigid_reading(*check)
             ),
         }
     }

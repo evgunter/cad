@@ -27,7 +27,7 @@
 //! and the trace reads none past the admission (it places a traced step
 //! by its parameter alone); the one caller that places a crossing by its
 //! reach, the boolean's reduce, is not reached at a dual by a document
-//! (`work/boxfinish/no-dual-corpus-document-stores-a-searched-crossing-at-a-dual.md`).
+//! (`work/dualfinish/no-dual-corpus-document-stores-a-searched-crossing-at-a-dual.md`).
 //! Nor can a document plant a candidate its base refuses: a refusal of
 //! the record's fails the record's node, and the dual is refused there
 //! before it runs. Those are geom-brep's `curve_face::store_rows`.

@@ -1,7 +1,9 @@
 //! **M6-3 Leg A acceptance: the loft/sweep BODY assembly** — shape
 //! (iii)'s loft builds, is watertight, and validates tier 3 at rest
-//! (both M6-3 flips exercised: described-NURBS faces pass check 1,
-//! Nurbs-adjacent edges are exempt from check 4 by kind), with every
+//! (described-NURBS faces pass check 1, and check 4 reads the
+//! Nurbs-adjacent edges off the walls' jets, a crease classed only where
+//! the walls' normal bound carries its stations across every span, a
+//! tangency never), with every
 //! wall boundary carrying a stored exact line-in-UV pcurve.
 //!
 //! The acceptance loft is a POLYLINE-profile loft (spec §3): three

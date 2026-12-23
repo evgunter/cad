@@ -198,28 +198,28 @@ fn an_illegal_walk_refuses_at_the_preview_and_at_the_door() {
         ),
         "{refusal}",
     );
-    // The sentence is about the step the author wrote, so it names the
-    // verb the way they wrote it — `profile::Verb`'s own `Display`,
-    // which is the word the row's combo offers — and not the variant
-    // identifier, which is what the table-COORDINATE sentence renders
-    // (`profile`'s `ReplayError`).
+    // The sentence is about the step the author picked, so it names the
+    // verb by the phrase the row's menu offers
+    // (`viewer::sketch::verb_phrase`) — not the method name `tangent`,
+    // nor the variant identifier, which is what the table-COORDINATE
+    // sentence renders (`profile`'s `ReplayError`) — and it is the
+    // sentence the menu greys that choice with
+    // (`viewer::sketch::not_well_typed`), behind the step it is about.
     let said = refusal.to_string();
-    assert!(said.contains("tangent"), "{said}");
-    assert!(!said.contains("Tangent"), "{said}");
-    // The refusal is the sentence the row's verb combo greys `tangent`
-    // with there (`viewer::sketch::not_well_typed`), behind the step
-    // it is about.
     assert_eq!(
         said,
         format!(
             "loop 0 step 1: {}",
-            viewer::sketch::not_well_typed(Verb::Tangent, TipState::PlainPoint)
+            viewer::sketch::not_well_typed(
+                viewer::sketch::verb_phrase(Verb::Tangent),
+                TipState::PlainPoint
+            )
         ),
     );
     assert_eq!(
         said,
-        "loop 0 step 1: tangent is not well-typed here — the tip is a bound position with no \
-         incoming tangent",
+        "loop 0 step 1: continue smoothly is not well-typed here — the tip is a bound position \
+         with no incoming tangent",
     );
 
     let mut session = session(tol);
@@ -244,7 +244,7 @@ fn an_illegal_walk_refuses_at_the_preview_and_at_the_door() {
 /// The two halves are the point. A path is written one step at a time,
 /// so refusing to draw it until the last step lands is a preview that
 /// arrives when it is no longer needed — the chain is therefore
-/// replayed under a provisional close and marked open, and the legs
+/// replayed as the open path it is and marked open, and the legs
 /// that were authored are exactly the legs that come back. What does
 /// NOT move is the door: a program that does not close is not a loop,
 /// and the edit refuses it as it always did.
@@ -269,9 +269,8 @@ fn an_unclosed_chain_draws_its_authored_legs_and_still_refuses_at_the_door() {
         "the chain has no closing verb, and the preview says so",
     );
     assert!(drawn.has_unfinished_chain());
-    // The authored vertices, and ONLY those: the provisional
-    // `line_to Start` contributes no point of its own, so the polyline
-    // is the three legs the person wrote.
+    // The authored vertices, and ONLY those: the polyline is the legs
+    // the person wrote.
     assert_eq!(
         drawn.loops[0].points,
         vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
@@ -296,17 +295,15 @@ fn an_unclosed_chain_draws_its_authored_legs_and_still_refuses_at_the_door() {
     );
 }
 
-/// **A chain whose provisional close is ill-typed, with nothing
-/// before its tip to draw, reports the ORIGINAL refusal.**
+/// **A chain with no side ended yet draws nothing and reports the
+/// ORIGINAL refusal.**
 ///
 /// `at` then `angle` binds a position and a direction over a plain
-/// point, and no `line_to` is well-typed there — so the close the
-/// preview appends to draw an unfinished chain cannot be walked, and no
-/// shorter prefix draws either: a lone `at` encloses nothing. The
-/// refusal a reader gets is the end-of-program one naming that tip,
-/// about the program they wrote, never one about a step nobody
-/// authored. With legs before such a tip, the legs are drawn and the
-/// same refusal is said beside them (the profile pane's rows).
+/// point: a side with a start and no end, so no leg. The refusal a
+/// reader gets is the end-of-program one naming that tip, about the
+/// program they wrote, never one about a step nobody authored. With legs
+/// before such a tip, the legs are drawn and the same refusal is said
+/// beside them (the profile pane's rows).
 #[test]
 fn an_unclosable_chain_reports_the_refusal_for_the_program_that_was_written() {
     let tol = Tol::witness();
@@ -553,9 +550,8 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
         .iter()
         .map(|&at| cut.loops[0].points[at])
         .collect();
-    // Through the `continue_to`: the provisional close after it is the
-    // seam, which the preview spells declared, as the lattice does, so
-    // the drawn tip is where the refused close leaves from.
+    // Through the `continue_to`: the drawn tip is where the refused
+    // close leaves from.
     assert_eq!(
         before,
         [

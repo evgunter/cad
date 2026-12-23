@@ -13,7 +13,7 @@ use geom_core::{Decide, Point2, Real, Tol, UnitVec2};
 use super::{Ends, HasPos, NoAng, PartialPath, PathError, WithIncoming};
 use crate::path::program::Step;
 use crate::structure::ReplayStructure;
-use crate::{ConstructedSegment, Link, Segment};
+use crate::{ConstructedSegment, Link};
 
 /// **A planar open chain of line and arc legs**, as a PATHS program
 /// that ends at a leg end lowers it.
@@ -52,14 +52,14 @@ pub struct Leg<T: Real> {
 }
 
 impl<T: Real> Leg<T> {
-    /// The leg's length, measured from its stored form: a line's chord
-    /// between its two stored endpoints, an arc's radius times the
-    /// magnitude of its sweep.
+    /// The leg's length, read from its stored form: a line's recorded
+    /// length ([`crate::Stride`]), an arc's radius times the magnitude
+    /// of its sweep.
     #[must_use]
     pub fn length(&self) -> T {
-        match self.segment.segment() {
-            Segment::Line => (self.to - self.from).norm_squared().sqrt(),
-            Segment::Arc(arc) => arc.radius * arc.sweep.abs(),
+        match self.segment {
+            ConstructedSegment::Line { stride } => stride.length(),
+            ConstructedSegment::Arc { arc, .. } => arc.radius * arc.sweep.abs(),
         }
     }
 }

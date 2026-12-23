@@ -163,17 +163,60 @@ impl Deck {
         periods: crate::pcurves::ChartPeriods<T>,
     ) -> Option<Pcurve<T>> {
         let mut out = if self.twin {
+            // chart-branch: mover — Deck::apply, the lift's own mover of an image by a decided
+            // element
             crate::pcurves::sphere_twin(surface, image)?
         } else {
             image.clone()
         };
         if self.v != 0 {
-            out = crate::pcurves::shift_v_branch(&out, self.v, periods.v()?);
+            // chart-branch: mover — Deck::apply, the lift's own mover of an image by a decided
+            // element
+            out = crate::pcurves::shift_v_branch(&out, self.v, periods.v()?)?;
         }
         if self.u != 0 {
-            out = out.shift_branch(self.u, periods.u()?);
+            // chart-branch: mover — Deck::apply, the lift's own mover of an image by a decided
+            // element
+            out = out.shift_branch(self.u, periods.u()?)?;
         }
         Some(out)
+    }
+
+    /// `image` on the sheet this element names, as a lift holds it
+    /// ([`geom_brep::LiftedImage`]): an image that takes a map moved
+    /// by [`Deck::apply`], and a fit, which nothing maps (DL5.3), kept as
+    /// stored beside the chart translation the element names. A fit on the
+    /// sheet it is stored on is placed there as it is. `None` where the
+    /// element does not apply ([`Deck::apply`]'s), and for a twin met by
+    /// a fit (a sphere chart holds none).
+    #[must_use]
+    pub(crate) fn lifted<T: Decide>(
+        self,
+        image: &Pcurve<T>,
+        surface: &Surface<T>,
+        periods: crate::pcurves::ChartPeriods<T>,
+    ) -> Option<geom_brep::LiftedImage<T>> {
+        use geom_brep::LiftedImage;
+        if !matches!(image, Pcurve::Fitted(_)) {
+            return self.apply(image, surface, periods).map(LiftedImage::Placed);
+        }
+        if self == Self::IDENTITY {
+            return Some(LiftedImage::Placed(image.clone()));
+        }
+        if self.twin {
+            return None;
+        }
+        // A count on a channel with no period names no sheet.
+        let along = |k: i32, period: Option<geom_brep::Period<T>>| match (k, period) {
+            (0, _) => Ok(None),
+            (k, Some(period)) => Ok(Some((k, period))),
+            (_, None) => Err(()),
+        };
+        let (u, v) = (
+            along(self.u, periods.u()).ok()?,
+            along(self.v, periods.v()).ok()?,
+        );
+        Some(LiftedImage::shifted(image, u, v))
     }
 }
 
@@ -339,11 +382,13 @@ mod tests {
     /// A kill's sum is the composition along the bridged path.
     #[test]
     fn a_kill_sums_its_two_elements() {
+        // chart-branch: maker — the type's own algebra's rows
         let a = JointElement(Deck {
             u: 1,
             v: 0,
             twin: false,
         });
+        // chart-branch: maker — the type's own algebra's rows
         let b = JointElement(Deck {
             u: -1,
             v: 1,
@@ -351,6 +396,7 @@ mod tests {
         });
         assert_eq!(
             a.then(b),
+            // chart-branch: maker — the type's own algebra's rows
             JointElement(Deck {
                 u: 0,
                 v: 1,
@@ -358,6 +404,7 @@ mod tests {
             })
         );
         for deck in all() {
+            // chart-branch: maker — the type's own algebra's rows
             let e = JointElement(deck);
             assert_eq!(e.inverse().inverse(), e, "{e:?}");
             assert_eq!(e.then(e.inverse()), JointElement::IDENTITY, "{e:?}");

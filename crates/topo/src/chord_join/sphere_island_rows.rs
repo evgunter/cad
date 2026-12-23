@@ -4,7 +4,8 @@
 //! closing chord's plane, the shape the sphere's first reading refused.
 //! Each row is a fixed draw of islands — its seed is a fixture
 //! identifier, every draw at three frames and three scales (1, 1e-3,
-//! 1e3) — not a counterexample search.
+//! and 9e2, a sphere the session box holds about each frame's
+//! origin) — not a counterexample search.
 
 use super::*;
 use crate::construction::MevSite;
@@ -96,7 +97,7 @@ fn spec(body: &mut Body<f64>, surface: SurfaceKey, a: &Arc3) -> EdgeCurveSpec<f6
 
 /// A face of the sphere between the latitudes ±0.97 and the meridians
 /// at azimuths ±2.9.
-fn sheet(s: Sph, sense: bool) -> (Body<f64>, FaceKey, SurfaceKey) {
+fn sheet(s: Sph, sense: geom_brep::FaceSense) -> (Body<f64>, FaceKey, SurfaceKey) {
     // The loop rule ([`super::island_rows`]).
     let (lo, hi, t) = (-0.97, 0.97, super::island_rows::loop_start(sense, 2.9));
     let mut body = Body::<f64>::new();
@@ -331,7 +332,7 @@ fn a_random_sphere_island_winds_as_its_stereographic_oracle_does() {
     let (target, mut stood) = (36, 0);
     while built < target {
         let f = frames()[built % 3];
-        let r = [1.0, 1e-3, 1e3][(built / 3) % 3];
+        let r = [1.0, 1e-3, 9e2][(built / 3) % 3];
         let s = Sph { f, r };
         let Some(island) = random_island(s, &mut rng) else {
             continue;
@@ -372,7 +373,11 @@ fn a_random_sphere_island_winds_as_its_stereographic_oracle_does() {
                     let m = first.carrier.mid_point(0.0, first.end);
                     let travel = first.carrier.deriv(0.5 * first.end);
                     let radial = (m - f.o) / r;
-                    let outward = geom_brep::OutwardNormal::from_chart(radial, sense).vec();
+                    let outward = geom_brep::OutwardNormal::from_chart(
+                        radial,
+                        geom_brep::FaceSense::of_same_sense(sense),
+                    )
+                    .vec();
                     let left = outward.cross(travel).normalize();
                     let x = m + left * (1e-4 * r);
                     let x = f.o + (x - f.o).normalize() * r;
@@ -381,7 +386,8 @@ fn a_random_sphere_island_winds_as_its_stereographic_oracle_does() {
                     } else {
                         Sign::Negative
                     };
-                    let (mut body, face, key) = sheet(s, sense);
+                    let (mut body, face, key) =
+                        sheet(s, geom_brep::FaceSense::of_same_sense(sense));
                     assert_island_in_face(&body, face, s, &island);
                     let ring = empty_ring(&mut body, face, island.corners[c]);
                     let mut halves: Vec<crate::construction::MevCreated> = Vec::new();
@@ -418,7 +424,7 @@ fn a_random_sphere_island_winds_as_its_stereographic_oracle_does() {
     }
     if stood > 0 {
         test_utils::vacuity::stood_down(
-            "a sphere island at scale 1e-3 or 1e3",
+            "a sphere island at scale 1e-3 or 9e2",
             "its smallest feature is within ten thousand coincidence widths at this ε, or \
              its arcs, built in f64, certify their ends only to about 1e-13 of its size",
         );
@@ -440,7 +446,7 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
     let (target, mut stood) = (18, 0);
     while built < target {
         let f = frames()[built % 3];
-        let r = [1.0, 1e-3, 1e3][(built / 3) % 3];
+        let r = [1.0, 1e-3, 9e2][(built / 3) % 3];
         let s = Sph { f, r };
         let Some(island) = random_island(s, &mut rng) else {
             continue;
@@ -479,7 +485,7 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
         }
         let n = island.corners.len();
         for c in 0..n {
-            let (mut body, face, key) = sheet(s, true);
+            let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
             assert_island_in_face(&body, face, s, &island);
             let ring_in = empty_ring(&mut body, face, pin);
             let ring_out = empty_ring(&mut body, face, pout);
@@ -512,7 +518,15 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
             let chord = back.edge(s, (n - c) % n);
             let cs = spec(&mut body, key, &chord);
             let made = body
-                .mef(site, cs, FaceSurface::Shared { key, sense: true }, tol())
+                .mef(
+                    site,
+                    cs,
+                    FaceSurface::Shared {
+                        key,
+                        sense: geom_brep::FaceSense::ALONG,
+                    },
+                    tol(),
+                )
                 .unwrap();
             let remainder = body.get_half_edge(after).unwrap().parent_loop;
             let mut joiner = ChordJoiner::new(band());
@@ -534,7 +548,7 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
     }
     if stood > 0 {
         test_utils::vacuity::stood_down(
-            "a sphere island at scale 1e-3 or 1e3",
+            "a sphere island at scale 1e-3 or 9e2",
             "its smallest feature is within ten thousand coincidence widths at this ε, or \
              its arcs, built in f64, certify their ends only to about 1e-13 of its size",
         );
@@ -585,7 +599,7 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
     let (mut asserted, mut distinct) = (0, false);
     for delta in thin_offsets() {
         let (island, _) = thin_lune(s, delta);
-        let (mut body, face, key) = sheet(s, true);
+        let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
         assert_island_in_face(&body, face, s, &island);
         let ring = empty_ring(&mut body, face, island.corners[0]);
         let run_edge = spec(&mut body, key, &island.edge(s, 0));
@@ -605,7 +619,7 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
         let (t0, t1) = (closing.param_start, closing.param_end);
         let q = closing.carrier.mid_point(t0, t1);
         let left = quadric
-            .outward(q, true)
+            .outward(q, geom_brep::FaceSense::ALONG)
             .cross(closing.carrier.deriv(geom::mid_param(t0, t1)) * (t1 - t0));
         let mut arcs = run_loop_arcs(
             &body,
@@ -667,7 +681,7 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
     for delta in thin_offsets() {
         let (island, _) = thin_lune(s, delta);
         let p = s.polar(0.3 + 0.5 * delta, 0.5 * PI);
-        let (mut body, face, key) = sheet(s, true);
+        let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
         assert_island_in_face(&body, face, s, &island);
         empty_ring(&mut body, face, p);
         let ring = empty_ring(&mut body, face, island.corners[0]);
@@ -687,7 +701,10 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
             .mef(
                 MefSite::Chords { he1: h, he2: after },
                 chord,
-                FaceSurface::Shared { key, sense: true },
+                FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
                 tol(),
             )
             .unwrap();
@@ -748,13 +765,13 @@ fn a_sphere_closed_on_a_slit_has_no_trim() {
             let s = Sph { f, r: 1.0 };
             let mut body = Body::<f64>::new();
             let (a, b) = (s.at(-1.0, z), s.at(1.0, z));
-            let seed = body.mvfs(a, true).unwrap();
+            let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
             let surface = body
                 .set_face_surface(
                     seed.face,
                     FaceSurface::New {
                         surface: s.surface(),
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
                 .unwrap();
@@ -801,7 +818,7 @@ fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
         f: frames()[0],
         r: 1.0,
     };
-    let (mut body, face, key) = sheet(s, true);
+    let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
     let p = |az: f64, z: f64| s.at(az, z);
     let ring = empty_ring(&mut body, face, p(-0.1, 0.3));
     let e = spec(
@@ -840,7 +857,10 @@ fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
                 he2: after,
             },
             cs,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
             tol(),
         )
         .unwrap();

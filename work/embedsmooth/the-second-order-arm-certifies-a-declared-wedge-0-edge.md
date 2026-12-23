@@ -6,7 +6,7 @@ status: open
 opened: 2026-10-28
 priority: P2
 cost: H
-design: true
+refs: [9191, 8634, 8533, 8624, tier-3-reads-a-spline-faces-wedge-from-its-jet]
 ---
 
 
@@ -123,7 +123,7 @@ spike's list holds but one.
 **What remains, and why this row stays open:** a pair neither of whose
 faces is a plane, cylinder, sphere or cone (`implicit_of`) has no `ψ` and
 refuses at once, as before. Witness:
-`a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind` (NURBS loft,
+`a_cusp_loft_passes_with_its_nurbs_seam_unjudged` (NURBS loft,
 `Uncertified { Edge(9v1), SecondOrder }`, unchanged). The spike measured
 its enclosure decided at depth 23 with the surfaces' own normal
 curvatures, so the reading exists; what is missing is a separator.
@@ -150,15 +150,15 @@ Results:
 
 **The refusals are:**
 
-- `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind`:
+- `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged`:
   `Edge(9v1)`, faces `5v1`/`6v1`. The lune is lofted between two equal
   sections, so the seam is the vertical line through the cusp point.
   `injective` from the suite's own helper refuses the same way in
   0.28 s (78 splits, 33 certified). The `Interval` loft of the lune
   panicked in the probe, and that was not traced. The editor twin
-  `m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged_by_kind`
+  `m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged`
   refuses the same way.
-- `a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged_by_kind`:
+- `a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`:
   `Edge(6v1)`, faces `4v1`/`5v1`, in both orders. The seam is a cusp at
   one section and a corner at the other.
 
@@ -204,10 +204,40 @@ these options:
 
 Coupled with any of the four: `end_parted` reads a piece's zero only
 along edges that tier 3 classes `End` or `Seam` (`tangent_along`). Tier 3
-exempts a spline-beside edge by kind, so it would have to class these
-edges, or the arm would have to take the cusp test's reading in its
+classes no spline-beside edge its stations agree on (PR 9264: no bound
+carries the stations' reading across the spans,
+`a-spline-faces-smooth-edge-walk-carries-no-drift-bound`), so it would
+have to class these edges, or the arm would have to take the cusp test's reading in its
 place. The sibling row
 `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator`
 holds the same fork for a G1 seam. The witnesses here rule out that
 row's options 1 (the graph's value) and 3 (one net across a knot) for a
 wedge-0.
+
+## Weighed by two designers; put to Ev in `[ev]` PR 9191 (2026-12-13)
+
+Agreed, decided by existing rulings: the arm is built on PR 8634. Its
+separator for a pair with no implicit carrier is `Psi::Quadric`, the
+mean of the two faces' osculating paraboloids at the shared edge, with
+a carrier tried first. It is entered where the order-one enclosure
+holds zero. Witness 2 is read by the depth. `cusp`, `Outcome::Cusp`
+and `CUSP_DEPTH` retire after a census.
+
+Ev's call, open on PR 9191: tier 3 reads every face's wedge and κ_rel
+from its parametric jet, so the by-kind exemption of spline-beside
+edges retires (check 4, `rim_wedge`), with a census. Also the order:
+that change first, or the arm first under an interim band guard on an
+unclassed edge. And a minor confirmation on a crease closing to wedge
+0 at a tied vertex.
+
+## Decided (Ev, PR 9191, 2026-12-14)
+
+Ev approved: tier 3 reads a spline face's wedge from its jet
+(`tier-3-reads-a-spline-faces-wedge-from-its-jet`, P1), and the tied
+vertex is legal where jet-determinate. No preference on order; the
+orchestrator orders that row first, so this arm needs no interim guard.
+This row then builds the arm as agreed: on PR 8634's sign-and-depth
+readings, `Psi::Quadric` (the mean of the two faces' osculating
+paraboloids) where no carrier reads, entered where the order-one
+enclosure holds zero, witness 2 read by the depth, and `cusp` /
+`CUSP_DEPTH` retired after a census. It waits on that row and on 8634.

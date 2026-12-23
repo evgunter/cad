@@ -96,9 +96,8 @@ impl<T: Real> EllipseGauge<T> {
     }
 
     /// The gauge of the ellipse `x + A·(cos t − cos θ) + B·(sin t − sin θ)`,
-    /// read from its point `x` at `θ`.
-    pub(crate) fn through(x: Point3<T>, theta: T, a: Vec3<T>, b: Vec3<T>) -> Self {
-        let (sin, cos) = theta.sin_cos();
+    /// read from its point `x` at `θ`, given as its `(sin θ, cos θ)`.
+    pub(crate) fn through(x: Point3<T>, (sin, cos): (T, T), a: Vec3<T>, b: Vec3<T>) -> Self {
         Self::read_from(x, (cos, sin), T::zero(), T::zero(), a, b)
     }
 
@@ -117,7 +116,7 @@ impl<T: Real> EllipseGauge<T> {
         }
     }
 
-    /// The least semi-axis `σ` (`embed/near-run`'s piece form reads it).
+    /// The least semi-axis `σ` (`geom_brep::NearRun`'s ellipse piece reads it).
     #[must_use]
     pub fn sigma(&self) -> T {
         self.sigma
@@ -168,7 +167,7 @@ impl<T: Real> EllipseGauge<T> {
     /// Cramer step as [`Self::distance_below`]: the point read from's
     /// coordinates plus the foot's offsets. Each is affine in `p`, so
     /// along a segment each runs affinely between its values at the
-    /// ends (`embed/near-run`'s piece form reads that). Where the
+    /// ends (`geom_brep::NearRun`'s ellipse piece reads that). Where the
     /// determinant is not positive the values are read over a stand-in
     /// and mean nothing; [`Self::sigma`] is then zero.
     #[must_use]

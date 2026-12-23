@@ -5,9 +5,7 @@
 //! The reader is `test_utils::source::predicate_census`, the tree's one
 //! home for this walk, and the checks every roster makes of it are
 //! `test_utils::source::roster_violations` — the harness every crate's
-//! roster runs, and the one the tree-wide coverage row
-//! (`test-utils/tests/predicate_name_coverage.rs`) asks a deciding crate
-//! for. It reads a name at a `decide*` call, or out of a carrier
+//! roster runs. It reads a name at a `decide*` call, or out of a carrier
 //! declared in [`CARRIERS`]. **What it cannot read it reports**, and
 //! each is a red row here: a site whose name is a `const` this file does
 //! not declare, an indirect site not in [`INDIRECT`] (keyed by the `fn`

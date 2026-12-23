@@ -46,7 +46,7 @@ the document IS.
 `update_references` moves a pin at its sites.
 
 The advisory CHECKS registry is `run_checks`: a report over an
-evaluated document — component counts, unproven coincidences, and
+evaluated document — bodies in pieces, unproven coincidences, and
 whether it is valid at rest — that gates nothing. `evaluate` does not run it and no finding stops
 anything; `enforce_checks` is the one door that turns findings the
 caller marked `Severity.Error` into a refusal, which is how a program
@@ -550,16 +550,14 @@ class TessellateError(PncadError):
     `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
     `unsupported_curve`, `domain_unread`, `missing_entity`,
     `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
-    `rounding_unresolved`, `triangulation`, `self_touching_trim_loop`
-    or `unresolved_winding`.
+    `triangulation`, `self_touching_trim_loop` or `unresolved_winding`.
 
     The offending face or edge is an arena KEY and does not cross, so
     what a caller reads beside the tag is the arm's NUMBERS, always
     present and `None` where inapplicable: `value` (the refused
-    budget, the overflowed count, the refused step, the unabsorbed
-    rounding allowance, or an unresolved triangle's height over its
-    longest side), `bound` / `requested`
-    (a failed deviation certificate against the budget it was checked
+    budget, the overflowed count, the refused step, or an unresolved
+    triangle's height over its longest side), `bound` / `requested` (a
+    failed deviation certificate against the budget it was checked
     to; for `unresolved_winding`, `bound` is the rounding allowance the
     height does not exceed), and `note` (the arm's own prose about
     which lane would be needed)."""
@@ -573,8 +571,11 @@ class TessellateError(PncadError):
 class StlError(PncadError):
     """An STL export refused.
 
-    `variant` is `degenerate_triangle`, `index_out_of_range`,
-    `too_many_triangles`, `io` or `not_utf8` from the writers, or
+    `variant` is, from the writers' door (the read of whether each
+    solid's mesh bounds a region, on the coordinates the file holds):
+    `unbalanced_edge`, `winding`, `triangle_side`, `index_out_of_range` or
+    `not_finite`; from the writers: `degenerate_triangle`,
+    `too_many_triangles`, `io` or `not_utf8`; or
     `solid_name_unrepresentable`, `binary_header_too_long` or
     `binary_header_sniffs_ascii` from the two validated option values
     — which are keyword arguments here, so they refuse the same call
@@ -582,11 +583,21 @@ class StlError(PncadError):
 
     The arm's payload rides beside it: `triangle` (the offending
     facet's three position indices), `index` (a position index out of
-    range), `count` (a triangle count binary STL cannot number),
-    `character` (the character the `solid <name>` grammar does not
-    admit), `len` (the header's byte length), and `detail` — the
-    underlying reporter's own words, whether that reporter is the
-    output sink or the UTF-8 decoder.
+    range, or one with no finite `f32` coordinates), `count` (a
+    triangle count binary STL cannot number), `character` (the
+    character the `solid <name>` grammar does not admit), `len` (the
+    header's byte length), and `detail` — the underlying reporter's
+    own words, whether that reporter is the output sink or the UTF-8
+    decoder.
+
+    A mesh that bounds no region carries `chordal`, the δ it was
+    tessellated at (a finer δ may separate its faces), and what failed:
+    `edge`, its two ends, used `forward` times one way and `backward`
+    the other; or a point `at` on the mesh, beside which points wind
+    `winding` (neither 0 nor 1), or behind and in front of a triangle of
+    patch `patch` wind `behind` and `front` (not 1 and 0). `patches`
+    are the indices `Mesh.patch` takes, of the patches around
+    what failed.
 
     Every field is present on every arm, `None` where that arm does
     not carry it."""
@@ -598,6 +609,18 @@ class StlError(PncadError):
     character: Optional[str]
     len: Optional[int]
     detail: Optional[str]
+    chordal: Optional[Length]
+    edge: Optional[
+        tuple[tuple[Length, Length, Length], tuple[Length, Length, Length]]
+    ]
+    forward: Optional[int]
+    backward: Optional[int]
+    at: Optional[tuple[Length, Length, Length]]
+    winding: Optional[int]
+    patch: Optional[int]
+    behind: Optional[int]
+    front: Optional[int]
+    patches: Optional[list[int]]
 
 class StepImportError(PncadError):
     """A STEP text the importer refused, or one that parsed to a
@@ -647,7 +670,8 @@ class PathError(PncadError):
     one of them — nearest the bracketing anchors first, with `reason`
     one of `behind_incoming_ray`, `behind_arrival_anchor`,
     `offset_carriers_disjoint`, `no_corner_side_candidate`,
-    `anchor_outside_trimmed_extent` or `encloses_leg_carrier`. It is
+    `anchor_outside_trimmed_extent`, `encloses_leg_carrier`,
+    `coincides_with_leg_carrier` or `near_half_turn`. It is
     `None` on every refusal that names no corner."""
 
     variant: str
@@ -3934,6 +3958,25 @@ class DocEdit:
         list refuses `set_members_on_non_list`."""
 
     @staticmethod
+    def set_drawn_on(
+        node: NodeId, frame: _Operand | None, traced: Sequence[_Operand] | None = None
+    ) -> DocEdit:
+        """Put a live profile on a frame, or take it off one: the frame
+        it is drawn on (a datum, or a `PoseDef` such as a face's chart)
+        and the faces it traces, written whole; `frame` `None` makes it
+        free. Every reader of the profile moves with it.
+        `DocEdit.set_param` at its `frame` slot re-points the frame alone.
+
+        Every check `Doc.insert` makes of a profile is remade of the
+        rewritten one: `slot_var_kind`, `would_cycle` for a frame that
+        reads the profile, `reads_its_reader` for one that reads it through
+        a space read by name, `profile_program_refused` for a step reading a
+        trace the new frame and list do not hold (any trace, drawn free).
+        A node that is no profile refuses
+        `set_drawn_on_non_profile`. Raises `ValueError` for faces traced
+        with no frame."""
+
+    @staticmethod
     def set_loft_sections(
         node: NodeId,
         first: tuple[_Operand, SectionId | None],
@@ -4658,11 +4701,25 @@ class Doc:
     def assert_quieting(self, quieting: Quieting) -> NodeId:
         """Author the assertion a check carries (`CheckEvidence.quieting`)
         as one action: a split's unnamed tool named first, the measure,
-        then the assertion, `= 0` over its output; all land or none does.
+        then the assertion holding its output to the claim's bound; all
+        land or none does.
         Answers the assertion's id, the node the quieted finding names.
+        Where this document already holds an assertion that says it, that
+        one is answered and nothing is written; where another count of the
+        same body was written since the checks ran, `EditError` is raised
+        with variant `count_outdated`: one body has one count.
         A `quieting` the checks of another document found raises
         `EditError` with variant `evaluation_of_another_document`; a
         refusal of the insert door raises its own `EditError`."""
+    def recount(self, recount: Recount) -> NodeId:
+        """Write the number a failing count's finding carries
+        (`CheckEvidence.recount`) in its assertion, one edit. Answers the
+        assertion's id, the node the quieted finding names: the same node,
+        its label kept. Where the assertion says the number already, nothing
+        is written. A `recount` the checks of another document found
+        raises `EditError` with variant `evaluation_of_another_document`,
+        and one whose assertion says anything but `recount.was` raises it
+        with variant `count_outdated`."""
     def place(
         self,
         source: _BodyArg,
@@ -5788,7 +5845,7 @@ class Body:
         A measurement that cannot be made raises `ValidationError` with
         `reason == "mass_properties_failed"` and `measure_refusal`
         naming which: `"face"`, `"ring_on_curved_face"`, `"corrupt"`,
-        `"null_scaffold_edge"`, `"no_outline"` (a face whose outline is a
+        `"no_carrier_edge"`, `"no_outline"` (a face whose outline is a
         single vertex) or `"band"` (no enclosure),
         `"poisoned"` (the predicate's margin could not be read),
         `"resolution_finer_than_eps"`, `"budget"` (a budget under one
@@ -5937,6 +5994,10 @@ class PlacedInstance:
     def transform(self) -> Optional[int]: ...
     @property
     def placement(self) -> Optional[Frame]: ...
+    @property
+    def eps_in(self) -> float:
+        """The input tolerance this solid was read at, in metres: the
+        call's `eps_in`, or the uncertainty the solid's own part declares."""
 
 class ImportReport:
     """What a successful STEP import produced: the body, the gate's own
@@ -6000,16 +6061,23 @@ class Mesh:
         interior grid points."""
 
     @property
+    def chordal(self) -> Length:
+        """δ, the chordal budget the mesh was tessellated at: what a
+        refusal to write it names."""
+
+    @property
     def triangles(self) -> list[tuple[int, int, int]]:
         """Every patch's triangles, concatenated in the fixed export
         order — the same walk the STL writers make, so these and an
         exported file agree facet for facet.
 
         Indices point into `positions`, and the winding is OUTWARD
-        (counterclockwise seen from outside the material). That is
-        what makes a divergence-theorem volume over these triangles
-        POSITIVE for a closed body, and it is already stated in the
-        outward frame: do not re-apply a face sense on top of it."""
+        against each triangle's own face (counterclockwise seen from
+        outside the material), already stated in the outward frame: do
+        not re-apply a face sense on top of it. A divergence-theorem
+        volume over these triangles is the body's where the mesh bounds
+        a region; its sign alone does not say that it does: the STL
+        writers ask it."""
 
     @property
     def patch_count(self) -> int: ...
@@ -6040,7 +6108,9 @@ class Mesh:
     def to_stl_ascii(self, solid_name: Optional[str] = None) -> str:
         """The ASCII STL text, `solid <name>` first line.
 
-        The name is validated, not sanitized: a character outside the
+        Written only where each solid's mesh bounds a region on the
+        coordinates the file holds; otherwise raises `StlError`, naming
+        δ and what failed. The name is validated, not sanitized: a character outside the
         printable ASCII the single-line grammar admits raises
         `StlError`. Omitted, it is the Rust default — the generic part
         name `AsciiOptions` carries, so the file this door writes with
@@ -6049,7 +6119,9 @@ class Mesh:
     def to_stl_binary(self, header: Optional[str] = None) -> bytes:
         """The binary STL bytes.
 
-        `header` is the 80-byte header field's free text —
+        Written only where each solid's mesh bounds a region on the
+        coordinates the file holds; otherwise raises `StlError`, naming
+        δ and what failed. `header` is the 80-byte header field's free text —
         conventionally the producer. A header that does not fit, or
         that would make the file sniff as ASCII STL, raises
         `StlError` rather than being truncated or written. Omitted, it
@@ -6067,6 +6139,24 @@ class Measurement:
     def value(self) -> float: ...
     @property
     def length(self) -> Optional[Length]: ...
+
+class SideChange:
+    """Where a face passes through another, and from which side to
+    which: the box in space holding every point where a path of the
+    first face can meet the second face's carrier, and that carrier's
+    distance at the path's two ends, the first on its positive side and
+    the second on its negative one, verified at `f64`."""
+
+    @property
+    def low(self) -> tuple[Length, Length, Length]:
+        """The box's low corner."""
+    @property
+    def high(self) -> tuple[Length, Length, Length]:
+        """The box's high corner."""
+    @property
+    def distances(self) -> tuple[Length, Length]:
+        """How far the path's two ends stand from the second face's
+        carrier, on its positive side and on its negative one."""
 
 class ClearancePair:
     """Two face points and their distance: the pair a clearance verdict
@@ -6113,8 +6203,20 @@ class Verdict:
     def pair(self) -> Optional[ClearancePair]:
         """The pair that decided a clearance: closer than its lower
         bound (`"Violated"`), or within its upper bound (`"Holds"`).
-        None for a value claim, a refusal, and a clearance decided over
-        every pair at once."""
+        None for a value claim, a refusal, a clearance decided over
+        every pair at once, and one decided by the seats sharing
+        material (`buried`)."""
+    @property
+    def buried(self) -> Optional[tuple[Length, Length, Length]]:
+        """A point of one seat that lies in the other seat's material,
+        when the seats sharing material decided a clearance: below its
+        lower bound (`"Violated"`), or within its upper bound
+        (`"Holds"`). None otherwise."""
+    @property
+    def side_change(self) -> Optional[SideChange]:
+        """Where the body crosses itself, a face passing through
+        another from one side of it to the other (`"Violated"`). None
+        otherwise."""
 
 class Value:
     """A node's successful value."""
@@ -7437,13 +7539,19 @@ class QuietingRef:
     """One reference of a `Quieting`'s measure, as the measure reads it:
     the entity `name` names in the body `read` reads, read as that cell
     or as the pose `pose` read off it; or, with no `name`, the variable
-    `read` itself (the plane a split cuts with). Equal where all three
-    are."""
+    `read` itself (the plane a split cuts with, or a body counted, whose
+    `member` is the one counted of a family). Equal where all four are."""
 
     @property
     def read(self) -> Var:
         """The variable read: the body the entity is selected in, or the
         variable the measure reads as it is."""
+
+    @property
+    def member(self) -> tuple[int, ...]:
+        """Which one member of the family `read` holds a `solids` counts,
+        by its index values; empty for the body `read` holds whole, and
+        for any other reference."""
 
     @property
     def name(self) -> Optional[str]:
@@ -7459,22 +7567,50 @@ class QuietingRef:
     def __hash__(self) -> int: ...
 
 class Quieting:
-    """The assertion that would quiet an unproven coincidence:
-    `measure(references) = 0`, a `gap` or a `distance` over the row's
-    two cells as that measure reads them, in the document the checks ran
-    over. The kernel mints it only where the rule that decides which
-    holding assertion quiets the row takes it, so the row is quiet once
-    `Doc.assert_quieting` has authored it. `str()` is the claim in words.
+    """The assertion that would quiet a finding, in the document the
+    checks ran over: `measure(references) = 0`, a `gap` or a `distance`
+    over an unproven coincidence's two cells as that measure reads them,
+    or `solids(body) = bound` over a body in more pieces than the document
+    states. The kernel mints it only where the rule that decides which
+    holding assertion quiets the finding takes it, so the finding is quiet
+    once `Doc.assert_quieting` has authored it. `str()` is the claim in words.
     Equal where the claim and the document are."""
 
     @property
     def measure(self) -> str:
-        """The measure related to zero: `gap` or `distance`."""
+        """The measure related to `bound`: `gap`, `distance` or
+        `solids`."""
 
     @property
-    def references(self) -> tuple[QuietingRef, QuietingRef]:
-        """The measure's two references, in its order: a `gap`'s outer
-        then inner."""
+    def bound(self) -> int:
+        """What the measure equals: a `solids`' count, and 0 for a `gap`
+        or a `distance`."""
+
+    @property
+    def references(self) -> tuple[QuietingRef, ...]:
+        """The measure's references, in its order: a `gap`'s outer then
+        inner, a `distance`'s two, or a `solids`' one body."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class Recount:
+    """The new number of an assertion that counts a body and fails:
+    `solids(body) = was`, to say `now`. `Doc.recount` writes it, and the
+    assertion holds and quiets the finding. `str()` is the change in
+    words. Equal where the change and the document are."""
+
+    @property
+    def assertion(self) -> NodeId:
+        """The assertion whose number it changes."""
+
+    @property
+    def was(self) -> int:
+        """The number the assertion says, which fails."""
+
+    @property
+    def now(self) -> int:
+        """The number of pieces found, which it is to say."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
@@ -7851,7 +7987,8 @@ class CheckKind:
 
 class CheckId:
     """Which check fired — the registry's closed set. `Connectedness`
-    counts a subject's components; `UnprovenCoincidence`
+    finds the operation that leaves a `⊔`'s arrival or the product in more
+    separate pieces than the document states; `UnprovenCoincidence`
     reports each coincidence a node decided from values that the
     coincidence door does not prove structural (it may still hold
     structurally by an argument the door does not yet make), an at-rest
@@ -7886,10 +8023,11 @@ class Advisory:
     """The knob of a resident that may not refuse — `Severity` minus
     `Error`.
 
-    DS6's waiver rule is an *iff*: a check may offer `error` only if it
-    ships a per-finding acknowledgment record with a staleness
-    direction. The unproven-coincidence and unused residents ship none,
-    so their refusing position is not merely discouraged, it is
+    DS6 lets a check offer `error` only if it ships a per-finding
+    acknowledgment record with a staleness direction. The
+    unproven-coincidence and unused residents ship none for every
+    finding, and the connectedness count reports by design, so their
+    refusing position is not merely discouraged, it is
     UNSPELLABLE."""
 
     Off: Final[Advisory]
@@ -7900,39 +8038,32 @@ class ChecksConfig:
     ambient state, nothing persisted. A knob not given is the kernel's
     `ChecksConfig::default()`'s.
 
-    `expected_components` is the connectedness resident's
-    acknowledgment record — `(placement, output_ix, expected)` triples,
-    keyed by the same pair a finding is attributed to. A list, not a
-    dict, because a node/index pair is not a Python key (the
-    `SplitOutcome.node_map` spelling); a subject stated twice is
-    refused rather than silently resolved last-wins.
+    A body meant to be in several pieces is said in the document, by the
+    assertion `solids(x) = n` the finding carries
+    (`CheckEvidence.quieting`), never per run.
 
-    Two of the knobs are `Advisory` rather than `Severity`, which is
-    DS6's waiver rule made static: neither `unproven_coincidence` nor
-    `unused` can be set to `Severity.Error`. `at_rest` is
+    Three of the knobs are `Advisory` rather than `Severity`, which is
+    DS6 made static: `connectedness`, `unproven_coincidence` and
+    `unused` cannot be set to `Severity.Error`. `at_rest` is
     a `Severity`, because an assertion quiets every interference the
     kernel can bound; at `Error`, `enforce_checks` refuses a loud
     interference and nothing else the check reports."""
 
     def __init__(
         self,
-        connectedness: Optional[Severity] = None,
-        expected_components: Optional[list[tuple[NodeId, int, int]]] = None,
+        connectedness: Optional[Advisory] = None,
         unproven_coincidence: Optional[Advisory] = None,
         at_rest: Optional[Severity] = None,
         unused: Optional[Advisory] = None,
     ) -> None: ...
     @property
-    def connectedness(self) -> Severity: ...
+    def connectedness(self) -> Advisory: ...
     @property
     def unproven_coincidence(self) -> Advisory: ...
     @property
     def at_rest(self) -> Severity: ...
     @property
     def unused(self) -> Advisory: ...
-    @property
-    def expected_components(self) -> list[tuple[NodeId, int, int]]:
-        """The stated expectations, ascending by subject."""
 
     def severity(self, check: CheckId) -> Severity:
         """This configuration's severity for `check` — the widening an
@@ -7945,8 +8076,10 @@ class CheckEvidence:
     payload rides as attributes, `None` where the arm does not carry
     one — read `err.actual` without branching first.
 
-    `connectedness` (`actual`, `expected`) — the count disagreed,
-    compared exactly, with no epsilon anywhere in it. `escalated` /
+    `connectedness` (`actual`, `expected`, and how the document would say
+    the count is meant: `quieting`, `recount`, `failing_count`) — an operation
+    built more separate pieces than its inputs state, compared exactly,
+    with no epsilon anywhere in it. `escalated` /
     `unsupported` (`reason`, `inner_variant`) — a shell's orientation
     read could not be decided at this tolerance, or a face is outside
     the flux inventory, so the count is UNKNOWABLE and says so rather
@@ -7957,8 +8090,6 @@ class CheckEvidence:
     validation, so its shells are not classified and the count is not
     read; `reason` and `inner_variant` are the validator's first finding,
     in `ValidationError`'s vocabulary.
-    `stale_expectation` (`expected`) — an
-    expectation no subject consumed.
 
     `unused` (no payload) — the finding's subject is used by nothing:
     not the product, not an assertion, and nothing reads it.
@@ -8007,10 +8138,29 @@ class CheckEvidence:
     def restated(self) -> Optional[list[Coincidence]]: ...
     @property
     def quieting(self) -> Optional[Quieting]:
-        """The assertion that would quiet an unproven coincidence, on
-        `unproven_coincidence` alone, and `None` where no assertion says
-        the row: then the finding names the construction alone and
-        `enforce_checks` refuses it at no severity."""
+        """The assertion that would quiet the finding, on
+        `unproven_coincidence` and `connectedness`, for
+        `Doc.assert_quieting` to author. `None` on a `connectedness` whose
+        body a failing assertion counts already (`recount`,
+        `failing_count`), and where no assertion could say it: then the
+        finding names the edit alone and `enforce_checks` refuses it at no
+        severity."""
+
+    @property
+    def recount(self) -> Optional[Recount]:
+        """The new number of the assertion that counts this body and
+        fails, on `connectedness` alone, for `Doc.recount` to write: one
+        body has one count. `None` where no assertion of it fails, or where
+        no one number rights the one that does (`failing_count`)."""
+
+    @property
+    def failing_count(self) -> Optional[NodeId]:
+        """The assertion that counts this body and fails, on
+        `connectedness` alone: the one `recount` changes, or the one to
+        change by hand where its number is computed or named, it is no
+        equality, another fails beside it, or it counts members that come
+        out in different numbers and need a count each. `None` where none
+        fails."""
 
     @property
     def interference(self) -> Optional[InterferenceFinding]: ...
@@ -8039,8 +8189,8 @@ class Coincidence:
     `coaxial_sphere`, `sphere_on_torus_axis`,
     `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`, `split_on`,
     `battery_turn`, `battery_joint`, `battery_support_axis`,
-    `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`,
-    `smooth_join`, `arc_on_face` or `line_on_curved_face`. A `profile_junction` row is `tangent` or `cusp`
+    `profile_junction`, `vertex_fusion`, `minted_edges_meet`, `carrier_join`,
+    `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_curved_face`. A `profile_junction` row is `tangent` or `cusp`
     between two carriers and `same_oriented` where its two pieces
     continue one carrier; a `tangent_witness` row is `surface_tangent`,
     claiming nothing of the materials, and a `rim_junction` row is
@@ -8070,9 +8220,10 @@ class Coincidence:
     def residual(self) -> Optional[str]: ...
 
 class CheckFinding:
-    """One finding of one check on one subject: a copy a placement
-    defines, attributed as `(placement, output_ix)`,
-    a node of the document (`node`) — the node that decided an unproven
+    """One finding of one check on one subject: a body an operation
+    builds, attributed as `(body, member)` — the earliest operation
+    that leaves a body in more pieces than the document states — a node
+    of the document (`node` alone) — the node that decided an unproven
     coincidence — two copies the at-rest census found touching with no
     mate between them (`copies`), or the body a census at rest was
     taken over (`census`: a `⊔`'s output, or the body the product slot
@@ -8091,16 +8242,18 @@ class CheckFinding:
     @property
     def check(self) -> CheckId: ...
     @property
-    def placement(self) -> NodeId | None:
-        """The placement whose value carries the subject body; `None` for
-        any other subject."""
-    @property
-    def output_ix(self) -> int | None:
-        """Which output body of that placement's value; `None` for any other
+    def body(self) -> Var | None:
+        """The variable that holds the body a `Connectedness` finding is
+        about: `node`'s output, one of a split's two. `None` for any other
         subject."""
     @property
+    def member(self) -> tuple[int, ...] | None:
+        """Which member of the family `body` holds, by its index values;
+        empty where it holds one body. `None` for any other subject."""
+    @property
     def node(self) -> NodeId | None:
-        """The node the finding is about, placement or not; `None` for any
+        """The node the finding is about: the operation whose body is in
+        pieces, or the one that decided a coincidence. `None` for any
         other subject."""
     @property
     def census(self) -> Var | None:
@@ -8143,9 +8296,9 @@ class ChecksReport:
 
     @property
     def findings(self) -> list[CheckFinding]:
-        """Deterministic order: each resident's own pass by placement
-        order then output index, residents in registry order. NOT
-        one global sort."""
+        """Deterministic order: each resident's own pass in the order it
+        reads its subjects, residents in registry order. NOT one global
+        sort."""
 
     @property
     def skipped(self) -> list[CheckId]:
@@ -8166,14 +8319,9 @@ def run_checks(
     `enforce_checks` is the only door that turns one into a refusal.
 
     `evaluation` must be an evaluation OF `doc` that ran to completion:
-    subjects are the copies the document's placements define, so a
-    placement that failed or was poisoned refuses `placement_without_value`
-    rather than reporting over a partial evaluation.
-
-    Expectations are TWO-DIRECTIONAL — an `expected_components` entry
-    no subject consumed (a vanished body, a dead placement, a mistyped key)
-    comes back as a `stale_expectation` finding, because a stale
-    acknowledgment must not read as "checked and fine".
+    the bodies counted are each `⊔`'s arrivals and the product, so one
+    that failed or was poisoned refuses `placement_without_value` rather
+    than reporting over a partial evaluation.
 
     Raises ChecksError, typed, when the checks could not RUN. A check
     that ran and disagreed is a finding, never an exception."""
@@ -8195,15 +8343,15 @@ def enforce_checks(
     in report order."""
 
 def subject_body(
-    evaluation: Evaluation, placement: NodeId, output_ix: int
+    evaluation: Evaluation, body: Var, member: Optional[Sequence[int]] = None
 ) -> Optional[Body]:
-    """The body a finding's attribution names, in this evaluation.
+    """The body a finding's attribution names: what `body` holds in this
+    evaluation, or the member `member` of the family it holds, by its
+    index values.
 
-    Walks the same enumeration `run_checks` does, so a finding
-    produced from this evaluation always resolves. `None` where the
-    placement has no value, denotes no body, or has no output at that index
-    — exactly the attributions a `stale_expectation` finding names,
-    which is what makes that `None` an answer and not a failure.
+    `None` where `body` is no operation's output, its operation has no
+    value, or it holds no body there: `member` is empty or absent for one
+    body, and names one member of a family.
 
     The body carries the declarations its producer minted for it, the
     same ones `Value.body` captures — so a subject reached through an

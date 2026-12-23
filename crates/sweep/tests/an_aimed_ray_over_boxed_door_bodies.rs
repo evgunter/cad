@@ -24,7 +24,9 @@
 
 use core::f64::consts::TAU;
 
-use geom_core::{Band, Interval, ParamSymbol, Point2, Point3, Real, Sym, SymBudget, Tol, Vec3};
+use geom_core::{
+    Band, Interval, ParamSymbol, Point2, Point3, Real, Sym, SymBudget, SymRules, Tol, Vec3,
+};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{prism, revolved_about_y_at};
@@ -273,9 +275,35 @@ fn over_within<R>(
     hi: f64,
     read: impl FnOnce(&Body<Boxed>, Band) -> R,
 ) -> Result<R, String> {
+    over_in(budget, SymRules::shipped(), shape, lo, hi, read)
+}
+
+/// [`over`] in a session of `rules`.
+fn over_rules<R>(
+    rules: SymRules,
+    shape: &Shape,
+    lo: f64,
+    hi: f64,
+    read: impl FnOnce(&Body<Boxed>, Band) -> R,
+) -> Result<R, String> {
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    over_in(budget, rules, shape, lo, hi, read)
+}
+
+fn over_in<R>(
+    budget: SymBudget,
+    rules: SymRules,
+    shape: &Shape,
+    lo: f64,
+    hi: f64,
+    read: impl FnOnce(&Body<Boxed>, Band) -> R,
+) -> Result<R, String> {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    geom_core::sym::with_session(budget, || {
+    geom_core::sym::with_session_rules(budget, rules, || {
         let p = Sym::param_over(
             ParamSymbol::new(test_utils::symbol_id("boxed_door_parameter")),
             Interval::from_bounds(lo, hi),
@@ -382,12 +410,14 @@ fn slab_reads(half: f64) -> (usize, Vec<String>) {
     .expect("the door builds a slab")
 }
 
-/// **The door's slab reads its side by its caps' rays over a box half
-/// its depth wide.** The extrude door's leaf at the symbolic box scalar,
-/// its plane normals and edge lines the door's own, depth `1 ± 0.25`
-/// and `1 ± 0.3`: both caps' rays read `Out`, the four walls' are set
-/// aside, and the reader's rays answer `Out` (no volume). Every member
-/// is a solid whose side at infinity is `Out` (three are read at `f64`).
+/// **The door's slab reads its side by every face's own ray over a box
+/// half its depth wide.** The extrude door's leaf at the symbolic box
+/// scalar, its plane normals and edge lines the door's own: at depth
+/// `1 ± 0.25` all six aims read `Out`, the walls' included, whose aims
+/// hang a fixed step under their moving top edges; at `1 ± 0.3` both
+/// caps' rays read `Out`. At both the reader's rays answer `Out` (no
+/// volume). Every member is a solid whose side at infinity is `Out`
+/// (three are read at `f64`).
 ///
 /// **Red, each under one reading put back as it was** in `topo`:
 /// - the loops' turn read on all three components
@@ -395,13 +425,16 @@ fn slab_reads(half: f64) -> (usize, Vec<String>) {
 ///   no ray reads at either width;
 /// - the aim's step reading `solid_contain::edge_clearance` with no
 ///   normal (`None` for `Some(normal)` in `loop_aim`): at `± 0.3`
-///   the top cap's ray is set aside on the turn of its own loop.
+///   the top cap's ray is set aside on the turn of its own loop;
+/// - (in `geom-core`) the read door's first-order form's remainder not
+///   bounded by its range: at `± 0.25` the walls' rays stop at the top
+///   cap's turn.
 ///
-/// The walls' rays are not asked for: a wall's aim hangs a fixed step
-/// under its moving top edge
-/// (`work/boxfinish/a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide.md`).
+/// At `± 0.3` a wall's ray stops at the top cap's turn about the
+/// crossing, whose margin is invalid
+/// (`work/readreach/a-walls-ray-stops-at-the-top-caps-turn-past-three-tenths.md`).
 #[test]
-fn a_door_slab_reads_its_side_by_its_caps_rays_over_a_wide_box() {
+fn a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     for depth in [0.75, 1.0, 1.25] {
@@ -419,11 +452,11 @@ fn a_door_slab_reads_its_side_by_its_caps_rays_over_a_wide_box() {
             "the member of depth {depth}"
         );
     }
-    for half in [0.25, 0.3] {
+    for (half, aims) in [(0.25, 6), (0.3, 2)] {
         let (out, rays) = slab_reads(half);
         assert_eq!(
-            out, 2,
-            "depth 1 ± {half}: both caps' rays read, the walls' do not"
+            out, aims,
+            "depth 1 ± {half}: the aims that read (six: every face's; two: the caps')"
         );
         assert_eq!(
             rays,
@@ -433,25 +466,58 @@ fn a_door_slab_reads_its_side_by_its_caps_rays_over_a_wide_box() {
     }
 }
 
-/// **A ray whose own crossing is as wide as the box reads no pair.** At
-/// depth `1 ± 0.45` the top cap's ray reaches its count with its own
-/// crossing enclosed half a depth either side of its aim, across its
-/// exit through the bottom cap: how far apart the two lie along the ray
-/// is an enclosure from below zero to past the slab, which is no
-/// reading that the caps lie in band of each other. The ray is set
-/// aside; the bottom cap's reads `Out`. At `1 ± 0.5` no ray reads, and
-/// the reader's rays are unread, so the volume is asked: they do not
-/// refuse on a pair.
+/// **A ray whose own crossing is as wide as the box reads no pair.**
+/// With the read door shut, at depth `1 ± 0.45` the top cap's ray
+/// reaches its count with its own crossing enclosed half a depth either
+/// side of its aim, across its exit through the bottom cap: how far apart
+/// the two lie along the ray is an enclosure from below zero to past the
+/// slab, which is no reading that the caps lie in band of each other.
+/// The ray is set aside; the bottom cap's reads `Out`. At `1 ± 0.5` no
+/// ray reads, and the reader's rays are unread, so the volume is asked:
+/// they do not refuse on a pair.
+///
+/// With the door open (the shipped session) the top cap's advance to its
+/// own plane is read on its expression, where the box's height cancels,
+/// so its crossing is no wider than the members': its ray reads `Out` at
+/// both widths, as every member of depth `0.5` to `1.5` does.
 ///
 /// **Red where `side_reader::aimed_ray` takes a pair on any undecided
 /// gap** (the `in_band` test on the gap `RayHit::pair_as` hands back
-/// removed): the top cap's ray reads `Pair` at `± 0.45`, and at `± 0.5`
-/// the reader refuses `InBand` on caps half a depth apart.
+/// removed): with the door shut the top cap's ray reads `Pair` at
+/// `± 0.45`, and at `± 0.5` the reader refuses `InBand` on caps half a
+/// depth apart. Red with the door shut in the shipped session
+/// (`read_door` off in `SymRules::shipped`): the reader's rays read
+/// unread at `± 0.5`.
 #[test]
 fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
     let slab = &shapes()[0];
-    for (half, read) in [(0.45, "Ok(Side(Out))"), (0.5, "Ok(Unread {")] {
-        let (each, rays) = over(slab, 1.0 - half, 1.0 + half, |body, band| {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    for depth in [0.5, 1.0, 1.5] {
+        let member = prism::<f64>(
+            [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                .iter()
+                .map(|&(x, y)| (Point2::new(x, y), 0.0))
+                .collect(),
+            depth,
+            tol,
+        );
+        assert_eq!(
+            topo::test_support::aimed_rays(&member, band),
+            ["Ok(Side(Out))"],
+            "the member of depth {depth}"
+        );
+    }
+    let mut shut = SymRules::shipped();
+    shut.read_door = false;
+    // (door, rules, half, the top cap's ray, the reader's rays)
+    for (door, rules, half, top, read) in [
+        ("open", SymRules::shipped(), 0.45, "out", "Ok(Side(Out))"),
+        ("open", SymRules::shipped(), 0.5, "out", "Ok(Side(Out))"),
+        ("shut", shut, 0.45, "aside:crossing", "Ok(Side(Out))"),
+        ("shut", shut, 0.5, "aside:crossing", "Ok(Unread {"),
+    ] {
+        let (each, rays) = over_rules(rules, slab, 1.0 - half, 1.0 + half, |body, band| {
             (
                 topo::test_support::each_aim(body, band),
                 topo::test_support::aimed_rays(body, band),
@@ -461,12 +527,18 @@ fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
         for r in &each {
             assert!(
                 kind(r) != "pair" && kind(r) != "IN",
-                "depth 1 ± {half}: a pair, or a wrong side: {r}"
+                "door {door}, depth 1 ± {half}: a pair, or a wrong side: {r}"
             );
         }
+        assert_eq!(
+            kind(&each[0]),
+            top,
+            "door {door}, depth 1 ± {half}: the top cap's ray reads {}",
+            each[0]
+        );
         assert!(
             rays.len() == 1 && rays[0].starts_with(read),
-            "depth 1 ± {half}: the reader's rays read {rays:?}"
+            "door {door}, depth 1 ± {half}: the reader's rays read {rays:?}"
         );
     }
 }

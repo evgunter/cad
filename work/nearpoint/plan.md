@@ -7,7 +7,8 @@ could not run side by side. The rows were re-cut by logical thread
 instead of by priority, so that the five successors can run in
 parallel: each mostly owns its own files, and where two share a file
 they work on different functions of it
-(`docs/doc-ledger/flux-leaves-the-tracker.md`). Nothing dispatched.
+(`docs/doc-ledger/flux-leaves-the-tracker.md`). Picked up 2026-12-17;
+what is in flight is in `log.md`.
 
 ## The slate
 
@@ -29,18 +30,16 @@ they work on different functions of it
 
 ## Order
 
-The four P1 rows are one fix: each arm sums its vector area about a point that is far from the face. They are `a-planar-face-sums-its-area-about-a-far-carrier-origin`, `a-cylinder-wall-reads-its-vector-area-at-the-axis-origins-radial-lever`, `a-cone-wall-far-from-its-apex-measures-its-rounding-at-the-apex-lever` and `a-sphere-faces-flux-cancels-r-times-its-area-against-its-vector-area`. Decide the reference point once, measure what each arm loses today, and land it arm by arm or together. The rim-level rows (`a-cylinder-rims-level-…`, `sphere-rim-level-cosine-cancels-near-a-pole`) and `cylinder-and-torus-edge-misses-are-read-back-about-the-axis` are the same class one level down, and come next. The sphere side and incidence rows, the vector-norm hulls and `planar-face-reads-arc-spans-undecided` batch by file.
+The three open closed-form P1 rows are one fix: each arm sums about a datum that is far from the face. They are `a-cylinder-wall-reads-its-vector-area-at-the-axis-origins-radial-lever`, `a-cone-wall-far-from-its-apex-measures-its-rounding-at-the-apex-lever` and `a-sphere-faces-flux-cancels-r-times-its-area-against-its-vector-area`; the planar arm's answer is `[geom-brep.face-anchored]` (PR 6505). Decide the reference point once, by the designers' weighing, measure what each arm loses today, and land it arm by arm or together. The main-red row `a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12` (its circle half) is a premise read in band, not a closed form, and runs beside them with the P2 row on the same predicate. The rim-level rows (`a-cylinder-rims-level-…`, `sphere-rim-level-cosine-cancels-near-a-pole`) and `cylinder-and-torus-edge-misses-are-read-back-about-the-axis` are the same class one level down, and come next. The sphere side and incidence rows, the vector-norm hulls and `planar-face-reads-arc-spans-undecided` batch by file.
 
-The cone-apex row edits `cone_face_closed_form`, which CONEARM's region unit edits too. Whichever program reaches that function second brings the other's change in first.
+ONEROUND's PR 9032 edits the sphere arms of `props/curved.rs` (`sphere_face`, `sphere_loops`); the sphere unit brings it in first if it is still open.
 
 ## Review posture
 
-FLUX's, inherited: the review tiers of `memories/orchestration-model.md`
-(orchestrator's read, single style or full review, or a dual under
-`docs/DUAL-REVIEW-PROTOCOL.md`, logged in `docs/DUAL-REVIEW-LOG.md`),
-named with its reason at dispatch. Expect a dual on a row that changes
-what the kernel will certify over a family: a wrong closed form is the
-error that reads as an improvement.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. Expect a dual
+on a row that changes what the kernel will certify over a family: a
+wrong closed form is the error that reads as an improvement.
 
 What PROPS and FLUX learned, stated so that briefs carry it:
 

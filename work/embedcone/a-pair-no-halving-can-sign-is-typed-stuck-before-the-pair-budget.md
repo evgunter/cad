@@ -75,3 +75,46 @@ ask. At ε 1e-6 the r1 rows refuse this way 56 and 38 times (run
 ## 2026-12-13 — the cone cut a millionth past a graze certifies once no run gates a cell (EMBED no-run-gate)
 
 Evidence only; the status is EMBEDCONE's. On `embed/no-run-gate` with main `7adcfa85a9` and near-run `7698d5dab5` merged, `a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded` reads `Embedded` at `δ = 10⁻⁶` in every pose, at f64 and the default ε. It takes 272 to 387 splits, with 70 to 120 cells certified and 3 pairs by kind. On main the walk spent the whole pair budget there. The row re-pins it `Embedded`, and its Interval twin still refuses at the apex window. This body no longer reaches the pair this issue types. The apex census rows above were not re-read.
+
+## 2026-12-15 — the needle funnel at `1e-6` is a few bands across at its cut (EMBEDWALK, `embedwalk/funnel-rest`)
+
+Measured on main `2bc8597ba0` with the gate-log harness and a census of
+the touching splits (probe branches only, nothing committed).
+
+**The refusals.** `mesh` `reach_probes::a_needle_funnel_cut_at_its_apex_meshes_at_every_delta`
+at ε `1e-6` refuses `Budget(Pairs)` on 10 of the 11 asks that finished
+before the harness's 3,000 s cap (run 49704990225). Each pair is a cone
+against the cut disc (`1v3`/`5v1` above the cut, `3v1`/`4v3` below). The
+cut at `h = 10⁻³` is where the funnel's radius is `2·10⁻⁵`: two bands of
+`10ε`. The cut disc is about four bands across, and the tip above it
+narrows from there to its apex. Every pair of points across the disc or
+the wall beside it is within a few bands. Whether such a body can be
+certified at that ε at all is open. If it cannot, the refusal should be
+typed in the band, not the pair budget. `the_unit_funnel_cut_near_its_apex_meshes_at_every_delta`
+embeds all 127 of its asks at `1e-6` on this main.
+
+**How the budget goes.** On main, 75% of the splits are the disc lean
+(`Refine::disc`, past `LEAN`). They halve disc cells down to 10⁻⁴ bands
+against a cone cell that spans the whole cone (10⁵ bands), and the
+disc's reading still fails `Local` at every depth (run 49692673904).
+
+Two other ways of splitting were probed; both still refuse every ask:
+- Bounding the disc lean at the band (lean past `LEAN` only while the
+  disc's cell is wider than the band) leaves both cells about a tenth of
+  a band across, both presented with `refine` `None` (run 49696775641).
+- Halving a long cell across its greatest reach (EMBEDWALK's
+  `a-cone-cell-whose-speed-varies-eightfold-…` probe) also refuses
+  every ask (run 49704862461).
+
+So no split choice reaches these pairs. What would reach them is typing
+them in the band, as the slab caps' row does for faces that share
+nothing
+(`work/embedwalk/a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk.md`).
+
+**The floor fallback, re-measured.** The 2026-12-10 note above asked
+whether `split_by` should halve the partner once a cell is at the floor.
+It was probed on the `1e-12` needle cone cut `10⁵ ε` from its apex, with
+long cells halved by reach. There it turns the part below the cut's
+`Uncertified { Departure }` refusals at the floor into `Budget(Pairs)`
+refusals, at about 310 s each (run 49710582244, against 49703053743). It
+moves no verdict and costs more, so it was not built.

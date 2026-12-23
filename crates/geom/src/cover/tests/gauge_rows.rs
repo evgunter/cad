@@ -28,7 +28,7 @@ fn ivec(v: Vec3<f64>) -> Vec3<Interval> {
 /// The least of `f` over `[lo, hi]`: `n` samples, each sampled local
 /// least (an end among them) refined by golden section within its
 /// neighbours.
-fn least_of(f: impl Fn(f64) -> f64, (lo, hi): (f64, f64), n: usize) -> f64 {
+pub(crate) fn least_of(f: impl Fn(f64) -> f64, (lo, hi): (f64, f64), n: usize) -> f64 {
     let t = |k: usize| lo + (hi - lo) * (k as f64) / (n as f64);
     let at: Vec<f64> = (0..=n).map(|k| f(t(k))).collect();
     let mut least = at.iter().copied().fold(f64::INFINITY, f64::min);
@@ -185,9 +185,9 @@ fn ellipse(
         let e = Ellipse::anchored(anchor, n, u, size(a), size(b));
         let ie = Ellipse::anchored(ipt(anchor), ivec(n), ivec(u), isize(a), isize(b));
         let oval = Oval {
-            c: anchor - e.u_ref() * a,
-            a: e.u_ref() * a,
-            b: e.axis().normalize().cross(e.u_ref()) * b,
+            c: anchor - e.plane_basis().0 * a,
+            a: e.plane_basis().0 * a,
+            b: e.axis().normalize().cross(e.plane_basis().0) * b,
         };
         (Curve3::Ellipse(e), Curve3::Ellipse(ie), oval)
     } else {
@@ -877,7 +877,7 @@ fn minor_vertex_offset(e: &Ellipse<f64>, site: Point3<f64>) -> f64 {
     use crate::Conic;
     use geom_core::exact::{two_product, two_sum};
     let (a, b) = e.semi_axes();
-    let (u, v) = (e.u_ref(), e.v_ref());
+    let (u, v) = (e.plane_basis().0, e.plane_basis().1);
     let anchor = e.point_at(0.0);
     let along = |x: f64, ux: f64, vx: f64, s: f64| {
         let (p, pe) = two_product(-ux, a);
@@ -893,7 +893,7 @@ fn minor_vertex_offset(e: &Ellipse<f64>, site: Point3<f64>) -> f64 {
 }
 
 /// **The gauge's coordinates read a point back off its foot and height**
-/// ([`EllipseGauge::coords`], read by `embed/near-run`'s piece form): on
+/// ([`EllipseGauge::coords`], read by `geom_brep::NearRun`'s ellipse piece): on
 /// an ellipse of semi-axes 2 and 0.7 in a generic pose, read from its
 /// point at 0.9 rad, the point `c + s·A + t·B + h·n̂` reads `(s, t, h)`
 /// back, and the point form's distance there is
@@ -913,7 +913,7 @@ fn the_gauges_coordinates_read_a_point_back_off_its_foot_and_height() {
     let ell = Ellipse::new(frame, Size::fixture(2.0), Size::fixture(0.7));
     let gauge = ell.gauge_at(0.9);
     let iell = Ellipse::new(
-        frame.map_scalar(iv),
+        frame.fixture_at(iv),
         Size::fixture(iv(2.0)),
         Size::fixture(iv(0.7)),
     );

@@ -12,6 +12,7 @@
 
 use geom::NurbsCurve3;
 use geom_core::Tol;
+use geom_core::scalar_map::Included as _;
 use geom_core::{Affine3, Band, Bounds, Interval, Point2, Real, Vec3};
 use sweep::skin::{make_compatible, segment_curve, skin, skin_parameters};
 use sweep::test_support::bulge_arc;
@@ -46,7 +47,7 @@ fn the_interval_lane_encloses_the_same_definitional_surface() {
     let compat = strip();
     let params = skin_parameters(&compat).expect("parameters");
     let exact = skin(&compat, 2).expect("skins");
-    let lifted = exact.map_scalar(Interval::from_f64);
+    let lifted = exact.included::<geom_core::Interval>();
 
     assert_eq!(
         lifted.knots_u_f64_interim().knots(),

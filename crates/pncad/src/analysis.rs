@@ -57,10 +57,14 @@ pub use editor_core::{
 
 /// The E6 driver and the box it drives over.
 pub use editor_core::{
-    BoxAxis, BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, DriveConfig,
-    DriveRefusal, LeafResults, MeasureAccounting, MemoDial, NodeStoreSize, ParamBox,
+    BoxAxis, BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, Deciding,
+    DriveConfig, DriveRefusal, LeafResults, MeasureAccounting, MemoDial, NodeStoreSize, ParamBox,
     ParamBoxVerdict, ReasonClass, Receipt, RefusalReason, RefusedLeaf, Unsettled, drive,
 };
+
+/// Where a [`RefusalReason::Parted`] leaf's records part: the walk, the
+/// choices or the checks, and how along it.
+pub use editor_core::resolve::{PartedAt, Parting};
 
 /// The driver's symbolic tier ([`DriveConfig::symbolic`]) and its
 /// shipped dials: a cell that replays one leaf at `Sym<Interval>` hands
@@ -152,7 +156,8 @@ pub use editor_core::report::{
 /// [`crate::document::Claim`] and its bounds
 /// [`crate::document::ClearanceBounds`].
 pub use editor_core::clearance::{
-    ClearanceRefusal, ClearanceReport, ClearanceVerdict, GeometryWitness, ParamWitness, Witness,
+    BuriedWitness, ClearanceRefusal, ClearanceReport, ClearanceVerdict, Evidence, GeometryWitness,
+    ParamWitness, SideChangeWitness, Witness,
 };
 
 /// **What the report's payloads carry**, so a consumer can match each
@@ -163,17 +168,49 @@ pub use editor_core::clearance::{
 /// what this list owes is its discriminant, as it is for every other
 /// carrier of a sealed key.
 pub use editor_core::clearance::{
-    CellBudget, CellReceipt, CertificateArm, DischargeWidths, EngineRefusal, SelectionRefusal,
-    SharedCell, Which,
+    CellBudget, CellReceipt, CertificateArm, DischargeWidths, EngineRefusal, NearPart,
+    SelectionRefusal, SharedCell, StrangerPart, Which,
 };
 
+/// **The last certified run**, which [`clearances_at_nominal`] keeps
+/// for the next: only what an edit touched, of what the clearance
+/// assertions read, is evaluated again.
+///
+/// What makes a kept node this run's is the evaluation memo's own rule
+/// ([`crate::document::evaluate`]): the same document, options and
+/// expression table, and then the node's keys, which hash its evaluated
+/// inputs, everything it reads and the tolerance. A part is kept under
+/// the version its pin names, whatever the resolver now finds in its
+/// file, as an ordinary run keeps it. So once a part's file has moved, a
+/// kept part answers where a resolver of the files refuses: a caller
+/// whose answer stands beside a run hands that run's parts
+/// ([`crate::document::Evaluation::parts_as_read`]), and then what the
+/// memo holds changes only the cost. A clearance's verdict is kept only
+/// where the `f64` rebuild it was verified on reads the same.
+///
+/// **Only a run that finished is kept.** One that was stopped answered
+/// nothing and leaves the run before it in place.
+#[derive(Debug, Default)]
+pub struct ClearanceMemo {
+    run: Option<editor_core::ReadEvaluation<geom_core::Interval>>,
+}
+
+impl ClearanceMemo {
+    /// A memo of no run.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
 /// **Every clearance requirement of `doc`, answered at nominal**: the
-/// document evaluated at the certifying scalar over no parameter box,
-/// its parts resolved through `resolver`, and each clearance
-/// assertion's verdict read back in plain numbers, in document order,
-/// a refusal said in `doc`'s own words. The door an at-rest certify
-/// seam submits: it is stopped by `stop` like any evaluation, and
-/// says so.
+/// clearance assertions and what they read evaluated at the certifying
+/// scalar over no parameter box, their parts resolved through
+/// `resolver`, and each assertion's verdict read back in plain numbers,
+/// in document order, a refusal said in `doc`'s own words. The door an
+/// at-rest certify seam submits: it is stopped by `stop` like any
+/// evaluation, and says so. `memo` is the run before this one, and holds
+/// this one after ([`ClearanceMemo`]).
 ///
 /// # Errors
 ///
@@ -181,6 +218,7 @@ pub use editor_core::clearance::{
 /// was canceled, or the run ran out of its member budget.
 pub fn clearances_at_nominal(
     doc: &crate::document::ProfileDoc,
+    memo: &mut ClearanceMemo,
     resolver: Option<std::sync::Arc<dyn crate::document::PartResolver>>,
     stop: &crate::document::Stop,
     tol: geom_core::Tol,
@@ -190,16 +228,30 @@ pub fn clearances_at_nominal(
         resolver,
         ..editor_core::EvalOptions::default()
     });
-    let ev: editor_core::Evaluation<geom_core::Interval> =
-        editor_core::evaluate(doc, None, &stop.cancel, &opts, tol);
-    if let Some(stopped) = crate::document::Stopped::of(ev.outcome) {
-        return Err(stopped);
-    }
-    Ok(doc
+    let assertions: Vec<crate::document::RecipeNodeId> = doc
         .ids()
         .iter()
         .copied()
         .filter(|&id| matches!(doc.node(id), Some(Node::Assertion(Claim::Clearance { .. }))))
+        .collect();
+    let run = editor_core::evaluate_reads(
+        doc,
+        &assertions,
+        memo.run.as_ref(),
+        &stop.cancel,
+        &opts,
+        tol,
+    );
+    // A run of another document is no memo for this one, finished or not.
+    if run.prior_refused().is_some() {
+        memo.run = None;
+    }
+    if let Some(stopped) = crate::document::Stopped::of(run.outcome()) {
+        return Err(stopped);
+    }
+    let ev = memo.run.insert(run);
+    Ok(assertions
+        .into_iter()
         .map(|assertion| {
             let answer = match ev.result(assertion) {
                 Some(NodeResult::Ok(value)) => match &value.payload {
@@ -252,10 +304,15 @@ pub struct ClearanceAnswer {
 pub enum ClearanceOutcome {
     /// Holds; a bound with no upper end.
     Holds,
-    /// Holds; this pair lies within the upper bound and proves it.
-    Within(PairOfPoints),
-    /// Violated: this pair is closer than the lower bound.
-    Violated(PairOfPoints),
+    /// Holds; this pair lies within the upper bound and proves it, or
+    /// the seats share material, at separation 0.
+    Within(ClearanceEvidence),
+    /// Violated: this pair is closer than the lower bound, or the seats
+    /// share material, at separation 0.
+    Violated(ClearanceEvidence),
+    /// Violated: the body crosses itself, a face passing through another
+    /// from one side of it to the other ([`SideChange`]).
+    Crosses(Box<SideChange>),
     /// Violated: every pair is certified clear of the upper bound.
     Exceeded,
     /// The third state: the engine's typed refusal, in words with its
@@ -303,8 +360,9 @@ impl ClearanceOutcome {
     pub fn of(verdict: &ClearanceVerdict, by: crate::document::Speaker<'_>) -> Self {
         match verdict {
             ClearanceVerdict::Holds => Self::Holds,
-            ClearanceVerdict::Within(w) => Self::Within(PairOfPoints::of(w)),
-            ClearanceVerdict::Violated(w) => Self::Violated(PairOfPoints::of(w)),
+            ClearanceVerdict::Within(w) => Self::Within(ClearanceEvidence::of(w)),
+            ClearanceVerdict::Violated(w) => Self::Violated(ClearanceEvidence::of(w)),
+            ClearanceVerdict::Crosses(w) => Self::Crosses(Box::new(SideChange::of(w))),
             ClearanceVerdict::Exceeded => Self::Exceeded,
             ClearanceVerdict::Refused(r) => Self::Refused {
                 name: r.name(),
@@ -312,6 +370,101 @@ impl ClearanceOutcome {
             },
         }
     }
+}
+
+/// **Where a face passes through another, and from which side to
+/// which**: a path in the first face from one side of the second's
+/// carrier to the other, and the box holding every point where it can
+/// meet that carrier, in the frame the pair was decided in, at `f64`
+/// ([`SideChangeWitness`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SideChange {
+    /// The face that passes through, then the face it passes through.
+    pub faces: [topo::FaceKey; 2],
+    /// The path's two ends, each a `(u, v)` of the first face's chart.
+    pub path: [(f64, f64); 2],
+    /// The second face's carrier's signed distance at each end, metres:
+    /// the first positive, the second negative.
+    pub distances: [f64; 2],
+    /// Where the path can meet the second face's carrier, a rectangle
+    /// of its chart.
+    pub at: ((f64, f64), (f64, f64)),
+    /// The box in space holding every point where the path can meet the
+    /// second face's carrier.
+    pub place: [[f64; 3]; 2],
+    /// Which body each face is of, as [`PairOfPoints::bodies`].
+    pub bodies: [(crate::document::RecipeNodeId, u32); 2],
+}
+
+impl SideChange {
+    fn of(w: &SideChangeWitness) -> Self {
+        let c = &w.side_change;
+        Self {
+            faces: [c.faces.0, c.faces.1],
+            path: c.path,
+            distances: c.distances,
+            at: c.at,
+            place: c.place,
+            bodies: w.sides,
+        }
+    }
+}
+
+/// **What decided a clearance, in plain numbers**: a pair of face
+/// points, or a point of one seat in the other seat's material.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ClearanceEvidence {
+    /// Two face points, one of each seat.
+    Pair(PairOfPoints),
+    /// A point of one seat inside the other's material.
+    Buried(BuriedPoint),
+}
+
+impl ClearanceEvidence {
+    /// The pair of face points, where the evidence is one.
+    pub fn pair(&self) -> Option<&PairOfPoints> {
+        match self {
+            Self::Pair(pair) => Some(pair),
+            Self::Buried(_) => None,
+        }
+    }
+
+    fn of(w: &Witness) -> Self {
+        match &w.evidence {
+            Evidence::Pair(g) => {
+                let p = |q: geom_core::Point3<f64>| [q.x, q.y, q.z];
+                Self::Pair(PairOfPoints {
+                    a: p(g.a_point),
+                    b: p(g.b_point),
+                    distance: g.distance,
+                    face_a: g.a,
+                    face_b: g.b,
+                    bodies: w.sides,
+                })
+            }
+            Evidence::Buried(b) => Self::Buried(BuriedPoint {
+                at: [b.point.x, b.point.y, b.point.z],
+                seat: b.side,
+                face: b.face,
+                bodies: w.sides,
+            }),
+        }
+    }
+}
+
+/// **A point of one seat inside the other seat's material**, in the
+/// frame the clearance was decided in, at `f64`: the two seats share
+/// it, so they are at separation 0.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BuriedPoint {
+    /// The point.
+    pub at: [f64; 3],
+    /// The seat the point is of; the material is the other seat's.
+    pub seat: Which,
+    /// The face of that seat the point is a vertex of.
+    pub face: topo::FaceKey,
+    /// Which body each seat is, as [`PairOfPoints::bodies`].
+    pub bodies: [(crate::document::RecipeNodeId, u32); 2],
 }
 
 /// Two face points and their distance, in the frame the pair was
@@ -335,17 +488,51 @@ pub struct PairOfPoints {
     pub bodies: [(crate::document::RecipeNodeId, u32); 2],
 }
 
-impl PairOfPoints {
-    fn of(w: &Witness) -> Self {
-        let g = &w.geometry;
-        let p = |q: geom_core::Point3<f64>| [q.x, q.y, q.z];
-        Self {
-            a: p(g.a_point),
-            b: p(g.b_point),
-            distance: g.distance,
-            face_a: g.a,
-            face_b: g.b,
-            bodies: w.sides,
+#[cfg(test)]
+mod side_change_rows {
+    use super::{ClearanceOutcome, ParamWitness, SideChange, SideChangeWitness};
+
+    /// A side change made by hand, as the walk would hand it up.
+    pub(crate) fn witness() -> SideChangeWitness {
+        SideChangeWitness {
+            param: ParamWitness::nominal(),
+            side_change: topo::clearance::SideChange {
+                faces: (topo::FaceKey::default(), topo::FaceKey::default()),
+                path: [(0.25, 0.5), (0.75, 0.5)],
+                distances: [0.02, -0.03],
+                at: ((1.0, 1.5), (2.0, 2.5)),
+                place: [[0.0, 0.1, 0.2], [0.3, 0.4, 0.5]],
+            },
+            sides: [
+                (
+                    crate::document::RecipeNodeId(editor_core::MintId::new(1, 7)),
+                    0,
+                ),
+                (
+                    crate::document::RecipeNodeId(editor_core::MintId::new(2, 9)),
+                    1,
+                ),
+            ],
         }
+    }
+
+    /// **A crossing reads back where it crosses**: the outcome carries
+    /// the side change's faces, path, distances, chart rectangle and box
+    /// in space, and which body each face is of. Red if `Crosses` drops
+    /// any of them.
+    #[test]
+    fn a_crossing_reads_back_its_faces_path_and_where() {
+        let w = witness();
+        let got = ClearanceOutcome::Crosses(Box::new(SideChange::of(&w)));
+        let ClearanceOutcome::Crosses(c) = got else {
+            unreachable!()
+        };
+        let s = &w.side_change;
+        assert_eq!(c.faces, [s.faces.0, s.faces.1]);
+        assert_eq!(c.path, s.path);
+        assert_eq!(c.distances, s.distances);
+        assert_eq!(c.at, s.at);
+        assert_eq!(c.place, s.place);
+        assert_eq!(c.bodies, w.sides);
     }
 }

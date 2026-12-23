@@ -2,12 +2,14 @@
 id: an-approximating-faces-certificate-sits-on-its-slot-and-is-read-by-its-support
 kind: issue
 title: an approximating face's certificate sits on its slot and the finish reads it by its support
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: H
 refs: [9095]
 branch: boxfinish/approx-slot
+closed: 2026-12-14
+pr: 9197
 ---
 
 
@@ -67,3 +69,20 @@ from the certificate living in a geometry value.
   dispatch.
 - Ev approved the ratified wording of DESIGN `[surfaces]` and O2 in
   `[ev]` PR 9095 (2026-12-13, "sounds good!").
+
+## Closed (2026-12-14, PR 9197)
+
+**How a slot is written and read.**
+- An approximating face's certificate sits on its `SurfaceSlot` beside the support it was derived on. The finish reads it where the slot's surface is that support (`Arc::ptr_eq`) at the classification's band, and derives it everywhere else.
+- A slot is written three ways: `plain` (which refuses Approx), `certify` (the kernel's `OffsetFitLane`, with the closure form `pub(crate) certify_by`), and `carried`.
+- `carried` keeps the image Arc where the map leaves every stored number bit-identical (`ApproxSurface::same_values`), so a carry by the identity reads, as O5 says.
+- A test stages a stale certificate only through `SurfaceSlot::stale_for_tests`. Forged certificates come only from `forged_for_tests`, which is `cfg(test | test-support)`.
+
+**What the type now enforces.**
+- The certified case holds `Arc<ApproxSurface>`, and its `Surface` is a private cache.
+- The offset mint hands back a `Described` (plain | approx, never pending), so no reader has an impossible arm.
+- An exact offset of an approximating surface is refused as `ApproxNesting`.
+
+**What was deleted.** `SurfaceImage`, `ApproxSurface::map_scalar`, `rounds`/`carrying_rounds`, the certificate's own classification, and `CertifiedOffset` outside test-support.
+
+**Left, and filed:** `NurbsCurve3::same_content` compares by value, while `Surface::same_content_by` compares by address: one name, two meanings across curve and surface (`work/boxfinish/same-content-means-by-value-on-a-curve-and-by-address-on-a-surface.md`).

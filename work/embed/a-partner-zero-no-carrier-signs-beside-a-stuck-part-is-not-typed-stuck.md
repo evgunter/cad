@@ -57,3 +57,44 @@ rows.
 For each zero above, either an argument that every cell holding the
 vertex is read the same way (then it joins `unsigned_by_row`), or a
 measurement showing it never sits beside a stuck part on a refusing ask.
+
+## Measured on the gate's landing census (2026-12-15)
+
+The EMBEDGATE landing census traced two reds of PR 9341's closure run
+(run 49464544852). Both are valid on main `adb627477f` and refused on
+`embedgate/gate` `9c2e89f274`, so they are **gate-landing blockers**.
+That changes this row's weight: a pair split to the depth floor here is
+a valid body the gate refuses. The probe was measurement only, in CI's
+closure config: a print at each `Uncertified { Departure }` refusal and
+at `first_order`'s `Split` returns.
+
+Each refusal is `CellBudget::Depth` turning a Departure split into
+`Uncertified` (`crates/topo/src/clearance.rs:2731`) at a vertex the
+pair shares alone (`Near { edges: [], vertices: [v] }`). At that point
+the deepest splits are `first_order`'s unpresented return
+(`crates/topo/src/injective.rs:18292`).
+
+- `sweep::all` `curved_notch_pinch::the_curved_notch_less_a_corner_pinch_meshes`
+  (`crates/sweep/tests/curved_notch_pinch.rs:479`). It is refused
+  `Uncertified { 6v1, 10v3, Vertex(11v1), Departure }`, cylinder `6v1`
+  against plane `10v3`, at depth 75.
+  - The cylinder is `Unpresented::Structural(Vertices([11v1]))`; the
+    plane is presented.
+  - In the cells where both present, the cylinder's zero is a
+    `Through` its side at `11v1` and the plane's a `Point` corner; the
+    carrier arm signs neither way.
+- `sweep::all` `m5_pr12_fix_pass::f4_an_oblique_trihedron_builds_and_passes_tier_3`
+  (`crates/sweep/tests/m5_pr12_fix_pass.rs:241`, the Fillet's finish).
+  It is refused `Uncertified { 1v5, 13v5, Vertex(31v1), Departure }`,
+  sphere `1v5` (the corner patch) against plane `13v5`, at depth 78.
+  - The sphere is `Structural(Vertices([31v1]))`; the plane is
+    presented.
+  - Why the sphere's corner is `Structural` was not traced. By shape it
+    fits `work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant`,
+    a sphere's corner at a vertex the pair shares alone read
+    `Structural`.
+
+Neither partner is typed stuck, so the pair splits to the floor rather
+than refusing at once. Typing the partner would refuse these two
+earlier. It would not build them.
+

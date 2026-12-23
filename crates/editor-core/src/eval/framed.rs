@@ -203,10 +203,11 @@ impl<T: topo::AtRestPolicy> Held<T> {
     ///
     /// # Errors
     ///
-    /// [`topo::MoveError::Map`] where the data map refuses (under a
-    /// reflection, a re-minted row); [`topo::MoveError::NotFinished`]
-    /// where the image reaches past the session box, or a leaf's image
-    /// does not finish.
+    /// [`topo::MoveError::Map`] where the data map refuses;
+    /// [`topo::MoveError::NotFinished`] where the image reaches past the
+    /// session box, a row the move derives again refuses (under a
+    /// reflection, any row; under a motion, a stretched line's net row),
+    /// or a leaf's image does not finish.
     pub fn moved_by(&self, iso: &topo::Isometry<T>, tol: Tol) -> Result<Self, topo::MoveError> {
         use topo::{FinishedBody, LeafBody};
         Ok(match self {
@@ -222,12 +223,28 @@ impl<T: topo::AtRestPolicy> Held<T> {
     /// # Errors
     ///
     /// The move's [`topo::NotFinished`] ([`topo::MoveError::under_a_motion`]):
-    /// the image reaches past the session box, or, where it holds a
-    /// leaf, the leaf's image does not finish (at `f64` and `Probe`, where
-    /// a leaf is finished on its image while the box-scalar switch lives).
+    /// the image reaches past the session box, a row the move derives
+    /// again refuses (a stretched line's net row), the map cannot move
+    /// or restate the body, or, where it holds a leaf, the leaf's image
+    /// does not finish (at `f64` and `Probe`, where a leaf is finished on
+    /// its image while the box-scalar switch lives).
     pub fn moved(&self, motion: &RigidMotion<T>, tol: Tol) -> Result<Self, topo::NotFinished> {
         self.moved_by(&topo::Isometry::Proper(*motion), tol)
             .map_err(topo::MoveError::under_a_motion)
+    }
+
+    /// **Whether it is in the session box standing under `motion`**
+    /// ([`topo::FinishedBody::asked_at`], [`topo::LeafBody::asked_at`]):
+    /// asked of the body that holds its verdict, at a dual its base's.
+    ///
+    /// # Errors
+    ///
+    /// As [`topo::session_box_at`].
+    pub fn asked_at(&self, motion: &RigidMotion<T>, tol: Tol) -> Result<(), topo::MoveError> {
+        match self {
+            Self::Finished(body) => topo::FinishedBody::asked_at(&**body, motion, tol),
+            Self::Leaf(body) => topo::LeafBody::asked_at(&**body, motion, tol),
+        }
     }
 
     /// **The contact records its body holds**
@@ -413,8 +430,8 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     /// **This value, its placement asked the session box** (D4 ¶4,
     /// `[placement.frame]`): where it stands in its space under a map,
     /// the box asked of it there with no body moved
-    /// ([`topo::session_box_at`], the question a move asks of its image,
-    /// read off the same data). A copy's placement is asked by the door
+    /// ([`Held::asked_at`], the question a move asks of its image, read
+    /// off the same data, of the body that holds the verdict). A copy's placement is asked by the door
     /// that places it, not by the readers that read it: a placement
     /// ([`super::wire`]'s `place`), a profile's sketch frame
     /// ([`super::ProfileValue::framed`]) and a mirror of a placed copy
@@ -441,7 +458,8 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         T: geom_core::Decide,
     {
         if let Some(map) = self.frame.map() {
-            topo::session_box_at(self.body(), map, tol)
+            self.holding()
+                .asked_at(map, tol)
                 .map_err(|e| super::NodeErrorKind::stood(stood)(e.under_a_motion()))?;
         }
         Ok(self)
@@ -505,8 +523,10 @@ impl<T: topo::AtRestPolicy> Framed<T> {
 pub(crate) enum GraftIn {
     /// The relative motion overflowed.
     Motion(RigidMotionError),
-    /// The copy's image refused its move: it reaches past the session
-    /// box.
+    /// The copy's image refused its move
+    /// ([`topo::MoveError::under_a_motion`]): it reaches past the session
+    /// box, a row the move derives again refuses, or the map cannot move
+    /// or restate it.
     Moved(topo::NotFinished),
     /// The graft's own refusal.
     Graft(Box<topo::BooleanError>),
@@ -626,7 +646,7 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
     /// # Errors
     ///
     /// [`GraftIn::Motion`]: the motion's overflow;
-    /// [`GraftIn::Moved`]: the image is past the session box;
+    /// [`GraftIn::Moved`]: the image refused its move;
     /// [`GraftIn::Graft`]: the graft's; [`GraftIn::Carry`]: the carry's.
     pub(crate) fn graft_into(
         frame: &Frame<T>,

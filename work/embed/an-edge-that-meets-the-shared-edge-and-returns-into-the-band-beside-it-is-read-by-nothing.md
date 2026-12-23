@@ -2,10 +2,20 @@
 id: an-edge-that-meets-the-shared-edge-and-returns-into-the-band-beside-it-is-read-by-nothing
 kind: issue
 title: The shallow pinch: an edge that meets the shared edge at its end, swings away and returns into the band beside it is read by nothing; it needs a body
-status: open
+status: closed
+closed: 2026-12-14
 opened: 2026-11-30
 priority: P2
 ---
+
+**Closed: superseded by
+`the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`**
+(2026-12-14). Its premise no longer holds on `embed/near-run`: `docs/DESIGN.md`
+`[topology.tiers]` now asks this edge's distance ("the rest of an edge
+that meets what they share"), so the text below's "`[topology.tiers]`
+asks nothing of it" and "both designers rejected [it] as a clause" are
+out of date, and `geom_brep::Strangers` and `topo::wedge_reach::Keyed`
+are gone. The shape it names is one of the new unit's two.
 
 Filed by `embed/near-run` from PR 7673's body ("What the text does not
 settle": a shallow pinch).
@@ -27,6 +37,4 @@ asks its distance. `[topology.tiers]` asks nothing of it either.
 **Unmeasured: no one has built one.** It needs a finished body (a
 curved neighbouring edge, an arc or a spline, since a straight one
 never turns back) before a reading is chosen: a measure that reads a
-D-shaped face at its bulge and a dip at its dip. Both designers rejected
-"an edge that left it and has turned back" as a clause, for want of
-that measure.
+D-shaped face at its bulge and a dip at its dip.

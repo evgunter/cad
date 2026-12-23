@@ -221,13 +221,13 @@ fn the_first_difference_holds_each_runs_entry_at_its_step() {
     );
     let equal = compared(&old, &old);
     assert_eq!(
-        (equal.branch, equal.checks, equal.first, equal.length),
-        (FirstTurn::Agree, FirstTurn::Agree, None, 3)
+        (equal.branch, equal.checks, equal.first),
+        (FirstTurn::Agree, FirstTurn::Agree, None)
     );
     let empty = compared(&(vec![], vec![]), &(vec![], vec![]));
     assert_eq!(
-        (empty.branch, empty.checks, empty.first, empty.length),
-        (FirstTurn::Agree, FirstTurn::Agree, None, 0)
+        (empty.branch, empty.checks, empty.first),
+        (FirstTurn::Agree, FirstTurn::Agree, None)
     );
 
     let new: Record = (vec![choice("a", true), check("k", false)], old.1.clone());
@@ -235,6 +235,7 @@ fn the_first_difference_holds_each_runs_entry_at_its_step() {
         compared(&old, &new).first,
         Some(FirstDifference {
             step: 2,
+            checks: 1,
             old: Some(RecordStep::Decision(check("k", true))),
             new: Some(RecordStep::Decision(check("k", false))),
         })
@@ -246,6 +247,7 @@ fn the_first_difference_holds_each_runs_entry_at_its_step() {
         c.first,
         Some(FirstDifference {
             step: 1,
+            checks: 0,
             old: Some(RecordStep::Candidate {
                 site: QUERY.site(),
                 item: MarkItem::End,
@@ -305,4 +307,67 @@ fn a_check_that_changed_sides_of_a_choice_parts() {
     assert_eq!(c.first.map(|f| f.step), Some(0));
     assert_eq!(c.checks, FirstTurn::Parted(Parting::Step { step: 0 }));
     assert_eq!(c.checks.flip(), None);
+}
+
+/// **Records whose walks each agree hold a moved check**: one run
+/// answers a check before a choice, the other after it, with the same
+/// sign. Each walk reads the same steps, and the records differ at step
+/// 0. No walk parts; the comparison names a moved check, at the checks
+/// the two share before the difference, so a difference always turns,
+/// parts in one walk, or holds a moved check.
+///
+/// Red with a moved check read as a parting of either walk, or left
+/// unnamed.
+#[test]
+fn a_check_that_moved_against_the_choices_parts_the_checks() {
+    let c = compared(
+        &(vec![check("k", true), choice("a", true)], vec![]),
+        &(vec![choice("a", true), check("k", true)], vec![]),
+    );
+    assert_eq!(c.branch, FirstTurn::Agree);
+    assert_eq!(c.first.map(|f| f.step), Some(0));
+    assert_eq!(c.checks, FirstTurn::Agree, "every check agrees, in order");
+    assert_eq!(
+        c.parted(),
+        Some(editor_core::resolve::PartedAt::Moved { step: 0 })
+    );
+}
+
+/// **A check that moved parts the checks at the count of checks before
+/// it, not at the whole record's step**: both runs answer `j`, then `a`,
+/// then one answers `k` before `b` and the other after it, all with one
+/// sign. The records first differ at step 2, with one check before it.
+/// The checks part at 1, the count along their walk.
+///
+/// The PR's own row (`a_check_that_moved_against_the_choices_parts_the_checks`)
+/// differs at step 0, where every count is 0; this one separates them.
+/// Red with the new arm's step read off the whole record (`f.step`).
+#[test]
+fn a_check_that_moved_parts_at_the_checks_it_follows_not_the_record_step() {
+    let c = compared(
+        &(
+            vec![
+                check("j", true),
+                choice("a", true),
+                check("k", true),
+                choice("b", true),
+            ],
+            vec![],
+        ),
+        &(
+            vec![
+                check("j", true),
+                choice("a", true),
+                choice("b", true),
+                check("k", true),
+            ],
+            vec![],
+        ),
+    );
+    assert_eq!(c.branch, FirstTurn::Agree);
+    assert_eq!(c.first.map(|f| f.step), Some(2));
+    assert_eq!(
+        c.parted(),
+        Some(editor_core::resolve::PartedAt::Moved { step: 1 })
+    );
 }

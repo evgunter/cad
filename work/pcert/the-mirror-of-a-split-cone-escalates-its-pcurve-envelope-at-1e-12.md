@@ -2,10 +2,11 @@
 id: the-mirror-of-a-split-cone-escalates-its-pcurve-envelope-at-1e-12
 kind: issue
 title: The mirror of a split cone escalates its pcurve envelope at ε = 1e-12 at Interval: an enclosure of 1.08e-12 against a band of 1e-12, on a cone cut through its wall alone
-status: open
+status: dispatched
 opened: 2026-11-23
-priority: P2
+priority: P1
 cost: M
+branch: pcert/mirrored-images
 ---
 
 
@@ -50,3 +51,47 @@ both wall cuts' `Interval` twins, mirrored, are placed at 1e-12 and
 read `Embedded`. PR 8806 removes the skip named under Pin: the row
 builds every leg at every ε row and fails if one does not. Not
 bisected.
+
+## 2026-12-15: the cap cut's mirror escalates at 1e-12 (nightly 49471364971)
+
+The nightly at main `659e1a5898` reds
+`a_split_cone_holds_through_its_wall_and_out_through_its_cap` and
+`a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement`
+at 1e-12 (shards 3 and 4 of 5). In both, the `Interval` twin of the cap
+cut (`CAP_CUT`, `((0.7, 0.31, 0.9), (0.86, 0.3, 0.7), false)`) is
+mirrored and refused in the same way as this row's wall cuts were:
+`Rows([Pcurve { finding: Certify { half_edge: HalfEdgeKey(25v1), error: Escalated { check: Envelope, sample: 0, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 1.98e-15, hi: 1.19e-12 }) … } } } }])`
+(`14v3`, `hi 1.57e-12`, in the first row). The nightly at `df8b29aa7b`
+the day before did not red either row, so the cause merged in
+`df8b29aa7b..659e1a5898`. This was not bisected. Reproduced locally on
+`4de806883a`. Every other leg of the cap cut and of the cap cut toward a
+ruling builds at 1e-12 and reads `Embedded` (23 of 24), and all 24 do at
+the default ε and at 1e-6.
+
+Re-banded P2 → P1 (EMBEDCONE orchestrator, 2026-12-15): the escalation reds two nightly rows at 1e-12 on main, unpinned, and nothing else holds them.
+
+## 2026-12-23: still red; spec
+
+The nightly at `3787c9bca9` (run 50980679397, ε 1e-12 shard 3 of 5) reds
+`a_split_cone_holds_through_its_wall_and_out_through_its_cap` with the
+`14v3` refusal, `hi 1.5719654974232432e-12`, the same digits as
+2026-12-15.
+
+One lane, `pcert/mirrored-images`, takes this row and
+`tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed`:
+both are a mirrored body's re-derived rows refused at check 4's envelope,
+one at `Interval` at ε 1e-12 and one at `f64` at the default ε. Whether
+they share a cause is not known and is the lane's first question.
+
+- Trace each to the envelope term that carries the miss, and to where
+  that term's value starts: a real miss of the stored image, a carrier
+  or frame the mirror door leaves inexact, or excess in the bound.
+- Fix it there. Never widen the band, and never pass the pose over.
+- The pins that hold the plates' refusals
+  (`one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror`,
+  `a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose`)
+  become asks of the embedding question.
+- If the causes are unrelated, land the first and go on to the second in
+  a PR of its own.
+
+**Letter M; review tier SINGLE, FULL**: a certificate's reading moves.

@@ -85,6 +85,12 @@ pub enum BandRefusal {
 /// [`BandRefusal::Gap`]: the enclosure's measured distance in the
 /// band's gap. [`BandRefusal::Limit`]: anything else no stage decides,
 /// a spline operand included.
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
+// certifying scalars with both bracket doors; necessity in geom-core real.rs
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the stages' recording is spliced whole where they refuse; an answer is recorded once (k_stats::answered)"
+)]
 pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -122,6 +128,8 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// The reader's stages in order ([`read`]), each answering only the
 /// side it proves.
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader: read's body run detached so
+// only its answer is logged; read's own bound split off it
 fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -257,8 +265,8 @@ fn closed_form_lies<T: Decide>(
         | geom::Surface::Cone { .. } => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
-                pose::QuadricHarmonics::Lane { h, noise, cone } => {
-                    match pose::lane_first_as("within_band_second_harmonic", (&h, noise), band) {
+                pose::QuadricHarmonics::Lane { h, cone } => {
+                    match pose::lane_first_as("within_band_second_harmonic", &h, band) {
                         Ok(Some(first)) => (first, cone),
                         Ok(None) | Err(_) => return None,
                     }
@@ -299,6 +307,8 @@ pub(crate) struct MissMeter<T> {
     scalar: core::marker::PhantomData<fn(T)>,
 }
 
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
+// certifying scalars with both bracket doors; necessity in geom-core real.rs
 impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     /// The meter of `surface`, or `None` where it has no composite chart
     /// (a spline operand, a spindle sheet) or its frame does not read.
@@ -335,11 +345,10 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         let pose = chart
             .form
             .pose([&[mid(q.x)], &[mid(q.y)], &[mid(q.z)]], &[1.0], mid);
-        let (num, den) =
-            chart
-                .form
-                .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
-        let value = *num.first()? / *den.first()?;
+        let rows = chart
+            .form
+            .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
+        let value = *rows.num.first()? / *rows.den.first()?;
         Some(crate::pcurve_cache::projected::distance_floor(
             chart.meters,
             value,
@@ -395,7 +404,19 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 ///
 /// Sealed by the lane traits' seal ([`crate::NurbsLaneOf`]'s): the
 /// kernel's scalars are its only implementors.
-pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
+pub trait ScalarLanes:
+    Decide<Value: geom::StoresFoot> + geom::StoresFoot + crate::lane_seal::Sealed
+{
+    /// **Whether this scalar's signs are rounded readings**: `true` where
+    /// a value is one float computed in rounded arithmetic and read as a
+    /// real number (DESIGN `[simple.conditioned]`): `f64`, the probe,
+    /// and `Sym` and a dual over them, on their value channel. `false`
+    /// where a sign is proved over an enclosure, which holds its own
+    /// rounding: `Interval`, and `Sym` and a dual over it. A pose that
+    /// governs a rounded sign (the ring composite's, `curve_face::composite`)
+    /// reads this; an enclosure's proved sign needs none.
+    const ROUNDED: bool;
+
     /// **The within-band reader** on this scalar's value channel, as
     /// `reader` takes it: whether `carrier` over `params` stays within
     /// `band` of `surface` ([`Reader`]).
@@ -448,6 +469,9 @@ pub enum Reader {
 /// # Errors
 ///
 /// [`BandRefusal`].
+// bounds: within-band — PR 8924 (2026-12-11), under PR 7898 (2026-11-30), the within-band reader:
+// the edge certificate's entry to the same reader at the face locus, whose two bounds are the
+// reader's own
 pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -455,6 +479,40 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
 ) -> Result<BandReading, BandRefusal> {
     read(carrier, params, operand, Reader::EdgeOperand.locus(), band)
+}
+
+/// **What *within* bounds, as a distance**: how far, in metres and from
+/// above, a point of the carrier may lie from `surface` where a reading of
+/// the two ([`read`], and limb 2 of the edge certificate, which is that
+/// reading) decided every residual within `zero`.
+///
+/// The enclosure stage decides distances. The closed forms decide the
+/// surface's residual ([`crate::implicit`]'s table), which is less than
+/// the distance on the inner side of a surface of revolution's circle:
+/// - **plane, cone**: the residual is the distance;
+/// - **sphere, cylinder**: `|q² − r²|/2r = |q − r|·(q + r)/2r`, `q` the
+///   distance from the centre or the axis: under `|q − r|` where `q < r`,
+///   over it outside;
+/// - **torus**: the same in the distance from the core circle, at the tube
+///   radius. (A meridian's deviation is a distance.)
+/// - **spindle**: no closed form reads it, so the enclosure alone.
+///
+/// The answer does not say which stage gave it, so the wider is returned:
+/// the metres a residual within `zero` allows
+/// ([`crate::pcurve_cache::projected::Meters::of_residual`]),
+/// `zero·r/(r − zero)` on a circle. A radius above the band (`K·zero`)
+/// keeps it under `zero·K/(K − 1)`.
+///
+/// `None` for a surface the reader does not take, or a bound that does not
+/// certify.
+#[must_use]
+pub fn distance_within(surface: &Surface<Interval>, zero: f64) -> Option<f64> {
+    use crate::pcurve_cache::projected::{Locus, Meters};
+    Meters::of(surface, Locus::Carrier, |x| x)?
+        .of_residual(Interval::from_bounds(zero, zero))
+        .certified_bracket()
+        .map(|(_, hi)| hi)
+        .filter(|hi| hi.is_finite())
 }
 
 impl Reader {
@@ -469,8 +527,10 @@ impl Reader {
 
 /// The scalars whose method is the reader.
 macro_rules! the_reader {
-    ($($scalar:ty => $embed:expr),*) => {$(
+    ($($scalar:ty, $rounded:expr => $embed:expr),*) => {$(
         impl ScalarLanes for $scalar {
+            const ROUNDED: bool = $rounded;
+
             fn within_band(
                 reader: Reader,
                 carrier: &Curve3<Self>,
@@ -492,22 +552,26 @@ macro_rules! the_reader {
     )*};
 }
 
-the_reader!(f64 => |arm| arm);
-the_reader!(geom_core::Interval =>
+the_reader!(f64, true => |arm| arm);
+the_reader!(geom_core::Interval, false =>
     // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
     //   the arm, an f64 bound, entered as the scalar the sector charges compute in
     <geom_core::Interval as Real>::from_computed);
 #[cfg(feature = "probe")]
-the_reader!(geom_core::Probe =>
+the_reader!(geom_core::Probe, true =>
     // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
     //   the arm, an f64 bound, entered as the scalar the sector charges compute in
     <geom_core::Probe as Real>::from_computed);
 
-impl<T: Real> ScalarLanes for geom_core::Sym<T>
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
+// certifying scalars with both bracket doors; necessity in geom-core real.rs
+impl<T: ScalarLanes> ScalarLanes for geom_core::Sym<T>
 where
     geom_core::Sym<T>:
         Decide<Value = geom_core::Sym<T>> + Bounds + CertifiedEnclosure + geom_core::Certifies,
 {
+    const ROUNDED: bool = T::ROUNDED;
+
     fn within_band(
         reader: Reader,
         carrier: &Curve3<Self>,
@@ -538,6 +602,8 @@ macro_rules! the_base {
         where
             Self: Decide<Value = $base>,
         {
+            const ROUNDED: bool = <$base as ScalarLanes>::ROUNDED;
+
             fn within_band(
                 reader: Reader,
                 carrier: &Curve3<$base>,

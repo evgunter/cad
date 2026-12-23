@@ -287,9 +287,10 @@ impl<T: geom_core::Real> core::fmt::Display for OffsetError<T> {
         match self {
             Self::RadiusFloor { kind, realized } => write!(
                 f,
-                "the offset would leave the {} a radius of {realized:?} m, at or below zero. \
+                "the offset would leave the {} a radius of {realized}, at or below zero. \
                  Recourse: offset by less than the radius",
-                kind.name()
+                kind.name(),
+                realized = geom_core::prose::computed(realized, geom_core::Dimension::Length)
             ),
             Self::RadiusBeyondRange { kind, refusal } => write!(
                 f,
@@ -299,9 +300,11 @@ impl<T: geom_core::Real> core::fmt::Display for OffsetError<T> {
             ),
             Self::TorusRing { realized_minor } => write!(
                 f,
-                "the offset would grow the torus's tube radius to {realized_minor:?} m, as \
+                "the offset would grow the torus's tube radius to {realized_minor}, as \
                  large as its ring radius, so the surface would cross itself. Recourse: use a \
-                 smaller offset"
+                 smaller offset",
+                realized_minor =
+                    geom_core::prose::computed(realized_minor, geom_core::Dimension::Length)
             ),
             Self::NotClosedUnderOffset => write!(
                 f,

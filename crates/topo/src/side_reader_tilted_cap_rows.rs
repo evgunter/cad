@@ -68,7 +68,7 @@ fn tilted<T: Decide + crate::props::AtRestPolicy>(
                 surface: Surface::Plane {
                     frame: geom::Frame::new(origin, normal.map(|x| iv(sign * x)), u_ref.map(iv)),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the face takes its plane");
@@ -153,6 +153,11 @@ fn over_tilted<R>(
 }
 
 const TILTS: [(f64, f64); 3] = [(0.0, 0.0), (0.3, 0.2), (-0.45, 0.6)];
+
+/// Tilts whose box answers on a later aim than its `f64` witness does
+/// (measured): at `(0.6, 0)` from `± 0.05`, at `(0.6, −0.45)` from
+/// `± 0.25`. Over [`TILTS`] every box answers on its witness's aim.
+const REROUTING_TILTS: [(f64, f64); 2] = [(0.6, 0.0), (0.6, -0.45)];
 
 /// **Every member reads what the box reads**: for each tilt
 /// and orientation, the box's own aims read no wrong side, and the
@@ -327,3 +332,190 @@ fn the_f64_turn_decides_as_the_three_component_form_did() {
     }
     println!("f64 turn: {n} points, worst |new − old| = {worst:e}");
 }
+
+/// **Unanswered over a box: one escalation, the reader's, the same on one
+/// thread and on many.** Over a box wide enough that no aimed ray of the
+/// tilted cap reads its side and the volume refuses, the open frame
+/// holds exactly one escalation, under `side_read`, and no verdict: nothing
+/// of any ray. Read four times on this thread and once on each of four
+/// threads, the records are equal. Red where an attempt's escalation or
+/// step reaches the frame, or where the question's escalation rests on
+/// what ran where.
+#[test]
+fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
+    let read = |half: f64, tilt| {
+        over_tilted(half, tilt, false, |body, band| {
+            let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
+                .expect("the solid's faces select");
+            let scope = geom_core::k_stats::Bracket::open();
+            let read = side_at_infinity(body, &sel, band, || Err::<Strict, _>(VolumeUnasked));
+            (format!("{read:?}"), scope.finish())
+        })
+    };
+    // A box where no ray reads: found by its own report, and asserted
+    // below. Every member is upright and reads `Out`, so a box that comes
+    // to answer has one right answer.
+    let (half, tilt) = (0.45, (0.3, 0.6));
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    for f in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+        let top = 1.0 + f * half;
+        let lowest = top + tilt.0.min(0.0) + tilt.1.min(0.0);
+        assert!(
+            lowest > 0.0,
+            "the member at {f} is upright: its lowest corner is {lowest}"
+        );
+        assert_eq!(
+            side_and_route(&tilted::<f64>(top, tilt, false, tol), band),
+            (Some(Strict::Out), Some(0)),
+            "the member at {f} reads Out on its first aim"
+        );
+    }
+    let (text, log) = read(half, tilt);
+    assert!(
+        text.starts_with("Ok(Err(Fallback"),
+        "no ray and no volume reads at ±{half}, {tilt:?}: {text}"
+    );
+    assert!(log.verdicts.is_empty(), "no ray's step: {log:?}");
+    assert_eq!(
+        log.escalations
+            .iter()
+            .map(geom_core::k_stats::Escalation::predicate)
+            .collect::<Vec<_>>(),
+        [crate::side_reader::SIDE],
+        "one escalation, the reader's: {log:?}"
+    );
+    let here: Vec<_> = (0..4).map(|_| read(half, tilt).1).collect();
+    let there: Vec<_> = std::thread::scope(|s| {
+        let jobs: Vec<_> = (0..4).map(|_| s.spawn(|| read(half, tilt).1)).collect();
+        jobs.into_iter()
+            .map(|j| j.join().expect("a reader thread"))
+            .collect()
+    });
+    for r in here.iter().chain(&there) {
+        assert_eq!(r, &log, "the same record on every thread");
+    }
+}
+
+/// The side the reader reads off `body`'s first solid, its volume
+/// refusing, and which attempt answered ([`geom_core::k_stats::door_watch`]).
+fn side_and_route<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> (Option<Strict>, Option<usize>) {
+    let watch = geom_core::k_stats::door_watch::watch();
+    let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
+        .expect("the solid's faces select");
+    let read = side_at_infinity(body, &sel, band, || Err::<Strict, _>(VolumeUnasked));
+    let at = watch.finish().first().map(|a| a.at);
+    (read.ok().and_then(Result::ok), at)
+}
+
+/// **A side read over a box on another aim than its witness's is every
+/// member's side**: where the tilted cap over a box answers on a later
+/// aim than its nominal `f64` body does (its earlier aims undecided over
+/// the box, and abandoned), the `f64` members across the box, at its ends
+/// and inside it, read the side the box read. It pins the answer, not
+/// the record: what the door hands its caller is a function of signs
+/// definite over the box, so it is each member's. No mutant of what the
+/// door records reds it (M1 and M5 leave it green; the record's row is
+/// `review_a_box_answering_on_another_aim_holds_its_witness_record`).
+/// Red where an attempt answers from a sign that is not definite over
+/// the box, which some member reads the other way: an attempt that
+/// claims a side its readings did not decide, which no type stops
+/// (`read_in_turn`'s doc: the caller owes that argument). Its grid holds
+/// a box no aim answers (±0.5 over (−0.45, 0.6)), so a later aim that
+/// answers past its set-aside readings meets the member check, not only
+/// the floor.
+#[test]
+fn a_side_read_on_another_aim_is_every_members_side() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let (mut rerouted, mut unanswered) = (0, 0);
+    for tilt in TILTS.into_iter().chain(REROUTING_TILTS) {
+        let (_, witness_at) = side_and_route(&tilted::<f64>(1.0, tilt, false, tol), band);
+        for half in [0.05, 0.1, 0.15, 0.25, 0.35, 0.45, 0.5] {
+            let (side, at) = over_tilted(half, tilt, false, side_and_route);
+            let Some(side) = side else {
+                unanswered += 1;
+                continue;
+            };
+            if at == witness_at {
+                continue;
+            }
+            rerouted += 1;
+            for f in [-1.0, -0.5, 0.0, 0.123, 0.61, 1.0] {
+                let member = tilted::<f64>(1.0 + f * half, tilt, false, tol);
+                assert_eq!(
+                    side_and_route(&member, band).0,
+                    Some(side),
+                    "{tilt:?} ±{half}: the box read {side:?} on aim {at:?} (the witness on \
+                     {witness_at:?}); the member at {f} reads otherwise"
+                );
+            }
+        }
+    }
+    assert!(
+        rerouted > 0,
+        "some box answers on another aim than its witness"
+    );
+    assert!(unanswered > 0, "some box no aim answers");
+}
+
+/// The side the reader reads off `body`'s first solid, its volume
+/// refusing, which attempt answered, and the record the read left.
+fn side_route_and_record<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> (Option<Strict>, Option<usize>, geom_core::k_stats::Recorded) {
+    let watch = geom_core::k_stats::door_watch::watch();
+    let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
+        .expect("the solid's faces select");
+    let scope = geom_core::k_stats::Bracket::open();
+    let read = side_at_infinity(body, &sel, band, || Err::<Strict, _>(VolumeUnasked));
+    let log = scope.finish();
+    let at = watch.finish().first().map(|a| a.at);
+    (read.ok().and_then(Result::ok), at, log)
+}
+
+/// **A box that answers on another aim than its witness holds its
+/// witness's record** (a reviewer's row; ERROR-DESIGN E6): where the
+/// tilted cap over a box answers on a later aim than its nominal `f64`
+/// body does, the frame open around the reader holds what the `f64`
+/// body's holds, verdict for verdict, with no escalation and no mark: the
+/// leaf's record does not part from its witness's on the reader's route.
+/// Red on the merge base and wherever an attempt's steps reach the frame
+/// (an attempt run on the caller's frame, or relogged superseded).
+#[test]
+fn review_a_box_answering_on_another_aim_holds_its_witness_record() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let mut rerouted = 0;
+    for tilt in TILTS.into_iter().chain(REROUTING_TILTS) {
+        let (_, witness_at, witness_log) =
+            side_route_and_record(&tilted::<f64>(1.0, tilt, false, tol), band);
+        for half in [0.0125, 0.05, 0.35] {
+            let (side, at, log) = over_tilted(half, tilt, false, side_route_and_record);
+            if side.is_none() || at == witness_at {
+                continue;
+            }
+            rerouted += 1;
+            assert_eq!(
+                log, witness_log,
+                "{tilt:?} ±{half}: the box answered on aim {at:?}, its witness on {witness_at:?}"
+            );
+        }
+    }
+    assert!(
+        rerouted >= 3,
+        "boxes that answer on another aim than their witness: {rerouted}"
+    );
+}
+
+#[cfg(test)]
+#[path = "pair_chart_rows.rs"]
+mod pair_chart_rows;
+
+#[cfg(test)]
+#[path = "side_reader_remeasure_rows.rs"]
+mod remeasure;

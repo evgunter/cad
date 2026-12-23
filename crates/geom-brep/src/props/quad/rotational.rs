@@ -227,8 +227,8 @@ use geom_core::{Band, Bounds, Decide};
 
 use super::RVec3;
 use super::run::{
-    Accept, EDGE_INIT_PIECES, FaceCutBounds, KERNEL_QUESTION_WORK, LaneRun, RoundWindow, Run,
-    face_extent,
+    Accept, AreaRounds, EDGE_INIT_PIECES, FaceCutBounds, KERNEL_QUESTION_WORK, LaneRun,
+    RoundWindow, Run, face_extent,
 };
 use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure, exact_point, mid, pt};
@@ -1205,6 +1205,7 @@ fn told_turns<const N: usize>(
     read: impl Fn(usize) -> [Interval; N],
     capped: impl Fn(usize) -> bool,
 ) -> [Interval; N] {
+    // period: angle — an angle by construction at f64, where Period::angle() would read the same τ
     let eighth = core::f64::consts::TAU / 8.0;
     let told = |t: Interval| t.is_certified() && t.width() < eighth;
     let mut scale = 1;
@@ -1329,6 +1330,7 @@ enum RoundZero {
 impl RoundZero {
     /// Whether `self` and `other` name one integrand, bit for bit.
     fn same(self, other: Self) -> bool {
+        // An identity check, asserted only: no enclosure rests on it.
         let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
         match (self, other) {
             (
@@ -2069,10 +2071,17 @@ pub fn rotational_cut_face_rounds<T: Decide>(
             flux,
             area: area.abs_enclosure(),
         };
-        let (stop, accepted) = run.ask(round, bounds, removable + term_rem, accept, || {
-            let perim: f64 = entries.iter().flatten().map(|e| e.length).sum();
-            face_extent::<T>(bounds.area, perim, band)
-        })?;
+        let (stop, accepted) = run.ask(
+            round,
+            bounds,
+            removable + term_rem,
+            AreaRounds::Narrows,
+            accept,
+            || {
+                let perim: f64 = entries.iter().flatten().map(|e| e.length).sum();
+                face_extent::<T>(bounds.area, perim, band)
+            },
+        )?;
         if let Some(out) = run.ringed(round, stop, accepted, bounds, || match &reading {
             Reading::Cylinder { .. } => {
                 let winds: Vec<bool> = turns.iter().map(|&[k, _]| k != 0).collect();
@@ -2501,7 +2510,7 @@ fn end_slack(e: &EdgeTermQ, entry: &EdgeEntry, end: bool) -> f64 {
         EdgeTermQ::Projected(p) => (p.env, 0.0),
         EdgeTermQ::Spiric(w) => (w.image.env, 0.0),
     };
-    (1.5 * certified_hi(env) + bracket) * (1.0 + 1e-12)
+    1.5 * certified_hi(env) + bracket
 }
 
 /// Per loop its turns `[W_u, W_v]`, and per loop each junction's whole

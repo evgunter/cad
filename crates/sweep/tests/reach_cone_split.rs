@@ -535,14 +535,11 @@ fn steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt() {
             Revolution::Full,
             tol,
         );
-        // The 0.9 km steep frustum's rims, certified on the turned body,
-        // read past the band at ε = 1e-12, at its own extent's rounding:
-        // limb 2's kernel limit
+        // The turned frustum finishes at every ε; at ε = 1e-12 the 0.9 km
+        // steep frustum's cut reads past the band at its own extent's
+        // rounding: limb 2's kernel limit, at the split (below)
         // (`work/shell/eps-min-leaves-no-certification-headroom-at-the-box-edge.md`).
-        // The turn itself certifies nothing (ONEHOME stage 2: a map of
-        // construction state re-certifies no edge), so the limit is the
-        // turned frustum's finish.
-        let pinned: &[f64] = if alpha == 1.3 { &[1e-12] } else { &[] };
+        let pinned: &[f64] = &[];
         let turned = topo::transform_rigid(&body, &rigid(&motion, tol))
             .unwrap_or_else(|e| panic!("{what}: a rigid map maps the frustum: {e:?}"));
         let phi = f * (FRAC_PI_2 - alpha);
@@ -573,6 +570,17 @@ fn steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt() {
                     println!(
                         "SKIPPED at ε {eps:e}: {what}: the halves' volumes, below ε \
                          {measured_from:e}; the split's at-rest gate refuses them"
+                    );
+                    continue;
+                }
+                Err(ref e)
+                    if alpha == 1.3
+                        && test_utils::kernel_limit::at_row(eps, &[1e-12])
+                        && format!("{e:?}").contains("KernelLimit") =>
+                {
+                    test_utils::vacuity::stood_down(
+                        &format!("{what} at ε {eps:e}"),
+                        "limb 2's kernel limit refuses the steep frustum's cut",
                     );
                     continue;
                 }

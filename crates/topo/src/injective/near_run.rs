@@ -18,6 +18,19 @@ use crate::entity::{EdgeKey, VertexKey};
 /// **The cuts one part's reading may make**: counted per part and face.
 /// Reaching it is a typed refusal
 /// ([`crate::clearance::CellBudget::RunCuts`]), never a silent stop.
+///
+/// Two earlier stops fall back to a sound reading rather than refuse:
+/// the part's bracket to the other face's boundary and to its trim, each
+/// stepped to `RUN_CUTS / 4` cuts, keep the bracket they reached; and
+/// placement past `PLACEMENT_PIECES` piece reads hands the part to the
+/// cell reading. So a part costs at most `1.5 · RUN_CUTS` cuts (a half
+/// on the boundary and the trim, a whole on the cells) and
+/// `PLACEMENT_PIECES` piece reads. The wholeness search reads a point as
+/// a part: first each of its face's boundary candidates (a vertex, and
+/// an edge's middle), then a station per cell read, so a face of `V`
+/// vertices and `E` edges costs at most
+/// `(V + E + WITNESS_CELLS) × (1.5 · RUN_CUTS + PLACEMENT_PIECES)`, and
+/// a region ask per cell for its bound by its foot besides.
 pub(crate) const RUN_CUTS: u32 = 4096;
 
 /// One edge of a face's boundary, by key: its end vertices and its
@@ -72,20 +85,37 @@ pub(crate) enum PartAt<'k, T: geom_core::Real> {
     Point(Point3<T>),
 }
 
+/// **An unshared edge that meets what two faces share**
+/// ([`Keyed::rests_beside`]): its key, its curve over its span, and
+/// whether its start and its end lie on what they share.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
+#[derive(Clone, Debug)]
+pub(crate) struct Rest<'k, T: geom_core::Real> {
+    pub(crate) key: EdgeKey,
+    pub(crate) carrier: &'k Curve3<T>,
+    pub(crate) span: (T, T),
+    pub(crate) on: [bool; 2],
+}
+
 impl<T: SpanLocate> Keyed<T> {
     /// **The parts of this face's boundary that do not meet what it
     /// shares with `other`**: what the two share is every edge and every
     /// vertex on both; a part meets it where it is one of them or (an
     /// edge) has a vertex among them. Edges by key, then vertices by key.
     /// An edge with no geometry (null scaffolding) is read at its first
-    /// end's point.
-    pub(crate) fn parts_beside(&self, other: &Self) -> Vec<(StrangerPart, PartAt<'_, T>)> {
-        let met: BTreeSet<VertexKey> = self
-            .vertices
-            .keys()
-            .filter(|v| other.vertices.contains_key(v))
-            .copied()
-            .collect();
+    /// end's point; `Err` naming an edge with neither, which no part
+    /// reading can read and the ask refuses.
+    pub(crate) fn parts_beside(
+        &self,
+        other: &Self,
+    ) -> Result<Vec<(StrangerPart, PartAt<'_, T>)>, EdgeKey> {
+        let met = self.met(other);
         let mut parts = Vec::new();
         for (&key, part) in &self.edges {
             if other.edges.contains_key(&key) || part.ends.iter().any(|e| met.contains(e)) {
@@ -95,7 +125,7 @@ impl<T: SpanLocate> Keyed<T> {
                 Some((carrier, span)) => PartAt::Edge(carrier, *span),
                 None => match self.vertices.get(&part.ends[0]) {
                     Some(&p) => PartAt::Point(p),
-                    None => continue,
+                    None => return Err(key),
                 },
             };
             parts.push((StrangerPart::Edge(key), at));
@@ -105,18 +135,58 @@ impl<T: SpanLocate> Keyed<T> {
                 parts.push((StrangerPart::Vertex(vertex), PartAt::Point(point)));
             }
         }
-        parts
+        Ok(parts)
+    }
+
+    /// **The edges of this face's boundary that meet what it shares with
+    /// `other` and are not shared** (`docs/DESIGN.md` `[topology.tiers]`,
+    /// "the rest of an edge that meets what they share"): every edge
+    /// [`Self::parts_beside`] leaves out as meeting, less the shared ones,
+    /// by key, each over its span with which of its ends (the curve's
+    /// start, then its end) lies on what they share. An edge with no
+    /// geometry is left out: its locus is its vertex, which is shared.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "read by the rest ask, wired beside the part ask in a follow-up"
+        )
+    )]
+    pub(crate) fn rests_beside(&self, other: &Self) -> Vec<Rest<'_, T>> {
+        let met = self.met(other);
+        self.edges
+            .iter()
+            .filter(|(key, _)| !other.edges.contains_key(key))
+            .filter_map(|(&key, part)| {
+                let on = part.ends.map(|v| met.contains(&v));
+                let (carrier, span) = part.arc.as_ref()?;
+                (on[0] || on[1]).then_some(Rest {
+                    key,
+                    carrier,
+                    span: *span,
+                    on,
+                })
+            })
+            .collect()
+    }
+
+    /// The vertices on both boundaries.
+    fn met(&self, other: &Self) -> BTreeSet<VertexKey> {
+        self.vertices
+            .keys()
+            .filter(|v| other.vertices.contains_key(v))
+            .copied()
+            .collect()
     }
 
     /// **Every part of this face's boundary**, each a set of points of the
-    /// face: what a distance to the face is bounded from above by.
+    /// face: what a distance to the face is bounded from above by. An edge
+    /// with no geometry is [`RunPart::Unread`], whose reading is zero from
+    /// below, so the boundary's low end never passes it.
     pub(crate) fn all_parts(&self) -> Vec<RunPart<'_, T>> {
         self.edges
             .values()
-            .filter_map(|part| {
-                let (carrier, span) = part.arc.as_ref()?;
-                Some(RunPart::Edge(carrier, *span))
-            })
+            .map(Self::run_part)
             .chain(self.vertices.values().map(|&p| RunPart::Vertex(p)))
             .collect()
     }
@@ -131,13 +201,19 @@ impl<T: SpanLocate> Keyed<T> {
             .edges
             .values()
             .filter(|part| !part.seam)
-            .filter_map(|part| {
-                let (carrier, span) = part.arc.as_ref()?;
-                Some(RunPart::Edge(carrier, *span))
-            })
+            .map(Self::run_part)
             .chain(self.vertices.values().map(|&p| RunPart::Vertex(p)))
             .collect();
         (parts, seams)
+    }
+
+    /// An edge as a target ([`Self::all_parts`]).
+    fn run_part(part: &Part<T>) -> RunPart<'_, T> {
+        part.arc
+            .as_ref()
+            .map_or(RunPart::Unread, |(carrier, span)| {
+                RunPart::Edge(carrier, *span)
+            })
     }
 }
 
@@ -209,11 +285,11 @@ mod rows {
     fn what_two_faces_share_is_every_cell_on_both() {
         let cap = face(&[0, 1, 2, 3]);
         assert!(
-            cap.parts_beside(&face(&[0, 1, 2, 3])).is_empty(),
+            cap.parts_beside(&face(&[0, 1, 2, 3])).unwrap().is_empty(),
             "a whole wall"
         );
         assert_eq!(
-            keys(&cap.parts_beside(&face(&[0]))),
+            keys(&cap.parts_beside(&face(&[0])).unwrap()),
             vec![
                 StrangerPart::Edge(edge(3)),
                 StrangerPart::Vertex(vertex(3)),
@@ -226,7 +302,7 @@ mod rows {
             vertices: BTreeMap::from([(vertex(1), at(0))]),
         };
         assert_eq!(
-            keys(&cap.parts_beside(&corner)),
+            keys(&cap.parts_beside(&corner).unwrap()),
             vec![
                 StrangerPart::Edge(edge(2)),
                 StrangerPart::Edge(edge(3)),
@@ -240,6 +316,144 @@ mod rows {
             cap.all_parts().len(),
             8,
             "every part bounds the face's distance"
+        );
+    }
+
+    fn rests(rests: &[Rest<'_, f64>]) -> Vec<(EdgeKey, [bool; 2])> {
+        rests.iter().map(|r| (r.key, r.on)).collect()
+    }
+
+    /// **The rests are the edges that meet what two faces share and are
+    /// not shared, each with the ends that lie on it.** The cap of
+    /// [`what_two_faces_share_is_every_cell_on_both`]: against a wall
+    /// that holds the whole rim, none; against the first arc alone, the
+    /// arcs either side of it, each at the end it shares; against the
+    /// first vertex alone, the two arcs ending there; against two
+    /// opposite vertices, every arc at one end. Both ends on what they
+    /// share: an arc whose two vertices are shared and it not, a second
+    /// edge between a shared arc's ends, and a closed edge through a
+    /// shared vertex. A seam from a shared vertex is a rest as any edge
+    /// is, and an edge with no geometry is none. Red if a shared edge is
+    /// read as a rest, if an edge that meets nothing is, or if an end is
+    /// placed at the other end of its curve or missed.
+    #[test]
+    fn the_rests_are_the_unshared_edges_that_meet_what_two_faces_share() {
+        let cap = face(&[0, 1, 2, 3]);
+        assert!(
+            cap.rests_beside(&face(&[0, 1, 2, 3])).is_empty(),
+            "a whole wall"
+        );
+        assert_eq!(
+            rests(&cap.rests_beside(&face(&[0]))),
+            vec![(edge(2), [true, false]), (edge(4), [false, true])],
+            "a quarter wall"
+        );
+        let corner = Keyed {
+            edges: BTreeMap::new(),
+            vertices: BTreeMap::from([(vertex(1), at(0))]),
+        };
+        assert_eq!(
+            rests(&cap.rests_beside(&corner)),
+            vec![(edge(1), [true, false]), (edge(4), [false, true])],
+            "a vertex shared alone"
+        );
+        // Two opposite vertices shared alone: each arc has one end on
+        // them.
+        let opposite = Keyed {
+            edges: BTreeMap::new(),
+            vertices: BTreeMap::from([(vertex(1), at(0)), (vertex(3), at(2))]),
+        };
+        assert_eq!(
+            rests(&cap.rests_beside(&opposite)),
+            vec![
+                (edge(1), [true, false]),
+                (edge(2), [false, true]),
+                (edge(3), [true, false]),
+                (edge(4), [false, true]),
+            ],
+            "two opposite vertices shared alone"
+        );
+        // Both ends of an edge on what they share, the edge not: the
+        // first arc's two vertices shared alone.
+        let ends = Keyed {
+            edges: BTreeMap::new(),
+            vertices: BTreeMap::from([(vertex(1), at(0)), (vertex(2), at(1))]),
+        };
+        assert_eq!(
+            rests(&cap.rests_beside(&ends)),
+            vec![
+                (edge(1), [true, true]),
+                (edge(2), [true, false]),
+                (edge(4), [false, true]),
+            ],
+            "both ends of the first arc shared, the arc not"
+        );
+        // A second edge between a shared edge's two ends: both its ends
+        // on what they share.
+        let mut lens = cap.clone();
+        let (_, second) = quarter(0);
+        lens.edges.insert(edge(9), second);
+        assert_eq!(
+            rests(&lens.rests_beside(&face(&[0]))),
+            vec![
+                (edge(2), [true, false]),
+                (edge(4), [false, true]),
+                (edge(9), [true, true]),
+            ],
+            "a second edge between the shared arc's ends"
+        );
+        // A closed edge through a shared vertex: both its ends there.
+        let circle = quarter(0).1.arc.map(|(c, _)| c).unwrap();
+        let ring = Keyed {
+            edges: BTreeMap::from([(
+                edge(7),
+                Part {
+                    ends: [vertex(1), vertex(1)],
+                    arc: Some((circle.clone(), (0.0, core::f64::consts::TAU))),
+                    seam: false,
+                },
+            )]),
+            vertices: BTreeMap::from([(vertex(1), at(0))]),
+        };
+        assert_eq!(
+            rests(&ring.rests_beside(&corner)),
+            vec![(edge(7), [true, true])],
+            "a closed edge through the shared vertex"
+        );
+        // A seam from a shared vertex: its points are the face's, so it
+        // is a rest as any edge is.
+        let mut seamed = cap.clone();
+        seamed.edges.insert(
+            edge(8),
+            Part {
+                ends: [vertex(1), vertex(9)],
+                arc: Some((circle, (0.0, 0.1))),
+                seam: true,
+            },
+        );
+        seamed.vertices.insert(vertex(9), at(3));
+        assert_eq!(
+            rests(&seamed.rests_beside(&corner)),
+            vec![
+                (edge(1), [true, false]),
+                (edge(4), [false, true]),
+                (edge(8), [true, false]),
+            ],
+            "a seam from the shared vertex"
+        );
+        // A null edge (no geometry) at a shared vertex is its vertex.
+        let mut pole = face(&[0]);
+        pole.edges.insert(
+            edge(9),
+            Part {
+                ends: [vertex(1), vertex(1)],
+                arc: None,
+                seam: false,
+            },
+        );
+        assert!(
+            rests(&pole.rests_beside(&corner)) == vec![(edge(1), [true, false])],
+            "a null edge at the shared vertex is no rest"
         );
     }
 }

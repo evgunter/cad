@@ -16,13 +16,13 @@
 //!
 //! **Adopted into the unit's branch with one mechanical re-aim, kept
 //! otherwise verbatim (authorship the reviewer's).** The door these rows
-//! exercise is spelled `ProfileLoop::map_scalar` at the merged head, not
+//! exercise is spelled `ProfileLoop`'s walk at the merged head, not
 //! `embed`: R2-Q1 ruled that `embed` was a fourth private word for what
 //! `Point2`/`Vec2`/`Affine3`/`SketchPlane` all call `map` — a leaf's
 //! name, which a loop's lift then took under the scalar-lift
 //! convention. Every `src.embed()` here is
-//! `src.map_scalar(<f64 as Real>::from_f64)` or
-//! `src.map_scalar(Interval::from_f64)`; nothing else about what these
+//! a walk or
+//! a walk; nothing else about what these
 //! rows measure has changed.
 //!
 //! **Second adoption note (the `origin/main` merge).** `embed_profile`
@@ -85,7 +85,7 @@ fn table<T: Real + std::fmt::Debug>(lp: &ProfileLoop<T>) -> String {
 #[test]
 fn r1_embed_is_the_identity_at_f64_bit_for_bit() {
     let src = awkward();
-    let door: ProfileLoop<f64> = src.map_scalar(<f64 as Real>::from_f64);
+    let door: ProfileLoop<f64> = src.fixture_at(<f64 as Real>::from_f64);
     for (i, (d, w)) in door.vertices().iter().zip(src.vertices()).enumerate() {
         assert_eq!(d.x.to_bits(), w.x.to_bits(), "vertex {i} x vs the source");
         assert_eq!(d.y.to_bits(), w.y.to_bits(), "vertex {i} y vs the source");
@@ -112,7 +112,7 @@ fn r1_embed_is_total_on_a_poisoned_table() {
         (Point2::new(f64::INFINITY, 0.0), f64::NAN),
         (Point2::new(1.0, f64::NEG_INFINITY), -0.0),
     ]);
-    let door: ProfileLoop<f64> = src.map_scalar(<f64 as Real>::from_f64);
+    let door: ProfileLoop<f64> = src.fixture_at(<f64 as Real>::from_f64);
     assert_eq!(table(&door), table(&src));
     assert!(
         matches!(door.segments()[0], Segment::Arc(arc) if arc.sweep.is_nan()),
@@ -129,7 +129,7 @@ fn r1_embed_is_total_on_a_poisoned_table() {
 fn r1_embed_carries_each_field_at_interval() {
     use geom_core::Interval;
     let src = awkward();
-    let door: ProfileLoop<Interval> = src.map_scalar(Interval::from_f64);
+    let door: ProfileLoop<Interval> = src.fixture_at(geom_core::Interval::from_f64);
     let point = |x: f64| format!("{:?}", Interval::from_f64(x));
     let got = |x: &Interval| format!("{x:?}");
     for (i, (d, s)) in door.vertices().iter().zip(src.vertices()).enumerate() {

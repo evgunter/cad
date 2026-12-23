@@ -10,7 +10,7 @@
 use core::f64::consts::TAU;
 
 use super::*;
-use crate::curve_face::conic_oracle::{crossings, extremes};
+use crate::curve_face::conic_oracle::{crossings, exact, extremes, settled};
 use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
 
 fn band() -> Band {
@@ -146,25 +146,27 @@ fn assert_matches_oracle(label: &str, pose: Pose, t0: f64, t1: f64, w: [f64; 3],
 /// `x` axis, lies inside the wall and touches it at `θ = 0` and `π`;
 /// moved `depth` along `x`, it crosses the wall by `|depth|` on one
 /// side. At the default band: a depth inside the zero band is no
-/// certified answer either way, and a definite depth is two certified
-/// crossings, each on the wall — or, on the 50 m and 500 m walls,
-/// `Unsettled`: there the `f64` residual's rounding places the shallow
-/// roots 2e-10 to 4.6e-10 m from the true ones (the exact oracle), and
-/// the root slack, which must read inside the zero band, refuses them.
-/// The half-angle ladder alone certified a `Miss` at depth 1e-9 m on a
-/// 50 m wall and at 1e-8 m on a 500 m wall, and answered
+/// certified answer either way, but a miss of the arc where the arc
+/// stands the escalation band off the wall, and a definite depth is two
+/// certified crossings that hold the settled standard against the exact
+/// oracle ([`settled`]): which root each stands for and its point's
+/// distance, not where along the arc it stands (the `f64` residual's
+/// rounding places the shallow roots on the 50 m and 500 m walls 2e-10
+/// to 4.6e-10 m along the arc from the true ones, which a slack meter
+/// refused). The half-angle ladder alone certified a `Miss` at depth
+/// 1e-9 m on a 50 m wall and at 1e-8 m on a 500 m wall, and answered
 /// `CountDisagrees` at −1e-8 m.
 #[test]
 fn a_graze_is_read_by_its_depth() {
     let band = Band::new(1e-9, 1e-8).unwrap();
     let tilt = 0.3_f64;
-    for (r, depth, placed) in [
-        (50.0, 1e-9, false),
-        (500.0, 1e-8, false),
-        (500.0, -1e-8, false),
-        (500.0, 5e-6, false),
-        (50.0, 2e-8, false),
-        (5.0, -2e-8, true),
+    for (r, depth) in [
+        (50.0, 1e-9),
+        (500.0, 1e-8),
+        (500.0, -1e-8),
+        (500.0, 5e-6),
+        (50.0, 2e-8),
+        (5.0, -2e-8),
     ] {
         let label = format!("wall r {r}, depth {depth}");
         let pose = Pose {
@@ -175,30 +177,23 @@ fn a_graze_is_read_by_its_depth() {
         };
         let got = conic_quadric_roots(&pose.carrier(), -1.0, 1.0, &wall(0.0, 0.0, r), band);
         if f64::abs(depth) <= band.zero() * 10.0 {
+            // Moved inward, the arc stands `|depth|` off the wall (its
+            // crossings are about `π`, off the arc): a miss of the arc is
+            // true where that is the escalation band's width.
+            let clear = -depth >= band.escalate() && matches!(got, Ok(Ok(CircleRoots::Miss)));
             assert!(
-                matches!(got, Ok(Err(_)) | Err(_)),
+                clear || matches!(got, Ok(Err(_)) | Err(_)),
                 "{label}: a graze in the band, got {got:?}"
-            );
-            continue;
-        }
-        if !placed {
-            assert!(
-                matches!(got, Ok(Err(_))),
-                "{label}: roots the band cannot place refuse on their slack, got {got:?}"
             );
             continue;
         }
         let Ok(Ok(CircleRoots::Certified(found))) = got else {
             panic!("{label}: two certified crossings, got {got:?}");
         };
-        let (count, thetas) = (found.count(), found.roots());
-        assert_eq!(count, 2, "{label}");
-        for &t in &thetas[..count] {
-            let off = off_wall(pose, t, 0.0, 0.0, r).abs();
-            assert!(
-                off <= band.zero(),
-                "{label}: root {t} lies {off} off the wall"
-            );
+        assert_eq!(found.count(), 2, "{label}");
+        let truth = exact::truth(&pose.carrier(), &wall(0.0, 0.0, r));
+        if let Err(why) = settled(found.roots(), &truth, (-1.0, 1.0), band.zero()) {
+            panic!("{label}: {why}");
         }
     }
 }
@@ -262,7 +257,7 @@ fn the_second_harmonic_band_reaches_past_the_tilt_band() {
                 rho: r,
             };
             assert!(tilt > band.escalate(), "{label}: the tilt is definite");
-            let h = crate::conic_cylinder_harmonics(
+            let h = crate::conic_cylinder_form(
                 pose.carrier::<f64>().conic().unwrap(),
                 geom::Line {
                     origin: Point3::origin(),
@@ -270,10 +265,10 @@ fn the_second_harmonic_band_reaches_past_the_tilt_band() {
                 },
                 r,
             );
-            let a2 = h.c2.hypot(h.s2);
+            let a2 = h.f.split_second().1;
             let closed = tilt.powi(2) / (4.0 * r);
             assert!(
-                (a2 - closed).abs() <= 1e-3 * closed + rounding_charge(h.terms) / (2.0 * r),
+                (a2 - closed).abs() <= 1e-3 * closed + h.f.noise(),
                 "{label}: A₂ {a2:e} is (ρ·sin α)²/4r = {closed:e}, to within its rounding"
             );
             let (lo, hi) = extremes(|t| off_wall(pose, t, 0.0, 0.0, r), 0.0, TAU);
@@ -328,7 +323,7 @@ fn a_near_square_circle_inside_the_band_by_its_second_harmonic_is_not_on_the_wal
             u: [1.0, 0.0, 0.0],
             rho: r,
         };
-        let h = crate::conic_cylinder_harmonics(
+        let h = crate::conic_cylinder_form(
             pose.carrier::<f64>().conic().unwrap(),
             geom::Line {
                 origin: Point3::origin(),
@@ -337,7 +332,7 @@ fn a_near_square_circle_inside_the_band_by_its_second_harmonic_is_not_on_the_wal
             r,
         );
         assert!(
-            h.c2.hypot(h.s2) < band.zero(),
+            h.f.split_second().1 < band.zero(),
             "{label}: the second harmonic is in the zero band, so the arm decides"
         );
         let (lo, hi) = extremes(|t| off_wall(pose, t, 0.0, 0.0, r), 0.0, TAU);

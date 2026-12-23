@@ -5,9 +5,7 @@
 //! The reader is `test_utils::source::predicate_census`, the tree's one
 //! home for this walk, and the checks every roster makes of it are
 //! `test_utils::source::roster_violations` — the harness every crate's
-//! roster runs, and the one the tree-wide coverage row
-//! (`test-utils/tests/predicate_name_coverage.rs`) asks a deciding crate
-//! for. It reads a name at a `decide*` call, or out of a carrier
+//! roster runs. It reads a name at a `decide*` call, or out of a carrier
 //! declared in [`CARRIERS`]. **What it cannot read it reports**, and
 //! each is a red row here: a site whose name is a `const` this file does
 //! not declare, an indirect site not in [`INDIRECT`] (keyed by the `fn`
@@ -71,6 +69,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("azimuth.rs: stable_azimuth_as: row", FORWARDS),
     ("chart_point.rs: point: name", CLOSURE_FORWARDS),
     ("curves.rs: ahead: site", CALLERS_CRATE),
+    ("curves/one_foot.rs: posed: row", CLOSURE_FORWARDS),
     ("curves.rs: spiric_regime: sites.off_axis()", ROW_FIELD),
     ("curves.rs: spiric_regime: sites.two_ovals()", ROW_FIELD),
     ("surfaces/radius.rs: decided_positive: site", ROW_FIELD),

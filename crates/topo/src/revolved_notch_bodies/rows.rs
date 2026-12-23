@@ -18,15 +18,13 @@
 //! (`work/embed/log.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::Body;
-use crate::clearance::{Budgets, CellBudget, Embedding, EngineRefusal};
-use crate::construction::{FaceSurface, MefSite, MevSite};
+use crate::clearance::{Budgets, Embedding, EngineRefusal};
+use crate::construction::FaceSurface;
+use crate::polyhedron_by_euler_ops::P;
 use crate::test_support_fixtures::line;
-use crate::{EdgeKey, FaceKey, FinishedBody as _, HalfEdgeKey, VertexKey};
+use crate::{FaceKey, FinishedBody as _};
 use geom_core::{Band, Point3, Real as _, Tol};
-use std::collections::{BTreeMap, BTreeSet};
-
-type P = [f64; 3];
+use std::collections::BTreeMap;
 
 use super::{SCALAR, Scalar as T};
 
@@ -38,149 +36,8 @@ fn pt(p: P) -> Point3<T> {
     Point3::new(T::from_f64(p[0]), T::from_f64(p[1]), T::from_f64(p[2]))
 }
 
-/// A polyhedron's topology with its faces by name.
-pub(crate) struct Built {
-    pub(crate) body: Body<T>,
-    pub(crate) faces: BTreeMap<&'static str, FaceKey>,
-}
-
-type Faces = [(&'static str, &'static [&'static str])];
-type Spec<'a> = dyn Fn(&str, &str) -> geom_brep::EdgeCurveSpec<T> + 'a;
-
-/// A polyhedron by Euler ops from named corners and faces (each a CCW
-/// cycle of corner names about its outward normal), every edge
-/// `spec(from, to)` and every face on the seed's placeholder; with each
-/// edge and its two corner names in the direction its spec was stated.
-/// Greedy: struts along face cycles, a face closed by `mef` once one
-/// edge of it is missing and its run is contiguous in the seed face's
-/// loop.
-fn topology(
-    corners: &[(&'static str, P)],
-    faces: &Faces,
-    spec: &Spec<'_>,
-) -> (Built, Vec<(EdgeKey, &'static str, &'static str)>) {
-    let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
-    let t = tol();
-    let nxt = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().next;
-    let start = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().start;
-    let mut made: Vec<(EdgeKey, &'static str, &'static str)> = Vec::new();
-    let mut body = Body::new();
-    let f0 = faces[0].1;
-    let seed = body.mvfs(pt(pos[f0[0]]), true).unwrap();
-    let big = seed.face;
-    let mut verts: BTreeMap<&'static str, VertexKey> = BTreeMap::new();
-    verts.insert(f0[0], seed.vertex);
-    let m = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            pt(pos[f0[1]]),
-            spec(f0[0], f0[1]),
-            t,
-        )
-        .unwrap();
-    made.push((m.edge, f0[0], f0[1]));
-    verts.insert(f0[1], m.vertex);
-    let mut edges: BTreeSet<(&str, &str)> = BTreeSet::new();
-    let ek = |a: &'static str, b: &'static str| if a < b { (a, b) } else { (b, a) };
-    edges.insert(ek(f0[0], f0[1]));
-    let mut closed: BTreeMap<&'static str, FaceKey> = BTreeMap::new();
-    let mut guard = 0;
-    while closed.len() < faces.len() - 1 {
-        guard += 1;
-        assert!(guard < 1000, "builder stuck: closed {:?}", closed.keys());
-        // A face with one edge missing and a contiguous run is closed.
-        let mut progressed = false;
-        for &(name, cyc) in faces {
-            if closed.contains_key(name) || !cyc.iter().all(|c| verts.contains_key(c)) {
-                continue;
-            }
-            let k = cyc.len();
-            let missing: Vec<usize> = (0..k)
-                .filter(|&i| !edges.contains(&ek(cyc[i], cyc[(i + 1) % k])))
-                .collect();
-            if missing.len() != 1 {
-                continue;
-            }
-            let r = (missing[0] + 1) % k;
-            let rot: Vec<&'static str> = (0..k).map(|i| cyc[(r + i) % k]).collect();
-            let Some(he1) = body.find_half_edge(big, verts[rot[0]], verts[rot[1]]) else {
-                continue;
-            };
-            let mut he = he1;
-            let mut ok = true;
-            for corner in &rot[..k - 1] {
-                if start(&body, he) != verts[corner] {
-                    ok = false;
-                    break;
-                }
-                he = nxt(&body, he);
-            }
-            if !ok || start(&body, he) != verts[rot[k - 1]] {
-                continue;
-            }
-            let face = body
-                .lifting_rechart_refusals_for_tests(|body| {
-                    body.mef(
-                        MefSite::Chords { he1, he2: he },
-                        spec(rot[0], rot[k - 1]),
-                        FaceSurface::Inherit,
-                        t,
-                    )
-                })
-                .unwrap();
-            made.push((face.edge, rot[0], rot[k - 1]));
-            edges.insert(ek(rot[0], rot[k - 1]));
-            closed.insert(name, face.face);
-            progressed = true;
-            break;
-        }
-        if progressed {
-            continue;
-        }
-        // Else a strut along some face: its last edge present, its next
-        // corner new.
-        'outer: for &(name, cyc) in faces {
-            if closed.contains_key(name) {
-                continue;
-            }
-            let k = cyc.len();
-            for i in 0..k {
-                let (a, b, c) = (cyc[(i + k - 1) % k], cyc[i], cyc[(i + 1) % k]);
-                if verts.contains_key(c) || !edges.contains(&ek(a, b)) {
-                    continue;
-                }
-                let Some(inb) = body.find_half_edge(big, verts[a], verts[b]) else {
-                    continue;
-                };
-                let h = nxt(&body, inb);
-                let s = body
-                    .mev(MevSite::Fan { he1: h, he2: h }, pt(pos[c]), spec(b, c), t)
-                    .unwrap();
-                made.push((s.edge, b, c));
-                verts.insert(c, s.vertex);
-                edges.insert(ek(b, c));
-                progressed = true;
-                break 'outer;
-            }
-        }
-        assert!(progressed, "no move: closed {:?}", closed.keys());
-    }
-    let last = faces
-        .iter()
-        .find(|(n, _)| !closed.contains_key(n))
-        .unwrap()
-        .0;
-    closed.insert(last, big);
-    (
-        Built {
-            body,
-            faces: closed,
-        },
-        made,
-    )
-}
+type Built = crate::polyhedron_by_euler_ops::Built<T>;
+use crate::polyhedron_by_euler_ops::{Faces, topology};
 
 /// 0.7 rad about `(1, 2, 3)` through `(0.3, −0.2, 0.1)`.
 fn turned(p: P) -> P {
@@ -406,7 +263,13 @@ pub(crate) fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
         built
             .body
             .lifting_rechart_refusals_for_tests(|body| {
-                body.set_face_surface(f, FaceSurface::New { surface, sense })
+                body.set_face_surface(
+                    f,
+                    FaceSurface::New {
+                        surface,
+                        sense: geom_brep::FaceSense::of_same_sense(sense),
+                    },
+                )
             })
             .unwrap_or_else(|e| panic!("surface of {name}: {e:?}"));
     }
@@ -526,13 +389,15 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
 enum Reads {
     Embedded,
     Crosses([&'static str; 2]),
-    /// The pair budget spent, the first pair still open on the named
-    /// face.
-    Pairs(&'static str),
-    /// A part of one face's boundary found within the band of the other
-    /// face, by name (the asks beside what two faces share,
-    /// `clearance::part_distance`).
-    InBand,
+    /// Two faces that share nothing, one of them the named face, refused
+    /// by their bracket, its lower end in the band: at the band
+    /// ([`EngineRefusal::BandGap`]), or undecided at the bracket's budget
+    /// ([`EngineRefusal::BracketBudget`]) where the flag is set.
+    InBand(&'static str, bool),
+    /// A part of the first named face's boundary, an edge, found within
+    /// the band of the second, by name (the asks beside what two faces
+    /// share, `clearance::part_distance`).
+    PartInBand(&'static str, &'static str),
 }
 
 impl Reads {
@@ -542,21 +407,43 @@ impl Reads {
         };
         match (self, verdict) {
             (Self::Embedded, Embedding::Embedded) => true,
-            (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces.0, c.faces.1),
+            (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces().0, c.faces().1),
             (
-                Self::Pairs(f),
-                Embedding::Refused(EngineRefusal::Budget {
-                    stop: CellBudget::Pairs { .. },
+                Self::InBand(f, false),
+                Embedding::Refused(EngineRefusal::BandGap {
                     a,
                     b,
+                    separation: (lo, _),
+                    ..
                 }),
-            ) => [*a, *b].contains(&faces[f]),
+            )
+            | (
+                Self::InBand(f, true),
+                Embedding::Refused(EngineRefusal::BracketBudget {
+                    a,
+                    b,
+                    separation: (lo, _),
+                    ..
+                }),
+            ) => {
+                [*a, *b].contains(&faces[f])
+                    && Band::linear(tol())
+                        .is_ok_and(|band| band.zero() < *lo && *lo <= band.escalate())
+            }
             (
-                Self::InBand,
+                Self::PartInBand(of, other),
                 Embedding::Refused(EngineRefusal::Sliver {
-                    near: Some(part), ..
+                    a,
+                    b,
+                    near: Some(part),
+                    ..
                 }),
-            ) => part.length.1 < band(),
+            ) => {
+                (*a, *b) == (faces[of], faces[other])
+                    && matches!(part.of, crate::clearance::Which::First)
+                    && matches!(part.stranger, crate::clearance::StrangerPart::Edge(_))
+                    && part.length.1 < band()
+            }
             _ => false,
         }
     }
@@ -602,10 +489,15 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 /// against `T` alone and every face, at every ε. The 0.03 band's `P`,
 /// `T` crosses, and its whole body crosses at `P` against `stepR`, whose
 /// corner `N1` stands the same gap over `P`, or under an ε of `1e-10` at
-/// `P` against `T` first; the 0.3 band's spends the pair budget on `P`
-/// against `T`, and its whole body is refused by name before any pair is
-/// walked, a part of one face's boundary found within the band of the
-/// other (`crate::clearance::part_distance`); the control is `Embedded`.
+/// `P` against `T` first. The 0.3 band's `P`, `T` and `P`, `stepR`, each
+/// two faces that share nothing, refuse by their bracket, whose lower end
+/// is in the band (`crate::clearance`'s `least_distance`): at the band,
+/// but `P`, `stepR` at `Interval`, mirrored and at non-dyadic
+/// coordinates, whose bracket is undecided at its budget where measured
+/// so (the row's `at_budget`). Its whole body is refused by name before
+/// any pair is walked: an edge of `S`'s boundary off the arc it shares
+/// with `P`, found within the band of `P`
+/// (`crate::clearance::part_distance`). The control is `Embedded`.
 /// The walk's depth floor is each cell's own (`crate::clearance`'s
 /// `at_floor`), so the pairs no depth decides run on to the pair
 /// budget, and a pair split as deep in all as one cell may go is probed
@@ -617,8 +509,22 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 #[test]
 fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose() {
     let tight = tol().eps() < 1e-10;
+    // Where the 0.3 band's `P`, `stepR` is still undecided at the
+    // bracket's budget rather than at the band, by pose (`POSES`' four,
+    // then the mirror), as measured at the ε the rows run at: at
+    // `Interval` only, mirrored at every ε but `1e-6`, and at non-dyadic
+    // coordinates at the default.
+    let eps = tol().eps();
+    let at_budget = |pose: usize| {
+        SCALAR == "Interval"
+            && match pose {
+                3 => eps == 1e-9,
+                4 => eps != 1e-6,
+                _ => false,
+            }
+    };
     for (bands, which) in [(0.03, 0), (0.3, 1), (5.0, 2)] {
-        for (what, body, faces) in every_pose(bands) {
+        for (pose, (what, body, faces)) in every_pose(bands).into_iter().enumerate() {
             let (pair, whole) = match which {
                 0 => (
                     Reads::Crosses(["P", "T"]),
@@ -628,9 +534,9 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                         Reads::Crosses(["P", "stepR"])
                     },
                 ),
-                // The whole body: the rim's part within the band of `P` is
+                // The whole body: an edge of `S` within the band of `P` is
                 // found by name before any pair is walked.
-                1 => (Reads::Pairs("P"), Reads::InBand),
+                1 => (Reads::InBand("P", false), Reads::PartInBand("S", "P")),
                 _ => (Reads::Embedded, Reads::Embedded),
             };
             let verdict = ask(&body, &faces, &["P", "T"]);
@@ -638,6 +544,14 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                 pair.holds(&verdict, &faces),
                 "{what}, P against T: {verdict:?}, not {pair:?}"
             );
+            if which == 1 {
+                let step = Reads::InBand("P", at_budget(pose));
+                let verdict = ask(&body, &faces, &["P", "stepR"]);
+                assert!(
+                    step.holds(&verdict, &faces),
+                    "{what}, P against stepR: {verdict:?}, not {step:?}"
+                );
+            }
             let verdict = ask(&body, &faces, &[]);
             assert!(
                 whole.holds(&verdict, &faces),
@@ -671,4 +585,68 @@ fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() 
     let verdict = ask(&body, &built.faces, &[]);
     let crosses = Reads::Crosses(["P", "stepR"]);
     assert!(crosses.holds(&verdict, &built.faces), "{what}: {verdict:?}");
+}
+
+/// **A proved crossing outranks a refusal the asks hold**: the turned
+/// notch 0.03 bands over its plate, read whole with every ask refusing
+/// as spent at its budget (a stand-in, `crate::clearance::ask_stand_in`,
+/// since no natural fixture's asks spend), still crosses where it
+/// crosses without the stand-in: at `P` against `stepR`, or under an ε
+/// of `1e-10` at `P` against `T`, which the walk meets first there
+/// ([`a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`]).
+/// The asks' refusal is held while every pair is walked, the crossing's
+/// among them, though no pair after the first is asked, and the walk's
+/// crossing is the verdict. Red if a budget refusal is refused at once
+/// instead of held (`budget_not_held`), or if a pair not asked is not
+/// walked either: the body then reads that refusal.
+#[test]
+fn a_proved_crossing_outranks_a_refusal_the_asks_hold() {
+    let built = the_revolved_notch(0.03 * band() / sine(), POSES[1]);
+    let what = format!("the notch 0.03 bands over P, turned, at {SCALAR}");
+    let body = crate::test_support::finished(&what, built.body, tol());
+    let (verdict, asked) = crate::clearance::ask_stand_in::counting(|| {
+        crate::clearance::ask_stand_in::refusing(|| ask(&body, &built.faces, &[]))
+    });
+    assert_eq!(asked, 1, "{what}: no pair is asked once one refuses");
+    let crosses = if tol().eps() < 1e-10 {
+        Reads::Crosses(["P", "T"])
+    } else {
+        Reads::Crosses(["P", "stepR"])
+    };
+    assert!(
+        crosses.holds(&verdict, &built.faces),
+        "{what}, every ask refusing: {verdict:?}, not {crosses:?}"
+    );
+}
+
+/// **A refusal the asks hold is never lifted by the walk**: the notch's
+/// control, its rim five bands over `P`, which reads `Embedded` in every
+/// pose without the stand-in, read whole with every ask refusing as
+/// spent at its budget (`crate::clearance::ask_stand_in`), as built and
+/// turned: the walk certifies every pair, and the verdict is the held
+/// refusal, spent at the asks' budget, never `Embedded`. Red if the hold
+/// is dropped where the walk certifies (the held refusal left out of the
+/// verdict): the body then reads `Embedded`.
+#[test]
+fn a_refusal_the_asks_hold_is_never_lifted_by_the_walk() {
+    for pose in [POSES[0], POSES[1]] {
+        let built = the_revolved_notch(5.0 * band() / sine(), pose);
+        let what = format!("the notch 5 bands over P, {}, at {SCALAR}", pose.name);
+        let body = crate::test_support::finished(&what, built.body, tol());
+        assert!(
+            matches!(ask(&body, &built.faces, &[]), Embedding::Embedded),
+            "{what}: the control is embedded"
+        );
+        let verdict = crate::clearance::ask_stand_in::refusing(|| ask(&body, &built.faces, &[]));
+        assert!(
+            matches!(
+                verdict,
+                Embedding::Refused(EngineRefusal::Budget {
+                    stop: crate::clearance::CellBudget::RunCuts { .. },
+                    ..
+                })
+            ),
+            "{what}, every ask refusing: {verdict:?}"
+        );
+    }
 }
