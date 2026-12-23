@@ -676,9 +676,8 @@ mod tests {
             whole(view(), &both, &taken)
         };
         let clear = placed(&[], &[]);
-        let [Some(first), Some(second)] = clear[..] else {
-            panic!("the premise: there is room, {clear:?}");
-        };
+        let first = clear[0].expect("the premise: room for the first");
+        let second = clear[1].expect("the premise: room for the second");
         assert_eq!(second.top(), first.bottom() + GAP);
         assert_eq!(second.center().x, first.center().x);
         // To the left of the first, level with it alone.
