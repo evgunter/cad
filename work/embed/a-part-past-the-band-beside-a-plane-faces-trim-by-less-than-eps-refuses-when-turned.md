@@ -10,7 +10,8 @@ priority: P2
 ## Finding
 
 Found by the review of PR 9814 and traced by its fix pass
-(`embed/thin-slab-trace`, 2026-12-22). A valid part that stands 0.4% past
+(`embed/thin-slab-trace`, 2026-12-22, read on main `396052fc6c`, PR 9718
+in it). A valid part that stands 0.4% past
 the band refuses on an ordinary extrusion in a turned frame. As built,
 square to the axes, the same part clears. Nothing is unsound: every
 refusal is typed.
@@ -26,7 +27,8 @@ height alone is at the band to rounding.
   `(2 + 0.9ε, K·ε)`, `(2 + 0.9ε, 1)`, `(0, 1)`, extruded one unit along
   its normal. As built it is `Embedded`. Extruded in the turned frame it
   is `Budget { RunCuts }` on `3v1`/`4v1`, at ε 1e-9, 1e-6 and 1e-12. At
-  `δ = 0.5ε` (0.12% past) it is the same. The profile door refuses this
+  `δ = 0.5ε` (0.12% past) it refuses the same pair at the three ε, on
+  `RunCuts` at 1e-9 and `BandGap` at the others. The profile door refuses this
   step in its own band for each `δ` tried from `1.5ε` to `9ε`; at `11ε`
   the turned prism is `Embedded`.
 - **The thin slab** of

@@ -267,4 +267,4 @@ first two in the kernel):
 | the loose pin asked of a pair at the band | both scalars' rows, at the loose pin; the row extruded turned |
 
 **Runs.** The file's four rows are green at ε 1e-9, 1e-6 and 1e-12, both
-scalars. Local runs, opt 1.
+scalars, on main `396052fc6c` merged (PR 9718 in it). Local runs, opt 1.
