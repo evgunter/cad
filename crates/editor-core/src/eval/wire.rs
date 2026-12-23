@@ -34,7 +34,6 @@ use topo::{ClearanceLaneOf, POSE_UNIT_NORM};
 use super::anchor::{self, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
 use super::{BooleanValue, NodeErrorKind, PoseValue, SplitSide, Stand, ValuePayload};
-use crate::decision::Decision;
 use crate::mate::solve::distance_from;
 use crate::names::{self, NameTable, SplitHalf};
 use crate::node::{Axis3, Node, RecipeNodeId, SlotId};
@@ -1246,7 +1245,7 @@ where
                     *orient,
                     arm,
                     b,
-                    crate::mate::value::DATUM_SELECTION_POLE,
+                    crate::mate::MateRead::DatumSelectionPole,
                 )?;
                 if found.is_some() {
                     own = Some(crate::mate::value::DatumChart::new(
@@ -1694,19 +1693,27 @@ pub(crate) fn band(tol: Tol) -> Result<Band, NodeErrorKind> {
     Band::linear(tol).map_err(NodeErrorKind::Band)
 }
 
-/// **The funnel site name** of this layer's direction-length
-/// decision — a transform's rotation axis, a pattern's direction, and
-/// the mate solve's re-derivation of both from the recipe. A roster
-/// carrier (`docs/K-REPORT.md`, "The inventory method, restated"); one
-/// constant, so the telemetry and an escalation report the same name.
-pub(crate) const EVAL_DIRECTION_NORM: &str = "eval_direction_norm";
+geom_core::decisions! {
+    /// **What the evaluation decides of its own.**
+    pub enum EvalRead {
+        /// Whether a direction has a length: a transform's rotation
+        /// axis, a pattern's direction, and the mate solve's
+        /// re-derivation of both from the recipe.
+        DirectionNorm,
+        /// Whether a revolve makes a full turn ([`turns_off`]).
+        RevolveFullTurn,
+    }
+}
 
 /// What each of this layer's decisions decides, in words
 /// (`crate::decision::words` reads them).
 pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
-    (EVAL_DIRECTION_NORM, geom_core::DIRECTION_LENGTH_SUBJECT),
     (
-        "revolve_full_vs_partial",
+        EvalRead::DirectionNorm.key(),
+        geom_core::DIRECTION_LENGTH_SUBJECT,
+    ),
+    (
+        EvalRead::RevolveFullTurn.key(),
         "whether the revolve makes a full turn",
     ),
 ];
@@ -1717,7 +1724,7 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
 ///
 /// The decision is the kernel's one body
 /// ([`geom_core::decide_unit_direction`]); this adds the funnel name
-/// ([`EVAL_DIRECTION_NORM`]) and the ROLE word each refusal carries, so
+/// ([`EvalRead::DirectionNorm`]) and the ROLE word each refusal carries, so
 /// a user reads which vector of theirs was refused.
 ///
 /// **Two names, one body** (Ev's ruling on the direction-family home):
@@ -1734,8 +1741,7 @@ pub(crate) fn unit<T: Decide>(
     role: &'static str,
     band: Band,
 ) -> Result<UnitVec3<T>, NodeErrorKind> {
-    let decision = Decision::DirectionNorm;
-    UnitVec3::new(v, decision.name(), band).map_err(|e| {
+    UnitVec3::new(v, EvalRead::DirectionNorm, band).map_err(|e| {
         refusal(e, role, |source| {
             if role == crate::placement::PLACEMENT_AXIS_ROLE {
                 NodeErrorKind::PlacementAxisEscalated { source }
@@ -2540,7 +2546,7 @@ fn wire_revolve<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
     // Kernel contract: exactly-full must SAY Full. Anything else wires
     // Partial and the kernel's own classification rules on it.
     let angle = slot_scalar(vals, SlotId::RevolveAngle);
-    let revolution = match turns_off(Decision::RevolveFullTurn, angle, T::tau(), b)? {
+    let revolution = match turns_off(EvalRead::RevolveFullTurn, angle, T::tau(), b)? {
         Sign::Zero => Revolution::Full,
         _ => Revolution::Partial(angle),
     };
@@ -3435,9 +3441,24 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
     let [(_, ca), (_, cb)] = carriers.as_slice() else {
         unreachable!("a primitive reads two references")
     };
-    let measured =
-        super::measure::primitive(measure, ca, cb, band(tol)?).and_then(super::measure::finite);
-    let value = measured.map_err(|refusal| match refusal {
+    let value = measured(measure, ca, cb, b)?;
+    Ok(OpOut::plain(
+        ValuePayload::Measure { value, dim },
+        names::empty(),
+    ))
+}
+
+/// **The number `measure` reads over two carriers**, finite, or the
+/// refusal its node fails with: the one mapping a measure's evaluation
+/// and a measure asked of two entities ([`measure_between`]) share.
+fn measured<T: geom_brep::ScalarLanes>(
+    measure: crate::measure::PairMeasure,
+    a: &super::measure::Carrier<'_, T>,
+    b: &super::measure::Carrier<'_, T>,
+    band: geom_core::Band,
+) -> Result<T, NodeErrorKind> {
+    let read = super::measure::primitive(measure, a, b, band).and_then(super::measure::finite);
+    read.map_err(|refusal| match refusal {
         super::measure::PrimitiveRefusal::Unsupported(u) => NodeErrorKind::MeasureUnsupported(u),
         super::measure::PrimitiveRefusal::Escalated(source) => {
             NodeErrorKind::MeasureEscalated { source }
@@ -3457,11 +3478,34 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
             b,
             predicate,
         },
-    })?;
-    Ok(OpOut::plain(
-        ValuePayload::Measure { value, dim },
-        names::empty(),
-    ))
+    })
+}
+
+/// **What `measure` reads between two entities, each in its own body**,
+/// as [`wire_measure`] reads two selected cells: in one computing frame
+/// ([`super::Framed::computing_among`]), by the same closed form at the
+/// same band. The two bodies stand in one space.
+///
+/// # Errors
+///
+/// What a measure over the two fails with.
+pub(crate) fn measure_between<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    measure: crate::measure::PairMeasure,
+    cells: [(&super::Framed<T>, names::EntityRef); 2],
+    tol: Tol,
+) -> Result<T, NodeErrorKind> {
+    let at = band(tol)?;
+    let computing = super::Framed::computing_among(cells.iter().map(|(framed, _)| *framed))
+        .unwrap_or_else(|| unreachable!("two cells"));
+    let [(first, a), (second, b)] = cells;
+    let first = computing.seat(first).map_err(NodeErrorKind::Motion)?;
+    let second = computing.seat(second).map_err(NodeErrorKind::Motion)?;
+    measured(
+        measure,
+        &super::measure::carrier_of(first, a, at),
+        &super::measure::carrier_of(second, b, at),
+        at,
+    )
 }
 
 /// **How many solids the body `of` reads holds**
@@ -6277,13 +6321,13 @@ pub(crate) use reads::{FamilyOf, Reads, Seats, SeenRead, View, seen_reads};
 /// radial extent the angle sweeps at, is the kernel's for the revolve
 /// and not in hand for the pattern's derived offset.
 fn turns_off<T: Decide>(
-    decision: Decision,
+    decision: EvalRead,
     angle: T,
     whole: T,
     band: Band,
 ) -> Result<Sign, NodeErrorKind> {
-    geom_core::k_stats::decide_flagged(decision.name(), angle.max(-angle) - whole, band, "F14")
-        .map_err(|source| NodeErrorKind::Escalated { source })
+    geom_core::k_stats::decide_flagged(decision, angle.max(-angle) - whole, band, "F14")
+        .map_err(|e| NodeErrorKind::Escalated { source: e.erased() })
 }
 
 // ---------------------------------------------------------------------

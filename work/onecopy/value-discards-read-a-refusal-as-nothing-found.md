@@ -79,3 +79,19 @@ a refusal as nothing found:
   Ok(None)` on `bool_conic_face_plane_offset`, a decide folded into
   "no factored crossing" (named by `two-boolean-normal-readers-absorb-a-normals-refusal-as-no-normal`,
   added here by `onecopy/normal-refusals`).
+
+**2026-12-23, `chart_region::interior_witness`, measured** (PR 10004, at
+`f64`, ε = 1e-6). A trial point read in band is passed over by its
+`Err(_) => false`, and a later point certifies the overlap. The first
+one's escalation stays in the witness's frame, and the reader door records
+it beside the answer, so the pair answers `PositiveArea` with one
+escalation. One of the 12 ways of asking
+`lane_rows::a_needle_hides_no_lap_of_some_member`'s member does so. Over a
+box a leaf would not certify on it. A certificate does not rest on the
+points before it, so the escalation is superseded by it.
+
+## 2026-12-23 (SECTARMS): `pair_section::gap`
+
+`turn` is gone. `Sweep::turn_in` reads a slope with no proved sign as no
+turn found, and that loses no refusal: the cell stays open, is halved, and
+escalates at the floor.

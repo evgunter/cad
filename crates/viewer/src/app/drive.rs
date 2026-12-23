@@ -174,6 +174,9 @@ struct Painted {
     viewport: Option<egui::Rect>,
     shapes: Vec<egui::epaint::ClippedShape>,
     textures: egui::TexturesDelta,
+    /// What a screen reader is told of each widget; empty until
+    /// [`Driver::controls`] asks for it.
+    told: Vec<(egui::accesskit::NodeId, egui::accesskit::Node)>,
 }
 
 impl Painted {
@@ -183,6 +186,7 @@ impl Painted {
             viewport: None,
             shapes: Vec::new(),
             textures: egui::TexturesDelta::default(),
+            told: Vec::new(),
         }
     }
 }
@@ -210,6 +214,25 @@ impl Textures {
             self.0.remove(&id);
         }
     }
+}
+
+/// **One thing a press acts on, as the last frame drew it**
+/// ([`Driver::controls`]): the frame egui takes a press in, with its
+/// arrow, its box or its padding, and not its words alone.
+#[derive(Clone, Debug)]
+pub struct Control {
+    /// What it says of itself to a screen reader; empty where it says
+    /// nothing.
+    pub name: String,
+    /// What it is to a screen reader; `Unknown` where it does not say.
+    pub role: egui::accesskit::Role,
+    /// Whether it is the one chosen, where it is one of several to choose
+    /// between and can be pressed.
+    pub chosen: Option<bool>,
+    /// Its whole frame, as it was laid out.
+    pub rect: egui::Rect,
+    /// The part of [`Self::rect`] that what it is drawn in shows.
+    pub shown: egui::Rect,
 }
 
 /// **A picture of the window**: `size` pixels, row-major from the top
@@ -268,8 +291,33 @@ struct WindowClose {
     closed: bool,
 }
 
+/// **A file on this machine, dropped on the window** as the desktop
+/// hands it over.
+#[derive(Debug)]
+struct OnDisk(PathBuf);
+
+impl egui::DroppedFile for OnDisk {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|error| error.to_string())
+    }
+}
+
+/// The files over the window, and those let go over it that the next
+/// frame is told of.
+#[derive(Debug, Default)]
+struct Dragged {
+    held: Vec<egui::HoveredFile>,
+    dropped: Vec<PathBuf>,
+}
+
 /// One frame of the real app, in a `window`-sized window, with `time`
-/// and `events` as its input, and `close` asked of the window.
+/// and `events` as its input, `dragged` over it, and `close` asked of
+/// the window.
+#[allow(clippy::too_many_arguments)]
 fn painted(
     ctx: &egui::Context,
     app: &mut ViewerApp,
@@ -277,12 +325,18 @@ fn painted(
     window: egui::Vec2,
     time: Option<f64>,
     events: Vec<egui::Event>,
+    dragged: &mut Dragged,
     close: &mut WindowClose,
 ) -> Painted {
     let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window)),
         time,
         events,
+        hovered_files: dragged.held.clone(),
+        dropped_files: std::mem::take(&mut dragged.dropped)
+            .into_iter()
+            .map(|path| -> egui::DroppedFileHandle { std::sync::Arc::new(OnDisk(path)) })
+            .collect(),
         ..Default::default()
     };
     if close.asked {
@@ -318,11 +372,13 @@ fn painted(
         textures.clear();
         panic!("a tag painted outside any hover (GUI-DESIGN G4): {spelled:#?}");
     }
+    let nodes = output.platform_output.accesskit_update;
     Painted {
         landed,
         viewport,
         shapes: output.shapes,
         textures,
+        told: nodes.map_or_else(Vec::new, |update| update.nodes),
     }
 }
 
@@ -525,6 +581,7 @@ pub(crate) fn app_frame(
         window,
         time,
         events,
+        &mut Dragged::default(),
         &mut WindowClose::default(),
     );
     // Nothing here paints, so the frame's texture delta is dropped
@@ -542,11 +599,15 @@ pub(crate) fn index_answered(app: &ViewerApp) -> bool {
 }
 
 /// **Nothing the toolbar's progress read names can change before the
-/// next op**: no wait is outstanding (so the document landed and its
-/// evaluation is current), the index attempt is answered, and every act
-/// a control offers has been tried.
+/// next op**: every key and click that arrived is done, no wait is
+/// outstanding (so the document landed and its evaluation is current), the
+/// index attempt is answered, and every act a control offers has been
+/// tried.
 pub(crate) fn quiescent(app: &ViewerApp) -> bool {
-    app.progress().is_none() && index_answered(app) && !app.session.trying()
+    app.pressed.is_done()
+        && app.progress().is_none()
+        && index_answered(app)
+        && !app.session.trying()
 }
 
 /// **[`quiescent`], and no check is still running at rest** — the
@@ -555,7 +616,7 @@ pub(crate) fn quiescent(app: &ViewerApp) -> bool {
 /// worker after the evaluation lands, so a driven step read only to
 /// [`quiescent`] can see the findings before the door has answered.
 /// A clearance requirement's certified answer is waited for too, which
-/// its row reads `certifying…` until it lands.
+/// its row reads `pending` until it lands.
 /// The in-crate rows wait on [`quiescent`] alone: a row about the
 /// checks waits for them itself.
 fn at_rest(app: &ViewerApp) -> bool {
@@ -595,8 +656,9 @@ fn settled<T>(
 /// Why the app has not settled, in the words a stuck run is read in.
 fn unsettled(app: &ViewerApp) -> String {
     format!(
-        "the app did not settle in {SETTLE_FRAMES} frames: progress {:?}, index held {}, \
-         refusal held {}, checks pending {:?}",
+        "the app did not settle in {SETTLE_FRAMES} frames: keys done {}, progress {:?}, \
+         index held {}, refusal held {}, checks pending {:?}",
+        app.pressed.is_done(),
         app.progress(),
         app.picks.index().is_some(),
         app.picks.error().is_some(),
@@ -705,6 +767,7 @@ pub struct Driver {
     pointer: egui::Pos2,
     last: Painted,
     textures: Textures,
+    dragged: Dragged,
     close: WindowClose,
 }
 
@@ -749,6 +812,7 @@ impl Driver {
             pointer: egui::Pos2::ZERO,
             last: Painted::nothing(),
             textures: Textures::default(),
+            dragged: Dragged::default(),
             close: WindowClose::default(),
         };
         driver.settle()?;
@@ -762,6 +826,11 @@ impl Driver {
         let page = crate::page::RecordedPage::default();
         self.app.go_through(Some(Box::new(page.clone())));
         page
+    }
+
+    /// **The app on a Mac, from the next frame on**, as far as egui asks.
+    pub fn on_a_mac(&mut self) {
+        self.ctx.set_os(egui::os::OperatingSystem::Mac);
     }
 
     /// **The app on a machine that can show no file dialog, from the
@@ -823,6 +892,35 @@ impl Driver {
         self.close.closed
     }
 
+    /// **Hold `files` over the window**, as a drag from another program
+    /// does, each with its path where the system tells it (a browser
+    /// tells none), then settle. An empty list takes them away again.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn hold_files(&mut self, files: &[Option<&Path>]) -> Result<(), DriveError> {
+        self.dragged.held = files
+            .iter()
+            .map(|path| egui::HoveredFile {
+                path: path.map(Path::to_path_buf),
+                ..Default::default()
+            })
+            .collect();
+        self.settle()
+    }
+
+    /// **Let `files` go over the window**, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn drop_files(&mut self, files: &[&Path]) -> Result<(), DriveError> {
+        self.dragged.held.clear();
+        self.dragged.dropped = files.iter().map(|path| path.to_path_buf()).collect();
+        self.settle()
+    }
+
     /// **Press Open… and choose `path` in its dialog**, which is the
     /// system's and not on this screen, then settle.
     ///
@@ -870,6 +968,39 @@ impl Driver {
         &self.last.landed
     }
 
+    /// **Everything a press or a drag acts on**, in every layer, as one
+    /// more frame draws it: what egui itself would press there, so a
+    /// control is here for being drawn, and none has to be listed.
+    pub fn controls(&mut self) -> Vec<Control> {
+        self.ctx.enable_accesskit();
+        self.step(Vec::new());
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, self.window);
+        let told: std::collections::HashMap<_, _> = (self.last.told.iter())
+            .map(|(id, node)| (*id, node))
+            .collect();
+        self.ctx.viewport(|viewport| {
+            // The pass that painted the frame, as `widgets::under` reads it.
+            let drawn = &viewport.prev_pass.widgets;
+            (drawn.layers().flat_map(|(_, widgets)| widgets))
+                .filter(|widget| widget.sense.interactive())
+                .map(|widget| {
+                    let node = told.get(&widget.id.accesskit_id());
+                    let words = node.and_then(|node| node.label().or_else(|| node.value()));
+                    let toggled = node.and_then(|node| node.toggled());
+                    Control {
+                        chosen: toggled
+                            .filter(|_| widget.enabled)
+                            .map(|now| now == egui::accesskit::Toggled::True),
+                        name: words.unwrap_or_default().to_owned(),
+                        role: node.map_or(egui::accesskit::Role::Unknown, |node| node.role()),
+                        rect: widget.rect,
+                        shown: widget.interact_rect.intersect(window),
+                    }
+                })
+                .collect()
+        })
+    }
+
     /// Where the viewport pane was drawn in the last frame.
     #[must_use]
     pub fn viewport(&self) -> Option<egui::Rect> {
@@ -898,6 +1029,7 @@ impl Driver {
             self.window,
             Some(self.time),
             events,
+            &mut self.dragged,
             &mut self.close,
         );
         self.textures.fold(std::mem::take(&mut last.textures));
@@ -1096,12 +1228,22 @@ impl Driver {
             window,
             time,
             textures,
+            dragged,
             close,
             ..
         } = self;
         let last = settled(app, at_rest, |app| {
             *time += FRAME_SECONDS;
-            let mut painted = painted(ctx, app, frame, *window, Some(*time), Vec::new(), close);
+            let mut painted = painted(
+                ctx,
+                app,
+                frame,
+                *window,
+                Some(*time),
+                Vec::new(),
+                dragged,
+                close,
+            );
             textures.fold(std::mem::take(&mut painted.textures));
             painted
         })
@@ -1220,23 +1362,7 @@ impl Driver {
     /// smallest widget there, in the layer a press there reaches.
     #[must_use]
     pub fn disabled_at(&self, at: egui::Pos2) -> bool {
-        let Some(layer) = self.ctx.layer_id_at(at) else {
-            return false;
-        };
-        self.ctx.viewport(|viewport| {
-            // The pass that painted the last frame: egui swaps the two as
-            // one ends, so `this_pass` holds the one before it.
-            let widgets = &viewport.prev_pass.widgets;
-            let mut smallest: Option<&egui::WidgetRect> = None;
-            for widget in widgets.get_layer(layer) {
-                if widget.interact_rect.contains(at)
-                    && smallest.is_none_or(|held| widget.rect.area() <= held.rect.area())
-                {
-                    smallest = Some(widget);
-                }
-            }
-            smallest.is_some_and(|widget| !widget.enabled)
-        })
+        crate::widgets::under(&self.ctx, at).is_some_and(|widget| !widget.enabled)
     }
 
     /// **`text`, painted at `at`, can be pressed**.
@@ -1409,6 +1535,18 @@ impl Driver {
     pub fn open(&mut self, path: &Path) -> Result<(), DriveError> {
         self.app
             .perform_batch(vec![SessionOp::Open(path.to_path_buf())]);
+        self.settle()
+    }
+
+    /// **Select `node`**, as a press on its box does wherever the graph
+    /// has scrolled to, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn select(&mut self, node: pncad::document::RecipeNodeId) -> Result<(), DriveError> {
+        let picked = crate::session::Selection::Node(node);
+        self.app.perform_batch(vec![SessionOp::Select(picked)]);
         self.settle()
     }
 
@@ -1791,9 +1929,9 @@ mod drive_review_unclosed {
     /// a refusal of an outline that goes on to close.
     #[test]
     fn review_the_first_minute_of_an_outline_says_only_what_is_missing() {
-        let not_closed = "loop 0 is not closed: its last row has to end at \"Start (close)\"";
-        let filleted = "loop 0 is not closed: its last row can be \"close with the fillet\"";
-        let no_rows = "loop 0 is not closed: it has no rows yet, and its last row has to end at \"Start (close)\" or be \"close with the fillet\"";
+        let not_closed = "loop 0 is not closed: its last row has to end at \"Start (close)\" (\"Add step\", under its rows, writes the next one)";
+        let filleted = "loop 0 is not closed: its last row can be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
+        let no_rows = "loop 0 is not closed: it has no rows yet, and its last row has to end at \"Start (close)\" or be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
         let nothing_yet = crate::pane::profile::NOTHING_DRAWN_YET;
         let side = |x: f64, y: f64, th: f64| [at(x, y), Step::Angle(th), fillet(0.006)];
         let mut rounded = [

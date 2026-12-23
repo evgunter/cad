@@ -43,3 +43,31 @@ Every bracket and validity read of a `Sym` value that moves answers the read doo
 - Fix pass read at a920667b98; every finding taken but the private module. The code came out simpler than the head the review read (a changed bracket forgets everything), so no second review. Verified locally: geom-core's suite at three eps, editor-core's `ci` profile, sixteen mutants. The gate had not run.
 - Left over: a value made before a move still reads over the new box, on SYM's `a-parameter-symbol-can-be-bound-at-two-values-in-one-run`.
 - **PR 9980's question to Ev is on the PR** (`[ev]`): two Opus reviewers, or wait for Fable. PR 9698's yes was BOXFINISH's, so it is not borrowed.
+
+## 2026-12-23 13:40Z: plain spellings in review; PR 9980's own tests found misses (READREACH orchestrator)
+
+- **PR 9973 frozen at 7e6812b62a, single FULL review dispatched on Opus**, judged low-risk: a removed spelling that mattered makes a read wider, which refuses and does not certify. Fable's outage: no draw, no row. Emphasis: a value with real width and no door, `f64` near a decision, and the three rewritten rows.
+- **PR 9980 is not frozen.** Its lane found that a reader taking equal ends for one number is a class, not an instance: `same_point`, `same_frame`, `close_gap` and `vertex_rings` now also ask `Real::same_number`, beside limb 2's memo key and `exact_pair`. The review is to be told the class. At `Interval` the older form of it is filed as `equal-wide-enclosures-are-read-as-one-value-by-six-readers`.
+- **PR 9946, its base, conflicts with main in nine files** (noted on that PR for CERTREAD). PR 9980 can be reviewed on top of it but not merged before it.
+
+## 2026-12-23 16:10Z: PR 9973's review in, fix pass out (READREACH orchestrator)
+
+- **NOT-MERGEABLE-AS-IS, 1 MAJOR, taken.** The loops' plain turn refuses a boxed slab less a tilted rod that main's `topo::subtract` builds, door open, at all three ε. The turn goes back, and so does the drift rung's cross (worse plain near parallel, on the same evidence that kept `turn_arms`). The aim's step stays removed. Probes: branch `readreach/review-9973-probes`.
+- **The class: a boxed body whose margin holds an opaque node has a real width and no door.** The unit measured "door open" on slabs, bricks and prisms and "no door" at bare `Interval`, and nobody measured the case between. Any row closed because "the door reads it" has to answer for it; both open lanes are told.
+- I had called this review low-risk because a lost spelling refuses and does not certify. That held (no wrong answer was found), but the refusal is a body main builds, so it was not a small thing to miss.
+- Main is red beside this: the tilted cut certifies nothing since PR 9799 (SPLICE's row, P1). PR 9980's leaf table was measured before it.
+
+## 2026-12-23 19:35Z: PR 9980 reported, frozen at ae2d3b0f44; the pair waits on Ev (READREACH orchestrator)
+
+- **The review waits on Ev's answer alone** (both on Opus, or wait for Fable's reset 2026-12-26 15:00Z), on the PR. Nothing is dispatched until then (protocol rule 12).
+- **A certified leaf holds members whose pair walk hands on other face pairs than the witness's.** The lane asked whether that is for Ev. It is not: E6 has a reader own its attempts and record its answer alone (Ev, PR 7700), so which pairs the walk hands on is a route and no decision. ATTEMPTS' P1 row `the-foots-gap-…` holds the fix, and PR 9850's review saw the same on main (17 of 18 leaves, door shut). PR 9980 widens it: the leaf `[0, 0.2]` spans the change at 0.1. **For the reviewers**: is each pair that a member drops there certified apart, or can such a leaf span a real change of topology?
+- The lane's row now holds members to the witness's body (cells and exact volume) in place of its record. Accepted for review on that footing.
+- Main's red from PR 9799 hides the headline gains on this head; the repair is PR 10148's (SCALAR). With it applied in a scratch tree the lane reads the gains again.
+- PR 9973's interim: no spelling is removed after all. The aim's step loses a ray on an opaque-corner slab. Three of its six closures are reopened.
+
+## 2026-12-23 19:30Z: Fable is back; PR 9980's pair is dispatched (READREACH orchestrator)
+
+- Ev, on PR 9980: check whether Fable is really unavailable, and if it is, two Opus reviewers are fine. **It is available** (one subagent served by Fable 5.2 at 19:25Z), so the condition does not apply and the pair runs as the protocol says: one of each, at once, on ae2d3b0f44. The draw is on `analysis/reviewer-compare/readreach-1223`, and this unit records a row. PR 9973 and PR 9976 record none.
+- **The lesson: test an outage before planning around it.** I carried a reset time from other tracks' logs for a day and never made the one call that checks it.
+- The PR's head is d967795981, which adds only tracker text to the frozen one. The review stays on ae2d3b0f44.
+- Noted on BOXFINISH's and EMBEDSMOOTH's logs, which plan around the outage.

@@ -541,7 +541,10 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
             });
             decisions
                 .iter()
-                .filter(|d| d.predicate.starts_with("pcurve_chart_"))
+                .filter(|d| {
+                    d.predicate.starts_with("pcurve_chart_")
+                        || d.predicate == geom::AzimuthCut::Chart.key()
+                })
                 .map(|d| (d.predicate, d.value, revalue(d.node, &env)))
                 .collect::<Vec<_>>()
         })

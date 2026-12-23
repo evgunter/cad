@@ -329,11 +329,11 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
         .expect_err("a hole radius spanning four orders of magnitude cannot certify");
     // The FAMILY, not the fact that some string came back. This wall is
     // an ordinary validation predicate going indeterminate on a box too
-    // wide to classify — `carrier_line_circle`, the hole's carrier
+    // wide to classify — `profile::Gate::CarrierLineCircle`, the hole's carrier
     // against the plate's sides, which is NOT a consumed structure
     // decision and so does not (and should not)
     // arrive in the `Structure` vocabulary. (It was
-    // `arc_diameter_clearance` while that margin read 2r − |a − apex|;
+    // `profile::Gate::ArcDiameterClearance` while that margin read 2r − |a − apex|;
     // read on the carrier, 2r·cos²(|Δθ|/4)/(1 + sin(|Δθ|/4)), the box's semicircles
     // are decided Positive at every radius in it, and the wall is the
     // next predicate the width reaches.) That distinction is the
@@ -343,7 +343,7 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
     match &err {
         profile::ProfileError::Escalated { source, .. } => assert_eq!(
             source.predicate,
-            Some("carrier_line_circle"),
+            Some(profile::Gate::CarrierLineCircle.key()),
             "the wide box is expected to stall the line/circle clearance"
         ),
         other => panic!(

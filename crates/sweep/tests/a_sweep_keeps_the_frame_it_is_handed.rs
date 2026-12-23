@@ -1243,7 +1243,7 @@ fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_refuse
         .expect_err("today the box is refused");
         assert!(
             matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
-                if source.predicate == Some("extrusion_obliquity")),
+                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.key())),
             "{refused:?}"
         );
     });

@@ -64,7 +64,7 @@ use std::path::{Path, PathBuf};
 
 use pncad::document::{DocumentId, Frame, MintId, RecipeNodeId, VarId};
 
-use crate::display::{FrameKey, Unrestored};
+use crate::display::{FrameKey, MovedBy, Unrestored};
 use crate::prefs::{PrefsStore, StoreError};
 
 /// The suffix a layout's file name adds to its document's.
@@ -111,6 +111,9 @@ pub struct SavedFrame {
     pub frame: Frame,
     /// How the saving document said the space or the profile.
     pub said: String,
+    /// Who wrote it. The file marks an insert's; a frame with no mark is
+    /// a person's.
+    pub by: MovedBy,
 }
 
 /// **The picture a saved frame is keyed by**, with what the opened
@@ -301,6 +304,9 @@ impl Layout {
                     toml::Value::Array(saved.frame.columns.iter().map(|c| floats(c)).collect()),
                 );
                 entry.insert("translation".into(), floats(&saved.frame.translation));
+                if saved.by == MovedBy::Insert {
+                    entry.insert(PLACED.into(), toml::Value::Boolean(true));
+                }
                 for (key, value) in said {
                     entry.insert(key.into(), text(value));
                 }
@@ -384,7 +390,10 @@ const SPACE_KEYS: [&str; 4] = ["space", "witness", "space_said", "witness_said"]
 const PROFILE_KEYS: [&str; 2] = ["profile", "profile_said"];
 
 /// The keys every saved frame is written with.
-const FRAME_KEYS: [&str; 2] = ["columns", "translation"];
+const FRAME_KEYS: [&str; 3] = ["columns", "translation", PLACED];
+
+/// The key that marks a frame an insert wrote, `true` where it is there.
+const PLACED: &str = "placed_by_insert";
 
 /// One entry of a layout's `frame` array, or why it is not read; a key
 /// it does not know goes on `skipped` and the entry still reads.
@@ -450,10 +459,16 @@ fn saved_frame(
     if let Some(fault) = frame.admission_fault() {
         return Err(format!("the frame {fault}"));
     }
+    let by = match entry.get(PLACED) {
+        None | Some(toml::Value::Boolean(false)) => MovedBy::Person,
+        Some(toml::Value::Boolean(true)) => MovedBy::Insert,
+        Some(_) => return Err(format!("`{PLACED}` is not true or false")),
+    };
     Ok(SavedFrame {
         key,
         frame,
         said: said.to_owned(),
+        by,
     })
 }
 

@@ -277,14 +277,18 @@ fn shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three() {
 }
 
 /// An OUTWARD cap offset runs each seam's corner past the end of the
-/// wall patch that carries it, by the offset itself: the foot of the
-/// moved corner is the carrier's domain end, and the door names that
-/// rather than a point off the carrier.
+/// wall patch that carries it, by the offset itself, and the door names
+/// that rather than a point off the carrier.
+///
+/// The prism's seams run along the cap's normal, so its corner is
+/// carried along them and the gap is measured from the carried point.
+/// The twisted loft's are oblique, so its corner is a root the spline
+/// lane looks for, and the gap is that lane's bound.
 #[test]
 fn an_outward_cap_offset_runs_past_the_seam_patchs_end() {
-    for (name, body) in [("prism", prism()), ("twisted", twisted_loft(0.3))] {
+    let past_the_end = |name: &str, body: &Body<f64>| {
         let mut moved = body.clone();
-        let e = topo::replace_face_offset(&mut moved, top_cap(&body), THICKNESS, Tol::witness())
+        let e = topo::replace_face_offset(&mut moved, top_cap(body), THICKNESS, Tol::witness())
             .expect_err("the walls end at the cap and do not extend");
         let ReplaceFaceError::ReanchorPastCarrierEnd { edge, gap } = e else {
             panic!(
@@ -292,12 +296,27 @@ fn an_outward_cap_offset_runs_past_the_seam_patchs_end() {
                 e_at = e.render(geom_brep::recourse::Reading::Build)
             );
         };
-        assert_wall_seam(&body, edge, name);
-        assert!(
-            (gap - THICKNESS).abs() < 1e-12,
-            "{name}: the corner is the offset past the seam's end, got {gap}"
-        );
-    }
+        assert_wall_seam(body, edge, name);
+        gap
+    };
+    let prism = past_the_end("prism", &prism());
+    let topo::EndGap::Measured(gap) = prism else {
+        panic!("the prism's corner is carried along its seam, got {prism:?}");
+    };
+    assert!(
+        (gap - THICKNESS).abs() < 1e-12,
+        "the prism's corner is the offset past the seam's end, got {gap}"
+    );
+    let twisted = past_the_end("twisted", &twisted_loft(0.3));
+    let topo::EndGap::Bound(gap) = twisted else {
+        panic!("the twisted loft's corner is the spline lane's root, got {twisted:?}");
+    };
+    // A bound is not under the offset, past the rounding of its reading,
+    // and is of use only beside it.
+    assert!(
+        (THICKNESS - 1e-12..=1.001 * THICKNESS).contains(&gap),
+        "the twisted loft's gap is bounded at the offset, got {gap}"
+    );
 }
 
 /// The straight prism's seams are parallel to the cap normal, so an

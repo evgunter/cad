@@ -1489,10 +1489,9 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
 /// **The certification reads a carrier as its mint read it** (N2): a
 /// stored row's check 4 re-derives the image on the chart's
 /// orthonormalised twin, and takes the stored chart's incidence read
-/// there rather than reading the carrier again on the twin. Read on the
-/// twin, an `Interval` chart reads wider than the stored one, so a row
-/// its mint imaged on the face would be read in band at its own
-/// certification.
+/// there rather than reading the carrier again on the twin, where a
+/// second read could round across the band's edge: a row its mint imaged
+/// on the face would be read in band at its own certification.
 ///
 /// The family is the far-anchor row's above: a rim `2ᵏ` m up a cylinder
 /// on a tilted axis, and a circle `2ᵏ` m along a tilted plane, `k` to

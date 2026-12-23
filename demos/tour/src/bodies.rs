@@ -502,8 +502,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 /// The pair is COAXIAL, so its blend is a torus and the arm is exact —
 /// no fitted band anywhere on the part. It is a probe-only body: it
 /// carries no stop and no montage cell, and it exists so the
-/// curved-support half of the `fillet3_*` family (in particular
-/// `fillet3_support_coaxiality`, which no plane-supported scene can
+/// curved-support half of the `BlendDecision` family (in particular
+/// `sweep::blend::BlendDecision::SupportCoaxiality`, which no plane-supported scene can
 /// reach) records margins in the K corpus, exactly as `spacer` does for
 /// the chamfer.
 ///

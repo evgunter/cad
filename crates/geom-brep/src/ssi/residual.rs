@@ -108,6 +108,16 @@ pub(crate) enum Form {
     },
 }
 
+/// What of a curved partner turns with it ([`ImplicitForm::turns_with`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Turns {
+    /// The partner's origin: a sphere's or a torus's centre, a cone's
+    /// apex, a point of a cylinder's axis.
+    pub(crate) centre: [Interval; 3],
+    /// Its axis, a unit vector; `None` for a sphere, which has none.
+    pub(crate) axis: Option<[Interval; 3]>,
+}
+
 impl Form {
     /// The form as the composites take it.
     pub(crate) fn canonical(self) -> CanonicalSurface {
@@ -256,6 +266,39 @@ impl ImplicitForm {
     /// `lift` ([`ImplicitForm::lifted`]).
     pub(crate) fn lift(&self) -> Interval {
         self.lift
+    }
+
+    /// **What of this partner turns with it**, which the frame a wall is
+    /// read against it in stands on ([`super::enclose::Seat`]): a
+    /// cylinder's, a cone's or a torus's axis, and of a sphere its centre
+    /// alone: its three stored axes are a choice, as the others' reference
+    /// direction is. `None` for a plane, whose readings are the world's.
+    pub(crate) fn turns_with(&self) -> Option<Turns> {
+        let [_, _, axis] = self.frame.map(|v| [v.x, v.y, v.z]);
+        let axis = match self.form {
+            Form::Plane => return None,
+            Form::Sphere { .. } => None,
+            Form::Cylinder { .. } | Form::Cone { .. } | Form::Torus { .. } => Some(axis),
+        };
+        Some(Turns {
+            centre: [self.origin.x, self.origin.y, self.origin.z],
+            axis,
+        })
+    }
+
+    /// **This partner written in `seat`**, a frame that stands on what
+    /// [`Self::turns_with`] names: the canonical form on the coordinate
+    /// axes, which a wall written there is read against.
+    pub(crate) fn in_seat(&self, seat: &super::enclose::Seat) -> Self {
+        let (o, i) = (Interval::point(0.0), Interval::point(1.0));
+        let [x, y, z] = seat.point([self.origin.x, self.origin.y, self.origin.z]);
+        Self {
+            surface: self.surface.clone(),
+            origin: Vec3::new(x, y, z),
+            frame: [Vec3::new(i, o, o), Vec3::new(o, i, o), Vec3::new(o, o, i)],
+            form: self.form,
+            lift: self.lift,
+        }
     }
 
     /// The form.

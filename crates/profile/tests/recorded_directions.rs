@@ -1037,11 +1037,11 @@ fn answers(
     d.iter().map(|d| (d.predicate, d.sign)).collect()
 }
 
-/// The signs of the `segment_direction_axis` readings a build took: one
+/// The signs of the `profile::Gate::SegmentDirectionAxis` readings a build took: one
 /// per director stored as an axis, `None` for one that escalated.
 fn axis_readings(d: &[geom_core::sym::revalue::Decision]) -> Vec<Option<geom_core::Sign>> {
     d.iter()
-        .filter(|d| d.predicate == "segment_direction_axis")
+        .filter(|d| d.predicate == profile::Gate::SegmentDirectionAxis.key())
         .map(|d| d.sign)
         .collect()
 }
@@ -1135,7 +1135,7 @@ fn an_identity_that_rounds_mints_its_axis_at_every_valuation() {
 /// straddles zero, so a sign reading of it escalates, and a deferring
 /// session returns the escalation without asking the tier. The mint
 /// asks the expression: the axis in all four, and every
-/// `segment_direction_axis` reading the build takes is of an axis's
+/// `profile::Gate::SegmentDirectionAxis` reading the build takes is of an axis's
 /// other component and is definite.
 ///
 /// A mint that learned the zero from a sign reading stores the
@@ -1223,7 +1223,7 @@ fn a_max_in_a_corner_is_no_identity_the_mint_proves() {
 /// - `H` definitely negative: the axis `(0, −1)`. A mint that signed
 ///   every axis `+1` is red here.
 /// - `H` straddling zero: `line_to` refuses with the reading's
-///   escalation under `segment_direction_axis`, in an eager and in a
+///   escalation under `profile::Gate::SegmentDirectionAxis`, in an eager and in a
 ///   deferring session, and does not store a quotient whose enclosure
 ///   is the whole circle. A mint that fell back to the quotient where
 ///   the reading escalates is red here.
@@ -1731,7 +1731,7 @@ fn outcome<T: Decide>(r: Result<ConstructedLoop<T>, profile::PathError<T>>) -> S
 /// zero, and `line_to` refuses the leg by name (`NonpositiveLeg`)
 /// before a direction is read. Over a box the mint stores the
 /// quotient, which is no direction there, and the verb's junction gate
-/// escalates `path_junction_turn` on it; where the other component
+/// escalates `profile::Gate::PathJunctionTurn` on it; where the other component
 /// straddles zero the sign reading itself escalates. No lane builds;
 /// no box lane names the zero chord as such
 /// (`work/profile/a-hop-whose-chord-is-proved-zero-is-refused-by-the-junction-gate-not-by-name.md`).

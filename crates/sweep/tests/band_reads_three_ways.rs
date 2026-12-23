@@ -177,7 +177,11 @@ fn a_void_wholly_inside_a_convex_bands_material_refuses_wholly_inside_under_both
         let what = format!("{verb:?}");
         let (at, chain, margin) = wholly_inside(&what, verb.run(&body, &edges, R));
         assert_eq!(chain, Convexity::Convex, "{what}: the convex band");
-        assert_eq!(margin.predicate, "fillet3_face_clearance", "{what}");
+        assert_eq!(
+            margin.predicate,
+            sweep::blend::BlendDecision::FaceClearance.key(),
+            "{what}"
+        );
         assert_eq!(margin.sign, Sign::Negative, "{what}: definite, {margin}");
         let (lo, hi) = bracket(&margin);
         assert!(

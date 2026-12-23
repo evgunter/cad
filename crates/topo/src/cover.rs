@@ -1072,7 +1072,7 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     let at_axis = (at - apex).dot(axis);
     Ok(geom_brep::Reach::of_face(
         at,
-        (at_axis - lo, hi - at_axis),
+        (carrier_frame.axis_unit(), (at_axis - lo, hi - at_axis)),
         geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever(),
     ))
 }
@@ -2495,6 +2495,8 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
                 band,
             )
         });
+        // This verdict is the answer's only record: a splice that dropped
+        // it would let two runs answer differently unseen.
         geom_core::k_stats::splice_superseded(log);
         !matches!(
             read,

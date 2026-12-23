@@ -471,7 +471,10 @@ fn a_reference_direction_along_the_axis_is_a_degenerate_face() {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let got = read(&cubic([-1.0, -0.5, 0.5, 1.0]), &along);
-    assert!(matches!(got, Err(MeetFault::Unsupported { .. })), "{got:?}");
+    assert!(
+        matches!(got, Err(MeetFault::SurfaceUnread { .. })),
+        "{got:?}"
+    );
 }
 
 /// The rising line `z = 2t − 1` as a cubic over `[0, 1]`, at `Interval`,

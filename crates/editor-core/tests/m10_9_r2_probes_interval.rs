@@ -847,9 +847,9 @@ fn r2_evidence_plate_ceiling_with_identities_passed() {
     );
 }
 
-/// **The pad's ceiling with `carrier_line_circle` passed** — claim 5:
+/// **The pad's ceiling with `profile::Gate::CarrierLineCircle` passed** — claim 5:
 /// whether discharging the fillet's declared tangency would move the
-/// pad, and what stands behind `line_span`.
+/// pad, and what stands behind `profile::Gate::LineSpan`.
 #[test]
 #[ignore = "evidence-only: the pad's ceiling with the fillet tangency passed"]
 fn r2_evidence_pad_ceiling_with_the_tangency_passed() {
@@ -860,9 +860,9 @@ fn r2_evidence_pad_ceiling_with_the_tangency_passed() {
         &at,
         &[
             "",
-            "carrier_line_circle",
-            "line_span",
-            "line_span,carrier_line_circle",
+            profile::Gate::CarrierLineCircle.key(),
+            profile::Gate::LineSpan.key(),
+            "profile::Gate::LineSpan,profile::Gate::CarrierLineCircle",
         ],
         2.0,
     );

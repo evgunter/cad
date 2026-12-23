@@ -2,8 +2,8 @@
 //! step 1): two requested edges at a trivalent plane–plane vertex whose
 //! third edge `L` is unrequested read two closed-form lengths, both
 //! signed by which band's foot on `L` is further — the gap between the
-//! feet (`fillet3_turn_feet_gap`) and the overrun's chord from the
-//! mitre's end to the far foot (`fillet3_turn_overrun_chord`). Both Zero
+//! feet (`sweep::blend::BlendDecision::TurnFeetGap`) and the overrun's chord from the
+//! mitre's end to the far foot (`sweep::blend::BlendDecision::TurnOverrunChord`). Both Zero
 //! build the mitre on `L`; both definite are the overrun, which refuses
 //! naming the far band; anything else escalates.
 //!
@@ -446,7 +446,7 @@ fn the_verdict_escalates_only_in_a_narrow_band_around_a_coincidence() {
 /// flattens, a chamfer's gap closes as `ε²` and its chord only as `ε`,
 /// so a gap read Zero can stand beside an overrun chord well outside
 /// the band — a mitre built there would miss its trimlines by that
-/// chord. The verdict escalates the straddle (`fillet3_turn_feet`)
+/// chord. The verdict escalates the straddle (`sweep::blend::BlendDecision::TurnFeet`)
 /// instead: at the default band, overrun at `1°` and `0.1°`, the gap in
 /// band at `0.03°`, and the gap Zero under a definite chord at `0.01°`
 /// (the angles scale with the square root of the run's band, as the

@@ -511,7 +511,7 @@ fn an_arc_between_lines_chamfers_with_its_lines() {
 /// **A post's top chamfered past its radius refuses before any band is
 /// minted.** The plane trim of a top runs inward to radius `R − s`, so
 /// the cap is too narrow for the setback once `s ≥ R`: the screen reads
-/// that margin (`fillet3_face_clearance`) and refuses typed, its reading
+/// that margin (`sweep::blend::BlendDecision::FaceClearance`) and refuses typed, its reading
 /// `R − s`; just below `R` the frustum builds at its ring.
 #[test]
 fn a_posts_top_past_its_radius_refuses_at_the_screen() {

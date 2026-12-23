@@ -248,7 +248,7 @@ fn no_corpus_row_escalates_at_interval() {
                 site: profile::EscalatedAt::StoredForm,
                 gate,
                 ..
-            }) => Some(gate.predicate()),
+            }) => Some(gate.key()),
             _ => None,
         }
     }

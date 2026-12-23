@@ -444,9 +444,9 @@
 # selection documents a package's library and SKIPS a binary that shares
 # its name — silently, with no warning and a zero exit. `tools/k-lint`
 # is exactly that arrangement, and a broken intra-doc link planted in
-# its `src/main.rs` passed this gate green. So every pass here runs a
-# second `--bins --examples` invocation; see doc_pass below for why that
-# spelling and not `--lib --bins`.
+# its `src/main.rs` passed this gate green. So every pass here over a
+# package with a binary runs a second `--bins --examples` invocation; see
+# doc_pass_with below for why that spelling and not `--lib --bins`.
 #
 # `--examples` IS THE SAME ONE-FLAG FIX AS `--bins`, and it is here for
 # the same reason. The claim that `examples/` is uncovered BY
@@ -611,13 +611,51 @@ workspace_manifests() {
 # rejects one, so a red pass prints only the crates that happened to
 # run first, and every crate downstream of the failing one goes
 # unread.
+#
+# A WORKSPACE SELECTION TAKES ITS EXAMPLES WITH ITS LIBRARIES, every
+# member having one. An example turns its package's dev-dependencies on,
+# whose features change every member's build, so libraries in one
+# invocation and examples in the next check the whole workspace twice.
+# The binaries stay apart: one that shares its library's name writes the
+# same directory, which cargo clears before each. That second invocation
+# is made over the members that have a binary, and not at all when the
+# selection holds none.
 doc_pass_with() {
   local lints=$1 why=$2; shift 2
-  local rc=0
-  RUSTDOCFLAGS="$lints" cargo doc --no-deps --document-private-items --keep-going "$@" || rc=1
-  RUSTDOCFLAGS="$lints" cargo doc --no-deps --document-private-items --keep-going --bins --examples "$@" || rc=1
+  local rc=0 members
+  local -a first=(--lib --examples) binaries=("$@")
+  case $1 in
+    --manifest-path) first=() ;;
+    --workspace)
+      members=$(binary_members "$@") || return 1
+      binaries=()
+      [ -z "$members" ] || mapfile -t binaries <<<"$members"
+      ;;
+  esac
+  RUSTDOCFLAGS="$lints" cargo doc --no-deps --document-private-items --keep-going ${first[@]+"${first[@]}"} "$@" || rc=1
+  [ "${#binaries[@]}" -eq 0 ] \
+    || RUSTDOCFLAGS="$lints" cargo doc --no-deps --document-private-items --keep-going --bins --examples "${binaries[@]}" || rc=1
   [ "$rc" -eq 0 ] || gate_error "$(gate_name): rustdoc rejected $why"
   return "$rc"
+}
+
+# binary_members --workspace ARG... — the cargo arguments, one per line,
+# that select the members with a binary target out of the selection given;
+# nothing when it holds none.
+binary_members() {
+  local meta names name found=false
+  if ! meta=$(cargo metadata --no-deps --format-version 1 2>&1) \
+      || ! names=$(jq -r '.packages[] | select(any(.targets[].kind[]; . == "bin")) | .name' <<<"$meta"); then
+    printf '%s\n' "$meta" >&2
+    gate_error "$(gate_name): cargo metadata did not say which members of $PWD have a binary, and the library pass reads no binary's prose"
+    return 1
+  fi
+  for name in $names; do
+    case " $* " in *" --exclude $name "*) continue ;; esac
+    found=true
+    printf '%s\n' -p "$name"
+  done
+  [ "$found" = false ] || case " $* " in *" --all-features "*) printf '%s\n' --all-features ;; esac
 }
 
 doc_pass() {

@@ -60,12 +60,8 @@ fn the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill() {
     .unwrap_or_else(|e| panic!("the concave waist carves at Interval, got {e:?}"));
     assert_eq!(out.band_faces.len(), 1, "one annulus band");
     validate_geometric(&out.body, tol).unwrap_or_else(|e| panic!("tier-3 valid, got {e:?}"));
-    let p1 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .expect("interval props");
+    let p1 = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("interval props");
     assert_eq!(
         p1.enclosure.volume_pad, 0.0,
         "closed-form inventory at the certified scalar too"

@@ -84,11 +84,7 @@ fn f2_every_corner_face_of_a_hexagonal_prism_is_tier3_valid() {
     assert_eq!(f.corner_faces.len(), 12, "one octant per prism vertex");
     assert_eq!(f.blend_faces.len(), 18, "one blend per prism edge");
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&f.body),
-            Tol::witness(),
-        ),
+        &f.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -166,7 +162,10 @@ fn f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon() {
         assert!(r < apothem, "the row is only interesting below the apothem");
         match fillet_edges(&body, &edges, r, Tol::witness()).map_err(|r| r.error) {
             Err(e @ BlendError::FaceClearanceUncertified { margin, gap, .. }) => {
-                assert_eq!(margin.predicate, "fillet3_face_clearance");
+                assert_eq!(
+                    margin.predicate,
+                    sweep::blend::BlendDecision::FaceClearance.key()
+                );
                 assert!(
                     margin
                         .reading
