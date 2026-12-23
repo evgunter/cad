@@ -194,10 +194,15 @@ impl Truth {
     /// an even grid and on points closing geometrically on `near`, the
     /// angle the pose was laid about.
     pub(crate) fn gap(&self, near: f64) -> f64 {
-        let mut nodes: Vec<f64> = (0..=512).map(|k| TAU * f64::from(k) / 512.0).collect();
+        // From opposite `near`, round the turn and one step more: a critical
+        // point on the first node is inside the last step.
+        let from = near - 0.5 * TAU;
+        let mut nodes: Vec<f64> = (0..=513)
+            .map(|k| from + TAU * f64::from(k) / 512.0)
+            .collect();
         for k in 6..48 {
             let step = 2f64.powi(-k) * TAU;
-            nodes.extend([near - step, near + step].map(|x| x.rem_euclid(TAU)));
+            nodes.extend([near - step, near + step]);
         }
         nodes.sort_by(f64::total_cmp);
         let branches: &[bool] = match self.partner {
