@@ -593,4 +593,140 @@ mod tests {
             over.first()
         );
     }
+
+    // THE REVIEWER'S CAMERA SWEEP. Never merges. Run it (about 25 s, debug build):
+    //   cargo nextest run -p viewer --features app --lib --no-capture -E 'test(zz_probe)' 2>&1 | grep ZZ
+    // To move it to another head: copy from here to the end of the file into that head's
+    // `captions.rs` tests module, and make `display_map` in `pickindex.rs` `pub(crate)`.
+    // It prints counts and asserts nothing about them. Per scene and distance (z, in scene
+    // sizes): captions drawn, touching a drawn triangle (covers), overlapping; with another
+    // space's body nearest over the middle column (mid-other) or over most of 21 columns
+    // (most-other); stretches under 5 of 197 steps (short); moves over 25 points (jumps).
+    // Captions are taken as 210 by 14 points; outlines and overlays are left out.
+    type D = pncad::document::Doc<pncad::document::ProfileProgram>;
+    fn zcopy(d: &D, b: pncad::document::RecipeNodeId, into: VarId, t: [f64; 3]) -> D {
+        use pncad::document::*;
+        let tol = pncad::geom_core::Tol::witness();
+        let (d, c) = crate::test_support::inserted(d, Node::place(BodyRead::plain(Operand::Node(b)), Operand::Var(into), stand().bundle()), tol);
+        let pose = Frame { columns: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], translation: t };
+        crate::test_support::pin(&d, c, &pose, &EvalOptions::default(), tol)
+    }
+    fn zpoly(d: &D, pts: &[(f64, f64)], h: f64) -> (D, pncad::document::RecipeNodeId) {
+        use pncad::document::*;
+        let tol = pncad::geom_core::Tol::witness();
+        let (d, p) = crate::test_support::inserted(d, Node::Profile(ProfileProgram { loops: vec![LoopProgram::polygon(pts.iter().map(|&(x, y)| (x * 1e-3, y * 1e-3))).expect("p")], ids: Vec::new(), on: None }), tol);
+        crate::test_support::inserted(&d, Node::Extrude { profile: p.into(), distance: crate::test_support::len(h * 1e-3) }, tol)
+    }
+    fn zscenes() -> Vec<(&'static str, D)> {
+        let tol = pncad::geom_core::Tol::witness();
+        let e = |n: &str| pncad::document::Doc::empty_derived(n, tol);
+        let sq = |x: f64, y: f64, s: f64| [(x, y), (x + s, y), (x + s, y + s), (x, y + s)];
+        let w = VarId::WORLD;
+        let mut out: Vec<(&'static str, D)> = vec![("tubes", crate::test_support::tube_on_an_elbow(tol).0)];
+        // three in a row, own - world - own
+        let (d, a) = zpoly(&e("row"), &sq(0.0, 0.0, 10.0), 10.0);
+        let s = d.node_space(a).expect("s");
+        let d = zcopy(&d, a, s, [0.04, 0.0, 0.0]);
+        let (d, b) = zpoly(&d, &sq(20.0, 0.0, 10.0), 10.0);
+        out.push(("row", zcopy(&d, b, w, [0.0; 3])));
+        // an arch in its own space, a world block between its legs
+        let (d, _) = zpoly(&e("arch"), &[(0.0, 0.0), (6.0, 0.0), (6.0, 40.0), (54.0, 40.0), (54.0, 0.0), (60.0, 0.0), (60.0, 46.0), (0.0, 46.0)], 6.0);
+        let (d, b) = zpoly(&d, &sq(24.0, 18.0, 12.0), 6.0);
+        out.push(("arch", zcopy(&d, b, w, [0.0; 3])));
+        // an L with a world block in its corner
+        let (d, _) = zpoly(&e("ell"), &[(0.0, 0.0), (50.0, 0.0), (50.0, 6.0), (6.0, 6.0), (6.0, 50.0), (0.0, 50.0)], 6.0);
+        let (d, b) = zpoly(&d, &sq(22.0, 22.0, 12.0), 6.0);
+        out.push(("ell", zcopy(&d, b, w, [0.0; 3])));
+        // a thin diagonal bar, a world block beside its middle
+        let (d, _) = zpoly(&e("diag"), &[(0.0, 0.0), (4.0, 0.0), (54.0, 50.0), (50.0, 50.0)], 6.0);
+        let (d, b) = zpoly(&d, &sq(32.0, 10.0, 10.0), 6.0);
+        out.push(("diag", zcopy(&d, b, w, [0.0; 3])));
+        // the block of two spaces interleaved: A W A W
+        let (d, a) = zpoly(&e("inter"), &sq(0.0, 0.0, 10.0), 10.0);
+        let s = d.node_space(a).expect("s");
+        let d = zcopy(&d, a, s, [0.03, 0.0, 0.0]);
+        let (d, b) = zpoly(&d, &sq(15.0, 0.0, 10.0), 10.0);
+        let r = d.node_space(b).expect("s");
+        out.push(("inter", zcopy(&d, b, r, [0.03, 0.0, 0.0])));
+        // four spaces side by side, and spread wider
+        for (n, step) in [("four", 20.0), ("wide", 45.0)] {
+            let mut d = e(n);
+            for i in 0..4 { d = zpoly(&d, &sq(f64::from(i) * step, 0.0, 10.0), 10.0).0; }
+            out.push((n, d));
+        }
+        out
+    }
+    #[test]
+    fn zz_probe() {
+        use pncad::geom_core::Point3;
+        let tol = pncad::geom_core::Tol::witness();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(844.0, 718.0));
+        let size = crate::input::ViewportSize { width_px: 844.0, height_px: 718.0 };
+        for (name, doc) in zscenes() {
+            let ev = pncad::document::evaluate(&doc, None, &pncad::document::CancelToken::new(), &pncad::document::EvalOptions::default(), tol);
+            let index = crate::pickindex::PickIndex::build(&doc, &ev, crate::pickindex::PictureKey::of(crate::generation::Generation::FIRST, crate::test_support::corpus_delta(), crate::world::Shown::none()), tol).expect("i");
+            let display = crate::display::DisplayView::none();
+            let spaces: Vec<_> = index.drawn_boxes(&display).iter().map(|b| b.space).collect();
+            assert_eq!(spaces.len(), index.parts().len());
+            let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+            let tris: Vec<(Option<VarId>, Vec<[Point3<f64>; 3]>)> = index.parts().iter().zip(&spaces).map(|(p, &s)| {
+                let m = p.mesh(); let map = crate::pickindex::display_map(&display, p); let pts: Vec<Point3<f64>> = m.positions.iter().map(|&q| map.map_or(q, |m| m.transform_point(q))).collect();
+                for q in &pts { for (k, v) in [q.x, q.y, q.z].into_iter().enumerate() { lo[k] = lo[k].min(v); hi[k] = hi[k].max(v); } }
+                (s, m.patches.iter().flat_map(|pt| pt.triangles.iter().map(|t| t.map(|i| pts[i as usize]))).collect())
+            }).collect();
+            let c = Point3::new((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0);
+            let ext = (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt();
+            for zoom in [1.5, 1.0, 0.6] {
+                let (mut frames, mut drawn, mut mid, mut major, mut noown, mut over, mut overlap, mut short, mut jump) = (0, 0, 0, 0, 0, 0, 0, vec![], vec![]);
+                let mut first = None;
+                for pitch in [5.0f64, 20.0, 35.0, 60.0, 80.0, -20.0] {
+                    let mut runs: std::collections::BTreeMap<VarId, Vec<(bool, u32)>> = Default::default();
+                    let mut last: std::collections::BTreeMap<VarId, Rect> = Default::default();
+                    for k in 0..197u32 {
+                        let yaw = f64::from(k) * 360.0 / 197.0;
+                        let Ok(camera) = crate::camera::Camera::new(c, ext * zoom, yaw.to_radians(), pitch.to_radians(), std::f64::consts::FRAC_PI_4, ext / 2.0) else { panic!("cam") };
+                        let eye = Eye { camera: &camera, rect, viewport: size, pixels_per_point: 1.0 };
+                        let seen = super::seen(&index, &display, eye).expect("mixed");
+                        let wanted: Vec<_> = seen.spaces.iter().map(|(&s, &a)| (vec2(210.0, 14.0), s, a)).collect();
+                        let taken = Taken { faces: seen.faces, ..Taken::default() };
+                        let placed = place(rect, &wanted, &taken);
+                        frames += 1;
+                        let got: Vec<Rect> = placed.iter().flatten().copied().collect();
+                        for (i, a) in got.iter().enumerate() { for b in &got[i + 1..] { if a.intersects(*b) { overlap += 1; } } }
+                        for (&(_, s, _), at) in wanted.iter().zip(&placed) {
+                            let r = runs.entry(s).or_default();
+                            match r.last_mut() { Some((h, n)) if *h == at.is_some() => *n += 1, _ => r.push((at.is_some(), 1)) }
+                            let Some(at) = *at else { last.remove(&s); continue; };
+                            if let Some(b) = last.insert(s, at) { let q = (at.center() - b.center()).length(); if q > 25.0 { jump.push((pitch, k, q.round())); } }
+                            drawn += 1;
+                            // truth, by columns
+                            let cols: Vec<f32> = (0..=20).map(|j| at.left() + at.width() * j as f32 / 20.0).collect();
+                            let mut own = [f32::MIN; 21]; let mut oth = [f32::MIN; 21];
+                            let mut cov = false;
+                            for (of, ts) in &tris { for t in ts { for e in 0..3 {
+                                let Some([a, b]) = eye.leg(t[e], t[(e + 1) % 3]) else { continue };
+                                if super::crosses(at, [a, b]) { cov = true; }
+                                for (j, &x) in cols.iter().enumerate() {
+                                    if (a.x - x) * (b.x - x) > 0.0 || a.x == b.x { continue; }
+                                    let y = a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+                                    if y > at.top() || y < 0.0 { continue; }
+                                    let v = if *of == Some(s) { &mut own[j] } else { &mut oth[j] };
+                                    *v = v.max(y);
+                                }
+                            } } }
+                            let wins = |j: usize| oth[j] > own[j];
+                            let any = (0..21).filter(|&j| own[j].max(oth[j]) > f32::MIN).count();
+                            let bad = (0..21).filter(|&j| wins(j)).count();
+                            over += usize::from(cov);
+                            if wins(10) { mid += 1; }
+                            if bad * 2 > any && any > 0 { major += 1; if first.is_none() { first = Some((pitch, k, at, own[10], oth[10])); } }
+                            if own.iter().all(|&v| v == f32::MIN) { noown += 1; }
+                        }
+                    }
+                    for r in runs.values() { if r.len() > 2 { for &(h, n) in &r[1..r.len() - 1] { if n < 5 { short.push((pitch, h, n)); } } } }
+                }
+                eprintln!("ZZ {name} z{zoom}: frames {frames} drawn {drawn} covers {over} overlap {overlap} | mid-other {mid} most-other {major} no-own-over {noown} | short {} {:?} | jumps>25 {} {:?} | first {first:?}", short.len(), &short[..short.len().min(8)], jump.len(), &jump[..jump.len().min(5)]);
+            }
+        }
+    }
 }

@@ -3529,7 +3529,7 @@ fn face_boxes(part: &NodePick) -> Vec<[Point3<f64>; 8]> {
 /// The map `part` is drawn under, from its mesh's coordinates: its
 /// frame in its space, a preview's carry, then its space's own frame.
 /// `None` where it is drawn where its mesh stands.
-fn display_map(display: &DisplayView, part: &NodePick) -> Option<Affine3<f64>> {
+pub(crate) fn display_map(display: &DisplayView, part: &NodePick) -> Option<Affine3<f64>> {
     crate::scene::composed(
         display.space_frame(part.node()).map(|frame| frame.affine()),
         crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
