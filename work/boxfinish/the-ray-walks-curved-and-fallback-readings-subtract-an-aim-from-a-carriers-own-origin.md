@@ -2,11 +2,13 @@
 id: the-ray-walks-curved-and-fallback-readings-subtract-an-aim-from-a-carriers-own-origin
 kind: issue
 title: The ray walk's curved-carrier readings and the fallback aim subtract two points that may share a boxed term; none is measured over a box
-status: open
+status: closed
 opened: 2026-11-15
+closed: 2026-12-23
 priority: P2
 cost: M
 refs: [the-side-readers-ray-rides-the-body-it-reads-over-a-box]
+pr: 9973
 ---
 
 
@@ -80,3 +82,22 @@ where they read the line's start. The wall's and the sphere's charges
 are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
 `disc_bound`, `slack_at`), as on main. Read the citations above in those
 terms.
+
+## Closed (2026-12-23): the shapes read at their members through the door
+
+Measured on PR 9973 by a scratch probe at `Sym<Interval>` with one
+parameter boxed: the value's own interval, the read door's enclosure
+(`door_bracket`, what a decision's sign is read on) and the members'
+range at `f64` (401 samples).
+Every reading listed is one of these shapes, a cap or axis moved by
+`±0.1`:
+
+| shape | members | value's interval | read door |
+|---|---|---|---|
+| distance across an axis, `|x − a(x·a)|`, and `|x + d·t|` at a foot | `[0.5374, 0.7006]` | `[0.5127, 0.7332]` | `[0.5367, 0.7012]` |
+| difference of two points sharing the box, along it | `0` | `[−0.2, 0.2]` | `[0, 0]` |
+| a segment's clearance from a point sharing its height | `0.6180` | `[0.6180, 0.7892]` | `0.6180` |
+
+Read by shape and not by site. One curved body does finish over a box: a
+plate with a round hole, its radius, depth and centre each `± 0.05`,
+certifies whole in one leaf.

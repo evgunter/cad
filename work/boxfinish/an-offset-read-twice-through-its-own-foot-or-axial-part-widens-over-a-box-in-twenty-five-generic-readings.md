@@ -2,10 +2,12 @@
 id: an-offset-read-twice-through-its-own-foot-or-axial-part-widens-over-a-box-in-twenty-five-generic-readings
 kind: issue
 title: Twenty-five generic readings take a norm or dot of an offset built from a box input and a parameter derived from that input (x − a·(x·a), x + d·t at a foot), so over a box the input is read twice
-status: open
+status: closed
 opened: 2026-11-28
+closed: 2026-12-23
 priority: P2
 cost: M
+pr: 9973
 ---
 
 
@@ -99,3 +101,25 @@ where they read the line's start. The wall's and the sphere's charges
 are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
 `disc_bound`, `slack_at`), as on main. Read the citations above in those
 terms.
+
+## Closed (2026-12-23): the door reads every shape of the class at its members
+
+Measured on PR 9973 by a scratch probe at `Sym<Interval>` with one
+parameter boxed: the value's own interval, the read door's enclosure
+(`door_bracket`, what a decision's sign is read on) and the members'
+range at `f64` (401 samples).
+A point 0.61 from a tilted axis, moved by `±0.1`:
+
+| shape | members | value's interval | read door |
+|---|---|---|---|
+| `|x − a(x·a)|` (axial part) | `[0.5374, 0.7006]` | `[0.5127, 0.7332]` | `[0.5367, 0.7012]` |
+| `|x + d·t|` at a foot, free or clamped to a run it is inside | the same | the same | the same |
+| the same, the clamp binding | `[0.6547, 0.8222]` | the members' | the members' |
+| `(x + d·t)·v` | `[0.1634, 0.2745]` | `[0.0901, 0.3478]` | the members' |
+
+At `±1e-3` the door reads each at its members' range to four digits.
+What the class cost a decision is gone at the sites listed, none of
+them re-spelled. The shapes were measured, not each of the twenty-five
+sites. A site that runs at plain `Interval` over a chart cell, past a
+lift out of the leaf's expression, is
+`tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`'s.
