@@ -155,7 +155,7 @@ fn lever_over<T: Real>(sin: T, bend: T, run: Lever<T>) -> Lever<T> {
 /// a Zero. A sine or a run that is not read stays unread.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the parting, then its first order where the bend's turning point is 0/0; the one that answers is spliced"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the first order where the bend's turning point is 0/0: spliced where it reads zero, superseded where the least parting stands for it"
 )]
 fn at_run<T: Decide>(
     sin: T,
@@ -165,22 +165,24 @@ fn at_run<T: Decide>(
 ) -> Result<(Decided, Lever<T>), Indeterminate> {
     let name = DIHEDRAL_WEDGE_ROWS.name;
     let lever = lever_over(sin, bend, run);
-    let (read, log) = detached(|| decide_reported(name, Margin::levered(sin, lever), band));
-    if matches!(&read, Err(diag) if diag.margin.is_invalid()) {
-        let (first, first_log) =
-            detached(|| decide_reported(name, Margin::levered(sin, run), band));
-        if matches!(&first, Ok(d) if d.sign == Sign::Zero) {
-            splice(first_log);
-            return first.map(|decided| (decided, run));
-        }
-        if !matches!(&first, Err(diag) if diag.margin.is_invalid()) && !bend.is_poison() {
-            splice_superseded(log);
-            let none = bent_run_lever(run, T::zero());
-            return decide_reported(name, Margin::of(none.length()), band).map(|d| (d, none));
-        }
+    let unread = sin.is_poison() || bend.is_poison() || run.length().is_poison();
+    if unread || !lever.length().is_poison() {
+        return Ok((
+            decide_reported(name, Margin::levered(sin, lever), band)?,
+            lever,
+        ));
     }
-    splice(log);
-    read.map(|decided| (decided, lever))
+    let (first, log) = detached(|| decide_reported(name, Margin::levered(sin, run), band));
+    if matches!(&first, Ok(d) if d.sign == Sign::Zero) {
+        splice(log);
+        return first.map(|decided| (decided, run));
+    }
+    splice_superseded(log);
+    let none = bent_run_lever(run, T::zero());
+    Ok((
+        decide_reported(name, Margin::of(none.length()), band)?,
+        none,
+    ))
 }
 
 /// The parting's lever over the run `above` from above. Where the sine
@@ -254,33 +256,32 @@ pub(crate) fn decide_parting<T: Decide>(
     let name = DIHEDRAL_WEDGE_ROWS.name;
     let above = reach.run_above();
     let tangency = |lower| Ok((lower, [lever, lever_above(sin, bend, above)]));
-    let read_at = |lever| detached(|| decide_reported(name, Margin::levered(sin, lever), band));
     // The first order, which the parting is never past.
-    let (first, log) = read_at(above);
+    let (first, log) = detached(|| decide_reported(name, Margin::levered(sin, above), band));
     if matches!(&first, Ok(d) if d.sign == Sign::Zero) {
         splice(log);
         return tangency(lower);
     }
-    splice_superseded(log);
-    let unread =
-        |read: &Result<Decided, Indeterminate>| matches!(read, Err(e) if e.margin.is_invalid());
-    let (mut second, mut log) = read_at(lever_over(sin, bend.below, above));
-    if unread(&second) {
-        // The sine may be zero, so where the bend turns the faces back is
-        // not read, and what they part by there is: no parting is past it,
-        // whatever the run.
-        splice_superseded(log);
-        let turned = sin / (T::integer(2) * bend.below * above.length());
-        (second, log) = read_at(bent_run_lever(above, turned));
-    }
-    let second = if unread(&second) {
-        // A bend read as nothing from below bounds nothing: the first
-        // order's reading stands.
-        splice_superseded(log);
-        first?
-    } else {
-        splice(log);
-        second?
+    // Where the sine may be zero, where the bend turns the faces back is
+    // not read, and what they part by there is: no parting is past it,
+    // whatever the run. A bend read as nothing from below bounds nothing,
+    // and the first order's reading stands.
+    let turned = sin / (T::integer(2) * bend.below * above.length());
+    let lever = [
+        lever_over(sin, bend.below, above),
+        bent_run_lever(above, turned),
+    ]
+    .into_iter()
+    .find(|lever| lever.length().is_bounded());
+    let second = match lever {
+        Some(lever) => {
+            splice_superseded(log);
+            decide_reported(name, Margin::levered(sin, lever), band)?
+        }
+        None => {
+            splice(log);
+            first?
+        }
     };
     if second.sign == Sign::Zero {
         return tangency(lower);

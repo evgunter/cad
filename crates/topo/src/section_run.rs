@@ -163,13 +163,10 @@ impl<T: Decide> Rim<T> {
             .filter(|edge| edge.key != own.key)
             .map(|edge| nearest(&edge.pieces))
             .fold(far, T::min);
-        let again = match &own.carrier {
-            Curve3::Line(_) => far,
-            Curve3::Circle(c) => own.conic_again(c, station),
-            Curve3::Ellipse(e) => own.conic_again(e, station),
-            Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
-                nearest(&own.carrier.pieces_over(&own.rest_beside(station)))
-            }
+        let again = match own.carrier.conic() {
+            Some(conic) => own.conic_again(conic, station),
+            None if own.carrier.kind() == geom::CurveKind::Line => far,
+            None => nearest(&own.carrier.pieces_over(&own.rest_beside(station))),
         };
         let run = others.min(again);
         // The boundary meets the plane again wherever the edge leaves it
@@ -212,7 +209,7 @@ impl<T: Decide> RimEdge<T> {
     /// `2v²·|r × τ|/(v² + k²) = 2v·ab/(v² + k²)` on semi-axes `a` and `b`,
     /// whose product is the constant `|r × c′|`. A crossing a rounding
     /// past the edge's end counts as the edge's.
-    fn conic_again(&self, conic: &impl Conic<T>, station: &Station<T>) -> T {
+    fn conic_again(&self, conic: &dyn Conic<T>, station: &Station<T>) -> T {
         let two = T::integer(2);
         let c1 = station.tangent();
         let v = c1.norm();

@@ -1116,6 +1116,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
 /// their angle** ([`crate::parting::sliver_at`]): neither a corner's
 /// description nor a tangency's holds there, so it is refused at the
 /// wedge. `None` where no station reads so.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a station is a sliver is asked beside a class's own reading, and only ever refuses; its run is superseded"
+)]
 pub(crate) fn sliver_of<T: Decide>(
     stations: &[StationRead<'_, T>],
     reach: crate::ReachBounds<'_, T>,

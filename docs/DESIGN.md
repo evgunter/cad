@@ -1054,7 +1054,8 @@ The type is `EdgeDescription<T>`
   transverse to the locus. A locus certifiable as neither fails loudly,
   at construction exactly as at import, and so does one that reads
   definitely transverse at some stations and definitely smooth at
-  others.
+  others, unless the smooth ones lie beside an end toward which its
+  faces close (`crates/geom-brep/README.md`, C7).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
   order k), and the description keeps no second record of it. *Not yet:*
@@ -1128,8 +1129,11 @@ satisfies, which is possible because they are properties of the
 geometry, and refuses typed what it cannot explain.
 
 **Two tolerances, two roles.** **ε_in governs interpretation**, what the
-data is evidence of; it defaults to the file's declared
-`uncertainty_measure_with_unit` and can be set per call. **ε governs
+data is evidence of. The file declares it part by part, so each part of
+an assembly is read at its own (today the
+`uncertainty_measure_with_unit` of the part's representation context),
+and a call can set one for every part. No question between two parts
+reads it: their contacts are decided at ε, which the whole body shares. **ε governs
 what gets built.** Healing may move geometry by up to O(ε_in) to make
 the chosen interpretation true. That is a reported model change, never a
 loosened certification. Data ambiguous at ε_in's scale fails typed
@@ -2167,7 +2171,7 @@ otherwise.
   edit recomputes only what is downstream of it. Tessellation is
   memoized per face the same way (`crates/mesh/src/memo.rs`). *Not yet:*
   a resident cache (the memo is the prior `Evaluation` the caller hands
-  back).
+  back; `work/doctail/evaluation-has-no-resident-cache.md`).
 - **Picking**: tessellation carries source-`Face` and source-`Edge`
   keys, and one service turns a ray into a `StableName`
   (`editor_core::resolve::pick::pick_face`). Each target is read under
@@ -2183,7 +2187,8 @@ otherwise.
   stopped part-way holds no result. The budget counts index values as
   families are listed, before anything is built, and no document caps a
   family. *Not yet:* progress reporting, and yield points inside one
-  long operation.
+  long operation
+  (`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
 - **Selection stability across edits**, the user face of [identity]: one
   `StableName` type for recipe references and selections, with
   resolution, a diagnosis ladder, and `Rebind`, which offers and never

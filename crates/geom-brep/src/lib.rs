@@ -228,11 +228,11 @@ pub use extent::with_near_run_start;
 pub use extent::{
     AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
     LeverSide, NearRun, PlacedReach, Reach, RunFrom, RunPart, SideLength, SpanGap, SpanPiece,
-    Spread, anchored_at, box_reach, centre_line, cover_diameter, decide_at_lever,
-    decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
-    edge_extent_sup, edge_reach_bounds, edges_extent_inf, face_run_lever, oval_clearance,
-    points_diameter, points_lever_from, settle_at_bounds, settle_at_sides, span_gap_from_below,
-    span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
+    Spread, anchored_at, centre_line, cover_diameter, decide_at_lever, decide_at_lever_off,
+    decide_at_levers, edge_coordinate_along_below, edge_extent_inf, edge_extent_sup,
+    edge_reach_bounds, edges_extent_inf, face_run_lever, oval_clearance, points_diameter,
+    points_lever_from, settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced,
+    span_pieces, span_reach_bounds, surface_anchored_at,
 };
 pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
@@ -361,4 +361,6 @@ pub use tangent::{
     TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
-pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
+pub use within_band::{
+    BandReading, BandRefusal, Reader, ScalarLanes, distance_within, edge_operand,
+};
