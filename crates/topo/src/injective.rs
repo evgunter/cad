@@ -1040,6 +1040,11 @@ pub(crate) struct Facts {
     /// held where it holds one. Empty off a plane and in a fixture's facts
     /// that read no check.
     on_plane: BTreeMap<EdgeKey, Option<geom_brep::Recorded<Interval>>>,
+    /// **The face's edges tier 3's check 2 decided on its surface**
+    /// ([`crate::Tier3Facts::on_surface`]): each within ε of it over its
+    /// whole span, at every member. Empty in a fixture's facts that read no
+    /// check.
+    on_surface: BTreeSet<EdgeKey>,
     /// **The face's vertices tier 3's check 3 read on its plane**
     /// ([`crate::Tier3Facts::vertices_on_plane`]): each within ε of the
     /// face's plane, at every member, with the residual the check held
@@ -1167,6 +1172,7 @@ impl Facts {
                 .on_plane(face)
                 .map(|(e, held)| (e, crossed::<T>(held)))
                 .collect(),
+            on_surface: kept.on_surface(face).collect(),
             vertices_on_plane: kept
                 .vertices_on_plane(face)
                 .map(|(v, held)| (v, crossed::<T>(held)))
@@ -1266,6 +1272,7 @@ impl Boundary {
         let rim = Self::rim(&self.edges);
         let rim = rim.as_deref().map(crate::wedge_reach::RimPieces::of);
         self.facts = Some(Facts {
+            on_surface: BTreeSet::new(),
             classes: BTreeMap::new(),
             edge_runs: self
                 .edges
@@ -14548,7 +14555,6 @@ fn up_to_the_vertex<'a>(
 ///    `V` meets it ([`only_copy_through`]).
 /// 3. `E` strictly advances across the columns wherever it is in `R`, one
 ///    run from `V` ([`leaves_line`]), and reaches the far column inside `R`.
-///    No row reaches a curve that turns back in `R`, so this is defence.
 ///
 /// **Why the region holds the face's part of the cell.** Take a point `p`
 /// of the face in `R`, which is convex and holds `V`, and the segment from
@@ -21676,6 +21682,9 @@ struct On {
     run: Option<RunEnd>,
     /// The cells it vanishes on only to the band ([`Banded`]).
     banded: Banded,
+    /// It is a face's surface, and `edges` that face's edges that lie on it
+    /// as decided ([`Facts::on_surface`]), each over its own span and no farther.
+    surface: bool,
 }
 
 /// **Shared cells a plane holds only to the band, not by construction**
@@ -22010,6 +22019,7 @@ fn sign_on(
                         && c.along.under_graph(*piece, on.run.as_ref())
                         && run.is_none_or(|o| on.run.is_some_and(|r| r.edge == o))
                 }
+                (Some(on), _) if on.surface => run.is_none() && on.holds(&c.along, false),
                 (Some(on), _) => run.is_none() && on.holds(&c.along, true),
                 (None, _) => c.run_zero(psi, band),
             };
@@ -23016,6 +23026,40 @@ impl<'r> PlaneCorner<'r> {
     }
 }
 
+/// **A shared row as zero under the surface of the face `sep`**, for the
+/// carrier arm ([`first_order`]): the edges the curve `c` is read along,
+/// where each is `sep`'s and lies on its surface as tier 3 decided it
+/// ([`Facts::on_surface`]). A row is read by its enclosures, so no value of the
+/// surface is read along it; the edge is on both its faces' surfaces, and
+/// that is decided once, over its whole span.
+///
+/// **The concession.** Beside a shared edge whose zero is this fact, two
+/// faces may meet unread only within a strip along the edge, its ends
+/// included, no deeper off the separating surface than the presented face's
+/// image of the edge lies off the edge's carrier plus that carrier off the
+/// surface, each a distance decided within `ε` on its own and not summed,
+/// and no wider than that depth over the least sine at which the presented
+/// face leaves the surface. The graph separator concedes the like, each
+/// face's image off the carrier it holds by membership ([`graphs_of`]).
+/// Tier 3 keeps the verdict and no measured distance, so nothing is levered
+/// by one: the sine is read off the presentation as at any side.
+///
+/// `None` for a curve read past its edge's end or on along another edge:
+/// the fact is of the shared edge over its own span, and the next edge is
+/// not on this surface by it.
+fn edges_on_its_surface(sep: &Piece<'_>, c: &Curved) -> Option<On> {
+    if c.past.is_some() || c.run.is_some() {
+        return None;
+    }
+    let edges = &c.along.edges;
+    let held = &sep.boundary.facts.as_ref()?.on_surface;
+    (!edges.is_empty() && edges.iter().all(|e| held.contains(e))).then(|| On {
+        edges: edges.clone(),
+        surface: true,
+        ..On::default()
+    })
+}
+
 /// [`departure`]'s separators, before a tied vertex is read.
 fn first_order(
     x: &Piece<'_>,
@@ -23122,7 +23166,7 @@ fn first_order(
         .all(|(_, class)| matches!(class, None | Some(crate::EdgeClass::Crease(_))));
     let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
     if two && creased {
-        for (sep, other) in [(x, &py), (y, &px)] {
+        for (sep, of, other) in [(x, y, &py), (y, x, &px)] {
             let (Some(imp), Ok(other)) = (implicit_of(sep, band), other) else {
                 continue;
             };
@@ -23131,14 +23175,25 @@ fn first_order(
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
             // proves.
+            // A side that is a row is zero by the edge's own fact, as no
+            // value is read along it ([`edges_on_its_surface`]).
             let signed = |p: &Presented<'_>| {
-                sign_on(&psi, None, p, None, band).filter(|read| match read {
+                let on = p.row().and_then(|c| edges_on_its_surface(sep, c));
+                sign_on(&psi, on.as_ref(), p, None, band).filter(|read| match read {
                     Departs::Clear(_) => true,
                     Departs::At(_, rate) => parts([*rate], &psi, extent, band),
                 })
             };
-            let pieces = other.pieces();
-            let Some(reads) = each_piece(&pieces, signed) else {
+            // Its first reading, or a corner's second, up to the vertex.
+            let second = up_to_the_vertex(of, other, band);
+            let read = [Some(other), second.as_ref()]
+                .into_iter()
+                .flatten()
+                .find_map(|other| {
+                    let pieces = other.pieces();
+                    each_piece(&pieces, signed).map(|reads| (pieces, reads))
+                });
+            let Some((pieces, reads)) = read else {
                 continue;
             };
             for (p, read) in pieces.iter().zip(&reads) {
@@ -23217,9 +23272,11 @@ fn first_order(
                    of: &Piece<'_>| {
         let at = at.vertices(of);
         let mut vs = unsigned_against(p, edges, &near.vertices, &at, band);
-        for v in unsigned_by_row(p, read, &at) {
-            if !vs.contains(&v) {
-                vs.push(v);
+        if !signs_its_rows(of, read, band) {
+            for v in unsigned_by_row(p, read, &at) {
+                if !vs.contains(&v) {
+                    vs.push(v);
+                }
             }
         }
         (!vs.is_empty()).then_some(Stuck::Vertices(vs))
@@ -23994,6 +24051,24 @@ fn unsigned_against(
         .collect()
 }
 
+/// **Whether the surface of `of` signs the rows `read` is presented by**:
+/// it has an implicit form, and each row read alone is an edge that lies on
+/// it by the edge's own fact ([`edges_on_its_surface`]). A cell it does not
+/// sign yet, a smaller one may.
+fn signs_its_rows(
+    of: &Piece<'_>,
+    read: &Result<Presentation<'_>, Unpresented>,
+    band: Band,
+) -> bool {
+    implicit_of(of, band).is_some()
+        && read.as_ref().is_ok_and(|read| {
+            read.pieces()
+                .iter()
+                .filter_map(|q| q.row())
+                .all(|c| edges_on_its_surface(of, c).is_some())
+        })
+}
+
 /// **Where a face is unsigned against a partner unpresented at `at`
 /// because a side it is presented by is a row** ([`Presented::row`]):
 /// the vertices of `at` the cell holds that end an edge the row lies
@@ -24001,9 +24076,12 @@ fn unsigned_against(
 /// along the next edge ([`RunOn`]), which is a corner's fallback reading
 /// that a smaller cell at the same vertex may read as a side.
 ///
-/// Why such a part is unsigned is [`unsigned_against`]'s argument: the
-/// partner's carrier is the one arm left, and it signs no side a row
-/// bounds. That every smaller cell holding the vertex is read along that
+/// Asked only where the partner's surface does not sign the row
+/// ([`signs_its_rows`]): tier 3 keeps no fact of the edge there, as for one
+/// described by a chart or by samples, or the surface has no implicit form,
+/// as a spline's. Such a part is unsigned by [`unsigned_against`]'s
+/// argument: the partner's carrier is the one arm left, and no value of it
+/// is read along a row. Split, the pair would run to the depth floor. That every smaller cell holding the vertex is read along that
 /// edge's row again, or not at all, is read off the code, not shown: the
 /// row is a fact of the edge's chart curve, not of the cell. Not on a
 /// sphere, whose poses may read a smaller cell beside the row as a
@@ -24309,6 +24387,7 @@ fn plane_side(
         whole: true,
         run: None,
         banded: Banded::default(),
+        surface: false,
     };
     if c.run.is_some() || c.along.edges != [e.key] || !on.holds(&c.along, true) {
         return Err(Unsided::Shape);
@@ -24941,6 +25020,7 @@ fn planes_through(
         whole: true,
         run: None,
         banded: Banded::default(),
+        surface: false,
     };
     /// A planar edge's plane, a point and a normal, with the conic
     /// carrier where it holds the edge by construction (a conic's), and
@@ -25105,6 +25185,7 @@ fn planes_through(
                     whole: true,
                     run: None,
                     banded: Banded::default(),
+                    surface: false,
                 };
                 Some((Psi::Anchored(anchored::Anchored::at(v, q, lift(n))), on))
             }
@@ -25761,6 +25842,7 @@ fn graph_pieces<'a>(
         whole: false,
         run: end,
         banded: Banded::default(),
+        surface: false,
     };
     Some(
         over_each(
@@ -37350,6 +37432,7 @@ mod presentation_rows {
             whole,
             run: None,
             banded: Banded::default(),
+            surface: false,
         };
         let sign = |on: Option<&On>, against: Option<&Presented<'_>>| {
             signed(&psi, on, &p, against, arm(1.0), band())
@@ -39565,6 +39648,33 @@ mod presentation_rows {
             ball: Ball::holding(origin(), origin()),
         };
         read(present_plane(&piece, &[0], &[], band()))
+    }
+
+    /// **A shared curve that turns back across the columns is not read
+    /// along the next edge** ([`along_the_next_edge`], step 3): a cubic
+    /// leaving the corner of [`spline_corner`] up, down and up again, with
+    /// the line back to the origin, whose columns run along `u`. A cell that
+    /// ends below the turn is read; one that holds it has columns the curve
+    /// crosses three times, where no one side of it is the face's. Red if
+    /// the curve's advance across the columns is not decided.
+    #[test]
+    fn a_curve_that_turns_back_across_the_columns_is_not_read_along_the_next_edge() {
+        let b = spline_corner(
+            &[(1.0, 0.0), (1.05, 0.6), (1.25, -0.5), (1.4, 0.9)],
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+            Vec::new(),
+        );
+        let s = floor();
+        let local = at_the_corner();
+        for (top, read) in [(0.05, true), (0.25, false)] {
+            let piece = Piece {
+                u: (0.95, 1.05),
+                v: (-0.01, top),
+                ..piece_on(&s, &b, &local, 1)
+            };
+            let got = along_the_next_edge(&piece, 0, 1, vertex(1), band());
+            assert_eq!(got.is_some(), read, "up to {top}");
+        }
     }
 
     /// Whether a presentation's rectangle holds the chart point `(x, y)`.
@@ -42245,6 +42355,7 @@ mod presentation_rows {
             whole: false,
             run: None,
             banded: Banded::default(),
+            surface: false,
         };
         assert_eq!(
             signed(&graph, Some(&on), &p, Some(&exact), arm(1.0), band()),
@@ -50796,6 +50907,7 @@ mod presentation_rows {
             whole: true,
             run: None,
             banded: Banded::default(),
+            surface: false,
         };
         let n = wedges_apart(&quadrant, &wedge).expect("the wedges part");
         let psi = Psi::Linear { n: lift(n), q: p0 };
@@ -52558,6 +52670,7 @@ mod presentation_rows {
             whole,
             run: None,
             banded: Banded::default(),
+            surface: false,
         };
         assert!(
             signed(
@@ -52671,6 +52784,7 @@ mod presentation_rows {
             whole,
             run: None,
             banded: Banded::default(),
+            surface: false,
         };
         let on = through(vec![edge(1)], true);
         let graph = Psi::Graph {
@@ -53089,6 +53203,7 @@ mod presentation_rows {
                 edges: vec![edge(2)],
                 vertices: vec![vertex(3)],
             },
+            surface: false,
         };
         // `ψ = 2·(y + δ)` and `ψ = 2·(x + y) + 2√2·δ`: each `δ` off the
         // side or the corner, and positive over the cell.
@@ -56752,6 +56867,112 @@ mod presentation_rows {
         }
     }
 
+    /// **A convex corner on a row is parted by the partner's surface, the
+    /// partner unread** ([`edges_on_its_surface`]): the plane's corner of
+    /// [`chorded`] against the cylinder's face outside it, [`steep`] past a
+    /// straight angle, which no reading presents at its vertex. The ellipse
+    /// they share is a row on both, with no value read along it; tier 3 has it
+    /// on the cylinder, and the plane's face leaves the cylinder one way from
+    /// it. Some of the corners are read as a run on along the chord first,
+    /// which the fact does not cover, and are parted by their second reading.
+    ///
+    /// Without the fact a corner read by the row alone is refused at once,
+    /// and so at either size: no smaller cell is read otherwise, so a split
+    /// would run to the depth floor ([`unsigned_by_row`]). One read as a run
+    /// on is split, as that reading is a corner's fallback. Red if a
+    /// row's side is not read zero by the fact, or is read zero without it;
+    /// if the second reading is not tried; or if the row is not refused
+    /// where the surface does not hold it.
+    #[test]
+    fn a_convex_corner_on_a_row_is_parted_by_a_surface_whose_face_is_unread() {
+        let half = 0.5_f64.sqrt();
+        let local = at_the_corner();
+        let mut runs = 0;
+        for ((phi, turn), fact) in [
+            (0.3_f64, 60.0_f64),
+            (0.3, 89.0),
+            (0.3, 91.0),
+            (0.3, 130.0),
+            (0.6, 120.0),
+            (0.6, 160.0),
+        ]
+        .into_iter()
+        .flat_map(|pose| [(pose, true), (pose, false)])
+        {
+            let (px, py, v) = (phi.cos(), phi.sin() / half, phi.sin());
+            let (s, mut wall) = steep((phi, true), 2.0);
+            if !fact {
+                wall.facts.as_mut().expect("facts").on_surface.clear();
+            }
+            let (plane, disc) = chorded((phi, true), turn.to_radians());
+            for h in [1e-3, 1e-5] {
+                let x = lean_piece(1, &s, &wall, &local, ((phi - h, phi + h), (v - h, v + h)));
+                let cell = ((px - h, px + h), (py - h, py + h));
+                let y = lean_piece(2, &plane, &disc, &local, cell);
+                let near = Near {
+                    edges: vec![(0, 0)],
+                    vertices: vec![vertex(1)],
+                };
+                let none = FacePoses::default();
+                let poses = Poses::none(&none);
+                assert!(
+                    present(&x, &[0], &[vertex(1)], band(), &poses).is_err(),
+                    "the reflex corner is unread"
+                );
+                let first = present(&y, &[0], &[vertex(1)], band(), &poses).expect("read");
+                let runs_on = curved_zero(&first).run.is_some();
+                runs += usize::from(runs_on);
+                for (p, q) in [(&x, &y), (&y, &x)] {
+                    let got = departure(p, q, &near, band(), true, (&none, &none));
+                    let as_said = match (fact, runs_on) {
+                        (true, _) => matches!(got, Outcome::Certified { .. }),
+                        (false, false) => matches!(got, Outcome::Refuse(_)),
+                        (false, true) => matches!(got, Outcome::Split { .. }),
+                    };
+                    assert!(as_said, "{phi}, {turn}°, {h:e}, the fact {fact}: {got:?}");
+                }
+            }
+        }
+        assert!(runs > 0, "a first reading runs on");
+    }
+
+    /// **The fact is of the shared edge alone** ([`edges_on_its_surface`]):
+    /// the plane's obtuse corner of [`chorded`] read as one run on along its
+    /// chord has no zero by it, as the chord is not on the cylinder; its
+    /// second reading, up to the vertex, has. Red if the fact is let cover
+    /// the run's next edge.
+    #[test]
+    fn a_row_run_on_along_its_next_edge_is_not_zero_by_the_shared_edges_fact() {
+        let half = 0.5_f64.sqrt();
+        let local = at_the_corner();
+        let mut runs = 0;
+        for (phi, turn) in [
+            (0.6_f64, 120.0_f64),
+            (0.6, 160.0),
+            (2.3, 120.0),
+            (2.3, 160.0),
+        ] {
+            let (px, py, v) = (phi.cos(), phi.sin() / half, phi.sin());
+            let (s, wall) = leaning_wall((phi, true));
+            let (plane, disc) = chorded((phi, true), turn.to_radians());
+            let h = 1e-4;
+            let cell = ((px - h, px + h), (py - h, py + h));
+            let x = lean_piece(1, &plane, &disc, &local, cell);
+            let y = lean_piece(2, &s, &wall, &local, ((phi - h, phi + h), (v - h, v + h)));
+            let (_, first, second) = lean_read(&x, &y);
+            let run = curved_zero(&first);
+            if run.run.is_none() {
+                continue;
+            }
+            runs += 1;
+            let held = |c: &Curved| edges_on_its_surface(&y, c).is_some();
+            assert!(!held(&run), "{phi}, {turn}°: the run");
+            let up_to = curved_zero(&second.expect("read up to the vertex"));
+            assert!(held(&up_to), "{phi}, {turn}°: the shared edge");
+        }
+        assert!(runs > 0, "a first reading runs on");
+    }
+
     /// **A copy of the next edge a turn on that meets the cell is not read
     /// past** ([`only_copy_through`]): the cylinder's corner of [`leaning`],
     /// its next edge a helix back from `V`, rising a thousandth of its
@@ -57781,6 +58002,7 @@ mod presentation_rows {
     /// Tier 3's facts on either face of the notch: the shared wall's run.
     fn notch_facts() -> Facts {
         Facts {
+            on_surface: BTreeSet::from([edge(1)]),
             edge_runs: BTreeMap::from([(edge(1), geom_core::predicate::fixture_lever(iv0(1.0)))]),
             ..Facts::default()
         }
@@ -58351,6 +58573,7 @@ mod presentation_rows {
             vertices: line.ends.to_vec(),
             whole: true,
             banded: Banded::default(),
+            surface: false,
         };
         assert_eq!(
             signed(&plane, Some(&on), &p, None, arm(1.0), band()),
@@ -58853,6 +59076,7 @@ mod presentation_rows {
                 whole: false,
                 run: None,
                 banded: Banded::default(),
+                surface: false,
             },
         )
     }
@@ -58940,6 +59164,7 @@ mod presentation_rows {
             whole: true,
             run: None,
             banded: Banded::default(),
+            surface: false,
         };
         assert!(
             signed(
@@ -59397,6 +59622,7 @@ mod presentation_rows {
             whole: false,
             run: None,
             banded: Banded::default(),
+            surface: false,
         };
         assert_eq!(
             signed(&graph((0.25, 0.45)), Some(&on), &q, None, arm(1.0), band()),
@@ -61765,6 +61991,7 @@ mod presentation_rows {
                 whole: true,
                 run: None,
                 banded: Banded::default(),
+                surface: false,
             };
             (Psi::Linear { n, q: line }, on)
         });
@@ -61885,6 +62112,7 @@ mod presentation_rows {
             whole: true,
             run: None,
             banded: Banded::default(),
+            surface: false,
         };
         let fl = floor();
         let exact = Presented {
@@ -62410,6 +62638,7 @@ mod presentation_rows {
             whole: true,
             run: None,
             banded: Banded::default(),
+            surface: false,
         };
         let plane = Psi::Linear {
             n: Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -63026,6 +63255,7 @@ mod presentation_rows {
             whole: false,
             run: None,
             banded: Banded::default(),
+            surface: false,
         };
         let plane = Psi::Linear {
             n: Vec3::new(iv0(1.0), iv0(0.0), iv0(-1.0)),
@@ -63243,6 +63473,7 @@ mod presentation_rows {
             whole: false,
             run: None,
             banded: Banded::default(),
+            surface: false,
         };
         let v = Point3::new(iv0(0.5), iv0(0.0), iv0(0.5));
         let plane = Psi::Linear {
@@ -66756,6 +66987,7 @@ mod margin_rows {
             vertices: vertices.iter().map(|&v| key(v)).collect(),
             whole: true,
             banded: Banded::default(),
+            surface: false,
         }
     }
 

@@ -2174,8 +2174,11 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
 /// [`tier_3_keeps_the_ends_a_crease_closes_at`] as built, mirrored, turned,
 /// and gathered beside its moved mirror image: on every edge, what is kept
 /// is what tier 3 derives on that body, and creases that close at one end
-/// alone are among them, so a start taken for an end shows. Red if a graft,
-/// the gathering of two, a turn or a mirror drops the ends or swaps them.
+/// alone are among them, so a start taken for an end shows. The edges on
+/// each face's surface go with it the same way. Red if a graft, the
+/// gathering of two, a turn or a mirror drops the ends or swaps them, or
+/// drops an edge from its surface; or if an edge read at samples alone, or
+/// against one surface, is kept on it.
 #[test]
 fn the_ends_a_crease_closes_at_go_with_the_body() {
     use crate::FinishedBody as _;
@@ -2214,6 +2217,35 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
             one_ended += usize::from(closes.is_some_and(|c| c.start.is_some() != c.end.is_some()));
         }
         assert_eq!(one_ended, 2 * pieces, "{what}: arcs closing at one end");
+        // And what lies on each face's surface: the edges described as
+        // their two surfaces' intersection, on both, and no other.
+        let mut held = 0;
+        for (face, _) in body.faces() {
+            let on = |f: &crate::Tier3Facts<f64>| {
+                let mut on: Vec<_> = f.on_surface(face).collect();
+                on.sort_unstable();
+                on
+            };
+            let kept = on(kept.facts());
+            assert_eq!(kept, on(derived.facts()), "{what}, {face:?}");
+            for (edge, _) in body.edges() {
+                let sides = crate::readback::edge_sides(body, edge).expect("two sides");
+                let described = body.edge(edge).and_then(|e| e.certified()).map(|c| {
+                    matches!(
+                        c.description(),
+                        geom_brep::EdgeDescription::Intersection { .. }
+                    )
+                });
+                let its = [sides.plus.face, sides.minus.face].contains(&face);
+                assert_eq!(
+                    kept.contains(&edge),
+                    its && described == Some(true),
+                    "{what}, {face:?}, {edge:?}"
+                );
+            }
+            held += kept.len();
+        }
+        assert!(held > 0, "{what}: edges on their surfaces");
     }
 }
 

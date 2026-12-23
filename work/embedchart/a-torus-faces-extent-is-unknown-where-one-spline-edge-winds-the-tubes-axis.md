@@ -1,0 +1,46 @@
+---
+id: a-torus-faces-extent-is-unknown-where-one-spline-edge-winds-the-tubes-axis
+kind: issue
+title: A torus face whose section edge is one closed spline round the axis has no known extent, so a parallel it shares with the next face is placed by nothing
+status: open
+opened: 2026-12-23
+priority: P1
+---
+
+
+## Finding
+
+From `embedgate/edge-on-its-surfaces` (2026-12-23, f64, ε 1e-9, depth 40,
+65,536 pairs), on main `96df2b587a` with PRs 9967, 10029, 10091 and 10100.
+The general pose's last body, the donut less the half-space whose plane stands
+3 degrees off square to the axis through `(0, 0.2, 0)`
+(`germ_plane_torus_frame::a_general_pose_builds_to_its_volume`), refuses
+`Uncertified { 2v3, 5v1, Edge 3v1, Departure }` after about 1,500 splits.
+
+The pair is **two torus faces**, not a torus and the plane: the donut's inner
+and outer face, either side of the parallel along the bottom of the tube, a
+closed circle. Both are `Structural` on that shared edge, in every cell logged
+beside it.
+
+## The cause
+
+Logged at `present_chart_in`'s `Unplaced::NoSheet` exit
+(`crates/topo/src/injective.rs`): the parallel is a line held on `v`, both
+faces' `Boundary::extent` is `None`, and so neither axis has a sheet.
+
+`extent_of` (`crates/topo/src/clearance.rs`) leaves the extent out where one
+row that is no coordinate line may wind (`may_wind`): its box spans a whole
+turn of a periodic axis. That is read off the code; which row trips it was not
+logged. The plane nearly square to the axis cuts the donut in loops that go
+once round it, each one closed spline edge, so its row does span a turn of `u`.
+The hull on `v` is sound all the same, and it is `v` the parallel needs.
+
+Not the seamless band's row
+(`a-seamless-torus-bands-periodic-extent-is-not-read-so-a-cell-past-its-rim-is-read-by-the-raw-cell`):
+there the extent is known and free on `v`; here it is not known at all.
+
+## What to build
+
+Weigh reading the two axes apart: a row that may wind `u` leaves `u` free and
+keeps the hull's `v`. What `injective::face_extent` and `lines_within` ask of a
+half-known extent is to be settled first.
