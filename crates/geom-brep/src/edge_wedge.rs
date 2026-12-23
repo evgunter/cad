@@ -31,6 +31,7 @@ use geom_core::NonzeroSign;
 use geom_core::k_stats::{Role, recorded_as};
 use geom_core::{Band, Decide, Margin, Real};
 
+use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung, classify_faces,
@@ -84,6 +85,9 @@ pub enum WedgeVerdict {
         /// The margin the first station's sign was decided on
         /// ([`crate::DIHEDRAL_SIGN`]).
         margin: geom_core::MarginDiag,
+        /// Where its faces close toward the edge's ends, as the reading of
+        /// the whole edge decided it.
+        closes: CreaseCloses,
     },
     /// Tangent at every station with the outward normals aligned: the
     /// wedge is π, the legal seam, whatever the bend.
@@ -793,10 +797,14 @@ impl<T: Decide> WedgeWalk<'_, T> {
             .map_err(ContactRefusal::wedge)
         {
             Ok(None) => verdict,
-            Ok(Some(raw)) => match verdict {
-                WedgeVerdict::Crease { convexity, .. } if convexity == self.convexity_of(raw) => {
-                    verdict
-                }
+            Ok(Some(crossed)) => match verdict {
+                WedgeVerdict::Crease {
+                    convexity, margin, ..
+                } if convexity == self.convexity_of(crossed.sign) => WedgeVerdict::Crease {
+                    convexity,
+                    margin,
+                    closes: crossed.closes,
+                },
                 _ => WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true }),
             },
             Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
@@ -821,9 +829,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// on (`tangency`, else a crease): the identity means the faces and
     /// the carrier admit ([`crate::contact::contact_over`]), chosen by the
     /// geometry and never by that class, and where neither reaches, a
-    /// crease's turn bound ([`Self::covers`]). `Ok(Some(raw))` is a
-    /// crossing the identity proved, with its sign in the faces' chart
-    /// normals and the carrier's direction, for the caller to set against
+    /// crease's turn bound ([`Self::covers`]). `Ok(Some(crossed))`
+    /// is a crossing the identity proved, with its sign in the faces' chart
+    /// normals and the carrier's direction and the ends it closes at, for the
+    /// caller to set against
     /// its stations'; `Ok(None)` the stations' class proved over the walk
     /// with nothing more to compare (a touch, or a crease the bound
     /// carried). A crease whose sine closes at an end of the walk is read
@@ -844,7 +853,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         stations: &[StationRead<'_, T>],
         reach: crate::ReachBounds<'_, T>,
         band: Band,
-    ) -> Result<Option<NonzeroSign>, ContactRefusal> {
+    ) -> Result<Option<Crossed>, ContactRefusal> {
         use crate::contact::Contact;
         let span = |cause| {
             ContactRefusal::Wedge(WedgeRefusal::InBand(WedgeEscalation::at(
@@ -880,7 +889,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 WedgeRefusal::Mixed(MixedStations::Turn { from, to, sign }),
             )),
             Some(Ok(Contact::Touching)) if tangency => Ok(None),
-            Some(Ok(Contact::Crossing(raw))) if !tangency => Ok(Some(raw)),
+            Some(Ok(Contact::Crossing(crossed))) if !tangency => Ok(Some(crossed)),
             // A crease whose sign jumps at a knot of a face's chart is no
             // one convexity, and no turn the stations' words name.
             Some(Ok(Contact::Crossings { .. })) => Err(span(crate::dihedral_side::unread(
@@ -1252,7 +1261,11 @@ fn station_fold<T: Decide>(
     if let Some(&(_, convexity, margin)) = corners.first() {
         let signs: Vec<_> = corners.iter().map(|&(i, c, _)| (i, c)).collect();
         return MixedStations::sign(&signs).map_or(
-            WedgeVerdict::Crease { convexity, margin },
+            WedgeVerdict::Crease {
+                convexity,
+                margin,
+                closes: CreaseCloses::default(),
+            },
             WedgeVerdict::Mixed,
         );
     }
@@ -3150,26 +3163,34 @@ mod tests {
     /// crease: the faces close flat, their outward normals one there. With
     /// one face turned they close folded at that corner, the vertex's tie,
     /// and the edge still reads its crease, never a turn: the vertex reads
-    /// the tie.
+    /// the tie. Either way the crease says which end it closes at, at order
+    /// one, and names none at the other: the edge's end over the quarter up
+    /// to the corner, its start over the quarter past it.
     #[test]
     fn a_fillet_mitre_closes_flat_at_its_corner() {
         let (a, b, ellipse) = mitre();
         let quarter = core::f64::consts::FRAC_PI_2;
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let read = |sense_b: bool| {
-            let walk = WedgeWalk::along_edge(
-                face(&a, crate::FaceSense::of_same_sense(true)),
-                face(&b, crate::FaceSense::of_same_sense(sense_b)),
-                &ellipse,
-                0.0,
-                quarter,
-            );
-            edge_wedge_over(&walk, reach, band())
-        };
-        let flat = read(true);
-        assert!(matches!(flat, WedgeVerdict::Crease { .. }), "{flat:?}");
-        let folded = read(false);
-        assert!(matches!(folded, WedgeVerdict::Crease { .. }), "{folded:?}");
+        let first = Some(crate::contact::CloseOrder::First);
+        for (what, sense_b) in [("flat", true), ("folded", false)] {
+            for (t0, t1, start, end) in [
+                (0.0, quarter, None, first),
+                (quarter, 2.0 * quarter, first, None),
+            ] {
+                let walk = WedgeWalk::along_edge(
+                    face(&a, crate::FaceSense::of_same_sense(true)),
+                    face(&b, crate::FaceSense::of_same_sense(sense_b)),
+                    &ellipse,
+                    t0,
+                    t1,
+                );
+                let read = edge_wedge_over(&walk, reach, band());
+                let WedgeVerdict::Crease { closes, .. } = read else {
+                    panic!("{what}, from {t0}: {read:?}");
+                };
+                assert_eq!(closes, CreaseCloses { start, end }, "{what}, from {t0}");
+            }
+        }
         let class = crate::dihedral::pair_contact_class(
             &a,
             &b,

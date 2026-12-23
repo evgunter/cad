@@ -2120,6 +2120,42 @@ fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
     }
 }
 
+/// **Row: tier 3 keeps which ends a crease closes at.** On the top piece
+/// of `A ∖ B`, two equal cylinders with meeting axes, every arc of the
+/// walls' ellipses runs between the nodes `(±r, 0, 0)`, where the walls are
+/// tangent: each closes at both ends, at order one. No other edge closes at
+/// an end, those that meet no node among them. Red if an end is not kept,
+/// or is kept of an edge that does not close there.
+#[test]
+fn tier_3_keeps_the_ends_a_crease_closes_at() {
+    use geom_brep::contact::{CloseOrder, CreaseCloses};
+    let tol = Tol::witness();
+    let r = 1.0;
+    let body = crate::node_lens::node_lens(r, 0.0, 0.0);
+    let geometric = crate::geometric(body.body(), tol).expect("the piece passes tier 3");
+    let facts = geometric.facts();
+    let mut closing = 0;
+    for (key, edge) in body.body().edges() {
+        let at_node = |he| {
+            let v = body.body().get_half_edge(he).unwrap().start;
+            let p = crate::readback::vertex_point(body.body(), v).unwrap();
+            (p.x.abs() - r).abs() < 1e-9 && p.y.abs() < 1e-9 && p.z.abs() < 1e-9
+        };
+        let ellipse = matches!(
+            edge.certified().unwrap().carrier(),
+            geom::Curve3::Ellipse(_)
+        );
+        let end = |he| (ellipse && at_node(he)).then_some(CloseOrder::First);
+        let want = CreaseCloses {
+            start: end(edge.he_plus),
+            end: end(edge.he_minus),
+        };
+        assert_eq!(facts.closes(key), want, "{key:?}");
+        closing += usize::from(want != CreaseCloses::default());
+    }
+    assert!(closing > 0, "the piece has arcs at its nodes");
+}
+
 /// **Row: a horn whose arcs curve alike within the band refuses typed,
 /// naming its vertex.** The cusp prism with its outer arc's radius
 /// `1/(1 − κ)`, `κ = 1e-2`, and its inner arc cut short where the arcs'
@@ -2699,7 +2735,11 @@ fn wedge_reading_table() {
         .0;
     let read = |verdict, wrap, conventional| wedge_reading(verdict, edge, wrap, conventional);
     let margin = geom_core::MarginDiag::value(1e-3);
-    let crease = |convexity| V::Crease { convexity, margin };
+    let crease = |convexity| V::Crease {
+        convexity,
+        margin,
+        closes: geom_brep::contact::CreaseCloses::default(),
+    };
     let settled = [
         (crease(Convexity::Convex), M::Transverse),
         (crease(Convexity::Concave), M::Transverse),
