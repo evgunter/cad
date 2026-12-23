@@ -50,12 +50,10 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
 /// with the move and no f64 leaf re-finish, 389; with the box-scalar
 /// switch's price, a sweep leaf moved at `f64` finished again on its
 /// image (`topo::LeafBody::moved`), 662, re-measured at 662 on the
-/// corpus as merged with main `2f03dde9`. The switch's deletion
-/// (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`) takes
-/// it back to about 389. ONEHOME fork 259 measured a leaf finished in its
+/// corpus as merged with main `2f03dde9`. ONEHOME fork 259 measured a leaf finished in its
 /// own frame and then moved at 443 on that merged corpus, and reverted it
 /// at the box scalars: a box-scalar leaf's tier 3 alone is not decided
-/// over a box (its orientation, its seams), which is why the switch keeps
+/// over a box (its orientation, its seams), which is why the switch kept
 /// it tier 2 there. Then the readings between two operands (measure, the
 /// quieting rule, the replay's carrier verdict, clearance and its
 /// witness) read the other through its seat and move no body (PR 7088),
@@ -97,5 +95,15 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
 /// Then a `⊔` whose arrivals all came finished carries their tier 3
 /// (`topo::Assembled::carries_its_arrivals`): 394 -> 372, one finish
 /// fewer in each document whose product's census gathers finished copies.
+/// Then every sweep finishes at its door at every scalar, so a moved
+/// sweep carries its verdict and is not finished again on its image:
+/// 372 -> 318 (die_composed_tour 73 -> 52, die 71 -> 56, die_tool
+/// 21 -> 16, symmetric_plate 6 -> 4, and one fewer each in heat_sink,
+/// declared_tangency, measured_web, part_select, loft_prism, tube_ring,
+/// tube_arc, elbow, ring, pin_in_bore, axis_projection and path_sweeps).
+/// One document rises, kitchen_sink 13 -> 14: its evaluation runs one
+/// fewer (8 -> 7), and its checks, which build the document again at
+/// `Sym<f64>`, two more (5 -> 7): an extrusion and a revolve that no
+/// node there takes, which stopped at tier 2 at that scalar.
 #[cfg(debug_assertions)]
-const PINNED: u64 = 372;
+const PINNED: u64 = 318;
