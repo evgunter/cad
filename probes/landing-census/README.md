@@ -37,6 +37,9 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   `a_section_ends_own_rounding…` and `split_through_a_union_pinch`.
 - `pinned-pair-2e98bcd281.txt`: what the V-THROUGH tests stop on at PR 10025's
   head. `test:PASS` there means the test ran to its end past its refusals.
+- `landing.tsv`: the blockers still refused at `b000da9d4a` at the default ε, by
+  cause, with what is in flight. `reds.tsv`'s last column says what each test
+  reads there.
 - `witnesses.md`: solids to ask that no test builds.
 - `raw/buckets.py`: counts the refused tests by arm, shared cell and face kinds.
 - `raw/`: the local runs' results and the scripts that make the tables.

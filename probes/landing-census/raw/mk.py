@@ -162,6 +162,13 @@ if __name__=='__main__':
     print([r[3].split('::')[-1] for r in rows if r[1]=='SINGLE' or r[1] not in m.ROW and r[0] in 'bt'])
     print('d:',[r[3].split('::')[-1] for r in rows if r[0]=='d'])
     with open('/home/user/cad/probes/landing-census/reds.tsv','w') as o:
-        o.write('class\tcause\tset\ttest\tred legs\trun\trefusal\tface (and shared edge) kinds\twhy\n')
-        for r in sorted(rows): o.write('\t'.join(map(str,r))+'\n')
+        import os as _os
+        NM={}
+        if _os.path.exists('rr.jsonl'):
+            from cls import why as _why
+            W={'PASS':'passes','GONE':'no test of this name','TIMEOUT':'no verdict in 900 CPU s','OOM':'no verdict: over 4.7 GB'}
+            for l in open('rr.jsonl'):
+                x=json.loads(l); NM[x[0]]=W.get(x[1]) or ('refused: '+_why(x[3]) if x[1]=='FAIL' and _why(x[3]) else 'red, refusal not printed' if x[1]=='FAIL' else x[1])
+        o.write('class\tcause\tset\ttest\tred legs\trun\trefusal\tface (and shared edge) kinds\twhy\tat b000da9d4a, default eps\n')
+        for r in sorted(rows): o.write('\t'.join(map(str,r))+'\t'+NM.get(r[3],'not run there: read at the head in "run"')+'\n')
     json.dump(rows,open('rows.json','w'))
