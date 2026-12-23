@@ -10,7 +10,7 @@ STANDING RULES OF THIS TRACK.
 
 VERIFY once, locally or on CI, whichever is faster, as `docs/prompts/implementer-discipline.md` §2 says. Beyond what the gate runs, this track adds two things, because its slow-set reds have reached main unseen:
 - The slow set (`--ignore-default-filter`) of each crate that reads a shared function whose behaviour you change.
-- Your own rows at 1e-6, 1e-12 and `Interval`, where the change could move them there.
+- Your own rows at 1e-6, the least ε (`.config/least-eps` where the branch has it, 1e-12 where not) and `Interval`, where the change could move them there.
 
 Neither is owed by a change that cannot reach them. Say in the PR body what you ran and on which head. Tell a red of main's from yours by running it on your merge base.
 
