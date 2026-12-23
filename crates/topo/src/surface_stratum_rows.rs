@@ -37,6 +37,8 @@ use crate::clearance::{Within, head_level, head_on, piece_farthest_from_carrier,
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::{Body, FaceKey};
 
+mod door_rows;
+
 fn tol() -> Tol {
     Tol::witness()
 }
@@ -235,8 +237,15 @@ impl Patch {
     /// the carrier's intersection with its side's plane: the
     /// rectangle's face, then the rest's.
     fn body<T: geom_core::Decide + crate::props::AtRestPolicy>(&self) -> (Body<T>, [FaceKey; 2]) {
+        self.bounded_by(&self.sides())
+    }
+
+    /// [`Self::body`], its face bounded by `sides` in turn.
+    fn bounded_by<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        &self,
+        sides: &[Side],
+    ) -> (Body<T>, [FaceKey; 2]) {
         let f = T::from_f64;
-        let sides = self.sides();
         let mut body = Body::<T>::new();
         let seed = body
             .mvfs(sides[0].ends[0].map(f), FaceSense::ALONG)

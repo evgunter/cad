@@ -404,6 +404,9 @@ impl<T: Decide> QueryFoot<T> {
 /// ([`RayFault::Blocked`]). A meeting the section reads on its bound at
 /// both bounds of its reach is unsided, and grazes. No landing is read
 /// off a refusal.
+///
+/// A line edge decided beside a ruling leg all along it
+/// ([`stands_beside`]) has no landing, and is asked nothing more.
 pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     edge: &RegionEdge<T>,
@@ -414,6 +417,9 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     use geom_brep::curve_pair::MeetFault;
     use geom_brep::curve_pair::on_surface::OnEdge;
     use geom_brep::roots::Unsettled;
+    if stands_beside(edge, leg, D::COMPONENT, band) {
+        return Ok(Vec::new());
+    }
     let curve = leg.course.curve();
     let on_leg = |y: Point3<T>, reach: Option<T>| -> Result<bool, Fault> {
         on_section(
@@ -544,6 +550,56 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         out.push((m.at, t, sideless));
     }
     Ok(out)
+}
+
+/// **Whether a line edge stands past the band on one side of a ruling
+/// leg's plane, all along the leg**: then the two do not cross. `false`
+/// where that is not decided, and for any other pair.
+///
+/// Along the edge both its offset from the plane and its place along the
+/// leg are affine. So the edge's stretch beside the leg, from the leg's
+/// start to its end and the band past each, is one piece, and its offset
+/// is least and greatest at that piece's two ends: both past the band on
+/// one side say it of the whole. Where the edge has no stretch beside the
+/// leg, its nearer end is read for it.
+///
+/// It is read of the edge as stored, a line within its error of a ruling
+/// and not one. Two rulings of a cone meet at its apex, and an edge stored
+/// off its ruling may cross a neighbouring one well short of it. Such a
+/// pair's crossing is known only as closely as their angle is wide, so the
+/// crossing reading refuses it for every leg along the ruling, those that
+/// stay clear of the edge among them. Those are what is decided here.
+fn stands_beside<T: Decide, C: Course<T>>(
+    edge: &RegionEdge<T>,
+    leg: &Leg<T, C>,
+    row: &'static str,
+    band: Band,
+) -> bool {
+    let curve = leg.course.curve();
+    let (Shape::Line(run), Some(_)) = (curve.shape(), edge.carrier.as_line()) else {
+        return false;
+    };
+    let (_, normal) = curve.plane();
+    let ends = [edge.t0, edge.t1].map(|t| edge.at(t) - run.origin);
+    let offset = ends.map(|w| w.dot(normal));
+    let place = ends.map(|w| w.dot(run.dir.get()));
+    // from_f64: concrete — the band's top, a length the reading allows past each end of the leg
+    let past = T::from_f64(band.escalate());
+    let far = leg.end.map_or(place[0].max(place[1]), |end| end.place) + past;
+    // The stretch's ends, as fractions of the edge. An edge square to the
+    // leg has them past the edge's own ends, or lies off the leg whole.
+    let along = place[1] - place[0];
+    let cut = [T::zero() - past, far].map(|s| (s - place[0]) / along);
+    [cut[0].min(cut[1]), cut[0].max(cut[1])]
+        .map(|f| {
+            let f = f.max(T::zero()).min(T::one());
+            let off = offset[0] + (offset[1] - offset[0]) * f;
+            decide(row, Margin::of(off), band).ok()
+        })
+        .into_iter()
+        .reduce(|a, b| if a == b { a } else { None })
+        .flatten()
+        .is_some_and(|side| side != Sign::Zero)
 }
 
 /// **Whether a point, every point within `reach` of it alike, is decided
