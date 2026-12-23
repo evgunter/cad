@@ -628,7 +628,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
     covered: impl Fn(Operand, FaceKey, FaceKey) -> bool,
 ) -> Result<Option<UnsupportedPair>, BooleanError> {
     let pad = crate::boxes::sweep_pad(band);
-    let axes = crate::separating::OperandAxes::new(crate::boxes::axis_key);
+    let axes = crate::separating::OperandAxes::new();
     for (operand, body, other) in [(Operand::A, a, b), (Operand::B, b, a)] {
         // Arena order both ways, and no box is built for an operand
         // that carries no unsupported kind at all — the common case
@@ -1890,7 +1890,7 @@ pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let mut deferred = Vec::new();
     // Both directions read one axis set, taken when the first curved
     // face is met.
-    let axes = crate::separating::OperandAxes::new(crate::boxes::axis_key);
+    let axes = crate::separating::OperandAxes::new();
     sweep_direction(
         (a, a_tips),
         b,

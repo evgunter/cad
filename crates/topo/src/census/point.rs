@@ -528,7 +528,7 @@ pub(super) fn lies_in_face<T: geom_brep::ScalarLanes>(
     errors: &mut Vec<ValidationError>,
 ) -> Read {
     use crate::separating::{Item, apart, face_axes, world_axes};
-    let mut axes = face_axes([(body, face)], band, None);
+    let mut axes = face_axes([(body, face)], band);
     axes.extend(world_axes());
     let boundary: Vec<EdgeKey> = body
         .proven_face(face)
