@@ -194,3 +194,45 @@ fn a_node_with_no_bound_has_no_such_slot() {
         "{refused:?}"
     );
 }
+
+/// `value` at least `limit`, both declared lengths, and then both
+/// deleted: the claim's two reads are dead, which the delete door
+/// allows (D10) and a file may hold.
+fn both_reads_deleted() -> (ProfileDoc, RecipeNodeId) {
+    let (doc, node) = asserted(Dimension::Length);
+    let doc = declared(&doc, "limit", FreeVar::continuous(Dimension::Length, 2.0));
+    let named = Formula::named(VarName::from_static("limit"), Dimension::Length);
+    let mut doc = bounded(&doc, node, named).expect("a formula reads it");
+    for name in ["value", "limit"] {
+        let edit = DocEdit::DeleteVar {
+            var: VarName::from_static(name).into(),
+        };
+        doc = apply(&doc, &edit, Tol::witness())
+            .expect("a named variable is deleted, its readers left dead")
+            .doc;
+    }
+    (doc, node)
+}
+
+/// Red if a door the bound is written through panics where nothing says
+/// the bound's dimension any more: it owes a typed refusal, or the
+/// write.
+#[test]
+fn a_bound_whose_claim_reads_nothing_live_is_answered_and_not_a_panic() {
+    let (doc, node) = both_reads_deleted();
+    let written = bounded(&doc, node, number(3, Dimension::Length));
+    if let Ok(doc) = written {
+        assert_eq!(bound(&doc, node).0, number(3, Dimension::Length));
+    }
+}
+
+/// The same by a read, which is how Python hands a `Var`.
+#[test]
+fn a_read_written_to_a_bound_whose_claim_reads_nothing_live_is_answered() {
+    let (doc, node) = both_reads_deleted();
+    let doc = declared(&doc, "other", FreeVar::continuous(Dimension::Length, 2.0));
+    let other = doc.var_named("other").expect("declared");
+    if let Ok(doc) = bounded(&doc, node, SlotValue::Read(Operand::Var(other))) {
+        assert_eq!(bound(&doc, node).1, other);
+    }
+}

@@ -707,3 +707,91 @@ fn a_measures_face_re_picks_and_the_measure_lands() {
     crate::common::stand_as_the_tool_does(&mut session, &tools);
     crate::common::saves_and_reloads_bit_for_bit(&mut session, "repick-measure");
 }
+
+/// **A bound typed on a requirement whose value and bound were both
+/// deleted is answered**: the document is one the Variables pane's own
+/// deletes make, of a requirement about named variables.
+///
+/// Red if the entry panics in place of a refusal or a write.
+#[test]
+fn a_bound_typed_after_both_its_variables_are_deleted_is_answered() {
+    use pncad::document::{DocEdit, FreeVar, SlotId, VarDecl, VarName, apply};
+    let tol = Tol::witness();
+    let mut doc = Doc::<ProfileProgram>::empty_derived("dead-claim", tol);
+    for name in ["thickness", "limit"] {
+        doc = apply(
+            &doc,
+            &DocEdit::DeclareVar {
+                name: VarName::from_static(name),
+                def: VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.002)),
+            },
+            tol,
+        )
+        .expect("declares")
+        .doc;
+    }
+    let read = |name| Formula::named(VarName::from_static(name), Dimension::Length);
+    let (doc, claim) = inserted(
+        &doc,
+        Node::Assertion(Claim::Value {
+            value: read("thickness"),
+            bound: read("limit"),
+            relation: AssertionRelation::AtLeast,
+        }),
+        tol,
+    );
+    let vars = ["thickness", "limit"].map(|name| doc.var_named(name).expect("declared"));
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    for var in vars {
+        let deleted = session.perform(SessionOp::DeleteVar { var });
+        assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
+        session.pump();
+    }
+    let typed = session.perform(SessionOp::SetSlotExpression {
+        node: claim,
+        slot: SlotId::Bound,
+        text: "3 mm".to_owned(),
+    });
+    if typed.refusal.is_none() {
+        let bound = session.committed_doc().slot_expansion(claim, SlotId::Bound);
+        assert_eq!(bound.and_then(|bound| bound.literal_value()), Some(0.003));
+    }
+}
+
+/// **`solids` over a pattern's family is ruled out before the press, or
+/// lands**: a family is many bodies and a count reads one, so what the
+/// form offers and what the commit answers have to agree.
+///
+/// Red if the measure is offered over the family and then refused.
+#[test]
+fn solids_over_a_family_is_not_offered_and_then_refused() {
+    use viewer::combine::{AssertionMeasure, AssertionTool};
+    let tol = Tol::witness();
+    let (mut session, copies) = touching(tol);
+    let family = add(
+        &mut session,
+        SessionOp::AddPattern {
+            input: copies[0].into(),
+            count: 3,
+            rule: viewer::session::PatternRuleSpec::Linear {
+                direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::Y),
+                spacing: len(0.05),
+            },
+        },
+    );
+    let mut tool = AssertionTool::new();
+    let _ = tool.seat_body(session.committed_doc(), family);
+    let claim =
+        AssertionMeasure::Solids.claim(tool.relation(), AssertionMeasure::Solids.at(len(0.0)));
+    if tool.unread(AssertionMeasure::Solids).is_none()
+        && let Ok(op) = tool.op(claim)
+    {
+        let committed = session.perform(op);
+        assert!(
+            committed.refusal.is_none(),
+            "solids is offered over the family and refuses once pressed: {:?}",
+            committed.refusal
+        );
+    }
+}
