@@ -2,10 +2,11 @@
 id: a-disabled-controls-reason-has-one-home
 kind: issue
 title: crates/viewer/README.md states the disabled-control rule for two families and owes the generalisation, with its sweep rule
-status: open
+status: closed
 opened: 2026-09-19
 priority: P4
 cost: E
+closed: 2026-12-23
 ---
 
 Filed by a VNEWS census lane at merge base
@@ -143,3 +144,9 @@ before writing the clause. `work/ciw/viewer-disabled-control-population-has-no-g
 is still open.
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed
+
+2026-12-23. The page states the general rule with its three cases, under
+*`Refusal`'s delegation discipline*. It carries no count:
+`work/ciw/viewer-disabled-control-population-has-no-gate.md` has the population.
