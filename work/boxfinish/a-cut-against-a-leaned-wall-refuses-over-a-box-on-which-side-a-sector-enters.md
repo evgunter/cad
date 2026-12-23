@@ -27,7 +27,9 @@ prism whose one wall is leaned instead of square, driven at `± 1e-4` and
 **The square stock** passes that decision on both trees. At `± 1e-4` it
 certifies in one leaf on a scratch tree with the deletion, PR 10113 and its
 readers, with the section edges on chords or not. On main it is refused at
-one leaf and at eight with no node failed, for a reason not looked into.
+one leaf and at eight on another decision, `curve_face_near_surface`, 200
+times undecided: SPLICE's
+`main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing`.
 
 **What it looks like.** A margin zero at every member that the expressions
 do not prove so, the leaned wall's normal carrying a square root. Read off
