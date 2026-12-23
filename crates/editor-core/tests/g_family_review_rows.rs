@@ -41,7 +41,7 @@ fn fused(doc: &ProfileDoc, fused: RecipeNodeId) -> (u64, usize, usize) {
         .judgements;
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &ev
         .value(fused)
-        .unwrap_or_else(|| panic!("{:?}", ev.result(fused)))
+        .unwrap_or_else(|| panic!("{:?}", ev.stand(fused)))
         .payload
     else {
         panic!("the union is a body")
@@ -95,7 +95,7 @@ fn a_far_near_tangent_row_builds_one_body_or_three() {
         let (doc, _, row) = fixture::row(doc, b, ("k", 3), TargetAxis::X, 1.0 + gap);
         let (doc, u) = union_of(doc, row);
         let ev = run(&doc);
-        match (ev.value(u).map(|v| &v.payload), ev.result(u)) {
+        match (ev.value(u).map(|v| &v.payload), ev.usable(u).err()) {
             (Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })), _) => {
                 let solids = body.body().solids().count();
                 assert!(
@@ -103,7 +103,7 @@ fn a_far_near_tangent_row_builds_one_body_or_three() {
                     "{x0} gap {gap}: {solids} solids"
                 );
             }
-            (None, Some(editor_core::NodeResult::Failed(_))) => {}
+            (None, Some(editor_core::NodeStanding::Failed { .. })) => {}
             (_, other) => panic!("{x0} gap {gap}: {other:?}"),
         }
     }
@@ -247,7 +247,7 @@ fn finish(doc: ProfileDoc, product: Operand, cut: RecipeNodeId) -> usize {
     )
     .0;
     let ev = run(&doc);
-    assert!(ev.built(cut).is_ok(), "{:?}", ev.result(cut));
+    assert!(ev.built(cut).is_ok(), "{:?}", ev.stand(cut));
     let findings = fixture::at_rest(&doc, &ev).unwrap_or_else(|e| panic!("{e}"));
     fixture::interference(&findings).len()
 }
@@ -281,20 +281,20 @@ fn a_count_below_zero_refuses_typed() {
         let (doc, _, row) = fixture::row(doc, b, ("k", count), TargetAxis::X, 2.0);
         let (doc, u) = union_of(doc, row);
         let ev = run(&doc);
-        match ev.result(row) {
-            Some(editor_core::NodeResult::Failed(editor_core::NodeError {
+        match crate::fixture::own_failure(&ev, row) {
+            Some(editor_core::NodeError {
                 kind: editor_core::NodeErrorKind::IndexCountOutOfRange { count: got, .. },
                 ..
-            })) => {
+            }) => {
                 assert_eq!(*got, count);
                 assert!(!editor_core::MemberCountFault::ADMITS.contains(got));
             }
-            other => panic!("{count}: {other:?}"),
+            other => panic!("{count}: {other:?} / {:?}", ev.stand(row)),
         }
         assert!(
-            matches!(ev.result(u), Some(editor_core::NodeResult::Poisoned { through }) if *through == row),
+            matches!(ev.usable(u), Err(editor_core::NodeStanding::Poisoned { through, .. }) if through == row),
             "{count}: {:?}",
-            ev.result(u)
+            ev.stand(u)
         );
     }
     let doc = ProfileDoc::empty_derived("r1", Tol::witness());
@@ -302,10 +302,12 @@ fn a_count_below_zero_refuses_typed() {
     let (doc, _, row) = fixture::row(doc, b, ("k", 0), TargetAxis::X, 2.0);
     let ev = run(&doc);
     let members = ev
-        .result(row)
-        .and_then(editor_core::NodeResult::members)
+        .stand(row)
+        .ok()
+        .and_then(editor_core::Stand::family)
+        .map(|family| &family.members)
         .map(|m| m.members.len());
-    assert_eq!(members, Some(0), "{:?}", ev.result(row));
+    assert_eq!(members, Some(0), "{:?}", ev.stand(row));
 }
 
 /// **One node reading one family twice**: at its own key at `from`
@@ -330,9 +332,11 @@ fn one_node_reads_a_family_plainly_at_one_seat_and_indexed_at_another() {
     let doc = fixture::yielded(doc, cut);
     let ev = run(&doc);
     let members = &ev
-        .result(cut)
-        .and_then(editor_core::NodeResult::members)
-        .unwrap_or_else(|| panic!("the cut is a family: {:?}", ev.result(cut)))
+        .stand(cut)
+        .ok()
+        .and_then(editor_core::Stand::family)
+        .map(|family| &family.members)
+        .unwrap_or_else(|| panic!("the cut is a family: {:?}", ev.stand(cut)))
         .members;
     assert_eq!(members.len(), 3);
     // Each member's extent along x, in its own body's coordinates.
@@ -372,7 +376,7 @@ fn a_ring_of_unit_blocks_meeting_on_its_axis_judges_every_pair() {
             Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) => {
                 assert_eq!(body.body().solids().count(), 1, "ring {n}");
             }
-            _ => panic!("ring {n}: {:?}", ev.result(u)),
+            _ => panic!("ring {n}: {:?}", ev.stand(u)),
         }
     }
 }
@@ -423,7 +427,7 @@ fn a_lump_of_one_copy_inside_a_lump_of_another_builds_what_the_slow_path_builds(
         let Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) =
             ev.value(u).map(|v| &v.payload)
         else {
-            panic!("{:?}", ev.result(u))
+            panic!("{:?}", ev.stand(u))
         };
         let props = topo::mass_properties(
             &topo::finish(topo::Built::of(body.body().clone()), Tol::witness()).expect("valid"),
@@ -563,8 +567,10 @@ fn a_count_edit_serves_the_first_members_from_the_memo() {
     let grown = fixture::recount(doc, k, Formula::count(6));
     let after = fixture::run_with_prior(&grown, &first);
     let bodies = |ev: &editor_core::Evaluation<f64>| -> Vec<editor_core::Framed<f64>> {
-        ev.result(tall)
-            .and_then(editor_core::NodeResult::members)
+        ev.stand(tall)
+            .ok()
+            .and_then(editor_core::Stand::family)
+            .map(|family| &family.members)
             .unwrap()
             .members
             .iter()
