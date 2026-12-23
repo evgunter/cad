@@ -6253,21 +6253,24 @@ impl DocSession {
         })
     }
 
-    /// **`each`, where it lands on the committed document**
-    /// ([`Self::rehearsed`]).
+    /// **`each`, where it lands on the committed document**: its door and
+    /// its whole run, staged on a scratch copy, asked every check the
+    /// commit makes, and dropped.
     fn landing(&self, each: EachMember) -> Result<EachMember, Refusal> {
-        self.rehearsed(self.each_member(each.clone()))?;
+        let staged = self.rehearsed(self.each_member(each.clone()))?;
+        pncad::workspace::Version::of(&staged.doc, self.tol)?;
         Ok(each)
     }
 
     /// **Whether a creation's press lands**: the whole run its `door`
-    /// answers, staged on a scratch copy, asked every check the commit
-    /// makes, and dropped.
-    fn rehearsed(&self, door: Result<Creating, Refusal>) -> Result<(), Refusal> {
+    /// answers, staged on a scratch copy, which is handed back.
+    fn rehearsed(
+        &self,
+        door: Result<Creating, Refusal>,
+    ) -> Result<Recorded<ProfileProgram>, Refusal> {
         let action = door?;
         let (staged, _) = self.stage_creation(|run| action(run, &|_| false))?;
-        pncad::workspace::Version::of(&staged.doc, self.tol)?;
-        Ok(())
+        Ok(staged)
     }
 
     /// **What the press of `op`, a creation, would be refused with**, or
@@ -6474,6 +6477,7 @@ impl DocSession {
                 (Err(refusal), None) => (Vec::new(), Err(refusal)),
                 (Ok(()), _) => self.bringing_together(&operands, |relates| {
                     self.rehearsed(self.combining(reads.clone(), relates))
+                        .map(|_| ())
                 }),
             };
             CombineOffer {
