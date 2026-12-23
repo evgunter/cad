@@ -31,6 +31,7 @@ workflow lint ignores that one message until one does. The P0
 stays open until the latency alarm reads green. Letter **S**. Tier **single
 review, FULL**: a workflow key nobody here has used, and a wrong one cancels
 other programs' probes. (PERF orchestrator)
+
 ## 2026-12-23: a daily orchestrator takes the track
 
 At Ev's request (in chat, 2026-12-23) one session holds VIGIL from today and
