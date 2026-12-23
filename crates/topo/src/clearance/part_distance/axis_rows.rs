@@ -322,20 +322,20 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
             ),
             ("forms", "cone", &cone, coaxial(0.5, 2.0)),
             (
-                "arc",
+                "forms",
                 "apple",
                 &sheet(0.4),
                 beside([-0.3, 0.0, -0.2], tilted, 0.6, (-2.3, -0.9)),
             ),
             ("forms", "lemon", &sheet(-0.4), coaxial(0.0, 0.3)),
             (
-                "arc",
+                "forms",
                 "cylinder",
                 &cylinder,
                 beside([1.0, 0.0, 0.7], tilted, 0.8, (-0.1, 1.6)),
             ),
             (
-                "arc",
+                "forms",
                 "ring torus",
                 &ring,
                 beside([1.5, 0.0, 0.4], tilted, 0.7, (0.1, 1.6)),
