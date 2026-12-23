@@ -21376,6 +21376,51 @@ mod properties_pane_tests {
             one_press_brings_both_and_the_tube_follows(false);
         }
 
+        /// **Taking the tube out where it is clicked leaves the elbow**: a
+        /// rim of the tube picked on the group's copy, and the Properties
+        /// button pressed.
+        ///
+        /// Red if the button takes the whole group out of the product.
+        #[test]
+        fn the_tube_taken_out_from_the_picture_leaves_the_elbow() {
+            use crate::pane::properties::TAKE_OUT_OF_THE_PRODUCT;
+            let (mut driven, tube, _, placed) = mated(true);
+            driven.perform(SessionOp::ProductIntoWorld);
+            let doc = driven.app.session.committed_doc();
+            let [read] = crate::world::product_reads(doc)[..] else {
+                panic!("one body")
+            };
+            let copy = doc.operation_of(read).expect("a placement");
+            let group = doc
+                .copied_read(copy)
+                .map(|read| doc.through_sources(read).read)
+                .and_then(|read| doc.operation_of(read))
+                .expect("the `⊔`");
+            let of = doc.output(placed, 0).expect("a body");
+            let Selection::Edge(edge) = end_of(&driven, tube, copy) else {
+                unreachable!("a rim is an edge")
+            };
+            driven.select(Selection::Edge(crate::session::EdgeSelection {
+                name: pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Edge,
+                    node: group,
+                    path: vec![pncad::prelude::RoleSeg::From {
+                        read: of,
+                        of: editor_core::NameRef::new(edge.name),
+                    }],
+                },
+                ..edge
+            }));
+            driven.quiet();
+            driven.click(TAKE_OUT_OF_THE_PRODUCT);
+            driven.quiet();
+            assert_eq!(
+                crate::world::product_reads(driven.app.session.committed_doc()),
+                [read],
+                "the elbow stays in the product"
+            );
+        }
+
         /// **A click on the tube after the press reaches the placement
         /// its mate is on**: the mate is a row of the editor the piece
         /// opens.
