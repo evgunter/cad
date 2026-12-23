@@ -2466,7 +2466,7 @@ mod tests {
                     let main = sketch::placed(to, None, around, None, Notation::DEFAULT, tol);
                     tried += 1;
                     if stands(main) == 0 && stands(now) != 0 {
-                        bad.push(format!("{spec:?}\n  now  {now:?}\n  main {main:?}"));
+                        bad.push(format!("{spec:?}; now {now:?}; a fresh one {main:?}"));
                     }
                 }
             }
