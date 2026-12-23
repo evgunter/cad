@@ -801,6 +801,8 @@ failure-output = "immediate-final"
 #    0.20 s  sweep::all volume_premises_over_a_box::a_false_premise_is_refused_at_every_scalar (hosted, fastest alone; 0.259 s on the bar's scale: the exact-volume helpers moved beside it)
 # and three boxed lofts finished (local, beside others):
 #    2.2 s   sweep::all a_boxed_lofts_finish_reads_every_crease::a_boxed_lofts_finish_reads_every_crease
+#    5.3 s   sweep::all a_boxed_loft_records_alike_at_every_scalar::over_a_box_the_loft_records_what_f64_does (hosted run 51421130247)
+#    2.1 s   sweep::all a_boxed_loft_records_alike_at_every_scalar::at_no_width_the_lanes_record_what_f64_does (hosted run 51421130247)
 # and a slab under a taker driven over eight box widths, taken and not:
 #   14.36 s  editor-core::all a_taken_slab_over_a_box_is_never_refused_as_a_flip::a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip
 # The ops-over-an-overlapping-assemble rows, each an evaluation at f64 and at
@@ -3246,6 +3248,7 @@ not (
   (binary_id(sweep::all) & test(=a_boxed_fillets_joints_are_read_by_the_census::a_boxed_fillets_joints_are_read_by_the_census)) |
   (binary_id(sweep::all) & test(=a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes)) |
   (binary_id(sweep::all) & test(=a_boxed_lofts_finish_reads_every_crease::a_boxed_lofts_finish_reads_every_crease)) |
+  (binary_id(sweep::all) & (test(=a_boxed_loft_records_alike_at_every_scalar::over_a_box_the_loft_records_what_f64_does) | test(=a_boxed_loft_records_alike_at_every_scalar::at_no_width_the_lanes_record_what_f64_does))) |
   (binary_id(geom-brep::all) & test(=a_touch_identity_is_zero_only_where_every_member_is_on_both_operands::a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius)) |
   (binary_id(sweep::all) & test(=offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured)) |
   (binary_id(sweep::all) & (test(=two_curved_rims_tangent_at_a_vertex_alone::a_boss_beside_a_hole_with_ellipse_rims_tangent_at_a_vertex_is_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_bosses_crossing_from_a_common_vertex_are_not_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_along_the_rims_tangent_are_refused_at_once) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded))) |
