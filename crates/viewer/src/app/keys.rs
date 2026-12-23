@@ -233,8 +233,6 @@ pub(super) struct Pressed {
     /// The field handed the undo at the front, which may have moved its
     /// caret alone ([`typing::Reach::Unsettled`]).
     tried: Option<egui::Id>,
-    /// The button of a dropped press, whose release goes with it.
-    dropped: Option<egui::PointerButton>,
     /// Where the toolbar was last drawn.
     toolbar: Option<egui::Rect>,
 }
@@ -260,8 +258,8 @@ impl Pressed {
 impl Pressed {
     /// **What is not a key of a control, heard on its way to the frame**:
     /// answers whether it is handed on. A press of the pointer that waited
-    /// and is no longer over what it was aimed at is not, with its release;
-    /// `outrun` says that it was.
+    /// and is no longer over what it was aimed at is not, and `outrun` says
+    /// so. Its release is, which clicks nothing without it.
     fn passes(
         &mut self,
         ctx: &egui::Context,
@@ -276,20 +274,12 @@ impl Pressed {
             // Its release goes elsewhere.
             egui::Event::WindowFocused(false) => self.held = None,
             egui::Event::PointerButton {
-                pos,
-                pressed: true,
-                button,
-                ..
+                pos, pressed: true, ..
             } => {
                 if next.aim.is_some_and(|aim| aim != self.aim(ctx, *pos, over)) {
-                    self.dropped = Some(*button);
                     outrun();
                     return false;
                 }
-            }
-            egui::Event::PointerButton { button, .. } if self.dropped == Some(*button) => {
-                self.dropped = None;
-                return false;
             }
             _ => {}
         }
@@ -368,8 +358,6 @@ impl ViewerApp {
             };
             pressed.arrived.push_back(Arrived { event, aim });
         }
-        // Whether this frame hands the field a step of its own.
-        let mut stepped = false;
         // The control's act is still to be done: no frame drew since.
         while pressed.due.is_none()
             && let Some(next) = pressed.arrived.pop_front()
@@ -429,12 +417,10 @@ impl ViewerApp {
                     if begun_in.is_some_and(|begun_in| begun_in != field) => {}
                 Taker::Keeps(_) | Taker::Document if begun_in.is_some() => {}
                 Taker::Field(field, steps) => {
-                    stepped = true;
                     pressed.held = hold(Some(field));
                     (input.events).extend(core::iter::repeat_n(next.event, steps));
                 }
                 Taker::Unsettled(field) => {
-                    stepped = true;
                     pressed.tried = Some(field);
                     // As it was: the next frame decides the same press.
                     pressed.held = repeat.and(hold(begun_in));
@@ -450,7 +436,7 @@ impl ViewerApp {
                 Taker::Document => pressed.due = Some(control),
             }
         }
-        typing::handed(ctx, &input.events, stepped);
+        typing::handed(ctx, &input.events);
     }
 
     /// **The press due this frame, done**, before anything draws.
