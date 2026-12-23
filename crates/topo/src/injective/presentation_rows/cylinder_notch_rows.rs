@@ -1,0 +1,504 @@
+//! **A cylinder's reflex corner of two conics' arcs, one shared, read in two
+//! pieces** ([`present_notch`], [`notch_apart`]).
+//!
+//! Every row is of two unit cylinders through the conic `y = z`: the wall `A`
+//! about `z` and its partner `B` about `y`. Their faces meet at the vertex `V`
+//! at `(cos φ, sin φ, sin φ)`, share an arc of that conic there, and each has
+//! one more edge, an arc of an ellipse of its own that leaves `V` at a chosen
+//! angle. The two cylinders meet in that conic and in `y = −z`, which passes
+//! `V` at `φ = 0` alone, where the two are tangent. So what the two faces
+//! share about `V` is known in closed form ([`Pose::meet`]): off the shared
+//! arc, they meet along a conic's direction that both sectors hold.
+
+use core::f64::consts::{FRAC_PI_2, PI};
+
+use super::*;
+
+/// Which of the two cylinders.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum On {
+    A,
+    B,
+}
+
+/// The axes `(e₁, e₂, axis)` of a cylinder's chart: `(cos u, sin u, v)`.
+fn axes(on: On) -> [Vec3<f64>; 3] {
+    let v = Vec3::new;
+    let (x, y, z) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
+    match on {
+        On::A => [x, y, z],
+        On::B => [x, z, -y],
+    }
+}
+
+/// A face's sector about `V`, in its chart from `u` toward `v`: from the
+/// angle `from` round by `sweep`, each of its two edges leaving along one.
+#[derive(Clone, Copy, Debug)]
+struct Sector {
+    from: f64,
+    sweep: f64,
+}
+
+impl Sector {
+    /// Whether the direction `a` is inside the sector, or on its far edge.
+    fn holds(self, a: f64) -> bool {
+        let off = (a - self.from).rem_euclid(TURN);
+        off > 1e-9 && off < self.sweep + 1e-9
+    }
+
+    fn end(self) -> f64 {
+        self.from + self.sweep
+    }
+}
+
+/// Two faces about `V`.
+#[derive(Clone, Copy, Debug)]
+struct Pose {
+    /// `V`'s place on the shared conic.
+    phi: f64,
+    /// Whether the shared arc runs from `V` toward greater `φ`.
+    onward: bool,
+    /// `A`'s sector's sweep from the shared arc, and which way round it is.
+    a: (f64, bool),
+    /// `B`'s, likewise.
+    b: (f64, bool),
+    /// The whole turns the cell of `A`, its shared edge's row and its own
+    /// edge's are stored off one another.
+    lifts: [f64; 3],
+}
+
+impl Pose {
+    /// `A` leaning `a` degrees round from the shared arc, `B` `b` degrees,
+    /// each to the left where it is positive.
+    fn of(phi: f64, onward: bool, a: f64, b: f64) -> Self {
+        let sweep = |d: f64| (d.abs().to_radians(), d > 0.0);
+        Self {
+            phi,
+            onward,
+            a: sweep(a),
+            b: sweep(b),
+            lifts: [0.0; 3],
+        }
+    }
+
+    /// The angle the shared conic leaves `V` at in the chart of `on`, the way
+    /// its arc runs.
+    fn shared(self, on: On) -> f64 {
+        let slope = match on {
+            On::A => self.phi.cos(),
+            On::B => -self.phi.cos(),
+        };
+        slope.atan() + if self.onward { 0.0 } else { PI }
+    }
+
+    fn sector(self, on: On) -> Sector {
+        let (sweep, left) = match on {
+            On::A => self.a,
+            On::B => self.b,
+        };
+        let e = self.shared(on);
+        Sector {
+            from: if left { e } else { e - sweep },
+            sweep,
+        }
+    }
+
+    /// **Whether the two faces meet beside `V` off the shared arc**: along
+    /// the shared conic run on past `V`, or, where the cylinders are tangent
+    /// at `V`, along either way of their other conic. There one tangent plane
+    /// holds both charts, `B`'s a quarter turn off `A`'s, and the other conic
+    /// is square to the shared one.
+    fn meet(self) -> bool {
+        let both = |turn: f64| {
+            [On::A, On::B]
+                .into_iter()
+                .all(|on| self.sector(on).holds(self.shared(on) + turn))
+        };
+        both(PI) || (self.phi == 0.0 && (both(FRAC_PI_2) || both(-FRAC_PI_2)))
+    }
+
+    /// Whether the two faces lie apart at order one: wherever the cylinders
+    /// cross and the faces do not meet, and, where they are tangent, where
+    /// the two sectors are apart in the tangent plane.
+    fn apart(self) -> bool {
+        if self.phi != 0.0 {
+            return !self.meet();
+        }
+        self.a.1 != self.b.1 && self.a.0 + self.b.0 < TURN
+    }
+
+    fn surface(self, on: On) -> Surface<Interval> {
+        let [e1, e2, axis] = axes(on);
+        let u = self.phi - PI;
+        Surface::Cylinder {
+            frame: geom::Frame::new(
+                origin(),
+                axis.map(at),
+                (e1 * u.cos() + e2 * u.sin()).map(at),
+            ),
+            radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
+        }
+    }
+
+    /// `V`'s chart point on `on`: its `u` is a half turn, where the chart's
+    /// azimuth comes round.
+    fn at_v(self, on: On) -> (f64, f64) {
+        let v = match on {
+            On::A => self.phi.sin(),
+            On::B => -self.phi.sin(),
+        };
+        (PI, v)
+    }
+
+    /// The face's edge that leaves `V` at `angle`, out along the loop or in
+    /// along it, half a radian long: `y = z`'s arc, or its own ellipse's.
+    fn rim(self, on: On, n: u64, far: u64, angle: f64, out: bool) -> Rim {
+        let [e1, e2, axis] = axes(on);
+        let (u_v, v_v) = self.at_v(on);
+        // The section `v = v_V + m·sin(u − u_V)`, an ellipse with an end of
+        // its minor axis at `V`; the shared one is `y = z` itself.
+        // In the chart it is `(u₀ + t, v₀ + m·cos t)`.
+        let (carrier, t_v, (v0, m)) = if n == 1 {
+            let [x, y, z] = axes(On::A);
+            let sign = if on == On::A { 1.0 } else { -1.0 };
+            (
+                ellipse(Vec3::new(0.0, 0.0, 0.0), y + z, x),
+                self.phi - FRAC_PI_2,
+                (0.0, sign),
+            )
+        } else {
+            let p = e1 * self.phi.cos() + e2 * self.phi.sin();
+            let q = e2 * self.phi.cos() - e1 * self.phi.sin();
+            (
+                ellipse(axis * v_v, q + axis * angle.tan(), p),
+                -FRAC_PI_2,
+                (v_v, angle.tan()),
+            )
+        };
+        let lift = match (on, n) {
+            (On::B, _) => 0.0,
+            (On::A, 1) => self.lifts[1] * TURN,
+            (On::A, _) => self.lifts[2] * TURN,
+        };
+        let ahead = angle.cos() > 0.0;
+        let span = if ahead {
+            (t_v, t_v + 0.5)
+        } else {
+            (t_v - 0.5, t_v)
+        };
+        Rim {
+            key: edge(n),
+            arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+            ends: if ahead { [1, far] } else { [far, 1] }.map(vertex),
+            uses: vec![Use {
+                plus: ahead == out,
+                image: None,
+                iso: None,
+                curve: Some(ChartCurve::harmonic_for_tests(harmonic(
+                    [u_v - t_v + lift, v0],
+                    1.0,
+                    (m, 0.0, 0.0),
+                ))),
+            }],
+            ..Rim::bare()
+        }
+    }
+
+    fn face(self, on: On) -> Boundary {
+        let sector = self.sector(on);
+        let left = match on {
+            On::A => self.a.1,
+            On::B => self.b.1,
+        };
+        let own = if on == On::A { 2 } else { 3 };
+        // The loop leaves `V` along the sector's first angle.
+        let other = if left { sector.end() } else { sector.from };
+        let rims = vec![
+            self.rim(on, 1, 4, self.shared(on), left),
+            self.rim(on, own, own + 3, other, !left),
+        ];
+        let point = |r: &Rim, v: u64| {
+            let (c, (t0, t1)) = r.arc.as_ref().expect("an arc");
+            c.eval(if r.ends[0] == vertex(v) { *t0 } else { *t1 })
+        };
+        let points = [
+            (1, point(&rims[0], 1)),
+            (4, point(&rims[0], 4)),
+            (own + 3, point(&rims[1], own + 3)),
+        ];
+        walled(rims, &points, geom_brep::FaceSense::ALONG).with_vertex_runs(&[vertex(1)])
+    }
+
+    /// The pair asked over cells reaching `d` about `V`.
+    fn asked<R>(self, d: f64, ask: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near) -> R) -> R {
+        let (sa, sb) = (self.surface(On::A), self.surface(On::B));
+        let (fa, fb) = (self.face(On::A), self.face(On::B));
+        let local = at_the_corner();
+        let piece = |n, surface, boundary, on| {
+            let (u, v) = self.at_v(on);
+            let u = u + if on == On::A {
+                self.lifts[0] * TURN
+            } else {
+                0.0
+            };
+            Piece {
+                toward: None,
+                face: face(n),
+                surface,
+                whole: false,
+                boundary,
+                u: (u - d, u + d),
+                v: (v - d, v + d),
+                local: &local,
+                ball: chart_ball(surface, (u - d, u + d), (v - d, v + d)),
+            }
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: vec![vertex(1)],
+        };
+        ask(
+            &piece(1, &sa, &fa, On::A),
+            &piece(2, &sb, &fb, On::B),
+            &near,
+        )
+    }
+
+    /// Whether [`departure`] certifies the pair, `A` first or second.
+    fn certified(self, d: f64, a_first: bool) -> bool {
+        let none = FacePoses::default();
+        self.asked(d, |x, y, near| {
+            let (x, y) = if a_first { (x, y) } else { (y, x) };
+            matches!(
+                departure(x, y, near, band(), true, (&none, &none)),
+                Outcome::Certified { .. }
+            )
+        })
+    }
+}
+
+/// The ellipse about `c` with half-axes `major` and `minor`, square to one
+/// another, at `c + minor` at the parameter `−π/2` and going on toward
+/// `major`.
+fn ellipse(c: Vec3<f64>, major: Vec3<f64>, minor: Vec3<f64>) -> Curve3<Interval> {
+    let (a, b) = (major.norm(), minor.norm());
+    let u = major * (1.0 / a);
+    let e = geom::Ellipse::new(
+        geom::Frame::new(Point3::origin() + c, -u.cross(minor * (1.0 / b)), u),
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
+    );
+    Curve3::Ellipse(e).fixture_at(geom_core::lift::Embed)
+}
+
+/// Whether [`present_notch`] reads `A`'s corner, in a cell reaching `d`.
+fn cut(p: Pose, d: f64) -> bool {
+    p.asked(d, |x, _, near| {
+        present_notch(x, &[0], &near.vertices, band()).is_some()
+    })
+}
+
+/// **The two pieces hold the face about its corner** ([`present_notch`]):
+/// each point of a cell that stands in the face, clear of its two edges by
+/// more than they bend over the cell, is in the first piece, on the face's
+/// side of the shared conic run on past `V`, or in the second, the quadrant.
+/// At three places of `V`, at corners from just past a straight angle to near
+/// a full turn, with the rows stored turns off one another. Red if either
+/// piece is left out, or a corner is not read.
+#[test]
+fn a_cylinders_notch_is_held_by_its_two_pieces() {
+    let d = 0.01;
+    for (i, (phi, onward)) in [(0.0, true), (0.3, false), (-0.5, true)]
+        .into_iter()
+        .enumerate()
+    {
+        for a in [185.0, 200.0, -270.0, 340.0, -350.0] {
+            let p = Pose {
+                lifts: [[0.0; 3], [1.0, 0.0, -1.0], [0.0, 2.0, 1.0]][i],
+                ..Pose::of(phi, onward, a, 30.0)
+            };
+            let sector = p.sector(On::A);
+            let (u, v) = p.at_v(On::A);
+            let u = u + p.lifts[0] * TURN;
+            p.asked(d, |x, _, near| {
+                let (first, second) = present_notch(x, &[0], &near.vertices, band())
+                    .unwrap_or_else(|| panic!("{p:?}: not read as a notch"));
+                let Zero::Curve(side, c) = &first.zero else {
+                    panic!("{p:?}: the first piece's zero is the curve");
+                };
+                assert_eq!(c.past, Some(vertex(1)), "{p:?}: read past the vertex");
+                assert!(matches!(second.zero, Zero::Point(_, _, w) if w == vertex(1)));
+                let rising = phi.cos() > 0.0;
+                let mut seen = [0_usize; 2];
+                for k in 0..720 {
+                    let angle = f64::from(k) * TURN / 720.0;
+                    let in_face = [-0.02, 0.02].into_iter().all(|e| sector.holds(angle + e));
+                    for r in [0.1 * d, 0.5 * d, 0.95 * d] {
+                        let q = [u + r * angle.cos(), v + r * angle.sin()];
+                        if !in_face {
+                            continue;
+                        }
+                        let over = q[1] - (q[0] - u + phi).sin();
+                        let own = match side {
+                            Side::YLo => over >= 0.0,
+                            Side::YHi => over <= 0.0,
+                            Side::XLo => (over <= 0.0) == rising,
+                            Side::XHi => (over >= 0.0) == rising,
+                        };
+                        let inside = |(lo, hi): (f64, f64), t: f64| lo <= t && t <= hi;
+                        let own = own && inside(first.x, q[0]) && inside(first.y, q[1]);
+                        let w = in_frame(&second, q);
+                        let wedge = inside(second.x, w[0]) && inside(second.y, w[1]);
+                        assert!(own || wedge, "{p:?}: the face's point {q:?} is in neither");
+                        seen[0] += usize::from(!wedge);
+                        seen[1] += usize::from(!own);
+                    }
+                }
+                assert!(
+                    seen.iter().all(|&n| n > 0),
+                    "{p:?}: each is needed: {seen:?}"
+                );
+            });
+        }
+    }
+}
+
+/// **A corner that is no notch is not cut in two** ([`is_notch`],
+/// [`present_curved_as`]): a face under a straight angle, an own edge that
+/// runs on along the shared conic, and one that is a circle of the chart's
+/// own or no conic; and a shared edge whose row has no form past `V`, so that
+/// nothing continues it. Each beside the notch it is made from, which is.
+#[test]
+fn a_cylinders_corner_that_is_no_notch_is_not_cut() {
+    let notch = Pose::of(0.3, true, 270.0, 30.0);
+    assert!(cut(notch, 0.01), "the notch");
+    assert!(!cut(Pose::of(0.3, true, 170.0, 30.0), 0.01), "convex");
+    let read = |change: &dyn Fn(&mut Boundary)| {
+        let s = notch.surface(On::A);
+        let mut b = notch.face(On::A);
+        change(&mut b);
+        let (u, v) = notch.at_v(On::A);
+        let cell = ((u - 0.01, u + 0.01), (v - 0.01, v + 0.01));
+        let local = at_the_corner();
+        let piece = Piece {
+            toward: None,
+            face: face(1),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: cell.0,
+            v: cell.1,
+            local: &local,
+            ball: chart_ball(&s, cell.0, cell.1),
+        };
+        present_notch(&piece, &[0], &[vertex(1)], band()).is_some()
+    };
+    assert!(read(&|_| {}), "the notch as built here");
+    // The own edge as a spline drawn through the same chart ray.
+    let drawn = |b: &mut Boundary, i: usize| {
+        let (_, (t0, t1)) = b.edges[i].arc.clone().expect("an arc");
+        let span = (mid(t0), mid(t1));
+        let c = b.edges[i].uses[0].curve.clone().expect("a row");
+        let points: Vec<(f64, f64)> = (0..4)
+            .map(|k| {
+                let [x, y] = c.at(iv0(span.0 + (span.1 - span.0) * f64::from(k) / 3.0));
+                (mid(x), mid(y))
+            })
+            .collect();
+        ChartCurve::of(general_net(&points, span).0, span, false)
+    };
+    assert!(
+        !read(&|b| {
+            b.edges[1].uses[0].curve = drawn(b, 1);
+            b.edges[1].arc.as_mut().expect("an arc").0 =
+                Curve3::line(on_cyl(0.3, 0.3_f64.sin()), geom_core::UnitVec3::exact_z());
+        }),
+        "an own edge that is no conic"
+    );
+    assert!(
+        !read(&|b| b.edges[0].uses[0].curve = drawn(b, 0)),
+        "a shared row with no form past the vertex"
+    );
+}
+
+/// **A cylinder's notch is parted from a partner in the sector it leaves
+/// open, and never from one that comes into the face** ([`notch_apart`] under
+/// [`departure`]). The partners refused:
+/// - turned past a straight angle, so both faces hold the shared conic run on
+///   past `V`: neither piece is parted from it;
+/// - at the tangent place, reaching over the notch's own edge, so both hold
+///   the cylinders' other conic: the second piece's to refuse;
+/// - at the tangent place, on the notch's own side of the shared arc. The two
+///   lie over one another in one tangent plane and part at order two alone,
+///   which no notch reads: the first piece's.
+///
+/// Red if the notch is not read, or if either piece goes unread.
+#[test]
+fn a_cylinders_notch_parts_the_partner_it_leaves_room_for() {
+    let turned = |lifts, p| Pose { lifts, ..p };
+    for (what, p, want) in [
+        ("across", Pose::of(0.3, true, 270.0, 80.0), true),
+        ("tangent", Pose::of(0.0, true, 270.0, -80.0), true),
+        (
+            "tangent, its rows turns apart",
+            turned([0.0, 1.0, -1.0], Pose::of(0.0, false, -270.0, 45.0)),
+            true,
+        ),
+        (
+            "the conic run on is both faces'",
+            Pose::of(0.3, true, 270.0, 190.0),
+            false,
+        ),
+        (
+            "over the notch's own edge",
+            Pose::of(0.0, true, 235.0, -135.0),
+            false,
+        ),
+        (
+            "over it, its rows turns apart",
+            turned([1.0, 0.0, 2.0], Pose::of(0.0, true, 235.0, -135.0)),
+            false,
+        ),
+        ("on its own side", Pose::of(0.0, true, 270.0, 45.0), false),
+    ] {
+        assert_eq!(p.certified(0.01, true), want, "{what}: {p:?}");
+    }
+}
+
+/// **A cylinder's notch is certified exactly where the two faces lie apart at
+/// order one** ([`Pose::apart`]), and so never where they meet: at four
+/// places of `V`, each way along the conic, corners from 185° to 350°,
+/// partners from 5° to 350° on either side, either face asked first, the
+/// rows stored turns off one another.
+#[test]
+fn a_cylinders_notch_is_certified_exactly_where_its_partner_is_apart() {
+    let mut told = [0_usize; 2];
+    for (i, phi) in [0.0, 0.3, -0.5, 1.0].into_iter().enumerate() {
+        for a in [185.0, 215.0, 250.0, 290.0, 325.0, 350.0] {
+            for b in [5.0, 25.0, 60.0, 100.0, 140.0, 175.0, 185.0, 230.0, 350.0] {
+                for (k, (onward, ra, rb)) in [
+                    (true, 1.0, 1.0),
+                    (true, 1.0, -1.0),
+                    (false, 1.0, 1.0),
+                    (false, 1.0, -1.0),
+                    (true, -1.0, 1.0),
+                    (false, -1.0, -1.0),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let turns = [[0.0; 3], [1.0, 0.0, -1.0], [0.0, 2.0, 1.0]][(i + k) % 3];
+                    let p = Pose {
+                        lifts: turns,
+                        ..Pose::of(phi, onward, ra * a, rb * b)
+                    };
+                    assert!(!(p.apart() && p.meet()), "the fixture: {p:?}");
+                    let got = p.certified(0.01, k % 2 == 0);
+                    assert_eq!(got, p.apart(), "{p:?}, meeting: {}", p.meet());
+                    told[usize::from(got)] += 1;
+                }
+            }
+        }
+    }
+    assert!(told.iter().all(|&n| n > 300), "both told often: {told:?}");
+}

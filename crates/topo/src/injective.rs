@@ -17664,9 +17664,10 @@ fn notch_wedge<'a>(
     }
 }
 
-/// **A torus face at a reflex corner of two wall images, presented in
+/// **A face at a reflex corner of two curves, one shared, presented in
 /// two pieces** ([`notch_apart`]): the corner of the cell's two walls,
-/// a torus's wedge ([`Reading::Wedge`]) whose other edge `O` leaves the
+/// two wall images on a torus or two conics' arcs on a cylinder
+/// ([`is_notch`]), whose other edge `O` leaves the
 /// shared edge `E` onto the far side of `E` continued past the vertex
 /// `V` (`Econt`, [`leaves_curve`]'s `Reflex`). `None` where the cell
 /// holds no such corner or the notch is not read.
@@ -17679,12 +17680,15 @@ fn notch_wedge<'a>(
 ///   turn either side), and the cover below reads `E` only in `G`. Its zero is the curve, read `past` `V` with no run, so
 ///   [`past_read`] admits it only against a partner whose zero is on
 ///   the shared cell. A point where both are zero has the shared edge's
-///   image, so the torus's chart, one-to-one, puts it on `E`, and on
-///   `Econt` only at `V`: a wall image's `v` moves with its parameter at
-///   unit rate, and [`through_of`] reads the curve continued over less
-///   than a turn. The graph separator holds the curve's parameters
-///   past the edge's span ([`graph_pieces`]): the carrier, a spiric,
-///   continues there.
+///   image, so the chart, one-to-one up to whole turns, puts it on a copy
+///   of `E`, and the only one in `G` is `E` itself. It is on
+///   `Econt` only at `V`, since [`through_of`] reads the curve continued
+///   over less than a turn, and over less than a turn it passes no point
+///   twice: a wall image's `v` moves with its parameter at
+///   unit rate, and a conic is a simple closed curve its parameter runs
+///   round once a turn. The graph separator holds the curve's parameters
+///   past the edge's span ([`graph_pieces`]): the carrier, a spiric or a
+///   conic, continues there.
 /// - **The second piece** is the quadrant `Q` at `V`
 ///   ([`present_quadrant`]) between `Econt` and `O`, read over `G`, so
 ///   its `R` holds `G`. In that `R` nothing bounds the face but `E` and
@@ -17721,7 +17725,7 @@ fn present_notch<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<(Presented<'a>, Presented<'a>)> {
-    if !matches!(piece.surface, Surface::Torus { .. }) || piece.whole {
+    if piece.whole {
         return None;
     }
     let walls = chart_walls(piece);
@@ -17732,7 +17736,7 @@ fn present_notch<'a>(
         near_vertices,
         &piece.local.vertices,
     )?;
-    if corner.on != OnShared::Read || !matches!(reading(piece, corner, band)?, Reading::Wedge) {
+    if corner.on != OnShared::Read || !is_notch(piece, corner, band)? {
         return None;
     }
     match present_curved_as(
@@ -17747,6 +17751,32 @@ fn present_notch<'a>(
         Ok(Presentation::Pair(p, w)) => Some((*p, *w)),
         _ => None,
     }
+}
+
+/// **Whether [`present_notch`] reads the corner `c`**: two wall images on
+/// a torus ([`Reading::Wedge`]), or two arcs of conics on a cylinder that
+/// lean apart at their vertex by a decided amount ([`Reading::Curve`]: not
+/// one conic run on through it, and no straight angle, which are read as
+/// one curve). Each is a curve [`present_notch`] may read past its vertex
+/// and meets no point of it twice there. An `E` whose row has no form past
+/// the vertex gives the second piece no leg ([`notch_wedge`]). Which side of
+/// `E` continued `O` leaves onto is [`leaves_curve`]'s to decide. `None`
+/// where the corner has no reading.
+fn is_notch(piece: &Piece<'_>, c: Corner, band: Band) -> Option<bool> {
+    let conic = |i: usize| {
+        piece
+            .boundary
+            .edges
+            .get(i)
+            .is_some_and(|r| conic_arc(r) && is_curved(piece.surface, r))
+    };
+    Some(match reading(piece, c, band)? {
+        Reading::Wedge => true,
+        Reading::Curve => {
+            matches!(piece.surface, Surface::Cylinder { .. }) && conic(c.read) && conic(c.other)
+        }
+        _ => false,
+    })
 }
 
 /// **A quadrant's axes leaning off two curves' chart tangents at its
@@ -22159,6 +22189,9 @@ fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band
 ///   columns ([`apart`], in [`graph_read`]'s `clear` of the grown `R`). On
 ///   a torus the columns are one of its two periodic axes and the copies
 ///   the other. No angle is read, so none is a premise;
+/// - **a notch's curve** ([`present_notch`]'s first piece), read on past
+///   the vertex along its own carrier with the face on both sides of the
+///   continuation: argued there;
 /// - **a past side**: a point of the side off the shared cell with the
 ///   other face's image would be two points of this face with one
 ///   image, which its injectivity by kind rules out. A past side is a
@@ -23445,12 +23478,17 @@ fn pieces_parted(
         || tied_apart(x, y, near, qx, qy, band)
 }
 
-/// **A torus face at a notch parted from its partner piece by piece**
+/// **A face at a notch parted from its partner piece by piece**
 /// ([`present_notch`]), where nothing above parted the pair: its two
-/// pieces under [`parted_at_its_vertex`], the second, whose zero is the
-/// shared vertex `v` alone, tagged with `v`.
+/// pieces under [`parted_at_its_vertex`], which argues it, the second,
+/// whose zero is the shared vertex `v` alone, tagged with `v`.
 ///
-/// **Each check is all but redundant on a valid pair.** The partner is
+/// **On a cylinder both checks bear.** Its partner is any face holding
+/// the shared conic, and may turn round `v` into the notch's own side: it
+/// then holds the conic continued past `v`, which this face holds too, or
+/// it leans over the other edge into the second piece.
+///
+/// **On a torus each is all but redundant on a valid pair.** The partner is
 /// a plane ([`first_order`]'s wall-image gate refuses a shared spiric
 /// between two faces neither of which is a plane), and the one plane
 /// holding the shared spiric is its cutting plane, which meets the torus
@@ -64406,6 +64444,8 @@ mod presentation_rows {
 
     #[cfg(test)]
     mod corner_on_its_edge_rows;
+    #[cfg(test)]
+    mod cylinder_notch_rows;
     #[cfg(test)]
     mod shared_run_rows;
     #[cfg(test)]
