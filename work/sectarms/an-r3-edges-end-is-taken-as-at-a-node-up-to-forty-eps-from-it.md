@@ -5,7 +5,7 @@ title: An ℝ³ edge's end is taken as at a cone's apex or a crossing tangency u
 status: closed
 opened: 2026-12-23
 closed: 2026-12-23
-priority: P1
+priority: P0
 cost: M
 ---
 `ssi::certify::cube_ends` takes an end of an ℝ³ chain as at a node where
@@ -42,6 +42,7 @@ to. The forty ε are how far a node is looked for, and measure nothing.
   described on the 45° cone it crosses (`set_face_surfaces_describing`),
   its rim running 35 ε past the two crossings or ending 35 ε short of
   them, was accepted, and `topo::finish` finished it, at all three ε.
+  Main at 2f980f64a4 finishes the body 35 ε past as well.
 - **A boolean's edge does not**, in what was driven: the edges of that
   cone and rod's intersection end within `1e-6` ε of the crossing at 1e-9.
 - **An imported edge** has its carrier rebuilt from the section, which
