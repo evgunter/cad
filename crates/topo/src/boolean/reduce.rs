@@ -2035,6 +2035,8 @@ fn settle_in_plane<T: geom_brep::ScalarLanes>(
                 };
                 held_at_corners(y, lie.face, [(c0, p0, p1), (c1, p1, p0)], band)
             });
+            // This verdict is the answer's only record: a splice that dropped
+            // it would let two runs answer differently unseen.
             geom_core::k_stats::splice_superseded(log);
             let held = [w0, w1]
                 .into_iter()

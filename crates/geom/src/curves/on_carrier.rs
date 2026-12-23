@@ -295,6 +295,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             Ok(Err(unanswered)) => unanswered,
             Err(never) => match never {},
         };
+        // reader_door: refusal — neither reading answered: whether the record says so already
         let escalated = matches!(unanswered, Unanswered::Escalated { .. });
         // reader_door: refusal — neither reading answered: which of the two it is refused on
         let reports = unanswered
@@ -1150,10 +1151,11 @@ impl<T: Decide> Curve3<T> {
     fn one_way(&self, a: T, m: T, b: T) -> bool {
         let speed = crate::carrier_speed::speed_at_any(self, m);
         let moves = crate::carrier_speed::accel_hi_over(self, (a, b)) * (b - a);
-        geom_core::k_stats::prove(
+        geom_core::k_stats::proved(
             "curve_carrier_one_way",
             Margin::sign_of(speed * T::from_f64(0.25) - moves),
-        ) == Ok(Sign::Positive)
+            "a stretch not proved one way takes no foot",
+        )
     }
 
     /// **Whether `q` lies on the carrier**, read at its foot seeded at

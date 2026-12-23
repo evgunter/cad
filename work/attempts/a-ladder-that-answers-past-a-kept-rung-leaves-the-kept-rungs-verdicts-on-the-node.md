@@ -90,13 +90,35 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   the same reading decided and was spliced whole. Measured on
   `kitchen_sink`'s variable 163: with every superseded verdict dropped,
   the two records still part, by the ten decided gaps `f64` keeps.
-- **At three sites a superseded run's verdict is the answer's only
+- **At some sites a superseded run's verdict is the answer's only
   trace**, so keeping nothing there would let a box answer differently
-  from its witness and still certify (read, not reproduced):
-  `cover::holds_points` (always superseded), `geom_brep::locus`'s
-  section reading, and the Zero arm of `boolean/join.rs`'s nearest-sign
-  check. Each says so at its site. They need an answer recorded under a
-  name of their own before that door can change.
+  from its witness and still certify. Every caller of
+  `splice_superseded` in the crates' `src` was read (2026-12-23, none of
+  these reproduced):
+  - whichever way it answers: `topo` `cover::holds_points`,
+    `boolean/reduce.rs`'s read at the corners, `contact_verify`'s
+    `contact_tangent_second_order_at`; `geom-brep` `locus`'s section
+    reading, `certify`'s `named_by_parallelism`, `reach`'s
+    `REACH_FOLD_BINDS`. Each says so at its site;
+  - on one arm: the Zero arm of `boolean/join.rs`'s nearest-sign check
+    (which says so); `cover`'s `constraint` and `sphere_window` where
+    they answer `None`; `boolean/point_touch.rs` where nothing touches;
+    `boolean/mod.rs` where a table is not built;
+    `curve_face::carrier_distance`'s run that is not on;
+    `curve_pair::span`'s `clear_by` where it does not clear;
+    `geom::one_foot`'s held end that is not one, and its farthest foot;
+    `period`'s `not_over` and `containment`'s arc turn, decided at the
+    sup.
+
+  They need an answer recorded under a name of their own before that
+  door can change.
+- **What that search could not match**: a run whose record is dropped
+  whole (`detached` with its recording let go, `trial`, `unlogged`),
+  which leaves its answer no trace at all; a caller that hands the
+  record on for another function to splice (`curve_pair.rs`'s
+  `PlaceRead`, `contact_verify`'s `sag_logs`, both read by following
+  them); and the ladders' kept rungs, spliced inside `ladder` for the 56
+  sites counted above.
 - **The ladders' fix is `ladder`'s `Held`**, which holds every rung's
   run, the answering one's included. It could drop them all and record
   the ladder's answer once, given a question's name and an answer that

@@ -6,9 +6,10 @@
 //!
 //! **Two readings, one composition.** Whether a point is on a span is two
 //! questions, each read at the point's foot over the span
-//! ([`Span::foot`], [`geom::Curve3::foot_within`], found here from the
-//! point and a seed, so a foot is never another point's). Whether the point lies on the carrier
-//! is the carrier's own reading ([`geom::Foot::on_carrier`]): on by the
+//! ([`Span::foot`], [`geom::Curve3::foot_within`], found from the point
+//! and a seed as a step of the question, so a foot is never another
+//! point's). Whether the point lies on the carrier is the carrier's own
+//! reading ([`geom::Foot::on_carrier`]): on by the
 //! foot's gap, off only by a lower bound on the distance from the whole
 //! carrier. Where the foot sits against the span's ends is this module's
 //! reading, [`Span::place`], which decides no carrier membership.
@@ -1094,16 +1095,12 @@ impl<'a, T: Decide> Span<'a, T> {
             return Ok(false);
         }
         let q = foot.point();
-        let foot_near = k_stats::step(
+        let within = band.escalate_width().at::<T>() - foot.gap();
+        if k_stats::proved(
+            "curve_pair_span_foot_near",
+            Margin::of(within),
             "a foot not proved near leaves the walk and the carrier to answer",
-            || {
-                let within = band.escalate_width().at::<T>() - foot.gap();
-                k_stats::prove("curve_pair_span_foot_near", Margin::of(within))
-                    == Ok(Sign::Positive)
-            },
-            |_| true,
-        );
-        if foot_near {
+        ) {
             return Ok(false);
         }
         let kept = match walk.of(self, q, band) {
@@ -1419,7 +1416,7 @@ impl<'a, T: Decide> Span<'a, T> {
             if refuse {
                 k_stats::splice(record);
             } else {
-                k_stats::splice_superseded(record);
+                k_stats::supersede(record, "the regions the side allows agree");
             }
             why = why.or(Some(side_why));
         }
@@ -1664,7 +1661,7 @@ impl<'a, T: Decide> Span<'a, T> {
         if clear {
             k_stats::splice(record);
         } else {
-            k_stats::splice_superseded(record);
+            k_stats::supersede(record, "a ball not cleared is no answer");
         }
         clear
     }

@@ -2069,7 +2069,6 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
                     geom_brep::curve_pair::SpanEnd::Start => span.0,
                     geom_brep::curve_pair::SpanEnd::Stop => span.1,
                 });
-                // question-mark: not-a-search — arc_crossings is a crossing count, which needs every root.
                 match decide(
                     "point_in_arc_loop_conic_advance",
                     Margin::of((at - q).dot(d)),

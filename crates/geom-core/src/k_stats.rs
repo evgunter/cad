@@ -2709,6 +2709,20 @@ pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce
     out
 }
 
+/// **Whether `margin` is proved positive** ([`prove`]), as a step of a
+/// question that holds an answer either way: "not proved" is no refusal,
+/// and `why` says what answers then ([`step`]).
+pub fn proved<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    why: &'static str,
+) -> bool {
+    matches!(
+        step(why, || prove(name, margin), |_| true),
+        Ok(Sign::Positive)
+    )
+}
+
 /// **Appends a recording's channels to this thread's open frame**, for
 /// a pass the caller does not run because it knows what that pass
 /// decides: the frame then holds what running it would have recorded,
