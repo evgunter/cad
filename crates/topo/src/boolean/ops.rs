@@ -2605,6 +2605,9 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// # Errors
 ///
 /// [`pair_verdict`]'s.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built, [`pair_verdict`]'s own body; forwards and reads no
+// bracket of its own
 fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<T>),
     (b, fb): (&Body<T>, &FaceRow<T>),
