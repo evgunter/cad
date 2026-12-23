@@ -27,7 +27,7 @@ carrier's frame: `p − n·((p − o)·n)` (its `project` closure). At the
 point is about as wide as that width times the lever `|p − o|` from
 the frame's origin. Where the lever is long and a rest's margin past
 the trim's certified error is small, the projection is as wide as the
-margin, and `cell_region::near_region_lifted` cannot clear the stop.
+margin, and `cell_region::near_is_free` cannot clear the stop.
 The rest then reads `Undecided Floor`.
 
 **Measured: the limit goes as `s·ε`.** On the slotted pyramid
