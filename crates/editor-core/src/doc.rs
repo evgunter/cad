@@ -824,12 +824,12 @@ pub struct Doc<P> {
     /// recipe's presentation order; the DAG's edges are the nodes'
     /// input refs, spec D3).
     #[serde(with = "crate::persist::strict::nodes")]
-    pub(crate) nodes: BTreeMap<RecipeNodeId, Node<P>>,
+    pub(crate) nodes: crate::kept::Table<RecipeNodeId, Node<P>>,
     /// **The variables** (VARIABLES-DESIGN VR1/VR3), by minted id, so in
     /// declaration order. Every key is logged in the mint as
     /// [`crate::mint::Minted::Var`].
     #[serde(with = "crate::persist::strict::vars")]
-    pub(crate) vars: BTreeMap<VarId, Var>,
+    pub(crate) vars: crate::kept::Table<VarId, Var>,
     /// **The variables' names** (VR2), beside the variables as
     /// `labels` is beside the nodes: in neither the id's mint nor any
     /// content key. Unique within the document; every key names a
@@ -881,11 +881,11 @@ pub struct Doc<P> {
     /// else. Absent from the wire while empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) product: Option<VarId>,
-    /// What each placement copies, once asked ([`Doc::copy_index`]):
-    /// derived, never written, equal in every document and empty in a
-    /// clone.
+    /// The tables derived from the nodes and the variables, once asked
+    /// for ([`crate::kept`]): never written, equal in every document and
+    /// empty in a clone.
     #[serde(skip)]
-    pub(crate) kept_copies: crate::copies::KeptCopies,
+    pub(crate) kept: crate::kept::Kept,
 }
 
 /// **Which of the document's own fields hold a [`StableName`]** — one
@@ -1116,8 +1116,8 @@ impl<P> Doc<P> {
         Self {
             id,
             mint: crate::mint::Mint::empty(),
-            nodes: BTreeMap::from([(RecipeNodeId::WORLD, Node::World)]),
-            vars: BTreeMap::from([(VarId::WORLD, Var::world())]),
+            nodes: BTreeMap::from([(RecipeNodeId::WORLD, Node::World)]).into(),
+            vars: BTreeMap::from([(VarId::WORLD, Var::world())]).into(),
             var_names: BTreeMap::new(),
             epsilon: tol.eps(),
             witnesses: BTreeMap::new(),
@@ -1125,7 +1125,7 @@ impl<P> Doc<P> {
             appearance: AppearanceMap::new(),
             labels: BTreeMap::new(),
             product: None,
-            kept_copies: crate::copies::KeptCopies::default(),
+            kept: crate::kept::Kept::default(),
         }
     }
 
@@ -1330,7 +1330,21 @@ impl<P> Doc<P> {
     where
         P: crate::program::SlotPayload<VarId>,
     {
-        SpaceWalk::new(self).node(id)
+        self.kept_spaces().get(&id).copied()
+    }
+
+    /// Every node's space, kept ([`crate::kept`]).
+    fn kept_spaces(&self) -> &BTreeMap<RecipeNodeId, VarId>
+    where
+        P: crate::program::SlotPayload<VarId>,
+    {
+        self.kept.spaces.get_or_init(|| {
+            let mut walk = SpaceWalk::first(self);
+            self.nodes
+                .keys()
+                .filter_map(|&id| Some((id, walk.node(id)?)))
+                .collect()
+        })
     }
 
     /// **Every node's space** ([`Self::node_space`]), in one walk: what
@@ -1339,11 +1353,7 @@ impl<P> Doc<P> {
     where
         P: crate::program::SlotPayload<VarId>,
     {
-        let mut walk = SpaceWalk::new(self);
-        self.nodes
-            .keys()
-            .filter_map(|&id| Some((id, walk.node(id)?)))
-            .collect()
+        self.kept_spaces().clone()
     }
 
     /// **Whether two nodes' bodies are in different spaces** — the
@@ -2354,7 +2364,7 @@ impl<P> Doc<P> {
         map: &mut dyn FnMut(&StableName) -> Option<StableName>,
     ) -> usize {
         let mut hits = 0usize;
-        for var in self.vars.values_mut() {
+        for var in self.vars_mut().values_mut() {
             let kind = var.kind();
             let Some(select) = var.select_mut() else {
                 continue;
@@ -3119,10 +3129,10 @@ impl<P> Doc<P> {
     /// **The variable port `port` of `node` defines**
     /// ([`crate::VarDef::Output`]), if `node` is live and has that port.
     pub fn output(&self, node: RecipeNodeId, port: u8) -> Option<VarId> {
-        self.vars
+        self.ports_of(node)
             .iter()
-            .find(|(_, var)| var.def().output() == Some((node, port)))
-            .map(|(&id, _)| id)
+            .find(|&&(at, _)| at == port)
+            .map(|&(_, id)| id)
     }
 
     /// **The output reads each read feeds**: for every live operation,
@@ -3244,16 +3254,7 @@ impl<P> Doc<P> {
     /// edit already copies the document, so a door asking it per node
     /// it removes stays linear in the table.
     pub fn outputs(&self, node: RecipeNodeId) -> Vec<VarId> {
-        let mut ports: Vec<(u8, VarId)> = self
-            .vars
-            .iter()
-            .filter_map(|(&id, var)| match var.def().output() {
-                Some((of, port)) if of == node => Some((port, id)),
-                _ => None,
-            })
-            .collect();
-        ports.sort_unstable();
-        ports.into_iter().map(|(_, id)| id).collect()
+        self.ports_of(node).iter().map(|&(_, id)| id).collect()
     }
 
     /// **`node`'s signature resolved**: each port's name and kind, a
@@ -4201,7 +4202,7 @@ mod tests {
         // this document at all (`Node::payload_names`' arm says why),
         // so its absence below is asserted by the same equality.
         let crossed = name(11, EntityKind::Face);
-        doc.nodes.insert(
+        doc.nodes_mut().insert(
             RecipeNodeId::new(0, 2),
             Node::InstantiatePart {
                 doc_ref: DocRef {
@@ -4261,14 +4262,13 @@ mod tests {
         let (a, b) = (VarId::new(0, 1), VarId::new(0, 2));
         let read = |var| Expr::var(var, Dimension::Length);
         let one = read(VarId::new(0, 3));
-        doc.vars.insert(
+        doc.vars_mut().insert(
             a,
             Var::written(crate::WrittenDef::Defined(
                 Expr::add(read(b), one).expect("lengths add"),
             )),
         );
-        doc.vars
-            .insert(b, Var::written(crate::WrittenDef::Defined(read(a))));
+        doc.vars_mut().insert(b, Var::written(crate::WrittenDef::Defined(read(a))));
         doc.var_names.insert(a, super::VarName::from_static("a"));
         doc.var_names.insert(b, super::VarName::from_static("b"));
         (doc, a, b)
@@ -4306,7 +4306,7 @@ mod tests {
         use crate::var::{Var, VarId};
         let mut doc = ProfileDoc::empty_derived("doc-saturate", Tol::witness());
         let w = VarId::new(0, 1);
-        doc.vars.insert(
+        doc.vars_mut().insert(
             w,
             Var::written(crate::WrittenDef::Free(super::FreeVar::continuous(
                 Dimension::Length,
@@ -4317,7 +4317,7 @@ mod tests {
         for k in 2..40 {
             let id = VarId::new(0, k);
             let read = Expr::var(prev, Dimension::Length);
-            doc.vars.insert(
+            doc.vars_mut().insert(
                 id,
                 Var::written(crate::WrittenDef::Defined(
                     Expr::add(read.clone(), read).expect("adds"),
@@ -4376,28 +4376,44 @@ fn space_definer(held: &Var) -> Option<RecipeNodeId> {
     }
 }
 
-/// **The space derivation's walk** ([`Doc::space_of`]): each node's
-/// space memoized, and each construction's own space read off one
-/// index of the `Space` outputs, so a walk over every node reads the
-/// variable table once.
+/// **The space derivation's walk** ([`Doc::space_of`]): a node's space
+/// is read off the document's kept table, or, in the one walk that
+/// builds it, derived and memoized.
 struct SpaceWalk<'d, P> {
     doc: &'d Doc<P>,
-    own: BTreeMap<RecipeNodeId, VarId>,
-    memo: BTreeMap<RecipeNodeId, Option<VarId>>,
+    nodes: Spaces<'d>,
+}
+
+/// Where a [`SpaceWalk`] reads a node's space.
+enum Spaces<'d> {
+    /// The document's own table ([`Doc::kept_spaces`]).
+    Kept(&'d BTreeMap<RecipeNodeId, VarId>),
+    /// The walk building it: what it has derived so far.
+    Memo(BTreeMap<RecipeNodeId, Option<VarId>>),
 }
 
 impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
     fn new(doc: &'d Doc<P>) -> Self {
-        let own = doc
-            .vars
-            .iter()
-            .filter_map(|(&var, held)| Some((space_definer(held)?, var)))
-            .collect();
         Self {
             doc,
-            own,
-            memo: BTreeMap::new(),
+            nodes: Spaces::Kept(doc.kept_spaces()),
         }
+    }
+
+    /// The walk that builds the kept table.
+    fn first(doc: &'d Doc<P>) -> Self {
+        Self {
+            doc,
+            nodes: Spaces::Memo(BTreeMap::new()),
+        }
+    }
+
+    /// The space the construction `id` defines, its own.
+    fn own(&self, id: RecipeNodeId) -> Option<VarId> {
+        let defined = self.doc.ports_of(id).iter().map(|&(_, var)| var);
+        defined
+            .filter(|var| self.doc.vars.get(var).and_then(space_definer).is_some())
+            .last()
     }
 
     fn var(&mut self, var: VarId) -> Option<VarId> {
@@ -4417,12 +4433,16 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
     }
 
     fn node(&mut self, id: RecipeNodeId) -> Option<VarId> {
-        if let Some(&held) = self.memo.get(&id) {
+        let memo = match &mut self.nodes {
+            Spaces::Kept(kept) => return kept.get(&id).copied(),
+            Spaces::Memo(memo) => memo,
+        };
+        if let Some(&held) = memo.get(&id) {
             return held;
         }
         // A read cycle, which no door admits, answers no space rather
         // than recursing.
-        self.memo.insert(id, None);
+        memo.insert(id, None);
         let space = match self.doc.nodes.get(&id)? {
             // A copy, or a datum's frame, is in its placement's target.
             node if let Some(&target) = node.placement_target() => Some(target),
@@ -4455,13 +4475,15 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             | Node::Sweep { profile, .. }
             | Node::Loft { first: profile, .. } => {
                 let profile = *profile;
-                self.var(profile).or_else(|| self.own.get(&id).copied())
+                self.var(profile).or_else(|| self.own(id))
             }
             // A construction is in the space it defines; nothing else
             // reads a body or defines a space.
-            _ => self.own.get(&id).copied(),
+            _ => self.own(id),
         };
-        self.memo.insert(id, space);
+        if let Spaces::Memo(memo) = &mut self.nodes {
+            memo.insert(id, space);
+        }
         space
     }
 

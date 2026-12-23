@@ -1355,7 +1355,7 @@ pub fn beside_past_the_bundle_rule(
     };
     crate::mate::solve::admit_mate(&out, crate::MateRef::new(placement, id), data)
         .unwrap_or_else(|e| panic!("the door admits the mate on its own: {e}"));
-    match out.nodes.get_mut(&placement) {
+    match out.nodes_mut().get_mut(&placement) {
         Some(Node::Place { constraints, .. } | Node::InstantiatePart { constraints, .. }) => {
             constraints.push(written);
         }

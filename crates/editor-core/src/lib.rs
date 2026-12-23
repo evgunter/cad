@@ -38,7 +38,8 @@ pub mod expr;
 mod finding;
 pub mod formula;
 pub mod ident;
-pub mod label;
+pub mod kept;
+mod label;
 pub mod mate;
 /// The E11.1 Monte-Carlo ADVISORY estimator lane (ruling Q3): pure f64
 /// replay over samples drawn from the document's own distributions.

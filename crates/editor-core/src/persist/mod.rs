@@ -234,8 +234,8 @@ impl SnapshotWire {
         crate::Doc {
             id,
             mint,
-            nodes,
-            vars,
+            nodes: nodes.into(),
+            vars: vars.into(),
             var_names,
             epsilon,
             witnesses,
@@ -243,7 +243,7 @@ impl SnapshotWire {
             appearance,
             labels,
             product,
-            kept_copies: crate::copies::KeptCopies::default(),
+            kept: crate::kept::Kept::default(),
         }
     }
 }

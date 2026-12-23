@@ -217,7 +217,7 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
         let mut walk = Self {
             doc,
             ev,
-            binders: doc.binders(),
+            binders: doc.binders().clone(),
             said: BTreeMap::new(),
             counted: BTreeMap::new(),
         };

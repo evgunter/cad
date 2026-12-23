@@ -3135,7 +3135,7 @@ mod tests {
     fn the_save_door_speaks_a_refused_programs_node() {
         let tol = Tol::witness();
         let (mut doc, profile) = labelled_triangle(tol);
-        let Some(Node::Profile(program)) = doc.nodes.get_mut(&profile) else {
+        let Some(Node::Profile(program)) = doc.nodes_mut().get_mut(&profile) else {
             panic!("the profile is a profile");
         };
         let crate::program::LoopProgram::Chain(steps) = &mut program.loops[0] else {
@@ -3179,7 +3179,7 @@ mod tests {
             .expect("a straight path inserts");
         let path = applied.record.minted.expect("an insert mints a node");
         let mut doc = applied.doc;
-        let Some(Node::Path(program)) = doc.nodes.get_mut(&path) else {
+        let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
             panic!("the path is a path");
         };
         let LoopProgram::Chain(steps) = &program.loops[0] else {
@@ -3223,7 +3223,7 @@ mod tests {
             .expect("a straight path inserts");
         let path = applied.record.minted.expect("an insert mints a node");
         let mut doc = applied.doc;
-        let Some(Node::Path(program)) = doc.nodes.get_mut(&path) else {
+        let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
             panic!("the path is a path");
         };
         let LoopProgram::Chain(steps) = &mut program.loops[0] else {
@@ -3338,7 +3338,7 @@ mod tests {
             ),
         ] {
             let mut bent = doc.clone();
-            bent.vars.insert(
+            bent.vars_mut().insert(
                 wall,
                 crate::var::Var::written(crate::var::WrittenDef::Free(free)),
             );
