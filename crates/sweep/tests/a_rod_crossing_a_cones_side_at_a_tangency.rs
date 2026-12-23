@@ -1067,7 +1067,7 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
 /// run while the table held nothing for the pair
 /// (`work/sectcone/the-cone-poses-read-elsewhere-have-no-germ-frame.md`).
 #[test]
-fn a_ball_on_the_cones_axis_is_no_node_pairs_desync_in_every_order() {
+fn a_ball_on_the_cones_axis_builds_in_every_order() {
     let tol = Tol::witness();
     let (centre, r) = (Point3::new(0.0, 0.8, 0.0), 0.7);
     // `K`'s lower circle: the station `h` from the apex down the axis

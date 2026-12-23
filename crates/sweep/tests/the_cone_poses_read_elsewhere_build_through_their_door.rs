@@ -81,12 +81,18 @@ const PLATE: [(f64, f64); 3] = [(-2.0, 2.0), (-1.0, 0.5), (-2.0, 2.0)];
 /// The countersink's apex and its tool's top, along `y`.
 const SINK: (f64, f64) = (-0.5, 1.0);
 
-/// The plate less the countersink tool: a 45° countersink of radius `1`
-/// at the plate's top, its apex `½` under it.
-fn countersunk(tol: Tol) -> Body<f64> {
+/// The plate's floor under a conical through hole: the tool's wall
+/// runs from radius `0.3` at the floor to `1` at the top.
+const HOLE_FLOOR: f64 = -0.2;
+
+/// The plate, its floor at station `lo`, less the countersink tool: a 45°
+/// countersink of radius `1` at the plate's top, its apex `½` under it
+/// (`PLATE`'s floor), or a conical through hole, its apex in the air under
+/// the plate ([`HOLE_FLOOR`]).
+fn countersunk(lo: f64, tol: Tol) -> Body<f64> {
     let plate = finished(
         "the plate",
-        brick::<f64>(PLATE[0], PLATE[1], PLATE[2], tol),
+        brick::<f64>(PLATE[0], (lo, PLATE[1].1), PLATE[2], tol),
         tol,
     );
     let sink = finished("the tool", tool(SINK.0, SINK.1, 0.0, tol), tol);
@@ -265,13 +271,17 @@ fn cone_depth((apex, top): (f64, f64)) -> impl Fn(Point3<f64>) -> f64 {
     }
 }
 
-/// The depth of the plate less the countersink tool.
-fn countersunk_depth(p: Point3<f64>) -> f64 {
-    let c = [p.x, p.y, p.z];
-    let brick = (0..3)
-        .map(|i| (c[i] - PLATE[i].0).min(PLATE[i].1 - c[i]))
-        .fold(f64::INFINITY, f64::min);
-    brick.min(-cone_depth(SINK)(p))
+/// The depth of the plate, its floor at station `lo`, less the
+/// countersink tool.
+fn countersunk_depth(lo: f64) -> impl Fn(Point3<f64>) -> f64 {
+    move |p| {
+        let c = [p.x, p.y, p.z];
+        let bounds = [PLATE[0], (lo, PLATE[1].1), PLATE[2]];
+        let brick = (0..3)
+            .map(|i| (c[i] - bounds[i].0).min(bounds[i].1 - c[i]))
+            .fold(f64::INFINITY, f64::min);
+        brick.min(-cone_depth(SINK)(p))
+    }
 }
 
 /// **A ball sunk into a countersink builds every op in either order**,
@@ -288,61 +298,104 @@ fn countersunk_depth(p: Point3<f64>) -> f64 {
 fn a_ball_sunk_into_a_countersink_builds_every_op_in_either_order() {
     let tol = Tol::witness();
     println!("[eps] {}", tol.eps());
-    let sunk = countersunk(tol);
-    for (c, r) in [(0.4, 0.75), (0.0, 0.6)] {
+    // One point in each part: in both (the wall the ball sinks into,
+    // or the plate under the apex), in the ball alone (the hole), in
+    // the plate alone, and in neither (above both).
+    balls_in_the_plate(
+        PLATE[1].0,
+        &[
+            (
+                (0.4, 0.75),
+                [
+                    Point3::new(0.57, 0.0, 0.0),
+                    Point3::new(0.0, 0.4, 0.0),
+                    Point3::new(1.8, -0.9, 1.8),
+                    Point3::new(0.0, 1.3, 0.0),
+                ],
+            ),
+            (
+                (0.0, 0.6),
+                [
+                    Point3::new(0.0, -0.55, 0.0),
+                    Point3::new(0.0, 0.3, 0.0),
+                    Point3::new(1.8, -0.9, 1.8),
+                    Point3::new(0.0, 0.9, 0.0),
+                ],
+            ),
+        ],
+        tol,
+    );
+}
+
+/// **A ball holding a conical through hole's whole wall builds every op
+/// in either order**, held to the oracle (module docs): the plate's floor
+/// at [`HOLE_FLOOR`], so the tool's apex stands in the air under it, and
+/// the ball of radius `1.4` about `(0, 0.8, 0)` holds the hole's whole
+/// wall. Its sphere meets the double cone in two circles about the axis,
+/// at stations `0.897` (over the plate's top) and `−0.597` (on the
+/// nappe past the apex), neither on the cone face, so no germ of the pair
+/// reaches the join and the interior-loop guard alone reads the pair:
+/// on the circles the pair's door lists and the section table holds
+/// (`ops::pair_verdict`), whose winding about the cone clears them. The
+/// ball crosses the plate's top and floor. In place and moved.
+#[test]
+fn a_ball_holding_a_conical_holes_whole_wall_builds_every_op_in_either_order() {
+    let tol = Tol::witness();
+    println!("[eps] {}", tol.eps());
+    // In both (the plate round the hole, in the ball), in the ball alone
+    // (the hole, and under the plate), in the plate alone, in neither.
+    balls_in_the_plate(
+        HOLE_FLOOR,
+        &[(
+            (0.8, 1.4),
+            [
+                Point3::new(1.1, 0.2, 0.0),
+                Point3::new(0.0, 0.2, 0.0),
+                Point3::new(1.8, 0.0, 1.8),
+                Point3::new(1.8, 1.0, 1.8),
+            ],
+        )],
+        tol,
+    );
+}
+
+/// **Each ball `((c, r), named)` on the axis against the plate whose floor
+/// is at station `lo`, less the countersink tool**, every op in both
+/// orders, in place and moved, held to the oracle: `named` holds a point
+/// in both, in the ball alone, in the plate alone and in neither.
+fn balls_in_the_plate(lo: f64, balls: &[((f64, f64), [Point3<f64>; 4])], tol: Tol) {
+    let sunk = countersunk(lo, tol);
+    let plate = countersunk_depth(lo);
+    for &((c, r), named) in balls {
         let ball_v = 4.0 / 3.0 * PI * r * r * r;
-        let plate_v = 4.0 * 1.5 * 4.0 - PI / 3.0 * (PLATE[1].1 - SINK.0).powi(3);
+        let (apex, top) = (SINK.0, PLATE[1].1);
+        // The plate less the tool's frustum between its floor and top.
+        let plate_v = 4.0 * (top - lo) * 4.0
+            - PI / 3.0 * ((top - apex).powi(3) - (lo - apex).max(0.0).powi(3));
         // The ball's part of the countersunk plate, along `y`: the ball's
         // disc, less the countersink's where the station is inside the
-        // plate, nothing above the plate's top.
-        let (apex, top) = (SINK.0, PLATE[1].1);
+        // plate, nothing over the plate's top or under its floor.
         let area = |y: f64, w: f64| {
-            if y > top || y < PLATE[1].0 {
+            if y > top || y < lo {
                 return 0.0;
             }
             let rc = (y - apex).max(0.0);
             PI * (w * w - rc.min(w).powi(2))
         };
         let mut stations = ball_meets_cone((c, r), apex);
-        stations.extend([top, apex, PLATE[1].0]);
+        stations.extend([top, apex, lo]);
         let inter = axial((c, r), &at_stations((c, r), &stations), area);
         let ball = ball_depth((c, r));
         let truths: [Truth<'_>; 4] = [
             (
                 "∪",
                 plate_v + ball_v - inter,
-                Box::new(|p| countersunk_depth(p).max(ball(p))),
+                Box::new(|p| plate(p).max(ball(p))),
             ),
-            ("∩", inter, Box::new(|p| countersunk_depth(p).min(ball(p)))),
-            (
-                "∖",
-                plate_v - inter,
-                Box::new(|p| countersunk_depth(p).min(-ball(p))),
-            ),
-            (
-                "∖",
-                ball_v - inter,
-                Box::new(|p| ball(p).min(-countersunk_depth(p))),
-            ),
+            ("∩", inter, Box::new(|p| plate(p).min(ball(p)))),
+            ("∖", plate_v - inter, Box::new(|p| plate(p).min(-ball(p)))),
+            ("∖", ball_v - inter, Box::new(|p| ball(p).min(-plate(p)))),
         ];
-        // One point in each part: in both (the wall the ball sinks into,
-        // or the plate under the apex), in the ball alone (the hole), in
-        // the plate alone, and in neither (above both).
-        let named = if c > 0.0 {
-            [
-                Point3::new(0.57, 0.0, 0.0),
-                Point3::new(0.0, c, 0.0),
-                Point3::new(1.8, -0.9, 1.8),
-                Point3::new(0.0, 1.3, 0.0),
-            ]
-        } else {
-            [
-                Point3::new(0.0, -0.55, 0.0),
-                Point3::new(0.0, 0.3, 0.0),
-                Point3::new(1.8, -0.9, 1.8),
-                Point3::new(0.0, 0.9, 0.0),
-            ]
-        };
         for (where_, pose) in placements() {
             let what = format!("the ball of radius {r} about (0, {c}, 0), {where_}");
             let a = placed("the countersunk plate", &sunk, pose, tol);
@@ -358,7 +411,10 @@ fn a_ball_sunk_into_a_countersink_builds_every_op_in_either_order() {
                 &truths,
                 (
                     &named,
-                    (Point3::new(-2.0, -1.1, -2.0), Point3::new(2.0, 1.4, 2.0)),
+                    (
+                        Point3::new(-2.0, lo.min(c - r) - 0.1, -2.0),
+                        Point3::new(2.0, (c + r).max(1.4), 2.0),
+                    ),
                 ),
                 pose,
                 tol,
@@ -482,7 +538,7 @@ fn two_cones_of_one_aperture_on_parallel_axes_refuse_at_a_seams_pierce() {
         &geom_core::test_support::rigid(&Affine3::translation(Vec3::new(0.3, 0.0, 0.0)), tol),
     )
     .unwrap();
-    let sunk = countersunk(tol);
+    let sunk = countersunk(PLATE[1].0, tol);
     for (where_, pose) in placements() {
         for (what, a, b) in [
             (
@@ -512,6 +568,69 @@ fn two_cones_of_one_aperture_on_parallel_axes_refuse_at_a_seams_pierce() {
                         matches!(run, Err(topo::BooleanError::CurvedPierceUnsupported { .. })),
                         "{label}: the seam's pierce refuses typed, got {run:?}"
                     );
+                }
+            }
+        }
+    }
+}
+
+/// **A ball through a conical hole's apex in the air refuses typed, in
+/// every op and order**: the plate's floor at [`HOLE_FLOOR`], the tool's
+/// apex at `(0, −½, 0)` under it, on no face. The ball of radius `0.7`
+/// about `(0, 0.2, 0)` passes through that apex and crosses the hole's
+/// wall in its circle at station `0.2`: the door lists the circle and
+/// the apex touch (`kos_apex_station`), and the carry refuses the touch,
+/// `GermSectionUnbuilt { why: Carry(Unminted(ApexTouch)) }`, though it
+/// lies on no face (main: `GermFrameUnsupported`). The ball of radius
+/// `1.3` about `(0, 0.8, 0)` passes through it too and holds the hole's
+/// whole wall, so no germ reaches the join: the interior-loop guard reads
+/// the door's section, the apex touch its coincidence, and refuses
+/// `CurvedPairUnsupported` (as on main). Each is a stop, filed
+/// (`work/sectcone/a-coaxial-ball-through-a-cones-apex-carries-neither-its-circle-nor-its-touch.md`).
+/// In place and moved. A desync, a broken invariant or a body is red.
+#[test]
+fn a_ball_through_a_conical_holes_apex_in_the_air_refuses_typed() {
+    let tol = Tol::witness();
+    let holed = countersunk(HOLE_FLOOR, tol);
+    let carry = |e: &topo::BooleanError| {
+        matches!(
+            e,
+            topo::BooleanError::GermSectionUnbuilt {
+                why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::Unminted(
+                    geom_brep::NoCarrier::ApexTouch
+                )),
+                ..
+            }
+        )
+    };
+    let guard =
+        |e: &topo::BooleanError| matches!(e, topo::BooleanError::CurvedPairUnsupported { .. });
+    type Refusal = fn(&topo::BooleanError) -> bool;
+    for (where_, pose) in placements() {
+        for ((c, r), why, want) in [
+            ((0.2, 0.7), "its carry", carry as Refusal),
+            ((0.8, 1.3), "its guard", guard as Refusal),
+        ] {
+            let a = placed("the plate with a conical hole", &holed, pose, tol);
+            let b = placed(
+                "the ball",
+                &ball_poled_y(r, Vec3::new(0.0, c, 0.0), tol),
+                pose,
+                tol,
+            );
+            for (order, x, y) in [("first", &a, &b), ("second", &b, &a)] {
+                for (op, run) in [
+                    ("∪", topo::union(x, y, tol)),
+                    ("∩", topo::intersect(x, y, tol)),
+                    ("∖", topo::subtract(x, y, tol)),
+                ] {
+                    let label = format!(
+                        "the ball of radius {r} about (0, {c}, 0), {where_}, {order}, {op}"
+                    );
+                    match &run {
+                        Err(e) if want(e) => {}
+                        got => panic!("{label}: refuses at {why}, got {got:?}"),
+                    }
                 }
             }
         }
