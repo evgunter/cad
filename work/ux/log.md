@@ -3355,3 +3355,21 @@ unasked. Ruled:
 - Text in a field is asked about wherever it was typed. The list of such
   fields was kept by hand and missed five; it is now taken from the drafts
   exhaustively, so that a new field that is not sorted does not compile.
+
+**00:26Z. 9783 (the group, P0): three MAJORs from its full review, ruled before
+the rest of the report.** The session it was written for holds by hand.
+
+- An answer read off a run is kept under that run as well as under the
+  document. A repaired body's "Add to the product" stayed grey, with a reason
+  that was no longer true, because the answer was asked in the frame before
+  the run landed and was then kept.
+- A group holds each body once, as the latest body it has become. With a
+  fillet that failed at the press and was repaired later, the group listed
+  the plate and its own fillet.
+- The product's door acts on the body that was clicked, and its label names
+  every body it takes. Clicking the tube and taking it out took the elbow as
+  well. 9819 gives "edit placement" the same reading, so both go through one
+  function.
+
+The class in the first: a memo keyed by the document whose answer also reads
+the last run. The lane lists every one.
