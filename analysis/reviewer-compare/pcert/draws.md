@@ -46,3 +46,6 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 
 - Fix pass 10:54Z to 14:01:47Z, on `dc1c10705`: all items done, `offset_meters` fixed as well. The volume refusal of one shape main reads rightly by coincidence was accepted by the orchestrator.
 - The delta (from `d0b1c60587`) to R1's session at 14:03Z, the same arm. R2 does not re-read.
+- Delta report 14:30:45Z on `dc1c10705`: APPROVE-WITH-FIXES, 0 / 1 / 2. All TAKEN (a rim beginning on a creased seam read in band; a corner no row holds; bounds that moved). Kept row `aa41a5e8e`. Last pass to the implementer 14:32Z; the orchestrator reads that delta.
+- Served, by get_session: R1 claude-opus-5-6, R2 claude-fable-5-2, implementer claude-opus-5-6.
+- Tokens (input / output / cache write / cache read). R1's review 620 / 60,842 / 303,955 / 11,798,284, 10:14:53Z to 10:52:15Z; R1's delta read 1,800 / 63,373 / 557,633 / 8,118,741, 1,693 s; R2's review 313 / 112,106 / 626,710 / 24,512,620, 10:14:55Z to 10:39:47Z. Implementer's session at 14:32Z, all phases before the last pass: 39,716 / 394,513 / 1,824,986 / 82,687,271.
