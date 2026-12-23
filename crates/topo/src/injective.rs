@@ -23141,6 +23141,28 @@ fn departure(
             })
     );
     if let Some(node) = shared_node(x, y, near).filter(|_| two && unparted) {
+        if let Some(path) = std::env::var_os("TRACE") {
+            use std::io::Write;
+            let own = |second: bool| near.edges.iter().map(|&(i, j)| if second { j } else { i }).collect::<Vec<usize>>();
+            let (sx, sy) = (Poses::none(faces.0), Poses::none(faces.1));
+            let show = |p: &Presented<'_>| {
+                let z = match &p.zero { Zero::None => "none".into(), Zero::Side(s, a) => format!("side {s:?} {:?}", a.edges), Zero::Past(s, a) => format!("past {s:?} {:?}", a.edges), Zero::Corner(a, b) => format!("corner {:?} {:?}", a.1.edges, b.1.edges), Zero::Point(a, b, v) => format!("point {a:?} {b:?} {v:?}"), Zero::Through(s, a, v) => format!("through {s:?} {:?} {v:?}", a.edges), Zero::Curve(s, c) => format!("curve {s:?} {:?} past {:?}", c.along.edges, c.past) };
+                format!("{z} axes {:?}", p.corner_axes().map(|a| a.map(|d| [d.x, d.y, d.z].map(|c| (c * 1e6).round() / 1e6))))
+            };
+            let px = present(x, &own(false), &near.vertices, band, &sx).map_err(|e| format!("{e:?}"));
+            let py = present(y, &own(true), &near.vertices, band, &sy).map_err(|e| format!("{e:?}"));
+            let mut line = format!("{}\t{:?} {:?} / {:?} {:?}\tat {:?}\tedges near {}\tcells {:.2e} {:.2e}", std::thread::current().name().unwrap_or("?"), x.face, x.surface.kind(), y.face, y.surface.kind(), node.0, near.edges.len(), (x.u.1 - x.u.0).max(x.v.1 - x.v.0), (y.u.1 - y.u.0).max(y.v.1 - y.v.0));
+            match (&px, &py) {
+                (Ok(px), Ok(py)) => for (i, qx) in px.pieces().iter().enumerate() { for (j, qy) in py.pieces().iter().enumerate() {
+                    let planes = planes_through(x, y, near, qx, qy);
+                    let extent = extent_of(x, y, near);
+                    let read: Vec<_> = planes.into_iter().map(|(psi, on)| { let r = format!("{:?}/{:?}", sign_on(&psi, Some(&on), qx, Some(qy), band), sign_on(&psi, Some(&on), qy, Some(qx), band)); let ok = read_apart(qx, qy, (psi, on), extent, band); format!("{r} parted {ok}") }).collect();
+                    line += &format!("\n    piece {i}x{j}: [{}] | [{}] planes {} {read:?} tie {}", show(qx), show(qy), read.len(), tied_apart(x, y, near, qx, qy, band));
+                } },
+                _ => line += &format!("\n    unpresented: {:?} | {:?}", px.err(), py.err()),
+            }
+            std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log").write_all((line + "\n").as_bytes()).expect("log");
+        }
         let unread = extent_of(x, y, near).and_then(|e| unread_tangency(x, y, node, e, band));
         if let Some((edge, of)) = unread {
             return Outcome::Refuse(EngineRefusal::TangencyUnread {
