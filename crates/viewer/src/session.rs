@@ -3322,10 +3322,19 @@ impl DocSession {
     /// The edits that move every reference to the part `id` onto the head
     /// the session's read of its folder holds.
     fn accepted_version(&self, id: DocumentId) -> Result<Vec<DocEdit<ProfileProgram>>, Refusal> {
-        self.store.pin_of(id).and_then(|head| {
-            pncad::document::update_references(self.committed_doc(), id, head)
-                .map_err(|error| Refusal::from(pncad::workspace::WorkspaceError::Update { error }))
-        })
+        self.store
+            .pin_of(id)
+            .and_then(|head| self.moved_onto(id, head))
+    }
+
+    /// The edits that move every reference to the part `id` onto `head`.
+    fn moved_onto(
+        &self,
+        id: DocumentId,
+        head: ContentPin,
+    ) -> Result<Vec<DocEdit<ProfileProgram>>, Refusal> {
+        pncad::document::update_references(self.committed_doc(), id, head)
+            .map_err(|error| Refusal::from(pncad::workspace::WorkspaceError::Update { error }))
     }
 
     /// **A number written at a slot**: the slot reads a literal of it,

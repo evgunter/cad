@@ -16026,6 +16026,9 @@ mod properties_pane_tests {
             "the rename and the slide are committed"
         );
         assert!(driven.app.session.busy(), "the slide's run is held");
+        // The index of the rename's landing is built on a worker, and
+        // the picture is read off it.
+        driven.settled(crate::app::drive::index_answered, Some(Driven::ELSEWHERE));
         committed
     }
 

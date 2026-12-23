@@ -654,7 +654,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetSpaceHidden { .. } => (59, true),
         // What the document makes, as `SetProduct` is.
         SessionOp::AddToProduct { .. } => (60, false),
-        SessionOp::ProductIntoWorld => (81, false),
+        SessionOp::ProductIntoWorld => (83, false),
         SessionOp::TakeFromProduct { .. } => (82, false),
         // What the placements place: a document edit, fenced with every
         // other one.

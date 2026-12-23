@@ -1029,17 +1029,16 @@ impl DocSession {
     /// document: tried once per moment. A part's new version is asked of
     /// its plan alone, its edits not applied.
     pub fn lands(&self, op: &SessionOp) -> Found {
-        // Read off the folder's last read as well as the document, so
-        // asked each time, of the plan alone.
+        // Asked each time, of the plan alone. The press reads the folder
+        // again, so what the last read refuses (a part with no product)
+        // is the press's to say; what the document refuses of the head
+        // that read holds is not offered.
         if let SessionOp::AcceptPartVersion { id } = op {
-            return if self
-                .accepted_version(*id)
-                .is_ok_and(|edits| !edits.is_empty())
-            {
-                Found::Does
-            } else {
-                Found::DoesNot
-            };
+            let behind = self.store.pin_of(*id).map_or(true, |head| {
+                self.moved_onto(*id, head)
+                    .is_ok_and(|edits| !edits.is_empty())
+            });
+            return if behind { Found::Does } else { Found::DoesNot };
         }
         self.found(op, None)
     }
