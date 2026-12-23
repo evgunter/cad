@@ -123,11 +123,7 @@ pub(crate) fn laps<T: Decide + Bounds>(
         .into_iter()
         .map(|(a, b)| mid(control[a].distance(control[b])))
         .fold(0.0, f64::max);
-    Some(Laps {
-        lo,
-        hi,
-        gap,
-    })
+    Some(Laps { lo, hi, gap })
 }
 
 /// **Chart points of `chart`'s cover, named in its knot domain**: each past
@@ -240,11 +236,7 @@ impl<T: Decide + CertifiedBounds> Channel<T> {
     /// side, and the image's own knot where one stands there.
     // bounds: edge-lane — limb 3 in the chart's cover: a crossing of a seam line by halving, read at
     // middles; a cut of the region a proof is asked over, which decides nothing
-    fn crossing(
-        &self,
-        image: &NurbsCurve2<T>,
-        (n, high): (i32, bool),
-    ) -> Option<f64> {
+    fn crossing(&self, image: &NurbsCurve2<T>, (n, high): (i32, bool)) -> Option<f64> {
         let line = self.laps.line(n + i32::from(high));
         let beyond = |t: f64| {
             let x = coordinate(image, self.axis, t);
@@ -256,9 +248,7 @@ impl<T: Decide + CertifiedBounds> Channel<T> {
         let (first, last) = (*reads.first()?, *reads.last()?);
         let spans: Vec<(f64, f64)> = reads.windows(2).map(|w| (w[0], w[1])).collect();
         for (a, b) in spans {
-            reads.extend(
-                (1..LAY_READS).map(|i| a + (b - a) * f64::from(i) / f64::from(LAY_READS)),
-            );
+            reads.extend((1..LAY_READS).map(|i| a + (b - a) * f64::from(i) / f64::from(LAY_READS)));
         }
         reads.sort_by(f64::total_cmp);
         let pair = reads.windows(2).find(|w| beyond(w[0]) != beyond(w[1]))?;

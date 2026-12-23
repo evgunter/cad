@@ -2381,10 +2381,7 @@ impl Rung {
     /// This rung over one stretch of a carrier and `next` over the stretch
     /// after it, at one radius, as a rung over both ([`one_rung`]).
     fn with(self, next: Self) -> Self {
-        let clearance = self
-            .clearance
-            .zip(next.clearance)
-            .map(|(a, b)| a.least(b));
+        let clearance = self.clearance.zip(next.clearance).map(|(a, b)| a.least(b));
         Self {
             tube: self.tube,
             clearance,
@@ -4502,10 +4499,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     let last = pieces.len() - 1;
                     one_rung(pieces.iter().enumerate(), |(k, p)| {
                         // A piece's own nodes are the carrier's, at its ends.
-                        let own = [
-                            nodes[0].filter(|_| k == 0),
-                            nodes[1].filter(|_| k == last),
-                        ];
+                        let own = [nodes[0].filter(|_| k == 0), nodes[1].filter(|_| k == last)];
                         probe_tube_chart(
                             p,
                             n.boxes(),

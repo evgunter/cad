@@ -2443,7 +2443,7 @@ not (
   (binary_id(geom-brep) & test(=extent::near_run::piece_fuzz::no_cut_lowers_a_low_end)) |
   (binary_id(geom-brep) & test(=extent::near_run::rows::an_edge_is_parted_from_its_own_curve_run_on_however_far_out)) |
   (binary_id(geom-brep) & test(=ssi::certify::tests::a_genuine_dip_past_the_rim_is_refused_through_refinement)) |
-  (binary_id(geom-brep) & test(=pcurve_cache::carrier_image_rows::an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::carrier_image_rows::an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_zero)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover)) |
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_focal_section_envelope_dominates_its_residual_on_both_instances)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses)) |
