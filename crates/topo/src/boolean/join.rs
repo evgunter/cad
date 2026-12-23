@@ -5449,7 +5449,7 @@ fn spline_held_normal<T: Decide>(
         Err(
             SplineNormalError::StaleFace
             | SplineNormalError::NotSpline
-            | SplineNormalError::PlaceholderChart,
+            | SplineNormalError::PendingChart,
         ) => Err(BooleanError::JoinDesync { what: HOLDER_GONE }),
     }
 }
