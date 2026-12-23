@@ -401,7 +401,7 @@ fn a_rim_tangent_to_a_shallow_wall_certifies() {
 /// the whole rim or toward its far end alone, on a wall tangent at the
 /// rim's start and rising to 45°, and on one crossing all along. Each
 /// certifies, as with no offset; only the ring's tube, at 1e-6, is refused
-/// with none, and then at every offset. Red on the cone and the ring
+/// with none, and then at every offset. Red on the cone
 /// against a side's distance read over the whole row at once, whose
 /// control box reaches the partner's axis.
 #[test]

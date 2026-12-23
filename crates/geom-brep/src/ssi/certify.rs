@@ -3870,6 +3870,8 @@ enum RungRead {
 }
 
 /// What a probe made of a rung ([`climb`]).
+// Matched as soon as it is answered, and never stored.
+#[allow(clippy::large_enum_variant)]
 enum Probed {
     /// The rung, read.
     Read(Option<Rung>),

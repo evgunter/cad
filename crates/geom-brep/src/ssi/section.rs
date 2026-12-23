@@ -165,10 +165,18 @@ struct Pieces {
 struct Scale {
     form: ImplicitForm,
     hull: Vec3<Interval>,
-    /// The curve itself in the partner's frame: each piece's parameter
-    /// interval, and the Bernstein coefficients of its three weighted
-    /// coordinates and of its weight.
-    curve: Vec<((f64, f64), [Vec<Interval>; 3], Vec<Interval>)>,
+    /// The curve itself in the partner's frame, piece by piece.
+    curve: Vec<Framed>,
+}
+
+/// One Bézier piece of a curve in a partner's frame.
+struct Framed {
+    /// Its parameter interval.
+    knots: (f64, f64),
+    /// The Bernstein coefficients of its three weighted coordinates.
+    coords: [Vec<Interval>; 3],
+    /// The Bernstein coefficients of its weight.
+    weight: Vec<Interval>,
 }
 
 impl Scale {
@@ -176,10 +184,11 @@ impl Scale {
     fn over(&self, a: f64, b: f64) -> Vec3<Interval> {
         let [x, y, z] = [0, 1, 2].map(|axis| {
             let cut: Vec<_> = (self.curve.iter())
-                .filter_map(|((k0, k1), coords, w)| {
-                    let (lo, hi) = (a.max(*k0), b.min(*k1));
-                    let cut = |row: &[Interval]| restrict_segment(row, (*k0, *k1), (lo, hi));
-                    (lo < hi || (lo == hi && a == b)).then(|| (cut(&coords[axis]), cut(w)))
+                .filter_map(|piece| {
+                    let (lo, hi) = (a.max(piece.knots.0), b.min(piece.knots.1));
+                    let cut = |row: &[Interval]| restrict_segment(row, piece.knots, (lo, hi));
+                    (lo < hi || (lo == hi && a == b))
+                        .then(|| (cut(&piece.coords[axis]), cut(&piece.weight)))
                 })
                 .collect();
             ratio_hull(cut.iter().map(|(h, w)| (h, w)))
@@ -276,7 +285,11 @@ impl Pieces {
         let curve = (breaks.windows(2).enumerate())
             .map(|(i, pair)| {
                 let cut = |row: &[Interval]| row.get(i * p..=i * p + p).map(<[_]>::to_vec);
-                Some(((pair[0], pair[1]), [cut(&x)?, cut(&y)?, cut(&z)?], cut(&w)?))
+                Some(Framed {
+                    knots: (pair[0], pair[1]),
+                    coords: [cut(&x)?, cut(&y)?, cut(&z)?],
+                    weight: cut(&w)?,
+                })
             })
             .collect::<Option<Vec<_>>>()?;
         Some(Self {
