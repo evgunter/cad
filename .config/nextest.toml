@@ -1683,8 +1683,9 @@ failure-output = "immediate-final"
 #   16.0 s   editor-core::all intent_s5_c_quietable::two_revolves_with_aligned_seams_are_loud_today
 # A chart tube and a two-chart tube refusing a spline edge whose samples
 # all read transversal: each refusal walks every rung of limb 3 before it
-# escalates (local debug, opt 0, alone; ~1.1 s is the floor for one):
-#    3.8 s  geom-brep::all an_intersections_crossing_between_samples_is_read_over_its_span::a_spline_edge_through_a_turn_between_its_samples_refuses_on_its_tube
+# escalates (local debug, opt 0, alone; ~1.1 s is the floor for one;
+# the range is over eps 1e-6, 1e-9 and 1e-12):
+#    3.0-5.8 s  geom-brep::all an_intersections_crossing_between_samples_is_read_over_its_span::a_spline_edge_through_a_turn_between_its_samples_refuses_on_its_tube
 default-filter = """
 not (
   (binary_id(topo) & (test(=rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_f64::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=rest_rows::at_interval::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets))) |

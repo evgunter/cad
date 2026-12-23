@@ -4,14 +4,16 @@
 //! only where it stands. Each row here is an edge whose samples all read
 //! transversal while the surfaces turn tangent between two of them, so
 //! the refusal is the span's reading: the analytic lane's contact over
-//! the whole edge, or a spline lane's uniqueness tube.
+//! the whole edge, or a spline lane's uniqueness tube. One more row reads
+//! the contact over an edge whose samples all read a definite sine and
+//! which runs across the crossing rather than along it.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::{
     CertCheck, CertifyError, CurveSelector, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec,
-    NurbsLane, PlaneNurbsRefusal, SurfaceKey, SurfacePair,
+    NurbsLane, SurfaceKey, SurfacePair,
 };
 use geom_core::lift::Embed;
 use geom_core::spline::KnotVector;
@@ -75,8 +77,9 @@ fn at_both(
 /// torus. Along one circle the faces' crossing changes sign there, at
 /// `θ = −asin(r/R)`. An arc through that point, none of whose samples
 /// lands on it, reads transversal at every sample, and the contact read
-/// over the whole edge finds the turn. The same circle short of the
-/// point certifies.
+/// over the whole edge finds the turn. So does an arc through the
+/// circle's second touch, at `θ = π + asin(r/R)`. The same circle short
+/// of the first point certifies.
 ///
 /// Red against: the contact over the whole edge left unread for a
 /// crossing (`edge_contact` answering `Ok` for an `Intersection`).
@@ -99,14 +102,59 @@ fn a_villarceau_arc_through_the_planes_touch_refuses_as_turning() {
         geom_core::Size::fixture(big),
         along,
     );
-    for (scalar, got) in at_both((&plane, &torus), &circle, (-alpha - 0.33, -alpha + 0.5)) {
-        assert!(
-            matches!(got, Err(CertifyError::ContactTurns { .. })),
-            "{scalar}: through the touch: {got:?}"
-        );
+    let second = std::f64::consts::PI + alpha;
+    for (touch, span) in [
+        ("the first touch", (-alpha - 0.33, -alpha + 0.5)),
+        ("the second touch", (second - 0.33, second + 0.5)),
+    ] {
+        for (scalar, got) in at_both((&plane, &torus), &circle, span) {
+            assert!(
+                matches!(got, Err(CertifyError::ContactTurns { .. })),
+                "{scalar}: through {touch}: {got:?}"
+            );
+        }
     }
     for (scalar, got) in at_both((&plane, &torus), &circle, (-alpha + 0.1, -alpha + 0.5)) {
         assert!(got.is_ok(), "{scalar}: short of the touch: {got:?}");
+    }
+}
+
+/// **An analytic edge across the crossing refuses as the other class**
+/// (C7). Two planes cross along the x axis at the angle `θ = 10³·ε`, and
+/// the carrier is a line of the first plane square to the crossing line,
+/// short enough (`10⁻³`) to stay within the band of the second. Each
+/// sample reads the normals' sine, `θ`, definite past the band. The
+/// contact over the whole edge reads whether the normals' cross runs
+/// along the edge: here it is square to it, so the faces touch along
+/// the carrier rather than cross, and the `Intersection` refuses as
+/// [`CertifyError::ContactContrary`]. The same span along the crossing
+/// line certifies.
+///
+/// Red against: the contact over the whole edge left unread for a
+/// crossing (`edge_contact` answering `Ok` for an `Intersection`).
+#[test]
+fn an_analytic_edge_across_the_crossing_refuses_as_the_other_class() {
+    let theta = 1e3 * Tol::witness().get().eps;
+    let half = 0.5e-3;
+    let first = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let second = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, -theta.sin(), theta.cos()),
+            Vec3::unit_x(),
+        ),
+    };
+    let line = |along: Vec3<f64>| Curve3::line(Point3::origin(), geom::stated_direction(along));
+    for (scalar, got) in at_both((&first, &second), &line(Vec3::unit_y()), (-half, half)) {
+        assert!(
+            matches!(got, Err(CertifyError::ContactContrary { crossing: false })),
+            "{scalar}: across the crossing: {got:?}"
+        );
+    }
+    for (scalar, got) in at_both((&first, &second), &line(Vec3::unit_x()), (-half, half)) {
+        assert!(got.is_ok(), "{scalar}: along the crossing: {got:?}");
     }
 }
 
@@ -129,9 +177,10 @@ fn diagonal() -> Curve3<f64> {
 /// **A bilinear wall ruled through the diagonal**, its ruling at `t`
 /// running from `ẑ + 0.3·n` at `t = −0.1` to `k·ẑ + 0.3·n` at
 /// `t = 1.1`, `n` the plane's direction square to the diagonal. Where
-/// the ruling's rise passes zero the wall lies flat on `z = 0` and its
-/// crossing with the plane changes sign: at `t = 0.5` for `k = −1`, and
-/// nowhere on the chart for `k = ½`.
+/// the ruling's rise, `1 − u + u·k` at chart `u = (t + 0.1)/1.2`, passes
+/// zero the wall lies flat on `z = 0` and its crossing with the plane
+/// changes sign: at `u = 1/(1 − k)`, so at `t ≈ 0.4217` for `k = −1.3`,
+/// and nowhere on the chart for `k = ½`.
 fn ruled_wall(k: f64) -> Surface<f64> {
     let at = |t: f64| Point3::new(0.1 + 0.6 * t, 0.1 + 0.8 * t, 0.0);
     let n = Vec3::new(0.8, -0.6, 0.0);
@@ -144,37 +193,43 @@ fn ruled_wall(k: f64) -> Surface<f64> {
     ])
 }
 
-/// A spline lane's uniqueness tube refused the edge: its transversality
-/// clearance escalated, or decided across the band.
-fn on_the_tube(got: &Result<(), CertifyError>) -> bool {
+/// A spline lane's uniqueness tube refused the edge because its
+/// transversality enclosure straddles the band: the tube's failure to
+/// read the crossing ([`geom_brep::ssi::certify::tube_enclosure_undecided`]),
+/// not an in-band clearance, an invalid enclosure or a one-arc refusal.
+fn refuses_on_a_tube_straddle(got: &Result<(), CertifyError>) -> bool {
     matches!(
         got,
         Err(CertifyError::Escalated {
             check: CertCheck::TransversalityTube,
+            cause,
             ..
-        }) | Err(CertifyError::PlaneNurbs(
-            PlaneNurbsRefusal::TubeStraddles { .. }
-        ))
+        }) if geom_brep::ssi::certify::tube_enclosure_undecided(cause)
     )
 }
 
 /// **A spline lane's crossing between its samples is its tube's** (C2's
-/// limb 3). The wall ruled through the diagonal turns past square to
-/// `z = 0` at `t = 0.5`, and the diagonal over `[0.42, 0.61]` runs through
-/// that point between the lanes' samples. Against the plane `z = 0` (the
-/// residual × NURBS lane's chart tube) and against a flat bilinear chart
-/// on it (the NURBS × NURBS lane's two-chart tube), every sample reads
-/// transversal, since the per-sample refusal comes first and does not
-/// fire, and the tube refuses. Short of the turn, the plane's edge
-/// certifies; the two-chart tube certifies the same diagonal on the
-/// wall that twists without turning (`k = ½`), and proves no one arc on
-/// the wall that turns, wherever on it the edge runs.
+/// limb 3). The wall ruled through the diagonal with `k = −1.3` turns
+/// past square to `z = 0` at `t ≈ 0.4217`, off every dyadic line of its
+/// chart so that no window of the tube straddles by rounding alone, and
+/// the diagonal over `[0.34, 0.53]` runs through that point between the
+/// lanes' samples. Against the plane `z = 0` (the residual × NURBS lane's
+/// chart tube) and against a flat bilinear chart on it (the NURBS × NURBS
+/// lane's two-chart tube), every sample reads transversal, since the
+/// per-sample refusal comes first and does not fire, and the tube's
+/// transversality enclosure straddles the band. Short of the turn, the
+/// plane's edge certifies. The two-chart lane certifies the same diagonal
+/// on the wall that twists without turning (`k = ½`); on the wall that
+/// turns it refuses every clean span as no one arc
+/// (`work/splice/a-two-chart-tube-refuses-a-clean-span-where-its-wall-crosses-elsewhere-on-the-chart.md`),
+/// so it has no control there, and the refusal's cause, a straddle, is
+/// what tells the turn from that refusal.
 ///
 /// Red against: either tube's transversality, or the tube itself, not
 /// read at rest.
 #[test]
 fn a_spline_edge_through_a_turn_between_its_samples_refuses_on_its_tube() {
-    let turning = ruled_wall(-1.0);
+    let turning = ruled_wall(-1.3);
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.5, 0.5, 0.0), Vec3::unit_z(), Vec3::unit_x()),
     };
@@ -186,14 +241,14 @@ fn a_spline_edge_through_a_turn_between_its_samples_refuses_on_its_tube() {
     ]);
     let line = diagonal();
     for (lane, partner) in [("plane × NURBS", &plane), ("NURBS × NURBS", &flat)] {
-        for (scalar, got) in at_both((partner, &turning), &line, (0.42, 0.61)) {
+        for (scalar, got) in at_both((partner, &turning), &line, (0.34, 0.53)) {
             assert!(
-                on_the_tube(&got),
+                refuses_on_a_tube_straddle(&got),
                 "{lane}, {scalar}: through the turn: {got:?}"
             );
         }
     }
-    for (scalar, got) in at_both((&plane, &turning), &line, (0.0, 0.4)) {
+    for (scalar, got) in at_both((&plane, &turning), &line, (0.0, 0.3)) {
         assert!(
             got.is_ok(),
             "plane × NURBS, {scalar}: short of the turn: {got:?}"
