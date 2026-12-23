@@ -193,3 +193,52 @@ fn arcs_of_one_rim_record() {
         println!("TALLY {k}: {v}");
     }
 }
+
+/// `Span::place_param` at the antipode of a span's middle: the halfway point of
+/// the gap an arc leaves, a point box against its `f64` witness.
+#[test]
+fn a_parameter_at_the_middles_antipode() {
+    fn at<T: StoresFoot>(x: f64, y: f64) -> (String, Recorded) {
+        let k = T::from_f64;
+        let z = k(0.0);
+        let c = Curve3::circle(
+            Point3::new(z, z, z),
+            Vec3::unit_z(),
+            Size::fixture(k(0.5)),
+            Vec3::unit_x(),
+        );
+        // The middle of the rest of the rim, (y, x + a turn).
+        let t = geom::mid_param(k(y), k(x) + k(TAU));
+        let bracket = Bracket::open();
+        let place = Span::new(&c, (k(x), k(y))).place_param(t, Band::new(1e-9, 1e-8).unwrap());
+        (format!("{:?}", place.ok()), bracket.finish())
+    }
+    let mut rng = R(5);
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    for _ in 0..400 {
+        let x = rng.r(-1.0, 1.0);
+        let y = x + rng.r(0.3, 5.5);
+        let w = at::<f64>(x, y);
+        let l = with_session_rules(
+            SymBudget {
+                max_terms: 48,
+                max_degree: 12,
+            },
+            SymRules::shipped(),
+            || at::<Sym<Interval>>(x, y),
+        )
+        .0;
+        let c = compare(path(&w.1), path(&l.1));
+        *tally
+            .entry(format!(
+                "{} / {}: {:?}",
+                w.0,
+                l.0,
+                c.branch.flip().map(|f| (f.predicate, f.from, f.to))
+            ))
+            .or_default() += 1;
+    }
+    for (k, v) in &tally {
+        println!("PP {k}: {v}");
+    }
+}
