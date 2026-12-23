@@ -2232,7 +2232,7 @@ fn wall8_measures(what: &str, tol: Tol) {
                     MassPropsError::Face {
                         source: PropsError::Escalated { cause, .. },
                         ..
-                    } if cause.predicate == Some(geom_brep::QuadRead::TrimPieceMonotone.key())
+                    } if cause.predicate == Some(pncad::geom_brep::QuadRead::TrimPieceMonotone.key())
                 )
             },
             "hold the union's volume to its mesh's at ε 1e-6 as at 1e-9",
