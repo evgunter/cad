@@ -1705,8 +1705,8 @@ mod tests {
     /// lattice over the whole chart and a 4 × 3 one over the patch, none
     /// within 0.05 rad of an edge's circle, answers definitely, and as its
     /// chart coordinates say. The meridian legs cross the parallels and
-    /// the parallel legs the meridians, each a spline across a leg's
-    /// plane, so both families read a spline. A point on a spline edge, or
+    /// the parallel legs the meridians, so both families read a spline. A
+    /// point on a spline edge, or
     /// half the band's zero off it, at 60 stations along each edge, is on
     /// the boundary: the pre-pass reads the spline piece by piece.
     #[test]
