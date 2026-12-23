@@ -39,9 +39,10 @@
 //! side's piece where the boundary pass, reading that stretch of the side
 //! as it reads a whole side, finds `|φ| ≤ ε` along it, decided Zero
 //! whatever its sign (D4), the wall's slope across the side is one-signed
-//! all through the box, and every solution in the box ends short of its
-//! far face, or of a deeper strip's of the wall beside the side, read the
-//! same way ([`side_stretch`]). Each such solution is joined to the side
+//! all through the box, and the strip between the side and every solution
+//! in the box ends within the wall whose slope was read; where the box is
+//! too shallow to hold it, the wall beside it is read deeper
+//! ([`side_stretch`]). Each such solution is joined to the side
 //! through wall no farther from the partner than the side is, so it is no
 //! second piece, however far along the wall it stands. The piece is that
 //! stretch of the side, as a region of the locus, not a curve. Two

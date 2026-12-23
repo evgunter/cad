@@ -1412,16 +1412,16 @@ pub(crate) fn side_stretch(
 }
 
 /// Whether the wall's slope across `side` is one-signed all through `r`,
-/// and every zero of `φ` it holds is joined to the side: read over `r` cut
-/// along the side into `2^j` pieces, `j` up to [`STRIP_PIECES_LOG2`], each
-/// of which closes ([`closes`]) as `r` cuts it, or as deep a strip of the
-/// wall beside it as twice its zeros' bound asks. Neighbouring pieces share
-/// an edge, so one-signed on each they are of one sign.
+/// and every zero of `φ` it holds is joined to the side. The strip between
+/// the side and its zeros has to end within the wall whose slope was read,
+/// and where `r` is too shallow to hold it, the wall beside it is read
+/// deeper (C2): how deep `r` is is the tube's ladder's choice, narrow
+/// beside a node, and no part of the claim.
 ///
-/// `r` is as deep as the tube's ladder laid it, narrow beside a node, and
-/// a zero can leave it through its far face where the slope is shallow. How
-/// deep the box is is the ladder's choice and no part of what is claimed:
-/// the wall past it, read here, holds the rest of that coincidence. Where a
+/// Read over `r` cut along the side into `2^j` pieces, `j` up to
+/// [`STRIP_PIECES_LOG2`], each of which closes ([`closes`]) as `r` cuts it,
+/// or as a strip twice as deep as its zeros' bound. Neighbouring pieces
+/// share an edge, so one-signed on each they are of one sign; and where a
 /// deep piece meets a shallower one, `φ` is monotone across from their
 /// shared edge through both, so a zero there is the one zero of both.
 fn closed_beside(
