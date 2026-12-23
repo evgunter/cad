@@ -30,7 +30,7 @@ sweep::all blend_recourse_followability::the_turn_recourse_builds_at_each_end_it
 topo::all three_solids_on_one_line::a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order	FLUSH	still refused	5v1/12v1	Edge 22v1	Departure at Edge	same stop		32.3
 topo::all three_solids_on_one_line::an_edge_crossing_both_wedges_refuses_typed_in_every_op_and_its_recourse_builds	FLUSH	passes						30.9
 topo::all three_solids_on_one_line::the_line_less_the_moved_bridge_passes_three_prime_with_its_records	FLUSH	passes						2.2
-topo::all three_solids_on_one_line::the_recourse_of_a_prism_crossing_a_face_beside_a_resting_corner_builds	FLUSH	still refused			SelfContactUnread/EdgeFace	another stop		1.5
+topo::all three_solids_on_one_line::the_recourse_of_a_prism_crossing_a_face_beside_a_resting_corner_builds	FLUSH	red, no body refused in it			SelfContactUnread/EdgeFace	another stop		1.5
 sweep::all a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume	GRAZE-CYL	passes, 3 bodies refused in it						462.1
 sweep::all an_aimed_ray_from_far_reads_a_split_side_right::the_seam_split_census_reads_no_side_inside_out	GRAZE-CYL	still refused	3v1/9v3		Budget/Pairs	same stop		153.8
 sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_holes_rim_at_a_vertex_builds_sound	JUNCTION-C	still refused	8v7/12v1	Edge 7v1	Departure at Edge	same stop		45.0
@@ -46,7 +46,7 @@ sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_t
 sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loops_cut_beside_a_first_pass_section_builds	JUNCTION-A	passes						92.2
 sweep::all a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume	JUNCTION-A	passes						103.6
 sweep::all a_near_right_angle_drum_pair::the_filed_turn_builds_at_its_sliced_volume_at_the_default_band	JUNCTION-A	passes						103.2
-sweep::all a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row	JUNCTION-A	still refused			not printed	another stop		68.6
+sweep::all a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row	JUNCTION-A	red, no body refused in it			not printed	another stop		68.6
 sweep::all a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size	JUNCTION-B	still refused	2v3/10v3	Edge 14v1	Departure at Edge	another stop		66.8
 sweep::all band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_refuses_naming_it	JUNCTION-A	passes						16.5
 sweep::all blend_recourse_followability::the_reorder_leg_builds_where_the_boolean_serves_the_band	JUNCTION-A	passes						24.2
@@ -81,8 +81,67 @@ sweep::all self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_h
 sweep::all bisector_nodes::a_bores_steep_mouth_through_the_nodes_builds	REFLEX-CURVES	still refused	2v1/10v9	Vertex 11v5	Departure at Vertex	same stop	vertex alone, kinds not read	10.0
 sweep::all bisector_nodes::a_rim_through_the_nodes_builds_at_an_oblique_angle	REFLEX-CURVES	still refused	4v1/8v7	Vertex 12v1	Departure at Vertex	same stop	vertex alone, kinds not read	2.7
 sweep::all bisector_nodes::a_seam_builds_from_twice_root_band_off_a_node	NODE	still refused	1v1/6v3		Budget/Decisions	same stop		78.8
+sweep::all bisector_nodes::an_arc_beside_a_far_node_refuses_as_itself	NODE	still refused	1v1/4v1		Budget/Decisions	same stop		205.6
 sweep::all bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes	NODE	still refused	6v3/8v5	Vertex 16v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	2.7
 sweep::all bisector_nodes::an_oblique_seam_near_a_node_builds	NODE	still refused	1v1/5v7		Budget/Decisions	same stop		73.8
 sweep::all bisector_nodes::the_pipe_cross_builds_with_its_seams_through_the_nodes	NODE	still refused	4v1/8v5	Vertex 10v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	1.7
 sweep::all bisector_nodes::the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes	REFLEX-CURVES	still refused	4v1/5v9	Vertex 12v1	Departure at Vertex	same stop	vertex alone, kinds not read	3.4
 sweep::all rim_star_nodes::a_bores_square_mouth_through_the_nodes_builds	LUNE-ELLIPSE	still refused	5v3/9v3	Vertex 13v5	SecondOrder at Vertex	another stop	vertex alone, kinds not read	26.5
+sweep::all rim_star_nodes::a_mouth_and_a_foot_at_half_slope_through_the_nodes_build	LUNE-ELLIPSE	still refused	6v5/10v3	Vertex 17v1	Departure at Vertex	another stop	waits for 10100	38.9
+sweep::all rim_star_nodes::a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name	LUNE-ELLIPSE	still refused	9v3/17v3	Vertex 20v1	SecondOrder at Vertex	another stop	waits for 10100	86.9
+sweep::all rim_star_nodes::a_rod_on_a_steep_slab_through_the_nodes_builds	REFLEX-CURVES	still refused	1v1/9v5	Vertex 15v1	Departure at Vertex	same stop	vertex alone, kinds not read	9.2
+sweep::all rim_star_nodes::a_rods_foot_on_a_plate_through_the_nodes_builds	LUNE-ELLIPSE	still refused	1v3/14v1	Vertex 25v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	22.7
+sweep::all rim_star_nodes::a_rods_steep_end_through_the_nodes_builds	CAP-CORNER	still refused	4v7/9v3	Vertex 17v1	Departure at Vertex	another stop	waits for 10100	58.1
+sweep::all rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order	CAP-CORNER	still refused			not printed	same stop		353.1
+sweep::all rim_star_nodes::a_trace_between_two_edges_in_one_sector_answers_as_seams_off	CAP-CORNER	still refused			not printed	same stop		254.0
+sweep::all rim_star_nodes::the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build	LUNE-ELLIPSE	still refused	2v1/5v3	Vertex 15v5	Departure at Vertex	another stop	vertex alone, kinds not read	124.0
+sweep::all rim_star_nodes::the_steep_foot_off_the_node_answers_by_operand_order	CAP-CORNER	still refused	7v7/11v1	Vertex 10v1	Departure at Vertex	another stop	waits for 10100	25.7
+sweep::all verbs_germarms2::the_steinmetz_pair_answers_identically_under_a_rigid_re_pose	NODE	still refused	3v1/8v5	Vertex 10v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	1.1
+sweep::all verbs_germarms2::the_steinmetz_seams_are_tangent_at_the_sections_pinch_points	NODE	still refused	3v1/8v5	Vertex 10v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	1.8
+topo::all a_vertex_read_by_two_sector_passes::a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose	NOTCH-END	still refused	9v1/15v1	Edge 24v1	Departure at Edge	same stop		3.7
+sweep::all join_pierce_runs_sweep::an_edge_in_the_partners_face_plane_records_its_rests_where_the_result_keeps_them	PIERCE-WIDE	passes						3.9
+sweep::all join_pierce_runs_sweep::the_sweep_subset_ships_no_bad_body	PIERCE-WIDE	red, no body refused in it			SelfContactUnread	another stop		63.4
+sweep::all curved_notch_pinch::the_curved_notch_less_a_corner_pinch_meshes	PINCHED-WALL	still refused	6v1/10v3	Vertex 11v1	Departure at Vertex	same stop	vertex alone, kinds not read	1.0
+sweep::all pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds	V-THROUGH	passes						2.2
+sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one	PINNED	passes						1.2
+sweep::all pinned_corners_build::a_pinned_sub_arc_joint_builds_as_a_pinned_corner	V-THROUGH	passes						2.9
+topo::all a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_fall_in_a_plate_builds_or_refuses_typed	REFLEX-THREE	still refused	1v1/10v5	Edge 28v3	Departure at Edge	same stop		0.8
+topo::all a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_stand_out_of_a_plate_builds_or_refuses_typed	REFLEX-THREE	still refused	1v1/12v5	Edge 28v3	Departure at Edge	same stop		0.8
+sweep::all mass_props_are_thread_count_invariant::the_session_blocks_bodies_contradict_nothing	RUNCUTS	passes						86.6
+sweep::all mass_props_are_thread_count_invariant::the_walk_matches_the_serial_walk_at_one_and_four_threads	RUNCUTS	passes						157.3
+sweep::all sign_walk_plus_v::a_void_read_off_its_volume_is_refined_past_round_zero	RUNCUTS	passes						5.2
+sweep::all sign_walk_plus_v::the_sign_walk_takes_every_open_solid_past_the_numbers_resolution	RUNCUTS	passes						10.2
+sweep::all sign_walk_plus_v::the_sign_walks_narrower_bracket_holds_the_closed_form	RUNCUTS	passes						4.8
+sweep::all parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region	SEAM-ON-WALL	still refused			Uncertified	same stop		25.1
+sweep::all a_long_bound_beside_a_short_arm::a_boss_poking_out_of_a_hole	V-NEAR	still refused			Uncertified	same stop		0.7
+sweep::all a_tangent_joint_on_near_concentric_carriers::a_joint_at_a_crossing_builds_a_corner	SINGLE	still refused	3v1/4v1		Budget/Pairs	same stop		164.6
+sweep::all an_arc_tangent_at_a_boolean_vertex::a_round_tilted_to_bend_its_arc_out_of_the_slab_answers	SINGLE	still refused	8v3/13v1	Edge 21v3	Departure at Edge	same stop		2.0
+sweep::all bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window	SINGLE	still refused	2v1/6v1		Budget/Pairs	same stop		61.3
+editor-core::all intent_e_operation_frame_of_reads::every_corpus_document_reads_alike_in_a_second_computing_frame	SINGLE	still refused	1v21/3v1	Edge 19v5	Departure at Edge	same stop		52.3
+sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling	SINGLE	still refused			Uncertified	same stop		13.0
+sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair	V-THROUGH	still refused			Uncertified	same stop		0.6
+sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_trimmed_ball_crossing_the_cut_face_is_read_by_its_radical_plane	SINGLE	still refused	7v1/11v1	Edge 14v1	Departure at Edge	same stop		4.3
+sweep::all band_closed_mixed_chain_shapes::rounded_outlines_at_their_limits_chamfer_whole	SINGLE	still refused	1v1/3v1		Budget/Decisions	same stop		28.4
+sweep::all reach_split_gate_azimuth::every_cut_clear_of_a_partial_turn_sphere_face_splits	SINGLE	still refused			text: undecided (Departure)	same stop		177.5
+sweep::all review_cleave_wrongarc::planes_through_a_seam_cap_corner_chord_inside_each_wall_face	V-THROUGH	passes						60.6
+sweep::all self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded	SINGLE	still refused	1v3/7v3		Budget/Pairs	same stop		150.3
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_at_the_slits_tip_builds	SLIT-CONE	still refused			text: undecided	same stop		23.6
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds	SLIT-CONE	still refused			text: undecided	same stop		23.7
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::the_cone_carries_the_ruling_as_a_slit_to_its_apex	SLIT-CONE	still refused			text: undecided	same stop		24.9
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_boolean_through_the_apex_at_the_slits_tip_builds	SLIT-CONE	still refused			text: undecided	same stop		26.4
+topo::all three_solids_on_one_line::the_plate_joins_an_edge_lying_in_a_face_as_one_body	SLIT-END	passes						0.2
+topo::all three_solids_on_one_line::a_prism_against_a_contact_line_on_a_bisector_builds_or_refuses_typed_in_every_op	SLIT-END	passes						9.1
+topo::all three_solids_on_one_line::a_prism_whose_face_holds_the_line_builds_in_every_member_order	SLIT-END	passes						11.3
+topo::all three_solids_on_one_line::the_plate_against_an_edge_lying_in_a_face_builds_in_every_op	SLIT-END	passes						1.5
+topo::all contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex	SMALL-FACE	still refused			text: undecided (Departure)	same stop		0.2
+topo::all contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex	SMALL-FACE	still refused			text: undecided (Departure)	same stop		0.2
+sweep::all the_football_revolves::a_horn_reached_at_its_cusp_from_one_side_is_a_needle_tip	SPINDLE-RIM	passes						0.4
+sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below	SPINDLE-RIM	passes						0.9
+sweep::all the_football_revolves::a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it	SPINDLE-RIM	passes						0.6
+sweep::all the_football_revolves::the_wide_apples_and_the_lower_needle_mesh_and_measure	SPINDLE-RIM	passes						0.8
+sweep::all the_football_revolves::a_horns_cusp_revolved_part_way_is_its_lune	SPINDLE-RIM	passes						2.7
+editor-core::all m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged	SPLINE-CUSP	still refused			not printed	another stop		0.6
+sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged	SPLINE-CUSP	still refused	5v1/6v1	Edge 9v1	SecondOrder at Edge	same stop		0.5
+sweep::all a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged	SPLINE-CUSP	still refused	4v1/5v1		Budget/Pairs	same stop		17.8
+topo boolean::holdings_rows::a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies	TIE-edgeface-end	red, no body refused in it			not printed	same stop		0.3
+topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds	CUBIC-NET	still refused	1v1/3v1	Edge 7v1	Departure at Edge	another stop		7.2

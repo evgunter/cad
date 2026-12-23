@@ -8,10 +8,11 @@ with contextlib.redirect_stdout(io.StringIO()): import causes_tab as c
 cz={r[3]:k for k,v in c.C.items() for r,_ in v}; lane={x['cause']:x['in flight'] for x in rd('causes.tsv')}
 N={json.loads(l)[0]:json.loads(l) for l in open(S+'rrt.jsonl')}; O={json.loads(l)[0]:json.loads(l) for l in open(S+'rr.jsonl')}
 T=[t for t in open(S+'trial.txt').read().split('\n') if t]; pv=set(json.load(open(S+'planevertex.json')))
-asks=collections.defaultdict(lambda:[0,0])
+asks=collections.defaultdict(lambda:[0,0]); asked=set()
 if os.path.exists(S+'rrt.jsonl.asks.tsv'):
     for l in open(S+'rrt.jsonl.asks.tsv',errors='replace'):
         p=l.rstrip('\n').split('\t')
+        asked.add(p[0])
         if len(p)>=17 and p[10]=='false': asks[p[0]][0]+=1; asks[p[0]][1]+=float(p[9])
 def site(m):
     m=re.sub(r'\s+',' ',m); a=re.search(r'a: FaceKey\((\w+)\), b: FaceKey\((\w+)\)',m); s=re.search(r'shared: (\w+)\(\w+\((\w+)\)\)',m) or re.search(r'shared: (Edge|Vertex)\(\w+Key\((\w+)\)',m)
@@ -22,6 +23,7 @@ for t in T:
     _,st,q,m=N[t]; pair,cell=site(m) if st=='FAIL' else ('',''); w=why(m) if st=='FAIL' else ''; o=O.get(t); ow=why(o[3]) if o and o[1]=='FAIL' else ''; op,oc=site(o[3]) if o and o[1]=='FAIL' else ('','')
     state={'PASS':'passes'}.get(st) or ('still refused' if st=='FAIL' else 'no verdict: '+st)
     if st=='PASS' and asks[t.split(' ',1)[1]][0]: state=f"passes, {asks[t.split(' ',1)[1]][0]} bodies refused in it"
+    if st=='FAIL' and t.split(' ',1)[1] in asked and not asks[t.split(' ',1)[1]][0] and not pair: state='red, no body refused in it'
     moved='' if st!='FAIL' else 'same stop' if (w,pair,cell)==(ow,op,oc) else 'another stop'
     v=(w or '').endswith('at Vertex'); wait='waits for 10100' if st=='FAIL' and v and t in pv else 'vertex alone, kinds not read' if st=='FAIL' and v else ''
     rows.append((t,cz.get(t,'?'),state,pair,cell,w or ('not printed' if st=='FAIL' else ''),moved,wait,q))
