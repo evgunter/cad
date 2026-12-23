@@ -1,0 +1,71 @@
+diff --git a/crates/geom-brep/src/extent.rs b/crates/geom-brep/src/extent.rs
+index 8672aa20c..2fd269ba0 100644
+--- a/crates/geom-brep/src/extent.rs
++++ b/crates/geom-brep/src/extent.rs
+@@ -1298,6 +1298,7 @@ impl<T: Real> Origin<T> {
+     fn gap_to(self, other: Self) -> Option<T> {
+         let read = self.read_at().or(other.read_at())?;
+         let (a, b) = (self.ray().unwrap_or(read), other.ray().unwrap_or(read));
++        if geom_core::k_stats::cg_drop() && same_point(a, b) { return None; }
+         Some(points_lever_from(a, [b]).length())
+     }
+ }
+diff --git a/crates/geom-core/src/k_stats.rs b/crates/geom-core/src/k_stats.rs
+index 2814c62db..3b236ee46 100644
+--- a/crates/geom-core/src/k_stats.rs
++++ b/crates/geom-core/src/k_stats.rs
+@@ -1070,6 +1070,36 @@ pub fn straddle<N: Names>(name: N, lower: Decided, upper: Decided, band: Band) -
+ /// - Two ends decided apart: their straddle ([`straddle`]) under
+ ///   `names[1]`, from the lower end's margin to the upper's, never
+ ///   terminal, since the gap may narrow with the box.
++#[doc(hidden)]
++pub fn cg_drop() -> bool {
++    static D: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *D.get_or_init(|| std::env::var_os("CG_DROP").is_some())
++}
++mod cg {
++    use super::*;
++    use std::io::Write;
++    pub(super) fn note<T>(
++        key: &str,
++        undecided: bool,
++        more: impl FnOnce() -> (Result<Decided, Indeterminate>, Result<Decided, Indeterminate>),
++    ) {
++        static F: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
++        let Some(p) = F.get_or_init(|| std::env::var_os("CG_LOG").map(Into::into)) else { return };
++        if !undecided { return }
++        let (m, g) = more();
++        let b = |r: &Result<Decided, Indeterminate>| match r {
++            Ok(d) => (format!("{:?}", d.sign), d.margin.bounds()),
++            Err(e) => ("Undecided".to_owned(), e.margin.bounds()),
++        };
++        let (m, g) = (b(&m), b(&g));
++        let line = format!("{}\t{}\t{key}\t{}\t{:?}\t{:?}\n",
++            std::thread::current().name().unwrap_or("?"),
++            std::any::type_name::<T>(), m.0, m.1, g.1);
++        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(p) {
++            let _ = f.write_all(line.as_bytes());
++        }
++    }
++}
+ pub fn decide_off_point<T: Decide, N: Names>(
+     [name, straddle_name]: [N; 2],
+     margin: Margin<T>,
+@@ -1082,6 +1112,17 @@ pub fn decide_off_point<T: Decide, N: Names>(
+         [at - gap, at + gap].map(|end| classify(key, Margin::of(end), band))
+     })
+     .0;
++    #[allow(clippy::all)]
++    {
++        let und = ends.iter().any(Result::is_err)
++            || matches!(ends, [Ok(a), Ok(b)] if a.sign != b.sign);
++        cg::note::<T>(key, und, || {
++            unlogged_recording("cg", || {
++                (classify(key, Margin::of(at), band), classify(key, Margin::of(gap), band))
++            })
++            .0
++        });
++    }
+     let (lower, upper) = match ends {
+         [Ok(lower), Ok(upper)] => (lower, upper),
+         [Err(lower), Err(upper)] if upper.terminal_sliver && !lower.terminal_sliver => {

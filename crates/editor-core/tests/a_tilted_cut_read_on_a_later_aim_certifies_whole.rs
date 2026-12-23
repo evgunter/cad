@@ -286,3 +286,45 @@ fn a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open(
         }
     }
 }
+
+/// NEVER-MERGE probe: the tilted cut leaving a short edge `2δ/3` at the
+/// stock's side, driven over a box of real width; `CG_DROP` in the review's
+/// instrumented tree restores the dropped gap. Prints; asserts nothing.
+#[test]
+fn review_a_short_edged_cut_with_and_without_the_gap() {
+    for half in [1e-3, 1e-4, 1e-5] {
+        for ratio in [1.2, 1.5, 2.0, 3.0, 5.0, 10.0] {
+            for door in [true, false] {
+                let doc = tilted_cut(-0.45 + ratio * half, half);
+                let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+                let mut config = DriveConfig {
+                    max_leaves: 64,
+                    ..DriveConfig::default()
+                };
+                config.symbolic.rules.read_door = door;
+                match drive(
+                    &doc,
+                    &analyzed,
+                    &config,
+                    &editor_core::Stop::default(),
+                    Tol::witness(),
+                ) {
+                    Ok(v) => {
+                        let r = v.receipt();
+                        let (parted, other) = parted_and_other(&v);
+                        println!(
+                            "ROW {half:e} {ratio} door {door}: certified {} splits {} parted {parted} other {}",
+                            r.certified,
+                            r.splits,
+                            other.len()
+                        );
+                    }
+                    Err(e) => println!(
+                        "ROW {half:e} {ratio} door {door}: no drive {:.60}",
+                        format!("{e:?}")
+                    ),
+                }
+            }
+        }
+    }
+}
