@@ -164,8 +164,9 @@ impl<T: Decide> Dir<T> {
 
     /// **This ray read from `from`, used as one leaving `at`**: its extent
     /// widened by the distance between the two
-    /// ([`geom_brep::LeverBounds::widened`]). It keeps no far vertex, the
-    /// line's far point not lying along it from `at`. `boolean::sectors::line_fans` parts one solid's
+    /// ([`geom_brep::LeverBounds::widened`]), known from both sides whatever
+    /// the two points read. It keeps no far vertex, the line's far point not
+    /// lying along it from `at`. `boolean::sectors::line_fans` parts one solid's
     /// half-planes by the other's edge so.
     pub(crate) fn moved(self, from: Point3<T>, at: Point3<T>) -> Self {
         Self::one(self.unit(), self.extent.widened((from - at).norm()))

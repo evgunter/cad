@@ -515,9 +515,8 @@ fn a_lead_is_charged_the_distance_between_the_two_points() {
 }
 
 /// **A line read from one vertex and used at another widens by the
-/// distance between them**, and is as it was, exact, where the two are one
-/// point. Red where [`Dir::moved`] keeps the extent, or widens it by
-/// nothing.
+/// distance between them**, and by nothing where the two read one point.
+/// Red where [`Dir::moved`] keeps the extent.
 #[test]
 fn a_line_used_at_another_vertex_widens_by_the_distance() {
     let line = Dir::at(
@@ -527,12 +526,7 @@ fn a_line_used_at_another_vertex_widens_by_the_distance() {
     let (a, b) = (Point3::new(1.0, 2.0, 3.0), Point3::new(1.0, 2.0, 5.0));
     let ends = |d: Dir<f64>| (d.arm().below().length(), d.arm().above().length());
     assert_eq!(ends(line.moved(a, b)), (3.0, 7.0));
-    let still = line.moved(a, a);
-    assert_eq!(ends(still), (5.0, 5.0));
-    assert!(
-        matches!(still.arm(), LeverBounds::Exact(_)),
-        "exact as it was: {still:?}"
-    );
+    assert_eq!(ends(line.moved(a, a)), (5.0, 5.0));
 }
 
 /// **Two corners are two points, however alike they read.** Two corners

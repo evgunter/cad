@@ -1126,14 +1126,11 @@ impl<T: Real> LeverBounds<T> {
     /// **The bounds on a far distance read from one point, for the same
     /// thing read from another `moved` away**: the two distances differ by
     /// at most `moved` (the triangle inequality), so each bound gives by
-    /// it, the one from below no further than nothing. Moved exactly nothing
-    /// ([`geom_core::is_exact_zero`]) they are themselves, exact where they
-    /// were.
+    /// it, the one from below no further than nothing. A caller reading
+    /// from the point the bounds were taken at moves nothing and keeps
+    /// them as they are.
     #[must_use]
     pub fn widened(self, moved: T) -> Self {
-        if geom_core::is_exact_zero(moved) {
-            return self;
-        }
         Self::Between {
             below: Lever::of_consumed_extent((self.below().length() - moved).max(T::zero())),
             above: Lever::of_consumed_extent(self.above().length() + moved),
