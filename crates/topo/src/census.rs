@@ -360,10 +360,16 @@ struct EdgeGeo<T: Real> {
     /// The point keys `v0` and `v1` sit on; `None` for a segment no
     /// body holds.
     points: [Option<PointKey>; 2],
-    /// The unit direction from `p0` to `p1`.
+    /// The unit direction the edge is read along from `p0`: its held
+    /// line's where that passes `p1` to rounding, else the chord's
+    /// ([`geom_brep::line_through`]).
     dir: UnitVec3<T>,
-    /// The length from `p0` to `p1` (positive on tier-2 bodies).
+    /// How far along it `p1` stands from `p0` (positive on tier-2 bodies).
     len: T,
+    /// The most `p0 + dir·len` may miss `p1` by, at rounding: what a
+    /// reading that takes both ends for points of one line is charged,
+    /// where its own charge goes by lengths and not by coordinates.
+    miss: T,
     /// The two adjacent faces (structural-adjacency exclusions).
     f_plus: FaceKey,
     f_minus: FaceKey,
@@ -2651,6 +2657,25 @@ fn line_edges<T: Decide>(body: &Body<T>) -> Vec<EdgeGeo<T>> {
         .collect()
 }
 
+/// A straight edge between two vertices, along its held line where it has
+/// one ([`geom_brep::line_through`]), else along their chord.
+pub(crate) fn read_through<T: Decide>(
+    held: Option<geom::Line<T>>,
+    (a, b): (Point3<T>, Point3<T>),
+) -> geom_brep::StraightEdge<T> {
+    held.map_or_else(
+        || {
+            let (line, length) = geom::Line::chord(a, b);
+            geom_brep::StraightEdge {
+                line,
+                length,
+                miss: T::zero(),
+            }
+        },
+        |held| geom_brep::line_through(held.dir, (a, b)),
+    )
+}
+
 /// One edge's census geometry ([`line_edges`]); `None` where a link
 /// does not resolve.
 fn edge_geo<T: Decide>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
@@ -2664,10 +2689,7 @@ fn edge_geo<T: Decide>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
         .edge(key)?
         .certified()
         .and_then(|c| c.carrier().as_line());
-    let (line, len) = match held {
-        Some(held) => geom_brep::line_through(&held, (p0, p1)),
-        None => geom::Line::chord(p0, p1),
-    };
+    let read = read_through(held, (p0, p1));
     Some(EdgeGeo {
         key,
         v0,
@@ -2675,8 +2697,9 @@ fn edge_geo<T: Decide>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
         p0,
         p1,
         points: [Some(k0), Some(k1)],
-        dir: line.dir,
-        len,
+        dir: read.line.dir,
+        len: read.length,
+        miss: read.miss,
         f_plus,
         f_minus,
     })
@@ -4821,13 +4844,14 @@ fn reported_rung<A>(report: Vec<ValidationError>) -> Rung<A, Vec<ValidationError
 /// [`span_clear_as`]'s reach `g·(1 + σ)`, `g = ℓ·w + 2c + ε` (`w` the
 /// span's width), charged its rounding. `c` is the rounding charge of
 /// `e.p0 + chord·t` against `e.p0 + dir·(t·len)` over `[lo, hi]`, a few
-/// `u` of the point's coordinates and of `t·len`.
+/// `u` of the point's coordinates and of `t·len`, and the edge's own
+/// [`EdgeGeo::miss`], how far the two part at `p1`.
 fn span_reach<T: Real>(e: &EdgeGeo<T>, span: PierceSpan<T>, band: Band) -> T {
     let ([lo, hi], lever) = (span.ends(), span.lever);
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let c = geom_core::rounding_charge(
         (e.p0 - Point3::origin()).norm() + e.len * lo.abs().max(hi.abs()),
-    );
+    ) + e.miss;
     let height = lever * span.width() + c * T::from_f64(2.0);
     let reach = (height + band.zero_width().at::<T>()) * (T::one() + lever / e.len);
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -6915,6 +6939,7 @@ fn ee_lines_closest<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> LinesClosest<T
         };
     }
     let (n, nn, s) = lines_frame(ea, eb);
+    let miss = ea.miss + eb.miss;
     let ends = [
         (ea.p0, eb.p0),
         (ea.p0, eb.p1),
@@ -6923,14 +6948,14 @@ fn ee_lines_closest<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> LinesClosest<T
     ];
     let [lo, hi] = ends
         .into_iter()
-        .map(|(p, q)| gap_from_ends(q - p, n, s))
+        .map(|(p, q)| gap_from_ends(q - p, n, s, miss))
         .reduce(both_enclose)
         .unwrap_or_else(|| unreachable!("four ends"));
     // `x`'s ends against the line of `y`: from its start, to its end.
     let reaches = |x: &EdgeGeo<T>, y: &EdgeGeo<T>| {
         let w = reach_axis(x, y, nn);
         let from = |p: Point3<T>, flip: bool| {
-            let read = |q: Point3<T>| reach_from_end(q - p, w, flip, hi, s);
+            let read = |q: Point3<T>| reach_from_end(q - p, w, flip, hi, (s, miss));
             both_enclose(read(y.p0), read(y.p1))
         };
         [from(x.p0, false), from(x.p1, true)]
@@ -6983,11 +7008,13 @@ fn lines_frame<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> (Vec3<T>, T, T) {
 }
 
 /// The lines' gap read from ends `e` apart, `|e·n|/s`, enclosed by its
-/// rounding charge ([`ee_lines_closest`]).
-fn gap_from_ends<T: Real>(e: Vec3<T>, n: Vec3<T>, s: T) -> [T; 2] {
+/// rounding charge ([`ee_lines_closest`]) and by `miss`, how far the two
+/// ends may stand off their edges' lines ([`EdgeGeo::miss`]): `n/s` is a
+/// unit, so the gap moves by no more.
+fn gap_from_ends<T: Real>(e: Vec3<T>, n: Vec3<T>, s: T, miss: T) -> [T; 2] {
     let g = e.dot(n).abs() / s;
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let charge = geom_core::rounding_charge(e.norm() * (T::one() + s)) / s;
+    let charge = geom_core::rounding_charge(e.norm() * (T::one() + s)) / s + miss;
     [g - charge, g + charge]
 }
 
@@ -6999,11 +7026,18 @@ fn reach_axis<T: Real>(x: &EdgeGeo<T>, y: &EdgeGeo<T>, nn: T) -> Vec3<T> {
 
 /// A reach read from an end `e` short of a point of the other line,
 /// `e·w` (negated from an edge's far end, `flip`), enclosed by its
-/// rounding charge, `gap_hi` the gap's upper bound ([`ee_lines_closest`]).
-fn reach_from_end<T: Real>(e: Vec3<T>, w: Vec3<T>, flip: bool, gap_hi: T, s: T) -> [T; 2] {
+/// rounding charge, `gap_hi` the gap's upper bound ([`ee_lines_closest`]),
+/// and by `miss` as [`gap_from_ends`] is, over `s`, the size `w` has.
+fn reach_from_end<T: Real>(
+    e: Vec3<T>,
+    w: Vec3<T>,
+    flip: bool,
+    gap_hi: T,
+    (s, miss): (T, T),
+) -> [T; 2] {
     let r = if flip { -e.dot(w) } else { e.dot(w) };
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let charge = geom_core::rounding_charge(e.norm() + r.abs() + gap_hi / s) / s;
+    let charge = (geom_core::rounding_charge(e.norm() + r.abs() + gap_hi / s) + miss) / s;
     [r - charge, r + charge]
 }
 
@@ -13690,6 +13724,7 @@ fn span_along<T: Real>(p0: Point3<T>, dir: UnitVec3<T>, len: T) -> EdgeGeo<T> {
         points: [None; 2],
         dir,
         len,
+        miss: T::zero(),
         f_plus: FaceKey::default(),
         f_minus: FaceKey::default(),
     }
@@ -25388,6 +25423,69 @@ mod arc_interiors {
         );
     }
 
+    /// **The census reads a straight edge along the line it holds**
+    /// ([`edge_geo`]): the edges of a brick a millimetre along x, turned a
+    /// third of a radian about z and carried 600 m out, each read in the
+    /// direction its line stores. Red with the chord of its vertices read,
+    /// `1e-11` off on the short edges.
+    #[test]
+    fn a_short_edge_far_out_is_read_along_its_held_line() {
+        let tol = geom_core::Tol::witness();
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1e-3), (0.0, 1.0), (0.0, 1.0), tol);
+        let turn = geom_core::RigidMotion::rotation(UnitVec3::exact_z(), 0.3).unwrap();
+        let out = geom_core::RigidMotion::translation(Vec3::new(500.1, 300.7, 200.3)).unwrap();
+        let body = crate::transform_rigid(&body, &turn).unwrap();
+        let body = crate::transform_rigid(&body, &out).unwrap();
+        let mut chords_off = 0.0_f64;
+        for (key, _) in body.edges() {
+            let (held, read) = (
+                edge_line(&body, key).unwrap(),
+                edge_geo(&body, key).unwrap(),
+            );
+            assert!(read.dir.get().equals_exactly(held.dir.get()), "{key:?}");
+            let chord = UnitVec3::squared(read.p1 - read.p0).get();
+            chords_off = chords_off.max(chord.cross(held.dir.get()).norm());
+        }
+        assert!(chords_off > 1e-12, "a chord is off: {chords_off:e}");
+    }
+
+    /// **Where two edges' lines come closest is enclosed alike from every
+    /// end, a held direction's miss included** ([`EdgeGeo::miss`]): pairs of
+    /// centimetre edges up to 900 m out, each vertex rounded where it lies,
+    /// one read along the direction it holds. Every reach is an interval.
+    /// Red with the miss uncharged: a reach read from the far vertex and one
+    /// from the near then exclude each other.
+    #[test]
+    fn a_held_directions_miss_is_charged_where_two_lines_come_closest() {
+        let mut rng = test_utils::fuzz::start("census_held_miss");
+        let mut unit = |rng: &mut test_utils::fuzz::Rng| {
+            let mut c = || rng.range(-1.0, 1.0);
+            UnitVec3::squared(Vec3::new(c(), c(), c() + 1e-3))
+        };
+        let mut held = 0;
+        for _ in 0..test_utils::fuzz::scaled(2000) {
+            let at = Point3::origin() + unit(&mut rng).get() * rng.range(100.0, 900.0);
+            let mut edge = |run: f64| {
+                let dir = unit(&mut rng);
+                let (p0, p1) = (at - dir.get() * run, at + dir.get() * (0.01 - run));
+                let read = geom_brep::line_through(dir, (p0, p1));
+                held += usize::from(read.miss > 0.0);
+                EdgeGeo {
+                    p1,
+                    miss: read.miss,
+                    ..span_along(p0, read.line.dir, read.length)
+                }
+            };
+            let (ea, eb) = (edge(0.003), edge(0.006));
+            let closest = ee_lines_closest(&ea, &eb);
+            for [lo, hi] in closest.reach.into_iter().flatten().chain([closest.gap]) {
+                assert!(lo <= hi, "{}: [{lo:e}, {hi:e}]", test_utils::fuzz::replay());
+            }
+        }
+        assert!(held > 100, "held directions with a miss: {held}");
+    }
+
     /// **A straight edge from a stored point an arc ends on crosses
     /// nothing there** ([`edge_crossings`]): a segment from the joint of
     /// [`joined_pieces`] along `u`, away from both pieces, against the
@@ -25411,6 +25509,7 @@ mod arc_interiors {
             points: [Some(key), Some(far_key)],
             dir: geom_core::UnitVec3::squared(u),
             len: 1.0,
+            miss: 0.0,
             f_plus: FaceKey::default(),
             f_minus: FaceKey::default(),
         };

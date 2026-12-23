@@ -1196,11 +1196,8 @@ impl<T: Decide> LoopEdge<T> {
         Ok(match self {
             Self::Chord(held) => {
                 let distance = || {
-                    let (line, length) = match held {
-                        Some(held) => geom_brep::line_through(held, (a, b)),
-                        None => geom::Line::chord(a, b),
-                    };
-                    line.distance_within(q, (T::zero(), length))
+                    let read = crate::census::read_through(*held, (a, b));
+                    read.line.distance_within(q, (T::zero(), read.length))
                 };
                 let rows = rows.line().segment_rows();
                 match ray_walk::on_segment_margin(a, b, q, distance, &rows, band)? {
