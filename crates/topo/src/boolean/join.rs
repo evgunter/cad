@@ -7360,6 +7360,49 @@ mod folded_run_rows {
         assert_eq!(on.order(run, &[]).unwrap(), (run.1, run.0));
     }
 
+    /// **A place is held through a chain of records**: `q` is served by one
+    /// ring vertex with two of the other operand's vertices, and `q̂` with
+    /// the second of them alone, so no one record ties `q` to `q̂`. Red where
+    /// a point key is followed one record and no further.
+    #[test]
+    fn a_run_past_one_place_held_by_two_records_folds_back() {
+        let (mut on, halves) = chain(&[(1.0, 1.0), (3.0, 1.0), (3.0, 2.0), (3.0, 1.0)]);
+        let run = (halves[0], halves[2]);
+        let first = on.red.a.mate(halves[0]).unwrap();
+        let (q, back_at_q) = (
+            on.start(halves[1]),
+            on.red.a.half_edge_end(halves[2]).unwrap(),
+        );
+        let theirs: Vec<_> = on.red.b.vertices().map(|(v, _)| v).take(2).collect();
+        on.tie(run.0, [first, run.0]);
+        on.ring(q, theirs.clone(), Vec::new());
+        on.ring(back_at_q, vec![theirs[1]], Vec::new());
+        assert_eq!(on.order(run, &[]).unwrap(), (run.1, run.0));
+    }
+
+    /// **A straight edge and an arc between the same two places are not one
+    /// segment**: out along a quarter circle and back along its chord, the
+    /// run bounds the circle's segment, counterclockwise. Red where one
+    /// straight edge of a pair is enough to leave both out, so that the tie
+    /// answers, clockwise.
+    #[test]
+    fn a_run_out_along_an_arc_and_back_along_an_edge_winds_by_its_area() {
+        let tol = Tol::witness();
+        let (mut on, halves) = chain(&[(1.0, 1.0), (2.0, 1.0), (3.0, 0.0)]);
+        let body = &mut on.red.a;
+        let home = body.mate(halves[0]).unwrap();
+        let sides = MefSite::Chords {
+            he1: halves[1],
+            he2: body.mate(halves[1]).unwrap(),
+        };
+        body.mef(sides, quarter(false), FaceSurface::Inherit, tol)
+            .unwrap();
+        let run = (halves[0], body.get_half_edge(home).unwrap().prev);
+        assert_eq!(body.cycle_run(run.0, run.1).unwrap().len(), 3);
+        on.tie(run.0, [home, run.0]);
+        assert_eq!(on.order(run, &[]).unwrap(), run);
+    }
+
     /// **An arc left over is not the straight chord between its ends**: the
     /// run `q → t → q → s → q → w` comes down to a quarter circle, and with
     /// `w → q` it bounds the circle's segment, counterclockwise. Red where
