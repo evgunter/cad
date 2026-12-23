@@ -11496,7 +11496,7 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
             // side reads `d`, but where `d` leaves along the arriving
             // bound's ray only the order beside that bound does.
             Sign::Negative => match before {
-                RayPair::Ordered(_) => before_b,
+                RayPair::Ordered(_) | RayPair::Along => before_b,
                 _ => after_a,
             },
             Sign::Zero | Sign::Positive => Ok(false),
