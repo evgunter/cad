@@ -3958,3 +3958,12 @@ their reviewer** for the camera sweep and one judgement: its hollow row looks
 across the caption's whole width now, and by the old reading, straight up from
 the middle, 3 of 34 captions still count as wrong. The lane goes on to main,
 the body and one gate meanwhile.
+
+**05:05Z. 9783 holds main with 9153, read (0c556ca98,
+bf19dfccb).** Both had a check that a creation once per member lands; 9153's
+`DocSession::landing` stays and asks the saved document's check too. The lane
+found that `Doc::bit_eq` does not read the product slot, so every row that
+says "one undo puts it back" with it says nothing about the product. Its row
+goes to DOCTAIL, whose ground `doc.rs` is; 9783's own rows compare the product
+as well and pass. Still waits for 9816 (in its full checks) and the reviewer's
+neighbours.
