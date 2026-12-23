@@ -3960,7 +3960,8 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             carrier,
             interval,
             band,
-        );
+        )
+        .across(edge);
         let reach = reach_read.bounds();
         let station = draft.station();
         let face = |side: crate::readback::EdgeSide, surface| {

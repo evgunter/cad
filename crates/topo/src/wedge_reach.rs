@@ -412,7 +412,7 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
             .get_or_init(|| crate::section_run::Rim::of(self.body, face));
         rim.as_ref()
             .and_then(|rim| rim.run_across(edge, station))
-            .unwrap_or_else(|| Lever::of_consumed_extent(T::zero()))
+            .unwrap_or_else(|| geom_brep::face_run_lever(T::zero()))
     }
 
     /// [`wedge_reach`] of the edge on `carrier` over `interval` between
@@ -764,7 +764,7 @@ fn section_above<T: geom_brep::ScalarLanes>(
             face.length() + ExtentBall::of_cover_from(Some(&edge), at).lever().length()
         }
     };
-    Some(Lever::of_consumed_extent(far))
+    Some(geom_brep::face_run_lever(far))
 }
 
 /// **The farther of two edges' reaches**, each read in its own body (two
@@ -1160,8 +1160,7 @@ mod wedge_reach_rows {
     }
 
     /// **A wedge in band at its vertices' reach and past it at its faces'
-    /// is refused as a straddle** (`geom_brep::DIHEDRAL_WEDGE_ROWS`),
-    /// through the public door (`crate::edge_wedge`). A cylinder sheet
+    /// is refused**, through the public door (`crate::edge_wedge`). A cylinder sheet
     /// 0.01 high spans the whole turn but 0.01, so its vertices stand
     /// within about 0.011 of its ruling at `u = 0`, while its arcs bulge a
     /// diameter away, its curvature arm 1. Its other side is described as
@@ -1169,7 +1168,8 @@ mod wedge_reach_rows {
     /// tangent plane, `θ = 30ε`. The two part by `sin²θ/2`, zero over any
     /// reach, and `sin θ` at the cylinder's arm is past the band: neither a
     /// tangency's description nor a corner's holds, and the wedge is
-    /// refused. A reading of `sin θ` at the vertices' reach would serve it
+    /// refused where the contact over the whole edge reads neither a touch
+    /// nor a crossing. A reading of `sin θ` at the vertices' reach would serve it
     /// as smooth. The body is not valid:
     /// the plane side is bounded by the cylinder's arcs. It is the reach's
     /// two bounds that it holds to the door, as no body of the suites does.
@@ -1233,8 +1233,8 @@ mod wedge_reach_rows {
         match crate::edge_wedge(&body, ruling, band()) {
             Some(geom_brep::WedgeVerdict::InBand(refusal)) => assert_eq!(
                 refusal.diag().predicate,
-                Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle),
-                "refused on the wedge's straddle row"
+                Some("contact_crossing"),
+                "refused by the contact's reader"
             ),
             other => panic!("a straddle of the band, got {other:?}"),
         }

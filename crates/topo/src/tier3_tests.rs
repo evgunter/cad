@@ -1723,9 +1723,9 @@ fn sliver_dihedral_at_rest_is_rejected() {
             )
         })
     };
-    assert!(sliver(ops.struts[2].edge), "the ridge: {errs:?}");
+    assert!(sliver(ops.struts[3].edge), "the ridge: {errs:?}");
     assert!(
-        !sliver(ops.struts[1].edge),
+        !sliver(ops.struts[2].edge),
         "a right angle beside it: {errs:?}"
     );
 }

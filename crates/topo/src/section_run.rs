@@ -182,7 +182,7 @@ impl<T: Decide> Rim<T> {
         } else {
             run
         };
-        (!run.is_poison()).then(|| Lever::of_consumed_extent(run))
+        (!run.is_poison()).then(|| geom_brep::face_run_lever(run))
     }
 }
 
@@ -209,7 +209,7 @@ impl<T: Decide> RimEdge<T> {
     /// `h(c(t₀ + u)) = v·sin u − k·(1 − cos u)`, `v = |c′|`, `k = r·τ`: a
     /// sinusoid with one more zero, at `tan(u/2) = v/k`. There
     /// `c − p = 2v(k·c′ − v·r)/(v² + k²)`, square to `τ`, of length
-    /// `2v·|r × τ|/(v² + k²) = 2ab/(v² + k²)` on semi-axes `a` and `b`,
+    /// `2v²·|r × τ|/(v² + k²) = 2v·ab/(v² + k²)` on semi-axes `a` and `b`,
     /// whose product is the constant `|r × c′|`. A crossing a rounding
     /// past the edge's end counts as the edge's.
     fn conic_again(&self, conic: &impl Conic<T>, station: &Station<T>) -> T {
@@ -218,7 +218,7 @@ impl<T: Decide> RimEdge<T> {
         let v = c1.norm();
         let k = (station.point() - conic.frame().origin()).dot(c1) / v;
         let (a, b) = conic.semi_axes();
-        let again = two * a * b / (v.powi(2) + k.powi(2));
+        let again = two * v * a * b / (v.powi(2) + k.powi(2));
         let u = two * v.atan2(k);
         let (start, end) = self.span;
         let t = station.param();
