@@ -668,6 +668,10 @@ impl StopError {
     /// them here: one that carried the face away from its edge leaves
     /// nothing to read. It is taken off the verdict log, as every read of
     /// the lift is: the lift decides nothing of the body.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a trim's error, lifted once per window for every cell and set asked of it: the run is no one ask's, and the placement past it is decided and recorded where it is asked"
+    )]
     fn derived(
         carrier: &geom::Curve3<Interval>,
         params: (Interval, Interval),

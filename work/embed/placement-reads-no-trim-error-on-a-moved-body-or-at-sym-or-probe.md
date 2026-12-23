@@ -63,6 +63,10 @@ read where its support is bit-identical and derived where it is not).
   off reads ε, which its edges are within.
 - **The vertices' distances from the edge's ends** are measured the same
   way, in place of `max_residual`.
+- **Cost.** A face's trims are lifted once per window and held for every
+  ask of it. A line's or a circle's bound takes 10 to 110 µs, an ellipse's
+  up to 1.4 ms (opt level 1). In all: 1.5 ms of a 1.0 s body, 5.2 ms of a
+  5.6 s one (38 edges), 14 ms of a 35 s row (356 edges).
 - `Sym` and the probe answer that no two values are the same, so they
   derive too, from their brackets.
 
