@@ -91,7 +91,11 @@ impl Route {
         f.node(by.node_as(self.through, "instance"))?;
         if depth.whole() {
             for hop in &self.via {
-                say!(f, " → ", hop.node.as_noun("instance", Some(hop.document)))?;
+                say!(
+                    f,
+                    ", then ",
+                    hop.node.as_noun("instance", Some(hop.document))
+                )?;
             }
         }
         Ok(())
