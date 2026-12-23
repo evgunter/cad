@@ -2024,7 +2024,7 @@ pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
                 match profile::replay(steps, tol) {
                     Ok(lp) => WrittenLoop::Closed(lp),
                     Err(error) => WrittenLoop::Cut {
-                        drawn: drawable_prefix(steps, error.raised_at(), tol),
+                        drawn: drawable_prefix(steps, error.raised_at(), tol).prefix,
                         anchor: loop_anchor(steps),
                     },
                 }
@@ -2071,20 +2071,18 @@ pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
 /// above (each point's `|x| + |y|`): every vertex, every arc's carrier
 /// whole, and a cut loop's anchor.
 fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
-    use profile::ConstructedSegment as S;
     let point = |p: geom_core::Point2<f64>| p.x.abs() + p.y.abs();
-    let segment = |s: &S<f64>| match s {
-        S::Line { .. } => 0.0,
-        S::Arc { arc, .. } => point(arc.centre) + arc.radius.abs(),
-    };
-    let of_loop = |lp: &profile::ConstructedLoop<f64>| {
-        (lp.vertices().iter().map(|&p| point(p)))
-            .chain(lp.segments().iter().map(segment))
+    let of = |vertices: &[geom_core::Point2<f64>], arcs: Vec<Option<geom_core::Arc2<f64>>>| {
+        (vertices.iter().map(|&p| point(p)))
+            .chain((arcs.into_iter().flatten()).map(|arc| point(arc.centre) + arc.radius.abs()))
             .fold(0.0, f64::max)
     };
     let reach = |lp: &super::WrittenLoop| match lp {
-        super::WrittenLoop::Closed(lp) => of_loop(lp),
-        super::WrittenLoop::Cut { drawn, anchor } => (drawn.iter().map(|p| of_loop(&p.replayed)))
+        super::WrittenLoop::Closed(lp) => {
+            of(lp.vertices(), profile::path::prefix::leaving_arcs(lp))
+        }
+        super::WrittenLoop::Cut { drawn, anchor } => (drawn.iter())
+            .map(|p| of(&p.drawn.vertices(), p.drawn.arcs()))
             .chain(anchor.map(point))
             .fold(0.0, f64::max),
         super::WrittenLoop::Unresolved { anchor } => anchor.map_or(0.0, point),
