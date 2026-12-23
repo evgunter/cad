@@ -298,9 +298,7 @@ arc's end counting also where a zero of the locus is certified within ε
 of the carrier's end, on a slice beside it, and a side's where the end,
 moved across onto the side, lands on its stretch at a point the
 boundary pass reads within ε of the plane. So the arc
-spans the carrier (chart edges walked in runs of one sign or monotone,
-an edge on a side of the wall's domain read first for one sign by the
-side's own composite;
+spans the carrier (chart edges walked in runs of one sign or monotone;
 ℝ³ faces by Krawczyk, on the face or, at an edge or corner of the box,
 on the boundary folded across it, so a simple crossing is counted at
 most once wherever on the boundary it falls, a touch never, and a
