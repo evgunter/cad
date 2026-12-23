@@ -196,14 +196,27 @@ pub(crate) enum ContactRefusal {
 }
 
 impl ContactRefusal {
-    /// The refusal as the wedge reads it. A contrary class is a decided
-    /// disagreement, the reader's class against the stations', so it is
-    /// [`MixedStations::Contrary`], not an edge nothing reads.
-    pub(crate) fn wedge(self) -> WedgeRefusal {
+    /// The refusal as the wedge reads it. A crossing read against
+    /// stations whose faces part within the band is a sliver
+    /// ([`sliver_of`]): the angle is one a corner's description holds and
+    /// a tangency's does not, and the bend closes it. Any other contrary
+    /// class is a decided disagreement, the reader's class against the
+    /// stations', so it is [`MixedStations::Contrary`], not an edge
+    /// nothing reads.
+    pub(crate) fn wedge<T: Decide>(
+        self,
+        stations: &[StationRead<'_, T>],
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> WedgeRefusal {
         match self {
             Self::Wedge(refusal) => refusal,
-            Self::Contrary { crossing } => {
-                WedgeRefusal::Mixed(MixedStations::Contrary { crossing })
+            Self::Contrary { crossing: true } => sliver_of(stations, reach, band).map_or(
+                WedgeRefusal::Mixed(MixedStations::Contrary { crossing: true }),
+                WedgeRefusal::InBand,
+            ),
+            Self::Contrary { crossing: false } => {
+                WedgeRefusal::Mixed(MixedStations::Contrary { crossing: false })
             }
         }
     }
@@ -791,7 +804,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         };
         match self
             .contact_class(tangency, stations, reach, band)
-            .map_err(ContactRefusal::wedge)
+            .map_err(|refusal| refusal.wedge(stations, reach, band))
         {
             Ok(None) => verdict,
             Ok(Some(raw)) => match verdict {
@@ -1094,6 +1107,33 @@ impl<T: Decide> WedgeWalk<'_, T> {
             band,
         )
     }
+}
+
+/// **The first station two faces cross at by their angle and touch at by
+/// their parting**: the parting within the band, the sine at the faces'
+/// arm past it, a joint drawn just off tangent. Neither a corner's
+/// description nor a tangency's holds there, so it is the straddle of the
+/// two readings, refused at the wedge. `None` where no station reads so.
+fn sliver_of<T: Decide>(
+    stations: &[StationRead<'_, T>],
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> Option<WedgeEscalation> {
+    let (read, log) = geom_core::k_stats::detached(|| {
+        stations.iter().find_map(|(sample, station, faces)| {
+            crate::parting::parting_and_angle(*faces, station, reach, band)
+                .map(|(parting, angle)| (*sample, parting, angle))
+        })
+    });
+    geom_core::k_stats::splice_superseded(log);
+    let (sample, parting, angle) = read?;
+    let diag = geom_core::k_stats::straddle(
+        crate::dihedral::DIHEDRAL_WEDGE_STRADDLE,
+        parting,
+        angle,
+        band,
+    );
+    Some(WedgeEscalation::from(crate::LeverEscalation::reading(diag)).at_station(sample))
 }
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.

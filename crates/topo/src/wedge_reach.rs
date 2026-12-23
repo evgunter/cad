@@ -604,7 +604,7 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
 
     /// Each face's run from the edge's carrier
     /// ([`WedgeReach::runs_from_edge`]), read once.
-    fn runs(&self) -> [Lever<T>; 2] {
+    pub(crate) fn runs(&self) -> [Lever<T>; 2] {
         *self.runs.get_or_init(|| {
             self.reader
                 .runs_from_edge(self.faces, self.carrier, self.interval)

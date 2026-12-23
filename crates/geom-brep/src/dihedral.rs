@@ -1997,12 +1997,24 @@ pub fn must_carry_over_edge<T: Decide>(
     if let Some(mixed) = MixedStations::class(&class) {
         return MustCarryVerdict::Mixed(mixed);
     }
+    let stations: Vec<_> = reads
+        .iter()
+        .map(|read| (read.sample, read.station, read.faces))
+        .collect();
     match pair_contact_class(s1, s2, carrier, (t0, t1), !crease, reach, band)
-        .map_err(crate::edge_wedge::ContactRefusal::wedge)
+        .map_err(|refusal| refusal.wedge(&stations, reach, band))
     {
         Ok(_) if crease => return MustCarryVerdict::Transverse,
         Ok(_) => {}
         Err(crate::WedgeRefusal::Mixed(mixed)) => return MustCarryVerdict::Mixed(mixed),
+        // A sliver, read at one station.
+        Err(crate::WedgeRefusal::InBand(escalation)) if escalation.rung() == WedgeRung::Wedge => {
+            let read = MustCarryEscalation::from(LeverEscalation::reading(escalation.diag()));
+            return MustCarryVerdict::InBand(match escalation.station() {
+                Some(sample) => read.at_station(sample),
+                None => read,
+            });
+        }
         Err(crate::WedgeRefusal::InBand(escalation)) => {
             return MustCarryVerdict::InBand(MustCarryEscalation::at(
                 MustCarryRung::Span,

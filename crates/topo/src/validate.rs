@@ -9057,7 +9057,7 @@ pub(crate) fn tier3_local_checks_marked<
         // Re-certification runs through the scalar's edge door
         // (`EdgeCurve::reattach`): every check at a certifying scalar, at
         // every door alike, and nothing at a dual, the wedge
-        // levered at the edge's two faces' reach. The edge's locus
+        // the faces' parting over the narrower one's run. The edge's locus
         // certificate is read only where the door compares its support
         // with the edge as it stands, and derived again elsewhere. It meters the chart image the body stores where
         // the op metered it (`Body::stated_pair_image`, an
@@ -9071,14 +9071,12 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         let (t0, t1) = curve.params();
-        let reach = wedges.reach(
-            [sides.plus.face, sides.minus.face],
-            curve.carrier(),
-            (t0, t1),
-        );
-        reaches.insert(edge_key, reach);
         let faces = [sides.plus.face, sides.minus.face];
-        let runs = wedges.runs_from_edge(faces, curve.carrier(), (t0, t1));
+        let reach = wedges
+            .reach(faces, curve.carrier(), (t0, t1))
+            .across(edge_key);
+        let runs = reach.runs();
+        reaches.insert(edge_key, reach);
         for (face, run) in faces.into_iter().zip(runs) {
             facts.keep_edge_run(face, edge_key, run);
         }
@@ -9197,9 +9195,10 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         let (t0, t1) = curve.params();
-        // The wedge is levered at the farther face's extent, never the
-        // edge's own (`crate::wedge_reach`), read once by check 2 under
-        // the same three guards as this loop's.
+        // The wedge is the faces' parting over the narrower one's run
+        // from the edge, never the edge's own length
+        // (`crate::wedge_reach`), read once by check 2 under the same
+        // three guards as this loop's.
         let reach = reaches
             .get(edge_key)
             .map(|r| r.bounds())

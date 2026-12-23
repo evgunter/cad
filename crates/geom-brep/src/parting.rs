@@ -264,6 +264,28 @@ pub(crate) fn decide_parting<T: Decide>(
     ))
 }
 
+/// **A station's parting and its angle read apart**: the parting Zero
+/// from above and the sine at the faces' arm, from below, off zero.
+/// `None` where they do not read so.
+pub(crate) fn parting_and_angle<T: Decide>(
+    faces: [FaceJet<'_, T>; 2],
+    station: &Station<T>,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Option<(Decided, Decided)> {
+    let p = station.point();
+    let [n1, n2] = faces.map(|f| f.normal(p));
+    let sin = n1.cross(n2).norm() / (n1.norm() * n2.norm());
+    let bend = AcrossBend::along(faces, p, station.tangent(), sin);
+    let (parting, _) = decide_parting(sin, bend, reach, Some(station), band).ok()?;
+    let arm = faces
+        .into_iter()
+        .fold(reach, |reach, f| reach.folded(f.arm(p)))
+        .below();
+    let angle = decide_reported(DIHEDRAL_WEDGE_ROWS.name, Margin::levered(sin, arm), band).ok()?;
+    (parting.sign == Sign::Zero && angle.sign == Sign::Positive).then_some((parting, angle))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
