@@ -125,7 +125,7 @@ if __import__('os').path.exists('sl.jsonl'):
         t,st,q,_m=json.loads(l)
         if st=='PASS' or t in _h: continue
         if 'a_thin_slabs_end_face_is_read_whole::' in t: rows.append(['c','','slow set',t,'default',LOC,'BandGap','','a slab built exactly K eps thick, at the band\'s outer edge: its test pins the question\'s own BandGap there, and the gate refuses at the finish first'])
-        elif 'a_lofted_arc_wall_is_a_function_of_the_sections_bulge' in t: rows.append(['a','','slow set',t,'default',LOC,'text only','','red on main nightly 206ab86912'])
+        elif any(x in t for x in('a_lofted_arc_wall_is_a_function_of_the_sections_bulge','a_split_edges_description_carries_the_parents_image')): rows.append(['a','','slow set',t,'default',LOC,'text only','','red on main nightly 206ab86912'])
         elif st in('TIMEOUT','OOM') or st.startswith('KILLED'): rows.append(['t','UNTRACED','slow set',t,'default',LOC,f'no verdict: {st} at {q:.0f} s','','not among the times read from main nightlies'  if not f.main.get(t+'|default') else 'green on main'])
         else: print('UNPLACED',st,t)
 EC='edge-in-a-corner lane, plain gate 300744510a, 2026-12-23'
@@ -136,6 +136,17 @@ rows+=[['a','','slow set','topo tongue_rows::at_interval::rows::the_control_tong
 for r in rows:
     if r[0]=='c' and any(x in r[3] for x in ('the_plate_built_far_off_the_origin','sym_9_the_brackets_leaf','sym_9_the_drive_writes')): r[8]+='; passes on the gate 300744510a'
     if r[0]=='c' and 'the_public_surface_door_is_read_only' in r[3]: r[8]+='; no such call left at 300744510a, by its source'
+H1='CI 51282336056, merged gate eb80d42a811, 2026-12-23'
+for t,c,rf,why in [('a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume','UNTRACED','BandGap','green on main'),
+('operand_gate_support_plates::plates_at_the_exact_support_of_a_frustum_and_a_torus_are_right_at_every_op','UNTRACED','BandGap','green on main; a bracket of 0 to 200, as a stalled reading leaves'),
+('a_plane_moved_to_a_cone_apex::a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op','CONE-APEX','Departure at Edge','no main time read'),
+('a_plane_moved_to_a_cone_apex::a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op','CONE-APEX','Departure at Edge','no main time read'),
+('a_rod_down_the_donuts_tube_answers_its_chord_integral::a_rod_down_the_tubes_inner_side_answers_each_volume_its_chord_integral_does','UNTRACED','Departure at Edge','no main time read')]:
+    rows.append(['b',c,'slow set','sweep::all '+t,'default',H1,rf,'','never reached by the tip probes; '+why])
+rows.append(['a','','slow set','sweep::all a_sheath_grafted_on_its_blade::a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim','default',H1,'text only','','red on main nightly 206ab86912'])
+_h={r[3] for r in rows}
+for m in re.finditer(r'^\s+TIMEOUT \[\s*[\d.]+s\] \([ \d/]+\) (\S+ \S+)$',open('logs/p_h1.txt',errors='replace').read(),re.M):
+    if m[1] not in _h: _h.add(m[1]); rows.append(['t','UNTRACED','slow set',m[1],'default',H1,'no verdict in 900 s','','green on main' if f.main.get(m[1]+'|default') else 'not among the times read from main nightlies'])
 K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
 for r in rows:
     if 'a_thin_lemons_lune_and_half' in r[3]: r[4]='default/1e-6'; r[5]+='; '+K94
