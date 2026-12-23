@@ -1,5 +1,5 @@
 //! **The pieces of a line edge lying in a planar face, at the sweep**
-//! ([`super::settle_in_plane`]).
+//! ([`super::settle_in_face`]).
 //!
 //! The poses are an edge in a wall: a triangular prism's apex edge on
 //! `y = 0.5`, beside a brick over `y ∈ [0.5, 1.5]` whose face `y = 0.5`
@@ -11,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{
-    ContactAcc, InPlane, PendingRow, SweepKnobs, SweepStrategy, settle_in_plane, sweep_and_settle,
+    ContactAcc, InFace, PendingRow, SweepKnobs, SweepStrategy, settle_in_face, sweep_and_settle,
 };
 use crate::boolean::{
     Cell, EfContact, GluedPairs, Operand, ReductionContacts, VfContact, VvContact,
@@ -279,13 +279,13 @@ fn an_end_resting_in_the_face_holds_its_piece() {
             ),
         );
     }
-    acc.in_plane.push(InPlane {
+    acc.in_face.push(InFace {
         x_is: Operand::A,
         fragment: edge,
         mark: acc.splits.mark(Operand::A),
         face: top,
     });
-    settle_in_plane([&lid, &u], &mut acc, band()).expect("the settle reads no midpoint");
+    settle_in_face([&lid, &u], &mut acc, band()).expect("the settle reads no midpoint");
     let (records, _) = acc.finish();
     assert_eq!(
         records
