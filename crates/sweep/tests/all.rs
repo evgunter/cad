@@ -1698,3 +1698,5 @@ mod completion_refuses_a_stale_row;
 mod separation_reads_turned_directions;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
+#[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
+mod two_curved_rims_tangent_at_a_vertex_alone;
