@@ -356,7 +356,7 @@ impl<T: Decide> SphereFaceRegion<T> {
                         // Along the normal, or aimed at `p` or its antipode:
                         // no tangent direction to cast.
                         Ok(Sign::Zero | Sign::Negative) => Err(RayFault::Unread),
-                        Err(diag) => Err(RayFault::InBand(RegionRefusal::Escalated(diag))),
+                        Err(diag) => Err(RayFault::InBand(RegionRefusal::Escalated(diag.erased()))),
                     }
                 }
                 Probe::Path(path) => region::read_path(self, foot, path, band),
@@ -534,7 +534,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         ) {
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) => return Err(RayFault::Unread),
-            Err(diag) => return Err(RayFault::InBand(RegionRefusal::Escalated(diag))),
+            Err(diag) => return Err(RayFault::InBand(RegionRefusal::Escalated(diag.erased()))),
         }
         let side = if first_forward { side } else { -side };
         let cos = a.dot(b);
@@ -580,8 +580,13 @@ impl<T: geom::StoresFoot> Region<T> for SphereFaceRegion<T> {
 impl<T: geom::StoresFoot> Legs<T> for SphereFaceRegion<T> {
     type Course = Round<T>;
 
-    const SIDE_ROWS: (&'static str, &'static str) =
-        (SphereRegionRead::Order.key(), SphereRegionRead::Cross.key());
+    type Row = SphereRegionRead;
+
+    const AT: SphereRegionRead = SphereRegionRead::At;
+
+    const COMPONENT: SphereRegionRead = SphereRegionRead::Component;
+
+    const SIDE_ROWS: (SphereRegionRead, SphereRegionRead) = (SphereRegionRead::Order, SphereRegionRead::Cross);
 
     fn lever(&self) -> T {
         self.radius

@@ -3415,11 +3415,11 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
     let answered = watch.finish();
     let read: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
     assert!(
-        read.contains(&crate::side_reader::SIDE)
+        read.contains(&crate::side_reader::SideAtInfinityRead::Side.key())
             && !read.contains(&SolidPointRead::AtInfinity.key())
             && answered
                 .iter()
-                .any(|a| a.name == crate::side_reader::SIDE && a.at < 6),
+                .any(|a| a.name == crate::side_reader::SideAtInfinityRead::Side.key() && a.at < 6),
         "the far probe must be answered at infinity by an aimed ray, got {read:?}, {answered:?}"
     );
     assert_eq!(validate_geometric(&body, tol), Ok(()));

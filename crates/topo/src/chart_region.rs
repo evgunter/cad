@@ -1542,7 +1542,7 @@ fn carrier_agreement<T: geom_brep::ScalarLanes + Bounds>(
     match decide_magnitude(ChartRegionRead::CarrierTilt, Margin::of(worst), band) {
         Ok(Magnitude::Zero) => Ok(()),
         Ok(Magnitude::Positive) => Err(ChartRegionError::CarrierTilt),
-        Err(diag) => Err(ChartRegionError::Escalated(diag)),
+        Err(diag) => Err(ChartRegionError::Escalated(diag.erased())),
     }
 }
 
@@ -1810,20 +1810,20 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     }
     // A gate over a SIGNED margin (the radius difference): either
     // definite sign is a genuine "definitely apart".
-    let signed_gate = |name: &'static str, margin: Margin<T>| -> Result<(), ChartRegionError> {
+    let signed_gate = |name: ChartRegionRead, margin: Margin<T>| -> Result<(), ChartRegionError> {
         match decide(name, margin, gate_band) {
             Ok(Sign::Zero) => Ok(()),
             Ok(_) => Err(ChartRegionError::CarrierTilt),
-            Err(diag) => Err(ChartRegionError::Escalated(diag)),
+            Err(diag) => Err(ChartRegionError::Escalated(diag.erased())),
         }
     };
     // A gate over an UNSIGNED margin (a norm, or a max of norms from
     // zero): a magnitude, with no negative sign.
-    let norm_gate = |name: &'static str, margin: Margin<T>| -> Result<(), ChartRegionError> {
+    let norm_gate = |name: ChartRegionRead, margin: Margin<T>| -> Result<(), ChartRegionError> {
         match decide_magnitude(name, margin, gate_band) {
             Ok(Magnitude::Zero) => Ok(()),
             Ok(Magnitude::Positive) => Err(ChartRegionError::CarrierTilt),
-            Err(diag) => Err(ChartRegionError::Escalated(diag)),
+            Err(diag) => Err(ChartRegionError::Escalated(diag.erased())),
         }
     };
     signed_gate(ChartRegionRead::CylinderRadius, Margin::of(a_radius - b_radius))?;
@@ -1848,7 +1848,7 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
         Margin::levered(a.axis().dot(b.axis()), below),
         band,
     )
-    .map_err(ChartRegionError::Escalated)?
+    .map_err(|e| ChartRegionError::Escalated(e.erased()))?
     .unit();
     let w_a = a.v_ref();
     // atan2: turn — the angle between two directions, atan2(cross, dot)
@@ -2127,7 +2127,7 @@ fn band_overlap<T: Decide + Bounds>(
         Ok(Sign::Positive) => {}
         Ok(Sign::Negative) => return Ok(ChartOverlap::Empty),
         Ok(Sign::Zero) => return Err(ChartRegionError::TouchingBoundary),
-        Err(diag) => return Err(ChartRegionError::Escalated(diag)),
+        Err(diag) => return Err(ChartRegionError::Escalated(diag.erased())),
     }
     // The overlap band, metred: width τ·r, height h (both faces are
     // full-period bands, so the quotient overlap IS the band — exact;
@@ -2151,7 +2151,7 @@ fn band_overlap<T: Decide + Bounds>(
     let area_margin = Margin::over_lever(net_2a, tot_p);
     decide_positive(ChartRegionRead::CylinderBandArea, area_margin, band)
         .map(|()| ChartOverlap::PositiveArea)
-        .map_err(ChartRegionError::Escalated)
+        .map_err(|e| ChartRegionError::Escalated(e.erased()))
 }
 
 /// **The interior-witness rung** — `true` when the candidate schedule
@@ -3158,7 +3158,7 @@ pub(crate) fn gate_arm_as<N: geom_core::decision::Names, T: Decide>(
     match decide(name, Margin::of(arm), band) {
         Ok(Sign::Positive) => Ok(arm),
         Ok(Sign::Zero | Sign::Negative) => Err(ArmGate::Unbounded),
-        Err(diag) => Err(ArmGate::Escalated(diag)),
+        Err(diag) => Err(ArmGate::Escalated(N::erase(diag))),
     }
 }
 
@@ -3292,7 +3292,7 @@ pub(crate) fn cyl_wrap_whole<T: Decide>(
     let rows = TurnRows::exact(ChartRegionRead::CylinderWrap);
     Period::angle()
         .whole_turn(rows, span, Exact::new(radius), band)
-        .map_err(|undecided| ChartRegionError::Escalated(undecided.diag))
+        .map_err(|undecided| ChartRegionError::Escalated(undecided.diag.erased()))
 }
 
 /// Whether a face pair's azimuth hull is definitely over one turn at
@@ -3306,7 +3306,7 @@ pub(crate) fn seam_span_over<T: Decide>(
     Period::angle()
         .not_over(rows, span, Exact::new(radius), band)
         .map(|not_over| !not_over)
-        .map_err(|undecided| ChartRegionError::Escalated(undecided.diag))
+        .map_err(|undecided| ChartRegionError::Escalated(undecided.diag.erased()))
 }
 
 /// Shoelace + perimeter of a chart polygon (evaluation lane): `2A`
@@ -3374,7 +3374,7 @@ impl<T: Decide + Bounds> ScaledFace<T> {
                     Ok((poly, T::zero() - twice_area, perimeter))
                 }
                 Ok(Sign::Zero) => Err(ChartRegionError::DegenerateLoop { face, r#loop: lk }),
-                Err(diag) => Err(ChartRegionError::Escalated(diag)),
+                Err(diag) => Err(ChartRegionError::Escalated(diag.erased())),
             }
         };
         let (outer, outer_2a, outer_p) = orient(scale(&uv.outer), face_data.outer)?;
@@ -3484,12 +3484,12 @@ fn matched_area<T: Decide>(
         }
     }
     if let Some(diag) = unsettled {
-        return Err(undecided(diag));
+        return Err(undecided(diag.erased()));
     }
     let width = Margin::over_lever(net_2a - gap * perimeter, tot_p);
     decide_positive(ChartRegionRead::Area, width, band)
         .map(|()| Sign::Positive)
-        .map_err(undecided)
+        .map_err(|e| undecided(e.erased()))
 }
 
 /// The trilean 2-D point-in-polygon verdict — [`crate::ray_walk`]'s
@@ -3741,7 +3741,7 @@ fn proper_crossings<T: Decide>(
                         band,
                     )
                 })
-                .map_err(escalate)?;
+                .map_err(|e| escalate(e.erased()))?;
             let (t, u, d_sign) = match meet {
                 geom_core::LineMeet::Cross { t, s: u, turn, .. } => (t, u, turn),
                 geom_core::LineMeet::Parallel { .. } => {
@@ -3767,7 +3767,7 @@ fn proper_crossings<T: Decide>(
                         Margin::of(off_a.max(off_b)),
                         band,
                     )
-                    .map_err(escalate)?
+                    .map_err(|e| escalate(e.erased()))?
                     {
                         Sign::Zero => {
                             // Collinear: do the spans share length?
@@ -3781,7 +3781,7 @@ fn proper_crossings<T: Decide>(
                                 Margin::of(overlap),
                                 band,
                             )
-                            .map_err(escalate)?
+                            .map_err(|e| escalate(e.erased()))?
                             {
                                 Sign::Positive => return Err(ChartRegionError::TouchingBoundary),
                                 _ => continue,
@@ -3820,7 +3820,7 @@ fn proper_crossings<T: Decide>(
                 continue;
             }
             if let Some(diag) = indeterminate {
-                return Err(ChartRegionError::Escalated(diag));
+                return Err(ChartRegionError::Escalated(diag.erased()));
             }
             if outcomes.contains(&Sign::Zero) {
                 return Err(ChartRegionError::TouchingBoundary);
@@ -3919,7 +3919,7 @@ fn intersection_pieces<T: Decide + Bounds>(
             let edge_len = (poly[(ei + 1) % poly.len()] - poly[ei]).norm();
             let sep = Margin::metered(fj - fi, InfSpeed::new(edge_len));
             decide_positive(ChartRegionRead::CrossOrder, sep, band)
-                .map_err(ChartRegionError::Escalated)?;
+                .map_err(|e| ChartRegionError::Escalated(e.erased()))?;
         }
         Ok(idx)
     };
@@ -4281,7 +4281,7 @@ fn shared_width<T: Decide>(
     // [`ChartOverlap::PositiveArea`] — the claim is written to what
     // this margin establishes, not past it.
     let area_margin = Margin::over_lever(net_2a, tot_p);
-    decide_positive(ChartRegionRead::Area, area_margin, band)
+    decide_positive(ChartRegionRead::Area, area_margin, band).map_err(geom_core::decision::Escalation::erased)
 }
 
 /// The uniform relation of polygon `of`'s region to polygon `to`'s,

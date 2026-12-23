@@ -94,7 +94,7 @@
 //! arcs of its walk ([`run_holders`], [`arc_holders`]), mints after
 //! them, at the copy the innermost fan among them took its germs to.
 
-use crate::boolean::sectors::SectorRead;
+use crate::boolean::sectors::SectorPairRead;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Margin, Sign, Vec3};
@@ -408,7 +408,7 @@ fn moved_ray<T: geom_brep::ScalarLanes>(
         Margin::levered(m.dot(m_moved), a[moved.a].span()),
         band,
     )
-    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))
+    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased()))
 }
 
 /// **The record of a germ tangent to a bound of its sector**, read in
@@ -1950,7 +1950,7 @@ fn beside_order<T: Decide>(
             Margin::levered(n.dot(x), s.arm),
             band,
         )
-        .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))
+        .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased()))
     };
     let flush = |b: [Vec3<T>; 2]| -> Result<Option<Vec3<T>>, BooleanError> {
         Ok(match [off(b[0])?, off(b[1])?] {
@@ -2009,7 +2009,7 @@ fn walks_after<T: Decide>(
     match s.apex() {
         Some(apex) => {
             crate::validate::decide(InsertRead::SharedCutOrder, fan_turn(s, apex, x, y), band)
-                .map_err(refuse)
+                .map_err(|e| refuse(e.erased()))
         }
         // The star's one sine of two germs' order.
         None => match crate::star::turn((x, y), s.tangent().vec(), s.arm, band)
@@ -2639,7 +2639,7 @@ fn walk_faces_first<T: Decide>(
             band,
         )
         .map(|sign| sign == geom_core::NonzeroSign::Negative)
-        .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag));
+        .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased()));
     }
     // The germs are read from the corner's arrival bound: the arrival
     // edge's departure from the vertex, which a germ leaving along a
@@ -3075,7 +3075,7 @@ mod tests {
     #[test]
     fn a_walk_off_the_run_answers_past_a_nesting_in_band_never_past_a_fault() {
         let diag = crate::validate::decide(
-            SectorRead::Crescent,
+            SectorPairRead::Crescent,
             geom_core::Margin::of({
                 let band = Band::linear(Tol::witness()).unwrap();
                 0.5 * (band.zero() + band.escalate())

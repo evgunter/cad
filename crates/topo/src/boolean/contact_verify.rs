@@ -455,6 +455,7 @@ pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
         let arm = geom_brep::folded_lever(s1, s2, p, across);
         let bend = Margin::sagitta(tangent_jet(s1, s2, p, tau).kappa_rel, arm);
         crate::validate::decide(ContactVerifyRead::BendSign, bend, band)
+            .map_err(geom_core::Escalation::erased)
     }))
 }
 
@@ -727,7 +728,7 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
         Ok(Decided { .. }) => Err(TangentVerdict::NotCertifiable(
             Uncertified::WitnessUnbounded,
         )),
-        Err(diag) => Err(TangentVerdict::InBand(diag)),
+        Err(diag) => Err(TangentVerdict::InBand(diag.erased())),
     }
 }
 
@@ -857,6 +858,7 @@ fn tangent_pass<T: Decide>(
             SecondArm::Beside(_) => sag_arm.map(|sag_arm| {
                 let so = Margin::sagitta(jet.kappa_rel.abs() - drift, sag_arm);
                 crate::validate::decide_reported(ContactVerifyRead::SecondOrder, so, band)
+                    .map_err(geom_core::Escalation::erased)
             }),
         });
         let positive = matches!(
@@ -930,7 +932,7 @@ fn tangent_pass<T: Decide>(
             Ok(_) => {}
             // First-order tangency is must-verify-DEFINITE (C4's first
             // list): an in-band angular defect escalates.
-            Err(diag) => return Err(Unsettled::InBand(diag)),
+            Err(diag) => return Err(Unsettled::InBand(diag.erased())),
         }
         // (3′) The senses, at a sample read tangent. A contact's outward
         // normals must point at each other, since aligned normals on a
@@ -989,7 +991,7 @@ fn tangent_pass<T: Decide>(
                         ..
                     }) => {}
                     Ok(by) => return Err(ruled(TangentRow::Overlap, by)),
-                    Err(diag) => return Err(Unsettled::InBand(diag)),
+                    Err(diag) => return Err(Unsettled::InBand(diag.erased())),
                 }
             }
             Ok(Decided {
@@ -1006,7 +1008,7 @@ fn tangent_pass<T: Decide>(
                     decided,
                     band,
                     geom_core::SizedPass::Positive,
-                )));
+                ).erased()));
             }
             Err(diag) => return Err(Unsettled::InBand(diag)),
         }
@@ -1057,7 +1059,7 @@ fn touching<T: Decide>(
             sign: Sign::Zero, ..
         }) => Ok(separation),
         Ok(by) => Err(ruled(TangentRow::Gap, by)),
-        Err(diag) => Err(Unsettled::InBand(diag)),
+        Err(diag) => Err(Unsettled::InBand(diag.erased())),
     }
 }
 

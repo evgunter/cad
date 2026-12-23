@@ -335,9 +335,9 @@ impl<T: Decide> TorusFaceRegion<T> {
         let rho = (x.powi(2) + y.powi(2)).sqrt();
         if self.apex.is_none() {
             crate::validate::decide_positive(TorusRegionRead::FrameRadius, Margin::of(rho), band)
-                .map_err(RegionRefusal::Escalated)?;
+                .map_err(|e| RegionRefusal::Escalated(e.erased()))?;
         } else if crate::validate::decide(TorusRegionRead::FrameRadius, Margin::of(rho), band)
-            .map_err(RegionRefusal::Escalated)?
+            .map_err(|e| RegionRefusal::Escalated(e.erased()))?
             == geom_core::Sign::Zero
         {
             return Ok(None);
@@ -513,7 +513,7 @@ fn on_the_sheet<N: geom_core::decision::Names, T: Decide>(
     row: N,
     band: Band,
 ) -> Result<(), Fault> {
-    match crate::validate::decide(row, Margin::of(margin), band).map_err(region::in_band)? {
+    match crate::validate::decide(row, Margin::of(margin), band).map_err(|e| region::in_band(N::erase(e)))? {
         geom_core::Sign::Positive => Ok(()),
         geom_core::Sign::Zero | geom_core::Sign::Negative => Err(crate::ray_walk::RayFault::Graze),
     }
@@ -522,8 +522,13 @@ fn on_the_sheet<N: geom_core::decision::Names, T: Decide>(
 impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
     type Course = Round<T>;
 
-    const SIDE_ROWS: (&'static str, &'static str) =
-        (TorusRegionRead::Order.key(), TorusRegionRead::Cross.key());
+    type Row = TorusRegionRead;
+
+    const AT: TorusRegionRead = TorusRegionRead::At;
+
+    const COMPONENT: TorusRegionRead = TorusRegionRead::Component;
+
+    const SIDE_ROWS: (TorusRegionRead, TorusRegionRead) = (TorusRegionRead::Order, TorusRegionRead::Cross);
 
     fn lever(&self) -> T {
         self.minor
@@ -1337,7 +1342,7 @@ mod tests {
         let rho = R + MINOR * f64::cos(v);
         leg.end = Some(region::End {
             place: rho * 0.8 - 5e-9,
-            row: <TorusFaceRegion<f64> as Legs<f64>>::TorusRegionRead::At.key(),
+            row: <TorusFaceRegion<f64> as Legs<f64>>::AT.key(),
             open: false,
         });
         let got = region::landings(&region, &side, &leg, b).unwrap();
@@ -1348,7 +1353,7 @@ mod tests {
         let placed = leg.values().place(
             y,
             reach,
-            <TorusFaceRegion<f64> as Legs<f64>>::TorusRegionRead::At.key(),
+            <TorusFaceRegion<f64> as Legs<f64>>::AT.key(),
             b,
         );
         assert!(

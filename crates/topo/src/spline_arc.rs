@@ -192,7 +192,7 @@ fn all_as<N: geom_core::decision::Names, T: Decide>(
     band: Band,
 ) -> bool {
     xs.into_iter()
-        .all(|x| decide(row, Margin::of(x), band) == Ok(sign))
+        .all(|x| decide(row, Margin::of(x), band).is_ok_and(|s| s == sign))
 }
 
 #[cfg(test)]

@@ -256,7 +256,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
                 ),
                 band,
             )
-            .map_err(&on_face)?
+            .map_err(|e| (&on_face)(e.erased()))?
         };
         // An end on both planes is an operand vertex at a node: recorded
         // as the endpoint posture records an end, and tagged, where this
@@ -486,7 +486,7 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
                 Err(diag) => {
                     return Err(BooleanError::Escalated {
                         decision: BooleanDecision::VertexOnVertex,
-                        diag,
+                        diag: diag.erased(),
                     });
                 }
             }
@@ -514,7 +514,7 @@ fn plane_side<T: Decide>(
         Margin::of((p - centre).dot(normal)),
         band,
     )
-    .map_err(on_face)
+    .map_err(|e| on_face(e.erased()))
 }
 
 /// What raises a plane distance in band: the end or vertex may lie on
@@ -598,7 +598,7 @@ fn passes<T: geom_brep::ScalarLanes>(
         Ok(sign) => Ok(sign != Sign::Positive),
         Err(diag) => Err(BooleanError::Escalated {
             decision: BooleanDecision::VertexOnVertex,
-            diag,
+            diag: diag.erased(),
         }),
     };
     for (&t, &at) in reads.roots[0].iter().zip(&reads.at_node) {
@@ -814,7 +814,7 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
                     Coincide::EdgeOnCurvedFace,
                     read(Coincide::EdgeOnCurvedFace),
                 ),
-                diag,
+                diag: diag.erased(),
             });
         }
     }

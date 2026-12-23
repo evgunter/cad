@@ -2194,7 +2194,7 @@ impl<S: Decide<Value = S>> Trim<S> {
             ) {
                 Ok(Sign::Positive) => {}
                 Ok(_) => return Err(None),
-                Err(diag) => return Err(Some(diag)),
+                Err(diag) => return Err(Some(diag.erased())),
             }
         }
         Ok(())

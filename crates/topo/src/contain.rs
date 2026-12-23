@@ -715,7 +715,7 @@ pub(crate) fn loop_circle<T: Decide>(
                 match decide(ContainRead::DiscCarrier, Margin::of(d), band) {
                     Ok(Sign::Zero) => Rung::Passes,
                     Ok(Sign::Positive | Sign::Negative) => Rung::Answers(()),
-                    Err(diag) => Refusal::Margin(diag).rung(diag),
+                    Err(diag) => Refusal::Margin(diag.erased()).rung(diag),
                 }
             }
             // A line, a non-circular conic, a spiric or a spline, or null
@@ -734,7 +734,7 @@ pub(crate) fn loop_circle<T: Decide>(
     match off {
         Climb::Answered { .. } => Ok(None),
         Climb::Passed => Ok(Some(c)),
-        Climb::Undecided(diag) => Err(ContainError::on(ContainDecision::OneCircle, diag)),
+        Climb::Undecided(diag) => Err(ContainError::on(ContainDecision::OneCircle, diag.erased())),
     }
 }
 
@@ -916,7 +916,7 @@ fn cycles_pre_pass<T: geom::StoresFoot>(
                 );
                 let gap = |c: Point3<T>, v: Point3<T>| {
                     decide_magnitude_reported(ContainRead::ArcEndVertex, Margin::norm3(v - c), band)
-                        .map_err(|diag| ContainError::on(ContainDecision::ArcEnd, diag))
+                        .map_err(|diag| ContainError::on(ContainDecision::ArcEnd, diag.erased()))
                 };
                 let gaps = [[gap(c0, v0)?, gap(c0, v1)?], [gap(c1, v0)?, gap(c1, v1)?]];
                 return Err(ContainError::ArcEndClearOfCorners(Box::new(ArcEndGaps {
@@ -1051,7 +1051,7 @@ pub(crate) fn face_placement_charted<N: geom_core::decision::Names, T: geom_brep
         ) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => return Ok((CurvedPlacement::OffCarrier, None)),
-            Err(diag) => return Err(PlacementError::OnPlane(diag)),
+            Err(diag) => return Err(PlacementError::OnPlane(N::erase(diag))),
         }
     }
     placement_unheld(body, face, q, band)
@@ -1281,7 +1281,7 @@ fn sphere_face_containment<T: geom_brep::ScalarLanes>(
         ) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => return Ok(CurvedPlacement::OffCarrier),
-            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag)),
+            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
         }
     }
     let region = match crate::sphere_region::sphere_face_region(body, face) {
@@ -1414,7 +1414,7 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
         match decide(ContainRead::CurvedCarrier, Margin::of(elevation), band) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => return Ok(CurvedPlacement::OffCarrier),
-            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag)),
+            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
         }
     }
     let region = match crate::torus_region::torus_face_region(body, face) {
@@ -1451,7 +1451,7 @@ fn ruled_face_containment<T: geom_brep::ScalarLanes>(
         match decide(ContainRead::CurvedCarrier, Margin::of(elevation), band) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => return Ok(CurvedPlacement::OffCarrier),
-            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag)),
+            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
         }
     }
     let region = match crate::ruled_region::ruled_face_region(body, face) {
@@ -1531,7 +1531,7 @@ pub(crate) fn one_vertex_at<T: Decide>(
 ) -> Result<Option<MarginDiag>, Indeterminate> {
     let distance = geom_core::Margin::norm3(p - q);
     let (magnitude, margin) =
-        geom_core::k_stats::decide_magnitude_reported(ContainRead::Vertex, distance, band)?;
+        geom_core::k_stats::decide_magnitude_reported(ContainRead::Vertex, distance, band).map_err(geom_core::decision::Escalation::erased)?;
     Ok((magnitude == geom_core::k_stats::Magnitude::Zero).then_some(margin))
 }
 

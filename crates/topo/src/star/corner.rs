@@ -286,7 +286,7 @@ pub(crate) fn corner_holds<N: geom_core::decision::Names, T: Decide, E>(
     n: Vec3<T>,
     band: Band,
 ) -> Result<Holds, E> {
-    let sign = |name, x: T, arm: CornerArm<T>| {
+    let sign = |name: N, x: T, arm: CornerArm<T>| {
         arm.decide_levered((name, names.straddle()), x, band)
             .map_err(&refuse)
     };

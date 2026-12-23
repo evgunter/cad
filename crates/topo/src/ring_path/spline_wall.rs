@@ -30,6 +30,7 @@
 
 use std::sync::Arc;
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
 use super::{PathRefusal, PieceSpan, SplineArc, charge, pairs_parity, resolution, spline_flips};
@@ -182,7 +183,7 @@ impl<V: Decide<Value = V>> SplineWall<V> {
             decide(SplineWallPathRead::Foot, Margin::of(off.norm()), band)
                 .map(|sign| sign == Sign::Zero)
         };
-        if !(on_wall(from, a)? && on_wall(to, b)?) {
+        if !(on_wall(from, a).map_err(Escalation::erased)? && on_wall(to, b).map_err(Escalation::erased)?) {
             return Ok(Vec::new());
         }
         let mut stored = vec![from, to];
@@ -210,7 +211,7 @@ impl<V: Decide<Value = V>> SplineWall<V> {
                 SplineWallPathRead::Arrival,
                 Margin::of(charge(extent.length(), slack)),
                 band,
-            )?;
+            ).map_err(Escalation::erased)?;
             Ok((arrives != Sign::Zero).then(|| WallPath {
                 pieces: [lead, arriving],
                 arrival: arrival.normalize(),

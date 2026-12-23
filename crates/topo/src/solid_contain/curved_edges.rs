@@ -115,7 +115,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
         .fold((first, first), |(lo, hi), &(s, _)| (lo.min(s), hi.max(s)));
     // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
     if geom_core::k_stats::decide_magnitude(rows.order(), Margin::of(hi - lo), band)
-        == Ok(geom_core::k_stats::Magnitude::Positive)
+        .is_ok_and(|m| m == geom_core::k_stats::Magnitude::Positive)
     {
         return Folded::Grazes(vec![lo, hi]);
     }
@@ -442,7 +442,7 @@ fn nearest<N: geom_core::decision::Names, T: Decide>(
                 Margin::of((t - at).abs() - (u - at).abs()),
                 band,
             )
-            .map_err(Undecided::of)?;
+            .map_err(|e| Undecided::of(N::erase(e)))?;
         }
         Ok(if signs[0] == signs[1] {
             signs[0]

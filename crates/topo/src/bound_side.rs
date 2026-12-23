@@ -1344,7 +1344,7 @@ impl<T: Decide> Tie<T> {
                         Side::Above => geom_core::SizedPass::Positive,
                         Side::Below => geom_core::SizedPass::Negative,
                     },
-                )))
+                ).erased()))
             }
             _ => Ok(Descent::Leaves(side)),
         }

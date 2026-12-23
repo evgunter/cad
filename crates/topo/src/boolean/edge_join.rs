@@ -121,6 +121,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 
 use super::ops::{Descendants, describe_minted_edges};
@@ -558,7 +559,7 @@ pub(super) fn singular_at<T: Decide>(
     };
     let arm = points.fold((p - first).norm(), |d, (_, x)| d.min((p - x).norm()));
     geom_core::k_stats::decide(EdgeJoinRead::RegularPoint, Margin::of(arm), band)
-        .map(|sign| sign != Sign::Positive)
+        .map(|sign| sign != Sign::Positive).map_err(Escalation::erased)
 }
 
 /// What `e`'s carrier holds at its end `w`, decided ([`crease_at`]).
@@ -623,7 +624,7 @@ fn crease_read<T: Decide>(
             Ok(Sign::Zero) => return Ok(Crease::Decided),
             Ok(Sign::Positive | Sign::Negative) => {}
             Err(why) => {
-                undecided.get_or_insert(why);
+                undecided.get_or_insert(why.erased());
             }
         }
     }
@@ -1061,7 +1062,7 @@ fn one_carrier<T: geom::StoresFoot>(
             Ok(past) if past == away => {}
             Ok(_) => return Ok(OneCarrier::Off),
             Err(why) => {
-                undecided.get_or_insert(why.into());
+                undecided.get_or_insert(why.erased().into());
             }
         }
     }

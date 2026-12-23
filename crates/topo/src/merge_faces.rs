@@ -3496,7 +3496,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                         decided,
                         band,
                         LOOP_WINDING.passes,
-                    ),
+                    ).erased(),
                 });
             }
             ([], None, Some(r#loop)) => OutlineVerdict::UnsupportedWinding { r#loop },

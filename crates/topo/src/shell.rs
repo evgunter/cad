@@ -373,6 +373,7 @@
 //! bodies OTHER producers hand the same predicate, which is where
 //! check 9 does its work.
 
+use geom_core::decision::Escalation;
 use geom_core::UnitVec3;
 use geom_core::k_stats::{decide, gate_measured};
 use geom_core::ladder::{Answering, Climb, FreeOf, Rung, Undecided, argmin_decided, climb};
@@ -1726,7 +1727,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     let verdict = match decide(ShellRead::Thickness, Margin::of(size.get()), band) {
         Ok(Sign::Positive) => None,
         Ok(Sign::Zero) => Some(ThicknessVerdict::Zero),
-        Err(why) => Some(ThicknessVerdict::Undecided(why)),
+        Err(why) => Some(ThicknessVerdict::Undecided(why.erased())),
         Ok(Sign::Negative) => unreachable!(
             "topo::ShellRead::Thickness decided a minted size negative: the mint admits only a size \
              above zero somewhere"
@@ -3039,7 +3040,7 @@ fn winds_once<T: Decide>(
         return Ok(false);
     };
     let lever = chart.radial(first);
-    if decide(ShellRead::ChartLever, Margin::of(lever), band)? != Sign::Positive {
+    if decide(ShellRead::ChartLever, Margin::of(lever), band).map_err(Escalation::erased)? != Sign::Positive {
         return Ok(false);
     }
     let mut winding = T::zero();
@@ -3051,7 +3052,7 @@ fn winds_once<T: Decide>(
     // Once round is `±τ` and a cycle that comes back is `0`: the
     // margin is the distance from half a turn, in metres.
     let past_half = (winding.abs() - T::pi()) * lever;
-    Ok(decide(ShellRead::ChartWinds, Margin::of(past_half), band)? == Sign::Positive)
+    Ok(decide(ShellRead::ChartWinds, Margin::of(past_half), band).map_err(Escalation::erased)? == Sign::Positive)
 }
 
 /// Whether the chart `faces` wear WRAPS its period: some cycle of their
@@ -3552,7 +3553,7 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
             Margin::of((s_end - s_start) * scale),
             band,
         )
-        .map_err(|source| ShellError::Escalated { source })?;
+        .map_err(|source| ShellError::Escalated { source: source.erased() })?;
         if sign != Sign::Positive {
             return Err(not_expressible(
                 "the cavity counterpart's corners lie on the designated chart's seam in the \
@@ -3778,7 +3779,7 @@ fn along<T: Decide>(
         };
         let speed = geom_core::InfSpeed::new((to - from).norm() / (b - a).abs());
         let sign = decide(ShellRead::SeamStretch, Margin::metered(b - a, speed), band)
-            .map_err(|source| ShellError::Escalated { source })?;
+            .map_err(|source| ShellError::Escalated { source: source.erased() })?;
         Ok((sign == Sign::Positive).then_some((a, b)))
     };
     let forward = curve.carrier().clone();
@@ -4318,7 +4319,7 @@ fn is_inner_of_concentric_pair<T: Decide>(
     let (inner, outer) = read.split_at(inner.len());
     let centre = centroid_of(&[inner, outer]);
     let gap = mean_radius(outer, centre) - mean_radius(inner, centre);
-    Ok(decide(ShellRead::RimNesting, Margin::of(gap), band)? == Sign::Positive)
+    Ok(decide(ShellRead::RimNesting, Margin::of(gap), band).map_err(geom_core::decision::Escalation::erased)? == Sign::Positive)
 }
 
 /// Point runs read into `surface`'s chart, laid flat in metres: a
@@ -4353,7 +4354,7 @@ fn chart_read<T: Decide>(
         return Ok(Some(Vec::new()));
     };
     let lever = chart.radial(first);
-    if decide(ShellRead::ChartLever, Margin::of(lever), band)? != Sign::Positive {
+    if decide(ShellRead::ChartLever, Margin::of(lever), band).map_err(geom_core::decision::Escalation::erased)? != Sign::Positive {
         return Ok(None);
     }
     let (tau, v_lever) = (T::tau(), chart.v_lever());
@@ -4755,7 +4756,7 @@ fn wall_clearance<T: Decide>(
                 Margin::of(gap - drift - two_t),
                 band,
             )
-            .map_err(|source| ShellError::Escalated { source })?
+            .map_err(|source| ShellError::Escalated { source: source.erased() })?
             {
                 Sign::Positive => {}
                 Sign::Zero | Sign::Negative => {
@@ -5191,7 +5192,7 @@ fn walls_cross<T: Decide>(
         ShellRead::MovedWallsTransversal,
         Margin::of(cross.norm() * lever),
         band,
-    )? {
+    ).map_err(geom_core::decision::Escalation::erased)? {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Ok(None),
     }
@@ -5442,7 +5443,7 @@ impl<T: Decide> MovedWall<T> {
             let Some(v) = v else {
                 return Ok(read.map_or(zero_up, up));
             };
-            let s = up(read?);
+            let s = up(read.map_err(geom_core::decision::Escalation::erased)?);
             sides.push((v, s));
             Ok::<bool, Indeterminate>(s)
         };
@@ -5499,7 +5500,7 @@ impl<T: Decide> MovedWall<T> {
                             ShellRead::MovedWallSide,
                             Margin::of((p - line.origin).dot(m)),
                             band,
-                        )?);
+                        ).map_err(geom_core::decision::Escalation::erased)?);
                         ends.push((split, s));
                     }
                     split = split + T::pi();
@@ -5586,7 +5587,7 @@ impl<T: Decide> MovedWall<T> {
                     Margin::of(crossings[a] - crossings[b]),
                     band,
                 )
-                .map_err(Undecided::of)
+                .map_err(|e| Undecided::of(e.erased()))
             };
             let least = argmin_decided(i..crossings.len(), cmp, FreeOf::Band)
                 .map_err(|unpicked| {

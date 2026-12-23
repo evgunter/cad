@@ -773,7 +773,7 @@ impl<T: Decide> Body<T> {
                 door,
                 face,
                 on,
-                diag,
+                diag: diag.erased(),
             }),
         };
         let mut ends = self.edge_ends(edge);

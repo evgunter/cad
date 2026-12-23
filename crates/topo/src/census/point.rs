@@ -211,7 +211,7 @@ fn separates<T: Decide>(
     ) {
         Ok(sign) => Some(sign == geom_core::NonzeroSign::Positive),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated { cause });
+            errors.push(ValidationError::CensusEscalated { cause: cause.erased() });
             None
         }
     }
@@ -760,7 +760,7 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
     ) {
         Ok(gap) => gap,
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated { cause });
+            errors.push(ValidationError::CensusEscalated { cause: cause.erased() });
             return SkewRead::Point(Read::Pushed);
         }
     };

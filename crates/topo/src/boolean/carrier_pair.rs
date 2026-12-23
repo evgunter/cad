@@ -497,7 +497,7 @@ fn torus_pair_witnessed<T: Decide>(
                 witness,
                 upper,
                 band,
-            )),
+            ).erased()),
             Err(coincidence) => coincidence,
         };
     Err(CarrierEqError::Undecided {

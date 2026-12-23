@@ -278,7 +278,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
         )
         .map_err(|diag| SplitReduceError::SliverVertex {
             vertex: vertex_key,
-            diag,
+            diag: diag.erased(),
         })?;
         if decided.sign == Sign::Zero {
             zero.push((vertex_key, p, offset, decided));

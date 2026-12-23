@@ -1763,7 +1763,7 @@ fn pole_beyond<T: Decide>(
         )
         .map_err(|diag| BooleanError::Escalated {
             decision: BooleanDecision::Sphere(super::SphereQuestion::CutIn),
-            diag,
+            diag: diag.erased(),
         })
     };
     // A circle read in band may not be the one the pole lies beyond, so
@@ -2898,7 +2898,7 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
                 arm,
                 band,
             )
-            .map_err(sectors)
+            .map_err(|e| sectors(e.erased()))
         };
         let surface = |face: FaceKey| body.proven_face(face).expect_described();
         let side = into.dot(floor);
@@ -2908,7 +2908,7 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
             arm,
             band,
         )
-        .map_err(sectors)?
+        .map_err(|e| sectors(e.erased()))?
         .sign
         {
             Sign::Negative => true,
@@ -3043,19 +3043,19 @@ fn spline_floor<T: Decide>(
 /// The bend across's rows at the wall's reach
 /// ([`geom_brep::decide_at_reach`]): outside, inside on a flat floor, and
 /// the coplanar reading are three actions.
-const RIDER_WALL_BEND_ACROSS_ROWS: geom_brep::ReachRows<&'static str, geom_brep::EverySign> =
+const RIDER_WALL_BEND_ACROSS_ROWS: geom_brep::ReachRows<SlitRead, geom_brep::EverySign> =
     geom_brep::ReachRows {
-        name: SlitRead::RiderWallBendAcross.key(),
-        straddle: SlitRead::RiderWallBendAcrossStraddle.key(),
+        name: SlitRead::RiderWallBendAcross,
+        straddle: SlitRead::RiderWallBendAcrossStraddle,
         acts: geom_brep::EverySign,
     };
 
 /// The wall's side at its reach ([`geom_brep::decide_at_reach`]): inside,
 /// outside, and the bend across are three actions.
-const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows<&'static str, geom_brep::EverySign> =
+const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows<SlitRead, geom_brep::EverySign> =
     geom_brep::ReachRows {
-        name: SlitRead::RiderWallSide.key(),
-        straddle: SlitRead::RiderWallSideStraddle.key(),
+        name: SlitRead::RiderWallSide,
+        straddle: SlitRead::RiderWallSideStraddle,
         acts: geom_brep::EverySign,
     };
 
@@ -3084,7 +3084,7 @@ fn coplanar_wall_inside<T: Decide>(
             band,
         )
     })
-    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))?
+    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased()))?
     {
         geom_core::NonzeroSign::Negative => Ok(false),
         geom_core::NonzeroSign::Positive => Err(refused(EdgeInFaceGap::Tangent)),
@@ -3506,7 +3506,7 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
         Ok(sign) => Ok(sign),
         Err(diag) => Err(BooleanError::Escalated {
             decision: BooleanDecision::ClosedDisc,
-            diag,
+            diag: diag.erased(),
         }),
     };
     // A conic's second derivative in its angle is the centre less the
@@ -4033,7 +4033,7 @@ fn parting_order<T: Decide>(
     } else {
         decide_flagged_reported(SlitRead::PartingOrder, a - b, band, "F45")
     }
-    .map_err(escalated)?;
+    .map_err(|e| escalated(e.erased()))?;
     match order.sign {
         Sign::Positive => return Ok(true),
         Sign::Negative => return Ok(false),
@@ -4044,7 +4044,7 @@ fn parting_order<T: Decide>(
         Margin::metered_sup(a - b, sup),
         band,
     )
-    .map_err(escalated)?;
+    .map_err(|e| escalated(e.erased()))?;
     match one.sign {
         Sign::Zero => Err(at_one_point()),
         Sign::Positive => Err(escalated(straddle(
@@ -4052,13 +4052,13 @@ fn parting_order<T: Decide>(
             order,
             one,
             band,
-        ))),
+        ).erased())),
         Sign::Negative => Err(escalated(straddle(
             SlitRead::PartingStraddle,
             one,
             order,
             band,
-        ))),
+        ).erased())),
     }
 }
 

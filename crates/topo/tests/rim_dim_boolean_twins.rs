@@ -80,7 +80,7 @@ const KNOWN_NONLINEAR: &[&str] = &[
     // normal), read against the length band unlevered, 1 at both scales
     // (`work/scalar/authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band.md`).
     // Its fix takes it off this list.
-    topo::SectorRead::DepartureSense.key(),
+    topo::SectorPairRead::DepartureSense.key(),
 ];
 
 /// Predicates whose DECISION COUNT may differ between the twins.
@@ -215,8 +215,8 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
     assert!(
         nonconforming
             .iter()
-            .any(|n| n.starts_with(topo::SectorRead::DepartureSense.key())),
-        "topo::SectorRead::DepartureSense scales with the model now: take it off \
+            .any(|n| n.starts_with(topo::SectorPairRead::DepartureSense.key())),
+        "topo::SectorPairRead::DepartureSense scales with the model now: take it off \
          KNOWN_NONLINEAR and close its row"
     );
     // The fixed class-(c) sites this suite exists to pin: they must

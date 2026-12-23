@@ -590,7 +590,7 @@ impl<T: Decide> Worst<T> {
         ) {
             Ok(decided) if decided.sign == Sign::Zero => return,
             Ok(decided) => ClassReading::Definite(decided.margin),
-            Err(diag) => ClassReading::InBand(diag),
+            Err(diag) => ClassReading::InBand(N::erase(diag)),
         };
         self.note((cell, reading, margin.abs()));
     }

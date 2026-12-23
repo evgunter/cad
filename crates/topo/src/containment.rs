@@ -868,7 +868,7 @@ fn walk_schedule<N: geom_core::decision::Names, T: Decide>(
                     return Err(RayFault::InBand(PointInLoopError::on_margin(
                         r#loop,
                         LoopDecision::Ray,
-                    )(diag)));
+                    )(N::erase(diag))));
                 }
             }
             let d = d_raw.normalize();
@@ -1054,7 +1054,7 @@ impl<T: Decide> ConicArc<T> {
                         TurnRow::Turn => Escalation::Margin,
                         TurnRow::Straddle => Escalation::Straddle,
                     },
-                    diag,
+                    diag: N::erase(diag),
                 }));
             }
             Err(TurnUndecided { diag, .. }) => Err(diag),
@@ -1065,7 +1065,7 @@ impl<T: Decide> ConicArc<T> {
                 ends: [carrier.eval(t0), carrier.eval(t1)],
                 span: (t0, t1),
             },
-            span_turn,
+            span_turn.map_err(N::erase),
         )))
     }
 
@@ -1580,7 +1580,7 @@ impl<T: Decide> ArcFloor<'_, T> {
     pub(crate) fn clears_as(
         self,
         rows: crate::cell_region::FloorRows,
-        clear: impl Fn(&'static str, T) -> bool,
+        clear: impl Fn(crate::cell_region::CellRegionRead, T) -> bool,
     ) -> bool {
         let row = match self.reading {
             FloorReading::Segment => rows.segment,
@@ -2164,7 +2164,7 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
         };
         let advance = Margin::of((point - q).dot(d));
         // question-mark: not-a-search — arc_crossings is a crossing count, which needs every root.
-        match decide(LoopRead::ConicAdvance, advance, band)? {
+        match decide(LoopRead::ConicAdvance, advance, band).map_err(geom_core::decision::Escalation::erased)? {
             Sign::Positive => {}
             Sign::Negative => continue,
             Sign::Zero if on_carrier => continue,

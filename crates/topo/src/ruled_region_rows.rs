@@ -1065,7 +1065,7 @@ fn a_spline_crossings_reach_across_a_rulings_bound_is_in_band() {
             matches!(
                 got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT)
+                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.key())
             ),
             "{label} sets the path aside in band on the section's row: {got:?}"
         );
@@ -1110,7 +1110,7 @@ fn landed(
         .expect("the leg builds");
     leg.end = end.map(|(place, open)| crate::region::End {
         place,
-        row: RuledFaceRegion::<f64>::AT,
+        row: RuledFaceRegion::<f64>::AT.key(),
         open,
     });
     let got = crate::region::landings(&region, &spline, &leg, b()).expect("the edge lands");
@@ -1131,7 +1131,7 @@ fn placed(
         Ok(spread) => Ok(spread.map(|s| s.place)),
         Err(crate::ray_walk::RayFault::Graze) => Err("graze"),
         Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-            if d.predicate == Some(RuledFaceRegion::<f64>::AT) =>
+            if d.predicate == Some(RuledFaceRegion::<f64>::AT.key()) =>
         {
             Err("in band")
         }
@@ -1253,7 +1253,7 @@ fn a_kept_crossing_is_placed_round_a_circle_with_its_reach() {
             .expect("the leg builds");
         leg.end = end.map(|place| crate::region::End {
             place,
-            row: RuledFaceRegion::<f64>::AT,
+            row: RuledFaceRegion::<f64>::AT.key(),
             open: false,
         });
         let got = crate::region::landings(&region, &spline, &leg, b()).expect("the edge lands");
@@ -1490,7 +1490,7 @@ fn an_unsided_meeting_is_off_the_leg_only_where_its_reach_is() {
     );
     leg.end = Some(crate::region::End {
         place: 0.5 - 1.01e-8,
-        row: RuledFaceRegion::<f64>::AT,
+        row: RuledFaceRegion::<f64>::AT.key(),
         open: false,
     });
     let got = crate::region::landings(&region, &spline(), &leg, b());
@@ -1530,7 +1530,7 @@ fn a_window_past_the_legs_end_is_off_it_only_where_its_reach_is() {
         windows += 1;
         leg.end = Some(crate::region::End {
             place: 0.5 - 5e-6,
-            row: RuledFaceRegion::<f64>::AT,
+            row: RuledFaceRegion::<f64>::AT.key(),
             open: false,
         });
         let got = crate::region::landings(&region, &spline, &leg, b());
@@ -1565,7 +1565,7 @@ fn two_crossings_whose_spans_overlap_on_a_path_are_in_band() {
     let overlap = read(3e-5);
     assert!(
         matches!(&overlap, Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-            if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0)),
+            if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0.key())),
         "{overlap:?}"
     );
     assert!(read(1e-4).is_ok(), "clear: {:?}", read(1e-4));
@@ -1590,7 +1590,7 @@ fn a_circles_image_is_past_its_reach_and_wraps_the_start() {
             .expect("the leg builds");
         leg.end = end.map(|place| crate::region::End {
             place,
-            row: RuledFaceRegion::<f64>::AT,
+            row: RuledFaceRegion::<f64>::AT.key(),
             open: false,
         });
         let got = crate::region::landings(&region, &spline, &leg, b()).expect("the edge lands");
@@ -1877,7 +1877,7 @@ fn no_end_read_crossing_carries_a_reach_short_of_the_exact_crossing() {
                             .expect("the leg builds");
                         bounded.end = Some(crate::region::End {
                             place: corner,
-                            row: RuledFaceRegion::<f64>::AT,
+                            row: RuledFaceRegion::<f64>::AT.key(),
                             open: false,
                         });
                         let read =
@@ -1926,7 +1926,7 @@ fn a_joined_ends_section_side_is_read_with_its_reach() {
         matches!(
             &got,
             Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT)
+                if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.key())
         ),
         "{got:?}"
     );

@@ -9114,7 +9114,7 @@ fn present_plane<'a>(
     // **A distance decided past the band** (`[topology.tiers]`' second
     // kind): a piece clear of a separator, in metres, at `site`.
     let positive =
-        |x: Interval, site: &'static str| interval_sign_as(x, site, band) == Some(Sign::Positive);
+        |x: Interval, site: InjectiveRead| interval_sign_as(x, site, band) == Some(Sign::Positive);
     // **A side, read by its sign alone** (the first kind,
     // [`enclosure_sign_as`]) at `InjectiveRead::Corner`: an edge that
     // touches a line through the corner's vertex there alone, read at
@@ -21597,7 +21597,7 @@ fn opens_at_vertex(p: &Piece<'_>, q: &Piece<'_>, v: VertexKey, band: Band) -> Op
         band,
     ) {
         Ok(sign) => sign == Sign::Zero,
-        Err(read) => crate::validate::in_band(&read),
+        Err(read) => crate::validate::in_band(&read.erased()),
     };
     within.then_some(cq.edges[f_q].0)
 }

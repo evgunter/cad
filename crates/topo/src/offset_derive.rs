@@ -26,6 +26,7 @@ use geom_brep::SectionReading;
 use geom_brep::ssi::{
     BoundarySection, ChartAxis, ChartEnd, SsiBoundaryContact, SsiDomain, SsiError,
 };
+use geom_core::decision::Escalation;
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 
 use crate::SurfaceKey;
@@ -860,7 +861,7 @@ fn running_with<T: Decide>(
     let along = candidate.deriv(at);
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
     Ok(
-        match decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)? {
+        match decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band).map_err(Escalation::erased)? {
             Sign::Positive => Ok(candidate),
             Sign::Negative => Ok(candidate.reversed().unwrap_or_else(|| {
                 unreachable!("every closed-form section carrier is analytic and reverses")
@@ -900,7 +901,7 @@ fn nearest<T: geom::StoresFoot>(
         reached.push((c, r));
     }
     let cmp = |a: &(Curve3<T>, T), b: &(Curve3<T>, T)| {
-        decide(OffsetDeriveRead::SectionBranch, Margin::of(a.1 - b.1), band).map_err(Undecided::of)
+        decide(OffsetDeriveRead::SectionBranch, Margin::of(a.1 - b.1), band).map_err(|e| Undecided::of(e.erased()))
     };
     match argmin_decided(reached, cmp, FreeOf::Nothing) {
         Ok(best) => Ok(best.map(|(c, _)| c).ok_or(SectionVerdict::NoBranch)),
@@ -1310,7 +1311,7 @@ pub(crate) fn analytic_root<T: Decide>(
     let transversal = |sine: T, at: Point3<T>| -> Result<bool, Indeterminate> {
         match read(sine, at) {
             (Ok(sign), _) => Ok(sign == Sign::Positive),
-            (Err(diag), false) => Err(diag),
+            (Err(diag), false) => Err(diag.erased()),
             (Err(_), true) => Ok(false),
         }
     };
@@ -1331,7 +1332,7 @@ pub(crate) fn analytic_root<T: Decide>(
         } else {
             seed
         });
-        if read(sine.abs(), at).0? == Sign::Zero {
+        if read(sine.abs(), at).0.map_err(Escalation::erased)? == Sign::Zero {
             return Ok(Err(CornerVerdict::Graze { sine }));
         }
         return Ok(Ok(t));
@@ -1375,7 +1376,7 @@ pub(crate) fn analytic_root<T: Decide>(
     let p = carrier.eval(t);
     let g = geom_brep::implicit_gradient(surface, p);
     let gap = geom_brep::implicit_residual(surface, p).abs() / g.norm();
-    if !zero_as(OffsetDeriveRead::CornerOnSurface, gap, band)? {
+    if !zero_as(OffsetDeriveRead::CornerOnSurface, gap, band).map_err(Escalation::erased)? {
         return Ok(Err(CornerVerdict::NoRoot));
     }
     Ok(Ok(t))
@@ -1541,7 +1542,7 @@ fn running_as(
     let along = carrier.deriv(at);
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
     Ok(
-        match decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)? {
+        match decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band).map_err(Escalation::erased)? {
             Sign::Positive => Ok((carrier, false)),
             Sign::Negative => Ok((geom_brep::reversed_column(&carrier), true)),
             Sign::Zero => Err(SectionVerdict::Unsupported {
@@ -1683,7 +1684,7 @@ fn level_row(
                     OffsetDeriveRead::SectionLevelRow,
                     (ctl[i * nv + j] - origin).dot(normal) - h0,
                     band,
-                )? {
+                ).map_err(Escalation::erased)? {
                     level = false;
                     break;
                 }

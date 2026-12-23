@@ -485,7 +485,7 @@ impl<T: Decide> RuledFaceRegion<T> {
             let (x, y, _) = self.frame().local(p);
             let rho = (x.powi(2) + y.powi(2)).sqrt();
             crate::validate::decide_positive(RuledRegionRead::Frame, Margin::of(rho), band)
-                .map_err(esc)?;
+                .map_err(|e| esc(e.erased()))?;
         }
         let foot = QueryFoot::read(self.charted.surface(), p, band);
         if self.on_boundary(foot.at(), band)? {
@@ -500,7 +500,7 @@ impl<T: Decide> RuledFaceRegion<T> {
                     Margin::of((foot.at() - apex).norm()),
                     band,
                 )
-                .map_err(esc)?
+                .map_err(|e| esc(e.erased()))?
                     == Sign::Zero
             }
         };
@@ -601,7 +601,7 @@ impl<T: Decide> RuledFaceRegion<T> {
         let h = (a - self.surface.base()).dot(self.surface.axis());
         Ok(
             crate::validate::decide_nonzero(RuledRegionRead::Nappe, Margin::of(h), band)
-                .map_err(RegionRefusal::Escalated)?
+                .map_err(|e| RegionRefusal::Escalated(e.erased()))?
                 == geom_core::NonzeroSign::Positive,
         )
     }
@@ -740,7 +740,7 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
             };
             let corner = QueryFoot::of_chart(surface, geom_core::Point2::new(up, v));
             let outward =
-                match decide(RuledRegionRead::Corner, Margin::of(gap), band).map_err(in_band)? {
+                match decide(RuledRegionRead::Corner, Margin::of(gap), band).map_err(|e| in_band(e.erased()))? {
                     Sign::Positive => true,
                     Sign::Negative => false,
                     Sign::Zero => return Err(RayFault::Unread),
@@ -781,8 +781,13 @@ impl<T: Decide> RuledFaceRegion<T> {
 impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
     type Course = LegShape<T>;
 
-    const SIDE_ROWS: (&'static str, &'static str) =
-        (RuledRegionRead::Order.key(), RuledRegionRead::Cross.key());
+    type Row = RuledRegionRead;
+
+    const AT: RuledRegionRead = RuledRegionRead::At;
+
+    const COMPONENT: RuledRegionRead = RuledRegionRead::Component;
+
+    const SIDE_ROWS: (RuledRegionRead, RuledRegionRead) = (RuledRegionRead::Order, RuledRegionRead::Cross);
 
     fn lever(&self) -> T {
         self.reach.scale()

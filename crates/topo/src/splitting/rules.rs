@@ -156,10 +156,11 @@
 
 use crate::splitting::parallel_face::SplitFaceRead;
 use geom_brep::{EntersMaterial, NormalAlignment, WallBend};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
-use super::parallel_face::{COPLANAR, FaceAlignment, ParallelFace, SectorReach, face_alignment};
+use super::parallel_face::{FaceAlignment, ParallelFace, SectorReach, face_alignment};
 use super::{
     KnifeEdge, KnifeEdgeSite, PlaneSide, SectorReading, SplitPlane, SplitReduceError,
     TangencyReadings,
@@ -256,7 +257,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                 band.zero(),
                 band.escalate()
             ),
-            Err(diag) => return Err(sliver(diag)),
+            Err(diag) => return Err(sliver(diag.erased())),
         }
         // Where a knife edge at this sector touches: an in-plane straight
         // edge bounding it, else the vertex.
@@ -359,7 +360,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                         Ok(Sign::Zero | Sign::Negative) => {
                             return Err(SplitReduceError::TangencyUnsupported { face, vertex });
                         }
-                        Err(diag) => return Err(sliver(diag)),
+                        Err(diag) => return Err(sliver(diag.erased())),
                     }
                 }
                 parallel
@@ -420,14 +421,14 @@ fn apex_reading<T: Decide>(
 ) -> Result<WallReading<T>, Indeterminate> {
     let [first, second] = bounds.map(|bound| {
         geom_brep::normal_alignment(
-            COPLANAR,
+            crate::splitting::parallel_face::SplitFaceRead::Coplanar,
             plane.normal.get(),
             apex.normal_along(bound.dir.get()),
             bound.support().lever(),
             band,
         )
     });
-    Ok(match (first?, second?) {
+    Ok(match (first.map_err(Escalation::erased)?, second.map_err(Escalation::erased)?) {
         (NormalAlignment::Parallel(parallel), _) | (_, NormalAlignment::Parallel(parallel)) => {
             WallReading::Grazed(Graze::Ruling(RulingGraze(parallel)))
         }

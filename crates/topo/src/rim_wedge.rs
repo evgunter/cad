@@ -48,6 +48,7 @@
 //! the same circle carrier, decided on the carrier's own data.
 
 use crate::contain::ContainRead;
+use geom_core::decision::Escalation;
 use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Vec3};
 
@@ -704,14 +705,14 @@ impl<T: Decide> Touch<T> {
         let mut point = false;
         for &(lo, hi, rides) in &self.pieces {
             // A stretch all the way round has no end of its own.
-            if meter(tau - (hi - lo))? == Zero {
+            if meter(tau - (hi - lo)).map_err(Escalation::erased)? == Zero {
                 inside.push(rides);
                 continue;
             }
             let past = at - lo - tau * ((at - lo) / tau).floor();
-            let from_start = meter(past)?;
-            let to_stop = meter(hi - lo - past)?;
-            let at_start = from_start == Zero || meter(tau - past)? == Zero;
+            let from_start = meter(past).map_err(Escalation::erased)?;
+            let to_stop = meter(hi - lo - past).map_err(Escalation::erased)?;
+            let at_start = from_start == Zero || meter(tau - past).map_err(Escalation::erased)? == Zero;
             match (at_start, from_start, to_stop) {
                 (true, _, Zero) => {
                     starts.push(rides);
@@ -759,7 +760,7 @@ fn sort_params<T: Decide>(params: &mut Vec<T>, scale: T, band: Band) -> Result<(
         let mut at = out.len();
         for (i, &q) in out.iter().enumerate() {
             // question-mark: not-a-search — sort_params is a sort, which needs every comparison.
-            if crate::validate::decide(RimWedgeRead::CoverOrder, Margin::of((p - q) * scale), band)?
+            if crate::validate::decide(RimWedgeRead::CoverOrder, Margin::of((p - q) * scale), band).map_err(Escalation::erased)?
                 == geom_core::Sign::Negative
             {
                 at = i;
@@ -845,7 +846,7 @@ impl<T: Decide> FaceOnLocus<T> {
             // inside, and is the rung's last read; the start's own refusal is an `and_then`, not a
             // `?`.
             let covers = inside(s - lo).and_then(|lo_in| Ok(lo_in && inside(hi - s)?));
-            Rung::of_reading(covers.map(|covers| covers.then_some(sign)))
+            Rung::of_reading(covers.map(|covers| covers.then_some(sign)).map_err(Escalation::erased))
         };
         let rides = self
             .rides
@@ -1055,7 +1056,7 @@ fn curve_sense<T: Decide>(
                 RimWedgeRead::RimAxisSense,
                 Margin::of(axis.dot(rim.axis().get())),
                 band,
-            )
+            ).map_err(Escalation::erased)
         }
         _ => Ok(geom_core::Sign::Positive),
     }
@@ -1110,7 +1111,7 @@ fn on_locus<T: Decide>(locus: Locus<T>, p: Point3<T>, band: Band) -> Result<bool
         }
     };
     Ok(
-        crate::validate::decide(RimWedgeRead::CoverOnLocus, Margin::of(off), band)?
+        crate::validate::decide(RimWedgeRead::CoverOnLocus, Margin::of(off), band).map_err(Escalation::erased)?
             == geom_core::Sign::Zero,
     )
 }

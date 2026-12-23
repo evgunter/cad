@@ -539,7 +539,7 @@ pub(crate) mod metric {
         d: Distance<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal> {
-        let got = decided_as(name, d.0, r.band).map_err(Refusal::InBand)?;
+        let got = decided_as(name, d.0, r.band).map_err(|e| Refusal::InBand(N::erase(e)))?;
         let Some(slack) = r.slack else {
             return Ok(got);
         };
@@ -554,10 +554,11 @@ pub(crate) mod metric {
             // band's reading moved by it farther from zero, so it decides
             // the sign that reading decided.
             Ok(moved) => {
-                let away = decided_as(name, away, r.band).unwrap_or_else(|why| {
+                let away = decided_as(name, away, r.band).map_err(N::erase).unwrap_or_else(|why| {
                     unreachable!(
-                        "`{name}`: a reading decided {:?} moved by its slack away from zero \
+                        "`{}`: a reading decided {:?} moved by its slack away from zero \
                          reads in band: {why:?}",
+                        name.predicate().name(),
                         got.sign
                     )
                 });
@@ -572,7 +573,7 @@ pub(crate) mod metric {
                     upper,
                 })
             }
-            Err(why) => Err(Refusal::Moved { decided: got, why }),
+            Err(why) => Err(Refusal::Moved { decided: got, why: N::erase(why) }),
         }
     }
 
@@ -587,8 +588,8 @@ pub(crate) mod metric {
     /// the one spelling of a rise off a plane that a nappe's rulings
     /// (`rest::rise_sign`) and a sheet's directions one order down
     /// (`second_order`) read.
-    pub(crate) fn rise_sign<T: Decide>(
-        names: (&'static str, &'static str),
+    pub(crate) fn rise_sign<N: geom_core::Names, M: geom_core::Names, T: Decide>(
+        names: (N, M),
         arm: geom_brep::LeverBounds<T>,
         (u, n): (Vec3<T>, Vec3<T>),
         rd: Reading<T>,
@@ -611,8 +612,8 @@ pub(crate) mod metric {
     /// the one both-bounds door ([`geom_brep::settle_at_bounds`]): a
     /// definite sign where both read it, a Zero where both read Zero, and
     /// two that differ refused as their straddle under `names.1`.
-    pub(crate) fn settle_at_arm<T: Decide>(
-        names: (&'static str, &'static str),
+    pub(crate) fn settle_at_arm<N: geom_core::Names, M: geom_core::Names, T: Decide>(
+        names: (N, M),
         arm: geom_brep::LeverBounds<T>,
         d: impl Fn(geom_core::Lever<T>) -> Distance<T>,
         r: Reading<T>,
@@ -626,8 +627,8 @@ pub(crate) mod metric {
     /// both sides together as [`settle_reported`] settles any distance and
     /// agreed by the one agreement ([`geom_brep::settle_at_sides`]); once
     /// where every reach is `exact`.
-    pub(crate) fn settle_at_sides<T: Decide>(
-        names: (&'static str, &'static str),
+    pub(crate) fn settle_at_sides<N: geom_core::Names, M: geom_core::Names, T: Decide>(
+        names: (N, M),
         of: &[geom_brep::Spread<T>],
         read: impl Fn(geom_brep::LeverSide) -> (Distance<T>, Reading<T>),
     ) -> Result<Decided, Refusal> {
@@ -647,8 +648,8 @@ pub(crate) mod metric {
     /// bound of the arm by what it leaves there (one order down, the
     /// first order's residue at the same arm, [`Reading::charged`]):
     /// `read` gives the distance and the reading at an arm.
-    pub(crate) fn settle_charged_at_arm<T: Decide>(
-        names: (&'static str, &'static str),
+    pub(crate) fn settle_charged_at_arm<N: geom_core::Names, M: geom_core::Names, T: Decide>(
+        names: (N, M),
         arm: geom_brep::LeverBounds<T>,
         band: Band,
         read: impl Fn(geom_core::Lever<T>) -> (Distance<T>, Reading<T>),
@@ -673,7 +674,9 @@ pub(crate) mod metric {
         d: Distance<T>,
         band: Band,
     ) -> Option<Indeterminate> {
-        crate::validate::decide_nonzero(name, margin(d.0), band).err()
+        crate::validate::decide_nonzero(name, margin(d.0), band)
+            .map_err(N::erase)
+            .err()
     }
 
     /// The distance's escalation under the run band, as the K row
@@ -683,7 +686,7 @@ pub(crate) mod metric {
         d: Distance<T>,
         band: Band,
     ) -> Option<Indeterminate> {
-        decided_as(name, d.0, band).err()
+        decided_as(name, d.0, band).map_err(N::erase).err()
     }
 
     fn read_as<N: geom_core::decision::Names, T: Decide>(

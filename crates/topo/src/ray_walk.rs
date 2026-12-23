@@ -412,7 +412,7 @@ impl<T: Decide, H> Crossings<T, H> {
         // decided once per ordered pair.
         let mut before = |k: usize, b: usize| {
             *spanned[k * n + b].get_or_insert_with(|| {
-                decide(order, Margin::of(self.span(k).1 - self.span(b).0), band)
+                decide(order, Margin::of(self.span(k).1 - self.span(b).0), band).map_err(N::erase)
             }) == Ok(Sign::Negative)
         };
         let mut left: Vec<usize> = (0..n).collect();
@@ -625,13 +625,13 @@ where
     // door (`Margin::norm2`/`norm3`); a span's is its line's home
     // (`segment_distance`), a length upstream geometry states in metres,
     // which `Margin::of` admits. The two are the same norm, bit for bit.
-    let gap = match decide(rows.segment(), P::length_margin(b.disp(a)), band)? {
+    let gap = match decide(rows.segment(), P::length_margin(b.disp(a)), band).map_err(N::erase)? {
         Sign::Zero => P::length_margin(q.disp(a)),
         _ => Margin::of(P::segment_distance(a, b, q)),
     };
     // Zero ⇒ on boundary; Positive (Negative unreachable for a
     // distance) ⇒ strictly off this segment.
-    let decided = geom_core::k_stats::decide_reported(rows.boundary(), gap, band)?;
+    let decided = geom_core::k_stats::decide_reported(rows.boundary(), gap, band).map_err(N::erase)?;
     Ok((decided.sign == Sign::Zero).then_some(decided.margin))
 }
 
@@ -699,7 +699,7 @@ where
         ys.push(y);
         // question-mark: not-a-search — ray_crossings is a crossing count over every vertex and
         // edge.
-        match decide(rows.side(), Margin::of(y), band)? {
+        match decide(rows.side(), Margin::of(y), band).map_err(N::erase)? {
             Sign::Zero => return Ok(None), // vertex on the ray line
             s => sides.push(s),
         }
@@ -715,7 +715,7 @@ where
         let advance = Margin::over_lever(xs[i] * ys[j] - xs[j] * ys[i], ys[j] - ys[i]);
         // question-mark: not-a-search — ray_crossings is a crossing count over every vertex and
         // edge.
-        match decide(rows.advance(), advance, band)? {
+        match decide(rows.advance(), advance, band).map_err(N::erase)? {
             Sign::Positive => crossings += 1,
             Sign::Negative => {}
             // A crossing at q itself contradicts the boundary

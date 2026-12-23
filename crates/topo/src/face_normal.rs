@@ -71,6 +71,7 @@
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`).
 
 use geom_brep::{CarrierDesc, OutwardNormal, PlaneDesc};
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;
@@ -511,7 +512,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                 Ok(Sign::Positive | Sign::Negative) => Err(NormalAtError::OffSurface),
                 Err(diag) => Err(NormalAtError::Escalated {
                     decision: NormalDecision::OnSurface,
-                    diag,
+                    diag: diag.erased(),
                 }),
             }
         }
@@ -545,7 +546,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                 Ok(_) => Ok(Ok(surface_outward_normal(surface, p, f.sense()))),
                 Err(diag) => Err(NormalAtError::Escalated {
                     decision: NormalDecision::OnSurface,
-                    diag,
+                    diag: diag.erased(),
                 }),
             }
         }
@@ -873,7 +874,7 @@ pub(crate) fn cone_point<T: Decide>(
         return Ok(ConePoint::OffAxis);
     }
     Ok(
-        match decide(FaceNormalRead::AtApex, Margin::norm3(p - apex), band)? {
+        match decide(FaceNormalRead::AtApex, Margin::norm3(p - apex), band).map_err(Escalation::erased)? {
             Sign::Positive | Sign::Negative => ConePoint::NearAxis,
             Sign::Zero => ConePoint::Apex,
         },

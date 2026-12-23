@@ -118,6 +118,7 @@ use geom::Curve3;
 use geom_brep::props::{
     NoTermAt, SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind,
 };
+use geom_core::decision::Escalation;
 use geom_core::{Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;
@@ -452,7 +453,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             LoopWindingRead::RingRun,
             Margin::over_lever(area, perimeter),
             band,
-        ))
+        ).map_err(Escalation::erased))
     }
 
     /// [`Body::winding_of_halves`] for a cycle carrying an edge read by
@@ -561,14 +562,14 @@ pub(crate) fn winding_refined<R: Copy, E>(
                 LoopWindingRead::RingRun,
                 read,
                 band,
-            ));
+            ).map_err(Escalation::erased));
         }
     }
     Ok(crate::validate::decide_reported(
         LoopWindingRead::RingRun,
         margin(finest)?,
         band,
-    ))
+    ).map_err(Escalation::erased))
 }
 
 /// **The winding sum's area and perimeter** (module docs), at any

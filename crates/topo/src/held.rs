@@ -174,7 +174,7 @@ impl<T: Decide> Held<T> {
                 // true offset is: a rounding bound below the zero band
                 // (`Value`, which had to read `Zero`), or an enclosure of
                 // any width holding it, which holds where it meets the band.
-                match undecided.margin.kind() {
+                match undecided.source().margin.kind() {
                     MarginKind::Enclosure => !matches!(
                         geom_core::k_stats::check_unlogged(
                             HeldRead::OnCarrier,

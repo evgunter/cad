@@ -2260,7 +2260,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                     return Err(BooleanError::coincidence(
                         Coincide::Sectors,
                         DeclarationRead::Moot,
-                        diag,
+                        diag.erased(),
                     ));
                 }
             }
@@ -3040,7 +3040,7 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
             Ok(Sign::Positive) => Ok(true),
             Ok(Sign::Negative) => Ok(false),
             Ok(Sign::Zero) => Err(unbuilt(super::NodeWhy::EdgeAlongBranch(operand))),
-            Err(diag) => Err(escalated(diag)),
+            Err(diag) => Err(escalated(diag.erased())),
         }
     };
     // Each corner first, so a vertex standing at more than one plane
@@ -3110,7 +3110,7 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
             Ok(Sign::Negative) => true,
             Ok(Sign::Positive) => false,
             Ok(Sign::Zero) => return Err(unbuilt(super::NodeWhy::TangentNeighbour(operand))),
-            Err(diag) => return Err(escalated(diag)),
+            Err(diag) => return Err(escalated(diag.erased())),
         };
         let straight = body
             .get_half_edge(reals[k].0)
@@ -3699,6 +3699,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                         Margin::of(geom_brep::implicit_residual(surface, p)),
                         band,
                     )
+                    .map_err(geom_core::Escalation::erased)
                 });
                 if matches!(side, Some(Ok(ref d)) if d.sign != Sign::Zero) {
                     return Ok(None);
@@ -3773,7 +3774,8 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                     ReduceRead::VertexFaceSide,
                     Margin::of(geom::plane_offset(plane.origin, plane.normal, p)),
                     band,
-                );
+                )
+                .map_err(geom_core::Escalation::erased);
                 if matches!(side, Ok(ref d) if d.sign != Sign::Zero) {
                     return Ok(None);
                 }
@@ -3843,7 +3845,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 return Err(BooleanError::coincidence(
                     Coincide::Sectors,
                     DeclarationRead::Moot,
-                    diag,
+                    diag.erased(),
                 ));
             }
         }
@@ -3874,7 +3876,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 Err(diag) => {
                     return Err(BooleanError::Escalated {
                         decision: super::BooleanDecision::PierceCurvature,
-                        diag,
+                        diag: diag.erased(),
                     });
                 }
             }

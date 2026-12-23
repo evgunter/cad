@@ -184,6 +184,7 @@ use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
 use geom_brep::descent::{Descent, Stop};
 use geom_brep::{Channel, ChartAxis, Pcurve};
+use geom_core::decision::Escalation;
 use geom_core::interval::Interval;
 use geom_core::k_stats::{self, decide};
 use geom_core::{
@@ -797,10 +798,10 @@ impl ClearanceBound {
     }
 
     /// The funnel site this bound decides at.
-    pub fn predicate(self) -> &'static str {
+    pub fn predicate(self) -> ClearanceRead {
         match self {
-            Self::AtLeast(_) | Self::AtMost(_) | Self::Within { .. } => ClearanceRead::Margin.key(),
-            Self::StrictlyPositive => ClearanceRead::SelfGap.key(),
+            Self::AtLeast(_) | Self::AtMost(_) | Self::Within { .. } => ClearanceRead::Margin,
+            Self::StrictlyPositive => ClearanceRead::SelfGap,
         }
     }
 
@@ -863,7 +864,7 @@ impl Ask {
             Margin::of(d - self.bound()),
             band,
         ) {
-            Err(source) => Reading::Undecided(source),
+            Err(source) => Reading::Undecided(source.erased()),
             Ok(sign) => match (self, sign) {
                 (Self::Below { .. }, Sign::Negative)
                 | (Self::Below { strict: true, .. }, Sign::Zero)
@@ -3992,14 +3993,14 @@ where
                 ) {
                     Least::Parted => None,
                     Least::AtBand(separation) => Some(EngineRefusal::BandGap {
-                        predicate: bound.predicate(),
+                        predicate: bound.predicate().key(),
                         a: x.face,
                         b: y.face,
                         separation,
                         near: None,
                     }),
                     Least::Undecided(separation) => Some(EngineRefusal::BracketBudget {
-                        predicate: bound.predicate(),
+                        predicate: bound.predicate().key(),
                         a: x.face,
                         b: y.face,
                         max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS,
@@ -5302,7 +5303,7 @@ struct Against {
     /// The region memo's indices of the two faces' windows.
     keys: (usize, usize),
     /// The funnel site the bracket is decided at.
-    predicate: &'static str,
+    predicate: ClearanceRead,
     /// The lower bound it is decided against.
     c: Interval,
     band: Band,
@@ -5326,7 +5327,7 @@ impl Against {
             self.predicate,
             Margin::of(Interval::from_bounds(lo, hi) - self.c),
             self.band,
-        )
+        ).map_err(Escalation::erased)
     }
 
     /// Whether a lower bound `lo` is decided past the band.

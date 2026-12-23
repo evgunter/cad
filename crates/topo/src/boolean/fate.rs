@@ -522,7 +522,7 @@ pub(super) fn bisector<T: Decide>(
     // gap between one bound's point there and the other's reflection.
     let [(_, start), (_, end)] = s.reached_bounds();
     match crate::validate::decide(FateRead::Corner, Margin::levered(len, start.min(end)), band)
-        .map_err(corner_refused)?
+        .map_err(|e| corner_refused(e.erased()))?
     {
         Sign::Positive => Ok(dir),
         Sign::Zero | Sign::Negative => Err(BooleanError::ClassificationInvariant {
@@ -1610,7 +1610,7 @@ fn ring_winding<T: Decide>(
     crate::validate::decide(FateRead::Ring, Margin::of(area / len), band).map_err(|diag| {
         BooleanError::Escalated {
             decision: super::BooleanDecision::CutRingWinding,
-            diag,
+            diag: diag.erased(),
         }
     })
 }

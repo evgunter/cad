@@ -313,9 +313,9 @@ impl<T: Decide> CornerArm<T> {
     /// names the reading it takes ([`Self::decide_levered`],
     /// [`Self::decide_parting`]), so no closure outside it is handed a
     /// bound of the arm.
-    fn decide(
+    fn decide<N: geom_core::Names, M: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, M),
         margin: impl Fn(Lever<T>) -> Margin<T>,
         band: Band,
     ) -> Result<Decided, Indeterminate> {
@@ -328,9 +328,9 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_levered_reading(
+    pub fn decide_levered_reading<N: geom_core::Names, M: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, M),
         x: T,
         band: Band,
     ) -> Result<Decided, Indeterminate> {
@@ -343,9 +343,9 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_levered(
+    pub fn decide_levered<N: geom_core::Names, M: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, M),
         x: T,
         band: Band,
     ) -> Result<Sign, Indeterminate> {
@@ -359,9 +359,9 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_parting(
+    pub fn decide_parting<N: geom_core::Names, M: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, M),
         (bend, u): (Vec3<T>, Vec3<T>),
         band: Band,
     ) -> Result<Sign, Indeterminate> {

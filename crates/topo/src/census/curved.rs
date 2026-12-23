@@ -99,7 +99,7 @@ pub(super) fn decided_as<N: geom_core::decision::Names, T: Decide>(
 ) -> Option<Sign> {
     // reader_door: refusal — the escalation is pushed as the census's finding
     geom_core::k_stats::decide(name, margin, band)
-        .map_err(|cause| errors.push(ValidationError::CensusEscalated { cause }))
+        .map_err(|cause| errors.push(ValidationError::CensusEscalated { cause: N::erase(cause) }))
         .ok()
 }
 

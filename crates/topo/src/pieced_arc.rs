@@ -111,7 +111,7 @@ pub(crate) trait PiecedArc<T: Decide> {
             match decide(rows.end(), Margin::norm3(q - end), band) {
                 Ok(Sign::Zero) => Rung::Answers(ArcHit::End),
                 Ok(_) => Rung::Passes,
-                Err(diag) => Rung::kept(diag).map_kept(ArcRefusal::Escalated),
+                Err(diag) => Rung::kept(N::erase(diag)).map_kept(ArcRefusal::Escalated),
             }
         });
         match ends {
@@ -161,7 +161,7 @@ pub(crate) trait PiecedArc<T: Decide> {
                 Ok(Sign::Zero)
             ) {
                 match read {
-                    Some(diag) => kept.keep(Refusal::Margin(diag), ArcRefusal::Escalated(diag)),
+                    Some(diag) => kept.keep(Refusal::Margin(N::erase(diag)), ArcRefusal::Escalated(N::erase(diag))),
                     None => kept.unsettled(ArcRefusal::Unsettled),
                 }
                 return Step::Settled;

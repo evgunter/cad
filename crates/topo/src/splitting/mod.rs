@@ -71,6 +71,7 @@ pub(crate) mod neighborhood;
 pub use classify::SplitClassifyRead;
 pub use finish::SplitFinishRead;
 pub use join::SplitJoinRead;
+#[cfg(any(test, feature = "test-support"))]
 pub use levers::SplitLeverRead;
 pub(crate) use neighborhood::{EntryFault, bound_side};
 pub use order::SplitOrderRead;

@@ -29,6 +29,7 @@
 //! that it is.
 
 use crate::sector_shape::ApexSectorRead;
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
 
 use super::sectors::BoolSector;
@@ -115,7 +116,7 @@ pub(super) fn face_side_code<T: Decide>(
     let q = reach.point(apex.apex(), dir);
     let offset = nappe_offset(apex, other.start, q);
     let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
-    let sign = decide(FanRead::Side, Margin::of(offset), band).map_err(escalate)?;
+    let sign = decide(FanRead::Side, Margin::of(offset), band).map_err(|e| escalate(e.erased()))?;
     let inside = sign == Sign::Negative;
     Ok(match sign {
         Sign::Zero => SideCode::On,
@@ -147,7 +148,7 @@ pub(super) fn fan_within_signs<T: Decide>(
     // axis, well clear of zero: the nappe it lies on is read at the
     // sector's arm.
     let along = dir.normalize().dot(apex.nappe_axis(s.start).get());
-    if decide(FanRead::Nappe, Margin::levered(along, s.arm), band).map_err(escalate)?
+    if decide(FanRead::Nappe, Margin::levered(along, s.arm), band).map_err(|e| escalate(e.erased()))?
         != Sign::Positive
     {
         return Ok((Sign::Negative, Sign::Negative));
@@ -156,8 +157,8 @@ pub(super) fn fan_within_signs<T: Decide>(
     let c1 = Margin::levered(apex.turn(s.start, ruling), lever(s.start_reach));
     let c2 = Margin::levered(apex.turn(ruling, s.end), lever(s.end_reach));
     Ok((
-        decide(ApexSectorRead::Within, c1, band).map_err(escalate)?,
-        decide(ApexSectorRead::Within, c2, band).map_err(escalate)?,
+        decide(ApexSectorRead::Within, c1, band).map_err(|e| escalate(e.erased()))?,
+        decide(ApexSectorRead::Within, c2, band).map_err(|e| escalate(e.erased()))?,
     ))
 }
 
@@ -307,7 +308,7 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
                 margin,
             })),
         },
-        Err(diag) => Err(refuse(diag)),
+        Err(diag) => Err(refuse(diag.erased())),
     }
 }
 
@@ -324,7 +325,7 @@ pub(super) fn unglued_parallel(zero: geom_core::Decided, band: Band) -> BooleanE
             zero,
             band,
             geom_core::SizedPass::Positive,
-        ),
+        ).erased(),
     )
 }
 
@@ -365,7 +366,7 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
             // apart, `√disc`, against `√(ε/arm)`: rulings closer than that
             // read as a tangency and refuse, more than the band itself
             // would ask (`ε/arm`), which is conservative.
-            match decide(FanRead::Meet, Margin::levered(m.disc, arm), band).map_err(escalate)? {
+            match decide(FanRead::Meet, Margin::levered(m.disc, arm), band).map_err(|e| escalate(e.erased()))? {
                 Sign::Negative => Ok(Meeting::Rays(Vec::new())),
                 Sign::Zero => Err(tangency()),
                 Sign::Positive => Ok(Meeting::Rays(m.rulings().to_vec())),
@@ -390,7 +391,7 @@ pub(super) fn cones_share_apex<T: Decide>(
     two: Point3<T>,
     band: Band,
 ) -> Result<bool, geom_core::Indeterminate> {
-    Ok(decide(FanRead::ShareApex, Margin::of((one - two).norm()), band)? == Sign::Zero)
+    Ok(decide(FanRead::ShareApex, Margin::of((one - two).norm()), band).map_err(Escalation::erased)? == Sign::Zero)
 }
 
 /// What [`one_cone`] reads of two fans at one apex.
@@ -426,14 +427,14 @@ pub(super) fn one_cone<T: Decide>(
         return Ok(Coaxial::Apart(axes));
     }
     let one_nappe = decide(FanRead::Nappe, Margin::levered(a.dot(b), arm), band)
-        .map_err(escalate)?
+        .map_err(|e| escalate(e.erased()))?
         == Sign::Positive;
     let one_angle = decide(
         FanRead::OneCone,
         Margin::levered(pa.half_angle.get() - pb.half_angle.get(), arm),
         band,
     )
-    .map_err(escalate)?
+    .map_err(|e| escalate(e.erased()))?
         == Sign::Zero;
     Ok(if one_nappe && one_angle {
         Coaxial::OneCone
@@ -545,7 +546,7 @@ pub(super) fn fans_overlap<T: Decide>(
             Margin::levered(pa.turn(u, v), lever),
             band,
         )
-        .map_err(escalate)?
+        .map_err(|e| escalate(e.erased()))?
             == Sign::Zero)
     };
     let lever = a.arm.min(b.arm);
@@ -617,7 +618,7 @@ pub(super) fn nappe_classes<T: Decide>(
         .iter()
         .map(|&(he, q)| {
             let offset = nappe_offset(apex, first.start, q);
-            let class = match decide(FanRead::Side, Margin::of(offset), band).map_err(escalate)? {
+            let class = match decide(FanRead::Side, Margin::of(offset), band).map_err(|e| escalate(e.erased()))? {
                 Sign::Zero => SideCode::On,
                 Sign::Negative if apex.material_inside() => SideCode::In,
                 Sign::Positive if !apex.material_inside() => SideCode::In,

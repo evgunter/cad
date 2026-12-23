@@ -88,7 +88,7 @@ pub use combine::PlacedGraftError;
 pub use contact_verify::ContactVerifyRead;
 pub use edge_join::EdgeJoinRead;
 pub use face_reading::FaceReadingRead;
-pub use factored_crossing::FactoredCrossingRead;
+pub use reduce::factored_crossing::FactoredCrossingRead;
 pub use fan::FanRead;
 pub use fate::FateRead;
 pub use insert::InsertRead;
@@ -101,7 +101,7 @@ pub use point_touch::PairTouchRead;
 pub use recl::ReclassifyRead;
 pub use reduce::ReduceRead;
 pub use section_cert::SectionCertRead;
-pub use sectors::SectorRead;
+pub use sectors::SectorPairRead;
 pub use slit::SlitRead;
 pub use spline_known::SplineKnownRead;
 pub use stretch_reading::StretchReadingRead;
@@ -248,7 +248,7 @@ mod working_set_rows;
 pub(crate) mod zip;
 
 use crate::census::CensusRead;
-use crate::census::curved::CensusSpeedRead;
+use crate::CensusSpeedRead;
 use crate::census::point::PointTouchRead;
 use crate::contain::ContainRead;
 use crate::containment::LoopRead;
@@ -267,6 +267,7 @@ use crate::surface_group::RoundWrapRead;
 use crate::tied_vertex::TiedVertexRead;
 use crate::torus_region::TorusRegionRead;
 use crate::vertex_section::VertexSectionRead;
+use geom_core::decision::Escalation;
 use geom_core::{
     Band, BandError, Bounds, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, MarginDiag,
     NOT_YET_ENDING, Point3, Real, Sign, Tol,
@@ -370,7 +371,7 @@ pub use voids::{
 /// decisions has no words here, since neither decision's words are
 /// true of it: `ContainRead::Vertex` (the contact sweep's
 /// [`BooleanDecision::VertexOnVertex`], and containment's boundary
-/// pre-pass) and `SectorRead::Crescent` (the sectors'
+/// pre-pass) and `SectorPairRead::Crescent` (the sectors'
 /// coincidence where its crescent reads in band, and
 /// [`BooleanDecision::ConicBend`] where a bound's bend carries no
 /// bound).
@@ -384,7 +385,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     }
     if let Some(reading) = refusal_routes::PARALLELISMS
         .iter()
-        .find(|reading| reading.predicate == predicate)
+        .find(|reading| reading.predicate.key() == predicate)
     {
         return Some(reading.coincide.subject());
     }
@@ -610,7 +611,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
-        use crate::boolean::factored_crossing::FactoredCrossingRead as R;
+        use crate::FactoredCrossingRead as R;
         return Some(match read {
             R::PlaneSide | R::EndOnPartner => Coincide::VertexOnCurvedFace.subject(),
             R::InBisector => Coincide::EdgeOnCurvedFace.subject(),
@@ -663,7 +664,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
-        use crate::boolean::sectors::SectorRead as R;
+        use crate::boolean::sectors::SectorPairRead as R;
         return Some(match read {
             R::DepartureSense => Coincide::SectorSide.subject(),
             R::Wall | R::CutOnRay | R::DividerSection | R::RunsIntoBend => {
@@ -829,7 +830,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
-        use crate::census::curved::CensusSpeedRead as R;
+        use crate::CensusSpeedRead as R;
         return Some(match read {
             R::Highest | R::Floor => {
                 "whether a curved edge of the body is long enough to read along at this tolerance"
@@ -2453,7 +2454,7 @@ fn unglued_corner(on: CornerOn, band: Band) -> BooleanError {
             lower,
             upper,
             band,
-        ),
+        ).erased(),
         CornerOn::Tie(sectors::OnReading {
             predicate,
             decided,
@@ -10840,7 +10841,7 @@ pub(crate) fn tangent_extents_meet<T: Decide>(
         BooleanSiteRead::TangentLineOverlap,
         Margin::of(overlap.1 - overlap.0),
         band,
-    )? == Sign::Positive)
+    ).map_err(Escalation::erased)? == Sign::Positive)
 }
 
 /// Whether a verified tangent line runs through both faces' interiors

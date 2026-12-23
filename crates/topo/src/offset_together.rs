@@ -432,7 +432,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             match decide(OffsetTogetherRead::EdgeAgreement, Margin::of(gap), band) {
                 Ok(Sign::Zero) => {}
                 Ok(_) => return Err(ReplaceFaceError::TogetherEdgeDisagreement { edge, gap }),
-                Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+                Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
             }
             (Curve3::Line(moved), moved.param(p_start), t1)
         };
@@ -580,7 +580,7 @@ fn asked_to_move<T: Decide>(
     match decide(OffsetTogetherRead::Request, Margin::of(requested), band) {
         Ok(Sign::Zero) => Ok(false),
         Ok(_) => Ok(true),
-        Err(source) => Err(ReplaceFaceError::Escalated { source }),
+        Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
     }
 }
 
@@ -645,7 +645,7 @@ pub(crate) fn solve_planar_corner<T: Decide>(
                             resolvable = false;
                             break;
                         }
-                        Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+                        Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
                     }
                 }
                 if resolvable {
@@ -675,7 +675,7 @@ pub(crate) fn solve_planar_corner<T: Decide>(
                      no offset point",
                 ));
             }
-            Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+            Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
         }
     }
     Ok(point)

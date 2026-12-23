@@ -1371,10 +1371,10 @@ impl<T: geom_core::Decide> SideLength<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`].
-    pub fn decide_levered(
+    pub fn decide_levered<N: geom_core::Names, M: geom_core::Names>(
         self,
         other: Self,
-        names: (&'static str, &'static str),
+        names: (N, M),
         x: T,
         band: geom_core::Band,
     ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
@@ -1398,11 +1398,11 @@ impl<T: geom_core::Decide> SideLength<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`].
-    pub fn decide_middle(
+    pub fn decide_middle<N: geom_core::Names, M: geom_core::Names>(
         (a, b): (Self, Self),
         chord: T,
         other: Self,
-        names: (&'static str, &'static str),
+        names: (N, M),
         x: T,
         band: geom_core::Band,
     ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
@@ -1522,8 +1522,8 @@ impl<T: SpanLocate> EdgeReach<T> {
 /// Either reading's escalation, or the straddle.
 ///
 /// [`Decided`]: geom_core::Decided
-pub fn decide_at_lever<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_at_lever<N: geom_core::Names, M: geom_core::Names, T: geom_core::Decide>(
+    names: (N, M),
     lever: LeverBounds<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
@@ -1542,8 +1542,8 @@ pub fn decide_at_lever<T: geom_core::Decide>(
 /// # Errors
 ///
 /// As [`decide_at_lever`].
-pub fn decide_at_lever_off<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_at_lever_off<N: geom_core::Names, M: geom_core::Names, T: geom_core::Decide>(
+    names: (N, M),
     lever: LeverBounds<T>,
     gap: Option<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
@@ -1762,8 +1762,8 @@ pub fn settle_at_sides<
 /// One reading `m` taken off the point it stands for by up to `gap`:
 /// `m − gap` and `m + gap` agreed ([`decide_at_lever_off`]), `m` alone
 /// with no gap.
-fn read_off<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+fn read_off<N: geom_core::Names, M: geom_core::Names, T: geom_core::Decide>(
+    names: (N, M),
     m: geom_core::Margin<T>,
     gap: Option<T>,
     band: geom_core::Band,
@@ -1771,15 +1771,15 @@ fn read_off<T: geom_core::Decide>(
     use geom_core::Margin;
     use geom_core::k_stats::decide_reported;
     match gap {
-        None => decide_reported(names.0, m, band),
+        None => decide_reported(names.0, m, band).map_err(N::erase),
         Some(g) => {
             let m = m.value();
             agreed(
                 names.1,
-                decide_reported(names.0, Margin::of(m - g), band)?,
-                decide_reported(names.0, Margin::of(m + g), band)?,
+                decide_reported(names.0, Margin::of(m - g), band).map_err(N::erase)?,
+                decide_reported(names.0, Margin::of(m + g), band).map_err(N::erase)?,
                 band,
-            )
+            ).map_err(M::erase)
         }
     }
 }
@@ -1793,8 +1793,8 @@ fn read_off<T: geom_core::Decide>(
 /// # Errors
 ///
 /// As [`decide_at_lever`].
-pub fn decide_at_levers<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_at_levers<N: geom_core::Names, M: geom_core::Names, T: geom_core::Decide>(
+    names: (N, M),
     (a, b): (LeverBounds<T>, LeverBounds<T>),
     gap: Option<T>,
     margin: impl Fn(Lever<T>, Lever<T>) -> geom_core::Margin<T>,
@@ -1808,7 +1808,7 @@ pub fn decide_at_levers<T: geom_core::Decide>(
             read(margin(a.below(), b.below()))?,
             read(margin(a.above(), b.above()))?,
             band,
-        ),
+        ).map_err(M::erase),
     }
 }
 
@@ -1821,8 +1821,8 @@ pub fn decide_at_levers<T: geom_core::Decide>(
 /// # Errors
 ///
 /// Either reading's escalation, or the straddle.
-pub fn decide_between<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_between<N: geom_core::Names, M: geom_core::Names, T: geom_core::Decide>(
+    names: (N, M),
     lower: geom_core::Margin<T>,
     upper: geom_core::Margin<T>,
     band: geom_core::Band,
@@ -1830,10 +1830,10 @@ pub fn decide_between<T: geom_core::Decide>(
     use geom_core::k_stats::decide_reported;
     agreed(
         names.1,
-        decide_reported(names.0, lower, band)?,
-        decide_reported(names.0, upper, band)?,
+        decide_reported(names.0, lower, band).map_err(N::erase)?,
+        decide_reported(names.0, upper, band).map_err(N::erase)?,
         band,
-    )
+    ).map_err(M::erase)
 }
 
 /// Two readings of one datum, `lower` at the lesser end of what it may

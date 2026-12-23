@@ -260,9 +260,9 @@ pub(crate) struct Hit<T: geom_core::Real> {
 /// A path that meets nothing gives nothing to read
 /// ([`RayFault::Unread`]); a tie, a sideless closest crossing or a
 /// tangential one grazes; an in-band one sets the path aside.
-pub(crate) fn side_at_closest_as<T: Decide>(
+pub(crate) fn side_at_closest_as<N: geom_core::Names, T: Decide>(
     crossings: Crossings<T, Hit<T>>,
-    (order, cross): (&'static str, &'static str),
+    (order, cross): (N, N),
     lever: T,
     band: Band,
 ) -> Result<bool, Fault> {
@@ -274,7 +274,7 @@ pub(crate) fn side_at_closest_as<T: Decide>(
         Margin::of(lever * hit.heading.dot(hit.face_side)),
         band,
     )
-    .map_err(in_band)?
+    .map_err(|e| in_band(N::erase(e)))?
     {
         Sign::Negative => Ok(true),
         Sign::Positive => Ok(false),
@@ -1106,16 +1106,19 @@ impl<T: Decide> Leg<T, Places<T>> {
 pub(crate) trait Legs<T: Decide>: Region<T> {
     type Course: Course<T> + Copy;
 
+    /// The decisions this door's legs are read under.
+    type Row: geom_core::Decision;
+
     /// The row a crossing's place along a leg is read on.
-    const AT: &'static str;
+    const AT: Self::Row;
 
     /// The rows the closest crossing is read under: `(order, cross)`.
-    const SIDE_ROWS: (&'static str, &'static str);
+    const SIDE_ROWS: (Self::Row, Self::Row);
 
     /// The row a root's section of a leg's plane is read on
     /// ([`Section`](geom_brep::curve_pair::on_surface::Section)), and an edge's offset from a plane it is parallel
     /// to.
-    const COMPONENT: &'static str;
+    const COMPONENT: Self::Row;
 
     /// The lever of the closest crossing's sine.
     fn lever(&self) -> T;

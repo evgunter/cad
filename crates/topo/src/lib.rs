@@ -1688,7 +1688,7 @@ pub use lineage::{
     LineageKey, LineageRows, Minted, RowDefect, RowRefusal, SectionChords, SourceGeometry,
     SplitEdgeDivisions, Substitutions, VertexCopies,
 };
-pub use side_reader::{SIDE as SIDE_AT_INFINITY, SetAside, SetAsideWhy};
+pub use side_reader::{SetAside, SetAsideWhy};
 pub use solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid, point_in_solid_faces,
     point_in_solid_of,
@@ -1830,7 +1830,7 @@ pub use boolean::{
     ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, ContactVerifyRead,
     EdgeJoinRead, FaceReadingRead, FactoredCrossingRead, FanRead, FateRead, GermJoinRead,
     InsertRead, InteriorCutRead, NodeRead, OverlapRead, PairTouchRead, ReclassifyRead, ReduceRead,
-    SectionCertRead, SectorRead, SlitRead, SplineKnownRead, StretchReadingRead, TraceRead,
+    SectionCertRead, SectorPairRead, SlitRead, SplineKnownRead, StretchReadingRead, TraceRead,
     VertexGlueRead, ZipRead,
 };
 pub use bound_side::BoundSideRead;
@@ -1875,8 +1875,7 @@ pub use offset_nappe::OffsetNappeRead;
 pub use offset_restate::OffsetRestateRead;
 pub use offset_together::OffsetTogetherRead;
 pub use one_record::OneRecordRead;
-pub use pcurves::{PcurveJointRead, PcurveMintRead, PcurveSiteRead};
-pub use pcurves_rings::RingPlaceRead;
+pub use pcurves::{PcurveJointRead, PcurveMintRead, PcurveSiteRead, RingPlaceRead};
 pub use pieces::PieceSortError;
 pub use query::PoseQueryRead;
 pub use query::{CurveKind, CurveKindSet, RimBreak, RimError, SurfaceKind, SurfaceKindSet};
@@ -1917,9 +1916,11 @@ pub use splitting::{
     classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
 };
 pub use splitting::{
-    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead, SplitLeverRead,
+    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead,
     SplitOrderRead, SplitRuleRead,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use splitting::SplitLeverRead;
 pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use surface_group::RoundWrapRead;

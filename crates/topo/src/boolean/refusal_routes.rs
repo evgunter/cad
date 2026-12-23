@@ -515,7 +515,7 @@ pub enum Coincide {
     /// pierce).
     CornerBound,
     /// Whether an edge of one solid runs along an edge of the other
-    /// (`SectorRead::EdgesCollinear`, a norm): along it passes, and so does a
+    /// (`SectorPairRead::EdgesCollinear`, a norm): along it passes, and so does a
     /// clear angle.
     EdgeOnEdge,
     /// Whether plane faces of the two solids along an edge they share
@@ -707,20 +707,20 @@ impl Coincide {
 /// read it pass it, and [`super::decision_words`] states its words.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Parallelism {
-    pub predicate: SectorRead,
+    pub predicate: super::sectors::SectorPairRead,
     pub coincide: Coincide,
 }
 
 /// Two bound directions of one vertex's sectors, read along one ray.
 pub(super) const BOUNDS_PARALLEL: Parallelism = Parallelism {
-    predicate: crate::boolean::sectors::SectorRead::BoundsParallel,
+    predicate: crate::boolean::sectors::SectorPairRead::BoundsParallel,
     coincide: Coincide::Sectors,
 };
 
 /// Two directions mentioned at one site, read along one ray: an edge of
 /// one solid along an edge of the other.
 pub(super) const RAY_COLLINEAR: Parallelism = Parallelism {
-    predicate: crate::boolean::sectors::SectorRead::EdgesCollinear,
+    predicate: crate::boolean::sectors::SectorPairRead::EdgesCollinear,
     coincide: Coincide::EdgeOnEdge,
 };
 

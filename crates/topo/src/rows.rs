@@ -16,8 +16,8 @@
 //! [`RoleNames`] holds names as text, since a caller outside the kernel
 //! names its own measure through it.
 
-use crate::boolean::fate::FateRead;
-use crate::boolean::slit::SlitRead;
+use crate::FateRead;
+use crate::SlitRead;
 use crate::census::CensusRead;
 use crate::chart_region::ChartRegionRead;
 use crate::contain::ContainRead;
@@ -37,13 +37,15 @@ use crate::validate::AtRestRead;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ConicRows<N>(geom_core::period::TurnRows<N, N>);
 
-impl<N: Copy> ConicRows<N> {
+impl<N: geom_core::Decision> ConicRows<N> {
     /// The rows for the span's turn and its straddle. Private: a reader
     /// names its rows at a const below.
     const fn bounded(turn: N, straddle: N) -> Self {
         Self(geom_core::period::TurnRows::straddling(turn, straddle))
     }
+}
 
+impl<N: Copy> ConicRows<N> {
     /// The rows, as the period door reads them.
     #[must_use]
     pub(crate) const fn rows(self) -> geom_core::period::TurnRows<N, N> {

@@ -109,6 +109,7 @@
 //!   sides ([`OnDeferred::answered`] states the rule).
 
 use crate::boolean::ops::interior_cuts::InteriorCutRead;
+use geom_core::decision::Escalation;
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign, Tol, Vec3};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -128,7 +129,7 @@ use super::shell_witness::{
 use super::voids;
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
 
-mod interior_cuts;
+pub(super) mod interior_cuts;
 use super::{BooleanDecision, LineWedgeFault};
 use super::{
     BooleanError, BooleanInputs, BooleanOp, BooleanReduction, Cell, Contact, ContactRecords, Glue,
@@ -3356,7 +3357,7 @@ fn ball_against_plane<T: Decide>(
         BooleanOpsRead::SphereExtentGap,
         Margin::of(radius - s.abs()),
         band,
-    )?;
+    ).map_err(Escalation::erased)?;
     Ok((sign, s))
 }
 
@@ -5763,7 +5764,7 @@ fn record_classes<T: Decide>(
         };
         let (ka, kb) = (key(a)?, key(b)?);
         if ka != kb
-            && !vertices_meet(body, [a, b], BooleanOpsRead::SharedRecordPoints.key(), band)?.0
+            && !vertices_meet(body, [a, b], BooleanOpsRead::SharedRecordPoints, band)?.0
         {
             let carried = row.cites.iter().find_map(|b| match b {
                 Backing::Carried { input, record } => Some((input, record)),
@@ -6851,7 +6852,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
 fn vertices_meet<T: Decide>(
     body: &Body<T>,
     [a, b]: [VertexKey; 2],
-    predicate: &'static str,
+    predicate: BooleanOpsRead,
     band: Band,
 ) -> Result<(bool, geom_core::MarginDiag), BooleanError> {
     let gap = match (vertex_point(body, a), vertex_point(body, b)) {
@@ -6865,7 +6866,7 @@ fn vertices_meet<T: Decide>(
     let (magnitude, margin) = geom_core::k_stats::decide_magnitude_reported(predicate, gap, band)
         .map_err(|diag| BooleanError::Escalated {
         decision: BooleanDecision::VertexOnVertex,
-        diag,
+        diag: diag.erased(),
     })?;
     Ok((magnitude == geom_core::k_stats::Magnitude::Zero, margin))
 }
@@ -7870,7 +7871,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             Ok(gap) => gap,
                             Err(diag) => {
                                 if !faces()?.is_empty() {
-                                    return Err(esc(SphereQuestion::Apart)(diag));
+                                    return Err(esc(SphereQuestion::Apart)(diag.erased()));
                                 }
                                 continue;
                             }
@@ -7913,7 +7914,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                     Margin::of(big - (d + small)),
                                     band,
                                 )
-                                .map_err(esc(SphereQuestion::Nested))?;
+                                .map_err(|e| esc(SphereQuestion::Nested)(e.erased()))?;
                                 match Refused::of(nested, band) {
                                     None => {}
                                     Some(verdict @ Refused::Zero(_)) => {
@@ -8312,7 +8313,11 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             diag,
         };
         let r = cut.radius.get();
-        let sign_as = |name, m: Margin<T>| decide(name, m, band).map_err(esc);
+        let sign_as = |name: BooleanOpsRead, m: Margin<T>| {
+            decide(name, m, band)
+                .map_err(Escalation::erased)
+                .map_err(esc)
+        };
         let face = body.proven_face(cut.face);
         let sphere = face.record().surface;
         let &geom::Surface::Sphere { frame, .. } = face.expect_described() else {
@@ -8322,7 +8327,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         let record =
             geom_brep::curve_pair::on_surface::Charted::record(sphere, face.expect_described());
         let axis = axis.normalize();
-        let read = |name, m: T| decide(name, Margin::of(m), band);
+        let read = |name: InteriorCutRead, m: T| {
+            decide(name, Margin::of(m), band).map_err(Escalation::erased)
+        };
         // The meridian plane through the circle's centre direction, or
         // through a point of it where the circle is a rim of the chart
         // ([`interior_cuts::circle_meridian`]); the one the crossings path
@@ -8344,7 +8351,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 })?,
             (None, CutSection::Loop { toward: d, .. }) => {
                 let k = axis.cross(*d);
-                if sign_as(InteriorCutRead::Meridian, Margin::of(k.norm()))? == Sign::Zero {
+                if decide(InteriorCutRead::Meridian, Margin::of(k.norm()), band).map_err(|e| esc(e.erased()))? == Sign::Zero {
                     return Err(refuse_at(
                         cut.face,
                         "the section loop has no meridian of the face's chart",
@@ -8675,7 +8682,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                             {
                                 poles.push((v, q));
                             } else if meridian
-                                .section_of(q, None, InteriorCutRead::Half.key(), band)
+                                .section_of(q, None, InteriorCutRead::Half, band)
                                 .map_err(|e| esc(e.diag()))?
                                 != Sign::Negative
                             {
@@ -8772,7 +8779,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     )? == Sign::Zero;
                     if !at_pole
                         && meridian
-                            .section_of(p, None, InteriorCutRead::Half.key(), band)
+                            .section_of(p, None, InteriorCutRead::Half, band)
                             .map_err(|e| esc(e.diag()))?
                             != Sign::Positive
                     {
@@ -8835,7 +8842,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 Margin::of((x.s.1 * y.s.0 - x.s.0 * y.s.1) / r),
                 band,
             )
-            .map_err(|diag| geom_core::ladder::Undecided::of(diag).map(|diag| Box::new(esc(diag))))
+            .map_err(|diag| geom_core::ladder::Undecided::of(diag.erased()).map(|diag| Box::new(esc(diag))))
         };
         let next_hit = |set: Vec<usize>, below: bool| {
             let cmp = |&a: &usize, &b: &usize| {

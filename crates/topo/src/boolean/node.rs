@@ -35,7 +35,7 @@
 //! ([`apex_arc`]). There the apex is a vertex of the cone, so the
 //! pierce mints the germs, each from the node's arc end it leaves along.
 
-use crate::boolean::factored_crossing::FactoredCrossingRead;
+use crate::FactoredCrossingRead;
 use geom_core::{Band, Decide, Tol};
 
 use super::{BooleanError, Operand};
@@ -788,7 +788,7 @@ pub(super) fn wall_sense<T: Decide>(
         Err(diag) => Err(BooleanError::coincidence(
             super::Coincide::Sectors,
             super::DeclarationRead::Moot,
-            diag,
+            diag.erased(),
         )),
     }
 }
@@ -848,7 +848,7 @@ pub(super) fn bisector_datum<T: Decide>(
             BooleanError::coincidence(
                 super::Coincide::VertexOnCurvedFace,
                 super::DeclarationRead::Moot,
-                diag,
+                diag.erased(),
             )
         })
     };

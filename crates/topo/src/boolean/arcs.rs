@@ -2,6 +2,7 @@
 //! on-carrier certificates ([`super::reduce`]): which arc of a body
 //! leaves a vertex along a given tangent.
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Sign, Vec3};
 
 use crate::body::Body;
@@ -90,9 +91,9 @@ pub(super) fn arcs_along<T: Decide>(
         ) {
             Ok(Sign::Positive) => {}
             Ok(Sign::Negative | Sign::Zero) => continue,
-            Err(diag) => return Err(diag),
+            Err(diag) => return Err(diag.erased()),
         }
-        off?;
+        off.map_err(Escalation::erased)?;
         if found.iter().all(|f| f.edge != e) {
             found.push(ArcStep {
                 edge: e,

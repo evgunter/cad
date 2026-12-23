@@ -369,7 +369,7 @@ fn one_sense<T: Decide>(
         Ok(Sign::Positive) => Ok(()),
         Ok(Sign::Negative) => Err(OverlapRefusal::OppositeSenses),
         Ok(Sign::Zero) => Err(OverlapRefusal::Unread(OverlapUnread::SquareNormals)),
-        Err(diag) => Err(OverlapRefusal::Senses(diag)),
+        Err(diag) => Err(OverlapRefusal::Senses(diag.erased())),
     }
 }
 
@@ -755,7 +755,7 @@ fn sort_params<T: Decide>(params: &mut Vec<T>, speed: T, band: Band) -> Result<(
                 Ok(Sign::Zero) => continue 'next,
                 Ok(Sign::Positive) => {}
                 Err(diag) => {
-                    return Err(OverlapRefusal::Meeting(BoundaryRefusal::Escalated(diag)));
+                    return Err(OverlapRefusal::Meeting(BoundaryRefusal::Escalated(diag.erased())));
                 }
             }
         }

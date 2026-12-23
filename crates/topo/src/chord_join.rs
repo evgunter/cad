@@ -1822,7 +1822,7 @@ fn section_loop<T: Decide>(
                    the band)",
         }),
         Ok(sign) => Ok(sign),
-        Err(diag) => Err(JoinError::Escalated { face, diag }),
+        Err(diag) => Err(JoinError::Escalated { face, diag: diag.erased() }),
     };
     match (side(sites[0])?, side(sites[1])?) {
         (Sign::Positive, Sign::Positive) => Ok(positive),
@@ -2354,7 +2354,7 @@ fn arc_leaving_as<T: Decide>(
             Margin::levered(along, geom_brep::curvature_lever_arm(wall, p1).projected()),
         ),
     };
-    match decide(name, margin, band).map_err(escalated)? {
+    match decide(name, margin, band).map_err(|e| escalated(e.erased()))? {
         Sign::Positive => Ok(true),
         Sign::Negative => Ok(false),
         Sign::Zero => match leave.datum {
@@ -2365,7 +2365,7 @@ fn arc_leaving_as<T: Decide>(
                     Margin::levered(cosine, conic_lever),
                     band,
                 )
-                .map_err(escalated)?
+                .map_err(|e| escalated(e.erased()))?
                 {
                     Sign::Zero => Err(off_section),
                     Sign::Positive | Sign::Negative => {
@@ -2708,7 +2708,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                 Margin::metered(t2 - t1, InfSpeed::new(len)),
                 band,
             )
-            .map_err(|diag| JoinError::Escalated { face, diag })?
+            .map_err(|diag| JoinError::Escalated { face, diag: diag.erased() })?
             {
                 Sign::Positive => (line.clone(), t1, t2),
                 Sign::Negative => (back, T::zero() - t1, T::zero() - t2),
@@ -2994,7 +2994,7 @@ pub(crate) fn apex_section_ruling<T: geom_brep::ScalarLanes>(
         let z = apex.onto_nappe_of(dir.get(), to);
         let into = apex.turn(from, z).min(apex.turn(z, to));
         match decide(ChordJoinRead::GermApex, Margin::levered(into, arm), band)
-            .map_err(ApexRulingFault::Escalated)?
+            .map_err(|e| ApexRulingFault::Escalated(e.erased()))?
         {
             Sign::Positive if inside.is_none() => inside = Some(z),
             Sign::Positive => {
@@ -3357,7 +3357,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         }
         Ok(
             decide(ChordJoinRead::CarriedAtSeat, Margin::norm3(p - seat), band)
-                .map_err(escalated)?
+                .map_err(|e| escalated(e.erased()))?
                 == Sign::Zero,
         )
     };
@@ -3414,7 +3414,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
                 Margin::levered(along, ctx.lever.projected()),
                 band,
             )
-            .map_err(escalated)?
+            .map_err(|e| escalated(e.erased()))?
             {
                 Sign::Positive => true,
                 Sign::Negative => false,
@@ -3458,7 +3458,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         Margin::metered(forward, InfSpeed::new(tangent.norm())),
         band,
     )
-    .map_err(escalated)?
+    .map_err(|e| escalated(e.erased()))?
         != Sign::Positive
     {
         return Err(invariant(
@@ -4115,7 +4115,7 @@ pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
         Margin::levered(n_a, geom_brep::uniform_curvature_arm(&surface)),
         band,
     )
-    .map_err(|diag| JoinError::Escalated { face, diag })?
+    .map_err(|diag| JoinError::Escalated { face, diag: diag.erased() })?
     {
         // A ruling: no azimuth travel, so no `v du`.
         Sign::Zero => length = length + (to.1 - from.1).abs(),
@@ -4145,7 +4145,7 @@ pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
         } else {
             d.sign.flip()
         }
-    }))
+    }).map_err(geom_core::decision::Escalation::erased))
 }
 
 /// One edge of a ring-lane island's run, as [`chart_island_winding`]

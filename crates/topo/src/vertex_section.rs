@@ -103,7 +103,7 @@ impl<T: Decide> Offset<T> {
         band: Band,
     ) -> Result<PlaneSide, VertexRefusal> {
         let decided =
-            decide_reported(name, Margin::of(self.value), band).map_err(VertexRefusal::Offset)?;
+            decide_reported(name, Margin::of(self.value), band).map_err(|e| VertexRefusal::Offset(N::erase(e)))?;
         Ok(PlaneSide::of_sign(decided.sign))
     }
 }
@@ -185,7 +185,7 @@ pub(crate) fn decide_vertex_on_plane<N: geom_core::decision::Names, T: geom_brep
     band: Band,
 ) -> Result<Decided, VertexRefusal> {
     let on_plane =
-        decide_reported(name, Margin::of(offset.value), band).map_err(VertexRefusal::Offset)?;
+        decide_reported(name, Margin::of(offset.value), band).map_err(|e| VertexRefusal::Offset(N::erase(e)))?;
     if on_plane.sign != Sign::Zero {
         return Ok(on_plane);
     }
@@ -251,7 +251,7 @@ pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
     let sense = unit.dot(offset.normal).select_le_zero(-T::one(), T::one());
     let reading = sine.divide(sense * geom::plane_offset(plane.origin, unit, at));
     decide_reported(VertexSectionRead::Side, Margin::of(reading), band)
-        .map_err(VertexRefusal::Section)
+        .map_err(|e| VertexRefusal::Section(e.erased()))
 }
 
 /// The least of the entered faces' sines, each `(face, sine, reach)`

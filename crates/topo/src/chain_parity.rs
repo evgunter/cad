@@ -135,7 +135,7 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
             match g.decide(name, arm, band) {
                 Ok(Sign::Positive) => clear = true,
                 Ok(_) => {}
-                Err(d) => diag = diag.or(Some(d)),
+                Err(d) => diag = diag.or(Some(N::erase(d))),
             }
         }
         let [(u0, u1), (v0, v1)] = b.extent;

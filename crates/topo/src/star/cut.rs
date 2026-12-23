@@ -185,7 +185,7 @@ pub(crate) fn germ_line<T: Decide>(
             CutEnd::End => -int,
         })),
         Ok(_) => Err(GermLineFault::Coplanar),
-        Err(diag) => Err(GermLineFault::Undecided(diag)),
+        Err(diag) => Err(GermLineFault::Undecided(diag.erased())),
     }
 }
 

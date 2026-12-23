@@ -695,7 +695,7 @@ pub(super) fn row_interval<T: Decide>(
         Some(Ok(_)) => Err(PcurveMintError::RowInterval { half_edge: he }),
         Some(Err(cause)) => Err(PcurveMintError::Escalated {
             half_edge: he,
-            cause,
+            cause: cause.erased(),
         }),
     }
 }

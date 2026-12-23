@@ -55,6 +55,7 @@
 //! than along its edge: a face tangent at the vertex to another's edge is
 //! not a pair of sides, and no row reaches it.
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign, Vec3};
 use slotmap::SecondaryMap;
 
@@ -149,7 +150,7 @@ fn sense<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> Result<Sign, 
         TiedVertexRead::Sense,
         Margin::of(x.dir.dot(y.dir) * arm),
         band,
-    )
+    ).map_err(Escalation::erased)
 }
 
 /// Why a tie was not decided apart one order down, and why tier 3

@@ -731,7 +731,7 @@ impl<'a, T: Decide> Outer<'a, T> {
                 match decide(RingPlaceRead::Clear, Margin::metered_bound(room, arm), band) {
                     Ok(Sign::Positive) => {}
                     Ok(_) => return Side::Near(pending),
-                    Err(diag) => return Side::Near(Some(diag)),
+                    Err(diag) => return Side::Near(Some(diag.erased())),
                 }
             }
             return ray_parity_as(

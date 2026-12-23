@@ -220,7 +220,7 @@ fn apex_shape<T: Decide>(
                     width,
                     band,
                     SizedPass::Positive,
-                ),
+                ).erased(),
             ));
         }
         w

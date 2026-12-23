@@ -31,6 +31,7 @@
 
 use std::collections::BTreeSet;
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use super::super::section_cert::Refusal as SectionRefusal;
@@ -310,7 +311,9 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
         decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
         diag,
     };
-    let sign = |name: InteriorCutRead, m: T| decide(name, Margin::of(m), band);
+    let sign = |name: InteriorCutRead, m: T| {
+        decide(name, Margin::of(m), band).map_err(Escalation::erased)
+    };
     // Each cut-in's circle, by its face: another cut on that face must not
     // run along it either. At exactness no candidate lies in another
     // cut-in circle's plane (the doc above says why), so this is expected
@@ -473,7 +476,7 @@ fn meridian_reads<T: Decide>(
     circle: (Point3<T>, T, Vec3<T>),
     k: Vec3<T>,
     off_sections: &impl Fn(Vec3<T>) -> Result<bool, Indeterminate>,
-    sign: impl Fn(&'static str, T) -> Result<Sign, Indeterminate>,
+    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Indeterminate>,
 ) -> Result<Option<Vec3<T>>, Indeterminate> {
     if sign(InteriorCutRead::Meridian, k.norm())? != Sign::Positive {
         return Ok(None);
@@ -494,7 +497,7 @@ fn meridian_reads<T: Decide>(
 pub(super) fn circle_meridian<T: Decide>(
     (center, axis): (Point3<T>, Vec3<T>),
     (foot, rho, u_ref): (Point3<T>, T, Vec3<T>),
-    sign: impl Fn(&'static str, T) -> Result<Sign, Indeterminate>,
+    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Indeterminate>,
 ) -> Result<Option<Vec3<T>>, Indeterminate> {
     let k = axis.cross(foot - center);
     if sign(InteriorCutRead::Meridian, k.norm())? != Sign::Zero {
@@ -534,7 +537,7 @@ pub(super) fn meridian_chord<T: Decide>(
     (foot, rho, normal): (Point3<T>, T, Vec3<T>),
     k: Vec3<T>,
     through_foot: bool,
-    sign: impl Fn(&'static str, T) -> Result<Sign, Indeterminate>,
+    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Indeterminate>,
 ) -> Result<Result<[Point3<T>; 2], ChordMiss>, Indeterminate> {
     let across = normal.cross(k);
     if sign(InteriorCutRead::SectionMeridian, across.norm())? == Sign::Zero {
@@ -625,8 +628,11 @@ pub(super) fn read_loop_tube<T: Decide>(
     (h, k): (Vec3<T>, Vec3<T>),
     band: Band,
 ) -> Result<Result<(), LoopTubeRefusal>, Indeterminate> {
-    let along =
-        |by: Vec3<T>, name| move |q: Point3<T>| decide(name, Margin::of(by.dot(q - centre)), band);
+    let along = |by: Vec3<T>, name: InteriorCutRead| {
+        move |q: Point3<T>| {
+            decide(name, Margin::of(by.dot(q - centre)), band).map_err(Escalation::erased)
+        }
+    };
     let half = along(h, InteriorCutRead::LoopHalf);
     for q in pieces {
         if common_side(q, half)? != Sign::Positive {
@@ -664,7 +670,7 @@ pub(super) fn height_against_tube<T: Decide>(
             Margin::of(height - axis.dot(q - centre)),
             band,
         )
-    })
+    }).map_err(Escalation::erased)
 }
 
 /// **Whether some piece of a tube lies wholly on `side`**, each corner

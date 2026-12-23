@@ -244,8 +244,8 @@
 //! ```
 
 use crate::attach::AttachRead;
-use crate::pcurves::decision::PcurveJointRead;
-use crate::pcurves::site::PcurveSiteRead;
+use crate::pcurves::PcurveJointRead;
+use crate::pcurves::PcurveSiteRead;
 use core::fmt;
 
 use geom::Surface;
@@ -4494,7 +4494,7 @@ impl<T: Decide> Body<T> {
                         margin,
                     });
                 }
-                Err(diag) => return Err(EulerOpError::PointsUndecided { vertex, onto, diag }),
+                Err(diag) => return Err(EulerOpError::PointsUndecided { vertex, onto, diag: diag.erased() }),
             }
         }
         let run: Vec<HalfEdgeKey> = moved

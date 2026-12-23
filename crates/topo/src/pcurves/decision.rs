@@ -467,7 +467,7 @@ fn turn_at_reach<T: Decide>(
         // the three-valued reading, not a sign acted on as a Zero).
         Ok(geom_core::Decided { .. }) => Err(stop),
         Err(cause) => Err(geom_brep::WalkStop {
-            miss: BranchMiss::Undecided(cause),
+            miss: BranchMiss::Undecided(cause.erased()),
             astride: stop.astride,
         }),
     }
@@ -475,10 +475,10 @@ fn turn_at_reach<T: Decide>(
 
 /// The singular-set turn's rows at its reach ([`turn_at_reach`]): a
 /// branch and the mark are different turns.
-const SINGULAR_TURN: geom_brep::ReachRows<&'static str, geom_brep::EverySign> =
+const SINGULAR_TURN: geom_brep::ReachRows<PcurveJointRead, geom_brep::EverySign> =
     geom_brep::ReachRows {
-        name: PcurveJointRead::SingularTurn.key(),
-        straddle: PcurveJointRead::SingularTurnStraddle.key(),
+        name: PcurveJointRead::SingularTurn,
+        straddle: PcurveJointRead::SingularTurnStraddle,
         acts: geom_brep::EverySign,
     };
 
@@ -1168,7 +1168,7 @@ pub(super) fn singular_at<T: Decide>(
     ) {
         Ok(Sign::Zero) => Singular::Collapsed,
         Ok(Sign::Positive | Sign::Negative) => Singular::Off,
-        Err(cause) => Singular::Undecided(cause),
+        Err(cause) => Singular::Undecided(cause.erased()),
     }
 }
 
@@ -1230,7 +1230,7 @@ fn side_walked<T: Decide>(
             band,
         ) {
             Ok(sign) => Ok(sign == Sign::Zero),
-            Err(cause) => Err(PinMiss::Escalated(cause)),
+            Err(cause) => Err(PinMiss::Escalated(cause.erased())),
         }
     };
     let sides: Vec<geom_brep::ChartSide> = geom_brep::ssi::boundary::SIDES
@@ -1597,7 +1597,7 @@ fn apex_side<T: Decide>(
         Ok(Sign::Positive) => Ok(false),
         Ok(Sign::Negative) => Ok(true),
         Ok(Sign::Zero) => Err(PinMiss::Singular(SingularMiss::CuspUnsided)),
-        Err(cause) => Err(PinMiss::Escalated(cause)),
+        Err(cause) => Err(PinMiss::Escalated(cause.erased())),
     }
 }
 
@@ -1640,7 +1640,7 @@ fn half_turn_off<T: Decide>(
         Ok(Sign::Positive) => Ok(false),
         Ok(Sign::Negative) => Ok(true),
         Ok(Sign::Zero) => Err(PinMiss::Singular(SingularMiss::NoLever)),
-        Err(cause) => Err(PinMiss::Escalated(cause)),
+        Err(cause) => Err(PinMiss::Escalated(cause.erased())),
     }
 }
 
@@ -1674,7 +1674,7 @@ fn apex_nappe<T: Decide>(
         Ok(Sign::Positive) => Ok(true),
         Ok(Sign::Negative) => Ok(false),
         Ok(Sign::Zero) => Err(PinMiss::Singular(SingularMiss::NoNappe)),
-        Err(cause) => Err(PinMiss::Escalated(cause)),
+        Err(cause) => Err(PinMiss::Escalated(cause.erased())),
     }
 }
 
@@ -1949,7 +1949,7 @@ fn decide_joint_by<T: Decide>(
                     )
                     .map_err(|stop| PinMiss::from(stop.miss))?,
                 Ok(Sign::Zero | Sign::Negative) => 0,
-                Err(cause) => return Err(PinMiss::NetStretchUndecided(cause)),
+                Err(cause) => return Err(PinMiss::NetStretchUndecided(cause.erased())),
             }
         }
         None => 0,
@@ -2302,7 +2302,7 @@ fn spline_gap_closes<T: Decide>(
         match decide(PcurveJointRead::Continuity, margin, band) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => return Err(PinMiss::Discontinuity),
-            Err(cause) => return Err(PinMiss::Escalated(cause)),
+            Err(cause) => return Err(PinMiss::Escalated(cause.erased())),
         }
     }
     Ok(())

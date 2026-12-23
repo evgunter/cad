@@ -312,7 +312,7 @@ fn sign_as<N: geom_core::decision::Names>(
     margin: Margin<impl Decide>,
     band: Band,
 ) -> Result<Sign, TraceFault> {
-    decide(name, margin, band).map_err(TraceFault::Escalated)
+    decide(name, margin, band).map_err(|e| TraceFault::Escalated(N::erase(e)))
 }
 
 /// **The crossings of `ray` with `surface`**, nearest first, each ahead of

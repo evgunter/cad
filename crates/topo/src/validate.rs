@@ -397,6 +397,7 @@ use crate::census::CensusRead;
 use crate::contain::ContainRead;
 pub(crate) use crate::rows::WedgeNames;
 use core::fmt;
+use geom_core::decision::Escalation;
 use geom_core::UnitVec3;
 use std::borrow::Cow;
 
@@ -571,7 +572,8 @@ pub(crate) fn resolved_as<N: geom_core::decision::Names, T: Decide>(
         Ok(geom_core::Decided {
             sign: Sign::Zero, ..
         }) => Ok(()),
-        Ok(geom_core::Decided { margin, .. }) | Err(Indeterminate { margin, .. }) => Err(margin),
+        Ok(geom_core::Decided { margin, .. }) => Err(margin),
+        Err(e) => Err(N::erase(e).margin),
     }
 }
 
@@ -592,8 +594,8 @@ pub(crate) fn decide_reported<N: geom_core::decision::Names, T: Decide>(
 /// # Errors
 ///
 /// As [`geom_brep::decide_at_lever`].
-pub(crate) fn decide_levered<T: Decide>(
-    names: (&'static str, &'static str),
+pub(crate) fn decide_levered<N: geom_core::Names, M: geom_core::Names, T: Decide>(
+    names: (N, M),
     x: T,
     lever: geom_brep::LeverBounds<T>,
     band: Band,
@@ -8301,7 +8303,7 @@ pub(crate) const PLUS_V: crate::props::RoleNames = crate::rows::PLUS_V;
 /// rounds, the interval re-derivation, which reads the exact value of the
 /// stored geometry; at one whose sums are enclosures, the walk's own sum.
 pub(crate) const PLUS_V_EXACT: crate::props::RoleNames =
-    crate::props::RoleNames::one(AtRestRead::VolumeExact);
+    crate::props::RoleNames::one(AtRestRead::VolumeExact.key());
 
 /// Check 7's predicate: the volume's sign, under its names.
 pub(crate) const PLUS_V_SIGN: crate::props::SignNames = crate::props::SignNames {
@@ -10514,7 +10516,7 @@ fn lone_rings_contact<T: geom::StoresFoot>(
             outer_vertex,
         }),
         Ok(Sign::Positive | Sign::Negative) => RingOuterVerdict::Disjoint,
-        Err(source) => RingOuterVerdict::Escalated(source),
+        Err(source) => RingOuterVerdict::Escalated(source.erased()),
     }
 }
 
@@ -10934,10 +10936,10 @@ impl<T: Decide> WedgeSide<T> {
     /// `x`, a reading between `other` and this side, levered at this
     /// side's length through the both-bounds door, the gap between the two
     /// sides' rays carried ([`geom_brep::SideLength`]).
-    fn decide(
+    fn decide<N: geom_core::Names, M: geom_core::Names>(
         self,
         other: Self,
-        names: (&'static str, &'static str),
+        names: (N, M),
         x: T,
         band: Band,
     ) -> Result<Sign, Indeterminate> {
@@ -11061,10 +11063,10 @@ pub(crate) fn wedge_holds_tied<N: geom_core::decision::Names, T: Decide>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     let off = |x: WedgeSide<T>| move |y: WedgeSide<T>| n.dot(x.dir.get().cross(y.dir.get()));
-    let read = |name, x: WedgeSide<T>, y: WedgeSide<T>| {
+    let read = |name: N, x: WedgeSide<T>, y: WedgeSide<T>| {
         y.decide(x, (name, names.straddle()), off(x)(y), band)
     };
-    let left_as = |name, x, y, tied: RayPair| match tied {
+    let left_as = |name: N, x, y, tied: RayPair| match tied {
         RayPair::Ordered(sign) => Ok(sign == Sign::Positive),
         RayPair::Unread | RayPair::TwoRays | RayPair::Refused => {
             read(name, x, y).map(|s| s == Sign::Positive)
@@ -11314,7 +11316,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
                         off_locus = true;
                         break;
                     }
-                    Err(source) => locus_unsure = locus_unsure.or(Some(source)),
+                    Err(source) => locus_unsure = locus_unsure.or(Some(source.erased())),
                 }
             }
             if off_locus {
@@ -11374,7 +11376,8 @@ fn vertex_on_edge_interior<T: geom::StoresFoot>(
         Ok(Sign::Positive | Sign::Negative) => Ok(None),
         on_locus => match (on_locus, edge_trim(segment, p, band)) {
             (_, Window::Out) => Ok(None),
-            (Err(source), _) | (_, Window::Unsure(source)) => Err(source),
+            (Err(source), _) => Err(source.erased()),
+            (_, Window::Unsure(source)) => Err(source),
             (Ok(_), Window::In) => Ok(Some(edge)),
         },
     }
@@ -11399,7 +11402,7 @@ fn edge_trim<T: geom::StoresFoot>(
         ) {
             Ok(Sign::Negative) => Window::In,
             Ok(Sign::Zero | Sign::Positive) => Window::Out,
-            Err(source) => Window::Unsure(source),
+            Err(source) => Window::Unsure(source.erased()),
         },
         MeetSegment::Arc { .. } => window(segment, p, band),
     }
@@ -11548,7 +11551,7 @@ fn circle_pair<T: Decide>(
         AtRestRead::RingCirclesApart,
         Margin::of(circles.external()),
         band,
-    )? {
+    ).map_err(Escalation::erased)? {
         Sign::Positive => return Ok(CirclePair::Apart),
         Sign::Zero => return Ok(CirclePair::ExternallyTangent),
         Sign::Negative => {}
@@ -11558,7 +11561,7 @@ fn circle_pair<T: Decide>(
             AtRestRead::RingCirclesNested,
             Margin::of(circles.nested()),
             band,
-        )? {
+        ).map_err(Escalation::erased)? {
             Sign::Positive => CirclePair::Nested,
             Sign::Zero => CirclePair::InternallyTangent,
             Sign::Negative => CirclePair::Crossing,
@@ -11684,7 +11687,7 @@ fn segments_meet<T: geom::StoresFoot>(
                         ],
                     ),
                     Err(source) => (
-                        Some(source),
+                        Some(source.erased()),
                         vec![
                             foot,
                             foot + e.get() * half_chord,
@@ -11725,7 +11728,7 @@ fn segments_meet<T: geom::StoresFoot>(
                 match decide(AtRestRead::RingMeetCentres, Margin::of(d), band) {
                     Ok(Sign::Positive) => {}
                     Ok(Sign::Zero | Sign::Negative) => return EdgePair::Apart,
-                    Err(source) => return EdgePair::Unsure(existence.unwrap_or(source)),
+                    Err(source) => return EdgePair::Unsure(existence.unwrap_or(source.erased())),
                 }
             }
             // The radical line's foot on the centre line, and the
@@ -11814,6 +11817,7 @@ fn lines_meet<T: Decide>(
             Margin::of((p - o).cross(e).dot(normal)),
             band,
         )
+        .map_err(Escalation::erased)
     };
     let on_a = [side(b0, a0, ea), side(b1, a0, ea)];
     let on_b = [side(a0, b0, eb), side(a1, b0, eb)];
@@ -11837,7 +11841,7 @@ fn lines_meet<T: Decide>(
     // meeting where even its lower bound reaches the band's zero, apart
     // where even its upper bound is definitely negative, and the bounds'
     // straddle otherwise.
-    let overlap = |row: &'static str,
+    let overlap = |row: AtRestRead,
                    (o0, o1): (geom_core::Point3<T>, geom_core::Point3<T>),
                    e: geom_core::Vec3<T>,
                    (p0, p1): (geom_core::Point3<T>, geom_core::Point3<T>)| {
@@ -11845,19 +11849,19 @@ fn lines_meet<T: Decide>(
         let lower = match decide_reported(row, Margin::of(along.overlap().lower_end()), band) {
             Ok(d) if matches!(d.sign, Sign::Positive | Sign::Zero) => return EdgePair::Meet,
             Ok(d) => d,
-            Err(source) => return EdgePair::Unsure(source),
+            Err(source) => return EdgePair::Unsure(source.erased()),
         };
         match decide_reported(row, Margin::of(along.overlap().upper_end()), band) {
             Ok(d) if d.sign == Sign::Negative => EdgePair::Apart,
-            Ok(upper) => EdgePair::Unsure(geom_core::k_stats::straddle(row, lower, upper, band)),
-            Err(source) => EdgePair::Unsure(source),
+            Ok(upper) => EdgePair::Unsure(geom_core::k_stats::straddle(row, lower, upper, band).erased()),
+            Err(source) => EdgePair::Unsure(source.erased()),
         }
     };
     if collinear(&on_a) {
-        return overlap(AtRestRead::RingMeetOverlap.key(), (a0, a1), ea, (b0, b1));
+        return overlap(AtRestRead::RingMeetOverlap, (a0, a1), ea, (b0, b1));
     }
     if collinear(&on_b) {
-        return overlap(AtRestRead::RingMeetOverlap.key(), (b0, b1), eb, (a0, a1));
+        return overlap(AtRestRead::RingMeetOverlap, (b0, b1), eb, (a0, a1));
     }
     // An end on the other's line meets it only where the other's span
     // holds it, read as a point span along the other's axis.
@@ -11874,7 +11878,7 @@ fn lines_meet<T: Decide>(
             continue;
         }
         on_line = true;
-        match overlap(AtRestRead::RingMeetEnd.key(), span, e, (p, p)) {
+        match overlap(AtRestRead::RingMeetEnd, span, e, (p, p)) {
             EdgePair::Meet => return EdgePair::Meet,
             EdgePair::Unsure(source) => open = open.or(Some(source)),
             EdgePair::Apart => {}
@@ -11958,7 +11962,7 @@ fn window<T: geom::StoresFoot>(
                 return Window::Out;
             }
             match spans.iter().find_map(|s| s.err()) {
-                Some(source) => Window::Unsure(source),
+                Some(source) => Window::Unsure(source.erased()),
                 None => Window::In,
             }
         }

@@ -89,6 +89,7 @@
 //! disambiguates join partners at coincident positions.
 
 use crate::splitting::join::SplitJoinRead;
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{Magnitude, gate_rejection};
 use geom_core::{
     Band, BandError, Decide, Decided, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign,
@@ -207,7 +208,7 @@ pub(super) fn in_plane_frame<T: Decide>(
         },
         band,
         SizedPass::Positive,
-    ))
+    ).erased())
 }
 
 /// Which of the order's decisions `diag` escalated, by the predicate
@@ -257,7 +258,7 @@ fn axis_plane<T: Decide>(n: Vec3<T>, arm: Lever<T>, exact: Band) -> Result<bool,
              share a verdict, and the loop returns on the second"
         )
     };
-    Err(diag)
+    Err(diag.erased())
 }
 
 /// Total lexicographic comparison of two on-plane points by their
@@ -398,7 +399,7 @@ pub(super) fn sort_along_runs<T: Decide>(
 ) -> Result<Vec<Vec<usize>>, Indeterminate> {
     let mut sorted: Vec<usize> = (0..n).collect();
     insertion_sort_by(&mut sorted, |&before, &at| {
-        Ok(decide(SplitOrderRead::LineOrder, Margin::of(gap(at, before)), band)? == Sign::Negative)
+        Ok(decide(SplitOrderRead::LineOrder, Margin::of(gap(at, before)), band).map_err(Escalation::erased)? == Sign::Negative)
     })?;
     coincident_runs(sorted, gap, band)
 }
@@ -423,7 +424,7 @@ pub(super) fn coincident_runs<T: Decide>(
                     SplitJoinRead::LineGap,
                     Margin::of(gap(i, run[run.len() - 1])),
                     band,
-                )? == Sign::Zero =>
+                ).map_err(Escalation::erased)? == Sign::Zero =>
             {
                 run.push(i);
             }

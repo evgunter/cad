@@ -186,7 +186,8 @@ pub(super) fn start<N: geom_core::decision::Names, T: Decide>(
     rows: RayRows<N>,
     band: Band,
 ) -> Start {
-    let behind = |s: T| ray.ahead(s, rows.advance(), band) == Ok(Sign::Negative);
+    let behind = |s: T| ray.ahead(s, rows.advance(), band)
+            .is_ok_and(|s| s == Sign::Negative);
     if behind(hi) {
         Start::Behind
     } else if behind(lo) {

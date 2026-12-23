@@ -62,6 +62,7 @@
 //! pair the merge would glue; the raw-body instruments' gate, since
 //! the public doors take finished operands).
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Bounds, Decide, Margin, MarginDiag, Point3, Sign, Vec3};
 
 use super::{BooleanDecision, Coincide, CrossingDecision, DeclarationRead};
@@ -2882,7 +2883,7 @@ fn face_corner_within_pi<T: Decide>(
             // neighbourhood round it, no corner within π.
             let (he, half) = match &members[i] {
                 crate::live::BoundaryMember::Isolated { point, .. } => {
-                    if at_p(*point)? {
+                    if at_p(*point).map_err(Escalation::erased)? {
                         return Ok(false);
                     }
                     continue;
@@ -2892,7 +2893,7 @@ fn face_corner_within_pi<T: Decide>(
             let Some(at) = y.get_vertex(half.start).and_then(|v| y.get_point(v.point)) else {
                 return Ok(false);
             };
-            if !at_p(*at)? {
+            if !at_p(*at).map_err(Escalation::erased)? {
                 continue;
             }
             // A cycle's members are its half-edges, each loop's own.
@@ -2943,7 +2944,7 @@ fn corner_within_pi<T: Decide>(
             ReduceRead::JunctionCorner,
             Margin::of(turn * lever),
             band,
-        )? {
+        ).map_err(Escalation::erased)? {
             Sign::Positive => true,
             Sign::Negative => false,
             Sign::Zero => {
@@ -2951,7 +2952,7 @@ fn corner_within_pi<T: Decide>(
                     ReduceRead::JunctionCornerStraight,
                     Margin::of(out.dot(back) * lever),
                     band,
-                )? == Sign::Negative
+                ).map_err(Escalation::erased)? == Sign::Negative
             }
         },
     )
@@ -2988,7 +2989,7 @@ fn junction_end_held<T: Decide>(
     let height = w.dot(axis);
     let radial = (w - axis * height).norm() - rim.radius();
     let off = (radial.powi(2) + height.powi(2)).sqrt();
-    match geom_core::k_stats::decide(ReduceRead::JunctionOnRim, Margin::of(off), band)? {
+    match geom_core::k_stats::decide(ReduceRead::JunctionOnRim, Margin::of(off), band).map_err(Escalation::erased)? {
         Sign::Zero => touch.holds(rim, p, band),
         Sign::Positive | Sign::Negative => Ok(crate::rim_wedge::OnTouch::Off),
     }
@@ -3159,7 +3160,7 @@ fn junction_side<T: Decide>(
     let lead = departure * spread * (T::one() - (bend_e * spread).powi(2) * sixth);
     let rim = spread.powi(2) / (rim_radius + (rim_radius.powi(2) - spread.powi(2)).sqrt());
     let bent = bend_e * spread.powi(2) * half + rim;
-    geom_core::k_stats::decide(ReduceRead::JunctionSide, Margin::of(lead - bent), band)
+    geom_core::k_stats::decide(ReduceRead::JunctionSide, Margin::of(lead - bent), band).map_err(Escalation::erased)
 }
 
 /// **The side's premises over the spread `σ`**, each proven: the other
@@ -3645,7 +3646,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     for (i, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
                         let decided = side(pw).map_err(|diag| {
                             let which = Coincide::VertexOnCoveredFace;
-                            BooleanError::coincidence(which, read(which), diag)
+                            BooleanError::coincidence(which, read(which), diag.erased())
                         })?;
                         match decided.sign {
                             Sign::Zero => {
@@ -3766,7 +3767,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         let which = Coincide::VertexOnCurvedFace;
         BooleanError::coincidence(which, read(which), diag)
     };
-    let (d1, d2) = (side(pu).map_err(on_face)?, side(pv).map_err(on_face)?);
+    let (d1, d2) = (side(pu).map_err(|e| on_face(e.erased()))?, side(pv).map_err(|e| on_face(e.erased()))?);
     let (s1, s2, m1, m2) = (d1.sign, d2.sign, d1.margin, d2.margin);
     match (s1, s2) {
         // The one-sided cover rung: a covered line with endpoint(s) ON
@@ -4949,7 +4950,7 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
         farther.bounds(),
         band,
     )
-    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))?;
+    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased()))?;
     Ok(decided)
 }
 
@@ -4957,10 +4958,10 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
 /// ([`geom_brep::decide_at_reach`]): only a Negative parts them, so a
 /// Zero is acted on as a Positive is, and a Zero over a Positive is no
 /// straddle.
-const TOUCH_SHEETS_PART: geom_brep::ReachRows<&'static str, geom_brep::ZeroAsPositive> =
+const TOUCH_SHEETS_PART: geom_brep::ReachRows<ReduceRead, geom_brep::ZeroAsPositive> =
     geom_brep::ReachRows {
-        name: ReduceRead::SheetsPart.key(),
-        straddle: ReduceRead::SheetsPartStraddle.key(),
+        name: ReduceRead::SheetsPart,
+        straddle: ReduceRead::SheetsPartStraddle,
         acts: geom_brep::ZeroAsPositive,
     };
 
@@ -6011,7 +6012,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         )
         .map_err(|diag| {
             let read = edge_face_read(x, x_is, edge, face, declared, which);
-            BooleanError::coincidence(which, read, diag)
+            BooleanError::coincidence(which, read, diag.erased())
         })?;
         sides[i] = decided.sign;
         match decided.sign {
@@ -6107,7 +6108,7 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
             // (`Unsettled::AtApex`), and the composite cannot read past the
             // band between it and the other sheet
             // (`work/splice/the-cone-nappe-gap-arm-has-no-reaching-row`).
-            Err(diag) => return Ok(Placed::NappeGap(diag)),
+            Err(diag) => return Ok(Placed::NappeGap(diag.erased())),
         }
     }
     Ok(match landing(y, face, p, band)? {
@@ -7845,7 +7846,7 @@ fn read_lying_in<T: Decide + crate::props::AtRestPolicy>(
                 );
                 let covers = edge_covers(x, x_is, edge, face, declared);
                 let admitted = |sign| covers.iter().any(|c| c.admits(sign));
-                let margin = match on_curved.rule.side(decided, admitted) {
+                let margin = match on_curved.rule.side(decided.map_err(geom_core::decision::Escalation::erased), admitted) {
                     Ok(Some(margin)) => margin,
                     Ok(None) => continue,
                     Err(MintedRefusal::InBand(diag)) => {

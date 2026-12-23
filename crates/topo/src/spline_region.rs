@@ -268,7 +268,7 @@ fn carrier_walk<T: Decide<Value = T>>(
         match decide(SplineRegionRead::Carrier, cell.floor(q), band) {
             Ok(Sign::Positive) => continue,
             Ok(_) => {}
-            Err(diag) => keep(&mut pending, Some(diag)),
+            Err(diag) => keep(&mut pending, Some(diag.erased())),
         }
         visits += 1;
         if visits > caps.cells {
@@ -324,7 +324,7 @@ fn carrier_walk<T: Decide<Value = T>>(
                 }
             }
             Ok(_) => {}
-            Err(diag) => keep(&mut pending, Some(diag)),
+            Err(diag) => keep(&mut pending, Some(diag.erased())),
         }
         if depth == CELL_DEPTH || extent.is_nan() || extent <= band.zero() * 0.5 {
             leaf = true;

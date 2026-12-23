@@ -763,7 +763,11 @@ impl<T: Real> Section<T> {
     /// `Zero` that names it, its point, and whether it is two cones'
     /// common apex ([`Touch`]).
     fn touch<N: geom_core::decision::Names>(name: N, at: Point3<T>, apex: bool) -> Self {
-        Section::Touch(Touch { name, at, apex })
+        Section::Touch(Touch {
+            name: name.predicate().name(),
+            at,
+            apex,
+        })
     }
 }
 
@@ -1559,9 +1563,9 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
     // Whether each extreme line meets the ball, and on which side of the
     // apex: its roots' side is `−b`'s, and `|b| > √k > 0` wherever it
     // meets.
-    let meets = |b: T, d: T, name: &'static str| -> Result<Option<bool>, Section<T>> {
+    let meets = |b: T, d: T, name: SectionCertRead| -> Result<Option<bool>, Section<T>> {
         match signs_as(
-            [(SectionCertRead::ConeSphereGenerator.key(), rho - d)],
+            [(SectionCertRead::ConeSphereGenerator, rho - d)],
             band,
         )? {
             [false] => Ok(None),
@@ -1571,8 +1575,8 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
         }
     };
     let (on_hi, on_lo) = match (
-        meets(b_hi, d_hi, SectionCertRead::ConeSphereSide.key()),
-        meets(b_lo, d_lo, SectionCertRead::ConeSphereSide.key()),
+        meets(b_hi, d_hi, SectionCertRead::ConeSphereSide),
+        meets(b_lo, d_lo, SectionCertRead::ConeSphereSide),
     ) {
         (Ok(x), Ok(y)) => (x, y),
         (Err(tan), _) | (_, Err(tan)) => return tan,

@@ -102,9 +102,9 @@ geom_core::decisions! {
 /// pieces past it; a spiric or spline edge's cover, and its pieces past
 /// it. A walk's piece decisions count on its carrier's row.
 const ARC_ROWS: FloorRows = FloorRows {
-    segment: CellRegionRead::SegmentGap.key(),
-    conic: CellRegionRead::ConicGap.key(),
-    ball: CellRegionRead::BallGap.key(),
+    segment: CellRegionRead::SegmentGap,
+    conic: CellRegionRead::ConicGap,
+    ball: CellRegionRead::BallGap,
 };
 
 /// **The rows an arc's distance floor is decided on**, one per carrier
@@ -112,11 +112,11 @@ const ARC_ROWS: FloorRows = FloorRows {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FloorRows {
     /// A line edge's.
-    pub(crate) segment: &'static str,
+    pub(crate) segment: CellRegionRead,
     /// A circular or elliptic edge's.
-    pub(crate) conic: &'static str,
+    pub(crate) conic: CellRegionRead,
     /// A spiric or spline edge's.
-    pub(crate) ball: &'static str,
+    pub(crate) ball: CellRegionRead,
 }
 
 /// What [`cell_region`] says about one cell of a face's carrier.
@@ -193,7 +193,7 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let (mu, mv) = centre(u, v);
     let station = surface.eval_at(mu, mv);
     let ball = Ball::holding(station, surface.rect_enclosure(u, v));
-    let clear_as = |row: &'static str, distance: Interval| ball.clear_as(row, distance, band);
+    let clear_as = |row: CellRegionRead, distance: Interval| ball.clear_as(row, distance, band);
     if !(clear_of_singular(surface, station, &clear_as) && clear_of_boundary(boundary, ball, band))
     {
         return CellRegion::Undecided;
@@ -434,7 +434,7 @@ impl Ball {
 fn clear_of_singular(
     surface: &Surface<Interval>,
     station: Point3<Interval>,
-    clear_as: &dyn Fn(&'static str, Interval) -> bool,
+    clear_as: &dyn Fn(CellRegionRead, Interval) -> bool,
 ) -> bool {
     // The singular points from their one home but a sphere's poles: a
     // cone's apex, a sheet's apexes, a spline net's collapsed sides.

@@ -1227,7 +1227,7 @@ pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
     ) {
         Ok(Sign::Zero) => {}
         Ok(Sign::Positive | Sign::Negative) => return Ok(None),
-        Err(cause) => return Err(Some(cause)),
+        Err(cause) => return Err(Some(cause.erased())),
     }
     let (t0, t1) = row.params();
     let (entry_t, exit_t) = entry_exit(is_plus(body, half_edge), t0, t1);
