@@ -176,6 +176,13 @@ pub enum MeetFault {
         /// The pose.
         pose: &'static str,
     },
+    /// The surface's own datum does not read: it describes no frame, or no
+    /// positive meter. The input's, never the reading's, and a limit here:
+    /// tier 3 refuses such a surface, so no body at rest holds one.
+    SurfaceUnread {
+        /// What does not read.
+        datum: &'static str,
+    },
     /// A carrier is not of the kind its arm reads. An abort: a kernel
     /// fault.
     Desync,
@@ -242,8 +249,9 @@ impl MeetKind {
 
 /// **A meeting reading that did not run to an answer**, with no margin
 /// to say how far it was ([`MeetKind::Unread`]): the fault itself,
-/// narrowed to [`MeetFault::Unsettled`], [`MeetFault::Unwalked`] or
-/// [`MeetFault::Unsupported`] by its one constructor ([`Self::of`]).
+/// narrowed to [`MeetFault::Unsettled`], [`MeetFault::Unwalked`],
+/// [`MeetFault::Unsupported`] or [`MeetFault::SurfaceUnread`] by its one
+/// constructor ([`Self::of`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MeetUnread(MeetFault);
 
@@ -252,9 +260,10 @@ impl MeetUnread {
     #[must_use]
     pub const fn of(fault: MeetFault) -> Option<Self> {
         match fault {
-            MeetFault::Unsettled(_) | MeetFault::Unwalked(_) | MeetFault::Unsupported { .. } => {
-                Some(Self(fault))
-            }
+            MeetFault::Unsettled(_)
+            | MeetFault::Unwalked(_)
+            | MeetFault::Unsupported { .. }
+            | MeetFault::SurfaceUnread { .. } => Some(Self(fault)),
             MeetFault::Escalated(_)
             | MeetFault::Touch(_)
             | MeetFault::Desync
@@ -270,7 +279,7 @@ impl MeetUnread {
 
     /// Its standing: the finder's ([`Unsettled::refusal`]), the walk's
     /// ([`geom::PieceWalkRefusal::refusal`]), or a limit for a pose with
-    /// no closed form.
+    /// no closed form and for a surface that does not read.
     ///
     /// # Errors
     ///
@@ -280,7 +289,9 @@ impl MeetUnread {
         match self.0 {
             MeetFault::Unsettled(why) => why.refusal(),
             MeetFault::Unwalked(why) => Ok(why.refusal()),
-            MeetFault::Unsupported { .. } => Ok(geom_core::ladder::Refusal::Limit),
+            MeetFault::Unsupported { .. } | MeetFault::SurfaceUnread { .. } => {
+                Ok(geom_core::ladder::Refusal::Limit)
+            }
             MeetFault::Escalated(_)
             | MeetFault::Touch(_)
             | MeetFault::Desync
@@ -292,13 +303,14 @@ impl MeetUnread {
 
     /// The one sentence it is rendered by: what the finder met
     /// ([`Unsettled::sentence`]), the walk's
-    /// ([`geom::PieceWalkRefusal::sentence`]), or the pose.
+    /// ([`geom::PieceWalkRefusal::sentence`]), the pose, or the datum.
     #[must_use]
     pub fn sentence(self) -> &'static str {
         match self.0 {
             MeetFault::Unsettled(why) => why.sentence(),
             MeetFault::Unwalked(why) => why.sentence(),
             MeetFault::Unsupported { pose } => pose,
+            MeetFault::SurfaceUnread { datum } => datum,
             MeetFault::Escalated(_)
             | MeetFault::Touch(_)
             | MeetFault::Desync
@@ -338,9 +350,10 @@ impl MeetFault {
         match self {
             Self::Escalated(diag) => MeetKind::Escalated(*diag),
             Self::Touch(diag) => MeetKind::Touch(*diag),
-            Self::Unsettled(_) | Self::Unwalked(_) | Self::Unsupported { .. } => {
-                MeetKind::Unread(MeetUnread(*self))
-            }
+            Self::Unsettled(_)
+            | Self::Unwalked(_)
+            | Self::Unsupported { .. }
+            | Self::SurfaceUnread { .. } => MeetKind::Unread(MeetUnread(*self)),
             Self::Desync => MeetKind::Fault {
                 what: "a carrier the meeting table misread",
             },

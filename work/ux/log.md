@@ -4356,3 +4356,18 @@ merged with main. The report is `reviews/10080.md` on `ux/briefs`.
   there. So `arc, fillet corner, arc` made a line keeps its second arc's end.
 - An end that is kept can be one the new verb refuses. The row then says so,
   with the typed numbers still in it.
+
+**14:46Z. Mating two added parts** (PR 10093, one full review, and my own read of
+the round after it). Landed on a full local run of the viewer's suite merged
+with main. The report is `reviews/10093.md` on `ux/briefs`.
+
+- **One answer to "did the editor take this pick"**, and it is the tool's own.
+  The first version asked again by what was selected, so closing the editor
+  left another part selected whenever the copy had been reached by its face,
+  with **Delete** beside it.
+- **A sense is named only after it was asked and agrees.** Turning a frame over
+  is a turn about its own x, so it says nothing of a direction along x.
+- **A space's number is a position**, so it can change when another space goes.
+- A layout saved before today marks no frame as an insert's, so its frames count
+  as a person's and are still said.
+- New row: `a-placement-drag-is-not-drawn-until-it-is-let-go`.

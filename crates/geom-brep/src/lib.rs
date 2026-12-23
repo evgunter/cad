@@ -134,6 +134,7 @@ pub mod offset_fit;
 pub mod offset_fit_lane;
 pub mod offset_meters;
 pub mod order;
+pub mod outline_apart;
 pub mod pair_section;
 pub mod patch_bound;
 pub mod patch_carrier;

@@ -76,13 +76,14 @@ use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign};
 
 use super::BooleanError;
 use super::face_reading::{MedialDistance, ball_off_face, cluster_off_face, distance, reach};
-use super::stretch_reading::{Class, RunOutcome, RunWalk};
+use super::stretch_reading::{Class, NO_NEAREST_POINT, RunOutcome, RunWalk};
 use crate::body::Body;
 use crate::boxes;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::validate::decide;
 use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_along};
-use geom_brep::curve_pair::Span;
+use geom_brep::curve_pair::{MeetFault, Span};
+use geom_brep::roots::Unsettled;
 use geom_core::bisect::Step;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 
@@ -229,8 +230,8 @@ pub(super) enum Visit<R> {
 }
 
 /// The walk ended unread: a piece with no distance here, a halving asked
-/// past the floor, or the budget spent.
-pub(super) struct Unwalked;
+/// past the floor, or the budget spent: which.
+pub(super) struct Unwalked(MeetFault);
 
 /// **The one walk** (module docs): the span's carrier, the face's, the
 /// curve's curvature bound, the carrier's reach, the piece floor, and the
@@ -289,7 +290,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             let speed = geom::carrier_speed::speed_between(carrier, a, b).1;
             let ell = geom_core::bisect::reach(speed, (a, b));
             let Some((dist, _, normal)) = distance(self.surface, carrier.eval(mid)) else {
-                return Step::Stop(Err(Unwalked));
+                return Step::Stop(Err(Unwalked(NO_NEAREST_POINT)));
             };
             let curl = piece_curl(self.rho, self.bend, dist, ell, |axis_gap| {
                 matches!(
@@ -313,7 +314,9 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             };
             match visit(&piece) {
                 Visit::Settled => Step::Settled,
-                Visit::Halve if at_floor => Step::Stop(Err(Unwalked)),
+                Visit::Halve if at_floor => {
+                    Step::Stop(Err(Unwalked(MeetFault::Unsettled(Unsettled::Floor))))
+                }
                 Visit::Halve => Step::Halve([(a, mid), (mid, b)]),
                 Visit::Stop(r) => Step::Stop(Ok(r)),
             }
@@ -322,7 +325,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             Ok(None) => Ok(None),
             Ok(Some(Ok(r))) => Ok(Some(r)),
             Ok(Some(Err(u))) => Err(u),
-            Err(_) => Err(Unwalked),
+            Err(_) => Err(Unwalked(MeetFault::Unsettled(Unsettled::Exhausted))),
         }
     }
 
@@ -394,7 +397,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         match walk {
             Ok(None) => Ok(Some(out)),
             Ok(Some(Stopped::Fault(e))) => Err(e),
-            Ok(Some(Stopped::Unlocalized)) | Err(Unwalked) => Ok(None),
+            Ok(Some(Stopped::Unlocalized)) | Err(Unwalked(_)) => Ok(None),
         }
     }
 
@@ -420,7 +423,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         band: Band,
     ) -> Result<RunOutcome<T>, BooleanError> {
         let Some(rho) = reach(surface) else {
-            return Ok(RunOutcome::Held);
+            return Ok(RunOutcome::Held(NO_NEAREST_POINT));
         };
         // Every `?` and `Err` below is a `ClassificationInvariant`:
         // `face_reading::walk_joined`'s `unreachable!` depends on it.
@@ -439,8 +442,8 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             let walked = walk.walk(vec![root], |p| run.visit(p, class));
             match walked {
                 Ok(None) => {}
-                Ok(Some(Err(e))) => return Err(e),
-                Ok(Some(Ok(()))) | Err(Unwalked) => return Ok(RunOutcome::Held),
+                Ok(Some(never)) => match never {},
+                Err(Unwalked(why)) => return Ok(RunOutcome::Held(why)),
             }
         }
         run.finish(y, face, surface, span.carrier())

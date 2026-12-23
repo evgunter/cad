@@ -8738,7 +8738,7 @@ fn aligned_area<T: geom_brep::ScalarLanes>(
 enum SameSideUnread {
     /// The region door refused the pair, not at a shared boundary.
     Region(ChartRegionError),
-    /// The region walk refused at a shared boundary, and the faces' own
+    /// The region door refused at a shared boundary, and the faces' own
     /// reading did not decide.
     Interiors(InteriorsUnread),
 }
@@ -8748,7 +8748,7 @@ enum SameSideUnread {
 /// Door 1 decided the carrier, [`crate::chart_region::CarrierPremise::InBand`]
 /// where it read it in band): the region door's positive area or
 /// empty intersection in either frame order, as [`pair_verified`] reads
-/// it, and where its walk refuses at a shared boundary, the faces' own
+/// it, and where it refuses at a shared boundary, the faces' own
 /// reading ([`face_interiors_meet`]). Where the walk refuses an arc,
 /// that reading's answer is the answer, and the refusal stands where it
 /// reads none. Two faces with an arc are read so only on a
@@ -14480,10 +14480,9 @@ const FLUSH_UNREAD: &str = "they lie on one surface facing the same way with the
 ///   ([`shared_edge_run`], the one meeting reading for every edge kind).
 /// - **Door 2**, two planes: the declared-pair overlap door, on Door 1's
 ///   verdict, finds no area both interiors hold (`Empty`). A pair whose
-///   trims share a boundary is refused `TouchingBoundary` by the region
-///   walk; its interior-witness rung then certifies a point strictly
-///   inside both (`PositiveArea`) or declines, and a decline carries the
-///   refusal. On that refusal, or on a trim with an arc the region walk
+///   trims share a boundary is refused `TouchingBoundary`, where its two
+///   outlines are apart or no reading certifies an area
+///   (`PositiveArea`). On that refusal, or on a trim with an arc the region walk
 ///   does not read (Door 1 `Definite`), the faces' own reading decides
 ///   ([`face_interiors_meet`]). Two cylinders or two spheres: that
 ///   reading alone, on Door 1 `Definite`.

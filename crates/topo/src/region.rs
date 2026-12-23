@@ -520,7 +520,10 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                     _,
                     CrossWhy::Method {
                         door: geom_brep::curve_face::Door::SplineComposite,
-                        fault: fault @ (MeetFault::Unsupported { .. } | MeetFault::Unsettled(_)),
+                        fault:
+                            fault @ (MeetFault::Unsupported { .. }
+                            | MeetFault::SurfaceUnread { .. }
+                            | MeetFault::Unsettled(_)),
                     },
                 ) if !matches!(
                     fault,

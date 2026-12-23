@@ -6518,6 +6518,7 @@ mod tests {
                 key: crate::layout::SavedKey::Profile(node),
                 frame: Frame::translation([0.0, SHIFT, 0.0]),
                 said: format!("{node:?}"),
+                by: crate::display::MovedBy::Person,
             };
             let mut display = crate::display::DisplayState::new();
             let dropped = display.restore(

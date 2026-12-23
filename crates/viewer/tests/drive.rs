@@ -2499,7 +2499,7 @@ mod one_reader {
         click(&mut d, "Add");
         click(&mut d, "New plane");
         let steps = d.session().history().len();
-        let field = field_beside(&d, "slide along z =");
+        let field = field_beside(&d, "slide along z = ");
         d.click_at(
             field,
             egui::PointerButton::Primary,

@@ -3006,6 +3006,65 @@ mod tests {
         assert_eq!(crease(held), stations, "a sign that holds certifies");
     }
 
+    /// **The same on a closed spline, wherever the arc lies along its
+    /// loop**: run back, past its turn's end and across it, the arc of
+    /// the unit circle turns as far, so the zero inside its first span is
+    /// refused there too. A length read off the loop's stored opening is
+    /// zero in all three, and certifies it.
+    #[test]
+    fn a_closed_splines_span_that_turns_past_the_sign_is_not_covered() {
+        let tau = core::f64::consts::TAU;
+        // The unit circle as a periodic cubic, its parameter the angle.
+        let n = 16u32;
+        let step = tau / f64::from(n);
+        let radius = 3.0 / (2.0 + step.cos());
+        let angles: Vec<f64> = (0..n).map(|i| step * f64::from(i)).collect();
+        let control = angles
+            .iter()
+            .map(|a| Point3::new(radius * a.cos(), radius * a.sin(), 0.0))
+            .collect();
+        let hoop = geom::PeriodicNurbs3::new(angles, control, tau).unwrap();
+        let floor = plane(Vec3::unit_z());
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        for (what, turn, spline, start) in [
+            ("in the base turn", 1.0, hoop.clone(), 0.2),
+            ("across the turn's end", 1.0, hoop.clone(), tau - 0.05),
+            ("past the turn", 1.0, hoop.clone(), tau + 0.2),
+            ("run back", -1.0, hoop.reversed(), -1.5),
+        ] {
+            let arc = geom::Curve3::Periodic(std::sync::Arc::new(spline));
+            // The arc at `t` stands at the angle `turn·t`.
+            let walk_over = |ahead: f64| {
+                let zero = turn * (start + ahead);
+                let wall = plane(Vec3::new(zero.sin(), -zero.cos(), 0.0));
+                let walk = WedgeWalk::along_edge(
+                    face(&floor, crate::FaceSense::ALONG),
+                    face(&wall, crate::FaceSense::ALONG),
+                    &arc,
+                    start,
+                    start + 0.9,
+                );
+                (
+                    crease(stations_over(&walk)),
+                    edge_wedge_over(&walk, reach, band()),
+                )
+            };
+            let (stations, turned) = walk_over(0.02);
+            assert!(stations.is_some(), "{what}: every station reads one crease");
+            assert!(
+                matches!(&turned, WedgeVerdict::InBand(stop) if stop.rung() == WedgeRung::Span),
+                "{what}: a tangent turned past the sign: {turned:?}"
+            );
+            let (stations, held) = walk_over(-0.7);
+            assert!(stations.is_some(), "{what}");
+            assert_eq!(
+                crease(held),
+                stations,
+                "{what}: a sign that holds certifies"
+            );
+        }
+    }
+
     /// **A span whose normal turns past the dihedral's sign is not
     /// covered.** A ruled wall on the floor along the `x` axis leans
     /// across it by `z = x − 0.05` at its far row, so its dihedral with

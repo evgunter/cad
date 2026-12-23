@@ -5724,10 +5724,14 @@ fn spline_cross<T: crate::props::AtRestPolicy>(
 /// dual. A window the face may hold,
 /// and a crossing the door does not admit, are the lane's refusal:
 /// `escalated`'s where it was read in the band,
-/// [`BooleanError::SplineCrossingUnsettled`] otherwise. A composite
-/// the arm cannot form from the face
-/// ([`geom_brep::curve_pair::MeetFault::Unsupported`]: a frame or a meter
-/// that does not read) is the operand's invalid input.
+/// [`BooleanError::SplineCrossingUnsettled`] otherwise. A reading the
+/// kernel does not have
+/// ([`geom_brep::curve_pair::MeetFault::Unsupported`]) is the typed
+/// frontier, [`BooleanError::CurvedPierceUnsupported`], as in the plane and
+/// curved lanes: the operands are sound for all it says. A face whose own
+/// frame or meter does not read
+/// ([`geom_brep::curve_pair::MeetFault::SurfaceUnread`]) is the operand's
+/// invalid input.
 ///
 /// # Errors
 ///
@@ -5756,20 +5760,34 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         *refusal.borrow_mut() = Some(typed);
         Ok(SpanVerdict::Unsettled)
     };
+    let frontier = |trim| BooleanError::CurvedPierceUnsupported {
+        operand: x_is,
+        face,
+        edge: edge_key,
+        band,
+        trim,
+    };
     let refused = |why: CrossWhy| {
         refuse(match (why.diag(), why) {
             (
                 _,
                 CrossWhy::Method {
-                    fault: MeetFault::Unsupported { pose },
+                    fault: MeetFault::SurfaceUnread { datum },
                     ..
                 },
             ) => {
                 return Err(BooleanError::InvalidInput {
                     operand: x_is.other(),
-                    what: pose,
+                    what: datum,
                 });
             }
+            (
+                _,
+                CrossWhy::Method {
+                    fault: MeetFault::Unsupported { .. },
+                    ..
+                },
+            ) => frontier(None),
             (Some(diag), _) => escalated(diag),
             (
                 None,
@@ -5810,13 +5828,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
     let beside = |why| {
         refuse(match why {
             super::face_reading::TrimWhy::InBand(diag) => escalated(diag),
-            super::face_reading::TrimWhy::Unread(trim) => BooleanError::CurvedPierceUnsupported {
-                operand: x_is,
-                face,
-                edge: edge_key,
-                band,
-                trim: Some(trim),
-            },
+            super::face_reading::TrimWhy::Unread(trim) => frontier(Some(trim)),
         })
     };
     let span = geom_brep::curve_pair::Span::new(carrier, params);
@@ -12268,3 +12280,7 @@ mod beside_end_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "spline_blame_rows.rs"]
+mod spline_blame_rows;

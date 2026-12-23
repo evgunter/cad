@@ -861,7 +861,8 @@ pub fn spelled(node: &SpokenNode) -> String {
 
 /// **A spoken node as the viewer names it over the document on screen**
 /// (GUI-DESIGN G4): its label, or, where it has none, a placement by
-/// what it copies ([`the_copy`]), and any other node by its kind.
+/// what it copies ([`the_copy`]), a `new_space()` by what stands in it
+/// ([`crate::spaces::name_of`]), and any other node by its kind.
 pub fn called(doc: &Doc<ProfileProgram>, node: &SpokenNode) -> String {
     called_past(doc, node, &mut Vec::new())
 }
@@ -879,7 +880,22 @@ fn called_past(
             past.push(node.id());
             the_copy(doc, copy, past)
         }
-        _ => spelled(node),
+        _ => match doc.node(node.id()) {
+            Some(Node::Space) if node.label().is_none() => {
+                let space = doc.outputs(node.id()).first().copied();
+                space.map_or_else(|| spelled(node), |space| space_said(doc, space))
+            }
+            _ => spelled(node),
+        },
+    }
+}
+
+/// A `new_space()` with no label, by its name, or by what stands in it
+/// ([`crate::spaces::name_of`]).
+fn space_said(doc: &Doc<ProfileProgram>, space: pncad::document::VarId) -> String {
+    match doc.var_name(space) {
+        Some(name) => name.to_string(),
+        None => said_in(doc, &crate::spaces::name_of(doc, space)),
     }
 }
 

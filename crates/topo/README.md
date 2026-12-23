@@ -780,9 +780,9 @@ it.
   cross. If tier 3 has no such fact, it refuses.
 - **The proof's**: a cell happens to be tangent to a separator that the
   proof chose, as where two edges of a face meet in a straight line. The
-  body is fine either way. So the proof reads the cell another way, as
-  one curve through the vertex, and a failure is never reported as a
-  tangent contact.
+  body is fine either way. So the proof reads the cell another way, in
+  pieces, or as one curve through the vertex, and a failure is never
+  reported as a tangent contact.
 
 **Two solids are each outside the other.** The question goes shell by
 shell.
@@ -880,10 +880,13 @@ not. A definite finding always stands.
 through a face is interpenetration, and no record makes it right.
 
 **An overlap needs a point inside both.** Two faces with a common
-stretch of boundary cannot be walked to an area, so one point strictly
-inside both proves it (`interior_witness`). Where to look is a hint, and
-each point is certified, so the choice of hints changes only what
-declines. Declining never means that there is no overlap.
+stretch of boundary cannot be walked to an area. So their outlines are
+read whole first (`geom_brep::outline_apart`): decided apart, they have no
+such point, and a pair of edges that cannot be placed leaves the pair of
+faces undecided. Where they are not apart, one point strictly
+inside both proves the overlap (`interior_witness`). Where to look is a
+hint, and each point is certified, so the choice of hints changes only
+what declines. Declining never means that there is no overlap.
 
 ## One record per coincidence verdict `[topo.one-record]`
 

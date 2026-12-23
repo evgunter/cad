@@ -5724,7 +5724,7 @@ class Settle:
     @staticmethod
     def sign() -> Settle:
         """The volume's sign: `verdict` is `"outer"` (positive) or
-        `"void"` (negative). Recorded under `py_measure_sign` and
+        `"void"` (negative). Recorded under
         `py_measure_sign_exact`."""
     @staticmethod
     def at_most(bound: float) -> Settle:

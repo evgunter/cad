@@ -2,10 +2,11 @@
 id: main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing
 kind: issue
 title: Main red: the search for where a span leaves a surface records its undecided probes on the node, so the tilted cut certifies no leaf
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: scalar/a-searchs-probes-are-not-the-bodys-questions
 ---
 
 
@@ -40,3 +41,24 @@ the same loop's stopping rule, and that repair does not touch this.
 **A repair to weigh.** The search as one question of the reader door
 (ERROR-DESIGN E6, a reader owns its attempts): the run's end recorded,
 its probes superseded.
+
+## Four plate rows red beside it (2026-12-23, from PR 9530)
+
+Red on main at `42c927aa72` (probe run 51342022834, default ε), with the four
+tilted-cut rows, and green on PR 9530's branch at `574ec731a2`, whose main has
+no PR 9799 (run 51280850259):
+
+- `docm9_range::the_directed_search_and_the_level_drive_prove_the_plates_seed_alike`:
+  the high side stops on `SliverTerminal { curve_face_near_surface }`.
+- `witness_premises_rows::members_of_the_plates_certified_leaf_build_as_the_witness_did`:
+  its one leaf is refused `SliverTerminal { curve_face_near_surface }`.
+- `docm9_range::the_plates_narrow_hole_radius_leaves_certify_against_their_witness`:
+  over `[0, ε/4]` the one leaf is refused `sliver_terminal`; the message prints
+  no predicate.
+- `witness_premises_rows::a_point_replay_states_the_witnesss_vector_on_curved_documents`:
+  the vectors part on `["plate_param", "cup"]` where `["cup"]` is pinned.
+
+The first two name this row's search on main. The other two are on the same
+plate, so this cause is likely for them and is **inferred**. PR 10097, which
+changes the same loop's steps and moves `plate_param`'s decisions, merged after
+that run; whether any of the four is still red with it is not measured.
