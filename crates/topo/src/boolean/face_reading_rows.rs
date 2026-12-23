@@ -1208,8 +1208,8 @@ fn a_crossing_is_read_against_the_trim_by_how_near_its_curve_passes() {
 /// gap the points of the curve near the rim stand off the wall by more
 /// than the band's zero, and none of them is handed on as a point of it.
 ///
-/// Mutant: a point beside the rim placed with no reading of it against the
-/// wall, red (the held point's own check panics).
+/// Mutant: a point beside the rim placed as one held on the wall, red (the
+/// held point's own check panics).
 #[test]
 fn a_crossing_of_a_wall_is_read_against_its_rim_by_how_near_its_curve_passes() {
     const SINE: f64 = 1e-3;

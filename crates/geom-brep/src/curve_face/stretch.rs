@@ -104,29 +104,18 @@ pub(super) fn near_surface<T: Decide>(
     band: Band,
 ) -> (T, T) {
     let (t0, t1) = super::ascending(span.params());
-    let height = |q: Point3<T>| match *surface {
-        geom::Surface::Cone {
-            frame, half_angle, ..
-        } => Some(crate::cone_elevation(
-            geom::Line {
-                origin: frame.origin(),
-                dir: frame.axis_unit(),
-            },
-            half_angle.get(),
-            None,
-            q,
-        )),
-        _ => super::carrier_distance::distance(surface, q).map(|(dist, ..)| dist),
+    let height = |q: Point3<T>| match super::carrier_distance::distance(surface, q) {
+        Some((dist, ..)) => Some(dist),
+        // A cone's implicit residual is its elevation, the distance itself.
+        None => (surface.kind() == geom::SurfaceKind::Cone)
+            .then(|| crate::implicit_residual(surface, q)),
     };
     let far = |q: Point3<T>| {
         height(q).is_some_and(|dist| {
-            matches!(
-                geom_core::k_stats::decide(
-                    "curve_face_near_surface",
-                    Margin::of(dist.abs()).less(band.escalate()),
-                    band,
-                ),
-                Ok(Sign::Positive)
+            decided_past(
+                "curve_face_near_surface",
+                Margin::of(dist.abs()).less(band.escalate()),
+                band,
             )
         })
     };
@@ -139,8 +128,18 @@ pub(super) fn near_surface<T: Decide>(
 
 /// A point decided past the band from the vertex at `v`.
 fn chord_off<T: Decide>(q: Point3<T>, v: Point3<T>, band: Band) -> bool {
+    decided_past("curve_face_stretch_chord", Margin::norm3(q - v), band)
+}
+
+/// Whether a probe's `margin` is decided past the band: an undecided one is
+/// not, and the probe steps on.
+fn decided_past<T: Decide, A: geom_core::MarginTerms>(
+    name: &'static str,
+    margin: Margin<T, A>,
+    band: Band,
+) -> bool {
     matches!(
-        geom_core::k_stats::decide("curve_face_stretch_chord", Margin::norm3(q - v), band),
+        geom_core::k_stats::decide(name, margin, band),
         Ok(Sign::Positive)
     )
 }

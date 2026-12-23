@@ -376,8 +376,7 @@ const RUN_ALONG_THE_TRIM: &str = "a crossing's span that runs along an edge of t
      crossing, the crossing's own point off that edge";
 
 /// What [`trim_side`] refuses where the boundary pass puts a point on the
-/// boundary that does not read on the face's carrier, or that the
-/// containment door puts off the boundary.
+/// boundary and the containment door puts it off.
 const MEETING_OFF_THE_TRIM: &str = "a crossing's meeting with the face's boundary that the trim's \
      own reading does not put on the boundary";
 
@@ -431,14 +430,21 @@ fn trim_side<T: geom_brep::ScalarLanes + Bounds>(
     // The other candidates are not read: 1 is the span's own point, and 3
     // rests on the span about the crossing, which holds them all.
     let (t, p, _) = stored.into_parts();
-    let place = |p| place_meeting(y, face_is, face, surface, p, nappe, band);
+    // The member a point of the span beside the crossing reads on. Such a
+    // point is not the crossing's own, and may stand off the face's carrier,
+    // so it is asked of the boundary alone.
+    let on_member = |p| {
+        crate::contain::curved_boundary_containment(y, face, p, band)
+            .map(|on| on.map(|(at, margin)| Placed::At(at, Some(margin))))
+            .map_err(|e| super::reduce::esc(e, face_is, face))
+    };
     let on_boundary = |placed: &Placed| {
         matches!(
             placed,
             Placed::At(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_), _)
         )
     };
-    let at_point = place(p);
+    let at_point = place_meeting(y, face_is, face, surface, p, nappe, band);
     match at_point {
         Err(e) if e.refusal().is_err() => return Err(e),
         Ok(placed @ (Placed::OffNappe | Placed::Unplaced | Placed::NappeGap(_))) => {
@@ -479,15 +485,12 @@ fn trim_side<T: geom_brep::ScalarLanes + Bounds>(
                 pose: TWO_MEETINGS_OF_THE_TRIM,
             })));
         }
-        if on_face_carrier(surface, p, band) {
-            let placed = place(p)?;
-            if on_boundary(&placed) {
-                return Ok(TrimSide::Placed(t, p, placed));
-            }
-        }
-        return Ok(TrimSide::Unresolved(method(MeetFault::Unsupported {
-            pose: MEETING_OFF_THE_TRIM,
-        })));
+        return Ok(match on_member(p)? {
+            Some(placed) => TrimSide::Placed(t, p, placed),
+            None => TrimSide::Unresolved(method(MeetFault::Unsupported {
+                pose: MEETING_OFF_THE_TRIM,
+            })),
+        });
     }
     if let Some(BoundaryRefusal::Met(MeetKind::Fault { what })) = located.fault() {
         return Err(BooleanError::ClassificationInvariant { what });
@@ -505,9 +508,7 @@ fn trim_side<T: geom_brep::ScalarLanes + Bounds>(
                 let t = near.beside(&edge, t, band);
                 let p = span.carrier().eval(t);
                 if matches!(span.place_param(t, band), Ok(Place::Inside))
-                    && on_face_carrier(surface, p, band)
-                    && let Ok(placed) = place(p)
-                    && on_boundary(&placed)
+                    && let Ok(Some(placed)) = on_member(p)
                 {
                     return Ok(TrimSide::Placed(t, p, placed));
                 }
@@ -517,22 +518,6 @@ fn trim_side<T: geom_brep::ScalarLanes + Bounds>(
         }
         None => apart(at_point),
     }
-}
-
-/// Whether `p`, a point of a span near a crossing of `surface` and not the
-/// crossing's own, reads on `surface`: what [`place_meeting`] is told of
-/// the point it places. A carrier with no implicit form has no such
-/// reading, and the placement reads the point against the chart itself.
-fn on_face_carrier<T: Decide>(surface: &geom::Surface<T>, p: Point3<T>, band: Band) -> bool {
-    !geom_brep::is_analytic(surface)
-        || matches!(
-            decide(
-                "bool_trim_meeting_on_carrier",
-                Margin::of(geom_brep::implicit_residual(surface, p)),
-                band,
-            ),
-            Ok(Sign::Zero)
-        )
 }
 
 /// **The boundary members of `face` the run `run` of `carrier` may come
