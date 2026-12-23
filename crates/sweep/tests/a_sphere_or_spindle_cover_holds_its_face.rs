@@ -654,3 +654,298 @@ fn a_wedge_reaches_past_its_axis_by_its_caps_alone() {
         "the wedge's cover reaches {past} past its axis, its caps' radius {cap}"
     );
 }
+
+// ======================= REVIEW PROBES (not the author's) =======================
+
+fn try_cut(op: Cut, operand: &Body<f64>, tool: &Body<f64>) -> Option<Body<f64>> {
+    let (a, b) = (operand.clone(), tool.clone());
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || cut(op, a, b))).ok()
+}
+
+/// Holds with a rounding scaled to the body, returns (misses, narrowed).
+fn probe_holds(what: &str, body: &Body<f64>, face: FaceKey, points: &[Point3<f64>], round: f64) -> usize {
+    let Ok(cover) = topo::face_cover(body, face, band()) else {
+        println!("NOCOVER {what}");
+        return 0;
+    };
+    let mut miss = 0;
+    for &p in points {
+        let near = cover.distance_range(&Site::Point(p)).0;
+        if !(near <= round) {
+            miss += 1;
+            if miss <= 3 {
+                println!("MISS {what}: {p:?} stands {near:e} off the cover");
+            }
+        }
+    }
+    for d in directions() {
+        let support = cover.support(d);
+        for &p in points {
+            let reach = (p - Point3::origin()).dot(d);
+            if !(reach <= support + round) {
+                miss += 1;
+                if miss <= 6 {
+                    println!("MISS-SUPPORT {what}: {p:?} reaches {reach} along {d:?}, cover {support}");
+                }
+            }
+        }
+    }
+    miss
+}
+
+fn probe_body(name: &str, home: &Body<f64>, rng: &mut test_utils::fuzz::Rng, n: usize, round: f64) -> (usize, usize, usize) {
+    let (mut misses, mut faces_n, mut windowed) = (0, 0, 0);
+    for (pose, at) in poses::<f64>() {
+        let body = at.map_or_else(|| home.clone(), |m| topo::transform_rigid(home, &m).unwrap());
+        for face in curved(&body) {
+            let what = format!("{name}, {pose}, {face:?}");
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut r2 = test_utils::fuzz::pinned("probe", 11);
+                let points = samples(&body, face, n, &mut r2);
+                let m = probe_holds(&what, &body, face, &points, round);
+                (m, points.len(), narrowed(&body, face))
+            }));
+            let _ = &rng;
+            match got {
+                Ok((m, len, nar)) => {
+                    misses += m;
+                    faces_n += 1;
+                    if nar > 1e-3 { windowed += 1; }
+                    println!("  face {what}: {len} samples, {m} misses, narrowed {nar:.4}");
+                }
+                Err(_) => println!("  PANIC reading {what}"),
+            }
+        }
+    }
+    (misses, faces_n, windowed)
+}
+
+#[test]
+fn review_probe_named_cuts() {
+    let tol = Tol::witness();
+    let ball_of = |lo, hi| built::<f64>(&shape("", ball(lo, hi), None, Fit::Tight));
+    let brick = |x, y, z| sweep::test_support::brick::<f64>(x, y, z, tol);
+    let big = (-3.0, 3.0);
+    let tools: Vec<(&str, Body<f64>)> = vec![
+        ("corner on axis above 0.3", brick((0.0, 3.0), (0.3, 3.0), (0.0, 3.0))),
+        ("corner on axis below 0.3", brick((0.0, 3.0), (-3.0, 0.3), (0.0, 3.0))),
+        ("quarter lune", brick((0.0, 3.0), big, (0.0, 3.0))),
+        ("half through axis", brick((0.0, 3.0), big, big)),
+        ("corner past axis above 0.3", brick((-0.2, 3.0), (0.3, 3.0), (-0.2, 3.0))),
+        ("corner short of axis above 0.3", brick((0.1, 3.0), (0.3, 3.0), (0.1, 3.0))),
+        ("corner short of axis", brick((0.1, 3.0), big, (0.1, 3.0))),
+        ("corner past axis", brick((-0.2, 3.0), big, (-0.2, 3.0))),
+        ("pin off axis through", brick((0.2, 0.4), big, (0.1, 0.3))),
+        ("pin round both poles", brick((-0.2, 0.2), big, (-0.2, 0.2))),
+        ("pin round north pole", brick((-0.2, 0.2), (0.0, 3.0), (-0.2, 0.2))),
+        ("pin edge on axis", brick((0.0, 0.3), big, (0.0, 0.3))),
+        ("pin face on axis", brick((0.0, 0.3), big, (-0.2, 0.3))),
+        ("slab on axis", brick((0.0, 0.3), big, big)),
+        ("slab round axis", brick((-0.2, 0.3), big, big)),
+        ("slab off axis", brick((0.2, 0.5), big, big)),
+        ("lid slab", brick(big, (0.2, 0.5), big)),
+        ("near pole lid", brick(big, (0.999, 3.0), big)),
+        ("near pole corner", brick((0.0, 3.0), (0.9999, 3.0), (0.0, 3.0))),
+    ];
+    let operands: Vec<(&str, Body<f64>)> = vec![
+        ("ball", ball_of(-FRAC_PI_2, FRAC_PI_2)),
+        ("zone", ball_of(-0.5, 0.7)),
+        ("dome", ball_of(0.1, FRAC_PI_2)),
+        ("lemon", built::<f64>(&shape("", football(0.4), None, Fit::Tight))),
+        ("apple", built::<f64>(&shape("", football(1.6), None, Fit::Tight))),
+        ("ball wedge", built::<f64>(&shape("", ball(-FRAC_PI_2, FRAC_PI_2), Some(4.0), Fit::Tight))),
+    ];
+    let mut rng = test_utils::fuzz::pinned("review_probe_named_cuts", 3);
+    let (mut total, mut built_n, mut failed) = (0, 0, 0);
+    for (on, operand) in &operands {
+        for (tn, tool) in &tools {
+            for (opn, op) in [("∩", Cut::Intersect), ("−", Cut::Subtract)] {
+                let name = format!("{on} {opn} {tn}");
+                match try_cut(op, operand, tool) {
+                    None => { failed += 1; println!("NOBUILD {name}"); }
+                    Some(body) => {
+                        built_n += 1;
+                        let (m, f, w) = probe_body(&name, &body, &mut rng, 300, 1e-11);
+                        println!("CASE {name}: faces {f}, windowed {w}, misses {m}");
+                        total += m;
+                    }
+                }
+            }
+        }
+    }
+    println!("SUMMARY built {built_n}, failed {failed}, misses {total}");
+    assert_eq!(total, 0);
+}
+
+#[test]
+fn review_probe_random_cuts() {
+    let tol = Tol::witness();
+    let seed: u64 = std::env::var("PROBE_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let cases: usize = std::env::var("PROBE_CASES").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
+    let mut rng = test_utils::fuzz::pinned("review_probe_random_cuts", seed);
+    let (mut total, mut built_n, mut failed) = (0, 0, 0);
+    for case in 0..cases {
+        let lat = |rng: &mut test_utils::fuzz::Rng, lo: bool| match rng.below(3) {
+            0 => if lo { -FRAC_PI_2 } else { FRAC_PI_2 },
+            _ => if lo { rng.range(-1.4, -0.1) } else { rng.range(0.1, 1.4) },
+        };
+        let (lo, hi) = (lat(&mut rng, true), lat(&mut rng, false));
+        let turn = if rng.below(3) == 0 { Some(rng.range(0.5, 5.5)) } else { None };
+        let profile = match rng.below(5) {
+            0 => football(0.4),
+            1 => football(1.6),
+            _ => ball(lo, hi),
+        };
+        let operand = match std::panic::catch_unwind(|| built::<f64>(&shape("", profile, turn, Fit::Tight))) {
+            Ok(b) => b,
+            Err(_) => { failed += 1; continue; }
+        };
+        let mut body = operand;
+        let cuts = 1 + rng.below(2);
+        let mut name = format!("case {case} seed {seed}: lat ({lo:.3},{hi:.3}) turn {turn:?}");
+        let mut ok = true;
+        for _ in 0..cuts {
+            let mut side = |rng: &mut test_utils::fuzz::Rng| {
+                let a = match rng.below(4) { 0 => 0.0, 1 => -3.0, _ => rng.range(-1.1, 1.1) };
+                let b = match rng.below(3) { 0 => 3.0, 1 => 0.0, _ => rng.range(-1.1, 1.1) };
+                if (a - b).abs() < 0.05 { (a.min(b) - 0.3, a.max(b) + 0.3) } else { (a.min(b), a.max(b)) }
+            };
+            let (x, y, z) = (side(&mut rng), side(&mut rng), side(&mut rng));
+            let mut tool = sweep::test_support::brick::<f64>(x, y, z, tol);
+            let tilt = rng.below(3) == 0;
+            if tilt {
+                let axis = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0));
+                if let Ok(axis) = UnitVec3::new(axis, "probe_tilt", band()) {
+                    tool = topo::transform_rigid(&tool, &RigidMotion::rotation(axis, rng.range(0.0, 3.0)).unwrap()).unwrap();
+                }
+            }
+            let op = if rng.below(2) == 0 { Cut::Intersect } else { Cut::Subtract };
+            name += &format!(" | {} x{x:?} y{y:?} z{z:?} tilt {tilt}", if matches!(op, Cut::Intersect) { "∩" } else { "−" });
+            match try_cut(op, &body, &tool) {
+                Some(b) => body = b,
+                None => { ok = false; break; }
+            }
+        }
+        if !ok { failed += 1; println!("NOBUILD {name}"); continue; }
+        if curved(&body).is_empty() { continue; }
+        built_n += 1;
+        let (m, f, w) = probe_body(&name, &body, &mut rng, 250, 1e-11);
+        println!("CASE {name}: faces {f}, windowed {w}, misses {m}");
+        total += m;
+    }
+    println!("SUMMARY seed {seed}: built {built_n}, failed {failed}, misses {total}");
+    assert_eq!(total, 0);
+}
+
+#[test]
+fn review_probe_scaled_radii() {
+    let mut total = 0;
+    for &s in &[1e-6, 1e-5, 1e-4, 1e-2, 1e2, 1e4, 1e6] {
+        for base in shapes() {
+            let profile: Vec<_> = base.profile.iter().map(|&((x, y), b)| ((x * s, y * s), b)).collect();
+            let sh = shape(base.name, profile, base.turn, base.fit);
+            let body = match std::panic::catch_unwind(|| built::<f64>(&sh)) {
+                Ok(b) => b,
+                Err(_) => { println!("NOBUILD scale {s:e} {}", base.name); continue; }
+            };
+            let mut rng = test_utils::fuzz::pinned("review_probe_scaled", 5);
+            let name = format!("scale {s:e} {}", base.name);
+            let (m, f, w) = probe_body(&name, &body, &mut rng, 200, 1e-11 * s.max(1.0) + 1e-12);
+            println!("CASE {name}: faces {f}, windowed {w}, misses {m}");
+            total += m;
+        }
+    }
+    assert_eq!(total, 0);
+}
+
+/// Random cuts by revolved sectors about the operand's own axis, whose
+/// traces on the sphere are rims and meridians: reflex outlines, rings,
+/// complements, poles at vertices.
+#[test]
+fn review_probe_latlon_cuts() {
+    let seed: u64 = std::env::var("PROBE_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let cases: usize = std::env::var("PROBE_CASES").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
+    let mut rng = test_utils::fuzz::pinned("review_probe_latlon_cuts", seed);
+    let (mut total, mut built_n, mut failed, mut win) = (0, 0, 0, 0);
+    for case in 0..cases {
+        let profile = match rng.below(8) {
+            0 => football(0.4),
+            1 => football(1.6),
+            2 => ball(-0.5, 0.7),
+            3 => ball(0.1, FRAC_PI_2),
+            _ => ball(-FRAC_PI_2, FRAC_PI_2),
+        };
+        let turn = if rng.below(4) == 0 { Some(rng.range(0.5, 5.5)) } else { None };
+        let Ok(mut body) = std::panic::catch_unwind(|| built::<f64>(&shape("", profile, turn, Fit::Tight))) else {
+            failed += 1;
+            continue;
+        };
+        let mut name = format!("case {case} seed {seed}: turn {turn:?}");
+        let mut ok = true;
+        for _ in 0..(1 + rng.below(3)) {
+            let x0 = match rng.below(3) { 0 => 0.0, _ => rng.range(0.05, 0.9) };
+            let x1 = if rng.below(3) == 0 { rng.range(x0 + 0.05, 1.0) } else { 2.5 };
+            let (ya, yb) = (rng.range(-1.2, 1.2), rng.range(-1.2, 1.2));
+            let (y0, y1) = match rng.below(4) {
+                0 => (-2.0, ya),
+                1 => (ya, 2.0),
+                _ if (ya - yb).abs() > 0.05 => (ya.min(yb), ya.max(yb)),
+                _ => (ya - 0.2, ya + 0.2),
+            };
+            let t = if rng.below(4) == 0 { None } else { Some(rng.range(0.3, 5.8)) };
+            let about = rng.range(0.0, TAU);
+            let prof = vec![((x0, y0), 0.0), ((x1, y0), 0.0), ((x1, y1), 0.0), ((x0, y1), 0.0)];
+            let Ok(tool) = std::panic::catch_unwind(|| built::<f64>(&shape("", prof, t, Fit::Tight))) else {
+                ok = false;
+                break;
+            };
+            let tool = topo::transform_rigid(
+                &tool,
+                &RigidMotion::rotation(UnitVec3::new(Vec3::unit_y(), "probe_about", band()).unwrap(), about).unwrap(),
+            )
+            .unwrap();
+            let op = if rng.below(2) == 0 { Cut::Intersect } else { Cut::Subtract };
+            name += &format!(
+                " | {} x({x0:.3},{x1:.3}) y({y0:.3},{y1:.3}) turn {t:?} about {about:.3}",
+                if matches!(op, Cut::Intersect) { "∩" } else { "−" }
+            );
+            match try_cut(op, &body, &tool) {
+                Some(b) => body = b,
+                None => { ok = false; break; }
+            }
+        }
+        if !ok { failed += 1; println!("NOBUILD {name}"); continue; }
+        if curved(&body).is_empty() { continue; }
+        built_n += 1;
+        let (m, f, w) = probe_body(&name, &body, &mut rng, 250, 1e-11);
+        println!("CASE {name}: faces {f}, windowed {w}, misses {m}");
+        total += m;
+        win += w;
+    }
+    println!("SUMMARY seed {seed}: built {built_n}, failed {failed}, windowed {win}, misses {total}");
+    assert_eq!(total, 0);
+}
+
+/// Every revolved shape, turned inside out (`Body::revert`): the same
+/// faces, their senses flipped and their loops reversed.
+#[test]
+fn review_probe_reverted() {
+    let mut total = 0;
+    let mut win = 0;
+    for base in shapes() {
+        let home = built::<f64>(&base);
+        let Ok(body) = home.revert() else {
+            println!("NOREVERT {}", base.name);
+            continue;
+        };
+        let mut rng = test_utils::fuzz::pinned("review_probe_reverted", 5);
+        let name = format!("reverted {}", base.name);
+        let (m, f, w) = probe_body(&name, &body, &mut rng, 200, 1e-11);
+        let (_, _, w0) = probe_body(&format!("plain {}", base.name), &home, &mut rng, 30, 1e-11);
+        println!("CASE {name}: faces {f}, windowed {w} (plain {w0}), misses {m}");
+        total += m;
+        win += w;
+    }
+    println!("SUMMARY reverted windowed {win} misses {total}");
+    assert_eq!(total, 0);
+}

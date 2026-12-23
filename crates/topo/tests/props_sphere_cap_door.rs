@@ -692,3 +692,125 @@ fn a_seamless_cap_lies_in_the_zone_its_cover_reads() {
         }
     }
 }
+
+// ======================= REVIEW PROBES (not the author's) =======================
+
+/// A seamless zone of the unit sphere between heights `z0 < z1`: one
+/// sphere face on two full rims and no strut (built as
+/// `seamless_cone_band` is).
+fn review_seamless_zone(z0: f64, z1: f64) -> (Body<f64>, topo::FaceKey) {
+    let tol = Tol::witness();
+    let r = |z: f64| (1.0 - z * z).sqrt();
+    let mut body = Body::<f64>::new();
+    let seed = body
+        .mvfs(Point3::new(r(z0), 0.0, z0), geom_brep::FaceSense::ALONG)
+        .unwrap();
+    let sphere = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: unit_sphere(),
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+    let _ = sphere;
+    let circle = |z: f64, up: bool| {
+        Curve3::circle(
+            Point3::new(0.0, 0.0, z),
+            Vec3::new(0.0, 0.0, if up { -1.0 } else { 1.0 }),
+            geom_core::Size::fixture(r(z)),
+            Vec3::new(1.0, 0.0, 0.0),
+        )
+    };
+    let tau = core::f64::consts::TAU;
+    let cap_b = body
+        .mef(
+            MefSite::Lone { r#loop: seed.r#loop },
+            EdgeCurveSpec::arc_of_circle(circle(z0, false), 0.0, tau).unwrap(),
+            FaceSurface::New { surface: cut_plane(z0, false), sense: geom_brep::FaceSense::ALONG },
+            tol,
+        )
+        .unwrap();
+    let strut = body
+        .mev_line(
+            MevSite::Fan { he1: cap_b.he_plus, he2: cap_b.he_plus },
+            Point3::new(r(z1), 0.0, z1),
+            tol,
+        )
+        .unwrap();
+    let cap_t = body
+        .mef(
+            MefSite::Chords { he1: strut.he_minus, he2: strut.he_minus },
+            EdgeCurveSpec::arc_of_circle(circle(z1, true), 0.0, tau).unwrap(),
+            FaceSurface::New { surface: cut_plane(z1, true), sense: geom_brep::FaceSense::ALONG },
+            tol,
+        )
+        .unwrap();
+    let s_seed = body.get_face(seed.face).unwrap().surface;
+    for (made, z) in [(&cap_b, z0), (&cap_t, z1)] {
+        let s_made = body.get_face(made.face).unwrap().surface;
+        let curve = body.get_edge(made.edge).unwrap().curve;
+        let spec = body.get_curve_geom(curve).unwrap().certified().unwrap().restated_spec();
+        let spec = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(s_seed, s_made),
+                selector: geom_brep::CurveSelector::Witness(Point3::new(-r(z), 0.0, z)),
+            },
+            ..spec
+        };
+        body.set_edge_curve(made.edge, spec, tol).unwrap();
+    }
+    body.kemr(strut.he_plus, strut.he_minus).unwrap();
+    topo::mint_pcurves(&mut body, tol).unwrap();
+    (body, seed.face)
+}
+
+/// A seamless zone lies in its cover, and the cover is its zone.
+#[test]
+fn review_probe_a_seamless_zone_lies_in_its_cover() {
+    for (z0, z1) in [(-0.5, 0.3), (0.2, 0.7), (-0.9, -0.1), (-0.999, 0.999), (0.6, 0.61)] {
+        let (body, face) = review_seamless_zone(z0, z1);
+        let n = body.faces().count();
+        let cover = topo::face_cover(&body, face, geom_core::Band::linear(Tol::witness()).unwrap()).unwrap();
+        let (lo, hi) = cover.range_along(Vec3::unit_z());
+        println!("zone [{z0}, {z1}]: {n} faces, cover spans [{lo}, {hi}] along the axis");
+        let mut worst = 0.0_f64;
+        for i in 0..=200 {
+            let h = z0 + (z1 - z0) * f64::from(i) / 200.0;
+            let u = 2.399963 * f64::from(i);
+            let rho = (1.0 - h * h).sqrt();
+            let p = Point3::new(rho * u.cos(), rho * u.sin(), h);
+            worst = worst.max(cover.distance_range(&geom::cover::Site::Point(p)).0);
+        }
+        assert!(worst <= 1e-13, "zone [{z0}, {z1}]: a point stands {worst:e} off its cover");
+        assert!(lo <= z0 + 1e-12 && hi >= z1 - 1e-12, "zone [{z0}, {z1}] spans [{lo}, {hi}]");
+        let slack = 1e-12 + 8.0 * Tol::witness().eps();
+        assert!(lo >= z0 - slack && hi <= z1 + slack, "zone [{z0}, {z1}] reads no zone: [{lo}, {hi}]");
+    }
+}
+
+/// Seamless caps over a spread of heights and tilts, both sides.
+#[test]
+fn review_probe_seamless_caps_swept() {
+    let mut n = 0;
+    for zi in 0..12 {
+        let z = -0.95 + 1.9 * f64::from(zi) / 11.0;
+        for ti in 0..14 {
+            let tilt = 3.1 * f64::from(ti) / 13.0;
+            for below in [false, true] {
+                let what = format!("cap z {z}, tilt {tilt}, below {below}");
+                let got = std::panic::catch_unwind(|| cap_cover_holds::<f64>(&what, (z, tilt, below)));
+                match got {
+                    Ok(()) => n += 1,
+                    Err(e) => {
+                        let msg = e.downcast_ref::<String>().cloned().unwrap_or_default();
+                        println!("RED {what}: {msg}");
+                        assert!(!msg.contains("off the cover") && !msg.contains("reaches"), "{msg}");
+                    }
+                }
+            }
+        }
+    }
+    println!("held {n}");
+}
