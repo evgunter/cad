@@ -4414,26 +4414,12 @@ pub(crate) mod sphere_rect_rows {
     /// coordinate lines.
     pub(crate) fn sphere_lune_sheet_on(
         frame: geom::Frame<f64>,
-        u: (f64, f64),
-        tol: Tol,
-    ) -> (Body<f64>, FaceKey) {
-        sphere_lune_sheet_of(frame, 1.0, u, tol)
-    }
-
-    /// [`sphere_lune_sheet_on`] at the scalar `T`, the sphere's radius
-    /// `radius`; the meridians and the poles stay the unit sphere's, so
-    /// `radius` holds one within the band.
-    pub(crate) fn sphere_lune_sheet_of<T: geom_core::Decide + crate::props::AtRestPolicy>(
-        frame: geom::Frame<T>,
-        radius: T,
         (u0, u1): (f64, f64),
         tol: Tol,
-    ) -> (Body<T>, FaceKey) {
-        use geom_core::test_support::fixture;
-        let radial = |u: f64| Vec3::<T>::new(fixture(u.cos()), fixture(u.sin()), fixture(0.0));
-        let pole = |z: f64| Point3::<T>::new(fixture(0.0), fixture(0.0), fixture(z));
-        let (south, north) = (pole(-1.0), pole(1.0));
-        let mut body = Body::<T>::new();
+    ) -> (Body<f64>, FaceKey) {
+        let radial = |u: f64| Vec3::new(u.cos(), u.sin(), 0.0);
+        let (south, north) = (Point3::new(0.0, 0.0, -1.0), Point3::new(0.0, 0.0, 1.0));
+        let mut body = Body::<f64>::new();
         let seed = body.mvfs(south, geom_brep::FaceSense::ALONG).unwrap();
         let sphere = body
             .set_face_surface(
@@ -4441,7 +4427,7 @@ pub(crate) mod sphere_rect_rows {
                 FaceSurface::New {
                     surface: Surface::Sphere {
                         frame,
-                        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: geom_brep::FaceSense::ALONG,
                 },
@@ -4450,19 +4436,19 @@ pub(crate) mod sphere_rect_rows {
         // A meridian at azimuth `u`, rising (its parameter is the
         // latitude) or falling (the negated latitude), described as the
         // sphere cut by its plane.
-        let meridian = |body: &mut Body<T>, u: f64, rising: bool| {
+        let meridian = |body: &mut Body<f64>, u: f64, rising: bool| {
             let up = radial(u).cross(Vec3::unit_z());
             let axis = if rising { up } else { -up };
             let carrier = Curve3::circle(
                 Point3::origin(),
                 axis,
-                geom_core::Size::fixture(fixture(1.0)),
+                geom_core::Size::fixture(1.0),
                 radial(u),
             );
             let plane = body.add_surface(Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_z()),
             });
-            let half = fixture::<T>(core::f64::consts::FRAC_PI_2);
+            let half = core::f64::consts::FRAC_PI_2;
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Intersection {
                     pair: geom_brep::SurfacePair::new(sphere, plane),

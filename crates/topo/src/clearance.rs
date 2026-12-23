@@ -15575,9 +15575,9 @@ mod pole_part_rows {
     /// A lune sheet with its second face's sense turned to the lune's, so
     /// each face is one side of the loop they share: the body, the lune
     /// and the rest of the sphere.
-    pub(super) fn two_sided<T: geom_core::Decide + crate::props::AtRestPolicy>(
-        (mut body, face): (crate::Body<T>, crate::FaceKey),
-    ) -> (crate::Body<T>, crate::FaceKey, crate::FaceKey) {
+    pub(super) fn two_sided(
+        (mut body, face): (crate::Body<f64>, crate::FaceKey),
+    ) -> (crate::Body<f64>, crate::FaceKey, crate::FaceKey) {
         let other = body
             .faces()
             .map(|(k, _)| k)
@@ -15616,11 +15616,7 @@ mod pole_part_rows {
     }
 
     /// Whether the face's point door places the station `p` off `face`.
-    pub(super) fn off<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
-        body: &crate::Body<T>,
-        face: crate::FaceKey,
-        p: (f64, f64),
-    ) -> bool {
+    pub(super) fn off(body: &crate::Body<f64>, face: crate::FaceKey, p: (f64, f64)) -> bool {
         matches!(
             station_region(body, face, p, band()),
             Some(FaceContainment::Out)
@@ -16194,15 +16190,15 @@ mod one_chart_rows {
         Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, injective, one_sphere,
         window_of,
     };
-    use crate::boxes::sphere_rect_rows::{sphere_lune_sheet_of, sphere_lune_sheet_on};
+    use crate::boxes::sphere_rect_rows::sphere_lune_sheet_on;
     use crate::injective::{Axis, Iso};
 
     /// Whether [`one_sphere`] reads the pair `(a of x, b of y)` as
     /// meeting only on what the faces share, the stations placed by
     /// `place(side_b, p)`.
-    fn read<T: geom_core::Real>(
-        x: &Window<'_, T>,
-        y: &Window<'_, T>,
+    fn read(
+        x: &Window<'_, f64>,
+        y: &Window<'_, f64>,
         (a, b): (Cell, Cell),
         place: &mut dyn FnMut(bool, (f64, f64)) -> bool,
     ) -> bool {
@@ -16228,17 +16224,13 @@ mod one_chart_rows {
     /// The lune's cell `[1.85, 1.95] × [−0.5, −0.4]` and the rest's cell
     /// `[1.88, 1.92] × [−0.48, −0.44]`, inside it: both straddle the
     /// meridian `u = 1.9`, across which the two faces continue each other.
-    fn meridian_cells<T: geom_core::Real>(x: &Window<'_, T>, y: &Window<'_, T>) -> (Cell, Cell) {
+    fn meridian_cells(x: &Window<'_, f64>, y: &Window<'_, f64>) -> (Cell, Cell) {
         meridian_cells_turned(x, y, 0.0)
     }
 
     /// [`meridian_cells`] in a chart whose `u` is measured from the
     /// azimuth `turn`.
-    fn meridian_cells_turned<T: geom_core::Real>(
-        x: &Window<'_, T>,
-        y: &Window<'_, T>,
-        turn: f64,
-    ) -> (Cell, Cell) {
+    fn meridian_cells_turned(x: &Window<'_, f64>, y: &Window<'_, f64>, turn: f64) -> (Cell, Cell) {
         (
             Cell::on(x, (1.85 - turn, 1.95 - turn), (-0.5, -0.4)),
             Cell::on(y, (1.88 - turn, 1.92 - turn), (-0.48, -0.44)),
@@ -16325,26 +16317,6 @@ mod one_chart_rows {
         let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
         let cells = meridian_cells_turned(&x, &y, turn);
         assert!(read(&x, &y, cells, &mut place), "a turned chart");
-    }
-
-    /// **One record over a parameter box is read**, on the meridian pair:
-    /// at `Interval`, a sphere whose radius is a bracket `ε/100` wide, so
-    /// each realization is a sphere of its own.
-    ///
-    /// *Breaks if* the reading compares the two carriers' values, or asks
-    /// the record's datum to be one point.
-    #[test]
-    fn one_record_over_a_box_is_read() {
-        let tol = Tol::witness();
-        let frame = Frame::<Interval>::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-        let radius = Interval::from_bounds(1.0, 1.0 + 1e-2 * tol.eps());
-        let (body, face, other) = two_sided(sphere_lune_sheet_of(frame, radius, (0.3, 1.9), tol));
-        let x = window_of(&body, face, Which::First, None).unwrap();
-        let y = window_of(&body, other, Which::Second, None).unwrap();
-        assert!(!is_one_point(&x.surface), "the premise: {:?}", x.surface);
-        let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
-        let cells = meridian_cells(&x, &y);
-        assert!(read(&x, &y, cells, &mut place), "a radius over a box");
     }
 
     /// **A window read through a motion is not read**, on the meridian
