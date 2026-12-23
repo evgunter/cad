@@ -736,7 +736,12 @@ impl ProfileEdit {
     ) -> Result<Formula, Refusal> {
         let formula = crate::session::parse_text(doc, text)?;
         Self::admit(at, arg, &formula)?;
-        Ok(formula)
+        // As the door writes it: a lone `0` at the slot's dimension.
+        Ok(if formula.is_zero() {
+            Formula::zero(arg.dimension())
+        } else {
+            formula
+        })
     }
 
     /// Whether argument `arg` of held row `at` takes `formula`: the
@@ -801,7 +806,7 @@ impl ProfileEdit {
         for (each, formula) in self.loops.iter().flatten().flat_map(HeldStep::args) {
             // A zero reads the same in every unit, and says nothing
             // of the one its author writes in.
-            if each.dimension() != dimension || formula.literal_value() == Some(0.0) {
+            if each.dimension() != dimension || formula.literal_or_zero() == Some(0.0) {
                 continue;
             }
             let Some(unit) = props::rendering_unit(dimension, formula.display_unit(), notation)
@@ -1034,7 +1039,7 @@ impl ProfileEdit {
                     was.args()
                         .into_iter()
                         .filter(|(arg, formula)| {
-                            formula.literal_value().is_none() && !has.contains(arg)
+                            formula.literal_or_zero().is_none() && !has.contains(arg)
                         })
                         .map(|(arg, _)| Self::held_slot((loop_, row), arg)),
                 );
@@ -1056,7 +1061,7 @@ impl ProfileEdit {
         for (loop_, steps) in self.loops.iter().enumerate() {
             for (row, held) in steps.iter().enumerate() {
                 for (arg, formula) in held.args() {
-                    if formula.literal_value().is_some() {
+                    if formula.literal_or_zero().is_some() {
                         continue;
                     }
                     let Some(found) = self.held_row(landed, (loop_, row), arg) else {
@@ -2751,7 +2756,8 @@ mod tests {
     #![allow(clippy::panic)]
 
     use pncad::document::{
-        CancelToken, Doc, DocEdit, EvalOptions, Node, ProfileProgram, RecipeNodeId, evaluate,
+        CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, LoopProgram, Node,
+        ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepArg, evaluate,
     };
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{ArcData, Step, Target};
@@ -3669,6 +3675,47 @@ mod tests {
         });
         let (doc, profile) = try_inserted(&doc, node, tol).expect("a profile");
         (doc, Drafts::default(), profile)
+    }
+
+    /// **A constant zero in a profile is a number to its editor.** On a
+    /// triangle whose zeros are the constant and whose other lengths are
+    /// in `mm`: a new loop's radius is written in `mm`, the zeros
+    /// counting for no unit; a corner re-aimed at the start drops its
+    /// zero without being told an expression drives it; and `(0)` typed
+    /// at an argument is held as the zero the slot will hold.
+    #[test]
+    fn a_constant_zero_is_a_number_to_the_profile_editor() {
+        let tol = Tol::witness();
+        let doc = Doc::empty_derived("drafts-zeros", tol);
+        let zero = || Formula::zero(Dimension::Length);
+        let mm = pncad::quantity::unit_by_symbol("mm").expect("a unit");
+        let five = || Formula::literal_with_unit(0.005, Dimension::Length, mm).expect("finite");
+        let node = Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At([zero(), zero()]),
+                ProgramStep::LineTo(ProgramTarget::Point([five(), zero()])),
+                ProgramStep::LineTo(ProgramTarget::Point([five(), five()])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+            ids: Vec::new(),
+            on: None,
+        });
+        let (doc, profile) = try_inserted(&doc, node, tol).expect("a profile");
+        let mut drafts = Drafts::default();
+        let edit = drafts.profile_edit(&doc, profile).expect("held");
+        assert_eq!(
+            edit.authored_unit(StepArg::Radius, Notation::CANONICAL),
+            Some(mm),
+            "the unit its author writes lengths in"
+        );
+        let entry = super::HeldEntry::Text("(0)".to_owned());
+        edit.write_entry((0, 2), StepArg::TargetY, &entry, &doc)
+            .expect("a zero is admitted at a length");
+        let drawn = &edit.steps(&doc, tol)[0][2];
+        assert!(drawn.is_ok(), "its row still draws fields: {drawn:?}");
+        edit.revert();
+        edit.set_step(&doc, (0, 1), Step::LineTo(Target::Start));
+        assert_eq!(edit.dropped_drivers(), Vec::new(), "no expression is lost");
     }
 
     /// The held loop 0 of `edit` at plain numbers, as `doc` reads it.

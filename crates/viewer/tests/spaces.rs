@@ -103,10 +103,13 @@ mod said {
         choose(&mut driver, elbow, "HollowTube 1");
         assert!(driver.shows(with_the_copy), "{}", driver.dump());
         choose(&mut driver, copy, "the copy of HollowTube 2");
+        // Under the strip, where a box has one size and cuts a long name.
+        let boxed = common::box_in_strip(&driver, "the copy of HollowTube 2");
         assert!(
             driver
                 .screen()
                 .iter()
+                .filter(|run| boxed.is_none_or(|boxed| !std::ptr::eq(*run, boxed)))
                 .all(|run| run.text != "the copy of HollowTube 2" || !run.galley.elided),
             "the copy's name is read whole: {}",
             driver.dump()
