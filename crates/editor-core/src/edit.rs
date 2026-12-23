@@ -2127,10 +2127,8 @@ fn selection_entity(expected: crate::SlotKind, names: &[StableName]) -> EntityKi
 }
 
 /// [`lower_operand`]'s checks of the variable an operand resolved to:
-/// live, then [`Doc::read_fault`] — the load door's rule too — rendered
-/// in this module's vocabulary, and for a source, that the body it reads
-/// is live as well. The load door does not ask the last: it keeps a read
-/// that a delete stranded (VR7).
+/// live, and then [`Doc::read_fault`] — the load door's rule too —
+/// rendered in this module's vocabulary.
 #[allow(clippy::too_many_arguments)] // the read and its seat, whole: one caller
 fn check_read<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
@@ -2145,13 +2143,6 @@ fn check_read<P: crate::program::ProfilePayload>(
         return Err(unresolved());
     };
     match doc.read_fault(var, held, expected, reader) {
-        None if held.def().source().is_some() && doc.unresolved_read(var).is_some() => {
-            Err(EditError::SourceBodyGone {
-                node: spoken(),
-                slot,
-                source: Box::new(doc.spoken_var(var)),
-            })
-        }
         None => Ok(var),
         Some(crate::doc::ReadFault::Kind { found }) => Err(EditError::SlotVarKind {
             var: Box::new(doc.spoken_var(var)),
@@ -2882,11 +2873,12 @@ pub enum EditError {
         /// payload a refusal carries.
         read: Box<crate::Operand>,
     },
-    /// A read an edit writes into a slot names a source whose own body is
-    /// gone: the source is live, and what it reads down its definitions
-    /// ([`Doc::unresolved_read`]) is not. A delete leaves such a source to
-    /// its readers (VR7), and no edit gives it another (DM6: the read is
-    /// live).
+    /// A placement inserted over a source whose own body is gone: the
+    /// source is live, and what it reads down its definitions
+    /// ([`Doc::unresolved_read`]) is not, so the copy would have no kind.
+    /// A delete leaves such a source to its readers (VR7). A node whose
+    /// outputs' kinds are its own (a union) is accepted over one, and
+    /// evaluation refuses it.
     SourceBodyGone {
         /// The reading node.
         node: SpokenNode,
@@ -9448,10 +9440,23 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
         node.set_loft_section_ids(mint.sections_of_insert(ids.len()));
     }
     // D10: the node defines one variable per port of its signature,
-    // minted after its steps. Its inputs are live, a source's body
-    // among them ([`check_read`]), so every port's kind resolves.
+    // minted after its steps. Its inputs are live, but a source's body
+    // may be gone. Only a node that takes its kind from that body is
+    // refused here: elsewhere the read is evaluation's to refuse, since a
+    // delete can leave the same node standing.
     let Some(signature) = new.signature_of(&node) else {
-        unreachable!("a node whose inputs are live has a signature")
+        let gone = node
+            .operand_rows()
+            .into_iter()
+            .find(|&(_, read)| new.unresolved_read(read).is_some());
+        let Some((slot, source)) = gone else {
+            unreachable!("a node whose reads resolve has a signature")
+        };
+        return Err(EditError::SourceBodyGone {
+            node: entering,
+            slot: SlotId::Operand(slot),
+            source: Box::new(new.spoken_var(source)),
+        });
     };
     let ports = u8::try_from(signature.len())
         .unwrap_or_else(|_| unreachable!("a signature is a handful of ports"));
@@ -11846,8 +11851,7 @@ fn product_read<P: Clone + crate::program::ProfilePayload>(
         EditError::UnresolvedInput { .. }
         | EditError::DefinesNothing { .. }
         | EditError::AmbiguousOutput { .. }
-        | EditError::OperandUnresolved { .. }
-        | EditError::SourceBodyGone { .. } => refused(ProductReadFault::Unresolved),
+        | EditError::OperandUnresolved { .. } => refused(ProductReadFault::Unresolved),
         EditError::SlotVarKind { found, .. } => refused(ProductReadFault::Kind { found }),
         EditError::PickPath { at, .. } => refused(ProductReadFault::Path { at }),
         other => other,

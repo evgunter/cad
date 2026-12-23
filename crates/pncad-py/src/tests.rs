@@ -2702,7 +2702,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
                 Some(pncad::document::VarName::from_static("bracket")),
             )),
         },
-        &["node", "param", "slot"],
+        &["node", "slot", "param"],
     );
     carries(
         &E::UnknownSlot {

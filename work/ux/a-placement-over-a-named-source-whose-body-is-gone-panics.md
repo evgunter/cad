@@ -30,7 +30,8 @@ which does not tell the person that the body was deleted.
 
 ## Fix
 
-The check that every door reading an operand shares (`check_read`) asks
-it too, so a placement, a re-pointed slot and a union's member all refuse
-by name (`EditError::SourceBodyGone`), and the row says
+The insert refuses by name (`EditError::SourceBodyGone`) where the node
+has no kind to give what it makes. Every other edit over such a source is
+accepted as before, since a delete can leave the same state standing, and
+evaluation says what is gone, by the source's name. The row says
 `bracket = a deleted node`.

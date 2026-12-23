@@ -830,15 +830,14 @@ fn a_copy_of_a_named_familys_member_copies_the_body_the_family_reads() {
     assert_eq!(doc.placements_of_var(xs), [copy], "and a copy of xs");
 }
 
-/// **A source whose own body is gone is refused where an edit reads it
-/// afresh**: a delete leaves the named source to its readers, live and
-/// reading nothing, and the door refuses it by name at a placement, at a
-/// slot re-pointed and in a union alike, whichever step down its
+/// **A placement over a source whose own body is gone is refused by
+/// name**: a delete leaves the named source to its readers, live and
+/// reading nothing, and the insert, which has no kind to give the copy,
+/// says so of the source it was given, whichever step down its
 /// definitions is the one gone. Redefining it onto a body the document
-/// holds, as the refusal says, lets it be read again.
+/// holds, as the refusal says, lets it be placed again.
 ///
-/// *Breaks if* a door asks only whether the source it reads is live: a
-/// placement then has no kind to give its copy.
+/// *Breaks if* the insert takes a live source for one that reads a body.
 #[test]
 fn a_source_whose_body_is_gone_is_refused_by_name() {
     let tol = Tol::witness();
@@ -846,8 +845,8 @@ fn a_source_whose_body_is_gone_is_refused_by_name() {
     let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, other) = block(doc, (0.0, 2.0), (0.0, 1.0), 1.0);
     let (doc, _, row) = crate::fixture::row(doc, b, ("k", 2), editor_core::TargetAxis::X, 2.0);
-    let doc = declared(doc, "bracket", VarDecl::source(Operand::Node(b)));
     let named = |doc: &ProfileDoc, name: &str| doc.var_named(name).expect("declared");
+    let doc = declared(doc, "bracket", VarDecl::source(Operand::Node(b)));
     let bracket = named(&doc, "bracket");
     let doc = declared(doc, "spare", VarDecl::source(Operand::Var(bracket)));
     let doc = declared(doc, "between", VarDecl::source(Operand::Node(other)));
@@ -855,8 +854,7 @@ fn a_source_whose_body_is_gone_is_refused_by_name() {
     let doc = declared(doc, "after", VarDecl::source(Operand::Var(between)));
     let doc = declared(doc, "grid", VarDecl::source(Operand::Node(row)));
     let [spare, after, grid] = ["spare", "after", "grid"].map(|name| named(&doc, name));
-    let (doc, first) = insert(doc, placed(Operand::Var(bracket)));
-    let (doc, second) = insert(doc, placed(Operand::Node(other)));
+    let (doc, stranded) = insert(doc, placed(Operand::Var(bracket)));
     let doc = [b, row]
         .into_iter()
         .fold(doc, |doc, id| step(doc, DocEdit::DeleteNode { id }).0);
@@ -867,85 +865,216 @@ fn a_source_whose_body_is_gone_is_refused_by_name() {
         },
     )
     .0;
-    assert_eq!(
-        doc.copied_read(first),
-        Some(bracket),
-        "the copy is stranded"
-    );
+    assert_eq!(doc.copied_read(stranded), Some(bracket), "a strand");
 
+    let member = Node::place(
+        editor_core::BodyRead::indexed(Operand::Var(grid), vec![editor_core::Formula::count(0)]),
+        Operand::Var(VarId::WORLD),
+        editor_core::stand().bundle(),
+    );
     let by_name = Operand::Name(VarName::from_static("bracket"));
-    let member = |read: Operand| {
-        Node::place(
-            editor_core::BodyRead::indexed(read, vec![editor_core::Formula::count(0)]),
-            Operand::Var(VarId::WORLD),
-            editor_core::stand().bundle(),
-        )
-    };
-    let union = Node::Union {
-        members: editor_core::Bodies::spelled(vec![second.into(), Operand::Var(bracket).into()]),
-    };
-    for (what, node, source, at) in [
-        (
-            "by id",
-            placed(Operand::Var(bracket)),
-            bracket,
-            OperandSlot::Source,
-        ),
-        ("by name", placed(by_name), bracket, OperandSlot::Source),
-        (
-            "down a source",
-            placed(Operand::Var(spare)),
-            spare,
-            OperandSlot::Source,
-        ),
-        (
-            "of a deleted source",
-            placed(Operand::Var(after)),
-            after,
-            OperandSlot::Source,
-        ),
-        (
-            "a member",
-            member(Operand::Var(grid)),
-            grid,
-            OperandSlot::Source,
-        ),
-        ("in a union", union, bracket, OperandSlot::Member(1)),
+    let mut said = String::new();
+    for (what, node, source) in [
+        ("by id", placed(Operand::Var(bracket)), bracket),
+        ("down a source", placed(Operand::Var(spare)), spare),
+        ("of a deleted source", placed(Operand::Var(after)), after),
+        ("by name", placed(by_name), bracket),
     ] {
         let refused = insert_placed(&doc, node).map(|_| ());
-        assert!(
-            matches!(
-                &refused,
-                Err(EditError::SourceBodyGone { source: held, slot, .. })
-                    if held.id() == source && *slot == SlotId::Operand(at)
-            ),
-            "{what}: {refused:?}"
-        );
-    }
-    let repointed = doc
-        .apply(
-            &DocEdit::SetParam {
-                node: second,
-                slot: SlotId::Operand(OperandSlot::Source),
-                value: Operand::Var(bracket).into(),
-                fresh: Vec::new(),
+        let Err(
+            refusal @ EditError::SourceBodyGone {
+                source: held, slot, ..
             },
-            tol,
-        )
-        .map(|_| ());
-    let Err(refusal @ EditError::SourceBodyGone { .. }) = repointed else {
-        panic!("a re-point: {repointed:?}")
-    };
-    let said = refusal.to_string();
+        ) = &refused
+        else {
+            panic!("{what}: {refused:?}")
+        };
+        assert_eq!(
+            (held.id(), *slot),
+            (source, SlotId::Operand(OperandSlot::Source)),
+            "{what}"
+        );
+        said = refusal.to_string();
+    }
     assert!(
         said.contains("reads bracket, a source whose body is no longer in this document")
             && said.contains("define the source as a read of a body the document holds"),
         "{said}"
     );
 
+    // One member of a family is a body whatever the family holds, so its
+    // copy has a kind, and evaluation refuses it as it does a union.
+    let one = insert_placed(&doc, member).map(|_| ());
+    assert!(one.is_ok(), "{one:?}");
+
     let mended = redefine(&doc, bracket, VarDecl::source(Operand::Node(other))).expect("mends");
     for source in [bracket, spare] {
         let (placed, copy) = insert(mended.clone(), placed(Operand::Var(source)));
         assert_eq!(copied(&placed, copy), out(&placed, other));
+    }
+}
+
+/// **A node with a kind of its own is accepted over a source whose body
+/// is gone, and evaluation says what is gone**: a union of it, and a
+/// placement re-pointed onto it, are the states a delete leaves standing
+/// anyway. A pattern of the union and a split of it wait on the union,
+/// and are not said to fail themselves.
+///
+/// *Breaks if* a door refuses the read, or evaluation passes it over.
+#[test]
+fn a_union_over_a_source_whose_body_is_gone_is_evaluations_to_refuse() {
+    use editor_core::{EvalOptions, NodeErrorKind, NodeStanding};
+    let tol = Tol::witness();
+    let doc = ProfileDoc::empty_derived("named-source-gone-union", tol);
+    let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, other) = block(doc, (0.0, 2.0), (0.0, 1.0), 1.0);
+    let doc = declared(doc, "bracket", VarDecl::source(Operand::Node(b)));
+    let bracket = doc.var_named("bracket").expect("declared");
+    let (doc, copy) = insert(doc, placed(Operand::Node(other)));
+    let (doc, moved) = insert(doc, placed(Operand::Node(other)));
+    let doc = step(doc, DocEdit::DeleteNode { id: b }).0;
+    let (doc, union) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(vec![copy.into(), Operand::Var(bracket).into()]),
+        },
+    );
+    let (doc, _, pattern) =
+        crate::fixture::row(doc, union, ("k", 2), editor_core::TargetAxis::X, 5.0);
+    let (doc, split) = insert(
+        doc,
+        Node::Split {
+            target: union.into(),
+            tool: crate::fixture::start_cap_at(copy, len(0.5)),
+        },
+    );
+    let doc = step(
+        doc,
+        DocEdit::SetParam {
+            node: moved,
+            slot: SlotId::Operand(OperandSlot::Source),
+            value: Operand::Var(bracket).into(),
+            fresh: Vec::new(),
+        },
+    )
+    .0;
+    let ev = editor_core::evaluate::<f64>(
+        &doc,
+        None,
+        &editor_core::CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    for (node, seat) in [
+        (union, OperandSlot::Member(1)),
+        (moved, OperandSlot::Source),
+    ] {
+        let error = ev.node_error(node).expect("it fails itself");
+        assert!(
+            matches!(
+                error.kind,
+                NodeErrorKind::UnresolvedRead { slot, var } if slot == seat && var == bracket
+            ),
+            "{error:?}"
+        );
+        let said = error.spoken(&doc, &ev).to_string();
+        assert!(
+            said.contains(" reads bracket, which no live operation defines")
+                && said.contains("the operation it read was deleted"),
+            "{said}"
+        );
+    }
+    for reader in [pattern, split] {
+        let standing = ev.usable(reader).map(|_| ());
+        assert!(
+            matches!(standing, Err(NodeStanding::Poisoned { through, .. }) if through == union),
+            "{standing:?}"
+        );
+    }
+}
+
+/// **An edit of a list leaves alone the member it does not touch**: a
+/// union and a subtraction that hold a source whose body is gone take
+/// another member, lose one, and hand on an operand that is deleted.
+///
+/// *Breaks if* a door that writes the list again asks of every member
+/// whether the body its source reads is live.
+#[test]
+fn a_list_holding_a_source_whose_body_is_gone_is_edited_elsewhere() {
+    use editor_core::{Bodies, Spell};
+    let tol = Tol::witness();
+    let doc = ProfileDoc::empty_derived("named-source-gone-list", tol);
+    let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, other) = block(doc, (0.0, 2.0), (0.0, 1.0), 1.0);
+    let (doc, shown) = insert(doc, placed(Operand::Node(b)));
+    let doc = declared(doc, "bracket", VarDecl::source(Operand::Node(shown)));
+    let bracket = doc.var_named("bracket").expect("declared");
+    let mut doc = doc;
+    let mut copies = Vec::new();
+    for _ in 0..4 {
+        let (next, copy) = insert(doc, placed(Operand::Node(other)));
+        doc = next;
+        copies.push(copy);
+    }
+    let list = || {
+        Bodies::spelled(vec![
+            Operand::Var(bracket).into(),
+            copies[1].into(),
+            copies[2].into(),
+        ])
+    };
+    let (doc, union) = insert(doc, Node::Union { members: list() });
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from: copies[0].into(),
+            tool: list(),
+        },
+    );
+    // The world's `⊔` goes: its list would hold the deleted copy itself.
+    let world = doc
+        .product()
+        .and_then(|product| doc.operation_of(product))
+        .expect("the fixture keeps the world's copies as the product");
+    let doc = step(doc, DocEdit::DeleteNode { id: world }).0;
+    let doc = step(doc, DocEdit::DeleteNode { id: shown }).0;
+
+    let entries = |doc: &ProfileDoc, node: RecipeNodeId| match doc
+        .node(node)
+        .map(|held| held.authored(doc))
+    {
+        Some(
+            Node::Union {
+                members: Bodies::Spelled(entries),
+            }
+            | Node::Subtract {
+                tool: Bodies::Spelled(entries),
+                ..
+            },
+        ) => entries,
+        other => panic!("a spelled list: {other:?}"),
+    };
+    for node in [union, cut] {
+        let held = entries(&doc, node);
+        let mut more = held.clone();
+        more.push(Spell::One(copies[3].into()));
+        let fewer = held[..2].to_vec();
+        for (what, members) in [("restated", held), ("one more", more), ("one fewer", fewer)] {
+            let edit = DocEdit::SetMembers {
+                node,
+                members: Bodies::Spelled(members),
+            };
+            let written = doc.apply(&edit, tol).map(|_| ());
+            assert!(written.is_ok(), "{node:?} {what}: {written:?}");
+        }
+    }
+    let splice = editor_core::continuation::splice(&doc, copies[2])
+        .expect("the delete splices")
+        .expect("the copy is live");
+    let mut run = editor_core::Recording::start(&doc, tol);
+    splice.apply(&mut run).expect("the delete lands");
+    let doc = run.finish().expect("the action finishes").doc;
+    for node in [union, cut] {
+        assert_eq!(entries(&doc, node).len(), 2, "the deleted copy left");
     }
 }
