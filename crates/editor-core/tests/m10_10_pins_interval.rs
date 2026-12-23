@@ -33,7 +33,7 @@
 //! outright. The plate's whole-certifying ceiling moves from
 //! `1.25e3 · ε` to 0.2368 (ε = 1e-6), 0.2631 (1e-9), 0.2631 (1e-12) of
 //! its REAL study — the staged walk's own end, to the bisection step —
-//! and is bounded by `assert_bound`'s ENCLOSURE: dependency widening
+//! and is bounded by `AssertionRead::Bound`'s ENCLOSURE: dependency widening
 //! of the document's own web margin, which is affine and positive over
 //! the whole box there (`m10_10_the_plates_ceiling_is_dependency_widening_not_a_flip`);
 //! the leaves certify up to the real flip at 0.625 of the study.
@@ -188,7 +188,7 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// 288/72 -> 360/144 (504/0 with the algebra), `witness_on_surface`
 /// 32/8 -> 40/16 (56/0), `pcurve_map_residual` 0/36 -> 0/72 (72/0), and
 /// `carrier_matches_mapped_source` gained the copies' 36 (196/56 ->
-/// 232/56, 288/0 with the algebra). `line_span`, a profile's, held.
+/// 232/56, 288/0 with the algebra). `profile::Gate::LineSpan`, a profile's, held.
 /// Every one the algebra took before it still takes.
 ///
 /// **INTENT E** (a copy is its source's body under its frame): the
@@ -198,7 +198,7 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// `carrier_on_surface` 360/144 -> 324/108 (432/0 with the algebra),
 /// `witness_on_surface` 40/16 -> 36/12 (48/0), `pcurve_map_residual`
 /// 0/72 -> 0/54 (54/0), `carrier_matches_mapped_source` 232/56 ->
-/// 214/56 (270/0). `line_span` held, and every one the algebra took
+/// 214/56 (270/0). `profile::Gate::LineSpan` held, and every one the algebra took
 /// before it still takes.
 ///
 /// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`,
@@ -209,12 +209,12 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// `carrier_on_surface` 324/108 -> 288/72 (360/0 with the algebra),
 /// `witness_on_surface` 36/12 -> 32/8 (40/0), `pcurve_map_residual` 0/54
 /// -> 0/36 (36/0), `carrier_matches_mapped_source` 214/56 -> 196/56
-/// (252/0). `line_span` held, and every one the algebra took before it
+/// (252/0). `profile::Gate::LineSpan` held, and every one the algebra took before it
 /// still takes. PCERT's closed-form bound (a stated harmonic image bounded by its residual's
 /// coefficients, main's `4121c920`) moves none of these counts: the stated images sit on moved
 /// copies whose certificates are carried, so none is metered again in the measuring frame.
 ///
-/// **`line_span` is no longer asked.** Its eight, which A0 decided as
+/// **`profile::Gate::LineSpan` is no longer asked.** Its eight, which A0 decided as
 /// comparisons of two rational constants, were the plate's rectangle
 /// read at its four corners' shared vertices, two a corner. Validation
 /// now takes an adjacent line pair's shared vertex by construction
@@ -270,8 +270,8 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     );
     for table in [&off, &on] {
         assert!(
-            !table.contains_key("line_span"),
-            "the plate's only `line_span` decisions were its rectangle's four corners, two \
+            !table.contains_key(profile::Gate::LineSpan.key()),
+            "the plate's only `profile::Gate::LineSpan` decisions were its rectangle's four corners, two \
              a corner; validation takes an adjacent line pair's shared vertex by construction \
              (`profile::seg`'s `line_line`), so none is asked: {table:?}"
         );
@@ -347,9 +347,9 @@ fn m10_10_the_plate_needs_no_door() {
 /// `1e-4 ± 1.6e-4·s` (the spacing's ±5e-5·s doubled, and each radius's
 /// ±3σ = ±3e-5·s), and the flip enters the box at `s = 0.625`. The
 /// circles store their authored radius, so each radius enters the
-/// margin once and the replay's enclosure of `assert_bound` IS the true
+/// margin once and the replay's enclosure of `AssertionRead::Bound` IS the true
 /// range: a shade under the flip nothing is over the band, and past it
-/// `assert_bound` alone is, with its enclosure's lower end the true
+/// `AssertionRead::Bound` alone is, with its enclosure's lower end the true
 /// one.
 #[test]
 fn m10_10_the_plates_ceiling_is_the_flip() {
@@ -388,7 +388,7 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
     let set = over(past);
     assert_eq!(
         set.iter().map(|e| e.predicate).collect::<Vec<_>>(),
-        ["assert_bound"],
+        [editor_core::AssertionRead::Bound.key()],
         "s = {past}: the web assertion alone is over the band: {}",
         crate::m10_8_harness::render_over_band(&set)
     );

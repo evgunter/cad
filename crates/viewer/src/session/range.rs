@@ -725,7 +725,7 @@ mod tests {
                 node,
                 role: geom_core::k_stats::Role::Choice,
                 flip: editor_core::resolve::VerdictFlip {
-                    predicate: "segment_gap",
+                    predicate: profile::Gate::SegmentGap.key(),
                     from: geom_core::Sign::Negative,
                     to: geom_core::Sign::Positive,
                 },
@@ -757,7 +757,7 @@ mod tests {
             ),
             (
                 Unproven::Floor(RefusalReason::SliverTerminal {
-                    predicate: "segment_gap",
+                    predicate: profile::Gate::SegmentGap.key(),
                 }),
                 "a decision here sits within tolerance of its boundary",
             ),
