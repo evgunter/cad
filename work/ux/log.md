@@ -3703,3 +3703,34 @@ main and 9819.
 **9153: both fixes read, nothing to change.** It merges main once more, and a
 Boolean tool waiting behind the placement editor joins 9804's list of what
 would be lost.
+
+**02:54Z. The stack did not compile at first, and why.** 9819 and 9796 each
+added a `GenerationMemo::last`, one taking a test on the key and one taking
+the key; git merged them without a conflict. I had pushed the merge before
+compiling it. 9153's lane and 9796's each caught it. One `last` now, for
+both callers (edca6c697c). The rule for me: a merge is compiled before it is
+pushed, also where git reports no conflict. The full check of all five was
+restarted at 02:43Z.
+
+**CI is in busy mode** (main, 02:36Z), and a change is verified once,
+whichever way is faster (main, 02:49Z). This program already ran its own
+gates. So the six PRs still changing (9153, 9782, 9783, 9810, 9816, 9818)
+are drafts until they merge, and I cancelled the program's 25 queued or
+running hosted runs, each one a repeat of a lane's own. `briefs/local-gate.md`
+says the same to the lanes.
+
+**Read this stretch.**
+
+- 9153: the merge of the stack (6a617316ad). A Boolean tool waiting behind
+  the placement editor has its label in 9804's list of what would be lost.
+  Nothing to change; it lands when its gate is in.
+- 9810 (0f7ae53bac to c279afb819): the seven items as ruled. Nothing to
+  change; it takes the stack, runs once and lands.
+- 9816 (28e84934f6): the rulings of 02:21Z as ruled, and one gap. A count
+  whose own number can't be worked out has no verdict, so the check offers a
+  second count and the document refuses it every time. The finding is to
+  point at the count already written.
+- 9782 (12afe63772): with its reviewer again, for the one function that says
+  what an open tool holds and the rule on a second press.
+- 9783: two suspects from its reviewer, still being tested. I ruled one now:
+  a trial of a button that can't be made is a refusal, never a panic.
