@@ -2,11 +2,12 @@
 id: the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets
 kind: issue
 title: The narrow phase's axis key drops a duplicate normal only where its brackets are bit-equal, so f64 and the box lane read different axis sets and log different bool_pair_gap runs; both scalar-free keys measured cost 3.5x the reads
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
 branch: boxes/axis-key
+closed: 2026-12-23
 ---
 
 
@@ -59,3 +60,32 @@ Behind this parting, `axis_projection`'s next difference is
 `work/cpair/the-pose-screens-clear-margin-sits-on-the-band-edge-so-the-lanes-log-it-differently.md`
 (measured with this one probed away). When this row's repair removes
 the pin, the pin moves there.
+
+## Closed (2026-12-23)
+
+`topo`'s `separating::face_axes` now keeps one axis per direction at
+every scalar and for every caller. Two normals are one direction where
+the chord from one to the other or to its negation, levered at the diameter of a ball holding every
+face given, reads Zero: reading one for the other moves no gap there by
+more than ε. The reading is a choice of what to read, off the log
+(ledger row F59). The key and its function pointer are gone.
+
+Both leads were dropped. A normal read at the scalar's own point still
+has to be compared, and an enclosure's middle and the `f64` value differ
+in the last places, so bit-equality of points parts the lanes as the
+brackets did. Joining coplanar faces' records leaves a box's opposite
+caps two axes, which are one direction on two planes.
+
+`axis_projection` reads 326 `bool_pair_gap` at both lanes (326 and 485
+before). Its next difference is a curve-pair walk's, and the parity
+test's pin moved to
+`work/cpair/a-curve-pair-meetings-route-decisions-differ-between-f64-and-an-enclosure-scalar.md`.
+
+What it does not do: a leaf over a wide box keeps two axes that its
+witness merges where the two normals turn with the driven variable and
+truly differ by less than ε. The symbolic tier proves two normals one
+direction where they are equal over the reals, but not a small tilt that
+is itself turned. Such a leaf parts from its witness. None is known in
+the corpus;
+`work/attempts/a-parted-leaf-panics-once-its-known-causes-are-closed.md`
+names the class.

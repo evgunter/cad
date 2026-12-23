@@ -1,10 +1,10 @@
 ---
 id: a-curve-pair-meetings-route-decisions-differ-between-f64-and-an-enclosure-scalar
 kind: issue
-title: "A curve-pair meeting's route decisions differ between f64 and an enclosure scalar, so a logged caller of meet can part the two lanes' vectors"
+title: A curve-pair meeting's route decisions differ between f64 and an enclosure scalar, so a logged caller of meet can part the two lanes' vectors
 status: open
 opened: 2026-12-08
-priority: P2
+priority: P1
 cost: M
 ---
 

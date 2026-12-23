@@ -2594,8 +2594,8 @@ Flagged, NOT fixed here (dispositions):
     where its halves were each decided past the band.
 
 - **F59** (added by BOXES' axis-key unit) `topo/src/separating.rs`
-  `face_axes`, under `bool_pair_same_axis`: the sine between two
-  candidate axes' directions, levered at the diameter of a ball holding
+  `face_axes`, under `bool_pair_same_axis`: the chord between two
+  candidate axes, or from one to the other's negation, levered at the diameter of a ball holding
   every face they were read off (metres: how far reading one for the
   other moves the gap of two points there). A length, so
   `Margin::levered` fits it dimensionally. What keeps it off the logged

@@ -104,7 +104,7 @@ impl<T: Real> Circle<T> {
 }
 
 /// K name: how far two candidate axes part two points of the faces they
-/// were read off (metres): the sine between them at those faces' reach.
+/// were read off (metres): the chord between them at those faces' reach.
 const PAIR_SAME_AXIS: &str = "bool_pair_same_axis";
 
 /// **The candidate axes `faces` give**: each planar face's outward
@@ -113,20 +113,19 @@ const PAIR_SAME_AXIS: &str = "bool_pair_same_axis";
 /// only drops a candidate.
 ///
 /// **Two normals are one direction where telling them apart moves no
-/// point by more than ε**: the sine between them, levered at the
-/// diameter of a ball holding every face given ([`reach`]), reads Zero.
-/// The sine is blind to sign, and so is a gap: along `−n` it is the gap
-/// along `n`. The earlier normal is kept, and each later one is read
-/// against the kept ones alone, so no chain of near pairs merges two
-/// axes that are not themselves near.
+/// gap by more than ε**: the chord from one to the other or to its
+/// negation, levered at the diameter of a ball holding every face given
+/// ([`reach`]), reads Zero. A gap along `−n` is the gap along `n`. The
+/// earlier normal is kept, and each later one is read against the kept
+/// ones alone, so no chain of near pairs merges two axes that are not
+/// themselves near.
 ///
-/// **What a merge can lose.** The gap of two items along a unit axis is
-/// a difference of two of their points along it, so for two items in
-/// the ball it moves by at most ε between the axis dropped and the one
-/// kept (to second order in the angle). A pair the dropped axis parts by
-/// more than ε past the band is parted by the kept one. For a point
-/// farther off than the ball's diameter the loss grows with its
-/// distance.
+/// **What a merge can lose.** The gap of two items along an axis is
+/// `(q − p)·n` for a point of each, so for two items in the ball it
+/// moves by at most the levered chord, ε, between the axis dropped and
+/// the one kept. A pair the dropped axis parts by more than ε past the
+/// band is parted by the kept one. For a point farther off than the
+/// ball's diameter the loss grows with its distance.
 ///
 /// The merge is a choice of what to read, taken off the log (ledger row
 /// F59): a gap decided along any axis is the certificate. One the band
@@ -151,8 +150,12 @@ pub(crate) fn face_axes<'b, T: Decide + 'b>(
         return normals;
     };
     let one_direction = |n: UnitVec3<T>, k: UnitVec3<T>| {
-        let parted = Margin::levered(n.get().cross(k.get()).norm(), reach);
-        matches!(decide(PAIR_SAME_AXIS, parted, band), Ok(Sign::Zero))
+        [n.get() - k.get(), n.get() + k.get()]
+            .into_iter()
+            .any(|chord| {
+                let parted = Margin::levered(chord.norm(), reach);
+                matches!(decide(PAIR_SAME_AXIS, parted, band), Ok(Sign::Zero))
+            })
     };
     geom_core::k_stats::unlogged("F59", || {
         let mut kept: Vec<UnitVec3<T>> = Vec::new();
@@ -174,7 +177,7 @@ pub(crate) fn face_axes<'b, T: Decide + 'b>(
 fn reach<T: Decide>(faces: &[(&Body<T>, FaceKey)]) -> Option<geom_core::Lever<T>> {
     let balls: Vec<_> = faces
         .iter()
-        // cover-reader: refuses — the lever two candidate axes are read as one direction at: a looser cover levers the sine longer and merges fewer axes, so more are read
+        // cover-reader: refuses — the lever two candidate axes are read as one direction at: a looser cover levers the chord longer and merges fewer axes, so more are read
         .filter_map(|&(body, face)| crate::cover::face_ball_unproven(body, face))
         .collect();
     Some(geom_brep::ExtentBall::enclosing(&balls)?.diameter())
