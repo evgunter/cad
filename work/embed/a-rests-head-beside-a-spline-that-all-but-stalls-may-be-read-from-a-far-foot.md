@@ -5,7 +5,7 @@ title: A rest's head beside a spline edge whose parametrisation all but stalls m
 status: open
 opened: 2026-12-23
 priority: P3
-cost: S
+cost: E
 ---
 
 Argued from the code on PR 9856's fix pass; no body or edge that shows it
