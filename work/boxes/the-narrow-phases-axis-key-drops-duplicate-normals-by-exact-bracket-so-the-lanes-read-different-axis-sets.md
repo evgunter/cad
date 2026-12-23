@@ -65,10 +65,11 @@ the pin, the pin moves there.
 
 `topo`'s `separating::face_axes` now keeps one axis per direction at
 every scalar and for every caller. Two normals are one direction where
-the chord from one to the other or to its negation, levered at the diameter of a ball holding every
-face given, reads Zero: reading one for the other moves no gap there by
-more than ε. The reading is a choice of what to read, off the log
-(ledger row F59). The key and its function pointer are gone.
+the chord from one to the other or to its negation, levered at the
+diameter of a ball holding every face given, is less than ε: reading one
+for the other moves no gap there by more than ε. The reading is a choice
+of what to read, off the log (ledger row F59). The key and its function
+pointer are gone.
 
 Both leads were dropped. A normal read at the scalar's own point still
 has to be compared, and an enclosure's middle and the `f64` value differ
