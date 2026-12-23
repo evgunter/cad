@@ -47,3 +47,15 @@ Rules that meet here, all in force:
 Fixtures: `crates/geom-brep/src/pair_section/spline_implicit/rim_rows.rs`
 on branch `sectarms/nurbs-cone-arm-3`; the node's reading is
 `ssi::node::node_end` there.
+
+
+## Added 05:57Z, 2026-12-23: a measurement, sent to all three designers alike
+
+With the whole wall of the cylinder fixture (slope 2e-2, eps 1e-9, tangent
+at the start) moved by a constant c along the partner's normal: for c from
++1e-6 eps to +0.5 eps today's certificate certifies (the box reads clear of
+the partner, and the exact section lies past the wall's side); for
+c = -1e-3 eps and -1e-2 eps it refuses `TubeNotOneArc` (the exact section is
+on the wall, about 2.2 eps off the row at 1 cm from the node and 22 eps at
+1 mm, for -1e-3 eps). So at a tangent end the verdict turns on the sign of
+an offset far below eps, at 1e-9 as well as 1e-12.
