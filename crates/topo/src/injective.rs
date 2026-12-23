@@ -51260,30 +51260,47 @@ mod presentation_rows {
     }
 
     /// **Where check 4 read the two walls apart up to the node, the refusal
-    /// names both readings** ([`with_no_fact`]): the walls tangent at the
-    /// node, no fact kept, and the arc whose crease does not close there.
-    /// With the fact kept the pair certifies. Red if the crease's own
-    /// reading is not asked, or is asked where tier 3 kept a side.
+    /// names both readings, whichever is wrong** ([`with_no_fact`]): no fact
+    /// kept, the arc's crease read apart, and the walls either tangent at the
+    /// node, so check 4's reading is the wrong one, or leaning by half the
+    /// band's zero over a metre, apart as it read them, which the corner
+    /// takes for tangent. Leaning by twenty zeros they are not read tangent,
+    /// and nothing disagrees. With the fact kept the tangent pair certifies.
+    /// Red if the crease's own reading is not asked, or is asked where tier 3
+    /// kept a side.
     #[test]
     fn a_node_whose_arc_was_read_apart_refuses_naming_the_two_readings() {
-        let apart = |tied: bool| {
+        // `b`'s wall through the node still, its normal there `lean` off.
+        let apart = |tied: bool, lean: f64| {
             NodeWalls {
                 tied,
                 apart: true,
+                b: NodeWall {
+                    axis: 0.0,
+                    r: 1f64.hypot(lean),
+                    moved: [0.0, 0.0, lean],
+                },
                 ..NodeWalls::tied(0.0, 0.02)
             }
             .ask()
         };
-        let got = apart(false);
-        assert!(
+        let names_both = |o: &Outcome| {
             matches!(
-                got,
+                o,
                 Outcome::Refuse(EngineRefusal::ReadingsDisagree { vertex: v, edge: e, .. })
-                    if (v, e) == (vertex(1), edge(10))
-            ),
-            "{got:?}"
-        );
-        let kept = apart(true);
+                    if (*v, *e) == (vertex(1), edge(10))
+            )
+        };
+        for (lean, what) in [
+            (0.0, "check 4 wrong"),
+            (0.5 * band().zero(), "the corner wrong"),
+        ] {
+            let got = apart(false, lean);
+            assert!(names_both(&got), "{what}: {got:?}");
+        }
+        let leaning = apart(false, 20.0 * band().zero());
+        assert!(!names_both(&leaning), "read apart by both: {leaning:?}");
+        let kept = apart(true, 0.0);
         assert!(certifies(&kept), "{kept:?}");
     }
 

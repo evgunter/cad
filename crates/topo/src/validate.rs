@@ -5873,7 +5873,8 @@ impl ValidationError {
                 crate::TiedFacesRefused::Narrow => write!(
                     f,
                     "two faces that touch at a vertex stay within the tolerance of each other \
-                     beside it, so what lies between them is too thin to build. {}",
+                     beside it, so what lies between them is too thin to build: they may touch \
+                     along a line from the vertex, which would need an edge there. {}",
                     at_rest(cause.end())
                 ),
             },
