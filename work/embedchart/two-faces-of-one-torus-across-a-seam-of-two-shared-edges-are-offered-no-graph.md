@@ -31,6 +31,14 @@ zero (`Zero::Curve`) of either face. Here both zeros are sides
 torus along that parallel, so no plane through the two edges parts the
 faces either, and each face lies on the other's carrier.
 
+**Logged on `6v5`, `10v5`** (2026-12-23): in the cell holding 21v3 both
+faces are asked by a side along both edges. The seam is one conic on each
+face (`one_conic`) and `on_edges` holds on each, but neither side has
+parameters: a side is given them along one edge only, so the cells holding
+one of the two edges have them and this one does not. The seam circle's
+parameter wraps at the vertex: the one edge starts there at 0 and the other
+ends there at `2π`. The other two bodies are not logged.
+
 ## What a fix needs
 
 The graph over the seam's circle, named by a side where the two edges lie on

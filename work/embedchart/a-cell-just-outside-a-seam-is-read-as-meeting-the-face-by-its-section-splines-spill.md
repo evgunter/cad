@@ -17,6 +17,12 @@ on main with PRs 9967, 9971 and 10029 and the obtuse-corner change. Three
 torus/torus pairs refuse there: `2v3`, `5v5` at vertex 2v1; `3v1`, `4v1` at
 edge 3v1; `4v1`, `5v5` at vertex 1v1.
 
+Two more bodies of that test refuse on three torus/torus pairs each with
+the same splits and certified cells as these (216 and 21, 165 and 31, 170
+and 21): one of 7 faces at 16v3, 20v3 and 18v3, and one of 6 faces with
+`3v7`, `4v5` at 14v3 and `3v7`, `9v1` at 17v3. Taken as the same case by
+those counts; their cells are not traced.
+
 The cell that sticks lies wholly outside its face. For `4v1` it is
 `u ∈ (6.28309, 2π)`, and the face lies on the other side of the donut's
 seam: its corner at 1v1 is between the parallel `v = −π/2`, from `u = 0`
@@ -42,6 +48,8 @@ the seam, if it has any, are the ones in question.
 where the clip to the extent leaves no more than the touch, a few ulps
 (about 1e-14 here). These clips leave 9.3e-14 and 3.0e-12, which its own
 row holds as the face's part of the cell.
+Measured with its change on: the three pairs refuse as before, with the
+same 216, 165 and 170 splits.
 
 **A direction, not weighed.** The spline edge ends at a joint on the seam,
 and an edge's end is read as its joint's one enclosure, so the extent could
