@@ -3341,3 +3341,17 @@ outline that ends in a fillet is told to end at "Start (close)", which that
 row's menu doesn't offer. Ruled: a finished loop says the stop its written
 steps already had, and the sentence names a way to close that the last row's
 menu offers. I read the fix and merge.
+
+**00:21Z. 9804's delta read by its reviewer: not yet, the rule has gaps.**
+Driven in a browser that refuses downloads, a document could still be lost
+unasked. Ruled:
+
+- Nothing settles a download. A Cancel counted as having looked for the
+  file. Now Open… and the tab's close both ask while a download is the only
+  copy; the price is one more press.
+- What the view holds (where things were moved in it, what is hidden, the
+  camera, the display δ) is a way of looking and not work, so nobody is asked
+  about it, and the README says so.
+- Text in a field is asked about wherever it was typed. The list of such
+  fields was kept by hand and missed five; it is now taken from the drafts
+  exhaustively, so that a new field that is not sorted does not compile.
