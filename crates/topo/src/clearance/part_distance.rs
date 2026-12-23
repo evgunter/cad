@@ -1372,13 +1372,6 @@ fn course(
     if trim == Some(goal) {
         return places;
     }
-    // Two leaves this near are one.
-    if let [at_vertex, at_trim] = places[..]
-        && (at_trim - at_vertex).abs() * speed <= SHARE * slack(band)
-    {
-        places.pop();
-    }
-    let trim = places.last().copied();
     let mut side = |feet: &mut Feet<'_>, t: f64| {
         feet.at(t, &[])
             .map_or(CellRegion::Undecided, |foot| region.side(w, foot.at))
@@ -1690,7 +1683,10 @@ impl<'a> Feet<'a> {
         let foot = self.at(t, &from);
         self.last = foot.map(|f| f.at).or(self.last);
         let off = foot.map_or(f64::INFINITY, |f| f.off);
-        if off <= self.level {
+        // Well under the level the foot says enough. Near it the trim is
+        // read too: a spline's foot held to the end of its domain is not
+        // the nearest point there, and reads long.
+        if off <= 0.5 * self.level {
             off
         } else {
             off.min(self.off_trim(boundary, t, 2.0 * self.level))

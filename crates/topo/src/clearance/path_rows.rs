@@ -279,7 +279,8 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
 ///   the level past the face's far side.
 ///
 /// Red where a path may leave the domain, where one is read across a crease
-/// by one side's partials, and where a seam stops a head.
+/// by one side's partials, where a seam stops a head, and where the place
+/// an edge runs off the face at is halved to and not guessed.
 #[test]
 fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
     let level = head_level(band());
@@ -298,7 +299,10 @@ fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
     for (what, side) in [("the domain's end", 1.0), ("a trim", 0.9)] {
         let far = wall.eval(0.5, side);
         let along = Vec3::new(1.0, 0.0, c * side).normalize();
-        let got = head(&wall, &rect((0.1, 0.9), (0.1, side)), from, d, 1.0);
+        let (got, pieces) = crate::clearance::head_pieces_of(|| {
+            head(&wall, &rect((0.1, 0.9), (0.1, side)), from, d, 1.0)
+        });
+        assert!(pieces <= 4, "{what}: {pieces} pieces");
         let past = level / (1.0 - d.dot(along).powi(2)).sqrt();
         ends(what, got, (far - from).norm(), past);
     }
