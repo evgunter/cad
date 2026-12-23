@@ -1367,7 +1367,8 @@ pub enum EngineRefusal {
         arm: CertificateArm,
     },
     /// **A reading beside a tangent contact failed at a point of it**
-    /// (`docs/DESIGN.md` `[topology.tiers]`): where two faces leave what
+    /// (`crates/topo/README.md`, "The embedding question", a side read at
+    /// second order): where two faces leave what
     /// they share along one tangent ray (an edge's end, a tied vertex),
     /// the relative curvature across the contact has no certified
     /// enclosure there, is not one sign, is decided against the way the

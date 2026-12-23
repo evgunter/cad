@@ -52,8 +52,8 @@ with its own soundness argument for the lever it concedes.
 
 ## Closed (2026-12-23, `embed/no-run-gate`, PR 8537)
 
-No run levers a departure any more (Ev on PR 8452, `docs/DESIGN.md`
-`[topology.tiers]`), so neither of the two ways above is needed: each
+No run levers a departure any more (Ev on PR 8452, `crates/topo/README.md`,
+"The embedding question"), so neither of the two ways above is needed: each
 face of a cell pair is read by the side it leaves the separator to. The
 control tongue is `Embedded`, whole and pair by pair, at both scalars,
 in about 91 splits, in every pose that builds

@@ -15,7 +15,7 @@ branch: embed/tier3-keeps-no-run
 
 Part two (B) of `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`,
 cut out as its own unit (log, 2026-12-06 19:00Z). Ev's ruling on PR 8452
-(`docs/DESIGN.md` `[topology.tiers]`): no length gates a certified
+(`crates/topo/README.md`, "The embedding question"): no length gates a certified
 pair's proof. Parts one (`embed/no-run-gate`) and (A)'s first step
 (`embed/contact-depth` @ `ca3125e738`) take the last production reads
 of a kept run out of the certificate: `extent_of` is `#[cfg(test)]`

@@ -13,7 +13,9 @@ branch: embed/no-run-gate
 
 ## Ruling
 
-Ev on PR 8452 (2026-12-06), `docs/DESIGN.md` `[topology.tiers]`: "A
+Ev on PR 8452 (2026-12-06), then in `docs/DESIGN.md`
+`[topology.tiers]`, whose words on it are now `crates/topo/README.md`'s,
+"The embedding question": "A
 certified pair of cells is proved to meet only on what the cells
 share: no length gates that proof, and it answers for no part of a
 boundary." The two things the lever stood in for are asked as
@@ -120,3 +122,21 @@ bounded by one closed spline edge read `Embedded` with both in, as
 `a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` tables.
 Its ball against a cone face waits on `embedgate/cone-spline-region` as
 well, and gates neither PR.
+
+## 2026-12-23: the bodies that newly certify, what refused them, and the neighbour that still refuses
+
+What "What the unit does", third bullet, asks for. "The length" is each
+face's sine off the separator, the two summed, times the lesser of the
+two faces' runs, held past the band.
+
+| valid body | on main `e0bf0052da` | with 8537 and 8634 | a neighbour that still refuses |
+|---|---|---|---|
+| **the lid**, a plane body shallow at both ends of a shared edge, clear by 2.2 bands (`near_run_bodies` `no_lever::the_lid`, five bands open) | `Budget(Pairs)` on `S`, `P` at 65,536 pairs, `f64` and `Interval`: the length is 0.87 of a band at both ends of the edge, and no split moves it | `Embedded`, every pose, both scalars | the same lid two bands open: its near corner is 0.87 of a band off, and the part ask names it |
+| the control tongue (`tongue_rows`) | `OpensWithinBand` or `Budget(Pairs)` | `Embedded` | the tongue half a band over `A`: the part ask names it (`a_part_within_the_band_of_the_other_face_refuses_by_name`) |
+| the cone cut `10⁻⁶` past a graze (`sweep`, `f64`) | `Budget(Pairs)` on the cone and the plane | `Embedded`, every pose | none pinned |
+| the 100° sector of the rod of radius `10⁻⁶`, a hundred units out (`sweep`) | `Budget(Pairs)` on a cap and the wall | `Embedded`, both scalars | none pinned |
+
+The lid is the row that holds the change: with the length back at both
+arms it is refused as on main, split for split, and nothing else in it
+moves. The control tongue stays `Embedded` with the length back: what
+moved it is `OpensWithinBand`'s removal.

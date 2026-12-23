@@ -14,7 +14,7 @@ head `39f4dd1b99`.
 
 ## Finding
 
-`docs/DESIGN.md` `[topology.tiers]` reads the depth beside a tangent
+`crates/topo/README.md` ("The embedding question") reads the depth beside a tangent
 contact as (the first-order rate)² ÷ (2 × the least relative
 curvature), and `crate::order_two::depth_within` reads it so: the rate
 enters squared, at its enclosure's larger magnitude. Its sign is never

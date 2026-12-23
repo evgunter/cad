@@ -401,9 +401,8 @@ pub(crate) const SELF_INTERSECTION_ON_SHARED: &str = "self_intersection_on_share
 /// decided at the band and each only clearing: its value over a presented
 /// face where no side of it is shared ([`sign_on`]), and the height of a
 /// horn's far end over the horn's straight side, from the horn's tied end
-/// ([`lens_parts`]). The sine
-/// at which a face leaves a separator across a shared side is read at
-/// [`SELF_INTERSECTION_DEPARTURE_SIDE`] ([`departing`]), against no band.
+/// ([`lens_parts`]). The sine at which a face leaves a separator across a
+/// shared side is read at [`SELF_INTERSECTION_DEPARTURE_SIDE`] ([`departing`]), against no band.
 pub(crate) const SELF_INTERSECTION_DEPARTURE: &str = "self_intersection_departure";
 /// What a face lifted with no tier-3 verdict is, to a touching pair's
 /// refusal ([`departure`]).
@@ -29742,8 +29741,8 @@ mod presentation_rows {
     /// - a seam: the carrier arm is barred, and nothing else signs a
     ///   face with no zero side: split;
     /// - a fold at which the shared rim's piece stands twice the band off
-    ///   the carrier where the sector ends and the other `sin 10°` of that, inside
-    ///   the band: certified, each piece on its side ([`departing`]).
+    ///   the carrier where the sector ends and the other `sin 10°` of
+    ///   that, inside the band: certified, each piece on its side ([`departing`]).
     ///
     /// Red if the turn is checked on the first piece alone, if the carrier
     /// arm runs across a seam for a corner in two pieces, or if a length
@@ -64089,8 +64088,8 @@ mod margin_reach_rows {
 
     /// **A crease read under the carrier arm and under the bisecting
     /// plane decides alike.** The fold at `sin φ` 1.2 and 0.7 times the
-    /// band over the 1 the faces reach, and at a thousandth of it: under a crease
-    /// the other face's carrier signs the folded face; under a seam class
+    /// band over the 1 the faces reach, and at a thousandth of it: under
+    /// a crease the other face's carrier signs the folded face; under a seam class
     /// that arm is barred and the plane bisecting the faces signs each.
     /// Both certify every fold, in both pair orders: each reads the
     /// faces' sides alone ([`departing`]).
@@ -64275,8 +64274,8 @@ mod margin_reach_rows {
     /// **A flat strip inside the band of the plate it is folded off is
     /// certified as a pair of cells, on its side alone.** A strip `1e-7`
     /// wide folded off a metre plate at a sine of `5e-5`: its far edge
-    /// stands `5e-12` from the plate, inside the band everywhere. The strip lies strictly on one side of the
-    /// plate's carrier off the shared edge, so the pair certifies. What
+    /// stands `5e-12` from the plate, inside the band everywhere. The
+    /// strip lies strictly on one side of the plate's carrier off the shared edge, so the pair certifies. What
     /// refuses such a body is the asks' reading of the strip's far edge,
     /// a part within the band of the plate (`clearance::part_distance`;
     /// the narrow arms of `near_run_bodies`). Red if the strip's width
