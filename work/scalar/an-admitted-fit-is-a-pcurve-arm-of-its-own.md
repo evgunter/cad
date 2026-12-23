@@ -26,7 +26,7 @@ DL5.3 says a variant holding a proposal holds it in `Real::Admits`, with no valu
 - A reader that decides about the model from a `Fitted` row carries the envelope, or refuses as the lane's frontier.
 
 **What it owes, from the designers' reports:**
-- `T::Admits` has no map. `PcurveCache::stretched` and `mirror_v`, and `Pcurve::map_points` and `map_scalar`, derive new values from a row at `T`. A `Fitted` row needs either a door that carries an exact map of an admitted value or re-admission: a design point, possibly ratified text.
+- `T::Admits` has no map. `PcurveCache::stretched` and `mirror_v`, and `Pcurve::map_points` and `Pcurve::walk`, derive new values from a row at `T`. A `Fitted` row needs either a door that carries an exact map of an admitted value or re-admission: a design point, possibly ratified text.
 - If the crossing-parameter work gives `Real::Admits` its first user first, follow that shape.
 - Readers that tell the arms apart today have to be re-sorted:
   - `speed_bound`'s `NoSpeedBound::Fitted`;
@@ -75,7 +75,7 @@ Every maker and reader of `Pcurve::Fitted` and `Pcurve::General` in `crates/*/sr
 - `pcurve_cache.rs` `PcurveCache::certify_fitted`, and `FittedLaneOf::certify_fitted` (`fitted_lane.rs`, three impls): an at-`T` door. **Goes.**
 - `pcurve_cache.rs` `fitted_defects`: builds `Pcurve::Fitted(clone)` as the checks' own scratch. **Reads the held net**; builds no row.
 - `pcurve_cache.rs` `Pcurve::map_chart` (behind `map_affine`, `translate`, `mirror_v`): maps both arms. **`Fitted`: no map** (per operation, below). `General`: stated data, mapped.
-- `rate.rs` `Pcurve::map_scalar` and `MapScalar for Pcurve`: crosses both arms. **`Fitted`: no map** (per operation, below). `General`: crossed.
+- `rate.rs` `Pcurve::walk` and `MapScalar for Pcurve`: crosses both arms. **`Fitted`: no map** (per operation, below). `General`: crossed.
 
 Stated `General` makers: none in production; `EdgeDescriptionSpec::chart_image` (public) states one.
 
@@ -94,7 +94,7 @@ Stated `General` makers: none in production; `EdgeDescriptionSpec::chart_image` 
 | `topo::joint` `JointElement::apply` (shift, sphere twin): the loop lift | maps | **a reading** beside its deck element (C4); see representation | maps |
 | `topo::pcurves::decision` spline joint lift (`shift_branch`, `shift_v_branch`) | maps | a reading | maps |
 | `topo::copy_out` (`MapScalar::crossed_to`, `RowImage::earned`; `stated_pair_image` crossed) | crosses, re-certifies | target **fits its own** through its lane | crossed, re-certified |
-| `topo::clearance` `row_of` (`map_scalar(lift).chart_box`) | crosses to `Interval` | **a reading** at `Interval`, held in no `Admits`, band as allowance plus rounding | crossed |
+| `topo::clearance` `row_of` (`Pcurve::walk` at the lift, then `chart_box`) | crosses to `Interval` | **a reading** at `Interval`, held in no `Admits`, band as allowance plus rounding | crossed |
 
 At a dual every `Fitted` arm is unreachable (`Unadmitted`).
 
@@ -133,7 +133,7 @@ A fixture that builds `Pcurve::Fitted` from a hand net no longer compiles: only 
 
 ### The sweep and its blind spot
 
-Pattern: `Pcurve::(Fitted|General)`, `Self::(Fitted|General)` in `pcurve_cache`, `\bFitted\(|\bGeneral\(` in `crates/*/src`, `demos/*/src`; then the callers of `map_affine`, `translate`, `mirror_v`, `mirrored_v`, `shift_branch(_v)`, `stretched`, `map_scalar`/`crossed_to`, `restated`, `certify_stated_image`, `earned`, `stated_pair_image`. It cannot match a reader that reaches a net through a wildcard arm (`_ =>`) or through an accessor that does not name the variant. The second pass is the build: the payload's type changes (`T::Admits<…>`), so every site that binds it fails to compile until it is sorted. A wildcard arm that binds nothing gives one verdict to both arms, and the "tell apart" rows are written per reader to catch one that should not.
+Pattern: `Pcurve::(Fitted|General)`, `Self::(Fitted|General)` in `pcurve_cache`, `\bFitted\(|\bGeneral\(` in `crates/*/src`, `demos/*/src`; then the callers of `map_affine`, `translate`, `mirror_v`, `mirrored_v`, `shift_branch(_v)`, `stretched`, `Pcurve::walk`/`projected`, `restated`, `certify_stated_image`, `earned`, `stated_pair_image`. It cannot match a reader that reaches a net through a wildcard arm (`_ =>`) or through an accessor that does not name the variant. The second pass is the build: the payload's type changes (`T::Admits<…>`), so every site that binds it fails to compile until it is sorted. A wildcard arm that binds nothing gives one verdict to both arms, and the "tell apart" rows are written per reader to catch one that should not.
 
 ### The lift's representation (the designers left it to this unit)
 

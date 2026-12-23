@@ -1140,10 +1140,19 @@ pub fn classify_seam<T: Decide>(
     lane: Option<impl crate::NurbsLaneOf<T>>,
     band: Band,
 ) -> Result<DihedralClass, SeamEscalation> {
-    let allowance = faces.iter().find_map(|f| match f {
-        SeamFace::Spline { allowance, .. } => *allowance,
+    // The wedge is between the two faces' normals, each read at its own
+    // face's point, so a fit on either side moves it by its own.
+    let each = faces.map(|f| match f {
+        SeamFace::Spline { allowance, .. } => allowance,
         SeamFace::Analytic(_) => None,
     });
+    let allowance = crate::FitAllowance::together(each);
+    #[cfg(test)]
+    let allowance = if crate::pcurve_cache::mutants::seam_two_fits_as_one() {
+        each.into_iter().flatten().next()
+    } else {
+        allowance
+    };
     #[cfg(test)]
     let allowance = allowance.filter(|_| !crate::pcurve_cache::mutants::seam_fit_unpadded());
     let band = match allowance {
@@ -4616,6 +4625,42 @@ mod seam_rows {
         assert!(
             matches!(read, Err(SeamEscalation::Lever(_))),
             "a fit's read is within its allowance of the band: {read:?}"
+        );
+    }
+
+    /// **Two fits on one seam are charged as two** (DL5.2): each face's
+    /// normal is read at its own fit's point, so either fit moves the
+    /// wedge. A wedge past the escalation by one and a half allowances
+    /// reads transverse where one face's point is a fit's, on either
+    /// side, and escalates where both are. Built with
+    /// `PCERT_RADIAL_PAIR_MUTANT=seam-two-fits-as-one`, both read
+    /// transverse.
+    #[test]
+    fn a_seam_between_two_fits_carries_both_allowances() {
+        let b = band();
+        let sin = b.escalate() + 1.5 * b.zero();
+        let cos = (1.0 - sin * sin).sqrt();
+        let floor = floor();
+        let wall = integral(linear(), &[(0.0, 0.0), (cos, sin)]);
+        let fitted = |chart| SeamFace::Spline {
+            chart,
+            uv: (0.5, 0.0),
+            allowance: Some(crate::FitAllowance::of(b)),
+        };
+        for (side, one) in [
+            ("the floor", seam(fitted(&floor), at(&wall, 0.0))),
+            ("the wall", seam(at(&floor, 0.0), fitted(&wall))),
+        ] {
+            assert_eq!(
+                one,
+                Ok(DihedralClass::Transverse),
+                "past one fit's allowance, {side}'s: {one:?}"
+            );
+        }
+        let both = seam(fitted(&floor), fitted(&wall));
+        assert!(
+            matches!(both, Err(SeamEscalation::Lever(_))),
+            "within the two fits' allowances: {both:?}"
         );
     }
 

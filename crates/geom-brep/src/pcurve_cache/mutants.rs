@@ -24,12 +24,13 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 60] = [
+pub(super) const SITES: [&str; 61] = [
     "class-circle",
     "beside-placed-as-stated",
     "fit-held-as-stated",
     "seam-fit-unpadded",
     "seam-fit-symmetric-pad",
+    "seam-two-fits-as-one",
     "zero-winding",
     "torus-parallel",
     "torus-parallel-constant",
@@ -519,6 +520,13 @@ pub(crate) fn seam_fit_unpadded() -> bool {
 /// (`dihedral::classify_seam`; its rows are `seam_rows`' fit rows).
 pub(crate) fn seam_fit_symmetric_pad() -> bool {
     on("seam-fit-symmetric-pad")
+}
+
+/// A seam between two fits' faces charges one of them
+/// (`dihedral::classify_seam`; its row is `seam_rows`'
+/// `a_seam_between_two_fits_carries_both_allowances`).
+pub(crate) fn seam_two_fits_as_one() -> bool {
+    on("seam-two-fits-as-one")
 }
 
 /// A fit moved to another sheet is placed there as a stated net, its

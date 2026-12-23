@@ -338,6 +338,35 @@ fn a_trim_a_fit_bounds_reads_clear_of_its_allowance() {
     );
 }
 
+/// **A fit's ring in a fit's trim is charged both** (DL5.2): the ring's
+/// start and the boundary it is read against are two images', and each
+/// may lie its own allowance away. A ring starting past the band by one
+/// allowance and not by two is placed where one of the two is a fit's,
+/// either one, and undecided where both are. Built with
+/// `SPLINE_TRIM_MUTANT=spline-trim-ring-fits-as-one`, all three are placed.
+#[test]
+fn a_fits_ring_in_a_fits_trim_carries_both_allowances() {
+    let chart = twisted(0.6);
+    let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
+    let b = band();
+    let cells = bezier_cells(&chart).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    // One allowance further in than the point a stated trim places and a
+    // fit's does not (`a_trim_a_fit_bounds_reads_clear_of_its_allowance`).
+    let start = [0.75 - (b.escalate() + 2.8 * b.zero()), 0.5];
+    let fit = Some(geom_brep::FitAllowance::of(b));
+    let ring = trim.ring_shift(&cells, (start, fit), b);
+    assert!(ring.is_ok(), "past the ring's allowance: {ring:?}");
+    let trim = trim.fitted_for_tests(b);
+    let stated = trim.ring_shift(&cells, (start, None), b);
+    assert!(stated.is_ok(), "past the trim's allowance: {stated:?}");
+    let both = trim.ring_shift(&cells, (start, fit), b);
+    assert!(
+        matches!(both, Err(crate::pcurves::RingMiss::Undecided(_))),
+        "within the two allowances: {both:?}"
+    );
+}
+
 /// **Across a crease**: a roof chart, its two planar halves meeting at a
 /// C⁰ knot run, a face spanning the crease. A point on the crease, either
 /// side of it, and past the trim beside it are placed with no derivative

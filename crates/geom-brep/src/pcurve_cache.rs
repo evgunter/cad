@@ -580,7 +580,7 @@ pub enum ChartMapRefusal {
 /// cannot be held as a fit, since the arm takes only what the fitted
 /// lane's door admitted (the doctest below: a moved net does not compile
 /// as `Fitted`), and each chart map and scalar crossing refuses a fit
-/// ([`Pcurve::translate`], [`Pcurve::map_affine`], [`Pcurve::map_scalar`]).
+/// ([`Pcurve::translate`], [`Pcurve::map_affine`], [`Pcurve::walk`]).
 /// The type does NOT hold the converse: a fit's net, read through
 /// [`Pcurve::net`] and moved, compiles as a `General`. That a `General`
 /// holds only a stated net is held by two things outside the type: the
@@ -591,7 +591,7 @@ pub enum ChartMapRefusal {
 /// a reading no body stores (clearance's certificate chart curve, the
 /// tests' fixtures).
 ///
-/// ```compile_fail,E0308
+/// ```compile_fail,E0271
 /// use std::sync::Arc;
 /// fn moved(p: &geom_brep::Pcurve<f64>) -> Option<geom_brep::Pcurve<f64>> {
 ///     let net = p.net()?;

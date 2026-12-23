@@ -45,13 +45,18 @@ impl FitAllowance {
         Self { pad: band.zero() }
     }
 
-    /// The allowance of `n` fits on one decision (a joint two fits meet
-    /// at): each may move the read by its own.
+    /// **The allowance of one decision several fits can move**, from each
+    /// one's own (`None` where that image is stated): their sum, since
+    /// each may move the read by its own and all the same way; `None`
+    /// where none is a fit's. The seam between two fits' faces
+    /// (`classify_seam`), a fit's ring placed in a fit's trim and the
+    /// joint two fits meet at each read two images in one decision, and
+    /// this is the one way they combine them.
     #[must_use]
-    pub fn times(self, n: u8) -> Self {
-        Self {
-            pad: self.pad * f64::from(n),
-        }
+    pub fn together(each: impl IntoIterator<Item = Option<Self>>) -> Option<Self> {
+        each.into_iter()
+            .flatten()
+            .reduce(|a, b| Self { pad: a.pad + b.pad })
     }
 
     /// **A band whose every verdict is a clearance**, read about a point

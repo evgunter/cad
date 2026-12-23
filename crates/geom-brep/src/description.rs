@@ -738,6 +738,13 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeDescriptionSpec<T> {
                 declared,
             } => EdgeDescriptionSpec::Chart {
                 surface: *surface,
+                // A described fit crosses as no image, so the target's
+                // door derives one from the carrier. Its own scalar's door
+                // refuses such a description (`CertifyError::FitStated`).
+                // Where the target can derive none, its lane having no fit
+                // of a spline carrier on a spline chart, the crossed one
+                // ends `NoGeneralLane`, which names the lane and not the
+                // stated fit.
                 image: image.as_ref().and_then(|image| image.walk(lift)),
                 wrap: *wrap,
                 declared: M::walked(declared, lift),

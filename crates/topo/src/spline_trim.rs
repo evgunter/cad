@@ -516,14 +516,16 @@ fn mutant(site: &str) -> bool {
 
 /// Every site [`mutant`] answers for: a piece's box of its nodes'
 /// middles, not their enclosures, a halving's step spelled in another
-/// order, a fit's boundary read at the unpadded band, and a loop's fit
-/// dropped from its chain.
+/// order, a fit's boundary read at the unpadded band, a loop's fit
+/// dropped from its chain, and a fit's ring in a fit's trim charged one
+/// of the two.
 #[cfg(test)]
-const MUTANTS: [&str; 4] = [
+const MUTANTS: [&str; 5] = [
     "spline-trim-node-middle",
     "spline-trim-step-reordered",
     "spline-trim-fit-unpadded",
     "spline-trim-chain-fit-dropped",
+    "spline-trim-ring-fits-as-one",
 ];
 
 /// The interior knots of `knots` to insert so each reaches multiplicity
@@ -2068,7 +2070,11 @@ impl<S: Decide<Value = S>> Trim<S> {
         })
     }
 
-    /// This trim charged also by `allowance` (a fit's, [`Chain`]).
+    /// This trim charged also by `allowance` (a fit's, [`Chain`]). One
+    /// allowance whatever fits bound the trim: a query is read clear of
+    /// each piece by itself, and a piece is one image's, so one fit alone
+    /// moves any one of those readings. Every allowance here is of the
+    /// one band the trim is read at, so any stands for all.
     fn charged(self, allowance: Option<geom_brep::FitAllowance>) -> Self {
         Self {
             allowance: self.allowance.or(allowance),
@@ -2127,6 +2133,8 @@ impl<S: Decide<Value = S>> Trim<S> {
         for ring in rings {
             let start = ring.pieces.first()?.ends().0;
             let shift = self.ring_shift(cells, (start, ring.allowance), band).ok()?;
+            // One, not their sum: a query is read clear of each piece by
+            // itself ([`Self::charged`]).
             allowance = allowance.or(ring.allowance);
             // The deck's whole periods at the scalar: at `f64` the product
             // `k·p` the ring rule placed the candidate by (`Shift::offset`).
@@ -2151,15 +2159,22 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// origin, starts at `at` in this trim's region, each candidate read in
     /// the cover by [`Self::place_in_cover`]. A fit on the ring (`ring`,
     /// its chain's [`Chain`] allowance) moves where it starts by its
-    /// allowance, so the cover is read charged by it as well as by the
-    /// trim's own.
+    /// allowance, and a fit on the trim moves the boundary it is read
+    /// against by its own, so the cover is read charged by both
+    /// ([`geom_brep::FitAllowance::together`]).
     pub(crate) fn ring_shift(
         &self,
         cells: &[Patch<S>],
         ([u, v], ring): ([f64; 2], Option<geom_brep::FitAllowance>),
         band: Band,
     ) -> Result<Shift, RingMiss> {
-        let allowance = self.allowance.or(ring);
+        let allowance = geom_brep::FitAllowance::together([self.allowance, ring]);
+        #[cfg(test)]
+        let allowance = if mutant("spline-trim-ring-fits-as-one") {
+            self.allowance.or(ring)
+        } else {
+            allowance
+        };
         crate::pcurves::place_ring(
             self.period_values(),
             [self.reach.u, self.reach.v],

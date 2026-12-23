@@ -1982,12 +1982,15 @@ fn decide_joint_by<T: Decide>(
             AzimuthRule::OnCollapsedSides { free } => free,
             _ => [false; 2],
         };
-        let fits = u8::from(arrived_fit) + u8::from(matches!(image, Pcurve::Fitted(_)));
-        spline_gap_closes(chart, entry, prev, free, band).or_else(|miss| match miss {
-            PinMiss::Discontinuity if fits > 0 => {
+        let fits = geom_brep::FitAllowance::together([
+            arrived_fit.then(|| geom_brep::FitAllowance::of(band)),
+            geom_brep::FitAllowance::of_image(image, band),
+        ]);
+        spline_gap_closes(chart, entry, prev, free, band).or_else(|miss| match (miss, fits) {
+            (PinMiss::Discontinuity, Some(fits)) => {
                 fit_gap_within_allowance(chart, entry, prev, free, (fits, rounding), band)
             }
-            other => Err(other),
+            (other, _) => Err(other),
         })?;
     }
     Ok(Deck {
@@ -2355,25 +2358,32 @@ fn spline_gap_closes<T: Decide>(
 /// ([`spline_gap_closes`] answered [`PinMiss::Discontinuity`]), read
 /// again against what the fits' checks bounded (DL5.2): each fit's end is
 /// within its envelope of its carrier's, and its check decided that
-/// envelope within the stored band's zero threshold
-/// ([`geom_brep::FitAllowance`]), so `fits` such thresholds is how far
-/// another admitted fit could move the gap. A gap past that and the band
-/// is the body's ([`PinMiss::Discontinuity`]); one within it is the drawn
-/// fits', the lane's frontier ([`PinMiss::FitGap`]); an undecided read
-/// escalates.
+/// envelope within the stored band's zero threshold, and `fits` is the
+/// allowance of the ones on this joint
+/// ([`geom_brep::FitAllowance::together`]). A gap past that and the band
+/// reads as the body's ([`PinMiss::Discontinuity`]); one within it as the
+/// drawn fits', the lane's frontier ([`PinMiss::FitGap`]); an undecided
+/// read escalates.
+///
+/// **The allowance is how far another admitted fit could move the gap on
+/// an isometric chart alone.** It is a length in the model, and the gap
+/// is a chart displacement metered by the chart's largest stretch, so
+/// where the chart stretches unevenly a fit moves the metered gap by its
+/// allowance times the largest stretch over the least. A gap one fit
+/// could close can read as the body's there, a refusal that names the
+/// wrong cause
+/// (`work/scalar/a-joint-gap-at-a-fit-is-padded-as-if-the-chart-were-isometric.md`).
 fn fit_gap_within_allowance<T: Decide>(
     chart: DescribedChart<'_, T>,
     entry: geom_core::Point2<T>,
     prev: geom_core::Point2<T>,
     free: [bool; 2],
-    (fits, rounding): (u8, T),
+    (fits, rounding): (geom_brep::FitAllowance, T),
     band: Band,
 ) -> Result<(), PinMiss> {
     // The band moved out by the fits' allowance: a gap is the body's only
     // past both.
-    let padded = geom_brep::FitAllowance::of(band)
-        .times(fits)
-        .clearance_band(band);
+    let padded = fits.clearance_band(band);
     #[cfg(test)]
     if super::mint::mutants::every_fit_gap_is_fit_gap() {
         return Err(PinMiss::FitGap);
