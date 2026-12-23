@@ -39,6 +39,13 @@
 //!   the two over the sine. It is read as an unread pair, the crossing at
 //!   the root the witness polishes to.
 //!
+//! **It is the slope at the pair it is read at, and no proof of the exact
+//! root's.** That pair is the one stored, or the one a witness polishes to:
+//! near the root, and not proved to be it. So at a dual over an enclosure
+//! the tangent encloses the slope of the equations there. Beside crossings
+//! of a sine down to 2e-4, a witness's was measured within about 1e-8
+//! of the exact slope, relative.
+//!
 //! **A touch's tangent is the one with the touch held.** Whether it lasts
 //! as the inputs move is not asked: a derivative is of the body the build
 //! gated, at fixed topology (ERROR-DESIGN E4), and where that holds is a
