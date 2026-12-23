@@ -478,6 +478,155 @@ fn a_cusp_corner_is_read_one_order_down() {
     );
 }
 
+/// **A lamina in `z = 0` pinched at the origin between a line and an arc**:
+/// its loop runs along the line from `(−1, 0)` to `(1, 0)`, up to
+/// `(√3/2, 1/2)`, back along the unit circle about `(0, 1)`, which is tangent
+/// to the line at the origin, to `(−√3/2, 1/2)`, and down to its start.
+/// Neither edge has a vertex at the origin. The body, its two faces, and the
+/// line and the arc.
+fn pinched_lamina() -> (Body<f64>, [FaceKey; 2], [EdgeKey; 2]) {
+    use crate::euler::{FaceSurface, MefSite, MevSite};
+    use crate::test_support_fixtures::line;
+    let tol = Tol::witness();
+    let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+    let half = 0.75_f64.sqrt();
+    let [a, b, c, d] = [
+        Point3::new(-1.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(half, 0.5, 0.0),
+        Point3::new(-half, 0.5, 0.0),
+    ];
+    let centre = Point3::new(0.0, 1.0, 0.0);
+    // About `−z`, so that it runs from `c` through the origin to `d`.
+    let circle = geom::Curve3::circle(centre, -z, geom_core::Size::fixture(1.0), x);
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
+    let bottom = body
+        .mev(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            b,
+            line(a, b),
+            tol,
+        )
+        .unwrap();
+    let after = |he| MevSite::Fan { he1: he, he2: he };
+    let right = body
+        .mev(after(bottom.he_minus), c, line(b, c), tol)
+        .unwrap();
+    let arc = body
+        .mev(
+            after(right.he_minus),
+            d,
+            geom_brep::EdgeCurveSpec::arc_of_circle(
+                circle,
+                core::f64::consts::FRAC_PI_6,
+                5.0 * core::f64::consts::FRAC_PI_6,
+            )
+            .unwrap(),
+            tol,
+        )
+        .unwrap();
+    let chords = MefSite::Chords {
+        he1: arc.he_minus,
+        he2: bottom.he_plus,
+    };
+    let closed = body
+        .mef(
+            chords,
+            line(d, a),
+            FaceSurface::New {
+                surface: geom::Surface::Plane {
+                    frame: geom::Frame::new(Point3::origin(), z, x),
+                },
+                sense: geom_brep::FaceSense::AGAINST,
+            },
+            tol,
+        )
+        .unwrap();
+    let under = FaceSurface::Shared {
+        key: body.faces[closed.face].surface,
+        sense: geom_brep::FaceSense::ALONG,
+    };
+    body.set_face_surface(seed.face, under).unwrap();
+    let faces = [seed.face, closed.face];
+    (body, faces, [bottom.edge, arc.edge])
+}
+
+/// **A face held inside a line and an arc tangent to it is the two horns
+/// between them, not a half plane beside each** ([`tangent_sectors`],
+/// [`crate::link::ends_at_other`]). [`pinched_lamina`]'s two faces at the
+/// origin, held inside both edges: each is two horns, one along each way of
+/// the line, each from one edge to the other. Held inside the line alone, a
+/// face is one half plane. Red where a pass keeps its own half plane beside
+/// the other edge, or a horn takes both its bounds from one edge.
+#[test]
+fn a_face_pinched_between_a_line_and_an_arc_is_two_horns() {
+    use crate::link::TangentPiece;
+    let (body, faces, [line, arc]) = pinched_lamina();
+    let geo = snapshot(&body);
+    let p = Point3::origin();
+    let both = [Held::Edge(line), Held::Edge(arc)];
+    for f in faces {
+        let pieces = tangent_sectors(&body, &geo, f, p, &both, band()).unwrap();
+        let mut ways = Vec::new();
+        for piece in &pieces {
+            let TangentPiece::Horn(horn) = piece else {
+                panic!("{f:?}: a horn, not a sector");
+            };
+            let [(out, from), (back, to)] = horn.ends;
+            assert!(
+                [from.edge, to.edge] == [line, arc] || [from.edge, to.edge] == [arc, line],
+                "{f:?}: from one edge to the other"
+            );
+            let (out, back) = (out.unit().get(), back.unit().get());
+            assert!((out - back).norm() < 1e-12, "{f:?}: one ray");
+            ways.push(out.x.round());
+        }
+        ways.sort_by(f64::total_cmp);
+        assert_eq!(ways, [-1.0, 1.0], "{f:?}: one horn each way");
+        let alone = tangent_sectors(&body, &geo, f, p, &both[..1], band()).unwrap();
+        assert!(
+            matches!(&alone[..], [TangentPiece::Sector(_)]),
+            "{f:?}: held inside the line alone, a half plane"
+        );
+    }
+}
+
+/// **Where a face left of one edge meets another's** ([`crate::link::ends_at_other`]),
+/// in `z = 0` about `+z`, one edge running out along `+x`: another running
+/// back a quarter turn to the left comes before the edge's own half turn, one
+/// to the right after it. Back along `+x` itself, one bending left comes
+/// first and one bending right last. One that bends alike, or runs back along
+/// `−x`, is not read.
+#[test]
+fn a_face_left_of_an_edge_ends_at_the_first_edge_back() {
+    use crate::link::{Dir, ends_at_other};
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let way = |u: Vec3<f64>| {
+        let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
+        Dir::along_edge(geom_core::UnitVec3::squared(u), reach, None)
+    };
+    let none = Vec3::zero();
+    let read = |back: Vec3<f64>, bend| {
+        ends_at_other(
+            Point3::origin(),
+            z,
+            (way(x), none),
+            (way(back), bend),
+            band(),
+        )
+    };
+    assert_eq!(read(y, none), Ok(true), "a quarter turn left");
+    assert_eq!(read(-y, none), Ok(false), "a quarter turn right");
+    assert_eq!(read(x, y), Ok(true), "tangent, bending left");
+    assert_eq!(read(x, -y), Ok(false), "tangent, bending right");
+    let unread = Err(TouchUnread::Curved(CurvedUnread::Unreadable));
+    assert_eq!(read(x, none), unread, "bending alike");
+    assert_eq!(read(-x, y), unread, "back along the edge's own");
+}
+
 /// **An elliptic edge's direction at a touch reads at its certified
 /// parameter, and where it does not read it refuses as itself**
 /// ([`half_edge_tangent`]): on an oblique wall's rim, one closed ellipse,
