@@ -537,10 +537,11 @@ fn flank_read<T: geom_brep::ScalarLanes>(
 }
 
 /// **A representative's side of a sheet's face in a line cone**
-/// ([`resolve_edge_edge`]): the one bound-side reading, on the cone's
-/// reading, as [`flank_read`] reads a flanker against its reference. A
+/// ([`resolve_edge_edge`]): the one bound-side reading, over the distance
+/// between the two vertices, as [`flank_read`] reads a flanker against its
+/// reference. A
 /// bound its descent leaves unparted from the face, on the band or over
-/// the cone's slack, is on the face, as [`flank_read`] keys it, and the
+/// that distance, is on the face, as [`flank_read`] keys it, and the
 /// coincidence lump reads it ([`crate::link::Material::On`]); beside the
 /// side, the reading that tied it, or read it in band.
 fn sheet_side<T: Decide>(
@@ -930,7 +931,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
             // Two wedges neither of which is an edge's meet along the
             // ray's edge, or the ray itself where it holds none.
             let line = group.iter().find(|m| m.real).unwrap_or(&group[0]);
-            let line = (line.dir, line.reach);
+            let (line_of, line) = (usize::from(!line.a_side), (line.dir, line.reach));
             // A solid with an edge on the line folds a plane face of its
             // own holding the line into that edge's wedge ([`Folded`]); a
             // curved face is met on its own
@@ -973,7 +974,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                         if aw.edge { &a_faces } else { &[] },
                         if bw.edge { &b_faces } else { &[] },
                     ];
-                    let (germ, flanks) = meet(aw, bw, faces, Some(line))?;
+                    let (germ, flanks) = meet(aw, bw, faces, Some((line_of, line)))?;
                     germs.extend(germ.map(|g| (g, [i, j], flanks)));
                 }
             }
@@ -1513,7 +1514,8 @@ impl Wedge {
 /// **The common line two wedges meet along**, with the reach behind it:
 /// an edge's start bound, A's where both are edges — `sector_shape`'s
 /// unit direction of a chord its arm rung decided long, so the axis as
-/// it stands — else `fallback`.
+/// it stands — else `fallback`. With it, the operand's slot (A's 0, B's 1)
+/// whose vertex it leaves and its reach is read from.
 /// Two wedges neither of which is an edge's, with no fallback, have no
 /// line to meet along: no caller passes them.
 fn common_line<T: geom_core::Real>(
@@ -1521,12 +1523,12 @@ fn common_line<T: geom_core::Real>(
     b_sectors: &[BoolSector<T>],
     aw: Wedge,
     bw: Wedge,
-    fallback: Option<Rep<T>>,
-) -> Result<Rep<T>, BooleanError> {
+    fallback: Option<(usize, Rep<T>)>,
+) -> Result<(usize, Rep<T>), BooleanError> {
     let bound = |s: &BoolSector<T>| (s.start, s.start_reach);
     match (aw.edge, bw.edge, fallback) {
-        (true, _, _) => Ok(bound(&a_sectors[aw.flankers[0]])),
-        (false, true, _) => Ok(bound(&b_sectors[bw.flankers[0]])),
+        (true, _, _) => Ok((0, bound(&a_sectors[aw.flankers[0]]))),
+        (false, true, _) => Ok((1, bound(&b_sectors[bw.flankers[0]]))),
         (false, false, Some(line)) => Ok(line),
         (false, false, None) => Err(BooleanError::ClassificationInvariant {
             what: "an edge-edge site's common line is an edge of neither solid",
@@ -1582,7 +1584,8 @@ fn line_unread_of<T: Decide>(
 /// own sectors (`faces`, [`Folded`]), its plane's two halves; or a face
 /// its vertex lies on, which the other solid's vertex touches
 /// ([`HeldFace`]), its whole plane. Each is handed the representative's
-/// side of its face by the one bound-side reading on the cone's reading,
+/// side of its face by the one bound-side reading, over the distance
+/// between its vertex and that face's apex,
 /// with its descent ([`sheet_side`], the held face's
 /// `vtxfac::PierceDatum::side`), as the edge-sector site reads a flanker
 /// ([`flank_read`]); the cone reads parity over it, and a representative
@@ -1620,11 +1623,11 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     faces: [&[Folded<T>]; 2],
     aw: Wedge,
     bw: Wedge,
-    fallback: Option<Rep<T>>,
+    fallback: Option<(usize, Rep<T>)>,
 ) -> Result<(EdgeEdge, FlankRead), BooleanError> {
     use super::sectors::LineSheet;
     use crate::link::Material;
-    let (axis, axis_reach) = common_line(a_sectors, b_sectors, aw, bw, fallback)?;
+    let (line_of, (axis, axis_reach)) = common_line(a_sectors, b_sectors, aw, bw, fallback)?;
     // Each solid's face holding the line, A's then B's.
     let mut holding = [None; 2];
     for (slot, face) in holding.iter_mut().zip(held) {
@@ -1726,7 +1729,14 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             secs_of(slot)[i].plane(operand_of(slot))?;
         }
         let at = points[slot];
+        // The line leaves its own solid's vertex, and parts a face of the
+        // other's about the other's.
         let line = crate::link::Dir::of_bound(axis, axis_reach).map_err(unreached)?;
+        let line = if slot == line_of {
+            line
+        } else {
+            line.moved(points[line_of], at)
+        };
         let (mut from, fans): (Vec<Sheet<T>>, Vec<_>) =
             super::sectors::line_fans(secs_of(slot), &sheets, at, line)
                 .map_err(unreached)?
@@ -1865,10 +1875,10 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         let (own, other) = if own_is_a { (0, 1) } else { (1, 0) };
         let (cone, from) = &cones[other];
         // The representative's side of every face of the cone, read
-        // through the one bound-side reading on the cone's reading:
+        // through the one bound-side reading over the distance between its
+        // vertex and the face's, as the cone reads it:
         // a sheet's face as the edge-sector site reads a flanker
         // against its reference, the held face as the touch reads it.
-        let rd = cone.reading(band);
         let mut given = Vec::with_capacity(from.len());
         let mut departed = Vec::new();
         let mut on = vec![None; from.len()];
@@ -1876,6 +1886,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // by the cone's parity as every sheet is, never its reference.
         let mut abstained = Vec::new();
         for (k, sheet) in from.iter().enumerate() {
+            let rd = cone.given_reading(k, band);
             let side = match sheet {
                 Sheet::Sector(oi) => {
                     let sheet = &secs_of(other)[*oi];
@@ -3944,8 +3955,8 @@ mod tests {
         );
     }
 
-    /// **A sheet's side is read on the line cone's own reading**, over its
-    /// tie's slack: A's quarter-turn corner about the line `z` under its
+    /// **A sheet's side is read over the distance between the two
+    /// vertices**: A's quarter-turn corner about the line `z` under its
     /// face on `y = 0` (outward `+y`), and B's corner over it, B's face on
     /// that plane, face to face with A's, its flank dipped under A's face
     /// by `d`, B's vertex `tie` up the line from A's, on a band with
@@ -3955,7 +3966,7 @@ mod tests {
     /// material, and the pass goes on to a parity arc read in band. Dipped
     /// `1.2·zero` at one point, in band, the reading hands no side and the
     /// cone reads the flank in band of A's face: its side. With the tie
-    /// `0.9·zero`, the band decides the dip and the slack (`1.8·zero`) does
+    /// `0.9·zero`, the band decides the dip and the tie as slack does
     /// not: the flank's side is unresolved, so it lies on A's face to the
     /// orders read, and the corner refuses on what put it there: the dip
     /// moved by the slack either way, `[d − s, d + s]`, which straddles
@@ -4058,33 +4069,301 @@ mod tests {
         );
         // The straddle encloses the dip's reading over the slack either
         // way: the flank dips under A's face, `d = −1.5·zero` as the side
-        // is read, so `[d − s, d + s] = [−3.3·zero, 0.3·zero]`.
+        // is read, so `[d − s, d + s] = [−2.4·zero, −0.6·zero]`, whose upper end
+        // the band reads Zero.
         let geom_core::ErrorTextReading::Enclosure { lo, hi } =
             slack.1.margin.diagnostic_f64_for_error_text()
         else {
             panic!("an enclosure: {slack:?}");
         };
         assert!(
-            (lo - -3.3 * zero).abs() < 1e-3 * zero && (hi - 0.3 * zero).abs() < 1e-3 * zero,
+            (lo - -2.4 * zero).abs() < 1e-3 * zero && (hi - -0.6 * zero).abs() < 1e-3 * zero,
             "the straddle's enclosure is the dip over the slack: [{lo:e}, {hi:e}]"
         );
     }
 
-    /// **A held face's side is read on the line cone's own reading**,
-    /// over its tie's slack: A's narrow wedge above a face of A's holding
+    /// A line edge's bound out of `base` to `base + v`.
+    fn chord(base: geom_core::Point3<f64>, v: Vec3<f64>) -> Rep<f64> {
+        let far = base + v;
+        (v.normalize(), BoundSupport::Chord { base, far })
+    }
+
+    /// A sector on the plane its two bounds span.
+    fn plane_sector(
+        (he, face): (crate::entity::HalfEdgeKey, crate::entity::FaceKey),
+        (start, start_reach): Rep<f64>,
+        (end, end_reach): Rep<f64>,
+    ) -> BoolSector<f64> {
+        BoolSector {
+            carried: None,
+            he,
+            start,
+            end,
+            start_reach,
+            end_reach,
+            face,
+            at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
+                start.cross(end).normalize(),
+                geom_brep::FaceSense::ALONG,
+            )),
+            arm: geom_core::test_support::fixture_lever(1.0),
+            bend: crate::bound_side::FaceBend::Plane,
+        }
+    }
+
+    /// **The common line, the other solid's edge, is read at this solid's
+    /// vertex over its reach less the distance between the two.** A's edge
+    /// runs up `z` from the origin; B's face on `y = 0`, its vertex
+    /// `0.9·zero` up the line, holds the line inside it, so A's edge parts
+    /// it into the two halves of B's line cone. A's flank lies in that face
+    /// `30°` off the line, a unit long, so where in it the flank lies is its
+    /// turn from the line, half the line's length, on a band with
+    /// `K = 1.4`:
+    /// - with the line `2·(K·zero + 1.25·tie)` long the turn clears
+    ///   `K·zero` over the tie at the reach read from A's vertex and not at
+    ///   that reach less the tie: the flank's place is in band. Red where
+    ///   the line keeps the reach it was read at;
+    /// - a tie longer still, the flank lies in the face, and the pair,
+    ///   which no glue backs, refuses as a corner on it.
+    #[test]
+    fn the_other_solids_edge_is_read_at_this_vertex_over_its_reach_less_the_tie() {
+        use crate::boolean::{BooleanDecision, Glue, GluedPairs};
+        use geom_core::{Point3, Tol};
+        let tol = Tol::witness();
+        let zero = Band::linear(tol).unwrap().zero();
+        let band = Band::new(zero, 1.4 * zero).unwrap();
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let in_face = |deg: f64| Vec3::new(deg.to_radians().sin(), 0.0, deg.to_radians().cos());
+        let surface =
+            || crate::test_support_fixtures::plane(&[o, o + z, o + Vec3::new(1.0, 0.0, 0.0)], tol);
+        let (pa, fa) = face_on(surface());
+        let (pb, fb) = face_on(surface());
+        let sector = |base, start, end, face| {
+            let he = crate::entity::HalfEdgeKey::default();
+            plane_sector((he, face), chord(base, start), chord(base, end))
+        };
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
+        let tie = 0.9 * zero;
+        let sb = [sector(o + z * tie, in_face(-60.0), in_face(60.0), fb)];
+        let run = |line: f64| {
+            let edge = z * line;
+            let sa = [
+                sector(o, edge, in_face(30.0), fa),
+                sector(o, Vec3::new(0.0, -1.0, 0.0), edge, fa),
+            ];
+            match resolve_edge_edge(
+                &sa,
+                &sb,
+                &pa,
+                &pb,
+                BooleanOp::Union,
+                &declared,
+                band,
+                [None, None],
+                [&[], &[]],
+                Wedge::at_bound(&sa, 0),
+                Wedge::in_sector(0),
+                None,
+            ) {
+                Err(BooleanError::Escalated {
+                    decision: BooleanDecision::Coincidence(which, _),
+                    ..
+                }) => which,
+                other => panic!("a coincidence: {other:?}"),
+            }
+        };
+        let short = 2.0 * (1.4 * zero + 1.25 * tie);
+        assert_eq!(
+            run(short),
+            Coincide::FlankSense,
+            "where in the face the flank lies, over the line less the tie"
+        );
+        assert_eq!(
+            run(short + tie),
+            Coincide::CornerBound,
+            "a line longer by the tie places the flank in the face"
+        );
+    }
+
+    /// What the two rows below stand on: a half-edge and a face of a real
+    /// body, a band with `K = 1.4`, two vertices `tie = 0.9·zero` apart
+    /// along the line `z`, one solid's face on `y = 0` holding the line
+    /// inside it with its vertex at the origin, and a line short of what
+    /// that face needs. Its two halves lie in one plane, so an arc from
+    /// the other solid's flank ends on both planes, and is placed by its
+    /// turn from the line: past `(K·zero + tie)/cos 30°`, over the line's
+    /// length less the tie. The length is half a tie short of it.
+    struct FaceOnTheLine {
+        body: crate::body::Body<f64>,
+        of: (crate::entity::HalfEdgeKey, crate::entity::FaceKey),
+        band: Band,
+        tie: f64,
+        short: f64,
+        across: [BoolSector<f64>; 1],
+        /// The other solid's vertex.
+        other: geom_core::Point3<f64>,
+    }
+
+    impl FaceOnTheLine {
+        fn new() -> Self {
+            let tol = geom_core::Tol::witness();
+            let zero = Band::linear(tol).unwrap().zero();
+            let (band, tie) = (Band::new(zero, 1.4 * zero).unwrap(), 0.9 * zero);
+            let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+            let body = crate::test_support_fixtures::quad_prism(&square, 1.0, tol);
+            let of = (
+                body.half_edges.keys().next().unwrap(),
+                body.faces.keys().next().unwrap(),
+            );
+            let o = geom_core::Point3::new(0.0, 0.0, 0.0);
+            let (s, c) = 60f64.to_radians().sin_cos();
+            let across = [plane_sector(
+                of,
+                chord(o, Vec3::new(-s, 0.0, c)),
+                chord(o, Vec3::new(s, 0.0, c)),
+            )];
+            Self {
+                body,
+                of,
+                band,
+                tie,
+                short: (1.4 * zero + tie) / 30f64.to_radians().cos() + 0.5 * tie,
+                across,
+                other: o + Vec3::new(0.0, 0.0, tie),
+            }
+        }
+
+        /// The other solid's unit flank, square to the line at the azimuth
+        /// `deg` from `x`.
+        fn flank(&self, deg: f64) -> Rep<f64> {
+            let (s, c) = deg.to_radians().sin_cos();
+            chord(self.other, Vec3::new(c, s, 0.0))
+        }
+    }
+
+    /// **B's edge, where it is the common line, leaves B's vertex**: A's
+    /// face holds the line inside it, and B's wedge stands above the face
+    /// ([`FaceOnTheLine`]), so B's edge parts A's face, read at A's vertex
+    /// over its reach less the tie. Too short by half the tie the faces are
+    /// too close to place the line; longer by a tie each solid lies outside
+    /// the other. Red where the line is taken to leave A's vertex.
+    #[test]
+    fn a_line_that_is_bs_edge_leaves_bs_vertex() {
+        use crate::boolean::{Glue, GluedPairs};
+        let at = FaceOnTheLine::new();
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
+        let run = |length: f64| {
+            let edge = chord(at.other, Vec3::new(0.0, 0.0, length));
+            let wedge = [
+                plane_sector(at.of, edge, at.flank(135.0)),
+                plane_sector(at.of, at.flank(45.0), edge),
+            ];
+            resolve_edge_edge(
+                &at.across,
+                &wedge,
+                &at.body,
+                &at.body,
+                BooleanOp::Union,
+                &declared,
+                at.band,
+                [None, None],
+                [&[], &[]],
+                Wedge::in_sector(0),
+                Wedge::at_bound(&wedge, 0),
+                None,
+            )
+            .map(|(_, inside)| inside)
+        };
+        let short = run(at.short);
+        assert!(
+            matches!(
+                short,
+                Err(BooleanError::LineMaterialUnread {
+                    why: crate::boolean::LineUnread::Unplaced,
+                    ..
+                })
+            ),
+            "{short:?}"
+        );
+        assert_eq!(run(at.short + at.tie).unwrap(), [[false; 2]; 2]);
+    }
+
+    /// **A contact line that is no edge leaves the vertex of the solid that
+    /// names it**: A's two faces each hold the line, parted by a bisector
+    /// on it, and B's face holds it unparted ([`FaceOnTheLine`]), so A's
+    /// first bisector is the line, and parts B's face, read at B's vertex
+    /// over its reach less the tie. Too short by half the tie the faces are
+    /// too close to place it; longer by a tie both of A's faces cross B's
+    /// along it. Red where the line is taken to leave B's vertex.
+    #[test]
+    fn a_contact_line_that_is_no_edge_leaves_its_own_solids_vertex() {
+        use crate::boolean::{Glue, GluedPairs};
+        let at = FaceOnTheLine::new();
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
+        let run = |length: f64| {
+            let line = (
+                Vec3::new(0.0, 0.0, 1.0),
+                BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(length)),
+            );
+            let parted = |deg: f64| {
+                [
+                    plane_sector(at.of, line, at.flank(deg)),
+                    plane_sector(at.of, at.flank(deg + 180.0), line),
+                ]
+            };
+            let two_faces = [parted(60.0), parted(120.0)].concat();
+            let mut records = vec![
+                rec(0, 0, (On, Out), (In, Out)),
+                rec(2, 0, (On, Out), (In, Out)),
+            ];
+            let mut first_read = records.clone();
+            recl_edges(
+                &mut records,
+                &mut first_read,
+                &two_faces,
+                &at.across,
+                &at.body,
+                &at.body,
+                BooleanOp::Union,
+                &declared,
+                at.band,
+                &Reversed::default(),
+                [None, None],
+                &mut Vec::new(),
+                &Default::default(),
+            )
+        };
+        let short = run(at.short);
+        assert!(
+            matches!(
+                short,
+                Err(BooleanError::LineMaterialUnread {
+                    why: crate::boolean::LineUnread::Unplaced,
+                    ..
+                })
+            ),
+            "{short:?}"
+        );
+        let long = run(at.short + at.tie);
+        assert!(
+            matches!(long, Err(BooleanError::CrossingsAlongAContactLine { .. })),
+            "{long:?}"
+        );
+    }
+
+    /// **A held face is charged nothing for the tie between the two
+    /// vertices**: it stands at the vertex that touches it, which the
+    /// representative leaves. A's narrow wedge above a face of A's holding
     /// the line `z` (outward `+y`), and B's corner below it with one flank
     /// dipped under the face by `d`, B's vertex `tie` up the line from
-    /// A's, on a band with `K = 1.4`. With the vertices at one point, or
-    /// `d` clear of the slack, the dipped flank reads under the face and
-    /// the pass builds. With the tie `0.9·zero` and `d = 1.5·zero`, the
-    /// band decides the side and the slack (`1.8·zero`) does not: the
-    /// flank reads on the face, and the pass refuses typed. That is the
-    /// reading's conservatism, not a wrong answer it corrects: this tie
-    /// runs in the held plane, and a first-order side decided past
-    /// `K·zero` does not flip under an apex offset within the zero band;
-    /// the cone's reading does not know which way its tie runs.
+    /// A's, on a band with `K = 1.4`. Dipped `d = 1.5·zero`, past the
+    /// escalation, the flank reads under the face and the pass builds, with
+    /// the vertices at one point and `0.9·zero` apart alike. Red where the
+    /// held face is charged the tie, over which `d` decides no side and the
+    /// flank would read on the face.
     #[test]
-    fn a_held_faces_side_decided_within_the_cones_tie_is_no_side() {
+    fn a_held_faces_side_is_charged_nothing_for_the_vertices_tie() {
         use super::super::sectors::{BoundSupport, PierceLever};
         use super::super::vtxfac::PierceDatum;
         use crate::boolean::{Glue, GluedPairs};
@@ -4177,23 +4456,13 @@ mod tests {
             .map(|()| touches.len())
         };
         let one_point = run(0.0, 1.5 * zero).expect("the vertices at one point");
-        assert_eq!(
-            run(0.9 * zero, 1e-3).expect("the dip clear of the slack"),
-            one_point,
-            "a dip clear of the slack reads as at one point"
-        );
-        // Its side unresolved, the flank rides the face to the orders read.
-        let err = run(0.9 * zero, 1.5 * zero).expect_err("a dip within the slack");
-        assert!(
-            matches!(
-                err,
-                BooleanError::PartnerAlongFace {
-                    along: super::super::AlongFace::Flush,
-                    ..
-                }
-            ),
-            "a dip within the slack refuses as a flank on the face: {err:?}"
-        );
+        for dip in [1.5 * zero, 1e-3] {
+            assert_eq!(
+                run(0.9 * zero, dip).expect("the vertices a tie apart"),
+                one_point,
+                "a dip of {dip:e} reads as at one point"
+            );
+        }
     }
 
     /// **A solid with an edge and a face on one line holds the half-turn

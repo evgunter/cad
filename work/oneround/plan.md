@@ -22,7 +22,7 @@ State on 2026-12-23. Account outages have stopped every session four times; the 
   - **In a fix pass, merging after the floor:** a stored frame is its rotation (PR 9031, on PR 9007's text).
   - **A chart corner's reach, cover and touch** (PR 9588, `[ev]` off): its rule changed in round 23. Where an enclosure holds a value, a reader claims only what is true of every value held. The unit builds it on `oneround/corner-readings-land`; the PR is then rewritten and goes back to Ev.
   - The pair-section unit follows these. No unit adds a door to `running` or moves a formula into one. A class of valid bodies that newly refuses goes to Ev before it lands, unless nobody would write it naturally (Ev, PR 8299).
-- **The definite-sign line is LEVER's**, which has its own orchestrator since 2026-12-23. By agreement on both logs this track finishes one of its lanes, review and row included: the gathered cone's tie (PR 10017, to main). The spline tube check (PR 9842) and the face-pair door (PR 9767) landed on PR 7948's branch, which is LEVER's, its merge into main included.
+- **The definite-sign line is LEVER's**, which has its own orchestrator since 2026-12-23. This track holds none of its lanes any more: the gathered cone's tie (PR 10017) landed on main on 2026-12-23, and the spline tube check (PR 9842) and the face-pair door (PR 9767) landed on PR 7948's branch, which is LEVER's, its merge into main included.
 - **The link's cone** landed (PR 8333, 2026-12-18); what follows it is LEVER's.
 - **One record per set of faces: closed on this track.** TOPO built the rule on main (`crates/topo/README.md`'s `[topo.one-record]`, PR 8544).
 - **The session box:** landed (PRs 7225, 7272, 9413).
