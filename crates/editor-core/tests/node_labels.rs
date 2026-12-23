@@ -942,7 +942,7 @@ fn a_checks_report_and_its_refusal_speak_the_labelled_nodes() {
     );
     let bare = report.to_string();
     assert!(
-        bare.contains(&format!("read {p}:")) && !bare.contains("\"base\""),
+        bare.contains(&format!("body {p}:")) && !bare.contains("\"base\""),
         "with no document at hand each body is its tag: {bare}"
     );
 

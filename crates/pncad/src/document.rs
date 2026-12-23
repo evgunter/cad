@@ -556,8 +556,8 @@ pub use editor_core::{
 // over two `QuietingRef`s, `= 0`) or a count of pieces does (`solids`
 // of one, `= n`), with the edits that author it; the `Recount` that
 // writes a new number in a count that fails (`PiecesAnswer` says which
-// of the two a count of pieces carries); and the `OpposedPair` of faces an interference's quieting `Gap` is
-// written over.
+// of the two a count of pieces carries); and the `OpposedPair` of faces
+// an interference's quieting `Gap` is written over.
 pub use editor_core::{
     CarriedAssertion, OpposedPair, PiecesAnswer, Quieting, QuietingRef, Recount,
 };
@@ -600,8 +600,8 @@ pub use editor_core::{PinMultiplicity, PinSites, UpdateError, mixed_pins, update
 // CALLER chooses where to gate on it. Deliberately NOT in the prelude
 // (prelude membership is corpus-measured).
 // `subject_body` resolves the body a finding names (the variable that
-// holds it, and the member) back to the flagged body and the declarations its producer minted
-// for it, in the same evaluation.
+// holds it, and the member) back to the flagged body and the
+// declarations its producer minted for it, in the same evaluation.
 // `run_checks_on` is the registry over a `Subject` the caller gathered
 // — the door `run_checks` wraps, for a caller that already holds the
 // document's product.

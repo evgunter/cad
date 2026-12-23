@@ -419,9 +419,11 @@ pub enum PiecesAnswer {
     /// body.
     Change(quieting::Recount),
     /// By an edit of that failing assertion no one press makes: its number
-    /// is computed or named, it is no equality, it counts other members
-    /// that come out otherwise, or another fails beside it.
+    /// is computed or named, it is no equality, or another fails beside it.
     Failing(RecipeNodeId),
+    /// By a count for each member in place of that failing assertion, which
+    /// counts a family whose members come out in different numbers.
+    Each(RecipeNodeId),
     /// By none, as the document stands: a member of a family no binder
     /// yields, whose members count differently, so that no read names it
     /// and one claim over them all would fail. A finding an assertion
@@ -667,6 +669,11 @@ fn pieces_recourse(
             "change ",
             by.node_as(*assertion, "assertion"),
             ", which counts them and fails"
+        ),
+        PiecesAnswer::Each(assertion) => sentence!(
+            "count each member by itself in place of ",
+            by.node_as(*assertion, "assertion"),
+            ", since they come out in different numbers"
         ),
         PiecesAnswer::None => return edit,
     };
@@ -1008,7 +1015,7 @@ impl CheckFinding {
             CheckEvidence::Connectedness { answer, .. } => match answer {
                 PiecesAnswer::Assert(claim) => Some(CarriedAssertion::Claim(claim)),
                 PiecesAnswer::Change(recount) => Some(CarriedAssertion::Recount(recount)),
-                PiecesAnswer::Failing(_) | PiecesAnswer::None => None,
+                PiecesAnswer::Failing(_) | PiecesAnswer::Each(_) | PiecesAnswer::None => None,
             },
             CheckEvidence::Interference { finding } => {
                 finding.quieting.as_ref().map(CarriedAssertion::Pair)

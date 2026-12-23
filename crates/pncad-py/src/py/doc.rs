@@ -1697,13 +1697,18 @@ impl Doc {
     /// as one action: a split's unnamed tool named first (a variable two
     /// readers share is named), the measure, whose insert mints each
     /// reference's selection and pose, then the assertion holding its
-    /// output to the claim's bound; all land or none does. Answers the assertion's id, the
-    /// node the quieted finding names.
+    /// output to the claim's bound; all land or none does. Answers the
+    /// assertion's id, the node the quieted finding names. Where this
+    /// document already holds an assertion that says it, that one is
+    /// answered and nothing is written, so a loop over a family's findings
+    /// writes one.
     ///
     /// `quieting` must be one the checks of this document found; one of
     /// another document raises `EditError` with variant
-    /// `evaluation_of_another_document` before anything is applied, and a
-    /// refusal of the insert door raises its own `EditError`. A later
+    /// `evaluation_of_another_document` before anything is applied, one
+    /// whose body another assertion counts since raises it with variant
+    /// `count_outdated`, and a refusal of the insert door raises its own
+    /// `EditError`. A later
     /// version of this document is fine: the claim is spelled for this
     /// one as it stands, and a name it no longer resolves refuses.
     fn assert_quieting(
@@ -1719,15 +1724,14 @@ impl Doc {
             };
             return Err(edit_err(py, &foreign));
         }
-        let done = claim
-            .edits(&self.inner, Tol::witness())
+        let mut action = d::Recording::start(&self.inner, Tol::witness());
+        let assertion = claim
+            .record(&mut action)
             .map_err(|err| edit_err(py, &err))?;
-        let assertion = done
-            .minted
-            .last()
-            .copied()
-            .flatten()
-            .unwrap_or_else(|| unreachable!("the last edit inserts the assertion"));
+        if action.is_empty() {
+            return Ok(NodeId(assertion));
+        }
+        let done = action.finish().map_err(|err| edit_err(py, &err))?;
         self.take_up(done.doc, done.maintenance);
         Ok(NodeId(assertion))
     }
@@ -1739,8 +1743,9 @@ impl Doc {
     ///
     /// A `recount` the checks of another document found raises `EditError`
     /// with variant `evaluation_of_another_document`, and one whose
-    /// assertion no longer says `recount.was` raises it with variant
-    /// `recount_outdated`, writing over nothing.
+    /// assertion says anything but `recount.was` raises it with variant
+    /// `count_outdated`. One it says already is answered, with nothing
+    /// written, so a loop over a family's findings writes one number.
     fn recount(&mut self, py: Python<'_>, recount: &super::checks::Recount) -> PyResult<NodeId> {
         let (recount, found) = recount.minted();
         if found.id() != self.inner.id() {
@@ -1749,6 +1754,9 @@ impl Doc {
                 found: found.id(),
             };
             return Err(edit_err(py, &foreign));
+        }
+        if let Some(held) = recount.held_in(&self.inner) {
+            return Ok(NodeId(held));
         }
         let done = self
             .inner

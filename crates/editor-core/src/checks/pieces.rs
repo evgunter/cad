@@ -582,7 +582,9 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
     /// **The findings under `subject` an assertion answers**: each body
     /// whose own assertion keeps it from being one, itself or a body it is
     /// made from whose added pieces it still holds ([`Counted::built`]),
-    /// with where its extra pieces come from and that assertion.
+    /// with that assertion. The note stands on the body counted, which is
+    /// all the assertion speaks for: an earlier operation that broke it is
+    /// quiet, and has none.
     fn answered(&self, subject: &At) -> Vec<(At, RecipeNodeId)> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
@@ -595,7 +597,7 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
                 continue;
             }
             if let Some(said) = held.asserted.filter(|_| held.actual > held.made) {
-                out.extend(self.origins(at).into_iter().map(|at| (at, said)));
+                out.push((at.clone(), said));
             }
             open.extend(held.from.iter().rev());
         }
@@ -634,11 +636,10 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
         let actual = held.actual;
         let mut failing = self.said(at).iter().filter(|said| !said.holds);
         if let Some(first) = failing.next() {
-            let recount = match failing.next() {
-                None => self.recount(first.id, actual),
-                Some(_) => None,
+            return match failing.next() {
+                None => self.righted(first.id, at, actual),
+                Some(_) => PiecesAnswer::Failing(first.id),
             };
-            return recount.map_or(PiecesAnswer::Failing(first.id), PiecesAnswer::Change);
         }
         let Some(read) = self.doc.output(at.node, at.port) else {
             return PiecesAnswer::None;
@@ -669,9 +670,29 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
         }
     }
 
-    /// **The failing `assertion` with `now` for its number**: `None` where
-    /// it is no equality with a plain number, or where another body it
-    /// counts does not come out in `now`, so it would fail still.
+    /// **How the failing `assertion`, the one that counts the body at `at`,
+    /// is put right**: `now` for its number, or, where the other members
+    /// it counts do not all come out in `now`, a count for each.
+    fn righted(&self, assertion: RecipeNodeId, at: &At, now: u32) -> PiecesAnswer {
+        let Some(recount) = self.recount(assertion, now) else {
+            return PiecesAnswer::Failing(assertion);
+        };
+        let alike = (self.said.iter())
+            .filter(|(_, said)| said.iter().any(|said| said.id == assertion))
+            .all(|(at, _)| self.counted.get(at).is_some_and(|held| held.actual == now));
+        if alike {
+            return PiecesAnswer::Change(recount);
+        }
+        let read = self.doc.output(at.node, at.port);
+        if read.is_some_and(|read| self.indexable(at, read)) {
+            PiecesAnswer::Each(assertion)
+        } else {
+            PiecesAnswer::Failing(assertion)
+        }
+    }
+
+    /// The `assertion` with `now` for its number, `None` where it is no
+    /// equality with a plain number.
     fn recount(&self, assertion: RecipeNodeId, now: u32) -> Option<Recount> {
         let Related {
             relation,
@@ -683,14 +704,11 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
             return None;
         };
         let was = Recount::written(self.doc, bound)?;
-        let holds = relation == Quieting::RELATION
-            && (self.said.iter())
-                .filter(|(_, said)| said.iter().any(|said| said.id == assertion))
-                .all(|(at, _)| self.counted.get(at).is_some_and(|held| held.actual == now));
-        holds.then_some(Recount {
+        let of = counted(self.doc, *of)?;
+        (relation == Quieting::RELATION).then_some(Recount {
             assertion,
             bound,
-            of: counted(self.doc, *of)?,
+            of,
             was,
             now,
         })

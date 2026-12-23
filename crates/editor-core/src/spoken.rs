@@ -86,7 +86,7 @@ const TAG_DIGITS: usize = 12;
 /// across documents and branches, where the digest tells ids apart.
 const TAG_SHIFT: u32 = 64 - 4 * TAG_DIGITS as u32;
 
-fn write_tag(f: &mut fmt::Formatter<'_>, id: MintId) -> fmt::Result {
+fn write_tag(f: &mut dyn fmt::Write, id: MintId) -> fmt::Result {
     write!(
         f,
         "{:0width$x}",
@@ -1343,12 +1343,19 @@ impl<'a> Speaker<'a> {
     /// about a body and the assertion that answers it give that body.
     #[must_use]
     pub fn body(self, read: crate::var::VarId, member: &[u32]) -> Sentence {
+        let whole = match self.doc {
+            Some(_) => self.read(read),
+            None => Sentence::written(|out| {
+                out.by_tag(ByTag::Body(read));
+                Ok(())
+            }),
+        };
         if member.is_empty() {
-            return self.read(read);
+            return whole;
         }
         crate::sentence!(
             format_args!("member {} of ", crate::names::words::member_said(member)),
-            self.read(read)
+            whole
         )
     }
 

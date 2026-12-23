@@ -591,10 +591,9 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
-            "RecountOutdated",
-            EditError::RecountOutdated {
+            "CountOutdated",
+            EditError::CountOutdated {
                 assertion: s(5, "Assertion"),
-                was: 2,
             },
         ),
         (

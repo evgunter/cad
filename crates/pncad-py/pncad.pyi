@@ -4704,6 +4704,10 @@ class Doc:
         then the assertion holding its output to the claim's bound; all
         land or none does.
         Answers the assertion's id, the node the quieted finding names.
+        Where this document already holds an assertion that says it, that
+        one is answered and nothing is written; where another count of the
+        same body was written since the checks ran, `EditError` is raised
+        with variant `count_outdated`: one body has one count.
         A `quieting` the checks of another document found raises
         `EditError` with variant `evaluation_of_another_document`; a
         refusal of the insert door raises its own `EditError`."""
@@ -4711,10 +4715,11 @@ class Doc:
         """Write the number a failing count's finding carries
         (`CheckEvidence.recount`) in its assertion, one edit. Answers the
         assertion's id, the node the quieted finding names: the same node,
-        its label kept. A `recount` the checks of another document found
+        its label kept. Where the assertion says the number already, nothing
+        is written. A `recount` the checks of another document found
         raises `EditError` with variant `evaluation_of_another_document`,
-        and one whose assertion no longer says `recount.was` raises it
-        with variant `recount_outdated`, writing over nothing."""
+        and one whose assertion says anything but `recount.was` raises it
+        with variant `count_outdated`."""
     def place(
         self,
         source: _BodyArg,
@@ -8149,8 +8154,9 @@ class CheckEvidence:
         """The assertion that counts this body and fails, on
         `connectedness` alone: the one `recount` changes, or the one to
         change by hand where its number is computed or named, it is no
-        equality, it counts other members that come out otherwise, or
-        another fails beside it. `None` where none fails."""
+        equality, another fails beside it, or it counts members that come
+        out in different numbers and need a count each. `None` where none
+        fails."""
 
     @property
     def interference(self) -> Optional[InterferenceFinding]: ...

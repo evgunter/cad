@@ -444,15 +444,17 @@ impl CheckEvidence {
 
     /// The assertion that counts this body and fails, on `connectedness`
     /// alone: the one `recount` changes, or the one to change by hand
-    /// where its number is computed or named, it is no equality, it
-    /// counts other members that come out otherwise, or another fails
-    /// beside it. `None` where none fails.
+    /// where its number is computed or named, it is no equality, another
+    /// fails beside it, or it counts members that come out in different
+    /// numbers and need a count each. `None` where none fails.
     #[getter]
     fn failing_count(&self) -> Option<NodeId> {
         match &self.0 {
             d::CheckEvidence::Connectedness { answer, .. } => match answer {
                 d::PiecesAnswer::Change(recount) => Some(recount.assertion()),
-                d::PiecesAnswer::Failing(assertion) => Some(*assertion),
+                d::PiecesAnswer::Failing(assertion) | d::PiecesAnswer::Each(assertion) => {
+                    Some(*assertion)
+                }
                 d::PiecesAnswer::Assert(_) | d::PiecesAnswer::None => None,
             },
             _ => None,
@@ -715,8 +717,8 @@ impl CheckFinding {
     fn __repr__(&self) -> String {
         let subject = match self.finding.subject {
             d::FindingSubject::Output { read, ref member } => match member.as_slice() {
-                [] => format!("body {read}"),
-                member => format!("body {read} member {member:?}"),
+                [] => format!("body {}", read.0.full()),
+                member => format!("body {} member {member:?}", read.0.full()),
             },
             d::FindingSubject::Node(node) => format!("node {}", node.full()),
             d::FindingSubject::Census { read } => format!("census {read}"),

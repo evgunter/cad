@@ -409,7 +409,8 @@ fn a_failing_count_that_is_no_plain_number_is_pointed_at() {
 }
 
 /// **A failing count of a whole family is not rewritten for one member**:
-/// at the new number it would fail at the others.
+/// at the new number it would fail at the others, so the members need a
+/// count each, which the finding says.
 #[test]
 fn a_failing_count_that_holds_at_other_members_is_pointed_at() {
     let (mut w, c) = one_of_three_in_two();
@@ -424,7 +425,12 @@ fn a_failing_count_that_holds_at_other_members_is_pointed_at() {
     let CheckEvidence::Connectedness { answer, .. } = &f[0].evidence else {
         panic!("{:?}", f[0])
     };
-    assert_eq!(*answer, PiecesAnswer::Failing(said));
+    assert_eq!(*answer, PiecesAnswer::Each(said));
+    let words = Said(&f[0], Speaker::of(&w.doc)).sentence().to_string();
+    assert!(
+        words.contains("if the pieces are meant, count each member by itself in place of"),
+        "{words}"
+    );
 }
 
 /// **A member with a count of its own is not counted again**: member 1 is
@@ -489,7 +495,7 @@ fn a_changed_count_is_not_written_over() {
         );
         let refused = recount.edit(&d).expect_err("it says something else now");
         assert!(
-            matches!(refused, EditError::RecountOutdated { ref assertion, was: 2 }
+            matches!(refused, EditError::CountOutdated { ref assertion }
                 if assertion.id() == said),
             "{since:?}: {refused:?}"
         );
@@ -558,6 +564,66 @@ fn a_count_of_one_of_a_row_is_the_bodys_own() {
         w.doc = fixture::place_each(d, r).0;
         Operand::source(BodyRead::indexed(r, vec![Formula::count(1)]))
     });
+}
+
+/// **A claim is written once, and never beside a count written since**: said
+/// already, of the body, of a copy or of its whole family, the edit answers
+/// that assertion and writes nothing; another count of it, or an inequality
+/// the count fails, refuses the claim as out of date. An inequality it
+/// meets is no count of it.
+///
+/// *Breaks if* the edit writes beside either, or refuses the last.
+#[test]
+fn a_claim_is_not_written_beside_another_count_of_its_body() {
+    let mut w = W::new("r-since");
+    let p = w.bx(PLATE);
+    let s = w.bx(saw(4.0));
+    let c = w.cut(p, s);
+    let copy = w.place(c);
+    let (d, _, r) = fixture::row(w.doc.clone(), copy, ("k", 3), TargetAxis::Y, 30.0);
+    w.doc = fixture::place_each(d, r).0;
+    let f = found(&w.doc);
+    let Some(CarriedAssertion::Claim(claim)) = f[0].carried_assertion() else {
+        panic!("{:?}", f[0])
+    };
+    let of = [
+        ("the body", c.into()),
+        ("a copy", copy.into()),
+        (
+            "one of a row",
+            Operand::source(BodyRead::indexed(r, vec![Formula::count(1)])),
+        ),
+    ];
+    use AssertionRelation::{AtLeast, AtMost, Equal};
+    for (what, of) in of {
+        for (relation, bound, written) in [
+            (Equal, 2, Some(true)),
+            (Equal, 3, Some(false)),
+            (AtMost, 1, Some(false)),
+            (AtLeast, 1, None),
+        ] {
+            let mut w = W {
+                doc: w.doc.clone(),
+                root: w.root,
+            };
+            let since = w.assert_related(of.clone(), relation, Formula::count(bound));
+            let made = claim.edits(&w.doc, Tol::witness());
+            let what = format!("solids({what}) {relation:?} {bound}");
+            match written {
+                Some(true) => {
+                    assert_eq!(claim.held_in(&w.doc), Some(since), "{what}");
+                    assert!(made.unwrap().edits.is_empty(), "{what}");
+                }
+                Some(false) => assert!(
+                    matches!(&made, Err(EditError::CountOutdated { assertion })
+                        if assertion.id() == since),
+                    "{what}: {:?}",
+                    made.map(|made| made.edits)
+                ),
+                None => assert!(!made.unwrap().edits.is_empty(), "{what}"),
+            }
+        }
+    }
 }
 
 /// **Two counts of one body that both fail are pointed at**, one written

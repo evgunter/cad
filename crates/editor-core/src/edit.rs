@@ -3621,14 +3621,14 @@ pub enum EditError {
         /// The document the supplied evaluation is of.
         found: crate::ident::DocumentId,
     },
-    /// The new number of a failing count ([`crate::Recount::edit`]),
-    /// whose assertion no longer says the number it was found failing at:
-    /// writing it would replace what was written since.
-    RecountOutdated {
-        /// The assertion.
+    /// A count of a body the checks offered, a new assertion
+    /// ([`crate::Quieting::record`]) or a new number in one
+    /// ([`crate::Recount::edit`]), after an assertion that counts the body
+    /// was written or changed: one body has one count, and what was
+    /// written since is not the offer's to write over or beside.
+    CountOutdated {
+        /// The assertion written or changed since.
         assertion: SpokenNode,
-        /// The number it said.
-        was: i64,
     },
     /// A `Rebind` whose appearance-key rewrite would land two
     /// attributes of the same kind on the target name (`from`'s
@@ -4386,10 +4386,7 @@ impl EditError {
             | Self::Dimension(_)
             | Self::RebindKindMismatch { from: _, to: _ }
             | Self::EmptyWitnessBulk
-            | Self::RecountOutdated {
-                assertion: _,
-                was: _,
-            }
+            | Self::CountOutdated { assertion: _ }
             | Self::EvaluationOfAnotherDocument {
                 expected: _,
                 found: _,
@@ -5635,11 +5632,11 @@ impl EditError {
                     format_args!("evaluate this document and supply that evaluation"),
                 )
             }
-            Self::RecountOutdated { assertion, was } => {
+            Self::CountOutdated { assertion } => {
                 say!(
                     f,
                     by.mention(assertion),
-                    format_args!(" no longer says {was}, the count the checks found failing")
+                    " counts this body, and was written or changed since the checks ran"
                 )?;
                 tail.recourse(f, format_args!("run the checks again"))
             }
@@ -7264,7 +7261,8 @@ impl<'a, P: Clone + crate::ProfilePayload> Recording<'a, P> {
         self.refused.clone().map_or(Ok(()), Err)
     }
 
-    fn end(&mut self, refusal: EditError) -> EditError {
+    /// `refusal`, which ends the action.
+    pub(crate) fn end(&mut self, refusal: EditError) -> EditError {
         self.refused = Some(refusal.clone());
         refusal
     }

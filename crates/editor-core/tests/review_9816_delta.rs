@@ -1,17 +1,9 @@
-//! **Review probes of the connectedness check's answers** (PR 9816, the
-//! delta to c96178cb7): one body, one count.
-//!
-//! Red at c96178cb7, each a finding of the review:
-//! `a_member_already_counted_is_not_counted_again`,
-//! `a_change_found_earlier_does_not_write_over_a_formula`,
-//! `a_count_through_a_copy`,
-//! `a_count_written_the_other_way_round_is_heard` and
-//! `a_count_of_the_last_cut_is_not_cited_for_the_first`.
+//! **Review probes of the connectedness check's answers** (PR 9816): one
+//! body, one count.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use crate::fixture::{self, step};
 use crate::review_9816::{PLATE, W, found, press, saw, say, verdicts, whole};
 use editor_core::*;
-use geom_core::Tol;
 
 /// Every body `doc`'s assertions count, by the read each writes.
 fn counts(doc: &ProfileDoc) -> usize {
@@ -89,11 +81,11 @@ fn a_change_found_earlier_does_not_write_over_a_formula() {
             fresh: Vec::new(),
         },
     );
-    let written = doc.apply(&recount.edit(), Tol::witness());
-    let over = written
-        .as_ref()
-        .is_ok_and(|w| w.doc.var(bound).unwrap().def() != doc.var(bound).unwrap().def());
-    assert!(!over, "a formula was written over by a number");
+    let refused = recount.edit(&doc);
+    assert!(
+        matches!(refused, Err(EditError::CountOutdated { .. })),
+        "a formula was written over by a number: {refused:?}"
+    );
 }
 
 /// `assert(2 = solids(x))`, the count written on the right.

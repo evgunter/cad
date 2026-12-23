@@ -88,7 +88,8 @@ cut's break is blamed on an earlier cut that left the piece removed
 A deliberate count is said
 in the document, `assert(solids(x) = n)`, over a body or over one member
 of a family (`solids(xs[1]) = n`), and speaks for that body and its
-copies, which have as many pieces as it, and for no other. One body has
+copies, which have as many pieces as it, and for no other: the note that
+an answered count leaves stands on the body it counts. One body has
 one count: where one that fails is already written, on the body or on a
 copy, the finding offers its new number, or points at it where no one
 number rights it, and never a second beside it. There is no per-run

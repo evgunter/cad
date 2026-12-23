@@ -79,6 +79,14 @@ pub(crate) struct CountedBody {
     pub(crate) member: Vec<u32>,
 }
 
+impl CountedBody {
+    /// Whether a count of this body counts `other`: the same one, or a
+    /// member of the family this is the whole of.
+    pub(crate) fn covers(&self, other: &Self) -> bool {
+        self.read == other.read && (self.member.is_empty() || self.member == other.member)
+    }
+}
+
 impl QuietingRef {
     /// The entity `name` names in `read`'s table, as itself or as the
     /// pose `pose` read directly off it.
@@ -314,14 +322,16 @@ impl Quieting {
     /// [`Node::Measure`] over [`Self::primitive`], whose insert mints each
     /// reference's selection and pose, then a [`Node::Assertion`] of
     /// [`Self::claim`] over its output, the last node minted. A variable
-    /// the measure reads as it is (a reference [`QuietingRef::name`] answers `None` for) gains a reader,
-    /// and an unnamed variable has one (VARIABLES VR2), so an unnamed one
-    /// is named first ([`DocEdit::RenameVar`]) by [`tool_name`], which
-    /// the recourse says it by.
+    /// the measure reads as it is (a reference [`QuietingRef::name`]
+    /// answers `None` for) gains a reader, and an unnamed variable has one
+    /// (VARIABLES VR2), so an unnamed one is named first
+    /// ([`DocEdit::RenameVar`]) by [`tool_name`], which the recourse says
+    /// it by. **No edit at all where `doc` already holds an assertion that
+    /// says it** ([`Self::held_in`]).
     ///
     /// # Errors
     ///
-    /// The insert door's refusals; `doc` is untouched.
+    /// [`Self::record`]'s; `doc` is untouched.
     pub fn edits<P: Clone + crate::ProfilePayload>(
         &self,
         doc: &Doc<P>,
@@ -334,16 +344,27 @@ impl Quieting {
 
     /// **[`Self::edits`], recorded into `action`**, which the caller
     /// finishes: the same edits, each name read off the document
-    /// `action` holds as it is reached. Answers the assertion, the last
-    /// node it mints.
+    /// `action` holds as it is reached. Answers the assertion: the last
+    /// node it mints, or the one already there that says the claim, over
+    /// which it writes nothing.
     ///
     /// # Errors
     ///
-    /// The insert door's refusals; `action` answers them from then on.
+    /// [`EditError::CountOutdated`] where another count of the same body
+    /// was written since the claim was minted, since one body has one
+    /// count, and the insert door's refusals; `action` answers either from
+    /// then on.
     pub fn record<P: Clone + crate::ProfilePayload>(
         &self,
         action: &mut Recording<'_, P>,
     ) -> Result<crate::RecipeNodeId, EditError> {
+        if let Some(held) = self.held_in(action.doc()) {
+            return Ok(held);
+        }
+        if let Some(since) = super::at_rest::counted_since(action.doc(), self) {
+            let assertion = action.doc().spoken(since);
+            return Err(action.end(EditError::CountOutdated { assertion }));
+        }
         for reference in self.references() {
             let Reference::Read(var) = &reference.0 else {
                 continue;
@@ -468,14 +489,13 @@ impl Recount {
     ///
     /// # Errors
     ///
-    /// [`EditError::RecountOutdated`] where the assertion does not say
+    /// [`EditError::CountOutdated`] where the assertion does not say
     /// [`Self::was`] in `doc`: it was changed since, and what is written
     /// now is not this change's to write over.
     pub fn edit<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Result<DocEdit<P>, EditError> {
         if Self::written(doc, self.bound) != Some(self.was) {
-            return Err(EditError::RecountOutdated {
+            return Err(EditError::CountOutdated {
                 assertion: doc.spoken(self.assertion),
-                was: self.was,
             });
         }
         Ok(DocEdit::DefineVar {
