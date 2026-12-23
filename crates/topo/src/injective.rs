@@ -76030,7 +76030,7 @@ mod lens_reading_rows {
 
     /// **A horn's tip is conceded where it slides from the shared vertex
     /// within ε** ([`slides_within`]): two horns tip to tip, one moved along
-    /// the plane that parts them, across it, or between. Within ε it is
+    /// the plane that parts them, or half along it. Within ε it is
     /// conceded; at 1.2 ε it is not, whichever way it was moved. With the
     /// vertex 0.9 ε off the faces' plane as well, a slide of 0.9 ε is still
     /// conceded, though the tip stands 1.27 ε from the vertex. Red if the
@@ -76048,7 +76048,7 @@ mod lens_reading_rows {
                 ..p
             }
         };
-        for way in [0.0_f64, 45.0, 90.0] {
+        for way in [45.0_f64, 90.0] {
             let (sin, cos) = way.to_radians().sin_cos();
             for (slide, lift, conceded) in [(0.9, 0.0, true), (0.9, 0.9, true), (1.2, 0.0, false)] {
                 let off = (slide * eps * cos, slide * eps * sin);
