@@ -9,9 +9,10 @@ cost: E
 ---
 
 
-Found by BOXFINISH's PR 9853, running the rosters locally with main
-`748ca6ae39` merged. That PR touches none of the files named, nor either
-roster, so main reads the same; main itself was not run.
+Found by BOXFINISH's PR 9853, running the rosters locally. Confirmed on
+plain main `8247333d98` (2026-12-23): both rows red, on these sites.
+`topo`'s four go with PR 9878, which lists them; if it merges first, what is
+left here is `editor-core`'s `MATE_POINT_HELD`.
 
 - `crates/topo/tests/recourse_roster.rs`
   `every_decided_name_has_its_door_and_every_site_is_read`, "an indirect
