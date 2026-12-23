@@ -4031,8 +4031,8 @@ pub enum ConeCylinderSection<T: Real> {
 ///    `extent` — the two clauses of the cone's own convention
 ///    `α ∈ (0, π/2)`, asked as separate questions. **Neither is the admission
 ///    criterion**: `sin α` is decided because the station DIVIDES by
-///    it, and `cos α` because `cot α`'s sign is what puts `c1` on the
-///    nappe this arm's docs promise. Both refuse
+///    it, and `cos α` because `cot α`'s sign is what puts each circle on
+///    the nappe its place in the list says. Both refuse
 ///    [`SectionError::DegenerateOperand`].
 /// 2. `coc_axes_parallel` — margin `‖a×b‖·extent` (the axes' angle
 ///    off parallel, metered at the operand extent): definite ⇒ the
@@ -4117,11 +4117,11 @@ pub fn cone_cylinder_section<T: Decide>(
     // `coc_aperture_sin` exists because the station DIVIDES by
     // `sin α` and a division needs its divisor decided; `coc_aperture_cos`
     // because a half-angle at or past a right angle turns `cot α`'s sign
-    // and with it the `c1`/`c2` nappe assignment this arm documents, so
-    // it is the cone convention's own clause rather than a conditioning
-    // question; `coc_seam_off_axis` because the circles' seam is the
-    // cone's own, which must stand off its axis. All three meter through the operand extent, the lever every
-    // angular margin here takes.
+    // and with it which nappe each listed circle is on, so it is the cone
+    // convention's own clause rather than a conditioning question;
+    // `coc_seam_off_axis` because the circles' seam is the cone's own,
+    // which must stand off its axis. All three meter through the operand
+    // extent, the lever every angular margin here takes.
     const COC_APERTURE_SIN: &str = "coc_aperture_sin";
     const COC_APERTURE_COS: &str = "coc_aperture_cos";
     const COC_SEAM_OFF_AXIS: &str = "coc_seam_off_axis";
