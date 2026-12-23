@@ -2275,6 +2275,24 @@ failure-output = "immediate-final"
 # through three sections (hosted, alone, the fastest of three):
 #    0.56 s  sweep::all a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased
 #    0.30 s  sweep::all a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent
+# Plane walls drafted about a neutral plane, each result certified at rest
+# (this box, opt 1, one at a time):
+#    2.24 s  sweep::all draft_plane_walls::a_drafted_part_can_be_filleted_at_interval
+#    0.93 s  sweep::all draft_plane_walls::a_drafted_box_matches_its_frustum_at_interval
+#    0.81 s  sweep::all draft_plane_walls::a_drafted_box_matches_its_frustum
+#    0.79 s  sweep::all draft_plane_walls::a_drafted_pocket_matches_its_frusta_at_interval
+#    0.66 s  sweep::all draft_plane_walls::a_drafted_part_can_be_filleted
+#    0.59 s  sweep::all draft_plane_walls::a_drafted_pocket_matches_its_frusta
+#    0.50 s  sweep::all draft_plane_walls::a_wall_in_two_faces_turns_as_one
+#    0.46 s  sweep::all draft_plane_walls::a_wall_that_reaches_another_solid_refuses
+#    0.41 s  sweep::all draft_plane_walls::a_bore_elsewhere_in_the_part_does_not_stop_a_draft
+#    0.40 s  sweep::all draft_plane_walls::a_wall_that_passes_a_whole_void_refuses
+#    0.36 s  sweep::all draft_plane_walls::a_positive_angle_turns_every_wall_to_face_the_pull
+#    0.34 s  sweep::all draft_plane_walls::a_vertex_of_four_faces_moves_whole_or_refuses
+#    0.32 s  sweep::all draft_plane_walls::a_curved_wall_and_a_curved_neighbour_refuse_naming_the_kind
+#    0.28 s  sweep::all draft_plane_walls::a_recorded_touch_refuses_where_the_draft_changes_its_face
+#    0.27 s  sweep::all draft_plane_walls::angle_zero_makes_a_wall_parallel_to_the_pull
+#    0.27 s  sweep::all draft_plane_walls::a_wall_that_passes_a_whole_pocket_refuses
 # Torus faces whose edges stand off their torus, read at f64 and at
 # Interval, and the meetings' reaches against the edges' own crossings
 # (a cloud box, at the gate's opt-level, side by side):
@@ -3440,6 +3458,7 @@ not (
   (binary_id(mesh::all) & (test(=reach_probes::a_cone_face_through_its_apex_meshes_on_the_cone_row) | test(=reach_probes::a_ringless_cone_face_near_its_apex_meshes_sound))) |
   (binary_id(sweep::all) & (test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_f64) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_boxed_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_sym))) |
   (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased))) |
+  (binary_id(sweep::all) & (test(=draft_plane_walls::a_drafted_part_can_be_filleted_at_interval) | test(=draft_plane_walls::a_drafted_box_matches_its_frustum_at_interval) | test(=draft_plane_walls::a_drafted_box_matches_its_frustum) | test(=draft_plane_walls::a_drafted_pocket_matches_its_frusta_at_interval) | test(=draft_plane_walls::a_drafted_part_can_be_filleted) | test(=draft_plane_walls::a_drafted_pocket_matches_its_frusta) | test(=draft_plane_walls::a_wall_in_two_faces_turns_as_one) | test(=draft_plane_walls::a_wall_that_reaches_another_solid_refuses) | test(=draft_plane_walls::a_bore_elsewhere_in_the_part_does_not_stop_a_draft) | test(=draft_plane_walls::a_wall_that_passes_a_whole_void_refuses) | test(=draft_plane_walls::a_positive_angle_turns_every_wall_to_face_the_pull) | test(=draft_plane_walls::a_vertex_of_four_faces_moves_whole_or_refuses) | test(=draft_plane_walls::a_curved_wall_and_a_curved_neighbour_refuse_naming_the_kind) | test(=draft_plane_walls::a_recorded_touch_refuses_where_the_draft_changes_its_face) | test(=draft_plane_walls::angle_zero_makes_a_wall_parallel_to_the_pull) | test(=draft_plane_walls::a_wall_that_passes_a_whole_pocket_refuses))) |
   (binary_id(topo) & test(=spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::closed_seam_rows::a_curve_on_a_wall_across_its_seam_certifies) | test(=pcurve_cache::closed_seam_rows::a_lifted_copy_on_a_closed_wall_is_refused) | test(=pcurve_cache::closed_seam_rows::a_fit_off_its_placed_copy_is_refused_and_not_moved) | test(=pcurve_cache::closed_seam_rows::a_seam_of_an_inexact_domain_is_crossed) | test(=pcurve_cache::closed_seam_rows::a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused))) |
   (binary_id(geom-core::all) & (test(=m5_pr7b_tensor_compose::the_bound_dominates_a_dense_scan_in_the_cover) | test(=m5_pr7b_tensor_compose::the_bound_holds_both_sides_of_a_seam_an_image_is_on))) |
