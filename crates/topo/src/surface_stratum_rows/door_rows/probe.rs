@@ -235,3 +235,13 @@ fn probe_the_clamps() {
         println!("CLAMP\tinterval\t{what}\t{}", crate::region::probe_one_side_along(o, p, None, band));
     }
 }
+
+/// The band before the leg's start: a steep edge crossing the leg's line half a
+/// band behind the start. The unit says no; a stretch that stops at the start says beside.
+#[test]
+fn probe_the_band_before_the_start_has_a_row() {
+    let e = 1e-9;
+    let band = Band::new(0.5 * e, e).unwrap();
+    let got = crate::region::probe_one_side_along([10.0, -10.0], [-1.0, 1.0 - e], None, band);
+    assert!(!got, "an edge crossing half a band behind the start is read beside the leg");
+}

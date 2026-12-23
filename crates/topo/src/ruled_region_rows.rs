@@ -1972,3 +1972,50 @@ fn an_end_on_a_flattening_edge_lands_with_a_reach_that_holds_its_crossing() {
         "the reach {reach:?} is short of the crossing, {apart:e} away"
     );
 }
+
+/// REVIEW PROBE: the pinned count's queries, frame by frame, with and without
+/// `stands_beside`.
+#[test]
+fn probe_the_pinned_count_frame_by_frame() {
+    use crate::region::PROBE_MODE;
+    let us = (0.4, 2.9);
+    let cones: Vec<_> = charts(&cone_z())
+        .iter()
+        .map(|surface| cone_window(surface, us, CONE_VS))
+        .collect();
+    let truth = |name: &str| -> Option<bool> {
+        // `o` off an edge: rim v0 + o is in for o > 0; rim v1 + o in for o < 0;
+        // generator u0 + o in for o > 0; u1 + o in for o < 0.
+        let plus = !name.contains("-1e-8");
+        Some(if name.starts_with("rim v0") || name.starts_with("generator u0") { plus } else { !plus })
+    };
+    let read = |mode: u8, p| -> Vec<Option<bool>> {
+        PROBE_MODE.with(|c| c.set(mode));
+        let all = cones.iter().map(|r| r.contains(p, b()).ok().flatten()).collect();
+        PROBE_MODE.with(|c| c.set(255));
+        all
+    };
+    let new_mode: u8 = std::env::var("CONE_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let (mut split_old, mut split_new, mut gained, mut lost, mut wrong, mut newly_split, mut healed) = (0, 0, 0, 0, 0, 0, 0);
+    for (name, p) in cone_edge_queries(us, &[-1e-8, 1e-8]) {
+        let (old, new) = (read(1, p), read(new_mode, p));
+        let split = |v: &Vec<Option<bool>>| v.iter().any(|c| *c != v[0]);
+        split_old += usize::from(split(&old));
+        split_new += usize::from(split(&new));
+        newly_split += usize::from(split(&new) && !split(&old));
+        healed += usize::from(!split(&new) && split(&old));
+        for (o, n) in old.iter().zip(&new) {
+            gained += usize::from(o.is_none() && n.is_some());
+            lost += usize::from(o.is_some() && (n != o));
+            if n.is_some() && *n != truth(&name) {
+                wrong += 1;
+                println!("WRONG {name}: old {old:?} new {new:?}");
+            }
+        }
+        if split(&new) != split(&old) {
+            println!("MOVED {name}: old {old:?} new {new:?}");
+        }
+    }
+    println!("PINNED mode {new_mode}: split old {split_old} new {split_new}; newly split {newly_split}, healed {healed}; frame-answers gained {gained}, lost-or-changed {lost}, wrong {wrong}");
+    assert_eq!((lost, wrong), (0, 0));
+}

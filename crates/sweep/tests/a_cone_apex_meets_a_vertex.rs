@@ -706,6 +706,116 @@ fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {
     }
 }
 
+#[test]
+fn probe_the_witness_feet_against_the_closed_form() {
+    use geom::{Curve3, Surface};
+    use topo::{FaceContainment, curved_face_containment};
+    let eps = tol().eps();
+    let fine = geom_core::Band::new(0.5005 * eps, 1.001 * eps).unwrap();
+    let wide = geom_core::Band::linear(tol()).unwrap();
+    let tipped = |alpha: f64| {
+        forms(alpha)
+            .into_iter()
+            .find(|(form, _)| *form == "tipped")
+            .expect("the tipped form")
+            .1
+    };
+    let about = |axis: Vec3<f64>, by: f64| Affine3::rotation_about_axis(NORTH, axis, by);
+    let second = moved(
+        &tipped(50.0),
+        about(Vec3::new(0.0, 0.0, 1.0), 35.0_f64.to_radians()),
+    );
+    let Ok(BooleanResult::Body(shared)) =
+        intersect(&finished("a", tipped(20.0), tol()), &second, tol())
+    else {
+        panic!("the two cones share a body")
+    };
+    let shared = shared.body.into_body();
+    let generic = Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
+    let turned = moved(&shared, about(generic, 0.7)).into_body();
+    let ra = the_cone(20.0_f64.to_radians().tan());
+    let rb = moved_region(
+        the_cone(50.0_f64.to_radians().tan()),
+        about(Vec3::new(0.0, 0.0, 1.0), 35.0_f64.to_radians()),
+    );
+    let back = about(generic, 0.7).inverse();
+    let mut wrong = Vec::new();
+    for (pose, body) in [("as built", &shared), ("turned", &turned)] {
+        let faces = topo::query::all_faces(body);
+        let of = |f| -> Vec<topo::EdgeKey> {
+            faces
+                .iter()
+                .filter(|&&g| g != f)
+                .filter_map(|&g| topo::query::edges_between(body, f, g))
+                .flatten()
+                .collect()
+        };
+        let curve = |e| body.edge(e).unwrap().certified().unwrap();
+        let ends = |e| {
+            let (c, (t0, t1)) = (curve(e).carrier(), curve(e).params());
+            [(c.eval(t0), t0, 1.0), (c.eval(t1), t1, -1.0)]
+        };
+        let mut asked = 0;
+        for &face in &faces {
+            let Ok(cone @ Surface::Cone { .. }) = body.face_surface(face) else {
+                continue;
+            };
+            let place = |p, band| match curved_face_containment(body, face, p, band) {
+                Ok(Some(FaceContainment::In)) => Some(true),
+                Ok(Some(FaceContainment::Out)) => Some(false),
+                _ => None,
+            };
+            let own = of(face);
+            for edge in topo::query::all_edges(body) {
+                let Curve3::Circle(circle) = curve(edge).carrier() else {
+                    continue;
+                };
+                if own.contains(&edge) {
+                    continue;
+                }
+                for (at, t, way) in ends(edge) {
+                    let ruling = own.iter().any(|&e| {
+                        matches!(curve(e).carrier(), Curve3::Line(_))
+                            && ends(e).iter().any(|(p, ..)| (*p - at).norm() < 1e-7)
+                    });
+                    let on = |metres: f64| {
+                        let p = curve(edge)
+                            .carrier()
+                            .eval(t + way * metres / circle.radius());
+                        cone.foot(p).unwrap()
+                    };
+                    if !ruling {
+                        continue;
+                    }
+                    for off in [1.5, 2.0, 3.0, 5.0, 9.8, 20.0, 100.0, 1e4, 1e7] {
+                        let p = on(off * eps);
+                        let q = if pose == "turned" { back.transform_point(p) } else { p };
+                        let (a, b) = (ra(q), rb(q));
+                        // The face's own cone reads zero at its foot; the other's sign is the side.
+                        let other = if a.abs() < b.abs() { b } else { a };
+                        let truth = other > 0.0;
+                        for (bn, band) in [("fine", fine), ("wide", wide)] {
+                            let got = place(p, band);
+                            println!(
+                                "WITNESS\t{pose}\t{face:?}\t{edge:?}\t{off}ε\t{bn}\town {:.2e}\tother {:.3e}\ttruth {truth}\tdoor {got:?}",
+                                a.abs().min(b.abs()), other
+                            );
+                            if got.is_some_and(|g| g != truth) {
+                                wrong.push(format!("{pose} {face:?} {edge:?} {off}ε {bn}: door {got:?}, closed form {other:e}"));
+                            }
+                        }
+                        asked += 1;
+                    }
+                }
+            }
+        }
+        println!("FEET\t{pose}\t{asked}");
+        assert!(asked > 0, "{pose}: no foot asked");
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+
 /// **The body two tipped cones through one apex share is refused within
 /// a few splits.** Apertures 20 and 50, the second turned about `z` by
 /// half their sum, both tipped: their intersection's two cone faces
