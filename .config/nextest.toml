@@ -269,7 +269,7 @@ failure-output = "immediate-final"
 #    0.41 s  topo injective::quadric::rows::walls_of_one_curvature_are_read_at_no_depth
 #    0.70 s  topo injective::quadric::rows::walls_that_change_sides_along_the_edge_are_parted_only_beside_the_change
 #    0.42 s  topo injective::quadric::rows::walls_that_cross_off_the_edge_are_parted_only_short_of_the_crossing
-#   BODYTIME s  sweep::all self_intersection_proves_injectivity::a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls
+#   14.2 s  sweep::all self_intersection_proves_injectivity::a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls
 # A tied vertex kept as a fact, each body in four poses through a boolean
 # or a split and tier 3 (this box, debug):
 #    0.41 s  sweep::all a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices
