@@ -4051,15 +4051,15 @@ fn clear_picks_button(
     picked: Picked,
     withheld: Option<&str>,
 ) -> bool {
-    crate::widgets::losing(ui, "clear picks", (), |ui| {
-        let button = ui.add_enabled(count > 0, egui::Button::new("Clear picks"));
-        if count > 0 {
-            button.on_hover_text(picked.drops())
-        } else {
-            let why = withheld.unwrap_or(NONE_PICKED);
-            button.on_disabled_hover_text(format!("{why}, so there is nothing to clear"))
-        }
-    })
+    let button = ui.add_enabled(count > 0, egui::Button::new("Clear picks"));
+    if count > 0 {
+        button.on_hover_text(picked.drops()).clicked()
+    } else {
+        let why = withheld.unwrap_or(NONE_PICKED);
+        button
+            .on_disabled_hover_text(format!("{why}, so there is nothing to clear"))
+            .clicked()
+    }
 }
 
 /// **The creation forms' own widgets, driven** —
