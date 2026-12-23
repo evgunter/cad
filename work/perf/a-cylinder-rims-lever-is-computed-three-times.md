@@ -2,10 +2,11 @@
 id: a-cylinder-rims-lever-is-computed-three-times
 kind: issue
 title: A cylinder rim's lever is computed three times on one edge, a fifth of validate
-status: open
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: C
+closed: 2026-12-22
 ---
 
 
@@ -23,3 +24,11 @@ Read it once per rim and pass the number. The value, the margins and the
 order of the decisions stay as they are.
 
 Measured with `tools/scn/count.sh` on the branch `analysis/speed/daily`.
+
+## Closed
+
+`cylinder_boundary`, `sphere_boundary` and `torus_classify` read the lever
+once per rim. Instructions per iteration at `f80a820d87`, before and after:
+`validate` 16,977,586 to 14,147,711 (-16.7%), `revolve` 25,721,692 to
+22,894,284 (-11.0%); `extrude` and the union, which read no cylinder rim
+here, are unchanged.

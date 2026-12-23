@@ -31,6 +31,7 @@ workflow lint ignores that one message until one does. The P0
 stays open until the latency alarm reads green. Letter **S**. Tier **single
 review, FULL**: a workflow key nobody here has used, and a wrong one cancels
 other programs' probes. (PERF orchestrator)
+
 ## 2026-12-23: a daily orchestrator takes the track
 
 At Ev's request (in chat, 2026-12-23) one session holds VIGIL from today and
@@ -60,3 +61,9 @@ against both logs and `analysis/speed/daily` first.
 skips, P4 E (the walk is about 22 minutes, so the answer is to say plainly
 that the nightly holds it); the README basename match, P4 E; no corpus
 document holds a datum, P3 M (a node kind no corpus row reads).
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+- 2026-12-23 — (VIGIL orchestrator) PR 9865: a full-suite leg of the nightly runs under a 12 GB memory cap with 20 GB of swap, so a test that outgrows the runner ends as one named red and not as a lost leg; the budget goes from 105 to 180 minutes and the 1e-6 row runs as two shards. The scheduled night of 12-23 is its first measurement. The runaway rows themselves are GREEN's `main-red-the-composed-tour-interval-rows-outgrow-a-hosted-runner` (P1). Verified locally (actionlint, shellcheck, the scripts' selftests, two workflow gates), not on hosted CI.
