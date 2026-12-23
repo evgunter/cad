@@ -1,0 +1,8 @@
+# Draws, 2026-12-23 (one byte pair per fork, `od -An -N2 -tu1 /dev/urandom`)
+
+| fork | arm byte | designers | label byte | A | B |
+|---|---|---|---|---|---|
+| corners | 112 | two | 123, odd | Fable | Opus |
+| split-wall | 113 | two | 197, odd | Fable | Opus |
+
+Exact versions are added when the reports arrive.
