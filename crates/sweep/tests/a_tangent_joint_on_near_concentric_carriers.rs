@@ -143,23 +143,20 @@ fn a_cusp_whose_walls_part_definitely_builds_legal() {
 /// profile records as no tangent joint, they lie within the band of each
 /// other as far as they run, and the join refuses its sliver.
 ///
-/// Read at ε of 1e-9 and over. The carriers' crossing stands off the
-/// stored joint by its rounding over the turn, `1e-16/√(2gd)`: 2e-10 at
-/// `g = 20ε` for ε 1e-12, two hundred of its bands, which the profile
-/// rightly reads as a second crossing at any `d` a unit arc allows.
+/// `g = 20ε` is read at ε of 1e-9 and over: at 1e-12 the `f64` profile
+/// refuses it, the carriers' crossing standing off the stored joint by
+/// its rounding over the turn, `1e-16/√(2gd)` = 2e-10.
 #[test]
 fn a_joint_at_a_crossing_is_the_corner_its_walls_part_by() {
     let eps = Tol::witness().eps();
-    if eps < 1e-9 {
-        println!("SKIPPED at ε = {eps:e}: no `f64` profile holds the joint at its crossing");
-        return;
-    }
     let d: f64 = 0.01;
-    for (g, builds) in [(20.0 * eps, true), (0.5 * eps, false)] {
-        // The crossing's angle from its half's sine: `1 − cos` in `g`, off
-        // which the joint stands where it is to its last bits at every ε.
-        let past = (2.0 * g * (1.0 - d) + g * g) / (2.0 * d);
-        let at = -2.0 * (past / 2.0).sqrt().asin();
+    let mut gaps = vec![(0.5 * eps, false)];
+    if eps >= 1e-9 {
+        gaps.push((20.0 * eps, true));
+    }
+    for (g, builds) in gaps {
+        let r2 = 1.0 - d + g;
+        let at = -((1.0 + d * d - r2 * r2) / (2.0 * d)).acos();
         for sweep in [-0.8, 0.8] {
             let what = format!("g = {g:e}, sweep {sweep}");
             let (v, lifted) = validated(&joint_loop(d, g, at, 1.0, sweep));
