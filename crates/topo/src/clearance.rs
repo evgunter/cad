@@ -8420,9 +8420,60 @@ fn apart_by_support(
             Ok(Sign::Positive)
         )
     };
+    static EARLY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *EARLY.get_or_init(|| std::env::var("RW_DIR").as_deref() == Ok("1")) {
+        let mut best: Option<(Vec3<f64>, Interval)> = None;
+        for which in 0..5 {
+            let Some(n) = support_direction((x, a), (y, b), which) else {
+                continue;
+            };
+            let Some(gap) = support_gap(ha, hb, n) else {
+                continue;
+            };
+            let first = best.is_none();
+            let now = best.map_or((n, gap), |p| further(p, (n, gap)));
+            if (first || now.1.lo().to_bits() != best.unwrap_or(now).1.lo().to_bits())
+                && apart(now.1)
+            {
+                return true;
+            }
+            best = Some(now);
+        }
+        return best.is_some_and(|five| search && apart(searched_separation(ha, hb, five, apart)));
+    }
     support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
         apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
     })
+}
+
+/// Probe: one of [`support_separation`]'s five directions.
+fn support_direction(
+    (x, a): (&Surface<Interval>, Cell),
+    (y, b): (&Surface<Interval>, Cell),
+    which: usize,
+) -> Option<Vec3<f64>> {
+    let normal = |s: &Surface<Interval>, c: Cell| {
+        let (u, v) = centre(c.u, c.v);
+        let n = s.point_normal(u, v);
+        Some(Vec3::new(mid_of(n.x), mid_of(n.y), mid_of(n.z)))
+    };
+    let axis = |s: &Surface<Interval>| {
+        s.axis_line().map(|l| {
+            let d = l.dir.get();
+            Vec3::new(mid_of(d.x), mid_of(d.y), mid_of(d.z))
+        })
+    };
+    match which {
+        0 => normal(x, a),
+        1 => normal(y, b),
+        2 => Some(Vec3::new(
+            mid_of(b.enc.x) - mid_of(a.enc.x),
+            mid_of(b.enc.y) - mid_of(a.enc.y),
+            mid_of(b.enc.z) - mid_of(a.enc.z),
+        )),
+        3 => axis(x),
+        _ => axis(y),
+    }
 }
 
 /// Whether one of the distance path's clears past the box and the

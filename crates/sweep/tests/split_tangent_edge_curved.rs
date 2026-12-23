@@ -494,7 +494,21 @@ fn a_near_graze_of_a_cylinder_never_answers_wrongly() {
             };
             for s in [1.0, -1.0] {
                 let label = format!("δ = {d:e}, inside = {inside}, s = {s}");
-                let Ok(res) = split(&disc, &plane((0.0, off), (0.0, s)), Tol::witness()) else {
+                let at = std::time::Instant::now();
+                let res = split(&disc, &plane((0.0, off), (0.0, s)), Tol::witness());
+                eprintln!(
+                    "NG {label} {:.2}s {}",
+                    at.elapsed().as_secs_f64(),
+                    match &res {
+                        Ok(r) => format!(
+                            "above {} below {}",
+                            r.above.body().is_some(),
+                            r.below.body().is_some()
+                        ),
+                        Err(e) => format!("{e:?}").chars().take(400).collect(),
+                    }
+                );
+                let Ok(res) = res else {
                     continue;
                 };
                 let opt = |x: f64| (x > 0.0).then_some(x);
