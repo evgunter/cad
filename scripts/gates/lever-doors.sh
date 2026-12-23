@@ -3,7 +3,7 @@
 # number or point. ONE home; ci.yml's `lint` job runs every gate in this
 # directory.
 #
-# THE RULE it serves (`crates/geom-core/README.md`, "Float rounding"): a
+# THE RULE it serves (`crates/geom-core/README.md`, "Levers and extents"): a
 # verdict's lever arm is built only from its sources, and the consumed
 # extent it is read off "never from a length a caller vouches for".
 #
@@ -51,7 +51,7 @@
 # type. A test may hand a door its stated scale.
 #
 # WHAT IT DOES NOT HOLD, which review and the residue row
-# (`work/oneround/lever-doors-pinned-sites-await-a-geometry-read.md`)
+# (`work/lever/lever-doors-pinned-sites-await-a-geometry-read.md`)
 # carry:
 #  - a WRAPPER: a `pub fn` in a counted file that takes a number or a
 #    point and hands it to its counted site is callable from any file,
