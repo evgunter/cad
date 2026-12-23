@@ -67,8 +67,12 @@ so the plane case above is not always read either.
 `embed/contact-depth`, the same body is `Embedded` in all four poses, at
 the default ε, 1e-6 and 1e-12. Its pin is restated:
 `crates/sweep/tests/a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn.rs`.
-Which of main's merged changes reads the horn is not traced. The finding
-above, a horn on a curved face's chart, is untouched by this and stays open.
+Main `e0bf0052da` alone holds it too, so the branch changes nothing here.
+The reading is `present_plane_corner`'s `horn`, from the corner's one tied
+end by `lens_leaves` (PR 9069): with that one call answering unread, main
+refuses the body in all four poses on the pair above, 6v1 against 8v1 at
+11v1, and still parts the tied pair. The finding above, a horn on a curved
+face's chart, is untouched by this and stays open.
 
 ## A rounding can type the refusal `Structural`
 

@@ -2944,7 +2944,7 @@ fn corner_depth(
         zero: p.zero.clone(),
         corner: p.corner,
         cache: Cache::default(),
-        origin: p.origin.clone(),
+        origin: p.origin,
     };
     let Some(here) = cornered(psi, &point, (s, t), band) else {
         return Depth::Split;
@@ -70540,7 +70540,7 @@ mod lens_reading_rows {
             };
             let at_v = [iv0(0.0), iv0(0.0)];
             let v = LensVertex::tied(piece.boundary, key(11), at_v, (key(1), key(2)), [None; 2])
-                .expect("tied at V");
+                .unwrap();
             lens_leaves(o, &reach, &h, (v3(0.0, 1.0, 0.0), 1.0), &[v], band()).is_ok()
         };
         for (eps, reads) in [(1.0, false), (9.0, false), (11.0, true)] {
