@@ -28,6 +28,32 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
+# The viewer driven through a commit and what it then selects or focuses, and
+# the every-op roster read for which creations select (this box, opt 1, alone):
+#   0.55 s  viewer::all drive::one_reader::a_blends_size_is_typed_over
+#   0.47 s  viewer::all drive::one_reader::a_clicked_steps_number_is_typed_over
+#   0.26 s  viewer::all drive::one_reader::a_datum_button_says_the_world_with_an_assertion_selected
+#   0.41 s  viewer::all drive::one_reader::a_redo_keeps_an_unfinished_outline
+#   0.29 s  viewer::all drive::one_reader::a_redo_leaves_what_was_selected_since_the_undo
+#   0.67 s  viewer::all drive::one_reader::a_variables_value_is_typed_over
+#   0.42 s  viewer::all drive::one_reader::an_extrudes_distance_is_typed_over
+#   0.51 s  viewer::all drive::one_reader::undo_and_redo_carry_the_selection_with_the_press
+#   0.31 s  viewer::all one_reader_review::driven::a_datum_can_be_made_right_after_an_assertion
+#   0.34 s  viewer::all one_reader_review::driven::a_field_focused_again_after_an_escape_opens_on_its_value
+#   0.23 s  viewer::all one_reader_review::driven::a_focused_number_escapes_clicks_and_tabs
+#   1.10 s  viewer::all one_reader_review::driven::a_number_typed_on_the_focused_fields_first_frame_is_kept
+#   0.33 s  viewer::all one_reader_review::driven::a_part_added_keeps_an_unfinished_outline
+#   0.40 s  viewer::all one_reader_review::driven::a_steps_focused_number_escapes_and_tabs
+#   0.31 s  viewer::all one_reader_review::driven::an_undone_boolean_leaves_no_selection_on_a_gone_node
+#   3.15 s  viewer::all one_reader_review::driven::every_pair_of_tools_leaves_one_open
+#   0.22 s  viewer::all one_reader_review::driven::tab_commits_the_focused_number
+#   0.27 s  viewer::all one_reader_review::driven::a_mate_let_go_of_by_a_new_plane_stays_said
+#   0.30 s  viewer::all one_reader_review::driven::a_redone_place_does_not_select_the_placement
+#   0.42 s  viewer::all one_reader_review::driven::each_redo_selects_what_its_press_made_over_a_pick_between
+#   0.22 s  viewer::all drive::one_reader::commit_assertion_selects_the_requirement
+#   0.31 s  viewer::all drive::one_reader::commit_boolean_selects_the_union
+#   0.30 s  viewer::all drive::one_reader::commit_pattern_then_commit_projection_select_what_each_made
+#   0.32 s  viewer::all node_labels::every_create_gesture_selects_the_node_it_makes
 # The revolved notch in five poses at the door, three pairs and the whole, and with its rim inside the band (this box, opt 1, ε 1e-9, each alone):
 #    1.3 s  topo revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
 #    2.1 s  topo revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
@@ -205,6 +231,20 @@ failure-output = "immediate-final"
 #    1.34 s  viewer::all drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door
 #    1.05 s  viewer app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile
 #    0.90 s  viewer app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back
+# What the picture and the row show of a focused mate's seats, each row the
+# whole app over two placed blocks (local debug run alone):
+#    0.57 s  viewer app::properties_pane_tests::mate_marks::a_corner_on_the_outline_is_found_with_the_pointer_on_it
+#    0.64 s  viewer app::properties_pane_tests::mate_marks::a_frame_mates_point_seat_is_marked_as_its_axis_is
+#    0.45 s  viewer app::properties_pane_tests::mate_marks::a_hidden_corner_is_not_taken_through_the_solid
+#    0.87 s  viewer app::properties_pane_tests::mate_marks::a_landed_mates_seats_are_marked_when_its_row_is_focused
+#    0.55 s  viewer app::properties_pane_tests::mate_marks::a_mate_row_does_not_spell_the_address_of_what_it_holds
+#    0.77 s  viewer app::properties_pane_tests::mate_marks::a_plane_mates_two_faces_are_lit_in_one_role
+#    0.50 s  viewer app::properties_pane_tests::mate_marks::a_short_edge_keeps_its_middle_while_a_point_seat_is_empty
+#    0.45 s  viewer app::properties_pane_tests::mate_marks::a_vertex_is_found_from_further_off_while_a_point_seat_is_empty
+#    0.45 s  viewer app::properties_pane_tests::mate_marks::a_vertex_is_not_found_from_further_off_under_a_plane_mate
+#    0.28 s  viewer app::properties_pane_tests::mate_marks::a_seat_whose_corner_is_gone_is_told_from_one_that_is_lit
+#    0.60 s  viewer app::properties_pane_tests::mate_marks::a_small_round_rim_is_picked_while_a_point_seat_is_empty
+#    0.53 s  viewer app::properties_pane_tests::mate_marks::an_empty_point_seats_vertices_are_drawn
 # The failure callouts drawn still, over windows and failures (local
 # debug run alone):
 #    17.8 s  viewer app::properties_pane_tests::no_seeded_layout_of_failures_takes_a_second_pass_at_rest
@@ -1550,10 +1590,15 @@ failure-output = "immediate-final"
 # and Interval, every face of each union asked of the embedding door
 # (hosted, alone, four readings from 6.8 s to 14.8 s, PR 9515):
 #   14.8 s  sweep::all rest_nested_strut::a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose
-# A thin slab's end faces read whole: five slabs in five poses at f64 and at
-# Interval, each asked whole at the doors' pair budget (hosted, PR 9513's
-# kernel job, alone, the fastest of three):
-#    4.26 s  sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose
+# A thin slab's end faces read whole: five slabs in five poses, a row per
+# scalar, each asked whole at the doors' pair budget, and two pairs of each
+# mirrored slab at the band's edge asked alone; and one slab extruded turned
+# at the band's edge, three pairs asked alone. The part asks at the band's
+# edge, which no cut decides, are most of the cost (local dev, opt 1, each
+# alone, a 4-vCPU box):
+#   20.6 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose
+#   28.1 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval
+#    1.3 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one
 # The buried-body rows (a body seat selects its material): each builds
 # its blocks or its loft and asks the clearance at `Interval`, the
 # nested ones reading the containment door on the `f64` rebuild (local
@@ -1854,6 +1899,8 @@ not (
   (binary_id(viewer::all) & test(=instance_authoring::every_unresolved_part_badge_meets_the_refusal_standard)) |
   (binary_id(viewer::all) & (test(=drive::document_name_and_checks_window::escape_putting_back_refused_text_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_abandoning_a_value_drag_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_during_an_orbit_leaves_checks_open) | test(=drive::document_name_and_checks_window::every_escape_read_is_the_escape_modules))) |
   (binary_id(viewer::all) & test(=drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door)) |
+  (binary_id(viewer::all) & (test(=one_reader_review::driven::a_mate_let_go_of_by_a_new_plane_stays_said) | test(=one_reader_review::driven::a_redone_place_does_not_select_the_placement) | test(=one_reader_review::driven::each_redo_selects_what_its_press_made_over_a_pick_between) | test(=drive::one_reader::a_blends_size_is_typed_over) | test(=drive::one_reader::a_clicked_steps_number_is_typed_over) | test(=drive::one_reader::a_datum_button_says_the_world_with_an_assertion_selected) | test(=drive::one_reader::a_redo_keeps_an_unfinished_outline) | test(=drive::one_reader::a_redo_leaves_what_was_selected_since_the_undo) | test(=drive::one_reader::a_variables_value_is_typed_over) | test(=drive::one_reader::an_extrudes_distance_is_typed_over) | test(=drive::one_reader::undo_and_redo_carry_the_selection_with_the_press) | test(=one_reader_review::driven::a_datum_can_be_made_right_after_an_assertion) | test(=one_reader_review::driven::a_field_focused_again_after_an_escape_opens_on_its_value) | test(=one_reader_review::driven::a_focused_number_escapes_clicks_and_tabs) | test(=one_reader_review::driven::a_number_typed_on_the_focused_fields_first_frame_is_kept) | test(=one_reader_review::driven::a_part_added_keeps_an_unfinished_outline) | test(=one_reader_review::driven::a_steps_focused_number_escapes_and_tabs) | test(=one_reader_review::driven::an_undone_boolean_leaves_no_selection_on_a_gone_node) | test(=one_reader_review::driven::every_pair_of_tools_leaves_one_open) | test(=one_reader_review::driven::tab_commits_the_focused_number) | test(=drive::one_reader::commit_assertion_selects_the_requirement) | test(=drive::one_reader::commit_boolean_selects_the_union) | test(=drive::one_reader::commit_pattern_then_commit_projection_select_what_each_made))) |
+  (binary_id(viewer::all) & test(=node_labels::every_create_gesture_selects_the_node_it_makes)) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::a_still_frame_with_failures_shown_takes_one_pass) | test(=app::properties_pane_tests::a_failed_elbow_with_a_tube_mated_to_it_is_still_in_a_narrow_viewport) | test(=app::properties_pane_tests::no_seeded_layout_of_failures_takes_a_second_pass_at_rest) | test(=app::properties_pane_tests::a_callout_near_each_edge_of_the_viewport_is_still) | test(=app::properties_pane_tests::the_overflow_line_does_not_depend_on_the_window_before))) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile) | test(=app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back))) |
   (binary_id(viewer::all) & (test(=failure_site::a_folds_accumulated_shell_lights_its_members_faces) | test(=failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader))) |
@@ -2169,6 +2216,7 @@ not (
   (binary_id(viewer) & (test(=app::properties_pane_tests::an_offer_an_earlier_op_of_its_frame_outran_is_dropped_and_said) | test(=app::properties_pane_tests::refused_slot_entry::the_range_buttons_grey_from_the_admission_door) | test(=app::properties_pane_tests::profile_editor_fields::a_held_step_field_lights_its_wall) | test(=app::properties_pane_tests::profile_editor_fields::a_held_steps_note_is_not_said_while_no_focus_is_built))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::squares_drawn_on_the_held_face_leave_it_held_and_resolving)) |
   (binary_id(viewer) & test(=app::properties_pane_tests::every_tool_opens_from_its_activation_button)) |
+  (binary_id(viewer) & (test(=app::properties_pane_tests::mate_marks::a_corner_on_the_outline_is_found_with_the_pointer_on_it) | test(=app::properties_pane_tests::mate_marks::a_frame_mates_point_seat_is_marked_as_its_axis_is) | test(=app::properties_pane_tests::mate_marks::a_hidden_corner_is_not_taken_through_the_solid) | test(=app::properties_pane_tests::mate_marks::a_landed_mates_seats_are_marked_when_its_row_is_focused) | test(=app::properties_pane_tests::mate_marks::a_mate_row_does_not_spell_the_address_of_what_it_holds) | test(=app::properties_pane_tests::mate_marks::a_plane_mates_two_faces_are_lit_in_one_role) | test(=app::properties_pane_tests::mate_marks::a_short_edge_keeps_its_middle_while_a_point_seat_is_empty) | test(=app::properties_pane_tests::mate_marks::a_seat_whose_corner_is_gone_is_told_from_one_that_is_lit) | test(=app::properties_pane_tests::mate_marks::a_small_round_rim_is_picked_while_a_point_seat_is_empty) | test(=app::properties_pane_tests::mate_marks::a_vertex_is_found_from_further_off_while_a_point_seat_is_empty) | test(=app::properties_pane_tests::mate_marks::a_vertex_is_not_found_from_further_off_under_a_plane_mate) | test(=app::properties_pane_tests::mate_marks::an_empty_point_seats_vertices_are_drawn))) |
   (binary_id(viewer::all) & test(=combine_ops::a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step)) |
   (binary_id(viewer) & test(=app::properties_pane_tests::the_picture_stands_before_the_node_a_re_pick_is_open_on)) |
   (binary_id(viewer::all) & (test(=combine_ops::a_subtractions_kept_body_re_picks_onto_another_member_at_its_index) | test(=combine_ops::a_re_pick_stands_before_its_node_with_each_upstream_bodys_covers) | test(=blend_authoring::a_live_fillets_edges_re_pick_on_its_input_as_it_stood) | test(=assertion_tool::a_measures_face_re_picks_and_the_measure_lands))) |
@@ -2331,6 +2379,8 @@ not (
   (binary_id(sweep::all) & test(=band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds)) |
   (binary_id(sweep::all) & test(=rest_nested_strut::a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose)) |
+  (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval)) |
+  (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one)) |
   (binary_id(editor-core::all) & (test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk) | test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open))) |
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_moving_caps_turn_holds_its_members))) |
   (binary_id(sweep::all) & test(=a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes)) |
