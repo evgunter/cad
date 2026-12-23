@@ -2,10 +2,12 @@
 id: a-second-press-on-the-product-door-deletes-the-body
 kind: issue
 title: A fast second press on Add to the product deletes the body and its copy
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
+closed: 2026-12-23
+pr: 9997
 ---
 
 ## Finding
@@ -40,3 +42,8 @@ the body straight out again.
 A second press made after "Take out of the product" is painted lands on
 that button, as it is drawn there. It takes the body out, which an undo
 puts back. That stays: the person presses what is drawn.
+
+## Closed (2026-12-23)
+
+PR 9997. A hold block draws in ids of its own, and each control that loses
+something has an id made from what it loses.

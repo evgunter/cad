@@ -15892,7 +15892,8 @@ mod properties_pane_tests {
         let (session, _, elbow) = tube_and_elbow();
         let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
         driven.select(Selection::Node(elbow));
-        let at = Driven::only(&driven.quiet(), crate::recourse::ADD_TO_THE_PRODUCT);
+        let door = placing(&driven, elbow);
+        let at = Driven::only(&driven.quiet(), &door);
         driven.hovered(at);
         let press = |pressed| egui::Event::PointerButton {
             pos: at,
@@ -15947,7 +15948,8 @@ mod properties_pane_tests {
         let (session, _, elbow) = tube_and_elbow();
         let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
         driven.select(Selection::Node(elbow));
-        let at = Driven::only(&driven.quiet(), crate::recourse::ADD_TO_THE_PRODUCT);
+        let door = placing(&driven, elbow);
+        let at = Driven::only(&driven.quiet(), &door);
         driven.hovered(at);
         driven.app.perform_batch(vec![
             SessionOp::Place {
