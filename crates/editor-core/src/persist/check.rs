@@ -695,7 +695,7 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 }
 
 /// The first line of a profile, in id order, no door could have written,
-/// then the first revolve whose line is not one of its own profile
+/// then the first revolve whose line is not in its profile's coordinates
 /// ([`Walk::Line`]). A line along a piece whose step was dropped since
 /// loads, and refuses at evaluation.
 fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
@@ -706,11 +706,10 @@ fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         })
     });
     shape.or_else(|| {
-        snapshot.nodes.iter().find_map(|(&id, node)| {
-            Some(SnapshotError::AxisLine {
-                node: snapshot.spoken(id),
-                fault: snapshot.line_fault(id, node)?,
-            })
+        let (id, fault) = snapshot.first_line_fault()?;
+        Some(SnapshotError::AxisLine {
+            node: snapshot.spoken(id),
+            fault,
         })
     })
 }
@@ -1473,7 +1472,7 @@ pub enum SnapshotError {
         /// Why.
         fault: crate::LineFault,
     },
-    /// A revolve whose line is not one of its own profile — the edit
+    /// A revolve whose line is not in its profile's coordinates — the edit
     /// doors' [`crate::EditError::AxisLine`].
     AxisLine {
         /// The revolve.
@@ -2695,6 +2694,7 @@ mod tests {
             OutputSignature,
             Selection,
             Pose,
+            Line,
             DefinitionRead,
             ObservedRead,
             DefinitionCycle,
@@ -2720,6 +2720,7 @@ mod tests {
             | Walk::OutputSignature
             | Walk::Selection
             | Walk::Pose
+            | Walk::Line
             | Walk::DefinitionRead
             | Walk::ObservedRead
             | Walk::DefinitionCycle

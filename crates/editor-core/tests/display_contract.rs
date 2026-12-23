@@ -1011,6 +1011,8 @@ test_utils::f6_variants! {
         SelectionShape,
         SelectionBody,
         PoseShape,
+        LineShape,
+        AxisLine,
         ReadCycle,
         WitnessSite,
         WitnessOnMissingNode,
@@ -1185,6 +1187,27 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 fault: editor_core::pose::PoseFault::DoubleFlip,
             },
             vec!["is not a pose a door writes", "flips a flip"],
+        ),
+        (
+            SnapshotError::LineShape {
+                var: editor_core::SpokenVar::new(editor_core::VarId::new(0, 7), None),
+                fault: editor_core::LineFault::Unminted {
+                    step: editor_core::StepId::new(0, 8),
+                },
+            },
+            vec!["is not a line of a profile a door writes", "mint log"],
+        ),
+        (
+            SnapshotError::AxisLine {
+                node: held(5, "Revolve"),
+                fault: editor_core::LineFault::OtherProfile {
+                    of: editor_core::RecipeNodeId::new(0, 6),
+                },
+            },
+            vec![
+                "Revolve 000000000005 cannot turn about its line",
+                "not in the coordinates of the profile being turned",
+            ],
         ),
         (
             SnapshotError::ReadCycle { at: absent(9) },
@@ -2787,7 +2810,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
         arg: StepArg::CenterX,
     };
     let scalar_slot = SlotId::Radius;
-    let component_slot = SlotId::Origin(editor_core::Axis3::X);
+    let component_slot = SlotId::AxisLine(editor_core::LineMove::SlideX);
     let banned = [
         test_utils::f6::variant_identifier(&profile_slot),
         test_utils::f6::variant_identifier(&StepArg::CenterX),
@@ -2814,7 +2837,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
         (
             component_slot,
             Dimension::Scalar,
-            &["slot origin x", "got a scalar"][..],
+            &["slot axis slide x", "got a scalar"][..],
         ),
     ] {
         assert_f6(
@@ -2892,6 +2915,7 @@ test_utils::f6_variants! {
         StrandedSelection,
         StrandedAppearance,
         StrandedRead,
+        StrandedAxis,
         StrandedSpace,
         ProductOutsideWorld,
         ValueDropped,
@@ -2988,6 +3012,22 @@ fn maintenance_display_says_what_the_edit_did() {
                 "Fillet 000000000005's target reads #0:0000000000070000",
                 "this edit deleted with its operation",
                 "until the target reads a live value",
+            ],
+        ),
+        (
+            Maintenance::StrandedAxis {
+                node: held(5, "Revolve"),
+                of: held(7, "Profile"),
+                piece: editor_core::DrawnPiece {
+                    step: editor_core::StepId::new(0, 8),
+                    role: profile::PieceRole::Leg,
+                    member: Vec::new(),
+                },
+            },
+            vec![
+                "Revolve 000000000005's axis runs along a leg that this edit took from \
+                 Profile 000000000007",
+                "refuses until its axis is another line",
             ],
         ),
         (

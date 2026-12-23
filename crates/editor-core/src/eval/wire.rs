@@ -599,7 +599,8 @@ where
             let results = &seat_view(O::Profile)?;
             constructed(wire_revolve(
                 id,
-                (doc, *axis),
+                doc,
+                (*axis, &seat_view(O::AxisLine)?),
                 at(O::Profile, *profile)?,
                 results,
                 vals,
@@ -1844,7 +1845,8 @@ fn slot_count<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> i64 {
 /// **The line a revolve turns about**, in its profile's coordinates:
 /// the one reading its body ([`wire_revolve`]) and its `axis` output
 /// ([`pose`]) share. A line along a piece is the piece's own start and
-/// ray, as the finished outline drew them; an axis moved is through the
+/// ray, as its profile's finished outline drew them, read in `results`,
+/// the view of the seat the line is read at; an axis moved is through the
 /// point its slides reach, `vals` holding its numbers, along the axis
 /// turned by its spin.
 ///
@@ -1853,10 +1855,10 @@ fn slot_count<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> i64 {
 /// [`NodeErrorKind::UnresolvedRead`] for a line the document does not
 /// hold, and [`NodeErrorKind::AxisPiece`] for a piece the profile does
 /// not draw.
-fn revolve_axis<T: Decide>(
+fn revolve_axis<T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<ProfileProgram>,
     axis: crate::VarId,
-    drawn: &ProfileValue<T>,
+    results: &View<'_, T>,
     vals: &SlotValues<T>,
 ) -> Result<RevolveAxis<T>, NodeErrorKind> {
     use crate::pose2::{LineMove, Pose2Def, SketchAxis};
@@ -1868,11 +1870,15 @@ fn revolve_axis<T: Decide>(
     };
     Ok(match line {
         Pose2Def::Along { piece } => {
-            let Some((origin, ray)) = drawn.lines.along(piece) else {
-                return Err(NodeErrorKind::AxisPiece {
-                    piece: piece.clone(),
-                });
+            let gone = || NodeErrorKind::AxisPiece {
+                piece: piece.clone(),
             };
+            let at = doc.profile_of_step(piece.step).ok_or_else(gone)?;
+            let drawn = &value_as(results, at, super::family::PROFILE)?.payload;
+            let ValuePayload::Profile(drawn) = drawn else {
+                return Err(gone());
+            };
+            let (origin, ray) = drawn.lines.along(piece).ok_or_else(gone)?;
             RevolveAxis {
                 origin,
                 dir: ray.get(),
@@ -2584,21 +2590,19 @@ fn wire_extrude<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
 // bound of its own
 fn wire_revolve<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
-    (doc, axis): (&crate::doc::Doc<ProfileProgram>, crate::VarId),
+    doc: &crate::doc::Doc<ProfileProgram>,
+    (axis, axis_results): (crate::VarId, &View<'_, T>),
     profile: RecipeNodeId,
     results: &View<'_, T>,
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
-    let drawn = operand(results, profile, super::family::PROFILE, |v| {
-        match &v.payload {
-            ValuePayload::Profile(drawn) => Some(drawn),
-            _ => None,
-        }
+    operand(results, profile, super::family::PROFILE, |v| {
+        matches!(v.payload, ValuePayload::Profile(_)).then_some(())
     })?;
-    // The kernel's `RevolveAxis` and a line of the profile are both in
-    // the profile's own 2-D coordinates, so the wiring is the identity.
-    let axis2 = revolve_axis(doc, axis, drawn, vals)?;
+    // The kernel's `RevolveAxis` and the line are both in the profile's
+    // own 2-D coordinates, so the wiring is the identity.
+    let axis2 = revolve_axis(doc, axis, axis_results, vals)?;
     let b = band(tol)?;
     // Kernel contract: exactly-full must SAY Full. Anything else wires
     // Partial and the kernel's own classification rules on it.

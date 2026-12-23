@@ -3,14 +3,15 @@
 //! # No schema version, on purpose
 //!
 //! This format carries NO hand-maintained schema version, no migration
-//! chain and no bump-coordination convention. Every checked-in document
-//! is a regenerable artifact (the tour writes the corpus; the fixtures
-//! re-bless from their authoring functions), so a format change needs no
-//! version and no coordination. A spelling that a saved document may
-//! still hold is read where it stands, by the vocabulary it uses:
-//! [`older`] lists each one and what it stands for. Versioning returns
-//! as Band-4 work the day a document ships to someone
-//! (`docs/DESIGN.md`, the Band 4 roadmap line).
+//! chain and no bump-coordination convention. Schema breaks are not at
+//! all a problem, because this is not released yet: no document exists
+//! outside this repository, and every checked-in document is a
+//! regenerable artifact (the tour writes the corpus; the fixtures
+//! re-bless from their authoring functions). A format change therefore
+//! needs no version, no migration and no coordination — regenerate the
+//! corpus and move on. Versioning returns as Band-4 work the day a
+//! document ships to someone (`docs/DESIGN.md`, the Band 4 roadmap
+//! line).
 //!
 //! What stays is one door for the VOCABULARY question: a file this
 //! build cannot read refuses TYPED ([`PersistError::Unreadable`]) with
@@ -144,7 +145,6 @@ pub(crate) mod check;
 pub mod hexbytes;
 pub(crate) mod jsontext;
 pub(crate) mod nesting;
-mod older;
 pub(crate) mod pairs;
 /// The refusal channel. `pub(crate)` for its `record` alone: the
 /// display-unit door that records into it is `crate::expr`'s, outside
@@ -160,8 +160,8 @@ use std::collections::BTreeMap;
 use geom_core::tolerance::{Tolerance, ToleranceError};
 
 use crate::ident::DocumentId;
-use crate::node::RecipeNodeId;
-use crate::program::ProfileDoc;
+use crate::node::{Node, RecipeNodeId};
+use crate::program::{ProfileDoc, ProfileProgram};
 use crate::sentence::{Labelled, Labels, Staged};
 use crate::var::{Var, VarId};
 use geom_core::Tol;
@@ -187,16 +187,15 @@ struct FileBody {
 /// so the two halves spell one format. [`Self::into_unchecked`] names
 /// every field of both, so neither gains a FIELD the other lacks; the
 /// field attributes (`with`, `default` here, `skip_serializing_if` on
-/// `Doc`) are kept in step by hand. The one type that differs is a
-/// node's, which also reads the spellings [`older`] lists. A refusal says the type the file
+/// `Doc`) are kept in step by hand. A refusal says the type the file
 /// spells (`expected struct Doc`), as it did when `Doc` read itself.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields, expecting = "struct Doc")]
 struct SnapshotWire {
     id: DocumentId,
     mint: crate::mint::Mint,
-    #[serde(deserialize_with = "strict::nodes::deserialize")]
-    nodes: BTreeMap<RecipeNodeId, older::NodeWire>,
+    #[serde(with = "strict::nodes")]
+    nodes: BTreeMap<RecipeNodeId, Node<ProfileProgram>>,
     #[serde(with = "strict::vars")]
     vars: BTreeMap<VarId, Var>,
     #[serde(default, with = "strict::var_names")]
@@ -221,9 +220,9 @@ impl SnapshotWire {
     fn into_unchecked(self) -> ProfileDoc {
         let Self {
             id,
-            mut mint,
+            mint,
             nodes,
-            mut vars,
+            vars,
             var_names,
             epsilon,
             witnesses,
@@ -232,7 +231,6 @@ impl SnapshotWire {
             labels,
             product,
         } = self;
-        let nodes = older::nodes(nodes, &mut mint, &mut vars);
         crate::Doc {
             id,
             mint,

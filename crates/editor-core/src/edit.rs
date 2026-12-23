@@ -2267,6 +2267,16 @@ pub fn pick_into<P>(doc: &mut Doc<P>, placement: VarId, of: &[VarId]) -> VarId {
     id
 }
 
+/// **A line of a profile minted into `doc` as given**, outside any edit,
+/// with no door around it.
+#[cfg(any(test, feature = "test-support"))]
+pub fn line_into<P>(doc: &mut Doc<P>, line: crate::Pose2Def) -> VarId {
+    let def = WrittenDef::Pose2(line);
+    let id = doc.mint.declare_anonymous(&def);
+    doc.vars.insert(id, Var::written(def));
+    id
+}
+
 /// **A pose definition minted into `doc` as given**, outside any edit:
 /// of the definition's kind (a flip's is its read's), reading what it
 /// reads, with no door around it. The test support's rows build their
@@ -6107,6 +6117,21 @@ pub enum Maintenance {
         /// Which of those the edit took.
         took: Took,
     },
+    /// **A revolve this edit left without its axis**: `node` turns about
+    /// the line along `piece`, and the edit dropped the piece's step or
+    /// deleted the profile holding it. The line is never pointed at
+    /// another piece: evaluation refuses `node` as
+    /// [`crate::NodeErrorKind::AxisPiece`] until an edit names its axis
+    /// again.
+    StrandedAxis {
+        /// The surviving revolve.
+        node: SpokenNode,
+        /// The profile that held the piece's step, spoken from the
+        /// document the edit entered.
+        of: SpokenNode,
+        /// The piece.
+        piece: crate::DrawnPiece,
+    },
     /// **An operand this edit stranded** (D10; DM7 generalised from
     /// names to reads): `node` survives and its `slot` reads `var`, an
     /// output of the operation the edit deleted. The read keeps its id
@@ -6246,6 +6271,7 @@ impl Maintenance {
                 name: name.name(),
             }),
             Self::StrandedRead { .. }
+            | Self::StrandedAxis { .. }
             | Self::StrandedSpace { .. }
             | Self::ProductOutsideWorld { .. }
             | Self::ValueDropped { .. }
@@ -6461,11 +6487,18 @@ impl crate::Say for Maintenance {
                  until it is rebound"
                 )
             ),
-            // The same sentence with the store where the carrying
-            // node was: what a reader has to know is that the paint
-            // is still there and what took its referent. A store holds
-            // a thing UNDER a key, and the key is a name for the
-            // entity `SpokenName`'s Display says.
+            Self::StrandedAxis { node, of, piece } => say!(
+                f,
+                by.mention(node),
+                format_args!(
+                    "'s axis runs along a {} that this edit took from ",
+                    piece.role
+                ),
+                by.mention(of),
+                ", so ",
+                by.mention(node),
+                " refuses until its axis is another line"
+            ),
             Self::StrandedRead { node, slot, var } => say!(
                 f,
                 sentence!(by.mention(node), format_args!("'s {slot} reads ")),
@@ -6504,6 +6537,11 @@ impl crate::Say for Maintenance {
                      the name is rebound"
                 ),
             },
+            // The same sentence with the store where the carrying
+            // node was: what a reader has to know is that the paint
+            // is still there and what took its referent. A store holds
+            // a thing UNDER a key, and the key is a name for the
+            // entity `SpokenName`'s Display says.
             Self::StrandedAppearance { body, name, took } => say!(
                 f,
                 "the appearance store holds an attachment under a name for ",
@@ -7064,6 +7102,9 @@ pub struct Applied<P> {
 ///   and the end document's does not: a later reshaping that draws it
 ///   again takes the strand back, and a name that denoted something
 ///   only between two edits of the action strands nothing.
+/// - A [`Maintenance::StrandedAxis`] survives when its revolve is live
+///   at the end, still turns about the piece, and no profile holds the
+///   piece's step.
 /// - A [`Maintenance::StrandedRead`] survives when its reader is live at
 ///   the end and its operand still reads the removed output: a later
 ///   edit that deleted the reader or re-pointed the operand took it
@@ -7121,6 +7162,13 @@ impl MaintenanceNet {
                     .is_some_and(|select| select.names.contains(name.name())),
                 Maintenance::StrandedAppearance { body, name, .. } => {
                     end.appearance_of(body.id(), name.name()).is_some()
+                }
+                Maintenance::StrandedAxis { node, piece, .. } => {
+                    end.profile_of_step(piece.step).is_none()
+                        && end
+                            .node(node.id())
+                            .and_then(|reader| end.axis_line(reader))
+                            .is_some_and(|(_, line)| line.piece() == Some(piece))
                 }
                 Maintenance::StrandedRead { node, slot, var } => {
                     end.node(node.id()).is_some_and(|reader| {
@@ -8142,6 +8190,44 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
     write_reads(doc, new, reported, node, rewritten)
 }
 
+/// **Every revolve of `new` turns about a line in its profile's
+/// coordinates** ([`crate::LineFault`]): what an edit of a profile a line
+/// is of is held to, the revolves it moves being other nodes.
+fn check_lines<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    new: &Doc<P>,
+) -> Result<(), EditError> {
+    new.first_line_fault().map_or(Ok(()), |(at, fault)| {
+        Err(EditError::AxisLine {
+            node: before.spoken(at),
+            fault,
+        })
+    })
+}
+
+/// **Every revolve the edit left turning about a piece no profile holds**
+/// ([`Maintenance::StrandedAxis`]), in document order: its step was
+/// dropped, or the profile holding it deleted.
+fn stranded_axes<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    new: &Doc<P>,
+) -> Vec<Maintenance> {
+    new.nodes
+        .iter()
+        .filter_map(|(&id, node)| {
+            let piece = new.axis_line(node)?.1.piece()?;
+            let was = before.profile_of_step(piece.step)?;
+            new.profile_of_step(piece.step)
+                .is_none()
+                .then(|| Maintenance::StrandedAxis {
+                    node: before.spoken(id),
+                    of: before.spoken(was),
+                    piece: piece.clone(),
+                })
+        })
+        .collect()
+}
+
 /// **The slot door's common half on an operand** (DM6: no edit infers
 /// a re-point): `rewritten` is the node `id` with the reads its edit
 /// named in full, each already lowered at its seat's kind
@@ -8163,6 +8249,9 @@ fn write_reads<P: crate::program::ProfilePayload>(
     check_written_node(doc, new, id, &rewritten, Writes::Reads)?;
     new.nodes.insert(id, rewritten);
     check_acyclic(new, Some(id))?;
+    // A profile re-pointed to another frame leaves the coordinates a
+    // revolve's line was in.
+    check_lines(doc, new)?;
     reported.extend(stranded_by_repoint(doc, new, id));
     Ok(EditRecord {
         minted: None,
@@ -10275,18 +10364,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             new.mint = mint;
             // A step that keeps its id keeps drawing the straight piece a
             // revolve turns about; a dropped step's read is reported.
-            let turned = new
-                .nodes
-                .iter()
-                .find_map(|(&at, held)| Some((at, new.line_fault(at, held)?)));
-            if let Some((at, fault)) = turned {
-                return Err(EditError::AxisLine {
-                    node: doc.spoken(at),
-                    fault,
-                });
-            }
+            check_lines(doc, new)?;
             let fresh = lowering.finish(new)?;
             *reported = stranded_steps(doc, new, &dropped, reshaped.as_ref());
+            reported.extend(stranded_axes(doc, new));
             // Structural whatever moved: the edit's class is a
             // rewrite of program structure — verbs, order, count —
             // and the record classifies the edit, as
@@ -11185,6 +11266,7 @@ fn remove_node<P: crate::program::ProfilePayload>(
         unreachable!("node {} is removed only while live", id)
     }
     let mut reported = stranded_reads(before, new, &outputs);
+    reported.extend(stranded_axes(before, new));
     reported.extend(stranded_references(before, new, id));
     new.witnesses.remove(&id);
     new.labels.remove(&id);

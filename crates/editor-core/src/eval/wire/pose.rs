@@ -412,7 +412,8 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             };
             let vals = slots::eval_slots(doc, revolve, env)
                 .map_err(|(slot, source)| NodeErrorKind::Expr { slot, source })?;
-            let sweep::RevolveAxis { origin, dir } = super::revolve_axis(doc, *axis, drawn, &vals)?;
+            let sweep::RevolveAxis { origin, dir } =
+                super::revolve_axis(doc, *axis, results, &vals)?;
             // The sweep's own arithmetic (`sweep::revolve`'s authored
             // axis frame): the origin placed as a point, the direction
             // decided in the sketch and turned by the plane's frame, so
@@ -972,7 +973,7 @@ pub(crate) fn key_words<T: Decide>(
             if let Some((_, line)) = doc.axis_line(node) {
                 out.push(PoseWord::Tag(w::READ));
                 out.push(PoseWord::Count(place as u64));
-                line_words(doc, node, line, &mut out);
+                line_words(doc, line, &mut out);
             }
             continue;
         }
@@ -1002,12 +1003,11 @@ pub(crate) fn key_words<T: Decide>(
 
 /// **The words of the line a revolve turns about**
 /// ([`crate::eval::tag::line_arm`]). A piece is keyed by where its step is
-/// written and not by the step's id: the profile's content key holds the
-/// program and no id, so an edit that moves the id to another step moves
-/// this key.
+/// written and not by the step's id: the content key of the profile that
+/// draws it, among the read's upstream keys, holds the program and no id,
+/// so an edit that moves the id to another step moves this key.
 fn line_words<T>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    revolve: &Node<ProfileProgram>,
     line: &crate::Pose2Def,
     out: &mut Vec<PoseWord<T>>,
 ) {
@@ -1025,11 +1025,8 @@ fn line_words<T>(
         }
         Pose2Def::Along { piece } => piece,
     };
-    let written = revolve
-        .operand_rows()
-        .into_iter()
-        .find(|&(seat, _)| seat == OperandSlot::Profile)
-        .and_then(|(_, profile)| doc.operation_of(profile))
+    let written = doc
+        .profile_of_step(piece.step)
         .and_then(|at| match doc.node(at) {
             Some(Node::Profile(p)) => p.ids.iter().enumerate().find_map(|(loop_, steps)| {
                 let step = steps.iter().position(|&held| held == piece.step)?;

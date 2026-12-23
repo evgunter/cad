@@ -2381,14 +2381,18 @@ pub fn revolve_about(
 ) -> AuthoredNode {
     Node::Revolve {
         profile: profile.into(),
-        axis_through: [origin.0, origin.1].map(|at| {
-            if at == 0.0 {
-                Formula::zero(Dimension::Length)
-            } else {
-                len(at)
-            }
-        }),
-        axis_heading: heading,
+        axis: editor_core::Pose2Def::moved(
+            editor_core::SketchAxis::X,
+            [origin.0, origin.1].map(|at| {
+                if at == 0.0 {
+                    Formula::zero(Dimension::Length)
+                } else {
+                    len(at)
+                }
+            }),
+            heading,
+        )
+        .into(),
         angle,
     }
 }

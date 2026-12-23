@@ -9367,8 +9367,12 @@ fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
         doc,
         Node::Revolve {
             profile: ring.into(),
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: Formula::literal(std::f64::consts::TAU, Dimension::Angle).expect("a turn"),
         },
     );

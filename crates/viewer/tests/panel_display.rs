@@ -4,8 +4,8 @@
 //! panel reads it through, and each is a function of a document, so
 //! each is asserted here rather than looked at:
 //!
-//! * the three components of a 3-vector are ONE panel row
-//!   (`props::group_rows`),
+//! * a node's rows are its slots, the line a revolve turns about
+//!   included (`props::slot_rows`),
 //! * a value is shown in the unit its literal — or, for a document
 //!   variable, its DECLARATION — remembers, and authored back through
 //!   the same factor (`rendering_unit` / `in_written` / `from_written`),
@@ -29,21 +29,20 @@
 use crate::common;
 
 use pncad::document::{
-    Axis3, Dimension, Doc, DocEdit, Formula, FreeVar, Node, ProfileProgram, RecipeNodeId, SlotId,
-    VarName, VectorSlot,
+    Dimension, Doc, DocEdit, Formula, FreeVar, LineMove, Node, ProfileProgram, RecipeNodeId,
+    SlotId, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{DEG, IN, MM, PI, RAD};
 use pncad::quantity::{UnitDef, WrittenLength, unit_by_symbol};
 use viewer::props::{
-    self, MemberValues, Notation, Reading, SlotGroup, SlotRow, SlotUnitFault, SlotValue,
-    from_written, in_written, rendering_unit,
+    self, MemberValues, Notation, Reading, SlotRow, SlotUnitFault, SlotValue, from_written,
+    in_written, rendering_unit,
 };
 use viewer::session::{DocSession, RangeTarget, Refusal, Selection, SessionOp};
 
 /// A document holding one revolve of a square — four slots: its axis
-/// point's x and y (the profile's plane supplies the third coordinate),
-/// its heading and its angle.
+/// line's two slides and spin, and its angle.
 fn revolve_doc(tol: Tol) -> (Doc<ProfileProgram>, pncad::document::RecipeNodeId) {
     let doc: Doc<ProfileProgram> = Doc::empty_derived("panel-display", tol);
     let (doc, profile) = common::square_profile(&doc, 0.01, tol);
@@ -51,109 +50,42 @@ fn revolve_doc(tol: Tol) -> (Doc<ProfileProgram>, pncad::document::RecipeNodeId)
         &doc,
         Node::Revolve {
             profile: profile.into(),
-            axis_through: [common::len(0.02), common::len(0.0)],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [common::len(0.02), common::len(0.0)],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: common::ang(core::f64::consts::TAU),
         },
         tol,
     )
 }
 
-/// **A vector's three components are one panel row**, and the rows a
-/// node's are made of are exactly its slots, in the vocabulary's own
-/// order.
-///
-/// No node emits all three components of a family today (a revolve's
-/// axis point is two), so the third is synthesised from the second:
-/// the rule is stated on the FOLD, which groups whatever rows it is
-/// handed. The second half is the property that matters more than the
-/// count: grouping is a LAYOUT, so it may bundle rows and may not
-/// invent, drop, reorder or duplicate one.
+/// **A node's rows are its slots, one apiece, in the vocabulary's own
+/// order**: a revolve's say the line it turns about before its own angle,
+/// each by its label, and nothing is invented, dropped or repeated.
 #[test]
-fn a_vectors_three_components_are_one_panel_row() {
+fn a_revolves_rows_are_its_axis_line_and_its_angle() {
     let tol = Tol::witness();
     let (doc, revolve) = revolve_doc(tol);
-    let mut rows = props::slot_rows(&doc, revolve);
-    assert_eq!(
-        rows.len(),
-        4,
-        "a revolve carries its axis point's x and y, its heading and its angle"
-    );
-    let y = rows
+    let rows = props::slot_rows(&doc, revolve);
+    let said: Vec<(SlotId, &str)> = rows
         .iter()
-        .position(|row| row.slot == SlotId::Origin(Axis3::Y))
-        .expect("the axis point's y");
-    let mut z = rows[y].clone();
-    z.slot = SlotId::Origin(Axis3::Z);
-    rows.insert(y + 1, z);
-    let groups = props::group_rows(rows.clone());
-
-    assert_eq!(groups.len(), 3, "shown as a vector, a heading and an angle");
-    match &groups[0] {
-        SlotGroup::Vector { family, rows } => {
-            assert_eq!(*family, VectorSlot::Origin);
-            assert_eq!(
-                rows.each_ref().map(|row| row.slot),
-                Axis3::ALL.map(SlotId::Origin),
-                "components in x/y/z order"
-            );
-        }
-        other => panic!("expected the axis-point vector, got {other:?}"),
-    }
-    assert!(matches!(&groups[1], SlotGroup::Scalar(row) if row.slot == SlotId::AxisHeading));
-    assert!(matches!(&groups[2], SlotGroup::Scalar(row) if row.slot == SlotId::RevolveAngle));
-    // The flattening is the whole set, once each, in order.
-    let flattened: Vec<SlotId> = groups
-        .iter()
-        .flat_map(SlotGroup::rows)
-        .map(|row| row.slot)
+        .map(|row| (row.slot, row.label.as_str()))
         .collect();
-    let original: Vec<SlotId> = rows.iter().map(|row| row.slot).collect();
-    assert_eq!(flattened, original, "grouping is a layout, not a filter");
-}
-
-/// A node with no vector slots groups into scalars, one apiece — the
-/// arm that says grouping does not fire where there is nothing to
-/// group.
-#[test]
-fn scalar_slots_stay_one_row_each() {
-    let tol = Tol::witness();
-    let (doc, _profile, extrude) = common::parametric_plate(tol);
-    let groups = props::slot_groups(&doc, extrude);
-    assert_eq!(groups.len(), 1);
-    assert!(matches!(groups[0], SlotGroup::Scalar(_)));
-}
-
-/// **A family missing a component degrades to scalars rather than
-/// drawing a vector with a hole in it.**
-///
-/// A revolve's axis point is two components of the `Origin` family —
-/// the profile's plane supplies the third — so the node's own rows are
-/// the input: the rule is stated on the FOLD, so it holds whatever
-/// produced the rows, and a missing component shows up as the
-/// components the node actually has instead of as a panic or a
-/// silently dropped row.
-#[test]
-fn an_incomplete_vector_family_degrades_to_scalar_rows() {
-    let tol = Tol::witness();
-    let (doc, revolve) = revolve_doc(tol);
-    let groups = props::slot_groups(&doc, revolve);
-    // The axis point's x and y, the heading and the angle, each a
-    // scalar row: no vector with a hole in it.
-    assert_eq!(groups.len(), 4);
-    assert!(matches!(
-        groups[0],
-        SlotGroup::Scalar(ref row) if row.slot == SlotId::Origin(Axis3::X)
-    ));
-    assert!(matches!(
-        groups[1],
-        SlotGroup::Scalar(ref row) if row.slot == SlotId::Origin(Axis3::Y)
-    ));
-    assert!(
-        groups
-            .iter()
-            .all(|group| matches!(group, SlotGroup::Scalar(_))),
-        "{groups:?}"
+    assert_eq!(
+        said,
+        [
+            (SlotId::AxisLine(LineMove::SlideX), "axis slide x"),
+            (SlotId::AxisLine(LineMove::SlideY), "axis slide y"),
+            (SlotId::AxisLine(LineMove::Spin), "axis spin"),
+            (SlotId::RevolveAngle, "revolve angle"),
+        ]
+    );
+    assert_eq!(
+        rows[0].value,
+        Ok(MemberValues::One(SlotValue::Continuous(0.02)))
     );
 }
 
@@ -378,11 +310,15 @@ fn changing_the_display_unit_leaves_the_value_bit_identical() {
         &doc,
         Node::Revolve {
             profile: profile.into(),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: Formula::literal_with_unit(
                 core::f64::consts::FRAC_PI_2,
                 Dimension::Angle,

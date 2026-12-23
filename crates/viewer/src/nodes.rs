@@ -2754,6 +2754,9 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         // An operand reads an output its operation no longer defines:
         // the repair is a re-point at the reading node itself.
         | NodeErrorKind::UnresolvedRead { .. }
+        // The revolve's axis names a piece no profile draws: the repair
+        // is another line at the revolve itself.
+        | NodeErrorKind::AxisPiece { .. }
         | NodeErrorKind::EmptyOperand { .. }
         | NodeErrorKind::MemberOutOfRange { .. } => None,
         // Names an id no live node holds, so there is no row to go to.

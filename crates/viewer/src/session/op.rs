@@ -868,8 +868,8 @@ pub enum SessionOp {
         /// The extrusion depth (`Length`).
         distance: Formula,
     },
-    /// Insert one revolve of an existing profile node about an axis
-    /// line in the profile's own plane — what the revolve button
+    /// Insert one revolve of an existing profile node about a line in
+    /// the profile's coordinates — what the revolve button
     /// commits. It lands unplaced, drawn in its own space, as an
     /// extrude does.
     /// A wrong-kind profile pick refuses [`Refusal::WrongNodeKind`] at
@@ -877,11 +877,9 @@ pub enum SessionOp {
     AddRevolve {
         /// The profile node revolved.
         profile: RecipeNodeId,
-        /// A point on the axis, in the profile's 2-D coordinates
-        /// (`Length`).
-        axis_through: [Formula; 2],
-        /// The axis's heading from the profile's x axis (`Angle`).
-        axis_heading: Formula,
+        /// The line it turns about: along a straight piece, or the
+        /// profile's x or y axis moved.
+        axis: pncad::document::Pose2Def<Formula>,
         /// The sweep angle (`Angle`); the chrome's default is a full
         /// turn.
         angle: Formula,

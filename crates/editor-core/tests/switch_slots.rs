@@ -632,11 +632,15 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         },
         Node::Revolve {
             profile: nid(1).into(),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::zero(Dimension::Angle),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::zero(Dimension::Angle),
+            )
+            .into(),
             angle: ang(1.0),
         },
         Node::Tube {

@@ -151,7 +151,7 @@ class EditError(PncadError):
       `selection_name_kind` arm (the same, authored at a seat) `first`
       alone is that name's position.
     - `slot` is the named expression slot (`distance`, `count`,
-      `origin_x`); a slot is a NAME, never an index. `param` is a
+      `axis_slide_x`); a slot is a NAME, never an index. `param` is a
       document parameter's name and `name` a stable name's text.
     - `path` is an expression address's child indices below the slot,
       and `value_path` where inside a metadata value an offending
@@ -2332,19 +2332,13 @@ class Node:
         `set_var_value` per value."""
 
     @staticmethod
-    def revolve(
-        profile: _Operand,
-        axis_through: tuple[_LengthArg, _LengthArg],
-        axis_heading: _AngleArg,
-        angle: _AngleArg,
-    ) -> Node:
-        """Revolve a profile about an axis line in its own plane.
-
-        `axis_through` and `axis_heading` are the line in the profile's
-        own 2-D coordinates: a point on it, two lengths, and its heading
-        from the profile's x axis (`Formula.zero("angle")` along x,
-        `Formula.turn_over(4)` along y). Two lengths and an angle in the
-        plane cannot leave it. The revolve's second output,
+    def revolve(profile: _Operand, axis: Pose2Def, angle: _AngleArg) -> Node:
+        """Revolve a profile about `axis`, a line in the profile's own
+        coordinates: along one of its straight pieces, or its x or y
+        axis moved (`Pose2Def`). A half disc turned about its own
+        straight side is a ball. The line may be of another profile
+        drawn on the same frame; a line in other coordinates refuses
+        `axis_line` at the edit. The revolve's second output,
         `Doc.output(revolve, 1)`, is the line lifted to 3-D, an axis
         other nodes read. `angle` mints a literal in the node's
         `revolve_angle` slot, driven afterwards by `DocEdit.set_param`
@@ -2860,6 +2854,46 @@ class RoleRead:
     @property
     def role(self) -> str:
         """The role, as its word."""
+
+class Pose2Def:
+    """The line a revolve turns its profile about, in the profile's own
+    coordinates. Every form lies in the profile's plane and has a
+    direction."""
+
+    @staticmethod
+    def along(piece: Piece) -> Pose2Def:
+        """The line along the straight `piece` (`Doc.piece`), through
+        its start and the way it is drawn. It follows the piece through
+        every edit of the profile. An arc refuses `axis_line` at the
+        edit. A piece the profile no longer draws refuses `axis_piece`
+        at `evaluate`, and the line is never pointed at another."""
+    @staticmethod
+    def moved(
+        axis: Literal["x", "y"],
+        slides: tuple[_LengthArg, _LengthArg] | None = None,
+        spin: _AngleArg | None = None,
+    ) -> Pose2Def:
+        """The profile's `axis` slid by `slides` along x and y and
+        turned by `spin` about where it stands, counterclockwise. Each
+        number is a slot of the revolve (`axis_slide_x`, `axis_slide_y`,
+        `axis_spin`), and one left out is zero."""
+    @property
+    def kind(self) -> Literal["along", "moved"]: ...
+    @property
+    def piece(self) -> Piece | None:
+        """The piece the line runs along; `None` for a moved axis."""
+    @property
+    def axis(self) -> Literal["x", "y"] | None:
+        """The axis moved; `None` for a line along a piece."""
+    @property
+    def slides(self) -> tuple[Formula, Formula] | None:
+        """The slides along x and y, as written; `None` for a line along
+        a piece."""
+    @property
+    def spin(self) -> Formula | None:
+        """The turn, as written; `None` for a line along a piece."""
+    def __eq__(self, other: object) -> bool: ...
+    def __repr__(self) -> str: ...
 
 class PoseDef:
     """A pose defined where it is read: pass it to an operand that reads
@@ -4005,7 +4039,7 @@ class DocEdit:
         this loft does not hold, or one kept twice."""
 
     @staticmethod
-    def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId) -> DocEdit:
+    def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId | Pose2Def) -> DocEdit:
         """Replace a CONTINUOUS slot's expression on a live node — an
         extrude's `distance`, a fillet's `radius`, a revolve's
         `revolve_angle`, an assertion's `bound` — after the constructor that minted it.
@@ -4032,7 +4066,9 @@ class DocEdit:
         leaves across two spaces is reported (`stranded_space`) and
         refuses `space_mismatch` at evaluation. A loft's `section` and a
         union's or an intersect's `member` carry a position the word
-        does not; `set_members` writes those lists whole.
+        does not; `set_members` writes those lists whole. The line a
+        revolve turns about is the word `axis_line`, and its value a
+        `Pose2Def`.
 
         Refuses typed: `unknown_node`, `unknown_slot` naming the slot
         the node lacks, `slot_dimension_mismatch` carrying what the
@@ -4913,6 +4949,9 @@ class Doc:
         slot reads one: a value
         written there is its own anonymous variable, and passing the
         handle to another slot is how two slots share it."""
+    def axis_line(self, node: NodeId) -> Pose2Def | None:
+        """The line a revolve turns its profile about, as it was written,
+        or None for a node that turns about none."""
     def recognise(self, placement: NodeId) -> Recognised | None:
         """What pattern `placement` is, for display: a row where it is
         a placement under exactly one index with no mate whose every
@@ -7418,6 +7457,12 @@ class Maintenance:
     operand is re-pointed (`DocEdit.set_members` for a list) or the
     delete undone.
 
+    A `stranded_axis` names, on `node`, a revolve whose line runs along
+    a piece the edit dropped, or whose profile it deleted: the line is
+    never pointed at another piece, and the node refuses `axis_piece` at
+    evaluation until `DocEdit.set_param(node, "axis_line", ...)` writes
+    another line.
+
     A `stranded_space` names, on `node`, a node an edit left reading
     two spaces — a re-target of a placement that moved a body it reads
     into another space. The edit is legal, and the node refuses
@@ -7446,8 +7491,8 @@ class Maintenance:
 
     @property
     def variant(self) -> str:
-        """`strand`, `stranded_read`, `stranded_selection`,
-        `stranded_space`, `product_outside_world`, `stranded_appearance`,
+        """`strand`, `stranded_read`, `stranded_axis`,
+        `stranded_selection`, `stranded_space`, `product_outside_world`, `stranded_appearance`,
         `value_dropped`, `value_remeasured`, `anonymous_var_removed`,
         `yield_removed` or `bound_dropped`."""
 

@@ -835,18 +835,18 @@ fn axis_of(doc: &Doc<ProfileProgram>, field: &RangeField) -> Result<(VarId, f64)
             Ok((*var, *value))
         }
         RangeField::Slot { node, slot } => {
-            let Some(n) = doc.node(*node) else {
+            if doc.node(*node).is_none() {
                 return Err(RangeRefusal::UnknownNode {
                     node: SpokenNode::absent(*node),
                 });
-            };
+            }
             // Whether THIS node carries the slot is asked first: a slot
             // id is a vocabulary-wide name, so `Count` holds a count
             // whatever node it is aimed at, and "the count slot of node
             // N holds a count" about a node with no count slot states
             // the vocabulary's fact where the caller asked about this
             // document's.
-            let Some(var) = n.expr(*slot) else {
+            let Some(var) = doc.slot(*node, *slot) else {
                 return Err(RangeRefusal::UnknownSlot {
                     node: doc.spoken(*node),
                     slot: *slot,
@@ -858,13 +858,13 @@ fn axis_of(doc: &Doc<ProfileProgram>, field: &RangeField) -> Result<(VarId, f64)
                     slot: *slot,
                 });
             }
-            let Some(FreeVar::Continuous { value, .. }) = doc.free(*var) else {
+            let Some(FreeVar::Continuous { value, .. }) = doc.free(var) else {
                 return Err(RangeRefusal::SlotIsDefined {
                     node: doc.spoken(*node),
                     slot: *slot,
                 });
             };
-            Ok((*var, *value))
+            Ok((var, *value))
         }
     }
 }

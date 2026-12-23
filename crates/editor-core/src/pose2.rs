@@ -6,7 +6,8 @@
 //! follows the piece, or the profile's x or y axis moved by two slides
 //! and a spin. A revolve reads one whole ([`crate::Node::Revolve`]).
 //!
-//! A line is scoped to its profile, as a selection is to its body. It is
+//! A line is scoped to its coordinates: one profile's, which every
+//! profile drawn on the same frame shares and no other does. It is
 //! stored with no profile: a piece names its own by its step's id, and
 //! an axis is that of the profile its reader reads. [`Doc::line_fault`]
 //! is the one check of a revolve's line against its profile, asked at
@@ -235,9 +236,8 @@ impl<S> Pose2Def<S> {
 /// document alone ([`Doc::line_fault`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LineFault {
-    /// The line runs along a piece of another profile than the one the
-    /// revolve turns, or stands in another's coordinates: a line is
-    /// scoped to its profile.
+    /// The line is of a profile in other coordinates than the one the
+    /// revolve turns: neither that profile nor one drawn on its frame.
     OtherProfile {
         /// The profile the line is of.
         of: RecipeNodeId,
@@ -275,8 +275,8 @@ impl LineFault {
     pub(crate) fn recourse(&self) -> &'static str {
         match self {
             Self::OtherProfile { .. } => {
-                "turn about a line of the profile being turned: one of its straight pieces, or \
-                 its x or y axis moved"
+                "turn about a line of the profile being turned, or of a profile drawn on the \
+                 same frame"
             }
             Self::NoSuchPiece { .. } | Self::Arc { .. } | Self::Unminted { .. } => {
                 "name a straight piece that the profile draws, or its x or y axis moved"
@@ -293,7 +293,7 @@ impl crate::Say for LineFault {
                 f,
                 "it is a line of ",
                 by.node(*of),
-                ", which is not the profile being turned"
+                ", which is not in the coordinates of the profile being turned"
             ),
             Self::NoSuchPiece { piece } => write!(
                 f,
@@ -361,15 +361,17 @@ impl<P: ProfilePayload> Doc<P> {
         })
     }
 
-    /// **Why the line `node` turns its profile about is no line of that
-    /// profile**: `None` for a node that reads no line, one that turns
-    /// about a line of its own profile, and one with a read the document
+    /// **Why the line `node` turns its profile about is no line in that
+    /// profile's coordinates**: `None` for a node that reads no line, one
+    /// that turns about a line in its profile's coordinates, and one with a read the document
     /// no longer resolves, which evaluation refuses. No value moves it, so
     /// the edit door and the load door both ask it.
     ///
-    /// A line is scoped to its profile (DESIGN `[variables.poses]`): a
-    /// piece is of the profile holding its step, and an axis is of the
-    /// profile the line's readers read, which are one profile.
+    /// A line is scoped to its coordinates (DESIGN `[variables.poses]`),
+    /// which profiles share where they are drawn on one frame
+    /// ([`Self::share_coordinates`]): a piece is of the profile holding
+    /// its step, and an axis is of the profiles the line's readers read,
+    /// which all share theirs.
     pub(crate) fn line_fault(&self, id: RecipeNodeId, node: &Node<P>) -> Option<LineFault> {
         let Node::Revolve { profile, axis, .. } = node else {
             return None;
@@ -382,19 +384,19 @@ impl<P: ProfilePayload> Doc<P> {
                     profile,
                     axis: read,
                     ..
-                } if at != id && read == axis => {
-                    self.operation_of(*profile).filter(|&of| of != turned)
-                }
+                } if at != id && read == axis => self
+                    .operation_of(*profile)
+                    .filter(|&of| !self.share_coordinates(of, turned)),
                 _ => None,
             })?;
             return Some(LineFault::OtherProfile { of });
         };
         let of = self.profile_of_step(piece.step)?;
-        if of != turned {
+        if !self.share_coordinates(of, turned) {
             return Some(LineFault::OtherProfile { of });
         }
-        let Some(Node::Profile(payload)) = self.nodes.get(&of) else {
-            unreachable!("a step is held by the profile found holding it")
+        let Some(Node::Profile(payload) | Node::Path(payload)) = self.nodes.get(&of) else {
+            unreachable!("a step is held by the program found holding it")
         };
         // A program that draws nothing is refused as a program.
         match payload.partition().ok()?.straight(piece) {
@@ -408,8 +410,37 @@ impl<P: ProfilePayload> Doc<P> {
         }
     }
 
-    /// The profile whose program holds the step `step`, if one does.
-    fn profile_of_step(&self, step: StepId) -> Option<RecipeNodeId> {
+    /// **Whether the profiles `a` and `b` are in one set of 2-D
+    /// coordinates**: one profile, or two drawn on one frame. A free
+    /// profile shares its coordinates with no other.
+    fn share_coordinates(&self, a: RecipeNodeId, b: RecipeNodeId) -> bool {
+        let frame = |id| {
+            self.nodes
+                .get(&id)?
+                .operand_rows()
+                .into_iter()
+                .find_map(|(seat, read)| (seat == crate::OperandSlot::Frame).then_some(read))
+        };
+        a == b
+            || match (self.nodes.get(&a), self.nodes.get(&b)) {
+                (Some(Node::Profile(_)), Some(Node::Profile(_))) => {
+                    frame(a).is_some() && frame(a) == frame(b)
+                }
+                _ => false,
+            }
+    }
+
+    /// The first revolve whose line is no line of its profile's
+    /// coordinates ([`Self::line_fault`]).
+    pub(crate) fn first_line_fault(&self) -> Option<(RecipeNodeId, LineFault)> {
+        self.nodes
+            .iter()
+            .find_map(|(&id, node)| Some((id, self.line_fault(id, node)?)))
+    }
+
+    /// The profile or path whose program holds the step `step`, if one
+    /// does.
+    pub(crate) fn profile_of_step(&self, step: StepId) -> Option<RecipeNodeId> {
         self.nodes.iter().find_map(|(&id, node)| match node {
             Node::Profile(p) | Node::Path(p) => p
                 .step_ids()?

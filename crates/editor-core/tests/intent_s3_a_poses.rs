@@ -359,11 +359,15 @@ fn headed_revolve(width: f64) -> (ProfileDoc, RecipeNodeId) {
         doc,
         Node::Revolve {
             profile: profile.into(),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::named(VarName::from_static("h"), Dimension::Angle),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::named(VarName::from_static("h"), Dimension::Angle),
+            )
+            .into(),
             angle: ang(std::f64::consts::TAU),
         },
     );

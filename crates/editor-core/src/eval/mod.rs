@@ -7386,7 +7386,14 @@ where
         .into_iter()
         .find_map(|(slot, var)| doc.unresolved_read(var).map(|at| (slot, at)))
     {
-        return fail(bracket, NodeErrorKind::UnresolvedRead { slot, var });
+        let piece = doc.var(var).and_then(|held| held.def().pose2()?.piece());
+        let kind = match piece {
+            Some(piece) => NodeErrorKind::AxisPiece {
+                piece: piece.clone(),
+            },
+            None => NodeErrorKind::UnresolvedRead { slot, var },
+        };
+        return fail(bracket, kind);
     }
     let stands = match upstream_stands(doc, (id, node), results) {
         Ok(stands) => stands,

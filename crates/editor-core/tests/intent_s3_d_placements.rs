@@ -160,15 +160,12 @@ fn every_copy_stands_by_the_identity_bundle() {
             (0.0, -1.0),
         ]])),
     );
-    let mut revolve = fixture::revolve_about(
+    let revolve = fixture::revolve_about(
         profile,
         (0.0, 0.0),
         fixture::along_x(),
         Formula::turn_over(1).expect("a turn"),
     );
-    if let Node::Revolve { axis_through, .. } = &mut revolve {
-        *axis_through = [len(0.0), len(0.0)];
-    }
     let (doc, rev) = insert(doc, revolve);
     let (doc, ring) = insert(
         doc,

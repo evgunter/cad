@@ -2250,8 +2250,12 @@ impl Through {
             },
             Self::Revolve => Node::Revolve {
                 profile: profile.into(),
-                axis_through: [len(0.0), len(0.0)],
-                axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                axis: editor_core::Pose2Def::moved(
+                    editor_core::SketchAxis::X,
+                    [len(0.0), len(0.0)],
+                    Formula::turn_over(4).expect("a quarter turn"),
+                )
+                .into(),
                 angle: ang(std::f64::consts::FRAC_PI_2),
             },
         }

@@ -224,7 +224,6 @@ fn the_tube_slots_carry_their_dimensions_and_labels() {
         assert_eq!(slot.dimension(), Some(dim), "{label}");
         assert_eq!(slot.label(), label);
         assert!(!slot.is_structural(), "{label} is a continuous parameter");
-        assert!(slot.component().is_none(), "{label} is not a vector part");
     }
 }
 

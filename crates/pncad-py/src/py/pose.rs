@@ -303,8 +303,152 @@ impl PoseDef {
     }
 }
 
+/// **The line a revolve turns its profile about**, in the profile's own
+/// coordinates: along one of a profile's straight pieces, or the
+/// profile's x or y axis moved in its plane. Every form lies in the
+/// plane and has a direction, so nothing about either is checked.
+#[pyclass(module = "pncad", frozen, from_py_object)]
+#[derive(Clone)]
+pub(crate) struct Pose2Def {
+    /// The kernel's line, authored.
+    pub(crate) inner: d::Pose2Def<d::Formula>,
+}
+
+/// The sketch axis a moved line starts from.
+fn sketch_axis(word: &str) -> PyResult<d::SketchAxis> {
+    match word {
+        "x" => Ok(d::SketchAxis::X),
+        "y" => Ok(d::SketchAxis::Y),
+        other => Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "a profile's own axes are \"x\" and \"y\", not {other:?}"
+        ))),
+    }
+}
+
+/// The word [`sketch_axis`] reads `axis` from.
+fn sketch_axis_word(axis: d::SketchAxis) -> &'static str {
+    match axis {
+        d::SketchAxis::X => "x",
+        d::SketchAxis::Y => "y",
+    }
+}
+
+#[pymethods]
+impl Pose2Def {
+    /// The line along the straight `piece`, through its start and the way
+    /// it is drawn. It follows the piece through every edit of the
+    /// profile. A piece the profile no longer draws refuses `axis_piece`
+    /// at `evaluate`, and the line is never pointed at another.
+    #[staticmethod]
+    fn along(piece: super::step::Piece) -> Self {
+        Self {
+            inner: d::Pose2Def::along(piece.drawn()),
+        }
+    }
+
+    /// The profile's `axis`, `"x"` or `"y"`, slid by `slides` along x and
+    /// y and turned by `spin` about where it stands, counterclockwise.
+    /// Each number is a slot of the revolve (`axis_slide_x`,
+    /// `axis_slide_y`, `axis_spin`), and one left out is zero.
+    #[staticmethod]
+    #[pyo3(signature = (axis, slides = None, spin = None))]
+    fn moved(
+        py: Python<'_>,
+        axis: &str,
+        slides: Option<(SlotArg, SlotArg)>,
+        spin: Option<SlotArg>,
+    ) -> PyResult<Self> {
+        let axis = sketch_axis(axis)?;
+        let number = |at: d::LineMove, arg: Option<&SlotArg>| match arg {
+            Some(arg) => super::doc::slot_expr(py, d::SlotId::AxisLine(at), arg),
+            None => Ok(d::Formula::zero(at.dimension())),
+        };
+        let slides = [
+            number(d::LineMove::SlideX, slides.as_ref().map(|by| &by.0))?,
+            number(d::LineMove::SlideY, slides.as_ref().map(|by| &by.1))?,
+        ];
+        let spin = number(d::LineMove::Spin, spin.as_ref())?;
+        Ok(Self {
+            inner: d::Pose2Def::moved(axis, slides, spin),
+        })
+    }
+
+    /// `"along"` or `"moved"`.
+    #[getter]
+    fn kind(&self) -> &'static str {
+        match self.inner {
+            d::Pose2Def::Along { .. } => "along",
+            d::Pose2Def::Moved { .. } => "moved",
+        }
+    }
+
+    /// The piece the line runs along; `None` for a moved axis.
+    #[getter]
+    fn piece(&self) -> PyResult<Option<super::step::Piece>> {
+        self.inner
+            .piece()
+            .map(super::step::Piece::of_drawn)
+            .transpose()
+    }
+
+    /// The axis moved, `"x"` or `"y"`; `None` for a line along a piece.
+    #[getter]
+    fn axis(&self) -> Option<&'static str> {
+        match self.inner {
+            d::Pose2Def::Along { .. } => None,
+            d::Pose2Def::Moved { axis, .. } => Some(sketch_axis_word(axis)),
+        }
+    }
+
+    /// The slides along x and y, as the formulas they were written as;
+    /// `None` for a line along a piece.
+    #[getter]
+    fn slides(&self) -> Option<(super::expr::Formula, super::expr::Formula)> {
+        match &self.inner {
+            d::Pose2Def::Along { .. } => None,
+            d::Pose2Def::Moved { slides: [x, y], .. } => Some((
+                super::expr::Formula(x.clone()),
+                super::expr::Formula(y.clone()),
+            )),
+        }
+    }
+
+    /// The turn, as the formula it was written as; `None` for a line
+    /// along a piece.
+    #[getter]
+    fn spin(&self) -> Option<super::expr::Formula> {
+        match &self.inner {
+            d::Pose2Def::Along { .. } => None,
+            d::Pose2Def::Moved { spin, .. } => Some(super::expr::Formula(spin.clone())),
+        }
+    }
+
+    /// Bit-exact equality: the same line, its numbers equal.
+    fn __eq__(&self, other: &Self) -> bool {
+        self.inner == other.inner
+    }
+
+    fn __repr__(&self) -> PyResult<String> {
+        Ok(match &self.inner {
+            d::Pose2Def::Along { piece } => {
+                let piece = super::step::Piece::of_drawn(piece)?;
+                format!("Pose2Def.along({})", piece.repr())
+            }
+            d::Pose2Def::Moved {
+                axis,
+                slides: [x, y],
+                spin,
+            } => format!(
+                "Pose2Def.moved({:?}, slides=({x}, {y}), spin={spin})",
+                sketch_axis_word(*axis)
+            ),
+        })
+    }
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PoseDef>()?;
+    m.add_class::<Pose2Def>()?;
     m.add_class::<RoleRead>()?;
     Ok(())
 }

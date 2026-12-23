@@ -304,14 +304,12 @@ pub fn failure_notation<P: ProfilePayload>(
     let written = |(node, slot): (RecipeNodeId, SlotId)| -> Option<UnitDef> {
         doc.slot_expansion(node, slot)?.display_unit()
     };
-    let held = doc.node(node);
     debug_assert!(
-        held.is_some(),
+        doc.node(node).is_some(),
         "a failure's units were asked of a document that does not hold its node {node:?}"
     );
-    let own: Vec<UnitDef> = held
-        .map(|n| n.slots())
-        .unwrap_or_default()
+    let own: Vec<UnitDef> = doc
+        .slots(node)
         .into_iter()
         .filter_map(|slot| written((node, slot)))
         .collect();

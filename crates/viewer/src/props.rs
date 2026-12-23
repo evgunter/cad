@@ -137,8 +137,7 @@ use pncad::document::Formula;
 use pncad::document::{
     Dimension, DimensionError, Doc, DocEdit, EvalError, Expr, ExprTree, FreeValue, FreeVar,
     LeafSet, LowerFault, MemberCountFault, Node, NodeErrorKind, ProfileProgram, Reached,
-    RecipeNodeId, SlotId, SpokenVar, UnitSym, VarEnv, VarId, VarName, VectorSlot, eval, eval_count,
-    spoken_by,
+    RecipeNodeId, SlotId, SpokenVar, UnitSym, VarEnv, VarId, VarName, eval, eval_count, spoken_by,
 };
 use pncad::quantity::{
     Decimal, LengthUnit, ONE, UnitDef, UnitQuantity, WrittenAngle, WrittenLength,
@@ -1280,7 +1279,7 @@ pub fn slot_rows(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<SlotRow> {
     let Some(node) = doc.node(id) else {
         return Vec::new();
     };
-    node.slots()
+    doc.slots(id)
         .into_iter()
         .map(|slot| slot_row(doc, id, node, slot))
         .collect()
@@ -1288,8 +1287,8 @@ pub fn slot_rows(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<SlotRow> {
 
 /// One row for a slot the node lists.
 ///
-/// **`Node::slots()` is authoritative**: it is documented as "the
-/// domain of `Node::expr`", so a slot it lists and `expr` denies is a
+/// **`Doc::slots` is authoritative**: it is documented as "the
+/// domain of `Doc::slot`", so a slot it lists and `slot` denies is a
 /// broken postcondition in the node vocabulary, not a slot this panel
 /// should quietly skip. Dropping it silently is what a `filter_map`
 /// here used to do — a fail-loud codebase's panel showing a node with
@@ -1304,7 +1303,7 @@ fn slot_row(
     node: &Node<ProfileProgram>,
     slot: SlotId,
 ) -> SlotRow {
-    let Some(expr) = node.expr(slot).and(doc.slot_expansion(id, slot)) else {
+    let Some(expr) = doc.slot(id, slot).and(doc.slot_expansion(id, slot)) else {
         return SlotRow {
             slot,
             label: node.slot_label(slot),
@@ -2414,8 +2413,7 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
         .iter()
         .find_map(|&node| {
             let slot = doc
-                .node(node)?
-                .slots()
+                .slots(node)
                 .into_iter()
                 .find(|&slot| doc.slot(node, slot) == Some(var))?;
             Some(format!(
@@ -2535,151 +2533,6 @@ pub fn index_count_edit(
         },
         fresh: Vec::new(),
     })
-}
-
-/// One ROW OF THE PANEL: either a slot on its own, or the three
-/// components of a 3-vector shown together.
-///
-/// # Why the panel groups at all
-///
-/// A linear pattern's direction is three `SlotId`s and one idea. Shown
-/// as three stacked rows it reads as three unrelated numbers that
-/// happen to sort adjacently; shown as `direction  [x] [y] [z]` it reads
-/// as the vector it is.
-/// The grouping is presentation and nothing else — the underlying
-/// edits are still per-slot `SetParam`s, one per component, and a
-/// gesture on the y field is a gesture on `Origin(Y)`.
-///
-/// # The grouping is the vocabulary's, not this module's
-///
-/// Which slots form a vector is `SlotId::component` (see
-/// `VectorSlot`), so a vector-valued slot added to the node vocabulary
-/// is grouped here without an edit, and one added WITHOUT answering
-/// there fails to compile there. This module decides only the layout.
-///
-/// # A partial family degrades rather than lying
-///
-/// A group is emitted only when all three components are present. A
-/// node listing two of them is a `Node::slots` postcondition break, and
-/// the honest rendering of it is the components it actually has, as
-/// scalars — not a vector with a hole in it, and not a silently dropped
-/// row. This is the same posture `slot_row` takes for a listed slot
-/// with no expression.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SlotGroup {
-    /// A slot that is not a vector component, or one whose family is
-    /// incomplete.
-    Scalar(SlotRow),
-    /// One 3-vector, x/y/z in [`pncad::document::Axis3::ALL`] order.
-    ///
-    /// The rows are BOXED: three of them are three times the size of a
-    /// scalar arm, and a `Vec<SlotGroup>` sized for the widest variant
-    /// would pay that for every scalar slot in the panel. The indirection
-    /// costs one allocation per vector row drawn, which is a per-selection
-    /// cost of at most a handful.
-    Vector {
-        /// Which vector this is.
-        family: VectorSlot,
-        /// The three component rows, x/y/z.
-        rows: Box<[SlotRow; 3]>,
-    },
-}
-
-impl SlotGroup {
-    /// Every row this group shows, in display order — the flattening
-    /// that makes "the groups cover exactly the rows" checkable.
-    pub fn rows(&self) -> Vec<&SlotRow> {
-        match self {
-            Self::Scalar(row) => vec![row],
-            Self::Vector { rows, .. } => rows.iter().collect(),
-        }
-    }
-}
-
-/// Fold a node's slot rows into panel rows.
-///
-/// **Order is the vocabulary's.** A group lands where its FIRST
-/// component appeared in `rows`, and everything else keeps its
-/// position, so the panel's reading order is still `Node::slots`'
-/// deterministic order and grouping never reshuffles a node's
-/// properties. A family whose components are not adjacent in that
-/// order is still grouped — the fact that they are one vector does not
-/// depend on the vocabulary having listed them together.
-///
-/// **Every input row appears in exactly one output group** (the
-/// property the suite pins): the walk consumes each row once, by
-/// position.
-pub fn group_rows(rows: Vec<SlotRow>) -> Vec<SlotGroup> {
-    // Which positions hold each family's components, indexed by
-    // `Axis3::index` — the recipe's own component order, so the row a
-    // panel draws first is the row the document stores first.
-    let mut families: Vec<(VectorSlot, [Option<usize>; 3])> = Vec::new();
-    for (index, row) in rows.iter().enumerate() {
-        let Some((family, axis)) = row.slot.component() else {
-            continue;
-        };
-        let at = match families.iter().position(|(seen, _)| *seen == family) {
-            Some(at) => at,
-            None => {
-                families.push((family, [None; 3]));
-                families.len() - 1
-            }
-        };
-        // `at` is a position just read from (or just pushed onto) this
-        // very vector, so the miss arm is unreachable; written as a
-        // `if let` rather than an index so that no panicking door
-        // exists here at all.
-        if let Some((_, slots)) = families.get_mut(at) {
-            let slot = &mut slots[axis.index()];
-            // First component wins a repeated axis; a repeat is a
-            // `Node::slots` break, and the extra row falls through to
-            // the scalar arm below rather than displacing the one
-            // already held.
-            if slot.is_none() {
-                *slot = Some(index);
-            }
-        }
-    }
-    // Only COMPLETE families group; the rest of their rows stay
-    // scalars (the degradation rule on `SlotGroup`).
-    let complete: Vec<(VectorSlot, [usize; 3])> = families
-        .into_iter()
-        .filter_map(|(family, slots)| {
-            let [x, y, z] = slots;
-            Some((family, [x?, y?, z?]))
-        })
-        .collect();
-    let mut taken = vec![false; rows.len()];
-    let mut out: Vec<SlotGroup> = Vec::new();
-    for (index, row) in rows.iter().enumerate() {
-        if taken[index] {
-            continue;
-        }
-        match complete
-            .iter()
-            .find(|(_, positions)| positions.contains(&index))
-        {
-            Some(&(family, positions)) => {
-                for position in positions {
-                    taken[position] = true;
-                }
-                out.push(SlotGroup::Vector {
-                    family,
-                    rows: Box::new(positions.map(|position| rows[position].clone())),
-                });
-            }
-            None => {
-                taken[index] = true;
-                out.push(SlotGroup::Scalar(row.clone()));
-            }
-        }
-    }
-    out
-}
-
-/// The panel rows for one node: [`slot_rows`] folded by [`group_rows`].
-pub fn slot_groups(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<SlotGroup> {
-    group_rows(slot_rows(doc, id))
 }
 
 /// The edit that changes how a slot's literal is WRITTEN, leaving its

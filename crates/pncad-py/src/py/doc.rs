@@ -482,12 +482,14 @@ pub(crate) fn seam(
 pub(crate) struct NodeId(pub(crate) d::RecipeNodeId);
 
 /// **What `DocEdit.set_param` writes**: a node, read through its
-/// output, or anything a slot argument is — a variable, a formula, a
-/// value.
+/// output, a revolve's line, or anything a slot argument is — a
+/// variable, a formula, a value.
 #[derive(FromPyObject)]
 pub(crate) enum SlotValueArg {
     /// A node, read through its one output.
     Node(NodeId),
+    /// The line a revolve turns about (`axis_line`).
+    Line(super::pose::Pose2Def),
     /// A variable, a formula or a value.
     Slot(super::expr::SlotArg),
 }
@@ -2315,6 +2317,16 @@ impl Doc {
             .map(|id| Var::of(&self.inner, id)))
     }
 
+    /// **The line a revolve turns its profile about**, as it was written
+    /// (`Doc::axis_line`), or `None` for a node that turns about none.
+    fn axis_line(&self, node: &NodeId) -> Option<super::pose::Pose2Def> {
+        let (line, _) = self.inner.axis_line(self.inner.node(node.0)?)?;
+        match self.inner.written_operand(line) {
+            d::Operand::Pose2(inner) => Some(super::pose::Pose2Def { inner: *inner }),
+            _ => None,
+        }
+    }
+
     /// The name this document holds for `var`, or `None` — for an
     /// anonymous variable, or one the document no longer holds.
     fn var_name(&self, var: &Var) -> Option<VarName> {
@@ -3071,15 +3083,16 @@ impl Node {
         })
     }
 
-    /// Revolve an upstream profile about an axis line in its own plane.
+    /// Revolve an upstream profile about `axis`, a line in the profile's
+    /// own coordinates (`Pose2Def`): along one of its straight pieces, or
+    /// its x or y axis moved.
     ///
-    /// `axis_through` and `axis_heading` are the line in the profile's
-    /// own 2-D coordinates: a point on it, two lengths, and its heading
-    /// from the profile's x axis, an angle (`0` along x, `turn/4` along
-    /// y). Two lengths and an angle in the plane cannot leave it, so no
-    /// residual is checked. The revolve's second output
-    /// (`Doc.output(revolve, 1)`) is the line lifted to 3-D, an axis
-    /// other nodes read.
+    /// A half disc turned about its own straight side is
+    /// `Node.revolve(half, Pose2Def.along(side), turn)`. The line may be
+    /// of another profile drawn on the same frame. A line in other
+    /// coordinates refuses `axis_line` at the edit. The revolve's second
+    /// output (`Doc.output(revolve, 1)`) is the line lifted to 3-D, an
+    /// axis other nodes read.
     ///
     /// `angle` is the node's `revolve_angle` slot —
     /// `DocEdit.set_param` is what drives it afterwards, as it is for
@@ -3088,19 +3101,14 @@ impl Node {
     fn revolve(
         py: Python<'_>,
         profile: OperandArg,
-        axis_through: (super::expr::SlotArg, super::expr::SlotArg),
-        axis_heading: super::expr::SlotArg,
+        axis: super::pose::Pose2Def,
         angle: super::expr::SlotArg,
     ) -> PyResult<Self> {
         let angle = slot_expr(py, d::SlotId::RevolveAngle, &angle)?;
         Ok(Self {
             inner: d::Node::Revolve {
                 profile: profile.read(),
-                axis_through: [
-                    slot_expr(py, d::SlotId::Origin(d::Axis3::X), &axis_through.0)?,
-                    slot_expr(py, d::SlotId::Origin(d::Axis3::Y), &axis_through.1)?,
-                ],
-                axis_heading: slot_expr(py, d::SlotId::AxisHeading, &axis_heading)?,
+                axis: axis.inner.into(),
                 angle,
             },
         })
@@ -4875,6 +4883,7 @@ impl DocEdit {
         let slot = slot_from_text(slot)?;
         let value = match (value, slot.dimension()) {
             (SlotValueArg::Node(node), _) => d::SlotValue::Read(d::Operand::Node(node.0)),
+            (SlotValueArg::Line(line), _) => d::SlotValue::Read(line.inner.into()),
             (SlotValueArg::Slot(super::expr::SlotArg::Var(var)), None) => {
                 d::SlotValue::Read(d::Operand::Var(var.0))
             }

@@ -3755,11 +3755,14 @@ fn a_tool_closes_on_its_own_committed_edit() {
         },
         SessionOp::AddRevolve {
             profile: RecipeNodeId::new(0, tagged(1)),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(1.0),
         },
         SessionOp::Undo,
@@ -3889,11 +3892,15 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
                 profile: ring.into(),
                 // The revolve's axis is its own: a line in the ring's
                 // plane, its +y through (0, 0).
-                axis_through: [
-                    Formula::zero(Dimension::Length),
-                    Formula::zero(Dimension::Length),
-                ],
-                axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                axis: pncad::document::Pose2Def::moved(
+                    pncad::document::SketchAxis::X,
+                    [
+                        Formula::zero(Dimension::Length),
+                        Formula::zero(Dimension::Length),
+                    ],
+                    Formula::turn_over(4).expect("a quarter turn"),
+                )
+                .into(),
                 angle: common::ang(core::f64::consts::TAU),
             },
         ),

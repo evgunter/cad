@@ -2301,6 +2301,7 @@ fn node_error_tags_are_the_published_words() {
         NoSuchPiece => "no_such_piece",
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
+        AxisPiece => "axis_piece",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
         NotFinished => "not_finished",
@@ -2786,12 +2787,12 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     // `expected`/`found` are the slot's kind and the offered DIMENSION,
     // and they are tag words rather than prose.
     let mismatch = E::SlotDimensionMismatch {
-        slot: SlotId::Origin(Axis3::Y),
+        slot: SlotId::AxisLine(pncad::document::LineMove::SlideY),
         expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
         found: Dimension::Count,
     };
     let payload = edit_payload(&mismatch);
-    assert_eq!(payload.slot, Some("origin_y"));
+    assert_eq!(payload.slot, Some("axis_slide_y"));
     assert_eq!(payload.expected, Some("length"));
     assert_eq!(payload.found, Some("count"));
 

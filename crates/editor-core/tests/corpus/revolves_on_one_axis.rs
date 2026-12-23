@@ -48,8 +48,12 @@ fn ring(r: &mut Recorder, (lo, hi): (f64, f64)) -> RecipeNodeId {
     let var = |name| Formula::named(VarName::from_static(name), Dimension::Length);
     r.insert(Node::Revolve {
         profile: profile.into(),
-        axis_through: [var("ax"), var("ay")],
-        axis_heading: crate::fixture::along_y(),
+        axis: editor_core::Pose2Def::moved(
+            editor_core::SketchAxis::X,
+            [var("ax"), var("ay")],
+            crate::fixture::along_y(),
+        )
+        .into(),
         angle: ang(std::f64::consts::TAU),
     })
 }

@@ -41,6 +41,7 @@ from pncad import (
     Open,
     VarDecl,
     VarName,
+    Pose2Def,
     PoseDef,
     Radius,
     RoleRead,
@@ -163,11 +164,8 @@ class TestChute(unittest.TestCase):
         doc = Doc()
         profile = doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in poly]))
         # The axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        chute = doc.insert(Node.revolve(profile, *axis, Formula.angle_in(270, deg)))
+        axis = Pose2Def.moved("y")
+        chute = doc.insert(Node.revolve(profile, axis, Formula.angle_in(270, deg)))
 
         expected = (1287.0 / 2048.0) * math.pi
         self.assertAlmostEqual(volume_of(doc, chute), expected, delta=1e-12)
@@ -548,14 +546,10 @@ class TestPlateParam(unittest.TestCase):
 
 def y_axis():
     """The profile's own +y through its origin, as a revolve's axis:
-    the `(axis_through, axis_heading)` pair a revolve writes in its
-    profile's own coordinates, splatted into `Node.revolve`. An axis
-    written there cannot leave the profile's plane.
+    a line in the profile's own coordinates, which cannot leave its
+    plane.
     """
-    return (
-        (Formula.length_in(0, m), Formula.length_in(0, m)),
-        Formula.turn_over(4),
-    )
+    return Pose2Def.moved("y")
 
 
 class TestBracket(unittest.TestCase):
@@ -678,7 +672,7 @@ class TestVase(unittest.TestCase):
         vase = doc.insert(
             Node.revolve(
                 doc.insert(Node.profile(outline)),
-                *y_axis(),
+                y_axis(),
                 Formula.angle_in(360, deg),
             )
         )
@@ -714,7 +708,7 @@ class TestSheave(unittest.TestCase):
         sheave = doc.insert(
             Node.revolve(
                 doc.insert(Node.profile(outline)),
-                *y_axis(),
+                y_axis(),
                 Formula.angle_in(360, deg),
             )
         )
@@ -794,7 +788,7 @@ class TestSnowman(unittest.TestCase):
             .line_to(Start)
         )
         profile = doc.insert(Node.profile(semicircle))
-        return doc.insert(Node.revolve(profile, *axis, Formula.angle_in(2 * math.pi, rad)))
+        return doc.insert(Node.revolve(profile, axis, Formula.angle_in(2 * math.pi, rad)))
 
     def waist_height(self):
         return (self.D**2 + self.R1**2 - self.R2**2) / (2 * self.D)
@@ -902,17 +896,16 @@ class TestSnowman(unittest.TestCase):
         self.assertEqual(len(bands), 1)
         pose = ev.face_frame(rolled, bands[0])
         ox, oy, oz = (c.meters for c in pose.origin)
-        # The axis's heading is a quarter turn, whose cosine rounds to
-        # 6.1e-17 rather than 0: the band's centre, at height `oy` on the
-        # axis, sits off it by `cos(turn/4)·|oy|` plus an ulp of `|oy|`.
-        off = (6.2e-17 + sys.float_info.epsilon) * max(abs(oy), 1.0)
+        # The band's centre, at height `oy` on the axis, sits off it by at
+        # most an ulp of `|oy|`: the profile's own y axis is exact.
+        off = sys.float_info.epsilon * max(abs(oy), 1.0)
         for c in (ox, oz):
             self.assertAlmostEqual(c, 0.0, delta=off, msg="the band is centred on the axis")
         self.assertAlmostEqual(oy, self.roll_centre()[1], delta=1e-12)
-        # The axis's direction is the heading's unit vector, each
-        # component within `cos(turn/4)` and an ulp of 1 of the y axis.
+        # The axis's direction is the profile's y axis, each component
+        # within an ulp of 1.
         for got, want in zip((pose.axis[0], abs(pose.axis[1]), pose.axis[2]), (0.0, 1.0, 0.0), strict=True):
-            self.assertAlmostEqual(got, want, delta=6.2e-17 + sys.float_info.epsilon)
+            self.assertAlmostEqual(got, want, delta=sys.float_info.epsilon)
 
 
 # ------------------------------------------------------------------
@@ -1620,11 +1613,8 @@ class DieScene:
         )
         sketch = doc.insert(Node.profile(half))
         # The pole axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        return doc.insert(Node.revolve(sketch, *axis, Formula.angle_in(2.0 * math.pi, rad)))
+        axis = Pose2Def.moved("y")
+        return doc.insert(Node.revolve(sketch, axis, Formula.angle_in(2.0 * math.pi, rad)))
 
     def pipped_die(self, doc):
         """The pipped cube: cube ∖ (21 fused balls), one subtract."""
@@ -2231,11 +2221,8 @@ class TestHollowring(unittest.TestCase):
             )
         )
         # The axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        return doc.insert(Node.revolve(profile, *axis, Formula.angle_in(360, deg)))
+        axis = Pose2Def.moved("y")
+        return doc.insert(Node.revolve(profile, axis, Formula.angle_in(360, deg)))
 
     def test_hollowring_matches_the_torus_closed_forms(self):
         doc = Doc()
@@ -2407,11 +2394,8 @@ class TestKlein(unittest.TestCase):
         md = self.meridian()
         band = doc.insert(Node.profile(self.band(md)))
         # The axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        return doc.insert(Node.revolve(band, *axis, Formula.angle_in(2 * math.pi, rad)))
+        axis = Pose2Def.moved("y")
+        return doc.insert(Node.revolve(band, axis, Formula.angle_in(2 * math.pi, rad)))
 
     def annulus(self, doc):
         md = self.meridian()
@@ -2542,11 +2526,8 @@ class TestBudfillet(unittest.TestCase):
         )
         profile = doc.insert(Node.profile(meridian))
         # The axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        return doc.insert(Node.revolve(profile, *axis, Formula.angle_in(2 * math.pi, rad)))
+        axis = Pose2Def.moved("y")
+        return doc.insert(Node.revolve(profile, axis, Formula.angle_in(2 * math.pi, rad)))
 
     def test_three_curved_rims_roll_in_the_scenes_two_calls(self):
         doc = Doc()
@@ -2650,7 +2631,7 @@ def teapot_axis():
 def fully_revolved(doc, axis, meridian):
     """One full turn of `meridian` about `axis`."""
     profile = doc.insert(Node.profile(meridian))
-    return doc.insert(Node.revolve(profile, *axis, Formula.angle_in(2 * math.pi, rad)))
+    return doc.insert(Node.revolve(profile, axis, Formula.angle_in(2 * math.pi, rad)))
 
 
 # The slow set: rows that run at the nightly (CAD_PY_SLOW=1) and not on
@@ -3010,7 +2991,7 @@ class TestTeapot(unittest.TestCase):
 
         # ---- the vessel: one revolve, two hollows ----
         vessel = doc.insert(Node.profile(self.vessel_meridian()))
-        pot = doc.insert(Node.revolve(vessel, *axis, Formula.angle_in(2 * math.pi, rad)))
+        pot = doc.insert(Node.revolve(vessel, axis, Formula.angle_in(2 * math.pi, rad)))
         ev = evaluate(doc)
         bands = self.in_program_order(
             doc, vessel, pot, band, self.seg_faces(ev, pot, SegTag.Band)
@@ -3029,7 +3010,7 @@ class TestTeapot(unittest.TestCase):
 
         # ---- the lid: three rims, by name ----
         lid_profile = doc.insert(Node.profile(self.lid_meridian()))
-        sharp = doc.insert(Node.revolve(lid_profile, *axis, Formula.angle_in(2 * math.pi, rad)))
+        sharp = doc.insert(Node.revolve(lid_profile, axis, Formula.angle_in(2 * math.pi, rad)))
         ev = evaluate(doc)
         rims = self.in_program_order(doc, lid_profile, sharp, band_rim, self.rim_edges(ev, sharp))
         self.assertEqual(len(rims), 6, "an annular profile mints one rim per vertex")
@@ -3701,11 +3682,8 @@ class TestMeshCrossCheck(unittest.TestCase):
         doc = Doc()
         profile = doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in poly]))
         # The axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        chute = doc.insert(Node.revolve(profile, *axis, Formula.angle_in(270, deg)))
+        axis = Pose2Def.moved("y")
+        chute = doc.insert(Node.revolve(profile, axis, Formula.angle_in(270, deg)))
 
         body = evaluate(doc).value(chute).body()
         body.validate()

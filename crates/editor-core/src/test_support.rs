@@ -241,6 +241,15 @@ pub fn stored_reading(
                     .collect();
                 crate::edit::source_into(&mut doc.borrow_mut(), crate::BodyRead { read, at })
             }
+            crate::Operand::Pose2(def) => {
+                let Ok(lowered) = def.try_map(&mut |_, f| {
+                    Ok::<_, core::convert::Infallible>(
+                        crate::edit::lower_slot_into(&mut doc.borrow_mut(), f)
+                            .expect("a line's number lowers as given"),
+                    )
+                });
+                crate::edit::line_into(&mut doc.borrow_mut(), lowered)
+            }
             crate::Operand::Pose(def) => {
                 let lowered = def
                     .try_map(

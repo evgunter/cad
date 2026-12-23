@@ -236,7 +236,10 @@ mod driven {
             driver.shows("Start (close)"),
             "the line placed off the arc's end closes on the start"
         );
-        for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
+        for slot in [
+            SlotId::AxisLine(pncad::document::LineMove::SlideX),
+            SlotId::AxisLine(pncad::document::LineMove::Spin),
+        ] {
             // The strip has the last node made in view; all of it, then.
             driver.click("Fit", 0).expect("the graph's Fit");
             driver.settle().expect("settles");

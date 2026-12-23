@@ -1,0 +1,636 @@
+//! **A revolve's axis is a line of its profile** (DESIGN
+//! `[variables.poses]`): along a straight piece it draws, or its x or y
+//! axis moved. The rows hold that a line along a piece builds at every
+//! scalar the kernel evaluates at; that it follows the piece through an
+//! edit and is never pointed at another when the piece goes; and what
+//! each door refuses.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use crate::fixture::{self, ang, insert, len, len2, scl, step};
+use editor_core::analysis::ParamBox;
+use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::{
+    AuthoredNode, CancelToken, DocEdit, DrawnOn, DrawnPiece, EditError, EvalOptions, Evaluation,
+    Formula, LineFault, LineMove, LoopProgram, Maintenance, Node, NodeErrorKind, Operand,
+    PersistError, PieceRole, Pose2Def, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, SketchAxis, SlotId, SlotValue, SnapshotError, StepId, VarDef, VarId, evaluate,
+    load, save,
+};
+use geom_core::sym::with_session_rules;
+use geom_core::{Dual64, Interval, Sym, SymBudget, SymRules, Tol};
+
+/// The half disc's straight side runs from here…
+const FROM: [f64; 2] = [0.1, 0.2];
+/// …to here: length 0.5, leaning off both axes, so neither its direction
+/// nor its ends lie on a coordinate line.
+const TO: [f64; 2] = [0.4, 0.6];
+/// So the disc's radius, exactly.
+const RADIUS: f64 = 0.25;
+
+fn full_turn() -> Formula {
+    ang(core::f64::consts::TAU)
+}
+
+/// The half disc on the segment `from`..`to`: its straight side the
+/// step after the pen's, its arc the last.
+fn half_disc(from: [f64; 2], to: [f64; 2]) -> Vec<ProgramStep<Formula>> {
+    vec![
+        ProgramStep::At(len2(from)),
+        ProgramStep::LineTo(ProgramTarget::Point(len2(to))),
+        ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
+            target: ProgramTarget::Start,
+            b: scl(1.0),
+        }),
+    ]
+}
+
+/// The profile `steps` draws, on `frame` or free.
+fn drawn(steps: Vec<ProgramStep<Formula>>, frame: Option<VarId>) -> AuthoredNode {
+    Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Chain(steps)],
+        ids: Vec::new(),
+        on: frame.map(|frame| DrawnOn {
+            frame: Operand::Var(frame),
+            faces: Vec::new(),
+        }),
+    })
+}
+
+fn empty() -> ProfileDoc {
+    ProfileDoc::empty_derived("a_revolve_turns_about_a_line", Tol::witness())
+}
+
+/// The ids of `profile`'s steps, one loop.
+fn steps_of(doc: &ProfileDoc, profile: RecipeNodeId) -> Vec<StepId> {
+    match doc.node(profile) {
+        Some(Node::Profile(p)) => p.ids[0].clone(),
+        other => panic!("a profile: {other:?}"),
+    }
+}
+
+/// The leg step `at` of `profile` draws.
+fn leg(doc: &ProfileDoc, profile: RecipeNodeId, at: usize) -> DrawnPiece {
+    DrawnPiece {
+        step: steps_of(doc, profile)[at],
+        role: PieceRole::Leg,
+        member: Vec::new(),
+    }
+}
+
+fn revolve(profile: RecipeNodeId, line: Pose2Def<Formula>, angle: Formula) -> AuthoredNode {
+    Node::Revolve {
+        profile: profile.into(),
+        axis: line.into(),
+        angle,
+    }
+}
+
+/// The leaning half disc turned about its own straight side: the
+/// document, the profile and the revolve.
+fn ball() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (doc, half) = insert(empty(), drawn(half_disc(FROM, TO), None));
+    let side = leg(&doc, half, 1);
+    let (doc, turned) = insert(doc, revolve(half, Pose2Def::along(side), full_turn()));
+    (doc, half, turned)
+}
+
+fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
+    fixture::run(doc, &EvalOptions::default())
+}
+
+fn why<T: topo::AtRestPolicy + geom_core::Decide>(
+    ev: &Evaluation<T>,
+    node: RecipeNodeId,
+) -> Option<String> {
+    ev.usable(node).is_err().then(|| {
+        fixture::own_failure(ev, node).map_or_else(
+            || "no failure of its own".into(),
+            |e| format!("{:?}", e.kind),
+        )
+    })
+}
+
+/// `node` stands at each scalar the kernel evaluates at.
+fn stands_at_every_scalar(doc: &ProfileDoc, node: RecipeNodeId) {
+    let tol = Tol::witness();
+    let nominal = EvalOptions {
+        param_box: Some(Arc::new(ParamBox::from_axes(BTreeMap::new()))),
+        ..EvalOptions::default()
+    };
+    let token = CancelToken::new();
+    assert_eq!(why(&eval(doc), node), None, "f64");
+    let dual = evaluate::<Dual64>(doc, None, &token, &EvalOptions::default(), tol);
+    assert_eq!(why(&dual, node), None, "Dual64");
+    let interval = evaluate::<Interval>(doc, None, &token, &nominal, tol);
+    assert_eq!(why(&interval, node), None, "Interval");
+    let budget = SymBudget {
+        max_terms: DEFAULT_SYM_MAX_TERMS,
+        max_degree: DEFAULT_SYM_MAX_DEGREE,
+    };
+    let (sym, _) = with_session_rules(budget, SymRules::shipped(), || {
+        evaluate::<Sym<Interval>>(doc, None, &token, &nominal, tol)
+    });
+    assert_eq!(why(&sym, node), None, "Sym<Interval>");
+}
+
+/// The surfaces of the body `node` stands as.
+fn surfaces(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<topo::Surface<f64>> {
+    let value = ev
+        .usable(node)
+        .unwrap_or_else(|_| panic!("{:?}", why(ev, node)));
+    let editor_core::ValuePayload::Body(body) = &value.payload else {
+        panic!("a body");
+    };
+    let body = body.body();
+    body.faces()
+        .map(|f| body.face_surface(f).expect("a live face").clone())
+        .collect()
+}
+
+/// `node` is the ball about `centre` of radius `radius`: every face of
+/// it on that one sphere.
+fn is_ball(ev: &Evaluation<f64>, node: RecipeNodeId, centre: [f64; 2], radius: f64) {
+    let faces = surfaces(ev, node);
+    assert!(!faces.is_empty());
+    for face in faces {
+        let topo::Surface::Sphere {
+            frame, radius: r, ..
+        } = face
+        else {
+            panic!("a face that is no sphere: {face:?}");
+        };
+        let at = frame.origin();
+        let off = ((at.x - centre[0]).powi(2) + (at.y - centre[1]).powi(2) + at.z.powi(2)).sqrt();
+        assert!(off < 1e-12, "centred at {at:?}, not {centre:?}");
+        assert!((r.get() - radius).abs() < 1e-12, "radius {}", r.get());
+    }
+}
+
+/// **A half disc turned about its own straight side is a ball**, at
+/// every scalar. The side leans, so an axis written as rounded numbers
+/// stands off the arc's ends by an ulp: a ray taken from anything but the
+/// drawn piece leaves a pole off the axis, which the interval scalars
+/// cannot decide.
+#[test]
+fn a_half_disc_turned_about_its_own_straight_side_is_a_ball_at_every_scalar() {
+    let (doc, _, turned) = ball();
+    is_ball(&eval(&doc), turned, [0.25, 0.4], RADIUS);
+    stands_at_every_scalar(&doc, turned);
+}
+
+/// **An axis moved builds at every scalar**, and is the line it says: a
+/// unit square whose left side stands at x = 2, about the y axis slid to
+/// x = 1, is a washer of radii 1 and 2; and about the x axis slid by one
+/// and spun a quarter turn, the same one.
+#[test]
+fn a_moved_axis_turns_at_every_scalar() {
+    let square = vec![
+        ProgramStep::At(len2([2.0, 0.0])),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 1.0]))),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ];
+    let quarter = || Formula::turn_over(4).unwrap();
+    let still = || Formula::zero(editor_core::Dimension::Angle);
+    for (axis, spin) in [(SketchAxis::Y, still()), (SketchAxis::X, quarter())] {
+        let (doc, profile) = insert(empty(), drawn(square.clone(), None));
+        let line = Pose2Def::moved(axis, [len(1.0), len(0.0)], spin);
+        let (doc, turned) = insert(doc, revolve(profile, line, full_turn()));
+        let mut radii: Vec<f64> = surfaces(&eval(&doc), turned)
+            .into_iter()
+            .filter_map(|s| match s {
+                topo::Surface::Cylinder { radius, .. } => Some(radius.get()),
+                _ => None,
+            })
+            .collect();
+        radii.sort_by(f64::total_cmp);
+        radii.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+        assert_eq!(radii.len(), 2, "{axis:?}: {radii:?}");
+        assert!(
+            (radii[0] - 1.0).abs() < 1e-12 && (radii[1] - 2.0).abs() < 1e-12,
+            "{axis:?}: {radii:?}"
+        );
+        stands_at_every_scalar(&doc, turned);
+    }
+}
+
+/// The program of `profile` replaced by `steps`, each keeping the old
+/// step at the index given.
+fn redrawn(
+    profile: RecipeNodeId,
+    steps: Vec<ProgramStep<Formula>>,
+    kept: Vec<Option<StepId>>,
+) -> DocEdit<ProfileProgram> {
+    DocEdit::SetProgram {
+        node: profile,
+        loops: vec![LoopProgram::Chain(steps)],
+        ids: vec![kept],
+        fresh: Vec::new(),
+    }
+}
+
+/// **The line follows its piece**: the half disc moved and grown, its
+/// steps kept, is the ball where it now stands, with the line the
+/// document holds unchanged.
+#[test]
+fn the_line_follows_the_piece_when_the_profile_is_edited() {
+    let (doc, half, turned) = ball();
+    let line = doc.axis_line(doc.node(turned).unwrap()).unwrap().0;
+    let ids = steps_of(&doc, half);
+    let held = doc.var(line).cloned();
+    let (doc, _) = step(
+        doc,
+        redrawn(
+            half,
+            half_disc([1.0, 2.0], [1.6, 2.8]),
+            ids.into_iter().map(Some).collect(),
+        ),
+    );
+    assert_eq!(doc.var(line).cloned(), held, "the line is the one written");
+    is_ball(&eval(&doc), turned, [1.3, 2.4], 0.5);
+}
+
+/// **A piece that goes leaves the line unresolved, never pointed at
+/// another**: the same half disc drawn by a new step in the old one's
+/// place is reported and refuses, though the segment stands where it
+/// stood; a line written afresh repairs it.
+#[test]
+fn a_dropped_piece_leaves_the_line_unresolved_and_reported() {
+    let (doc, half, turned) = ball();
+    let side = leg(&doc, half, 1);
+    let mut kept: Vec<_> = steps_of(&doc, half).into_iter().map(Some).collect();
+    kept[1] = None;
+    let applied = editor_core::apply(
+        &doc,
+        &redrawn(half, half_disc(FROM, TO), kept),
+        Tol::witness(),
+    )
+    .expect("dropping the axis's piece is legal");
+    assert!(
+        applied.maintenance.iter().any(|row| matches!(
+            row,
+            Maintenance::StrandedAxis { node, of, piece }
+                if node.id() == turned && of.id() == half && *piece == side
+        )),
+        "reported: {:?}",
+        applied.maintenance
+    );
+    let doc = applied.doc;
+    let ev = eval(&doc);
+    assert!(
+        matches!(
+            fixture::own_failure(&ev, turned).map(|e| &e.kind),
+            Some(NodeErrorKind::AxisPiece { piece }) if *piece == side
+        ),
+        "refuses naming the piece: {:?}",
+        why(&ev, turned)
+    );
+    // The unresolved read is saved and opened as it stands.
+    let text = save(&doc, Tol::witness()).expect("saves");
+    assert!(load(&text, Tol::witness()).expect("opens").bit_eq(&doc));
+    let (doc, _) = step(
+        doc.clone(),
+        about(turned, Pose2Def::along(leg(&doc, half, 1))),
+    );
+    is_ball(&eval(&doc), turned, [0.25, 0.4], RADIUS);
+}
+
+/// `turned`'s line written as `line`.
+fn about(turned: RecipeNodeId, line: Pose2Def<Formula>) -> DocEdit<ProfileProgram> {
+    DocEdit::SetParam {
+        node: turned,
+        slot: SlotId::Operand(editor_core::OperandSlot::AxisLine),
+        value: SlotValue::Read(line.into()),
+        fresh: Vec::new(),
+    }
+}
+
+/// **The first piece is read as the finished outline has it**: a fillet
+/// that closes the loop moves where the first piece starts, and the
+/// revolve about it turns about the piece as drawn. A square of side one
+/// with its corner at the origin rounded, its bottom side the first
+/// piece: turned about that side it is a cylinder of radius one with one
+/// rounded rim.
+#[test]
+fn a_first_piece_that_the_closing_fillet_moves_is_read_as_finished() {
+    let steps = vec![
+        ProgramStep::At(len2([0.5, 0.0])),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
+        ProgramStep::Toward {
+            dx: scl(0.0),
+            dy: scl(-1.0),
+        },
+        ProgramStep::Fillet(len(0.25)),
+        ProgramStep::CloseTo,
+    ];
+    let (doc, profile) = insert(empty(), drawn(steps, None));
+    let pieces = fixture::pieces(&doc, profile);
+    let bottom = (0..5)
+        .map(|k| pieces.edge(0, k).expect("five segments"))
+        .find_map(|edge| {
+            let piece = edge.drawn()?;
+            (piece.step == steps_of(&doc, profile)[1]).then_some(piece)
+        })
+        .expect("the first leg is drawn");
+    let (doc, turned) = insert(doc, revolve(profile, Pose2Def::along(bottom), full_turn()));
+    let ev = eval(&doc);
+    let faces = surfaces(&ev, turned);
+    assert!(
+        faces.iter().any(|s| matches!(
+            s,
+            topo::Surface::Cylinder { radius, .. } if (radius.get() - 1.0).abs() < 1e-12
+        )),
+        "{faces:?}"
+    );
+    assert!(
+        faces
+            .iter()
+            .any(|s| matches!(s, topo::Surface::Torus { .. })),
+        "the corner's arc sweeps a torus: {faces:?}"
+    );
+    stands_at_every_scalar(&doc, turned);
+}
+
+/// What the edit door says of `turned` about `line`.
+fn refused(doc: &ProfileDoc, edit: DocEdit<ProfileProgram>) -> LineFault {
+    match editor_core::apply(doc, &edit, Tol::witness()) {
+        Err(EditError::AxisLine { fault, .. }) => fault,
+        other => panic!("refused as no line of the profile: {:?}", other.map(|_| ())),
+    }
+}
+
+/// `text` with `turned`'s stored piece rewritten by `at`, and the
+/// refusal the load door gives it.
+fn load_refusal(doc: &ProfileDoc, from: &str, to: &str) -> SnapshotError {
+    let text = save(doc, Tol::witness()).expect("saves");
+    let at = text.find("\"Along\"").expect("the line along a piece");
+    let (head, tail) = text.split_at(at);
+    assert!(tail.contains(from), "{from} in {tail}");
+    let edited = format!("{head}{}", tail.replacen(from, to, 1));
+    match load(&edited, Tol::witness()) {
+        Err(PersistError::Snapshot(error)) => error,
+        other => panic!("refused by the snapshot walk: {:?}", other.map(|_| ())),
+    }
+}
+
+/// **An arc has no line along it, and a step draws only its own roles**:
+/// refused at the edit door and at load.
+#[test]
+fn a_piece_with_no_line_refuses_at_both_doors() {
+    let (doc, half, turned) = ball();
+    let arc = leg(&doc, half, 2);
+    assert_eq!(
+        refused(&doc, about(turned, Pose2Def::along(arc.clone()))),
+        LineFault::Arc { piece: arc.clone() }
+    );
+    let undrawn = DrawnPiece {
+        role: PieceRole::RunOut,
+        ..leg(&doc, half, 1)
+    };
+    assert_eq!(
+        refused(&doc, about(turned, Pose2Def::along(undrawn.clone()))),
+        LineFault::NoSuchPiece { piece: undrawn }
+    );
+    let side = leg(&doc, half, 1).step.full().to_string();
+    let error = load_refusal(&doc, &side, &arc.step.full().to_string());
+    assert!(
+        matches!(&error, SnapshotError::AxisLine { node, fault: LineFault::Arc { .. } }
+            if node.id() == turned),
+        "{error:?}"
+    );
+}
+
+/// **A step the document never minted is no step**: refused at both
+/// doors, where one it minted and dropped is a legal unresolved read.
+#[test]
+fn a_step_never_minted_refuses_at_both_doors() {
+    let (doc, half, turned) = ball();
+    let never = StepId::new(9_999, 7);
+    let piece = DrawnPiece {
+        step: never,
+        ..leg(&doc, half, 1)
+    };
+    assert_eq!(
+        refused(&doc, about(turned, Pose2Def::along(piece))),
+        LineFault::Unminted { step: never }
+    );
+    let side = leg(&doc, half, 1).step.full().to_string();
+    let error = load_refusal(&doc, &side, &never.full().to_string());
+    assert!(
+        matches!(&error, SnapshotError::LineShape { fault: LineFault::Unminted { step }, .. }
+            if *step == never),
+        "{error:?}"
+    );
+}
+
+/// A world datum's frame.
+fn frame(doc: ProfileDoc) -> (ProfileDoc, VarId) {
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let frame = doc.output(datum, 0).expect("a datum defines its frame");
+    (doc, frame)
+}
+
+/// The square `[2, 3] × [0, 1]`.
+fn off_square() -> Vec<ProgramStep<Formula>> {
+    [[2.0, 0.0], [3.0, 0.0], [3.0, 1.0], [2.0, 1.0]]
+        .into_iter()
+        .enumerate()
+        .map(|(k, p)| match k {
+            0 => ProgramStep::At(len2(p)),
+            _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p))),
+        })
+        .chain([ProgramStep::LineTo(ProgramTarget::Start)])
+        .collect()
+}
+
+/// A triangle whose first leg runs up the y axis.
+fn on_y() -> Vec<ProgramStep<Formula>> {
+    vec![
+        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.5]))),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]
+}
+
+/// **A line may be of another profile drawn on the same frame**, whose
+/// coordinates are the same: the square turns about the other's side
+/// into a washer of radii 2 and 3. Deleting that other profile, or
+/// drawing it on another frame, is what the document then says about
+/// the revolve: reported and unresolved, or refused.
+#[test]
+fn a_line_of_a_profile_on_the_same_frame_is_in_its_coordinates() {
+    let (doc, f) = frame(empty());
+    let (doc, square) = insert(doc, drawn(off_square(), Some(f)));
+    let (doc, other) = insert(doc, drawn(on_y(), Some(f)));
+    let side = leg(&doc, other, 1);
+    let (doc, turned) = insert(
+        doc,
+        revolve(square, Pose2Def::along(side.clone()), full_turn()),
+    );
+    let mut radii: Vec<f64> = surfaces(&eval(&doc), turned)
+        .into_iter()
+        .filter_map(|s| match s {
+            topo::Surface::Cylinder { radius, .. } => Some(radius.get()),
+            _ => None,
+        })
+        .collect();
+    radii.sort_by(f64::total_cmp);
+    assert!(
+        (radii[0] - 2.0).abs() < 1e-12 && (radii[radii.len() - 1] - 3.0).abs() < 1e-12,
+        "{radii:?}"
+    );
+    assert_eq!(
+        doc.upstream(turned),
+        vec![square, other],
+        "the revolve depends on the profile its axis is of"
+    );
+
+    let (elsewhere, g) = frame(doc.clone());
+    for moved in [square, other] {
+        let on = DocEdit::SetDrawnOn {
+            node: moved,
+            on: Some(DrawnOn {
+                frame: Operand::Var(g),
+                faces: Vec::new(),
+            }),
+        };
+        assert_eq!(
+            refused(&elsewhere, on),
+            LineFault::OtherProfile { of: other },
+            "a profile drawn on another frame shares no coordinates"
+        );
+    }
+
+    let applied = editor_core::apply(&doc, &DocEdit::DeleteNode { id: other }, Tol::witness())
+        .expect("deleting the axis's profile is legal");
+    assert!(
+        applied.maintenance.iter().any(|row| matches!(
+            row,
+            Maintenance::StrandedAxis { node, of, .. }
+                if node.id() == turned && of.id() == other
+        )),
+        "{:?}",
+        applied.maintenance
+    );
+    assert!(matches!(
+        fixture::own_failure(&eval(&applied.doc), turned).map(|e| &e.kind),
+        Some(NodeErrorKind::AxisPiece { piece }) if *piece == side
+    ));
+}
+
+/// **A line of other coordinates refuses at both doors**: another free
+/// profile's piece, though it stands where a piece of the turned one
+/// could, and an axis a revolve of another free profile already turns
+/// about.
+#[test]
+fn a_line_of_other_coordinates_refuses_at_both_doors() {
+    let (doc, half, turned) = ball();
+    let (doc, other) = insert(doc, drawn(half_disc(FROM, TO), None));
+    let side = leg(&doc, other, 1);
+    assert_eq!(
+        refused(&doc, about(turned, Pose2Def::along(side.clone()))),
+        LineFault::OtherProfile { of: other }
+    );
+    let line = doc.axis_line(doc.node(turned).unwrap()).unwrap().0;
+    let shared = DocEdit::InsertNode {
+        node: Box::new(Node::Revolve {
+            profile: other.into(),
+            axis: Operand::Var(line),
+            angle: full_turn(),
+        }),
+        fresh: Vec::new(),
+    };
+    assert!(
+        editor_core::apply(&doc, &shared, Tol::witness()).is_err(),
+        "one line is not of two profiles' coordinates"
+    );
+    let own = leg(&doc, half, 1).step.full().to_string();
+    let error = load_refusal(&doc, &own, &side.step.full().to_string());
+    assert!(
+        matches!(&error, SnapshotError::AxisLine { fault: LineFault::OtherProfile { of }, .. }
+            if *of == other),
+        "{error:?}"
+    );
+}
+
+/// **A profile edited so that the axis's piece bends refuses at the
+/// edit**: the step is kept and draws an arc, so no line runs along it.
+#[test]
+fn a_kept_step_that_becomes_an_arc_refuses_the_edit() {
+    let (doc, half, _) = ball();
+    let ids = steps_of(&doc, half);
+    let bent = vec![
+        ProgramStep::At(len2(FROM)),
+        ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
+            target: ProgramTarget::Point(len2(TO)),
+            b: scl(0.5),
+        }),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ];
+    let fault = refused(
+        &doc,
+        redrawn(half, bent, ids.into_iter().map(Some).collect()),
+    );
+    assert!(matches!(fault, LineFault::Arc { .. }), "{fault:?}");
+}
+
+/// **The numbers of a moved axis are slots of the revolve**: listed with
+/// their dimensions before its angle, written through the slot door into
+/// the line's own variables, and gone from a line along a piece.
+#[test]
+fn a_moved_axis_numbers_are_the_revolves_slots() {
+    let (doc, profile) = insert(empty(), drawn(off_square(), None));
+    let line = Pose2Def::moved(
+        SketchAxis::Y,
+        [len(1.0), len(0.0)],
+        Formula::zero(editor_core::Dimension::Angle),
+    );
+    let (doc, turned) = insert(doc, revolve(profile, line, full_turn()));
+    assert_eq!(
+        doc.slots(turned),
+        [
+            SlotId::AxisLine(LineMove::SlideX),
+            SlotId::AxisLine(LineMove::SlideY),
+            SlotId::AxisLine(LineMove::Spin),
+            SlotId::RevolveAngle,
+        ]
+    );
+    let var = doc.axis_line(doc.node(turned).unwrap()).unwrap().0;
+    let (doc, _) = step(
+        doc,
+        DocEdit::SetParam {
+            node: turned,
+            slot: SlotId::AxisLine(LineMove::SlideX),
+            value: SlotValue::Formula(len(0.5)),
+            fresh: Vec::new(),
+        },
+    );
+    let (now, _) = doc.axis_line(doc.node(turned).unwrap()).unwrap();
+    assert_eq!(now, var, "the line is the same variable");
+    let smallest = surfaces(&eval(&doc), turned)
+        .into_iter()
+        .filter_map(|s| match s {
+            topo::Surface::Cylinder { radius, .. } => Some(radius.get()),
+            _ => None,
+        })
+        .fold(f64::INFINITY, f64::min);
+    assert!((smallest - 1.5).abs() < 1e-12, "the axis moved: {smallest}");
+    assert!(matches!(
+        doc.var(var).map(editor_core::Var::def),
+        Some(VarDef::Pose2(Pose2Def::Moved { .. }))
+    ));
+    let (doc, _) = step(
+        doc.clone(),
+        about(turned, Pose2Def::along(leg(&doc, profile, 4))),
+    );
+    assert_eq!(doc.slots(turned), [SlotId::RevolveAngle]);
+}

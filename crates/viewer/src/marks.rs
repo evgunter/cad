@@ -2563,10 +2563,10 @@ pub fn panel_focus(
 /// is not driven, its bound slots included: it moves no geometry, and
 /// neither does a payload expression (a measured value).
 fn drives(doc: &Doc<ProfileProgram>, node: RecipeNodeId, var: VarId) -> bool {
-    let Some(recipe_node) = doc.node(node).filter(|n| !matches!(n, Node::Assertion(_))) else {
+    if matches!(doc.node(node), Some(Node::Assertion(_))) {
         return false;
-    };
-    recipe_node.slots().into_iter().any(|slot| {
+    }
+    doc.slots(node).into_iter().any(|slot| {
         doc.slot_expansion(node, slot)
             .is_some_and(|expr| expr.reads(var))
     })

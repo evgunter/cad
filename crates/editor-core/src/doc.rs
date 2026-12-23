@@ -2522,7 +2522,10 @@ impl<P> Doc<P> {
     /// definitions, in read order, each once. Its scalars reach no
     /// operation: a construction reads what was written. Empty for a
     /// read this document does not resolve.
-    pub fn read_ports(&self, var: VarId) -> Vec<(RecipeNodeId, u8)> {
+    pub fn read_ports(&self, var: VarId) -> Vec<(RecipeNodeId, u8)>
+    where
+        P: crate::program::ProfilePayload,
+    {
         let mut out = Vec::new();
         self.push_read_ports(var, &mut out, &mut BTreeSet::new());
         out
@@ -2533,7 +2536,9 @@ impl<P> Doc<P> {
         var: VarId,
         out: &mut Vec<(RecipeNodeId, u8)>,
         seen: &mut BTreeSet<VarId>,
-    ) {
+    ) where
+        P: crate::program::ProfilePayload,
+    {
         if !seen.insert(var) {
             return;
         }
@@ -2575,9 +2580,12 @@ impl<P> Doc<P> {
                 }
                 None
             }
-            // A line of a profile is read only by a node that reads the
-            // profile, which is the read that reaches it.
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Pose2(_) | VarDef::Index(_) => None,
+            // A line along a piece reaches the profile that draws it.
+            VarDef::Pose2(def) => def
+                .piece()
+                .and_then(|piece| self.profile_of_step(piece.step))
+                .map(|profile| (profile, 0)),
+            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => None,
         };
         if let Some(at) = at
             && !out.contains(&at)
@@ -2591,7 +2599,10 @@ impl<P> Doc<P> {
     /// deleted operation leaves its readers unresolved (D10), and a
     /// selection's or a pose definition's readers with them. `None`
     /// when the read resolves.
-    pub fn unresolved_read(&self, var: VarId) -> Option<VarId> {
+    pub fn unresolved_read(&self, var: VarId) -> Option<VarId>
+    where
+        P: crate::program::ProfilePayload,
+    {
         let Some(held) = self.vars.get(&var) else {
             return Some(var);
         };
@@ -2610,9 +2621,11 @@ impl<P> Doc<P> {
                 .reads()
                 .into_iter()
                 .find_map(|(_, &read, _, _)| self.unresolved_read(read)),
-            // A line is whole in its definition: a piece its profile no
-            // longer draws is the evaluation's refusal to name.
-            VarDef::Pose2(_) => None,
+            // A line along a piece no profile holds any longer.
+            VarDef::Pose2(def) => def
+                .piece()
+                .is_some_and(|piece| self.profile_of_step(piece.step).is_none())
+                .then_some(var),
             VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => Some(var),
         }
     }
@@ -2981,7 +2994,10 @@ impl<P> Doc<P> {
     /// ([`Self::read_ports`]), each once, in read order: the dependency
     /// half of what a read reaches, which [`Self::upstream_of`] and
     /// [`Self::operand_reads`] both read.
-    pub(crate) fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId> {
+    pub(crate) fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId>
+    where
+        P: crate::program::ProfilePayload,
+    {
         let mut out: Vec<RecipeNodeId> = Vec::new();
         for (at, _) in self.read_ports(var) {
             if !out.contains(&at) {

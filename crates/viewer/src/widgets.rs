@@ -4340,7 +4340,7 @@ mod tests {
     };
     use crate::session::{SessionOp, ValueGestureName};
     use eframe::egui;
-    use pncad::document::{Axis3, Frame, RecipeNodeId, SlotId};
+    use pncad::document::{Frame, LineMove, RecipeNodeId, SlotId};
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
 
@@ -4584,7 +4584,7 @@ mod tests {
                         vec3_row_ops(ui, writing, (mm, over), gesture, typed, ops_ref);
                     }
                     Vocabulary::Slot => {
-                        // Three components, three SLOTS, three
+                        // Three numbers, three SLOTS, three
                         // gestures: the value drag's identity is the
                         // field, so each box spells its own triple and
                         // the sibling case is refused at the door
@@ -4597,7 +4597,7 @@ mod tests {
                                 crate::forms::FieldWriting::millimetres(),
                                 over,
                             ));
-                            let slot = SlotId::Origin(Axis3::ALL[axis]);
+                            let slot = SlotId::AxisLine(LineMove::ALL[axis]);
                             drag_gesture_ops(
                                 &widget,
                                 *component,

@@ -1190,6 +1190,7 @@ impl Maintenance {
         match &self.0 {
             d::Maintenance::Strand { node, .. }
             | d::Maintenance::StrandedRead { node, .. }
+            | d::Maintenance::StrandedAxis { node, .. }
             | d::Maintenance::StrandedSpace { node, .. }
             | d::Maintenance::ValueDropped {
                 placement: node, ..
@@ -1228,6 +1229,7 @@ impl Maintenance {
                 super::doc::name_text(py, name.name()).map(Some)
             }
             d::Maintenance::StrandedRead { .. }
+            | d::Maintenance::StrandedAxis { .. }
             | d::Maintenance::StrandedSpace { .. }
             | d::Maintenance::ProductOutsideWorld { .. }
             | d::Maintenance::ValueDropped { .. }

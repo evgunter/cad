@@ -2958,13 +2958,6 @@ NOT_BOUND = {
     "Tolerance": SHAPE,
     "Vec2": SHAPE,
     "Vec3": SHAPE,
-    # The slot vocabulary's 3-vector families, beside `Axis3`: Python
-    # addresses a slot through a door that names it, so the Rust enum
-    # grouping three of them is not a name a Python caller needs. The
-    # COMPONENT is not lost with it — `EditError.slot` spells the axis
-    # into the word (`origin_x`), so a family and its axis read off
-    # one string rather than off a type Python would have to hold.
-    "VectorSlot": SHAPE,
     "VertexKey": SHAPE,
     "attribute": SHAPE,
     # A name's leaf role in words. Python holds a name as its opaque

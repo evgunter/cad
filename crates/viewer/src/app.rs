@@ -6495,7 +6495,7 @@ mod properties_pane_tests {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use eframe::egui;
-    use pncad::document::{Axis3, Node, RecipeNodeId, SlotId};
+    use pncad::document::{Node, RecipeNodeId, SlotId};
 
     use super::{DocumentDerived, OFFER_OUTRUN, ViewerApp};
     use crate::session::{Selection, SessionOp};
@@ -8193,9 +8193,10 @@ mod properties_pane_tests {
 
     /// **The plate fixture with a revolve added, then `then`'s ops**:
     /// a circle off its profile's own y axis turned a full turn about
-    /// it. The revolve's axis point is a vector (`SlotId::Origin`, its x
-    /// and y), which is what the vector rows below are about. Answers
-    /// the pane and the revolve.
+    /// it. The revolve reads its axis line's numbers
+    /// (`SlotId::AxisLine`) beside its own angle, which is what the rows
+    /// below about several numbers of one node read. Answers the pane
+    /// and the revolve.
     fn with_revolve(then: impl FnOnce(RecipeNodeId) -> Vec<SessionOp>) -> (Driven, RecipeNodeId) {
         let mut pane = Driven::with(vec![SessionOp::AddProfile {
             loops: vec![
@@ -8220,8 +8221,11 @@ mod properties_pane_tests {
         let at = || crate::test_support::len(0.001);
         pane.app.perform_batch(vec![SessionOp::AddRevolve {
             profile,
-            axis_through: [at(), at()],
-            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [at(), at()],
+                pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: crate::test_support::ang(core::f64::consts::TAU),
         }]);
         let revolve = *of_kind(&pane, "Revolve")
@@ -8776,7 +8780,7 @@ mod properties_pane_tests {
             vec![
                 SessionOp::SetSlot {
                     node: revolve,
-                    slot: SlotId::Origin(pncad::document::Axis3::X),
+                    slot: SlotId::AxisLine(pncad::document::LineMove::SlideX),
                     value: crate::props::SlotValue::Continuous(value),
                 },
                 SessionOp::SetSlot {
@@ -8790,7 +8794,7 @@ mod properties_pane_tests {
         pane.quiet();
         let doc = pane.app.session.committed_doc();
         let origin = doc
-            .slot(revolve, SlotId::Origin(pncad::document::Axis3::X))
+            .slot(revolve, SlotId::AxisLine(pncad::document::LineMove::SlideX))
             .expect("the revolve reads its axis point x");
         assert!(doc.var_name(origin).is_none(), "the premise: it is unnamed");
         let offered = pane.app.session.offered(extrude(), SlotId::Distance);
@@ -9195,12 +9199,15 @@ mod properties_pane_tests {
         );
     }
 
-    /// **Each component of a driven vector opens its edit on its OWN
-    /// source**, and clicking away from it writes nothing — over a
-    /// revolve's axis point, the vector a document holds.
+    /// **Each driven row of one node opens its edit on its OWN source**,
+    /// and clicking away from it writes nothing — over a revolve's two
+    /// slides, two lengths that stand one under the other.
     #[test]
-    fn each_driven_vector_component_edits_its_own_source() {
-        let axes = [Axis3::X, Axis3::Y];
+    fn each_driven_slide_edits_its_own_source() {
+        let axes = [
+            pncad::document::LineMove::SlideX,
+            pncad::document::LineMove::SlideY,
+        ];
         let sources = ["1.5 mm + 0.5 mm", "2.5 mm + 0.5 mm"];
         let (mut pane, pattern) = with_revolve(|_| Vec::new());
         let mut ops: Vec<SessionOp> = axes
@@ -9208,7 +9215,7 @@ mod properties_pane_tests {
             .zip(sources)
             .map(|(axis, source)| SessionOp::SetSlotExpression {
                 node: pattern,
-                slot: SlotId::Origin(*axis),
+                slot: SlotId::AxisLine(*axis),
                 text: source.to_owned(),
             })
             .collect();
@@ -9218,7 +9225,7 @@ mod properties_pane_tests {
         let history = pane.app.session.history().len();
         for (axis, source) in axes.iter().zip(sources) {
             let shown = crate::props::field_text(
-                &pane.row(pattern, SlotId::Origin(*axis)),
+                &pane.row(pattern, SlotId::AxisLine(*axis)),
                 pane.app.session.notation(),
             )
             .expect("a driven row shows its reading");
@@ -10969,7 +10976,7 @@ mod properties_pane_tests {
         assert_eq!(driven.app.session.selection(), &Selection::Node(made));
         assert_eq!(driven.app.session.history().len(), steps + 1);
         // The circle spans x ∈ [0.015, 0.025] m: the axis is a width
-        // left of it, rounded outward to a hundredth, up its +y.
+        // left of it, rounded outward to a hundredth: the y axis, slid.
         let read = |driven: &Driven, slot| {
             driven
                 .row(made, slot)
@@ -10979,8 +10986,30 @@ mod properties_pane_tests {
                 .expect("one value")
                 .as_f64()
         };
-        assert_eq!(read(&driven, SlotId::Origin(Axis3::X)), 0.0);
-        assert!((read(&driven, SlotId::AxisHeading) - core::f64::consts::FRAC_PI_2).abs() < 1e-12);
+        assert_eq!(
+            read(&driven, SlotId::AxisLine(pncad::document::LineMove::SlideX)),
+            0.0
+        );
+        for still in [
+            pncad::document::LineMove::SlideY,
+            pncad::document::LineMove::Spin,
+        ] {
+            assert_eq!(read(&driven, SlotId::AxisLine(still)), 0.0, "{still:?}");
+        }
+        let doc = driven.app.session.doc();
+        let line = doc
+            .axis_line(doc.node(made).expect("the revolve"))
+            .map(|(_, line)| line.clone());
+        assert!(
+            matches!(
+                line,
+                Some(pncad::document::Pose2Def::Moved {
+                    axis: pncad::document::SketchAxis::Y,
+                    ..
+                })
+            ),
+            "the profile's y axis, slid clear: {line:?}"
+        );
         // Pappus: the disc's area swept along its centre's path.
         let ring =
             |angle: f64, radius: f64| core::f64::consts::PI * 0.005_f64.powi(2) * angle * radius;
@@ -11005,7 +11034,7 @@ mod properties_pane_tests {
             Dimension::Length,
             0.005,
             made,
-            SlotId::Origin(Axis3::X),
+            SlotId::AxisLine(pncad::document::LineMove::SlideX),
             "offset",
         ));
         driven.app.perform_batch(ops);
@@ -11047,7 +11076,7 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The revolve's default axis point is written as a person would
+    /// **The revolve's default slide is written as a person would
     /// type it** in the working unit: the circle of the row above, in
     /// inches, gets its axis at a tenth of an inch, not at the
     /// 0.19685… a width to its left converts to.
@@ -11070,7 +11099,7 @@ mod properties_pane_tests {
         let at = sweep_button(&mut driven, REVOLVE);
         driven.click_at(at);
         let made = the_new_node(&driven, &before);
-        let row = driven.row(made, SlotId::Origin(Axis3::X));
+        let row = driven.row(made, SlotId::AxisLine(pncad::document::LineMove::SlideX));
         assert_eq!(
             crate::test_support::literal_field_text(&row, driven.app.session.notation()),
             "0.1"
@@ -24750,13 +24779,16 @@ mod properties_pane_tests {
         }
 
         /// The revolve selected; refused text standing at the upper of
-        /// its angle and heading rows; answers the pane, the revolve,
+        /// its angle and spin rows; answers the pane, the revolve,
         /// the lower row's field and its slot.
         fn standing_above() -> (Driven, pncad::document::RecipeNodeId, egui::Pos2, SlotId) {
             let (mut driven, revolve) =
                 with_revolve(|revolve| vec![SessionOp::Select(Selection::Node(revolve))]);
             let painted = driven.quiet();
-            let slots = [SlotId::RevolveAngle, SlotId::AxisHeading];
+            let slots = [
+                SlotId::RevolveAngle,
+                SlotId::AxisLine(pncad::document::LineMove::Spin),
+            ];
             let mut at: Vec<(egui::Pos2, SlotId)> = slots
                 .iter()
                 .map(|&slot| (field(&painted, &driven.row(revolve, slot).label), slot))
@@ -24801,7 +24833,7 @@ mod properties_pane_tests {
         }
 
         /// The revolve selected with a length `w` declared; refused
-        /// text standing at its axis heading; answers the pane, `w`,
+        /// text standing at its axis' spin; answers the pane, `w`,
         /// and where `w`'s field is.
         fn standing_above_w() -> (Driven, pncad::document::VarId, egui::Pos2) {
             let (mut driven, revolve) = with_revolve(|revolve| {
@@ -24817,7 +24849,12 @@ mod properties_pane_tests {
                 ]
             });
             let painted = driven.quiet();
-            let at = field(&painted, &driven.row(revolve, SlotId::AxisHeading).label);
+            let at = field(
+                &painted,
+                &driven
+                    .row(revolve, SlotId::AxisLine(pncad::document::LineMove::Spin))
+                    .label,
+            );
             driven.click_at(at);
             driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
             driven.frame(vec![egui::Event::Text("5 furlongs".to_owned())]);
@@ -26254,11 +26291,14 @@ mod properties_pane_tests {
             .expect("the profile was added");
         driven.perform(SessionOp::AddRevolve {
             profile,
-            axis_through: [
-                pncad::document::Formula::zero(pncad::document::Dimension::Length),
-                pncad::document::Formula::zero(pncad::document::Dimension::Length),
-            ],
-            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                    pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                ],
+                pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: crate::test_support::ang(core::f64::consts::TAU),
         });
         driven.settle();
@@ -28687,8 +28727,12 @@ mod properties_pane_tests {
                     &doc,
                     Node::Revolve {
                         profile: ring.into(),
-                        axis_through: [len(0.0), len(0.0)],
-                        axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                        axis: pncad::document::Pose2Def::moved(
+                            pncad::document::SketchAxis::X,
+                            [len(0.0), len(0.0)],
+                            Formula::turn_over(4).expect("a quarter turn"),
+                        )
+                        .into(),
                         angle: ang(core::f64::consts::TAU),
                     },
                     witness(),
@@ -33292,11 +33336,14 @@ mod properties_pane_tests {
             let mut driven = Driven::with(vec![
                 SessionOp::AddRevolve {
                     profile,
-                    axis_through: [
-                        pncad::document::Formula::zero(pncad::document::Dimension::Length),
-                        pncad::document::Formula::zero(pncad::document::Dimension::Length),
-                    ],
-                    axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+                    axis: pncad::document::Pose2Def::moved(
+                        pncad::document::SketchAxis::X,
+                        [
+                            pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                            pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                        ],
+                        pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+                    ),
                     angle: crate::test_support::ang(1.0),
                 },
                 SessionOp::AddDatum {
