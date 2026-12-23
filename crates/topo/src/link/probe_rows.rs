@@ -39,7 +39,7 @@ fn a_face_hinged_on_a_short_ray_reads_a_probe_as_the_base_does() {
                         wedges: vec![(b, b)],
                         closed: false,
                     },
-                    rd,
+                    rd.into(),
                 )
                 .ok();
                 let sp = Picture::side(
@@ -89,7 +89,7 @@ fn a_wedges_mid_lies_on_the_wedges_plane() {
             wedges: vec![(a, b)],
             closed: false,
         };
-        let side = Picture::side(a.mid(b).expect("a mid of a wedge"), p, &plane, rd);
+        let side = Picture::side(a.mid(b).expect("a mid of a wedge"), p, &plane, rd.into());
         assert_eq!(side.ok(), Some(Sign::Zero), "δ {delta:e}");
     }
 }

@@ -9,9 +9,11 @@
 //!
 //! - **From outside, by its cover**: each face's region bounded by its
 //!   carrier and its boundary alone (`cover::face_cover_unproven`, which
-//!   reads no decision), and, only where that reaches past the box, each
-//!   face's own cover (`cover::face_cover`, its proven constraints met
-//!   in). A face with no cover is a region the box cannot bound.
+//!   reads no decision). Only where that reaches past the box, each face's
+//!   own cover (`cover::face_cover`, its proven constraints met in), and
+//!   toward each face of the box that cover passes, the lesser of its
+//!   reach and the face's support that way (`cover::face_reach_along`).
+//!   A face with no cover is a region the box cannot bound.
 //! - **From inside, by points known to lie on it**: each vertex, each
 //!   certified edge's own points over its span, toward each face of
 //!   the box (`geom_brep::edge_coordinate_along_below`, exact on lines
@@ -20,11 +22,11 @@
 //!   extremes need not be on its boundary (`cover::face_extreme_points`,
 //!   each placed on the face).
 //!
-//! A body is in the box only where its cover is (`session_box_reach`).
-//! Where the cover reaches past it, one with a point past it is refused
-//! as past the box (`session_box_point`,
-//! [`ValidationError::OutsideSessionBox`]); one whose cover alone
-//! reaches past it is refused as a limit
+//! A body is in the box only where that outside bound is
+//! (`session_box_reach`). Where the bound reaches past it, a body with a
+//! point past it is refused as past the box (`session_box_point`,
+//! [`ValidationError::OutsideSessionBox`]); one whose bound alone reaches
+//! past it is refused as a limit
 //! ([`ValidationError::SessionBoxUnshown`],
 //! [`ValidationError::SessionBoxUncovered`]). The finished-body gate,
 //! tier 3′, every move's image and the door that places a body
@@ -34,16 +36,17 @@
 //!
 //! **What is decided before the box admits.** Stage 1 decides nothing
 //! but its own margin. Stage 3 admits nothing: it chooses which refusal.
-//! Stage 2 admits on each face's own cover, whose proven constraints rest
-//! on band decisions taken on the face's own data: lengths read as their
-//! own margins (a vertex's distance from a cone's apex, a corner's
-//! station along a cone's axis, a torus's radii), the chart walk's rows
-//! levered at their carrier, and a sphere's seam levered at its ball.
-//! Stage 3's placements read lengths too (a candidate's distance off the
-//! carrier, off each edge). None of them is levered at the session box's
-//! extent, which only this module's own decisions read. Every datum they
-//! read lies in the face's stage-1 region, so a verdict among them is
-//! sound wherever that region's reach is within the run's rounding reach
+//! Stage 2 admits on each face's own cover and support, whose proven
+//! constraints rest on band decisions taken on the face's own data:
+//! lengths read as their own margins (a vertex's distance from a cone's
+//! apex, a corner's station along a cone's axis, a torus's radii), the
+//! chart walk's rows levered at their carrier, a sphere's seam levered at
+//! its ball, and the placements of its carrier's crests, which stage 3
+//! takes too, lengths (a crest's distance off the carrier, off each
+//! edge). None of them is levered at the session box's extent, which only
+//! this module's own decisions read. Every datum they read lies in the
+//! face's stage-1 region, so a verdict among them is sound wherever that
+//! region's reach is within the run's rounding reach
 //! (`Tolerance::rounding_reach`, at least the box). A face whose carrier
 //! datum stands farther (a cone's apex past the rounding reach, which is
 //! 5 km at ε = 1e-12) is read past the premise; that residue is
@@ -114,6 +117,17 @@ impl BoxWall {
             BoxAxis::Z => p.z,
         };
         if self.positive { c } else { -c }
+    }
+
+    /// The unit direction toward this face: [`Self::along`] is a point's
+    /// coordinate along it.
+    fn outward<T: Decide>(self) -> geom_core::Vec3<T> {
+        let axis = match self.axis {
+            BoxAxis::X => geom_core::Vec3::unit_x(),
+            BoxAxis::Y => geom_core::Vec3::unit_y(),
+            BoxAxis::Z => geom_core::Vec3::unit_z(),
+        };
+        if self.positive { axis } else { -axis }
     }
 }
 
@@ -634,7 +648,9 @@ pub(crate) fn points_reach_in_session_box(
 
 /// **The box past `body`'s carriers and boundaries**, which reach past
 /// it: each face's own cover ([`crate::cover::face_cover`]) bounds the
-/// body from outside, and where that too reaches past a face of the box,
+/// body from outside, met toward each face of the box it reaches past
+/// with the face's own support that way
+/// ([`crate::cover::face_reach_along`]), and where that too reaches past,
 /// the points known to lie on it decide which refusal it is. `points` is
 /// the fold's inside read of the vertices and edges ([`Reads::points`]);
 /// each face's extremes are read here
@@ -650,7 +666,19 @@ fn past_its_carriers<T: geom_brep::ScalarLanes>(
     for (face, _) in body.faces() {
         // cover-reader: refuses — each face's own cover, read only where the carrier and boundary bound reaches past the box: a looser one refuses as a limit (SessionBoxUnshown) a body that lies in the box, never as past it, since past the box is read off points on the body
         match crate::cover::face_cover(body, face, band) {
-            Ok(c) => cover = cover.max(Walls::of_box(c.box_in(&BoxAxes::World))),
+            Ok(c) => {
+                let mut reach = Walls::of_box(c.box_in(&BoxAxes::World));
+                for wall in BoxWall::ALL {
+                    let toward = &mut reach.0[wall.slot()];
+                    let past = geom_brep::session_box::past_the_box_as;
+                    if past(SESSION_BOX_REACH, *toward, band).is_some() {
+                        *toward =
+                            // cover-reader: refuses — the face's reach toward the one wall its cover passes, the lesser of its cover's and its support's: a looser one refuses as a limit a body that lies in the box, never as past it
+                            crate::cover::face_reach_along(body, face, &c, wall.outward(), band);
+                    }
+                }
+                cover = cover.max(reach);
+            }
             Err(why) => uncovered.push((face, why)),
         }
     }

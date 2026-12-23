@@ -44,6 +44,21 @@ use pncad::document::{SolvedPoses, solve_document};
 use pncad::geom_core::Point3;
 use viewer::camera::Camera;
 
+/// **The box named `label` as the graph strip paints it**, which is
+/// under a clip that starts right below the strip's header; `None` when
+/// no part of it is on screen.
+#[cfg(feature = "app")]
+pub fn box_in_strip<'d>(
+    d: &'d viewer::app::drive::Driver,
+    label: &str,
+) -> Option<&'d viewer::app::drive::Landed> {
+    let header = d.find("Find a node", 0).expect("the strip's header").y;
+    d.screen().iter().find(|landed| {
+        let under = landed.clip.top() - header;
+        landed.text == label && (0.0..20.0).contains(&under) && landed.visible().is_some()
+    })
+}
+
 /// **The placements of `doc` solved under `session`'s own seam** —
 /// each mated part resolved through the session's resolver the way its
 /// landed evaluation resolved it (`DocSession::eval_options`), through

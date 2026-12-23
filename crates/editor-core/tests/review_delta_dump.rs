@@ -2,7 +2,7 @@
 //! a diff against main.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use crate::corpus;
-use editor_core::{NodeResult, ValuePayload};
+use editor_core::{NodeStanding, Stand, ValuePayload};
 
 fn pts(b: &topo::Body<f64>) -> Vec<[u64; 3]> {
     let mut v: Vec<[u64; 3]> = b
@@ -25,14 +25,14 @@ fn delta_dump_placed_geometry() {
         let ev = corpus::eval::<f64>(&d.doc);
         let mut nodes: Vec<(String, Vec<Vec<[u64; 3]>>)> = Vec::new();
         for id in d.doc.ids() {
-            let row = match ev.result(id) {
-                Some(NodeResult::Ok(v)) => match &v.payload {
+            let row = match ev.stand(id) {
+                Ok(Stand::Value(v)) => match &v.payload {
                     ValuePayload::Body(b) => {
                         ("body".to_owned(), vec![pts(&crate::fixture::in_space(b))])
                     }
                     other => (other.kind_name().to_string(), vec![]),
                 },
-                Some(NodeResult::Members(family)) if family.of_bodies() => {
+                Ok(Stand::Family(family)) if family.of_bodies() => {
                     let ms = crate::fixture::gathered(&ev, id);
                     (
                         format!("family{}", ms.len()),
@@ -45,7 +45,7 @@ fn delta_dump_placed_geometry() {
                             .collect(),
                     )
                 }
-                Some(NodeResult::Failed(_)) => ("failed".into(), vec![]),
+                Err(NodeStanding::Failed { .. }) => ("failed".into(), vec![]),
                 _ => ("other".into(), vec![]),
             };
             nodes.push(row);

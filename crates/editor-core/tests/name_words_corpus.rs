@@ -36,9 +36,10 @@ use std::time::Instant;
 use crate::corpus::{self, Recorder};
 use crate::fixture::{self, len};
 use editor_core::{
-    Diagnosis, EntityKind, EvalOptions, Evaluation, FaceName, Formula, HitTestError,
-    InterrogateError, NameTable, NameTables, Node, NodeError, NodeErrorKind, PickHit, ProfileDoc,
-    RecipeEditRef, RecipeNodeId, ResolveError, RoleSeg, SelectRefusal, Speaker, StableName,
+    EntityKind, EvalOptions, Evaluation, FaceName, Formula, HitTestError, InterrogateError,
+    NameTable, NameTables, Node, NodeError, NodeErrorKind, PickHit, ProfileDoc, RecipeNodeId,
+    ResolveError, RoleSeg, SelectRefusal, Speaker, StableName, resolve::Diagnosis,
+    resolve::RecipeEditRef,
 };
 use topo::BooleanOp;
 
@@ -484,7 +485,7 @@ fn refusals(
             "SelectRefusal::InBand",
             SelectRefusal::InBand {
                 name: Box::new(a.clone()),
-                predicate: "sel_plane_distance",
+                read: editor_core::SelectionRead::PlaneDistance,
                 source: band(),
             }
             .spoken(doc, tables)

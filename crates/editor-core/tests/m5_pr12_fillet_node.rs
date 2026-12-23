@@ -161,11 +161,14 @@ fn die_fillet_round_trips_and_replays_identically() {
     assert!(loaded.bit_eq(&d.doc), "round-trip bit identity");
     let before = eval::<f64>(&d.doc);
     let after = eval::<f64>(&loaded);
-    assert_eq!(
-        format!("{:?}|{:?}", before.order, before.nodes),
-        format!("{:?}|{:?}", after.order, after.nodes),
-        "replay identity"
-    );
+    let replay = |ev: &editor_core::Evaluation<f64>| {
+        let nodes: Vec<_> = ev
+            .stands()
+            .map(|(id, stand)| (id, stand, ev.node_error(id)))
+            .collect();
+        format!("{:?}|{:?}", ev.order, nodes)
+    };
+    assert_eq!(replay(&before), replay(&after), "replay identity");
 }
 
 /// **Fail loud, never pass through**: a radius the front door cannot
@@ -175,7 +178,7 @@ fn die_fillet_round_trips_and_replays_identically() {
 /// `r > L/2` would erase the support between them).
 #[test]
 fn an_inadmissible_radius_fails_the_node_typed() {
-    use editor_core::{DocEdit, NodeErrorKind, NodeResult, SlotId, apply};
+    use editor_core::{DocEdit, NodeErrorKind, SlotId, apply};
 
     let d = die_fillet::document();
     let head = d.result.expect("head");
@@ -192,8 +195,8 @@ fn an_inadmissible_radius_fails_the_node_typed() {
     .expect("radius edit applies")
     .doc;
     let ev = eval::<f64>(&doc);
-    match ev.nodes.get(&head) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, head) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Blend {
                 error: inner, site, ..
             } => {
@@ -246,11 +249,11 @@ fn an_inadmissible_radius_fails_the_node_typed() {
 /// HISTORY: the battery's clearance screen seeded its gap with
 /// `T::from_f64(f64::INFINITY)`. That is NaI at the certified interval
 /// scalar, NaI absorbs through `min`, and the margin reaching `decide`
-/// was NaN — so `fillet3_face_clearance` escalated `Invalid` for every
+/// was NaN — so `sweep::blend::BlendDecision::FaceClearance` escalated `Invalid` for every
 /// prism, the whole fillet op was outside the Interval lane, and
 /// `die_fillet` had to sit BESIDE the corpus registry rather than in
 /// it. The consequence the CI gate surfaced is the one that matters:
-/// a `fillet3_*` family that records ZERO samples in the K corpus,
+/// a `BlendDecision` family that records ZERO samples in the K corpus,
 /// which is a new predicate family with no telemetry at all.
 ///
 /// The fix is to seed the gap from the first sampled pair instead of
@@ -259,16 +262,15 @@ fn an_inadmissible_radius_fails_the_node_typed() {
 /// carries the standard Interval, persistence and latency rows.
 #[test]
 fn the_interval_lane_evaluates_the_fillet_green() {
-    use editor_core::NodeResult;
     use geom_core::Interval;
 
     let d = die_fillet::document();
     let ev = eval::<Interval>(&d.doc);
     for &id in &ev.order {
         assert!(
-            matches!(ev.nodes.get(&id), Some(NodeResult::Ok(_))),
+            ev.usable(id).is_ok(),
             "node {id:?} must be green at Interval — got {:?}",
-            ev.nodes.get(&id)
+            ev.stand(id)
         );
     }
 }

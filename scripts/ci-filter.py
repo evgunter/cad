@@ -474,6 +474,7 @@ def _is_docs(path: str, consumed: frozenset[str] = frozenset()) -> bool:
 # when there is one. A mention in prose (`\`include_str!\`ing the two lane
 # files`) carries no `(` and is not a match.
 _INCLUDE_RE = re.compile(r"\binclude(?:_str|_bytes)?!\s*\(\s*(\"[^\"\n]*\")?")
+_INCLUDE_HEAD_RE = re.compile(r"include(?:_str|_bytes)?!")
 # Every Rust tree in the repo, workspace members and excluded workspaces
 # alike: a page compiled into demos/tour's docs is compiled in just the same.
 _RUST_TREES = ("crates", "demos", "tools", "interval-transcendentals")
@@ -486,18 +487,10 @@ def _compiled_markdown_readers(root: str) -> dict[str, set[str]]:
     FAILS CLOSED, twice over. An `include!` whose argument is not a plain
     string literal could name a `.md` and cannot be resolved by reading, so it
     raises `Bail` — TIER=all — rather than being skipped; and an unreadable
-    source does the same. The scan is a regex over every `.rs` file outside
-    `target/` — measured 0.43 s on this tree, against a whole classification
-    of 0.65 s — and it runs before the docs branch is taken.
-
-    BOTH SECONDS ARE ONE UNDATED LOCAL READING, re-taken by nothing, and
-    they are here as a SHAPE rather than as a budget: the point is that the
-    scan is a fraction of a classification that itself runs in under a
-    second, so no tier's latency turns on it. Nothing asserts either, and a
-    guard would be a wall-clock pin inside the filter that decides what CI
-    runs — the one place a timing flake must not be able to change what a
-    run gates. The figure that IS tracked, because it is the one anyone
-    acts on, is the job's billed minute in docs/CI-MINUTES-2026-08.md.
+    source does the same. The scan reads every `.rs` file outside `target/`
+    on every classification, and every other job of the run waits for it, so
+    only a file whose raw text spells one of the macros is lexed: a view
+    blanks characters and adds none, so no other file can hold a match.
     """
     out: dict[str, set[str]] = {}
     for tree in _RUST_TREES:
@@ -515,6 +508,8 @@ def _compiled_markdown_readers(root: str) -> dict[str, set[str]]:
                         text = fh.read()
                 except OSError as exc:
                     raise Bail(f"cannot read {src}: {exc}") from exc
+                if not _INCLUDE_HEAD_RE.search(text):
+                    continue
                 # Located in code alone — a comment or a string that spells
                 # `include!(` is not one — and read where literals are kept.
                 code = _rust_code_view(text)
@@ -726,6 +721,9 @@ _GROUP_HEAD_RE = re.compile(r"(concat|format|vec)!\s*$")
 # a raw string's opening, whose close is a quote and as many hashes.
 _CHAR_LIT_RE = re.compile(r"'(?:\\(?:u\{[0-9A-Fa-f_]+\}|x[0-9A-Fa-f]{2}|.)|[^\\'\n])'")
 _RAW_STR_RE = re.compile(r'(?<![A-Za-z0-9_])(?:b|c)?r(#*)"')
+# Where `_rust_code_view` has something to decide: a quote, a comment or a
+# raw string's opening. Everything between two of these is copied whole.
+_VIEW_STOP_RE = re.compile(r"""['"]|//|/\*|""" + _RAW_STR_RE.pattern)
 
 
 def _rust_code_view(text: str, blank_literals: bool = False) -> str:
@@ -742,7 +740,9 @@ def _rust_code_view(text: str, blank_literals: bool = False) -> str:
     string, and a reader of the view that pairs quotes would take it for one."""
     out: list[str] = []
     i, n = 0, len(text)
-    while i < n:
+    while stop := _VIEW_STOP_RE.search(text, i):
+        out.append(text[i : stop.start()])
+        i = stop.start()
         c = text[i]
         if c == "'" and (m := _CHAR_LIT_RE.match(text, i)):
             out.append(m.group(0).replace('"', " "))
@@ -798,8 +798,10 @@ def _rust_code_view(text: str, blank_literals: bool = False) -> str:
             out.append(" " * (j - i))
             i = j
             continue
+        # A lifetime's quote.
         out.append(c)
         i += 1
+    out.append(text[i:])
     return "".join(out)
 
 

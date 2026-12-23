@@ -46,11 +46,11 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    Attr, CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions, Formula, FreeVar,
-    LoopProgram, Maintenance, NameRef, Node, NodeErrorKind, NodeResult, PersistError, PieceRole,
-    PieceRun, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-    ResolveError, Rgba8, RoleSeg, SlotId, StableName, StepArg, StepId, StepIdFault, VarName, apply,
-    load, save,
+    CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions, Formula, FreeVar, LoopProgram,
+    Maintenance, NameRef, Node, NodeErrorKind, PersistError, PieceRole, PieceRun, ProfileDoc,
+    ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, ResolveError,
+    RoleSeg, SlotId, StableName, StepArg, StepId, StepIdFault, VarName, appearance::Attr,
+    appearance::Rgba8, apply, load, save,
 };
 use fixture::{ang, edge_of, ends, fname, insert, len, len2, minted, point, scl, table, tol};
 use sweep::test_support::{ROD_FILLET, ROD_FLAT, ROD_L, rod_chord_at};
@@ -309,15 +309,18 @@ fn has_corner3(corners: &[(f64, f64, f64)], want: (f64, f64, f64)) -> bool {
 /// next evaluation — the node is live and its table has no such entry.
 fn shell_refuses_vanished(doc: &editor_core::ProfileDoc, shell: RecipeNodeId, name: &StableName) {
     let ev = fixture::run(doc, &EvalOptions::default());
-    match ev.nodes.get(&shell) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, shell) {
+        Some(e) => match &e.kind {
             NodeErrorKind::SelectResolve { error, .. } => match error.as_ref() {
                 ResolveError::Vanished { name: gone, .. } => assert_eq!(gone, name),
                 other => panic!("the name resolves to nothing: got {other:?}"),
             },
             other => panic!("the carrier refuses on its face, got {other:?}"),
         },
-        other => panic!("the carrier refuses rather than re-anchoring, got {other:?}"),
+        None => panic!(
+            "the carrier refuses rather than re-anchoring, got {:?}",
+            ev.stand(shell)
+        ),
     }
 }
 
@@ -535,15 +538,15 @@ fn a_dropped_step_strands_the_names_on_its_pieces_and_they_never_alias() {
     );
 
     let ev = fixture::run(&applied.doc, &EvalOptions::default());
-    match ev.nodes.get(&fillet) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, fillet) {
+        Some(e) => match &e.kind {
             NodeErrorKind::SelectResolve { error, .. } => match error.as_ref() {
                 ResolveError::Vanished { name, .. } => assert_eq!(name, &crease),
                 other => panic!("the stranded name resolves to nothing: got {other:?}"),
             },
             other => panic!("the fillet refuses on its selection, got {other:?}"),
         },
-        other => panic!("the fillet refuses, got {other:?}"),
+        None => panic!("the fillet refuses, got {:?}", ev.stand(fillet)),
     }
 }
 
@@ -677,7 +680,7 @@ fn a_name_on_a_dropped_step_inserts_and_one_on_a_never_minted_step_refuses() {
     never(DocEdit::SetAppearance {
         body: crate::fixture::painted_in(&reshaped, &unminted),
         name: unminted.clone(),
-        attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(1, 2, 3)),
+        attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(1, 2, 3)),
     });
     assert!(
         apply(
@@ -1220,7 +1223,7 @@ fn every_step_id_fault_refuses_typed_at_the_load_door() {
     swapped.swap(i, j);
     let mut gap = written.clone();
     gap.remove(j);
-    let entry = |at: usize| -> editor_core::Minted {
+    let entry = |at: usize| -> editor_core::mint::Minted {
         serde_json::from_value(written[at].clone()).expect("a log entry")
     };
     for (label, log, names) in [

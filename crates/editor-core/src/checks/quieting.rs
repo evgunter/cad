@@ -159,7 +159,7 @@ impl QuietingRef {
     /// measure stands in the binder and reads its member (D10
     /// `[repetition]`); any other body is read plainly.
     #[must_use]
-    pub fn operand<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Operand {
+    pub fn operand<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> Operand {
         use crate::pose::PoseDef;
         let body = |read: VarId| BodyRead {
             read: Operand::Var(read),
@@ -290,14 +290,20 @@ impl Quieting {
     /// order, held to this bound. `None` where no assertion does, which
     /// is when authoring [`Self::edits`] adds one.
     #[must_use]
-    pub fn held_in<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Option<crate::RecipeNodeId> {
+    pub fn held_in<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+    ) -> Option<crate::RecipeNodeId> {
         super::at_rest::asserted(doc, self)
     }
 
     /// The measure over its references, each as an author writes it in
     /// `doc` ([`QuietingRef::operand`]).
     #[must_use]
-    pub fn primitive<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> MeasurePrimitive<Operand> {
+    pub fn primitive<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+    ) -> MeasurePrimitive<Operand> {
         self.measured.map(|r| r.operand(doc))
     }
 
@@ -332,7 +338,7 @@ impl Quieting {
     /// # Errors
     ///
     /// [`Self::record`]'s; `doc` is untouched.
-    pub fn edits<P: Clone + crate::ProfilePayload>(
+    pub fn edits<P: Clone + crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         tol: geom_core::Tol,
@@ -354,7 +360,7 @@ impl Quieting {
     /// was written since the claim was minted, since one body has one
     /// count, and the insert door's refusals; `action` answers either from
     /// then on.
-    pub fn record<P: Clone + crate::ProfilePayload>(
+    pub fn record<P: Clone + crate::program::ProfilePayload>(
         &self,
         action: &mut Recording<'_, P>,
     ) -> Result<crate::RecipeNodeId, EditError> {
@@ -492,7 +498,10 @@ impl Recount {
     /// [`EditError::CountOutdated`] where the assertion does not say
     /// [`Self::was`] in `doc`: it was changed since, and what is written
     /// now is not this change's to write over.
-    pub fn edit<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Result<DocEdit<P>, EditError> {
+    pub fn edit<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+    ) -> Result<DocEdit<P>, EditError> {
         if Self::written(doc, self.bound) != Some(self.was) {
             return Err(EditError::CountOutdated {
                 assertion: doc.spoken(self.assertion),
@@ -521,7 +530,7 @@ impl Recount {
 /// where `doc` holds `var` unnamed and as no output: `tool`, else the
 /// first of `tool_2`, `tool_3`, … `doc` does not hold. `None` for a
 /// variable that needs none.
-pub(crate) fn tool_name<P: crate::ProfilePayload>(
+pub(crate) fn tool_name<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     var: VarId,
 ) -> Option<crate::VarName> {

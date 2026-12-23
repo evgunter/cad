@@ -2,10 +2,13 @@
 id: a-toolbar-menu-by-keyboard-has-an-empty-stop-and-stays-open
 kind: issue
 title: A toolbar menu reached by keyboard has a tab stop that is nothing, stays open after Enter picks an entry, and a tool's offer drops the focus
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/keyboard-menu
+closed: 2026-12-23
+pr: 10089
 ---
 
 
@@ -34,3 +37,14 @@ closes the menu whichever way it is picked, and an offer taken hands the
 keyboard to the commit it leads to. The doors are
 `crates/viewer/src/pane/create.rs`'s `create_bar_ui`, `tool_door` and
 `stands_on_row`.
+
+## Met again in an exploratory drive (2026-12-23)
+
+A block with a rounded edge made by keyboard alone (`drive.rs`, main at `0561d22df`) took 96 key
+presses, and every edge had to be rounded, because no key picks one edge.
+The menu that stays open is worse for an entry that makes something: after
+Enter on `New profile` the menu still stands over the part, and a second
+Enter makes a second profile.
+
+Its other two findings, on Enter in a number field, are
+`enter-on-a-number-field-reached-by-tab-drops-the-keyboard`.

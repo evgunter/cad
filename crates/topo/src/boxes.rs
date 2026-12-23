@@ -206,10 +206,12 @@
 //! - `session_box` reads a body two ways. From outside, each face's
 //!   region bounded by its carrier and boundary alone
 //!   (`face_cover_unproven`), and where that reaches past the box each
-//!   face's own [`face_cover`]: a looser cover refuses a body that lies
+//!   face's own [`face_cover`], met toward each face of the box it reaches
+//!   past with the face's support that way (`face_reach_along`): a looser
+//!   cover refuses a body that lies
 //!   in the box, and only as a limit (`SessionBoxUnshown`). A cover that
-//!   held less than its face would admit a body past the box, since stage
-//!   2 admits on it alone: that is the soundness the torus window's open
+//!   or support that held less than its face would admit a body past the
+//!   box, since stage 2 admits on the lesser of the two: that is the soundness the torus window's open
 //!   row bears on (`work/boxes/torus-box-window-does-not-bound-a-clockwise-face.md`,
 //!   latent while no door mints a clockwise torus face at rest). From inside, points known to lie on the body: each
 //!   edge's [`edge_cover`] read along the world axes (`Cover::box_in`)
@@ -278,7 +280,7 @@ use crate::entity::{EdgeKey, FaceKey};
 ///   within `band.zero()` (`bool_vertex_face_side`, `contfp`'s
 ///   `bool_contact_*` sites) — one `zero` for the point-to-face gap;
 /// - vertices sit on their carriers only up to attachment-time
-///   certification (`Certificate::max_residual ≤ ε`, the same run
+///   certification (`Certificate::max_residual` and `limb_sup` ≤ ε, the same run
 ///   tolerance the linear band's `zero` is built from) — one more
 ///   `zero` per side for vertex-extent honesty;
 /// - `band.escalate()` on top keeps a point the band leaves undecided

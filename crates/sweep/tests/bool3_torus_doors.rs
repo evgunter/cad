@@ -660,8 +660,8 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 /// either: its check 1 reads no torus datum. Two readings of
 /// "decides":
 ///
-/// - by name: the verdicts logged under `torus_tube_positive` and
-///   `ring_torus_convention`;
+/// - by name: the verdicts logged under `geom::RadiusMint::TorusTube` and
+///   `geom::RingConvention::Ring`;
 /// - by value, under any name: every margin the funnel classifies whose
 ///   value is the ring half `R − r` at `f64`, spelled as a reader
 ///   spells it (`geom_core::k_stats::margin_watch`). A ring's decision decides the
@@ -675,7 +675,7 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 /// circles, which every reading of those circles' geometry classifies
 /// (`pcurve_torus_chart_axial`). A decision of
 /// the tube alone is caught only where it keeps the tube's row
-/// (`torus_tube_positive`, the name check); under any other name it
+/// (`geom::RadiusMint::TorusTube`, the name check); under any other name it
 /// escapes this row, a gap no row here closes. `dihedral_arm` reads the
 /// tube's value as the lever arm it is handed (a torus face's reach
 /// `min(r, R − r)`), kind-blind, and is named in
@@ -722,7 +722,9 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             .verdicts
             .iter()
             .map(|v| v.predicate)
-            .filter(|&p| p == "torus_tube_positive" || p == "ring_torus_convention")
+            .filter(|&p| {
+                p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key()
+            })
             .collect()
     };
     for (what, b, crossing) in [
@@ -777,30 +779,18 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // allowance is that predicate on the crossing brick, read at most
         // twice (the circle's belly against the plane, once per side of
         // the cut), and a third read is a reader of the ring.
-        // And so is one crossing's side of the axis, on the same brick: a
-        // leg along the inner equator crosses a meridian's plane `R − r`
-        // from the axis, and which of that plane's two circles it lies on
-        // is read by that distance (`bool_torus_region_component`,
-        // `geom_brep::curve_pair::on_surface`).
         let named = ["on_surface_circle_frame"];
         let is_belly =
             |h: &&margin_watch::Hit| crossing && h.predicate == "curve_face_pose_belly_graze";
-        let is_side =
-            |h: &&margin_watch::Hit| crossing && h.predicate == "bool_torus_region_component";
         for (run, hits) in [("the boolean", &during_values), ("tier 3", &tier3_values)] {
             let bellies = hits.iter().filter(is_belly).count();
             assert!(
                 bellies <= 2,
                 "{what}: {run} read the inner equator's belly {bellies} times"
             );
-            let sides = hits.iter().filter(is_side).count();
-            assert!(
-                sides <= 1,
-                "{what}: {run} read a crossing's side at the inner equator {sides} times"
-            );
             let others: Vec<_> = hits
                 .iter()
-                .filter(|h| !named.contains(&h.predicate) && !is_belly(h) && !is_side(h))
+                .filter(|h| !named.contains(&h.predicate) && !is_belly(h))
                 .collect();
             assert!(
                 others.is_empty(),

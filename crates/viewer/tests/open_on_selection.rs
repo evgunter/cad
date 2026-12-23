@@ -354,6 +354,103 @@ fn the_boolean_tool_offers_the_body_its_pick_stands_on() {
     assert_eq!(on_nothing.stands_on(doc, &standing), None);
 }
 
+/// **A click on the body the tool's own pick stands on seats it as the
+/// offer does**, first, under every operation, so that a subtraction
+/// keeps it, whether chosen before the click or after; and it is the
+/// person's pick from then on, so what they pick next goes after both.
+/// Red where the click fills the next seat.
+#[test]
+fn a_click_on_the_body_stood_on_goes_ahead_of_the_tools_own_pick() {
+    let bench = bench("open-on-click-under");
+    for &op in BooleanOp::ALL {
+        let mut tools = bench.opened(ToolKind::Boolean, &Selection::Node(bench.boss));
+        tools.boolean_mut().expect("open").set_operation(op);
+        bench.click(&mut tools, &[Selection::Node(bench.plate)]);
+        assert_eq!(
+            tools.boolean().expect("open").picks(),
+            [bench.plate, bench.boss],
+            "{op:?}"
+        );
+        let other = bench
+            .selections
+            .iter()
+            .find(|(name, _)| *name == "a pattern");
+        let (_, other) = other.expect("a pattern").clone();
+        bench.click(&mut tools, core::slice::from_ref(&other));
+        let picks = tools.boolean().expect("open").picks();
+        assert_eq!(picks[..2], [bench.plate, bench.boss], "{op:?}");
+        assert_eq!(picks.len(), 3, "{op:?}");
+        tools
+            .boolean_mut()
+            .expect("open")
+            .set_operation(BooleanOp::Subtract);
+        assert_eq!(tools.boolean().expect("open").picks(), picks, "{op:?}");
+    }
+}
+
+/// **A click on a split's other half is not a click on the half stood
+/// on**: the pick keeps its place, and that half goes after it. Red where
+/// the click is matched by its node alone, which seats the half under the
+/// boss for a click on the one beside it.
+#[test]
+fn a_click_on_the_other_half_is_a_pick_of_its_own() {
+    let tol = pncad::tolerance::witness();
+    let doc = Doc::empty_derived("open-on-other-half", tol);
+    let mut session = common::inline_without_door(doc, tol);
+    let block = common::xy_box_in(&mut session, [0.16, 0.04, 0.02]);
+    session.pump();
+    let plane = common::cut_across(&session, block, 0.01);
+    let target = block.into();
+    let split = common::session_insert(&mut session, SessionOp::AddSplit { target, plane });
+    session.pump();
+    let faces = |session: &viewer::session::DocSession| {
+        let index = common::plate_index(session);
+        [
+            common::displayed_face_at(session, &index, &common::down_at(0.0, 0.0)),
+            common::displayed_face_at(session, &index, &common::up_at(0.0, 0.0)),
+        ]
+    };
+    let [top, _] = faces(&session);
+    assert_eq!(top.node, split, "the premise");
+    let (_, boss) = common::drawn_boss(&mut session, top, square(), 0.005);
+    session.pump();
+    let index = common::plate_index(&session);
+    let [top, under] = faces(&session);
+    assert_ne!(top.body, under.body, "the premise: two halves");
+    for (half, first) in [(top, split), (under, boss)] {
+        let mut tools = Tools::new();
+        tools.open_on(ToolKind::Boolean, &Selection::Node(boss));
+        let _ = tools.feed(session.doc(), Ok(&index), &[]);
+        let click = SessionOp::Select(Selection::Face(half));
+        let _ = tools.feed(session.doc(), Ok(&index), &[click]);
+        let picks = tools.boolean().expect("open").picks();
+        assert_eq!(picks.len(), 2);
+        assert_eq!(picks[0], first);
+    }
+}
+
+/// **Where the person picked both, their order holds**: in a tool opened
+/// empty, and in one opened on the boss that they then picked themselves.
+/// Red where every click on the plate goes first.
+#[test]
+fn two_bodies_a_person_picked_keep_their_order() {
+    let bench = bench("open-on-both-picked");
+    let picks = [Selection::Node(bench.boss), Selection::Node(bench.plate)];
+    let mut on_boss = bench.opened(ToolKind::Boolean, &picks[0]);
+    bench.click(&mut on_boss, &picks);
+    let mut on_nothing = bench.clicked(ToolKind::Boolean, &picks);
+    for tools in [&mut on_boss, &mut on_nothing] {
+        tools
+            .boolean_mut()
+            .expect("open")
+            .set_operation(BooleanOp::Subtract);
+        assert_eq!(
+            tools.boolean().expect("open").picks(),
+            [bench.boss, bench.plate]
+        );
+    }
+}
+
 /// **What the body has gone into since is what is offered**, and nothing
 /// once the two are together. Red where the plate a union already holds
 /// is offered, which would leave that union beside the new one.
@@ -479,18 +576,12 @@ mod driven {
         }
     }
 
-    /// Whether `label`'s box is wholly in the graph strip: its text
-    /// painted between the strip's header and the pane under it.
+    /// Whether `label`'s box is in the graph strip, its name wholly on
+    /// screen.
     fn in_the_strip(d: &Driver, label: &str) -> bool {
-        let header = d.find("Find a node", 0).expect("the strip's header").y;
-        d.screen().iter().any(|landed| {
-            landed.text == label
-                && landed
-                    .visible()
-                    .is_some_and(|seen| (seen.height() - landed.allocated.height()).abs() < 0.5)
-                && landed.allocated.top() > header
-                && landed.allocated.bottom() < header + 125.0
-                && landed.allocated.height() < 18.0
+        common::box_in_strip(d, label).is_some_and(|landed| {
+            let seen = landed.visible().expect("on screen");
+            (seen.height() - landed.allocated.height()).abs() < 0.5
         })
     }
 
@@ -521,6 +612,41 @@ mod driven {
         assert_eq!(selected(&d), "Union 1");
         assert!(in_the_strip(&d, "Union 1"), "{}", d.dump());
         assert_eq!(d.focused(), None, "nobody reached for a button");
+    }
+
+    /// **The plate clicked in the picture is the body kept**, as the offer
+    /// has it, and the tool says so both before the click and after. Red
+    /// where the click makes the plate the body removed.
+    #[test]
+    fn a_click_on_the_plate_keeps_it_and_cuts_the_boss() {
+        let mut d = boss_on_a_plate("open-on-cut");
+        for press in ["Combine", "Boolean tool…", "subtract"] {
+            click(&mut d, press);
+        }
+        // Neither the line nor the prompt gives the boss a role that the
+        // click takes away.
+        assert!(d.shows("picked: Extrude 2"), "{}", d.dump());
+        assert!(d.dump().contains("pick the other body"), "{}", d.dump());
+        assert!(d.shows("no other body picked yet"), "{}", d.dump());
+        assert!(!d.dump().contains("body kept"), "{}", d.dump());
+        assert!(!d.dump().contains("body removed"), "{}", d.dump());
+        assert!(!d.dump().contains("the body to keep"), "{}", d.dump());
+        let turned = "picking Extrude 1 keeps Extrude 1 and removes Extrude 2";
+        assert!(d.dump().contains(turned), "{}", d.dump());
+        vclick(&mut d, 0.33, 0.66);
+        let kept = "body kept: Extrude 1; body removed: Extrude 2";
+        assert!(d.shows(kept), "{}", d.dump());
+        assert!(!d.dump().contains("picking Extrude"), "{}", d.dump());
+        let cut = "this cuts Extrude 2 out of Extrude 1, which stays";
+        assert!(d.dump().contains(cut), "{}", d.dump());
+        click(&mut d, "Clear picks");
+        for (fx, fy) in [(0.5, 0.4), (0.33, 0.66)] {
+            vclick(&mut d, fx, fy);
+        }
+        let own = "body kept: Extrude 2; body removed: Extrude 1";
+        assert!(d.shows(own), "the person's order: {}", d.dump());
+        let cut = "this cuts Extrude 1 out of Extrude 2, which stays";
+        assert!(d.dump().contains(cut), "{}", d.dump());
     }
 
     /// **The Place tool offers the body it opens on, and places it on the
@@ -585,26 +711,19 @@ mod driven {
         let on = d.find("Extrude 2", 0).expect("the box is in the strip");
         d.rest_at(on);
         tab_to(&mut d, "Commit boolean");
-        // How far down each box stands: joining two bodies sets their
+        // How far down the boss's box stands: joining two bodies sets their
         // boxes apart sideways, and the pan to the new one, which stands
         // under them, is down.
-        let boxes = |d: &Driver| -> Vec<(String, f32)> {
-            let header = d.find("Find a node", 0).expect("the header").y;
-            d.screen()
-                .iter()
-                .filter(|landed| {
-                    (header + 10.0..header + 125.0).contains(&landed.allocated.center().y)
-                        && landed.text == "Extrude 2"
-                })
-                .map(|landed| (landed.text.clone(), landed.allocated.center().y))
-                .collect()
+        let boss_at = |d: &Driver| {
+            let boss = common::box_in_strip(d, "Extrude 2");
+            boss.expect("in the strip").allocated.center().y
         };
-        let before = boxes(&d);
+        let before = boss_at(&d);
         key(&mut d, Key::Enter);
         assert_eq!(selected(&d), "Union 1");
         assert_eq!(d.focused(), None, "nobody reached for a button of it");
         assert!(!in_the_strip(&d, "Union 1"), "the premise: out of view");
-        assert_eq!(boxes(&d), before, "no box moves down or up");
+        assert_eq!(boss_at(&d), before, "no box moves down or up");
         let away = d.in_viewport(0.05, 0.05).expect("the viewport");
         d.rest_at(away);
         d.settle().expect("settles");

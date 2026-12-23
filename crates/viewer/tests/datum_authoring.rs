@@ -386,8 +386,8 @@ fn a_datum_offset_from_a_face_stands_off_it_along_its_normal() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     let (_, ev) = session.landed_pair().expect("landed");
-    let Some(pncad::document::NodeResult::Ok(value)) = ev.nodes.get(&datum) else {
-        panic!("the datum evaluates: {:?}", ev.nodes.get(&datum))
+    let Ok(value) = ev.usable(datum) else {
+        panic!("the datum evaluates: {:?}", ev.stand(datum))
     };
     let pncad::document::ValuePayload::Datum(held) = &value.payload else {
         panic!("a datum's value is its frame: {:?}", value.payload)

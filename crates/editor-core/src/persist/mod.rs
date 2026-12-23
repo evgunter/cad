@@ -193,7 +193,7 @@ struct FileBody {
 #[serde(deny_unknown_fields, expecting = "struct Doc")]
 struct SnapshotWire {
     id: DocumentId,
-    mint: crate::Mint,
+    mint: crate::mint::Mint,
     #[serde(with = "strict::nodes")]
     nodes: BTreeMap<RecipeNodeId, Node<ProfileProgram>>,
     #[serde(with = "strict::vars")]

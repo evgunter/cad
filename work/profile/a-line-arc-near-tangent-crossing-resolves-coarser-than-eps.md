@@ -14,3 +14,26 @@ cost: H
 The PR 6594 review measured this against 50-digit truth. `Line2::side` gives an `h` error of +7.6e-13, and the half-chord moves by −7.7e-9. The unit perp-dot read the row used before gives −2.9e-12 and +2.9e-8. `√((r − |h|)(r + |h|))` fails the same way, so the cause is conditioning, not cancellation. The row passed on the coarser read only because its rounding happened to land outward. Its expectation now pins validation only where `r·(64·r·ULP)/half ≤ ε`.
 
 Fix: read the crossing so that its error does not scale with `r/half`. For example, take it from the arc's own parameterisation near its end vertex, or certify it with the radicand's error charged. Either way, a clear loop at this scale validates instead of reading a touch.
+
+## Two arcs do it too, at ordinary sizes (2026-12-23, SCALAR)
+
+`arc_arc`'s proper secant places its crossings at `Circles2::crossings`,
+whose half-chord is a root of the clearances, and it moves the same way.
+Two arcs over one chord, 12 to 1000ε apart at the middle, are a real
+loop whose circles cross at its corners. At ε = 1e-12 the crossings land
+past Kε inside the arcs, and the loop refuses `NonSimple`, `Crossing`.
+
+On main (`ab88b5d90`), arcs of bulge 0.2 over chords of 1 mm to 1 m,
+1000 directions each: between 223 and 997 of each 1000 refuse, at every
+gap tried. At ε = 1e-9, 1 of 28,000 does. Of 2,000,000 random lenses with
+gaps to 31.6ε, 172,818 refuse this way at 1e-12, 417 at 1e-9 and none at
+1e-6. It never accepts what it should refuse: it only turns real loops
+away.
+
+The two corners are vertices that both arcs share, so the crossings are
+known there without the root.
+
+A line and an arc do it at ordinary sizes too. The review of PR 10043
+found that 309 of 12,000 triangles with one shallow arc side refuse at
+`f64` as a `NonSimple` crossing and validate at `Interval`. The cause was
+not traced; the shape is this row's.

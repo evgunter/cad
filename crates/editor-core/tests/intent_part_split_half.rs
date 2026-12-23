@@ -84,8 +84,8 @@ fn doctor(value: &mut serde_json::Value, count: &mut usize) {
 #[test]
 fn a_measure_across_one_splits_two_halves_reads_each_by_its_port() {
     use editor_core::{
-        CapEnd, EntityKind, MeasurePrimitive, NamePat, NodeResult, Operand, SegPat, SegTag,
-        Selector, SplitHalf, ValuePayload, select,
+        CapEnd, EntityKind, MeasurePrimitive, NamePat, Operand, SegPat, SegTag, Selector,
+        SplitHalf, ValuePayload, select,
     };
     let mut r = fixture::Recorder::new();
     let profile = r.profile(
@@ -139,8 +139,8 @@ fn a_measure_across_one_splits_two_halves_reads_each_by_its_port() {
             &refs,
         );
         let ev = fixture::run(&doc, &editor_core::EvalOptions::default());
-        match ev.nodes.get(&m.measures[0]) {
-            Some(NodeResult::Ok(v)) => match &v.payload {
+        match ev.usable(m.measures[0]) {
+            Ok(v) => match &v.payload {
                 ValuePayload::Measure { value, .. } => {
                     assert!((value - 4.0).abs() < 1e-9, "{label}: distance {value}");
                 }
