@@ -4,7 +4,7 @@
 //! ball, which holds its whole section), and the section's components
 //! the ruling sweep along the cone's rulings counts and cuts by that
 //! region, save a coaxial cylinder's circles, which the closed form
-//! mints where the region reaches their stations along the cone's axis,
+//! lists unless the region is decided clear of them along the cone's axis,
 //! and which are listed whole.
 //!
 //! The pose reads, in order: each operand's convention (a cone's
@@ -447,14 +447,14 @@ impl<T: Decide> ConeRuledPose<T> {
     }
 
     /// **A cylinder on the cone's axis**: where the closed form
-    /// ([`crate::cone_cylinder_section`]) decides it coaxial, each of its
-    /// two circles whose station the region reaches along the axis, none
-    /// where it reaches neither; `None` where it routes the pose to the
-    /// sweep. In band, its rows escalate.
+    /// ([`crate::cone_cylinder_section`]) decides it coaxial, its two
+    /// circles less each the region is decided clear of; `None` where it
+    /// routes the pose to the sweep. In band, its rows escalate.
     ///
-    /// A circle left out is a claim that the section has none there, which
-    /// holds because the whole circle lies in the plane at its station and
-    /// the region is decided clear of that plane.
+    /// A circle left out claims the region holds no point of the section
+    /// on that nappe. With the axes up to the band's zero `ε` apart the
+    /// section stands up to `ε·cot α` along the axis from the circle, so
+    /// the region is decided clear of that whole span.
     fn coaxial_wall(
         cone: &Surface<T>,
         wall: &Surface<T>,
@@ -462,10 +462,7 @@ impl<T: Decide> ConeRuledPose<T> {
         band: Band,
     ) -> Result<Option<Vec<geom::Curve3<T>>>, SectionError> {
         match crate::intersect::cone_cylinder_section(cone, wall, region, band) {
-            Ok(crate::intersect::ConeCylinderSection::CoaxialCircles { c1, c2 }) => {
-                Ok(Some([c1, c2].into_iter().flatten().collect()))
-            }
-            Err(SectionError::BeyondOperandExtent { .. }) => Ok(Some(Vec::new())),
+            Ok(crate::intersect::ConeCylinderSection::CoaxialCircles(circles)) => Ok(Some(circles)),
             Err(SectionError::RoutesToGeneralRung { .. }) => Ok(None),
             Err(e) => Err(e),
         }

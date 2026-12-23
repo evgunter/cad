@@ -479,10 +479,9 @@ fn one_sum_differential() {
             };
             let got = cone_cylinder_section(&cone, &wall, ExtentBall::fixture(apex, extent), b);
             let (label, truth) = match &got {
-                Ok(ConeCylinderSection::CoaxialCircles { c1, c2 }) => {
-                    let t = [c1, c2]
-                        .into_iter()
-                        .flatten()
+                Ok(ConeCylinderSection::CoaxialCircles(circles)) => {
+                    let t = circles
+                        .iter()
                         .flat_map(|c| circle_pts(c, 720))
                         .map(|p| {
                             (d_axis(p, apex + y * off, b2) - rr)

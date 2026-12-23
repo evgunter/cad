@@ -289,8 +289,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    read over the operation's region at the apex: a cylinder sharing the \
                    cone's axis cuts each nappe in a closed-form Circle of the CYLINDER's \
                    own radius, at ±R·cot α from the apex (cone_cylinder_section's rows), \
-                   each listed where its station is inside the region's reach from the \
-                   apex, whether or not the region holds it — no tangency sub-case exists, a \
+                   each listed unless the region's window along the cone's axis is \
+                   decided clear of it — no tangency sub-case exists, a \
                    coaxial cylinder always cuts transversally; a tilted cylinder and a \
                    parallel-but-OFFSET one both cut a QUARTIC, classified on the sweep \
                    along the cone's rulings \
@@ -634,8 +634,7 @@ pub fn route_pose<T: Decide>(
         // then says about minting it.
         Ok(())
         | Err(
-            SectionError::BeyondOperandExtent { .. }
-            | SectionError::CoincidentSurfaces
+            SectionError::CoincidentSurfaces
             | SectionError::Carrier(_)
             | SectionError::Size { .. }
             | SectionError::Spiric(_)
@@ -738,15 +737,6 @@ pub enum SectionError {
     /// cone moved clearly inside its convention, or a smaller tolerance.
     ConeAtTheBand {
         /// Which clause of the convention failed, and on what.
-        what: &'static str,
-    },
-    /// The closed form's own locus stands where the region it was asked
-    /// over does not reach: a section curve out there carries an
-    /// absolute position error that scales with the LOCUS rather than
-    /// with the operands, so the arm's zero-residual claim would not
-    /// hold there. Refused rather than minted.
-    BeyondOperandExtent {
-        /// What the arm was about to mint, and against which reach.
         what: &'static str,
     },
     /// The two surfaces are coincident (coaxial equal-radius cylinders):
@@ -870,9 +860,7 @@ impl SectionError {
             // An arm not built, or not built that far (row 2). `Limit`
             // until row 2 is typed (`Refusal::Unbuilt`,
             // `work/onecopy/row-2-is-a-typed-standing-in-code.md`).
-            Self::RoutesToGeneralRung { .. }
-            | Self::NoMarch { .. }
-            | Self::BeyondOperandExtent { .. } => Ok(Refusal::Limit),
+            Self::RoutesToGeneralRung { .. } | Self::NoMarch { .. } => Ok(Refusal::Limit),
             // A section curve past what the representation carries (row
             // 1(b), no margin): unbounded, or a quotient of two overflows.
             Self::Size {
@@ -939,12 +927,6 @@ impl SectionError {
                  tolerance: {what}. Recourse: open the cone clearly off its axis and \
                  clearly short of a right angle, with its seam clearly off its axis, or \
                  run the operation at a smaller tolerance"
-            ),
-            Self::BeyondOperandExtent { what } => write!(
-                f,
-                "{what}, outside the extent the section was sized for, where its closed \
-                 form is not exact. Recourse: size the section to an extent that covers \
-                 the curve"
             ),
             // Raised by the cylinder×cylinder and sphere×sphere tables
             // only. The chord join reads plane-inclusive pairs and never
@@ -4025,18 +4007,12 @@ pub enum ConeCylinderSection<T: Real> {
     /// radius `R`, both centred on the shared axis at
     /// `apex ± axis·(R·cot α)`, on the cone's own frame moved there (its
     /// axis and seam). Zero-residual-by-construction against
-    /// both implicit forms in ℝ. Each stands only where the region
-    /// reaches its station, and at least one does.
+    /// both implicit forms in ℝ.
     ///
-    /// The `+`/`−` assignment is the cone's own nappe convention, not a
-    /// verdict: `c1` is on the `v > 0` nappe (the one opening along
-    /// `axis`) and `c2` on its mirror.
-    CoaxialCircles {
-        /// The circle on the `v > 0` nappe, centred at `apex + a·R·cot α`.
-        c1: Option<Curve3<T>>,
-        /// The circle on the mirror nappe, centred at `apex − a·R·cot α`.
-        c2: Option<Curve3<T>>,
-    },
+    /// The list holds each circle the region is not decided clear of, the
+    /// `v > 0` nappe's (the one opening along `axis`) before its
+    /// mirror's: none says the region holds no point of the section.
+    CoaxialCircles(Vec<Curve3<T>>),
 }
 
 /// Classifies and constructs the cone×cylinder coaxial section.
@@ -4049,9 +4025,7 @@ pub enum ConeCylinderSection<T: Real> {
 /// to the region's window `[lo, hi]` along it
 /// ([`ExtentBall::range_along`]), which may be far shorter than `extent`
 /// (a region off the axis) and may lie on one side of the apex, so the
-/// nappes are read apart. **One window bounds the swing and admits the
-/// circles**: `coc_coaxial` bounds the axes' distance only at the
-/// stations inside it, so a circle past it could stand off the cylinder.
+/// nappes are read apart.
 ///
 /// 1. `coc_aperture_sin` and `coc_aperture_cos`, each metered at
 ///    `extent` — the two clauses of the cone's own convention
@@ -4067,29 +4041,23 @@ pub enum ConeCylinderSection<T: Real> {
 ///    configuration read through the cylinder's opposite orientation.
 /// 3. `coc_coaxial` — margin the apex's distance from the cylinder's
 ///    axis, `‖(apex − o) − b·((apex − o)·b)‖` (meters), read across the
-///    window with the axes' distance's range over it and the circles'
-///    turn beside it ([`decide_across`]): Zero ⇒ coaxial, the circles
+///    window, run out to the station of each circle listed, with the
+///    axes' distance's range over it and the circles' turn beside it
+///    ([`decide_across`]): Zero ⇒ coaxial, the listed circles
 ///    standing at most that sum off the cylinder; `coc_coaxial_floor` definite ⇒ the
 ///    general-rung refusal, a parallel-but-OFFSET cylinder cutting a
 ///    quartic. A norm is never negative, so the floor has one live
 ///    definite verdict by construction.
-/// 4. `coc_station_reach` — asked once per nappe, margin
-///    `min(hi − s, s − lo)` at its station `s = ±R·cot α` (meters), the
-///    ADMISSION criterion and the last decision before the mint. A
-///    circle lies whole in the plane at its station, so Negative puts all
-///    of it off the region and it is dropped; with both dropped the arm
-///    answers [`SectionError::BeyondOperandExtent`]. Zero keeps the
-///    circle: a reader takes a missing one as no section there, so only a
-///    definite reading drops one. **Why the station and not
-///    the angle.** Each centre carries the absolute error of
-///    `R·cot α`, which diverges as the half-angle closes, whereas an
-///    angular guard levered at `extent` LOOSENS as the operands grow —
-///    so metering the aperture alone would let a bigger operand admit
-///    a worse mint (measured: `α = 1e-10`, `extent = 100`, `ε = 1e-9`
-///    put a "zero-residual" circle ~101 ε off BOTH surfaces). Inside
-///    the region's window the position error is `O(ε · extent)`,
-///    which is what makes the exactness claim above a statement about
-///    this arm.
+///
+/// **Which circles are listed is no decision about the pair.** The circle
+/// at the station `s = ±R·cot α` is left out only where the window is
+/// decided farther than `ε·cot α` from `s`, `ε` the band's zero, and in
+/// band it is listed. The two surfaces' own section stands within that
+/// distance of it along the axis: a point of both stands `R` from the
+/// cylinder's axis and `|s|·tan α` from the cone's, and coaxial axes
+/// stand within `ε` of each other. The station is read, and not the
+/// aperture alone, because each centre carries the absolute error of
+/// `R·cot α`, which grows as the half-angle closes.
 ///
 /// The axis distance is decided here by its margin, as every pose
 /// question of an exact-degenerate arm is (`pt_axis_plane_gap`,
@@ -4102,9 +4070,8 @@ pub enum ConeCylinderSection<T: Real> {
 ///
 /// # Errors
 ///
-/// [`SectionError`] — wrong-lane kinds, the convention guards, the
-/// extent refusal, in-band escalations (F6), or the general-rung
-/// routing refusal.
+/// [`SectionError`] — wrong-lane kinds, the convention guards, in-band
+/// escalations (F6), or the general-rung routing refusal.
 pub fn cone_cylinder_section<T: Decide>(
     cone: &Surface<T>,
     cyl: &Surface<T>,
@@ -4146,8 +4113,8 @@ pub fn cone_cylinder_section<T: Decide>(
     let extent = region.lever_from(apex);
 
     let (sin_a, cos_a) = half_angle.sin_cos();
-    // **These three are NOT the admission criterion**; `coc_station_reach`
-    // below is. `coc_aperture_sin` exists because the station DIVIDES by
+    // **None of these three admits a circle**; its station does, below.
+    // `coc_aperture_sin` exists because the station DIVIDES by
     // `sin α` and a division needs its divisor decided; `coc_aperture_cos`
     // because a half-angle at or past a right angle turns `cot α`'s sign
     // and with it the `c1`/`c2` nappe assignment this arm documents, so
@@ -4219,9 +4186,8 @@ pub fn cone_cylinder_section<T: Decide>(
     // may stand anywhere on it. A point of a circle minted at `R` about
     // the cone's axis, at station `s` from the apex, stands off the
     // cylinder by at most the cone's axis point's distance from the
-    // cylinder's (`separation_swing`, over the region's window), plus
-    // the circle's own turn off the cylinder's cross-section,
-    // `R·(1 − cos θ) ≤ R·sin²θ`.
+    // cylinder's (`separation_swing`), plus the circle's own turn off the
+    // cylinder's cross-section, `R·(1 − cos θ) ≤ R·sin²θ`.
     let (cone_axis, cylinder_axis) = (
         geom::Line {
             origin: apex,
@@ -4232,41 +4198,51 @@ pub fn cone_cylinder_section<T: Decide>(
         geom::Line { origin: o, dir: b },
     );
     let d = cylinder_axis.distance(apex);
+    // On the cone `S(u, v) = apex + a·(v·cos α) + radial(u)·(v·sin α)`, so
+    // the circle of radius `R` sits at `v = ±R/sin α`, i.e. at station
+    // `±R·cot α` along the axis. `sin α` is definitely positive by the
+    // guard above, so the division is decided.
+    let cot = cos_a / sin_a;
+    let station = big_r.get() * cot;
     let (lo, hi) = region.range_along(apex, a);
-    let swing = separation_swing(cone_axis, cylinder_axis, (lo, hi), d)
+    let spans = cot * band.zero_width().at::<T>();
+    let clear = |s: T| {
+        let reached = (hi - s).min(s - lo) + spans;
+        matches!(
+            // NO-DECISION: which circles to list; one kept past the region is on both surfaces.
+            reached.sign_within(band),
+            Ok(Decided {
+                sign: Sign::Negative,
+                ..
+            })
+        )
+    };
+    let listed: Vec<T> = [station, T::zero() - station]
+        .into_iter()
+        .filter(|&s| !clear(s))
+        .collect();
+    // Out to each listed station, so that no circle stands off the wall by
+    // more than the sum decided; a poisoned one poisons it.
+    let window = listed
+        .iter()
+        .fold((lo, hi), |(lo, hi), &s| (lo.min(s), hi.max(s)));
+    let swing = separation_swing(cone_axis, cylinder_axis, window, d)
         + big_r.get() * a.cross(b.get()).norm().powi(2);
     match decide_across(["coc_coaxial", "coc_coaxial_floor"], d, swing, band)
         .map_err(SectionError::Escalated)?
     {
-        Sign::Zero => {
-            // Coaxial. On the cone `S(u, v) = apex + a·(v·cos α) +
-            // radial(u)·(v·sin α)`, so the circle of radius `R` sits at
-            // `v = ±R/sin α`, i.e. at station `±R·cot α` along the
-            // axis. `sin α` is definitely positive by the guard above,
-            // so the division is decided.
-            let station = big_r.get() * (cos_a / sin_a);
-            // The circle at `s` along the axis from the apex, on the cone's
-            // own frame there, where the region reaches that station (step
-            // 4 of this function's doc).
-            let circle_at = |s: T| -> Result<Option<Curve3<T>>, SectionError> {
-                let inside = Margin::of((hi - s).min(s - lo));
-                match decide("coc_station_reach", inside, band).map_err(SectionError::Escalated)? {
-                    Sign::Negative => Ok(None),
-                    Sign::Positive | Sign::Zero => Ok(Some(Curve3::Circle(geom::Circle::new(
+        // Coaxial: each circle on the cone's own frame at its station.
+        Sign::Zero => Ok(ConeCylinderSection::CoaxialCircles(
+            listed
+                .into_iter()
+                .map(|s| {
+                    Curve3::Circle(geom::Circle::new(
                         carrier_frame.with_origin(apex + a * s),
                         big_r.size(),
-                    )))),
-                }
-            };
-            let (c1, c2) = (circle_at(station)?, circle_at(T::zero() - station)?);
-            if c1.is_none() && c2.is_none() {
-                return Err(SectionError::BeyondOperandExtent {
-                    what: "the coaxial cone×cylinder circles stand at ±R·cot α along the \
-                           cone's axis from the apex, and the region reaches neither station",
-                });
-            }
-            Ok(ConeCylinderSection::CoaxialCircles { c1, c2 })
-        }
+                    ))
+                })
+                .collect(),
+        )),
         Sign::Positive | Sign::Negative => Err(SectionError::RoutesToGeneralRung {
             pair: "cone×cylinder",
             why: "a cylinder parallel to the cone's axis but OFF it cuts a QUARTIC, \
@@ -4451,7 +4427,7 @@ mod section_error_standing_rows {
         let band = Band::new(1e-9, 1e-8).expect("a valid band");
         let diag = crate::dihedral::decide("t", Margin::of(5e-9_f64), band)
             .expect_err("a margin between the band's edges is undecided");
-        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 22] = [
+        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 21] = [
             (
                 "wrong lane",
                 SectionError::WrongLane { expected: "a pair" },
@@ -4484,11 +4460,6 @@ mod section_error_standing_rows {
                 "a cone at its convention's edge",
                 SectionError::ConeAtTheBand { what: "w" },
                 Ok(Refusal::InBand),
-            ),
-            (
-                "beyond extent",
-                SectionError::BeyondOperandExtent { what: "w" },
-                Ok(Refusal::Limit),
             ),
             (
                 "coincident",

@@ -354,7 +354,7 @@ fn cone_cylinder_decides_the_offset_and_the_tilt_as_one_sum() {
     let z = zero();
     let got = cone_and_wall(INSIDE * z, INSIDE * z);
     assert!(
-        matches!(got, Ok(ConeCylinderSection::CoaxialCircles { .. })),
+        matches!(got, Ok(ConeCylinderSection::CoaxialCircles(_))),
         "inside: the coaxial circles, got {got:?}"
     );
     let row = if 1.6 * z < band().escalate() {
