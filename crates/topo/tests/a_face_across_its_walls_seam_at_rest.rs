@@ -1,204 +1,26 @@
-//! **A solid whose spline wall runs across its chart's seam, at rest.** The
-//! wall is one net closed in `u` and curved both ways, cut into two faces
-//! by generators at two `u`s, so which face lies across the seam is where
-//! the generators stand. A rim there is one edge whose image runs past the
-//! knot domain: its row certifies against the wall itself, a period back
-//! (C4), and is stored as the placed copy. The volume lane reads the net on
-//! its knot domain, so it refuses such a face by name rather than measure
-//! chart the face does not cover, and with it every door a finished body
-//! opens (the mesher's among them).
+//! **A solid whose spline wall runs across its chart's seam, at rest**
+//! (`topo::test_support::barrel_solid`). A rim across the seam is one edge
+//! whose image runs past the knot domain: its row certifies against the wall
+//! itself, a period back (C4), and is stored as the placed copy. The volume
+//! lane reads the face on the wall's net repeated past the seam, so the body
+//! measures what it does cut on its seam.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::sync::Arc;
-
-use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
-use geom_brep::props::PropsError;
-use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
-use geom_core::spline::KnotVector;
-use geom_core::{Point2, Point3, Tol, Vec3};
-use topo::construction::{Construct, FaceSurface, MefSite, MevSite, Rechart};
-use topo::{Body, MassPropsError, SurfaceKey, ValidationError, validate_geometric};
+use geom::NurbsSurface;
+use geom_brep::Pcurve;
+use geom_core::Tol;
+use topo::construction::Construct;
+use topo::test_support::{barrel, barrel_solid, barrel_volume};
+use topo::{Body, ValidationError, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-/// The wall's three rows of control: each one's scale and height.
-const BARREL: [(f64, f64); 3] = [(1.0, 0.0), (1.3, 0.5), (1.0, 1.0)];
-
-/// The wall: a rounded 16-gon of inradius 1 from `z = 0` to `z = 1`, one
-/// quadratic net closed and smooth in `u` over `[0, 1]`, a knot every
-/// sixteenth, its seam at `(1, 0)`.
-fn wall() -> NurbsSurface<f64> {
-    let corner = |k: i32| {
-        let half = std::f64::consts::PI / 16.0;
-        let (y, x) = (f64::from(2 * k + 1) * half).sin_cos();
-        (x / half.cos(), y / half.cos())
-    };
-    let mut ring = vec![(1.0, 0.0)];
-    ring.extend((0..16).map(corner));
-    ring.push((1.0, 0.0));
-    let mut knots = vec![0.0; 2];
-    knots.extend((0..=16).map(|k| f64::from(k) / 16.0));
-    knots.extend([1.0; 2]);
-    NurbsSurface::new(
-        KnotVector::clamped(knots, 2).unwrap(),
-        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
-        ring.iter()
-            .flat_map(|&(x, y)| BARREL.map(|(s, z)| Point3::new(s * x, s * y, z)))
-            .collect(),
-        vec![1.0; 54],
-    )
-    .unwrap()
-}
-
-/// The wall's point at `u` in its cover.
-fn at(u: f64, z: f64) -> Point3<f64> {
-    wall().eval(u - (u - 1.0).ceil().max(0.0), z)
-}
-
-/// The rim from `u = a` to `u = b`, `a < b`, at height `z`, stated as one
-/// edge: the wall's own arcs, joined at its knots, and the row it is.
-fn rim(key: SurfaceKey, (a, b): (f64, f64), z: f64) -> EdgeCurveSpec<f64> {
-    let mut cuts = vec![a];
-    cuts.extend(
-        (1..32)
-            .map(|k| f64::from(k) / 16.0)
-            .filter(|&k| a < k && k < b),
-    );
-    cuts.push(b);
-    // A control point is the blossom at its two knots, which lie in one
-    // cell: twice the middle's point less the ends' mean.
-    let mut knots = vec![a, a];
-    knots.extend(&cuts);
-    knots.extend([b, b]);
-    let control: Vec<_> = knots[1..knots.len() - 1]
-        .windows(2)
-        .map(|k| {
-            let (p, m, q) = (at(k[0], z), at(0.5 * (k[0] + k[1]), z), at(k[1], z));
-            p + (m - p) * 2.0 - (q - p) * 0.5
-        })
-        .collect();
-    let weights = vec![1.0; control.len()];
-    let image = NurbsCurve2::new(
-        KnotVector::clamped(vec![a, a, b, b], 1).unwrap(),
-        vec![Point2::new(a, z), Point2::new(b, z)],
-        vec![1.0; 2],
-    )
-    .unwrap();
-    EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(key, Pcurve::General(Arc::new(image))),
-        carrier: Curve3::Nurbs(Arc::new(
-            NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), control, weights).unwrap(),
-        )),
-        param_start: a,
-        param_end: b,
-    }
-}
-
-/// The generator at `u`, stated as the wall's column.
-fn generator(key: SurfaceKey, u: f64) -> EdgeCurveSpec<f64> {
-    let foot = at(u, 0.0);
-    let control = BARREL.map(|(s, z)| Point3::new(s * foot.x, s * foot.y, z));
-    let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
-    EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(
-            key,
-            Pcurve::iso_column(u, (0.0, 1.0), (0.0, 1.0)),
-        ),
-        carrier: Curve3::Nurbs(Arc::new(
-            NurbsCurve3::new(
-                KnotVector::clamped(knots, 2).unwrap(),
-                control.to_vec(),
-                vec![1.0; 3],
-            )
-            .unwrap(),
-        )),
-        param_start: 0.0,
-        param_end: 1.0,
-    }
-}
-
-/// The solid between `z = 0` and `z = 1`, its wall cut by the generators at
-/// `a` and `b`, `0 ≤ a < b < 1`: one wall face over `[a, b]` and one over
-/// `[b, a + 1]`.
+/// The solid cut at `a` and `b`, on the wall of period 1 that closes.
 fn tube(a: f64, b: f64) -> Body<f64> {
-    let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(a, 0.0), FaceSense::ALONG).unwrap();
-    let key = body
-        .set_face_surface(
-            seed.face,
-            FaceSurface::New {
-                surface: Surface::Nurbs(Arc::new(wall())),
-                sense: FaceSense::ALONG,
-            },
-        )
-        .unwrap();
-    let fan = |he| MevSite::Fan { he1: he, he2: he };
-    let first = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            at(b, 0.0),
-            rim(key, (a, b), 0.0),
-            tol(),
-        )
-        .unwrap();
-    let floor = body
-        .mef(
-            MefSite::Chords {
-                he1: first.he_minus,
-                he2: first.he_plus,
-            },
-            rim(key, (b, a + 1.0), 0.0),
-            FaceSurface::Inherit,
-            tol(),
-        )
-        .unwrap();
-    // The seed face keeps the side the generators rise on.
-    let up_a = body
-        .mev(fan(first.he_plus), at(a, 1.0), generator(key, a), tol())
-        .unwrap();
-    let up_b = body
-        .mev(fan(floor.he_plus), at(b, 1.0), generator(key, b), tol())
-        .unwrap();
-    let wall_ab = body
-        .mef(
-            MefSite::Chords {
-                he1: up_a.he_minus,
-                he2: up_b.he_minus,
-            },
-            rim(key, (a, b), 1.0),
-            FaceSurface::Inherit,
-            tol(),
-        )
-        .unwrap();
-    body.mef(
-        MefSite::Chords {
-            he1: up_b.he_minus,
-            he2: wall_ab.he_plus,
-        },
-        rim(key, (b, a + 1.0), 1.0),
-        FaceSurface::Inherit,
-        tol(),
-    )
-    .unwrap();
-    let plane = |z: f64, n: Vec3<f64>| Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), n, Vec3::unit_x()),
-    };
-    body.set_face_surfaces_describing(
-        vec![
-            Rechart::new(plane(0.0, -Vec3::unit_z()), floor.face, FaceSense::ALONG),
-            Rechart::new(plane(1.0, Vec3::unit_z()), seed.face, FaceSense::ALONG),
-        ],
-        &[],
-        tol(),
-    )
-    .unwrap();
-    topo::mint_pcurves(&mut body, tol()).unwrap();
-    body
+    barrel_solid(&barrel(1.0, 0.0), (a, b), tol())
 }
 
 /// Each stored `General` row's midpoint `u`.
@@ -215,19 +37,19 @@ fn stored_middles(body: &Body<f64>) -> Vec<f64> {
         .collect()
 }
 
-/// **The rows of a face across the seam certify at rest, and the volume
-/// lane alone refuses the body.** The rims over `[0.95, 1.3]` are stated a
-/// period above their placed copy, whose middle is `0.125`.
+/// **A face across the seam certifies its rows and has its volume.** The
+/// rims over `[0.95, 1.3]` are stated a period above their placed copy, whose
+/// middle is `0.125`; the solid finishes, and measures its closed form
+/// wherever it is cut: across the seam, close beside it, with the seam deep
+/// in one face, and with one cut on it.
 ///
 /// *Breaks if* a row past the seam is read on the boundary cell's extension
-/// again (the mint refuses the rims), if it is stored as it was stated and
-/// not as placed (check 8 refuses the copy, and the middles leave the
-/// domain), or if the volume lane reads the net past its domain (the body
-/// finishes, with a volume `1e-2` off the wall's).
+/// (the mint refuses the rims), if it is stored as it was stated and not as
+/// placed (check 8 refuses the copy, and the middles leave the domain), or if
+/// the volume lane reads the net past its domain (`1e-2` off).
 #[test]
-fn a_face_across_its_walls_seam_certifies_its_rows_and_refuses_its_volume_by_name() {
-    let body = tube(0.3, 0.95);
-    let middles = stored_middles(&body);
+fn a_face_across_its_walls_seam_has_its_volume() {
+    let middles = stored_middles(&tube(0.3, 0.95));
     assert_eq!(middles.len(), 4, "a wall row for each rim: {middles:?}");
     assert!(
         middles.iter().all(|u| (0.0..=1.0).contains(u))
@@ -238,19 +60,35 @@ fn a_face_across_its_walls_seam_certifies_its_rows_and_refuses_its_volume_by_nam
                 == 2,
         "every row is the placed copy: {middles:?}"
     );
-    let findings = validate_geometric(&body, tol()).unwrap_err();
+    for cuts in [(0.3, 0.95), (0.05, 0.95), (0.25, 0.5), (0.0, 0.5)] {
+        measures(&barrel(1.0, 0.0), cuts, 1e-12);
+    }
+}
+
+/// **The seam's gap and its knots' rounding are charged**: a wall whose rows
+/// stand a quarter of ε apart at the seam, and one whose period is `1.1`, so
+/// no knot moves a lap on exactly, measure within what each is off by.
+///
+/// *Breaks if* the seam's row holds one side's points and not both, or if a
+/// knot's rounding is not charged to the trim.
+#[test]
+fn a_seam_with_a_gap_and_a_period_that_rounds_are_measured() {
+    let eps = tol().eps();
+    measures(&barrel(1.0, 0.25 * eps), (0.3, 0.95), 4.0 * eps);
+    measures(&barrel(1.1, 0.0), (0.33, 1.045), 1e-12);
+}
+
+/// The solid in `wall` cut at `cuts` finishes, and its volume is the closed
+/// form's to `within`, its enclosure holding it to that.
+fn measures(wall: &NurbsSurface<f64>, cuts: (f64, f64), within: f64) {
+    let body = barrel_solid(wall, cuts, tol());
+    let body = topo::test_support::finished("the barrel", body, tol());
+    let read = topo::test_support::pinned_volume("the barrel", &body, tol());
+    let off = (read.volume - barrel_volume()).abs();
     assert!(
-        matches!(
-            &findings[..],
-            [ValidationError::VolumeUncomputable {
-                source: MassPropsError::Face {
-                    source: PropsError::QuadratureUnsupported { what },
-                    ..
-                },
-                ..
-            }] if what.contains("past the seam")
-        ),
-        "the volume lane's refusal, and nothing else: {findings:?}"
+        off <= read.volume_pad + within && off < 1e-9,
+        "cut at {cuts:?}: {off:e} off, half-width {:e}",
+        read.volume_pad
     );
 }
 
@@ -316,8 +154,10 @@ fn a_split_across_the_seam_places_each_childs_row() {
         "{middles:?}"
     );
     // The cut leaves the vertex it made between two edges of one curve,
-    // which tier 3 names as joinable: the split's own mark, and nothing of
-    // the rows'.
+    // which tier 3 names as joinable: the split's own mark. The volume lane
+    // reads a net image whole, and each child's is a part of its parent's
+    // (`work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`).
+    // Nothing is found of the rows.
     let findings = validate_geometric(&body, tol()).unwrap_err();
     assert!(
         findings
@@ -326,22 +166,4 @@ fn a_split_across_the_seam_places_each_childs_row() {
                 || matches!(e, ValidationError::JoinableVertexAtRest { .. })),
         "{findings:?}"
     );
-}
-
-/// The same solid cut on its seam finishes: the refusal above is the seam's
-/// and not the wall's.
-#[test]
-fn the_same_solid_cut_on_the_seam_finishes() {
-    assert_eq!(validate_geometric(&tube(0.0, 0.5), tol()), Ok(()));
-}
-
-#[test]
-fn zz() {
-    for (a, b) in [(0.0, 0.5), (0.3, 0.95), (0.05, 0.95), (0.1, 0.35), (0.25, 0.5), (0.2, 0.7)] {
-        let body = tube(a, b);
-        let s = std::time::Instant::now();
-        let r = validate_geometric(&body, tol());
-        println!("{a} {b} {:?} {r:?}", s.elapsed());
-        if r.is_ok() { let f = topo::test_support::finished("tube", body, tol()); println!("{:?} {:?}", topo::test_support::pinned_volume("tube", &f, tol()), s.elapsed()); }
-    }
 }

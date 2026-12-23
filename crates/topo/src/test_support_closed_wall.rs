@@ -1,0 +1,248 @@
+//! **A solid whose spline wall runs across its chart's seam** ([`barrel`],
+//! [`barrel_solid`]): the wall is one net closed in `u` and curved both ways,
+//! cut into two faces by generators at two `u`s, so which face lies across the
+//! seam is where the generators stand. A rim there is one edge whose image
+//! runs past the knot domain.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::sync::Arc;
+
+use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
+use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
+use geom_core::spline::KnotVector;
+use geom_core::{Point2, Point3, Tol, Vec3};
+
+use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
+use crate::{Body, SurfaceKey};
+
+/// The wall's three rows of control: each one's scale and height.
+const BARREL: [(f64, f64); 3] = [(1.0, 0.0), (1.3, 0.5), (1.0, 1.0)];
+
+/// **A wall closed in `u`**: a rounded 16-gon of inradius 1 from `z = 0` to
+/// `z = 1`, one quadratic net smooth in `u` over `[0, period]`, a knot every
+/// sixteenth, its seam at `(1, 0)`, where its last row stands `gap` metres
+/// inside its first.
+///
+/// # Panics
+///
+/// For a `period` that is no positive length.
+#[must_use]
+pub fn barrel(period: f64, gap: f64) -> NurbsSurface<f64> {
+    let corner = |k: i32| {
+        let half = std::f64::consts::PI / 16.0;
+        let (y, x) = (f64::from(2 * k + 1) * half).sin_cos();
+        (x / half.cos(), y / half.cos())
+    };
+    let mut ring = vec![(1.0, 0.0)];
+    ring.extend((0..16).map(corner));
+    ring.push((1.0 - gap, 0.0));
+    let mut knots = vec![0.0; 2];
+    knots.extend((0..=16).map(|k| line(period, k)));
+    knots.extend([period; 2]);
+    NurbsSurface::new(
+        KnotVector::clamped(knots, 2).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        ring.iter()
+            .flat_map(|&(x, y)| BARREL.map(|(s, z)| Point3::new(s * x, s * y, z)))
+            .collect(),
+        vec![1.0; 54],
+    )
+    .unwrap()
+}
+
+/// The volume inside a [`barrel`] that closes: its section's area times the
+/// integral of its scale squared up its height. The section is the 16-gon
+/// less a third of the triangle each corner's parabola cuts, and the scale
+/// at height `z` is `1 + 0.6 z (1 − z)`.
+#[must_use]
+pub fn barrel_volume() -> f64 {
+    let turn = std::f64::consts::PI / 16.0;
+    let half = turn.tan();
+    let section = 16.0 * (half - half * half * (2.0 * turn).sin() / 6.0);
+    section * (1.0 + 0.2 + 0.36 / 30.0)
+}
+
+/// Knot line `k` of a [`barrel`] of `period`, in its cover.
+fn line(period: f64, k: i32) -> f64 {
+    let laps = k.div_euclid(16);
+    f64::from(laps) * period + f64::from(k - 16 * laps) * period / 16.0
+}
+
+/// The period of a [`barrel`].
+fn period(wall: &NurbsSurface<f64>) -> f64 {
+    wall.knot_values_u().domain().1
+}
+
+/// The wall's point at `u` in its cover, `u` past its first line.
+fn at(wall: &NurbsSurface<f64>, u: f64, z: f64) -> Point3<f64> {
+    let p = period(wall);
+    wall.eval(u - (u / p - 1.0).ceil().max(0.0) * p, z)
+}
+
+/// The rim from `u = a` to `u = b`, `a < b`, at height `z`, stated as one
+/// edge: the wall's own arcs, joined at its knots, and the row it is.
+fn rim(
+    wall: &NurbsSurface<f64>,
+    key: SurfaceKey,
+    (a, b): (f64, f64),
+    z: f64,
+) -> EdgeCurveSpec<f64> {
+    let mut cuts = vec![a];
+    cuts.extend(
+        (1..32)
+            .map(|k| line(period(wall), k))
+            .filter(|&k| a < k && k < b),
+    );
+    cuts.push(b);
+    // A control point is the blossom at its two knots, which lie in one
+    // cell: twice the middle's point less the ends' mean.
+    let mut knots = vec![a, a];
+    knots.extend(&cuts);
+    knots.extend([b, b]);
+    let control: Vec<_> = knots[1..knots.len() - 1]
+        .windows(2)
+        .map(|k| {
+            let (p, m, q) = (
+                at(wall, k[0], z),
+                at(wall, 0.5 * (k[0] + k[1]), z),
+                at(wall, k[1], z),
+            );
+            p + (m - p) * 2.0 - (q - p) * 0.5
+        })
+        .collect();
+    let weights = vec![1.0; control.len()];
+    let image = NurbsCurve2::new(
+        KnotVector::clamped(vec![a, a, b, b], 1).unwrap(),
+        vec![Point2::new(a, z), Point2::new(b, z)],
+        vec![1.0; 2],
+    )
+    .unwrap();
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(key, Pcurve::General(Arc::new(image))),
+        carrier: Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), control, weights).unwrap(),
+        )),
+        param_start: a,
+        param_end: b,
+    }
+}
+
+/// The generator at `u`, stated as the wall's column.
+fn generator(wall: &NurbsSurface<f64>, key: SurfaceKey, u: f64) -> EdgeCurveSpec<f64> {
+    let foot = at(wall, u, 0.0);
+    let control = BARREL.map(|(s, z)| Point3::new(s * foot.x, s * foot.y, z));
+    let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(
+            key,
+            Pcurve::iso_column(u, (0.0, 1.0), (0.0, 1.0)),
+        ),
+        carrier: Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(
+                KnotVector::clamped(knots, 2).unwrap(),
+                control.to_vec(),
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        )),
+        param_start: 0.0,
+        param_end: 1.0,
+    }
+}
+
+/// **The solid inside a [`barrel`]**, between `z = 0` and `z = 1`, its wall
+/// cut by the generators at `a` and `b`, `0 ≤ a < b < period`: one wall face
+/// over `[a, b]` and one over `[b, a + period]`, across the seam.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_solid(wall: &NurbsSurface<f64>, (a, b): (f64, f64), tol: Tol) -> Body<f64> {
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(at(wall, a, 0.0), FaceSense::ALONG).unwrap();
+    let key = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Nurbs(Arc::new(wall.clone())),
+                sense: FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let first = body
+        .mev(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            at(wall, b, 0.0),
+            rim(wall, key, (a, b), 0.0),
+            tol,
+        )
+        .unwrap();
+    let floor = body
+        .mef(
+            MefSite::Chords {
+                he1: first.he_minus,
+                he2: first.he_plus,
+            },
+            rim(wall, key, (b, a + period(wall)), 0.0),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    // The seed face keeps the side the generators rise on.
+    let up_a = body
+        .mev(
+            fan(first.he_plus),
+            at(wall, a, 1.0),
+            generator(wall, key, a),
+            tol,
+        )
+        .unwrap();
+    let up_b = body
+        .mev(
+            fan(floor.he_plus),
+            at(wall, b, 1.0),
+            generator(wall, key, b),
+            tol,
+        )
+        .unwrap();
+    let wall_ab = body
+        .mef(
+            MefSite::Chords {
+                he1: up_a.he_minus,
+                he2: up_b.he_minus,
+            },
+            rim(wall, key, (a, b), 1.0),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    body.mef(
+        MefSite::Chords {
+            he1: up_b.he_minus,
+            he2: wall_ab.he_plus,
+        },
+        rim(wall, key, (b, a + period(wall)), 1.0),
+        FaceSurface::Inherit,
+        tol,
+    )
+    .unwrap();
+    let plane = |z: f64, n: Vec3<f64>| Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), n, Vec3::unit_x()),
+    };
+    body.set_face_surfaces_describing(
+        vec![
+            Rechart::new(plane(0.0, -Vec3::unit_z()), floor.face, FaceSense::ALONG),
+            Rechart::new(plane(1.0, Vec3::unit_z()), seed.face, FaceSense::ALONG),
+        ],
+        &[],
+        tol,
+    )
+    .unwrap();
+    crate::mint_pcurves(&mut body, tol).unwrap();
+    body
+}

@@ -31,12 +31,9 @@ use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Margin, Point3, Sign};
 
 use super::{PatchNet, RVec3, TrimChord};
 use crate::chart_cover::laps::{Laps, laps};
+use crate::chart_cover::repeated::{COVER_LAPS, repeat_rows, touched};
 use crate::props::PropsError;
 use crate::ssi::ChartAxis;
-
-/// The most laps one face is read over (D9): a boundary that touches more is
-/// no face's.
-const COVER_LAPS: i32 = 16;
 
 fn refuse(what: &'static str) -> PropsError {
     PropsError::QuadratureUnsupported { what }
@@ -174,33 +171,17 @@ impl CoverNet {
         } else {
             self
         };
-        let degree = net.knots[0].degree();
-        let end = net.control.len() - nv;
-        let mut knots = vec![laps.line(from); degree + 1];
-        let mut control = net.control[..nv].to_vec();
-        let mut weights = net.weights[..nv].to_vec();
-        for n in from..=to {
-            for (k, m) in net.knots[0].interior_knots() {
-                knots.extend(core::iter::repeat_n(laps.lifted(k, n), m));
-            }
-            control.extend_from_slice(&net.control[nv..end]);
-            weights.extend_from_slice(&net.weights[nv..end]);
-            // The seam's row, both laps' own in one; the last lap ends on
-            // its own.
-            let last = net.control[end..].iter().zip(&net.control[..nv]);
-            control.extend(last.map(|(a, b)| {
-                if n == to {
-                    *a
-                } else {
-                    core::array::from_fn(|c| Interval::hull(a[c], b[c]))
-                }
-            }));
-            weights.extend_from_slice(&net.weights[end..]);
-            let held = if n == to { degree + 1 } else { degree };
-            knots.extend(core::iter::repeat_n(laps.line(n + 1), held));
-        }
-        let knots = KnotVector::clamped(knots, degree)
-            .map_err(|_| refuse("a closed chart whose knots do not repeat past its seam"))?;
+        // The seam's row holds both laps' own.
+        let hull = |a: RVec3, b: RVec3| core::array::from_fn(|c| Interval::hull(a[c], b[c]));
+        let (knots, control, weights) = repeat_rows(
+            (&net.knots[0], nv),
+            (&net.control, &net.weights),
+            (laps, from, to),
+            hull,
+        )
+        .ok_or(refuse(
+            "a closed chart whose knots do not repeat past its seam",
+        ))?;
         Ok((
             Self {
                 knots: [knots, net.knots[1].clone()],
@@ -290,16 +271,7 @@ pub fn trim_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), r| {
                 (lo.min(r.0), hi.max(r.1))
             });
-        // The laps touched, less one the boundary only grazes: it ends on
-        // that lap's line, or past it within the band's zero.
-        let grazes = |over: f64| over <= 0.0 || on(axis, over) <= band.zero();
-        let (mut from, mut to) = (laps.lap(lo), laps.lap(hi));
-        if from < to && grazes(laps.line(from + 1) - lo) {
-            from += 1;
-        }
-        if from < to && grazes(hi - laps.line(to)) {
-            to -= 1;
-        }
+        let (from, to) = touched(laps, (lo, hi), |over| on(axis, over) <= band.zero());
         if (from, to) == (0, 0) {
             continue;
         }

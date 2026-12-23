@@ -179,6 +179,7 @@ pub use certify::{
     WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row, sample_param,
     schedule_param,
 };
+pub use chart_cover::repeated::{ChartOver, chart_over};
 pub use chart_cover::{eval_in_cover, placed_on_net};
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{
