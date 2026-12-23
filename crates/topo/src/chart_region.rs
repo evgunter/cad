@@ -7695,8 +7695,17 @@ mod lane_rows {
     fn a_line_met_in_band_off_its_edge_leaves_no_escalation() {
         let near = 3.0 * Band::linear(Tol::witness()).unwrap().zero();
         let id = |x: f64, y: f64| (x, y);
-        let square = end(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], id);
-        let past = end(&[(0.5, 0.5), (2.0, 1.0 + near), (0.5, 3.0)], id);
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let past = [(0.5, 0.5), (2.0, 1.0 + near), (0.5, 3.0)];
+        // The walk itself, whose stop the interior witness would answer past.
+        let outline =
+            |o: &[(f64, f64)]| -> Vec<_> { o.iter().map(|&(x, y)| Point2::new(x, y)).collect() };
+        let band = Band::linear(Tol::witness()).unwrap();
+        for (a, b) in [(&square[..], &past[..]), (&past, &square)] {
+            let crossed = proper_crossings(&outline(a), &outline(b), band).map(|c| c.len());
+            assert_eq!(crossed, Ok(2));
+        }
+        let (square, past) = (end(&square, id), end(&past, id));
         for (a, b) in [(&square, &past), (&past, &square)] {
             let (got, log, escalated) = asked_on(a, b, CarrierPremise::Decided);
             assert_eq!(got, Ok(ChartOverlap::PositiveArea));
