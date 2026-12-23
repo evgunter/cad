@@ -329,10 +329,10 @@ A file may be under more than one decision.
 | Decision | Modules |
 |---|---|
 | G1 layer 2: the document as a value, edits, evaluation, hit tests | `crates/editor-core` |
-| G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
+| G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range, product}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
 | G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
-| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn) |
+| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
 | Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
 | Colour and preferences (G5) | `src/theme.rs`, `src/prefs.rs` |
@@ -373,14 +373,14 @@ two tables below.
 
 ### The drivers
 
-This table is the roster, and not a summary of one. The app driver is
-several modules only because it is large: a piece of a driver is a
-driver. A new piece is a row here and its own header. A third *driver*
+This table is the roster, and not a summary of one. A driver is several
+modules only because it is large: a piece of a driver is a driver. A new piece is a row here and its own header. A third *driver*
 changes the rule above.
 
 | Module | Is |
 |---|---|
 | `session` | the session driver: owns `DocSession`, dispatches `SessionOp` |
+| `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
@@ -447,7 +447,8 @@ those before it:
 
     generation  ←  pickindex  ←  evalseam  ←  pickcache
 
-- `generation` is the counter that says which request an answer is for;
+- `generation` is the counter that says which request an answer is for,
+  and the memos kept by it;
 - `pickindex` is the index and every query over it;
 - `evalseam` has every worker, so one file owns every thread in the
   crate;
@@ -753,6 +754,27 @@ the widest number fits, and never inside a number. `app.rs`,
 test holds that list. A kernel sentence is drawn by `widgets::sentence`,
 which makes each node in it a link. The toolbar does not wrap: controls
 that do not fit fold into a menu, and below the floor it scrolls.
+
+### A button that answers a fault clears it
+
+**It is drawn only where one press lands, clears that fault and raises no
+other.** Where no single press does, there is no button, and the fault
+says the steps in words. Today's means: the act is run on a scratch copy
+of the document, that is evaluated, and the faults of the two are
+compared, once for each landed document (`DocSession::clears`). The
+press stages the act again before it is recorded.
+
+- **No frame waits for a trial**, since it has a worker of its own. A
+  browser has no threads, so there it runs in the frame. A control that
+  has no answer yet is greyed, and says that it is being checked.
+- **The faults compared** are a node's own failure, the product's, and a
+  body that nothing uses. An at-rest finding between bodies that the
+  product did not hold together before is not among them.
+- **Three acts are asked only whether they land**, because trying them
+  out costs too much: an assertion that the kernel made for that very
+  finding, the number that it gives for a count that fails, and a part's
+  updated version. The last reads the part's file again at the press, so
+  it is the one button that may still refuse.
 
 ## Gestures
 
@@ -1091,7 +1113,8 @@ world on someone's behalf. An inserted part gets a new space of its own.
   it is true. Not pressing it is declining it. A source for which it
   would refuse is not offered.
 - **A split takes over by `above ⊔ below`**, so its halves stand where
-  the body stood.
+  the body stood. In a `⊔`'s own list each half is an entry, as each new
+  body is, so no gesture writes a `⊔` inside a `⊔`.
 
 **A relation between two spaces is written only by a press that names
 it** (Ev, PRs 6269 and 6600). A tool writes no placement, and changes no
@@ -1111,9 +1134,32 @@ button says what goes and which names it strands.
 
 **A body reaches the product through one door**, **Add to the product**,
 and nothing joins unasked, a document's first body included. A copy in
-the world is added. A copy elsewhere that nothing there reads is moved
-into the world, and any other body is placed there. Where its own
-constraints read the space it would leave, the editor opens on it.
+the world is added. A copy elsewhere is moved into the world where
+nothing there reads it, and it reads nothing there. Bodies that are
+mated together are added together. Any other body is placed in the
+world.
+
+**Bodies mated together in one space enter another together, as one body
+placed once.** Their mates already say how they stand against each
+other, so taking them into the world adds only where the lot of them
+stands. Today's means is one action: a `⊔` of them in their own space,
+and one placement of it in the world. No mate, value or target of a
+member is touched. The button names every member.
+
+- **The mates propose the members once, and then the `⊔`'s own list is
+  the group.** A body mated on later joins it by another press. A click
+  on a member's piece in the picture offers to take it out.
+- **Two bodies are mated together where a mate of one reads the other.**
+  Two that are mated only to one datum are not.
+- **A member is the body that it has become**: the filleted elbow, and
+  not the elbow. A group holds each body once, so a press puts the new
+  version in the place of the old one, and says which replaces which.
+- **A press changes only the placements that its label names**, and takes
+  only the body clicked and what is mated to it. Where a click does not
+  say which of several is meant, and the choice changes the group, there
+  is no button, and the words say what to click.
+
+The cases are in `src/group.rs`.
 
 **Whether a document is a part is said before it matters.** It can be
 added as a part exactly when its product reads a body. So its own

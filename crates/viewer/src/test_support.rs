@@ -1222,8 +1222,9 @@ fn valued(
 /// **The product fault's commits** — the label and op of each act the
 /// landed run's gather refusal offers ([`crate::recourse::offers`]),
 /// read off `current`, a session's run while it is the committed
-/// document's (`DocSession::current`). Empty with no fault, and with no
-/// current run.
+/// document's (`DocSession::current`); one still being tried is left out
+/// (`DocSession::tried_out`). Empty with no fault, and with no current
+/// run.
 pub fn product_commits(
     current: Option<crate::session::Current<'_>>,
 ) -> Vec<crate::recourse::Commit> {
@@ -1234,8 +1235,9 @@ pub fn product_commits(
     offers(Failure::Run(ran))
         .drawn
         .into_iter()
-        .map(|offer| match offer {
-            Offer::Commit(commit) => *commit,
+        .filter_map(|offer| match offer {
+            Offer::Commit(commit) => Some(*commit),
+            Offer::Checking(_) => None,
             other => panic!("a product fault offers commits alone: {other:?}"),
         })
         .collect()

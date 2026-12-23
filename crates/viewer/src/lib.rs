@@ -88,6 +88,7 @@ pub mod g1;
 pub mod generation;
 pub mod graph;
 pub mod graph_layout;
+pub mod group;
 pub mod history;
 pub mod idpass;
 pub mod input;

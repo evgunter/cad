@@ -4061,3 +4061,19 @@ hundred dense bodies in one place is over the bar I set, 25 ms against 2; it
 is a contrived scene, so I filed it
 (`a-caption-reads-every-triangle-of-dense-bodies-near-it`) and did not hold
 the PR for it.
+
+**07:42Z. 9783 lands, the last P0: two bodies mated together go into the
+world together.** One press, one undo, and every mate keeps its partner. A
+button beside a fault is drawn only where one press clears it. With 9818 it
+closes `where-a-copy-stands-and-how-to-reach-the-world-is-unseen`, Ev's
+session of 2026-12-18.
+
+- **How the three were checked**, on one tree with 9816 under them: 6055 rows
+  of viewer, editor-core and pncad, the slow rows of every viewer test file
+  that they edit among them. Three were red, all the same seam: this PR's rows
+  looked for "Place" where 9818 now says "the copy of Extrude". Fixed, and the
+  428 rows round them pass on the final tree.
+- A second PR of the day whose rows read a button by its old words (9816's was
+  the first). A row that needs a name should ask `tree::name_of` for it.
+- **Next:** `extrude-on-a-face-makes-a-separate-body` came to P1 from a survey
+  session: seed the tools from the selection, and select what a commit makes.

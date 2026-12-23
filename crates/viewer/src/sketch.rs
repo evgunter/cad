@@ -833,7 +833,8 @@ pub fn written_program(
 
 /// **The edit that declares a cusp at a profile loop's junction**
 /// ([`pncad::document::FailureLever::DeclareCusp`]): the committed
-/// program with `.cusp()` written before step `step` of loop `loop_`,
+/// program with `.cusp()` written before step `step` of loop `loop_`, or
+/// in its place where that step is the turn that reverses the path,
 /// every other step kept in place. `None` where `profile` is no profile
 /// node, the loop is no chain, or `step` opens no interior junction.
 pub fn declare_cusp(
@@ -854,8 +855,14 @@ pub fn declare_cusp(
     if step == 0 || step >= steps.len() {
         return None;
     }
-    steps.insert(step, ProgramStep::Cusp);
-    ids.get_mut(loop_ as usize)?.insert(step, None);
+    let ids_of = ids.get_mut(loop_ as usize)?;
+    if matches!(steps[step], ProgramStep::Turn(_)) {
+        steps[step] = ProgramStep::Cusp;
+        *ids_of.get_mut(step)? = None;
+    } else {
+        steps.insert(step, ProgramStep::Cusp);
+        ids_of.insert(step, None);
+    }
     Some(crate::session::SessionOp::EditProfile {
         node: profile,
         base,
