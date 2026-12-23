@@ -261,3 +261,5 @@ fn no_station_beside_a_ruling_is_placed_on_the_wrong_side() {
         );
     }
 }
+
+mod probe;

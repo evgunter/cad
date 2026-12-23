@@ -576,12 +576,40 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
 /// pair's crossing is known only as closely as their angle is wide, so the
 /// crossing reading refuses it for every leg along the ruling, those that
 /// stay clear of the edge among them. Those are what is decided here.
+#[cfg(test)]
+thread_local! {
+    /// REVIEW PROBE: 255 = read the env var `CONE_MUT` (default 0, the unit as written).
+    pub(crate) static PROBE_MODE: core::cell::Cell<u8> = const { core::cell::Cell::new(255) };
+}
+
+/// REVIEW PROBE: which reading `one_side_along` gives. 0 as written; 1 never beside
+/// (main's door); 2.. the mutants.
+fn probe_mode() -> u8 {
+    static ENV: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    #[cfg(test)]
+    {
+        let m = PROBE_MODE.with(core::cell::Cell::get);
+        if m != 255 {
+            return m;
+        }
+    }
+    *ENV.get_or_init(|| {
+        std::env::var("CONE_MUT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    })
+}
+
 fn stands_beside<T: Decide, C: Course<T>>(
     edge: &RegionEdge<T>,
     leg: &Leg<T, C>,
     row: &'static str,
     band: Band,
 ) -> bool {
+    if probe_mode() == 1 {
+        return false;
+    }
     let curve = leg.course.curve();
     let (Shape::Line(run), Some(_)) = (curve.shape(), edge.carrier.as_line()) else {
         return false;
@@ -609,14 +637,27 @@ fn one_side_along<T: Decide>(
 ) -> bool {
     // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band: its top, the
     // length the reading allows past each end of the leg
+    let mode = probe_mode();
     let past = T::from_f64(band.escalate());
-    let far = end.unwrap_or(place[0].max(place[1])) + past;
+    let end = match mode {
+        7 => None,
+        8 => end.map(|_| T::zero()),
+        _ => end,
+    };
+    let far = end.unwrap_or(place[0].max(place[1])) + if mode == 6 { T::zero() } else { past };
     // The stretch's ends, as fractions of the edge. An edge square to the
     // leg has them past the edge's own ends, or lies off the leg whole.
     let along = place[1] - place[0];
-    let cut = [T::zero() - past, far].map(|s| (s - place[0]) / along);
+    let before = if mode == 4 { T::zero() } else { T::zero() - past };
+    let cut = [before, far].map(|s| (s - place[0]) / along);
     let side = |f: T| {
-        let f = f.max(T::zero()).min(T::one());
+        let lo = if mode == 9 { T::from_f64(0.5) } else { T::zero() };
+        let f = f.max(lo).min(T::one());
+        let band = if mode == 5 {
+            Band::new(1e-300, 2e-300).unwrap_or(band)
+        } else {
+            band
+        };
         decide(
             row,
             Margin::of(offset[0] + (offset[1] - offset[0]) * f),
@@ -625,13 +666,29 @@ fn one_side_along<T: Decide>(
     };
     let (read, log) = geom_core::k_stats::detached(|| {
         let first = side(cut[0].min(cut[1]))?;
-        Ok::<_, Indeterminate>((first, side(cut[0].max(cut[1]))?))
+        let second = side(cut[0].max(cut[1]))?;
+        Ok::<_, Indeterminate>(match mode {
+            2 => (first, first),
+            3 => (second, second),
+            _ => (first, second),
+        })
     });
     let clear = matches!(read, Ok((a, b)) if a == b && a != Sign::Zero);
     if clear {
         geom_core::k_stats::splice(log);
     }
     clear
+}
+
+/// REVIEW PROBE: `one_side_along` for a row outside this module.
+#[cfg(test)]
+pub(crate) fn probe_one_side_along<T: Decide>(
+    offset: [T; 2],
+    place: [T; 2],
+    end: Option<T>,
+    band: Band,
+) -> bool {
+    one_side_along(offset, place, end, "probe", band)
 }
 
 /// **Whether a point, every point within `reach` of it alike, is decided
