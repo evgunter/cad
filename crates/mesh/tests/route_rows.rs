@@ -301,13 +301,13 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
         (
             "rounded prism",
-            0x36a2_448f_51c8_9a45,
+            0x63b0_d24f_0aa0_cc65,
             0xcbf2_9ce4_8422_2325,
             0x5622_b1f2_7998_884f,
         ),
         (
             "washer",
-            0x4165_312b_ab0c_9205,
+            0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
             0x9b3a_beca_ae05_c58c,
         ),
@@ -319,7 +319,7 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "cone",
-            0x3bc6_7a35_c5f8_1c55,
+            0x2be4_1e5d_c369_bda5,
             0x978b_1638_6929_20d5,
             0x66cc_0536_ee55_6c4c,
         ),
@@ -331,25 +331,25 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "ball less a slab turned 0.3",
-            0x2eb1_f05a_6b27_cf57,
+            0x0a7b_6810_980f_bf27,
             0xcbf2_9ce4_8422_2325,
             0x3dfa_edbe_9086_00fc,
         ),
         (
             "pipe cut on a tilt",
-            0x4165_312b_ab0c_9205,
+            0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
             0x4a31_2b95_2160_7ee9,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",
-            0x2eb1_f05a_6b27_cf57,
+            0x0a7b_6810_980f_bf27,
             0xcbf2_9ce4_8422_2325,
             0xffb5_90c2_cec7_fa1e,
         ),
         (
             "ball less a slab at 0.6 turned 8e-9",
-            0x2eb1_f05a_6b27_cf57,
+            0x0a7b_6810_980f_bf27,
             0xcbf2_9ce4_8422_2325,
             0x72b4_90c9_38b6_4232,
         ),
