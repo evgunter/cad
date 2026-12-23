@@ -25,3 +25,8 @@ chord's ends are the edge's points at the feet, and any two points of the edge
 nearby would do. `Foot::on_carrier` refuses there, since the points whose feet
 are taken stand off the edge by more than the band, and `Foot::nearest` is
 `None` on an ellipse and a spline.
+
+Main had by then two more reads off the list, from other merges, and they are
+listed too: `Span::beside`'s, which seeds a polish
+(`geom-brep/src/curve_pair/span.rs`), and `stored_beside`'s, where a stored
+crossing's derivative is read (`geom-brep/src/curve_face/store.rs`).

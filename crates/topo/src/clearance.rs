@@ -10198,7 +10198,8 @@ mod wiring_rows {
                 .expect("a face meets the first");
             let (verdict, asked) = refusing(|| ask(&faces));
             assert_eq!(asked, 1, "{order}: one pair is asked");
-            let super::Embedding::Refused(super::EngineRefusal::Budget { a, b, .. }) = verdict
+            let super::Embedding::Refused(super::EngineRefusal::BracketBudget { a, b, .. }) =
+                verdict
             else {
                 panic!("{order}: the held refusal: {verdict:?}");
             };

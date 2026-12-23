@@ -573,6 +573,13 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
             "the foot's own rows",
         ),
         (
+            "geom-brep/src/curve_face/store.rs",
+            1,
+            "`stored_beside` reads the member edge's point and rate there, the row whose \
+             lift gives the stored parameter its derivative; where the crossing stands is \
+             its own candidates' to say",
+        ),
+        (
             "geom-brep/src/curve_pair/walk.rs",
             1,
             "the end and witness feet (`polished_feet`) name where a place lies along \
@@ -592,9 +599,10 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/curve_pair/span.rs",
-            2,
-            "`Span::place` reads the ends' sides at the seed, and whether the foot over \
-             the span was held at an end, where the chord and the span's walk decide; \
+            3,
+            "`Span::beside` seeds the closest pair's polish with it; `Span::place` reads \
+             the ends' sides at the seed, and whether the foot over the span was held at \
+             an end, where the chord and the span's walk decide; \
              `Span::read` takes `On`'s `t` for `Reading::On`",
         ),
         (
