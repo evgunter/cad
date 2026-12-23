@@ -9897,11 +9897,15 @@ fn partial_zero(
 /// **A strip's middle**, two line edges with no common end and no vertex
 /// in the cell, is read on the shared one, capped at the other.
 ///
-/// **A convex face held whole**: a cell holding every edge of a face of
-/// three or more line edges, no wider than twice the band across one of
-/// them, is read whole where each vertex stands on the face side of every
-/// edge's line, in a corner's frame on what the pair shares. A wider
-/// face is split as before.
+/// **A convex face on its one shared edge**, three or more line edges
+/// near no other shared cell but that edge's ends, is read as the
+/// half-plane on the face side of the edge's line, at any width.
+///
+/// **A convex face held whole** that shares anything else: a cell holding
+/// every edge of a face of three or more line edges, no wider than twice
+/// the band across one of them, is read whole where each vertex stands on
+/// the face side of every edge's line, in a corner's frame on what the
+/// pair shares. A wider face is split as before.
 fn present_plane<'a>(
     piece: &Piece<'a>,
     near_edges: &[usize],
