@@ -405,8 +405,14 @@ fn radius_for_margin(ratio: f64, frac: f64) -> f64 {
     2.0 * frac * band().escalate() / (1.0 - 1.0 / ratio)
 }
 
-/// The typed in-band refusal, or a panic naming what came instead.
-fn in_band_refusal(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> BlendError {
+/// The typed in-band refusal, or a panic naming what came instead; it
+/// offers the tolerance that decides the separation exactly when
+/// `offers` (none at the least ε, where the offer is under ε_min).
+fn in_band_refusal(
+    result: Result<Filleted<f64>, BlendRefusal>,
+    what: &str,
+    offers: bool,
+) -> BlendError {
     match result {
         Ok(out) => panic!(
             "{what}: built, storing {} intrinsic tangencies, where the rule reads in band",
@@ -444,10 +450,11 @@ fn in_band_refusal(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> B
                 shown.contains(FILLET3_CONTACT_RECOURSE),
                 "{what}: the refusal names the radius as the lever.\n  got: {shown}"
             );
-            assert!(
+            assert_eq!(
                 shown.contains("if this separation is intended, tighten the tolerance below "),
+                offers,
                 "{what}: either definite sign of the separation builds, so the tolerance \
-                 that decides it is offered.\n  got: {shown}"
+                 that decides it is offered where one is admitted.\n  got: {shown}"
             );
             error
         }
@@ -604,6 +611,11 @@ fn the_near_osculating_family_is_screened_by_the_battery_before_the_rule() {
 /// at either end of the octave the headroom gate leaves open).
 #[test]
 fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever() {
+    // At the least ε only the offered tolerance stands down.
+    let offers = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever",
+    );
     let b = band();
     let die = cube::<f64>(1.0, tol());
     let r = 1.5 * b.escalate();
@@ -615,6 +627,7 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
             tol(),
         ),
         "the die at r = 1.5·Kε",
+        offers,
     );
     for ratio in [2.0, 1.5] {
         for frac in [0.55, 0.95] {
@@ -622,6 +635,7 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
             in_band_refusal(
                 rod_family(ratio, r),
                 &format!("the rod at R/r = {ratio}, margin {frac}·Kε"),
+                offers,
             );
         }
     }
@@ -642,11 +656,17 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
 /// (`work/hone/the-arms-the-faces-lever-left-without-a-row.md`).
 #[test]
 fn the_contact_recourse_is_followable_at_each_site_kind() {
+    // The offered tolerance stands down at the least ε; the rest stands.
+    let offers = !test_utils::the_offer_stands_down(
+        Tol::witness().eps(),
+        "the_contact_recourse_is_followable_at_each_site_kind",
+    );
     let b = band();
     let die = sweep::test_support::finished("die", cube::<f64>(1.0, tol()), tol());
     in_band_refusal(
         fillet_edges(&die, &query::all_edges(&die), 1.5 * b.escalate(), tol()),
         "the die at r = 1.5·Kε",
+        offers,
     );
     let out = fillet_edges(&die, &query::all_edges(&die), 3.0 * b.escalate(), tol())
         .unwrap_or_else(|e| {
@@ -665,7 +685,11 @@ fn the_contact_recourse_is_followable_at_each_site_kind() {
     );
 
     let r = radius_for_margin(2.0, 0.75);
-    in_band_refusal(rod_family(2.0, r), "the rod at R/r = 2, margin 0.75·Kε");
+    in_band_refusal(
+        rod_family(2.0, r),
+        "the rod at R/r = 2, margin 0.75·Kε",
+        offers,
+    );
     let out = rod_family(2.0, 2.0 * r).unwrap_or_else(|e| {
         panic!(
             "the rod at twice the scale builds: {e_at}",

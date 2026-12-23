@@ -60,7 +60,6 @@ use crate::common::operands::half_round_end;
 use geom_core::{Band, Point2, Point3, Sign, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::blend::battery::corner_independence;
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::blend::{
     ALL_RECOURSES, BlendDecision, BlendError, BlendSizeRefusal, CHAMFER_ARM_RECOURSE,
@@ -69,7 +68,7 @@ use sweep::blend::{
     FILLET3_CORNER_RECOURSE, FILLET3_GEOMETRY_RECOURSE, FILLET3_KNIFE_RECOURSE,
     FILLET3_RADIUS_RECOURSE, FILLET3_RING_RECOURSE, FILLET3_SIZE_RECOURSE,
     FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, FILLET3_TURN_RECOURSE, KnifeRefusal,
-    UnbuiltEnd,
+    UnbuiltEnd, corner_independence,
 };
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::NECK;
@@ -749,6 +748,12 @@ fn fillet_turn_recourse_at_a_box_corner() {
 /// larger blend size, and the tolerance the ending offers.
 #[test]
 fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
+    // At the least ε the offered tolerance (its value and following it)
+    // stands down; the escalation and the other two levers still run.
+    let offers = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "the_corner_independence_recourse_is_followed_by_each_of_its_levers",
+    );
     let vertex = topo::VertexKey::default();
     let band = Band::linear(tol()).unwrap();
     let k = band.k();
@@ -778,6 +783,10 @@ fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
         .expect("an orthonormal corner passes");
     // A larger size, which the margin grows with.
     corner_independence(vertex, near, 2.0 * k, band).expect("the same corner at a larger size");
+    if !offers {
+        assert!(!text.contains("tighten the tolerance"), "{text}");
+        return;
+    }
     // The tolerance the ending names, at the margin's own value.
     let offered: f64 = text
         .split_once("tighten the tolerance below ")

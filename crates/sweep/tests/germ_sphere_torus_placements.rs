@@ -261,14 +261,14 @@ fn every_op_meets_once(ops: &[Op], o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
 /// ball-first ones, and the operands' certified volumes are held to
 /// their closed forms. At ε 1e-12 the ops run from about 13 minutes to
 /// past 20 each, so there this row reads only the operands' volumes, and
-/// [`the_spline_edge_placement_under_every_op_at_1e_12`] holds the six
+/// [`the_spline_edge_placement_under_every_op_at_the_least_eps`] holds the six
 /// ops, `#[ignore]`d: the nightly's full-suite coverage
 /// (`scripts/full-suite-coverage.py`) requires every listed row reported
 /// at every ε, so an `-E` exclusion of this row at 1e-12 would leave it
 /// unreported there.
 #[test]
 fn the_spline_edge_placement_under_every_op() {
-    if Tol::witness().eps() == 1e-12 {
+    if Tol::witness().eps() == test_utils::least_eps() {
         // The operands only: the ops are the ignored sibling's.
         let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
         operands_at_their_closed_forms(&o, &moved_ball());
@@ -277,19 +277,20 @@ fn the_spline_edge_placement_under_every_op() {
     every_op();
 }
 
-/// **[`the_spline_edge_placement_under_every_op`] at ε 1e-12**, ignored:
-/// the donut-first ∪ and ∖ build in 943 s and 774 s (release), the ∩ runs
-/// past 1200 s, and the ball-first three run past 300 s each, on main as
-/// here
+/// **[`the_spline_edge_placement_under_every_op`] at the least ε**,
+/// ignored: at ε 1e-12 the donut-first ∪ and ∖ built in 943 s and 774 s
+/// (release), the ∩ ran past 1200 s, and the ball-first three past 300 s
+/// each, on main as here
 /// (`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`).
-/// Run it with `CAD_TOLERANCE_EPS=1e-12`.
+/// Run it with `CAD_TOLERANCE_EPS` set to `.config/least-eps`.
 #[test]
-#[ignore = "each op runs 13 to 20+ minutes at ε 1e-12: work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md"]
-fn the_spline_edge_placement_under_every_op_at_1e_12() {
+#[ignore = "each op ran 13 to 20+ minutes at ε 1e-12: work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md"]
+fn the_spline_edge_placement_under_every_op_at_the_least_eps() {
     assert_eq!(
-        Tol::witness().eps(),
-        1e-12,
-        "this row is its sibling's ε 1e-12 reading: run it with CAD_TOLERANCE_EPS=1e-12"
+        test_utils::eps_row(Tol::witness().eps()),
+        "least",
+        "this row is its sibling's least-ε reading: run it with CAD_TOLERANCE_EPS set to \
+         .config/least-eps"
     );
     every_op();
 }

@@ -33,3 +33,76 @@ Found by reading, in the sweep of `ux/loft-refusal`; nothing was driven.
 Each of these names a thing the person can find: the path's step for a
 station, the profile's loop and vertex for a corner. Loops and steps
 change in the pane and the kernel together, or in neither.
+
+## Met again in an exploratory drive (2026-12-23)
+
+A profile that crosses itself (`drive.rs`, main at `0561d22df`) reads "profile is not simple: crossing
+between loop 0 segment 0 and loop 0 segment 2", three times on one screen: on
+the callout and in the failure ("the replayed profile failed validation: …"),
+and under the rows ("does not validate: …"). The picture is very good, both
+sides lit where they cross. The words are not: "segment 2" is the row
+numbered 4, because `start at` and `continue smoothly` are rows and not
+segments; the row numbered 2 is `continue smoothly`.
+
+```
+window 1280 800
+settle
+click "Add"
+click "New profile"
+settle
+click "m"
+click "mm"
+click "Add path loop"
+settle
+click "pick a verb"
+click "start at"
+settle
+click "☰"
+click "Insert step after"
+settle
+click "pick a verb"
+settle
+click "line to"
+settle
+click "10 mm"
+type "30"
+key Enter
+click "☰" 1
+click "Insert step after"
+settle
+click "pick a verb"
+settle
+click "continue smoothly"
+settle
+click "☰" 2
+click "Insert step after"
+settle
+click "pick a verb"
+settle
+click "tangent arc to"
+settle
+click "☰" 3
+click "Insert step after"
+settle
+click "pick a verb"
+settle
+click "line to" 1
+settle
+click "30 mm" 2
+type "10"
+key Enter
+click "0 mm" 3
+type "-10"
+key Enter
+click "☰" 4
+click "Insert step after"
+settle
+click "pick a verb"
+settle
+click "line to" 2
+settle
+click "point" 3
+settle
+click "Start (close)"
+settle
+```

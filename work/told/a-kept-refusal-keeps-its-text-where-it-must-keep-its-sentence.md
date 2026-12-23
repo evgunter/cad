@@ -26,7 +26,7 @@ radians:
 - `editor_core::eval`'s `Say` and `NodeError::spoken`
   (`crates/editor-core/src/eval/mod.rs`): `NodeErrorKind::ProfileReplay`
   holds a typed `profile::ReplayError<f64>` and writes it with `{error}`;
-  the chain takes no notation. `viewer::tree::status_of` stores the
+  the chain takes no notation. `viewer::nodes::status_of` stores the
   result as `RowStatus::Failed { message: String }`.
 - `editor_core::drive` (`DriveRefusal::WitnessDoesNotBuild { cause:
   String }`) and `Evaluation::reading_spoken`.

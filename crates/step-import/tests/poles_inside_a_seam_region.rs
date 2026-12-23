@@ -194,7 +194,7 @@ fn the_cover_census_reads_a_seam_region_holding_a_wrap_tip() {
     let tol = Tol::witness();
     test_utils::pinned_red::row(
         tol.eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the flipped side-cut ball's cover census",
         &["side_cut_meridian_split.step: the census reads no over-cover"],
         || {

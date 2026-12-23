@@ -1549,7 +1549,7 @@ fn a_split_across_a_ringed_wall_mints_each_segment_on_one_curve() {
 fn the_anchors_interval_loss(scalar: &str, refusal: &impl core::fmt::Debug) -> bool {
     let text = format!("{refusal:?}");
     scalar == "Interval"
-        && tol().eps() == 1e-12
+        && tol().eps() == test_utils::least_eps()
         && text.contains("EndpointEnd")
         && text.contains("carrier_endpoint_end")
         && text.contains("hi: 1.1102627088379286e-12")
@@ -1615,7 +1615,7 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
         }
         assert_eq!(
             lost > 0,
-            scalar == "Interval" && tol().eps() == 1e-12,
+            scalar == "Interval" && tol().eps() == test_utils::least_eps(),
             "at {scalar}, the anchor's Interval loss is pinned at ε 1e-12 alone: {lost} poses"
         );
     }
@@ -1677,7 +1677,7 @@ fn a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing
             Err(e) => panic!("the cylinder splits, at {scalar}: {e:?}"),
         };
         assert!(
-            !(scalar == "Interval" && tol().eps() == 1e-12),
+            !(scalar == "Interval" && tol().eps() == test_utils::least_eps()),
             "the anchor's Interval loss is pinned at ε 1e-12 and the split built"
         );
         // The wall's point at height 1.5 on the plane `x sin t + z cos t = d`.

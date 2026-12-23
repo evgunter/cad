@@ -6690,7 +6690,7 @@ mod split_carries_candidates {
 
     fn table(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NameTable {
         ev.table_at(id)
-            .unwrap_or_else(|| panic!("node {id:?} evaluates: {:?}", ev.nodes.get(&id)))
+            .unwrap_or_else(|| panic!("node {id:?} evaluates: {:?}", ev.stand(id)))
     }
 
     /// Every tied row of the subtract each half's table carries, as
@@ -7128,7 +7128,7 @@ mod wavy_loft {
                  {senses:?}"
             );
         }
-        if t.eps() == 1e-12 {
+        if t.eps() <= test_utils::least_eps() {
             let stop = ev.node_error(union).map(|e| &e.kind);
             let Some(NodeErrorKind::Boolean { error, .. }) = stop else {
                 panic!("the union stops in its boolean: {stop:?}");

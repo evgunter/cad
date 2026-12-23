@@ -10,7 +10,7 @@
 //!    station whose radius bounds the patch's enclosure. Every
 //!    non-seam boundary edge, and every vertex of the face, is decided
 //!    clear of that ball in metres, each on its own carrier
-//!    (`containment::arc_distance_floor`: a line or a
+//!    (`containment::held_arc_floor`: a line or a
 //!    circle by its cover's nearest distance, any other carrier by that
 //!    and then piece by piece), past the trim's certified error there
 //!    ([`StopError`]): how far the trim, as the point door reads it, may
@@ -62,7 +62,7 @@ use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
 use crate::Body;
 use crate::clearance::{piece_farthest_from_carrier, piece_off_plane};
 use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
-use crate::containment::arc_distance_floor;
+use crate::containment::held_arc_floor;
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::validate::decide;
@@ -307,7 +307,7 @@ fn place<T: geom_brep::ScalarLanes>(
 /// half the `ε` it was certified at. An edge's nappe is read past the
 /// band's top, no less than the edge's own distance from the carrier. The
 /// other carriers are [`placed_at_the_band`].
-fn placement_band<T: geom_core::Real>(
+pub(crate) fn placement_band<T: geom_core::Real>(
     surface: &Surface<T>,
     boundary: &[BoundaryStop],
     band: Band,
@@ -406,7 +406,7 @@ impl Ball {
         params: (Interval, Interval),
         band: Band,
     ) -> bool {
-        arc_distance_floor(carrier, params, self.centre)
+        held_arc_floor(carrier, params, self.centre)
             .is_some_and(|floor| floor.clears_as(ARC_ROWS, |row, d| self.clear_as(row, d, band)))
     }
 }
@@ -508,7 +508,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         let arc = e.certified().map(|curve| {
             let (t0, t1) = curve.params();
             Box::new((
-                geom_core::scalar_map::Reads::read_brackets(curve.carrier()),
+                geom_core::scalar_map::Reads::read_brackets(curve.carrier()).with_span_memo(),
                 (Interval::from_certified(t0), Interval::from_certified(t1)),
             ))
         });
@@ -563,7 +563,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
 /// one component of the carrier less that trim, which is the module's
 /// step 2. What the point door reads as the trim is, per edge kind:
 /// - **a conic or any other curved edge**: its carrier over its span
-///   ([`crate::containment::arc_distance_floor`] reads the same), so the
+///   ([`crate::containment::held_arc_floor`] reads the same), so the
 ///   error is the carrier's distance bound from the face's carrier;
 /// - **a line edge**: the chord between its two vertices
 ///   (`containment::LoopEdge::Chord`, `contain::on_segment`), which lies
@@ -751,7 +751,7 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
             band,
         ),
         BoundaryStop::Arc(arc, error) => {
-            arc_distance_floor(&arc.0, arc.1, station).is_some_and(|floor| {
+            held_arc_floor(&arc.0, arc.1, station).is_some_and(|floor| {
                 floor.clears_as(ARC_ROWS, |row, d| {
                     stop_clear(row, d, ball.reach, *error, band)
                 })
@@ -950,10 +950,10 @@ mod margin_rows {
     use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
     use super::{
-        Ball, BoundaryStop, CellRegion, StopError, cell_region, lift_boundary, placement_band,
-        stop_clear,
+        Ball, BoundaryStop, CellRegion, StopError, cell_region, clear_of_boundary, lift_boundary,
+        placement_band, stop_clear,
     };
-    use crate::test_support_fixtures::exact_segment;
+    use crate::test_support_fixtures::{exact_segment, two_cubes_on_one_spline_edge};
     use crate::{Body, EdgeKey, FaceKey};
 
     fn tol() -> Tol {
@@ -972,6 +972,36 @@ mod margin_rows {
             crate::test_support_fixtures::describe_as_intersections(&mut body, tol());
         }
         body
+    }
+
+    /// **A face's lifted boundary reads a spline edge once for all the
+    /// cells asked of it**: a cube's face beside its spline edge, asked of
+    /// a ball the edge's cover clears and of one on the edge that nothing
+    /// clears, which walks the edge's pieces. Asked again, of those and of
+    /// a third ball its cover clears, it restricts nothing. Red where the
+    /// cover is taken again for each ball
+    /// ([`geom::Curve3::nearest_over`]), and where the stops keep nothing
+    /// ([`geom::Curve3::with_span_memo`] in [`lift_boundary`]).
+    #[test]
+    fn a_lifted_boundary_reads_its_spline_edge_once() {
+        use geom_core::spline::restrictions;
+        let (body, [edge, _]) = two_cubes_on_one_spline_edge(tol());
+        let face = body.face_of_linked(body.proven_edge(edge).record().he_plus);
+        let stops = lift_boundary(&body, face, band());
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let ball = |(x, y): (f64, f64), reach: f64| Ball {
+            centre: Point3::new(at(x), at(y), at(0.5)),
+            reach: at(reach),
+        };
+        let ask = |b: Ball| clear_of_boundary(&stops, b, band());
+        let (clear, met) = (ball((0.5, 0.5), 0.1), ball((1.0, 1.0), 1e-3));
+        let (first, told) = restrictions::taken_by(|| [ask(clear), ask(met)]);
+        assert_eq!(told, [true, false], "the balls' readings");
+        assert!(first > 0, "the first asks read the net");
+        let (second, told) =
+            restrictions::taken_by(|| [ask(clear), ask(met), ask(ball((0.4, 0.6), 0.1))]);
+        assert_eq!(told, [true, false, true], "the balls' readings again");
+        assert_eq!(second, 0, "asked again, it restricts nothing");
     }
 
     /// The plane face whose carrier holds `p` with its normal along `axis`.

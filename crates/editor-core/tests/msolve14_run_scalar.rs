@@ -39,7 +39,7 @@ use std::sync::Arc;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     BoxAxis, CancelToken, CapEnd, Coord, Dimension, DocEdit, DocRef, DocumentId, EvalOptions,
-    Evaluation, Formula, FreeVar, MateRef, Node, NodeResult, Operand, ParamBox, ProfileDoc,
+    Evaluation, Formula, FreeVar, MateRef, Node, NodeStanding, Operand, ParamBox, ProfileDoc,
     RecipeNodeId, RoleSeg, SitedRef, StableName, TargetAxis, VarName, all_vertices,
     vertex_position,
 };
@@ -814,10 +814,10 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
-const PINNED_CORPUS_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 0x139d_8700_56e0_248d),
-    (1e-6, 0x65f1_c239_10ff_13be),
-    (1e-12, 0x01ee_d8c3_c852_535b),
+const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
+    ("1e-9", 0x139d_8700_56e0_248d),
+    ("1e-6", 0x65f1_c239_10ff_13be),
+    ("least", 0x484a_484c_d969_fd0c),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -921,17 +921,15 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// every id the documents the digest feeds hold. The seats' positions
 /// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
 /// on the change; the solved maps were not dumped on both trees. The
-/// 1e-6 and 1e-12 rows were measured on `probe.yml`.
+/// 1e-6 row was measured on `probe.yml`; the least row locally.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
 #[test]
 fn a3_the_f64_solve_is_its_pinned_digest_on_the_mate_corpus() {
     let eps = Tol::witness().eps();
-    let Some(&(_, pinned)) = PINNED_CORPUS_DIGEST
-        .iter()
-        .find(|(e, _)| e.to_bits() == eps.to_bits())
-    else {
+    let row = test_utils::eps_row(eps);
+    let Some(&(_, pinned)) = PINNED_CORPUS_DIGEST.iter().find(|(r, _)| *r == row) else {
         panic!("no digest is pinned at ε = {eps:e}; measure one")
     };
     let mut h = Fnv::new();
@@ -1329,7 +1327,7 @@ fn a2_over_a_wide_box_the_bolt_builds_its_copy_unbuilt() {
         ev.node_error(b.bolt)
     );
     assert!(
-        matches!(ev.result(b.pattern), Some(NodeResult::Members(_))),
+        matches!(ev.stand(b.pattern), Ok(editor_core::Stand::Family(_))),
         "the family builds over the box: {:?}",
         ev.node_error(b.pattern)
     );
@@ -1900,22 +1898,26 @@ fn a4_a_seeded_pass_over_an_unseeded_prior_reuses_no_zero_tangent_pose() {
 
 /// What a lane's evaluation says about the structure: each placement's
 /// value kind and space, or the class of its fault ([`fault_class`]).
-fn structure<T: editor_core::EvalScalar>(
+fn structure<T: editor_core::eval::EvalScalar>(
     doc: &ProfileDoc,
     ev: &Evaluation<T>,
 ) -> Vec<(RecipeNodeId, String)> {
     doc.placements()
         .into_iter()
         .map(|id| {
-            let said = match ev.result(id) {
-                Some(NodeResult::Ok(v)) => {
+            let said = match ev.stand(id) {
+                Ok(editor_core::Stand::Value(v)) => {
                     format!("{} in {:?}", v.payload.kind_name(), doc.node_space(id))
                 }
-                Some(NodeResult::Members(family)) => {
+                Ok(editor_core::Stand::Family(family)) => {
                     format!("{} in {:?}", family.kind_name(), doc.node_space(id))
                 }
-                Some(other) => format!("failed: {}", fault_class(other)),
-                None => "absent".to_string(),
+                Err(NodeStanding::Failed { .. }) => format!(
+                    "failed: {}",
+                    fault_class(fixture::own_failure(ev, id).expect("a failed node's own error"))
+                ),
+                Err(NodeStanding::Poisoned { .. }) => "failed: Poisoned".to_string(),
+                Err(_) => "absent".to_string(),
             };
             (id, said)
         })
@@ -1956,9 +1958,9 @@ fn bound_structure(
         .collect()
 }
 
-/// A failed result's class: the error kind's variant, and for a mate
+/// A failure's class: the error kind's variant, and for a mate
 /// fault the fault's — never its numbers, which are the lane's.
-fn fault_class<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> String {
+fn fault_class(e: &editor_core::NodeError) -> String {
     let variant = |debug: String| {
         debug
             .split(|c: char| !c.is_alphanumeric())
@@ -1966,17 +1968,11 @@ fn fault_class<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> 
             .unwrap_or_default()
             .to_string()
     };
-    match r {
-        NodeResult::Failed(e) => match &e.kind {
-            editor_core::NodeErrorKind::Mate(fault) => {
-                format!("Mate::{}", variant(format!("{fault:?}")))
-            }
-            other => variant(format!("{other:?}")),
-        },
-        NodeResult::Poisoned { .. } => "Poisoned".to_string(),
-        NodeResult::Ok(_) | NodeResult::Members(_) => {
-            unreachable!("an evaluated result has no fault class")
+    match &e.kind {
+        editor_core::NodeErrorKind::Mate(fault) => {
+            format!("Mate::{}", variant(format!("{fault:?}")))
         }
+        other => variant(format!("{other:?}")),
     }
 }
 
@@ -2024,8 +2020,8 @@ fn assert_interval_structure(
         .collect();
     let log_escalated = fixture::constrained(doc)
         .into_iter()
-        .any(|id| match i.result(id) {
-            Some(NodeResult::Ok(v)) => !v.escalations.is_empty(),
+        .any(|id| match i.stand(id) {
+            Ok(editor_core::Stand::Value(v)) => !v.escalations.is_empty(),
             _ => i.node_error(id).is_some_and(|e| !e.escalations.is_empty()),
         });
     let want = structure(doc, f);

@@ -46,7 +46,7 @@ const CONIC: &str =
 /// ladder's `ε = 10⁻¹²` exactly. Everywhere else the row reads the
 /// fixture's [`sliver`], which excuses only the ring path's turn.
 fn pinned<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> bool {
-    interval && p.pose.turns_the_axis() && tol().eps() == 1e-12
+    interval && p.pose.turns_the_axis() && tol().eps() <= test_utils::least_eps()
 }
 
 /// **The pin**: at `ε = 10⁻¹²` the split of a [`pinned`] pose must refuse

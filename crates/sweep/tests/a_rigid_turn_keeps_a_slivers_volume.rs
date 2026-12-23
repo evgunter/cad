@@ -279,7 +279,11 @@ fn a_sliver_built_at_interval_runs_its_width() {
     let sliver = match sliver_of(&cylinder::<Interval>(tol), (psi, 0.0, 0.0), tol) {
         Ok(sliver) => sliver,
         Err(why) => {
-            assert!(tol.eps() <= 1e-12, "ψ {psi:e} at ε {:e}: {why}", tol.eps());
+            assert!(
+                tol.eps() <= test_utils::least_eps(),
+                "ψ {psi:e} at ε {:e}: {why}",
+                tol.eps()
+            );
             test_utils::vacuity::stood_down("a sliver at Interval", why);
             return;
         }

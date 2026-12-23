@@ -448,7 +448,7 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
                             decision: topo::BooleanDecision::ArcTorusRoots,
                             ..
                         }
-                ) || (Tol::witness().eps() <= 1e-12
+                ) || (Tol::witness().eps() <= test_utils::least_eps()
                     && matches!(
                         &err,
                         BooleanError::Escalated {

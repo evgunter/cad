@@ -328,7 +328,7 @@ fn a_corner_refuses_a_section_across_or_inside_its_axis() {
 fn a_chain_whose_legs_meet_refuses_at_its_finish() {
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "a chain whose legs meet",
         &["legs that meet do not finish: Ok(PathSwept"],
         || match path_sweep::<f64>(

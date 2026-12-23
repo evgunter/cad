@@ -214,7 +214,7 @@ fn the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales() {
     // (`work/honejoin/the-millimetre-bore-decides-no-germ-plane-normal.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the bore's carrier directions",
         &["the bore decides bool_germ_plane_normal at 1e-3"],
         the_bores_carrier_directions_row,

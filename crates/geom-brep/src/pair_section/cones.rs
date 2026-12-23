@@ -493,10 +493,7 @@ impl<T: Decide> ConeRuledPose<T> {
             unreachable!("`decide_sphere` pairs a cone with a sphere")
         };
         let c = frame.origin();
-        let w = c - cone.apex;
-        let h = w.dot(cone.axis);
-        let across = w - cone.axis * h;
-        let (out, rho) = across.direction_and_length();
+        let (w, h, out, rho) = off_the_cone_axis(c, cone.apex, cone.axis);
         // `w`, `h` and `ρ` are read off the centre and the apex, and the
         // axis's rounding moves them by its size times `|w|`: each length
         // here is read across that charge.
@@ -524,7 +521,7 @@ impl<T: Decide> ConeRuledPose<T> {
         for side in [T::one(), T::zero() - T::one()] {
             // The line `apex + t·v`, `v = cos α·â ± sin α·ê`, at distance
             // `|ρ cos α ∓ h sin α|` from the centre.
-            let g = rho * co - side * h * s;
+            let g = generator_stand_off((rho, h), (s, co), side);
             let decided = read_across(
                 ConeDecision::SphereTangency,
                 g.abs() - radius.get(),
@@ -547,7 +544,7 @@ impl<T: Decide> ConeRuledPose<T> {
         if zeros.len() == 2
             && read_across(
                 ConeDecision::SphereBetweenNappes,
-                rho * co - h.abs() * s,
+                generator_stand_off((rho, h.abs()), (s, co), T::one()),
                 swing,
                 band,
             )?
@@ -1396,6 +1393,31 @@ pub(super) fn above_where(
         }) => cone,
         _ => cone.other(),
     }
+}
+
+/// **A point against a cone's axis** (`kc_sphere_on_axis` and the chain
+/// of `kc_sphere_tangency`): `w` the point less the apex, its height `h`
+/// on the axis, and its part off the axis as a unit direction and the
+/// length `ρ`, as `(w, h, direction, ρ)`. The admission floor's family
+/// rows read it at `f64` and at `Interval`.
+pub(crate) fn off_the_cone_axis<T: Real>(
+    point: Point3<T>,
+    apex: Point3<T>,
+    axis: Vec3<T>,
+) -> (Vec3<T>, T, Vec3<T>, T) {
+    let w = point - apex;
+    let h = w.dot(axis);
+    let (out, rho) = (w - axis * h).direction_and_length();
+    (w, h, out, rho)
+}
+
+/// **A generator's stand-off from a point** (`kc_sphere_tangency`,
+/// `kc_sphere_between_nappes`): the line `apex + t·v`, `v = cos α·â ±
+/// sin α·ê`, stands `ρ cos α ∓ h sin α` from a point `ρ` off the axis and
+/// `h` along it, the sign `side`'s. The admission floor's family rows
+/// read it at `f64` and at `Interval`.
+pub(crate) fn generator_stand_off<T: Real>((rho, h): (T, T), (sin, cos): (T, T), side: T) -> T {
+    rho * cos - side * h * sin
 }
 
 #[cfg(test)]

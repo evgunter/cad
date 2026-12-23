@@ -328,7 +328,7 @@ pub(crate) fn set_pin(
 /// escalates at some values of the pin's parameters
 /// (`work/intent/a-pin-read-off-a-copys-geometry-carries-its-width-into-the-copy.md`).
 pub(crate) fn a_pinned_copy_escalates_its_transform() -> bool {
-    geom_core::Tol::witness().eps().to_bits() == 1e-12f64.to_bits()
+    geom_core::Tol::witness().eps() == test_utils::least_eps()
 }
 
 /// **`check` where `id` evaluates, else the run's escalation**: at the
@@ -368,7 +368,7 @@ pub(crate) fn body_of<T: geom_core::Decide + topo::AtRestPolicy>(
         };
         Arc::new(crate::fixture::in_space(b))
     };
-    if let Some(editor_core::NodeResult::Members(_)) = ev.result(id) {
+    if let Ok(editor_core::Stand::Family(_)) = ev.stand(id) {
         return one(&crate::fixture::gathered(ev, id));
     }
     match &ev

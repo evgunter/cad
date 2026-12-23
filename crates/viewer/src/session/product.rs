@@ -3,7 +3,7 @@
 //! failure clears it.
 //!
 //! Every act here is staged on a scratch copy of the committed document
-//! before it is recorded ([`DocSession::staged`]), so the control that
+//! before it is recorded ([`Bench::staged`]), so the control that
 //! offers one asks the act itself whether it lands
 //! ([`DocSession::lands`]) and what it leaves ([`DocSession::clears`]).
 //!
@@ -21,7 +21,8 @@ use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
 
 use super::{
-    Current, DocSession, OpOutcome, PlaceTarget, Refusal, SessionOp, Takeover, retarget, select,
+    Current, DocSession, OpOutcome, PlaceTarget, Refusal, Relation, SessionOp, Takeover, retarget,
+    select,
 };
 use crate::evalseam::{Trial, TrialRequest, TrialService};
 use crate::generation::{Moment, RunMemo, Settled, Waits};
@@ -68,7 +69,7 @@ impl Faults {
                 .into_iter()
                 // failure-read: admitted — asks only which nodes of a run fail of themselves,
                 // and says none of their failures.
-                .filter(|&id| crate::tree::own_error(id, ev).is_some())
+                .filter(|&id| crate::nodes::own_error(id, ev).is_some())
                 .collect(),
             product,
             unused: doc
@@ -231,44 +232,80 @@ impl Door {
         Ok(Self::Place(body))
     }
 
-    /// What the act does, by name: the bodies it brings that the product
-    /// does not hold, and each member it replaces with what that has
-    /// become; `read` is the body it was asked of.
-    fn says(&self, doc: &Doc<ProfileProgram>, read: VarId) -> String {
-        let Self::Group(group) = self else {
-            return format!("Add {} to the product", group::named(doc, &[read]));
+    /// **What the act writes into the world**: the copy it moves there, or
+    /// each body it places there. None for a body that stands there.
+    fn relations(&self, doc: &Doc<ProfileProgram>) -> Vec<Relation> {
+        let placed = match self {
+            Self::Add(_) => Vec::new(),
+            Self::IntoWorld { placement, .. } => {
+                return vec![Relation::Move {
+                    placement: *placement,
+                    into: VarId::WORLD,
+                }];
+            }
+            Self::Place(body) => vec![*body],
+            Self::Group(group) => group.entering(doc),
         };
-        let product = world::product_reads(doc);
-        let held = matches!(&group.in_world, InWorld::Copies { one, .. }
-            if product.contains(one));
-        let added = if held {
-            group::named(doc, &group.arriving())
-        } else {
-            group.said(doc)
-        };
-        let swapped: Vec<String> = group
-            .swapped()
-            .map(|Replaced { was, now }| {
-                format!(
-                    "{} with {}",
-                    group::named(doc, &[*was]),
-                    group::named(doc, now)
-                )
+        placed
+            .into_iter()
+            .map(|body| Relation::Place {
+                body: BodyRead::plain(Operand::Var(body)),
+                into: VarId::WORLD,
             })
-            .collect();
-        let swapped = swapped.join(" and ");
-        let changed = group.placements_changed(doc);
-        match (added.is_empty(), swapped.is_empty()) {
-            (true, false) => format!("Replace {swapped} in the product{changed}"),
-            (false, false) => {
-                format!("Add {added} to the product{changed}, replacing {swapped}")
-            }
-            (true, true) => format!("Add {} to the product", group.said(doc)),
-            (false, true) => {
-                format!("Add {added} to the product{changed}")
-            }
-        }
+            .collect()
     }
+
+    /// What the act does, by name: what it writes into the world
+    /// ([`Self::relations`]), in the words a combine's commit has for that
+    /// ([`crate::combine::into_words`]), the bodies it brings that the
+    /// product does not hold, and each member it replaces with what that
+    /// has become; `read` is the body it was asked of.
+    fn says(&self, doc: &Doc<ProfileProgram>, read: VarId) -> String {
+        let then = match self {
+            Self::Add(_) => format!("add {} to the product", group::named(doc, &[read])),
+            Self::IntoWorld { .. } | Self::Place(_) => "add to the product".to_owned(),
+            Self::Group(group) => added_as_one(doc, group),
+        };
+        crate::combine::into_words(doc, &self.relations(doc), &then)
+    }
+}
+
+/// What a press on `group` does to the product, once its bodies are in the
+/// world.
+fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group) -> String {
+    let product = world::product_reads(doc);
+    let held = matches!(&group.in_world, InWorld::Copies { one, .. }
+        if product.contains(one));
+    let added = if held {
+        group.arriving()
+    } else {
+        group.every()
+    };
+    let swapped: Vec<String> = group
+        .swapped()
+        .map(|Replaced { was, now }| {
+            format!(
+                "{} with {}",
+                group::named(doc, &[*was]),
+                group::named(doc, now)
+            )
+        })
+        .collect();
+    let swapped = swapped.join(" and ");
+    let changed = group.placements_changed(doc);
+    if added.is_empty() && !swapped.is_empty() {
+        return format!("replace {swapped} in the product{changed}");
+    }
+    let mut words = if added == group.entering(doc) {
+        format!("add to the product{changed}")
+    } else {
+        let added = group::named(doc, &added);
+        format!("add {added} to the product{changed}")
+    };
+    if !swapped.is_empty() {
+        words += &format!(", replacing {swapped}");
+    }
+    words
 }
 
 /// **What an act is tried on**: the committed document and the run it is
@@ -603,8 +640,8 @@ impl Bench {
             Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
         };
         let label = match &door {
-            Ok(Door::Group(_)) => named.clone(),
-            _ => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
+            Ok(Door::Group(_) | Door::IntoWorld { .. } | Door::Place(_)) => named.clone(),
+            Ok(Door::Add(_)) | Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
         };
         let joins = matches!(&door, Ok(Door::Group(group))
             if (group.list.is_some() && !group.is_written())
@@ -623,7 +660,7 @@ impl Bench {
 
     /// `refusal`, in the document's words.
     fn words(&self, refusal: &Refusal) -> String {
-        crate::tree::said_in(&self.doc, &refusal.said(Speaker::of(&self.doc), None))
+        crate::nodes::said_in(&self.doc, &refusal.said(Speaker::of(&self.doc), None))
     }
 
     /// Whether `op` lands on the document, and answers `answers`.

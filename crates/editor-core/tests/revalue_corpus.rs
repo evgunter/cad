@@ -447,11 +447,12 @@ fn holds(
     );
 }
 
-/// A count pinned per ε row, each field named for the ε it holds at.
+/// A count pinned per ε row, each field named for the ε it holds at
+/// (`at_least` at [`test_utils::least_eps`]).
 struct PerRow {
     at_1e6: usize,
     at_1e9: usize,
-    at_1e12: usize,
+    at_least: usize,
 }
 
 impl PerRow {
@@ -464,8 +465,8 @@ impl PerRow {
             self.at_1e6
         } else if near(1.0e-9) {
             self.at_1e9
-        } else if near(1.0e-12) {
-            self.at_1e12
+        } else if near(test_utils::least_eps()) {
+            self.at_least
         } else {
             panic!("{name}: no count at eps = {eps:e}: measure one and add it")
         }
@@ -478,7 +479,8 @@ impl PerRow {
 /// only on ratios of the variables, a plane's normal or an angle, does
 /// not move under a dilation), up to where the builds part. The parting
 /// is held exactly: it falls at `parting`, the work item `item` owes it,
-/// and no decision before it flips. The floor counts the choices' margins
+/// and no decision before it flips but the last in step, where that one
+/// is a `turned` and is what parts them. The floor counts the choices' margins
 /// that moved: the checks align apart ([`streams`]). Past it the row says nothing, which
 /// the document's in-step row covers.
 ///
@@ -495,7 +497,7 @@ fn holds_until_parting(
     (in_step, checks): (usize, usize),
     moved: PerRow,
     owed: &[(&str, &str)],
-    parting: &str,
+    (turned, parting): (Option<&str>, &str),
     item: &str,
 ) {
     let floor = moved.here(name);
@@ -537,7 +539,7 @@ fn holds_until_parting(
         "{name}: the apart move parts elsewhere than its owed parting ({found:?})"
     );
     let early: Vec<&str> = (found.flips.iter())
-        .filter(|(k, p, _, _)| (*k, *p) != (found.compared, parting))
+        .filter(|(k, p, _, _)| (*k, Some(*p)) != (found.compared, turned))
         .map(|(_, p, _, _)| *p)
         .collect();
     assert!(
@@ -552,8 +554,13 @@ fn holds_until_parting(
     );
 }
 
-/// `plate_param` under the apart move, to the ray-schedule gate's exact
-/// zero it parts at. Its parting came later when the least turn lost its
+/// `plate_param` under the apart move, to the zero it parts at. The last
+/// decision in step is an `enters_material` that reads exactly 0 at the
+/// nominal and a side at `p1`, after which `p0` reads its tie by the
+/// second order and `p1` does not. Until a point's rays left the record
+/// (PR 9850) it parted earlier, at the ray-schedule gate's exact zero
+/// (`point_in_loop_arm`), which is now no choice of the build. Before
+/// that, its parting came later when the least turn lost its
 /// identity shortcut: an identity chart decides its pole verdict and
 /// conditioning, in step at both builds. It came 3 sooner when a chart's
 /// spin was set from its frames at `Sym`, which decides no renormalized
@@ -564,7 +571,8 @@ fn holds_until_parting(
 /// before the parting, at every ε row. The checks paired do not move.
 /// Fewer of the margins moved and re-valued: at the default ε 1994 ->
 /// 1990 (floor 1993 -> 1989), and at 1e-6 the row reads 1952 (floor 1955
-/// -> 1951). The 1e-12 row still clears its floor. Then the cylinder's
+/// -> 1951). The 1e-12 row cleared its floor (since the least ε moved
+/// to 1.37e-12 it reads 2128 moved, floor 2127; the boss 1721, floor 1720). Then the cylinder's
 /// cross-section reading went through its axial class gate (PR 9136),
 /// which decides an exact rim it used to skip: 16 more
 /// `pcurve_cylinder_chart_axial` decisions in step, each pairing one
@@ -577,19 +585,22 @@ fn holds_until_parting(
 /// `7464 → 7542` checks (the ask off reads main's pin, from SYM's re-pin
 /// with PR 9136's axial gate,
 /// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
+/// The session box's doors then asked each carrier's stored extent
+/// (`session_box_stored_reach`): 106 of the decisions compared are its,
+/// and the checks rose by 88, at every ε row.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (3345, 7542),
+        (4521, 4149),
         PerRow {
-            at_1e6: 1951,
-            at_1e9: 1989,
-            at_1e12: 1802,
+            at_1e6: 3008,
+            at_1e9: 3034,
+            at_least: 2901,
         },
         &[],
-        "point_in_loop_arm",
-        "work/inlane/under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop.md",
+        (Some("enters_material"), "tangent_sector_order2_arm"),
+        "work/inlane/under-the-apart-move-plate-param-parts-at-a-side-exactly-zero-at-the-nominal.md",
     );
 }
 
@@ -619,26 +630,31 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// edge's ask is one `session_box_reach` decision, read in the stream
 /// (choice or check) of the step that certifies the edge: measured, 51 of
 /// the boss's asks before the parting are choices and 42 checks, where
-/// the plate's split 78 and 78.
+/// the plate's split 78 and 78. The doors then asked each carrier's
+/// stored extent (`session_box_stored_reach`): 65 of the decisions
+/// compared are its, and the checks rose by 67, at every ε row.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
-    // 1462 until a point's distance from a wall read the rationalized
+    // The counts and floors are this row's since a point's rays left the
+    // record (PR 9850): the rays' steps are checks now, and no choice.
+    // Before, the floor was 1462 until a point's distance from a wall read the rationalized
     // gap (1450: twelve margins that moved are the zero form now) and
     // the boss's arc stored its radius as its turn's literal times the
     // signed radius, read along its recorded radial (1406: forty-four
     // more).
     holds_until_parting(
         "boss_union",
-        (2626, 4084),
+        (3013, 2607),
         PerRow {
-            at_1e6: 1414,
-            at_1e9: 1406,
-            at_1e12: 1402,
+            at_1e6: 1968,
+            at_1e9: 1873,
+            at_least: 1877,
         },
         &[],
         // PCERT E1c (every mint reads incidence first, PR 5889): the apart move now parts
         // at the read every mint makes first, before the radial decision.
-        "pcurve_cylinder_chart_incident",
+        // No decision before it flips.
+        (None, "pcurve_cylinder_chart_incident"),
         "work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md",
     );
 }
@@ -669,11 +685,9 @@ macro_rules! rows {
 }
 
 rows! {
-    // In step: moved apart, the ray-schedule gate's margin is exactly 0
-    // at the nominal (`point_in_loop_arm`, an axis-aligned face normal on
-    // a schedule member, decision 6035), so the builds
-    // part after it, from decision 6036 of 15539
-    // (`work/inlane/under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop.md`).
+    // In step: moved apart, an `enters_material` is exactly 0 at the
+    // nominal and the builds part after it
+    // (`revalue_plate_param_apart_to_its_parting`).
     revalue_plate_param: "plate_param", InStep, 3938, [];
     revalue_die_chamfer: "die_chamfer", Apart, 1690, [];
     revalue_measured_web: "measured_web", Apart, 716, [];
@@ -692,8 +706,7 @@ rows! {
 /// 1e-6 and 1e-12 the move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 /// The in-step comparison's count includes the session box's ask of
-/// each certified edge: 2569 compared, 2537 before certification asked
-/// it (PR 7272; main's tip reads 2537).
+/// each certified edge and of each carrier's stored extent: 3125 compared.
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -702,7 +715,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 2569,",
+            "compared: 3125,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],
@@ -724,7 +737,7 @@ fn revalue_cut_cylinder() {
 fn revalue_boss_union() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-6, 1e-12],
+        &[1e-6, test_utils::least_eps()],
         "boss_union in step",
         &[
             "boss_union: the decisions the builds answered with different signs are not the owed ones",
@@ -746,7 +759,7 @@ fn revalue_boss_union() {
 fn revalue_loft_prism() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "loft_prism under the apart move",
         &[
             "loft_prism: the row compared under another move than its pin",
@@ -766,7 +779,7 @@ fn revalue_loft_prism() {
 fn revalue_heat_sink_fins() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "heat_sink_fins under the apart move",
         &[
             "heat_sink_fins: the row compared under another move than its pin",

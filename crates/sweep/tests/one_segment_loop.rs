@@ -879,7 +879,7 @@ fn a_lofted_one_segment_wall_measures_as_the_two_arc_wall() {
             // read 3.6651914291769425 ± 4.415e-9). The form that
             // measures is still held to the closed form. `None` is only
             // ever a resolution unmet: `measure` panics on a refusal.
-            (None, Some(two)) if tol().eps() == 1e-12 => {
+            (None, Some(two)) if tol().eps() == test_utils::least_eps() => {
                 if let Some(want) = want {
                     close(two, want, &format!("{what}, two arcs"));
                 }

@@ -43,6 +43,9 @@ use test_utils::source::{NameCarrier, crate_dir, predicate_census, roster_violat
 /// nothing and excuses nothing, and it goes stale silently.
 const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("WEIGHT"),
+    // Where two outlines' edges stand to each other (`outline_apart.rs`).
+    NameCarrier::Const("OUTLINE_SIDE"),
+    NameCarrier::Const("OUTLINE_ALONG"),
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
     NameCarrier::Const("OVAL_IN_BAND"),
@@ -79,6 +82,8 @@ const CARRIERS: &[NameCarrier] = &[
     // A piece of a spline wall decided off its partner, by the sweep and
     // the sides alike.
     NameCarrier::Const("EXCLUDED"),
+    // A wall point against a cone's apex (`ssi/residual.rs`).
+    NameCarrier::Const("AT_APEX"),
     NameCarrier::Const("SQUARE_ORDER"),
     NameCarrier::Const("RADII"),
     // The cone × torus pose's apex rows (`pair_section/cone_torus.rs`).
@@ -195,6 +200,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("coincident_over_extent"),
     NameCarrier::Call("cone_cylinder_section"),
     NameCarrier::Call("constant_as"),
+    NameCarrier::Call("section_on"),
     NameCarrier::Call("definitely_as"),
     NameCarrier::Call("first_within"),
     NameCarrier::Call("gate"),

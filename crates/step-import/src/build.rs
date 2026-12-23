@@ -1280,6 +1280,11 @@ fn deferred_carrier(
 /// is no size ([`geom_core::Size::new`]: a sphere's at a pole, where the
 /// station's cosine underflows, or a torus's past the floats) is not
 /// offered: it is no curve.
+///
+/// A line is held at `p`'s foot on it, written as `p` less its residual:
+/// a file may place a cylinder's axis point, and a slender cone's apex,
+/// far from the wall, where the line's origin would be a long stored
+/// length and the walk back would round at that length.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>> {
     let Some(frame) = surface.frame() else {
         return Vec::new();
@@ -1292,25 +1297,22 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
         return Vec::new();
     };
     match *surface {
-        Surface::Cylinder { frame, radius, .. } => {
-            let origin = frame.origin();
+        Surface::Cylinder { radius, .. } => {
             // A direction not unit to rounding has no generator to offer.
             geom_core::UnitVec3::stated(axis)
-                .map(|axis| Curve3::line(origin + radial * radius.get(), axis))
+                .map(|axis| Curve3::line(p + radial * (radius.get() - rho), axis))
                 .into_iter()
                 .collect()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let apex = frame.origin();
+        Surface::Cone { half_angle, .. } => {
             // The ruling from the apex to `p`: along `+axis` on the nappe
             // that opens that way, against it on the mirror nappe (the
             // kernel's cone is the complete double-nappe locus).
             let (s, c) = half_angle.sin_cos();
             let c = if along < 0.0 { -c } else { c };
+            let foot = p - (radial * c - axis * s) * (rho * c - along * s);
             geom_core::UnitVec3::stated(axis * c + radial * s)
-                .map(|ruling| Curve3::line(apex, ruling))
+                .map(|ruling| Curve3::line(foot, ruling))
                 .into_iter()
                 .collect()
         }

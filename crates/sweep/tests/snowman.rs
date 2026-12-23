@@ -396,7 +396,7 @@ fn assert_pierces_on_the_section(label: &str, body: &Body<f64>, d: f64) {
 /// (`work/germ/f64-cannot-place-a-shallow-crossing-within-the-finest-band.md`).
 #[test]
 fn the_near_tangent_family_stops_at_1e_7_at_eps_1e_12() {
-    if Tol::witness().get().eps != 1e-12 {
+    if Tol::witness().get().eps != test_utils::least_eps() {
         test_utils::vacuity::stood_down(
             "eps other than 1e-12",
             "the f64 placement frontier is measured at the finest band only",
@@ -839,13 +839,13 @@ fn the_snowman_waist_fillets() {
         },
         "the union's waist",
     );
-    let req = sweep::blend::battery::BlendRequest {
+    let req = sweep::blend::BlendRequest {
         body: &body,
         records: &topo::ContactRecords::default(),
         meets: sweep::blend::Meet::edges(waist.clone()),
         size: geom_core::Size::fixture(r),
     };
-    let verdict = sweep::blend::battery::run_battery(&req, Band::linear(Tol::witness()).unwrap())
+    let verdict = sweep::blend::run_battery(&req, Band::linear(Tol::witness()).unwrap())
         .unwrap_or_else(|e| panic!("the battery passes the waist: {e:?}"));
     let arms: Vec<_> = verdict
         .chains

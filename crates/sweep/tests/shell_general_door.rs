@@ -125,18 +125,18 @@ fn a_spline_capped_box_moves_every_chart_onto_its_closed_form() {
 /// corners `T` from the cap, within the fit's certified ε. So it does at
 /// 1e-9: the cap's offset fit certifies, and the side plane's section of
 /// it, which is no row of the fit, certifies on the fit's image of it.
-/// At 1e-12 the fit stops short, at the sample cap: 3.2795e-12 m on a
-/// 45 x 48 grid.
+/// At the least ε the fit stops short, at the sample cap (3.2795e-12 m
+/// on a 45 x 48 grid at 1e-12).
 #[test]
 fn a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold() {
-    // Pinned red: at ε = 1e-12 the cap's fit stops on (48, 48) without a
-    // refusal the row lists
+    // Pinned red: at the least ε (as at 1e-12) the cap's fit stops on
+    // (48, 48) without a refusal the row lists
     // (`work/shell/a-curved-fitted-cap-rows-sample-cap-grid-pin-is-red-at-1e-12-on-main`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the curved spline cap",
-        &["eps 1e-12: the cap's fit stopped at", "on (48, 48)"],
+        &[": the cap's fit stopped at", "on (48, 48)"],
         a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold_row,
     );
 }

@@ -575,7 +575,7 @@ fn steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt() {
                 }
                 Err(ref e)
                     if alpha == 1.3
-                        && test_utils::kernel_limit::at_row(eps, &[1e-12])
+                        && test_utils::kernel_limit::at_row(eps, &[test_utils::least_eps()])
                         && format!("{e:?}").contains("KernelLimit") =>
                 {
                     test_utils::vacuity::stood_down(

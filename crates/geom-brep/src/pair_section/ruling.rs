@@ -623,6 +623,15 @@ impl<T: Real> RuledCylinders<T> {
             .sqrt()
     }
 
+    /// **The discriminant and its slope as read, before their rounding is
+    /// charged**: `r − |x|` and `x · sin φ` over the cell, `x` the
+    /// ruling's offset ([`Self::x`]). The admission floor's family rows
+    /// read them at `f64` and at `Interval`.
+    pub(crate) fn discriminant_reading(&self, cell: &Cell<T>) -> (Iv<T>, Iv<T>) {
+        let x = self.x(cell);
+        (x.abs().from(self.r), x.times(cell.sin))
+    }
+
     /// The `1/β` the roots are divided by.
     fn tilt(&self) -> T {
         T::one() / self.beta
@@ -649,16 +658,15 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
 
     fn discriminant(&self, cell: &Cell<T>) -> Iv<T> {
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        self.x(cell)
-            .abs()
-            .from(self.r)
+        self.discriminant_reading(cell)
+            .0
             .widen(rounding_charge(self.rho + self.gap.abs() + self.r))
     }
 
     fn discriminant_slope(&self, cell: &Cell<T>) -> Iv<T> {
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        self.x(cell)
-            .times(cell.sin)
+        self.discriminant_reading(cell)
+            .1
             .widen(rounding_charge(self.rho + self.gap.abs()))
     }
 

@@ -106,7 +106,7 @@ fn a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume() {
 #[test]
 fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
     let eps = Tol::witness().eps();
-    if test_utils::kernel_limit::at_row(eps, &[1e-12]) {
+    if test_utils::kernel_limit::at_row(eps, &[test_utils::least_eps()]) {
         println!(
             "SKIPPED at ε {eps:e} for its cost alone (878 s, probe 48283270613): both orders \
              build SOUND at the closed form there, and no other row stands in for it"

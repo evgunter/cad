@@ -20,14 +20,14 @@ use topo::{validate, validate_closed};
 
 use corpus::{body_of, documents, eval, failures};
 
-/// Pinned red at 1e-12, where `path_sweeps`'s node 72 (leg 2's turn)
+/// Pinned red at the least ε, where `path_sweeps`'s node 72 (leg 2's turn)
 /// refuses its minted edge's description at Interval and poisons the
 /// two nodes after it: `work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`.
 #[test]
 fn every_document_evaluates_green_at_interval() {
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the corpus at Interval",
         &[
             "path_sweeps: 3 node(s) did not evaluate green under Interval",

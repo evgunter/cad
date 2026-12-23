@@ -60,7 +60,7 @@ Usage:
   ci-filter.py --base <ref>        classify `git diff --name-only <ref>...HEAD`
   ci-filter.py --files <path|->    classify an explicit newline-separated list
   ci-filter.py --selftest          run the fixture battery below and exit
-  ci-filter.py ... --config eps=1e-12 klint=dev-probe
+  ci-filter.py ... --config eps=least klint=dev-probe
                                    NARROW the run to those points (below)
   ci-filter.py ... --config-from-message <file>
                                    read that same request out of a commit message
@@ -90,22 +90,19 @@ $GITHUB_OUTPUT and to parse with `while IFS='=' read -r k v`.
                 split in two; `[]` when nothing builds. See `test_shards`>
   GATE_SCOPE=<the gate's packages as -p flags: TEST_SCOPE off the closure tier>
   GATE_SHARDS=<the same split over what the PR gate tests: SEEDS plus test-utils
-                on a closure, TEST_SHARDS on every other tier; every `-p`
-                shard also selects gate-features, and gate-features-app
-                where it holds an APP_PINNED member. ci.yml's test matrix.
-                See `gate_shards`>
-  CLOSURE_SCOPE=<-p flags for the closure less the gate's packages, plus
-                the pin crates; empty on every tier but closure and when the
-                seeds are the whole closure. closure.yml's scope>
+                on a closure, TEST_SHARDS on every other tier. ci.yml's test
+                matrix. See `gate_shards`>
+  CLOSURE_SCOPE=<-p flags for the closure less the gate's packages; empty on
+                every tier but closure and when the seeds are the whole
+                closure. closure.yml's scope>
   SLOW_EXPR=<nextest filterset>|<empty>
   SLOW_SCOPE=<-p flags>|<empty>
   SLOW_TARGETS=<--lib / --test flags>|<empty>
                                 with `--slow-tokens FILE` only: the slow-set
                                 tests the diff adds or edits in a SEED (the
                                 tokens are `check-fast-set-times.py
-                                --new-since`'s), the packages owning them
-                                plus the pin crates, and the test targets
-                                holding them. ci.yml's `slow set` job builds
+                                --new-since`'s), the packages owning them,
+                                and the test targets holding them. ci.yml's `slow set` job builds
                                 and runs exactly these; all empty when the
                                 diff selects none. See `slow_shard`
   RUN_BUILD=true|false          any cargo/grep row at all (false only for docs)
@@ -303,7 +300,7 @@ the draws went, and reduced to ONE SPELLING on 2026-09-04). While the draws
 existed, this was how someone ASKED for the point a draw kept missing. There is
 now exactly one way to say it:
 
-  --config eps=1e-12 klint=dev-probe   THE INVOCATION says it,
+  --config eps=least klint=dev-probe   THE INVOCATION says it,
       and it MAY NARROW. ci.yml's `workflow_dispatch` inputs land here, so a
       run can be aimed at a configuration with no commit and no push — typed
       by whoever is standing there now, which is what a deliberate narrowing
@@ -339,7 +336,7 @@ the trailer's one advantage over it died with the values that made it a no-op.
 PRECEDENCE is the invocation over the default, PER DIMENSION. A dimension
 nobody names keeps its default, and every default is now the WHOLE dimension —
 every eps row and every k-lint unification — so `--config
-eps=1e-12` narrows one axis and leaves the rest whole.
+eps=least` narrows one axis and leaves the rest whole.
 
 A REQUEST THAT NAMES NO REAL POINT IS A HARD FAILURE, not a fallback to the
 default: an unknown key, an unknown value, a repeated key, a token that is not
@@ -477,6 +474,7 @@ def _is_docs(path: str, consumed: frozenset[str] = frozenset()) -> bool:
 # when there is one. A mention in prose (`\`include_str!\`ing the two lane
 # files`) carries no `(` and is not a match.
 _INCLUDE_RE = re.compile(r"\binclude(?:_str|_bytes)?!\s*\(\s*(\"[^\"\n]*\")?")
+_INCLUDE_HEAD_RE = re.compile(r"include(?:_str|_bytes)?!")
 # Every Rust tree in the repo, workspace members and excluded workspaces
 # alike: a page compiled into demos/tour's docs is compiled in just the same.
 _RUST_TREES = ("crates", "demos", "tools", "interval-transcendentals")
@@ -489,18 +487,10 @@ def _compiled_markdown_readers(root: str) -> dict[str, set[str]]:
     FAILS CLOSED, twice over. An `include!` whose argument is not a plain
     string literal could name a `.md` and cannot be resolved by reading, so it
     raises `Bail` — TIER=all — rather than being skipped; and an unreadable
-    source does the same. The scan is a regex over every `.rs` file outside
-    `target/` — measured 0.43 s on this tree, against a whole classification
-    of 0.65 s — and it runs before the docs branch is taken.
-
-    BOTH SECONDS ARE ONE UNDATED LOCAL READING, re-taken by nothing, and
-    they are here as a SHAPE rather than as a budget: the point is that the
-    scan is a fraction of a classification that itself runs in under a
-    second, so no tier's latency turns on it. Nothing asserts either, and a
-    guard would be a wall-clock pin inside the filter that decides what CI
-    runs — the one place a timing flake must not be able to change what a
-    run gates. The figure that IS tracked, because it is the one anyone
-    acts on, is the job's billed minute in docs/CI-MINUTES-2026-08.md.
+    source does the same. The scan reads every `.rs` file outside `target/`
+    on every classification, and every other job of the run waits for it, so
+    only a file whose raw text spells one of the macros is lexed: a view
+    blanks characters and adds none, so no other file can hold a match.
     """
     out: dict[str, set[str]] = {}
     for tree in _RUST_TREES:
@@ -518,6 +508,8 @@ def _compiled_markdown_readers(root: str) -> dict[str, set[str]]:
                         text = fh.read()
                 except OSError as exc:
                     raise Bail(f"cannot read {src}: {exc}") from exc
+                if not _INCLUDE_HEAD_RE.search(text):
+                    continue
                 # Located in code alone — a comment or a string that spells
                 # `include!(` is not one — and read where literals are kept.
                 code = _rust_code_view(text)
@@ -729,6 +721,9 @@ _GROUP_HEAD_RE = re.compile(r"(concat|format|vec)!\s*$")
 # a raw string's opening, whose close is a quote and as many hashes.
 _CHAR_LIT_RE = re.compile(r"'(?:\\(?:u\{[0-9A-Fa-f_]+\}|x[0-9A-Fa-f]{2}|.)|[^\\'\n])'")
 _RAW_STR_RE = re.compile(r'(?<![A-Za-z0-9_])(?:b|c)?r(#*)"')
+# Where `_rust_code_view` has something to decide: a quote, a comment or a
+# raw string's opening. Everything between two of these is copied whole.
+_VIEW_STOP_RE = re.compile(r"""['"]|//|/\*|""" + _RAW_STR_RE.pattern)
 
 
 def _rust_code_view(text: str, blank_literals: bool = False) -> str:
@@ -745,7 +740,9 @@ def _rust_code_view(text: str, blank_literals: bool = False) -> str:
     string, and a reader of the view that pairs quotes would take it for one."""
     out: list[str] = []
     i, n = 0, len(text)
-    while i < n:
+    while stop := _VIEW_STOP_RE.search(text, i):
+        out.append(text[i : stop.start()])
+        i = stop.start()
         c = text[i]
         if c == "'" and (m := _CHAR_LIT_RE.match(text, i)):
             out.append(m.group(0).replace('"', " "))
@@ -801,8 +798,10 @@ def _rust_code_view(text: str, blank_literals: bool = False) -> str:
             out.append(" " * (j - i))
             i = j
             continue
+        # A lifetime's quote.
         out.append(c)
         i += 1
+    out.append(text[i:])
     return "".join(out)
 
 
@@ -2052,12 +2051,12 @@ def pncad_py_seeds(root: str) -> frozenset[str]:
 # (RING-4), and the one archive holds every test, so every leg runs the WHOLE
 # suite.
 
-# EPS rows straddle the compiled default (DEFAULT_EPS = 1e-9) three orders
-# either side, and `default` means the variable genuinely UNSET — an empty
+# EPS rows straddle the compiled default (DEFAULT_EPS = 1e-9): 1e-6 above it
+# and `least`, the least ε a run admits as `.config/least-eps` names it, below; and `default` means the variable genuinely UNSET — an empty
 # CAD_TOLERANCE_EPS is a parse error by design (geom-core/src/tolerance.rs).
 # All three run on every hosted run, as three matrix legs over ONE archive:
 # eps is runtime env, so they execute bit-identical binaries.
-EPS_ROWS: tuple[str, ...] = ("default", "1e-6", "1e-12")
+EPS_ROWS: tuple[str, ...] = ("default", "1e-6", "least")
 
 # `k-lint (gate)`'s FIVE FEATURE UNIFICATIONS. ALL FIVE RUN ON EVERY RUN
 # (2026-09-04); until that day one was drawn per run from the head SHA. ci.yml
@@ -2691,7 +2690,7 @@ def gated_filter(
 
 # ------------------------------------------------- the extra eps rows (EPS_EXTRA)
 #
-# The nextest expression ci.yml's `test (eps 1e-6, 1e-12 …)` step runs at each
+# The nextest expression ci.yml's `test (eps 1e-6 and the least eps …)` step runs at each
 # of the two non-default tolerances, ANDed with TEST_FILTER. Every row runs at
 # every eps nightly; this is what a pull request pays for before merge. Two
 # halves, each keyed to the diff:
@@ -2814,7 +2813,7 @@ def _slow_notice(
     )
     return (
         f"eps rows: {f}: {len(mine)} of its rows are in ci's slow set and skip this step; "
-        f"{every}they run at 1e-6/1e-12 nightly"
+        f"{every}they run at 1e-6 and the least ε nightly"
     )
 
 
@@ -2850,7 +2849,7 @@ def _changed_file_term(
         if mod is None:
             return None, [
                 f"eps rows: {f} is a helper no `#[path]` line in tests/all.rs includes; "
-                "the suites that use it run at 1e-6/1e-12 nightly"
+                "the suites that use it run at 1e-6 and the least ε nightly"
             ]
         term, problem = _suite_term(root, f, dir_of)
         if term is None:
@@ -2861,7 +2860,7 @@ def _changed_file_term(
         if _DEFINES_TEST_RE.search(_gated_code_only(text)):
             return None, [
                 f"eps rows: {f} is under src/bin/, its own binary target; "
-                "its rows run at 1e-6/1e-12 nightly"
+                "its rows run at 1e-6 and the least ε nightly"
             ]
         return None, []
     children, own = _file_test_layout(text)
@@ -2870,10 +2869,10 @@ def _changed_file_term(
     if f in mounts:
         return None, [
             f"eps rows: {f} is mounted by `#[path]` at {mounts[f]}, so its test-id prefix "
-            "is not derived; its rows run at 1e-6/1e-12 nightly"
+            "is not derived; its rows run at 1e-6 and the least ε nightly"
         ]
     if parts[3:] in (["lib.rs"], ["main.rs"]):
-        return None, [f"eps rows: {f} is a crate root; its own rows run at 1e-6/1e-12 nightly"]
+        return None, [f"eps rows: {f} is a crate root; its own rows run at 1e-6 and the least ε nightly"]
     term, problem = _suite_term(root, f, dir_of)
     if term is None:
         return None, [f"eps rows: {f}: {problem}"]
@@ -2918,7 +2917,7 @@ def eps_rows_filter(
                 terms.append(term)
         return " | ".join(terms), notices
     except Exception as exc:  # noqa: BLE001 — fail toward running more
-        return "all()", [f"eps rows: every row runs at 1e-6/1e-12 — the derivation failed ({exc})"]
+        return "all()", [f"eps rows: every row runs at 1e-6 and the least ε — the derivation failed ({exc})"]
 
 
 def gated_set(root: str) -> int:
@@ -3129,7 +3128,7 @@ CONFIG_DIMENSIONS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 
 def parse_config(tokens: list[str], source: str) -> dict[str, tuple[str, str]]:
-    """`["eps=1e-12", ...]` -> `{"EPS": ("1e-12", source)}`, or raise.
+    """`["eps=least", ...]` -> `{"EPS": ("least", source)}`, or raise.
 
     Raises rather than skipping: see the docstring's REQUEST section — an
     input error is the one failure here that must not fail open.
@@ -3200,7 +3199,7 @@ def test_shards(tier: str, cargo_scope: str, run_build: str) -> tuple[str, str]:
         pkgs.append("test-utils")
     if cargo_scope == "--workspace":
         scope = cargo_scope
-        kernel = ["--workspace", *(f"--exclude {p}" for p in (*APP_SHARD, GATE_FEATURES_APP))]
+        kernel = ["--workspace", *(f"--exclude {p}" for p in APP_SHARD)]
         apps = [f"-p {p}" for p in APP_SHARD]
     else:
         scope = " ".join(f"-p {p}" for p in pkgs)
@@ -3229,48 +3228,18 @@ def gate_shards(tier: str, cargo_scope: str, seeds: str, run_build: str) -> tupl
     is `closure_scope`'s. Every other tier gates whatever `test_shards` gives
     it, so a workspace-level diff is still tested whole before it merges."""
     if tier != "closure":
-        scope, shards = test_shards(tier, cargo_scope, run_build)
-    else:
-        names = [s for s in seeds.split(",") if s]
-        if not names:
-            raise ShardError(f"a closure with no seed (scope: '{cargo_scope}'): the gate would test nothing")
-        scope, shards = test_shards(tier, " ".join(f"-p {s}" for s in names), run_build)
-    return with_gate_features(scope), json.dumps(
-        [{**s, "scope": with_gate_features(s["scope"])} for s in json.loads(shards)],
-        separators=(",", ":"),
-    )
-
-
-# THE GATE'S ONE FEATURE SET (crates/gate-features/Cargo.toml): every `-p`
-# scope the gate (`gate_shards`, every tier) and closure.yml (`closure_scope`)
-# build selects `gate-features`, last, and `gate-features-app` after it when
-# the scope holds an `APP_PINNED` member. TEST_SCOPE (clippy's) does not.
-# `cargo test --doc` builds a selected package's dev-dependencies, so a kernel
-# scope selecting the app pins would compile the app layer for its doc-tests;
-# `APP_PINNED` is the pinned members and their dependents, the scopes that
-# resolve them (`_selftest_app_shard_premise` derives it).
-GATE_FEATURES = "gate-features"
-GATE_FEATURES_APP = "gate-features-app"
-APP_PINNED: frozenset[str] = frozenset({"editor-core", "pncad", "pncad-py", "viewer"})
-
-
-def with_gate_features(scope: str) -> str:
-    """A `-p` scope with the pin crates it needs moved to its end; a
-    `--workspace` scope, or an empty one, unchanged."""
-    if not scope or scope.startswith("--workspace"):
-        return scope
-    pins = (GATE_FEATURES, GATE_FEATURES_APP)
-    pkgs = [p for p in scope.replace("-p ", "").split() if p not in pins]
-    tail = pins if APP_PINNED & set(pkgs) else pins[:1]
-    return " ".join(f"-p {p}" for p in [*pkgs, *tail])
+        return test_shards(tier, cargo_scope, run_build)
+    names = [s for s in seeds.split(",") if s]
+    if not names:
+        raise ShardError(f"a closure with no seed (scope: '{cargo_scope}'): the gate would test nothing")
+    return test_shards(tier, " ".join(f"-p {s}" for s in names), run_build)
 
 
 def slow_shard(pairs: list[tuple[str, str]], tokens: set[str], seeds: str) -> tuple[str, str, str]:
     """`(SLOW_EXPR, SLOW_SCOPE, SLOW_TARGETS)`: the slow-set entries `pairs`
     that the diff's `tokens` select (`slow_set.selected`) in a SEED, as one
-    filterset, the packages owning them with the pin crates
-    (`with_gate_features`), and the test targets holding them: `--lib` for a
-    binary id naming the package alone, `--test <name>` for `<pkg>::<name>`.
+    filterset, the packages owning them, and the test targets holding them:
+    `--lib` for a binary id naming the package alone, `--test <name>` for `<pkg>::<name>`.
     ci.yml's `slow set` job builds only these targets, on its own runner
     beside the test job, so it compiles no example, no other test binary
     and no doc-test. A target flag reaches every package the scope selects,
@@ -3286,22 +3255,19 @@ def slow_shard(pairs: list[tuple[str, str]], tokens: set[str], seeds: str) -> tu
     targets = (["--lib"] if any("::" not in b for b in binaries) else []) + [f"--test {t}" for t in tests]
     return (
         slow_set.chosen_expr(pairs, chosen),
-        with_gate_features(" ".join(f"-p {p}" for p in pkgs)),
+        " ".join(f"-p {p}" for p in pkgs),
         " ".join(targets),
     )
 
 
 def closure_scope(tier: str, cargo_scope: str, gate_scope: str) -> str:
     """CLOSURE_SCOPE: the closure's members the gate does not test, as `-p`
-    flags, for closure.yml, with `-p gate-features` added
-    (`with_gate_features`). Empty off the closure tier, where the gate tests
-    everything the tier scopes, and empty when nothing but the pin crates
-    (which have no test) is left."""
+    flags, for closure.yml. Empty off the closure tier, where the gate tests
+    everything the tier scopes."""
     if tier != "closure":
         return ""
-    gated = set(gate_scope.replace("-p ", "").split()) | {GATE_FEATURES, GATE_FEATURES_APP}
-    rest = " ".join(f"-p {p}" for p in cargo_scope.replace("-p ", "").split() if p not in gated)
-    return with_gate_features(rest)
+    gated = set(gate_scope.replace("-p ", "").split())
+    return " ".join(f"-p {p}" for p in cargo_scope.replace("-p ", "").split() if p not in gated)
 
 
 def decorate(
@@ -4372,9 +4338,9 @@ def selftest() -> None:
         _plant_fixture(t)
         _expect("a requested point must reach the output through the flag",
                 _selftest_invoke(t, ["--files", "-",
-                                     "--config", "eps=1e-12", "klint=dev-probe"],
+                                     "--config", "eps=least", "klint=dev-probe"],
                                  "crates/geom-core/src/lib.rs\n"),
-                {"EPS": "1e-12", "KLINT_ROW": "dev-probe",
+                {"EPS": "least", "KLINT_ROW": "dev-probe",
                  "CONFIG_SOURCE": "eps:requested klint:requested"})
         # `lane` IS AN ERROR NOW: the axis is gone with the `interval`
         # feature, and a dispatch or a brief that still names it must red
@@ -4469,9 +4435,7 @@ def _selftest_app_shard_premise() -> None:
     rather than leaving a ballast line that moves nothing."""
     try:
         members, deps = _members(_repo_root())
-        # The pin crates dev-depend on members to fix their features and
-        # have no test, so they are in no shard's roster.
-        dependents = set(_closure({APP_ROOT}, deps)) - {GATE_FEATURES, GATE_FEATURES_APP}
+        dependents = set(_closure({APP_ROOT}, deps))
     except Bail as exc:
         raise SystemExit(f"SELFTEST FAILED: the app shard's roster cannot be derived: {exc}") from exc
     for b in APP_BALLAST:
@@ -4486,19 +4450,6 @@ def _selftest_app_shard_premise() -> None:
             f"SELFTEST FAILED: APP_SHARD is {sorted(APP_SHARD)}, but {APP_ROOT}, its "
             f"dependents on this tree and APP_BALLAST are {sorted(want)}"
         )
-    # A kernel scope's doc-tests build gate-features' dev-dependencies, so it
-    # pins no app-shard member; the app pins' reach is APP_PINNED.
-    if deps[GATE_FEATURES] & set(APP_SHARD):
-        raise SystemExit(
-            f"SELFTEST FAILED: {GATE_FEATURES} dev-depends on app-shard members "
-            f"{sorted(deps[GATE_FEATURES] & set(APP_SHARD))}; pin them in {GATE_FEATURES_APP}"
-        )
-    pinned = set(_closure(deps[GATE_FEATURES_APP], deps)) - {GATE_FEATURES, GATE_FEATURES_APP}
-    if APP_PINNED != pinned or not pinned <= set(APP_SHARD):
-        raise SystemExit(
-            f"SELFTEST FAILED: APP_PINNED is {sorted(APP_PINNED)}, but {GATE_FEATURES_APP}'s "
-            f"pinned members and their dependents are {sorted(pinned)}, which must sit in APP_SHARD"
-        )
 
 
 def _selftest_test_shards(t: str) -> None:
@@ -4509,7 +4460,7 @@ def _selftest_test_shards(t: str) -> None:
         return json.dumps([{"shard": n, "scope": s} for n, s in halves], separators=(",", ":"))
 
     kernel = ("--workspace --exclude verbs --exclude editor-core --exclude pncad"
-              " --exclude pncad-py --exclude viewer --exclude mesh --exclude gate-features-app")
+              " --exclude pncad-py --exclude viewer --exclude mesh")
     app = "-p verbs -p editor-core -p pncad -p pncad-py -p viewer -p mesh"
     for what, files, scope, want in (
         # test-utils, alone on the kernel side, rides with the app shard.
@@ -4529,16 +4480,16 @@ def _selftest_test_shards(t: str) -> None:
     # THE GATE TESTS THE SEEDS; closure.yml tests the rest of the closure.
     for what, files, gate, rest in (
         ("a leaf seeds the gate alone", ["crates/geom-core/src/lib.rs"],
-         shards(("kernel", "-p geom-core -p test-utils -p gate-features")),
-         "-p stl -p topo -p gate-features"),
+         shards(("kernel", "-p geom-core -p test-utils")),
+         "-p stl -p topo"),
         ("a seed with no dependents leaves closure.yml nothing", ["crates/stl/src/lib.rs"],
-         shards(("kernel", "-p stl -p test-utils -p gate-features")), ""),
+         shards(("kernel", "-p stl -p test-utils")), ""),
         ("two seeds, one of them in the other's closure",
          ["crates/geom-core/src/lib.rs", "crates/topo/src/lib.rs"],
-         shards(("kernel", "-p geom-core -p topo -p test-utils -p gate-features")),
-         "-p stl -p gate-features"),
+         shards(("kernel", "-p geom-core -p topo -p test-utils")),
+         "-p stl"),
         ("a workspace-level diff gates the whole workspace", ["Cargo.toml"],
-         shards(("kernel", kernel), ("app", app + " -p gate-features -p gate-features-app")), ""),
+         shards(("kernel", kernel), ("app", app)), ""),
         ("a docs change gates nothing", ["docs/DESIGN.md"], "[]", ""),
     ):
         _files_case(t, f"gate shards: {what}", files, GATE_SHARDS=gate, CLOSURE_SCOPE=rest)
@@ -4546,29 +4497,10 @@ def _selftest_test_shards(t: str) -> None:
     # seeded test-utils is gated once and left out of closure.yml's scope.
     scope, _ = gate_shards("closure", "-p test-utils -p topo", "test-utils", "true")
     rest = closure_scope("closure", "-p test-utils -p topo", scope)
-    if (scope, rest) != ("-p test-utils -p gate-features", "-p topo -p gate-features"):
+    if (scope, rest) != ("-p test-utils", "-p topo"):
         raise SystemExit(f"ci-filter selftest FAILED: gate shards: a seeded test-utils: {scope!r} / {rest!r}")
     if closure_scope("all", "--workspace", "--workspace") != "":
         raise SystemExit("ci-filter selftest FAILED: gate shards: closure.yml has a scope on the all tier")
-    # gate-features has no test: a closure it alone is left of has no scope,
-    # and each gate shard selects it once, last.
-    scope, shards_got = gate_shards("closure", "-p mesh -p topo -p gate-features", "mesh,topo", "true")
-    rest = closure_scope("closure", "-p mesh -p topo -p gate-features", scope)
-    want = shards(("kernel", "-p topo -p test-utils -p gate-features"), ("app", "-p mesh -p gate-features"))
-    if (shards_got, rest) != (want, ""):
-        raise SystemExit(f"ci-filter selftest FAILED: gate features: {shards_got!r} / {rest!r}")
-    # The app pins ride only with a scope that resolves a member they pin,
-    # once, last; closure.yml's scope gets them on the same terms.
-    scope, shards_got = gate_shards("closure", "-p topo -p viewer -p gate-features-app", "topo", "true")
-    rest = closure_scope("closure", "-p topo -p viewer -p gate-features-app", scope)
-    want = shards(("kernel", "-p topo -p test-utils -p gate-features"))
-    if (shards_got, rest) != (want, "-p viewer -p gate-features -p gate-features-app"):
-        raise SystemExit(f"ci-filter selftest FAILED: app gate features: {shards_got!r} / {rest!r}")
-    got = with_gate_features("-p gate-features-app -p verbs -p pncad-py")
-    if got != "-p verbs -p pncad-py -p gate-features -p gate-features-app":
-        raise SystemExit(f"ci-filter selftest FAILED: app gate features: {got!r}")
-    if with_gate_features("--workspace") != "--workspace" or with_gate_features("") != "":
-        raise SystemExit("ci-filter selftest FAILED: gate features: a --workspace or empty scope was changed")
     try:
         got = gate_shards("closure", "-p geom-core", "", "true")
     except ShardError:
@@ -4598,8 +4530,7 @@ def _selftest_test_shards(t: str) -> None:
 
 def _selftest_slow_shard(t: str) -> None:
     """SLOW_EXPR / SLOW_SCOPE / SLOW_TARGETS through `--slow-tokens` on the
-    fixture's slow set (topo::all a::slow, a::slower; stl b::slow), and the
-    app pins through `slow_shard` directly."""
+    fixture's slow set (topo::all a::slow, a::slower; stl b::slow)."""
     tok = os.path.join(t, "tokens.txt")
 
     def case(what: str, files: list[str], tokens: str, **want: str) -> None:
@@ -4611,7 +4542,7 @@ def _selftest_slow_shard(t: str) -> None:
     case("one edited slow test builds its package's one binary",
          ["crates/topo/src/lib.rs"], "topo:fn:slower topo:fn:other",
          SLOW_EXPR="(not default() & ((binary_id(topo::all) & (test(=a::slower)))))",
-         SLOW_SCOPE="-p topo -p gate-features", SLOW_TARGETS="--test all")
+         SLOW_SCOPE="-p topo", SLOW_TARGETS="--test all")
     case("a slow test of a crate the diff does not seed is not run",
          ["crates/topo/src/lib.rs"], "stl:file:lib stl:fn:slow",
          SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="")
@@ -4621,7 +4552,7 @@ def _selftest_slow_shard(t: str) -> None:
     case("a lib binary and an integration binary in two seeds",
          ["crates/topo/src/lib.rs", "crates/stl/src/lib.rs"], "topo:file:a stl:slow",
          SLOW_EXPR="(not default() & ((binary_id(topo::all) & (all())) | (binary_id(stl) & (test(=b::slow)))))",
-         SLOW_SCOPE="-p stl -p topo -p gate-features", SLOW_TARGETS="--lib --test all")
+         SLOW_SCOPE="-p stl -p topo", SLOW_TARGETS="--lib --test all")
     case("a docs change seeds nothing", ["docs/DESIGN.md"], "topo:fn:slower",
          SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="")
     got = _selftest_invoke(t, ["--files", "-"], "crates/topo/src/lib.rs\n")
@@ -4631,9 +4562,6 @@ def _selftest_slow_shard(t: str) -> None:
                         "crates/topo/src/lib.rs\n", allow_fail=True)
     if err.returncode == 0 or "slow-set tests" not in err.stderr:
         raise SystemExit(f"ci-filter selftest FAILED: slow shard: an unreadable token file was served\n{err.stderr}")
-    got = slow_shard([("viewer::all", "m::x"), ("topo", "y")], {"viewer:fn:x", "topo:fn:y"}, "viewer,mesh")
-    if got[1:] != ("-p viewer -p gate-features -p gate-features-app", "--test all"):
-        raise SystemExit(f"ci-filter selftest FAILED: slow shard: app pins: {got!r}")
 
 
 def _selftest_slow_set_edits(t: str) -> None:
@@ -5146,9 +5074,9 @@ def _selftest_eps_requested(t: str) -> None:
     # THE EPS ROW. Nothing else in this file would notice a draw returning to
     # it; `_selftest_unsampled` walks the file lists for that, and this is the
     # request half — narrowing works, and says it was a request.
-    one_row = _selftest_run(t, ["--files", "-", "--config", "eps=1e-12"],
+    one_row = _selftest_run(t, ["--files", "-", "--config", "eps=least"],
                             "crates/topo/src/lib.rs\n")
-    if "EPS=1e-12" not in one_row.stdout.splitlines() or "eps:requested" not in one_row.stdout:
+    if "EPS=least" not in one_row.stdout.splitlines() or "eps:requested" not in one_row.stdout:
         raise SystemExit("SELFTEST FAILED: a requested eps row did not narrow the run, or did not "
                          f"say it was requested\n{one_row.stdout}")
     every_row = _selftest_run(t, ["--files", "-", "--config", "eps=all"],
@@ -5215,7 +5143,7 @@ def _selftest_config() -> None:
     # when the hosted half started expanding it into three matrix legs. What
     # replaces it here is `eps=every`, a value that is still not one.
     for bad in (["eps"], ["eps="], ["=1e-12"], ["mode=1e-12"], ["eps=fast"],
-                ["eps=every"], ["eps=default", "eps=1e-12"], ["lane=interval"], ["lane=both"]):
+                ["eps=every"], ["eps=default", "eps=least"], ["lane=interval"], ["lane=both"]):
         try:
             parse_config(bad, "requested")
         except ConfigError:
@@ -5387,7 +5315,7 @@ def main() -> int:
         nargs="+",
         metavar="KEY=VALUE",
         help="narrow this run to a named point, e.g. "
-        "`--config eps=1e-12 klint=dev-probe`; unnamed "
+        "`--config eps=least klint=dev-probe`; unnamed "
         "dimensions keep their default, which is the WHOLE dimension (every "
         "eps row, every k-lint unification)",
     )

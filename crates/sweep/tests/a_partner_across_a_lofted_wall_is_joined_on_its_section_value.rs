@@ -200,7 +200,7 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
         ] {
             let what = format!("{what}: {op}");
             let run = run(x, y, t);
-            if t.eps() == 1e-12 && volume.is_some() {
+            if t.eps() == test_utils::least_eps() && volume.is_some() {
                 let refusal = run.expect_err("the result stops at its volume");
                 assert!(
                     matches!(&refusal, BooleanError::ResultInvalid { findings }
@@ -304,7 +304,7 @@ fn a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join()
         ("prism ∖ ball", topo::subtract(&prism, &ball, t)),
         ("ball ∪ prism", topo::union(&ball, &prism, t)),
     ] {
-        if t.eps() == 1e-12 {
+        if t.eps() == test_utils::least_eps() {
             assert!(
                 matches!(&run, Err(BooleanError::ResultInvalid { findings })
                     if format!("{findings:?}").contains(SPAN_LIMIT)),

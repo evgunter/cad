@@ -229,8 +229,8 @@ pub(super) fn certifies_projected(
         &carrier.fixture_at(geom_core::lift::Stated(f)),
         &surface.fixture_at(geom_core::lift::Stated(&f)),
         band(),
-    );
-    let cache_i = cache_i.unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}"));
+    )
+    .unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}"));
     let (envelope, hi) = (
         cache.certificate().envelope,
         cache_i.certificate().envelope.hi(),
@@ -912,7 +912,7 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
     )
     .unwrap_or_else(|e| panic!("the envelope reads at Interval: {e:?}"));
     // The certificate reads an enclosure's envelope by its upper end
-    // (`certifies_projected_at`); its lower end need not bound.
+    // (`certifies_projected`); its lower end need not bound.
     assert!(
         ti.total().hi() >= exact,
         "Interval envelope {:?} under the 50-digit distance {exact:e}",
@@ -1376,7 +1376,7 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
     // ring `1e-5` past the band (a torus holds a ring, `geom::RingTorus`).
     if geom::RingTorus::new(1.0, 1.0 - 1e-5, band()).is_ok() {
         let horn = torus(1.0, 1.0 - 1e-5);
-        let crest = crest_circle(&horn, (0.8 * (1.0 - 1e-5) * zero()).sqrt(), 0.3);
+        let crest = crest_circle(&horn, (1.3 * (1.0 - 1e-5) * zero()).sqrt(), 0.3);
         let image = chart_pcurve_over(&crest, 0.0, TAU, &horn, band())
             .unwrap_or_else(|e| panic!("the crest circle mints: {e:?}"));
         let sup = sampled_residual(&image, (0.0, TAU), &crest, &horn, 4096);

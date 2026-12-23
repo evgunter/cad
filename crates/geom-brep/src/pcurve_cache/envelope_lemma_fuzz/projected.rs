@@ -278,48 +278,29 @@ fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
 /// — splines on all five, general circles on the sphere — image to
 /// rounding and certify with a rounding-sized envelope, at `f64` and at
 /// `Interval`. A counterexample search.
-///
-/// At ε 1e-12 a draw's `Interval` certificate may escalate
-/// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (a ceiling
-/// across seeds; a torus spline at [`EXACTNESS_FRAME_COST_SEED`] drew
-/// one), counted, not certified; any other refusal is a
-/// failure. Its cause was the stored frame read as its polar enclosure
-/// with the frame's distance charged on a re-squared twin (decision 1,
-/// #7131; mutant A alone certified every such draw, and the bracket
-/// cause, mutant F1X, no longer reached the sweep, PR 9446). With the
-/// charge gone, the seed that drew it certifies every draw at every ε
-/// row ([`a_carrier_on_its_chart_at_the_frame_cost_seed_certifies_every_draw`]).
 #[test]
 fn a_carrier_on_its_chart_images_exactly_at_f64_and_interval() {
     exactness_sweep(fuzz::start("projected_exactness"));
 }
 
-/// The seed at which [`a_carrier_on_its_chart_images_exactly_at_f64_and_interval`]
-/// drew a torus spline whose `Interval` certificate escalates at ε 1e-12.
-const EXACTNESS_FRAME_COST_SEED: u64 = 0xbb3d_a7f6_656d_a9e2;
+/// A seed whose draws hold a torus spline the `Interval` certificate
+/// reaches at ε 1e-12 only on the chart as stored: on its frame squared
+/// again ([`super::super::orthonormal_chart`]) it escalates
+/// `pcurve_envelope`.
+const EXACTNESS_WIDE_FRAME_SEED: u64 = 0xbb3d_a7f6_656d_a9e2;
 
-/// **The exactness sweep at the seed that drew the frame cost certifies
-/// every draw**: at ε 1e-12 a torus spline's `Interval` certificate here
-/// escalated `pcurve_envelope` at 1.237e-12 while the chart was read on
-/// its frame squared again at the scalar (an orthonormal twin) with that
-/// frame's distance charged; read on the stored chart, the enclosure of
-/// the rotation its frame holds, every draw certifies at every ε row.
+/// **The exactness sweep at the seed that draws the width an enclosure
+/// frame squared twice would carry**: every draw certifies.
 #[test]
-fn a_carrier_on_its_chart_at_the_frame_cost_seed_certifies_every_draw() {
-    let escalated = exactness_sweep(fuzz::pinned_sweep(
+fn a_carrier_on_its_chart_certifies_where_a_frame_squared_twice_refuses() {
+    exactness_sweep(fuzz::pinned_sweep(
         "projected_exactness",
-        EXACTNESS_FRAME_COST_SEED,
+        EXACTNESS_WIDE_FRAME_SEED,
     ));
-    assert!(
-        escalated == 0,
-        "{escalated} draws escalated pcurve_envelope at Interval at the seed that drew the frame cost"
-    );
 }
 
-/// The exactness sweep's body over the stream `s`: the count of draws
-/// whose `Interval` certificate escalated as the frame cost at ε 1e-12.
-fn exactness_sweep(mut s: fuzz::Rng) -> usize {
-    let (mut escalated, mut reached) = (0, 0);
+/// The exactness sweep's body over the stream `s`.
+fn exactness_sweep(mut s: fuzz::Rng) {
     let b = band();
     let lane64 = crate::FittedLane::<f64>::certified();
     let lane_iv = crate::FittedLane::<Interval>::certified();
@@ -435,19 +416,8 @@ fn exactness_sweep(mut s: fuzz::Rng) -> usize {
                     "{what}: the row lifted ({du}, {dv}) certified at Interval"
                 );
             }
-            reached += 1;
-            let cache = match PcurveCache::certify_projected(*p, i0, i1, &ci, &si, b, Some(lane_iv))
-            {
-                Ok(cache) => cache,
-                Err(e)
-                    if super::super::frame_cost::at_the_least_band()
-                        && super::super::frame_cost::envelope_escalates(&e, (1.0e-12, 2.0e-12)) =>
-                {
-                    escalated += 1;
-                    continue;
-                }
-                Err(e) => panic!("{what}: interval certification refused: {e:?}"),
-            };
+            let cache = PcurveCache::certify_projected(*p, i0, i1, &ci, &si, b, Some(lane_iv))
+                .unwrap_or_else(|e| panic!("{what}: interval certification refused: {e:?}"));
             let env = cache.certificate().envelope;
             assert!(env.hi() < 1e-9, "{what}: interval envelope {:e}", env.hi());
             // Every sampled point's displacement encloses the f64 truth.
@@ -463,15 +433,6 @@ fn exactness_sweep(mut s: fuzz::Rng) -> usize {
             }
         }
     }
-    // The skip is capped: the frame cost is a few far or long-levered
-    // draws, so a sweep where most certificates escalate is a regression
-    // the count would otherwise hide.
-    assert!(
-        4 * escalated <= reached,
-        "{escalated} of {reached} Interval certificates escalated as the frame cost: \
-         more than a quarter"
-    );
-    escalated
 }
 
 /// **`S(ψ(ξ))` is the nearest point**: for points near each chart, the
@@ -1503,49 +1464,28 @@ fn an_off_chart_spline_refuses_by_incidence() {
 /// the sampled displacement. The same row with its stored line moved
 /// (point and direction, the `Fidelity` term) covers its own displacement
 /// wherever it certifies. A counterexample search.
-///
-/// At ε 1e-12 a draw's `Interval` certificate may escalate
-/// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (measured
-/// 1.070e-12 and 1.514e-12 on two draws, a ceiling across seeds).
-/// Counted, not certified; any other refusal is a failure. Its cause was
-/// the stored frame read as its polar enclosure with the frame's distance
-/// charged on a re-squared twin (decision 1, #7131; mutant A alone
-/// certified the draws, and under mutant F1X alone they still escalated,
-/// PR 9446). With the charge gone, the seed that drew it certifies every
-/// draw at every ε row
-/// ([`a_line_near_a_ruling_at_the_frame_cost_seed_certifies_every_draw`]).
 #[test]
 fn a_line_near_a_ruling_certifies_and_its_envelope_dominates() {
     line_near_a_ruling_sweep(fuzz::start("projected_cylinder_line"));
 }
 
-/// The seed at which [`a_line_near_a_ruling_certifies_and_its_envelope_dominates`]
-/// drew a line whose `Interval` certificate escalates at ε 1e-12.
-const LINE_FRAME_COST_SEED: u64 = 0x2464_932a_c03c_aa76;
+/// A seed whose draws hold a line the `Interval` certificate reaches at
+/// ε 1e-12 only on the chart as stored: on its frame squared again
+/// ([`super::super::orthonormal_chart`]) it escalates `pcurve_envelope`.
+const LINE_WIDE_FRAME_SEED: u64 = 0x2464_932a_c03c_aa76;
 
-/// **The line-near-a-ruling sweep at the seed that drew the frame cost
-/// certifies every draw**: at ε 1e-12 a draw's `Interval` certificate
-/// here escalated `pcurve_envelope` in `(1.0e-12, 2.0e-12]` while the
-/// chart was read on its frame squared again at the scalar with that
-/// frame's distance charged; read on the stored chart every draw
-/// certifies at every ε row.
+/// **The line-near-a-ruling sweep at the seed that draws the width an
+/// enclosure frame squared twice would carry**: every draw certifies.
 #[test]
-fn a_line_near_a_ruling_at_the_frame_cost_seed_certifies_every_draw() {
-    let escalated = line_near_a_ruling_sweep(fuzz::pinned_sweep(
+fn a_line_near_a_ruling_certifies_where_a_frame_squared_twice_refuses() {
+    line_near_a_ruling_sweep(fuzz::pinned_sweep(
         "projected_cylinder_line",
-        LINE_FRAME_COST_SEED,
+        LINE_WIDE_FRAME_SEED,
     ));
-    assert!(
-        escalated == 0,
-        "{escalated} draws escalated pcurve_envelope at Interval at the seed that drew the frame cost"
-    );
 }
 
-/// The line-near-a-ruling sweep's body over the stream `s`: the count of
-/// draws whose `Interval` certificate escalated as the frame cost at
-/// ε 1e-12.
-fn line_near_a_ruling_sweep(mut s: fuzz::Rng) -> usize {
-    let (mut escalated, mut reached) = (0, 0);
+/// The line-near-a-ruling sweep's body over the stream `s`.
+fn line_near_a_ruling_sweep(mut s: fuzz::Rng) {
     let b = band();
     let f = Interval::from_f64;
     let slack = 1e-13;
@@ -1594,18 +1534,11 @@ fn line_near_a_ruling_sweep(mut s: fuzz::Rng) -> usize {
         let (ci, si) = (lift(&carrier), surf.fixture_at(geom_core::lift::Stated(&f)));
         let image_i = super::super::chart_pcurve_over(&ci, f(t0), f(t1), &si, b)
             .unwrap_or_else(|e| panic!("{what}: interval derivation refused: {e:?}"));
-        reached += 1;
-        let env_i = match PcurveCache::certify(image_i, f(t0), f(t1), &ci, &si, b) {
-            Ok(cache) => cache.certificate().envelope.hi(),
-            Err(e)
-                if super::super::frame_cost::at_the_least_band()
-                    && super::super::frame_cost::envelope_escalates(&e, (1.0e-12, 2.0e-12)) =>
-            {
-                escalated += 1;
-                continue;
-            }
-            Err(e) => panic!("{what}: interval certification refused: {e:?}"),
-        };
+        let env_i = PcurveCache::certify(image_i, f(t0), f(t1), &ci, &si, b)
+            .unwrap_or_else(|e| panic!("{what}: interval certification refused: {e:?}"))
+            .certificate()
+            .envelope
+            .hi();
         assert!(
             env_i >= worst,
             "{what}: the Interval envelope {env_i:e} covers the sampled {worst:e}"
@@ -1672,15 +1605,6 @@ fn line_near_a_ruling_sweep(mut s: fuzz::Rng) -> usize {
             );
         }
     }
-    // The skip is capped: the frame cost is a few far or long-levered
-    // draws, so a sweep where most certificates escalate is a regression
-    // the count would otherwise hide.
-    assert!(
-        4 * escalated <= reached,
-        "{escalated} of {reached} Interval certificates escalated as the frame cost: \
-         more than a quarter"
-    );
-    escalated
 }
 
 /// Rational quadratic arcs of the circle `c + r·(cos θ·e₁ + sin θ·e₂)`,

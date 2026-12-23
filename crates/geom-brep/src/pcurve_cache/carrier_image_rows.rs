@@ -1797,7 +1797,8 @@ fn a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read() {
             crate::carrier_image::wall_foot(band(), "carrier_image_foot"),
         )
         .unwrap_or_else(|e| panic!("the entry's inversion answers: {e:?}"));
-    if test_utils::kernel_limit::at_row(geom_core::Tol::witness().eps(), &[1e-12]) {
+    if test_utils::kernel_limit::at_row(geom_core::Tol::witness().eps(), &[test_utils::least_eps()])
+    {
         assert!(
             !entry.unsettled.is_empty(),
             "the entry's inversion leaves the ridge unsettled"

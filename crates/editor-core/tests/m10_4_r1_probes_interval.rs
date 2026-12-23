@@ -23,8 +23,8 @@ use editor_core::stackup::{
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, MeasurePrimitive, Node, ParamValue, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramStep, ProgramTarget, SitedRef, UnitSym, VarName, evaluate, seed_env,
+    LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
+    ProgramTarget, SitedRef, UnitSym, VarName, analysis::seed_env, evaluate, expr::ParamValue,
 };
 use geom_core::{Dual64, Tol};
 

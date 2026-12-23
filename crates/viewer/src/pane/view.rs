@@ -432,7 +432,7 @@ mod tests {
                 .said()
                 .clone()
         };
-        let name = crate::tree::node_label(&doc, extrude, &files);
+        let name = crate::nodes::node_label(&doc, extrude, &files);
         let at = crate::pane::headless::find(
             &crate::pane::headless::landed(|ui| {
                 toggles_ui(ui, &doc, &doc, &groups, label);

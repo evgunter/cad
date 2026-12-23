@@ -54,6 +54,8 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+#[cfg(test)]
+mod admission_family_rows;
 pub mod carrier_eq;
 mod carrier_image;
 pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
@@ -134,6 +136,7 @@ pub mod offset_fit;
 pub mod offset_fit_lane;
 pub mod offset_meters;
 pub mod order;
+pub mod outline_apart;
 pub mod pair_section;
 pub mod patch_bound;
 pub mod patch_carrier;
@@ -313,7 +316,7 @@ pub use pcurve::{
 pub use pcurve_cache::{
     ANGLE_WINDOW_START, AxisMap, Azimuth, BranchMiss, CertifyingDoor, Channel, ChartImage,
     ChartLine, ChartMap, ChartMapRefusal, ChartStretchInf, ChartWindow, EnvelopeStatement,
-    EnvelopeTerm, FitAllowance, FocalImage, FramedCarrier, HeldLine, ISO_FAMILY_CLAUSE,
+    EnvelopeTerm, FitAllowance, FocalImage, FramedCarrier, HeldLine, HeldRow, ISO_FAMILY_CLAUSE,
     IncidenceRead, IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, LiftedImage,
     NoChartSup, NoSecondRate, NoSpeedBound, OffMargin, Pcurve, PcurveCache, PcurveCertificate,
     PcurveCertifyError, PcurveCheck, PcurveKind, Period, PoleEnd, ProjectedChart, ProjectedImage,
@@ -323,7 +326,7 @@ pub use pcurve_cache::{
     chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of,
     harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
     read_edge_incidence, read_edge_incidence_held, read_incidence, read_point_incidence,
-    read_point_incidence_held, reads_singular_ends, ruling_miss, spline_net_closes,
+    read_point_incidence_held, reads_singular_ends, ruling_miss, span_piece, spline_net_closes,
 };
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};
 pub use polygon_orientation::PolygonOrientation;

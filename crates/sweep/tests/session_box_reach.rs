@@ -1,7 +1,9 @@
-//! **The session box reads a body's own points, never its carriers'
-//! stored terms**, and it bounds each coordinate (`[tolerance.units]`),
-//! so it is a cube: geometry out on its diagonals, farther than 1 km from
-//! the origin with every coordinate within it, is in the box.
+//! **The session box reads a body's own points**, and it bounds each
+//! coordinate (`[tolerance.units]`), so it is a cube: geometry out on its
+//! diagonals, farther than 1 km from the origin with every coordinate
+//! within it, is in the box. Its carriers' stored extents are asked
+//! against the session box scaled by the run's rounding reach over its
+//! diagonal once the box holds the body (the rows at the end).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Point2, Tol, Vec3};
@@ -19,9 +21,9 @@ use sweep::test_support::{brick, finished, revolved_about_y};
 /// the origin, `|c| + R + r ≈ 1050` m, which refused the cut. No
 /// operand in the box can make a carrier's coordinate box leave it.
 ///
-/// At ε = 1e-12 `intersect` refuses the cut first, limb 2's kernel limit
-/// on a spiric section over 113 m of it, so this row shows the box's
-/// reading only at the other ε.
+/// At the least ε the torus operand is refused first, by its stored
+/// extent ([`bar_cut_torus`]), so this row shows the box's reading only at
+/// the other ε.
 #[test]
 fn a_bar_cutting_a_large_torus_inside_the_box_builds() {
     let tol = Tol::witness();
@@ -35,7 +37,8 @@ fn a_bar_cutting_a_large_torus_inside_the_box_builds() {
 }
 
 /// The cut [`a_bar_cutting_a_large_torus_inside_the_box_builds`] makes,
-/// unfinished, or `None` at the ε its pinned red stands at.
+/// unfinished, or `None` at the least ε, where the torus is refused by
+/// its stored extent.
 fn bar_cut_torus(tol: Tol) -> Option<topo::Body<f64>> {
     let (big_r, r) = (700.0, 50.0);
     let torus = revolved_about_y(
@@ -51,18 +54,29 @@ fn bar_cut_torus(tol: Tol) -> Option<topo::Body<f64>> {
         &geom_core::test_support::rigid(&Affine3::translation(Vec3::new(0.0, 300.0, 0.0)), tol),
     )
     .unwrap();
+    // At the least ε the torus's stored extent, its centre 300 m out with
+    // its radii 750 m, reaches 1,050 m along `y`, past the session box the
+    // door asks it against there: refused, a limit of the kernel, though
+    // every point of the torus lies within 750 m.
+    if at_least(tol) {
+        let refused = topo::validate_geometric(&moved, tol).expect_err("the torus is refused");
+        assert!(
+            refused.iter().all(|e| matches!(
+                e,
+                topo::ValidationError::PastRoundingReach { past, .. }
+                    if past.what == geom::StoredPoint::Centre
+            )),
+            "the torus is refused by its stored extent alone: {refused:?}"
+        );
+        return None;
+    }
     let torus = finished("the torus", moved, tol);
     let bar = finished(
         "the bar",
         brick::<f64>((100.0, 400.0), (200.0, 400.0), (400.0, 800.0), tol),
         tol,
     );
-    let cut = test_utils::kernel_limit::pinned(
-        topo::intersect(&torus, &bar, tol),
-        tol.eps(),
-        &[1e-12],
-        "the in-box cut",
-    )?;
+    let cut = topo::intersect(&torus, &bar, tol).expect("the in-box cut");
     Some(
         cut.body()
             .expect("the cut is a body")
@@ -133,7 +147,9 @@ fn line_and_arc_edges_in_the_box_read_their_exact_reach() {
     assert!(topo::validate_geometric(&brick, tol).is_ok());
     match quarter_arc_cylinder((0.0, 0.0), 1010.0) {
         Err(e) if box_refusal(&e) => {}
-        Err(e) if tol.eps() <= 1e-12 && test_utils::kernel_limit::is_kernel_limit(&e) => {}
+        Err(e)
+            if tol.eps() <= test_utils::least_eps()
+                && test_utils::kernel_limit::is_kernel_limit(&e) => {}
         other => panic!("the 1010 m cylinder is past the box: {other:?}"),
     }
 }
@@ -328,8 +344,15 @@ fn a_body_whose_cover_alone_is_past_the_box_is_refused_as_a_limit() {
 }
 
 /// The box's verdict on `errors`, by class and margin: `("Outside", m)`,
-/// `("Unshown", m)`, `("Uncovered", NaN)`, or `("Other", NaN)`.
+/// `("Unshown", m)`, `("Uncovered", NaN)`, `("Extent", NaN)` where the box
+/// holds the body and a carrier's stored extent is past the box the door
+/// asks it against, or `("Other", NaN)`.
 fn box_class(errors: &[topo::ValidationError]) -> (&'static str, f64) {
+    let extent =
+        |e: &topo::ValidationError| matches!(e, topo::ValidationError::PastRoundingReach { .. });
+    if !errors.is_empty() && errors.iter().all(extent) {
+        return ("Extent", f64::NAN);
+    }
     match errors {
         [topo::ValidationError::OutsideSessionBox { walls }] => ("Outside", farthest(walls)),
         [topo::ValidationError::SessionBoxUnshown { walls }] => ("Unshown", farthest(walls)),
@@ -423,8 +446,10 @@ fn a_torus_tilted_off_an_axis_is_refused_past_the_box_by_its_extreme() {
 /// not on the face. So stage 1 (the ball) does not admit it, stage 2 (the
 /// zone's own cover) does, and the inside read drops the pole. At
 /// `y = 975` its disc is past by 5 m and it is refused as past the box.
-/// *Breaks if* stage 2 never admits, or a candidate the face does not hold
-/// is kept.
+/// At the least ε the box admits it at 965 m and the door's ask of its
+/// carriers' stored extent refuses it, a limit of the kernel
+/// ([`at_the_least_eps_the_scaled_box_is_the_session_box`]). *Breaks if*
+/// stage 2 never admits, or a candidate the face does not hold is kept.
 #[test]
 fn a_zone_whose_pole_alone_is_past_the_box_is_admitted() {
     let tol = Tol::witness();
@@ -438,10 +463,15 @@ fn a_zone_whose_pole_alone_is_past_the_box_is_admitted() {
         Revolution::Full,
         tol,
     );
+    // At the least ε the box admits the barrel at 965 m and the door then
+    // refuses its carriers' stored extent: its sphere's centre with its
+    // radius reaches 1,015 m, and its rims' centres with theirs 1,035 m,
+    // past the session box the door asks them against there.
+    let admitted = if at_least(tol) { "Extent" } else { "Ok" };
     let at = geom_core::RigidMotion::translation(Vec3::new(0.0, 965.0, 0.0)).unwrap();
     let image = topo::transform_rigid(&home, &at).unwrap();
-    assert_eq!(gate_class(&image, tol).0, "Ok", "the barrel at 965 m");
-    assert_eq!(door_class(&home, &at, tol).0, "Ok", "placed at 965 m");
+    assert_eq!(gate_class(&image, tol).0, admitted, "the barrel at 965 m");
+    assert_eq!(door_class(&home, &at, tol).0, admitted, "placed at 965 m");
     let far = geom_core::RigidMotion::translation(Vec3::new(0.0, 975.0, 0.0)).unwrap();
     let image = topo::transform_rigid(&home, &far).unwrap();
     for (door, (class, margin)) in [
@@ -507,47 +537,57 @@ fn an_arc_whose_middle_alone_is_past_the_box_refuses_past_it() {
     assert!(at(895.0).is_ok(), "inside the box");
 }
 
-/// **A sphere face through both poles reads its whole ball, so a wedge in
-/// the box whose ball pokes out of it refuses as a limit, never as past
-/// it** (reviewer r2). A ball of radius 30 revolved 1.1 rad, turned a
-/// half turn about `y` to face `−x`, its axis at `x = 990`: every point of
-/// it is within 990 m, and its sphere's ball reaches 1020 m. The face
-/// runs pole to pole and reads no window, so its cover is the ball; the
-/// ball's `+x` pole, at 1020 m, is a candidate the face does not hold.
-/// Refused as the limit 20 m past, at the gate and at the placing door.
-/// (The radius is 30 so the wedge certifies at every ε the suite runs.)
-/// *Breaks if* the inside read keeps a candidate the face does not hold
-/// (then the wedge, which is in the box, refuses as past it by 20 m).
-#[test]
-fn a_ball_wedge_in_the_box_whose_ball_pokes_out_refuses_as_a_limit() {
-    let tol = Tol::witness();
-    let wedge = sweep::test_support::try_revolved_about_y_at::<f64>(
-        vec![
-            (Point2::new(0.0, -30.0), 1.0),
-            (Point2::new(0.0, 30.0), 0.0),
-        ],
-        Revolution::Partial(1.1),
-        tol,
-    )
-    .expect("the wedge revolves");
+/// A half turn about `y`, then a move by `x` along `x`.
+fn turned_to_face_back(x: f64, tol: Tol) -> geom_core::RigidMotion<f64> {
     let turn = geom_core::RigidMotion::rotation(
         unit(Vec3::new(0.0, 1.0, 0.0), tol),
         core::f64::consts::PI,
     )
     .unwrap();
-    let at = geom_core::RigidMotion::translation(Vec3::new(990.0, 0.0, 0.0))
+    geom_core::RigidMotion::translation(Vec3::new(x, 0.0, 0.0))
         .unwrap()
         .compose(turn)
-        .unwrap();
-    let image = topo::transform_rigid(&wedge, &at).unwrap();
-    for (door, (class, margin)) in [
-        ("gate", gate_class(&image, tol)),
-        ("placing door", door_class(&wedge, &at, tol)),
-    ] {
-        assert!(
-            class == "Unshown" && (margin - 20.0).abs() < 1e-6,
-            "{door}: the wedge's ball reaches 20 m past, read {class} {margin}"
-        );
+        .unwrap()
+}
+
+/// **A wedge running pole to pole is in the box where its points are,
+/// though its carrier pokes out** (reviewer r2). A profile revolved
+/// 1.1 rad and turned a half turn about `y` to face `−x`, its axis at `x`,
+/// reaches no farther than `x`. Three profiles from `(0, −30)` to
+/// `(0, 30)`: a semicircle (a ball of radius 30), a shallower arc (a
+/// lemon, `R = −22.5`, `r = 37.5`) and a deeper one (an apple,
+/// `R = 12.5`, `r = 32.5`). At `x = 990` each carrier reaches 1020 m or
+/// more, its face's crest toward `+x` is a point of the carrier the face
+/// does not hold, and it is admitted; at `x = 1005` it is refused as past
+/// by its axis's true 5 m. (The size is chosen so each certifies at every
+/// ε the suite runs.) *Breaks if* a crest the face does not hold is kept,
+/// in the support (a limit) or in the inside read (past by 20 m).
+#[test]
+fn a_wedge_pole_to_pole_is_in_the_box_though_its_carrier_pokes_out() {
+    let tol = Tol::witness();
+    for (what, bulge) in [("ball", 1.0), ("lemon", 0.5), ("apple", 1.5)] {
+        let wedge = sweep::test_support::try_revolved_about_y_at::<f64>(
+            vec![
+                (Point2::new(0.0, -30.0), bulge),
+                (Point2::new(0.0, 30.0), 0.0),
+            ],
+            Revolution::Partial(1.1),
+            tol,
+        )
+        .unwrap_or_else(|e| panic!("the {what} wedge revolves: {e:?}"));
+        for (x, want) in [(990.0, ("Ok", 0.0)), (1005.0, ("Outside", 5.0))] {
+            let at = turned_to_face_back(x, tol);
+            let image = topo::transform_rigid(&wedge, &at).unwrap();
+            for (door, (class, margin)) in [
+                ("gate", gate_class(&image, tol)),
+                ("placing door", door_class(&wedge, &at, tol)),
+            ] {
+                assert!(
+                    class == want.0 && (margin - want.1).abs() < 1e-6,
+                    "{door}: the {what} wedge at {x}: read {class} {margin}, want {want:?}"
+                );
+            }
+        }
     }
 }
 
@@ -578,41 +618,31 @@ fn a_body_at_the_boxs_edge_is_in_it() {
     }
 }
 
-/// **A ring-torus face a cut leaves reads its whole tube, so the piece,
-/// in the box, refuses as a limit by the tube** (reviewers r1 and r2 of
-/// PR 7225's fix pass). The bar's cut of the `R = 700`, `r = 50` torus
+/// **A ring-torus face a cut leaves is in the box where its points are,
+/// though its cover is its whole tube** (reviewers r1 and r2 of PR 7225's
+/// fix pass). The bar's cut of the `R = 700`, `r = 50` torus
 /// ([`bar_cut_torus`]) is bounded by spiric edges, whose chart images
 /// are not harmonic, so its torus faces read no chart window and cover
 /// the torus whole (`topo::cover`'s torus arm). Moved 300 m along `x` the
-/// piece reaches 743.3 m and the tube 1050 m: refused as the limit 50 m
-/// past, at the gate and at the placing door; moved 200 m, the tube
-/// reaches 950 m and it is admitted. The cut's plane faces, bounded by
-/// the same spiric edges, read within the bar: a spiric edge's cover is
-/// its arc's rectangle in its section plane met with the tube, and only
-/// the torus face reads the tube whole. *Breaks if* a torus face comes
-/// to read a window from such edges (then the row's 300 m case admits,
-/// and the row is the measure of it), or a plane face bounded by them
-/// reads the tube.
+/// piece reaches 743.3 m and the tube 1050 m: its support toward `+x` is
+/// its boundary's, and it is admitted, at the gate and at the placing
+/// door; moved 650 m it reaches 1050 m, and is refused as past by its
+/// true 50 m. The cut's plane faces, bounded by the same spiric edges,
+/// read within the bar: a spiric edge's cover is its arc's rectangle in
+/// its section plane met with the tube, and only the torus face's cover
+/// reads the tube whole. *Breaks if* stage 2 reads a face by its cover
+/// alone (a limit), a torus face's cover comes to read a window from such
+/// edges (the last loop is the measure of it), or a plane face bounded by
+/// them reads the tube.
 #[test]
-fn a_ring_torus_face_a_cut_leaves_reads_its_whole_tube() {
+fn a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_tube_pokes_out() {
     let tol = Tol::witness();
     let Some(home) = bar_cut_torus(tol) else {
         return;
     };
     let band = geom_core::Band::linear(tol).unwrap();
-    for (dx, want) in [(300.0, ("Unshown", 50.0)), (200.0, ("Ok", 0.0))] {
-        let at = geom_core::RigidMotion::translation(Vec3::new(dx, 0.0, 0.0)).unwrap();
-        let image = topo::transform_rigid(&home, &at).unwrap();
-        for (door, (class, margin)) in [
-            ("gate", gate_class(&image, tol)),
-            ("placing door", door_class(&home, &at, tol)),
-        ] {
-            assert!(
-                class == want.0 && (margin - want.1).abs() < 1e-6,
-                "{door}, moved {dx} m: read {class} {margin}, want {want:?}"
-            );
-        }
-    }
+    verdicts_at(&home, Vec3::new(300.0, 0.0, 0.0), ("Ok", 0.0), tol);
+    verdicts_at(&home, Vec3::new(650.0, 0.0, 0.0), ("Outside", 50.0), tol);
     let x = Vec3::new(1.0, 0.0, 0.0);
     for (face, _) in home.faces() {
         let kind = topo::readback::face_carrier_kind(&home, face).unwrap();
@@ -630,19 +660,12 @@ fn a_ring_torus_face_a_cut_leaves_reads_its_whole_tube() {
     }
 }
 
-/// **A spindle face reads its whole tube, so a lemon in the box refuses
-/// as a limit by it.** A lemon revolved from the arc through `(0, ±30)`
-/// of bulge 0.5 (radius 37.5, its centre 22.5 m behind the axis, so the
-/// sheet's `R = −22.5`) reaches 15 m off its axis; its tube reaches
-/// `|R| + r = 60` m. Moved 980 m along `x` the lemon reaches 995 m and
-/// the tube 1040 m: refused as the limit 40 m past, at the gate and at
-/// the placing door, as it is admitted at the origin. *Breaks if* a
-/// spindle face comes to read less than its tube (then the row is the
-/// measure of it), or the limit is refused as past.
-#[test]
-fn a_lemon_in_the_box_reads_its_whole_tube() {
-    let tol = Tol::witness();
-    let lemon = sweep::test_support::try_revolved_about_y_at::<f64>(
+/// A lemon about `y`, revolved whole from the arc through `(0, ±30)` of
+/// bulge 0.5: radius 37.5, its centre 22.5 m behind the axis, so the
+/// sheet's `R = −22.5`. It reaches 15 m off its axis, and its tube
+/// `|R| + r = 60` m.
+fn lemon(tol: Tol) -> topo::Body<f64> {
+    sweep::test_support::try_revolved_about_y_at::<f64>(
         vec![
             (Point2::new(0.0, -30.0), 0.5),
             (Point2::new(0.0, 30.0), 0.0),
@@ -650,19 +673,53 @@ fn a_lemon_in_the_box_reads_its_whole_tube() {
         Revolution::Full,
         tol,
     )
-    .expect("the lemon revolves");
-    for (dx, want) in [(0.0, ("Ok", 0.0)), (980.0, ("Unshown", 40.0))] {
-        let at = geom_core::RigidMotion::translation(Vec3::new(dx, 0.0, 0.0)).unwrap();
-        let image = topo::transform_rigid(&lemon, &at).unwrap();
-        for (door, (class, margin)) in [
-            ("gate", gate_class(&image, tol)),
-            ("placing door", door_class(&lemon, &at, tol)),
-        ] {
-            assert!(
-                class == want.0 && (margin - want.1).abs() < 1e-6,
-                "{door}, moved {dx} m: read {class} {margin}, want {want:?}"
-            );
-        }
+    .expect("the lemon revolves")
+}
+
+/// **A spindle body is in the box where its points are, though its tube
+/// pokes out, and past it where a point of it is.** The [`lemon`] moved
+/// 980 m along `x` reaches 995 m and its tube 1040 m: admitted; moved
+/// 990 m, past by its true 5 m. Turned a half turn, so no edge of it
+/// faces `+x`, the same: its crest there is a point of its face. Laid
+/// along `x`, its apex the farthest: at 965 m it reaches 995 m, at 975 m
+/// it is past by 5 m. The same lemon cut square 20 m either side of its
+/// middle and laid along `x` at 975 m reaches 995 m, its carrier's apex
+/// 1005 m: admitted, since its face does not hold the apex; at 985 m,
+/// past by 5 m. *Breaks if* a spindle's crest or apex is not read (a
+/// limit), one the face does not hold is kept, or one it holds is
+/// dropped (admitted).
+#[test]
+fn a_lemon_is_in_the_box_where_its_points_are() {
+    let tol = Tol::witness();
+    let half_angle = (20.0_f64 / 37.5).asin();
+    let off = 37.5 * half_angle.cos() - 22.5;
+    let barrel = sweep::test_support::try_revolved_about_y_at::<f64>(
+        vec![
+            (Point2::new(0.0, -20.0), 0.0),
+            (Point2::new(off, -20.0), (half_angle / 2.0).tan()),
+            (Point2::new(off, 20.0), 0.0),
+            (Point2::new(0.0, 20.0), 0.0),
+        ],
+        Revolution::Full,
+        tol,
+    )
+    .expect("the barrel revolves");
+    let turned = |body: &topo::Body<f64>, axis: Vec3<f64>, angle: f64| {
+        let turn = geom_core::RigidMotion::rotation(unit(axis, tol), angle).unwrap();
+        topo::transform_rigid(body, &turn).unwrap()
+    };
+    let (y, z) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let lemon = lemon(tol);
+    for (body, inside) in [
+        (lemon.clone(), 980.0),
+        (turned(&lemon, y, core::f64::consts::PI), 980.0),
+        (turned(&lemon, z, quarter), 965.0),
+        (turned(&barrel, z, quarter), 975.0),
+    ] {
+        verdicts_at(&body, Vec3::new(inside, 0.0, 0.0), ("Ok", 0.0), tol);
+        let past = Vec3::new(inside + 10.0, 0.0, 0.0);
+        verdicts_at(&body, past, ("Outside", 5.0), tol);
     }
 }
 
@@ -786,14 +843,14 @@ fn verdicts_at(home: &topo::Body<f64>, by: Vec3<f64>, want: (&str, f64), tol: To
         ("placing door", door_class(home, &at, tol)),
     ] {
         assert!(
-            class == want.0 && (margin - want.1).abs() < 1e-6,
+            class == want.0 && (want.1.is_nan() || (margin - want.1).abs() < 1e-6),
             "{door}, moved by {by:?}: read {class} {margin}, want {want:?}"
         );
     }
 }
 
 /// The ball of radius 1.5 poled on `z` cut by the brick `[−1, 1]² × [0,
-/// 3]`, unfinished ([`a_ball_a_box_cuts_reads_its_whole_ball`]).
+/// 3]`, unfinished ([`a_ball_a_box_cuts_is_in_the_box_though_its_ball_pokes_out`]).
 fn box_cut_ball(tol: Tol) -> topo::Body<f64> {
     let to_z = geom_core::RigidMotion::rotation(
         unit(Vec3::new(1.0, 0.0, 0.0), tol),
@@ -819,44 +876,43 @@ fn box_cut_ball(tol: Tol) -> topo::Body<f64> {
         .into_body()
 }
 
-/// **A ball cut by a box reads the whole ball, so the piece, in the box,
-/// refuses as a limit by it** (both reviewers of PR 7225's second delta).
+/// **A ball cut by a box is in the box where its points are, though its
+/// cover is the whole ball** (both reviewers of PR 7225's second delta).
 /// A ball of radius 1.5 poled on `z`, intersected with the brick
 /// `[−1, 1]² × [0, 3]`: its sphere faces are bounded partly by the
 /// walls' sections, small circles that are neither latitude rims (circles
 /// about the polar axis) nor meridian great circles, so the sphere trim's
 /// class (`solid_contain::sphere_chart_trim`) holds no such face,
-/// `topo::cover`'s sphere arm reads no window, and they cover the ball. Moved 998.7 m along `x`, the
-/// piece reaches 999.7 m and the ball 1000.2 m: refused as the limit
-/// 0.2 m past, at the gate and at the placing door; moved 998 m, admitted.
-/// *Breaks if* a sphere face a box cuts comes to read a window (then the
-/// row's 998.7 m case admits, and the row is the measure of it), or the
-/// limit is refused as past.
+/// `topo::cover`'s sphere arm reads no window, and they cover the ball.
+/// Moved 998.7 m along `x`, the piece reaches 999.7 m and the ball
+/// 1000.2 m: admitted, at the gate and at the placing door; moved
+/// 999.2 m, past by its true 0.2 m. *Breaks if* stage 2 reads a face by
+/// its cover alone (a limit), or a pole the face does not hold is kept.
 #[test]
-fn a_ball_a_box_cuts_reads_its_whole_ball() {
+fn a_ball_a_box_cuts_is_in_the_box_though_its_ball_pokes_out() {
     let tol = Tol::witness();
     let cut = box_cut_ball(tol);
-    verdicts_at(&cut, Vec3::new(998.7, 0.0, 0.0), ("Unshown", 0.2), tol);
-    verdicts_at(&cut, Vec3::new(998.0, 0.0, 0.0), ("Ok", 0.0), tol);
+    verdicts_at(&cut, Vec3::new(998.7, 0.0, 0.0), ("Ok", 0.0), tol);
+    verdicts_at(&cut, Vec3::new(999.2, 0.0, 0.0), ("Outside", 0.2), tol);
 }
 
-/// **A ball cut by a plane tilted to its poles reads the whole ball; cut
-/// square to them, its window** (both reviewers of PR 7225's second
+/// **A ball cut by a plane tilted to its poles, or square to them, is in
+/// the box where its points are** (both reviewers of PR 7225's second
 /// delta). A ball of radius 50 poled on `y`, intersected with the half
 /// space below a plane 10 m above its centre, turned 0.4 rad about `x`:
 /// the rim is a circle tilted to the polar axis, neither a latitude rim
 /// nor a meridian great circle, so the sphere trim's class holds no such
 /// face and it covers the ball. The kept part's top stands
 /// 28.29 m above the centre. Lifted 960 m it reaches 988.3 m and the ball
-/// 1010 m: refused as the limit 10 m past, at the gate and at the placing
-/// door; lifted 940 m, admitted; lifted 985 m, past by its true 13.29 m.
-/// The same ball cut by the plane square to its poles (its rim a latitude
-/// rim) reads its window,
-/// and is admitted lifted 960 m and 985 m. *Breaks if* the tilted rim's
-/// face comes to read a window (the 960 m case then admits), or the
-/// square rim's stops reading one.
+/// 1010 m: admitted, at the gate and at the placing door; lifted 985 m,
+/// past by its true 13.29 m. The same ball cut by the plane square to its
+/// poles is admitted lifted 960 m and 985 m. At the least ε a ball's
+/// stored extent, 1,010 m and 1,035 m, is then refused by the door's other
+/// ask, a limit of the kernel. *Breaks if* stage 2 reads
+/// the tilted cut's face by its cover alone (a limit at 960 m), or a pole
+/// the face does not hold is kept.
 #[test]
-fn a_ball_cut_by_a_plane_tilted_to_its_poles_reads_its_whole_ball() {
+fn a_ball_cut_by_a_plane_is_in_the_box_though_its_ball_pokes_out() {
     let tol = Tol::witness();
     let cut_at = |tilt: f64| {
         let slab = brick::<f64>((-100.0, 100.0), (-100.0, 10.0), (-100.0, 100.0), tol);
@@ -876,8 +932,17 @@ fn a_ball_cut_by_a_plane_tilted_to_its_poles_reads_its_whole_ball() {
             .into_body()
     };
     let tilted = cut_at(0.4);
-    verdicts_at(&tilted, Vec3::new(0.0, 960.0, 0.0), ("Unshown", 10.0), tol);
-    verdicts_at(&tilted, Vec3::new(0.0, 940.0, 0.0), ("Ok", 0.0), tol);
+    // The support admits either cut lifted 960 m; the door then asks its
+    // sphere's stored extent, `dy + 50`, which at the least ε passes the
+    // session box the door asks it against there.
+    let lifted = |dy: f64| {
+        if dy + 50.0 > bound(tol) {
+            ("Extent", f64::NAN)
+        } else {
+            ("Ok", 0.0)
+        }
+    };
+    verdicts_at(&tilted, Vec3::new(0.0, 960.0, 0.0), lifted(960.0), tol);
     let at = geom_core::RigidMotion::translation(Vec3::new(0.0, 985.0, 0.0)).unwrap();
     let (class, margin) = gate_class(&topo::transform_rigid(&tilted, &at).unwrap(), tol);
     assert!(
@@ -886,41 +951,31 @@ fn a_ball_cut_by_a_plane_tilted_to_its_poles_reads_its_whole_ball() {
     );
     let square = cut_at(0.0);
     for dy in [960.0, 985.0] {
-        verdicts_at(&square, Vec3::new(0.0, dy, 0.0), ("Ok", 0.0), tol);
+        verdicts_at(&square, Vec3::new(0.0, dy, 0.0), lifted(dy), tol);
     }
 }
 
-/// **The free move's body half refuses, by body, what this door refuses
-/// as the box's limit** (IDENTITY DI5, PR 7921: the viewer's free move
-/// asks [`topo::session_box_at`] of each body it would draw). Each body
-/// lies inside the box: the ball a brick cuts moved 998.7 m along `x`
-/// (the piece reaches 999.7 m, its ball 1000.2 m) refuses as the limit
-/// 0.2 m past and moves at 998 m; the lemon moved 980 m (it reaches
-/// 995 m, its tube 1040 m) refuses 40 m past; the torus a bar cuts moved
-/// 300 m (the piece reaches 743.3 m, the tube 1050 m) refuses 50 m past
-/// and moves at 200 m. *Breaks if* any of these faces comes to read a
-/// window (then its free move admits, and the row is the measure of
-/// it), or the limit is refused as past.
+/// **The free move's body half moves a body in the box, and refuses one
+/// past it by its true overshoot** (IDENTITY DI5, PR 7921: the viewer's
+/// free move asks [`topo::session_box_at`] of each body it would draw).
+/// Each body's carriers poke out of the box where it is admitted: the
+/// ball a brick cuts moved 998.7 m along `x` (its ball 1000.2 m), the
+/// [`lemon`] moved 980 m (its tube 1040 m) and the torus a bar cuts moved
+/// 300 m (its tube 1050 m); each is refused as past, by its own reach,
+/// moved farther. *Breaks if* any of these faces reads its carrier's
+/// region alone (a limit).
 #[test]
-fn a_free_move_of_a_body_in_the_box_refuses_by_its_faces_region() {
+fn a_free_move_of_a_body_reads_the_bodys_own_reach() {
     let tol = Tol::witness();
-    let lemon = sweep::test_support::try_revolved_about_y_at::<f64>(
-        vec![
-            (Point2::new(0.0, -30.0), 0.5),
-            (Point2::new(0.0, 30.0), 0.0),
-        ],
-        Revolution::Full,
-        tol,
-    )
-    .expect("the lemon revolves");
     let mut cases = vec![
-        ("the cut ball", box_cut_ball(tol), 998.7, ("Unshown", 0.2)),
-        ("the cut ball", box_cut_ball(tol), 998.0, ("Ok", 0.0)),
-        ("the lemon", lemon, 980.0, ("Unshown", 40.0)),
+        ("the cut ball", box_cut_ball(tol), 998.7, ("Ok", 0.0)),
+        ("the cut ball", box_cut_ball(tol), 999.2, ("Outside", 0.2)),
+        ("the lemon", lemon(tol), 980.0, ("Ok", 0.0)),
+        ("the lemon", lemon(tol), 990.0, ("Outside", 5.0)),
     ];
     if let Some(torus) = bar_cut_torus(tol) {
-        cases.push(("the cut torus", torus.clone(), 300.0, ("Unshown", 50.0)));
-        cases.push(("the cut torus", torus, 200.0, ("Ok", 0.0)));
+        cases.push(("the cut torus", torus.clone(), 300.0, ("Ok", 0.0)));
+        cases.push(("the cut torus", torus, 650.0, ("Outside", 50.0)));
     }
     for (what, home, dx, want) in cases {
         let at = geom_core::RigidMotion::translation(Vec3::new(dx, 0.0, 0.0)).unwrap();
@@ -929,6 +984,83 @@ fn a_free_move_of_a_body_in_the_box_refuses_by_its_faces_region() {
             class == want.0 && (margin - want.1).abs() < 1e-6,
             "{what} moved {dx} m: read {class} {margin}, want {want:?}"
         );
+    }
+}
+
+/// **A body whose farthest point is inside a spindle face is past the box
+/// a millimetre past it, and in it a millimetre short.** The spindle faces
+/// PR 7225's differential refused as limits: a football's wall between two
+/// cones (`R = 30`, `r = 50`), a disc's bulged rim (`R = 7.5`,
+/// `r = 32.5`), a lens's outer arc (`R = 12.5`, `r = 32.5`) and the dome of
+/// a frustum (`R = −30`, `r = 50`). Each is stood with a direction of its
+/// profile plane toward `+x`, the farthest point `R·s + r` out from its
+/// circle's centre, off every edge. *Breaks if* a spindle's crest is not
+/// read, or not placed on such a face (both a limit).
+#[test]
+fn a_spindle_faces_crest_decides_the_box_to_a_millimetre() {
+    let tol = Tol::witness();
+    let p = Point2::new;
+    let third = 1.0 / 3.0;
+    // The dome's arc about `(−30, −10)` from `(10, 20)` to `(0, 30)`.
+    let dome = ((1.0_f64.atan2(0.75) - 0.75_f64.atan()) / 4.0).tan();
+    // Each: its profile, its circle `(R, height, r)` and the sine and
+    // cosine off the axis of its direction.
+    let bodies = [
+        (
+            "football",
+            vec![
+                (p(0.0, -100.0), 0.0),
+                (p(70.0, -30.0), third),
+                (p(70.0, 30.0), 0.0),
+                (p(0.0, 100.0), 0.0),
+            ],
+            (30.0, 0.0, 50.0),
+            (0.96, 0.28),
+        ),
+        (
+            "bulged disc",
+            vec![
+                (p(0.0, -30.0), 0.0),
+                (p(20.0, -30.0), 2.0 / 3.0),
+                (p(20.0, 30.0), 0.0),
+                (p(0.0, 30.0), 0.0),
+            ],
+            (7.5, 0.0, 32.5),
+            (0.96, 0.28),
+        ),
+        (
+            "lens",
+            vec![(p(25.0, -30.0), 2.0 / 3.0), (p(25.0, 30.0), 0.2)],
+            (12.5, 0.0, 32.5),
+            (0.96, 0.28),
+        ),
+        (
+            "domed frustum",
+            vec![
+                (p(0.0, -20.0), 0.0),
+                (p(20.0, -20.0), 0.0),
+                (p(10.0, 20.0), dome),
+                (p(0.0, 30.0), 0.0),
+            ],
+            (-30.0, -10.0, 50.0),
+            (0.7, 0.51_f64.sqrt()),
+        ),
+    ];
+    for (what, profile, (major, height, minor), (s, t)) in bodies {
+        let home =
+            sweep::test_support::try_revolved_about_y_at::<f64>(profile, Revolution::Full, tol)
+                .unwrap_or_else(|e| panic!("the {what} revolves: {e:?}"));
+        // The revolve's seam lies in the profile's half plane: a turn about
+        // the axis first takes it off the crest.
+        let about = |axis, angle| geom_core::RigidMotion::rotation(unit(axis, tol), angle).unwrap();
+        let turn = about(Vec3::new(0.0, 0.0, 1.0), -t.atan2(s))
+            .compose(about(Vec3::new(0.0, 1.0, 0.0), 2.0))
+            .unwrap();
+        let turned = topo::transform_rigid(&home, &turn).unwrap();
+        let far = major * s + height * t + minor;
+        let by = |d: f64| Vec3::new(1000.0 + d - far, 0.0, 0.0);
+        verdicts_at(&turned, by(-1e-3), ("Ok", 0.0), tol);
+        verdicts_at(&turned, by(1e-3), ("Outside", 1e-3), tol);
     }
 }
 
@@ -962,4 +1094,220 @@ fn a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds() {
     let body = got.unwrap_or_else(|e| panic!("the cone builds: {e:?}"));
     topo::validate_geometric(&body, Tol::witness())
         .unwrap_or_else(|e| panic!("the cone is tier-3 valid: {e:?}"));
+}
+
+/// The half-extent of the box the session-box door asks a carrier's
+/// stored extent against, at the run's tolerance (the geom-core README,
+/// "Stored lengths").
+fn bound(tol: Tol) -> f64 {
+    geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k())
+}
+
+/// Whether the run is at the least admitted ε.
+fn at_least(tol: Tol) -> bool {
+    tol.eps() == test_utils::least_eps()
+}
+
+/// Whether the run is at the default ε.
+fn at_default(tol: Tol) -> bool {
+    tol.eps() == geom_core::tolerance::DEFAULT_EPS
+}
+
+/// **The door's verdict on a body**: `Ok(())` where it builds and passes
+/// the finished-body gate, `Err(words)` where it is refused as a carrier
+/// whose stored extent is past the scaled box, naming a centre or an axis
+/// point.
+///
+/// # Panics
+///
+/// Where it is refused for anything else.
+fn extent_verdict(got: Result<topo::Body<f64>, String>, tol: Tol) -> Result<(), String> {
+    let words = match got {
+        Ok(body) => match topo::validate_geometric(&body, tol) {
+            Ok(_) => return Ok(()),
+            Err(errors) => {
+                assert!(
+                    errors
+                        .iter()
+                        .all(|e| matches!(e, topo::ValidationError::PastRoundingReach { .. })),
+                    "built, the body is refused by its stored extent alone: {errors:?}"
+                );
+                format!("{}", errors[0])
+            }
+        },
+        Err(words) => words,
+    };
+    assert!(
+        (words.contains("a centre") || words.contains("an axis point"))
+            && words.contains("a limit of the kernel")
+            && words.contains("may indicate a kernel bug"),
+        "refused as a carrier's stored extent, a limit of the kernel: {words}"
+    );
+    Err(words)
+}
+
+/// **A slab with one round side near the box's centre**: the sketch
+/// `[−c, c] × [0, 1]` on `xy` whose side along `x` is an arc of radius
+/// `r` bulging to `−y`, extruded 1 m along `z`. Every point of the piece
+/// lies within `c + 1` of the origin; its cylinder's axis stands about
+/// `r` out along `y`, so its stored extent reaches about `2r` along `y`.
+/// `Err` holds the words of the sketch's or the extrusion's refusal.
+fn arc_slab(r: f64, c: f64, tol: Tol) -> Result<topo::Body<f64>, String> {
+    let bulge = (0.5 * (c / r).asin()).tan();
+    let lp = profile::test_support::bulge_loop(vec![
+        (Point2::new(-c, 0.0), bulge),
+        (Point2::new(c, 0.0), 0.0),
+        (Point2::new(c, 1.0), 0.0),
+        (Point2::new(-c, 1.0), 0.0),
+    ]);
+    let read = geom_brep::recourse::Reading::Build;
+    let pf = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
+        .validate(tol)
+        .map_err(|e| format!("the sketch: {e:?}"))?;
+    sweep::extrude(
+        &pf,
+        sweep::Extrusion::Distance {
+            depth: 1.0,
+            side: sweep::ExtrudeSide::Along,
+        },
+        tol,
+    )
+    .map(|made| made.body.into_body())
+    .map_err(|e| e.render(read))
+}
+
+/// **A round piece near the middle is asked its carrier's stored extent,
+/// at the scaled box's edge** (the geom-core README, "Stored lengths"):
+/// a slab 600 m across near the origin whose one side is an arc of
+/// radius `r`, its cylinder's stored extent reaching about `2r` along
+/// `y`. At the default ε, where the scaled box's half-extent is about
+/// 731 km, the slab of radius 365 km (reaching 730 km) builds and passes
+/// the finished-body gate, and the slab of radius 366 km (reaching
+/// 732 km) is refused, a limit of the kernel naming the cylinder's axis
+/// point; so is one of radius 2,400 km, whose every length the reach
+/// would hold alone. At 1e-6 each builds. At the least ε the sketch
+/// refuses an arc of these radii before the door is asked, and the row
+/// stands down. *Breaks if* the door's bound moves by a part in 400 at
+/// the default ε, or asks each stored length alone (the 366 km and
+/// 2,400 km slabs build), or reads the radius along the diagonal.
+#[test]
+fn a_round_piece_near_the_middle_is_asked_its_carriers_extent() {
+    let tol = Tol::witness();
+    if at_least(tol) {
+        test_utils::vacuity::stood_down(
+            "a_round_piece_near_the_middle_is_asked_its_carriers_extent",
+            "at the least ε the sketch refuses an arc of 365 km radius before the door",
+        );
+        return;
+    }
+    let b = bound(tol);
+    for r in [365e3, 366e3, 2.4e6] {
+        let builds = extent_verdict(arc_slab(r, 300.0, tol), tol).is_ok();
+        let want = if at_default(tol) {
+            r == 365e3
+        } else {
+            2.0 * r < b
+        };
+        assert_eq!(
+            builds, want,
+            "the slab of radius {r:e} m at the scaled box's half-extent {b:e} m"
+        );
+    }
+}
+
+/// **A 5 km mirror builds at 1e-9 and is refused at the least ε** (the
+/// geom-core README, "Stored lengths"): a slab 20 m across whose one side
+/// is an arc of radius 5 km, its cylinder's stored extent reaching about
+/// 10 km along `y`, inside the scaled box at the default ε and at 1e-6,
+/// past the session box itself at the least ε, where it is refused as a
+/// limit of the kernel naming the cylinder's axis point. *Breaks if* the
+/// door's box at the least ε grows tenfold, or the mirror stops building
+/// at the default ε.
+#[test]
+fn a_5_km_mirror_builds_at_1e_9_and_is_refused_at_the_least_eps() {
+    let tol = Tol::witness();
+    let got = extent_verdict(arc_slab(5e3, 10.0, tol), tol);
+    assert_eq!(got.is_ok(), !at_least(tol), "the mirror: {got:?}");
+}
+
+/// **At the least ε the scaled box is the session box itself**: the
+/// barrel of [`a_zone_whose_pole_alone_is_past_the_box_is_admitted`], a
+/// zone of a sphere of radius 50 m capped by discs of radius 40 m, 30 m
+/// either side of its centre. A rim's stored extent, its centre with its
+/// radius along each axis, reaches 70 m past the barrel's centre along
+/// `y`, the sphere's 50 m. Moved 925 m along `y`, its extent reaches
+/// 995 m: it builds and passes the finished-body gate at every ε. Moved
+/// 935 m, its extent reaches 1,005 m, its piece still 35 m inside the box:
+/// it is refused at the least ε as a limit of the kernel naming a centre,
+/// and builds at every other. (The least ε the run is configured at,
+/// rounded to three digits, scales the box by 1.0019: 1,001.9 m.)
+/// *Breaks if* the door's box at the least ε is not the session box by
+/// 5 m either way.
+#[test]
+fn at_the_least_eps_the_scaled_box_is_the_session_box() {
+    let tol = Tol::witness();
+    let home = revolved_about_y(
+        vec![
+            (Point2::new(0.0, -30.0), 0.0),
+            (Point2::new(40.0, -30.0), 1.0 / 3.0),
+            (Point2::new(40.0, 30.0), 0.0),
+            (Point2::new(0.0, 30.0), 0.0),
+        ],
+        Revolution::Full,
+        tol,
+    );
+    for (centre, want) in [(925.0, true), (935.0, !at_least(tol))] {
+        let at = geom_core::RigidMotion::translation(Vec3::new(0.0, centre, 0.0)).unwrap();
+        let image = topo::transform_rigid(&home, &at).unwrap();
+        let got = extent_verdict(Ok(image), tol);
+        assert_eq!(
+            got.is_ok(),
+            want,
+            "the barrel moved to y = {centre}: {got:?}"
+        );
+    }
+}
+
+/// **A cone's apex is not asked, so a slender tank builds** (the
+/// geom-core README, "Stored lengths"): a frustum of radius 100 m
+/// tapering 0.3 mm over its 10 m height, whose cone's apex stands about
+/// 3,300 km off, past the default ε's rounding reach, builds and passes
+/// the finished-body gate at the default ε and at 1e-6 (at the least ε
+/// its wall's chart residual refuses it first); a frustum of radius 1 m
+/// whose apex stands twice the run's reach off builds at every ε.
+/// *Breaks if* the door asks a cone's apex.
+#[test]
+fn a_slender_tank_whose_apex_stands_past_the_reach_builds() {
+    let tol = Tol::witness();
+    let frustum = |radius: f64, taper: f64, height: f64| {
+        sweep::test_support::try_revolved_about_y_at(
+            vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(radius, 0.0), 0.0),
+                (Point2::new(radius - taper, height), 0.0),
+                (Point2::new(0.0, height), 0.0),
+            ],
+            Revolution::Full,
+            tol,
+        )
+    };
+    // At the least ε the tank's wall does not certify: a chart residual of
+    // 0.47 nm on an edge of the 100 m frustum, past that ε's band, a
+    // refusal of its own before any extent is asked.
+    match frustum(100.0, 3e-4, 10.0) {
+        Ok(tank) => assert!(
+            !at_least(tol) && topo::validate_geometric(&tank, tol).is_ok(),
+            "the tank builds and passes the finished-body gate, except at the least ε"
+        ),
+        Err(e) => assert!(
+            at_least(tol) && format!("{e:?}").contains("ResidualExceeded"),
+            "only at the least ε, and only by its chart residual: {e:?}"
+        ),
+    }
+    let far = frustum(1.0, -0.5 / tol.rounding_reach(), 1.0)
+        .expect("a frustum whose apex stands twice the reach off builds");
+    assert!(
+        topo::validate_geometric(&far, tol).is_ok(),
+        "the far-apexed frustum passes the finished-body gate"
+    );
 }
