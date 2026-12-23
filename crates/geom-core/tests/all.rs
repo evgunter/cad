@@ -83,8 +83,6 @@ mod cert3r1_probes;
 mod certification_door_differential;
 #[path = "certified_door.rs"]
 mod certified_door;
-#[path = "certified_endpoint_census.rs"]
-mod certified_endpoint_census;
 #[path = "coeffs_bit_identity.rs"]
 mod coeffs_bit_identity;
 #[path = "coeffs_bit_identity_ext.rs"]
