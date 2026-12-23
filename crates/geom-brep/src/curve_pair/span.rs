@@ -220,6 +220,9 @@ pub enum SpanEnd {
     Stop,
 }
 
+/// Both ends, in the order [`Span::ends`] gives them.
+pub(super) const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
+
 /// **Which speed bound [`Span::end_gap`] meters a gap at**: the one whose
 /// reading the caller will act on is sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -944,8 +947,12 @@ impl<'a, T: Decide> Span<'a, T> {
     /// **The parameters a shared run of this span and another is read
     /// at**: this span's middle, and halfway between each of its ends and
     /// each of `feet`, the feet on this carrier of the other span's ends,
-    /// each named about the middle ([`Self::branch`]). A positive-length
-    /// overlap of the two spans holds one of them. An endless span has no
+    /// each named about the middle ([`Self::branch`]) and held to the span.
+    /// A positive-length overlap of the two spans holds one of them: it
+    /// ends at ends of this span and at feet inside it, and where both are
+    /// feet it is the other span, whose own middle is read. A foot past
+    /// the span ends no overlap, and the points halfway to it would be
+    /// this span's by accident of where that end lies. An endless span has no
     /// ends, so its middle alone: the overlap with an ended span is that
     /// span, whose own middle holds it.
     ///
@@ -961,8 +968,9 @@ impl<'a, T: Decide> Span<'a, T> {
         if !self.ended {
             return ts;
         }
+        let (lo, hi) = (self.t0.min(self.t1), self.t0.max(self.t1));
         for t in feet {
-            let t = self.branch(t);
+            let t = self.branch(t).max(lo).min(hi);
             ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
         }
         ts
@@ -1506,7 +1514,6 @@ impl<'a, T: Decide> Span<'a, T> {
     /// read: which gap chord escalates is the reader's, by the end its
     /// answer stands on. A root's runs are [`Self::place_root`]'s.
     fn end_rule(&self, q: Point3<T>, band: Band) -> EndRule {
-        const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
         let mut chords = [None, None];
         for (which, chord) in ENDS.into_iter().zip(&mut chords) {
             let read = decide_reported(

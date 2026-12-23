@@ -394,16 +394,20 @@ fn feet<T: Decide>(
 
 /// `q` read on `a` at each of `ta` and on `b` at each of `tb`: on a span
 /// where one parameter puts it there; off it where every one decides it
-/// off; held otherwise. An Off on either span is the answer
+/// off; held otherwise. A span whose end `q` is known to be at (`at`) is
+/// not asked. An Off on either span is the answer
 /// ([`super::both`]), so the span whose carrier has a closed form is read
 /// first and the other only where the first is no Off.
 fn read_both<T: geom::StoresFoot>(
     (a, ta): (&Span<'_, T>, &[T]),
     (b, tb): (&Span<'_, T>, &[T]),
-    q: Point3<T>,
+    (q, at): (Point3<T>, super::AtEnds),
     band: Band,
 ) -> Both<T> {
-    let side = |s: &Span<'_, T>, ts: &[T]| {
+    let side = |s: &Span<'_, T>, end: Option<super::SpanEnd>, ts: &[T]| {
+        if let Some(end) = end {
+            return Ok(Some(super::Hit::End(end)));
+        }
         let mut held = None;
         for &t in ts {
             match s.contact(q, t, band) {
@@ -417,14 +421,18 @@ fn read_both<T: geom::StoresFoot>(
     // A spline alone has no closed form to read a point by.
     let closed = |s: &Span<'_, T>| s.carrier().whole_net().is_none();
     let b_first = closed(b) && !closed(a);
-    let first = if b_first { side(b, tb) } else { side(a, ta) };
+    let first = if b_first {
+        side(b, at.b, tb)
+    } else {
+        side(a, at.a, ta)
+    };
     if matches!(first, Ok(None)) {
         return Ok(None);
     }
     if b_first {
-        super::both(side(a, ta), first)
+        super::both(side(a, at.a, ta), first)
     } else {
-        super::both(first, side(b, tb))
+        super::both(first, side(b, at.b, tb))
     }
 }
 
@@ -898,8 +906,10 @@ fn one_spline_run<T: geom::StoresFoot>(
                     on_b: m.on_a,
                 }
             };
-            if !super::ringed(&beside, m.point, band) {
-                beside.push(m);
+            match super::ring(super::points_of(&beside), m.point, band) {
+                super::Ring::In => {}
+                super::Ring::Out => beside.push(m),
+                super::Ring::Open(diag) => fault = fault.or(Some(MeetFault::Escalated(diag))),
             }
         }
     }
@@ -1138,17 +1148,22 @@ fn walked<T: geom::StoresFoot>(
     };
     // Each span's ends against the other, first: none of an endless one.
     for (r, other, first) in [(&ra, &rb, true), (&rb, &ra, false)] {
-        for (t, q) in r.span.ends() {
+        for ((t, q), end) in r.span.ends().zip(super::span::ENDS) {
+            let at = if first {
+                super::AtEnds::of_a(end)
+            } else {
+                super::AtEnds::of_b(end)
+            };
             let Ok(feet) = polished_feet(other, q, band) else {
                 return Err(exhausted(found));
             };
             found.offer(
-                q,
+                (q, at),
                 || {
                     if first {
-                        read_both((a, &[t]), (b, &feet), q, band)
+                        read_both((a, &[t]), (b, &feet), (q, at), band)
                     } else {
-                        read_both((a, &feet), (b, &[t]), q, band)
+                        read_both((a, &feet), (b, &[t]), (q, at), band)
                     }
                 },
                 band,
@@ -1165,7 +1180,12 @@ fn walked<T: geom::StoresFoot>(
         };
         let own = vec![t];
         let (ta, tb) = if first { (own, feet) } else { (feet, own) };
-        found.offer(q, || read_both((a, &ta), (b, &tb), q, band), band);
+        let at = super::AtEnds::UNREAD;
+        found.offer(
+            (q, at),
+            || read_both((a, &ta), (b, &tb), (q, at), band),
+            band,
+        );
     }
     let floor = Some(floor(&ra, &rb, band));
     let walk = bisect(

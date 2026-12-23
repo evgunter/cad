@@ -7,6 +7,7 @@ opened: 2026-12-23
 priority: P1
 cost: M
 branch: boxfinish/an-arc-pairs-level-angle-over-a-box
+pr: 9951
 refs: [delete-the-box-scalar-sweep-leaf-switch, the-census-reads-within-one-solid-the-number-the-question-reads-beside-a-shared-cell]
 ---
 
@@ -58,5 +59,9 @@ across, whether the crossing is steep enough for one stretch
 (`curve_pair_pose_found_one`). `#v6`, `#v8` and `#v10` certify in one leaf
 at 1e-4 on the deletion's tree with the change applied.
 
+Both rest on a list of ends that is whole, every end and ring decided.
+
 The class sweep found one sibling that answers wrongly over a box:
 `two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided`.
+Two more refuse:
+`a-found-end-is-solved-for-again-across-two-conics-planes-and-in-the-ellipse-subdivision-and-refuses-over-a-box`.

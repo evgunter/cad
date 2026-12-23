@@ -2595,11 +2595,26 @@ pub enum Kept {
     Untouched,
     /// The file it was read from or written to.
     File,
+    /// Its folder's history: opening its file again, and Undo or Redo
+    /// from there, brings it back.
+    Folder,
     /// Only a file handed to the browser, which does not say whether
     /// the person has it.
     Handed,
     /// Nobody: it holds changes no file does.
     Nowhere,
+}
+
+/// **What a save at the document's own file meets there**
+/// ([`super::DocSession::file_stands`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileStands {
+    /// The version this session last read or wrote: the save replaces it.
+    AsRead,
+    /// Another writer's version: the save is refused, with this choice.
+    Moved(super::HeadChoice),
+    /// No version of the document that can be read.
+    Unread,
 }
 
 impl OpOutcome {
