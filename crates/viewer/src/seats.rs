@@ -458,7 +458,7 @@ impl core::fmt::Display for SeatEvent {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -1085,7 +1085,18 @@ pub(crate) fn respeak_each(held: &mut [Option<SpokenNode>], doc: &Doc<ProfilePro
 /// label the seat kept — the label the drop notice says — so the panel
 /// and the notice about the same pick call it one thing.
 pub fn seat_line(seats: &Seats, by: Speaker<'_>) -> pncad::document::Sentence {
-    picks_line((0..seats.arity()).map(|i| (seats.roles[i].name(), seats.said(by, i))))
+    picks_line(seated(seats, by))
+}
+
+/// **One item of a held-picks line**: the seat's role, and the pick it
+/// holds, `None` while it is open.
+pub(crate) type Seated = (String, Option<pncad::document::Sentence>);
+
+/// [`seat_line`]'s items.
+pub(crate) fn seated(seats: &Seats, by: Speaker<'_>) -> Vec<Seated> {
+    (0..seats.arity())
+        .map(|i| (seats.roles[i].name().to_owned(), seats.said(by, i)))
+        .collect()
 }
 
 /// **The composition of the seated tools' held-picks line**: [`NONE_PICKED`] while nothing is held, else one
@@ -1119,11 +1130,11 @@ pub(crate) const NONE_PICKED: &str = "none picked";
 /// **An open pick, named by its role** — `role: none picked`, the item a
 /// held-picks line gives an open seat, and the blend tool's edge line
 /// with no edge held.
-pub(crate) fn open_pick(role: impl crate::tree::Plain) -> String {
+pub(crate) fn open_pick(role: impl crate::nodes::Plain) -> String {
     format!("{role}: {NONE_PICKED}")
 }
 
-pub(crate) fn picks_line<R: crate::tree::Plain>(
+pub(crate) fn picks_line<R: crate::nodes::Plain>(
     picks: impl IntoIterator<Item = (R, Option<pncad::document::Sentence>)>,
 ) -> pncad::document::Sentence {
     use pncad::document::Sentence;

@@ -56,7 +56,7 @@
 use pncad::document::{
     DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData,
     ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId,
-    SpokenNode, StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
+    StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
     ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
 use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
@@ -773,10 +773,11 @@ pub fn held_written(
 ) -> Result<ProfileProgram<Formula>, HeldRefusal> {
     let Some(Node::Profile(program)) = doc.node(node) else {
         return Err(HeldRefusal::NotAProfile {
-            node: doc.spoken(node),
+            node: crate::nodes::Named::of(doc, node),
         });
     };
-    held_program(doc.spoken(node), program).map(|()| written_program(doc, program))
+    held_program(crate::nodes::Named::of(doc, node), program)
+        .map(|()| written_program(doc, program))
 }
 
 /// **Whether the editor can hold `program`**, a program in hand —
@@ -787,7 +788,10 @@ pub fn held_written(
 ///
 /// [`HeldRefusal::Unwritten`] for an argument the node lists and
 /// carries no expression for.
-pub fn held_program(node: SpokenNode, program: &ProfileProgram) -> Result<(), HeldRefusal> {
+pub fn held_program(
+    node: crate::nodes::Named,
+    program: &ProfileProgram,
+) -> Result<(), HeldRefusal> {
     // An address the slot walk lists and `expr` denies is the node
     // layer's broken postcondition, which `props::slot_row` reports as
     // a row; here it refuses.
@@ -833,7 +837,8 @@ pub fn written_program(
 
 /// **The edit that declares a cusp at a profile loop's junction**
 /// ([`pncad::document::FailureLever::DeclareCusp`]): the committed
-/// program with `.cusp()` written before step `step` of loop `loop_`,
+/// program with `.cusp()` written before step `step` of loop `loop_`, or
+/// in its place where that step is the turn that reverses the path,
 /// every other step kept in place. `None` where `profile` is no profile
 /// node, the loop is no chain, or `step` opens no interior junction.
 pub fn declare_cusp(
@@ -854,8 +859,14 @@ pub fn declare_cusp(
     if step == 0 || step >= steps.len() {
         return None;
     }
-    steps.insert(step, ProgramStep::Cusp);
-    ids.get_mut(loop_ as usize)?.insert(step, None);
+    let ids_of = ids.get_mut(loop_ as usize)?;
+    if matches!(steps[step], ProgramStep::Turn(_)) {
+        steps[step] = ProgramStep::Cusp;
+        *ids_of.get_mut(step)? = None;
+    } else {
+        steps.insert(step, ProgramStep::Cusp);
+        ids_of.insert(step, None);
+    }
     Some(crate::session::SessionOp::EditProfile {
         node: profile,
         base,
@@ -987,13 +998,13 @@ pub enum HeldRefusal {
     /// The node is not a profile.
     NotAProfile {
         /// The node named, as the document held it.
-        node: SpokenNode,
+        node: crate::nodes::Named,
     },
     /// The node lists arguments it carries no expression for, so
     /// there is no number to hold for them.
     Unwritten {
         /// The profile node, as the document held it.
-        node: SpokenNode,
+        node: crate::nodes::Named,
         /// Every such argument, in slot order.
         slots: Vec<SlotId>,
     },
@@ -1002,18 +1013,13 @@ pub enum HeldRefusal {
 impl core::fmt::Display for HeldRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::NotAProfile { node } => write!(
-                f,
-                "{node} is not a profile",
-                node = crate::tree::spelled(node)
-            ),
+            Self::NotAProfile { node } => write!(f, "{node} is not a profile"),
             Self::Unwritten { node, slots } => {
                 let labels: Vec<String> = slots.iter().map(|slot| slot.label()).collect();
                 write!(
                     f,
                     "{node} lists {} and carries no expression for it",
-                    labels.join(", "),
-                    node = crate::tree::spelled(node)
+                    labels.join(", ")
                 )
             }
         }
@@ -1605,7 +1611,7 @@ impl Tell for PreviewError {
             // The evaluator's refusal as the viewer writes a sentence:
             // its variables never by id (G4).
             Self::Resolve { slot, source } => {
-                let source = crate::tree::said(
+                let source = crate::nodes::said(
                     // docless-speaker: admitted — a preview's resolve refusal: its numbers are
                     // variables of a scratch document of the resolver's own, which names none, so
                     // no document says them
@@ -2167,7 +2173,7 @@ pub struct CommittedProfiles {
 /// whose resolve, replay or validation refused is drawn as the loops
 /// the evaluation kept beside its refusal ([`StandIn`]), never a replay
 /// of the program here; one with no value and no loops kept (poisoned,
-/// or never reached) draws nothing, and the tree's badge says why.
+/// or never reached) draws nothing, and the graph's badge says why.
 ///
 /// `except` is the profile the editor is EDITING, if any: the editor draws
 /// its own replay of the node in the preview lane, and a loop drawn

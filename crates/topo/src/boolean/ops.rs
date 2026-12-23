@@ -1730,7 +1730,7 @@ impl Remerge {
             groups: earlier,
             joins: Vec::new(),
             skipped: merged.skipped,
-            placeholders: merged.placeholders,
+            pending: merged.pending,
         })
     }
 }
@@ -2254,7 +2254,7 @@ fn walk_refusal(e: &crate::pcurves::PcurveMintError) -> WalkRefusal {
     use crate::pcurves::PcurveMintError as M;
     match e {
         M::Stale { .. }
-        | M::PlaceholderChart { .. }
+        | M::PendingChart { .. }
         | M::NoCarrier { .. }
         | M::LoopDiscontinuity { .. }
         | M::LoopNotClosed { .. }
@@ -2264,6 +2264,7 @@ fn walk_refusal(e: &crate::pcurves::PcurveMintError) -> WalkRefusal {
         | M::NetStretchUndecided { .. }
         | M::SingularTurn { .. }
         | M::JointWithoutRoom { .. }
+        | M::FitGap { .. }
         | M::Band(_) => WalkRefusal::Unread,
         M::Unminted { .. } => WalkRefusal::NotRaised,
         M::Certify { error, .. } => walk_certify_refusal(error),
@@ -3973,6 +3974,9 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 crate::pcurves::SeamUnread::Crease(_) => {
                     DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
                 }
+                crate::pcurves::SeamUnread::SmoothAtAFit => {
+                    DescribeRefusal::failed(edge, EdgeDescribeFailure::SmoothAtAFit)
+                }
             }
         })? {
             geom_brep::DihedralClass::Transverse => {
@@ -4116,7 +4120,7 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
     crate::pcurves::seam_reading(faces, witness, geom_brep::ReachBounds::exact(reach), band)
         .map_err(|refusal| match refusal {
             crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
-            crate::pcurves::SeamUnread::Crease(_) => {
+            crate::pcurves::SeamUnread::Crease(_) | crate::pcurves::SeamUnread::SmoothAtAFit => {
                 unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
             }
         })
@@ -6971,7 +6975,7 @@ fn minted_meeting<T: geom::StoresFoot>(
 }
 
 /// A vertex's point.
-fn vertex_point<T: Real>(body: &Body<T>, v: VertexKey) -> Option<Point3<T>> {
+pub(super) fn vertex_point<T: Real>(body: &Body<T>, v: VertexKey) -> Option<Point3<T>> {
     body.get_vertex(v)
         .and_then(|d| body.get_point(d.point))
         .copied()

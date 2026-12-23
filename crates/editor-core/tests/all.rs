@@ -87,6 +87,8 @@ mod a_dual_is_bound_to_its_build_of_record;
 mod a_dual_stores_a_searched_crossing_as_its_record_does;
 #[path = "a_failure_is_one_value.rs"]
 mod a_failure_is_one_value;
+#[path = "a_flush_pair_unions_over_a_box_interval.rs"]
+mod a_flush_pair_unions_over_a_box_interval;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
@@ -221,6 +223,10 @@ mod docm6_seam_declarations;
 mod docm8_flat_merged;
 #[path = "docm9_range.rs"]
 mod docm9_range;
+#[path = "door_reads.rs"]
+mod door_reads;
+#[path = "door_reads_review.rs"]
+mod door_reads_review;
 #[path = "door_step_order.rs"]
 mod door_step_order;
 #[path = "draw_on_datum_doors.rs"]
@@ -363,6 +369,10 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
+#[path = "review_9816.rs"]
+mod review_9816;
+#[path = "review_9816_delta.rs"]
+mod review_9816_delta;
 #[path = "review_gather_taker_census.rs"]
 mod review_gather_taker_census;
 #[path = "review_replay_switch_rows.rs"]
@@ -387,6 +397,8 @@ mod rv_matehead_probes;
 mod a_boxed_rectangle_certifies_over_its_box;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
+#[path = "a_point_read_by_its_rays_over_a_box_interval.rs"]
+mod a_point_read_by_its_rays_over_a_box_interval;
 #[path = "a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs"]
 mod a_taken_slab_over_a_box_is_never_refused_as_a_flip;
 #[path = "gui1_pick.rs"]

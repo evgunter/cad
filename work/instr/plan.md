@@ -46,3 +46,13 @@ exists only because the first two were split.
 
 The repo-wide review tiers (`memories/orchestration-model.md`) apply.
 The log names each unit's tier and its reason at dispatch.
+
+## From BUDGET (merged in 2026-12-23)
+
+Fifteen P3 and P4 rows on `tools/tess-lint`, `tools/tess-meter` and
+`docs/TESS-BUDGET.md`. `tess-lint-zero-certificate-two-meanings` first:
+`worst_cert = 0` read as a certified zero where the kernel means "no
+certificate" makes the instrument report a fact that is not true. Then
+`tess-lint-re-cut-folds-uncompared-columns`, the same shape at the gate
+level: a column that can move with nothing saying so. The doc rows are
+drive-bys for whoever edits `docs/TESS-BUDGET.md` next.

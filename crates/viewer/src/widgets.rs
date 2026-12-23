@@ -97,12 +97,12 @@ pub(crate) fn form_door(ui: &mut egui::Ui, label: &str, open: &mut bool) -> bool
 }
 
 /// What a form's [`commit_row`] was clicked for this frame.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Closing {
     /// The commit was clicked.
     pub(crate) commit: bool,
-    /// [`CANCEL`] was clicked.
-    pub(crate) cancel: bool,
+    /// [`CANCEL`], for its click and what its hover adds.
+    pub(crate) cancel: egui::Response,
 }
 
 /// **An open form's closing row**: its commit, labelled with what it
@@ -154,7 +154,7 @@ pub(crate) fn commit_row_as(
         between(ui);
         Closing {
             commit,
-            cancel: ui.button(CANCEL).clicked(),
+            cancel: ui.button(CANCEL),
         }
     })
     .inner
@@ -235,7 +235,7 @@ pub(crate) fn message(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> e
 ///
 /// It wears the one link look ([`as_link`]), the look a mention in a
 /// [`sentence`] wears, and the same hover ground behind it.
-pub(crate) fn message_link(ui: &mut egui::Ui, text: impl crate::tree::Plain) -> egui::Response {
+pub(crate) fn message_link(ui: &mut egui::Ui, text: impl crate::nodes::Plain) -> egui::Response {
     let text = as_link(ui, egui::RichText::new(text.to_string()));
     let galley = wrapped_in_region(ui, text);
     let ground = ui.painter().add(egui::Shape::Noop);
@@ -268,7 +268,7 @@ fn as_link(ui: &mut egui::Ui, text: egui::RichText) -> egui::RichText {
 /// [`frame::Tone`]: crate::frame::Tone
 pub(crate) fn message_toned(
     ui: &mut egui::Ui,
-    text: impl crate::tree::Plain,
+    text: impl crate::nodes::Plain,
     theme: &Theme,
     tone: crate::frame::Tone,
 ) -> egui::Response {
@@ -336,13 +336,13 @@ pub(crate) fn sentence_drawn(
             // Its own hover, which tells it from another said in the
             // same words (two copies "not in this document").
             Run::ByTag(tagged) => {
-                hovers.push(Some(crate::tree::by_tag_hover(tagged)));
-                (crate::tree::by_tag_text(tagged), None)
+                hovers.push(Some(crate::nodes::by_tag_hover(tagged)));
+                (crate::nodes::by_tag_text(tagged), None)
             }
             Run::Mention(mention) => {
                 hovers.push(Some(match mention.mentioned() {
-                    Mentioned::Node(node) => crate::tree::node_hover(node),
-                    Mentioned::Var(var) => crate::tree::var_hover(var),
+                    Mentioned::Node(node) => crate::nodes::node_hover(node),
+                    Mentioned::Var(var) => crate::nodes::var_hover(var),
                 }));
                 // An unnamed variable the document holds reads as its
                 // reader (VR2).
@@ -350,7 +350,7 @@ pub(crate) fn sentence_drawn(
                     Some(var) if var.name().is_none() && on_screen.var(var.id()).is_some() => {
                         crate::props::variable_label(on_screen, var.id())
                     }
-                    _ => crate::tree::mention_text(mention),
+                    _ => crate::nodes::mention_in(on_screen, mention),
                 };
                 (text, crate::relations::link(on_screen, mention))
             }
@@ -2768,6 +2768,25 @@ pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPi
     picked
 }
 
+/// **The words a trial leaves where no one press does an act**: greyed,
+/// as [`gated_button`] is, while they are the last run's and this one's
+/// answer `waits`, which their hover says.
+pub(crate) fn trial_words(
+    ui: &mut egui::Ui,
+    words: &str,
+    waits: Option<crate::generation::Waits>,
+    theme: &Theme,
+) {
+    let said = ui
+        .add_enabled_ui(waits.is_none(), |ui| {
+            message_toned(ui, words, theme, crate::frame::Tone::Advisory)
+        })
+        .inner;
+    if let Some(waits) = waits {
+        said.on_disabled_hover_text(waits.words());
+    }
+}
+
 /// **A button gated on a reason**: disabled while `blocked` holds one,
 /// which it says on the hover a disabled button still shows; `live` is
 /// the hover it shows while enabled. Whether it was clicked.
@@ -2987,7 +3006,7 @@ mod roster_tests {
             callers,
             [
                 "app.rs",
-                "app/page.rs",
+                "app/leave.rs",
                 "pane/create.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
@@ -6242,16 +6261,21 @@ pub(crate) enum Taken {
     Lead(crate::recourse::Lead),
 }
 
+/// What taking a lead lets go of, as its hover says it.
+pub(crate) type Loses<'a> = &'a dyn Fn(&crate::recourse::Lead) -> Option<String>;
+
 /// **A failure's offers, drawn** — the one drawer of
 /// [`crate::recourse::offers`]: a [`crate::recourse::Commit`] or a
 /// [`crate::recourse::Lead`] as a button, in a wrapping row, and an
 /// act no door here takes as its words. A lead with no control
 /// ([`crate::recourse::Heard::CreateVariable`], taken when its refusal
-/// is heard) draws nothing. The offer whose button was clicked.
+/// is heard) draws nothing. `loses` answers each lead's hover
+/// ([`offer_control`]). The offer whose button was clicked.
 pub(crate) fn offer_controls(
     ui: &mut egui::Ui,
     offers: &[crate::recourse::Offer],
     theme: &Theme,
+    loses: Loses<'_>,
 ) -> Option<Taken> {
     let mut taken = None;
     let (controls, words): (Vec<_>, Vec<_>) =
@@ -6259,14 +6283,82 @@ pub(crate) fn offer_controls(
     if !controls.is_empty() {
         ui.horizontal_wrapped(|ui| {
             for offer in controls {
-                taken = taken.take().or(offer_control(ui, offer, theme));
+                taken = taken.take().or(offer_control(ui, offer, theme, loses));
             }
         });
     }
     for offer in words {
-        offer_control(ui, offer, theme);
+        offer_control(ui, offer, theme, loses);
     }
     taken
+}
+
+/// The least room a line gives an offer's button: past the end of what
+/// is shown, it is scrolled to.
+const OFFER_FLOOR: f32 = 48.0;
+
+/// **A failure's offers, drawn on one line** (the toolbar's) with `room`
+/// left of it: [`offer_controls`], but a button whose label is longer
+/// than the room is cut with "…" and says all of it on hover.
+pub(crate) fn offer_controls_on_a_line(
+    ui: &mut egui::Ui,
+    offers: &[crate::recourse::Offer],
+    theme: &Theme,
+    room: f32,
+) -> Option<Taken> {
+    use crate::recourse::Offer;
+    let begun = ui.cursor().left();
+    let mut taken = None;
+    for offer in offers {
+        let took = match offer {
+            Offer::Unoffered(_) | Offer::LastSaid(_) => {
+                offer_control(ui, offer, theme, &|_| None);
+                continue;
+            }
+            Offer::Commit(commit) => Some(Taken::Op(commit.op.clone())),
+            Offer::Lead(lead) => Some(Taken::Lead(lead.clone())),
+            Offer::Checking(_) => None,
+        };
+        let Some(label) = offer.label() else {
+            continue;
+        };
+        let room = (room - (ui.cursor().left() - begun)).max(OFFER_FLOOR);
+        if cut_button(ui, label, took.is_none(), room) && taken.is_none() {
+            taken = took;
+        }
+    }
+    taken
+}
+
+/// A button no wider than `room`, its label whole on hover where it is
+/// cut; greyed with why while its act is being `checked`. Whether it was
+/// clicked.
+fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let wide = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER)
+        .size()
+        .x
+        + 2.0 * ui.spacing().button_padding.x;
+    let cut = wide > room;
+    let why = crate::generation::Waits::Trial.words();
+    let blocked = match (checked, cut) {
+        (false, _) => None,
+        (true, false) => Some(why.to_owned()),
+        (true, true) => Some(format!("{label}\n{why}")),
+    };
+    let live = cut.then_some(label);
+    if !cut {
+        return gated_button(ui, egui::Button::new(label), blocked.as_deref(), live);
+    }
+    let size = egui::vec2(room, ui.spacing().interact_size.y);
+    ui.allocate_ui(size, |ui| {
+        ui.set_max_width(room);
+        let button = egui::Button::new(label).truncate();
+        gated_button(ui, button, blocked.as_deref(), live)
+    })
+    .inner
 }
 
 /// The key the frame's working notation is held under in egui's
@@ -6296,27 +6388,119 @@ fn working_notation(ui: &egui::Ui) -> crate::props::Notation {
     held.unwrap_or(pncad::geom_core::Notation::CANONICAL)
 }
 
+/// An offer's button, its label whole: one too long for what is left of
+/// the row starts a row of its own, and wraps where it is wider than a
+/// row.
+fn offer_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let wide = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER);
+    let room = ui.available_size_before_wrap().x - 2.0 * ui.spacing().button_padding.x;
+    if wide.size().x > room && ui.layout().is_horizontal() && ui.layout().main_wrap() {
+        ui.end_row();
+    }
+    ui.add(egui::Button::new(label).wrap())
+}
+
 /// **One offer, drawn**: its button where it is an act this viewer
-/// takes, answering what a click took; its words where it is not.
+/// takes, answering what a click took; its words where it is not. A
+/// [`crate::recourse::Lead`] opens an editor in place of the one open,
+/// and `loses` answers what its hover says that lets go of.
 pub(crate) fn offer_control(
     ui: &mut egui::Ui,
     offer: &crate::recourse::Offer,
     theme: &Theme,
+    loses: Loses<'_>,
 ) -> Option<Taken> {
     use crate::recourse::Offer;
     match offer {
-        Offer::Commit(commit) => ui
-            .button(offer.label()?)
+        Offer::Commit(commit) => offer_button(ui, offer.label()?)
             .clicked()
             .then(|| Taken::Op(commit.op.clone())),
-        Offer::Lead(lead) => ui
-            .button(offer.label()?)
+        Offer::Lead(lead) => {
+            let button = offer_button(ui, offer.label()?);
+            match loses(lead) {
+                Some(goes) => button.on_hover_text(goes),
+                None => button,
+            }
             .clicked()
-            .then(|| Taken::Lead(lead.clone())),
-        Offer::Unoffered(act) => {
-            message_toned(ui, act.words(), theme, crate::frame::Tone::Advisory);
+            .then(|| Taken::Lead(lead.clone()))
+        }
+        Offer::Checking(label) => {
+            let button = egui::Button::new(label.as_str()).wrap();
+            gated_button(
+                ui,
+                button,
+                Some(crate::generation::Waits::Trial.words()),
+                None,
+            );
             None
         }
+        Offer::Unoffered(act) => {
+            trial_words(ui, act.words(), None, theme);
+            None
+        }
+        Offer::LastSaid(act) => {
+            trial_words(
+                ui,
+                act.words(),
+                Some(crate::generation::Waits::Trial),
+                theme,
+            );
+            None
+        }
+    }
+}
+
+/// **The last run's steps are not drawn as this one's.**
+#[cfg(test)]
+mod trial_words_tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::panic)]
+
+    use eframe::egui;
+
+    use crate::recourse::{Offer, Unoffered};
+
+    /// The alpha `offer`'s words are painted in, out of 255.
+    fn alpha(offer: &Offer) -> u8 {
+        let ctx = egui::Context::default();
+        let theme = crate::theme::Theme::DEFAULT;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            super::offer_control(ui, offer, &theme, &|_| None);
+        });
+        output.textures_delta.clear();
+        let words: Vec<u8> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => text
+                    .galley
+                    .rows
+                    .iter()
+                    .flat_map(|row| &row.visuals.mesh.vertices)
+                    .map(|vertex| vertex.color.a())
+                    .max(),
+                _ => None,
+            })
+            .collect();
+        let [alpha] = words[..] else {
+            panic!("one line of words: {words:?}")
+        };
+        alpha
+    }
+
+    /// Red if a pane says the last document's steps in the look it says
+    /// this one's in.
+    #[test]
+    fn the_last_trials_words_are_dimmed_while_the_next_is_out() {
+        let steps = || Unoffered::Steps("place it there".to_owned());
+        let (last, now) = (
+            alpha(&Offer::LastSaid(steps())),
+            alpha(&Offer::Unoffered(steps())),
+        );
+        assert!(last < now, "{last} against {now}");
     }
 }
 
@@ -6431,7 +6615,7 @@ mod sentence_tests {
             "the sentence wraps at {REGION}: {:?}",
             landed.rows
         );
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::nodes::name_of(&doc, extrude);
         let start = landed.text[..landed.text.find(&name).expect("the mention is painted")]
             .chars()
             .count();
@@ -6491,7 +6675,7 @@ mod sentence_tests {
         let other = doc
             .clone()
             .under_identity(DocumentId::derive("another part"));
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::nodes::name_of(&doc, extrude);
         let here = said(Speaker::of(&doc), &doc, extrude);
         let there = said(Speaker::of(&other), &other, extrude);
         assert!(
@@ -6530,7 +6714,7 @@ mod sentence_tests {
             .expect("the profile is added");
         let held = session.committed_doc().clone();
         let mentioned = said(Speaker::of(&held), &held, added);
-        let name = crate::tree::spelled(&held.spoken(added));
+        let name = crate::nodes::name_of(&held, added);
         assert_eq!(
             click(&mentioned, &held, mention_at(&mentioned, &held, &name)),
             Some(Selection::Node(added)),
@@ -6561,7 +6745,7 @@ mod sentence_tests {
     fn a_sentence_wraps_where_its_text_does() {
         let (doc, extrude) = plate();
         let said = said(Speaker::of(&doc), &doc, extrude);
-        let text = crate::tree::said(&said);
+        let text = crate::nodes::said(&said);
         for width in [200.0, 260.0, 420.0] {
             let rows = |draw: &dyn Fn(&mut egui::Ui)| {
                 let painted = crate::pane::headless::landed(|ui| {
@@ -6632,13 +6816,13 @@ mod sentence_tests {
                     }),
             );
         }
-        let text = crate::tree::said(&said);
+        let text = crate::nodes::said(&said);
         assert!(
-            copied.iter().any(
-                |copy| copy.contains(&crate::tree::spelled(&doc.spoken(extrude)))
+            copied
+                .iter()
+                .any(|copy| copy.contains(&crate::nodes::name_of(&doc, extrude))
                     && text.contains(copy.as_str())
-                    && copy.len() > text.len() / 2
-            ),
+                    && copy.len() > text.len() / 2),
             "the copy is the sentence's text, its mention in it: {copied:?} of {text:?}"
         );
     }
@@ -6654,7 +6838,7 @@ mod sentence_tests {
         let (doc, extrude) = plate();
         let said = said(Speaker::of(&doc), &doc, extrude);
         let landed = galley(&said, &doc);
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::nodes::name_of(&doc, extrude);
         let grounds = |at: egui::Pos2| {
             let ctx = egui::Context::default();
             let mut found = 0;
@@ -6716,7 +6900,7 @@ mod sentence_tests {
             let drawn = galley(&said, &doc).text;
             assert_eq!(
                 drawn,
-                crate::tree::said(&Sentence::from(mention)),
+                crate::nodes::said(&Sentence::from(mention)),
                 "drawn as the viewer names it"
             );
             assert!(
