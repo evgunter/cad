@@ -484,7 +484,7 @@ fn a_broken_requirement_on_one_member_marks_that_member_alone() {
     let on = |member: u32| {
         index
             .ids_in(drawn, member)
-            .into_iter()
+            .iter()
             .filter(|id| lit.faces.contains(id))
             .count()
     };
