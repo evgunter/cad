@@ -76,19 +76,26 @@ six run on to 4 096. The stall had come early on a reading that was getting
 somewhere. A body at rest does the same: the slab `1.1·K·ε` wide, extruded
 turned, spends its cuts on `1v1`/`6v1`, and no row asked it.
 
+## The bracket, whichever way a reading stops (PR 9959)
+
+A part's spent budget carries its bracket (`EngineRefusal::BracketBudget`),
+and this pair's was `[9.9999993e-9, 1.00404e-8]`: its high end is the pair's
+true distance. That holds for any part that still spends its cuts; these
+pairs no longer do.
+
 ## Mended
 
 `part_gap` (`crates/topo/src/clearance.rs`) reads a straight piece as the
 hull of its two ends' enclosures (`Piece::ends`), which holds it, in place of
 its box. Every one of these pairs is `Embedded`, at both scalars and the
 three `ε`, in at most 306 cuts and 33 ms where each took about a second. So
-the test's bracket pins and `Row::spent` are gone, and it asks for
-`Embedded`. The bracket was the reading's weakness, as the test's own
-comment said.
+the test's bracket pins are gone, and it asks for `Embedded`. The bracket was
+the reading's weakness, as the test's own comment said.
 
 It reaches any straight part beside a plane face whose cells the region does
 not decide. The ends' hull lies in the box, so along each direction the gap
-read is no less, to rounding. A curved piece is read as its box still. The unit-long prism of
+read is no less, to rounding. A curved piece is read as its box still.
+The unit-long prism of
 `a-part-past-the-band-beside-a-plane-faces-trim-by-less-than-eps-refuses-when-turned`
 still refuses.
 

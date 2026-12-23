@@ -80,7 +80,8 @@ still be past the foot's `0.9ε`.
 The slab's pairs are `Embedded` in every pose, at both scalars and the three
 ε, and its test pins them so. The prism, extruded turned at `f64`, still
 refuses `3v1`/`4v1`: `RunCuts` at `δ = 0.9ε` at the three ε, and at
-`δ = 0.5ε` `RunCuts` at 1e-9 and 1e-6 and `BandGap` at 1e-12. What is left of
+`δ = 0.5ε` `RunCuts` at 1e-9 and 1e-6 and `BandGap` at 1e-12.
+(A part's spent cuts are an `EngineRefusal::BracketBudget` since PR 9959.) What is left of
 this row is the prism.
 
 ## What a mend needs

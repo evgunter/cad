@@ -338,9 +338,10 @@ fn reads(slab: &Slab, verdict: &Embedding) -> Option<Reads> {
         Embedding::Refused(EngineRefusal::Sliver { a, b, near, .. }) if near.is_some() => {
             (*a, *b, Reads::Sliver)
         }
-        Embedding::Refused(EngineRefusal::BandGap { a, b, near, .. }) if near.is_some() => {
-            (*a, *b, Reads::BandGap)
-        }
+        Embedding::Refused(
+            EngineRefusal::BandGap { a, b, near, .. }
+            | EngineRefusal::BracketBudget { a, b, near, .. },
+        ) if near.is_some() => (*a, *b, Reads::BandGap),
         _ => return None,
     };
     names(a, b, slab.front_and_top()).then_some(how)
@@ -349,7 +350,7 @@ fn reads(slab: &Slab, verdict: &Embedding) -> Option<Reads> {
 /// **A verdict a slab may read in any placement at any `ε` row**:
 /// embedded, or, at the band's edge, a distance read at the band between
 /// two faces that stand `Kε` apart: the caps, or the front wall and the top
-/// cap. A budget spent is no such reading, and off the edge nothing is.
+/// cap. The walk's budget spent is no such reading, and off the edge nothing is.
 fn may_read(slab: &Slab, height: Height, verdict: &Embedding) -> bool {
     match verdict {
         Embedding::Embedded => true,
