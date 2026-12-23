@@ -206,7 +206,11 @@ mod driven {
         open(&mut d, ToolKind::Boolean);
         // The graph's boxes: the body as a member, then the failed one.
         click(&mut d, "Extrude");
-        assert!(d.shows("member 1: Extrude"), "the premise: {}", d.dump());
+        assert!(
+            d.shows("member 1: Fillet 1; member 2: Extrude"),
+            "the premise, after the blend it opened on: {}",
+            d.dump()
+        );
         click(&mut d, "Fillet 1 failed");
         click(&mut d, "radius…");
         assert!(!d.shows("Commit boolean"), "the tool is left: {}", d.dump());
@@ -459,6 +463,8 @@ mod driven {
         let mut d = a_block("one-editor-review-picture");
         let block = selected(&d).expect("the block");
         let at = on_the_body(&mut d, block);
+        // The block whole, so the tool opens on it with no face picked.
+        click(&mut d, "Extrude 1");
         open(&mut d, ToolKind::Shell);
         click_at(&mut d, at);
         let one = d.dump();
@@ -470,6 +476,7 @@ mod driven {
             d.dump()
         );
         click(&mut d, "Cancel");
+        click(&mut d, "Extrude 1");
         open(&mut d, ToolKind::Shell);
         d.move_to(at);
         for _ in 0..2 {
@@ -542,6 +549,7 @@ mod driven {
         click(&mut d, "Extrude");
         click(&mut d, "Reads (Profile 2)");
         click(&mut d, "Re-pick tool…");
+        click(&mut d, "Fit");
         click(&mut d, "Profile 1");
         click(&mut d, "Undo");
         assert!(!d.shows("Commit re-pick"), "closed: {}", d.dump());
@@ -560,6 +568,9 @@ mod driven {
     fn a_double_click_on_a_menus_entry_picks_nothing_behind_it() {
         let zoomed_in = |label: &str| {
             let mut d = a_block(label);
+            // Selected, a profile is no member: the tool opens on none.
+            click(&mut d, "Fit");
+            click(&mut d, "Profile 1");
             let middle = d.in_viewport(0.5, 0.5).expect("a viewport");
             d.scroll(middle, egui::vec2(0.0, 1500.0)).expect("zooms");
             click(&mut d, "Combine");

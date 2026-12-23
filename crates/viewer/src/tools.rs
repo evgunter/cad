@@ -1073,9 +1073,11 @@ impl Tools {
     ///
     /// **What it was opened on is not a pick the person made**: closing
     /// the tool with that alone held loses nothing (`Self::lost`), and a
-    /// later click on the same thing seats it once, where that click would
-    /// have (`OpenTool::repicks`), so picking everything after opening
-    /// answers what it would have answered with nothing selected.
+    /// later click on the same thing in a tool whose picks add up seats it
+    /// once, where that click would have (`OpenTool::repicks`). In a tool
+    /// where a second click lets go of what a first took (a blend's edge, a
+    /// shell's face), a click on what it opened on lets go of it: the panel
+    /// and the picture show it held.
     pub fn open_on(&mut self, kind: ToolKind, selection: &Selection) {
         let waiting = kind == ToolKind::Boolean && self.aside.is_some();
         self.open(kind);

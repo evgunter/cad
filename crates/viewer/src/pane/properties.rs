@@ -3773,7 +3773,8 @@ mod tests {
         fn delete(ui: &mut egui::Ui) -> egui::Response {
             ui.button("Delete")
         }
-        let draws: [(&str, fn(&mut egui::Ui) -> egui::Response); 4] = [
+        type Draw = fn(&mut egui::Ui) -> egui::Response;
+        let draws: [(&str, Draw); 4] = [
             ("the pane", delete),
             ("a block", |ui| hold::block(ui, "offer", delete)),
             ("a block in a block", |ui| {
