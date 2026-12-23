@@ -37,3 +37,7 @@ Shown to all: the others' first reports, four facts that the orchestrator checke
 - A's round 2: `scalar-a-loops-direction/round-2/A.md` (10:16Z). **Moved**: the disc goes, for the ruling's form, with one added condition: the area's sign is read only where no two of the loop's edges (those that meet by the census's number) are in band of each other. Records that name edges first, then the geometry, then today's tie with a check that the run lies within ε of what it names. Check 6 stays exempt. Prototyped on its 5,548 dumped loops (all agree) and 28,384 random thin ones (none refused, none wrong).
 
 **After round 2: all three have the ruling's form.** Left: whether a pair of edges that meet refuses (A, C) or goes to the area's sign (B); what check 6 does with a loop that is not read (A, B exempt; C refuses); when a record may answer first, in the interim; the first unit; the words.
+
+## Round 3 (dispatched 2026-12-23 10:17Z)
+
+Shown to all: the three second reports, three passages read on main (the census's number for cells that meet, tier 3's "refuses as undecided", the dispatched planar-simplicity row), six questions, and one text drawn from the three. `briefs/fork-loops-direction/round-3.md` on `scalar/briefs`.
