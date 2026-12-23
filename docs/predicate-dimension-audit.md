@@ -2666,17 +2666,20 @@ Flagged, NOT fixed here (dispositions):
     a leaf may escalate or part by where an end lands, and no side moves
     (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
 
-  **Carried as `k_stats::trial`**, which drops every record of the node:
-  verdicts, escalations, marks, samples, and the symbolic layer's own
-  decision log, which a scope of the first four leaves standing. Only which
-  point is the end comes out of it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES`
+  **Carried as `k_stats::trial`**, which drops all five of the node's
+  records: `k_stats::detached` inside it the verdicts, the escalations, the
+  marks and the K samples, and `sym::trial` the symbolic layer's, its
+  decision logs among them, which `detached` alone leaves standing. Only
+  which point is the end comes out of it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES`
   does not move. Rows: `topo` `boolean::face_reading::face_reading_rows`
   `a_crossing_clear_of_the_trim_over_a_box_leaves_nothing_undecided`,
   `an_edge_in_band_at_a_curves_second_crossing_does_not_refuse_its_first`,
   and, for a meeting that the part holds and `until` drops,
-  `a_dip_the_doubled_points_step_over_is_told_by_the_way_there`. That the
-  symbolic log holds none of it is held by `editor-core`'s
-  `revalue_corpus::revalue_boss_union` and `revalue_plate_param` (slow set).
+  `a_dip_the_doubled_points_step_over_is_told_by_the_way_there`. That
+  nothing is left on the record: `geom-brep`
+  `curve_face::rows::choosing_a_crossings_part_leaves_no_record`, and over
+  documents `editor-core`'s `revalue_corpus::revalue_boss_union` and
+  `revalue_plate_param` (slow set).
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
