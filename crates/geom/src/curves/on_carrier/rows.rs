@@ -1390,3 +1390,62 @@ fn the_search_for_a_foot_leaves_nothing_on_the_record() {
         }
     }
 }
+
+/// **A point on a line or a circle reads on its carrier over a box of
+/// real width**, whichever of the two moves: its foot is in closed form,
+/// so no other candidate lengthens its gap, and the gap is zero at every
+/// member. A point held off the carrier reads off over the same box. Red
+/// if the gap's reading takes the closed foot's reach as an unknown.
+#[test]
+fn a_point_on_a_closed_kind_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Real, Size, Sym, SymBudget, UnitVec3};
+    type Boxed = Sym<Interval>;
+    let f = Boxed::from_f64;
+    let at = |x: Boxed, y: f64, z: f64| Point3::new(x, f(y), f(z));
+    let up = Vec3::new(f(0.0), f(0.0), f(1.0));
+    let along = Vec3::new(f(1.0), f(0.0), f(0.0));
+    let line = |origin, dir| Curve3::line(origin, UnitVec3::new(dir, "rows", band()).unwrap());
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for w in [1e-6, 1e-4, 1e-2] {
+        let read = |name: &str| {
+            with_session(budget, || {
+                let r = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("closed_foot_radius")),
+                    Interval::from_bounds(0.5 - w, 0.5 + w),
+                    0.5 - w,
+                    0.5 + w,
+                );
+                let origin = at(f(0.0), 0.0, 0.0);
+                let (carrier, q, near) = match name {
+                    "a point slides on a line" => (line(origin, along), at(r, 0.0, 0.0), 0.5),
+                    "a line moves with its point" => {
+                        (line(at(r, 0.0, 0.0), up), at(r, 0.0, 0.5), 0.5)
+                    }
+                    "a circle grows with its point" => (
+                        Curve3::circle(origin, up, Size::fixture(r), along),
+                        at(r, 0.0, 0.0),
+                        0.0,
+                    ),
+                    "off the line" => (line(at(r, 0.0, 0.0), up), at(r, 1e-3, 0.5), 0.5),
+                    _ => unreachable!("a named case"),
+                };
+                format!("{:?}", carrier.on_carrier(q, f(near), band()))
+            })
+            .0
+        };
+        for name in [
+            "a point slides on a line",
+            "a line moves with its point",
+            "a circle grows with its point",
+        ] {
+            let got = read(name);
+            assert!(got.starts_with("Ok(On"), "{name}, box ±{w:e}: {got}");
+        }
+        let off = read("off the line");
+        assert!(off == "Ok(Off)", "off the line, box ±{w:e}: {off}");
+    }
+}

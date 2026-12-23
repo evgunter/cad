@@ -453,7 +453,10 @@ impl Held {
 
 impl<T: Decide> Foot<'_, T> {
     /// The gap read for every candidate the foot's check admits: the
-    /// gap at the foot lengthened by its reach (`curve_carrier_gap`).
+    /// gap at the foot lengthened by its reach (`curve_carrier_gap`). The
+    /// model's foot is the only candidate, so its gap is read alone: a
+    /// bound of zero is still a bound, over which no gap is proved zero
+    /// ([`Margin::less`]).
     ///
     /// At a foot nothing admitted, a gap read in the zero certifies no
     /// parameter: it is refused under `curve_carrier_unadmitted`, so the
@@ -471,6 +474,9 @@ impl<T: Decide> Foot<'_, T> {
                 geom_core::SizedPass::NonZero,
             ));
         };
+        if matches!(self.held, Held::Model) {
+            return decide_reported("curve_carrier_gap", Margin::of(self.gap), band);
+        }
         let reach = if super::one_foot::mutant("on-without-reach") {
             0.0
         } else {

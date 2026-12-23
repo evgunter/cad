@@ -2542,6 +2542,7 @@ not (
   (binary_id(geom-brep) & test(=curve_face::conic_quadric::shallow_sweep::no_certified_root_of_a_shallow_ladder_crossing_is_placed_past_the_band)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::carrier_image_rows::the_bending_carriers_refine_at_f64) | test(=pcurve_cache::carrier_image_rows::the_bending_carriers_refine_at_interval))) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::node_rows::a_carried_node_arcs_chord_certifies_at_rest) | test(=pcurve_cache::carrier_image_rows::the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on))) |
+  (binary_id(editor-core::all) & test(=a_flush_pair_unions_over_a_box_interval::a_block_flush_inside_another_unions_and_intersects_over_a_box_on_its_slide)) |
   (binary_id(geom-brep::all) & test(=m5_pr7_ssi::a_traced_arcs_certificate_is_rests_bit_for_bit)) |
   (binary_id(geom-brep::all) & (test(=m5_pr7_ssi::a_traced_loops_certificate_is_rests_bit_for_bit) | test(=nurbs_nurbs_section::a_traced_pair_branchs_certificate_is_rests_bit_for_bit))) |
   (binary_id(geom-brep) & (test(=pcurve_cache::carrier_image_rows::a_crossing_at_any_fraction_stands_on_the_line) | test(=pcurve_cache::carrier_image_rows::the_image_at_each_scalar_is_one_curve_to_the_band))) |
