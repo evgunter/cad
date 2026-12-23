@@ -488,8 +488,8 @@ fn a_memoised_edge_keeps_ranges_an_ulp_apart_apart() {
 /// keeping one, first read and second. A second round of points takes no
 /// restriction on the keeping edge. **An uncertified window is never served
 /// a certified one's cover**: the same bounds with an end that is not
-/// certified read on the keeping edge as on the plain one, after the
-/// certified window has been read. Red where the cover is keyed by less
+/// certified take an entry of their own, though a cover reads the two
+/// alike today. Red where the cover is keyed by less
 /// than the window's four bounds, or without its certification, or is
 /// taken again for each point.
 #[test]
@@ -542,6 +542,10 @@ fn an_edge_that_keeps_its_cover_reads_every_point_off_one_restriction() {
 
     // `√[−1, 0]` is zero with its domain left: added, it keeps the bounds
     // and drops the certification.
+    let entries = |edge: &geom::Curve3<Interval>| match edge {
+        geom::Curve3::Nurbs(net) => net.memo_entries().expect("the edge keeps"),
+        other => panic!("a spline: {other:?}"),
+    };
     let drop = |x: Interval| x + Interval::from_bounds(-1.0, 0.0).sqrt();
     let (a, b) = (at(0.1), at(0.6));
     for (what, lo, hi) in [("low", drop(a), b), ("high", a, drop(b))] {
@@ -551,15 +555,11 @@ fn an_edge_that_keeps_its_cover_reads_every_point_off_one_restriction() {
             same(lo, a) && same(hi, b),
             "the {what} end keeps its bounds"
         );
-        let read = |edge: &geom::Curve3<Interval>, lo, hi| {
+        let read = |edge: &geom::Curve3<Interval>| {
             points.map(|q| edge.nearest_over(ParamWindow::new(lo, hi), q).map(bits))
         };
-        let want = read(&plain, lo, hi);
-        assert_ne!(
-            want,
-            read(&plain, a, b),
-            "the fixture: the {what} end shows"
-        );
-        assert_eq!(read(&keeps, lo, hi), want, "the {what} end uncertified");
+        let before = entries(&keeps);
+        assert_eq!(read(&keeps), read(&plain), "the {what} end uncertified");
+        assert_eq!(entries(&keeps), before + 1, "the {what} end: its own entry");
     }
 }
