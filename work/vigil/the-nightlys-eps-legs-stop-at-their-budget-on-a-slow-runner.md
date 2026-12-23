@@ -7,7 +7,7 @@ opened: 2026-12-23
 priority: P1
 cost: E
 branch: vigil/nightly-1e-12
-pr: 0
+pr: 9865
 ---
 
 Split from `the-nightlys-1e-12-legs-lose-their-runner-mid-suite`, whose

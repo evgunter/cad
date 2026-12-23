@@ -7,7 +7,7 @@ opened: 2026-12-05
 priority: P1
 cost: M
 branch: vigil/nightly-1e-12
-pr: 0
+pr: 9865
 ---
 
 A test that holds more memory than the hosted runner has (16 GB, and what
