@@ -5,7 +5,7 @@ title: walk.rs longer reads an undecided length as short, so over a box a part b
 status: open
 opened: 2026-12-23
 priority: P1
-cost: S
+cost: E
 ---
 
 Found by the class sweep of
