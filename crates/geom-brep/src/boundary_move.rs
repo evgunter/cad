@@ -1,0 +1,443 @@
+//! **What a move of a body's boundary points by less than ε can change
+//! its volume by** (`docs/DESIGN.md` `[tolerance.measure]`): a bound δ,
+//! read off the body.
+//!
+//! # The bound
+//!
+//! Slide every point of the boundary straight to where the move puts it.
+//! No point farther than ε from the boundary is crossed, so such a point
+//! is in the moved body exactly where it was in this one, and the volume
+//! changes by no more than what lies within ε of the boundary on one
+//! side of it. That one-sided neighbourhood is measured by nearest
+//! points. A point `q` within ε of the boundary has a nearest boundary
+//! point `p`, which is
+//!
+//! - **inside a face**, and then `q` stands on the face's normal at `p`,
+//!   at a height `t < ε`. The points that do fill at most
+//!   `∫ dA ∫₀^ε |1 + t·κ₁|·|1 + t·κ₂| dt`, whichever side they are on, so
+//!   `ε·A + ε²/2·∫(|κ₁| + |κ₂|) + ε³/3·∫|κ₁·κ₂|`; or
+//! - **on an edge**, and then `q` lies in the tube of radius ε about the
+//!   edge, of volume at most `π·ε²·L + 4π/3·ε³`. A vertex is a nearest
+//!   point too, and needs no term of its own: in a body at rest every
+//!   vertex ends an edge (an edgeless vertex is refused by tier 2, and a
+//!   cone's apex or a pole that is a vertex has a seam or a rim ending at
+//!   it), so its ball is in that edge's tube.
+//!
+//! No multiple of `ε·A` is such a bound: a needle that a body at rest may
+//! hold changes by 2.645·ε·A, nearly all of it round its edges.
+//!
+//! The boundary is read as it is stored, closed.
+//!
+//! # Each kind of face
+//!
+//! [`face_excess`] is what a face adds past `ε·A`, `A` its own area and
+//! `r` the radius of its kind:
+//!
+//! | kind | `∫(|κ₁|+|κ₂|)` | `∫|κ₁·κ₂|` |
+//! |---|---|---|
+//! | plane | 0 | 0 |
+//! | cylinder | `A/r` | 0 |
+//! | sphere | `2A/r` | `A/r²` |
+//! | torus, spindle | `A/r + 8π·r` | `8π` |
+//! | cone | `2π·cos α·S`, `S` the farthest the face reaches from the apex | 0 |
+//!
+//! A torus's second curvature is `cos v/(R + r·cos v)`, which its area
+//! element cancels: the integrals are the whole chart's, `2π·r·∫|cos v|`
+//! and `2π·∫|cos v|`. A cone's is `1/(s·tan α)` at the slant distance `s`,
+//! under `s·sin α ds dφ`, so it is finite at the apex.
+//!
+//! **A spline face's curvature is not read** (its integral runs to
+//! infinity toward a degenerate corner). It is cut into parts
+//! ([`Parts`]). Let a part's unit normals all stand within an angle θ of
+//! one axis, and let its nearest points' `q` lie above it. Along the axis
+//! `q` is at most `ε/cos θ` above the part, or it is within `ε/cos θ` of
+//! the part's border: follow the segment from `q`'s foot on the axis
+//! toward `p`, lifted on the part, where the part climbs at most `tan θ`
+//! per metre. So those `q` fill at most `ε·a/cos θ` over a part of area
+//! `a`, and a tube of radius `ε/cos θ` round its border. A crease within
+//! the part changes nothing, the direction to `q` there being a sum of
+//! the two sides' normals; at rest a face holds none anyway. A part with
+//! no such axis (one that touches a pole) is held in a ball, and its `q`
+//! in that ball grown by ε; such a part is halved until the ball is
+//! nothing beside `ε·A`.
+
+use geom::{NurbsSurface, Surface};
+use geom_core::interval::Interval;
+use geom_core::{Bounds, Real};
+
+use crate::patch_bound::{Parts, PatchBoundError, PatchCell, SpanCell};
+use crate::props::{LoopEdge, PropsError};
+
+/// The steepest a part's normals may stand off its axis, as the sine: a
+/// flatter part charges `ε·a` at most `1/√(1 − s²)` times over, 4%. A
+/// means: it sets how loose a spline face's bound is and how many parts
+/// it takes.
+const STEEPEST: f64 = 0.25;
+
+/// The share of `ε·A` that the balls round a face's poles may come to
+/// before they are halved no further. A means, as [`STEEPEST`].
+const POLE_SHARE: f64 = 1.0 / 1024.0;
+
+/// How many parts one spline face is read on, past its span cells: the
+/// parts that are left are charged as they stand, each what bounds it.
+const MOST_PARTS: usize = 2048;
+
+/// `x` as an interval.
+fn at(x: f64) -> Interval {
+    Interval::from_f64(x)
+}
+
+/// `π·ρ²·length + 4π/3·ρ³`: every point within `ρ` of a curve of
+/// `length` lies in this volume.
+fn tube(length: Interval, rho: Interval) -> Interval {
+    let pi = Interval::pi();
+    pi * rho.powi(2) * length + ball(rho)
+}
+
+/// The volume of a ball of radius `rho`.
+fn ball(rho: Interval) -> Interval {
+    Interval::pi() * rho * rho.powi(2) * at(4.0) / at(3.0)
+}
+
+/// An edge's length, from above.
+fn length(e: &LoopEdge<Interval>) -> Interval {
+    geom::carrier_speed::length_hi::<Interval>(&e.carrier, e.t0, e.t1)
+}
+
+/// A bound that came out a number, or the refusal of one that did not.
+fn bounded(x: Interval) -> Result<f64, PropsError> {
+    let hi = x.hi();
+    if x.is_certified() && hi.is_finite() {
+        Ok(hi.max(0.0))
+    } else {
+        Err(PropsError::QuadratureUnsupported {
+            what: "a face or an edge with no finite bound on what a move of its points changes",
+        })
+    }
+}
+
+/// **The volume within `eps` of an edge**, an upper bound (m³): what the
+/// edge adds to the change (module docs).
+///
+/// # Errors
+///
+/// [`PropsError::QuadratureUnsupported`] where the edge has no finite
+/// length bound.
+pub fn edge_change(e: &LoopEdge<Interval>, eps: f64) -> Result<f64, PropsError> {
+    bounded(tube(length(e), at(eps)))
+}
+
+/// **What a face adds to the change past `eps` times its area**, an
+/// upper bound (m³): the module docs' table for an analytic kind, the
+/// parts for a spline. `loops` are the face's, and `area` its certified
+/// area, read at its upper end.
+///
+/// # Errors
+///
+/// [`PropsError::QuadratureUnsupported`] where the face's kind is bounded
+/// by no finite number: a spline past the degree its parts are read at,
+/// or an area that is not certified.
+pub fn face_excess(
+    surface: &Surface<Interval>,
+    loops: &[Vec<LoopEdge<Interval>>],
+    area: Interval,
+    eps: f64,
+) -> Result<f64, PropsError> {
+    let (area, eps) = (at(bounded(area)?), at(eps));
+    // `ε²/2·bend + ε³/3·gauss`, the two integrals of the table.
+    let excess = |bend: Interval, gauss: Interval| {
+        eps.powi(2) * bend / at(2.0) + eps * eps.powi(2) * gauss / at(3.0)
+    };
+    let zero = Interval::zero();
+    let eight_pi = Interval::pi() * at(8.0);
+    let ringed = |tube: Interval| excess(area / tube + eight_pi * tube, eight_pi);
+    let change = match surface {
+        Surface::Plane { .. } => zero,
+        Surface::Cylinder { radius, .. } => excess(area / radius.get(), zero),
+        Surface::Sphere { radius, .. } => {
+            let r = radius.get();
+            excess(at(2.0) * area / r, area / r.powi(2))
+        }
+        Surface::Torus { ring, .. } => ringed(ring.minor_radius()),
+        Surface::Spindle { sheet, .. } => ringed(sheet.minor_radius()),
+        Surface::Cone { frame, half_angle } => {
+            // The farthest point of a cone face from its apex is on its
+            // boundary, and an edge reaches no farther than one end of it
+            // and its length.
+            let reach = loops.iter().flatten().fold(zero, |reach, e| {
+                let end = (e.traversal_start() - frame.origin()).norm();
+                reach.max(end + length(e))
+            });
+            excess(Interval::tau() * half_angle.get().cos() * reach, zero)
+        }
+        Surface::Nurbs(_) | Surface::Approx(_) => {
+            let Some(chart) = surface.spline_chart() else {
+                unreachable!("a spline surface has a spline chart")
+            };
+            let parts = parts_excess(chart, area, eps).map_err(|refusal| {
+                PropsError::QuadratureUnsupported {
+                    what: refusal.note(),
+                }
+            })?;
+            // The face's own trims border its parts too.
+            let trims = loops
+                .iter()
+                .flatten()
+                .fold(zero, |sum, e| sum + tube(length(e), eps * parts.steepest));
+            parts.volume + trims
+        }
+    };
+    bounded(change)
+}
+
+/// What a spline chart's parts add.
+struct PartsExcess {
+    /// What they add past `ε·A`, their borders' tubes included.
+    volume: Interval,
+    /// The greatest `1/cos θ` a part was charged at.
+    steepest: Interval,
+}
+
+/// How one part is charged.
+enum Charge {
+    /// Its normals stand within θ of an axis: `1/cos θ`.
+    Sheet(Interval),
+    /// Held in a ball grown by ε: the ball's volume.
+    Ball(Interval),
+}
+
+/// **A spline chart's parts** (module docs), over a face of area at most
+/// `area`: each cut in two until its normals stand close enough to one
+/// axis ([`STEEPEST`]), or the ball that holds it is small beside `ε·A`
+/// ([`POLE_SHARE`]).
+fn parts_excess(
+    chart: &NurbsSurface<Interval>,
+    area: Interval,
+    eps: Interval,
+) -> Result<PartsExcess, PatchBoundError> {
+    let parts = Parts::of(chart)?;
+    let mut open: std::collections::VecDeque<SpanCell> = parts.spans().into();
+    let most = open.len() + MOST_PARTS;
+    let small = (eps * area * at(POLE_SHARE)).lo();
+    let (mut read, one, zero) = (0usize, Interval::one(), Interval::zero());
+    let (mut tilt, mut rest, mut steepest) = (zero, zero, one);
+    // First in, first read, so that a budget that runs out has read the
+    // chart evenly.
+    while let Some(part) = open.pop_front() {
+        read += 1;
+        let cell = parts.cell(part);
+        let sheet = sheet_factor(&cell);
+        let held = held_ball(&cell, eps);
+        let flat = sheet.filter(|_| sine(&cell).is_some_and(|s| s <= STEEPEST));
+        let charge = match (flat, sheet) {
+            (Some(factor), _) => Charge::Sheet(factor),
+            (None, _) if held.hi() <= small => Charge::Ball(held),
+            (None, _) if read + open.len() < most => {
+                if let Some(halves) = halved(part, &cell) {
+                    open.extend(halves);
+                    continue;
+                }
+                sheet.map_or(Charge::Ball(held), Charge::Sheet)
+            }
+            (None, Some(factor)) => Charge::Sheet(factor),
+            (None, None) => Charge::Ball(held),
+        };
+        match charge {
+            Charge::Sheet(factor) => {
+                let (du, dv) = spans_of(&cell);
+                let (su, sv) = (at(cell.s_u_sup) * du, at(cell.s_v_sup) * dv);
+                tilt = tilt + (factor - one) * at(cell.m_sup) * du * dv;
+                let rho = eps * factor;
+                rest = rest + (tube(su, rho) + tube(sv, rho)) * at(2.0);
+                steepest = steepest.max(factor);
+            }
+            Charge::Ball(volume) => rest = rest + volume,
+        }
+    }
+    // The tilt of the parts the face covers is no more than the whole
+    // chart's, nor than the steepest part's over the face's own area.
+    let tilt = tilt.min((steepest - one) * area);
+    Ok(PartsExcess {
+        volume: eps * tilt + rest,
+        steepest,
+    })
+}
+
+/// A part's parameter extents.
+fn spans_of(cell: &PatchCell) -> (Interval, Interval) {
+    (at(cell.u.1) - at(cell.u.0), at(cell.v.1) - at(cell.v.0))
+}
+
+/// The sine of the widest angle a part's normals stand at off its axis,
+/// from above; `None` where no axis is certified.
+fn sine(cell: &PatchCell) -> Option<f64> {
+    let normal = cell.balls[0].cross(&cell.balls[1]);
+    if !normal.is_certified() {
+        return None;
+    }
+    // Every normal lies within `reach` of the centre, so at an angle of
+    // sine at most `reach/‖centre‖` off it.
+    let centre = normal
+        .centre
+        .iter()
+        .fold(Interval::zero(), |sum, c| sum + c.powi(2))
+        .sqrt();
+    let sine = (at(normal.reach) / centre).hi();
+    (sine < 1.0).then_some(sine)
+}
+
+/// `1/cos θ` of a part whose normals have an axis ([`sine`]).
+fn sheet_factor(cell: &PatchCell) -> Option<Interval> {
+    let cosine = (Interval::one() - at(sine(cell)?).powi(2)).sqrt();
+    let factor = Interval::one() / cosine;
+    (cosine.lo() > 0.0 && factor.is_certified() && cell.m_sup.is_finite()).then_some(factor)
+}
+
+/// The volume of a ball that holds a part, grown by `eps`: every point of
+/// the part is within half its two extents' lengths of its middle.
+fn held_ball(cell: &PatchCell, eps: Interval) -> Interval {
+    let (du, dv) = spans_of(cell);
+    let reach = (at(cell.s_u_sup) * du + at(cell.s_v_sup) * dv) / at(2.0);
+    ball(reach + eps)
+}
+
+/// A part's two halves, cut along the parameter its normal turns more
+/// over; `None` where it cannot be cut.
+fn halved((span, u, v): SpanCell, cell: &PatchCell) -> Option<[SpanCell; 2]> {
+    let [s_u, s_v, s_uu, s_uv, s_vv] = cell.balls.map(|b| b.norm_sq().sqrt().hi());
+    let (du, dv) = (u.1 - u.0, v.1 - v.0);
+    // `∂(S_u × S_v)` along each parameter, at its most.
+    let turn_u = du * (s_uu * s_v + s_u * s_uv);
+    let turn_v = dv * (s_uv * s_v + s_u * s_vv);
+    let cut = |(lo, hi): (f64, f64)| {
+        let mid = geom_core::mid_param(lo, hi);
+        (lo < mid && mid < hi).then_some(mid)
+    };
+    let along_u = |mid| [(span, (u.0, mid), v), (span, (mid, u.1), v)];
+    let along_v = |mid| [(span, u, (v.0, mid)), (span, u, (mid, v.1))];
+    if turn_u > turn_v {
+        cut(u).map(along_u).or_else(|| cut(v).map(along_v))
+    } else {
+        cut(v).map(along_v).or_else(|| cut(u).map(along_u))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use geom_core::{KnotVector, Point3};
+
+    /// The octant of a sphere of radius `r` about the origin, its pole
+    /// row one point.
+    fn octant(r: f64) -> NurbsSurface<f64> {
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).expect("knots");
+        let s = core::f64::consts::FRAC_1_SQRT_2;
+        let arc = [(1.0, 0.0, 1.0), (1.0, 1.0, s), (0.0, 1.0, 1.0)];
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for (x, y, w) in arc {
+            for (rho, z, m) in arc {
+                control.push(Point3::new(r * rho * x, r * rho * y, r * z));
+                weights.push(w * m);
+            }
+        }
+        NurbsSurface::new(kv.clone(), kv, control, weights).expect("an octant")
+    }
+
+    /// A waved rational patch over `[0, r]²`, its knots interior.
+    fn waved(r: f64) -> NurbsSurface<f64> {
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.3, 1.0, 1.0, 1.0], 2).expect("knots");
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for i in 0..4u32 {
+            for j in 0..4u32 {
+                let (x, y) = (f64::from(i) / 3.0, f64::from(j) / 3.0);
+                let z = 0.4 * x * (1.0 - y) - 0.3 * y * y;
+                control.push(Point3::new(r * x, r * y, r * z));
+                weights.push(1.0 + 0.2 * f64::from((i * 4 + j) % 3));
+            }
+        }
+        NurbsSurface::new(kv.clone(), kv, control, weights).expect("a patch")
+    }
+
+    /// **A spline that touches a pole is bounded, and no more loosely than
+    /// it need be**: over an octant of a ball of radius 40ε, `ε·A` and the
+    /// excess hold the shell ε thick over it, which is `ε·A` and 2.5% of it
+    /// more, within a tenth.
+    #[test]
+    fn a_patch_with_a_pole_holds_the_shell_over_it() {
+        let r = 40.0;
+        let chart = Surface::Nurbs(std::sync::Arc::new(octant(r).included::<Interval>()));
+        let area = core::f64::consts::PI * r * r / 2.0;
+        let excess = face_excess(&chart, &[], Interval::from_f64(area), 1.0).expect("bounded");
+        let shell = core::f64::consts::PI / 6.0 * ((r + 1.0f64).powi(3) - r.powi(3));
+        let bound = area + excess;
+        println!("shell {shell}, bound {bound}, ε·A {area}");
+        assert!(bound >= shell, "{bound} is short of {shell}");
+        assert!(bound <= 1.1 * shell, "{bound} is far past {shell}");
+    }
+
+    /// **What a part is charged holds what it charges for**, over parts
+    /// cut down to sixteenths, the ones at the pole among them: at every
+    /// point sampled in a part, the normal stands within the part's angle
+    /// of its axis, the partials are under their sups, and the point lies
+    /// in the ball that holds the part.
+    #[test]
+    fn a_parts_angle_and_ball_hold_what_is_in_it() {
+        let mut angled = 0u32;
+        for net in [octant(1.0), waved(1.0)] {
+            let lifted = net.included::<Interval>();
+            let parts = Parts::of(&lifted).expect("read");
+            let mut open = parts.spans();
+            for _ in 0..4 {
+                open = open
+                    .into_iter()
+                    .flat_map(|part| halved(part, &parts.cell(part)).expect("a wide part is cut"))
+                    .collect();
+            }
+            for part in open {
+                let cell = parts.cell(part);
+                let (_, u, v) = part;
+                let jet = |a: f64, b: f64| {
+                    let at = |(lo, hi): (f64, f64), t: f64| lo + (hi - lo) * t;
+                    net.ders(at(u, a), at(v, b))
+                };
+                let middle = jet(0.5, 0.5).point;
+                let reach = {
+                    let (du, dv) = (u.1 - u.0, v.1 - v.0);
+                    0.5 * (cell.s_u_sup * du + cell.s_v_sup * dv)
+                };
+                let axis = cell.balls[0].cross(&cell.balls[1]).centre.map(|c| c.lo());
+                let axis = geom_core::Vec3::new(axis[0], axis[1], axis[2]);
+                let widest = sine(&cell);
+                angled += u32::from(widest.is_some_and(|s| s <= STEEPEST));
+                for (a, b) in [
+                    (0.1, 0.9),
+                    (0.5, 0.5),
+                    (0.95, 0.05),
+                    (0.99, 0.99),
+                    (0.0, 0.0),
+                ] {
+                    let jet = jet(a, b);
+                    let near = 1.0 + 1e-9;
+                    assert!(
+                        (jet.point - middle).norm() <= reach * near,
+                        "{part:?}: ball"
+                    );
+                    assert!(jet.du.norm() <= cell.s_u_sup * near, "{part:?}: S_u");
+                    assert!(jet.dv.norm() <= cell.s_v_sup * near, "{part:?}: S_v");
+                    let normal = jet.du.cross(jet.dv);
+                    assert!(normal.norm() <= cell.m_sup * near, "{part:?}: area");
+                    if let Some(sin) = widest {
+                        let off = normal.cross(axis).norm();
+                        assert!(
+                            off <= (sin + 1e-9) * normal.norm() * axis.norm()
+                                && normal.dot(axis) > 0.0,
+                            "{part:?}: angle"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(angled > 8, "parts are read by their angle: {angled}");
+    }
+}

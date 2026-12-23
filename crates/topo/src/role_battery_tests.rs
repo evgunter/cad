@@ -312,14 +312,15 @@ fn the_structural_and_certified_role_reads_agree_on_the_battery() {
 /// interval re-derivation**: each body the structural door validates
 /// hands back its certificate, and `AtMost`, `AtLeast` and `Contains`
 /// asked of it against bounds about the body's volume settle to what the
-/// volume says, or stop unsettled, and none refuses. Every line is
-/// printed before the verdicts are compared.
+/// volume says, or stop unsettled, or are undetermined, and none refuses
+/// otherwise. A relation left undetermined holds at the tolerance it is
+/// told. Every line is printed before the verdicts are compared.
 #[test]
 fn predicates_on_a_structural_certificate_settle_to_the_volume() {
-    use crate::props::{SettleVerdict, Stop};
+    use crate::props::{HoldsAt, MassPropsError, SettleVerdict, Stop};
     let tol = Tol::witness();
     let mut wrong = Vec::new();
-    let mut settled = 0usize;
+    let (mut settled, mut undetermined) = (0usize, 0usize);
     for case in bodies::<f64>(tol) {
         let Some(body) = case.body else { continue };
         let Ok(_) = crate::validate::validate_geometric_certificate_structural(&body, tol) else {
@@ -337,6 +338,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
                             format!("AtMost {k}V"),
                             Settle::AtMost {
                                 bound: b,
+                                tolerance: 0.0,
                                 name: "battery_at_most",
                             },
                             Some(v <= b),
@@ -345,6 +347,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
                             format!("AtLeast {k}V"),
                             Settle::AtLeast {
                                 bound: b,
+                                tolerance: 0.0,
                                 name: "battery_at_least",
                             },
                             Some(v >= b),
@@ -368,10 +371,13 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
                 )
                 .collect();
         for (what, settle, truth) in asks {
-            let answer = crate::validate::validate_geometric_certificate_structural(&body, tol)
-                .expect("the structural door validated it above")
-                .measure(settle.within(crate::test_support::pinned_budget()))
-                .map(|m| m.stop);
+            let ask = |settle: Settle<f64>| {
+                crate::validate::validate_geometric_certificate_structural(&body, tol)
+                    .expect("the structural door validated it above")
+                    .measure(settle.within(crate::test_support::pinned_budget()))
+                    .map(|m| m.stop)
+            };
+            let answer = ask(settle);
             let said = match &answer {
                 Ok(Stop::Settled(SettleVerdict::Holds(h))) => format!("Holds({h})"),
                 Ok(stop) => format!("{stop:?}"),
@@ -387,9 +393,30 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
             };
             println!("pred\t{}\t{what}\t{said}", case.name);
             // A body the structural door validated answers every predicate:
-            // it settles or stops, and never refuses.
-            if answer.is_err() {
-                wrong.push(format!("{} {what}: refuses, {said}", case.name));
+            // it settles or stops, or the model does not determine it.
+            match &answer {
+                Err(MassPropsError::Undetermined {
+                    holds_at: HoldsAt::Tolerance(least),
+                    ..
+                }) => {
+                    undetermined += 1;
+                    let mut again = settle;
+                    if let Settle::AtMost { tolerance, .. } | Settle::AtLeast { tolerance, .. } =
+                        &mut again
+                    {
+                        *tolerance = *least;
+                    }
+                    let restated = ask(again);
+                    if restated != Ok(Stop::Settled(SettleVerdict::Holds(true))) {
+                        wrong.push(format!(
+                            "{} {what}: told {least:e}, and there {restated:?}",
+                            case.name
+                        ));
+                    }
+                }
+                Err(MassPropsError::Undetermined { .. }) => undetermined += 1,
+                Err(_) => wrong.push(format!("{} {what}: refuses, {said}", case.name)),
+                Ok(_) => {}
             }
             if let Ok(Stop::Settled(SettleVerdict::Holds(h))) = answer {
                 settled += 1;
@@ -403,6 +430,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
         }
     }
     assert!(settled > 0, "no predicate settled");
+    assert!(undetermined > 0, "no predicate was left undetermined");
     assert!(
         wrong.is_empty(),
         "a predicate settled against the volume:\n{}",

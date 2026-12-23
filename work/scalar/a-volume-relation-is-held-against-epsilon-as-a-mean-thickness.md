@@ -32,8 +32,8 @@ held against ε as a thickness.
    bound on what a move of less than ε can change, and read the widened
    enclosure as a sign is read: with no band, no `Margin::over_lever` and
    no division by the area. What `ε·A` leaves out is bounded and not
-   dropped: on a wire of radius 10ε it is 5% of `ε·A`, and on a ball of
-   that radius 10%. The area's upper end is the one that is read.
+   dropped, by the sum over faces and edges below: no multiple of `ε·A`
+   bounds it. The area's upper end is the one that is read.
 3. An undecided claim says which it is: the model does not fix the volume
    finely enough, with the least tolerance that it would hold at (and the
    ε that would do instead), or the refinement stopped first, as today.
@@ -93,20 +93,19 @@ Its volume can change by 2.645·ε·A (2.641 ± 0.006 by a Monte Carlo count).
 A thinner hair does worse, without limit. So no factor on `ε·A` is a
 bound, and neither is any function of the volume and the area.
 
-**A bound that needs a new measure.** The nearest boundary point of an
-outside point lies inside a face or on an edge, so the change is at most
+**The bound** (`geom_brep::boundary_move`, whose module docs argue it).
+The nearest boundary point of a point within ε of the boundary lies inside
+a face or on an edge, so the change is at most
 
     Σ faces ∫ dA ∫₀^ε |1 + t·κ₁|·|1 + t·κ₂| dt
       + Σ edges (π·ε²·length + (4π/3)·ε³)
 
-with no assumption on the body, on either side. A planar face gives `ε·A`
-and nothing else. Past `ε·A` every term carries ε², so loose upper ends
-do. The edges' lengths have an upper end already
-(`geom::carrier_speed::length_hi`). The faces need a bound on their
-curvature: closed forms on a sphere, a cylinder and a torus, an integral on
-a cone (it has no bound at the apex, and its integral has), and a cell walk
-on a spline (`geom_brep`'s `patch_curvature`, crate-private today, which
-has no bound at a cell whose normal degenerates; there the cell's own box,
-grown by ε, bounds the same volume).
-
-I read the pieces that the bound would use and did not build it.
+with no assumption on the body, on either side. A vertex needs no term: in
+a body at rest each ends an edge, whose tube holds its ball. A planar face
+gives `ε·A` and nothing else. Past `ε·A` every term carries ε², so loose
+upper ends do. The analytic kinds have closed forms (a cone's curvature has
+no bound at the apex, and its integral has). A spline face's curvature is
+not read, since its integral runs to infinity toward a degenerate corner:
+the chart is cut into parts whose normals each stand within an angle θ of
+one axis, which charge `ε·a/cos θ` and a tube round their borders, and a
+part that touches a pole is held in a ball grown by ε.

@@ -1098,7 +1098,6 @@ fn quotient_cells_where(
     let scaled = quotient_weights(n)?;
     let (kv_u, kv_v) = (n.knots_u_f64_interim(), n.knots_v_f64_interim());
     let (held_u, held_v) = (held(kv_u), held(kv_v));
-    let nv = kv_v.control_count();
     let mut out = Vec::new();
     for su in (kv_u.first_span()..=kv_u.last_span()).filter_map(|i| kv_u.span(i)) {
         for sv in (kv_v.first_span()..=kv_v.last_span()).filter_map(|i| kv_v.span(i)) {
@@ -1108,64 +1107,156 @@ fn quotient_cells_where(
                 out.push((at, Vec::new()));
                 continue;
             }
-            let points = on_window(su, sv, |iu, iv| n.control()[iu * nv + iv].to_array());
-            // The span window's first point, or a point in its bracket: an
-            // exact point near the data.
-            let frame = points[0].map(|x| {
-                if x.lo() == x.hi() {
-                    x.lo()
-                } else {
-                    geom::bracket_mid((x.lo(), x.hi()))
-                }
-            });
-            let weights = on_window(su, sv, |iu, iv| Interval::point(scaled[iu * nv + iv]));
-            let (counts, pieces) = cell_second_quotients(
+            let cells = cells_of_block(
+                n,
+                &scaled,
+                (su, sv),
                 (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
-                CellBlock::points_about(&points, &weights, frame),
+                (eu, ev),
                 (splits, splits),
-            )
-            .unwrap_or_else(|| {
-                unreachable!(
-                    "`cell_second_quotients` refused a block it always forms: its refusals \
-                     (geom-core `cell_pieces`, `cell_whole`, `product`) are structural, and \
-                     this block is a span window of a patch of degrees ({}, {}) \
-                     whose `3·max(p, q)` passed the {QUOTIENT_MAX_DEGREE} ceiling above",
-                    kv_u.degree(),
-                    kv_v.degree()
-                )
-            });
-            let cells = pieces
-                .iter()
-                .enumerate()
-                .map(|(k, (first, second))| {
-                    let (iu, iv) = (k / counts.1, k % counts.1);
-                    cell_from(
-                        (
-                            piece_extent(eu, iu, counts.0),
-                            piece_extent(ev, iv, counts.1),
-                        ),
-                        [
-                            signed_box(&first.u),
-                            signed_box(&first.v),
-                            signed_box(&second.uu),
-                            signed_box(&second.uv),
-                            signed_box(&second.vv),
-                        ],
-                        [
-                            certified_sup(&first.u),
-                            certified_sup(&first.v),
-                            first.area.as_ref().map_or(f64::NAN, certified_sup),
-                            first.area.as_ref().map_or(0.0, certified_inf),
-                        ],
-                        [&first.u, &first.v, &second.uu, &second.uv, &second.vv]
-                            .map(|q| Ball::of_vectors(&q.ratio_vectors())),
-                    )
-                })
-                .collect();
+            );
             out.push((at, cells));
         }
     }
     Ok(out)
+}
+
+/// **The quotient statement's cells on one block of `n`**: the control
+/// window of the span cell `su × sv`, read along `axes` (the span whole,
+/// or a part of it) over the extents `(eu, ev)`, on `splits` pieces per
+/// direction, its weights `scaled` ([`quotient_weights`]).
+fn cells_of_block(
+    n: &NurbsSurface<Interval>,
+    scaled: &[f64],
+    (su, sv): (Span<'_>, Span<'_>),
+    axes: (CellAxis<'_, Interval>, CellAxis<'_, Interval>),
+    (eu, ev): ((f64, f64), (f64, f64)),
+    splits: (usize, usize),
+) -> Vec<PatchCell> {
+    let nv = n.knots_v_f64_interim().control_count();
+    let points = on_window(su, sv, |iu, iv| n.control()[iu * nv + iv].to_array());
+    // The span window's first point, or a point in its bracket: an
+    // exact point near the data.
+    let frame = points[0].map(|x| {
+        if x.lo() == x.hi() {
+            x.lo()
+        } else {
+            geom::bracket_mid((x.lo(), x.hi()))
+        }
+    });
+    let weights = on_window(su, sv, |iu, iv| Interval::point(scaled[iu * nv + iv]));
+    let (counts, pieces) = cell_second_quotients(
+        axes,
+        CellBlock::points_about(&points, &weights, frame),
+        splits,
+    )
+    .unwrap_or_else(|| {
+        unreachable!(
+            "`cell_second_quotients` refused a block it always forms: its refusals \
+             (geom-core `cell_pieces`, `cell_whole`, `product`) are structural, and \
+             this block is a span window of a patch of degrees ({}, {}) \
+             whose `3·max(p, q)` passed the {QUOTIENT_MAX_DEGREE} ceiling above",
+            su.degree(),
+            sv.degree()
+        )
+    });
+    pieces
+        .iter()
+        .enumerate()
+        .map(|(k, (first, second))| {
+            let (iu, iv) = (k / counts.1, k % counts.1);
+            cell_from(
+                (
+                    piece_extent(eu, iu, counts.0),
+                    piece_extent(ev, iv, counts.1),
+                ),
+                [
+                    signed_box(&first.u),
+                    signed_box(&first.v),
+                    signed_box(&second.uu),
+                    signed_box(&second.uv),
+                    signed_box(&second.vv),
+                ],
+                [
+                    certified_sup(&first.u),
+                    certified_sup(&first.v),
+                    first.area.as_ref().map_or(f64::NAN, certified_sup),
+                    first.area.as_ref().map_or(0.0, certified_inf),
+                ],
+                [&first.u, &first.v, &second.uu, &second.uv, &second.vv]
+                    .map(|q| Ball::of_vectors(&q.ratio_vectors())),
+            )
+        })
+        .collect()
+}
+
+/// **A patch read part by part**: the quotient statement
+/// ([`quotient_cells_where`]) on any part of a span cell, for a reader
+/// that cuts a chart where its own question needs it cut and nowhere
+/// else (a pole's rows, halved toward the pole).
+///
+/// A part is a box inside one span cell, so no part crosses a knot, and
+/// a crease of any multiplicity is the border of two parts.
+pub(crate) struct Parts<'n> {
+    n: &'n NurbsSurface<Interval>,
+    scaled: Vec<f64>,
+    held: (Vec<Interval>, Vec<Interval>),
+}
+
+impl<'n> Parts<'n> {
+    /// `n`, ready to be read.
+    ///
+    /// # Errors
+    ///
+    /// [`PatchBoundError::DegreeZero`], [`PatchBoundError::NonPositiveWeight`],
+    /// [`PatchBoundError::DegreeAboveCeiling`].
+    pub(crate) fn of(n: &'n NurbsSurface<Interval>) -> Result<Self, PatchBoundError> {
+        let (kv_u, kv_v) = (n.knots_u_f64_interim(), n.knots_v_f64_interim());
+        if kv_u.degree() == 0 || kv_v.degree() == 0 {
+            return Err(PatchBoundError::DegreeZero);
+        }
+        Ok(Self {
+            n,
+            scaled: quotient_weights(n)?,
+            held: (held(kv_u), held(kv_v)),
+        })
+    }
+
+    /// The span cells the parts lie in, in order.
+    pub(crate) fn spans(&self) -> Vec<SpanCell> {
+        let (kv_u, kv_v) = (self.n.knots_u_f64_interim(), self.n.knots_v_f64_interim());
+        let along = |kv: &KnotVector| -> Vec<(usize, (f64, f64))> {
+            (kv.first_span()..=kv.last_span())
+                .filter_map(|i| kv.span(i))
+                .map(|s| (s.index(), span_extent(kv, s.index())))
+                .collect()
+        };
+        let vs = along(kv_v);
+        along(kv_u)
+            .into_iter()
+            .flat_map(|(iu, eu)| vs.iter().map(move |&(iv, ev)| ((iu, iv), eu, ev)))
+            .collect()
+    }
+
+    /// The patch's bounds on the part `part.1 × part.2` of the span cell
+    /// `part.0`.
+    pub(crate) fn cell(&self, part: SpanCell) -> PatchCell {
+        let ((iu, iv), eu, ev) = part;
+        let (kv_u, kv_v) = (self.n.knots_u_f64_interim(), self.n.knots_v_f64_interim());
+        let (Some(su), Some(sv)) = (kv_u.span(iu), kv_v.span(iv)) else {
+            unreachable!("a part names a span cell `spans` gave")
+        };
+        let ends = |(lo, hi): (f64, f64)| (Interval::point(lo), Interval::point(hi));
+        let axes = (
+            CellAxis::Part(su, &self.held.0, ends(eu)),
+            CellAxis::Part(sv, &self.held.1, ends(ev)),
+        );
+        let mut cells = cells_of_block(self.n, &self.scaled, (su, sv), axes, (eu, ev), (1, 1));
+        let Some(cell) = cells.pop() else {
+            unreachable!("a block read whole is one cell")
+        };
+        cell
+    }
 }
 
 /// **The span cells of a chart the quotient statement reads**, in order,

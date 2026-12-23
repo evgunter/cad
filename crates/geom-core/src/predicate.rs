@@ -1335,8 +1335,7 @@ impl<T: crate::real::Real> Margin<T> {
     /// lever that scales it — a ring run's Newell area over its
     /// perimeter (`2A/P`, the run's mean width), a chart-orientation
     /// area `a×b·n̂` over its radius, a crossing determinant over its
-    /// straddle height — or a signed volume (m³) over the surface area
-    /// that levers it (`V/A`, a body's mean thickness) — is the point
+    /// straddle height — is the point
     /// displacement the measure subtends at that lever. Exactly zero
     /// when the measure is exactly zero, so non-strict pass directions
     /// are unmoved.

@@ -185,6 +185,7 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
     let truth = 2.0 * s * delta * s;
     let asked = topo::Settle::AtMost {
         bound: truth,
+        tolerance: 0.0,
         name: "sign_walk_plus_v_undecided",
     }
     .within(topo::test_support::pinned_budget());
@@ -656,7 +657,7 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
 
 /// **A DECIDING PREDICATE WALKS A QUADRATURE FACE PAST ROUND 0** — the
 /// measurement door (`[tolerance.measure]`, through
-/// [`topo::test_support::measure_to`]) asked a relation of the two-section
+/// [`topo::test_support::measure_to`]) asked a claim of the two-section
 /// arc loft at `1e7·ε`, whose rational wall is a quadrature face. The
 /// posture is the scale's alone, so it holds at every ε.
 ///
@@ -665,17 +666,19 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
 /// - A bound `1e-5` of the volume above it straddles at round 0, so the
 ///   walk REFINES, and then settles `≤` as holding on a narrower
 ///   enclosure.
-/// - The volume itself, its closed form `(3 + π/2)·s³`, is the
-///   threshold: the walk refines while the enclosure straddles the band
-///   and STOPS IN IT (`Stop::Band`) on a narrower enclosure, where no
-///   narrower one decides it. (A measured midpoint is no threshold: an
-///   enclosure narrower than the one it was read from can lie wholly on
-///   one side of it.)
+/// - The volume itself, its closed form `(3 + π/2)·s³`, held to within
+///   nothing, is what the model does not determine: the walk refines
+///   while a narrower enclosure could decide the claim and refuses
+///   `Undetermined` on a narrower one than round 0's, with what a move of
+///   less than ε changes and no stop, since refining further decides
+///   nothing. (A measured midpoint is no threshold: an enclosure narrower
+///   than the one it was read from can lie wholly on one side of it.)
+/// - The same claim at the tolerance the refusal names HOLDS.
 ///
 /// Each ask is recorded under the relation's name, so the walks that
 /// refine record more of it than the one that settles at round 0.
 #[test]
-fn a_relation_refines_a_quadrature_face_and_settles_or_stops_in_the_band() {
+fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
     use topo::{Settle, SettleVerdict, Stop};
     let tol = Tol::witness();
     let s = 1.0e7 * tol.get().eps;
@@ -694,10 +697,19 @@ fn a_relation_refines_a_quadrature_face_and_settles_or_stops_in_the_band() {
     )
     .volume;
     let name = "sign_walk_plus_v_relation";
-    let ask = |bound: f64| {
+    let count = |bound: f64, tolerance: f64| {
         let bracket = geom_core::k_stats::Bracket::open();
-        let measured = topo::test_support::measure_to(&body, Settle::AtMost { bound, name }, tol)
-            .unwrap_or_else(|refusal| panic!("the door measures the loft: {refusal}"));
+        let settle = Settle::AtMost {
+            bound,
+            tolerance,
+            name,
+        };
+        // Raw door: the refusal is a subject of the row.
+        let measured = topo::test_support::measure_unvalidated(
+            &body,
+            tol,
+            settle.within(topo::test_support::pinned_budget()),
+        );
         let recorded = bracket.finish();
         let asked = recorded
             .verdicts
@@ -709,16 +721,22 @@ fn a_relation_refines_a_quadrature_face_and_settles_or_stops_in_the_band() {
                 .iter()
                 .filter(|e| e.predicate() == name)
                 .count();
-        let (stop, e) = measured;
-        (stop, e.volume_hi - e.volume_lo, asked)
+        (measured, asked)
     };
-    let (stop, round_zero, asked_once) = ask(10.0 * v);
+    let ask = |bound: f64, tolerance: f64| {
+        let (measured, asked) = count(bound, tolerance);
+        let measured =
+            measured.unwrap_or_else(|refusal| panic!("the door measures the loft: {refusal}"));
+        let e = measured.enclosure.enclosure();
+        (measured.stop, e.volume_hi - e.volume_lo, asked)
+    };
+    let (stop, round_zero, asked_once) = ask(10.0 * v, 0.0);
     assert_eq!(
         stop,
         Stop::Settled(SettleVerdict::Holds(true)),
         "a bound ten times over"
     );
-    let (stop, near, asked_near) = ask(v * (1.0 + 1.0e-5));
+    let (stop, near, asked_near) = ask(v * (1.0 + 1.0e-5), 0.0);
     assert_eq!(
         stop,
         Stop::Settled(SettleVerdict::Holds(true)),
@@ -728,15 +746,25 @@ fn a_relation_refines_a_quadrature_face_and_settles_or_stops_in_the_band() {
         near < round_zero,
         "it refined past round 0: width {near:e} against round 0's {round_zero:e}"
     );
-    let (stop, at, asked_at) = ask((3.0 + core::f64::consts::FRAC_PI_2) * s.powi(3));
+    let truth = (3.0 + core::f64::consts::FRAC_PI_2) * s.powi(3);
+    let (measured, asked_at) = count(truth, 0.0);
+    let (at, least) = match measured {
+        Err(topo::MassPropsError::Undetermined {
+            volume: (lo, hi),
+            holds_at: topo::HoldsAt::Tolerance(least),
+            ..
+        }) => (hi - lo, least),
+        other => panic!("the volume itself is decided by no enclosure: {other:?}"),
+    };
+    let (stop, ..) = ask(truth, least);
     assert_eq!(
         stop,
-        Stop::Band,
-        "the volume itself is decided by no enclosure"
+        Stop::Settled(SettleVerdict::Holds(true)),
+        "within what it is told"
     );
     assert!(
         at < round_zero,
-        "it refined past round 0 before stopping in the band: width {at:e} against \
+        "it refined past round 0 before it gave the claim up: width {at:e} against \
          round 0's {round_zero:e}"
     );
     assert!(

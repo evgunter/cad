@@ -1268,6 +1268,24 @@ fn mass_props_errors() -> Vec<MassPropsError> {
         },
         MassPropsError::Budget { readings: 0.5 },
         MassPropsError::EmptyContains,
+        MassPropsError::NegativeTolerance {
+            tolerance: geom_core::MarginDiag::value(-1e-7),
+        },
+        MassPropsError::Undetermined {
+            volume: (1.0, 1.0),
+            change: 6e-9,
+            holds_at: crate::HoldsAt::Tolerance(6e-9),
+            eps: None,
+        },
+        MassPropsError::Undetermined {
+            volume: (1.0, 1.0),
+            change: 6e-9,
+            holds_at: crate::HoldsAt::Range {
+                lo: 1.0 - 6e-9,
+                hi: 1.0 + 6e-9,
+            },
+            eps: Some(1e-10),
+        },
         MassPropsError::Poisoned { cause: diag() },
         MassPropsError::Undecided {
             volume: (-1e-9, 1e-9),
