@@ -11814,6 +11814,65 @@ mod properties_pane_tests {
         assert!(screen.contains_rect(hover), "{hover:?} in {screen:?}");
     }
 
+    /// **A tool window covers a stand-in's caption**, whichever was shown
+    /// first.
+    #[test]
+    fn a_tool_window_covers_a_stand_ins_caption() {
+        for window_first in [true, false] {
+            let window = egui::vec2(900.0, 500.0);
+            let mut driven = failing(window, usize::from(!window_first), 0);
+            driven.app.checks_shown = window_first;
+            shot(&mut driven, 1.0, 1.0);
+            if window_first {
+                let fresh = failing(window, 1, 0);
+                driven.app = fresh.app;
+            }
+            driven.app.checks_shown = true;
+            shot(&mut driven, 1.0, 1.0);
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
+            let first = |said: &str| painted.iter().position(|run| run.starts_with(said));
+            let caption = first("showing ").expect("the premise: a caption");
+            let title = first("Checks").expect("the premise: the window");
+            assert!(caption < title, "window first: {window_first}, {painted:?}");
+        }
+    }
+
+    /// **The hover of a line too long for a low window scrolls to its
+    /// last name**, the pointer on it.
+    #[test]
+    fn the_overflow_lines_hover_scrolls_in_a_low_window() {
+        let window = egui::vec2(1000.0, 160.0);
+        let mut driven = failing(window, 0, 30);
+        let names: Vec<String> = (0..30)
+            .map(|i| format!("a long name for an intake manifold runner {i}"))
+            .collect();
+        label_failures(&mut driven, &names);
+        let drawn = shot(&mut driven, 1.0, 1.0);
+        let count = drawn.line.clone().expect("the premise: an overflow line");
+        let row = *drawn.areas.last().expect("the line's area");
+        driven.quiet();
+        let hover = |painted: Vec<(String, egui::Rect)>| {
+            let said = painted
+                .into_iter()
+                .find(|(run, _)| run.starts_with(&count) && *run != count);
+            said.expect("the hover").1
+        };
+        let at = hover(driven.hovered(row.left_center() + egui::vec2(30.0, 0.0)));
+        assert!(at.bottom() > window.y, "the premise: too long, {at:?}");
+        let on = egui::pos2(at.center().x, window.y / 2.0);
+        driven.hovered(on);
+        for _ in 0..30 {
+            driven.frame(vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -100.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+        }
+        let end = hover(driven.hovered(on));
+        assert!(end.bottom() <= window.y, "{end:?} in {window:?}");
+    }
+
     /// **A stand-in's caption lies under every callout by every route**,
     /// though the caption is drawn first in one and a callout in another.
     #[test]
