@@ -1,0 +1,38 @@
+# Review brief: PR @@N@@, a length short of its bound holds, however near
+
+- **The PR:** @@N@@, branch `scalar/a-value-on-the-allowed-side-of-its-bound`, FROZEN HEAD `@@HEAD@@`. Diff: `git diff @@BASE@@...@@HEAD@@`; compare with main at `@@BASE@@`. The PR body is the author's account, and what it says ran is a claim.
+- **Unit row:** `work/scalar/a-value-on-the-allowed-side-of-its-bound-gets-no-verdict.md` (on the branch).
+- **Implementer brief**, on `scalar/briefs`: `a-value-on-the-allowed-side-of-its-bound.md`.
+- **Tier:** SINGLE, letter M, FULL. A wrong "holds" here tells an author that a part clears when it does not.
+- **Ratified text:** `docs/DESIGN.md` `[verdicts.bound]` (Ev, 2026-12-23) and `[verdicts.consumers]`; `docs/ERROR-DESIGN.md` E6.
+- **Your rows** go on `scalar/review-allowed-side`, pushed. Commits there carry no trailer of any kind, the attribution lines of your session's reminder included. Your report names no model.
+
+## Claims to falsify
+
+Each is my belief about the head, not a finding.
+
+1. **The door answers as the clause says, at every scalar.** Holds where no member is more than ε past, fails where every member is K·ε or more past, undecided between, with the ends on the side the clause puts them. Try `f64`, `Probe`, `Interval` (points, boxes, one-sided infinities, poison), a dual over each, and `Sym`. `past_zero` is a `min`: what does it do to a dual's derivative, and does anything read it?
+2. **No definite answer of the old door flips**, and what the new one leaves undecided carries the old refusal whole: its margin, its word on subdivision, its recourse.
+3. **One answer is one entry on the log.** The certified lane compares verdicts exactly with the witness's (E6). A witness well inside its limit, and a box about it that reaches the limit or a little past it, must certify as one leaf. So Holds has to log one thing by every path (well inside, at the limit, and settled by the second reading) and at every scalar. Check it end to end, on an assertion in a document replayed over a box, and not only on the door.
+4. **`=` is unmoved**, and is exactly both one-sided claims at once.
+5. **`Ask::read_at`'s table is right in every cell**, for `≥`, `≤`, the strict question, and a range (`Within` both ends). Swap one cell at a time: does a row go red for each?
+6. **A lower bound on a gap proves only `Clear`.** Support, depth and radial gap go through the same table now, against a non-strict question. For `≥ c` a lower bound that is up to ε short of `c` clears the pair: is that right for the separation itself, at each of the three, with their pads? For `≤ c` a lower bound definitely past `c` clears it: the same question.
+7. **The strict question is what it was.** Self-intersection keeps the band on both sides: at the sweep, on its lower bounds, and in the verifier. Compare the decisions of base and head on bodies that ask it (at-rest gates, an embedding walk): the log should be the same entry for entry.
+8. **`least_distance` and `min_separation` are unmoved.**
+9. **The budget.** A `≥` at or just inside the true gap burned its pairs before. It should now hold at little cost. Time a few poses, base against head, over a box as well as at a point, and look for one that got slower.
+10. **`≤` over a box.** `BoxDependent` is still raised where the enclosure reaches from the bound to more than ε past it. Is its new text true of every enclosure that raises it? Can one be raised where every member holds?
+11. **What an author reads.** The text of an undecided claim now says that the value is *past* its bound. Is that true wherever it is said, `=` included, and for an enclosure that also reaches the allowed side?
+12. **Other places that hold a value against a limit an author stated.** The unit names two. Search for a third (a radius against a stated least, an angle, a tool's own claim) that still reads both sides of the band.
+13. **The moved pins** (`m10_5_clearance_interval`, `m10_6_…`) say more after the move, not less: each old pose is kept with its new answer.
+14. **Docs say what the code does**, `docs/predicate-dimension-audit.md` and the crates' READMEs included, and the clause's *Not yet* is gone and nothing else of the clause changed.
+
+## Out of scope
+
+A claim on a volume (its own unit, being built), and the thickness of a body. Report a defect there as a NOTE.
+
+## Running things
+
+- Do not wait for hosted jobs.
+- Leave out the seven `a_rod_crossing_a_cones_side_at_a_tangency` tests (28 to 53 minutes each) and `every_poked_crowns_crossing_faces_are_never_read_embedded` (over an hour). The parity rows (`the_lanes_record_alike_at_the_nominal_interval`) need `RUST_MIN_STACK=8388608`; leave `cut_cylinder`, `die_composed_tour` and `loft_prism` out.
+- Build with `CARGO_INCREMENTAL=0`, one target directory for each tree, and fewer jobs if a build is killed.
+- Aim to report within about an hour and a half. If a claim is not settled by then, say so and what would settle it.
