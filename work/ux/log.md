@@ -3264,3 +3264,10 @@ beside 9792 at 2030ab228f. Owed at the merges:
   and saves it back. It has never run in Actions, so dispatch it once merged.
 - 9815: undo keeps what each press replaced as the selection, except for a
   step read back from disk.
+
+**00:03Z. PR 9837 (`ux/callouts-measured-first`, P2) is open and in review** at
+8154cac493, with the reviewer whose finding it answers. Every size is known
+before anything is placed, in one pass. It closes
+`a-callout-never-drawn-is-placed-at-a-guess` and
+`which-failures-get-a-callout-depends-on-the-window-you-came-from` when it
+merges.
