@@ -310,7 +310,7 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
         decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
         diag,
     };
-    let sign = |name: &'static str, m: T| decide(name, Margin::of(m), band);
+    let sign = |name: InteriorCutRead, m: T| decide(name, Margin::of(m), band);
     // Each cut-in's circle, by its face: another cut on that face must not
     // run along it either. At exactness no candidate lies in another
     // cut-in circle's plane (the doc above says why), so this is expected
@@ -382,11 +382,11 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
         let off_sections = |k: Vec3<T>| -> Result<bool, Indeterminate> {
             for &(at, n) in &planes {
                 if sign(
-                    InteriorCutRead::MeridianSectionParallel.key(),
+                    InteriorCutRead::MeridianSectionParallel,
                     n.cross(k).norm(),
                 )? == Sign::Zero
                     && sign(
-                        InteriorCutRead::MeridianSectionOffset.key(),
+                        InteriorCutRead::MeridianSectionOffset,
                         n.dot(center - at),
                     )? == Sign::Zero
                 {
@@ -440,7 +440,7 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
             }
             CutSection::Loop { toward, .. } => {
                 let k = axis.cross(toward);
-                if sign(InteriorCutRead::Meridian.key(), k.norm()).map_err(esc)? != Sign::Positive {
+                if sign(InteriorCutRead::Meridian, k.norm()).map_err(esc)? != Sign::Positive {
                     return Ok(None);
                 }
                 if !off_sections(k.normalize()).map_err(esc)? {
@@ -475,7 +475,7 @@ fn meridian_reads<T: Decide>(
     off_sections: &impl Fn(Vec3<T>) -> Result<bool, Indeterminate>,
     sign: impl Fn(&'static str, T) -> Result<Sign, Indeterminate>,
 ) -> Result<Option<Vec3<T>>, Indeterminate> {
-    if sign(InteriorCutRead::Meridian.key(), k.norm())? != Sign::Positive {
+    if sign(InteriorCutRead::Meridian, k.norm())? != Sign::Positive {
         return Ok(None);
     }
     let unit = k.normalize();
@@ -497,11 +497,11 @@ pub(super) fn circle_meridian<T: Decide>(
     sign: impl Fn(&'static str, T) -> Result<Sign, Indeterminate>,
 ) -> Result<Option<Vec3<T>>, Indeterminate> {
     let k = axis.cross(foot - center);
-    if sign(InteriorCutRead::Meridian.key(), k.norm())? != Sign::Zero {
+    if sign(InteriorCutRead::Meridian, k.norm())? != Sign::Zero {
         return Ok(Some(k));
     }
     let k = axis.cross(foot + u_ref * rho - center);
-    Ok((sign(InteriorCutRead::Meridian.key(), k.norm())? != Sign::Zero).then_some(k))
+    Ok((sign(InteriorCutRead::Meridian, k.norm())? != Sign::Zero).then_some(k))
 }
 
 /// Why a meridian plane's chord of a cut circle is not read
@@ -537,7 +537,7 @@ pub(super) fn meridian_chord<T: Decide>(
     sign: impl Fn(&'static str, T) -> Result<Sign, Indeterminate>,
 ) -> Result<Result<[Point3<T>; 2], ChordMiss>, Indeterminate> {
     let across = normal.cross(k);
-    if sign(InteriorCutRead::SectionMeridian.key(), across.norm())? == Sign::Zero {
+    if sign(InteriorCutRead::SectionMeridian, across.norm())? == Sign::Zero {
         return Ok(Err(ChordMiss::InItsPlane));
     }
     let e = across.normalize();
@@ -549,7 +549,7 @@ pub(super) fn meridian_chord<T: Decide>(
         let w = k - n * n.dot(k);
         let w2 = w.dot(w);
         let half2 = rho.powi(2) - d.powi(2) / w2;
-        if sign(InteriorCutRead::MeridianCrosses.key(), half2 / rho)? != Sign::Positive {
+        if sign(InteriorCutRead::MeridianCrosses, half2 / rho)? != Sign::Positive {
             return Ok(Err(ChordMiss::NotTwice));
         }
         let (mid, half) = (foot - w * (d / w2), half2.sqrt());
@@ -557,7 +557,7 @@ pub(super) fn meridian_chord<T: Decide>(
     };
     let h = k.cross(axis);
     for p in crossings {
-        if sign(InteriorCutRead::Half.key(), h.dot(p - center))? != Sign::Positive {
+        if sign(InteriorCutRead::Half, h.dot(p - center))? != Sign::Positive {
             return Ok(Err(ChordMiss::OffHalf));
         }
     }

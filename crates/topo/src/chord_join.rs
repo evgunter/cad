@@ -2346,11 +2346,11 @@ fn arc_leaving_as<T: Decide>(
     let conic_lever = conic.lever().projected();
     let (name, margin) = match leave.datum {
         Datum::Germ => (
-            ChordJoinRead::ArcLeaveGerm.key(),
+            ChordJoinRead::ArcLeaveGerm,
             Margin::levered(along, conic_lever),
         ),
         Datum::Section => (
-            ChordJoinRead::ArcLeaveSection.key(),
+            ChordJoinRead::ArcLeaveSection,
             Margin::levered(along, geom_brep::curvature_lever_arm(wall, p1).projected()),
         ),
     };
@@ -7581,24 +7581,15 @@ mod tests {
     /// 3. **A copy in another crate.** The count is scoped to
     ///    `topo/src`; `crate::validate::decide` is `pub(crate)`, so a
     ///    foreign crate would have to call `geom_core`'s directly.
-    /// 4. **A `const` decided outside the file that declares it.** A
-    ///    rung's spellings are its literal and the consts its file
-    ///    declares to hold it, read per file.
     #[test]
     fn the_chord_arc_rung_is_decided_in_one_place() {
         let files = crate::source_walk::crate_sources();
         // Assembled rather than spelled, so this file is subject to the
         // count like any other.
         for (rung, home) in [
-            (format!("\"chord_{}_germ\"", "arc_leave"), "chord_join.rs"),
-            (
-                format!("\"chord_{}_section\"", "arc_leave"),
-                "chord_join.rs",
-            ),
-            (
-                format!("\"split_join_{}\"", "conic_heading"),
-                "splitting/join.rs",
-            ),
+            (format!("ChordJoinRead::{}", "ArcLeaveGerm"), "chord_join.rs"),
+            (format!("ChordJoinRead::{}", "ArcLeaveSection"), "chord_join.rs"),
+            (format!("SplitJoinRead::{}", "ConicHeading"), "splitting/join.rs"),
         ] {
             let home = crate::source_walk::src_root().join(home);
             assert!(
@@ -7609,29 +7600,17 @@ mod tests {
             let mut sites = 0;
             for path in &files {
                 let text = std::fs::read_to_string(path).expect("a readable source file");
-                // The rung is spelled as its literal or as a `const` the
-                // file declares to hold it.
-                let mut spellings = vec![rung.clone()];
-                spellings.extend(text.lines().filter_map(|line| {
-                    let decl = line.trim().split_once("const ")?.1;
-                    let (name, value) = decl.split_once(':')?;
-                    value
-                        .contains(&format!("= {rung};"))
-                        .then(|| name.trim().to_owned())
-                }));
+                let code = test_utils::source::code_only(&text);
                 // DECIDE sites, counted on a whitespace-stripped copy so
                 // a call broken across lines counts the same as an
                 // inline one.
-                let stripped: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-                for spelling in &spellings {
-                    sites += stripped.matches(&format!("decide({spelling}")).count();
-                    // A rung chosen from a `match` and decided under a
-                    // bound name still counts: its spelling lives in its
-                    // home.
-                    sites += stripped.matches(&format!("=>({spelling},")).count();
-                }
+                let stripped: String = code.chars().filter(|c| !c.is_whitespace()).collect();
+                sites += stripped.matches(&format!("decide({rung},")).count();
+                // A rung chosen from a `match` and decided under a bound
+                // name still counts: its spelling lives in its home.
+                sites += stripped.matches(&format!("=>({rung},")).count();
                 assert!(
-                    path == &home || !text.contains(rung.as_str()),
+                    path == &home || !code.contains(rung.as_str()),
                     "{} names {rung}: the chord's arc has been re-forked out of {}, which \
                      must hold the only one. Call `arc_leaving_as` instead.",
                     path.display(),

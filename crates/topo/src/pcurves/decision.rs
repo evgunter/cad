@@ -2167,7 +2167,7 @@ pub(super) fn near_pole_gap_closes<T: Decide>(
         .flatten()
         .filter(|m| !orbit.offsets().any(|o| o == *m));
     let tried = orbit.offsets().chain(bracket);
-    match first_within(PcurveJointRead::PoleGap.key(), tried, band, |&m| {
+    match first_within(PcurveJointRead::PoleGap, tried, band, |&m| {
         Margin::metered_sup(gap - step.times(m), arm)
     }) {
         Ok(Some(m)) => NearRead::Closes(m),
