@@ -9,7 +9,7 @@
 
 ## The review
 
-- Reported 2026-12-23T12:28:50Z. Served by Fable 5.2. Token figures follow once the session is idle.
+- Reported 2026-12-23T12:28:50Z. Served by Fable 5.2. Tokens: in 109, out 98,613, cache write 260,166, cache read 13,547,992 (an addendum on claim 5 included, 12:29:42Z, by reading only).
 - **APPROVE-WITH-FIXES: 0 MAJOR / 4 MINOR / 4 NOTE on the unit**, 16 style findings. Report: `PR-10052-R1.md`. It also raised one MAJOR on main (DEMONSTRATED: a parallel leg by the crest reads a spline edge off its torus on the wrong side), and says itself that it is not this PR's. The unit files that shape as a row, as unseen. So no MAJOR was raised on the unit, and the second review does not run.
 - It executed: about 330,000 readings on the head against main, two bound samplings, nine mutants, a door-level spline probe.
 - Rubric: 4 / 3 / 3.
