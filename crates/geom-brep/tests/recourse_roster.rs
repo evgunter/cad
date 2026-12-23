@@ -280,6 +280,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("HELD_ONE_PIECE"),
     NameCarrier::Const("HULL"),
     NameCarrier::Const("NODE_RAY"),
+    NameCarrier::Const("LEG_CLEAR"),
+    NameCarrier::Const("END_CLEAR"),
     NameCarrier::Const("OFFSET"),
     NameCarrier::Const("ONE_CURVE"),
     NameCarrier::Const("PARALLEL"),
