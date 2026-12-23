@@ -213,8 +213,9 @@ const SPEED_PIECE_SPLITS: usize = 32;
 pub(crate) struct SpanMemo {
     enclosures: Table<[u64; 2], Option<Point3<Interval>>>,
     derivs: Table<[u64; 2], Option<Vec3<Interval>>>,
-    /// The cover over a window, as its nearest from a point is read.
-    covers: Table<[u64; 4], Arc<Pieced<Interval>>>,
+    /// The cover over a window, as its nearest from a point is read, by
+    /// the window's two ends as stored ([`Interval::repr_bits`]).
+    covers: Table<[(u64, u64, u8); 2], Arc<Pieced<Interval>>>,
 }
 
 /// A curve and a plan chain to apply to its net
@@ -2244,24 +2245,17 @@ impl NurbsCurve3<Interval> {
         {
             return Arc::new(read());
         }
-        let ends = [window.lo, window.hi];
-        // Two ends with one pair of bounds are one key only where both are
-        // certified: an uncertified one refuses what a certified one reads.
         let mutant = std::env::var("RW_KEY").unwrap_or_default();
-        if mutant != "cert" && !ends.iter().all(|x| x.is_certified()) {
-            return Arc::new(read());
-        }
-        use geom_core::real::Bounds as _;
-        let [lo, hi] = ends;
+        let [lo, hi] = [window.lo, window.hi].map(Interval::repr_bits);
         kept(
             self.spans.as_deref(),
             |m| &m.covers,
             match mutant.as_str() {
-                "nolow" => [0.0, 0.0, hi.lo(), hi.hi()],
-                "lower" => [lo.lo(), 0.0, hi.lo(), 0.0],
-                _ => [lo.lo(), lo.hi(), hi.lo(), hi.hi()],
-            }
-            .map(f64::to_bits),
+                "nolow" => [(0, 0, 0), hi],
+                "lower" => [(lo.0, 0, lo.2), (hi.0, 0, hi.2)],
+                "cert" => [(lo.0, lo.1, 0), (hi.0, hi.1, 0)],
+                _ => [lo, hi],
+            },
             || Arc::new(read()),
         )
     }
