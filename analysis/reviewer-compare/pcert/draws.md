@@ -37,3 +37,6 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 
 - Implementation report 12:23:57Z, by the lane that carried PR 10002, dispatched 05:00:54Z.
 - Reviewer session `session_013mPGJ6HFjqLLa8BUZdJ4j1` created 12:24:54Z, on `f459ad388`.
+- Report 13:15:57Z, started about 12:25:50Z. APPROVE-WITH-FIXES, 1 MAJOR / 4 MINOR / 2 NOTE, 11 style. Ratings 3 / 3 / 3. Kept probes: `9e96b6499` on `pcert/review-10073`.
+- MAJOR (a shared row's image on a plane is not restated by a reversal; DEMONSTRATED, on main as well): TAKEN. m1, m3 (DEMONSTRATED), m2, m4 (BY-INSPECTION): TAKEN. n1 ARGUED DOWN (the result is right; documented). n2 TAKEN. Style: S1, S2, S3, S4, S5, S8, S9, S10, S11 TAKEN, S6 if easy; S7 ARGUED DOWN.
+- Fix pass to the implementer's session at 13:17Z, with the merge of main.
