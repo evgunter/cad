@@ -1468,6 +1468,25 @@ impl ChartEscape {
     }
 }
 
+/// An escape past `chart`'s rectangle, in each channel, as metres at the
+/// chart's sup arms, rounded up; zero for none. The arms are read once, and
+/// only for an escape.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: the metre of limb 2's hold
+fn escape_meter<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> impl Fn((f64, f64)) -> f64 {
+    let at = |x: f64| Interval::from_bounds(x, x);
+    let arms = core::cell::OnceCell::new();
+    move |(over_u, over_v)| {
+        if (over_u, over_v) == (0.0, 0.0) {
+            return 0.0;
+        }
+        let &(arm_u, arm_v) = arms.get_or_init(|| {
+            let (arm_u, arm_v) = chart.stretch_sup();
+            (arm_u.get().hi(), arm_v.get().hi())
+        });
+        (at(arm_u) * at(over_u) + at(arm_v) * at(over_v)).hi()
+    }
+}
+
 /// `chart`'s knot rectangle, `[u, v]`: the largest every member of an
 /// enclosed domain holds, so an escape past it is never understated.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: the rectangle limb 2 holds an image to
@@ -1496,16 +1515,7 @@ pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
     chart: &NurbsSurface<T>,
     band: Band,
 ) -> Result<ChartEscape, SsiError> {
-    let at_up = |x: f64| Interval::from_bounds(x, x);
-    // The chart's sup arms, read once and only where the image escapes.
-    let arms = core::cell::OnceCell::new();
-    let metered = |(over_u, over_v): (f64, f64)| {
-        let &(arm_u, arm_v) = arms.get_or_init(|| {
-            let (arm_u, arm_v) = chart.stretch_sup();
-            (arm_u.get().hi(), arm_v.get().hi())
-        });
-        (at_up(arm_u) * at_up(over_u) + at_up(arm_v) * at_up(over_v)).hi()
-    };
+    let metered = escape_meter(chart);
     let closes = [crate::ChartAxis::U, crate::ChartAxis::V]
         .map(|axis| core::cell::LazyCell::new(move || crate::spline_net_closes(chart, axis, band)));
     let domain = rectangle(chart);
@@ -1524,11 +1534,7 @@ pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
         // A channel nothing escaped in was never asked, and is read on the
         // rectangle, where the two readings are one.
         closed: closes.map(|closes| core::cell::LazyCell::get(&closes).copied().unwrap_or(false)),
-        reach: if over == (0.0, 0.0) {
-            0.0
-        } else {
-            metered(over)
-        },
+        reach: metered(over),
         escaped,
         domain,
     })
@@ -1547,14 +1553,7 @@ pub(crate) fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
     chart: &NurbsSurface<T>,
     band: Band,
 ) -> Option<f64> {
-    let at_up = |x: f64| Interval::from_bounds(x, x);
-    let metered = |(over_u, over_v): (f64, f64)| {
-        if (over_u, over_v) == (0.0, 0.0) {
-            return 0.0;
-        }
-        let (arm_u, arm_v) = chart.stretch_sup();
-        (at_up(arm_u.get().hi()) * at_up(over_u) + at_up(arm_v.get().hi()) * at_up(over_v)).hi()
-    };
+    let metered = escape_meter(chart);
     let open = [crate::ChartAxis::U, crate::ChartAxis::V].map(|axis| {
         core::cell::LazyCell::new(move || !crate::spline_net_closes(chart, axis, band))
     });

@@ -605,7 +605,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
-        40,
+        42,
         10,
         "The 10 that ask are the chart tube's span-hull window (`span_hulls` refuses \
          either window hull by name before padding it — a refused hull is NaI, and its NaN ends \
@@ -633,13 +633,15 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          valid half-unbounded or entire bracket), and the chain's seed is `[f64::MAX, +∞]`. \
          `hull_limb`'s 1 is the upper end of the hull's sup plus the knot-rectangle reach, two \
          exact points summed and rounded outward: an upper bound on the limb, decided at the \
-         band, where a NaN reads `Indeterminate`. `chart_domain_limb`'s 3 meter an image's \
+         band, where a NaN reads `Indeterminate`. `escape_meter`'s 3 meter an image's \
          escape past its chart's rectangle: the upper ends of the chart's `stretch_sup` arms \
          (certified upper bounds at `Interval`, poison where the statement refuses), and the \
          upper end of their sum of products with the escape, exact points rounded outward, an \
          upper bound on how far the extension's point lies from the chart's. That bound is the \
          reach decided at the band and added to the hull bound; a refused arm makes it NaN, \
-         which `clears` does not clear and the band reads `Indeterminate`",
+         which `clears` does not clear and the band reads `Indeterminate`. `rectangle`'s 2 are \
+         the inner ends of the chart's knot domain, so an escape past it is never understated; \
+         a refused knot makes every escape NaN, which `image_escape` refuses",
     ),
     (
         "crates/geom-brep/src/ssi/crossing.rs",
