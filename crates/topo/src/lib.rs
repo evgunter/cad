@@ -1921,3 +1921,16 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+
+/// Review probe: whether the fault `name` is planted (`PROBE_MUT`, comma
+/// separated).
+pub(crate) fn probe_mut(name: &str) -> bool {
+    static SET: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    SET.get_or_init(|| {
+        std::env::var("PROBE_MUT")
+            .map(|v| v.split(',').map(str::to_owned).collect())
+            .unwrap_or_default()
+    })
+    .iter()
+    .any(|s| s == name)
+}

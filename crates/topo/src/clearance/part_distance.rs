@@ -3410,8 +3410,8 @@ pub(super) enum RestAsk {
 impl RestAsk {
     /// The ask at the body scalar `T`: asked where a value is one float
     /// ([`geom_brep::ScalarLanes::ROUNDED`]).
-    pub(super) const fn at<T: geom_brep::ScalarLanes>() -> Self {
-        if T::ROUNDED {
+    pub(super) fn at<T: geom_brep::ScalarLanes>() -> Self {
+        if T::ROUNDED || crate::probe_mut("never_down") {
             Self::Asked
         } else {
             Self::StoodDown
@@ -3520,12 +3520,13 @@ pub(super) fn ask(
             });
         };
         let rests = match rest_ask {
+            _ if crate::probe_mut("rest_off") => Vec::new(),
             RestAsk::Asked => mine.rests_beside(theirs),
             RestAsk::StoodDown => Vec::new(),
         };
         // A part or a rest that clears is a point of the face more than
         // the band from the other.
-        let searched = parts.is_empty() && rests.is_empty();
+        let searched = parts.is_empty() && (rests.is_empty() || crate::probe_mut("whole_too"));
         for (stranger, at) in parts {
             let read = ask_times::timed(ask_times::Kind::Part, || {
                 distance_to_face(&at, face, theirs, region, band)
@@ -3536,9 +3537,20 @@ pub(super) fn ask(
         }
         for rest in rests {
             let span = (place(rest.span.0).0, place(rest.span.1).1);
+            let on = if crate::probe_mut("one_end") && rest.on == [true, true] {
+                [true, false]
+            } else if crate::probe_mut("start_only") {
+                [rest.on[0], false]
+            } else {
+                rest.on
+            };
+            let probe_head = std::time::Instant::now();
             let (cut, _) = ask_times::timed(ask_times::Kind::Head, || {
-                split(rest.carrier, span, rest.on, face, theirs, region, band)
+                split(rest.carrier, span, on, face, theirs, region, band)
             });
+            if crate::probe_mut("no_rest_clear") && cut == Split::NoRest {
+                continue;
+            }
             let Split::Rest {
                 span: (a, b),
                 stops,
@@ -3551,10 +3563,26 @@ pub(super) fn ask(
                 ));
             };
             // from_f64: concrete — the hand-overs' parameters, exact f64 places
+            let probe_head = probe_head.elapsed().as_secs_f64();
+            let probe_rest = std::time::Instant::now();
             let at = PartAt::Edge(rest.carrier, (Interval::from_f64(a), Interval::from_f64(b)));
             let read = ask_times::timed(ask_times::Kind::Rest, || {
                 distance_to_face(&at, face, theirs, region, band)
             });
+            if crate::probe_mut("log") {
+                eprintln!(
+                    "PROBE {:.4} {:.4} rest {:?} on {:?} span {:?} {} against {:?} cut {:?} read {:?}",
+                    probe_head,
+                    probe_rest.elapsed().as_secs_f64(),
+                    rest.key,
+                    rest.on,
+                    span,
+                    if rest.carrier.as_line().is_some() { "line" } else { "curve" },
+                    face.surface.kind(),
+                    cut,
+                    read
+                );
+            }
             if matches!(read, Read::InBand(_) | Read::AtBand(_))
                 && let Some(stop) = short_head(
                     &rest,
@@ -3628,7 +3656,14 @@ fn short_head(
     let at = |t: f64| rest.carrier.eval(Interval::from_f64(t));
     heads.into_iter().find_map(|(end, last, stop)| {
         let stop = stop?;
-        let mut feet = Feet::on(rest.carrier, face.surface, band.escalate());
+        let mut feet = Feet::on(
+            rest.carrier,
+            face.surface,
+            if crate::probe_mut("short_level") { head_level(band) } else { band.escalate() },
+        );
+        if crate::probe_mut("no_short") {
+            return None;
+        }
         let point = Way::along((last, last), false);
         let within = piece_within(&mut feet, point, face, theirs, region);
         within.then(|| {

@@ -1493,3 +1493,206 @@ fn an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name() {
         );
     }
 }
+
+/// A ridge pocketed as [`the_pocketed_ridge`], its mouth any polyline
+/// `(x, depth)` from `(−1, 0)` to `(1, 0)`.
+fn ridge_with_mouth(inner: &[(f64, f64)], pose: Pose) -> Built {
+    let name = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let mut mouth = vec![(-1.0, 0.0)];
+    mouth.extend_from_slice(inner);
+    mouth.push((1.0, 0.0));
+    let n = mouth.len();
+    let tops: Vec<&'static str> = (0..n)
+        .map(|i| if i == 0 { "A" } else if i + 1 == n { "B" } else { name(format!("M{i}")) })
+        .collect();
+    let floors: Vec<&'static str> = (0..n).map(|i| name(format!("L{i}"))).collect();
+    let mut corners: Vec<(&'static str, P)> = vec![
+        ("B0", [-2.0, -2.0, -1.0]),
+        ("B1", [2.0, -2.0, -1.0]),
+        ("B2", [2.0, 2.0, -1.0]),
+        ("B3", [-2.0, 2.0, -1.0]),
+        ("G0", [-2.0, -2.0, 1.0]),
+        ("G1", [2.0, -2.0, 1.0]),
+        ("R0", [-2.0, 0.0, 1.0]),
+        ("R1", [2.0, 0.0, 1.0]),
+        ("K0", [-2.0, 2.0, 0.0]),
+        ("K1", [2.0, 2.0, 0.0]),
+    ];
+    for (i, &(x, d)) in mouth.iter().enumerate() {
+        corners.push((tops[i], [x, -d, 1.0]));
+        corners.push((floors[i], [x, -d, 0.0]));
+    }
+    let cycle = |v: Vec<&'static str>| -> &'static [&'static str] { Box::leak(v.into_boxed_slice()) };
+    let mut g = vec!["G0", "G1", "R1"];
+    g.extend(tops.iter().rev());
+    g.push("R0");
+    let mut faces: Vec<(&'static str, &'static [&'static str])> = vec![
+        ("F", &["R0", "A", "B", "R1", "K1", "K0"]),
+        ("G", cycle(g)),
+        ("bottom", &["B0", "B3", "B2", "B1"]),
+        ("front", &["B0", "B1", "G1", "G0"]),
+        ("back", &["B2", "B3", "K0", "K1"]),
+        ("left", &["B0", "G0", "R0", "K0", "B3"]),
+        ("right", &["B1", "B2", "K1", "R1", "G1"]),
+    ];
+    for i in 0..n - 1 {
+        faces.push((
+            name(format!("w{i}")),
+            cycle(vec![floors[i + 1], floors[i], tops[i], tops[i + 1]]),
+        ));
+    }
+    faces.push(("wBA", cycle(vec![floors[0], floors[n - 1], "B", "A"])));
+    faces.push(("floor", cycle(floors.clone())));
+    polyhedron(&corners, &faces, pose)
+}
+
+/// The ridge's distance to the mouth at `x`, in ε.
+fn mouth_off(mouth: &[(f64, f64)], x: f64) -> f64 {
+    let mut p = vec![(-1.0, 0.0)];
+    p.extend_from_slice(mouth);
+    p.push((1.0, 0.0));
+    p.windows(2)
+        .map(|w| {
+            let (a, b) = (w[0], w[1]);
+            let d = (b.0 - a.0, b.1 - a.1);
+            let t = (((x - a.0) * d.0 - a.1 * d.1) / (d.0 * d.0 + d.1 * d.1)).clamp(0.0, 1.0);
+            ((x - a.0 - t * d.0).powi(2) + (a.1 + t * d.1).powi(2)).sqrt()
+        })
+        .fold(f64::INFINITY, f64::min)
+        / tol().eps()
+}
+
+/// Whether heads within `level` ε from each end leave a rest past `band` ε,
+/// sampled where the profile bends and between.
+fn has_a_rest(mouth: &[(f64, f64)], band: f64, level: f64) -> bool {
+    let mut xs: Vec<f64> = (0..=4000).map(|i| -1.0 + 2.0 * f64::from(i) / 4000.0).collect();
+    for i in 1..=400 {
+        let near = 1e-10 * 10f64.powf(10.0 * f64::from(i) / 400.0);
+        xs.extend([-1.0 + near, 1.0 - near]);
+    }
+    xs.extend(mouth.iter().map(|m| m.0));
+    xs.sort_by(f64::total_cmp);
+    let off: Vec<f64> = xs.iter().map(|&x| mouth_off(mouth, x)).collect();
+    // The heads run as far as they may; a rest exists where the points in
+    // the band all lie in the two heads and the heads do not hold it all.
+    let head = off.iter().position(|&o| o > level).unwrap_or(off.len());
+    let tail = off.iter().rposition(|&o| o > level).map_or(0, |i| i + 1);
+    head < tail && off[head..tail].iter().all(|&o| o > band)
+}
+
+/// **Review: an edge between two shared vertices is accepted only where it
+/// has a rest, and refused only where it has none**, over mouths whose
+/// depths stand about the band's top and the head's level.
+#[test]
+fn review_a_ridge_over_any_mouth_is_accepted_only_where_it_has_a_rest() {
+    use crate::clearance::AsksOf as _;
+    if SCALAR == "Interval" {
+        return;
+    }
+    let shard: u64 = std::env::var("SHARD").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64 ^ (shard + 1).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    let mut draw = |n: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % n as u64) as usize
+    };
+    let depths = [0.5, 5.0, 9.5, 9.99, 10.01, 10.5, 10.87, 10.99, 11.01, 11.2, 12.0, 20.0, 1e3, 1e6];
+    let started = std::time::Instant::now();
+    let (mut n, mut clear, mut refused, mut other) = (0, 0, 0, 0);
+    let mut wrong = Vec::new();
+    let mut said: BTreeMap<String, usize> = BTreeMap::new();
+    while started.elapsed().as_secs() < 45 {
+        let m = 2 + draw(4);
+        let mut xs: Vec<f64> = (0..m)
+            .map(|_| {
+                let near = [1e-7, 1e-6, 1e-4, 1e-2, 0.3, 0.7, 1.0][draw(7)] * (1.0 + draw(5) as f64 / 10.0);
+                if draw(2) == 0 { -1.0 + near } else { 1.0 - near }
+            })
+            .collect();
+        xs.sort_by(f64::total_cmp);
+        xs.dedup_by(|a, b| (*a - *b).abs() < 3e-8);
+        let mouth: Vec<(f64, f64)> =
+            xs.iter().map(|&x| (x, depths[draw(depths.len())] * tol().eps())).collect();
+        let pose = POSES[[0, 1, 4][draw(3)]];
+        let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ridge_with_mouth(&mouth, pose)));
+        let Ok(built) = built else {
+            other += 1;
+            continue;
+        };
+        n += 1;
+        let ridge = edge_named(&built, "A", "B");
+        let Ok(asked) = built.body.asks_of(["F", "G"].map(|f| built.faces[f]), band_of()) else {
+            other += 1;
+            continue;
+        };
+        let names_ridge = match &asked {
+            None => None,
+            Some(EngineRefusal::Sliver { near: Some(p), .. }) => match p.stranger {
+                StrangerPart::Edge(e) if e == ridge => Some("Sliver"),
+                StrangerPart::WholeEdge(e) if e == ridge => Some("WholeEdge"),
+                _ => None,
+            },
+            Some(EngineRefusal::BandGap { near: Some(p), .. }) if p.stranger == StrangerPart::Edge(ridge) => Some("BandGap"),
+            Some(EngineRefusal::BracketBudget { near: Some(p), .. }) if p.stranger == StrangerPart::Edge(ridge) => Some("BracketBudget"),
+            Some(EngineRefusal::Budget { stop, .. }) => match stop {
+                crate::clearance::CellBudget::HeadFloor { edge, .. } if *edge == ridge => Some("HeadFloor"),
+                crate::clearance::CellBudget::HeadCuts { edge, .. } if *edge == ridge => Some("HeadCuts"),
+                crate::clearance::CellBudget::RunFloor => Some("RunFloor"),
+                _ => None,
+            },
+            _ => None,
+        };
+        let deep: Vec<String> = mouth.iter().map(|m| format!("({:.3e},{:.2})", m.0.signum() * (1.0 - m.0.abs()), m.1 / tol().eps())).collect();
+        // The ridge is asked first, so a refusal elsewhere says it cleared.
+        match names_ridge {
+            None => {
+                clear += 1;
+                if !has_a_rest(&mouth, 9.999, 11.001) {
+                    wrong.push(format!("ACCEPTED {} {deep:?}: {asked:?}", pose.name));
+                }
+            }
+            Some(how) => {
+                refused += 1;
+                let valid = has_a_rest(&mouth, 10.0, 11.0);
+                *said.entry(format!("{how} valid={valid}")).or_default() += 1;
+                if valid {
+                    wrong.push(format!("REFUSED {how} {} {deep:?}: {asked:?}", pose.name));
+                }
+            }
+        }
+    }
+    println!("REVIEW shard {shard}: {n} bodies, ridge clear {clear}, refused {refused}, not built {other}: {said:?}");
+    for w in wrong.iter().take(25) {
+        println!("WRONG {w}");
+    }
+    println!("REVIEW wrong {}", wrong.len());
+}
+
+/// **Review: what the ask says of an edge that rises to `peak` ε between two
+/// shared vertices**, both slopes shallow: past the band it has a rest by the
+/// clause, a head from each end running to where it is a hair past the band.
+#[test]
+fn review_a_ridge_that_peaks_between_the_bands_top_and_the_level() {
+    use crate::clearance::AsksOf as _;
+    if SCALAR == "Interval" {
+        return;
+    }
+    for peak in [9.9, 10.1, 10.5, 10.8, 10.87, 10.9, 10.95, 10.99, 11.01, 11.2] {
+        for pose in [POSES[0], POSES[1], POSES[4]] {
+            let e = tol().eps();
+            let mouth = [(-0.5, peak * e), (0.5, peak * e)];
+            let built = ridge_with_mouth(&mouth, pose);
+            let asked = built
+                .body
+                .asks_of(["F", "G"].map(|f| built.faces[f]), band_of())
+                .unwrap();
+            let said = match &asked {
+                None => "clear".to_owned(),
+                Some(EngineRefusal::Sliver { near: Some(p), .. }) => format!("{:?} {:?}", p.of, p.stranger),
+                Some(other) => format!("{other:?}"),
+            };
+            println!("REVIEW peak {peak} {}: {said}", pose.name);
+        }
+    }
+}

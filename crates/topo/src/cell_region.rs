@@ -981,9 +981,19 @@ pub(crate) fn cuts_in_one_piece(
 ) -> bool {
     use geom::SurfaceKind;
     use geom_brep::curve_face::carrier_distance::{MedialDistance, reach};
+    if crate::probe_mut("spindle_one") && surface.kind() == SurfaceKind::Spindle {
+        return true;
+    }
     match surface.kind() {
         SurfaceKind::Plane | SurfaceKind::Cylinder | SurfaceKind::Sphere | SurfaceKind::Torus => {
+            if crate::probe_mut("reach_dropped") {
+                return true;
+            }
             match reach(surface) {
+                Some(MedialDistance::Bounded(r)) if crate::probe_mut("quarter") => {
+                    geom_core::CertifiedEnclosure::certified_bracket(r)
+                        .is_some_and(|(low, _)| within < 0.25 * low)
+                }
                 Some(MedialDistance::Unbounded) => true,
                 Some(MedialDistance::Bounded(r)) => {
                     geom_core::CertifiedEnclosure::certified_bracket(r)
