@@ -78,3 +78,9 @@ mod rest_zip_admission;
 mod review_4781_r1_probes;
 #[path = "sheets_part_on_slanted_rims.rs"]
 mod sheets_part_on_slanted_rims;
+#[path = "cylinder_sphere_frame.rs"]
+mod cylinder_sphere_frame;
+#[path = "review_r1_roots_split.rs"]
+mod review_r1_roots_split;
+#[path = "conic_edge_curved_face.rs"]
+mod conic_edge_curved_face;
