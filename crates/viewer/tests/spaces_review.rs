@@ -616,4 +616,167 @@ mod driven {
             d.dump()
         );
     }
+
+    /// `points`, in millimetres, extruded 6 mm in a space of its own, and
+    /// a 12 mm block with its low corner at `at` placed in the world.
+    fn hollow(points: &[(f64, f64)], at: [f64; 2], tol: Tol) -> (D, pncad::document::RecipeNodeId) {
+        use pncad::document::{LoopProgram, Node, ProfileProgram};
+        use viewer::test_support::{inserted, len};
+        let corners = points.iter().map(|&(x, y)| (x * 1e-3, y * 1e-3));
+        let (doc, profile) = inserted(
+            &Doc::empty_derived("hollow", tol),
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::polygon(corners).expect("finite corners")],
+                ids: Vec::new(),
+                on: None,
+            }),
+            tol,
+        );
+        let (doc, _) = inserted(
+            &doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(0.006),
+            },
+            tol,
+        );
+        let (doc, middle) = block(&doc, at, [0.012, 0.012, 0.006], tol);
+        copy(&doc, middle.into(), VarId::WORLD, tol)
+    }
+
+    /// **No caption stands under a body in the hollow of the one it
+    /// captions**: an L and an arch, each in a space of its own, and in
+    /// the hollow of each a block in the world, over a full turn. The
+    /// body a click meets first straight over the caption's middle is
+    /// the one it is read as naming.
+    ///
+    /// Red while a body is taken to reach down as far as the box about
+    /// its face does, where the body itself is not over the caption or
+    /// is behind the block.
+    #[test]
+    fn no_caption_is_under_a_body_in_the_hollow_of_its_own() {
+        let tol = pncad::tolerance::witness();
+        let ell = [
+            (0.0, 0.0),
+            (50.0, 0.0),
+            (50.0, 6.0),
+            (6.0, 6.0),
+            (6.0, 50.0),
+            (0.0, 50.0),
+        ];
+        let arch = [
+            (0.0, 0.0),
+            (6.0, 0.0),
+            (6.0, 40.0),
+            (54.0, 40.0),
+            (54.0, 0.0),
+            (60.0, 0.0),
+            (60.0, 46.0),
+            (0.0, 46.0),
+        ];
+        let mut seen = Vec::new();
+        for (name, points, at) in [
+            ("L", ell.as_slice(), [0.022, 0.022]),
+            ("arch", arch.as_slice(), [0.024, 0.018]),
+        ] {
+            let (doc, world) = hollow(points, at, tol);
+            let mut d = on(&format!("review-hollow-{name}"), doc);
+            let mid = d.in_viewport(0.5, 0.5).expect("view");
+            let (mut shown, mut under) = (0, Vec::new());
+            for step in 0..24 {
+                d.drag(
+                    mid,
+                    mid + vec2(30.0, 0.0),
+                    Button::Middle,
+                    Modifiers::NONE,
+                    1,
+                )
+                .expect("orbits");
+                for (_, at) in captions(&d) {
+                    shown += 1;
+                    for up in 2..60u8 {
+                        let p = at.center_top() - vec2(0.0, 4.0 * f32::from(up));
+                        d.click_at(p, Button::Primary, Modifiers::NONE, 1)
+                            .expect("clicks");
+                        if let Some(node) = d.session().selection().seat_node() {
+                            if node == world {
+                                under.push(step);
+                            }
+                            break;
+                        }
+                    }
+                    d.key(eframe::egui::Key::Escape, Modifiers::NONE)
+                        .expect("lets go");
+                }
+            }
+            seen.push((name, shown, under));
+        }
+        assert!(
+            seen.iter()
+                .all(|(_, shown, under)| *shown > 0 && under.is_empty()),
+            "scene, captions shown, steps of 24 where the world's block is the first body over \
+             it: {seen:?}"
+        );
+    }
+
+    /// **Captions of several spaces hold still over a slow turn**: four
+    /// blocks in a row, each in a space of its own. As
+    /// `a_caption_does_not_blink_over_a_slow_turn` asks of one caption:
+    /// none goes or comes for under five steps, and none moves by a
+    /// caption's height or more between two steps.
+    ///
+    /// Red while a caption stacked under another moves up when the other
+    /// goes.
+    #[test]
+    fn captions_of_four_spaces_hold_still_over_a_slow_turn() {
+        use pncad::document::{DocEdit, Label};
+        use std::collections::BTreeMap;
+        let tol = pncad::tolerance::witness();
+        let mut doc = Doc::empty_derived("four", tol);
+        for i in 0..4u8 {
+            let (next, node) = block(&doc, [0.02 * f64::from(i), 0.0], [0.01; 3], tol);
+            let label = Some(Label::new(&format!("Block {i}")).expect("a label"));
+            doc = super::edited(&next, DocEdit::SetLabel { node, label }, tol).0;
+        }
+        let mut d = on("review-four", doc);
+        let mid = d.in_viewport(0.5, 0.5).expect("view");
+        let orbit = |d: &mut Driver, by| {
+            d.drag(mid, mid + by, Button::Middle, Modifiers::NONE, 1)
+                .expect("orbits");
+        };
+        let mut runs: BTreeMap<String, Vec<(bool, usize)>> = BTreeMap::new();
+        let mut last: BTreeMap<String, Rect> = BTreeMap::new();
+        let mut moved = Vec::new();
+        for step in 0..197 {
+            orbit(&mut d, vec2(12.0, 0.0));
+            orbit(&mut d, vec2(-8.0, 0.0));
+            let now: BTreeMap<String, Rect> = captions(&d).into_iter().collect();
+            for i in 0..4 {
+                let text = format!("in the space of Block {i}, not in the world");
+                let drawn = now.contains_key(&text);
+                if let (Some(was), Some(is)) = (last.get(&text), now.get(&text)) {
+                    let down = is.top() - was.top();
+                    if down.abs() >= was.height() {
+                        moved.push((step, i, down.round()));
+                    }
+                }
+                let runs = runs.entry(text).or_default();
+                match runs.last_mut() {
+                    Some((was, steps)) if *was == drawn => *steps += 1,
+                    _ => runs.push((drawn, 1)),
+                }
+            }
+            last = now;
+        }
+        let short: Vec<_> = runs
+            .values()
+            .flat_map(|runs| runs.iter().skip(1).rev().skip(1))
+            .filter(|(_, steps)| *steps < 5)
+            .collect();
+        assert!(
+            short.is_empty() && moved.is_empty(),
+            "stretches under five steps {short:?}; moved a line or more (step, block, points) \
+             {moved:?}; drawn, for how many of 197 steps {runs:?}"
+        );
+    }
 }
