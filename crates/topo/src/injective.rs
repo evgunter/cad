@@ -22696,6 +22696,189 @@ fn departure(
     departure_of(x, y, near, band, two, faces, None)
 }
 
+/// Whether the first-order arms left a pair open: split, or stuck where no
+/// first-order separator reads it.
+fn unparted(got: &Outcome) -> bool {
+    matches!(
+        got,
+        Outcome::Split { .. }
+            | Outcome::Refuse(EngineRefusal::Uncertified {
+                arm: CertificateArm::Departure,
+                ..
+            })
+    )
+}
+
+/// **A face that bows off the other's carrier between the edges they
+/// share**: a sliver, a wall and the cut a hair off it, whose slope off the
+/// cut is zero at the sliver's middle, so no cell there is signed at order
+/// one. Either face may be the one that bows ([`bows_off`]).
+fn bowed_between(x: &Piece<'_>, y: &Piece<'_>, band: Band) -> bool {
+    [(x, y), (y, x)].into_iter().any(|(sep, face)| {
+        implicit_of(sep, band).is_some_and(|imp| {
+            [Axis::U, Axis::V]
+                .into_iter()
+                .any(|across| bows_off(&Psi::Carrier(imp), sep, face, across, band))
+        })
+    })
+}
+
+/// **Whether `face` stands off `sep`'s carrier `ψ` everywhere in its cell
+/// but on the edges the two share**, read across the face along its chart's
+/// axis `across`.
+///
+/// **The lines.** Take a point `p` of the face in the cell, and the chart
+/// line through it along `across`, run on both ways inside the face until it
+/// leaves. It leaves at two points of the face's boundary. The cell itself
+/// need hold neither: the rectangle `R` read here is the face's own whole
+/// extent along `across` ([`face_extent`]), over the cell's range of the
+/// other coordinate. So both points are in `R`, whatever cell `p` is in, and
+/// every edge that could hold one is looked at:
+///
+/// - an edge the two faces share: `ψ` is zero there;
+/// - an edge along a line of the other coordinate, which the lines run
+///   beside and never leave through. A line that runs along one leaves the
+///   face past the edge's end, at one of the other edges here;
+/// - an unshared edge at a constant of `across`: `ψ` over it is decided on
+///   the side the face bows to;
+/// - an unshared edge clear of `R` holds none. Any other gives no reading.
+///
+/// **The sign.** `(ψ∘Φ)″` along `across` has one strict sign over `R`. So
+/// along the line `ψ` is strictly concave (or convex) and at both ends on
+/// the side it bows to, or zero. Strictly between the ends it is therefore
+/// strictly on that side: it is `½·ψ″·(u − u₀)(u − u₁)` at the least, a
+/// coefficient of one sign times a factor zero only on what is shared for
+/// each end. The other face lies on `ψ = 0`, so the two meet only at the
+/// lines' ends, which are on the shared edges.
+///
+/// Nothing is divided by the line's length, so the tip, where two shared
+/// edges meet and the lines shrink to the vertex, is no exception, and no
+/// length is asked of the sliver. That the face gets clear of the band
+/// somewhere is `clearance`'s part ask.
+///
+/// **What is conceded.** A shared edge lies on both carriers within ε, tier
+/// 3's fact, so `ψ` is zero at a line's end within ε and no more is proved of
+/// a point nearer the carrier than that.
+///
+/// **A cone read about its apex.** A plane's `(ψ∘Φ)_uu` on a cone is the
+/// height `v` times a function of `u`, so over a range that ends at the apex
+/// its sign is read at the range's far end. The apex is one point, and has to
+/// be a vertex the two share, as any singular point of the face has.
+///
+/// The side is held to tier 3's turn at every shared crease, as the carrier
+/// arm holds it.
+fn bows_off(psi: &Psi, sep: &Piece<'_>, face: &Piece<'_>, across: Axis, band: Band) -> bool {
+    let (b, along) = (face.boundary, across.other());
+    let Ok(Extent::Known(extent)) = face_extent(face.surface, b, band) else {
+        return false;
+    };
+    let Some(width) = extent[across.index()] else {
+        return false;
+    };
+    let cell = along.of(face.rect());
+    let turns = periodic(face.surface, along);
+    let run = match extent[along.index()] {
+        // The cell is on the extent's own sheet, or it is not read.
+        Some((lo, hi)) if turns => {
+            if !(lo <= cell.0 && cell.1 <= hi) {
+                return false;
+            }
+            cell
+        }
+        Some((lo, hi)) => (cell.0.max(lo), cell.1.min(hi)),
+        None => cell,
+    };
+    if !(run.0 <= run.1 && width.0 < width.1) {
+        return false;
+    }
+    let shared_edge = |k: EdgeKey| sep.boundary.edges.iter().any(|e| e.key == k);
+    if b.collapsed()
+        .iter()
+        .any(|v| !sep.boundary.vertices.contains_key(v))
+    {
+        return false;
+    }
+    let rect = |w: (f64, f64), r: (f64, f64)| match across {
+        Axis::U => (w, r),
+        Axis::V => (r, w),
+    };
+    let (rx, ry) = rect(width, run);
+    let whole = Presented {
+        surface: face.surface,
+        map: Map::Chart,
+        x: rx,
+        y: ry,
+        zero: Zero::None,
+        corner: false,
+        cache: Cache::default(),
+        origin: None,
+    };
+    let second = match psi.linear() {
+        Some(n) => {
+            let far = if run.0.abs() < run.1.abs() {
+                run.1
+            } else {
+                run.0
+            };
+            let one_sign = run.0 >= 0.0 || run.1 <= 0.0;
+            let r = match face.surface {
+                Surface::Cone { .. } if across == Axis::U && one_sign => (far, far),
+                _ => run,
+            };
+            let (x, y) = rect(width, r);
+            whole.dotted(n, x, y).twice(across)
+        }
+        None => {
+            let (fw, fww) = whole.along_twice(across);
+            match psi.second(whole.whole(), fw, fww) {
+                Some(second) => second,
+                None => return false,
+            }
+        }
+    };
+    let Some(bend) = enclosure_sign_as(second, SELF_INTERSECTION_SECOND_ORDER) else {
+        return false;
+    };
+    let side = flip(bend);
+    let mut classes = Vec::new();
+    for e in &b.edges {
+        if e.arc.is_none() {
+            continue;
+        }
+        if shared_edge(e.key) {
+            classes.push((e.key, class_of(face, e.key)));
+            continue;
+        }
+        for u in &e.uses {
+            let clear = |c: Interval| c.is_certified() && (c.hi() < run.0 || run.1 < c.lo());
+            let read = match (u.iso, &u.curve, u.image) {
+                (Some(iso), ..) if iso.held == along => true,
+                (Some(iso), ..) => {
+                    let (x, y) = rect((iso.at.lo(), iso.at.hi()), run);
+                    on_side(psi, &whole, x, y)
+                        .and_then(|v| enclosure_sign_as(v, SELF_INTERSECTION_DEPARTURE))
+                        == Some(side)
+                }
+                (None, Some(curve), _) if !turns => clear(curve.on(along, iv(curve.span()))),
+                (None, None, Some([p, q]))
+                    if !turns && matches!(e.arc, Some((Curve3::Line(_), _))) =>
+                {
+                    let of = |p: Point2<Interval>| along.of((p.x, p.y));
+                    clear(hull(of(p), of(q)))
+                }
+                _ => false,
+            };
+            if !read {
+                return false;
+            }
+        }
+    }
+    classes
+        .iter()
+        .all(|(_, class)| matches!(class, None | Some(crate::EdgeClass::Crease(_))))
+        && held_to_turns(&classes, |_| true, psi, sep, side).is_ok()
+}
+
 /// [`departure`], the two pieces presented through `kept` where the walk
 /// hands its stores ([`certify_cells`]).
 fn departure_of(
@@ -22708,6 +22891,9 @@ fn departure_of(
     kept: Option<[&kept::KeptCells; 2]>,
 ) -> Outcome {
     let got = first_order(x, y, near, band, two, faces, kept);
+    if two && unparted(&got) && bowed_between(x, y, band) {
+        return Outcome::Certified { corner: false };
+    }
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
@@ -49139,6 +49325,148 @@ mod presentation_rows {
             }],
             ..Rim::bare()
         }
+    }
+
+    /// **A slice of [`cylinder`]'s wall**: `u` over `width`, `v` over
+    /// `(0, 1)`, rulings 1 and 2 at its low and high `u`, parallels 3 and 4
+    /// at its ends, the material outside or in by the default sense; and
+    /// `extra`.
+    fn wall_slice(width: (f64, f64), extra: Vec<Rim>) -> Boundary {
+        let ruling = |n, ends, u, plus| {
+            let mut r = ruling_at(n, ends, u, (0.0, 1.0));
+            r.uses[0].plus = plus;
+            r
+        };
+        let parallel = |n, ends: [u64; 2], v: f64, plus| {
+            let mut r = ruling_at(n, ends, 0.0, (0.0, 1.0));
+            // A stand-in: no reading here looks at an unshared rim's carrier.
+            r.arc = Some((
+                Curve3::line(on_cyl(0.0, v), geom_core::UnitVec3::exact_z()),
+                (iv0(0.0), iv0(1.0)),
+            ));
+            r.uses[0] = Use {
+                plus,
+                image: Some([p2((width.0, v)), p2((width.1, v))]),
+                iso: Some(Iso {
+                    held: Axis::V,
+                    at: iv0(v),
+                    full: false,
+                }),
+                curve: None,
+            };
+            r
+        };
+        let mut edges = vec![
+            ruling(1, [1, 4], width.0, false),
+            ruling(2, [2, 3], width.1, true),
+            parallel(3, [1, 2], 0.0, true),
+            parallel(4, [4, 3], 1.0, false),
+        ];
+        edges.extend(extra);
+        Boundary {
+            edges,
+            extent: Some([width, (0.0, 1.0)]),
+            unmet: Some([width, (0.0, 1.0)]),
+            closes: true,
+            ..Boundary::default()
+        }
+    }
+
+    /// Whether the slice stands off the plane `x = cos at` at its cell over
+    /// `v`, by [`bows_off`], the plane's face holding the edges `shared`. The
+    /// cell holds neither ruling: it is the middle tenth of the slice.
+    fn slice_read(
+        wall: &Boundary,
+        width: (f64, f64),
+        v: (f64, f64),
+        at_u: f64,
+        shared: &[u64],
+    ) -> bool {
+        let surface = cylinder();
+        let cut = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv0(at_u).cos(), iv0(0.0), iv0(0.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+            ),
+        };
+        let held = Boundary {
+            edges: shared
+                .iter()
+                .map(|&n| ruling_at(n, [1, 2], 0.0, (0.0, 1.0)))
+                .collect(),
+            ..Boundary::default()
+        };
+        let local = Local::default();
+        let (mid, tenth) = ((width.0 + width.1) / 2.0, (width.1 - width.0) / 20.0);
+        let face = quadrant_piece(&surface, wall, &local, 1, ((mid - tenth, mid + tenth), v));
+        let sep = quadrant_piece(&cut, &held, &local, 2, ((-0.1, 0.1), (0.0, 1.0)));
+        let psi = Psi::Carrier(implicit_of(&sep, band()).expect("a plane"));
+        bows_off(&psi, &sep, &face, Axis::U, band())
+    }
+
+    /// **A slice between two shared rulings is signed at its middle, and
+    /// nothing that could meet the cut elsewhere is** ([`bows_off`]). The cut
+    /// is the plane through the ruling at `a`, and each slice below is read
+    /// on a cell that holds none of its rulings.
+    ///
+    /// - The slice from `−a` to `a` stands off the cut between them. Its
+    ///   twin runs on past `a`, through the cut, to a ruling of its own.
+    /// - A slice with one shared ruling and an edge clear of the cut on the
+    ///   side it bows to is signed.
+    /// - The wall tangent to the cut along the shared ruling is not: it
+    ///   leaves to the side it bends to.
+    /// - The wall past a quarter turn each way is not: its bend off the cut
+    ///   changes sign, though it stands clear.
+    /// - Another edge across the slice is a way out of it that nothing
+    ///   shares: not signed where the cell's lines can reach it, signed over
+    ///   the heights it does not.
+    #[test]
+    fn a_slice_is_signed_between_its_shared_rulings_and_not_where_a_line_leaves_elsewhere() {
+        let a = 1e-3;
+        let whole = (0.2, 0.3);
+        let read = |width: (f64, f64), extra, v, at_u, shared: &[u64]| {
+            slice_read(&wall_slice(width, extra), width, v, at_u, shared)
+        };
+        assert!(read((-a, a), vec![], whole, a, &[1, 2]), "between the two");
+        assert!(
+            !read((-a, 1.5 * a), vec![], whole, a, &[1]),
+            "past the second, through the cut"
+        );
+        assert!(
+            read((-a, 0.5 * a), vec![], whole, a, &[1]),
+            "one shared ruling, the other end clear on the bend's side"
+        );
+        assert!(
+            !read((0.0, a), vec![], whole, 0.0, &[1]),
+            "tangent to the cut"
+        );
+        assert!(
+            !read((-2.0, 2.0), vec![], whole, 2.0, &[1, 2]),
+            "the bend changes sign"
+        );
+        let across = || {
+            let mut r = ruling_at(5, [5, 6], 0.0, (0.0, 1.0));
+            let ends = [p2((-0.5 * a, 0.6)), p2((0.5 * a, 0.8))];
+            r.uses[0] = Use {
+                plus: true,
+                image: Some(ends),
+                iso: None,
+                curve: Some(ChartCurve::segment(
+                    [ends[0].x, ends[0].y],
+                    [ends[1].x, ends[1].y],
+                )),
+            };
+            vec![r]
+        };
+        assert!(
+            !read((-a, a), across(), (0.65, 0.7), a, &[1, 2]),
+            "an edge across the slice in the cell's heights"
+        );
+        assert!(
+            read((-a, a), across(), whole, a, &[1, 2]),
+            "the same edge clear of them"
+        );
     }
 
     /// **A cylinder's curved edge between two corners in one cell is read

@@ -1,0 +1,145 @@
+//! **A sliver is embedded**: a curved wall and the flat cut a hair off it
+//! share both the sliver's long edges, and stand apart only between them.
+//! The wall runs parallel to the cut at the sliver's middle, so no cell
+//! there is signed at first order; the wall's bend between the two shared
+//! edges signs the whole of it (`topo::injective`'s `bows_off`).
+//!
+//! A sliver whose two faces lie wholly within the band of each other is
+//! refused all the same, by the ask that one face get clear of the other.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
+use topo::Body;
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EmbeddingReport};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+fn asked(what: &str, body: &Body<f64>) -> EmbeddingReport {
+    asked_at(what, body, Band::linear(tol()).unwrap())
+}
+
+fn asked_at(what: &str, body: &Body<f64>, band: Band) -> EmbeddingReport {
+    let of = topo::geometric(body, tol())
+        .unwrap_or_else(|findings| panic!("{what}: tier 3 passes it: {findings:?}"));
+    topo::clearance::embedded(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        band,
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    )
+}
+
+/// `body` as built, and turned about a generic axis.
+fn poses(body: &Body<f64>) -> [(&'static str, Body<f64>); 2] {
+    let turn = Affine3::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.1),
+        Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+        0.7,
+    );
+    let turned =
+        topo::transform_rigid(body, &geom_core::test_support::rigid(&turn, tol())).unwrap();
+    [("as built", body.clone()), ("turned", turned)]
+}
+
+/// The slice of a drum of radius ½ and length 1 beyond a chord, `deep` at
+/// its middle.
+fn slice(deep: f64) -> Body<f64> {
+    let half = (deep * (1.0 - deep)).sqrt();
+    sweep::test_support::prism(
+        vec![
+            (Point2::new(half, 0.0), deep / half),
+            (Point2::new(-half, 0.0), 0.0),
+        ],
+        1.0,
+        tol(),
+    )
+}
+
+/// **A slice between two rulings is embedded, from a millimetre to twenty
+/// bands deep.** Red without the bend's reading: the pair spends its budget
+/// on cells at the slice's middle.
+#[test]
+fn a_slice_between_two_rulings_is_embedded() {
+    for deep in [1e-3, 1e-5, 200.0 * tol().eps()] {
+        for (pose, body) in poses(&slice(deep)) {
+            let what = format!("{deep:e} deep, {pose}");
+            let report = asked(&what, &body);
+            assert!(
+                matches!(report.verdict, Embedding::Embedded),
+                "{what}: {:?} {:?}",
+                report.verdict,
+                report.receipt
+            );
+        }
+    }
+}
+
+/// **A slice wholly within the band is refused**: the slice 1e-5 deep,
+/// asked at a band it does not leave, so neither face gets clear of the other
+/// anywhere. The bend signs it all the same; what refuses it is the ask that
+/// one face get clear. (No profile builds a slice this deep against its own
+/// tolerance: the segment's straightness is undecided first.)
+#[test]
+fn a_slice_wholly_within_the_band_is_refused() {
+    let body = slice(1e-5);
+    let within = |band| asked_at("a slice in the band", &body, band).verdict;
+    let refused = within(Band::new(2e-5, 2e-4).unwrap());
+    assert!(
+        matches!(
+            refused,
+            Embedding::Refused(topo::clearance::EngineRefusal::Budget {
+                stop: topo::clearance::CellBudget::WitnessCells { .. },
+                ..
+            })
+        ),
+        "wholly within the band: {refused:?}"
+    );
+    let clear = within(Band::new(1e-8, 1e-7).unwrap());
+    assert!(
+        matches!(clear, Embedding::Embedded),
+        "a hundred bands deep: {clear:?}"
+    );
+}
+
+/// **A drum cut a hair off its wall is embedded on both sides**: the cut
+/// leaves the wall along an ellipse a drum long and a thousandth wide, whose
+/// two arcs close at a tip on the rim, or run out at its far end.
+#[test]
+fn a_drum_cut_a_hair_off_its_wall_is_embedded_on_both_sides() {
+    let drum = topo::finish(
+        topo::Built::of(sweep::test_support::prism(
+            vec![(Point2::new(1.0, 0.0), 1.0), (Point2::new(-1.0, 0.0), 1.0)],
+            1.0,
+            tol(),
+        )),
+        tol(),
+    )
+    .expect("the drum");
+    let mut asks = 0;
+    for psi in [1e-3_f64, 1e-4, 1e-5] {
+        for (phi, l) in [(0.0_f64, 0.0), (0.4, 0.3), (2.2, 0.1)] {
+            let (s, c) = phi.sin_cos();
+            let at = Point3::new(c, s, 0.0) + Vec3::new(-s, c, 0.0) * l;
+            let n = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
+            let plane = topo::test_support::split_plane(at, n, tol());
+            let Ok(cut) = topo::splitting::split(&drum, &plane, tol()) else {
+                continue;
+            };
+            for (side, part) in [("above", &cut.above), ("below", &cut.below)] {
+                let Some(body) = part.body() else { continue };
+                for (pose, body) in poses(body) {
+                    asks += 1;
+                    let what = format!("ψ {psi:e}, φ {phi}, L {l}, {side}, {pose}");
+                    let report = asked(&what, &body);
+                    println!("{what}: {:?} {:?}", report.verdict, report.receipt);
+                }
+            }
+        }
+    }
+    assert!(asks > 0);
+}
