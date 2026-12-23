@@ -36,3 +36,10 @@ Three stack samples on main `4a8d1258f4` stand in `geom_core::sym::contradiction
 Name the dear margin (`counts` by predicate, or the profile's `Instrument` origin), then either give the tier a spelling of it that stays small, or withhold it from the instrument with the reason, as the growth guard's withheld margins are. The row is a gating slow row: it is not trimmed or ignored, and it is held here until then.
 
 Reproduce: `cargo nextest run -p editor-core --ignore-default-filter -E 'test(=m10_sym_profile_interval::the_plates_largest_form_is_under_the_growth_guard)'` (the quicker of the two).
+
+## 2026-12-23: read from the pull-request job (VIGIL, `vigil/gate-long-pole`)
+
+In six of the last seven `sym instrument` jobs of pull requests, the two rows
+take 630 to 1,060 and 820 to 1,330 seconds; in the seventh, whose branch was
+older, 10 and 8. PR 9964 cuts the job's build to 650 to 950 seconds, so these two
+rows are now most of the job, and it is the longest job of any run that has it.

@@ -14,8 +14,8 @@ use crate::corpus::body_of;
 use crate::fixture::{insert, point, table};
 use crate::union_member_orders_decide_alike::orders;
 use editor_core::{
-    EntityKey, EntityKind, Entry, Evaluation, Node, ProfileDoc, Qualifier, RecipeNodeId, RoleSeg,
-    StableName, VarId,
+    EntityKind, Evaluation, Node, ProfileDoc, RecipeNodeId, RoleSeg, StableName, VarId,
+    names::EntityKey, names::Entry, names::Qualifier,
 };
 use geom_core::Tol;
 use std::collections::BTreeSet;

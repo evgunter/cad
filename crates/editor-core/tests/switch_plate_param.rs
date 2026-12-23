@@ -20,8 +20,8 @@ use corpus::plate_param::{
 };
 use corpus::{body_of, eval};
 use editor_core::{
-    Dimension, DocEdit, EvalOutcome, FreeVar, Node, NodeErrorKind, NodeResult, ProfileDoc,
-    RecipeNodeId, SlotId, StepArg, VarName, apply,
+    Dimension, DocEdit, EvalOutcome, FreeVar, Node, NodeErrorKind, ProfileDoc, RecipeNodeId,
+    SlotId, StepArg, VarName, apply,
 };
 use editor_core::{WrittenLoop, WrittenPlace};
 use geom_core::Tol;
@@ -102,8 +102,8 @@ fn replay_refusal(
     id: RecipeNodeId,
 ) -> Option<(u32, usize, profile::PathErrorKind)> {
     let ev = eval::<f64>(doc);
-    match ev.nodes.iter().find(|(n, _)| **n == id).map(|(_, r)| r) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, id) {
+        Some(e) => match &e.kind {
             NodeErrorKind::ProfileReplay { loop_, error, .. } => match &error.kind {
                 ReplayErrorKind::Path(path) => Some((*loop_, error.step(), path.kind())),
                 ReplayErrorKind::Transition { .. } => None,
@@ -223,14 +223,8 @@ fn a_zero_radius_refuses_at_replay_naming_the_loop_and_step() {
     let doc = set_hole_r(&s.doc, 0.0);
     let ev = eval::<f64>(&doc);
 
-    let failed = ev
-        .nodes
-        .iter()
-        .find(|(n, _)| **n == s.profile)
-        .map(|(_, r)| r)
-        .expect("the profile node has a result");
-    let NodeResult::Failed(err) = failed else {
-        panic!("a zero hole radius must refuse: {failed:?}");
+    let Some(err) = crate::fixture::own_failure(&ev, s.profile) else {
+        panic!("a zero hole radius must refuse: {:?}", ev.stand(s.profile));
     };
     let NodeErrorKind::ProfileReplay { loop_, error, .. } = &err.kind else {
         panic!("expected the replay class, got {:?}", err.kind);
@@ -301,14 +295,11 @@ fn an_overlapping_radius_refuses_at_validate() {
 
     let doc = set_hole_r(&s.doc, 0.8);
     let ev = eval::<f64>(&doc);
-    let failed = ev
-        .nodes
-        .iter()
-        .find(|(n, _)| **n == s.profile)
-        .map(|(_, r)| r)
-        .expect("the profile node has a result");
-    let NodeResult::Failed(err) = failed else {
-        panic!("an overlapping profile must refuse: {failed:?}");
+    let Some(err) = crate::fixture::own_failure(&ev, s.profile) else {
+        panic!(
+            "an overlapping profile must refuse: {:?}",
+            ev.stand(s.profile)
+        );
     };
 
     // The VALIDATE class, typed — and NOT the replay class: both hole
@@ -525,9 +516,9 @@ fn a_resolve_refusal_keeps_the_other_loops_and_logs_nothing_for_them() {
         .expect("a variable deletes, its readers left unresolved")
         .doc;
     let ev = eval::<f64>(&doc);
-    let error = |node| match ev.result(node) {
-        Some(NodeResult::Failed(err)) => err,
-        other => panic!("the profile refuses at resolve: {other:?}"),
+    let error = |node| match crate::fixture::own_failure(&ev, node) {
+        Some(err) => err,
+        None => panic!("the profile refuses at resolve: {:?}", ev.stand(node)),
     };
     let (err, twin_err) = (error(profile), error(twin));
     assert_eq!(
