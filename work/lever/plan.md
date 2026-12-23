@@ -30,6 +30,7 @@ from it and merge into it. It reached main's merge at `b0a400f7a6`.
 - **PR 8239**: the claims as types in `geom_brep::claim`, minted by two doors.
 - **PR 9594**: an arm read as where geometry stands is a claim over the extent; one that only lets a formula divide is a licence held at the quotient's budget. (It answers the scoping's Q2.)
 - **PR 9596**: a point decided to lie in a face is known on it, and a refusal says in band or unread.
+- **PR 9905**: a one-sided claim, `AllOnSideOrZero`, and `AllNonzero` renamed `AllOnSide`; the side between two edges out of a corner; what a split reads of a face at a vertex.
 - **PR 7619** (into main, open on purpose, not `[ev]`): a dihedral along a line edge is levered from the edge's line. It merges with the code of `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line`. Its text predates PR 7948's; the unit merges the two and checks they agree.
 - **Ev's standing word (PR 8299):** a class of valid bodies that newly refuses comes to Ev only if it would refuse geometry someone is likely to write naturally.
 
@@ -49,17 +50,18 @@ lanes to their merges, and the two tracks speak through each other's
 | the face-pair door (H, dual) | PR 9767, `oneround/face-pair-door`, into PR 7948's branch | ONEROUND |
 | a gathered cone's tie (M, single) | `oneround/gathered-tie`, off main | ONEROUND |
 | the line hinge (H, dual) | `lever/line-hinge`, into PR 7948's branch | LEVER |
-| the two design questions of step 2 | `analysis/design-fork/lever-*` | LEVER |
+| what a split reads of a face (M, dual) | `lever/split-face`, into PR 7948's branch; planning, builds after the corners' first PR and `restfront/check4-meter` | LEVER |
+| the side between two edges at a corner (H, dual) | `lever/corner-side`, on `lever/ev-one-sided`, into PR 7948's branch | LEVER |
 
 ONEROUND's briefs, which a new brief can name, are on `oneround/briefs`.
 This track's are on `lever/briefs`.
 
 ## Order
 
-1. **The hinge**: `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line` (P1, H). Re-scope it on today's `edge_wedge` first, since PR 9514 rewrote the walk it edits.
-2. **Two design questions, at once.** Five parked P1 rows wait on them.
-   - **Corners:** `a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges`. Its answer may need the signed line form that the claim types left out.
-   - **A curved wall against the split plane:** `no-page-says-what-the-split-reads-of-a-curved-face-at-a-vertex`. The unit it gates is the split's other half (U2b).
+1. **The hinge**: `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line` (P1, H). It moves the wedge readers that RESTFRONT's check-4 meter (PR 9727) leaves, and caps certification's parallelism check by the same run. It is stacked on `restfront/check4-meter` and merges after that unit is on main.
+2. **The two units PR 9905 released.** Three parked P1 rows wait on the first.
+   - **Corners:** `a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray`, a stack of three on `lever/corner-side`.
+   - **The split's face reading:** `parallel-face-is-one-type-for-a-plane-face-in-the-plane-and-a-curved-wall-tangent-at-a-vertex`.
 3. **A section's class** (README "Open", item 2): what it holds its reach against, and which points of it are known. It gates `decide_across`'s callers and step-import's `faces_run`. Not urgent before 2.
 4. **The offset doors** (`the-offset-doors-pose-words-claim-more-than-their-arms-prove`), specified by PR 9594.
 5. **The ladders' words** (`the-datum-level-verdicts-say-holds-and-differs`): the carrier half lands with the face-pair door; the identity half follows it. PR 9536 of the CIW series is on main, and 9537 and 9538 are open.
