@@ -286,13 +286,18 @@ fn a_rim_on_both_walls_rows_is_a_certified_shared_row() {
                     .unwrap_or_else(|e| panic!("{what}: the shared row certifies: {e}"));
                 let bound = wall_bound(&pair, &carrier, params);
                 assert!(bound > 0.0, "{what}: the walls' rows bound a real residual");
+                let certificate = edge.certificate();
+                let recorded = certificate.max_residual.max(certificate.limb_sup);
                 assert!(
-                    edge.certificate().max_residual >= bound,
-                    "{what}: the edge's residual bound {:e} reads each wall's row certificate \
-                     ({bound:e})",
-                    edge.certificate().max_residual
+                    certificate.limb_sup > 0.0,
+                    "{what}: the walls' envelopes are recorded as the limbs' bound"
                 );
-                assert!(edge.certificate().max_residual <= eps(), "{what}: within ε");
+                assert!(
+                    recorded >= bound,
+                    "{what}: the edge's recorded {recorded:e} reads each wall's row certificate \
+                     ({bound:e})"
+                );
+                assert!(recorded <= eps(), "{what}: within ε");
                 let EdgeDescription::Intersection {
                     selector: CurveSelector::Structural(Structural::SharedRow(row)),
                     ..
