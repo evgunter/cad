@@ -162,9 +162,8 @@ fn a_damaged_file_is_refused_in_the_native_words_and_loses_nothing() {
 /// **Who holds the document as it stands**: nobody has to at the start,
 /// nobody does after an edit, the browser once it was handed over, a
 /// file once the person was asked to look for it, and nobody again at
-/// an undo past what was handed over. A second download is asked about
-/// afresh, and a replaced document takes the last one's download with
-/// it.
+/// an undo past what was handed over. A replaced document takes the last
+/// one's download with it.
 #[test]
 fn a_document_is_held_by_whoever_has_its_last_change() {
     let tol = Tol::witness();
@@ -187,10 +186,6 @@ fn a_document_is_held_by_whoever_has_its_last_change() {
     );
     session.perform(SessionOp::Redo);
     assert_eq!(session.kept(), Kept::Handed, "and this one again");
-    session.download_asked_about();
-    assert_eq!(session.kept(), Kept::File, "the person has looked");
-    session.handed_over();
-    assert_eq!(session.kept(), Kept::Handed, "another download");
     session.perform(SessionOp::NewDocument {
         name: "fresh".to_owned(),
     });
@@ -493,12 +488,11 @@ mod driven {
         assert!(!driver.shows("Open it"), "{}", driver.dump());
     }
 
-    /// **A download that is the only copy is asked about once, in softer
-    /// words**: the page cannot know it arrived. Whoever keeps the
-    /// document to go and look, by Cancel or by Escape, is not asked
-    /// again, until there is another download.
+    /// **A download that is the only copy is asked about every time, in
+    /// softer words**: the page cannot know it arrived, and no answer
+    /// says so, neither Cancel nor Escape.
     #[test]
-    fn a_download_that_is_the_only_copy_is_asked_about_once() {
+    fn a_download_that_is_the_only_copy_is_asked_about_each_time() {
         const ASKED: &str =
             "untitled.pncad was handed to the browser. Check that it is in your downloads.";
         for kept in ["Cancel", "Escape"] {
@@ -510,13 +504,13 @@ mod driven {
                 page.chosen("other.pncad", empty.as_bytes());
                 driver.settle().expect("settles");
             };
+            click(&mut driver, "Save As…");
+            assert!(
+                driver.shows("handed untitled.pncad to the browser"),
+                "{}",
+                driver.dump()
+            );
             for _ in 0..2 {
-                click(&mut driver, "Save As…");
-                assert!(
-                    driver.shows("handed untitled.pncad to the browser"),
-                    "{}",
-                    driver.dump()
-                );
                 choose(&mut driver);
                 assert!(driver.shows(ASKED), "{}", driver.dump());
                 assert!(
@@ -536,15 +530,14 @@ mod driven {
                 assert_eq!(driver.session().committed_doc(), &work, "{kept}: kept");
             }
             choose(&mut driver);
-            assert!(!driver.shows(ASKED), "{kept}: {}", driver.dump());
+            click(&mut driver, "Open it");
             assert_ne!(driver.session().committed_doc(), &work, "{kept}: opened");
         }
     }
 
     /// **Closing the tab asks exactly while something would be lost**:
     /// not on an untouched document, after an edit, over a download
-    /// nobody has looked for, over text a field holds, and not once a
-    /// file has it all.
+    /// whatever was answered about it, and not once a file has it all.
     #[test]
     fn closing_the_tab_asks_exactly_while_something_would_be_lost() {
         let (mut driver, page) = in_page("web-drive-leaving");
@@ -557,7 +550,7 @@ mod driven {
         page.chosen("other.pncad", empty.as_bytes());
         driver.settle().expect("settles");
         click(&mut driver, "Cancel");
-        assert!(!page.asks_before_leaving(), "and it was looked for");
+        assert!(page.asks_before_leaving(), "and still only that");
         driver.click("Profile 1", 1).expect("the name's field");
         driver.settle().expect("settles");
         driver.type_text("zebra").expect("typed");

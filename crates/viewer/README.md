@@ -450,8 +450,10 @@ exactly where the controls are the browser's.
   the button's hover says so before the click, naming only the ones the
   document has. A browser reports only that it took the download, not
   that the person has the file, so the document is then held as
-  `session::Kept::Handed`: whatever would replace it asks once, in softer
-  words, that the person look in their downloads.
+  `session::Kept::Handed` for as long as the download is its only copy.
+  Whatever would replace it asks each time, in softer words, that the
+  person look in their downloads: an answer to that question keeps or
+  replaces the document, and says nothing of whether the file arrived.
 - **Copy document**, which the desktop does not draw, puts the same text
   on the clipboard, and does not count as a save. A browser gives a page
   the clipboard only in a secure context, so over plain http it is
@@ -472,11 +474,22 @@ says what would be lost if the document went away, and everything here
 that asks reads it: **Open…** asks in a window that names each loss, and
 closing or reloading the tab asks through `beforeunload` while there is
 any. The browser words that second question itself, and asks it only once
-the person has clicked or typed in the page. The View pane's line on the
-document reads the same answer. While the pointer is on the question's
+the person has clicked or typed in the page. The tab takes more with it
+than a chosen file does (`loss::Goes`): what a create form's fields hold
+stays for the next document. The View pane's line on the document reads
+the same answer. Text typed in a field counts wherever it was typed:
+`Drafts::typed_texts` names every draft as a text or not, so a new one
+does not compile until it is sorted, and `widgets::text_in_the_field`
+answers for every value field, whose text is the field's own. While the pointer is on the question's
 window the room for its sentences keeps its height, so a press that
 commits a field, and so rewords the question, does not move the button
-from under it. Work undone and not redone is not asked about.
+from under it.
+
+What is deliberately not asked about: work undone and not redone; the
+picks and numbers of a tool that has made nothing yet; and display state,
+a way of looking and not work (G3, DI5): the camera, what is hidden,
+where things were moved to in the view, the display δ, and the text the
+graph is searched for.
 
 `web/round-trip.mjs` runs the browser's own half over a built page: it
 gives the page a document, saves it, and compares the bytes. `pages.yml`

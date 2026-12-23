@@ -2886,6 +2886,7 @@ mod tests {
 
     use super::{Drafts, ProfileEdit, RowEdit};
     use crate::forms::ShapeKind;
+    use crate::loss::Goes;
     use crate::props::Notation;
     use crate::session::FaceSelection;
     use crate::session::SessionOp;
