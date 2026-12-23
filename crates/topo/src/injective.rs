@@ -16762,6 +16762,22 @@ fn end_param(r: &Rim, v: VertexKey) -> Option<(End, Interval, (f64, f64))> {
     Some((end, end.pick((*t0, *t1)), (t0.lo(), t1.hi())))
 }
 
+/// **A curved edge's chart point at its end `v`**, on its row's own lift:
+/// where [`graph_read`] places a run's next edge. `None` where it has no one
+/// chart curve.
+fn curved_end(
+    surface: &Surface<Interval>,
+    r: &Rim,
+    v: VertexKey,
+    band: Band,
+) -> Option<[Interval; 2]> {
+    let [u] = r.uses.as_slice() else {
+        return None;
+    };
+    let (_, t, _) = end_param(r, v)?;
+    Some(chart_curve(surface, r, u, band)?.at(t))
+}
+
 /// **A chart curve's tangent at its end `end`, away from it**, read over
 /// the end's parameter interval `t`: at a point, from the side the edge
 /// lies on, so a crease of the row there reads the edge's own direction.
@@ -18536,14 +18552,25 @@ fn graph_read(
     // column there, which [`on_vertex`] holds only within the band of the
     // vertex's: the cell is widened to that edge's end too, so the
     // fold-back's `R` lies in the columns step 2 clears.
+    //
+    // So is the cell of two edges that are one run ([`Through::one_run`]):
+    // where its columns end at the vertex's, the next edge starts a
+    // rounding past them, so no piece of it is in them and no graph runs on
+    // along it, at any depth. What is presented is widened by no more than
+    // the vertex's own concession: the next edge read alone
+    // ([`leaves_curve`]) or as the run ([`curve_onward`]) is held to
+    // [`on_vertex`], and every check of `R` below is of the wider one.
     let near = through
-        .filter(|th| th.stops)
+        .filter(|th| th.stops || th.one_run.is_some())
         .zip(vertex)
         .and_then(|(th, v)| {
             let o = piece.boundary.edges.get(th.corner.other)?;
-            let (_, [n, _]) = straight(surface, o, th.corner.vertex)?;
-            let k = turns_to(periodic_axes(surface), [n.x, n.y], at_v(v));
-            Some(shifted([n.x, n.y], k))
+            let n = match straight(surface, o, th.corner.vertex) {
+                Some((_, [n, _])) => [n.x, n.y],
+                None if th.one_run.is_some() => curved_end(surface, o, th.corner.vertex, band)?,
+                None => return None,
+            };
+            Some(shifted(n, turns_to(periodic_axes(surface), n, at_v(v))))
         });
     let cell = match vertex.map(at_v) {
         Some([vu, vv]) => {
