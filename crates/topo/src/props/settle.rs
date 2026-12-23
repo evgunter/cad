@@ -369,7 +369,7 @@ enum ClaimKind<U> {
 }
 
 /// `margin`'s sign, recorded under `name`, against no tolerance.
-fn signed<U: Decide, A: geom_core::MarginTerms>(
+fn claim_sign<U: Decide, A: geom_core::MarginTerms>(
     margin: Margin<U, A>,
     name: &'static str,
 ) -> Result<geom_core::Decided, Indeterminate> {
@@ -452,7 +452,7 @@ impl<U: Decide> Claim<U> {
             ClaimKind::Relation { tolerance, .. } => {
                 let refused =
                     |tolerance: MarginDiag| Err(MassPropsError::NegativeTolerance { tolerance });
-                match signed(Margin::sign_of(tolerance), self.name) {
+                match claim_sign(Margin::sign_of(tolerance), self.name) {
                     Ok(read) if read.sign == Sign::Negative => refused(read.margin),
                     Ok(_) => Ok(self),
                     Err(cause) if cause.margin.is_invalid() => {
@@ -461,7 +461,7 @@ impl<U: Decide> Claim<U> {
                     Err(cause) => refused(cause.margin),
                 }
             }
-            ClaimKind::Range { lo, hi } => match signed(Margin::sign_of(hi - lo), self.name) {
+            ClaimKind::Range { lo, hi } => match claim_sign(Margin::sign_of(hi - lo), self.name) {
                 Ok(read) if read.sign == Sign::Negative => Err(MassPropsError::EmptyContains),
                 Err(cause) if cause.margin.is_invalid() => Err(MassPropsError::Poisoned { cause }),
                 _ => Ok(self),
@@ -505,7 +505,7 @@ impl<U: Decide> Claim<U> {
                 // Room for one volume to clear both ends at once.
                 let both = 2.0 * read.least_change;
                 let room = !reads(
-                    &signed(Margin::sign_of(hi - lo).less(both), self.name),
+                    &claim_sign(Margin::sign_of(hi - lo).less(both), self.name),
                     Sign::Negative,
                 );
                 Step::Open(Open {
@@ -554,22 +554,22 @@ fn relation_step<U: Decide>(
         Err(cause) if cause.margin.is_invalid() => Some(*cause),
         _ => None,
     };
-    let holds = signed(room(worst).less(read.change), name);
+    let holds = claim_sign(room(worst).less(read.change), name);
     if let Some(cause) = poisoned(&holds) {
         return Step::Poisoned(cause);
     }
     if reads(&holds, Sign::Positive) || reads(&holds, Sign::Zero) {
         return Step::Settled(true);
     }
-    let fails = signed(room(best).less(-read.change), name);
+    let fails = claim_sign(room(best).less(-read.change), name);
     if let Some(cause) = poisoned(&fails) {
         return Step::Poisoned(cause);
     }
     if reads(&fails, Sign::Negative) {
         return Step::Settled(false);
     }
-    let best = signed(room(best).less(read.least_change), name);
-    let worst = signed(room(worst).less(-read.least_change), name);
+    let best = claim_sign(room(best).less(read.least_change), name);
+    let worst = claim_sign(room(worst).less(-read.least_change), name);
     Step::Open(Open {
         may_hold: !reads(&best, Sign::Negative),
         may_fail: !(reads(&worst, Sign::Positive) || reads(&worst, Sign::Zero)),

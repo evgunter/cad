@@ -496,6 +496,7 @@ const CARRIERS: &[NameCarrier] = &[
     // spelled so that no other call shares its token: `*_as` reads
     // "decided as" the row it is handed.
     NameCarrier::Call("charged_cmp"),
+    NameCarrier::Call("claim_sign"),
     NameCarrier::Call("clear_as"),
     NameCarrier::Call("clear_at_band"),
     NameCarrier::Call("stop_clear"),
@@ -520,7 +521,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("shift_as"),
     NameCarrier::Call("sign_as"),
     NameCarrier::Call("sign_over"),
-    NameCarrier::Call("signed"),
     NameCarrier::Call("signed_gate"),
     NameCarrier::Call("signed_zero_reading"),
     NameCarrier::Call("sine"),
@@ -1056,8 +1056,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("props.rs: volume_about: &faces", NOT_A_NAME),
     ("props/quad_lane.rs: runs: &faces", NOT_A_NAME),
-    ("props/settle.rs: contains_step: e", NOT_FIRST),
-    ("props/settle.rs: contains_step: name", FORWARDS),
     ("props/settle.rs: relation_step: name", FORWARDS),
     ("ray_walk.rs: closest: k", CARRIER_CALL),
     ("ray_walk.rs: closest: order", CLOSURE_FORWARDS),
