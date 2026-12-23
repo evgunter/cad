@@ -1448,11 +1448,10 @@ fn run_off(
 /// **Whether a head that reached `reached` gives up the undecided piece
 /// after it, `length` long**. The distance to a face moves no faster than
 /// the point, so all the piece can add to the head's distance is its
-/// length: it is given up at [`SHARE`] of the slack, and of how far the
-/// head's end stands from the band's top, so that no head past the band is
-/// left inside it for the cut, and one that no such piece could bring past
-/// it is cut no further. Where the foot is off the face the trim's
-/// distance is the face's, so both are asked.
+/// length. It is given up at [`SHARE`] of the slack, but not while the head
+/// ends inside the band and the piece could bring it past: such a head's
+/// rest is refused. Where the foot is off the face the trim's distance is
+/// the face's, so both are asked.
 fn gives_up(
     feet: &mut Feet<'_>,
     boundary: &Keyed<Interval>,
@@ -1460,10 +1459,11 @@ fn gives_up(
     length: f64,
     band: Band,
 ) -> bool {
-    let room = |d: f64| (d - band.escalate()).abs();
+    let top = band.escalate();
+    let settled = |d: f64| d >= top || d + length < top;
     length <= SHARE * slack(band)
-        && length <= SHARE * room(feet.apart(boundary, reached))
-        && length <= SHARE * room(feet.off_trim(boundary, reached, f64::INFINITY))
+        && settled(feet.apart(boundary, reached))
+        && settled(feet.off_trim(boundary, reached, f64::INFINITY))
 }
 
 /// The room between the band's top and the head's level ([`head_level`]).
@@ -1483,7 +1483,7 @@ const LEAVE_STEPS: u32 = 80;
 
 /// **Where an edge first leaves the head's level of something, guessed**:
 /// a place where `apart`, its plain distance from it, is under the level by
-/// no more than [`SHARE`] of the slack, or the far end of `span` where no
+/// a quarter of [`SHARE`] of the slack to the whole of it, or the far end of `span` where no
 /// place read is past the level; `None` where no such place is found.
 ///
 /// Stepped out from the near end by doubling, the first step the level's
@@ -1519,12 +1519,12 @@ fn leave(
         return None;
     }
     let (mut a, mut fa) = (0.0, past(0.0));
-    if fa.is_nan() || fa > 0.5 * give {
+    if fa.is_nan() || fa > 0.25 * give {
         return None;
     }
     let mut b = first.min(long);
     let mut fb = past(b);
-    while fb <= 0.5 * give {
+    while fb <= 0.25 * give {
         if b >= long {
             return Some(far);
         }
@@ -1546,7 +1546,7 @@ fn leave(
             return None;
         }
         let f = past(mid);
-        if f <= 0.5 * give {
+        if f <= 0.25 * give {
             (a, fa) = (mid, f);
         } else {
             (b, fb) = (mid, f);

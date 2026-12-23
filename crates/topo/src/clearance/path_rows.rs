@@ -11,8 +11,8 @@ use geom_core::{Band, Interval, Point3, Size, Tol, Vec3, spline::KnotVector};
 
 use super::rows::{carriers, cube_top, on_body};
 use super::{
-    Feet, Foot, HeadStop, Stretch, Within, head_least, head_level, head_to, hi, path_beside,
-    piece_within, separation, within_band_from,
+    Feet, Foot, HeadStop, Stretch, Within, gives_up, head_least, head_level, head_to, hi,
+    path_beside, piece_within, separation, within_band_from,
 };
 use crate::cell_region::{FacePath, lift_boundary, path_on_face};
 use crate::spline_region::rows::{rect, ruled, sheet, square_tube, twisted};
@@ -494,4 +494,38 @@ fn a_head_ends_at_its_first_leave_whatever_is_guessed() {
         (0.95, None),
         "level with the face"
     );
+}
+
+/// **An undecided piece is given up only where it could not bring the head
+/// past the band** (`super::gives_up`), on a line straight up from the
+/// middle of the described cube's top face, where a head that reached `t`
+/// stands `t` off. Red where the share of the slack alone decides it: a
+/// head that could end past the band is left inside it, and its rest
+/// refused.
+#[test]
+fn a_head_inside_the_band_gives_up_no_piece_that_could_bring_it_past() {
+    let (body, face) = cube_top(Tol::witness());
+    let (line, _) = exact_segment([0.5, 0.5, 1.0], [0.5, 0.5, 2.0]);
+    let (top, eps) = (band().escalate(), band().zero());
+    on_body(&body, face, None, band(), |w, boundary, _| {
+        let mut feet = Feet::on(&line, w.surface, head_level(band()));
+        for (from_top, length, want) in [
+            (0.02, 0.1, true),
+            (0.02, 0.2, false),
+            (-0.05, 0.1, false),
+            (-0.05, 0.02, true),
+        ] {
+            let got = gives_up(
+                &mut feet,
+                boundary,
+                top + from_top * eps,
+                length * eps,
+                band(),
+            );
+            assert_eq!(
+                got, want,
+                "{from_top} of the slack from the top, {length} long"
+            );
+        }
+    });
 }
