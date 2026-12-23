@@ -554,9 +554,6 @@ fn a_parallel_wall_round_the_hole_winds_the_torus() {
 /// (the tube-circle tangency).
 #[test]
 fn a_tube_circle_tangency_refuses_at_each_door() {
-    // `u_ref = +x` puts the tangency on a cell edge of the gap's sweep,
-    // where it decides at every ε; elsewhere it escalates at ε = 1e-12
-    // (`work/secttorus/the-torus-gaps-rounding-charge-is-first-order-and-reads-the-world-origin.md`).
     let t = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
@@ -581,6 +578,26 @@ fn a_tube_circle_tangency_refuses_at_each_door() {
             .to_string()
             .contains("the cylinder and the torus")
     );
+    // The pose reads alike wherever the torus's seam sets the sweep's cells.
+    for u_ref in [[0.0, 1.0], [0.51, 0.86], [-0.86, 0.51], [-0.6, -0.8]] {
+        let turned = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::unit_z(),
+                Vec3::new(u_ref[0], u_ref[1], 0.0),
+            ),
+            ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
+        };
+        for eps in [1e-6, 1e-9, 1e-12] {
+            let band = geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+            let pose = CylinderTorusPose::decide(&turned, &pipe, band).unwrap();
+            assert!(
+                pose.as_ref()
+                    .is_ok_and(|p| matches!(p.gap(), TorusGap::Tangent { .. })),
+                "the seam at {u_ref:?}, ε {eps:e}: {pose:?}"
+            );
+        }
+    }
     let bend = torus(Point3::new(2.0, 0.0, 0.0), Vec3::unit_y(), 1.0, 0.25);
     let pose = TorusTorusPose::decide(&t, &bend, band()).unwrap().unwrap();
     assert!(matches!(pose.gap(), TorusGap::Tangent { .. }), "the bends");

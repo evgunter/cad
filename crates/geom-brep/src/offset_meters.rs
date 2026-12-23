@@ -1333,6 +1333,8 @@ fn span_cell_cells(
 /// the turn is at most their product, the largest over the cells that
 /// meet the window, rounded up.
 ///
+/// The windows are the knot domain's: one past a closed channel's seam is
+/// its caller's to name there ([`crate::chart_cover::windows_in_domain`]).
 /// The cells are the quotient statement's on each span cell the window
 /// meets, cut at `resolution` ([`CellResolution`]), each span cell's
 /// through a memo ([`span_cell_cells`]).
@@ -1367,8 +1369,10 @@ pub(crate) fn window_normal_turn(
     windows
         .iter()
         .map(|&[u_lo, u_hi, v_lo, v_hi]| {
-            // The box is clipped to the domain: the image lies on the
-            // chart, so in its domain, and a box past it by its own
+            // The box is clipped to the domain, which holds every point of
+            // the chart a window names (an image past a closed chart's
+            // seam is named in the domain first,
+            // `chart_cover::windows_in_domain`): a box past it by its own
             // rounding holds no point of the image there. A box that does
             // not meet the domain is read off the chart, which no cell
             // covers.
