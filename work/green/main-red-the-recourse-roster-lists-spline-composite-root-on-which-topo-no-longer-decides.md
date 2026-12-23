@@ -17,13 +17,15 @@ fails on a clean main at `ee46b62508`:
 It is a slow-set row, so a PR meets it only where its diff names or edits
 the row (PR 9891's hosted run 51335424318 did).
 
-It passed at `bd98fd0c44` (2026-12-23, SECTARMS's merge of PR 9817 with
-main). Not bisected. Merges between the two that touch topo's sources: PRs
-10045, 9953, 9982, 10020, 9971, 10001, 10014, 10017 and 10047.
+**Cause.** `93b54b7baf` ("a crossing's trim side is asked of its curve
+against the edge", in main since before `bd98fd0c44`) took out topo's one
+decision under the name, and left the entry. Read from its diff, not
+bisected.
 
-**Owed.** Find the merge, and say whether topo still raises the name
-through geom-brep's composite reading
-(`crates/geom-brep/src/curve_face/composite/walk.rs`, `ROOT_ON`), as
-`decision_words` in `crates/topo/src/boolean/mod.rs` supposes. If it does,
-the census has lost sight of the site; if not, the entry goes
-(`crates/topo/tests/recourse_roster.rs`, `EXCEPTIONS`), and the words too.
+**Owed.** Take the entry out of `EXCEPTIONS` in
+`crates/topo/tests/recourse_roster.rs`, after checking whether topo can
+still raise the name through geom-brep's composite reading
+(`crates/geom-brep/src/curve_face/composite/walk.rs`, `ROOT_ON`). If it
+can, `decision_words` in `crates/topo/src/boolean/mod.rs` keeps its arm; if
+not, that goes too. Check `spline_face_root_on` with it: the same commit
+took out a decision under that name.
