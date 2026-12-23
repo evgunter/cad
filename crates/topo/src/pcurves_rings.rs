@@ -281,7 +281,7 @@ pub enum RingStop {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SplineTrimGap {
     /// The face has no surface yet, mid-operation.
-    Placeholder,
+    Pending,
     /// The chart has no Bézier cells: a degree of zero, a knot past its
     /// degree's multiplicity or with no value, a weight not shown
     /// positive, or an insertion plan that refuses.

@@ -841,7 +841,7 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
     eprintln!("frame, picked: {picked}");
     eprintln!("frame, landed: {line}");
     eprintln!("frame, written to: {:?}", tool.rows()[0].side(MateSide::To));
-    let text = viewer::tree::said(&line);
+    let text = viewer::nodes::said(&line);
     let said: Vec<&str> = text.split("; ").collect();
     let seat = |role: &str| {
         said.iter()

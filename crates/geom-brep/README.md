@@ -296,9 +296,7 @@ kinds its rung, and the pose then says whether a closed form serves.
 - **Rung 3**: every other pose of the analytic kinds, and a spline with
   anything.
 - *Not built*: a spindle torus with anything
-  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`); a
-  cone against a spline
-  (`work/sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm.md`);
+  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
   and two cones through one apex, two on parallel axes with one
   aperture, and a cone whose apex touches a torus that it is not coaxial
   with (`work/sectcone/three-cone-poses-have-no-section.md`).
@@ -352,7 +350,9 @@ a plane along a cone's side meets it in that line.
 - A cone's apex on another surface is a node or a touch by the same
   rule, read from the cone's own form. *Not yet*: a crossing tangency of
   a cone and a sphere refuses
-  (`work/sectcone/a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose.md`).
+  (`work/sectcone/a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose.md`),
+  and so does a spline wall that crosses itself at a cone's apex
+  (`work/sectarms/a-spline-wall-crossing-a-cone-at-its-apex-lists-no-node.md`).
 
 #### Two curves
 
@@ -815,8 +815,6 @@ span, and each vertex's one stored point.
   kind forgets, to the place nearest a given point. The surface does not
   move. Only a coincidence needs this, since a measure reads no datum at
   a lever.
-- **`[geom-brep.face-anchored.bound]`** `topo`'s `props::rounding_bound`
-  takes its levers from the face's own extent, for the same reason.
 
 Two tests guard this: `topo`'s
 `sliding_every_record_along_its_symmetry_moves_no_reading`, and

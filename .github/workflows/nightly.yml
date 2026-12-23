@@ -1367,7 +1367,12 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag "$tag" "$SHA"
-          git push origin "refs/tags/$tag"
+          # GitHub can refuse a push on a timeout of its own (2026-12-23).
+          for wait in 20 60 0; do
+            if git push origin "refs/tags/$tag"; then break; fi
+            [ "$wait" != 0 ] || exit 1
+            sleep "$wait"
+          done
           echo "recorded $tag" >> "$GITHUB_STEP_SUMMARY"
   interaction-limit:
     name: re-arm the collaborators-only interaction limit

@@ -695,9 +695,12 @@ still do:
   asked: the pair's proof shows that the edge does not meet the face
   there, and the rest shows that it gets clear. An edge that is all head
   refuses. If the census reads it as lying in the other face, it is a
-  contact, and needs a record. *Not yet*: the rest is not asked, so an edge
-  that leaves and comes back within the band is not refused for it
-  (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band.md`).
+  contact, and needs a record. *Not yet at the box scalars* (`Interval`,
+  `Sym` over it): the rest is not asked there
+  (`work/embed/the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier.md`).
+  *Not yet*: the question is handed no records, so an edge that is all head
+  refuses whatever the census reads
+  (`work/embed/an-edge-lying-along-a-face-it-meets-refuses-though-the-census-reads-it-in-the-face.md`).
 - **Neither face is wholly within the band of the other.** One point
   clear of it shows that.
 
@@ -846,10 +849,13 @@ not. A definite finding always stands.
 through a face is interpenetration, and no record makes it right.
 
 **An overlap needs a point inside both.** Two faces with a common
-stretch of boundary cannot be walked to an area, so one point strictly
-inside both proves it (`interior_witness`). Where to look is a hint, and
-each point is certified, so the choice of hints changes only what
-declines. Declining never means that there is no overlap.
+stretch of boundary cannot be walked to an area. So their outlines are
+read whole first (`geom_brep::outline_apart`): decided apart, they have no
+such point, and a pair of edges that cannot be placed leaves the pair of
+faces undecided. Where they are not apart, one point strictly
+inside both proves the overlap (`interior_witness`). Where to look is a
+hint, and each point is certified, so the choice of hints changes only
+what declines. Declining never means that there is no overlap.
 
 ## One record per coincidence verdict `[topo.one-record]`
 

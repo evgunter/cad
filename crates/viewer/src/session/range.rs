@@ -120,7 +120,10 @@ impl RangeReading {
     /// **The reading's lines**, each a sentence on its own, with the
     /// document's nodes and variables said as `doc` speaks them.
     pub fn lines(&self, doc: &Doc<ProfileProgram>) -> Vec<String> {
-        self.said_lines(doc).iter().map(crate::tree::said).collect()
+        self.said_lines(doc)
+            .iter()
+            .map(crate::nodes::said)
+            .collect()
     }
 
     /// [`Self::lines`] as sentences, each node and variable a mention
@@ -718,10 +721,10 @@ mod tests {
             .to_string()
         };
         let flip = editor_core::drive::FlipEvidence::new(
-            editor_core::Turn::Verdict {
+            editor_core::drive::Turn::Verdict {
                 node,
                 role: geom_core::k_stats::Role::Choice,
-                flip: editor_core::VerdictFlip {
+                flip: editor_core::resolve::VerdictFlip {
                     predicate: "segment_gap",
                     from: geom_core::Sign::Negative,
                     to: geom_core::Sign::Positive,
@@ -730,15 +733,15 @@ mod tests {
             Vec::new(),
             std::collections::BTreeMap::new(),
         );
-        let fork = editor_core::WitnessBifurcation {
-            kind: editor_core::BifurcationKind::FoldProximity,
-            margin: editor_core::BranchMarginEvidence {
+        let fork = editor_core::witness::WitnessBifurcation {
+            kind: editor_core::witness::BifurcationKind::FoldProximity,
+            margin: editor_core::witness::BranchMarginEvidence {
                 margin: 0.0,
                 band_zero: 0.0,
                 band_escalate: 0.0,
             },
             implicated: Vec::new(),
-            witness_age: editor_core::WitnessAge {
+            witness_age: editor_core::witness::WitnessAge {
                 solved_under: Vec::new(),
                 at_solve: Vec::new(),
             },

@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-09
 priority: P4
 cost: E
-refs: [rim-arms-holds-a-level-arm-a-cone-never-reads]
+refs: [8812]
 ---
 
 Found by the review of VERDICT's PR 8812, which closed this row's mirror

@@ -41,6 +41,20 @@ fn ring(s: f64) -> Surface<f64> {
     }
 }
 
+/// The cone about the line of [`rod`]'s axis, its apex `3·s` off [`wall`]'s
+/// middle along `x` and its section there `0.5·s` in radius: it cuts the
+/// wall as the rod does, its arc rising toward the wide side.
+fn horn(s: f64) -> Surface<f64> {
+    Surface::Cone {
+        frame: geom::Frame::new(
+            pt(-3.0 * s, 1.15 * s, 1.6 * s),
+            Vec3::unit_x(),
+            Vec3::unit_z(),
+        ),
+        half_angle: geom::HalfAngle::fixture((0.5f64 / 3.0).atan()),
+    }
+}
+
 fn chart(wall: &Surface<f64>) -> &NurbsSurface<f64> {
     let Surface::Nurbs(net) = wall else {
         unreachable!("the fixture's wall is a spline")
@@ -94,10 +108,11 @@ fn witnessed(
 
 /// **A carried rim arc certifies at rest against its partner, and refuses
 /// once either surface stands off it**: a sphere at `s = 0.01, 1, 10, 100`, a
-/// cylinder and a torus at `s = 1`, each against the lofted wall. The
+/// cylinder, a torus and a cone at `s = 1`, each against the lofted wall. The
 /// carrier the whole reading fitted certifies as the pair's
 /// `Intersection` edge, its tube proved on the wall's chart. With the
-/// partner's radius a thousand ε larger the arc lies on the wall and off
+/// partner's radius a thousand ε larger, a cone's nappe pushed as far
+/// out along its normal, the arc lies on the wall and off
 /// the partner, and with the wall pushed out as far it lies on the
 /// partner and off the wall: the certificate refuses the first on the
 /// on-locus residual, which the arc as fitted passes on both surfaces,
@@ -129,6 +144,7 @@ fn a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it(
         ("the sphere", 100.0, ball(100.0, (0.0, 1.1, 0.0), 0.4)),
         ("the cylinder", 1.0, rod(1.0)),
         ("the torus", 1.0, ring(1.0)),
+        ("the cone", 1.0, horn(1.0)),
     ];
     for (what, s, partner) in &cases {
         let w = wall(*s);
@@ -273,7 +289,8 @@ fn first(section: &crate::pair_section::PairSection<f64>) -> CarriedComponent<f6
         .clone()
 }
 
-/// `partner` with its radius, a torus's minor one, `dr` larger.
+/// `partner` with its radius, a torus's minor one, `dr` larger; a cone
+/// with its opening nappe `dr` farther out along its normal.
 fn swollen(partner: &Surface<f64>, dr: f64) -> Surface<f64> {
     match partner.clone() {
         Surface::Sphere {
@@ -305,6 +322,14 @@ fn swollen(partner: &Surface<f64>, dr: f64) -> Surface<f64> {
                 ),
             }
         }
+        Surface::Cone { frame, half_angle } => Surface::Cone {
+            frame: geom::Frame::new(
+                frame.origin() - frame.axis() * (dr / half_angle.get().sin()),
+                frame.axis(),
+                frame.u_ref(),
+            ),
+            half_angle,
+        },
         other => panic!("the rows' partners are curved: {:?}", other.kind()),
     }
 }
@@ -778,42 +803,26 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
     }
 }
 
-/// **The lane's door takes a sphere, a cylinder or a torus, and the
-/// resolver sends a cone beside a spline nowhere**: a plane has its own
-/// lane, and a cone has no form the chart tube reads
-/// (`ssi::certify::chart_partner_form`), so each is refused by the lane
-/// as the wrong one, and a cone × spline `Intersection` stays
-/// unimplemented.
+/// **The curved lane's door takes no plane**: a plane has its own lane,
+/// so the curved one refuses it as the wrong one.
 ///
 /// Red against: a door that admits any analytic partner.
 #[test]
-fn the_curved_lane_takes_no_plane_and_no_cone() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(pt(0.0, 3.0, 1.0), -Vec3::unit_y(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.3),
-    };
+fn the_curved_lane_takes_no_plane() {
     let plane = Surface::Plane {
         frame: geom::Frame::new(pt(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
     };
     let line = Curve3::line(pt(0.0, 1.0, 1.0), geom_core::UnitVec3::exact_x());
-    for (what, partner) in [("a plane", &plane), ("a cone", &cone)] {
-        let refused = curved_nurbs_limbs(
-            &line,
-            (-0.5, 0.5),
-            partner,
-            &flat(),
-            fixture_lever(1.0),
-            band(),
-        );
-        assert!(
-            matches!(refused, Err(PlaneNurbsRefusal::WrongLane { .. })),
-            "{what} is not the curved lane's partner: {refused:?}"
-        );
-    }
-    let flat = Surface::Nurbs(std::sync::Arc::new(flat()));
-    let refused = at_rest(&line, (-0.5, 0.5), &cone, &flat, 1.0);
+    let refused = curved_nurbs_limbs(
+        &line,
+        (-0.5, 0.5),
+        &plane,
+        &flat(),
+        fixture_lever(1.0),
+        band(),
+    );
     assert!(
-        matches!(refused, Err(CertifyError::Unimplemented)),
-        "a cone × spline edge has no at-rest arm: {refused:?}"
+        matches!(refused, Err(PlaneNurbsRefusal::WrongLane { .. })),
+        "a plane is not the curved lane's partner: {refused:?}"
     );
 }

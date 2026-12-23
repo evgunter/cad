@@ -1,7 +1,8 @@
 # `scripts/gates/` — the invariants CI holds that Rust cannot express
 
 **Each file here is one gate, and the directory is the roster.**
-`scripts/run-gates.sh` runs every `*.sh` here except `lib.sh`. The
+`scripts/run-gates.sh` runs every `*.sh` here except `lib.sh`, and then
+`scripts/payload-rung-sweep.py`, which is no gate file. The
 `lint` job of `ci.yml` runs it, and the `gate-selftests` job of
 `nightly.yml` runs it with `--selftest`, and fails a gate that does not
 print its own `<gate> selftest OK`.

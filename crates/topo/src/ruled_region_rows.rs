@@ -516,7 +516,11 @@ fn a_cone_faces_scale_bounds_its_reach_from_the_apex() {
         "the far point is between the three: {sampled} {three}"
     );
     let (t0, t1) = (arc.t0, arc.t1);
-    let cover = crate::cover::edge_cover_over(&arc.carrier, (t0, t1), (arc.at(t0), arc.at(t1)));
+    let cover = crate::cover::edge_cover_over(
+        &arc.carrier,
+        geom::cover::ParamWindow::new(t0, t1),
+        (arc.at(t0), arc.at(t1)),
+    );
     let scale = reach_bound(&cone_surface(), &[cover]).scale();
     assert!(scale >= sampled, "scale {scale} under the reach {sampled}");
 }
@@ -908,31 +912,37 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// is one number only where both are the same bits on every platform.
 /// With the fixture's points and frames built on the workspace's
 /// pure-Rust `libm` ([`sin_cos`]) and the belly's `hypot` taken from it
-/// too, 33, still none answering against another. What is left is the
+/// too, 33, still none answering against another. With a line edge read
+/// for standing clear of a ruling leg ([`region::Course::clear_of`]), 44:
+/// twelve queries off a generator that every frame refused are answered in
+/// some, and one that some answered is answered in all. Every answer on
+/// every frame is also the window's own by its closed form, so a count that
+/// moves by an answer on the wrong side is red for that. What is left is the
 /// rulings, whose origin is their locus, and the frame a curve carries
 /// in its section
 /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
 #[test]
 fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
-    let us = (0.4, 2.9);
+    let (us, vs) = ((0.4, 2.9), CONE_VS);
     let cones: Vec<_> = charts(&cone_z())
         .iter()
-        .map(|surface| cone_window(surface, us, CONE_VS))
+        .map(|surface| cone_window(surface, us, vs))
         .collect();
     let by_frame: Vec<_> = cone_edge_queries(us, &[-1e-8, 1e-8])
         .into_iter()
         .filter_map(|(name, p)| {
             let all: Vec<_> = cones.iter().map(|r| class(r.contains(p, b()))).collect();
+            let (u, v) = (p.y.atan2(p.x), (p - Point3::origin()).norm());
+            let holds = us.0 < u && u < us.1 && vs.0 < v && v < vs.1;
+            for (k, got) in all.iter().enumerate() {
+                assert!(
+                    got.as_ref().map_or(true, |got| *got == Some(holds)),
+                    "{name}: frame {k} answers {got:?}, and the window holds it: {holds}"
+                );
+            }
             all.iter().any(|c| *c != all[0]).then_some((name, all))
         })
         .collect();
-    for (name, all) in &by_frame {
-        let answers: Vec<_> = all.iter().filter_map(|c| c.as_ref().ok()).collect();
-        assert!(
-            answers.iter().all(|a| *a == answers[0]),
-            "{name}: a frame answers against another: {all:?}"
-        );
-    }
     assert_eq!(
         by_frame.len(),
         KEPT_CONE,
@@ -966,7 +976,7 @@ fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64
 }
 
 /// [`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`]'s count.
-const KEPT_CONE: usize = 33;
+const KEPT_CONE: usize = 44;
 
 /// **A parallel from the cone's apex is set aside, not a panic**: the
 /// apex's parallel is a point ([`geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle`]),

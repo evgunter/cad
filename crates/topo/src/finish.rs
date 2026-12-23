@@ -3079,7 +3079,7 @@ pub(crate) mod standing_tests {
             "VolumeUncomputable/BaseUncopied/RowOnPendingFace",
             "a dual's copy refused on a face pending its description",
         ),
-        ("PlaceholderChart", "a face pending its description"),
+        ("PendingChart", "a face pending its description"),
         (
             "SessionBoxUncovered(not described)",
             "a face pending its description",

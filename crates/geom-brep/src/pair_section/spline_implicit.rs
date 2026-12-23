@@ -1,6 +1,6 @@
 //! **A spline wall and an implicit partner: the pair classified.** The
 //! partner is a surface with an implicit residual in metres, a plane, a
-//! cylinder, a sphere or a torus, and the wall a NURBS surface (an
+//! cylinder, a cone, a sphere or a torus, and the wall a NURBS surface (an
 //! approximating surface read as its fit). The section is the zero set of
 //! `φ = f∘S` over the wall's knot rectangle (C3's residual × chart trace
 //! shape), and the pair decides its tangency and coincidence once, in its
@@ -50,7 +50,7 @@
 //! decides, nor of a component touching a side without crossing it,
 //! which the pass refuses as a graze.
 //!
-//! Read whole, the section of a plane, cylinder, sphere or ring torus and
+//! Read whole, the section of a plane, cylinder, cone, sphere or ring torus and
 //! a NURBS wall (an approximating surface read as its fit) is
 //! [`crate::ImplicitSection::all`] over the wall's whole knot rectangle:
 //! every branch with its three-limb certificate, every boundary region,
@@ -170,20 +170,12 @@ pub struct SplineImplicitPose<T: Real> {
 }
 
 impl<T: Real> SplineImplicitPose<T> {
-    /// The pose of `a` and `b`, one a plane, a cylinder, a sphere or a
-    /// torus and the other a NURBS or an approximating surface; `None`
+    /// The pose of `a` and `b`, one a plane, a cylinder, a cone, a sphere
+    /// or a torus and the other a NURBS or an approximating surface; `None`
     /// for any other pair.
     #[must_use]
     pub fn of(a: &Surface<T>, b: &Surface<T>) -> Option<Self> {
-        let implicit = |s: &Surface<T>| {
-            matches!(
-                s,
-                Surface::Plane { .. }
-                    | Surface::Cylinder { .. }
-                    | Surface::Sphere { .. }
-                    | Surface::Torus { .. }
-            )
-        };
+        let implicit = |s: &Surface<T>| ImplicitForm::kind(s.kind()).is_some();
         let (partner, wall, partner_first) = if implicit(a) {
             (a, b, true)
         } else if implicit(b) {
@@ -261,7 +253,10 @@ impl<T: Real> SplineImplicitPose<T> {
     /// [`SectionError::WrongLane`] for any other pair.
     fn served(a: &Surface<T>, b: &Surface<T>) -> Result<Self, SectionError> {
         Self::of(a, b).ok_or(SectionError::WrongLane {
-            expected: "a plane, cylinder, sphere or torus and a NURBS or approximating surface",
+            expected: concat!(
+                crate::ssi::implicit_partners!(),
+                " and a NURBS or approximating surface"
+            ),
         })
     }
 

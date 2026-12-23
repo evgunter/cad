@@ -278,16 +278,13 @@ mod driven {
         enter(&mut d);
         click(&mut d, "edit gap");
         d.type_text("44").expect("typed");
-        assert!(d.dump().contains("44"), "the premise: {}", d.dump());
+        let typed = |d: &Driver| d.screen().iter().any(|landed| landed.text.contains("44"));
+        assert!(typed(&d), "the premise: {}", d.dump());
         d.key(egui::Key::Escape, egui::Modifiers::NONE)
             .expect("escaped");
         d.settle().expect("settles");
         click(&mut d, "edit gap");
-        assert!(
-            !d.dump().contains("44"),
-            "the abandoned text is back: {}",
-            d.dump()
-        );
+        assert!(!typed(&d), "the abandoned text is back: {}", d.dump());
     }
 
     /// **A part added leaves an unfinished outline where it was**: the

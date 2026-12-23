@@ -2,9 +2,11 @@
 id: edit-placement-opens-its-form-out-of-view
 kind: issue
 title: pressing edit placement low in Properties opens the form above the pane's top, and puts another button under the pointer
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
+closed: 2026-12-23
+pr: 9782
 ---
 
 ## Finding
@@ -47,3 +49,12 @@ and the rows below it are scrolled, not left where they were
 `a-repick-form-opens-at-the-panes-top` holds the same question for the
 re-pick form, whose rows move but whose form is in view. Where a form
 opened from a row belongs is one answer for both.
+
+## Closed (2026-12-23)
+
+Both halves are fixed. The form is in view on every frame after the press
+(PR 9782, held by PR 9989's `a_tool_opens_where_the_person_can_see_it`). A
+double click on the button opens the editor and does nothing more (PR 9782,
+held by `a_double_click_on_a_tools_door_in_the_pane_only_opens_it` in
+`crates/viewer/tests/one_editor.rs`), so nothing that comes to stand under
+the pointer takes the second press.

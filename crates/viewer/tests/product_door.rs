@@ -6,7 +6,7 @@
 //! deleted, and is added; any other body is placed into the world by the
 //! identity bundle and that copy added — each one action that one undo
 //! takes back, and the refusal of a copy the product reads already.
-//! Where the door is offered (a viewport pick, a tree row, the product's
+//! Where the door is offered (a viewport pick, a node row, the product's
 //! and the `unused` finding's recourses) is `app`'s rows, drawn through
 //! the whole app.
 
@@ -187,7 +187,7 @@ fn a_copy_nothing_reads_is_moved_into_the_world_and_the_space_made_for_it_goes()
         .filter(|&space| space != VarId::WORLD)
         .expect("the copy stands in a space of its own");
     let before = session.committed_doc().clone();
-    let said = viewer::tree::name_of(&before, copy);
+    let said = viewer::nodes::name_of(&before, copy);
     assert_eq!(
         label(&mut session, copy),
         format!("Move {said} into the world and add to the product")
@@ -475,7 +475,7 @@ fn a_copy_something_reads_is_placed_rather_than_moved() {
 }
 
 /// **A node that names no one body refuses**, typed, and records
-/// nothing: a split's halves are two bodies, so a tree row (no pick)
+/// nothing: a split's halves are two bodies, so a node row (no pick)
 /// names neither, while a pick names the half the ray met.
 ///
 /// *Breaks if* the door guesses a half, or refuses the pick too.

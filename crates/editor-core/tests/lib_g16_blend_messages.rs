@@ -27,7 +27,7 @@
 use crate::fixture;
 use editor_core::AuthoredNode;
 
-use editor_core::{CancelToken, EvalOptions, Node, NodeResult, ProfileDoc, RecipeNodeId, evaluate};
+use editor_core::{CancelToken, EvalOptions, Node, ProfileDoc, RecipeNodeId, evaluate};
 use geom_core::Tol;
 
 fn cube_doc() -> (ProfileDoc, RecipeNodeId) {
@@ -57,9 +57,9 @@ fn msg_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> String {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match ev.nodes.get(&node) {
-        Some(NodeResult::Failed(e)) => e.kind_spoken(doc).to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
+    match crate::fixture::own_failure(&ev, node) {
+        Some(e) => e.kind_spoken(doc).to_string(),
+        None => panic!("expected a refusal, got {:?}", ev.stand(node)),
     }
 }
 

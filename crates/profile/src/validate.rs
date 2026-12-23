@@ -38,8 +38,12 @@
 //!    and its extent is not a number any pass reads
 //!    (`[topology.census]`). An adjacent pair is read beyond the vertex
 //!    it shares — at a tangent cusp, by its far ends: within ε
-//!    touches, in band escalates, definite validates however long the
-//!    stretch before it. Whether a tangent cusp is a legal edge is the
+//!    refuses, in band escalates, definite validates however long the
+//!    stretch before it. Last, a loop of two or three segments is read
+//!    across, since there every pair is adjacent and the place opposite a
+//!    segment may be in no pair's reading: a third corner within ε of the
+//!    segment opposite it is a touch, and two arcs whose middles
+//!    meet are an overlap. Whether a tangent cusp is a legal edge is the
 //!    sweep's second-order question, asked where it becomes one.
 //! 4. **Tangent joints** (D1's profile tangency) — every *joint*
 //!    (adjacent-segment junction at its shared vertex) is classified by
@@ -136,7 +140,7 @@
 //! | `contact_at_shared_vertex` | contact-to-vertex distance | direct |
 //! | `ray_side` | ⟂ distance to ray line | direct |
 //! | `ray_advance` | ray parameter | direct |
-//! | `loop_orientation` | 2·area/perimeter (sliver width) | half-perimeter (area → meters) |
+//! | `loop_orientation` | twice the signed area, read for its sign alone | none: no length is claimed ([`geom_core::Band::enclosure_sign`]) |
 //! | `canonical_order_x` / `_y` | coordinate difference | exact-order band (see below) |
 //! | `fillet_leg_fit` | leg length − tangent setback (the run) | linear band, the one `vertex_separation` reads a segment on; fired in the fillet CONSTRUCTORS, not here |
 //! | `fillet_leg_reach` | tangent setback from the corner | exact-order band; the constructor's corner-side extent test (M5 S2) |
@@ -154,10 +158,13 @@
 //! `canonical_order_*` and are excluded from the K lint's ratio rules
 //! for the same reason.
 //!
-//! The band coherence worth noting for the K report: contact margins
-//! and the orientation margin share K, so a loop thin enough to look
-//! like a sliver (width in (ε, Kε)) already escalated at the simplicity
-//! stage — the sliver band is one consistent notion across predicates.
+//! **How thin a loop may be is the simplicity pass's question alone.**
+//! A loop within ε of itself throughout refuses there: a vertex of it
+//! stands within ε of a segment that it does not end, or, where it has
+//! two vertices alone, its arcs' middles meet. A gap in band there
+//! escalates. A loop past both is real however thin, and may still run
+//! within ε of itself for any length beside a joint, as at a cusp. Its
+//! orientation is then a sign and is held against no tolerance.
 //!
 //! **The exact-order band.** Choosing each loop's containment
 //! representative — its lexicographic-minimum vertex, the point the
@@ -183,21 +190,29 @@ use geom_core::{
     KERNEL_DEFECT_ENDING, Margin, MarginDiag, Point2, Real, Sign, Tell, Tol, Told, UnitVec2, Vec2,
 };
 
-/// The recourse of [`ProfileError::ArcBelowSceneResolution`], and of
-/// the path door's [`crate::PathError::ArcMissBelowSceneResolution`]:
-/// the arc's carrier is stored, or was read back, at a magnitude whose
-/// `f64` rounding the tolerance cannot see past, so bring the magnitude
-/// down or the tolerance up.
-#[cfg_attr(
-    not(any(test, feature = "test-support")),
-    allow(
-        unreachable_pub,
-        reason = "re-exported by the crate root only under \
-     `test-support`; interior in every other build"
-    )
-)]
-pub const ARC_SCENE_RESOLUTION_RECOURSE: &str = "move the profile nearer the origin, or author the \
-     arc with a smaller radius (a flatter arc stores its centre farther out)";
+pub(crate) use scene::ARC_SCENE_RESOLUTION_RECOURSE;
+
+/// The scene-resolution lever, in a module of its own so this module's
+/// public path does not carry it: the crate root re-exports it under
+/// `test-support` alone.
+pub(crate) mod scene {
+    /// The recourse of [`crate::ProfileError::ArcBelowSceneResolution`],
+    /// and of the path door's
+    /// [`crate::PathError::ArcMissBelowSceneResolution`]: the arc's
+    /// carrier is stored, or was read back, at a magnitude whose `f64`
+    /// rounding the tolerance cannot see past, so bring the magnitude
+    /// down or the tolerance up.
+    #[cfg_attr(
+        not(any(test, feature = "test-support")),
+        allow(
+            unreachable_pub,
+            reason = "re-exported by the crate root only under \
+         `test-support`; interior in every other build"
+        )
+    )]
+    pub const ARC_SCENE_RESOLUTION_RECOURSE: &str = "move the profile nearer the origin, or author \
+         the arc with a smaller radius (a flatter arc stores its centre farther out)";
+}
 
 /// The recourse of an undecided read in the path door's read-back of a
 /// constructed arc (`seg::read_back_arc`): the read sits inside the
@@ -585,8 +600,12 @@ pub enum ProfileError {
         /// The joint's vertex index (input chain).
         joint: usize,
     },
-    /// A loop's area-per-perimeter width classified as zero: a sliver
-    /// loop (unreachable for loops that passed simplicity — kept total).
+    /// A loop that meets itself nowhere and whose area reads exactly
+    /// zero. A simple loop bounds a region, so this is one whose
+    /// coordinates cannot state it: they are past the size whose rounding
+    /// ε resolves ([`geom_core::tolerance::rounding_reach`]), where three
+    /// corners decided apart from each other's segments can still be
+    /// stored on one line.
     SliverLoop {
         /// Index of the offending loop.
         loop_index: usize,
@@ -636,6 +655,9 @@ pub enum ProfileError {
 /// **Where in the profile a refusal is** ([`ProfileError::places`]):
 /// the segments it names, and the loops it names whole. Indices are the
 /// refused profile's own.
+///
+/// Interior (the pncad façade does not carry it): the document layer reads
+/// it to light a failed profile's loops, and a modeller reads those loops.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ErrorPlaces {
     /// Each segment named, in the refusal's order.
@@ -788,7 +810,8 @@ impl fmt::Display for ProfileError {
             ),
             Self::SliverLoop { loop_index } => write!(
                 f,
-                "loop {loop_index} has zero width at tolerance (sliver loop)"
+                "loop {loop_index} encloses no area that its coordinates can state. \
+                 Recourse: draw it nearer the origin or smaller"
             ),
             Self::MultipleOuterLoops { outer_loops } => write!(
                 f,
@@ -1797,6 +1820,13 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
             )?);
         }
 
+        // 3c: a loop of two or three segments, read across. After every
+        // other reading of the loop against itself, so what those refuse
+        // they name.
+        for (li, segs) in loop_segs.iter().enumerate() {
+            judge_opposite(segs, li, band)?;
+        }
+
         // Representative point per loop: the lexicographic minimum
         // vertex (rotation/reversal invariant), the point containment
         // is decided from. PINNED under guidance
@@ -2284,6 +2314,59 @@ pub(crate) fn judge_pair<T: Decide>(
     Ok(())
 }
 
+/// **The place opposite each segment of a loop of two or three**, read
+/// against that segment.
+///
+/// A segment's far neighbour and its near one are its only partners
+/// there, and the pair of two neighbours reads where they meet past
+/// their joint, not how far they run within ε of each other from it
+/// (`[topology.census]`). In a longer loop the far end of a neighbour is
+/// an end of a segment that is no neighbour, whose pair reads it. Here
+/// it is either the loop's third corner, which both neighbours share and
+/// neither pair need read, or the corner the two arcs of a two-vertex
+/// loop share. So the loop reads it: a third corner on the segment
+/// opposite is a touch, and where there is none, two arcs whose middles
+/// meet are an overlap ([`seg::arcs_lie_along`]).
+fn judge_opposite<T: Decide>(
+    segs: &[Seg<T>],
+    loop_index: usize,
+    band: Band,
+) -> Result<(), ProfileError> {
+    let read = |si: usize, sj: usize, kind, met: Result<bool, Escalation>| {
+        let at = |segment_index| SegmentRef {
+            loop_index,
+            segment_index,
+        };
+        let (first, second) = (at(si.min(sj)), at(si.max(sj)));
+        match met {
+            Ok(false) => Ok(()),
+            Ok(true) => Err(ProfileError::NonSimple {
+                first,
+                second,
+                kind,
+            }),
+            Err(source) => Err(ProfileError::escalated(
+                EscalationSite::SegmentPair(first, second),
+                source,
+            )),
+        }
+    };
+    match segs {
+        [out, back] => read(
+            0,
+            1,
+            ContactKind::Overlap,
+            seg::arcs_lie_along(out, back, band),
+        ),
+        [_, _, _] => (0..3).try_for_each(|si| {
+            let leaving = (si + 2) % 3;
+            let corner = seg::touches(&segs[si], segs[leaving].a, band);
+            read(si, leaving, ContactKind::Touch, corner)
+        }),
+        _ => Ok(()),
+    }
+}
+
 /// **A table's tangent joints**, in its own vertex indices, ascending:
 /// what validation derives for a loop no constructor built — every
 /// joint its carriers' verdicts decide Zero. Only the per-segment and
@@ -2541,15 +2624,9 @@ fn lex_min_index<T: Decide>(
 /// kept rather than replaced by a geometric choice that jumps when a
 /// vertex moves.
 ///
-/// Orientation is the **`loop_orientation`** predicate — margin:
-/// 2·A/P, the loop's mean width (meters): A is the arc-polygon signed
-/// area (shoelace about the loop's first vertex — the ch. 13
-/// translate-to-origin accuracy fix — plus per-arc circular-segment
-/// corrections (r²/2)·(θ − sin θ), θ the arc's sweep); P is the true
-/// perimeter (chords for lines, r·|θ| for arcs). Positive = the input
-/// chain runs counterclockwise. The area, a length², acts through the
-/// half-perimeter lever arm to become the honest sliver-width margin —
-/// a thin loop of width w has 2A/P ≈ w.
+/// Orientation is the **`loop_orientation`** predicate: the sign of the
+/// loop's signed area ([`loop_orientation`]). Positive = the input chain
+/// runs counterclockwise.
 #[allow(clippy::too_many_arguments)] // one call site; the arguments are
 // the loop's own validation results, not a configuration surface.
 fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
@@ -2570,7 +2647,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     let reversed = match recorded {
         Some(rec) => rec.reversed,
         None => {
-            let orientation = loop_orientation(segs, band).map_err(|source| {
+            let orientation = loop_orientation(segs).map_err(|source| {
                 ProfileError::escalated(EscalationSite::Loop { loop_index }, source)
             })?;
             let want_ccw = matches!(role, LoopRole::Outer);
@@ -2598,7 +2675,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     // canonical.
     let canonical = |j: usize| {
         if reversed {
-            crate::reversed_joint(j, n)
+            crate::structure::reversed_joint(j, n)
         } else {
             j
         }
@@ -2734,19 +2811,27 @@ struct LoopPermutation {
     segments: Vec<SegmentShape>,
 }
 
-/// The `loop_orientation` margin and classification (see
-/// [`canonicalize_loop`] for the formula and lever-arm story).
-fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Escalation> {
+/// **`loop_orientation`**: which way round a loop runs, by the sign of
+/// its arc-polygon area alone.
+///
+/// The loop is simple by now, so it bounds a region and its area has a
+/// sign however thin the region is. A sign is no distance, so no
+/// tolerance governs it (DESIGN `[tolerance.margins]`): it is read by
+/// its enclosure ([`Band::enclosure_sign`]), and only an enclosure
+/// holding zero is undecided. An area of exactly zero is one the
+/// coordinates cannot state ([`ProfileError::SliverLoop`]).
+///
+/// Twice the area is the shoelace sum about the loop's first vertex plus
+/// each arc's circular segment, `r²·(θ − sin θ)` for the sweep `θ`. Read
+/// about a point of the loop, its terms are the size of the loop and not
+/// of its distance from the origin.
+fn loop_orientation<T: Decide>(segs: &[Seg<T>]) -> Result<Sign, Escalation> {
     let origin = segs[0].a;
-    let half = T::from_f64(0.5);
     let mut twice_area = T::zero();
-    let mut perimeter = T::zero();
     for s in segs {
         twice_area = twice_area + (s.a - origin).perp_dot(s.b - origin);
         match &s.kind {
-            SegKind::Line => {
-                perimeter = perimeter + s.len;
-            }
+            SegKind::Line => {}
             SegKind::Arc(g) => {
                 let theta = g.arc.sweep;
                 // Circular-segment correction: (r²/2)(θ − sin θ),
@@ -2762,15 +2847,13 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Esca
                 // spells a square the one way the rule names, not
                 // because this site was wide.
                 twice_area = twice_area + g.arc.radius.powi(2) * theta.less_sin();
-                perimeter = perimeter + g.arc.radius * g.arc.angle_swept(g.turn);
             }
         }
     }
-    let area = twice_area * half;
     decide(
         Gate::LoopOrientation,
-        Margin::over_lever(area + area, perimeter),
-        band,
+        Margin::sign_of(twice_area),
+        Band::enclosure_sign(),
     )
 }
 

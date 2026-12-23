@@ -740,7 +740,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          reading it. The other 2, `mid`'s, select the fold's centre and the preconditioner's \
          point, where any point is sound",
     ),
-    ("crates/geom-brep/src/ssi/residual.rs", 8, 8, ""),
+    ("crates/geom-brep/src/ssi/residual.rs", 10, 10, ""),
     ("crates/geom-brep/src/ssi/section.rs", 5, 5, ""),
     (
         "crates/geom-brep/src/within_band.rs",

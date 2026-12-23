@@ -203,7 +203,7 @@ impl core::fmt::Display for DocIoError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Read { message } => write!(f, "cannot read the file: {message}"),
-            Self::Persist { said, .. } => f.write_str(&crate::tree::said(said)),
+            Self::Persist { said, .. } => f.write_str(&crate::nodes::said(said)),
             Self::History(error) => write!(f, "{error}"),
         }
     }

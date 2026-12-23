@@ -84,13 +84,13 @@ use crate::generation::{Generation, Moment, RunMemo, Settled, Waits};
 use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
+use crate::nodes::{self, NodeRow};
 use crate::page::HandedFile;
 use crate::parts::{self, PartFiles};
 use crate::pickcache;
 use crate::platform::Folders;
 use crate::props::{self, Notation, SlotDriver, SlotRow, SlotValue};
 use crate::sketch;
-use crate::tree::{self, TreeRow};
 
 pub mod author;
 pub mod delete;
@@ -675,13 +675,13 @@ pub struct DocSession {
     /// **What each offered act was found to do** ([`DocSession::lands`],
     /// [`DocSession::clears`]), per moment.
     asked: RunMemo<crate::recourse::ActAsked, bool>,
-    /// **The one mate offered for the editor's refused pair**
-    /// ([`DocSession::one_mate`]), kept as [`Self::proposals`] is, with
+    /// **The way out of the editor's refused pair**
+    /// ([`DocSession::way_out`]), kept as [`Self::proposals`] is, with
     /// whether the draft is held over a refusal: finding it solves the
     /// offer.
-    one_mates: crate::generation::GenerationMemo<
+    ways_out: crate::generation::GenerationMemo<
         (crate::placement::ProposalInputs, bool),
-        Option<crate::one_mate::OneMate>,
+        crate::one_mate::WayOut,
     >,
     /// **What would relate the bodies of a draft held between two spaces**
     /// ([`DocSession::relating`]), kept per landed generation and draft:
@@ -1064,12 +1064,12 @@ impl<'a> Current<'a> {
     }
 
     /// **The node `id`'s own failure, as a failure this run reports**:
-    /// `None` where the node did not fail itself (`tree::own_error`).
+    /// `None` where the node did not fail itself (`nodes::own_error`).
     pub fn node(self, id: RecipeNodeId) -> Option<crate::recourse::Ran<'a>> {
         // failure-read: admitted — `Current::node` and the rows' offers read the row's failure
         // value and the error's kind for its levers and recourse, which the status draws;
         // `contradicts_the_read` asks whether a part's refusal is the store's
-        let error = tree::own_error(id, &self.run.evaluation)?;
+        let error = nodes::own_error(id, &self.run.evaluation)?;
         Some(crate::recourse::Ran::node(self, error))
     }
 
@@ -1349,7 +1349,7 @@ impl OutOfBudget {
     pub fn said(&self, doc: &Doc<ProfileProgram>) -> String {
         format!(
             "ran out of the member budget at {} ({} of {} listing steps held before it); {}",
-            crate::tree::name_of(doc, self.at),
+            crate::nodes::name_of(doc, self.at),
             self.held,
             self.budget,
             pncad::document::RAISE_THE_MEMBER_BUDGET
@@ -1451,7 +1451,7 @@ impl DocSession {
             own_spaces: RunMemo::default(),
             into_world: RunMemo::default(),
             asked: RunMemo::default(),
-            one_mates: crate::generation::GenerationMemo::default(),
+            ways_out: crate::generation::GenerationMemo::default(),
             relating: crate::generation::GenerationMemo::default(),
             landing: None,
         };
@@ -1686,7 +1686,7 @@ impl DocSession {
     /// asked of ([`Self::name_run`]) — the shipped `resolve` door, asked
     /// once and spelled once for both entity kinds, with the node it
     /// waits on named as its row names it
-    /// ([`crate::tree::resolution_as_drawn`]).
+    /// ([`crate::nodes::resolution_as_drawn`]).
     fn entity_resolution(
         &self,
         node: RecipeNodeId,
@@ -1694,7 +1694,7 @@ impl DocSession {
         name: &StableName,
     ) -> Option<Box<Resolution>> {
         self.name_run()
-            .map(|(doc, eval)| Box::new(crate::tree::pick_resolution(doc, eval, node, body, name)))
+            .map(|(doc, eval)| Box::new(crate::nodes::pick_resolution(doc, eval, node, body, name)))
     }
 
     /// **The run a name question is asked of**: an evaluation that
@@ -1768,7 +1768,7 @@ impl DocSession {
     /// the pair was decided in ([`Witnessed`]).
     ///
     /// `None` unless the certifying scalar's answer for the landing on
-    /// screen has a pair ([`tree::witness_pair`]), and unless names are
+    /// screen has a pair ([`nodes::witness_pair`]), and unless names are
     /// judged by the run the picture is drawn from — the gate every held
     /// mark asks ([`Self::name_run`], [`Self::names_ahead_of_the_picture`]):
     /// a verdict of an older document is never drawn over a newer one,
@@ -1786,7 +1786,7 @@ impl DocSession {
         let Clearances::Settled(answers) = &run.clearances else {
             return None;
         };
-        let pair = tree::witness_pair(&answers.iter().find(|a| a.assertion == assertion)?.answer)?;
+        let pair = nodes::witness_pair(&answers.iter().find(|a| a.assertion == assertion)?.answer)?;
         // Each face where the kernel read it: the node and the output
         // body — a pattern's member, for a face seat on one — that the
         // seat resolved to and the pair carries, named by its key in
@@ -2273,22 +2273,22 @@ impl DocSession {
     /// **Every node's row for the shown document**, in evaluation
     /// order, the spaces it schedules nowhere after: the rows the
     /// recipe graph's boxes wear ([`Self::recipe_graph`]).
-    pub fn tree_rows(&self) -> Vec<TreeRow> {
+    pub fn node_rows(&self) -> Vec<NodeRow> {
         let (doc, run) = self.rows_pair();
         let evaluation = run.map(|run| &*run.evaluation);
-        let mut rows = tree::rows(doc, evaluation, self.part_files());
+        let mut rows = nodes::rows(doc, evaluation, self.part_files());
         self.dress(run, rows.iter_mut());
         rows
     }
 
-    /// **One node's row** ([`Self::tree_rows`]'s for `id`), built alone:
+    /// **One node's row** ([`Self::node_rows`]'s for `id`), built alone:
     /// what the node's status in Properties reads each frame. `None`
     /// for a node the rows' document does not hold, and for the world.
-    pub fn node_row(&self, id: RecipeNodeId) -> Option<TreeRow> {
+    pub fn node_row(&self, id: RecipeNodeId) -> Option<NodeRow> {
         let (doc, run) = self.rows_pair();
-        let node = doc.node(id).filter(|node| tree::has_row(node))?;
+        let node = doc.node(id).filter(|node| nodes::has_row(node))?;
         let evaluation = run.map(|run| &*run.evaluation);
-        let mut row = tree::row(
+        let mut row = nodes::row(
             doc,
             &doc.read_index(),
             id,
@@ -2301,22 +2301,22 @@ impl DocSession {
     }
 
     /// **Each failed node's row, built once for the frame**: the rows
-    /// drawn `Failed` ([`tree::failed_rows`]) of the landed run, in the
+    /// drawn `Failed` ([`nodes::failed_rows`]) of the landed run, in the
     /// rows' order, each with its offers. What the viewport's callouts,
     /// the status section and the fields a failure's leads open all
     /// read, so one failure is said from one row.
-    pub fn failed_rows(&self) -> Vec<(RecipeNodeId, TreeRow)> {
+    pub fn failed_rows(&self) -> Vec<(RecipeNodeId, NodeRow)> {
         let Some(run) = &self.derived.landed else {
             return Vec::new();
         };
-        tree::failed_rows(&run.doc, &run.evaluation)
+        nodes::failed_rows(&run.doc, &run.evaluation)
             .into_iter()
             .filter_map(|id| Some((id, self.node_row(id)?)))
             .collect()
     }
 
     /// **The recipe graph of the shown document** ([`RecipeGraph`]),
-    /// each box wearing its node's row ([`Self::tree_rows`]).
+    /// each box wearing its node's row ([`Self::node_rows`]).
     pub fn recipe_graph(&self) -> RecipeGraph {
         self.recipe_graph_sharing(&[])
     }
@@ -2324,11 +2324,11 @@ impl DocSession {
     /// [`Self::recipe_graph`], each node among `built` wearing the row
     /// the frame already built and dressed for it ([`Self::failed_rows`]),
     /// as it is: the rest are built and dressed here.
-    pub fn recipe_graph_sharing(&self, built: &[(RecipeNodeId, TreeRow)]) -> RecipeGraph {
+    pub fn recipe_graph_sharing(&self, built: &[(RecipeNodeId, NodeRow)]) -> RecipeGraph {
         let (doc, run) = self.rows_pair();
         let evaluation = run.map(|run| &*run.evaluation);
         let mut graph = RecipeGraph::sharing(doc, evaluation, self.part_files(), built);
-        let shared = |row: &TreeRow| built.iter().any(|(id, _)| *id == row.id);
+        let shared = |row: &NodeRow| built.iter().any(|(id, _)| *id == row.id);
         self.dress(run, graph.rows_mut().filter(|row| !shared(row)));
         graph
     }
@@ -2347,29 +2347,29 @@ impl DocSession {
     /// **What a landed run's rows read beside the evaluation**: a
     /// clearance's certified answer, the acts a row offers and an
     /// instance's standing. Nothing while no run has landed.
-    fn dress<'r>(&self, run: Option<&LandedRun>, rows: impl Iterator<Item = &'r mut TreeRow>) {
+    fn dress<'r>(&self, run: Option<&LandedRun>, rows: impl Iterator<Item = &'r mut NodeRow>) {
         let Some(run) = run else {
             return;
         };
-        let mut rows: Vec<&mut TreeRow> = rows.collect();
+        let mut rows: Vec<&mut NodeRow> = rows.collect();
         // A clearance row reads what the certifying scalar said
         // of this landing, or that it is still saying it.
         for row in &mut rows {
-            let Some(tree::Readout::Clearance(cleared)) = &mut row.readout else {
+            let Some(nodes::Readout::Clearance(cleared)) = &mut row.readout else {
                 continue;
             };
             match &run.clearances {
                 Clearances::None => {}
-                Clearances::Certifying => cleared.answer = tree::Certified::Certifying,
-                Clearances::Stopped => cleared.answer = tree::Certified::Stopped,
+                Clearances::Certifying => cleared.answer = nodes::Certified::Certifying,
+                Clearances::Stopped => cleared.answer = nodes::Certified::Stopped,
                 Clearances::OutOfBudget(sentence) => {
-                    cleared.answer = tree::Certified::OutOfBudget {
+                    cleared.answer = nodes::Certified::OutOfBudget {
                         sentence: sentence.clone(),
                     };
                 }
                 Clearances::Settled(answers) => {
                     if let Some(answer) = answers.iter().find(|a| a.assertion == row.id) {
-                        cleared.answer = tree::Certified::Answered(answer.answer.clone());
+                        cleared.answer = nodes::Certified::Answered(answer.answer.clone());
                     }
                 }
             }
@@ -2390,11 +2390,11 @@ impl DocSession {
             // failure-read: admitted — `Current::node` and the rows' offers read the row's failure
             // value and the error's kind for its levers and recourse, which the status draws;
             // `contradicts_the_read` asks whether a part's refusal is the store's
-            row.offers = match (&row.status, tree::own_error(row.id, &run.evaluation)) {
+            row.offers = match (&row.status, nodes::own_error(row.id, &run.evaluation)) {
                 // failure-read: admitted — `Current::node` and the rows' offers read the row's
                 // failure value and the error's kind for its levers and recourse, which the status
                 // draws; `contradicts_the_read` asks whether a part's refusal is the store's
-                (tree::RowStatus::Failed { failure, .. }, Some(error)) => {
+                (nodes::RowStatus::Failed { failure, .. }, Some(error)) => {
                     let ran = current.filter(|current| current.node(row.id).is_some());
                     crate::recourse::failure_offers(ran, failure, &error.kind)
                 }
@@ -4023,6 +4023,12 @@ impl DocSession {
             return OpOutcome::default();
         };
         match gesture.target.edit(self.committed_doc(), value) {
+            // Back where it began: the scratch document goes, and what
+            // the picture showed before it is asked for again.
+            Ok(edit) if self.writes_nothing(&edit) => {
+                self.request_eval();
+                OpOutcome::default()
+            }
             Ok(edit) => self.commit(edit),
             Err(error) => OpOutcome::refused(Refusal::Dimension(error)),
         }
@@ -6579,7 +6585,7 @@ impl DocSession {
         let Some(base) = held_placement(doc, placement) else {
             return OpOutcome::refused(Refusal::Draft(Box::new(
                 crate::placement::PlacementError::NotAPlacement {
-                    node: crate::tree::Named::of(doc, placement),
+                    node: crate::nodes::Named::of(doc, placement),
                 },
             )));
         };
@@ -6753,29 +6759,27 @@ impl DocSession {
         Some(crate::placement::LandedProposal { doc, proposed })
     }
 
-    /// **The one mate that says what `tool`'s two refused mates say**
-    /// ([`crate::one_mate::OneMate::find`]), kept per landed generation
+    /// **The way out of `tool`'s two refused mates**
+    /// ([`crate::one_mate::WayOut::find`]), kept per landed generation
     /// and draft. Judged by the door's own judgement of the change
     /// ([`Self::bundle_judgement`]), which the press then lands with.
     /// While a value is dragged it is the answer last given for the
     /// draft, neither solved again at each landing nor taken away; asked
     /// otherwise while the picture answers an older document than the
-    /// committed one, which it would be judged against, it is `None`.
-    pub fn one_mate(
-        &self,
-        tool: &crate::placement::PlacementEditor,
-    ) -> Option<crate::one_mate::OneMate> {
+    /// committed one, which it would be judged against, it is empty.
+    pub fn way_out(&self, tool: &crate::placement::PlacementEditor) -> crate::one_mate::WayOut {
         let key = (tool.proposal_inputs(), tool.pending().is_some());
         if self.gesture.held().is_some() {
-            return self.one_mates.last(|kept| *kept == key)?;
+            return self.ways_out.last(|kept| *kept == key).unwrap_or_default();
         }
         if self.busy() {
-            return None;
+            return crate::one_mate::WayOut::default();
         }
-        let landed = self.landed_generation()?;
-        let (doc, ev) = self.landed_pair()?;
-        self.one_mates.get_or(landed, &key, || {
-            crate::one_mate::OneMate::find(doc, ev, self.tol, tool, |op| {
+        let (Some(landed), Some((doc, ev))) = (self.landed_generation(), self.landed_pair()) else {
+            return crate::one_mate::WayOut::default();
+        };
+        self.ways_out.get_or(landed, &key, || {
+            crate::one_mate::WayOut::find(doc, ev, self.tol, tool, |op| {
                 let SessionOp::SetBundle { placement, .. } = op else {
                     return None;
                 };
@@ -8721,7 +8725,7 @@ impl core::fmt::Display for SketchTraceFault {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, pncad::document::Speaker::TAG, f)
+        crate::nodes::display_said(self, pncad::document::Speaker::TAG, f)
     }
 }
 
@@ -8736,7 +8740,7 @@ impl core::error::Error for SketchTraceFault {}
 pub(crate) fn picked_body(
     doc: &Doc<ProfileProgram>,
     ev: Option<&Evaluation<f64>>,
-    pick: &impl crate::tree::PickedEntity,
+    pick: &impl crate::nodes::PickedEntity,
 ) -> Option<(pncad::document::BodyRead<Formula>, StableName)> {
     let on = pick.on();
     let body = match crate::world::seat_read(doc, on.node(), Some(on.body())) {
@@ -8801,7 +8805,7 @@ pub(crate) fn picked_selection(
 pub(crate) fn pick_read(
     doc: &Doc<ProfileProgram>,
     ev: Option<&Evaluation<f64>>,
-    pick: &impl crate::tree::PickedEntity,
+    pick: &impl crate::nodes::PickedEntity,
 ) -> Option<Operand> {
     let (body, name) = picked_body(doc, ev, pick)?;
     Some(Operand::select(body, vec![name]))
@@ -8903,7 +8907,7 @@ fn holds_a_clearance(evaluation: &Evaluation<f64>) -> bool {
     evaluation.order.iter().any(|&id| {
         // standing-read: admitted — `holds_a_clearance` asks only whether a clearance answered at
         // `f64`, to decide whether the landing owes a certified answer; one that refused is its own
-        // row's failure, which the tree draws
+        // row's failure, which the graph draws
         evaluation.usable(id).is_ok_and(|value| {
             matches!(
                 value.payload,
@@ -8950,7 +8954,7 @@ fn contradicts_the_read(
         // failure-read: admitted — `Current::node` and the rows' offers read the row's failure
         // value and the error's kind for its levers and recourse, which the status draws;
         // `contradicts_the_read` asks whether a part's refusal is the store's
-        let error = tree::own_error(node, evaluation);
+        let error = nodes::own_error(node, evaluation);
         !store.looked_at(doc_ref.id)
             || (store.refused() && error.is_none())
             || error
@@ -9068,7 +9072,7 @@ impl core::fmt::Debug for DocSession {
             own_spaces: _,
             into_world: _,
             asked: _,
-            one_mates: _,
+            ways_out: _,
             relating: _,
             landing: _,
         } = self;
@@ -9212,7 +9216,7 @@ mod tests {
 
     /// **The hide admission is asked of the document the op reads, not
     /// of the one the graph is drawn from**: an instance deleted since
-    /// the last landing still has a tree row, and the answer for it is
+    /// the last landing still has a node row, and the answer for it is
     /// the refusal `SetBodyOn` gives.
     #[test]
     fn a_deleted_instance_not_yet_landed_is_refused_its_hide() {
@@ -9239,7 +9243,7 @@ mod tests {
         let deleted = session.perform(SessionOp::DeleteNode { node: instance });
         assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
         assert!(
-            session.tree_rows().iter().any(|row| row.id == instance),
+            session.node_rows().iter().any(|row| row.id == instance),
             "the graph still draws the landed document's row"
         );
         let said = session

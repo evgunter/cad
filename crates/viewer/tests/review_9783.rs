@@ -81,7 +81,7 @@ fn act_on(session: &mut DocSession, node: RecipeNodeId) -> ProductAct {
 
 /// What the door says of `node`'s body, alone and placed nowhere.
 fn placing(session: &DocSession, node: RecipeNodeId) -> String {
-    let said = viewer::tree::name_of(session.committed_doc(), node);
+    let said = viewer::nodes::name_of(session.committed_doc(), node);
     format!("Place {said} into the world and add to the product")
 }
 
@@ -353,7 +353,7 @@ fn a_press_leaves_the_plates_other_copy_as_it_was() {
         panic!("two plates")
     };
     for plate in plates {
-        let named = viewer::tree::name_of(doc, plate);
+        let named = viewer::nodes::name_of(doc, plate);
         assert!(held.contains(&named), "{named}: {held}");
     }
     did(&mut session, add_op(first));

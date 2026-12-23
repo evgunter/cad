@@ -28,10 +28,94 @@ fn pt<T: geom_core::Decide>(p: P) -> Point3<T> {
     Point3::new(T::from_f64(p[0]), T::from_f64(p[1]), T::from_f64(p[2]))
 }
 
-/// **The neck prism at `d`**, its faces by name: `X` the top cap, `Xb`
-/// the bottom one, `Y` the wall over `PA`, `Z` the cylinder over the
-/// arc, `W` over `BC`, `V` over `CP`.
+/// **Where the neck is built**: each point stated at `place` and each
+/// direction turned by `turn`, its linear part, so a pose is a body
+/// stated at its own coordinates.
+#[derive(Clone, Copy)]
+pub(crate) struct Place {
+    pub(crate) name: &'static str,
+    place: fn(P) -> P,
+    turn: fn(P) -> P,
+    /// A reflection: every face's cycle is run the other way, and every
+    /// circle's normal turned about, so its parameter still runs along the
+    /// stated arc.
+    mirrored: bool,
+}
+
+/// 0.7 rad about `(1, 2, 3)`.
+fn turn(w: P) -> P {
+    let n = 14.0_f64.sqrt();
+    let k = [1.0 / n, 2.0 / n, 3.0 / n];
+    let (sin, cos) = geom_core::Real::sin_cos(0.7_f64);
+    let dot = k[0] * w[0] + k[1] * w[1] + k[2] * w[2];
+    let cross = [
+        k[1] * w[2] - k[2] * w[1],
+        k[2] * w[0] - k[0] * w[2],
+        k[0] * w[1] - k[1] * w[0],
+    ];
+    core::array::from_fn(|i| w[i] * cos + cross[i] * sin + k[i] * dot * (1.0 - cos))
+}
+
+/// Across the plane through the origin with normal `(1, 2, 3)`.
+fn mirror(w: P) -> P {
+    let n = [1.0, 2.0, 3.0];
+    let d = (0..3).map(|i| w[i] * n[i]).sum::<f64>() / 14.0;
+    core::array::from_fn(|i| w[i] - 2.0 * d * n[i])
+}
+
+/// The five poses, the first as built.
+pub(crate) const PLACES: [Place; 5] = [
+    Place {
+        name: "as built",
+        place: |p| p,
+        turn: |v| v,
+        mirrored: false,
+    },
+    Place {
+        name: "turned about a generic axis",
+        place: |p| {
+            let w = turn([p[0] - 0.3, p[1] + 0.2, p[2] - 0.1]);
+            [w[0] + 0.3, w[1] - 0.2, w[2] + 0.1]
+        },
+        turn,
+        mirrored: false,
+    },
+    Place {
+        name: "a hundred units out",
+        place: |p| [p[0] + 100.0, p[1] - 100.0, p[2] + 100.0],
+        turn: |v| v,
+        mirrored: false,
+    },
+    Place {
+        name: "mirrored across a generic plane",
+        place: mirror,
+        turn: mirror,
+        mirrored: true,
+    },
+    Place {
+        name: "at non-dyadic coordinates",
+        place: |p| [p[0] + 1.0 / 3.0, p[1] + 0.13, p[2] - 0.7],
+        turn: |v| v,
+        mirrored: false,
+    },
+];
+
+/// [`neck_in`], as built.
 pub(crate) fn neck<T: geom_core::Decide + crate::props::AtRestPolicy>(d: f64) -> Built<T> {
+    neck_in(d, PLACES[0])
+}
+
+/// **The neck prism at `d`**, placed by `at`, its faces by name: `X` the
+/// top cap, `Xb` the bottom one, `Y` the wall over `PA`, `Z` the cylinder
+/// over the arc, `W` over `BC`, `V` over `CP`.
+pub(crate) fn neck_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    d: f64,
+    at: Place,
+) -> Built<T> {
+    let vec = |v: P| -> Vec3<T> {
+        let v = (at.turn)(v);
+        Vec3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]))
+    };
     let c = [-0.5, d / 2.0];
     let rho = 0.5 * (1.0 + d * d).sqrt();
     let theta_a = (-d / 2.0).atan2(0.5);
@@ -53,14 +137,27 @@ pub(crate) fn neck<T: geom_core::Decide + crate::props::AtRestPolicy>(d: f64) ->
         ("X", &["Pt", "At", "Bt", "Ct"]),
         ("Xb", &["Pb", "Cb", "Bb", "Ab"]),
     ];
+    let corners: Vec<(&'static str, P)> =
+        corners.iter().map(|&(n, p)| (n, (at.place)(p))).collect();
+    // The cycles outlive the build: leaked, a few names per test.
+    let faces: Vec<(&'static str, &'static [&'static str])> = faces
+        .iter()
+        .map(|&(name, cycle)| {
+            let mut cycle = cycle.to_vec();
+            if at.mirrored {
+                cycle.reverse();
+            }
+            (name, &*Box::leak(cycle.into_boxed_slice()))
+        })
+        .collect();
     let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
     let arc = |z: f64, ccw: bool| -> EdgeCurveSpec<T> {
-        let n: Vec3<T> = if ccw { Vec3::unit_z() } else { -Vec3::unit_z() };
+        let up = if ccw == at.mirrored { -1.0 } else { 1.0 };
         let circle = Curve3::circle(
-            pt::<T>([c[0], c[1], z]),
-            n,
+            pt::<T>((at.place)([c[0], c[1], z])),
+            vec([0.0, 0.0, up]),
             geom_core::Size::fixture(T::from_f64(rho)),
-            Vec3::<T>::unit_x(),
+            vec([1.0, 0.0, 0.0]),
         );
         let (t0, t1) = if ccw {
             (theta_a, theta_a + core::f64::consts::PI)
@@ -85,13 +182,13 @@ pub(crate) fn neck<T: geom_core::Decide + crate::props::AtRestPolicy>(d: f64) ->
             vertices,
         },
         _,
-    ) = topology::<T>(&corners, faces, &spec);
+    ) = topology::<T>(&corners, &faces, &spec);
     crate::test_support_fixtures::plane_every_face(&mut body, tol());
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(
-            pt::<T>([c[0], c[1], 0.0]),
-            Vec3::<T>::unit_z(),
-            Vec3::<T>::unit_x(),
+            pt::<T>((at.place)([c[0], c[1], 0.0])),
+            vec([0.0, 0.0, 1.0]),
+            vec([1.0, 0.0, 0.0]),
         ),
         radius: geom::Radius::fixture(T::from_f64(rho), tol()),
     };

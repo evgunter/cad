@@ -29,9 +29,10 @@ use geom::Curve3;
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, SurfacePair};
 use geom_core::k_stats::Bracket;
 use geom_core::{Band, Point2, Point3, Sign, Tol, Vec3};
-use sweep::blend::EndSection;
-use sweep::blend::battery::{BlendRequest, cap_transverse, run_battery};
-use sweep::blend::{BlendDecision, BlendError, Blended, UnbuiltEnd, fillet_edges};
+use sweep::blend::{
+    BlendDecision, BlendError, BlendRequest, Blended, EndSection, UnbuiltEnd, cap_transverse,
+    fillet_edges, run_battery,
+};
 use sweep::test_support::{
     ROD_FILLET, ROD_FLAT, ROD_L, ROD_R, assert_naming_totality, cube, revolved_about_y,
     rod_creases, rod_d_profile_at, rod_d_profile_of_length_at, rod_section_cut, rod_with_flat,

@@ -40,9 +40,8 @@ use editor_core::AuthoredNode;
 
 use corpus::{body_of, cup, eval, failures, vessel};
 use editor_core::{
-    CancelToken, DocEdit, EntityKind, EvalOptions, EvalOutcome, Node, NodeErrorKind, NodeResult,
-    PersistError, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, StableName, apply, evaluate, load,
-    save,
+    CancelToken, DocEdit, EntityKind, EvalOptions, EvalOutcome, Node, NodeErrorKind, PersistError,
+    ProfileDoc, RecipeNodeId, RoleSeg, SlotId, StableName, apply, evaluate, load, save,
 };
 use geom_core::{Dual64, Tol};
 use topo::ShellError;
@@ -212,7 +211,10 @@ fn the_rim_inner_and_outer_names_resolve() {
     let table = ev.table_at(shell).expect("the cup evaluated");
     for name in cup_names(&d.doc, blank, shell) {
         assert!(
-            matches!(table.lookup(&name), Some(editor_core::Entry::Unique(_))),
+            matches!(
+                table.lookup(&name),
+                Some(editor_core::names::Entry::Unique(_))
+            ),
             "{name:?} must resolve to one face"
         );
     }
@@ -305,7 +307,7 @@ fn a_rebuild_moves_the_forms_and_keeps_the_names() {
     for (name, was) in names.iter().zip(&resolved_before) {
         let now = table.lookup(name).cloned();
         assert!(
-            matches!(now, Some(editor_core::Entry::Unique(_))),
+            matches!(now, Some(editor_core::names::Entry::Unique(_))),
             "{name:?} must still resolve after the bump"
         );
         assert_eq!(
@@ -348,7 +350,10 @@ fn the_vessel_opens_its_mouth_into_one_rim() {
         RoleSeg::Rim(editor_core::band(pot, vessel::mouth(&d.doc, pot)).into()),
     );
     assert!(
-        matches!(table.lookup(&rim), Some(editor_core::Entry::Unique(_))),
+        matches!(
+            table.lookup(&rim),
+            Some(editor_core::names::Entry::Unique(_))
+        ),
         "the rim is named for the designated mouth"
     );
     let rims = table
@@ -385,10 +390,10 @@ fn the_capped_vessel_opens_its_cap_into_a_seamed_band() {
         EntityKind::Face,
         RoleSeg::Rim(editor_core::band(pot, cap).into()),
     );
-    let Some(editor_core::Entry::Unique(named)) = table.lookup(&rim) else {
+    let Some(editor_core::names::Entry::Unique(named)) = table.lookup(&rim) else {
         panic!("the cap is named as the band, got {:?}", table.lookup(&rim))
     };
-    let editor_core::EntityKey::Face(band) = named.key else {
+    let editor_core::names::EntityKey::Face(band) = named.key else {
         panic!("the band's name resolves to a face, got {named:?}")
     };
     assert!(
@@ -397,9 +402,9 @@ fn the_capped_vessel_opens_its_cap_into_a_seamed_band() {
         body.face_surface(band)
     );
     for (face, _) in body.faces() {
-        let entity = editor_core::EntityRef {
+        let entity = editor_core::names::EntityRef {
             body: named.body,
-            key: editor_core::EntityKey::Face(face),
+            key: editor_core::names::EntityKey::Face(face),
         };
         assert!(
             table.name_of(&entity).is_some(),
@@ -439,7 +444,10 @@ fn a_planar_void_designation_opens_and_its_rim_is_named_for_it() {
     let table = ev.table_at(opened).expect("evaluated");
     let rim = shelled(opened, EntityKind::Face, RoleSeg::Rim(ceiling.into()));
     assert!(
-        matches!(table.lookup(&rim), Some(editor_core::Entry::Unique(_))),
+        matches!(
+            table.lookup(&rim),
+            Some(editor_core::names::Entry::Unique(_))
+        ),
         "the void's rim is named for the designated ceiling"
     );
 }
@@ -450,16 +458,16 @@ fn a_planar_void_designation_opens_and_its_rim_is_named_for_it() {
 
 /// The typed refusal a shell node produced at `f64`.
 fn refusal(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> NodeErrorKind {
-    let mut ev = evaluate::<f64>(
+    let ev = evaluate::<f64>(
         doc,
         None,
         &CancelToken::new(),
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match ev.nodes.remove(&node) {
-        Some(NodeResult::Failed(e)) => e.kind,
-        other => panic!("expected a refusal at {node:?}, got {other:?}"),
+    match crate::fixture::own_failure(&ev, node) {
+        Some(e) => e.kind.clone(),
+        None => panic!("expected a refusal at {node:?}, got {:?}", ev.stand(node)),
     }
 }
 
@@ -672,8 +680,8 @@ fn a_dual_evaluation_refuses_the_shell_typed() {
     for d in [cup::document(), vessel::document()] {
         let ev = eval::<Dual64>(&d.doc);
         let shell = d.result.expect("head");
-        match ev.nodes.get(&shell) {
-            Some(NodeResult::Failed(e)) => {
+        match crate::fixture::own_failure(&ev, shell) {
+            Some(e) => {
                 assert!(
                     matches!(
                         e.kind,
@@ -684,9 +692,10 @@ fn a_dual_evaluation_refuses_the_shell_typed() {
                     e.kind
                 );
             }
-            other => panic!(
-                "{}: expected a typed refusal at Dual64, got {other:?}",
-                d.name
+            None => panic!(
+                "{}: expected a typed refusal at Dual64, got {:?}",
+                d.name,
+                ev.stand(shell)
             ),
         }
         // Everything else built or is poisoned through the shell (its
@@ -789,7 +798,7 @@ fn a_sealed_shell_over_a_revolved_ball_is_the_difference_of_two_balls() {
 /// or edge is left unnamed. Tier 3 holds on the evaluated body.
 #[test]
 fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
-    use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget, Qualifier};
+    use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget, names::Qualifier};
     let mut r = corpus::Recorder::new();
     let meridian = LoopProgram::Chain(vec![
         ProgramStep::At(fixture::len2([0.25, 0.0])),
@@ -840,7 +849,7 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
         assert!(
             matches!(
                 table.lookup(&shelled(shell, EntityKind::Face, seg)),
-                Some(editor_core::Entry::Unique(_))
+                Some(editor_core::names::Entry::Unique(_))
             ),
             "{which} is named"
         );
@@ -875,7 +884,10 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     }
     for (name, _) in &pieces {
         assert!(
-            matches!(table.lookup(name), Some(editor_core::Entry::Unique(_))),
+            matches!(
+                table.lookup(name),
+                Some(editor_core::names::Entry::Unique(_))
+            ),
             "each piece resolves alone: {name:?}"
         );
     }

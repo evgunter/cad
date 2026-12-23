@@ -883,7 +883,10 @@ pub trait Real:
     /// it holds are ONE real, because the construction it just
     /// performed guarantees it — a swept arc's `‖q − c‖` and its
     /// radius, say. The scalar decides what, if anything, that is worth
-    /// to it.
+    /// to it. The guarantee is over the reals at EVERY value of the
+    /// construction's inputs, not over the box alone: a session keeps a
+    /// registration when its brackets change, though the witness that
+    /// accepted it read the box.
     ///
     /// **The default records nothing and claims nothing**
     /// ([`crate::sym::SymRegistration::Unwitnessed`]), which is what

@@ -88,6 +88,8 @@ mod a_closed_cut_leaves_each_ball_one_face;
 mod a_closed_rider_lying_in_a_face;
 #[path = "a_coaxial_kiss_along_a_circle.rs"]
 mod a_coaxial_kiss_along_a_circle;
+#[path = "a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
+mod a_cone_across_a_lofted_wall_is_joined_on_its_section_value;
 #[path = "a_cone_cavitys_cap_holds_across_its_hyperbola.rs"]
 mod a_cone_cavitys_cap_holds_across_its_hyperbola;
 #[path = "a_cone_on_a_torus_meridian_in_every_order.rs"]
@@ -188,6 +190,8 @@ mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
 mod a_pin_through_a_countersink_reads_both_nappes;
+#[path = "a_pins_gate_decides_over_a_box.rs"]
+mod a_pins_gate_decides_over_a_box;
 #[path = "a_pits_apex_in_the_cut.rs"]
 mod a_pits_apex_in_the_cut;
 #[path = "a_plane_across_a_one_face_wall.rs"]
@@ -1493,6 +1497,8 @@ mod shell10_r2_cost;
 #[path = "shell10_r2_dump.rs"]
 mod shell10_r2_dump;
 
+#[path = "a_whole_rim_reads_its_gap_over_a_tilt_interval.rs"]
+mod a_whole_rim_reads_its_gap_over_a_tilt_interval;
 #[path = "cross_solid_apart.rs"]
 mod cross_solid_apart;
 
@@ -1639,6 +1645,8 @@ mod a_plane_near_a_needle_cones_apex;
 mod a_saddle_cut_by_its_tangent_plane;
 #[path = "a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read.rs"]
 mod a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read;
+#[path = "a_tube_over_a_box_leaves_no_reading_undecided.rs"]
+mod a_tube_over_a_box_leaves_no_reading_undecided;
 #[path = "fallback_rows_review_head.rs"]
 mod fallback_rows_review_head;
 #[path = "review_5956_delta_needle.rs"]
@@ -1688,3 +1696,5 @@ mod completion_refuses_a_stale_row;
 mod separation_reads_turned_directions;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
+#[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
+mod two_curved_rims_tangent_at_a_vertex_alone;

@@ -119,7 +119,7 @@ impl Drawn {
                 (vertex(3), point(far(1))),
             ]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()

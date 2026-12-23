@@ -226,7 +226,7 @@
 //! because each names the cut it reads — but nothing re-reads them,
 //! and nothing sees a new UNLABELLED absolute arrive. That second
 //! half is stated at the head of this file and carries its own row,
-//! `work/budget/no-guard-reds-on-an-unlabelled-figure-in-the-budget-doc`.
+//! `work/instr/no-guard-reds-on-an-unlabelled-figure-in-the-budget-doc`.
 //!
 //! It does not fire on everything a re-cut can move.
 //! `docs/TESS-BUDGET.md`'s "Re-cutting the baseline" says what the two
@@ -327,7 +327,7 @@
 //! close it**, which is the thing to read carefully: what landed is
 //! `parse` REFUSING what those columns may not say, and what this
 //! census needs is a COMPARISON of them across two cuts, which does
-//! not exist. `work/budget/tess-lint-re-cut-folds-uncompared-columns`
+//! not exist. `work/instr/tess-lint-re-cut-folds-uncompared-columns`
 //! is the row for that. Until it lands the fourth category is a thing
 //! a reader has to verify by diffing the file, not a thing this census
 //! can certify.

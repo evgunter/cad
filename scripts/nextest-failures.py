@@ -31,6 +31,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 PANIC_LINES = 6
+# A panic that prints a body can put megabytes on one line, and GitHub drops
+# a step summary over 1 MiB whole. nextest's own output has the line in full.
+LINE_CHARS = 2000
 SEED_LINES = 4
 ANNOTATED = 2
 
@@ -41,6 +44,11 @@ def _escape_data(s: str) -> str:
 
 def _escape_property(s: str) -> str:
     return _escape_data(s).replace(":", "%3A").replace(",", "%2C")
+
+
+def _clip(line: str) -> str:
+    over = len(line) - LINE_CHARS
+    return line if over <= 0 else f"{line[:LINE_CHARS]}... ({over} more characters in the step's log)"
 
 
 def _panic(text: str) -> list[str]:
@@ -71,7 +79,7 @@ def _failures(report: Path) -> list[tuple[str, list[str]]]:
         name = f"{case.get('classname')} {case.get('name')}"
         panic = _panic(bad.text or "") or [bad.get("message") or bad.get("type") or "failed"]
         captured = "\n".join((case.findtext(t) or "") for t in ("system-out", "system-err"))
-        rows.append((name, panic + _seeds(captured)))
+        rows.append((name, [_clip(ln) for ln in panic + _seeds(captured)]))
     return rows
 
 

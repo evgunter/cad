@@ -17,19 +17,19 @@ use crate::entity::{EdgeKey, VertexKey};
 
 /// **The cuts one part's reading may make**: counted per part and face.
 /// Reaching it is a typed refusal
-/// ([`crate::clearance::CellBudget::RunCuts`]), never a silent stop.
+/// ([`crate::clearance::EngineRefusal::BracketBudget`]), never a silent stop.
 ///
 /// Two earlier stops fall back to a sound reading rather than refuse:
 /// the part's bracket to the other face's boundary and to its trim, each
 /// stepped to `RUN_CUTS / 4` cuts, keep the bracket they reached; and
-/// placement past `PLACEMENT_PIECES` piece reads hands the part to the
+/// the run of its feet past `FEET_PIECES` pieces hands the part to the
 /// cell reading. So a part costs at most `1.5 · RUN_CUTS` cuts (a half
 /// on the boundary and the trim, a whole on the cells) and
-/// `PLACEMENT_PIECES` piece reads. The wholeness search reads a point as
+/// `FEET_PIECES` pieces. The wholeness search reads a point as
 /// a part: first each of its face's boundary candidates (a vertex, and
 /// an edge's middle), then a station per cell read, so a face of `V`
 /// vertices and `E` edges costs at most
-/// `(V + E + WITNESS_CELLS) × (1.5 · RUN_CUTS + PLACEMENT_PIECES)`, and
+/// `(V + E + WITNESS_CELLS) × (1.5 · RUN_CUTS + FEET_PIECES)`, and
 /// a region ask per cell for its bound by its foot besides.
 pub(crate) const RUN_CUTS: u32 = 4096;
 
@@ -88,13 +88,6 @@ pub(crate) enum PartAt<'k, T: geom_core::Real> {
 /// **An unshared edge that meets what two faces share**
 /// ([`Keyed::rests_beside`]): its key, its curve over its span, and
 /// whether its start and its end lie on what they share.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "read by the rest ask, wired beside the part ask in a follow-up"
-    )
-)]
 #[derive(Clone, Debug)]
 pub(crate) struct Rest<'k, T: geom_core::Real> {
     pub(crate) key: EdgeKey,
@@ -145,13 +138,6 @@ impl<T: SpanLocate> Keyed<T> {
     /// by key, each over its span with which of its ends (the curve's
     /// start, then its end) lies on what they share. An edge with no
     /// geometry is left out: its locus is its vertex, which is shared.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "read by the rest ask, wired beside the part ask in a follow-up"
-        )
-    )]
     pub(crate) fn rests_beside(&self, other: &Self) -> Vec<Rest<'_, T>> {
         let met = self.met(other);
         self.edges

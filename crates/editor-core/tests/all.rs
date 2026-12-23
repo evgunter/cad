@@ -183,6 +183,8 @@ mod bound_shape_door;
 mod cascade_delete;
 #[path = "cert3r1_dump.rs"]
 mod cert3r1_dump;
+#[path = "check_headlines_over_the_corpus.rs"]
+mod check_headlines_over_the_corpus;
 #[path = "clearance_refusals_say_what_they_found.rs"]
 mod clearance_refusals_say_what_they_found;
 #[path = "coincidence_door.rs"]

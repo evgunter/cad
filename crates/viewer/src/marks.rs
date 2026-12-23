@@ -40,7 +40,7 @@
 //!   through the drawn map (`Evaluation::body_read_of`) — in a lane of
 //!   its own (`SceneMesh::FLAG_SITE` for a face, [`EdgeOverlay::site`]
 //!   for an edge or a vertex). The failed node's status says every entry, and why
-//!   one lights nothing (`crate::tree::site_lines`, [`SiteMark::unlit`]);
+//!   one lights nothing (`crate::nodes::site_lines`, [`SiteMark::unlit`]);
 //!   [`site_said`] is what a hover on a lit entity says.
 //! - [`focus`] — **not a cursor question at all**: which drawn
 //!   patches the side panel's selection is RESPONSIBLE for, which for
@@ -99,21 +99,17 @@ use crate::pickindex::{EdgeId, EdgeNamesRefused, IdMap, PickIndex};
 use crate::session::{EdgeSelection, FaceSelection, Hovered, Selection, VertexSelection};
 use crate::vocab::vocabulary;
 
-/// **What hovering a stand-in says**: that the body under the cursor
-/// stands in for the reader with no value that reads it
-/// ([`PickIndex::stands_in_for`]), named as `doc` says it. `None` for
-/// no hover, and for a hover on anything else.
+/// **What hovering a stand-in says**: what it is drawn in place of, in
+/// the words of its caption ([`crate::pickindex::InPlace::said`]). `None`
+/// for no hover, and for a hover on anything else.
 pub fn stand_in_said(
     index: &PickIndex,
     doc: &Doc<ProfileProgram>,
     hover: Option<&Hovered>,
 ) -> Option<String> {
     let hover = hover?;
-    let reader = index.stands_in_for(hover.node(), hover.body()?)?;
-    Some(format!(
-        "standing in for {}, which has no value",
-        crate::tree::name_of(doc, reader)
-    ))
+    let stand_in = index.stands_in_for(hover.node(), hover.body()?)?;
+    Some(crate::nodes::said_in(doc, &stand_in.said(doc)?))
 }
 
 /// **A failure's site, marked on the picture**
@@ -199,7 +195,7 @@ impl SiteMark {
 
 /// **Where every failure's site is lit**: for each node of `doc` that
 /// failed in `run` (as its row draws it,
-/// [`crate::tree::standing_as_drawn`]), each entry its site names on an
+/// [`crate::nodes::standing_as_drawn`]), each entry its site names on an
 /// operand is lit on every drawn, unhidden part whose body is that
 /// operand's read (`Evaluation::body_read_of`): a face as its patches,
 /// an edge as its legs, a vertex as its cross. A poisoned reader lights
@@ -219,7 +215,7 @@ pub fn site(
     for failed in doc.ids() {
         let own = matches!(
             run.usable(failed)
-                .map_err(|standing| crate::tree::standing_as_drawn(standing, run)),
+                .map_err(|standing| crate::nodes::standing_as_drawn(standing, run)),
             Err(NodeStanding::Failed { node }) if node == failed
         );
         // failure-read: admitted — `site` reads which failed node's site to light, and `say_unlit`
@@ -343,14 +339,14 @@ pub fn site(
 /// **Why each named site entry lights nothing, said in its failed
 /// node's status**: each `RowStatus::Failed` row's site entry that
 /// `mark` holds as unlit ([`SiteMark::unlit`]) takes its
-/// [`Unlit::words`]. The tree builds rows off the run alone and leaves
+/// [`Unlit::words`]. The graph builds rows off the run alone and leaves
 /// these `None`; the status section (`crate::pane::status`) fills them
 /// from the frame's mark before it draws.
-pub fn say_unlit(rows: &mut [crate::tree::TreeRow], mark: &SiteMark) {
+pub fn say_unlit(rows: &mut [crate::nodes::NodeRow], mark: &SiteMark) {
     for row in rows {
         // failure-read: admitted — `site` reads which failed node's site to light, and `say_unlit`
         // writes why an entry lights nothing into the row the status draws; neither says the words
-        if let crate::tree::RowStatus::Failed { site, .. } = &mut row.status {
+        if let crate::nodes::RowStatus::Failed { site, .. } = &mut row.status {
             for (entry, said) in site.iter_mut().enumerate() {
                 said.unlit = mark.unlit.get(&(row.id, entry)).map(|why| why.words());
             }
@@ -376,7 +372,7 @@ pub fn site_said(
     {
         return Some(format!(
             "where {} failed: drawn as the loops it wrote",
-            crate::tree::name_of(doc, *profile)
+            crate::nodes::name_of(doc, *profile)
         ));
     }
     let key = (hover.node(), hover.body()?, hover.name()?.clone());
@@ -384,7 +380,7 @@ pub fn site_said(
         .lit
         .get(&key)?
         .iter()
-        .map(|&failed| format!("where {} failed", crate::tree::name_of(doc, failed)))
+        .map(|&failed| format!("where {} failed", crate::nodes::name_of(doc, failed)))
         .collect();
     (!said.is_empty()).then(|| said.join("; "))
 }
@@ -531,7 +527,7 @@ vocabulary! {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Referent {
     /// An entity of a drawn body.
-    Entity(StableName, crate::tree::DrawnBody),
+    Entity(StableName, crate::nodes::DrawnBody),
     /// A datum, by its drawn square.
     Datum(RecipeNodeId),
 }
@@ -757,7 +753,7 @@ const ARROWHEAD: f64 = 0.35;
 /// or, of a node with several (a split's two halves), the variable of the
 /// output drawn. `None` for an output the node does not have.
 #[must_use]
-pub fn named_at(eval: &Evaluation<f64>, on: crate::tree::DrawnBody) -> Option<At> {
+pub fn named_at(eval: &Evaluation<f64>, on: crate::nodes::DrawnBody) -> Option<At> {
     match eval.named_outputs(on.node()).as_slice() {
         [_] | [] => Some(At::Node(on.node())),
         several => several.get(on.body() as usize).map(|&var| At::Read(var)),
@@ -1200,7 +1196,7 @@ pub struct EdgeOverlay {
     pub held_refused: Option<EdgeNamesRefused>,
     /// Whether the held edges belong to a free-moved instance — one
     /// flag, because a held set is on one body
-    /// ([`crate::tree::DrawnBody`]). See
+    /// ([`crate::nodes::DrawnBody`]). See
     /// [`EdgeOverlay::selected_probed`].
     pub held_probed: bool,
     /// **The edges, vertices and datum squares a pair's roles light**
@@ -1427,7 +1423,7 @@ impl EdgeOverlay {
 /// A committed profile is marked in the same lanes, by its whole drawn
 /// outline ([`PickIndex::drawn_outline`]), its edit preview's while one
 /// draws it in place: hovered where the cursor
-/// is over it, selected where its node is the selection, from the tree
+/// is over it, selected where its node is the selection, from the graph
 /// or the viewport alike. Its marks are
 /// never probed: the probe flag says the mark composites over a
 /// probe-tinted body base, and an outline has no body base — the
@@ -1707,7 +1703,7 @@ impl LegLane {
 ///
 /// **Made, not merely drawn under.** A patch belongs to the node that
 /// MINTED the entity its name denotes, which
-/// [`crate::tree::feature_of`] reads off the name's own
+/// [`crate::nodes::feature_of`] reads off the name's own
 /// carry-through segments: a fillet's `From { of: f }` face is still
 /// the target's face `f`, so a fillet's extent is the blends and
 /// corners it created and nothing else. Which node DRAWS a patch is a
@@ -1726,8 +1722,8 @@ impl LegLane {
 /// marks the drawn bodies deriving from it
 /// ([`crate::display::drawn_deriving_from`]): a profile's line and the wall it
 /// swept are one thing seen twice. Which node minted a patch is the one
-/// feature rule ([`crate::tree::feature_of`]), so the focus of a face pick
-/// is the feature the tree and the property header name, a name the
+/// feature rule ([`crate::nodes::feature_of`]), so the focus of a face pick
+/// is the feature the graph and the property header name, a name the
 /// attribution walk cannot classify included.
 ///
 /// The marking is per NODE. While the panel edits one step of a
@@ -1742,8 +1738,8 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
         Selection::None => Vec::new(),
         Selection::Node(node) => vec![*node],
         // The feature the face IS, not the placement that drew it — the
-        // same inversion the tree and the panel read
-        // (`FaceSelection::feature`), so a click and a tree selection
+        // same inversion the graph and the panel read
+        // (`FaceSelection::feature`), so a click and a graph selection
         // of one feature mark one set.
         Selection::Face(face) => vec![face.feature()],
         // The feature the EDGE is, by the same inversion: an edge is
@@ -1772,7 +1768,7 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
         .ids()
         .filter_map(|id| {
             let name = index.name_of(id).ok()?;
-            Some((id, attribute(name), crate::tree::feature_of(name)))
+            Some((id, attribute(name), crate::nodes::feature_of(name)))
         })
         .collect();
     let mut out = BTreeSet::new();
@@ -1783,7 +1779,7 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
 }
 
 /// A drawn patch, the nodes its name passes through, and the feature it
-/// is ([`crate::tree::feature_of`]).
+/// is ([`crate::nodes::feature_of`]).
 type Made = (u32, NameOrigin, RecipeNodeId);
 
 /// The patches ONE node is responsible for: what it minted, else what

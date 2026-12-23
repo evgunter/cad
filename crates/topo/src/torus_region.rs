@@ -102,7 +102,9 @@
 //! - `bool_torus_region_cross`: the sine between the leg and the edge's
 //!   face side at the closest crossing, at the tube's radius.
 //! - `bool_torus_region_component`: which of a plane's two curves a root
-//!   lies on, and an edge's offset from a leg's plane it is parallel to.
+//!   lies on, whether a ring's circle edge is a meridian, which is told
+//!   from its mirror by its side of the axis, and an edge's offset from a
+//!   leg's plane it is parallel to.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
 //!   crossing's rows).
@@ -1241,11 +1243,14 @@ mod tests {
     /// **A parallel leg keeps the crossing on the edge's own meridian.** A
     /// meridian arc's plane holds the axis, so a parallel meets it at the
     /// arc's major angle and the opposite one, which lies on the mirror
-    /// meridian and is no crossing of the arc.
+    /// meridian and is no crossing of the arc. The arc runs past the inner
+    /// equator, where the mirror crossing's nearest point of the arc's
+    /// circle is, so the arc's span does not drop that crossing and only
+    /// its side of the axis does.
     #[test]
     fn a_parallel_leg_keeps_the_edges_own_meridian() {
         let b = Band::new(1e-9, 1e-8).unwrap();
-        let side = meridian_arc(1.0, (-1.2, 1.2));
+        let side = meridian_arc(1.0, (-1.2, 3.8));
         let region = holding(side.clone());
         for v in [-0.9, 0.3, 1.0] {
             let leg = region.parallel(foot(&region, at(0.2, v)), true).unwrap();

@@ -41,8 +41,8 @@
 //! # The selection freezes (#217)
 //!
 //! As a fillet's edges do: the stored faces are a commitment that no
-//! upstream edit extends, so the panel says so before the commit
-//! ([`FREEZE_NOTE`]). The survival step is the blend tool's, for the
+//! upstream edit extends, so the panel says so before the commit, in a
+//! fold ([`FREEZE_NOTE`]). The survival step is the blend tool's, for the
 //! same reason (`crate::blend`, "What the survival step does"): a held
 //! face whose name the target no longer has is dropped loudly
 //! ([`ShellEvent::FacesLost`]), and a target that left the document
@@ -61,9 +61,9 @@ use pncad::document::{
 use pncad::prelude::StableName;
 use pncad::quantity::LengthUnit;
 
+use crate::nodes::{DrawnBody, PickedName};
 use crate::seats::{Seat, SeatError};
 use crate::session::{FaceSelection, SessionOp};
-use crate::tree::{DrawnBody, PickedName};
 
 /// **What the tool's panel says about the freeze** (#217), while the
 /// faces are being chosen.
@@ -71,22 +71,24 @@ pub const FREEZE_NOTE: &str = "the picked faces freeze at commit: an upstream ed
      and one that removes a picked face refuses on the node rather than closing it \
      (only a deliberate rebind rewrites a stored selection)";
 
-/// **The wall a shell is inserted at**: a millimetre, written in `unit`
-/// at one significant figure, so the thickness row reads a round number
-/// in the unit the person works in.
-///
-/// A constant and not a measure of the body: the wall a body takes is
-/// bounded by its thinnest part and its tightest curvature, which no
-/// cheap measure of the picks says, and a millimetre is a wall the
-/// ordinary part takes. A wall it cannot take is the node's refusal, on
-/// its badge, and the row is where it is changed.
+/// **The wall a shell is inserted at**: a tenth of the shortest edge of
+/// the body it hollows (`shortest`, metres), at one figure of `unit`
+/// rounded down; a millimetre where no edge is to hand. Thinner than a
+/// blend's size ([`crate::blend::default_size`]), since a wall is taken
+/// off every face, and a bore can leave a web much thinner than any
+/// edge is long. An edge says nothing of such a web, nor of a thin
+/// wedge or a tight curve: a wall the body cannot take is the node's
+/// refusal, on its badge, and the row is where it is changed.
 ///
 /// # Errors
 ///
-/// A unit whose millimetre is not finite.
-pub fn default_thickness(unit: LengthUnit) -> Result<Formula, DimensionError> {
-    const MILLIMETRE: f64 = 0.001;
-    crate::props::one_figure_length(MILLIMETRE, unit, crate::props::Rounding::Nearest)
+/// A wall whose figure is not finite in `unit`.
+pub fn default_thickness(
+    unit: LengthUnit,
+    shortest: Option<f64>,
+) -> Result<Formula, DimensionError> {
+    const WALL_SHARE: f64 = 0.1;
+    crate::blend::share_of_edge(WALL_SHARE, unit, shortest)
 }
 
 /// **The body the tool holds**: a node picked whole in the graph, or the
@@ -106,6 +108,15 @@ impl Shelled {
         match self {
             Self::Whole(node) => node,
             Self::Drawn(body) => body.node(),
+        }
+    }
+
+    /// Which of the node's bodies: a node picked whole names none, and is
+    /// read at its first.
+    pub fn body(self) -> u32 {
+        match self {
+            Self::Whole(_) => 0,
+            Self::Drawn(body) => body.body(),
         }
     }
 }
@@ -219,14 +230,14 @@ fn faces_said(count: usize) -> String {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for ShellEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 

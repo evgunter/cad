@@ -37,7 +37,7 @@ use pncad::document::Speaker;
 use pncad::document::SplitSide;
 use pncad::document::{
     Axis3, Dimension, DimensionError, Doc, DocEdit, EditError, Expr, Formula, LoopProgram, Node,
-    NodeError, NodeErrorKind, NodeResult, Operand, OperandSlot, ProfileProgram, RecipeNodeId,
+    NodeError, NodeErrorKind, NodeStanding, Operand, OperandSlot, ProfileProgram, RecipeNodeId,
     SlotId,
 };
 use pncad::geom_core::Tol;
@@ -2925,28 +2925,28 @@ fn a_zero_count_is_a_family_of_no_member_and_a_negative_one_refuses() {
         let eval = session.evaluation().expect("the inline seam landed");
         if count == 0 {
             let members = eval
-                .result(pattern)
-                .and_then(pncad::document::NodeResult::members)
+                .stand(pattern)
+                .ok()
+                .and_then(pncad::document::Stand::family)
                 .unwrap_or_else(|| panic!("a family of count {count} evaluates"))
+                .members
                 .members
                 .len();
             assert_eq!(members, 0, "a family of count {count} has no member");
         } else {
             assert!(
                 matches!(
-                    eval.result(pattern),
-                    Some(pncad::document::NodeResult::Failed(
-                        pncad::document::NodeError {
-                            kind: pncad::document::NodeErrorKind::IndexCountOutOfRange {
-                                count: -3,
-                                ..
-                            },
+                    own_failure(eval, pattern),
+                    Some(pncad::document::NodeError {
+                        kind: pncad::document::NodeErrorKind::IndexCountOutOfRange {
+                            count: -3,
                             ..
-                        }
-                    ))
+                        },
+                        ..
+                    })
                 ),
                 "a family of count {count} refuses typed: {:?}",
-                eval.result(pattern)
+                eval.stand(pattern)
             );
         }
     }
@@ -3596,20 +3596,20 @@ fn the_seat_line_names_the_roles() {
     let mut boolean = BooleanTool::new();
     boolean.set_operation(BooleanOp::Subtract);
     assert_eq!(
-        viewer::tree::said(&boolean.line(Speaker::of(&doc))),
+        viewer::nodes::said(&boolean.line(Speaker::of(&doc))),
         "none picked"
     );
     boolean.pick(&doc, RecipeNodeId::new(0, tagged(3)));
     // The empty document holds neither pick, so each is said in words,
     // its tag on the line's hover (G4).
     assert_eq!(
-        viewer::tree::said(&boolean.line(Speaker::of(&doc))),
+        viewer::nodes::said(&boolean.line(Speaker::of(&doc))),
         "body kept: a node not in this document; body removed: none picked"
     );
     let mut pattern = PatternTool::new();
     pattern.pick(&doc, RecipeNodeId::new(0, tagged(7)));
     assert_eq!(
-        viewer::tree::said(&seat_line(pattern.seats(), Speaker::of(&doc))),
+        viewer::nodes::said(&seat_line(pattern.seats(), Speaker::of(&doc))),
         "patterned body: a node not in this document"
     );
 }
@@ -3627,7 +3627,7 @@ fn a_lost_picks_notice_names_the_node_as_the_seat_line_does() {
     boolean.set_operation(BooleanOp::Subtract);
     boolean.pick(&doc, RecipeNodeId::new(0, tagged(3)));
     boolean.pick(&doc, RecipeNodeId::new(0, tagged(4)));
-    let line = viewer::tree::said(&boolean.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&boolean.line(Speaker::of(&doc)));
     let events = boolean.reconcile(&doc);
     assert_eq!(events.len(), 2, "neither node is in the empty document");
     for event in &events {
@@ -4089,48 +4089,48 @@ fn the_body_seats_admissions_evaluate_as_bodies() {
     let pumped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| landed.pump()));
     assert!(pumped.is_ok(), "evaluating what the seat admitted panicked");
     let eval = landed.evaluation().expect("the inline seam landed");
-    let said = |result: Option<&NodeResult<f64>>| {
-        result.map(|result| match result {
-            NodeResult::Ok(_) => "Ok".to_string(),
-            NodeResult::Members(_) => "Members".to_string(),
-            NodeResult::Failed(error) => format!("{:?}", error.kind),
-            NodeResult::Poisoned { through } => format!("poisoned through {through:?}"),
-        })
+    let said = |id| match eval.stand(id) {
+        Ok(pncad::document::Stand::Value(_)) => Some("Ok".to_string()),
+        Ok(pncad::document::Stand::Family(_)) => Some("Members".to_string()),
+        Err(NodeStanding::Failed { .. }) => {
+            own_failure(eval, id).map(|error| format!("{:?}", error.kind))
+        }
+        Err(NodeStanding::Poisoned { through, .. }) => {
+            Some(format!("poisoned through {through:?}"))
+        }
+        Err(_) => None,
     };
     for (name, candidate, shell) in shells {
-        let (own, read) = (eval.result(candidate), eval.result(shell));
+        let (own, read) = (eval.stand(candidate), own_failure(eval, shell));
         let as_expected = match name {
             "empty intersect" => {
-                matches!(own, Some(NodeResult::Ok(_)))
+                matches!(own, Ok(pncad::document::Stand::Value(_)))
                     && matches!(
                         read,
-                        Some(NodeResult::Failed(NodeError {
+                        Some(NodeError {
                             kind: NodeErrorKind::EmptyOperand { input },
                             ..
-                        })) if *input == candidate
+                        }) if *input == candidate
                     )
             }
             _ => {
                 // A pattern is a family, evaluated once per member.
-                matches!(own, Some(NodeResult::Ok(_) | NodeResult::Members(_)))
-                    && matches!(
-                        read,
-                        Some(
-                            NodeResult::Ok(_)
-                                | NodeResult::Members(_)
-                                | NodeResult::Failed(NodeError {
-                                    kind: NodeErrorKind::Shell(_),
-                                    ..
-                                })
-                        )
-                    )
+                own.is_ok()
+                    && (eval.stand(shell).is_ok()
+                        || matches!(
+                            read,
+                            Some(NodeError {
+                                kind: NodeErrorKind::Shell(_),
+                                ..
+                            })
+                        ))
             }
         };
         assert!(
             as_expected,
             "the seat admits a {name} that evaluates as {:?}, its shell as {:?}",
-            said(own),
-            said(read)
+            said(candidate),
+            said(shell)
         );
     }
 }
@@ -4176,7 +4176,7 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             // and their body is picked by a face too; the placement
             // editor's far side may be a datum.
             ToolKind::Place | ToolKind::Mirror | ToolKind::Split => PickKinds::FacesAndDatums,
-            // The assertion tool seats faces, and bodies from the tree.
+            // The assertion tool seats faces, and bodies from the graph.
             ToolKind::Assertion => PickKinds::FacesOnly,
             ToolKind::Blend => PickKinds::EdgesOnly,
             ToolKind::Boolean | ToolKind::Pattern | ToolKind::Part => PickKinds::FacesAndEdges,
@@ -4580,7 +4580,7 @@ fn the_part_seats_track_the_part_door() {
                     probe.pump();
                     let eval = probe.evaluation().expect("the inline seam landed");
                     matches!(
-                        eval.result(part).and_then(NodeResult::error),
+                        own_failure(eval, part),
                         Some(NodeError {
                             kind: NodeErrorKind::WrongOperand { .. },
                             ..
@@ -4646,9 +4646,9 @@ fn a_body_seat_reads_a_split_half_by_its_port() {
     tool.choose_half(0, SplitHalf::Below);
     assert!(matches!(tool.read(), Ok(read) if read == below));
     assert!(
-        viewer::tree::said(&seat_line(tool.seats(), Speaker::of(&doc))).ends_with("below half"),
+        viewer::nodes::said(&seat_line(tool.seats(), Speaker::of(&doc))).ends_with("below half"),
         "{}",
-        viewer::tree::said(&seat_line(tool.seats(), Speaker::of(&doc)))
+        viewer::nodes::said(&seat_line(tool.seats(), Speaker::of(&doc)))
     );
 }
 
@@ -5157,7 +5157,7 @@ fn picked_from_below(session: &DocSession, x: f64, y: f64) -> Selection {
 }
 
 /// The boolean tool, opened under `op` and fed `picks` through the
-/// tools' own selection door, as the viewport and the tree feed it.
+/// tools' own selection door, as the viewport and the graph feed it.
 fn boolean_fed(doc: &Doc<ProfileProgram>, op: BooleanOp, picks: Vec<Selection>) -> BooleanTool {
     let mut tools = Tools::new();
     tools.open(ToolKind::Boolean);
@@ -5203,7 +5203,7 @@ fn the_boolean_tool_unions_a_splits_two_halves_picked_in_the_viewport() {
         BooleanSpec::Union(vec![port(SplitHalf::Above), port(SplitHalf::Below)]),
         "the ray from above met the upper half, the ray from below the lower"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains("above half") && line.contains("below half"),
         "the panel names both halves: {line}"
@@ -5261,7 +5261,7 @@ fn a_boolean_reads_the_pattern_member_picked_in_the_viewport() {
         BooleanSpec::Union(vec![member(pattern, 0), inner.into()]),
         "the member chosen, by its index"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(line.contains("[0]"), "the panel spells the index: {line}");
     let union = session_insert(&mut session, tool.op().expect("committable"));
     assert_volume(&mut session, union, one + small, tol);
@@ -5286,6 +5286,24 @@ fn a_boolean_reads_the_pattern_member_picked_in_the_viewport() {
     assert_volume(&mut session, cut, one - small, tol);
 }
 
+/// **A relation over one copy of a family names the copy**: the control
+/// that places two members of one pattern says which two, and not the
+/// pattern twice.
+#[test]
+fn a_relation_over_a_member_names_which_member() {
+    let tol = Tol::witness();
+    let (session, body, pattern) = box_and_pattern(tol);
+    let doc = session.committed_doc();
+    let into = doc.output(body, 0).expect("the box's body");
+    let place = |at| viewer::session::Relation::Place {
+        body: member(pattern, at),
+        into,
+    };
+    let words = viewer::combine::relating_words(doc, BooleanOp::Union, &[place(0), place(1)])
+        .expect("two relations");
+    assert!(words.contains("[0]") && words.contains("[1]"), "{words}");
+}
+
 /// **A family picked in the graph is read whole, and a member chosen
 /// reads that member alone**: a graph pick names the node, so a boolean
 /// seat reads every member (`D10 [repetition]`) and the line says so;
@@ -5304,7 +5322,7 @@ fn a_family_picked_in_the_tree_is_read_whole_until_a_member_is_chosen() {
         BooleanSpec::Union(vec![pattern.into()]),
         "the family whole"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(line.contains("every member"), "{line}");
     let members = viewer::world::members_of(&doc, pattern).expect("a family of two");
     assert_eq!(members, [vec![0], vec![1]], "one index, its two values");
@@ -5313,7 +5331,7 @@ fn a_family_picked_in_the_tree_is_read_whole_until_a_member_is_chosen() {
         tool.spec().expect("chosen"),
         BooleanSpec::Union(vec![member(pattern, 1)])
     );
-    assert!(viewer::tree::said(&tool.line(Speaker::of(&doc))).contains("[1]"));
+    assert!(viewer::nodes::said(&tool.line(Speaker::of(&doc))).contains("[1]"));
     tool.choose_member(0, members[0].clone());
     assert_eq!(
         tool.spec().expect("re-chosen"),
@@ -5739,9 +5757,9 @@ fn a_transform_of_a_pattern_seats_where_evaluation_takes_it() {
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
     assert!(
-        eval.result(made).and_then(NodeResult::error).is_none(),
+        own_failure(eval, made).is_none(),
         "the union of the family evaluates: {:?}",
-        eval.result(made).and_then(NodeResult::error)
+        own_failure(eval, made)
     );
 }
 
@@ -5865,4 +5883,16 @@ fn a_re_pick_whose_node_is_undone_away_closes_and_says_so() {
             && said.contains("is gone, so its tool has nothing to write: the tool closed"),
         "the tool's name once, as its prefix: {said}"
     );
+}
+
+/// **The error `id` itself failed with**: `Some` exactly where its
+/// standing is `Failed` (a poisoned node's cause is its ancestor's).
+fn own_failure(
+    ev: &pncad::document::Evaluation<f64>,
+    id: pncad::document::RecipeNodeId,
+) -> Option<&pncad::document::NodeError> {
+    match ev.usable(id) {
+        Err(pncad::document::NodeStanding::Failed { .. }) => ev.node_error(id),
+        _ => None,
+    }
 }

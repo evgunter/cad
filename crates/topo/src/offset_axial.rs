@@ -609,7 +609,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 .ok_or(ReplaceFaceError::StaleFace { face })?;
             let old = data
                 .surface()
-                .map_err(|_| ReplaceFaceError::PlaceholderSurface { face })?
+                .map_err(|_| ReplaceFaceError::PendingSurface { face })?
                 .clone();
             let new = geom_brep::offset_surface(&old, d, band)
                 .map_err(|error| ReplaceFaceError::Offset { face, error })?;
@@ -1452,7 +1452,7 @@ fn axial_frame<T: geom_brep::ScalarLanes>(
             continue;
         }
         let Ok(surface) = f.surface() else {
-            return Err(ReplaceFaceError::PlaceholderSurface { face });
+            return Err(ReplaceFaceError::PendingSurface { face });
         };
         let found = match surface {
             // A torus carries `center` + `axis` exactly as a sphere
