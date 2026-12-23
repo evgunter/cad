@@ -85,3 +85,17 @@ for each to `crates/geom-brep/Cargo.toml`.
 - `nearpar.py <eps>`: near-parallel double roots (the core running
   almost along a line or a circle partner, off it along the core's
   axis, two critical points merging).
+
+## Round 5: the finished Form A (7a8871ebb)
+
+Run with `round4/zz_b.rs` over that commit's `gap_probe.rs.txt` as
+`gap.rs` and main's `rows.rs`, mode 3.
+
+- `round5/conefam.py <eps>`: a cone with the core 1e-13 to 1e-2 R off
+  its axis, a level 0 to 100 eps off each critical value.
+- `round5/movecand.py`: `round4/move.py` over the refusals whose
+  critical gap is past 25 eps (`cand.pkl`, a list of (name, row)).
+- `round5/tangent-outside-the-band.poses`: three line poses at eps
+  1e-12 that read tangent with the nearest critical value 2.21, 4.93
+  and 5.02 eps from a level (rows 4179, 4253, 4254 of `brk_1e-12`), in
+  `exportA.py`'s format.
