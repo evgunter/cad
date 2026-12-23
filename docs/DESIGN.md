@@ -1199,9 +1199,12 @@ tiers".
   common tangent direction. Every separator between them is then
   tangent there, so order two cannot be avoided. Each cell leaves a
   point along its tangent directions: an edge along one ray, a face
-  along its corner, a sector of its tangent plane. Two cells' directions
-  meet past what they share only in these places, taken by the kinds
-  of the two cells (anywhere else they part, or cross, at first order):
+  along its corner, a sector of its tangent plane. At a **surface's
+  cusp**, the point where a horn's revolved arc closes on its axis, a
+  face has no tangent plane and leaves along the axis. Two cells'
+  directions meet past what they share only in these places, taken by
+  the kinds of the two cells (anywhere else they part, or cross, at
+  first order):
   - **two faces at their edge:** their half-planes coincide only where
     the wedge closes, at the edge's end (a cusp or a knife slit);
   - **two edges at a vertex:** they leave along one ray, whatever faces
@@ -1211,7 +1214,9 @@ tiers".
     the face's tangent plane, inside its corner (on the corner's rim
     the ray is one of the face's edges, the case above);
   - **two faces at a vertex:** their corners overlap in one tangent
-    plane, so they are tangent along a whole sector of directions.
+    plane, so they are tangent along a whole sector of directions;
+  - **a face at its surface's cusp and a cell that leaves it along the
+    axis:** a part-way horn's sheet and its flat cap.
 
   There the second derivative is the two cells' relative curvature
   across the contact, and the depth is how deep they could cross
@@ -1219,6 +1224,12 @@ tiers".
   Where no smaller cell can resolve it the question refuses, naming
   the contact; its recourse is the relative curvature's reciprocal
   ([tolerance.epsilon]).
+
+  At a surface's cusp no derivative is needed. The sheet's distance off
+  a plane through the axis is its radius times a factor that depends on
+  the turn alone, and the radius is positive everywhere but the cusp. So
+  the factor's sign is the side, and the depth is how far the axis
+  stands off the plane, decided within ε.
 
   Two things are not decided again over a cell. That the two
   curvatures are apart is tier 3's fact where it holds one (an end, a
