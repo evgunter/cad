@@ -552,8 +552,7 @@ fn an_edge_that_keeps_its_cover_reads_every_point_off_one_restriction() {
             "the {what} end keeps its bounds"
         );
         let read = |edge: &geom::Curve3<Interval>, lo, hi| {
-            edge.nearest_over(ParamWindow::new(lo, hi), points[0])
-                .map(bits)
+            points.map(|q| edge.nearest_over(ParamWindow::new(lo, hi), q).map(bits))
         };
         let want = read(&plain, lo, hi);
         assert_ne!(
