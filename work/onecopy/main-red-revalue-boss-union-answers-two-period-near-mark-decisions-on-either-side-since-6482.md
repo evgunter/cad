@@ -22,3 +22,22 @@ Both flips are `geom-core/src/period.rs`' `period_near_mark` on a margin of exac
 **Owed.** Decide whether `boss_union` owes these two flips, and name them in the row's owed list with the reason, or whether a parameter standing on a period's mark should not turn on that last place. Why the default ε does not show them is part of the answer.
 
 **Pinned** (PR 6934): `revalue_boss_union` is a standalone test under `test_utils::pinned_red::row` at 1e-6 and 1e-12, on the two flips with their margins and without their indices. Take the pin off with the decision.
+
+## One cause with two other rows (EMBEDGATE, 2026-12-23)
+
+The same tie parts
+`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`
+and
+`work/embedgate/two-revalue-documents-part-at-a-period-mark-read-at-exactly-zero-on-the-gate.md`:
+a parameter exactly half a turn from the reference it is named about, so
+the half-period mark's margin is 0 in ℝ and the last bit picks its sign.
+`Period::near` takes either copy and both name one point (audit row F31).
+
+Here the reader is `ConicArc::hit`, reached from `point_in_solid_faces`
+through `RuledFaceRegion::on_edge`. Read at 1e-6 on `embedgate/gate`
+`cb999c93395` and `embedgate/merge-main-2` `4f42b28a516`, not on main:
+the build's choices flip at these two marks alone, and with the F31
+decisions left out they agree on every choice with no flip. 1e-12 was
+not run. Leaving F31's decisions out of what `revalue_corpus` compares
+would answer this row and CONIC's; the cost is that a constant that
+should have moved is no longer caught in those margins.
