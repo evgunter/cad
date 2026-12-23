@@ -64,8 +64,8 @@ your prompt) says what to build. This file says how.
   meets theirs. A textual conflict with them is routine: merge, resolve,
   carry on.
 - **Verification.** Verify once, locally or on CI, whichever is faster
-  (`docs/prompts/implementer-discipline.md` §2). Four checks outside a
-  touched crate's own set have gone red on main after a merge of this
+  (`docs/prompts/implementer-discipline.md` §2). Five checks outside a
+  touched crate's fast set have gone red on main after a merge of this
   program, so run each where it applies:
   - a new or moved reading of `Foot::seed`: `geom`'s slow census
     (`cargo nextest run -p geom --lib --ignore-default-filter -E 'test(a_foots_seed_is_read_only_where)'`);
@@ -77,7 +77,12 @@ your prompt) says what to build. This file says how.
     (`the_lanes_record_alike_at_the_nominal_interval`, at least
     `boss_union`, `crossing_slots`, `die_pips`, `plate_param`,
     `kiss_carry`), and the rows that drive a Boolean over a box
-    (`a_tilted_cut_is_read_through_the_door_interval`).
+    (`a_tilted_cut_is_read_through_the_door_interval`);
+  - a function, a `decide` name or a file that is renamed, deleted or
+    moved: the slow rows that read source text. This takes half a minute
+    once built, and matched 23 rows on 2026-12-23. It goes by name, so
+    grep the tests for what you renamed as well:
+    `cargo nextest run --profile ci -p geom -p geom-core -p geom-brep -p topo --no-fail-fast --ignore-default-filter -E 'test(roster) + test(listed_prefix) + test(ratchet) + test(predicate_census) + test(read_only_where) + test(public_surface) + test(source_gate) + test(decision_words)'`.
 
   A search's probe that goes through `k_stats::decide` stands on the node
   as a question of the body, over a box too (ERROR-DESIGN E6). List a local run and
