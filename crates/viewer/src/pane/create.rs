@@ -1502,7 +1502,7 @@ fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 
 /// (`extent`), at one figure in `unit`, so a plate comes
 /// out as a plate whatever its size and its depth row reads like a
 /// number a person typed. Where the extent is not to hand (the profile
-/// still evaluating, or drawing nothing), [`sketch::NOTHING_DRAWN`].
+/// still evaluating, or drawing nothing), [`crate::sketch::NOTHING_DRAWN`].
 ///
 /// # Errors
 ///
@@ -3099,7 +3099,7 @@ impl ViewerBehavior<'_> {
     /// test the door itself refuses with ([`admits`] for
     /// [`NodeKindWanted::Profile`], over the committed document as
     /// `DocSession::require_kind` reads it), beside the selection and
-    /// outside the collapsed creation sections ([`Self::create_ui`]).
+    /// outside the collapsed creation sections ([`Self::create_bar_ui`]).
     ///
     /// Each button inserts its node at default values, labelled `Kind N`
     /// ([`nodes::proposed_label`]), as one undo step, and the node is

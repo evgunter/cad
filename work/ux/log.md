@@ -4300,3 +4300,28 @@ notes for whoever moves it again:
 - What the pane fits by itself has to be one kind of fit. For a while the
   "Around the selection" toggle fitted the whole graph and the next selection
   fitted readably, and boxes moved under a resting pointer.
+
+**12:34Z. A zero is a number to the profile editor** (PR 10058; my own read of the
+diff, since each change is one predicate asked where a hand-written one stood).
+A constant `0` that a document held was taken for an expression, so a dragged
+zero snapped back unsaid, and a side with one could not be re-aimed.
+`Formula::literal_or_zero` is the one question now, for four callers.
+
+`a-verb-picked-on-a-new-path-row-may-not-take` was the script's doing: it
+clicked an entry that was greyed out. A person sees that it is greyed. The
+driver says so once `ux/keyboard-menu` lands.
+
+**12:52Z. A stand-in is always said on the picture** (PR 10006). A body drawn
+because the operation that reads it failed has its caption under it, clear of
+the failure callouts. Where there is no such place, a line in the top right
+corner says it. One review found that the first version could leave a failed
+union looking like one that worked, so the line is its answer; I read the
+round after the review myself. The report is `reviews/10006.md` on
+`ux/briefs`.
+
+- Every operation that failed over the body is named, not the first alone.
+- A failure callout near that corner stands about 55 points lower while the
+  picture has a stand-in, whether the line is drawn or not, so that nothing
+  moves when it comes or goes.
+- New rows: `a-failure-callout-is-drawn-over-the-axes-and-the-scale-bar`,
+  `split-and-mirror-do-not-draw-the-plane-they-take`.
