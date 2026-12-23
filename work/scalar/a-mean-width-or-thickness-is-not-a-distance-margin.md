@@ -298,8 +298,10 @@ Weighed by three designers, who agree. What is Ev's to say is in `docs/DESIGN.md
 
 1. **Structure.** Drop each edge that the loop runs both ways, and each that it runs back along one an operation recorded as the same place. If nothing is left the loop encloses nothing, and an order that is still needed is the record's.
 2. **A ray** in the face's surface (or its unrolled chart), aimed at an edge's middle from beyond the loop, each edge in turn, at a shallow angle to its normal as the shell's reader aims (`AIM_INCIDENCE`). A crossing within the band of a vertex counts half for each of its two edges, a ray along an edge reads nothing, and a crossing shallow to the ray spans the whole stretch where its edge is in band of the ray (`Crossings::push_span`). The first nonzero running count is the turn. A ray only *nominates* a pair: the pair's own distance decides whether the two are too close. Where one ray meets such a pair and another reads, the one that reads decides.
-3. **The area's sign**, by its enclosure alone, where no ray reads and every two edges are definitely apart, those that meet by `[topology.census]`'s number for cells that meet.
-4. Else a refusal that names the two edges and their distance.
+3. **The area's sign**, where no ray reads: its enclosure widened by a bound on what moving every point by less than ε can change (ε times the loop's length to first order, the rest bounded and not dropped), and then read alone, as the volume door reads a claim (`a-volume-relation-is-held-against-epsilon-as-a-mean-thickness`). A strip reads from a little over 2ε.
+4. Else a refusal that names two edges that such a movement could bring together, and their distance.
+
+**Changed after the designers agreed** (Ev's question on PR 10034, 2026-12-23: why should a strip 5ε wide refuse?). They had step 3 ask that every two edges be definitely apart, which is ten times ε. That number asks whether two edges are one place, and not which way the loop turns: no movement within ε turns a 5ε strip over. **Owed by the builder:** that every loop whose edges are all definitely apart still reads. One designer found a mean width of at least half of Kε on every such polygon, which is well past the 2ε that is needed here. A loop of curved edges that close in like a cusp can have less, and there the ray has to read it at its wide end. If one is found that neither reads, "every two edges definitely apart" is proof enough too, and goes back in beside the area.
 
 A tie (`PierceRingRecord::ties`) holds two germs' order at one vertex. It says nothing of where a run goes next, so it never answers for a run that structure has not brought down to the partner germ's own chord.
 
@@ -309,7 +311,7 @@ A tie (`PierceRingRecord::ties`) holds two germs' order at one vertex. It says n
 |---|---|
 | ring runs on a plane, `loop_holds_outer`, `merged_outline_ring`, the splitter's `loop_sense` | the reader |
 | `certify_section_area`, `boolean::fate::ring_winding`, `sweep`'s `loop_turn` | copies of the sum: they go, and read the reader |
-| check 6 | the reader. Two edges too close to call refuse as undecided (Ev, PR 9726); two that touch are a touch, which tier 3 hands to the gate. Slabs exactly Kε thick would newly refuse, since the rule asks for more than that: their fixtures get thicker |
+| check 6 | the reader. A turn that it cannot read refuses as undecided (Ev, PR 9726); two edges that touch are a touch, which tier 3 hands to the gate. Slabs exactly Kε thick read, so no fixture changes |
 | `chart_island_winding`, `chart_side` | the reader, on the unrolled chart |
 | `chart_region`'s orientation | deleted: the polygon is ordered by the face's sense and the carriers' agreement |
 | `props`' signs | a flux reads no sign, and a hole is compared with its outer loop |
