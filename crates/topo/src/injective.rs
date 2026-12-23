@@ -23961,8 +23961,8 @@ fn quadrant_is_signed(m: Vec3<Interval>, [arc, own]: [Vec3<Interval>; 2], straig
 /// is tier 3's fact, and it is not decided again over a cell. How far the
 /// faces part is asked by the distances between faces that meet. Where
 /// tier 3 holds no such tie, two walls tangent at `v`
-/// ([`tangent_at_the_node`]) whose corners, each convex, are on one side of
-/// `e` refuse at once, naming `v`.
+/// ([`tangent_at_the_node`]) whose corners are on one side of `e` refuse at
+/// once, naming `v`.
 ///
 /// **Held along the walls' normal.** The tie is of the two edges, which may
 /// part within the tangent plane while the walls stand within the band of
@@ -24037,15 +24037,12 @@ fn arc_pencil<'p>(
     let corners = [x, y].map(|p| present(p, &[], &[v], band, &unposed));
     let tie = tie_between(x.boundary, v, |k| k == own[0].key, |k| k == own[1].key);
     let Some((tie, toward)) = tie else {
-        // The two corners overlap: each convex, as its quadrant reads it,
-        // and on one side of the shared arc.
+        // The two corners overlap: both on one side of the shared arc. Each
+        // is under a straight angle already, for its face is presented
+        // against that arc read alone, its own edge decided onto its side.
         let beside =
             along.map(|t| enclosure_sign_as(plane_e.1.dot(t), SELF_INTERSECTION_DEPARTURE_SIDE));
-        let convex = corners.iter().all(|p| {
-            matches!(p, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Point(_, _, w) if w == v))
-        });
-        return (convex
-            && beside[0].is_some()
+        return (beside[0].is_some()
             && beside[0] == beside[1]
             && tangent_at_the_node(&qx, &qy, band))
         .then_some((v, Pencil::Unread));
@@ -49154,6 +49151,8 @@ mod presentation_rows {
         parting: Option<[f64; 3]>,
         /// `b`'s face is the rest of its wall about the node.
         reflex: bool,
+        /// Both faces' normals point one way, `b`'s material on `a`'s side.
+        one_way: bool,
         h: f64,
     }
 
@@ -49172,6 +49171,7 @@ mod presentation_rows {
                 tied: true,
                 parting: None,
                 reflex: false,
+                one_way: false,
                 h,
             }
         }
@@ -49200,7 +49200,7 @@ mod presentation_rows {
             let face = |w: NodeWall, n, own, along| {
                 w.face(n, self.arc, own, geom_brep::FaceSense::of_same_sense(along))
             };
-            let mut fb = face(self.b, 12, own[1], !self.outside_b);
+            let mut fb = face(self.b, 12, own[1], self.outside_b == self.one_way);
             if self.reflex {
                 fb.sense = geom_brep::FaceSense::of_same_sense(self.outside_b);
             }
@@ -49302,16 +49302,20 @@ mod presentation_rows {
     }
 
     /// **A shared arc tier 3 read no class on is not read**: no turn could
-    /// be held to it. The witness's own shape, its arc's class dropped. Red
-    /// if the class is not asked.
+    /// be held to it. The witness's own shape, its arc's class dropped, and
+    /// the same with the two normals one way, which no opposed normals tell
+    /// for a cusp. Red if the class is not asked.
     #[test]
     fn a_shared_arc_with_no_class_is_not_parted() {
-        let got = NodeWalls {
-            class: None,
-            ..NodeWalls::tied(0.0, 0.02)
+        for one_way in [false, true] {
+            let got = NodeWalls {
+                class: None,
+                one_way,
+                ..NodeWalls::tied(0.0, 0.02)
+            }
+            .ask();
+            assert!(!certifies(&got), "no class, one way {one_way}: {got:?}");
         }
-        .ask();
-        assert!(!certifies(&got), "no class along the arc: {got:?}");
     }
 
     /// **A tie that parts the own edges within the tangent plane, and not
@@ -49388,6 +49392,16 @@ mod presentation_rows {
         }
         .ask();
         assert!(certifies(&across), "across the shared arc: {across:?}");
+        let wide = NodeWalls {
+            own: [0.0, 1.2],
+            h: 0.3,
+            ..untied
+        }
+        .ask();
+        assert!(
+            !refuses_at_the_node(&wide),
+            "across it, a wide cell: {wide:?}"
+        );
         // Through the node still, its axis 0.3 above the other's.
         let tilted = NodeWalls {
             b: NodeWall {
@@ -49467,6 +49481,56 @@ mod presentation_rows {
         assert!(
             first <= lean + 1.0 / 500.0,
             "the first parted corner stands {first} off, the lean is {lean}"
+        );
+        // A straight own edge is a side of its quadrant and does not lean: of
+        // walls whose axes are 0.08 rad apart, `a`'s circle stands 0.04 off
+        // the second ellipse, inside the lean, and is read.
+        let half = core::f64::consts::FRAC_PI_2;
+        let got = NodeWalls {
+            b: NodeWall::unit(half - 0.08),
+            arc: half - 0.04,
+            ..NodeWalls::tied(0.0, 2e-3)
+        }
+        .ask();
+        assert!(certifies(&got), "a straight own edge, 0.04 off: {got:?}");
+    }
+
+    /// **No bend across the second ellipse inside the cell is certified**:
+    /// own edges leaving a tenth, a seventh and a fifth of a radian short of
+    /// it, inside the wider quadrant's lean, and bending across it, over a
+    /// cell reaching `0.02`. Where both walls' own edges have crossed it by
+    /// there the walls meet inside both corners, and none certifies; the
+    /// row counts those the wider quadrant holds whole, and those that
+    /// certify short of it. Red if the second plane's sign is not read over
+    /// the quadrant.
+    #[test]
+    fn no_corner_bent_across_the_second_ellipse_in_its_cell_is_certified() {
+        let (h, mut crossed, mut parted) = (0.02, 0, 0);
+        for off in [0.1, 1.0 / 7.0, 0.2] {
+            let phi = off - core::f64::consts::FRAC_PI_4;
+            let steep = phi.tan().abs();
+            for k in 0..=120 {
+                let bend = -0.5 * f64::from(k);
+                let got = NodeWalls {
+                    bends: [bend; 2],
+                    ..NodeWalls::tied(phi, h)
+                }
+                .ask();
+                // `a`'s edge meets the ellipse where `tan(t/2)` is
+                // `(1 − steep)/|bend|`, `b`'s where it is
+                // `(1/steep − 1)/|bend|`, the farther.
+                let both = 2.0 * ((1.0 / steep - 1.0) / bend.abs()).atan();
+                if both < h {
+                    crossed += 1;
+                    assert!(!certifies(&got), "{off} short, bend {bend}: {got:?}");
+                } else if certifies(&got) {
+                    parted += 1;
+                }
+            }
+        }
+        assert!(
+            crossed > 0 && parted > 0,
+            "{crossed} crossed, {parted} parted"
         );
     }
 
