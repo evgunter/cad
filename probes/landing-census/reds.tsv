@@ -425,7 +425,6 @@ t	NODE	slow set	sweep::all bisector_nodes::a_seam_near_a_node_answers_alike_in_e
 t	SINGLE	slow set	editor-core names::emit_topo::wavy_loft::a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense	default	p_ed	no verdict in 900 s		refusal not reached; green on main
 t	SINGLE	slow set	mesh::all reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause	default	local	no verdict in 600 s		refusal not reached; green on main
 t	SPLINE-CUSP	slow set	sweep::all band_subdivided_side_walls::lofted_continuation_walls_carry_one_key_per_segment	default	local	no verdict in 600 s		refusal not reached; green on main
-t	UNTRACED	slow set	editor-core names::emit_topo::wavy_loft::a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense	default	census shards, merged gate eb80d42a811, 2026-12-23	no verdict in 900 s		not among the failures of main nightly 50980679397; no main time read
 t	UNTRACED	slow set	mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 41 s
 t	UNTRACED	slow set	mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 26 s, 206ab869 43 s
 t	UNTRACED	slow set	mesh::all reach_probes::crossing_rods_mesh_manifold	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 61 s, 206ab869 152 s
