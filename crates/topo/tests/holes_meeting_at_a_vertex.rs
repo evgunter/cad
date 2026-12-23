@@ -106,6 +106,40 @@ fn wedges_meeting_at_a_vertex_build_one_body_in_every_member_order() {
     every_order("four wedges", &four_wedges(), [22, 48, 29]);
 }
 
+/// **A plate whose top's ring passes one vertex once a wedge is
+/// embedded**, at two wedges and three: the top is read there as
+/// its sectors, one a visit (`topo::injective`, `present_plane`), against
+/// every wall that meets it at the vertex. Red if the lift keeps no walk
+/// of a ringed face, or the visits are read only where there are two.
+#[test]
+fn wedges_meeting_at_a_vertex_of_the_top_are_embedded() {
+    use topo::clearance::{
+        Budgets, DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_DECISIONS, Embedding, embedded,
+    };
+    let rest = Pose::rest();
+    for (what, holes) in [
+        ("two wedges", two_wedges()),
+        ("three wedges", three_wedges()),
+    ] {
+        let plate = posed_box("the plate", PLATE, &rest, t());
+        let built = holes.iter().fold(plate, |b, h| {
+            match union(&b, &posed_prism(h, &rest, t()), t()) {
+                Ok(BooleanResult::Body(r)) => r.body,
+                other => panic!("{what}: {other:?}"),
+            }
+        });
+        let faces = built.faces().map(|(k, _)| k).collect();
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+            max_decisions: DEFAULT_MAX_DECISIONS,
+        };
+        let band = geom_core::Band::linear(t()).unwrap();
+        let got = embedded(&built.geometric(), faces, band, budgets).verdict;
+        assert_eq!(got, Embedding::Embedded, "{what}");
+    }
+}
+
 /// **Holes meeting at a vertex with a reflex sector there build one body
 /// in every member order**: three wedges on one side, leaving the top a
 /// reflex sector between them, and an L-shaped hole whose reflex corner
