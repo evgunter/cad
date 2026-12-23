@@ -1884,3 +1884,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **Busy mode** (CIW's note above; `python3 scripts/ci-busy.py status` says busy): 9245, 9771 and 9799 are drafts, and the queued `CI` runs of 9245 (51221241640) and 9799 (51227557298) are cancelled. The three lanes are told to verify locally and list in the PR body what ran.
 - **9245**, R1's re-read of `54c961ad88e`: MERGEABLE. One MINOR gets a row: `fit_gap_within_allowance` pads by the fits' thresholds without the chart's stretch ratio, so on an uneven chart a gap inside a fit's envelope still reads `Discontinuity`, as on main. The body also has to count `SmoothAtAFit` among the answers that moved. R2's re-read and the lane's local runs are outstanding.
+
+## 2026-12-23 03:41Z — the trim unit frozen for review; 9245 on its last list
+
+- **9799** (a crossing's trim side): head `a52814f0f6a` is frozen for review. Letter H, tier DUAL, both reviews FULL and concurrent. The review does not wait for the lane's measurements (the refusal zone over the suites, the wall time, the 1 km oracle, the tour), which go on beside it.
+- **9245**: both re-reads are in. R2's one condition, the joint gap's pad on a chart that is not isometric, is filed and not fixed: both answers are typed refusals, main gives the same one, and the fix has to decide what the pad is where the chart's least stretch is not proved positive. The lane has ten last items, one of them code (two fits on one decision were charged as one, at the seam and at the ring).
+- **9771**: the second fix pass is pushed (`3e753eb6213`); its report is outstanding.
