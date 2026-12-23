@@ -1119,8 +1119,8 @@ fn window_off<T: geom::StoresFoot>(
 /// point halfway than the two ends are to each other. Over the gap it is
 /// across the circle. So such a run is joined only where the middle reads that
 /// near (`curve_pair_meet_over_gap`), two distances compared and no place read
-/// on a turn. Between any other two meetings the
-/// run holds no gap, since an end it passed would be a meeting nearer.
+/// on a turn. Between any other two meetings the run holds no gap, since an
+/// end it passed would be a meeting nearer.
 fn joined_to_ends<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
