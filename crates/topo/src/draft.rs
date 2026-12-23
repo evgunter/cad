@@ -869,14 +869,14 @@ fn turned<T: geom_brep::ScalarLanes>(
             }),
         );
     }
-    let clears = |name: &'static str, sine: T, question| {
+    let wall_clears = |name: &'static str, sine: T, question| {
         clears_at_every_arm(name, sine, &arms, band).map_err(undecided(question))
     };
 
     // ---- The angle is one a wall can have. ----
     let angle = draft.angle.get();
     if !geom_core::is_finite_length(angle)
-        || !clears(
+        || !wall_clears(
             "draft_angle_range",
             T::pi() / T::integer(2) - angle.abs(),
             DraftQuestion::Angle,
@@ -890,7 +890,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     let q = p - t * along;
     let (q, rho) = q.direction_and_length();
     let (sin, _) = draft.angle.sin_cos();
-    if !clears("draft_angle_reach", rho - sin.abs(), DraftQuestion::Reach)? {
+    if !wall_clears("draft_angle_reach", rho - sin.abs(), DraftQuestion::Reach)? {
         return Err(DraftError::TooSteep {
             wall,
             steepest_sine: rho,
@@ -898,7 +898,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     }
     let h = q.cross(t);
     let faced = n.dot(h);
-    if !clears("draft_wall_facing", faced.abs(), DraftQuestion::FacesPull)? {
+    if !wall_clears("draft_wall_facing", faced.abs(), DraftQuestion::FacesPull)? {
         return Err(DraftError::FacesPull { wall });
     }
     let h = h.turned_toward(n);
@@ -906,7 +906,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     let after = q * s + h * ((T::one() - s) * (T::one() + s)).sqrt();
 
     // ---- It did not turn into the neutral plane or past it. ----
-    if !clears(
+    if !wall_clears(
         "draft_wall_clear_of_neutral",
         after.cross(m).dot(t),
         DraftQuestion::ClearOfNeutral,

@@ -336,6 +336,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("before_as"),
     NameCarrier::Call("branches_astride_as"),
     NameCarrier::Call("clears_as"),
+    NameCarrier::Call("clears_at_every_arm"),
+    // `draft::turned`'s closure over it, one name per question.
+    NameCarrier::Call("wall_clears"),
     NameCarrier::Call("escalation_as"),
     NameCarrier::Call("first_count_as"),
     NameCarrier::Call("first_order_as"),
@@ -872,6 +875,8 @@ const INDIRECT: &[(&str, &str)] = &[
         "clearance.rs: reading: self.as_bound().predicate()",
         CLOSED_TYPE,
     ),
+    ("draft.rs: clears_at_every_arm: name", FORWARDS),
+    ("draft.rs: turned: name", CLOSURE_FORWARDS),
     ("injective.rs: definite_as: row", FORWARDS),
     ("injective.rs: interval_sign_as: row", FORWARDS),
     ("injective.rs: present_plane: x", CLOSURE_FORWARDS),
