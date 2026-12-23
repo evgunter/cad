@@ -899,10 +899,9 @@ tier 3 kept takes the bundle, never the bare body.
 **The embedding question** is asked inside the gate, once tier 3 has
 passed, at every scalar with certification rights and at the band every
 verdict decides with. How it is proved is `crates/topo/README.md`, "The
-embedding question". *Not yet:* the gate does not ask it
-(`work/embedgate/the-at-rest-gate-certifies-embedding.md`), so a body is
-not yet searched for a meeting its records do not state, nor one solid
-placed outside another
+embedding question". *Not yet:* the gate asks it of each solid alone
+(`work/embedgate/the-at-rest-gate-certifies-embedding.md`), so one solid
+is not yet placed outside another
 (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 What it holds to is:
 

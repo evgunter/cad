@@ -7493,8 +7493,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// - **Global self-intersection / minimum clearance** — M3 partial
 ///   (via booleans). The whole-body embedding certificate belongs to
 ///   the at-rest gate (`DESIGN.md` `[topology.tiers]`), not to this
-///   pass, and is not built yet:
-///   `work/embed/the-at-rest-gate-certifies-embedding.md`.
+///   pass: a finish asks it once this pass is clean.
 /// - **The doubled cusp** (two material wedges on one tangent line —
 ///   the kissing union, a slit interior to material) is not one
 ///   4-face edge but F2's coincident-distinct-edges class: each edge
@@ -8322,8 +8321,8 @@ fn check7_subjects<T: Real>(body: &Body<T>) -> Vec<(SolidKey, Vec<FaceKey>)> {
 /// the witness ladder read at every witness): the winding the OTHER
 /// shells put on shell `s` is `Σ ±[s inside t]` over them, which must be
 /// `0` if `s` is `Outer` and `1` if `s` is a `Void`. No check before this
-/// one establishes that shells do not cross (the embedding certificate
-/// is not built), so no one witness is taken for the shell: where two
+/// one establishes that shells do not cross (the at-rest gate asks the
+/// embedding question after this pass), so no one witness is taken for the shell: where two
 /// read different insides, the shell crosses another, and one of them
 /// stands at a wrong winding (behind one `Outer`, only one set of
 /// insides winds what a role requires), which is the finding.

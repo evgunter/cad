@@ -7,7 +7,8 @@
 //! an edge where the edge's span reads it off ([`Span::contact`], `None`),
 //! and off a vertex where its chord to the vertex is decided past the band
 //! (`curve_face_stretch_chord`). From the meeting each way, the span is
-//! probed one step along it (at its greatest speed), a step under
+//! probed one step along it (at its greatest speed over the run to the end
+//! it is probed toward), a step under
 //! `escalate/4` ([`STEP`]), and at each doubling of that, toward the end
 //! it runs to, and at that end itself, until a probe reads off; then the
 //! last probe read on and that one are bisected until they stand no more

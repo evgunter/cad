@@ -405,7 +405,9 @@ fn a_far_section_edge_on_refuses_and_one_in_band_escalates() {
 /// normal, against section 1's. The body this lofts is embedded but
 /// inside out — its cross-section winds clockwise about the stack.
 /// Refusing it at the far decide is the stacking fold's deliberate
-/// behaviour until the loft door certifies embedding.
+/// behaviour. Whether the fold retires, now that the at-rest gate
+/// certifies embedding, is open
+/// (`work/embedgate/the-at-rest-gate-certifies-embedding.md`, item 6).
 #[test]
 fn the_inside_out_y_prism_refuses_at_the_far_check() {
     let (s, c) = (-core::f64::consts::FRAC_PI_3).sin_cos();

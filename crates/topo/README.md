@@ -560,8 +560,9 @@ yet*, against that:
 - a record of a kind that the census has no reading for is held on its
   citation alone, a false one included
   (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`);
-- no gate looks for a touch that no record names, so a body handed no
-  record is finished at tier 3
+- between two solids no gate looks for a touch that no record names, so a
+  body of several solids handed no record is finished at tier 3. Inside
+  one solid the embedding question refuses such a touch
   (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
   It waits on the census, which cannot yet read shapes that the
   operations build
@@ -800,7 +801,9 @@ there is no outside to be placed in, so the sides are read at every tie.
 
 **A finish asks only of what changed.** The certificate is a fact of two
 faces and what they share. A pair that is bit for bit an operand's keeps
-its fact, and costs nothing.
+its fact, and costs nothing. There is one exception: two faces that wore
+one surface record there and wear two here are asked again, since the
+fact may rest on their being one surface.
 
 ### At-rest census identity (CENSUS-REST-CLOSURE)
 

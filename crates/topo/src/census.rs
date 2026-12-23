@@ -89,8 +89,9 @@
 //!   and a point where a solid touches itself whose link there bounds
 //!   no one material ([`sweep_self_touch_points`]), a point its reading
 //!   does not decide refused undecided with the reading's cause.
-//! - **Genuinely undetected until C9/C6**: the other SAME-solid
-//!   distinct-key curved pairs (the backstop is cross-solid); and one
+//! - **Genuinely undetected here until C9/C6**: the other SAME-solid
+//!   distinct-key curved pairs (the backstop is cross-solid; at a finish
+//!   the embedding question reads them, `[topology.tiers]`); and one
 //!   cross-solid residue named at that loop: a pair whose ONLY
 //!   meetings are declared has some of its records taken on their word
 //!   (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).

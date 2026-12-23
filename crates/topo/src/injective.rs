@@ -78468,6 +78468,93 @@ mod crease_rows {
         assert!(read_two((UP, DOWN), (-1.0, 1.0), 0.0, arm(1.01)), "past it");
     }
 
+    /// **A pair stuck at a vertex is asked of every tie there**
+    /// ([`tied_at_a_limit`]): the two walls of `outside` above, each read
+    /// past the vertex, whose faces also touch at it along two other edges.
+    /// The tie of those two edges is no side of either curve, and the tie
+    /// of the curves' own edges parts the pair, whichever is stored first
+    /// and in whichever order it names its edges. Red if the guard asks the
+    /// first tie alone: the pair is refused, with every cell about the
+    /// vertex, and the arm that reads it is never asked.
+    #[test]
+    fn a_stuck_pair_its_second_tie_parts_is_not_refused() {
+        type Read<'a> = Result<Presentation<'a>, Unpresented>;
+        fn past(s: &Surface<Interval>, bend: f64, edge: u64) -> Read<'_> {
+            let mut p = curve(s, 1.0, bend, 0.0);
+            let Zero::Curve(_, c) = &mut p.zero else {
+                unreachable!()
+            };
+            c.along.edges = vec![key(edge)];
+            Ok(Presentation::Of(Box::new(p)))
+        }
+        let (sx, sy) = (plane(dir(UP.0, UP.1)), plane(dir(DOWN.0, DOWN.1)));
+        let (px, py) = (past(&sx, -1.0, 2), past(&sy, 1.0, 3));
+        let between = |edges: [u64; 2], parting: f64| Tie {
+            edges: edges.map(key),
+            ..tie(1.0, parting)
+        };
+        // The faces' edges out of the vertex: 2 and 4 of the first, 3 and
+        // 5 of the second.
+        let (own, other) = (between([2, 3], 1.0), between([4, 5], 1.0));
+        let local = Local {
+            edges: Vec::new(),
+            vertices: vec![key(1)],
+        };
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![key(1)],
+        };
+        let read = |ties: &[Tie]| {
+            let bound = |edges: [u64; 2]| Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges: edges
+                    .iter()
+                    .map(|&e| Rim {
+                        key: key(e),
+                        ends: [key(1), key(e)],
+                        ..Rim::bare()
+                    })
+                    .collect(),
+                vertices: [(key(1), origin())].into_iter().collect(),
+                extent: None,
+                walk: None,
+                facts: Some(Facts {
+                    ties: [(key(1), ties.to_vec())].into_iter().collect(),
+                    ..Facts::default()
+                }),
+                unmet: None,
+                closes: false,
+                loops: [None; 2],
+                corners: Vec::new(),
+            };
+            let (bx, by) = (bound([2, 4]), bound([3, 5]));
+            let piece = |surface, boundary| Piece {
+                toward: None,
+                face: FaceKey::default(),
+                surface,
+                whole: false,
+                boundary,
+                u: (0.0, 1.0),
+                v: (0.0, 1.0),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            tied_at_a_limit(
+                (&piece(&sx, &bx), &px),
+                (&piece(&sy, &by), &py),
+                &near,
+                band(),
+            )
+        };
+        assert!(!read(&[]), "no tie");
+        assert!(!read(&[other]), "the tie of the other two edges alone");
+        assert!(read(&[own]), "the curves' own tie");
+        assert!(read(&[own, other]), "it, first of two");
+        assert!(read(&[other, own]), "it, second of two");
+        let turned = between([3, 2], -1.0);
+        assert!(read(&[other, turned]), "it, second and stored turned");
+    }
+
     /// **The tie's edge lies on the curve's own conic**: a curve read past
     /// the vertex along an arc of the circle whose other arc the tie is on
     /// is the tie's side; a curve along a circle of another radius,

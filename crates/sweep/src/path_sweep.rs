@@ -77,12 +77,10 @@
 //! axis is not parallel to the first turn's leaves the plane a path
 //! lies in ([`PathSweepError::NotPlanar`]).
 //!
-//! **A body whose distant legs meet builds.** No tier of the finish
-//! reads one solid's walls crossing each other, so a chain that comes
-//! back through itself returns a body that overlaps itself, as a loft
-//! along a spine past a full turn does
-//! (`work/lathe/self-overlapping-spines-build-and-validate.md` owns the
-//! gap); the suite's row of such a chain is pinned at that.
+//! **A body whose distant legs meet is refused at its finish**
+//! ([`PathSweepError::NotFinished`]): the at-rest gate asks whether a
+//! solid's walls cross each other, so a chain that comes back through
+//! itself does not finish.
 
 use geom_brep::WedgeRefusal;
 use geom_core::{Band, BandError, Decide, Indeterminate, Point3, Real, RigidMotion, Tol};

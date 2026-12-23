@@ -67,9 +67,9 @@
 //! embedding certificate's. The
 //! displacement check is a conservative orientation check, not an
 //! embedding one: it refuses some embedded lofts whose far section
-//! leans back across the stack, and nothing at this door yet certifies
-//! that the walls do not cross each other or the caps away from the
-//! sections.
+//! leans back across the stack. That the walls do not cross each other
+//! or the caps away from the sections is no reading of this door's: the
+//! at-rest gate asks it, where the body is finished.
 //!
 //! The caps then orient exactly as extrude's (bottom reversed, top
 //! forward) and every wall's chart normal `S_u × S_v` points out of
@@ -163,9 +163,10 @@ use crate::swept::{
 pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// The closed body, the door's leaf ([`topo::AtRestPolicy::leaf`]:
     /// finished, tiers 1–3, at `f64` and `Probe`; tier 2 alone at the box
-    /// scalars, where the consumer finishes it); construction state (`Body<T>`) inside the builder. Tier 3
-    /// does not test embedding, and neither does this door, so a body
-    /// whose walls cross each other or a cap is not refused here.
+    /// scalars, where the consumer finishes it); construction state (`Body<T>`) inside the builder. A body
+    /// whose walls cross each other or a cap is refused where it is
+    /// finished, by the at-rest gate's embedding question
+    /// ([`LoftError::NotFinished`] where this door finishes it).
     pub body: B,
     /// The solid.
     pub solid: SolidKey,
@@ -665,9 +666,10 @@ pub enum LoftError {
     /// whose rings fold between sections facing opposite ways along
     /// the stack, and it also refuses some embedded, correctly
     /// oriented lofts: a 10×10 square base under a 4×4 top turned 100°
-    /// about `y` (its normal leaning back across the stack) is one. It
-    /// retires when the loft door certifies embedding
-    /// (`work/lathe/self-overlapping-spines-build-and-validate.md`).
+    /// about `y` (its normal leaning back across the stack) is one. The
+    /// at-rest gate now certifies embedding, so whether this check
+    /// retires is open
+    /// (`work/embedgate/the-at-rest-gate-certifies-embedding.md`, item 6).
     FarSectionNotForward {
         /// The slab — the pair [`SlabPair`] names; the far section is
         /// its second.

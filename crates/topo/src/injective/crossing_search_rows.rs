@@ -143,6 +143,36 @@ fn a_family_wider_than_the_band_ends_in_a_few_pieces() {
     }
 }
 
+/// **A curved value that keeps its width in either half is still halved.**
+/// A path from `-1` to `1` past a sphere of radius `√1.01` whose centre
+/// stands a metre off its middle: the distance is least there, so each half
+/// of the whole path keeps the whole's width, far past the band. Halving
+/// brings the interval down to the two meetings, about `0.45` and `0.55`.
+/// Red where a piece whose half is no narrower than itself is kept whole:
+/// the interval is then the whole path.
+#[test]
+fn a_curved_value_keeping_its_width_in_either_half_is_still_halved() {
+    let distance = |s: Range| {
+        let u = Interval::from_bounds(2.0 * s.0 - 1.0, 2.0 * s.1 - 1.0);
+        (u.powi(2) + at(1.0)).sqrt() - at(1.01).sqrt()
+    };
+    let width = |s: Range| {
+        let v = distance(s);
+        v.hi() - v.lo()
+    };
+    assert_eq!(width((0.0, 0.5)), width((0.0, 1.0)), "the near half");
+    assert_eq!(width((0.5, 1.0)), width((0.0, 1.0)), "the far half");
+    let (met, read) = searched(&distance);
+    assert_eq!(met, exhaustive(&distance, (0.0, 1.0)), "every piece halved");
+    holds_the_undecided(&distance, met, "the sphere");
+    let (low, high) = met.expect("the path meets the sphere");
+    assert!(
+        (0.4..=0.45).contains(&low) && (0.55..0.6).contains(&high),
+        "the two meetings, not the path: {low} {high}"
+    );
+    assert!(read <= 200, "{read} pieces read");
+}
+
 /// **A search whose pieces are undecided until far down stops at its
 /// readings**: a value clear of the band everywhere, undecided over every
 /// piece longer than `2^-12`, so that all 8,191 pieces would be read

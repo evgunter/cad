@@ -668,11 +668,12 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 ///   tube and then this half, so a restored one classifies it.
 ///
 /// Readings of the half's value as the inner equator's parallel are
-/// named, per run. Tier 3 reads a parallel leg's frame
-/// (`on_surface_circle_frame`) and, where the brick cuts the tube, the
-/// inner equator's belly past the cut and which side of the axis a crossing
-/// on it lies (`bool_torus_region_component`). The boolean reads those and
-/// more, from the at-rest ask's walk of the torus face from a station on the
+/// named, per run. Tier 3 reads two, where the brick cuts the tube: the
+/// inner equator's belly past the cut (`curve_face_pose_belly_graze`) and
+/// which side of the axis a crossing on it lies
+/// (`bool_torus_region_component`). The boolean reads those and more, a
+/// parallel leg's frame (`on_surface_circle_frame`) among them, from the
+/// at-rest ask's walk of the torus face from a station on the
 /// inner equator: its leg's reach past a profile meridian's plane
 /// (`curve_face_pose_belly_graze`) and its swing across the brick
 /// side's oval plane (`curve_face_pose_plane_parallel`). Each count is
@@ -785,16 +786,13 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // chart is off its axis by the ring's decision and read at its own
         // coordinates (`TorusFaceRegion::contains_at_chart`).
         //
-        // Tier 3 reads `on_surface_circle_frame`, the seam length of a
-        // parallel leg on the inner equator, a circle of radius `R − r`,
-        // minted by the leg's frame (its point door's walk, `root_held`).
-        // Where the brick cuts the tube it also reads the inner equator's
-        // belly past a section plane through its centre, which is its
-        // radius, read as the circle's own (`curve_face_pose_belly_graze`,
-        // a plane–circle pose), once per side of the cut. There a leg
-        // along the inner equator also crosses a meridian's plane `R − r`
-        // from the axis, and which of that plane's two circles it lies on
-        // is read by that distance (`bool_torus_region_component`,
+        // Tier 3 reads two, both where the brick cuts the tube. One is the
+        // inner equator's belly past a section plane through its centre,
+        // which is its radius, read as the circle's own
+        // (`curve_face_pose_belly_graze`, a plane–circle pose). The other
+        // is of a leg along the inner equator, which crosses a meridian's
+        // plane `R − r` from the axis: which of that plane's two circles it
+        // lies on is read by that distance (`bool_torus_region_component`,
         // `geom_brep::curve_pair::on_surface`).
         let count = |hits: &[margin_watch::Hit], predicate: &str| {
             hits.iter().filter(|h| h.predicate == predicate).count()
@@ -802,10 +800,9 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         let tier3_others: Vec<_> = tier3_values
             .iter()
             .filter(|h| {
-                h.predicate != "on_surface_circle_frame"
-                    && !(crossing
-                        && ["curve_face_pose_belly_graze", "bool_torus_region_component"]
-                            .contains(&h.predicate))
+                !(crossing
+                    && ["curve_face_pose_belly_graze", "bool_torus_region_component"]
+                        .contains(&h.predicate))
             })
             .collect();
         assert!(
@@ -824,8 +821,10 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // - `curve_face_pose_plane_parallel`: the leg's swing across the
         //   brick side's spiric's plane (`(R − r)·|sin θ|`, the plane
         //   parallel to the axis, so the sine is one);
-        // and `on_surface_circle_frame` and a crossing's side of the axis
-        // again, as tier 3 reads them. Each
+        // and a third is its frame's (`on_surface_circle_frame`): the seam
+        // length of the parallel, a circle of radius `R − r`, minted where
+        // its point door walks (`root_held`). It reads a crossing's side of
+        // the axis too, as tier 3 does. Each
         // reads the leg against an edge's plane: in band it sets that path
         // aside as a graze, and the walk reads another, where the axis
         // guard refused the query. Their counts beyond tier 3's are exact,
