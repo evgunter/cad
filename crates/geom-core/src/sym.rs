@@ -1176,7 +1176,7 @@ enum SymOp {
     Opaque,
     /// **A place** ([`Real::from_place`]): a number the code chose to
     /// evaluate at, minted under a name as an opaque value is and
-    /// carrying its number beside the name ([`SymNode::place`]). It is a
+    /// carrying its number beside the name ([`SymNode::numbered`]). It is a
     /// constant of the run that chose it, so a read over that run's box
     /// takes its number as its enclosure; it is not a function of the
     /// parameters, since a build at other values would choose another,

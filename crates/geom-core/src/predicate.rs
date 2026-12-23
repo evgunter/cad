@@ -1860,7 +1860,7 @@ pub enum MarginKind {
     /// indeterminate at any width, even for a point (module docs). A
     /// margin less a bound can still leave the band as the bound shrinks
     /// ([`Indeterminate::terminal_sliver`],
-    /// `Allowance::in_band_at_every_smaller_bound`).
+    /// [`Allowance::in_band_at_every_smaller_bound`]).
     Enclosure,
     /// The margin was poisoned: NaN at `f64`, or — at the interval
     /// scalar — an empty/ill-formed enclosure or a decoration recording

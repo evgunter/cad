@@ -1517,7 +1517,7 @@ impl crate::spline::SpanLocate for Interval {
 /// That is what this impl classifies. A margin less a bound can still
 /// leave the band as the bound shrinks, so its decision asks more
 /// ([`Indeterminate::terminal_sliver`],
-/// `Allowance::in_band_at_every_smaller_bound`).
+/// [in band at every smaller bound](crate::Allowance::in_band_at_every_smaller_bound)).
 /// [`MarginKind::Invalid`](crate::MarginKind::Invalid) outcomes split for the driver too: a
 /// domain-clamp `Invalid` (`Trv` from partial clamping) may cure under
 /// subdivision — the violating sub-box shrinks away — while a NaI
