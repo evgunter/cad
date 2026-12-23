@@ -3957,6 +3957,13 @@ where
                 } else if let Some((near, la, lb, routed, _)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
                     let faces = (&x.poses, &y.poses);
+                    // Over one body the two sides' windows are the same
+                    // list, so a window's cells are kept once.
+                    let kept = [
+                        self.locals.presented(false, task.i),
+                        self.locals.presented(!self.injective, task.j),
+                    ];
+                    let kept = [&*kept[0], &*kept[1]];
                     let read = if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else if *routed {
@@ -3971,7 +3978,7 @@ where
                         })
                         .unwrap_or_else(|| {
                             crate::walk_trace::phase("routed", || {
-                                injective::certify_pair_in(&px, &py, near, band, faces)
+                                injective::certify_cells(&px, &py, near, band, faces, kept)
                             })
                         })
                     } else {
@@ -3980,7 +3987,7 @@ where
                         // meet only on what they share ([`one_sphere`]),
                         // the pair is certified. A refusal stands.
                         match crate::walk_trace::phase("near", || {
-                            injective::certify_pair_in(&px, &py, near, band, faces)
+                            injective::certify_cells(&px, &py, near, band, faces, kept)
                         }) {
                             Outcome::Split { .. }
                                 if one_sphere(
@@ -4435,6 +4442,13 @@ where
         }
         receipt.abandoned += frontier.len();
     }
+
+    /// The presentations this level did not read are dropped
+    /// ([`injective::kept::KeptCells`]).
+    fn level(&mut self, _: &[Task]) -> ControlFlow<()> {
+        self.locals.age();
+        ControlFlow::Continue(())
+    }
 }
 
 /// **A common point of two cells, sought**: Gauss–Newton on
@@ -4583,6 +4597,9 @@ struct LocalMemo {
     poles: BTreeMap<CellKey, Option<Rc<Vec<Rect>>>>,
     /// Each sphere window's frontier ([`LocalMemo::frontier`]), read once.
     frontiers: BTreeMap<(bool, usize), Option<Rc<Vec<injective::Mark>>>>,
+    /// Each window's cells as the certificate presented them
+    /// ([`injective::kept::KeptCells`]).
+    presented: BTreeMap<(bool, usize), Rc<injective::kept::KeptCells>>,
 }
 
 /// A cell of one side's window: the side, the window's index on it, and
@@ -4594,6 +4611,18 @@ fn cell_key(side_b: bool, index: usize, c: Cell) -> CellKey {
 }
 
 impl LocalMemo {
+    /// The store the certificate keeps a window's presentations in.
+    fn presented(&mut self, side_b: bool, index: usize) -> Rc<injective::kept::KeptCells> {
+        self.presented.entry((side_b, index)).or_default().clone()
+    }
+
+    /// The walk goes on to its next level.
+    fn age(&self) {
+        if std::env::var("RW_KEPT").as_deref() != Ok("whole") {
+            self.presented.values().for_each(|kept| kept.age());
+        }
+    }
+
     fn get<T: Real>(
         &mut self,
         side_b: bool,
@@ -7450,6 +7479,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             let Some(line) = pieces.lined.get(&ek).filter(|_| pieced.contains(&ek)) else {
                 out.edges.push(Rim {
                     pair_chart: pair_chart(plane_frame.as_ref(), curve.carrier(), (t0, t1)),
+                    plane_image: injective::PlaneImage::default(),
                     key: ek,
                     stated,
                     arc: Some((carrier, span)),
@@ -7540,6 +7570,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                         out_pieces.insert(
                             key,
                             Rim {
+                                plane_image: injective::PlaneImage::default(),
                                 // A piece's ends are read on its class's
                                 // lifted carrier, no stored-scalar row of
                                 // it: its chart ends are not read here.
@@ -7669,6 +7700,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                     curve: None,
                 };
                 out.edges.push(Rim {
+                    plane_image: injective::PlaneImage::default(),
                     // A slit's piece is read on its class's lifted carrier:
                     // its chart ends are not read here.
                     pair_chart: Default::default(),

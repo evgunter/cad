@@ -339,3 +339,12 @@ pub(crate) fn unplaced(say: impl FnOnce() -> String) {
         put(&format!("  UNPLACED\t{}", say()));
     }
 }
+
+/// Probe: one more of `name` in this ask.
+pub(crate) fn count(name: &'static str) {
+    OPEN.with(|o| {
+        if let Some(ask) = o.borrow_mut().last_mut() {
+            ask.phases.entry(name).or_default().0 += 1;
+        }
+    });
+}

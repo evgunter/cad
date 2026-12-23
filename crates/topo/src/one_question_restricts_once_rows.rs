@@ -9,14 +9,13 @@ use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 use crate::test_support_fixtures::two_cubes_on_one_spline_edge;
 
 /// A unit cube with one vertical edge carried as a spline, asked the
-/// question: embedded, at 32,600 restrictions, where a chart curve that
-/// holds nothing takes 52,768. The edge's cover is 272 more of either when
-/// it is taken again for each point, too few for this bound to see:
-/// `cell_region`'s `a_lifted_boundary_reads_its_spline_edge_once` holds
-/// that. The rest are a
-/// plane face's image of the edge, derived again for each presentation
-/// (`work/embed/a-plane-faces-image-of-a-curved-edge-is-derived-again-at-every-presentation.md`),
-/// so a fix there lowers the bound.
+/// question: embedded, at 13,400 restrictions. Both faces on the edge are
+/// planes, each deriving its image of the edge once
+/// ([`crate::injective::PlaneImage`]): derived again for each presentation
+/// it takes 32,600, and with images that hold nothing 52,768. The edge's
+/// cover is 272 more of any of these when it is taken again for each
+/// point, too few for this bound to see: `cell_region`'s
+/// `a_lifted_boundary_reads_its_spline_edge_once` holds that.
 #[test]
 fn a_cube_with_a_spline_edge_is_asked_off_one_reading_of_it() {
     let tol = Tol::witness();
@@ -32,5 +31,5 @@ fn a_cube_with_a_spline_edge_is_asked_off_one_reading_of_it() {
     };
     let (taken, report) = restrictions::taken_by(|| embedded(&of, faces, band, budgets));
     assert_eq!(report.verdict, Embedding::Embedded);
-    assert!(taken <= 34_000, "{taken} restrictions");
+    assert!(taken <= 14_000, "{taken} restrictions");
 }
