@@ -3167,6 +3167,91 @@ fn tied_apart(
     on_its_tie(x, qx, tie) && on_its_tie(y, qy, tie) && tied_parted(qx, qy, v, q, tie, toward, band)
 }
 
+/// **The tied-vertex arm where a corner's tied side is a curve**
+/// ([`tied_apart`]): each face's corner at the tied vertex read from its own
+/// edge of the tie ([`tied_rim`]), or as `px` or `py` has it where that edge
+/// is read by no curve, and the two read apart as any two tied sides are
+/// ([`tied_parted`]). `false` where neither corner is read so: the pair's own
+/// presentations are [`tied_apart`]'s.
+///
+/// A corner of a curve and a coordinate line is presented by the line
+/// ([`present_corner`]), so its other side is straight in the chart. That side
+/// is not the curve, and is on the plane of the tie's ray and parting only by
+/// chance: the arm finds no tied side there, in a cell of any size.
+fn tied_rims(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    (px, py): (&Presentation<'_>, &Presentation<'_>),
+    band: Band,
+) -> bool {
+    let Some((v, tie, toward)) = tie_alone(x, y, near) else {
+        return false;
+    };
+    let Some(&q) = x.boundary.vertices.get(&v) else {
+        return false;
+    };
+    let (rx, ry) = (tied_rim(x, v, tie, band), tied_rim(y, v, tie, band));
+    if rx.is_none() && ry.is_none() {
+        return false;
+    }
+    let (Presentation::Of(qx), Presentation::Of(qy)) =
+        (rx.as_ref().unwrap_or(px), ry.as_ref().unwrap_or(py))
+    else {
+        return false;
+    };
+    on_its_tie(x, qx, tie) && on_its_tie(y, qy, tie) && tied_parted(qx, qy, v, q, tie, toward, band)
+}
+
+/// **A face's corner at the vertex `v` the pair shares alone, read from its
+/// edge of the tie, a curve run on past `v` along its own conic**: `None`
+/// where that edge is straight in the chart or closed, or the corner is not
+/// one of two edges the curve's reading takes ([`present_curved`]).
+///
+/// **The region holds the face's part of the cell.** [`present_corner`]
+/// argues that for a corner read from its shared curve, the other edge decided
+/// to leave onto the curve's face side: from the boundary in reach alone. What
+/// the pair shares names only the zero.
+///
+/// **The zero past `v` is no boundary of the face**, and the tied-vertex arm
+/// does not take it for one. It reads the curve's whole run in the rectangle
+/// as the side's two arms, parts every arm of one face from every arm of the
+/// other, and concludes that the two sides meet at `v` alone, each side held
+/// to be no more than a side of its region ([`tied_parted`], step 4). So the
+/// run past `v` only asks more. Every other separator would have to read it as
+/// a zero on the shared cell, so nothing else is handed this presentation.
+fn tied_rim<'a>(
+    piece: &Piece<'a>,
+    v: VertexKey,
+    tie: &Tie,
+    band: Band,
+) -> Option<Presentation<'a>> {
+    let b = piece.boundary;
+    let at_v: Vec<usize> = (0..b.edges.len())
+        .filter(|&i| b.edges[i].ends.contains(&v))
+        .collect();
+    let &[i, j] = at_v.as_slice() else {
+        return None;
+    };
+    let mine = |i: usize| tie.edges.contains(&b.edges[i].key);
+    let (read, other) = match (mine(i), mine(j)) {
+        (true, false) => (i, j),
+        (false, true) => (j, i),
+        _ => return None,
+    };
+    if closed(&b.edges[read]) || !is_curved(piece.surface, &b.edges[read]) {
+        return None;
+    }
+    let corner = Corner {
+        vertex: v,
+        read,
+        other,
+        on: OnShared::Alone,
+        lens: false,
+    };
+    present_curved_as(piece, read, Some(corner), &[], &[v], band, As::Tied).ok()
+}
+
 /// **The vertex the pair shares alone, both cells holding it, and the tie
 /// tier 3 kept there between an edge of each face** ([`tie_between`]):
 /// what [`tied_apart`] reads the pair at. `None` where any is missing.
@@ -12439,6 +12524,10 @@ enum As {
     Run(StraightRun),
     /// The curve, over this column axis alone ([`across_the_line`]).
     Over(Axis),
+    /// The curve alone at a vertex the pair shares alone, its zero run on
+    /// past the vertex along its own conic, for the tied-vertex arm and no
+    /// other ([`tied_rim`]).
+    Tied,
 }
 
 /// [`present_curved`], its corner read as `how` says.
@@ -12454,7 +12543,7 @@ fn present_curved_as<'a>(
     let notch = matches!(how, As::Notch);
     let one_run = match how {
         As::Run(run) => Some(run),
-        As::Curve | As::Notch | As::Over(_) => None,
+        As::Curve | As::Notch | As::Over(_) | As::Tied => None,
     };
     let e = piece
         .boundary
@@ -12624,10 +12713,14 @@ fn present_curved_as<'a>(
             // The zero runs past the vertex along one conic or one run, unless
             // both arcs are shared, where the run is on the shared cell. At a
             // vertex the pair shares alone neither arc is on it: the zero is
-            // read only past the vertex.
+            // read only past the vertex, and past it along a curve alone only
+            // by the tied-vertex arm.
             let past = through
                 .as_ref()
-                .filter(|th| (th.conic || run.is_some()) && th.corner.on != OnShared::Both)
+                .filter(|th| {
+                    let tied = matches!(how, As::Tied);
+                    (th.conic || run.is_some() || tied) && th.corner.on != OnShared::Both
+                })
                 .map(|th| th.corner.vertex);
             if corner.is_some_and(|c| c.on == OnShared::Alone) && past.is_none() {
                 return Err(Unpresented::Local(None));
@@ -22831,7 +22924,8 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///    ([`one_shared_vertex`]; the argument is at its site below);
 /// 5. at a vertex the pair shares alone where an edge of each is tied
 ///    (tier 3's kept tie), the plane of the tie's ray and parting, the
-///    two tied sides read apart at second order ([`tied_apart`]);
+///    two tied sides read apart at second order ([`tied_apart`]), a corner
+///    whose tied edge is a curve read from that curve ([`tied_rims`]);
 /// 6. at a node of two cylinders' walls, one wall's carrier read on the
 ///    other face as their pencil: at a lens, where both faces are stuck and
 ///    nothing above signs them, the two shared arcs' planes ([`pencil`]);
@@ -23498,6 +23592,9 @@ fn first_order(
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
+    }
+    if tied_rims(x, y, near, (px, py), band) {
+        return Outcome::Certified { corner: true };
     }
     // Either face's second reading of a corner, against the other's first
     // and its second.
@@ -64736,6 +64833,8 @@ mod presentation_rows {
     mod shared_run_rows;
     #[cfg(test)]
     mod sphere_run_rows;
+    #[cfg(test)]
+    mod tied_rim_rows;
 }
 
 #[cfg(test)]

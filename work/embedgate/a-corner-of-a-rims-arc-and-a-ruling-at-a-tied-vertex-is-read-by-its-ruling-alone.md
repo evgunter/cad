@@ -1,0 +1,43 @@
+---
+id: a-corner-of-a-rims-arc-and-a-ruling-at-a-tied-vertex-is-read-by-its-ruling-alone
+kind: issue
+title: A wall's corner of a rim's arc and a ruling is read by its ruling alone at a tied vertex, so two rims tangent there in arcs are refused
+status: open
+opened: 2026-12-23
+priority: P1
+cost: M
+branch: embedgate/rim-corner-at-a-tie
+---
+
+## Finding
+
+`sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_outside_build_every_op`,
+its "two arcs" pose, at the at-rest gate: `Uncertified { Vertex, Departure }`
+on two pairs of walls in each of the two unions. A boss stands beside a hole,
+both leaning, their elliptic rims tangent at one vertex in one plane, a vertex
+of each rim there. The body is valid: the two cylinders touch along one ruling,
+one wall is above the rims' plane and the other below, and the rims bend apart
+at 12.17 per metre. Tier 3 keeps the rims' tie.
+
+Each wall is a corner there of its rim's arc and a ruling. The corner is
+presented by the ruling, so its other side is straight in the chart. That side
+is not the rim and is not on the plane the tied-vertex arm reads, which finds
+no tied side in a cell of any size. With each rim one segment the wall is read
+by the rim itself, and the arm parts it
+(`embedcorner/two-walls-each-read-past-a-tied-vertex-are-refused-before-the-tie-is-asked`).
+
+This is cause 7 of
+`fourteen-bodies-refused-where-two-faces-meet-at-one-vertex` on
+`embedgate/tangent-at-a-vertex`, for a curved wall.
+
+## Fix
+
+The tied-vertex arm reads such a corner from its tied arc, run on past the
+vertex along its conic, where the ruling leaves onto the arc's face side
+(`injective::tied_rim`). No other separator is handed that reading.
+
+## What it does not reach
+
+- A corner of two curves, or one that runs round its ruling.
+- The same corner on a plane is read too, but the kiss and the crossing rims,
+  which list this cause, have others as well and are not tried yet.
