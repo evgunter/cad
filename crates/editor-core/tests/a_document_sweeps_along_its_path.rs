@@ -10,8 +10,8 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use editor_core::{
-    Evaluation, LoopProgram, Node, NodeErrorKind, NodeResult, PathSweepRefusal, ProfileDoc,
-    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
+    Evaluation, LoopProgram, Node, NodeErrorKind, PathSweepRefusal, ProfileDoc, ProfileProgram,
+    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
 };
 use geom_core::Tol;
 
@@ -207,19 +207,19 @@ fn swept(
 /// The sweep's result at `f64`.
 fn result_of(doc: &ProfileDoc, sweep: RecipeNodeId) -> (Evaluation<f64>, bool) {
     let ev = corpus::eval::<f64>(doc);
-    let ok = matches!(ev.nodes.get(&sweep), Some(NodeResult::Ok(_)));
+    let ok = ev.usable(sweep).is_ok();
     (ev, ok)
 }
 
 /// The refusal the sweep evaluated to.
 fn refusal_of(doc: &ProfileDoc, sweep: RecipeNodeId) -> PathSweepRefusal {
     let (ev, _) = result_of(doc, sweep);
-    match ev.nodes.get(&sweep) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, sweep) {
+        Some(e) => match &e.kind {
             NodeErrorKind::PathSweep(refusal) => refusal.clone(),
             other => panic!("the sweep refused, but not as a path sweep: {other:?}"),
         },
-        other => panic!("the sweep did not refuse: {other:?}"),
+        None => panic!("the sweep did not refuse: {:?}", ev.stand(sweep)),
     }
 }
 
@@ -245,11 +245,7 @@ fn a_corner_pivots_the_section_outside_its_bend() {
         let (doc, square_outside) = square(doc, outside);
         let (doc, sweep) = swept(doc, square_outside, cornered(turn));
         let (ev, ok) = result_of(&doc, sweep);
-        assert!(
-            ok,
-            "the corner by {turn} builds: {:?}",
-            ev.nodes.get(&sweep)
-        );
+        assert!(ok, "the corner by {turn} builds: {:?}", ev.stand(sweep));
         // The square's centroid stands 0.75 from the corner's axis.
         assert_volume(
             "the corner",
@@ -301,7 +297,7 @@ fn a_right_turn_bends_away_from_the_heading() {
         ],
     );
     let (ev, ok) = result_of(&doc, sweep);
-    assert!(ok, "the mirrored L builds: {:?}", ev.nodes.get(&sweep));
+    assert!(ok, "the mirrored L builds: {:?}", ev.stand(sweep));
     let body = corpus::body_of(&ev, sweep);
     assert_volume("the mirrored L", &body, 4.0 + FRAC_PI_2 * 3.0);
     assert_eq!(

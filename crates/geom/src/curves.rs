@@ -1761,14 +1761,14 @@ fn spiric_radicand<T: Real>(major: T, b: T, offset: T) -> T {
     ((s - d) + e) * (s + d)
 }
 
-/// **The spiric's rectangle over `window` as a cover**, the construction
+/// **The spiric's rectangle over `span` as a cover**, the construction
 /// `Curve3::cover_over`'s spiric arm meets with its tube. The point at
 /// `v` is `c + n·d + m·f + a·(r·sin v)`, `n = u_ref`,
 /// `m = axis × u_ref`, `a = axis`, with `f = √(ρ² − d²)` monotone in
 /// `ρ = R + r·cos v`. So over the window `f` lies between its values at
 /// the ends of `cos v`'s range there, and `sin v` in its own range
 /// ([`ArcWindow::extent`](boxes::ArcWindow::extent), each a harmonic of
-/// `v`), and the arc lies in the convex hull of the four corners. Over a
+/// `v`), and the arc lies in the convex hull of the four corners. Over the
 /// whole period the ranges are `[−1, 1]` and the rectangle is the
 /// period's, `f` between [`spiric_f_range`]'s ends. `None` where a
 /// corner is not a finite number (off-regime data roots at poison).
@@ -1778,9 +1778,9 @@ pub(crate) fn spiric_rectangle<T: Real>(
     u_ref: Vec3<T>,
     (major, minor): (T, T),
     offset: T,
-    window: crate::cover::ParamWindow<T>,
+    span: crate::cover::CoverSpan<T>,
 ) -> Option<crate::cover::Cover<T>> {
-    let SpiricWindow { f, sin } = spiric_window(major, minor, offset, (window.lo, window.hi));
+    let SpiricWindow { f, sin } = spiric_window(major, minor, offset, &span.arc_window());
     let m = axis.cross(u_ref);
     let base = center + u_ref * offset;
     let corners = [f.0, f.1]
@@ -1800,8 +1800,12 @@ pub(crate) fn spiric_rectangle<T: Real>(
 /// `Pcurve::chart_box`) are both built from it. Over a whole period the
 /// ranges are `[−1, 1]` and `f`'s ends are [`spiric_f_range`]'s.
 /// Off-regime data roots at poison.
-pub fn spiric_window<T: Real>(major: T, minor: T, offset: T, (lo, hi): (T, T)) -> SpiricWindow<T> {
-    let arc = boxes::ArcWindow::new(lo, hi);
+pub fn spiric_window<T: Real>(
+    major: T,
+    minor: T,
+    offset: T,
+    arc: &boxes::ArcWindow<T>,
+) -> SpiricWindow<T> {
     let (cos_lo, cos_hi) = arc.extent(T::zero(), T::one(), T::zero());
     let sin = arc.extent(T::zero(), T::zero(), T::one());
     let f = |c: T| spiric_radicand(major, minor * c, offset).sqrt();

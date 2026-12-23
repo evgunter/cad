@@ -427,7 +427,7 @@ fn a_degenerate_varying_axis_is_one_leaf_and_never_a_silent_partial() {
     assert_eq!(degenerate.split(depth), None);
     // And it binds at Interval as the nominal exactly.
     let env = var_env_over::<Interval, _>(&doc, &degenerate).expect("a point axis binds");
-    let editor_core::ParamValue::Continuous { value, .. } = env.bindings[&depth] else {
+    let editor_core::expr::ParamValue::Continuous { value, .. } = env.bindings[&depth] else {
         panic!("depth is continuous")
     };
     use geom_core::Bounds;
@@ -506,7 +506,7 @@ fn a_closed_and_a_fixed_box_agree_on_verdicts_and_on_content_keys() {
 /// ("`-0.0` and `0.0` are the same offset in every arithmetic sense").
 #[test]
 fn the_point_scalar_door_refuses_by_bits_not_by_value() {
-    use editor_core::AxisScalar;
+    use editor_core::analysis::AxisScalar;
     use editor_core::analysis::SpanRefusal::{NeedsSession, Unrepresentable};
     assert_eq!(f64::axis(0.0, 0.0), Ok(0.0));
     assert_eq!(f64::axis(1.5, 1.5), Ok(1.5));

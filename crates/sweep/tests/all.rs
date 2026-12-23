@@ -1495,6 +1495,8 @@ mod shell10_r2_cost;
 #[path = "shell10_r2_dump.rs"]
 mod shell10_r2_dump;
 
+#[path = "a_whole_rim_reads_its_gap_over_a_tilt_interval.rs"]
+mod a_whole_rim_reads_its_gap_over_a_tilt_interval;
 #[path = "cross_solid_apart.rs"]
 mod cross_solid_apart;
 
@@ -1641,6 +1643,8 @@ mod a_plane_near_a_needle_cones_apex;
 mod a_saddle_cut_by_its_tangent_plane;
 #[path = "a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read.rs"]
 mod a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read;
+#[path = "a_tube_over_a_box_leaves_no_reading_undecided.rs"]
+mod a_tube_over_a_box_leaves_no_reading_undecided;
 #[path = "fallback_rows_review_head.rs"]
 mod fallback_rows_review_head;
 #[path = "review_5956_delta_needle.rs"]
@@ -1690,3 +1694,5 @@ mod completion_refuses_a_stale_row;
 mod separation_reads_turned_directions;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
+#[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
+mod two_curved_rims_tangent_at_a_vertex_alone;
