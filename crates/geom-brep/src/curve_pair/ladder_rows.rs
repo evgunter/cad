@@ -528,7 +528,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -556,7 +556,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -570,7 +570,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -584,7 +584,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -598,7 +598,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -626,7 +626,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -640,7 +640,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -654,7 +654,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -668,7 +668,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -682,7 +682,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -696,7 +696,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -710,7 +710,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -738,7 +738,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -752,7 +752,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -766,7 +766,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -780,7 +780,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -794,7 +794,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -808,7 +808,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -822,7 +822,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -1172,7 +1172,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -1186,7 +1186,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -1200,7 +1200,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -1214,7 +1214,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -1228,7 +1228,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -1242,7 +1242,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -1256,7 +1256,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -1270,7 +1270,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -1620,7 +1620,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
     (
         (
@@ -1634,7 +1634,7 @@ const REFUSING: &[(Listed, &str)] = &[
             "Interval",
             EdgePairPose::LevelArc.key(),
         ),
-        EdgePairPose::LevelArc.key(),
+        super::arc_held_rows::LEVEL_ARC,
     ),
 ];
 
