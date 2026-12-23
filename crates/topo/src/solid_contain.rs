@@ -5054,11 +5054,11 @@ enum Measure {
 
 /// **The selection's side at infinity, read once**: a fact of the
 /// selection's faces that names no query point, so one reading serves
-/// every query of the selection at its band and tolerance. On a selection
-/// that bounds no material rightly, whose faces' aimed rays disagree, it is
-/// the first such ray's, as a query of its own would read it
+/// every query of the selection at its band and tolerance
 /// ([`point_in_solid_faces`] over one [`SolidFaces`], probed against the
-/// body it was selected from, as its face keys already are).
+/// body it was selected from, as its face keys already are). On an invalid
+/// selection whose aimed rays disagree it is the first ray's side, as a
+/// query reading it afresh would take.
 ///
 /// Each query that takes the reading records what reading it afresh would
 /// ([`geom_core::k_stats::Replayable`]), so how many queries a selection
@@ -5789,32 +5789,38 @@ mod side_read_rows {
         }
     }
 
+    /// Two points outside a brick, asked of one selection and each of one
+    /// of its own, answer and record alike.
+    fn shared_records_as_fresh<T: Decide + crate::props::AtRestPolicy>() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let f = T::from_f64;
+        let body =
+            crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let shared = SolidFaces::of_body(&body).unwrap();
+        for q in [(2.0, 0.5, 0.5), (0.5, 0.5, 9.0)] {
+            let q = Point3::new(f(q.0), f(q.1), f(q.2));
+            let ask = |sel: &SolidFaces| {
+                recorded(|| format!("{:?}", point_in_solid_faces(&body, sel, q, band, tol)))
+            };
+            let fresh = SolidFaces::of_body(&body).unwrap();
+            assert_eq!(ask(&shared), ask(&fresh));
+            assert!(fresh.side.0.get().is_some(), "the premise: {q:?} reads it");
+        }
+    }
+
     /// **Many queries of one selection answer and record as each would of
-    /// a selection of its own**: two points outside a brick, in each lane.
+    /// a selection of its own** ([`shared_records_as_fresh`]).
     #[test]
     fn a_shared_selection_records_as_a_fresh_one() {
-        fn row<T: Decide + crate::props::AtRestPolicy>() {
-            let tol = Tol::witness();
-            let band = Band::linear(tol).unwrap();
-            let f = T::from_f64;
-            let body =
-                crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-            let shared = SolidFaces::of_body(&body).unwrap();
-            let mut sides = 0;
-            for q in [(2.0, 0.5, 0.5), (0.5, 0.5, 9.0)] {
-                let q = Point3::new(f(q.0), f(q.1), f(q.2));
-                let ask = |sel: &SolidFaces| {
-                    recorded(|| format!("{:?}", point_in_solid_faces(&body, sel, q, band, tol)))
-                };
-                let fresh = SolidFaces::of_body(&body).unwrap();
-                assert_eq!(ask(&shared), ask(&fresh));
-                sides += usize::from(fresh.side.0.get().is_some());
-            }
-            assert!(sides > 1, "the premise: more than one query reads the side");
-        }
-        row::<f64>();
-        row::<geom_core::Interval>();
-        in_session(row::<geom_core::Sym<geom_core::Interval>>);
+        shared_records_as_fresh::<f64>();
+        shared_records_as_fresh::<geom_core::Interval>();
+    }
+
+    /// The same in a box leaf's lane.
+    #[test]
+    fn a_shared_selection_records_as_a_fresh_one_over_a_box() {
+        in_session(shared_records_as_fresh::<geom_core::Sym<geom_core::Interval>>);
     }
 
     /// **A selection's reading is its own**: handed the wrong side, it
