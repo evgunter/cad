@@ -335,3 +335,33 @@ fn random_joints_hold() {
     println!("joint samples {read}, decided {decided}, wrong {wrong}");
     assert_eq!(wrong, 0);
 }
+
+/// Placed past the band, the door's zero is past it too: a station of a
+/// sheet the face does not use, beside the sheet it does.
+#[test]
+fn past_the_band_a_foot_on_another_sheet() {
+    let eps = band().zero();
+    let chart = crease(2.0_f64.to_radians());
+    let u0 = 0.5 + 50.0 * eps;
+    let uv = [(u0, 0.8), (u0, 0.2), (0.7, 0.2), (0.9, 0.2), (0.9, 0.8)];
+    let tip = (0.7, 0.5);
+    for s in [0.0, 12.0, 15.0, 20.0] {
+        let (mut body, face, strut) = strutted_on(chart.clone(), &uv, tip);
+        let ends = [uv[2], tip].map(|(u, v)| Point2::new(u, v));
+        for he in strut {
+            restate(&mut body, face, he, &iso_beside(ends, (0.0, 0.0)), None);
+        }
+        let (body, face) = moved((body, face), |_| [0.0, s * eps, 0.0]);
+        let doors = Doors::of(&body, face);
+        let h = 5e-14;
+        for w in [100.0, 150.0, 180.0, 200.0, 260.0] {
+            let u = 0.5 - w * eps;
+            let apart = 2.0 * w * 2.0_f64.to_radians().sin();
+            println!(
+                "moved {s}e, {w}e from the crease on the unused sheet, sheets {apart:.1}e apart: {:?}",
+                doors.at(&body, face, (u - h, u + h), (0.5 - h, 0.5 + h))
+            );
+        }
+        println!("{:?}", all_errors(&body, face)[2]);
+    }
+}

@@ -303,7 +303,7 @@ pub(crate) fn seamed_tube() -> (Body<f64>, FaceKey) {
 /// A sheet on [`flat`] over the polygon `uv`, with a strut from its third
 /// corner to the chart point `tip`: an edge the face uses twice. The
 /// strut's two halves, the one that runs to the tip first.
-fn strutted_on<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+pub(crate) fn strutted_on<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     chart: NurbsSurface<T>,
     uv: &[(f64, f64)],
     tip: (f64, f64),
