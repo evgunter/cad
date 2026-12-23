@@ -659,7 +659,9 @@
 //! again: that form divides nothing out.
 //!
 //! **A crossing of the other's plane is not a meeting**, so the arms
-//! across a plane divide nothing out. A conic's or a line's root on the
+//! across a plane divide nothing out. (Where a line's crossing is steep
+//! enough to hold one stretch alone, it is not read again: "A found
+//! meeting that is all of them", below.) A conic's or a line's root on the
 //! other's plane marks a window, about `e/|d̂·n̂|` of arc either side,
 //! where it lies within the band's escalation of that plane, and that
 //! window can hold more than one meeting, each in a stretch of its own.
@@ -687,6 +689,68 @@
 //! escalation is that meeting again (C5's ring rule), and a basin that is
 //! not proved refuses. The coplanar subdivisions divide nothing out: their roots
 //! nearer a found meeting than the escalation are not read again.
+//!
+//! # A found meeting that is all of them
+//!
+//! A line and a conic whose span ends have found a meeting `J` are asked
+//! first whether anything is left to find, and where nothing is the pose
+//! offers no candidate. Solving again would look for `J` itself. Write `z`
+//! and `e` for the band's zero and escalation. Either reading below shows
+//! that, for every `c ≤ e`, the carriers' points within `c` of each other
+//! are one stretch, `J` on the widest. So the points within `z` are `J`'s
+//! own meeting, and a near miss in the band's gap adjoins it and is that
+//! meeting's stretch (C5).
+//!
+//! **In one plane** (`curve_pair_pose_found_run`). The residual is
+//! `R(θ) = c₀ + A·cos(θ − θ_hi)`, and the one root `J` leaves owed is its
+//! reflection ("The spans' ends, and deflation"). Take the extreme of `R`
+//! *nearer* `θ_J`, crest or trough, at an angle `δ ≤ π/2` from it:
+//! `|R′(θ_J)| = A·sin δ` and `δ ≤ (π/2)·sin δ` there, so the reflection is
+//! `2δ ≤ π·|R′(θ_J)|/A` off, and the arc to it at most
+//! `ℓ = π·|C′|max·|R′(θ_J)|/A`. Both extremes reflect `J` to one point of
+//! the conic, so which is nearer is not decided. Every point of that arc
+//! is within `ℓ` of `J`'s, so within `g + ℓ` of the line, `g` `J`'s own
+//! distance from it. That sum read zero, the reflection is `J` by the ring
+//! rule, and the extreme lies within the zero of the line:
+//! - **No other stretch.** The extreme's value `x` has `|x| ≤ z`, and `R`
+//!   is monotone from it to the other extreme, `2A` away. `A` is read
+//!   definite first (`curve_pair_pose_swing`), so `2A > 2e ≥ e + z`, the
+//!   other extreme is past `e`, and `|R| ≤ c` is one arc about the nearer,
+//!   never the turn, for every `c ≤ e`. It holds `J`. A thin swing decides
+//!   nothing here: it refuses before this is read.
+//! - **Past `J`'s reflection** that arc runs on, and is still `J`'s: out
+//!   from the extreme, `|R|` stays within `z` and then only grows.
+//! - **The slant.** In the plane `H` is constant and the distance's sets
+//!   nest as `|R|`'s do. What a lean below the zero leaves is the item
+//!   "In one plane" above names.
+//!
+//! An end near a tangency and not on it, its reflection off it past the
+//! zero, is solved for as before, whatever the band holds between them.
+//!
+//! **Across the plane** (`curve_pair_pose_found_one`). Let the line's unit
+//! direction make the cosine `ν` with the conic's axis, and `ρ` be the
+//! conic's least radius of curvature. A point of the line within `e` of
+//! the conic is within `e` of its plane, so two such points are at most
+//! `2e/|ν|` apart, and the in-plane signed distance `σ` from the conic,
+//! at most `e` at `J` (an end joined at a vertex may stand past `z`), is
+//! within `m = e + 2e/|ν|` on the line between them. There, by arc length `s`, `g² = (νs)² + σ²` is the squared
+//! distance to the conic, `s` read from the plane. Where `m ≤ ρ/2` the
+//! signed distance is smooth, its second derivative no less than 0
+//! outside the conic and no more than `1/(ρ − m) ≤ 2/ρ` inside, so
+//! `(g²)″/2 = ν² + σ′² + σσ″ ≥ ν² − 2m/ρ`. Where `ν²·ρ/2 > m`, which
+//! gives `m ≤ ρ/2`, `g²` is convex, and its points within any `c ≤ e` are
+//! one stretch. Where the angle is too shallow the inequality is false, at
+//! about `|ν|³ < 4e/ρ` (a quarter of a degree at `ρ = 0.5`, `e = 1e-8`),
+//! and the crossing is polished.
+//!
+//! **On the spans.** The stretch lies within a quarter turn, so a line's
+//! foot on it is monotone. A part of it on both spans and parted from
+//! `J`'s ends at a span's end lying in the stretch, so within `z` of the
+//! other span, and the ends' readings, taken first, found that meeting
+//! too or hold its refusal.
+//!
+//! A reading that does not answer leaves nothing on the log: the pose
+//! solves for the rest, and that road decides or refuses.
 //!
 //! # The band
 //!
@@ -859,6 +923,8 @@ mod row {
     pub(super) const BRANCH: &str = "curve_pair_pose_branch";
     pub(super) const ACROSS: &str = "curve_pair_pose_across";
     pub(super) const TOUCH_SPREAD: &str = "curve_pair_pose_touch_spread";
+    pub(super) const FOUND_RUN: &str = "curve_pair_pose_found_run";
+    pub(super) const FOUND_ONE: &str = "curve_pair_pose_found_one";
 }
 
 /// The coplanar conic subdivision's rows.
@@ -1636,6 +1702,9 @@ fn line_conic<T: geom::StoresFoot>(
         Route::Apart => return Ok(Pose::Apart),
         Route::Parallel => return Ok(Pose::Parallel),
         Route::Crossing => {
+            if !known.is_empty() && one_stretch(k, den, band) {
+                return Ok(Pose::Generic(Vec::new()));
+            }
             // The line's height above the plane runs `|d̂·n̂|` per metre,
             // so a point of it within the band's escalation `e` of the
             // plane is within `(e + |h|)/|d̂·n̂|` of the crossing's seed,
@@ -1712,6 +1781,11 @@ fn line_conic<T: geom::StoresFoot>(
             }),
         }))
     };
+    if let [j] = known
+        && level.found_run(j.tb, (k.speed_hi(), swing), band)
+    {
+        return Ok(Pose::Generic(Vec::new()));
+    }
     // One found meeting is deflated, its reflection offered, unless the
     // reflection is shown no root (module docs, "The spans' ends, and
     // deflation"): then both roots are read (`Slant::roots`, which
@@ -1759,6 +1833,41 @@ fn line_conic<T: geom::StoresFoot>(
     })
 }
 
+/// **A reading tried before a longer one that answers without it**,
+/// whether it reads `answer`: its record spliced where it does, and
+/// superseded where it does not, so no escalation of it is left beside the
+/// longer reading's answer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a found meeting is all of them: spliced where it answers, superseded where the pose solves for the rest instead"
+)]
+fn first_road(answer: Sign, read: impl FnOnce() -> Result<Sign, geom_core::Indeterminate>) -> bool {
+    let (got, record) = geom_core::k_stats::detached(read);
+    let answers = got == Ok(answer);
+    if answers {
+        geom_core::k_stats::splice(record);
+    } else {
+        geom_core::k_stats::splice_superseded(record);
+    }
+    answers
+}
+
+/// **Whether a line whose direction's cosine with `k`'s axis is `den`
+/// comes within the band of `k` in one stretch alone**
+/// (`curve_pair_pose_found_one`, a proof's inequality; module docs, "A
+/// found meeting that is all of them"): `den²·ρ/2 > e + 2e/|den|`, `ρ`
+/// the conic's least radius of curvature.
+fn one_stretch<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> bool {
+    let two = T::from_f64(2.0);
+    let (a, b) = k.semi_axes();
+    let rho = k.speed_lo().powi(3) / (a * b);
+    let e = band.escalate_width().at::<T>();
+    let room = den.powi(2) * rho / two - (e + two * e / den.abs());
+    first_road(Sign::Positive, || {
+        geom_core::k_stats::prove(row::FOUND_ONE, Margin::of(room))
+    })
+}
+
 /// **A line and a conic in one plane, the line over it by a slant**
 /// (module docs, "A slanted pair in one plane"): the residual
 /// `R(θ) = (C(θ) − o)·m̂` in the plane, `H(θ) = (C(θ) − o)·v̂` along the
@@ -1802,6 +1911,19 @@ impl<T: Decide> Slant<T> {
         let gap = (self.big_r(theta).powi(2) + self.big_h(theta).powi(2)).sqrt();
         geom_core::k_stats::prove(row::TOUCH_ZERO, Margin::of(self.zero - gap))
             == Ok(Sign::Positive)
+    }
+
+    /// **Whether the meeting found at `theta` is the whole of what the
+    /// pair meets in** (`curve_pair_pose_found_run`; module docs, "A found
+    /// meeting that is all of them"): its reflection, the one root it
+    /// leaves owed, runs no distance from it. `speed` is the conic's
+    /// greatest and `swing` `R`'s. Read in the zero band.
+    fn found_run(&self, theta: T, (speed, swing): (T, T), band: Band) -> bool {
+        let gap = (self.big_r(theta).powi(2) + self.big_h(theta).powi(2)).sqrt();
+        let run = T::pi() * speed * self.r.slope(theta).abs() / swing;
+        first_road(Sign::Zero, || {
+            decide(row::FOUND_RUN, Margin::of(gap + run), band)
+        })
     }
 
     /// The residual's two roots, rising then falling: where `R` does not
@@ -2886,6 +3008,38 @@ mod held_bound_rows {
             floor >= truth - 1e-9,
             "the floor {floor} far under the least |H| {truth}"
         );
+    }
+
+    /// **A found meeting's run counts the slant**: a line beside a unit
+    /// circle, tangent to it at `θ = π/2` and `up` over its plane, the
+    /// meeting there. In the plane it is all of them; half the band's gap
+    /// over it, no point of the run is within the zero. Red where the run
+    /// is read by the residual in the plane alone.
+    #[test]
+    fn a_found_run_counts_the_height_over_the_plane() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let k = geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(1.0),
+        );
+        let run = |up: f64| {
+            let o = Point3::new(0.0, 1.0, up);
+            let r = k.height_along(o, Vec3::new(0.0, 1.0, 0.0));
+            let slant = Slant {
+                r,
+                h: k.height_along(o, Vec3::new(0.0, 0.0, 1.0)),
+                at: r.crest(),
+                e: 1e-8,
+                zero: 1e-9,
+            };
+            slant.found_run(core::f64::consts::FRAC_PI_2, (1.0, r.swing()), band)
+        };
+        assert!(run(0.0), "in the plane");
+        assert!(!run(5e-9), "over it by half the gap");
     }
 
     /// **The one-curve gap holds two conics' true gap, and no more than
