@@ -176,8 +176,9 @@ defects.
     `docs/prompts/implementer-discipline.md`. Merge on it without
     waiting for the hosted one.
   - **Up by the queue, down one step at a time.** Any orchestrator turns
-    busy on when PR jobs wait more than about 20 minutes, and turns it
-    to mindful when the wait is a few minutes. Mindful goes to normal
+    busy on when PR jobs wait a median of more than about 10 minutes for
+    a runner (`queue`; the time they then run is not counted), and turns
+    it to mindful when the wait is a few minutes. Mindful goes to normal
     only when the runners would have kept up with nobody holding back,
     since an empty queue may be what holding back bought. The nightly
     estimates that, and goes red on a mode left on that a day's demand

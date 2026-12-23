@@ -616,7 +616,9 @@ fn readback_refusal_tags_are_stable() {
         "dangling_entity"
     );
     assert_eq!(
-        tag(&E::Readback(R::NoCanonicalFrame { carrier: "nurbs" })),
+        tag(&E::Readback(R::NoCanonicalFrame {
+            carrier: pncad::select::CarrierKind::Surface(pncad::geom::SurfaceKind::Nurbs),
+        })),
         "no_canonical_frame"
     );
     assert_eq!(tag(&E::Readback(R::NoCarrier)), "no_carrier");

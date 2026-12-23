@@ -27,7 +27,8 @@ use core::f64::consts::{PI, TAU};
 use topo::construction::Construct;
 
 use geom_brep::EdgeDescription;
-use geom_core::{Arc2, Bounds, Interval, Point2, Real, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Arc2, Interval, Point2, Real, Tol};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::{Body, EdgeKey, validate, validate_closed, validate_geometric};

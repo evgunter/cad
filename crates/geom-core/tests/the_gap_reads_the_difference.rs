@@ -6,7 +6,8 @@
 //! box's relative width on `norm + radius`.
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
-use geom_core::{Bounds, Interval, Real, Vec2};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Real, Vec2};
 
 /// At `f64`, on offsets whose length is the radius to a few roundings,
 /// from the unit scale to `1e9`: the gap is `norm − radius` to two
