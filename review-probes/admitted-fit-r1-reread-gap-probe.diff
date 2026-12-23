@@ -1,0 +1,71 @@
+diff --git a/crates/topo/src/pcurves/fitted_arm_rows.rs b/crates/topo/src/pcurves/fitted_arm_rows.rs
+index b79e5f9c55..3847897282 100644
+--- a/crates/topo/src/pcurves/fitted_arm_rows.rs
++++ b/crates/topo/src/pcurves/fitted_arm_rows.rs
+@@ -567,3 +567,66 @@ fn a_described_fit_is_refused_at_the_description_door() {
+         "a described fit is refused typed: {got:?}"
+     );
+ }
++
++/// r1 re-read probe: a chart whose `u` stretch runs from 0.01 at the
++/// fit's entry to about 10 at the far side. The predecessor's exit is
++/// half a zero threshold from the fit's entry in model space, so a point
++/// one admitted fit could place; the gap is metered at the chart's sup
++/// stretch.
++#[test]
++fn r1_probe_a_gap_inside_a_fits_envelope_on_an_uneven_chart() {
++    use geom_core::spline::KnotVector;
++    let (_, _, row) = diagonal::<f64>();
++    let fit = row.pcurve().clone();
++    let stated = Pcurve::General(Arc::clone(fit.net().unwrap()));
++    let (t0, _) = row.params();
++    let b = band();
++    let entry = fit.eval(t0);
++    let low = entry.x < 0.5;
++    let xs = if low { [0.0, 0.005, 5.0] } else { [0.0, 4.995, 5.0] };
++    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
++    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
++    let control = xs
++        .iter()
++        .flat_map(|&x| [Point3::new(x, 0.0, 0.0), Point3::new(x, 1.0, 0.0)])
++        .collect();
++    let net = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap();
++    let surface = geom::Surface::Nurbs(Arc::new(net.clone()));
++    let chart = super::DescribedChart::of(&surface);
++    let periods = super::ChartPeriods::of(&surface, b);
++    let at = |du: f64| if low { entry.x + du } else { entry.x - du };
++    let moved = |du: f64| (net.eval(at(du), entry.y) - net.eval(entry.x, entry.y)).norm();
++    let (mut lo, mut hi) = (0.0_f64, 0.25_f64);
++    for _ in 0..200 {
++        let mid = 0.5 * (lo + hi);
++        if moved(mid) < 0.5 * b.zero() {
++            lo = mid;
++        } else {
++            hi = mid;
++        }
++    }
++    let prev = Point2::new(at(lo), entry.y);
++    let read = |image: &Pcurve<f64>| {
++        super::decision::decide_plain_joint(
++            chart,
++            image,
++            t0,
++            prev,
++            net.eval(entry.x, entry.y),
++            periods,
++            b,
++        )
++        .map(|_| ())
++    };
++    let (as_fit, as_stated) = (read(&fit), read(&stated));
++    eprintln!(
++        "R1G entry={entry:?} du={lo:e} moved={:e} zero={:e} fit={as_fit:?} stated={as_stated:?}",
++        moved(lo),
++        b.zero()
++    );
++    assert!(moved(lo) < b.zero(), "inside one fit's envelope");
++    assert!(
++        matches!(as_fit, Err(super::decision::PinMiss::Discontinuity)),
++        "read as the body's defect: {as_fit:?}"
++    );
++}
