@@ -60,6 +60,7 @@ use geom_core::interval::Interval;
 use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
 
 use crate::Body;
+use crate::clearance::piece_farthest_from_carrier;
 use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
 use crate::containment::arc_distance_floor;
 use crate::entity::FaceKey;
@@ -726,7 +727,7 @@ pub(crate) enum NearPiece {
 /// piece that leaves the carrier by more than `within` has points whose
 /// ball cuts nothing, and the set can fall into parts on both sides of
 /// the trim. [`near_region_lifted`] checks the premise from above
-/// ([`piece_off_carrier`]) and is undecided where it is not shown.
+/// ([`piece_farthest_from_carrier`]) and is undecided where it is not shown.
 #[derive(Clone, Debug)]
 pub(crate) struct Near {
     pub(crate) piece: NearPiece,
@@ -744,36 +745,6 @@ pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
         MedialDistance::Bounded(r) => geom_core::CertifiedEnclosure::certified_bracket(r)?.0,
     };
     (r > 0.0).then_some(0.25 * r)
-}
-
-/// **How far a piece lies from the carrier, from above**: the greatest
-/// distance of its points to it. A straight piece beside a plane is read
-/// at its two ends, the distance being affine along it; any other piece
-/// by its cover's ball, the distance moving no faster than the point.
-/// `None` where the carrier has no distance read here
-/// (`carrier_distance::distance`), the piece has no cover, or the bound
-/// does not certify.
-pub(crate) fn piece_off_carrier(surface: &Surface<Interval>, piece: &NearPiece) -> Option<f64> {
-    use geom_core::Real as _;
-    let far = |p: Point3<Interval>| {
-        let (d, _, _) = geom_brep::curve_face::carrier_distance::distance(surface, p)?;
-        geom_core::CertifiedEnclosure::certified_bracket(d.abs()).map(|(_, hi)| hi)
-    };
-    match piece {
-        NearPiece::Point(p) => far(*p),
-        NearPiece::Span(arc) => {
-            let (curve, (t0, t1)) = (&arc.0, arc.1);
-            if matches!(surface.kind(), geom::SurfaceKind::Plane) && curve.as_line().is_some() {
-                Some(far(curve.eval(t0))?.max(far(curve.eval(t1))?))
-            } else {
-                let (centre, radius) = curve
-                    .cover_over(geom::cover::ParamWindow::new(t0, t1))
-                    .ok()?
-                    .ball();
-                Some(far(centre)? + geom_core::CertifiedEnclosure::certified_bracket(radius)?.1)
-            }
-        }
-    }
 }
 
 /// **Where a set of a face's carrier read about a piece lies** ([`Near`]):
@@ -813,7 +784,7 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let Some(quarter) = one_disc_radius(surface) else {
         return CellRegion::Undecided;
     };
-    if piece_off_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
+    if piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
         return CellRegion::Undecided;
     }
     let from = match &near.piece {
@@ -871,6 +842,7 @@ mod margin_rows {
         Ball, BoundaryStop, CellRegion, StopError, cell_region, lift_boundary, placement_band,
         stop_clear,
     };
+    use crate::test_support_fixtures::exact_segment;
     use crate::{Body, EdgeKey, FaceKey};
 
     fn tol() -> Tol {
@@ -978,12 +950,6 @@ mod margin_rows {
             let d = Point3::new(p[0], p[1], p[2]) - frame.origin();
             (d.dot(frame.u_ref()), d.dot(frame.v_ref()))
         };
-        let at = |x: f64| Interval::from_bounds(x, x);
-        let segment = |a: [f64; 3], z: [f64; 3]| {
-            let p = |q: [f64; 3]| Point3::new(at(q[0]), at(q[1]), at(q[2]));
-            let (dir, len) = geom_core::UnitVec3::chord(p(z) - p(a));
-            NearPiece::Span(Box::new((geom::Curve3::line(p(a), dir), (at(0.0), len))))
-        };
         let read = |a: [f64; 3], z: [f64; 3], within: f64| {
             let mid = [(a[0] + z[0]) / 2.0, (a[1] + z[1]) / 2.0, 1.0];
             near_region_lifted(
@@ -991,7 +957,7 @@ mod margin_rows {
                 face,
                 (stored, &surface, &boundary),
                 &Near {
-                    piece: segment(a, z),
+                    piece: NearPiece::Span(Box::new(exact_segment(a, z))),
                     within,
                 },
                 uv(mid),
@@ -1089,10 +1055,7 @@ mod margin_rows {
 
     /// A segment of exact ends, as a piece.
     fn segment(a: [f64; 3], z: [f64; 3]) -> super::NearPiece {
-        let at = |x: f64| Interval::from_bounds(x, x);
-        let p = |q: [f64; 3]| Point3::new(at(q[0]), at(q[1]), at(q[2]));
-        let (dir, len) = geom_core::UnitVec3::chord(p(z) - p(a));
-        super::NearPiece::Span(Box::new((geom::Curve3::line(p(a), dir), (at(0.0), len))))
+        super::NearPiece::Span(Box::new(exact_segment(a, z)))
     }
 
     /// **A set whose piece comes within the stops' error of the trim
