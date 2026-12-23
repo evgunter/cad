@@ -1417,12 +1417,11 @@ impl SymNode {
     }
 
     /// The indeterminate a [`SymOp::Place`] or a [`SymOp::Bound`] node is:
-    /// the node's own id,
-    /// which hashes its name and its number together, so it is this
-    /// node's alone and a reader holding the indeterminate finds the node
-    /// (and its number) in the expression table. Two places are two
-    /// unknowns whatever their numbers, and one name that two sessions
-    /// bound to two numbers is two unknowns too.
+    /// the node's own id, which hashes its name and its number together,
+    /// so it is this node's alone and a reader holding the indeterminate
+    /// finds the node (and its number) in the expression table. Two of
+    /// them are two unknowns whatever their numbers, and one name that
+    /// two sessions bound to two numbers is two unknowns too.
     fn numbered_indet(&self) -> u128 {
         self.id().bits()
     }
@@ -5133,13 +5132,13 @@ fn reaches(id: SymId, hit: impl FnMut(SymOp) -> bool) -> bool {
 }
 
 /// **Whether the early form of `id` keeps a node of `op`**, an
-/// [`SymOp::Opaque`] value (computed apart from the parameter symbols)
+/// [`SymOp::Opaque`] value (computed apart from the parameter symbols),
 /// a [`SymOp::Place`] (a number the code chose) or a [`SymOp::Bound`]
-/// (a margin's), each of which the
-/// tier keeps as an unknown of its own. Read off the form's
-/// indeterminates, through every atom's arguments; where the walk froze
-/// a node on its budget, or poisoned the form, the form says nothing
-/// past that node, and the node's DAG is read for such a node instead.
+/// (a margin's), each of which the tier keeps as an unknown of its own.
+/// Read off the form's indeterminates, through every atom's arguments;
+/// where the walk froze a node on its budget, or poisoned the form, the
+/// form says nothing past that node, and the node's DAG is read for such
+/// a node instead.
 /// A frozen node over the parameter symbols alone keeps none: it is a
 /// form too big for this budget. `None` outside a session.
 fn keeps_a(id: SymId, op: SymOp) -> Option<bool> {

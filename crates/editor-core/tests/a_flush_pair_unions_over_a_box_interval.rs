@@ -15,9 +15,10 @@
 //! what it could not read (`HoldingsUnread`).
 //!
 //! **A die's pip subtracts over a box on its slide**: past the gap, the
-//! section site's foot carries the closed foot's reach as a bound, and is
-//! read at that number. Red if a bound is an unknown over the box: the
-//! `Subtract` refuses at `section_site_foot_along`.
+//! section site's foot is a closed one with no reach, so its residual is
+//! read alone and is zero at every member. Red if it is read under a bound
+//! that is an unknown over the box: the `Subtract` refuses at
+//! `section_site_foot_along`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -126,9 +127,10 @@ fn a_dies_pip_subtracts_over_a_box_on_its_slide() {
         .copied()
         .find(|&id| matches!(doc.node(id), Some(Node::Subtract { .. })))
         .expect("the die's pip");
-    // A thousand tolerances, and no wider than a micrometre: past that a
-    // reading second order in the box (`pcurve_closed_bound`) leaves the
-    // zero and the pip refuses there instead.
+    // A thousand tolerances, and no wider than a micrometre: over a box
+    // some ten times wider at either cap, readings second order in it
+    // leave the zero and the pip refuses there instead
+    // (`the-dies-pip-refuses-past-ten-micrometres-on-second-order-readings`).
     let w = (1e3 * Tol::witness().eps()).min(1e-6);
     builds_over_its_slide(
         &doc,
