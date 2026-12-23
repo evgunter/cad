@@ -153,7 +153,7 @@ fn halves_drawn(
             // One button per half the KERNEL has, in its order: the row
             // offers the vocabulary, never a copy of it.
             for half in SplitHalf::ALL {
-                if ui.button(split_half_label(half)).clicked() {
+                if crate::widgets::clicked_away(&ui.button(split_half_label(half))) {
                     chosen = Some((i, half));
                 }
             }
@@ -267,7 +267,7 @@ fn members_drawn(
             ui.label(format!("{called}: read member"));
             if members.len() <= MEMBER_BUTTONS {
                 for at in &members {
-                    if ui.button(crate::seats::member_said(at)).clicked() {
+                    if crate::widgets::clicked_away(&ui.button(crate::seats::member_said(at))) {
                         chosen = Some((pick, Some(at.clone())));
                     }
                 }
@@ -278,14 +278,14 @@ fn members_drawn(
                 ui.data_mut(|d| d.insert_temp(id, position));
                 ui.label(format!("of {}", members.len()));
                 if let Some(at) = members.get(position)
-                    && ui
-                        .button(format!("read {}", crate::seats::member_said(at)))
-                        .clicked()
+                    && crate::widgets::clicked_away(
+                        &ui.button(format!("read {}", crate::seats::member_said(at))),
+                    )
                 {
                     chosen = Some((pick, Some(at.clone())));
                 }
             }
-            if widens && ui.button(EVERY_MEMBER).clicked() {
+            if widens && crate::widgets::clicked_away(&ui.button(EVERY_MEMBER)) {
                 chosen = Some((pick, None));
             }
         });
@@ -1509,7 +1509,7 @@ fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 
 /// (`extent`), at one figure in `unit`, so a plate comes
 /// out as a plate whatever its size and its depth row reads like a
 /// number a person typed. Where the extent is not to hand (the profile
-/// still evaluating, or drawing nothing), [`sketch::NOTHING_DRAWN`].
+/// still evaluating, or drawing nothing), [`crate::sketch::NOTHING_DRAWN`].
 ///
 /// # Errors
 ///
@@ -1769,6 +1769,22 @@ impl ViewerBehavior<'_> {
                 ToolKind::Place.says(&tool.prompt(self.session.committed_doc())),
             )
         });
+        let taken = super::hold::block(ui, "place offered", |ui| {
+            let doc = self.session.committed_doc();
+            let (body, space) = self.tools.place_offered(doc)?;
+            let body = pncad::document::BodyRead::plain(body);
+            ui.button(format!(
+                "Place {} into {}",
+                crate::nodes::said_in(doc, &crate::combine::operand_said(doc, &body)),
+                crate::spaces::Stands::at(doc, space).name()
+            ))
+            .clicked()
+            .then_some(())
+        });
+        if taken.is_some() {
+            self.tools.take_place_offered(self.session.committed_doc());
+            return;
+        }
         let waiting = tool
             .awaiting_half()
             .map(|split| (0, crate::nodes::called(self.session.committed_doc(), split)));
@@ -2912,7 +2928,7 @@ impl ViewerBehavior<'_> {
                         && let Some(datum) = datum
                         && picked.is_none()
                     {
-                        if ui.button(USE_THE_PICKED_DATUM).clicked() {
+                        if crate::widgets::clicked_away(&ui.button(USE_THE_PICKED_DATUM)) {
                             tool.latch_datum(datum, doc);
                         }
                     } else if ui
@@ -3078,7 +3094,7 @@ impl ViewerBehavior<'_> {
     /// test the door itself refuses with ([`admits`] for
     /// [`NodeKindWanted::Profile`], over the committed document as
     /// `DocSession::require_kind` reads it), beside the selection and
-    /// outside the collapsed creation sections ([`Self::create_ui`]).
+    /// outside the collapsed creation sections ([`Self::create_bar_ui`]).
     ///
     /// Each button inserts its node at default values, labelled `Kind N`
     /// ([`nodes::proposed_label`]), as one undo step, and the node is
@@ -3268,8 +3284,35 @@ impl ViewerBehavior<'_> {
                 clear
             }
         };
-        if clear && let Some(open) = self.tools.boolean_mut() {
-            open.clear();
+        if clear {
+            self.tools.clear_picks();
+        }
+        self.stands_on_row(ui);
+    }
+
+    /// **The body the boolean tool's one pick stands on, offered as the
+    /// other** ([`crate::world::stands_on`]): the document says which it
+    /// is, and one press picks it. Under the closing row, so nothing
+    /// above it moves as it arrives and leaves.
+    fn stands_on_row(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.committed_doc();
+        let under = self.tools.stands_on(doc, &self.session.run_standing());
+        let taken = super::hold::block(ui, "combine stands on", |ui| {
+            let (under, over) = (under?, self.tools.boolean()?.picks().first().copied()?);
+            let said = crate::nodes::said_in(doc, &Said(&under, Speaker::of(doc)).sentence());
+            ui.button(format!("Pick {said} too"))
+                .on_hover_text({
+                    let over = crate::nodes::name_of(doc, over);
+                    format!(
+                        "{over} stands on {said}. {said} goes first: a subtraction keeps {said} \
+                         and cuts {over} from it"
+                    )
+                })
+                .clicked()
+                .then_some(under)
+        });
+        if let Some(under) = taken {
+            self.tools.pick_under(doc, under);
         }
     }
 
@@ -3391,10 +3434,8 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
-        if self.tool_commit_row(ui, ToolKind::Loft, held, work)
-            && let Some(open) = self.tools.loft_mut()
-        {
-            open.clear();
+        if self.tool_commit_row(ui, ToolKind::Loft, held, work) {
+            self.tools.clear_picks();
         }
     }
 
@@ -3417,12 +3458,6 @@ impl ViewerBehavior<'_> {
             .map_err(CommitFault::from)
             .and_then(|thickness| formed(tool.op(thickness)));
         crate::widgets::message(ui, ToolKind::Shell.says(&SHELL_PICKS));
-        crate::widgets::message_toned(
-            ui,
-            crate::shelltool::FREEZE_NOTE,
-            &self.theme,
-            Tone::Advisory,
-        );
         picks_line_ui(
             ui,
             ("line", 0),
@@ -3431,11 +3466,10 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
-        if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work)
-            && let Some(tool) = self.tools.shell_mut()
-        {
-            tool.clear();
+        if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work) {
+            self.tools.clear_picks();
         }
+        after_a_later_edit(ui, crate::shelltool::FREEZE_NOTE);
     }
 
     /// The split tool's panel: the target and the plane it is cut
@@ -3647,18 +3681,19 @@ impl ViewerBehavior<'_> {
         self.tool_commit_row(ui, ToolKind::Part, None, work);
     }
 
-    /// The blend tool's panel: activation, the freeze sentence, the
-    /// live count of held edges, the all-edges affordance, the kind
-    /// choice, and the one committed edit. The blend is inserted at
+    /// The blend tool's panel: the steps, the live count of held edges,
+    /// the all-edges affordance, the kind choice, the one committed edit,
+    /// and the freeze sentence folded under them. The blend is inserted at
     /// [`crate::blend::default_size`], and its size is then its
     /// Properties slot row.
     ///
-    /// **The freeze sentence is not decoration.** #217 makes the
-    /// selection a commitment — a later edit that adds an edge does
-    /// not extend the blend, and one that strands a picked edge
-    /// refuses on the node — and the moment a user needs to know that
-    /// is while they are choosing the set, so it is stated here rather
-    /// than only in the node's docs.
+    /// **The freeze sentence is in reach, and not in the way.** #217
+    /// makes the selection a commitment — a later edit that adds an edge
+    /// does not extend the blend, and one that strands a picked edge
+    /// refuses on the node — which matters to a person choosing the set
+    /// for a body they mean to edit, so it is here and not only in the
+    /// node's docs, behind the question it answers
+    /// ([`after_a_later_edit`]). What the tool opens on is its steps.
     pub(crate) fn blend_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.blend() else {
             return;
@@ -3674,8 +3709,7 @@ impl ViewerBehavior<'_> {
                 BlendKindChoice::Fillet => formed(tool.fillet_op(size)),
                 BlendKindChoice::Chamfer => formed(tool.chamfer_op(size)),
             });
-        crate::widgets::message(ui, ToolKind::Blend.says(&"pick the edges to blend"));
-        crate::widgets::message_toned(ui, FREEZE_NOTE, &self.theme, Tone::Advisory);
+        crate::widgets::message(ui, ToolKind::Blend.says(&BLEND_STEPS));
         // Respoken as the run lands and as its body is renamed: a hold
         // block of its own.
         // Said by the landed document, else the committed one: by label.
@@ -3703,11 +3737,10 @@ impl ViewerBehavior<'_> {
         // needs a way to start the PICKS over without closing the form
         // beside them, which is what `BlendTool::clear` is and what
         // Cancel is not.
-        if self.tool_commit_row(ui, ToolKind::Blend, Some((count, Picked::Edges)), work)
-            && let Some(tool) = self.tools.blend_mut()
-        {
-            tool.clear();
+        if self.tool_commit_row(ui, ToolKind::Blend, Some((count, Picked::Edges)), work) {
+            self.tools.clear_picks();
         }
+        after_a_later_edit(ui, FREEZE_NOTE);
     }
 
     /// **The all-edges affordance** — `editor_core::all_edges` through
@@ -3721,20 +3754,21 @@ impl ViewerBehavior<'_> {
     /// start, and once picking has begun the button cannot move the
     /// tool to another body behind the user's back.
     ///
-    /// **A graph click does not name a body.** `Selection::Node` is a
-    /// feature, and a feature is not a `(node, body)` pair — the body
-    /// index a load must narrow by only exists on a pick made against
-    /// something DRAWN. Assuming body 0 there was a guess that read
-    /// wrong on exactly the nodes the narrowing matters for, so the
-    /// button is disabled instead and says what it wants.
+    /// **A graph click names a body where its node draws one**
+    /// ([`crate::pickindex::PickIndex::only_body_of`]). Where it draws
+    /// several the click does not say which, so the button is disabled
+    /// and says what it wants.
     pub(crate) fn all_edges_row(&mut self, ui: &mut egui::Ui, held: Option<DrawnBody>) {
-        let target = held.or_else(|| DrawnBody::of_selection(self.session.selection()));
+        let target = held.or_else(|| match self.session.selection() {
+            Selection::Node(node) => self.index?.only_body_of(*node),
+            selection => DrawnBody::of_selection(selection),
+        });
         let ready = target.zip(self.session.landed_pair()).zip(self.index);
         let Some(((target, (landed, eval)), index)) = ready else {
             ui.add_enabled(false, egui::Button::new("Select all edges"))
                 .on_disabled_hover_text(
-                    "click an edge or a face of the body first, and let it evaluate — \
-                     a box picked in the graph does not say which body",
+                    "select a body first, and let it evaluate; of a node that draws \
+                     several, click an edge or a face of the one",
                 );
             return;
         };
@@ -3765,9 +3799,9 @@ impl ViewerBehavior<'_> {
     }
 
     /// **A closed tool's door** ([`door`]): one modal tool at a time,
-    /// so the click goes to `Tools::open`, which closes whatever was
-    /// open — the rule and its argument live in that value rather than
-    /// at each door.
+    /// so the click goes to `Tools::open_on`, which closes whatever was
+    /// open and holds what is selected as its first pick — both rules
+    /// and their arguments live in that value rather than at each door.
     fn tool_door(&mut self, ui: &mut egui::Ui, kind: ToolKind) {
         let entry = door(ui, kind.button());
         if self
@@ -3778,7 +3812,7 @@ impl ViewerBehavior<'_> {
             self.tools.show();
             match kind {
                 ToolKind::ProfileOnFace => self.open_on_face(),
-                kind => self.tools.open(kind),
+                kind => self.tools.open_on(kind, self.session.selection()),
             }
         }
     }
@@ -3962,6 +3996,22 @@ impl ViewerBehavior<'_> {
         }
         clear
     }
+}
+
+/// What the blend tool asks for, in the order it is done: the size is
+/// the blend's own row, which its commit puts the cursor in.
+const BLEND_STEPS: &str = "pick the edges, commit, then type the size";
+
+/// The fold [`after_a_later_edit`] draws its note under.
+pub(crate) const AFTER_A_LATER_EDIT: &str = "If the body changes later";
+
+/// **What a later edit does to a tool's stored picks**, `note`, folded:
+/// the last thing in the tool's form, so opening it moves nothing.
+fn after_a_later_edit(ui: &mut egui::Ui, note: &str) {
+    egui::CollapsingHeader::new(AFTER_A_LATER_EDIT)
+        // Each tool's its own, so opening one leaves the other shut.
+        .id_salt(note)
+        .show(ui, |ui| crate::widgets::message(ui, note));
 }
 
 /// **What a tool's picks are, for its `Clear picks`**: what a click
