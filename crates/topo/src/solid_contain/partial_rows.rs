@@ -7,9 +7,9 @@
 //! The ruled reader's roster holds every curve a cylinder or a cone
 //! carries (a line, a circle, an ellipse, a spline), so what is left to
 //! these records is a boundary edge with no certified carrier; no test in
-//! the suite builds one through a door. The rows here build each record with the functions
-//! `face_geo` builds it with, on a face whose region is readable, and
-//! read it where `face_geo` hands it on, on both lanes.
+//! the suite builds one through a door. The rows here build each record
+//! with the functions `face_geo` builds it with, on a face whose region is
+//! readable, and read it where `face_geo` hands it on, on both lanes.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

@@ -79,3 +79,12 @@ From `embed/share-nothing-parts` (main `faae27bf1b`, gate `test` env,
   the hollows still refuse at the pair budget (92.6 s, measured under
   the branch's first form of the rule; the cone and plane faces they
   refuse on read neither form).
+
+## 2026-12-23: the ruled region admits splines on both surfaces
+
+From `inside/ruled-face-spline-bounds`. `ruled_region::ruled_face_region`
+reads a spline edge on a cylinder already on main, and that branch adds
+the cone, whose nappe it reads piece by piece. So a cylinder or cone face
+a spline bounds has a region, and `cell_region_lifted` can drop a cell
+off it. The roster under "Owed" is supplied; the measurement through the
+walk is not done here.

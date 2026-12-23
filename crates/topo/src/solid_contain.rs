@@ -838,8 +838,8 @@ impl PointInSolidError {
                 f,
                 "cannot tell what is inside the solid: the point, or where a test ray \
                  from it met the boundary, lies where a cylinder wall with an edge the \
-                 test cannot read could hold it. The solid itself is fine. Recourse: test a point farther from that \
-                 wall"
+                 test cannot read could hold it. The solid itself is fine. Recourse: \
+                 test a point farther from that wall"
             ),
             Self::RootCountDisagrees {
                 certified,
@@ -1015,8 +1015,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     },
     /// A cone face whose region this door cannot read
     /// ([`crate::ruled_region::ruled_face_region`]'s `None`: an edge that
-    /// is not a line, a circle, an ellipse or a spline). A query refuses only where
-    /// that region could matter: `q` on the double cone within the
+    /// is not a line, a circle, an ellipse or a spline). A query refuses
+    /// only where that region could matter: `q` on the double cone within the
     /// face's apex ball, or a ray that may meet the cone ahead within it
     /// — the sweep then tries the next ray, and the query refuses
     /// `PartialConeFace` only when every ray does ([`partial_ball`]).
