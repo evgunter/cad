@@ -1,0 +1,86 @@
+import json,re,collections,subprocess
+import deep, map as m
+R=json.load(open('rows.json')); D=deep.D
+def sig(t):
+    """cause by the first traced finding's exit, or None"""
+    v=D.get(t)
+    if not v: return None
+    _,k,a,x=v[0]
+    curved=lambda k:[w for w in k.split()[:2]]
+    if a.startswith('Departure/Vertex'):
+        if 'ROOT(ok@0,ok@0)' in x: return 'V-THROUGH'
+        if '@16350' in x: return 'REFLEX-CURVES'
+        if re.search(r'ROOT\((Structural@10906,Structural@10906|ok@0,Structural@10906)',x): return 'JUNCTION'
+    if a.startswith('Departure/Edge') and re.search(r'ROOT\(.*@(10906|8075)',x): return 'JUNCTION'
+    if a.startswith('Departure/Edge') and re.search(r'ROOT\(.*@(18391|14901)',x) and 'Torus' in k: return 'TORUS-FITTED'
+    if a.startswith('Departure/Edge') and 'Cylinder Cylinder Ellipse' in k: return 'LUNE-ELLIPSE'
+    return None
+m.ROW['REFLEX-CURVES']=('A reflex corner of two curves at a vertex shared alone (`Structural@16350`)',None)
+m.ROW['JUNCTION']=(m.ROW['JUNCTION'][0],m.ROW['JUNCTION'][1])
+Q=json.load(open('unreached.json')) if 0 else 0
+SAY={
+'JUNCTION':'a curved face\'s corner where two curved edges it shares meet: neither edge is read past the vertex, so the pair is refused at the root',
+'V-THROUGH':'two plane faces that meet at one vertex and both run straight on through it along a curve: both are read, and nothing separates them there',
+'REFLEX-CURVES':'a face\'s corner of over a straight angle between two curves, at a vertex the pair shares alone',
+'NODE':'where a rod or bore meets a node of two equal cylinders (untraced or no verdict)',
+'BALL-WALL':'not known: a ball, rod or donut section runs to the decision budget or past the cap',
+'TIE-tangent':'a line and an arc recorded as tangent at a point of one solid',
+'V-TANGENT':'two faces tangent at a vertex they share alone: each is read, and no separator parts them down to the floor',
+'V-NEAR':'plane faces at a vertex they share alone that stay in the band beside it down to the floor',
+'TIE-curve':'two edges of one solid recorded along one circle',
+'TORUS-FITTED':'a torus face\'s corner beside its fitted section edge with a plane',
+'ARC-RETURN':'a cap\'s arc that runs back over its column at the end of the rim it shares with a cylinder',
+'TORUS-MERIDIAN':'two torus faces across their shared meridian, whose seam has no known place on the period',
+'CONE-APEX':'a cone cell beside its apex against a plane',
+'SPLINE-CUSP':'two spline walls that meet smooth or at a cusp, at second order',
+'LUNES':'two sphere faces that share meridians and a pole','LUNES-SIDECUT':'probably the same as the lunes; not traced to it',
+'RUNCUTS':'a plane beside a spline wall over a long thin strip: the run is cut until its budget',
+'FILLET-TURN':'the two corners of a short edge held in one cell, cylinder against plane',
+'SPINDLE-RIM':'a spindle face at its apex','UNRECORDED':'two faces meeting at a point that no record states',
+'COLLAPSED':'a spline wall at its collapsed side','GRAZE-CYL':'a long sliver between a cylinder and a plane that part very slowly',
+'LUNE-ELLIPSE':'two cylinder faces that part slowly along an ellipse they share',
+'V-ARC-CORNER':'a plane corner of a line and an arc at a vertex shared alone','PIERCE-WIDE':'a plane face stuck on the shared edge at a pierce',
+'KISS-VOID':'two cylinder walls tangent along a recorded line with a void between','STRIP2':'a strip whose two long sides are both shared with one face',
+'HOLLOW-CONE':'a cone cavity against its cap across a hyperbola','TIE-unread-sides':'the sides of a pinch at a vertex on a seam or arc',
+'TIE-in-band':'a pinch whose sides are decided only inside the band','TIE-vertex-face':'a vertex resting on a cylinder face',
+'TIE-offplanes':'an edge touching a face where one of them is curved','TIE-edgeface-tied':'an edge on a face where another record already cuts the edge',
+'TIE-edgeface-end':'an edge on a face with an end no record states','TIE-facepoint':'two faces recorded as touching at a point',
+'V-CORNER3':'a plane corner cell holding a third edge','V-CORNER4':'a plane vertex with more than four edges in one cell',
+'REFLEX-THREE':'three line edges at a reflex plane corner','SMALL-FACE':'a plane face small enough to lie in one cell',
+'SLIT-CONE':'a slit in a cone against a plane','SLIT-END':'a slit\'s end where the rim runs straight on','FLUSH':'plane faces that meet flush along a cut line',
+'TORUS-CUT-SMALL':'not known: a torus cut at a very small tube radius','LEMON':'a thin lemon against its caps','PINCHED-WALL':'a cylinder face that passes one vertex twice',
+'IN-BAND-OFF-EDGE':'faces inside each other\'s band away from their shared edge','BAND-CUT':'a blend band across a post\'s cut, at Interval',
+'HORN':'a line and an arc that leave a plane vertex tangent','NOTCH-END':'a plane cell at the end of a notch','NARROW':'a turned thin sector',
+'SEAM-ON-WALL':'a cylinder and a plane at a vertex of a seam on the wall','PINNED':'a loft\'s pinned joint at its collapsed side','BOX-DOC':'a round hole over a document box',
+'TIPS':'editor-core tangency unions; not traced','UNREAD-REFUSAL':'not known: the test does not print its refusal','SINGLE':'not one cause: tests whose exit matches no group'}
+LANE={'JUNCTION':'PR 9827 (EMBED), aimed at it','V-THROUGH':'implementer lane, embedgate/pinned-two-face-pair','PINNED':'embedgate/pinned-two-face-pair','SPINDLE-RIM':'gate lane','TIE-tangent':'line-and-arc lane','LUNES':'EMBEDWALK','BALL-WALL':'runaway lane','TORUS-FITTED':'runaway lane is filing the row'}
+def st(row):
+    if not row: return 'none'
+    for ref in ('origin/main','origin/embedgate/merge-main','origin/embedgate/gate'):
+        r=subprocess.run(['git','-C','/home/user/cad','show',f'{ref}:work/{row}.md'],capture_output=True,text=True)
+        if r.returncode==0:
+            g=lambda k:(re.search(rf'^{k}: *(.*)$',r.stdout,re.M) or [0,'-'])[1]
+            return f'{row} ({g("priority")}, {g("status")}, on {"main" if ref=="origin/main" else "the gate"})'
+    return row+' (not found)'
+S={}
+for f in ('sm.jsonl',):
+    for l in open(f):
+        t,s,q,_=json.loads(l); S[t]=s
+C=collections.defaultdict(list)
+for r in R:
+    if r[0]!='b': continue
+    s=sig(r[3]); c=s or r[1]
+    if s is None and r[1]=='PINNED': c='PINNED'
+    if r[1]=='SINGLE' and 'a_boss_poking' in r[3]: c='V-NEAR'
+    if 'a_box_along_an_inflection' in r[3]: c='V-TANGENT'
+    if r[1]=='HOLE-RIM' and not s: c='JUNCTION'
+    C[c].append((r,'exit' if D.get(r[3]) else 'kinds or subject'))
+nov=lambda r:r[6].startswith(('runaway','no verdict'))
+if __name__=='__main__':
+    o=open('/home/user/cad/probes/landing-census/causes.tsv','w')
+    o.write('cause\ttests\told gate: refused\told gate: no verdict\tmerged gate 85793e605a: rerun so far\trefused\tpass\tno verdict\ttraced to an exit\twhat the kernel cannot read\towning row\tin flight\n')
+    for c,v in sorted(C.items(),key=lambda z:-len(z[1])):
+        a=[S.get(r[3]) for r,_ in v]; n=sum(nov(r) for r,_ in v)
+        L=[c,len(v),len(v)-n,n,sum(x is not None for x in a),a.count('FAIL'),a.count('PASS'),a.count('TIMEOUT'),sum(b=='exit' for _,b in v),SAY.get(c,'?'),st(m.ROW[c][1]),LANE.get(c,'none')]
+        o.write('\t'.join(map(str,L))+'\n'); print(*L[:9],'|',L[10][:90],'|',L[11])
+    o.close(); print(len(C),sum(map(len,C.values())))
