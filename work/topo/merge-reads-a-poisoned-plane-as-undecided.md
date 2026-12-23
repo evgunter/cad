@@ -30,7 +30,7 @@ the case three ways:
 - the datum is the caller's body at rest, so the defect is the
   kernel's *or the file's*, not only the kernel's.
 
-The same `carrier_refusal` flattens `CoincidenceMeasure::Unreadable`
+The same `carrier_refusal` flattens `CoincidenceMeasure::Poisoned`
 (an infinite plane offset) into `MergeDecision::NeighbourCoincidence`
 through `coincidence.reported()`, the same reading for the offset.
 
@@ -46,7 +46,7 @@ lists it beside `PoisonedSurfaceDatum` was not checked.
 ## Fix shape
 
 The poison should have one typed route. Today the offset reaches the
-ladder's consumers as `CoincidenceMeasure::Unreadable`, but the normal
+ladder's consumers as `CoincidenceMeasure::Poisoned`, but the normal
 reaches them only as `CarrierEqError::Escalated { rung: Parallel, .. }`
 with an invalid margin. PR 8526 split that inline at the Boolean's
 gate (`reduce.rs` `gate_maximal_faces`, the `is_invalid()` arm). The

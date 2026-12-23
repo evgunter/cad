@@ -6367,6 +6367,8 @@ impl ValidationError {
                 | Merge::Op { .. }
                 | Merge::OneRecordUncertified { .. }
                 | Merge::PairExtentUnread { .. }
+                | Merge::PairInsideUnknown { .. }
+                | Merge::PairInsideDisagrees { .. }
                 | Merge::MergedFaceRoleAmbiguous { .. }
                 | Merge::Band { .. }
                 | Merge::Pcurve { .. }

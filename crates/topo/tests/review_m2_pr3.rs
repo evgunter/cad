@@ -578,7 +578,9 @@ fn describe_every_edge_in(body: &mut Body<f64>, chart: topo::SurfaceKey) {
 }
 
 /// SURVIVES: an isolated in-band (3·eps) dihedral at rest is reported
-/// as SliverDihedral and nothing else; the coplanar-shared-key variant
+/// as SliverDihedral, and by the merge, whose face-pair door reads the
+/// two faces where they lie (along the segment, in both planes) as one
+/// carrier (MergeableFacesAtRest), and nothing else; the coplanar-shared-key variant
 /// is definitely Smooth and tier-3 clean (the legal π wedge).
 #[test]
 fn survives_sliver_dihedral_isolated_at_rest() {
@@ -621,7 +623,7 @@ fn survives_sliver_dihedral_isolated_at_rest() {
     assert!(
         errs.iter().all(|e| matches!(
             e,
-            ValidationError::SliverDihedral { .. } | ValidationError::MergeUndecidedAtRest { .. }
+            ValidationError::SliverDihedral { .. } | ValidationError::MergeableFacesAtRest { .. }
         )),
         "only sliver reports expected, the dihedral's and the merge's: {errs:?}"
     );
@@ -981,6 +983,30 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
             } if edge == circ.edge
         ),
         "the self-loop's sign is undecided where it crosses the crease: {sign:?}"
+    );
+    // Every point the boundary places on the seed face lies on the split
+    // face's plane too (the circle's ends and middle are on `y = 0`), and
+    // the self-crossing faces place no point inside them past the band,
+    // so the merge scan reads the pair at each of its three edges at the
+    // planes' orientation, which two square planes leave undecided: the
+    // invalid fixture's own refusal, beside the findings it is for.
+    let (merge, errors): (Vec<_>, Vec<_>) = errors
+        .into_iter()
+        .partition(|e| matches!(e, ValidationError::MergeUndecidedAtRest { .. }));
+    assert!(
+        merge.len() == 3
+            && merge.iter().all(|e| matches!(
+                e,
+                ValidationError::MergeUndecidedAtRest { refusal, .. }
+                    if matches!(
+                        **refusal,
+                        topo::MergeCoplanarError::Escalated {
+                            decision: topo::MergeDecision::Neighbours(geom_brep::PlaneRung::Orientation),
+                            ..
+                        }
+                    )
+            )),
+        "the self-loop's pair is refused at its orientation: {merge:?}"
     );
     assert_eq!(
         Err::<(), _>(errors),

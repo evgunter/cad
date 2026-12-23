@@ -56,6 +56,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("EXTERNAL"),
     NameCarrier::Const("INTERNAL"),
     NameCarrier::Const("TANGENCY"),
+    // A point decided inside a face against its cover (`extent.rs`).
+    NameCarrier::Const("INSIDE_ON_COVER"),
     // A section node's ray sense (`pair_section.rs`) and the crossing
     // reader's two partner decisions (`ssi/crossing.rs`), each a `const`
     // its `decide` call names.
@@ -348,6 +350,9 @@ const CARRIERS: &[NameCarrier] = &[
     // The claims' doors (`claim.rs`) decide as the rows their callers name.
     NameCarrier::Call("all_points_as"),
     NameCarrier::Call("some_point_as"),
+    // Whether the cover's range of a stand-off and its tilt's range meet,
+    // decided where they do not under this constant (`claim.rs`).
+    NameCarrier::Const("BOUNDS_MEET"),
 ];
 
 /// **The census meets the harness every roster shares**: no spelling it
