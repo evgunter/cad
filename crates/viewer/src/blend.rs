@@ -161,6 +161,12 @@ pub(crate) fn share_of_edge(
     }
 }
 
+/// `count` held edges in words: "1 edge", "2 edges".
+pub(crate) fn edges_said(count: usize) -> String {
+    let noun = if count == 1 { "edge" } else { "edges" };
+    format!("{count} {noun}")
+}
+
 /// A typed tool event the chrome renders — every state change, or
 /// refused change, that was not the direct echo of a pick the tool
 /// took.
@@ -392,6 +398,10 @@ pub struct BlendTool {
     target: Option<HeldTarget>,
     edges: BTreeSet<StableName>,
     rims: BTreeSet<BTreeSet<StableName>>,
+    /// The edges came as names alone ([`BlendTool::holding`]), so which
+    /// of them are one drawn circle is still to be read
+    /// ([`BlendTool::group`]).
+    ungrouped: bool,
 }
 
 /// The body the held edges are on, and its node as the document last
@@ -407,6 +417,57 @@ impl BlendTool {
     /// A tool holding nothing.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// **A tool holding the edges `names` of `target`**, as a stored
+    /// blend reads them; nothing held where there are none. Which of
+    /// them are one circle is read off the first index that draws the
+    /// body ([`Self::group`]).
+    pub(crate) fn holding(
+        doc: &Doc<ProfileProgram>,
+        target: DrawnBody,
+        names: impl IntoIterator<Item = StableName>,
+    ) -> Self {
+        let mut tool = Self::new();
+        tool.edges.extend(names);
+        if !tool.edges.is_empty() {
+            tool.fix(doc, target);
+            tool.ungrouped = true;
+        }
+        tool
+    }
+
+    /// **The rims of edges held by name alone** ([`Self::holding`]),
+    /// read off `index` once, where it draws their body: a circle the
+    /// body holds as several arcs is then one pick, as if clicked. A
+    /// circle of which some arc is not held stays arcs, each a pick.
+    pub(crate) fn group(&mut self, index: &PickIndex) {
+        let Some(target) = self.target().filter(|_| self.ungrouped) else {
+            return;
+        };
+        if index
+            .edge_names_in(target.node(), target.body())
+            .named
+            .is_empty()
+        {
+            return;
+        }
+        self.ungrouped = false;
+        for name in &self.edges {
+            let edge = EdgeSelection {
+                name: name.clone(),
+                node: target.node(),
+                body: target.body(),
+            };
+            // An edge the index cannot answer for is a pick of its own,
+            // and lets go as one.
+            if let Ok(whole) = index.whole_edge(&edge) {
+                let rim: BTreeSet<StableName> = whole.into_iter().collect();
+                if rim.len() > 1 && rim.is_subset(&self.edges) {
+                    self.rims.insert(rim);
+                }
+            }
+        }
     }
 
     /// The body the held edges are on, once a pick has fixed it.
@@ -663,6 +724,7 @@ impl BlendTool {
         self.fix(doc, target);
         self.rims = rims;
         self.edges = edges;
+        self.ungrouped = false;
         None
     }
 
@@ -709,10 +771,12 @@ impl BlendTool {
             target,
             edges,
             rims,
+            ungrouped,
         } = self;
         *target = None;
         edges.clear();
         rims.clear();
+        *ungrouped = false;
     }
 
     /// Release the target when the last edge leaves, keeping the
