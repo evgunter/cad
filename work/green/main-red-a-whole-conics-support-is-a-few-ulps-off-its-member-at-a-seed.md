@@ -19,8 +19,9 @@ https://github.com/evgunter/cad/actions/runs/51338360866, with the same
 message as the pull request's run. First
 seen on PR 10061 (run 51324942123).
 
-The row allows `4ε` of the conic's scale either side. The `f64` reading
-is inside the member's enclosure, but the enclosure is wider than the
-slack on one side: `hi − 4ε·scale` stands above the reading. So the
-question is whether the slack should admit the enclosure's own width, or
-the support's `f64` form loses digits at this tilt. Not looked into.
+The row asks the `f64` reading to stand within `4ε` of the conic's scale
+of both ends of the member's enclosure. The reading is inside the
+enclosure, `1.4e-15` below its top and `3.1e-15` above its bottom, and
+the enclosure is `4.5e-15` wide. So the question is whether the slack
+should admit the enclosure's own width, or the enclosure is wider at
+this tilt than it should be. Not looked into.
