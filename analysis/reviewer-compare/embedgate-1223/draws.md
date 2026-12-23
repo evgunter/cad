@@ -10,6 +10,7 @@ Protocol a1a39cc344c.
 | 2026-12-23 | PR 10011 (the interval trig's grid test read off two f64 quotients) | M | SINGLE, FULL: one short function, but every interval bound in the kernel stands on it | 46 | Opus |
 | 2026-12-23 | PR 10013 (check 4 keeps where a crease's faces close, and at what order) | M | SINGLE, FULL: no verdict changes, but a proof will stand on the fact and must not decide it again | 30 | Opus |
 | 2026-12-23 | PR 10014 (a plane vertex its face's loops pass more than once, read at every visit) | M | SINGLE, FULL: the same two-line corner, asked once a visit, but faces that refused now certify | 186 | Opus |
+| 2026-12-23 | PR 10029 (the graph's piece holds a spline side a rounding out; a curved side's heading) | M | SINGLE, FULL: two short fixes, but one widens the piece a certificate is read over | 37 | Fable |
 
 No draw was taken, and no row will be recorded, for units whose reviews were dispatched before this file on the orchestrator's standing Opus instruction from the Fable outage of 2026-12-06: PRs 9876, 9880, 9885, 9894, 9903, 9959 and the branch embedgate/pinned-two-face-pair. That instruction had lapsed; the orchestrator's error.
 
