@@ -434,7 +434,8 @@ fn a_parts_controls_are_the_nets_restricted_to_it() {
     for weights in [vec![1.0; count], varied] {
         let held = weights.iter().copied().map(Interval::from_f64).collect();
         let net =
-            NurbsCurve3::<Interval>::new(knots.clone(), net.control().to_vec(), held).unwrap();
+            NurbsCurve3::<Interval>::new(net.knot_values().clone(), net.control().to_vec(), held)
+                .unwrap();
         let coords = net.certified_coords();
         let cuts = [0.05, 0.3, 0.4, 0.9];
         let data = CurveCertData::new(&knots, &weights, &coords)
