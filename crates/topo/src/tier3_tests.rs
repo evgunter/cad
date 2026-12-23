@@ -2142,7 +2142,7 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
             (p.x.abs() - r).abs() < 1e-9 && p.y.abs() < 1e-9 && p.z.abs() < 1e-9
         };
         let ellipse = matches!(
-            edge.certified().unwrap().carrier(),
+            body.edge(key).unwrap().certified().unwrap().carrier(),
             geom::Curve3::Ellipse(_)
         );
         let end = |he| (ellipse && at_node(he)).then_some(CloseOrder::First);
