@@ -11623,6 +11623,242 @@ mod properties_pane_tests {
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
+    // ---- Reviewer rows (10093) -----------------------------------------
+
+    /// The flat top of `copy`, as a click in the picture selects it.
+    fn rv_flat_face(driven: &Driven, copy: RecipeNodeId) -> Selection {
+        let (_, ev) = driven.app.session.landed_pair().expect("landed");
+        let name = pncad::select::all_faces(ev, copy)
+            .into_iter()
+            .find(|name| {
+                pncad::select::face_carrier_kind(ev, copy, name)
+                    .is_ok_and(|kind| kind == pncad::geom::SurfaceKind::Plane)
+            })
+            .expect("a flat face");
+        Selection::Face(crate::session::FaceSelection {
+            name,
+            node: copy,
+            body: 0,
+        })
+    }
+
+    fn rv_key(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// Type `text` and Enter in the `nth` field headed `head`.
+    fn rv_enter(driven: &mut Driven, head: &str, text: &str) {
+        driven.settle();
+        let painted = driven.quiet();
+        let at = painted
+            .iter()
+            .position(|(run, _)| run == head)
+            .unwrap_or_else(|| panic!("{head:?} is drawn: {painted:?}"));
+        driven.click_at(painted[at + 1].1.center());
+        driven.frame(vec![egui::Event::Text(text.to_owned())]);
+        driven.frame(vec![rv_key(egui::Key::Enter)]);
+        driven.settle();
+    }
+
+    fn rv_shows(driven: &mut Driven, text: &str) -> bool {
+        driven.quiet().iter().any(|(run, _)| run.contains(text))
+    }
+
+    /// **After a pick that does not land, closing leaves the copy
+    /// selected**, however the copy was selected when its editor opened:
+    /// as a node, by its face in the picture, or after a click that missed.
+    #[test]
+    fn rv_closing_after_a_refused_pick_leaves_no_other_body_selected() {
+        let mut wrong = Vec::new();
+        for how in ["node", "its face", "a miss"] {
+            let (dir, mut driven, [first, second]) = two_copies(&format!("rv close {how}"));
+            if how == "its face" {
+                let own = rv_flat_face(&driven, second);
+                driven.select(own);
+            }
+            driven.click(crate::pane::properties::EDIT_PLACEMENT);
+            driven.settle();
+            let editing = (driven.app.tools.placement())
+                .and_then(|tool| tool.door())
+                .map(|door| door.placement);
+            assert_eq!(editing, Some(second), "{how}: the premise");
+            if how == "a miss" {
+                driven.select(Selection::None);
+            }
+            // The other part is in another space, so the mate is held.
+            let picks = [rv_flat_face(&driven, second), rv_flat_face(&driven, first)];
+            for pick in picks {
+                driven.select(pick);
+            }
+            driven.settle();
+            driven.click(crate::widgets::CLOSE);
+            driven.settle();
+            let left = driven.app.session.selection().clone();
+            let deletes: Vec<String> = (driven.quiet().into_iter())
+                .map(|(run, _)| run)
+                .filter(|run| run.starts_with("Delete"))
+                .collect();
+            if left.node() != Some(second) {
+                wrong.push(format!("{how}: {left:?}, {deletes:?}"));
+            }
+            std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// **A node clicked in the graph that no row takes is still
+    /// selected**, so its values can be read with the editor open.
+    #[test]
+    fn rv_a_graph_click_no_row_takes_is_not_swallowed() {
+        let (dir, mut driven, [first, _]) = two_copies("rv graph");
+        driven.click(crate::pane::properties::EDIT_PLACEMENT);
+        driven.settle();
+        driven.select(Selection::Node(first));
+        let said = status(&driven);
+        assert_eq!(
+            driven.app.session.selection(),
+            &Selection::Node(first),
+            "{said:?}"
+        );
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
+    /// **Refused text stands while another field takes a value or refuses
+    /// one**, as a slot's does ("an entry at another field leaves it
+    /// standing").
+    #[test]
+    fn rv_refused_text_outlives_an_entry_at_another_field() {
+        use pncad::document::{Coord, Operand, TargetAxis};
+        let head = |axis| format!("{} = ", <Coord<Operand>>::slide(axis).name());
+        let mut lost = Vec::new();
+        for (what, text) in [("a value", "8 mm"), ("a refusal", "7 deg")] {
+            let (dir, mut driven, _) = two_copies(&format!("rv refused {what}"));
+            driven.click(crate::pane::properties::EDIT_PLACEMENT);
+            rv_enter(&mut driven, &head(TargetAxis::X), "5 deg");
+            assert!(rv_shows(&mut driven, "5 deg"), "the premise");
+            rv_enter(&mut driven, &head(TargetAxis::Y), text);
+            if !rv_shows(&mut driven, "5 deg") {
+                lost.push(what);
+            }
+            std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+        }
+        assert!(
+            lost.is_empty(),
+            "lost, unsaid, to {lost:?} at another field"
+        );
+    }
+
+    /// **Text refused in an offset goes with its row**: it is on no field
+    /// a person could look at, and is not counted as typed and unsaved.
+    #[test]
+    fn rv_an_offsets_refused_text_goes_with_its_row() {
+        let (dir, mut driven, _) = two_copies("rv offset");
+        driven.click(crate::pane::properties::EDIT_PLACEMENT);
+        driven.settle();
+        driven.click("add a mate");
+        driven.settle();
+        rv_enter(&mut driven, "offset = ", "5 deg");
+        assert!(rv_shows(&mut driven, "5 deg"), "the premise");
+        driven.click(crate::pane::properties::REMOVE_CONSTRAINT);
+        driven.settle();
+        driven.quiet();
+        assert!(!rv_shows(&mut driven, "5 deg"), "the row left");
+        assert_eq!(driven.app.drafts.placement_fields.refused, None);
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
+    /// **Closing the editor over refused text says that it goes**, on the
+    /// button before or on the line after.
+    #[test]
+    fn rv_closing_over_refused_text_says_it_goes() {
+        use pncad::document::{Coord, Operand, TargetAxis};
+        let head = format!("{} = ", <Coord<Operand>>::slide(TargetAxis::X).name());
+        let (dir, mut driven, _) = two_copies("rv close text");
+        driven.click(crate::pane::properties::EDIT_PLACEMENT);
+        rv_enter(&mut driven, &head, "5 deg");
+        assert!(rv_shows(&mut driven, "5 deg"), "the premise");
+        let hover = driven.gained_hovering(crate::widgets::CLOSE);
+        driven.click(crate::widgets::CLOSE);
+        driven.settle();
+        let said = status(&driven);
+        assert!(
+            !hover.is_empty() || said.as_ref().is_some_and(|said| !said.is_empty()),
+            "hover {hover:?}, line {said:?}"
+        );
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
+    /// **Two spaces nothing is left in are not both called `Space`**: each
+    /// part moved into the world by its editor's first row leaves one.
+    #[test]
+    fn rv_two_emptied_spaces_read_apart() {
+        let (dir, mut driven, copies) = two_copies("rv emptied");
+        let doc = driven.app.session.committed_doc();
+        let spaces = copies.map(|copy| {
+            doc.operation_of(doc.node_space(copy).expect("placed"))
+                .expect("a `new_space()`")
+        });
+        for copy in copies {
+            driven.perform(SessionOp::Select(Selection::Node(copy)));
+            driven.settle();
+            driven.click(crate::pane::properties::EDIT_PLACEMENT);
+            driven.settle();
+            driven.click("the world");
+            driven.settle();
+            driven.click(crate::widgets::CLOSE);
+            driven.settle();
+        }
+        let doc = driven.app.session.committed_doc();
+        let names: Vec<String> = (spaces.into_iter())
+            .filter(|&space| doc.node(space).is_some())
+            .map(|space| crate::nodes::name_of(doc, space))
+            .collect();
+        assert_eq!(names.len(), 2, "both are still in the graph");
+        assert_ne!(names[0], names[1]);
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
+    /// **A person's move over an insert's frame is said to go, after the
+    /// insert was undone and redone.**
+    #[test]
+    fn rv_a_persons_move_after_a_redo_is_said_to_go() {
+        let (dir, mut driven, [_, second]) = two_copies("rv redo");
+        // The two labels and the insert, back and forward again.
+        for _ in 0..3 {
+            driven.perform(SessionOp::Undo);
+            driven.settle();
+        }
+        for _ in 0..3 {
+            driven.perform(SessionOp::Redo);
+            driven.settle();
+        }
+        driven.perform(SessionOp::Select(Selection::Node(second)));
+        let space = (driven.app.session.committed_doc())
+            .node_space(second)
+            .expect("placed again");
+        assert!(driven.app.session.display().free_move_of(space).is_some());
+        driven.app.perform_batch(vec![
+            SessionOp::BeginFreeMove { node: second },
+            SessionOp::PreviewFreeMove {
+                node: second,
+                frame: pncad::document::Frame::translation([0.0, 0.0, 0.5]),
+            },
+            SessionOp::CommitFreeMove { node: second },
+        ]);
+        for _ in 0..3 {
+            driven.app.perform_batch(vec![SessionOp::Undo]);
+        }
+        let said = status(&driven).unwrap_or_default();
+        assert!(said.contains("free-move"), "{said:?}");
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
     /// **The two ways to a mate say the word on hover.** *Red if* the
     /// menu's `Place…` or the pane's `edit placement` says nothing of
     /// mates.
