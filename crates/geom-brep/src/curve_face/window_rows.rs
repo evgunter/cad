@@ -14,8 +14,8 @@ test_utils::gated_to![
     "crates/geom-brep/src/half_angle.rs",
 ];
 
-use geom_core::test_support::RawEnds as _;
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI, TAU};
+use geom_core::test_support::RawEnds as _;
 
 use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Point3, Rounded, Vec3};

@@ -2698,7 +2698,13 @@ mod tests {
         let nominal = 12.5_f64;
         assert_eq!(authored::<f64>(nominal).to_bits(), nominal.to_bits());
         let i = authored::<Interval>(nominal);
-        assert_eq!((geom_core::test_support::RawEnds::lo(i), geom_core::test_support::RawEnds::hi(i)), (nominal, nominal));
+        assert_eq!(
+            (
+                geom_core::test_support::RawEnds::lo(i),
+                geom_core::test_support::RawEnds::hi(i)
+            ),
+            (nominal, nominal)
+        );
         let d = authored::<Dual64>(nominal);
         assert_eq!((d.value, d.deriv), (nominal, 0.0));
         let s = authored::<Sym<f64>>(nominal);

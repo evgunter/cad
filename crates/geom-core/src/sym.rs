@@ -5886,7 +5886,10 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     }
 
     fn unasked_ends(self) -> Option<(f64, f64)> {
-        #[expect(clippy::disallowed_methods, reason = "home: the value channel's own answer")]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "home: the value channel's own answer"
+        )]
         let ends = self.own_number().unasked_ends();
         ends
     }

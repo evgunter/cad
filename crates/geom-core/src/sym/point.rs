@@ -729,8 +729,12 @@ mod tests {
             let want = op(px, py);
             assert!(
                 read.is_some_and(|r| {
-                    crate::test_support::RawEnds::lo(r).total_cmp(&crate::test_support::RawEnds::lo(want)).is_eq()
-                        && crate::test_support::RawEnds::hi(r).total_cmp(&crate::test_support::RawEnds::hi(want)).is_eq()
+                    crate::test_support::RawEnds::lo(r)
+                        .total_cmp(&crate::test_support::RawEnds::lo(want))
+                        .is_eq()
+                        && crate::test_support::RawEnds::hi(r)
+                            .total_cmp(&crate::test_support::RawEnds::hi(want))
+                            .is_eq()
                 }),
                 "{what}: {read:?} against {want:?}"
             );

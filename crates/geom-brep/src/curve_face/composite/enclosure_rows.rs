@@ -8,8 +8,8 @@
 
 use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 
 use crate::curve_face::{Each, Held, Place, Proposal, StoreRefusal};
 use crate::curve_pair::Span;

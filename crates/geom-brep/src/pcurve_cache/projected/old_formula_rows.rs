@@ -22,8 +22,8 @@
 //! and `Dual`s and found the same.
 
 use geom::Quarter;
-use geom_core::{Bounds, Interval, Real, Vec3};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, Interval, Real, Vec3};
 
 use super::{FramedCarrier, ProjectedChart, ProjectedImage, breaks_vector, rotate_box};
 use crate::offset::Nappe;

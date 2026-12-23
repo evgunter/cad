@@ -9,8 +9,8 @@
 //! the mounting module names the five items below.
 
 use super::{Bounds as _, Interval, NurbsSurface, Point3, Real as _};
-use geom_core::test_support::RawEnds as _;
 use geom_core::scalar_map::Included as _;
+use geom_core::test_support::RawEnds as _;
 
 /// One chart's stored values as bit patterns: `knots_u`, `knots_v`,
 /// and the net with its weights in storage order.

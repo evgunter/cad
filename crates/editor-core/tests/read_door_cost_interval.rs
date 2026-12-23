@@ -6,10 +6,10 @@
 //! `cargo nextest run -p editor-core read_door_cost --run-ignored all --no-capture`
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
 use crate::a_tilted_cut_is_read_through_the_door_interval::tilted_cut;
 use crate::fixture::{insert, len, step};
 use crate::m10_3_driver_interval::uniform;
+use geom_core::test_support::RawEnds as _;
 
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};

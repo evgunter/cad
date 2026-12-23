@@ -13,8 +13,8 @@
 use core::f64::consts::{PI, TAU};
 
 use geom_core::exact::Dd;
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
 use super::super::{ParamWindow, Site};
 use crate::{Curve3, Ellipse};
@@ -129,7 +129,9 @@ fn probe(
         .unwrap();
     let (mid, radius) = cover.ball();
     let (imid, iradius) = icover.ball();
-    let m = |x: Interval| 0.5 * (geom_core::test_support::RawEnds::lo(x) + geom_core::test_support::RawEnds::hi(x));
+    let m = |x: Interval| {
+        0.5 * (geom_core::test_support::RawEnds::lo(x) + geom_core::test_support::RawEnds::hi(x))
+    };
     let centre = Point3::new(m(imid.x), m(imid.y), m(imid.z));
     let spread = geom_core::test_support::RawEnds::hi((imid - ipt(centre)).norm());
     let sup: Vec<f64> = dirs.iter().map(|d| cover.support(*d)).collect();
@@ -148,13 +150,20 @@ fn probe(
         width: [0.0; 4],
         scale: 0.0,
     };
-    out.width[0] = geom_core::test_support::RawEnds::hi(iradius) - geom_core::test_support::RawEnds::lo(iradius);
+    out.width[0] = geom_core::test_support::RawEnds::hi(iradius)
+        - geom_core::test_support::RawEnds::lo(iradius);
     for (n, f) in &iranges {
-        out.width[1] = out.width[1].max(geom_core::test_support::RawEnds::hi(*n) - geom_core::test_support::RawEnds::lo(*n));
-        out.width[2] = out.width[2].max(geom_core::test_support::RawEnds::hi(*f) - geom_core::test_support::RawEnds::lo(*f));
+        out.width[1] = out.width[1].max(
+            geom_core::test_support::RawEnds::hi(*n) - geom_core::test_support::RawEnds::lo(*n),
+        );
+        out.width[2] = out.width[2].max(
+            geom_core::test_support::RawEnds::hi(*f) - geom_core::test_support::RawEnds::lo(*f),
+        );
     }
     for s in &isup {
-        out.width[3] = out.width[3].max(geom_core::test_support::RawEnds::hi(*s) - geom_core::test_support::RawEnds::lo(*s));
+        out.width[3] = out.width[3].max(
+            geom_core::test_support::RawEnds::hi(*s) - geom_core::test_support::RawEnds::lo(*s),
+        );
     }
     let samples = 160;
     for k in 0..=samples {
@@ -162,7 +171,8 @@ fn probe(
         let p = stored.point(t);
         out.scale = out.scale.max((round(p) - Point3::origin()).norm());
         out.f64_[0] = out.f64_[0].max(from(p, mid).norm() - radius);
-        out.int[0] = out.int[0].max(from(p, centre).norm() - spread - geom_core::test_support::RawEnds::hi(iradius));
+        out.int[0] = out.int[0]
+            .max(from(p, centre).norm() - spread - geom_core::test_support::RawEnds::hi(iradius));
         for (i, s) in sites.iter().enumerate() {
             let d = from(p, *s).norm();
             out.f64_[1] = out.f64_[1].max(ranges[i].0 - d);
@@ -531,7 +541,8 @@ fn the_interval_box_of_a_world_plane_arc_held_ellipse_is_of_its_size() {
         .cover_over(ParamWindow::new(iv(-half), iv(half)))
         .unwrap();
     let (lo, hi) = icover.box_in(&super::BoxAxes::World);
-    let zspan = geom_core::test_support::RawEnds::hi(hi.z) - geom_core::test_support::RawEnds::lo(lo.z);
+    let zspan =
+        geom_core::test_support::RawEnds::hi(hi.z) - geom_core::test_support::RawEnds::lo(lo.z);
     let e = Ellipse::anchored(
         anchor,
         z,

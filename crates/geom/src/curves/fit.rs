@@ -1833,8 +1833,8 @@ mod tests {
     /// the `max`/`min` envelope rather than intersected).
     #[test]
     fn over_a_wide_parameter_the_fit_encloses_every_members() {
-        use geom_core::{Bounds, Interval, Real};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, Interval, Real};
         let i = Interval::from_f64;
         let mid = Interval::from_bounds(0.495, 0.505);
         let params = [i(0.0), i(0.3), mid, i(0.7), i(1.0)];
@@ -1951,8 +1951,8 @@ mod tests {
     #[test]
     fn a_row_over_three_spans_encloses_every_members() {
         use core::num::NonZeroUsize;
-        use geom_core::{Bounds, Interval, Real};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, Interval, Real};
         let i = Interval::from_f64;
         let one = NonZeroUsize::MIN;
         let three = NonZeroUsize::new(3).unwrap();
@@ -2001,8 +2001,8 @@ mod tests {
     /// division widens the rows until a pivot is undecided).
     #[test]
     fn a_wide_parameter_over_point_knots_takes_the_enclosure_row() {
-        use geom_core::{Bounds, Interval, Real};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, Interval, Real};
         let i = Interval::from_f64;
         let h = 0.05;
         let params = [

@@ -26,7 +26,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::interval::certified_hi;
 use geom_core::{Band, Bounds, Decide};
 
 use super::PairVerdict;
@@ -291,7 +291,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued
                 crate::cover::edge_cover(body, e)
                     .ok()
-                    .is_none_or(|cover| !(certified_lo(cover.range_about(&circle).0) > reach))
+                    .is_none_or(|cover| !cover.range_about(&circle).0.ends().is_some_and(|x| x.lo() > reach))
                     && !own(body, e, glued, rim)
             })
         })
@@ -316,7 +316,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued
                                 !crate::census::edge_is_circle(other, e)
                                     && crate::cover::edge_cover(other, e).ok().is_none_or(|edge| {
-                                        !(certified_lo(edge.range_about(&core).0) > reach)
+                                        !edge.range_about(&core).0.ends().is_some_and(|x| x.lo() > reach)
                                     })
                             })
                         }

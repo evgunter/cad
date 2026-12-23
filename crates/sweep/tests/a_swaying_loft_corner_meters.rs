@@ -9,8 +9,8 @@
 
 use geom_core::Point3;
 use geom_core::scalar_map::Included as _;
-use geom_core::{Bounds, Interval, Point2, Real, Tol};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, Interval, Point2, Real, Tol};
 use profile::SketchPlane;
 use profile::{ProfileLoop, RawLoop};
 use sweep::{Section, loft_body};

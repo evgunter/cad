@@ -32,11 +32,11 @@ use core::ops::Deref;
 
 use geom::{Curve3, Surface};
 use geom_core::sym::with_session;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Real, RigidMotion, Sym, SymBudget, Tol,
     UnitVec3, Vec2, Vec3,
 };
-use geom_core::test_support::RawEnds as _;
 use profile::test_support::bulge_loop;
 use profile::{ConstructedLoop, ConstructedProfile, Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{

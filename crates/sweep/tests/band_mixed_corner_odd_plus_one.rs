@@ -23,8 +23,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
 use core::f64::consts::PI;
+use geom_core::test_support::RawEnds as _;
 
 use geom::Surface;
 use geom_core::Interval;

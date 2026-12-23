@@ -4076,7 +4076,13 @@ mod tests {
             Tol::witness().eps()
         );
         let i = pad.at::<Interval>();
-        assert_eq!((crate::test_support::RawEnds::lo(i), crate::test_support::RawEnds::hi(i)), (want, want));
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(i),
+                crate::test_support::RawEnds::hi(i)
+            ),
+            (want, want)
+        );
         let d = pad.at::<Dual64>();
         assert_eq!((d.value, d.deriv), (want, 0.0));
         let s = pad.at::<Sym<f64>>();

@@ -28,9 +28,9 @@
 //! - `shell7_seam_corner`'s inline drum, whose `(r, h, t)` are that
 //!   row's own closed-form inputs and read beside its oracle.
 
-use geom_core::test_support::RawEnds as _;
 use geom::{Curve3, Surface};
 use geom_brep::{CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{corners, revolved_about_y};

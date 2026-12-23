@@ -7417,7 +7417,7 @@ fn present_chart_in<'a>(
             .iter()
             .map(|c| certified_hi(c.at))
             .fold(f64::INFINITY, min_bound);
-        if !(common_lo <= common_hi) {
+        if matches!(common_lo.partial_cmp(&common_hi), None | Some(core::cmp::Ordering::Greater)) {
             let edges: Vec<usize> = on.iter().flat_map(|c| c.edges.iter().copied()).collect();
             let joints = joints(b, lines, &edges, side.axis());
             let run = run_through(&joints, first.edges[0]);
@@ -9402,7 +9402,7 @@ fn present_plane<'a>(
         // too. A height not decided bounds nothing: the far side is then
         // the cell's reach, which holds the face's part too.
         let capped_at = capped(f, (o, a, bv), iv((0.0, max_bound(certified_hi(x), 0.0))))?
-            .map_or(f64::INFINITY, |h| certified_hi(h));
+            .map_or(f64::INFINITY, certified_hi);
         if certified_hi(x) <= 0.0 || certified_hi(y) <= 0.0 {
             return Ok(Presentation::Vacuous);
         }
@@ -14530,7 +14530,7 @@ fn one_way(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     match one_conic_read(e, o) {
         Some(false) => false,
-        Some(true) => away_product(e, o, v).is_none_or(|p| !(certified_hi(p) < 0.0)),
+        Some(true) => away_product(e, o, v).is_none_or(|p| !p.ends().is_some_and(|x| x.hi() < 0.0)),
         None => true,
     }
 }
@@ -24886,8 +24886,8 @@ mod rows {
 mod corner_reach_rows {
     use super::{few_ulps, meets, within_touch, wrap};
     use geom_core::Bounds;
-    use geom_core::test_support::RawEnds as _;
     use geom_core::interval::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     #[test]
     fn the_reach_and_the_touch_flip_together_on_one_value_at_the_pinned_cell() {
@@ -25011,8 +25011,8 @@ mod iso_circle_rows {
     use super::{Axis, at, iso_circle};
     use geom::Surface;
     use geom_core::interval::Interval;
-    use geom_core::{Bounds as _, Point3, Real as _, Vec3};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Bounds as _, Point3, Real as _, Vec3};
 
     #[test]
     fn a_sheets_meridians_and_parallels_trace_its_chart() {
@@ -25069,8 +25069,8 @@ fn chord_segment(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod presentation_rows {
-    use geom_core::test_support::RawEnds as _;
     use super::*;
+    use geom_core::test_support::RawEnds as _;
 
     /// **`unit` reads a heading as every refusing door does**: an
     /// overflowed, underflowed or zero vector names no heading, and one
@@ -60258,9 +60258,9 @@ mod presentation_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rate_rows {
-    use geom_core::test_support::RawEnds as _;
     use super::*;
     use geom_core::scalar_map::Included as _;
+    use geom_core::test_support::RawEnds as _;
 
     fn iv0(x: f64) -> Interval {
         Interval::from_bounds(x, x)
@@ -60786,9 +60786,9 @@ mod rate_rows {
 mod posed_rows {
     //! A sphere face beside circles off its stored axis, read in the
     //! chart about each circle's own axis ([`present_posed`]).
-    use geom_core::test_support::RawEnds as _;
     use super::*;
     use geom_core::Tol;
+    use geom_core::test_support::RawEnds as _;
 
     /// The caps' planes `x = A` and `y = A`.
     const A: f64 = 0.25;
@@ -63280,9 +63280,9 @@ mod posed_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod margin_rows {
     //! The departure's margin: a sine levered at the faces' reach.
-    use geom_core::test_support::RawEnds as _;
     use super::presentation_rows::arm;
     use super::*;
+    use geom_core::test_support::RawEnds as _;
 
     pub(super) fn iv0(x: f64) -> Interval {
         Interval::from_bounds(x, x)
@@ -63706,10 +63706,10 @@ mod margin_reach_rows {
     //! The departure's lever: each face's run from what a pair shares,
     //! the class that decides which separators run, the summed sines,
     //! and a face's spanning of a rim, each felt in a decision.
-    use geom_core::test_support::RawEnds as _;
     use super::margin_rows::{along, band, iv0, key, on, p3, v3};
     use super::presentation_rows::arm;
     use super::*;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::test_support::fixture_lever;
 
     /// An array into the shared [`v3`].
@@ -65097,12 +65097,12 @@ mod margin_reach_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod focal_rows {
-    use geom_core::test_support::RawEnds as _;
     use super::presentation_rows::{
         SeamRead, about_the_seam, both_arcs, seam_boundary, seam_corner, seam_read,
     };
     use super::*;
     use geom_brep::{FocalImage, Pcurve};
+    use geom_core::test_support::RawEnds as _;
 
     fn iv0(x: f64) -> Interval {
         Interval::from_bounds(x, x)
@@ -66642,8 +66642,8 @@ mod chart_curve_rows {
     use geom::{Curve3, NurbsCurve3, Surface};
     use geom_core::interval::Interval;
     use geom_core::spline::KnotVector;
-    use geom_core::{Band, Bounds, Point3, Tol, Vec3};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Bounds, Point3, Tol, Vec3};
 
     /// The ellipse `(cos θ, sin θ, 0.3 + 0.2·cos θ)` round the unit
     /// cylinder, a plane section stored as the nine-point rational
@@ -67328,10 +67328,10 @@ mod tied_rows {
     //! `(0, R, 0)` below it, its rim `v = 0` leaving the origin along `+x`
     //! and bending toward `+y`. The tie: ray `+x`, parting `+y`, the
     //! cylinder's edge second.
-    use geom_core::test_support::RawEnds as _;
     use super::margin_rows::{band, iv0, key};
     use super::*;
     use geom_core::Tol;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::test_support::fixture_lever;
 
     fn v3(x: f64, y: f64, z: f64) -> Vec3<Interval> {
@@ -68550,10 +68550,10 @@ mod lens_reading_rows {
     //! The straight side is the `x` axis, the face above it (`n = +y`);
     //! the curve is the circle of radius `R` centred `(0, R, 0)`, tangent
     //! to the axis at the origin and leaving it along `+x` at `t = −π/2`.
-    use geom_core::test_support::RawEnds as _;
     use super::margin_rows::{band, iv0, v3};
     use super::*;
     use core::f64::consts::FRAC_PI_2;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::test_support::fixture_lever;
 
     fn circle(r: f64) -> Curve3<Interval> {
@@ -71032,9 +71032,9 @@ mod crease_rows {
     //! reading's arithmetic. What the faces themselves must be is pinned by
     //! the body rows (`a_tied_vertex_is_kept_as_a_fact`) and by the oblique
     //! crease, whose leaving directions and images are the true faces' own.
-    use geom_core::test_support::RawEnds as _;
     use super::margin_rows::{band, iv0, key};
     use super::*;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::test_support::fixture_lever;
 
     fn v3(x: f64, y: f64, z: f64) -> Vec3<Interval> {
@@ -72239,8 +72239,8 @@ mod crease_rows {
 mod torus_carrier_rows {
     //! The torus's carrier as a separator: `ψ` the distance to the spine
     //! circle less the tube's radius.
-    use geom_core::test_support::RawEnds as _;
     use super::*;
+    use geom_core::test_support::RawEnds as _;
 
     const BIG: f64 = 2.0;
     const SMALL: f64 = 0.5;
@@ -73205,11 +73205,11 @@ mod narrows_rows {
 /// again is red in the turned pose; and each verdict is a rate's sign.
 #[cfg(test)]
 mod framed_rows {
-    use geom_core::test_support::RawEnds as _;
     use super::margin_rows::{along, band, iv0, key, on};
     use super::presentation_rows::arm;
     use super::*;
     use geom_core::Tol;
+    use geom_core::test_support::RawEnds as _;
 
     /// The rotation about `(2, 3, 6)/7` by `0.7` when `turned`, else the
     /// identity (Rodrigues' formula at `f64`).
@@ -73436,8 +73436,8 @@ mod lap_review_rows {
     };
     use super::{Ends, Interval, Surface};
     use geom_core::spline::KnotVector;
-    use geom_core::{Bounds as _, Sign, Tol};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Bounds as _, Sign, Tol};
     use geom_core::{Point3, Vec3};
 
     use super::RING_SPAN as RING;
@@ -74203,8 +74203,8 @@ mod carrier_lap_rows {
     use crate::{EdgeKey, VertexKey};
     use geom::Curve3;
     use geom_core::Bounds as _;
-    use geom_core::test_support::RawEnds as _;
     use geom_core::spline::KnotVector;
+    use geom_core::test_support::RawEnds as _;
 
     /// The ring's edge 10v1's span (`germ_sphere_torus_placements`), one
     /// unit wide and not dyadic at its ends: `t₀ + (t₁ − t₀)` rounds a

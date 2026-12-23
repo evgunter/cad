@@ -727,7 +727,7 @@ impl Elevation {
             return None;
         };
         let rho_sq = norm_sq(&parts.w);
-        if !(certified_lo(rho_sq) > 0.0) {
+        if !rho_sq.ends().is_some_and(|x| x.lo() > 0.0) {
             return None;
         }
         Some(Self {
@@ -2766,9 +2766,9 @@ pub(crate) fn refused_box() -> Box3 {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(super) mod tests {
-    use geom_core::test_support::RawEnds as _;
     use super::*;
     use geom_core::scalar_map::Included as _;
+    use geom_core::test_support::RawEnds as _;
 
     std::thread_local! {
         /// Whole-cell nets built on this thread ([`NurbsBoxes`]' `cell`).
@@ -5580,7 +5580,10 @@ pub(super) mod tests {
         #[test]
         fn no_crossing_may_be_rebounded_to_the_bracket_door() {
             let c = operand(-1.0);
-            let bracket = (geom_core::test_support::RawEnds::lo(c), geom_core::test_support::RawEnds::hi(c));
+            let bracket = (
+                geom_core::test_support::RawEnds::lo(c),
+                geom_core::test_support::RawEnds::hi(c),
+            );
             assert_eq!(bracket, (0.0, 2.0), "fixture drifted");
             assert!(c.certified_bracket().is_none(), "fixture drifted");
             for (name, cross) in crossings() {

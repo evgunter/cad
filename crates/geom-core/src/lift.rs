@@ -429,8 +429,8 @@ impl<T, U, F: Fn(T) -> Option<U>> TryLift<T, U> for StatedTry<F> {
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::{Bracket, Lift, LowerEnd, TryLift};
-    use crate::{Bounds, Interval, Real, Size};
     use crate::test_support::RawEnds as _;
+    use crate::{Bounds, Interval, Real, Size};
 
     /// **`LowerEnd` answers only where the bracket holds one side of
     /// zero**: a point is its own `f64`, a positive bracket its lower end,

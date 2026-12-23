@@ -2888,7 +2888,7 @@ impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
         let rho = plane.norm();
         let whole_near = (h.powi(2) + (rho - radius).powi(2)).sqrt();
         let whole_far = (h.powi(2) + (rho + radius).powi(2)).sqrt();
-        if !(certified_lo(rho) > 0.0) {
+        if !rho.ends().is_some_and(|x| x.lo() > 0.0) {
             return (whole_near, whole_far);
         }
         let toward = plane * (radius / rho);
@@ -2929,7 +2929,7 @@ impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
         let plane = u - self.axis() * u.dot(self.axis());
         let nu = plane.norm();
         let (whole_low, whole_high) = (mid - radius * nu, mid + radius * nu);
-        if !(certified_lo(nu) > 0.0) {
+        if !nu.ends().is_some_and(|x| x.lo() > 0.0) {
             return (whole_low, whole_high);
         }
         let toward = plane * (radius / nu);
@@ -3719,7 +3719,7 @@ pub(super) fn arc_pieces<T: Decide + Bounds>(t0: T, t1: T) -> Option<Vec<(T, T)>
     let k = half_turns.floor().max(0.0) as usize + 1;
     let count = (0..k).fold(T::zero(), |n, _| n + T::one());
     let piece = sweep / count;
-    if !(certified_hi(piece - T::pi()) < 0.0) {
+    if !(piece - T::pi()).ends().is_some_and(|x| x.hi() < 0.0) {
         return None;
     }
     let mut pieces = Vec::with_capacity(k);
@@ -4154,7 +4154,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
         let plane = u - c.axis() * u.dot(c.axis());
         let reach = c.radius() * plane.norm();
         let k = (c.frame().origin() - o).dot(u);
-        if windows.is_empty() || !(certified_hi(k - reach) < 0.0) {
+        if windows.is_empty() || !(k - reach).ends().is_some_and(|x| x.hi() < 0.0) {
             return windows;
         }
         let into = k + reach;
@@ -7026,8 +7026,8 @@ const ARC_INTO: TestSite = TestSite::new(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use geom_core::test_support::RawEnds as _;
     use geom_core::Tol;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{Point3, Vec3};
     use topo::construction::Construct;
 
@@ -7427,8 +7427,8 @@ mod tests {
     #[test]
     fn a_piece_beside_a_wedge_reads_clipped_and_a_deciding_touch_escalates() {
         use geom::Curve3;
-        use geom_core::{Band, Bounds, Decide, Interval};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Band, Bounds, Decide, Interval};
 
         use super::super::BlendDecision;
         use super::{Reading, StripLevel, ring_clearance};
@@ -7780,8 +7780,8 @@ mod tests {
     #[test]
     fn misses_is_the_relative_bracket_read() {
         use super::past_misses;
-        use geom_core::{Bounds, Interval, Real};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, Interval, Real};
         // The former predicate, the oracle every assertion below reads.
         // sole-bounds: payload — a test-side ORACLE inside `misses_is_the_relative_bracket_read`,
         // generic so the f64 and interval lanes are compared against one spelling: the former

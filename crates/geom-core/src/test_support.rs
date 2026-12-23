@@ -244,7 +244,7 @@ pub fn bernstein_restriction_as_retired(
 /// than trusting ordinary ends.
 #[must_use]
 pub fn refused_point(x: f64) -> crate::Interval {
-    use crate::{Bounds as _, Real as _};
+    use crate::Real as _;
     let p = crate::Interval::from_bounds(-1.0, 1.0).sqrt() * crate::Interval::from_bounds(0.0, 0.0)
         + crate::Interval::from_bounds(x, x);
     assert!(
@@ -638,7 +638,7 @@ pub fn unit_gram_sign(x: f64, y: f64) -> f64 {
 /// not, each read exactly ([`unit_gram_sign`]).
 #[must_use]
 pub fn box_holds_a_unit(x: crate::Interval, y: crate::Interval) -> bool {
-    use crate::Bounds;
+    
     let near = |i: crate::Interval| {
         if i.lo() <= 0.0 && 0.0 <= i.hi() {
             0.0

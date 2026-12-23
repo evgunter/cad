@@ -437,7 +437,10 @@ fn runs_ascend<T: SpanLocate>(a: T, b: T, index: usize) -> Result<(), SplineErro
         return Ok(());
     }
     let step = b - a;
-    #[expect(clippy::disallowed_methods, reason = "payload: the refusal's margin, on a step already refused")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "payload: the refusal's margin, on a step already refused"
+    )]
     let ends = step.unasked_ends();
     match ends {
         Some((lo, hi)) if hi > 0.0 && lo != hi => Err(SplineError::KnotRunsUndecided {
@@ -822,7 +825,9 @@ mod tests {
         )
         .unwrap();
         let mid = wide
-            .map(|x| 0.5 * (crate::test_support::RawEnds::lo(x) + crate::test_support::RawEnds::hi(x)))
+            .map(|x| {
+                0.5 * (crate::test_support::RawEnds::lo(x) + crate::test_support::RawEnds::hi(x))
+            })
             .expect("midpoints ascend");
         assert!(mid.is_point(), "point knots hold their vector");
         assert_eq!(mid.values(), &[0.0, 0.0, 0.5, 1.0, 1.0]);
@@ -886,9 +891,10 @@ mod tests {
         let pt = |x: f64| Interval::from_bounds(x, x);
         let point = Knots::new(vec![(pt(0.0), m(2)), (pt(0.5), m(1)), (pt(1.0), m(2))], 1).unwrap();
         assert_eq!(
-            point
-                .value_at(0.5)
-                .map(|k| k.map(|v| (crate::test_support::RawEnds::lo(v), crate::test_support::RawEnds::hi(v)))),
+            point.value_at(0.5).map(|k| k.map(|v| (
+                crate::test_support::RawEnds::lo(v),
+                crate::test_support::RawEnds::hi(v)
+            ))),
             Ok(Some((0.5, 0.5)))
         );
         assert!(matches!(point.value_at(0.25), Ok(None)));

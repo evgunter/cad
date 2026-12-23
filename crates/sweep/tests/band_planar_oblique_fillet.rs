@@ -11,8 +11,8 @@
 use crate::common::interval::iv;
 use core::f64::consts::PI;
 use geom::Curve3;
-use geom_core::{Band, Bounds, Interval, Point2, Point3, Sign, Vec3};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Bounds, Interval, Point2, Point3, Sign, Vec3};
 use profile::SketchPlane;
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;

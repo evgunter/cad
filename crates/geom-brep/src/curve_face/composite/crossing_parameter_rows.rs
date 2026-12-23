@@ -172,7 +172,12 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     let both = |stop: f64| {
         (
             read(&net, &ground, stop, (|t| t, |r| r.metres())),
-            read(&fat, &fat_ground, stop, (geom_core::test_support::RawEnds::lo, |r| r.metres())),
+            read(
+                &fat,
+                &fat_ground,
+                stop,
+                (geom_core::test_support::RawEnds::lo, |r| r.metres()),
+            ),
         )
     };
 

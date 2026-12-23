@@ -1,10 +1,10 @@
 //! Reviewer rows for the read door: a member-sampling probe over random
 //! expression graphs, and the door's decision against members' own.
 
-use crate::test_support::RawEnds as _;
 use super::super::{ParamSymbol, Sym, SymBudget, SymRules, with_session_rules};
 use super::*;
 use crate::predicate::Sign;
+use crate::test_support::RawEnds as _;
 use crate::tolerance::Tol;
 
 type S = Sym<Interval>;

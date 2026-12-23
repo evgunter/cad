@@ -2607,7 +2607,7 @@ fn branch_turns(ends: Interval, turn: Interval) -> Result<i64, PropsError> {
     let gap = (turn - ends) / tau;
     let k = mid(gap).round();
     let off = (gap - pt(k)).abs_enclosure();
-    if !(certified_hi(off) < 0.25) {
+    if !off.ends().is_some_and(|x| x.hi() < 0.25) {
         return Err(PropsError::QuadratureUnsupported {
             what: "a projected edge whose image's ends and turn disagree by no whole number \
                    of turns",

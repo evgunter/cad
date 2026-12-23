@@ -4982,7 +4982,10 @@ mod tests {
         use geom_core::{Bounds, Interval};
         let q = Interval::from_bounds(1.0, 2.0) / Interval::from_bounds(0.0, 1.0);
         assert!(!q.is_certified(), "the fixture is a refusal: {q:?}");
-        assert!(geom_core::test_support::RawEnds::lo(q) > 0.0, "with a positive lower end: {q:?}");
+        assert!(
+            geom_core::test_support::RawEnds::lo(q) > 0.0,
+            "with a positive lower end: {q:?}"
+        );
         assert_eq!(zero_free_lower_bound(q), 0.0, "{q:?}");
     }
 
@@ -5191,7 +5194,10 @@ mod tests {
         fn a_violated_normal_cannot_certify() {
             let n = trv_pos();
             assert_eq!(
-                (geom_core::test_support::RawEnds::lo(n), geom_core::test_support::RawEnds::hi(n)),
+                (
+                    geom_core::test_support::RawEnds::lo(n),
+                    geom_core::test_support::RawEnds::hi(n)
+                ),
                 (1.0, 3.0),
                 "fixture drifted"
             );
@@ -5202,7 +5208,10 @@ mod tests {
             // A violation whose endpoints are one exact value.
             let point = Interval::from_bounds(-1.0, 0.0).sqrt() + iv(2.0);
             assert_eq!(
-                (geom_core::test_support::RawEnds::lo(point), geom_core::test_support::RawEnds::hi(point)),
+                (
+                    geom_core::test_support::RawEnds::lo(point),
+                    geom_core::test_support::RawEnds::hi(point)
+                ),
                 (2.0, 2.0),
                 "fixture drifted"
             );
@@ -5300,7 +5309,10 @@ mod tests {
         #[test]
         fn a_violated_pcurve_coordinate_cannot_certify() {
             let bad = Interval::from_bounds(-1.0, 0.01).sqrt() + iv(0.1);
-            let (lo, hi) = (geom_core::test_support::RawEnds::lo(bad), geom_core::test_support::RawEnds::hi(bad));
+            let (lo, hi) = (
+                geom_core::test_support::RawEnds::lo(bad),
+                geom_core::test_support::RawEnds::hi(bad),
+            );
             assert!(
                 (0.09..0.21).contains(&lo) && (0.09..0.21).contains(&hi),
                 "fixture drifted: [{lo}, {hi}] is not a real bracket near [0.1, 0.2]"
@@ -5678,8 +5690,8 @@ mod tests {
     #[allow(clippy::unwrap_used)]
     fn the_refine_grid_box_axes_have_no_cliff_at_any_knot_offset() {
         use geom_core::spline::KnotVector;
-        use geom_core::{Bounds, Point3};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, Point3};
         let bend = [0.9, 0.1, 0.3];
         let unit = |d: [f64; 3]| {
             let n = d.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -5773,8 +5785,8 @@ mod tests {
     fn refined_net_encloses_the_exact_refined_net() {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
-        use geom_core::{Bounds, Interval, Point3};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, Interval, Point3};
 
         use crate::exact_q::{Q, refine_u};
 
@@ -5865,8 +5877,8 @@ mod tests {
     fn the_box_chain_encloses_the_exact_refined_net_at_every_scalar() {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
-        use geom_core::{Bounds, Interval, Point3};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, Interval, Point3};
 
         use crate::exact_q::{Q, refine_u};
         use crate::ssi::enclose::Box3;
@@ -5972,8 +5984,8 @@ mod tests {
     fn a_links_halves_enclose_the_carrier_over_their_spans() {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
-        use geom_core::{Bounds, Point3};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, Point3};
         let kv =
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
         let ctl = [
@@ -8385,8 +8397,8 @@ mod least_order_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod limb_one_rows {
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, Tol, Vec3};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, Tol, Vec3};
 
     use super::{Refused, RefusedResidual, SsiError, SsiLimb, analytic_limbs};
     use crate::pcurve_cache::Limb2Locus;
@@ -8523,8 +8535,8 @@ mod limb_one_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod node_cube_rows {
-    use geom_core::{Bounds as _, Interval, Vec3};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Bounds as _, Interval, Vec3};
 
     use super::{Box3, Link, NodeCubes};
 

@@ -6329,8 +6329,8 @@ mod wiring {
     /// The farthest a corner or centre of any of `boxes` stands from
     /// the nearest of `dense`, carrier points.
     fn farthest_sampled(boxes: &[super::winds::Piece], dense: &[geom_core::Point3<f64>]) -> f64 {
-        use geom_core::{Bounds as _, Point3};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds as _, Point3};
         let mut worst = 0.0f64;
         for (bx, _, _) in boxes {
             let [x, y, z] = [bx.x, bx.y, bx.z].map(|s| [s.lo(), s.hi()]);

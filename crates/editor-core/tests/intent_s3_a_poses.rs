@@ -28,8 +28,8 @@ use editor_core::{
     VarKind, VarName, all_faces, evaluate, face_carrier_kind,
 };
 use geom::SurfaceKind;
-use geom_core::{Bounds, Decide, Decided, Interval, Sign, Sym, Tol, UnitVec3};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, Decide, Decided, Interval, Sign, Sym, Tol, UnitVec3};
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(

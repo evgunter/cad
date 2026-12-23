@@ -33,9 +33,9 @@ use geom_brep::props::quad::{
     nurbs_patch_face,
 };
 use geom_core::Bounds;
-use geom_core::test_support::RawEnds as _;
 use geom_core::Interval;
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 
 /// The patch doors' checked net of a fixture's parts.
 #[allow(clippy::unwrap_used)] // a fixture whose counts disagree is a broken row

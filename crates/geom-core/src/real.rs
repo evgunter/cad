@@ -3310,8 +3310,8 @@ impl Real for f64 {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use crate::test_support::RawEnds as _;
     use super::*;
+    use crate::test_support::RawEnds as _;
     use proptest::prelude::*;
 
     /// **`pow2` is exact across `f64`'s range and saturates past it**:

@@ -255,7 +255,10 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// proved by comparing it. A bound is read from
     /// [`Bounds::ends`](crate::Bounds::ends).
     fn middle(self) -> Option<f64> {
-        #[expect(clippy::disallowed_methods, reason = "home: a middle is a place, which any point of the bracket serves")]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "home: a middle is a place, which any point of the bracket serves"
+        )]
         let ends = self.unasked_ends();
         ends.map(crate::param::bracket_mid)
             .filter(|mid| mid.is_finite())
@@ -296,11 +299,17 @@ pub trait SpanLocate: sealed::Sealed + Real {
         structure: &'a super::knots::KnotStructure,
         held: &[Self],
     ) -> Option<SpanSet<'a>> {
-        #[expect(clippy::disallowed_methods, reason = "carried: the spans are read at the parameter itself, whose refusal the reading carries")]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "carried: the spans are read at the parameter itself, whose refusal the reading carries"
+        )]
         let (t_lo, t_hi) = self.unasked_ends()?;
         let mut brackets = Vec::with_capacity(held.len());
         for k in held {
-            #[expect(clippy::disallowed_methods, reason = "carried: the spans are read over the knots themselves, whose refusal the reading carries")]
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "carried: the spans are read over the knots themselves, whose refusal the reading carries"
+            )]
             let ends = k.unasked_ends()?;
             brackets.push(ends);
         }

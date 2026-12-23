@@ -45,8 +45,8 @@
 //!    the public doors: drive, stackup, fold, histogram, MC, budget.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
 use crate::fixture;
+use geom_core::test_support::RawEnds as _;
 
 use std::collections::BTreeMap;
 

@@ -13,10 +13,10 @@
 )]
 
 use geom_core::sym::with_session_rules;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Arc2, Bounds, Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol, Vec2,
 };
-use geom_core::test_support::RawEnds as _;
 use profile::test_support::arc_verb_loop;
 use profile::{
     ArcSweep, ConstructedLoop, ConstructedProfile, ConstructedSegment, Gate, Open, Profile,

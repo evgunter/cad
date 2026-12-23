@@ -2443,8 +2443,8 @@ mod a_collapsed_side_through_the_knot_algebra {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod meet_tests {
-    use geom_core::test_support::RawEnds as _;
     use super::*;
+    use geom_core::test_support::RawEnds as _;
 
     fn v(lo: f64, hi: f64) -> Vec3<Interval> {
         let x = Interval::from_bounds(lo, hi);

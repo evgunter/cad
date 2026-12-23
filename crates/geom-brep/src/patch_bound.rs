@@ -1269,10 +1269,10 @@ fn on_window<X>(su: Span<'_>, sv: Span<'_>, at: impl Fn(usize, usize) -> X) -> V
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
-    use geom_core::test_support::RawEnds as _;
     use super::*;
     use geom_core::scalar_map::Included as _;
     use geom_core::spline::weight_scale::pow2_scaled;
+    use geom_core::test_support::RawEnds as _;
 
     /// **The rational arm reads a crease as the end of one span and the
     /// start of the next.** A half cylinder, two rational quarter arcs

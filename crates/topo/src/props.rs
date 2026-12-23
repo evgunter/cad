@@ -4572,7 +4572,7 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     body: &Body<T>,
     tol: Tol,
 ) -> Result<Vec<ClosedFormRead>, MassPropsError> {
-    use geom_core::Bounds;
+    
     use geom_core::test_support::RawEnds as _;
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
@@ -4632,7 +4632,10 @@ pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     let volume = match rederived_round(body, certificate.band, tol, &certificate.runs, true) {
         Some(rederived) => {
             let volume = rederived?.volume;
-            (geom_core::test_support::RawEnds::lo(volume), geom_core::test_support::RawEnds::hi(volume))
+            (
+                geom_core::test_support::RawEnds::lo(volume),
+                geom_core::test_support::RawEnds::hi(volume),
+            )
         }
         None => certificate.outward_volume(),
     };
@@ -11320,8 +11323,8 @@ mod exact_enclosure_rows {
 
     use super::*;
     use geom_core::exact::Dyadic;
-    use geom_core::{Bounds, Tol};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Bounds, Tol};
 
     use geom_core::test_support::exact as d;
 

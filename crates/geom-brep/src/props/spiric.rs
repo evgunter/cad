@@ -569,9 +569,9 @@ mod length_fuzz;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
-    use geom_core::test_support::RawEnds as _;
     use super::*;
     use crate::props::quad::LaneStop;
+    use geom_core::test_support::RawEnds as _;
 
     /// One spiric wall edge's terms `[−∫F du, −∫G du, Δu, Δv]` on its
     /// lift, traversal folded in: [`wall_terms`] as the rotational lane's

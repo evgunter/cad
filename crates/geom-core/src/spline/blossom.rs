@@ -622,8 +622,8 @@ pub(crate) fn restrict_window(
 mod tests {
     use super::*;
     use crate::real::Bounds;
-    use crate::test_support::RawEnds as _;
     use crate::spline::{KnotVector, SpanLocate};
+    use crate::test_support::RawEnds as _;
 
     fn bits(v: &[Interval]) -> Vec<(u64, u64)> {
         v.iter()

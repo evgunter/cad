@@ -241,14 +241,18 @@ fn a_tilted_moving_caps_turn_holds_its_members() {
                                 .unwrap()
                         })
                         .find(|c| {
-                            geom_core::test_support::RawEnds::hi(c.x) == 0.0 && geom_core::test_support::RawEnds::hi(c.y) == 0.0
+                            geom_core::test_support::RawEnds::hi(c.x) == 0.0
+                                && geom_core::test_support::RawEnds::hi(c.y) == 0.0
                         })
                         .expect("a corner over the origin");
                     let height = corner.z + Boxed::from_f64(tilt.0 * x + tilt.1 * 0.41);
                     let p = Point3::new(Boxed::from_f64(x), Boxed::from_f64(0.41), height);
                     planar_turn(body, face, normal, p).expect("four lines")
                 });
-                let (lo, hi) = (geom_core::test_support::RawEnds::lo(turn), geom_core::test_support::RawEnds::hi(turn));
+                let (lo, hi) = (
+                    geom_core::test_support::RawEnds::lo(turn),
+                    geom_core::test_support::RawEnds::hi(turn),
+                );
                 let want = turns * tau;
                 assert!(
                     lo <= want && want <= hi,

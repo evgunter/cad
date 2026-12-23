@@ -1283,10 +1283,21 @@ mod aimed_ray_tests {
         use geom_core::{Bounds, Interval, Real};
         let (sin, cos) = Interval::from_f64(geom_core::GOLDEN_ANGLE).sin_cos();
         let (s, c) = (AIM_TURN.0.get(), AIM_TURN.1.get());
-        assert!(geom_core::test_support::RawEnds::lo(sin) <= s && s <= geom_core::test_support::RawEnds::hi(sin), "sin {s}");
-        assert!(geom_core::test_support::RawEnds::lo(cos) <= c && c <= geom_core::test_support::RawEnds::hi(cos), "cos {c}");
+        assert!(
+            geom_core::test_support::RawEnds::lo(sin) <= s
+                && s <= geom_core::test_support::RawEnds::hi(sin),
+            "sin {s}"
+        );
+        assert!(
+            geom_core::test_support::RawEnds::lo(cos) <= c
+                && c <= geom_core::test_support::RawEnds::hi(cos),
+            "cos {c}"
+        );
         // Narrow enough to tell a mistyped digit.
-        assert!(geom_core::test_support::RawEnds::hi(sin) - geom_core::test_support::RawEnds::lo(sin) < 1e-12);
+        assert!(
+            geom_core::test_support::RawEnds::hi(sin) - geom_core::test_support::RawEnds::lo(sin)
+                < 1e-12
+        );
     }
 
     /// **A ray that starts before its line's origin reads what lies

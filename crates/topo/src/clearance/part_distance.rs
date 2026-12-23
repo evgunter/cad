@@ -221,7 +221,10 @@ struct Pair {
 /// certified ends ([`least_magnitude`]).
 fn lo(x: Interval) -> f64 {
     use geom_core::spline::SpanLocate as _;
-    #[expect(clippy::disallowed_methods, reason = "domain: a distance or a signed distance, whose true value every defined value brackets")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a distance or a signed distance, whose true value every defined value brackets"
+    )]
     let ends = x.unasked_ends();
     ends.map_or(0.0, |(l, _)| l.max(0.0))
 }
@@ -233,7 +236,10 @@ fn lo(x: Interval) -> f64 {
 /// [`hi`].
 fn place(x: Interval) -> (f64, f64) {
     use geom_core::spline::SpanLocate as _;
-    #[expect(clippy::disallowed_methods, reason = "place: a parameter or a point to read at, which any point of the bracket serves")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "place: a parameter or a point to read at, which any point of the bracket serves"
+    )]
     let ends = x.unasked_ends();
     ends.unwrap_or((f64::NAN, f64::NAN))
 }
@@ -254,7 +260,10 @@ fn width(enc: &Point3<Interval>) -> f64 {
 /// says why a clamped enclosure's is read).
 fn lo_signed(x: Interval) -> f64 {
     use geom_core::spline::SpanLocate as _;
-    #[expect(clippy::disallowed_methods, reason = "domain: a distance or a signed distance, whose true value every defined value brackets")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a distance or a signed distance, whose true value every defined value brackets"
+    )]
     let ends = x.unasked_ends();
     ends.map_or(f64::NEG_INFINITY, |(l, _)| l)
 }
@@ -263,7 +272,10 @@ fn lo_signed(x: Interval) -> f64 {
 /// ([`lo`]).
 fn hi(x: Interval) -> f64 {
     use geom_core::spline::SpanLocate as _;
-    #[expect(clippy::disallowed_methods, reason = "domain: a distance or a signed distance, whose true value every defined value brackets")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a distance or a signed distance, whose true value every defined value brackets"
+    )]
     let ends = x.unasked_ends();
     ends.map_or(f64::INFINITY, |(_, h)| h)
 }

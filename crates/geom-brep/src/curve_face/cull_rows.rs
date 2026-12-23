@@ -7,8 +7,8 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use geom_core::test_support::RawEnds as _;
 use core::f64::consts::TAU;
+use geom_core::test_support::RawEnds as _;
 
 use geom::Curve3;
 use geom_core::{Band, Point3, Tol, Vec3};

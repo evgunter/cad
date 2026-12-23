@@ -2328,10 +2328,10 @@ fn piece_on<const D: usize>(
 mod tests {
     use super::span_derivative_scale;
     use crate::Bounds;
-    use crate::test_support::RawEnds as _;
     use crate::dual::Dual;
     use crate::interval::Interval;
     use crate::real::Real;
+    use crate::test_support::RawEnds as _;
     use interval_transcendentals::Decoration;
 
     /// Knot values at every edge the quotient has: equal (a zero

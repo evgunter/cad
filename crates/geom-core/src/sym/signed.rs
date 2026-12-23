@@ -566,8 +566,7 @@ mod instrument {
             None => dn.unwrap_or_else(unnoted),
             Some(dv) => {
                 let signed = manifest::positive(&Form::poly(d.den.clone()), sess)
-                    || dv.lo() > 0.0
-                    || dv.hi() < 0.0;
+                    || dv.ends().is_some_and(|dv| dv.lo() > 0.0 || dv.hi() < 0.0);
                 if !signed {
                     "straddle (den)".into()
                 } else if ne.is_none() {
@@ -770,8 +769,8 @@ mod instrument {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use crate::test_support::RawEnds as _;
     use super::*;
+    use crate::test_support::RawEnds as _;
 
     fn budget() -> SymBudget {
         SymBudget {

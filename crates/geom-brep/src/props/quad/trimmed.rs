@@ -3075,8 +3075,8 @@ mod tests {
         self, CALIBRATING_FACE_WORK, bounds_of, encloses, met, patch, to_target,
     };
     use geom_core::Bounds;
-    use geom_core::test_support::RawEnds as _;
     use geom_core::Tol;
+    use geom_core::test_support::RawEnds as _;
 
     /// **A near-vertical chord's area is read inside the chart.** The
     /// triangle with a chord from `(1.1e-28, 0.35)` down to the corner, a

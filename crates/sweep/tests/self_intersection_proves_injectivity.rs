@@ -67,10 +67,10 @@ use topo::LeafBody as _;
 
 use geom::{NurbsCurve3, Surface};
 use geom_core::k_stats::decide;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Interval, Margin, Point2, Point3, Real, Sign, Tol,
 };
-use geom_core::test_support::RawEnds as _;
 use profile::{Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile};
 use std::collections::BTreeSet;
 use sweep::test_support::revolved_about_y_at;

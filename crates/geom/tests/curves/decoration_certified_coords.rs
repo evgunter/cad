@@ -21,8 +21,8 @@
 use geom::{NurbsCurve2, NurbsCurve3};
 use geom_core::spline::KnotVector;
 use geom_core::spline::Knots;
-use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
 use geom_core::{Point2, Point3};
 
 /// A domain violation with finite endpoints: `sqrt([−1, 4])` clamps to
@@ -48,7 +48,13 @@ fn kv() -> KnotVector {
 #[test]
 fn the_fixture_is_a_finite_bracket_that_cannot_certify() {
     let x = trv();
-    assert_eq!((geom_core::test_support::RawEnds::lo(x), geom_core::test_support::RawEnds::hi(x)), (0.0, 2.0));
+    assert_eq!(
+        (
+            geom_core::test_support::RawEnds::lo(x),
+            geom_core::test_support::RawEnds::hi(x)
+        ),
+        (0.0, 2.0)
+    );
     assert!(x.certified_bracket().is_none());
     assert_eq!(
         healthy().certified_bracket().map(geom_core::Ends::pair),

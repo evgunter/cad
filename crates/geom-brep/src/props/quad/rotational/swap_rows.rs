@@ -11,13 +11,13 @@
 //! no oracle here, since a chord bounds both with opposite traversals
 //! and a consistent error in its term cancels from their sum.
 
-use geom_core::test_support::RawEnds as _;
 use super::*;
 use crate::pcurve_cache::{PcurveCache, chart_pcurve_over};
 use crate::props::quad::test_target::{encloses, met, to_target};
 use crate::props::rational_rim::rational_edge_q;
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::{KnotVector, Knots};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Point3, Tol, Vec3};
 
 /// A cylinder chart `S(u, v) = o + r·(cos u·û + sin u·v̂) + v·â`.

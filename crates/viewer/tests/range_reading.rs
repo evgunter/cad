@@ -13,8 +13,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
 use crate::common;
+use geom_core::test_support::RawEnds as _;
 
 use pncad::analysis::{CertifiedRange, RangeRefusal, RangeSeed};
 use pncad::document::{

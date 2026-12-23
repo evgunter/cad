@@ -2281,8 +2281,8 @@ mod tests {
         use geom_brep::props::rational_rim::rational_vector_area_split;
         use geom_core::interval::certification::Certification as _;
         use geom_core::spline::KnotVector;
-        use geom_core::{Bounds as _, Interval, Point3, Vec3};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds as _, Interval, Point3, Vec3};
 
         use super::super::{cap_about, length_bound, plane_cap};
 
@@ -2589,8 +2589,8 @@ mod tests {
     /// its own domain.
     #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     mod bracket_seam_tests {
-        use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
 
         use super::super::chan;
 
@@ -2603,7 +2603,13 @@ mod tests {
         #[test]
         fn the_fixture_is_a_finite_bracket_that_cannot_certify() {
             let x = trv_pos();
-            assert_eq!((geom_core::test_support::RawEnds::lo(x), geom_core::test_support::RawEnds::hi(x)), (1.0, 3.0));
+            assert_eq!(
+                (
+                    geom_core::test_support::RawEnds::lo(x),
+                    geom_core::test_support::RawEnds::hi(x)
+                ),
+                (1.0, 3.0)
+            );
             assert!(x.certified_bracket().is_none());
         }
 
@@ -2678,8 +2684,8 @@ mod tests {
     mod polygon_tests {
         use geom_brep::props::quad::RoundWindow;
         use geom_core::exact::{Dyadic, cross, dot, sub};
-        use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
 
         use crate::body::Body;
         use crate::entity::{FaceKey, LoopBoundary};
@@ -3025,8 +3031,8 @@ mod tests {
         use crate::pcurves::{Lift, LiftedRow};
         use geom_brep::props::PropsError;
         use geom_brep::{ChartLine, Pcurve};
-        use geom_core::{Bounds as _, Interval, Point2, Real, Vec2};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds as _, Interval, Point2, Real, Vec2};
 
         /// One side piece `p0 + pl·t` over `t ∈ [0, 1]`, traversed forward:
         /// the row through `p0` where the fixture's `pl` has no `v` part,

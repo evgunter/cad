@@ -24,8 +24,8 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::Surface;
-use geom_core::{Bounds, CertifiedBounds, Decide, Point2, Point3, Sign, Tol};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, CertifiedBounds, Decide, Point2, Point3, Sign, Tol};
 use sweep::blend::build::{Blended, fillet_edges};
 use sweep::blend::{BlendError, UnbuiltEnd};
 use sweep::chamfer::chamfer_edges;

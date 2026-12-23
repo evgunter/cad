@@ -38,9 +38,9 @@
 //! with one ulp either side. `contains` probes the same set and every
 //! value of `CORNERS` and `EXTRAS` besides.
 
-use geom_core::test_support::RawEnds as _;
 use geom_core::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::test_support::RawEnds as _;
 use interval_transcendentals::{DInterval, Decoration};
 use num_bigint::{BigInt, BigUint, Sign};
 

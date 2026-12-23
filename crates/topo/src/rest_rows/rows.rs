@@ -5,8 +5,8 @@
 //! scalar, under a module that names its `Scalar`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Bounds as _, Point3, Real as _, Tol, Vec3};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Bounds as _, Point3, Real as _, Tol, Vec3};
 
 use super::{SCALAR, Scalar as T};
 use crate::clearance::{Read, RestLine, RestsOf as _, Within, head_level};

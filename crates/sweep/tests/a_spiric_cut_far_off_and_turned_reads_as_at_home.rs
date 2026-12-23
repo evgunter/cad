@@ -713,8 +713,8 @@ fn a_region_bounded_off_one_plane_is_carried_about_its_own_point() {
 /// whole torus, `2π²Rr²`).
 #[test]
 fn a_carried_region_at_the_certified_scalar_holds_its_volume() {
-    use geom_core::{Bounds as _, Interval, Real as _};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Bounds as _, Interval, Real as _};
     let tol = Tol::witness();
     let at = |b: topo::Body<Interval>| sweep::test_support::at_rest(&b, tol);
     let iv = Interval::from_f64;

@@ -260,7 +260,7 @@ pub fn tube_bounds<T: CertifiedBounds>(
             let moat = m * (t * s / Interval::point(2.0) - e)
                 - Interval::point(q.hess()) * t.sqr()
                 - e * Interval::point(q.lipschitz()) * t;
-            if !(certified_lo(moat) > 0.0) {
+            if !moat.ends().is_some_and(|x| x.lo() > 0.0) {
                 return Err(Unstated::Pose(
                     "the ε-overlap may reach the tube's moat (another component of the section, \
                      or a near miss of the two surfaces)",
@@ -572,7 +572,7 @@ fn floors(a: Quadric, b: Quadric, region: Box3, pair: Unstated) -> Result<Floors
         _ => return Err(pair),
     };
     let square = one - cos.sqr();
-    if !(certified_lo(square) > 0.0) {
+    if !square.ends().is_some_and(|x| x.lo() > 0.0) {
         return Err(Unstated::Pose(
             "the crossing angle's sine has no positive floor over the carrier's stretch",
         ));

@@ -8,8 +8,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::{coverage_corpus, tol};
-use geom_core::{Bounds, Interval, Point2, Tol, Vec2};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, Interval, Point2, Tol, Vec2};
 use profile::{
     ArcSide, ClosedLoop, Emission, Open, Piece, PieceCarrier, PieceEmission, PieceRole,
     PrefixEmission, ReplayStructure, Start, Step, Sweep, Target, Verb, prefix_emission,

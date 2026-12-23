@@ -407,7 +407,9 @@ mod certified {
                 m.enclosure.volume_pad
             );
             assert!(
-                (geom_core::test_support::RawEnds::hi(m.enclosure.volume) - geom_core::test_support::RawEnds::lo(m.enclosure.volume)) <= 1e-6 * v.abs(),
+                (geom_core::test_support::RawEnds::hi(m.enclosure.volume)
+                    - geom_core::test_support::RawEnds::lo(m.enclosure.volume))
+                    <= 1e-6 * v.abs(),
                 "{what}: volume interval width degraded past 1e-6 relative"
             );
         }

@@ -311,7 +311,7 @@ fn isolate(sys: &System, mut z: [Interval; 4]) -> Isolated {
 fn multiplier(f: &Quadric, g: &Quadric, p: &[Interval; 3]) -> Option<Interval> {
     let (bf, bg) = (f.half_gradient(p), g.half_gradient(p));
     let n = norm_sq(&bf);
-    if !(certified_lo(n) > 0.0) {
+    if !n.ends().is_some_and(|x| x.lo() > 0.0) {
         return None;
     }
     let lambda = dot(&bg, &bf) / n;

@@ -77,8 +77,8 @@ use editor_core::{
 };
 use editor_core::{BooleanValue, Evaluation, NodeResult, SplitSide};
 use fixture::len;
-use geom_core::{Bounds, Decide, Dual64, Tol};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, Decide, Dual64, Tol};
 use topo::Body;
 
 /// FNV-1a 64 over whatever is fed. Not a content key — a probe digest.

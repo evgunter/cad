@@ -2056,8 +2056,8 @@ mod turn_rows {
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod domain_rows {
-    use crate::{Bounds as _, Dual, Interval, ParamSymbol, Real, Sym};
     use crate::test_support::RawEnds as _;
+    use crate::{Bounds as _, Dual, Interval, ParamSymbol, Real, Sym};
 
     use super::{DomainEnd, Period, domain_end};
 

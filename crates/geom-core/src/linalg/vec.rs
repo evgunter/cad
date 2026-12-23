@@ -1367,8 +1367,8 @@ mod tests {
     /// pairwise distinct, so a walk that crossed two slots is caught.
     #[test]
     fn map_lifts_each_component_into_its_own_slot() {
-        use crate::{Bounds, Dual64, Interval};
         use crate::test_support::RawEnds as _;
+        use crate::{Bounds, Dual64, Interval};
         let v2 = Vec2::new(1.5, -3.0);
         let v3 = Vec3::new(-2.25, 0.1, 7.0);
         let (i2, i3) = (v2.map(Interval::from_f64), v3.map(Interval::from_f64));
@@ -1642,8 +1642,8 @@ mod tests {
     /// few ulps wide, as an in-range one does.
     #[test]
     fn normalize_encloses_the_direction_past_either_end_at_the_interval_scalar() {
-        use crate::{Bounds, Interval};
         use crate::test_support::RawEnds as _;
+        use crate::{Bounds, Interval};
         let base = Vec3::new(1.5, -1.25, 0.75);
         let want = base / base.norm();
         for e in [-1072, -600, -520, -500, 0, 499, 520, 1023] {

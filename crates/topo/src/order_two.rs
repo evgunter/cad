@@ -57,8 +57,8 @@ pub(crate) fn depth_within(
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod rows {
-    use geom_core::{Band, Bounds, Interval, Tol};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Bounds, Interval, Tol};
 
     use super::depth_within;
 

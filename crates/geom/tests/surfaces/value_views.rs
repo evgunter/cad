@@ -10,8 +10,8 @@
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Bounds, Dual64, DualInterval, Interval, Point3, Real, ValueView};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, Dual64, DualInterval, Interval, Point3, Real, ValueView};
 
 /// A biquadratic-by-linear patch with an interior `u` knot at `0.5`, its
 /// control points lifted by `lift` (a dual's carries a tangent).

@@ -4312,8 +4312,8 @@ mod tests {
     fn a_clip_holds_its_face_at_every_pose() {
         use super::sheet_clip;
         use geom_core::interval::Interval;
-        use geom_core::{Bounds, Real};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, Real};
         let band = band();
         let origins = [
             Point3::new(0.0, 0.0, 0.0),
@@ -4680,8 +4680,8 @@ mod tests {
     fn tilt_reads_the_chord() {
         use super::tilt;
         use geom_core::interval::Interval;
-        use geom_core::{Bounds, Real};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, Real};
         let pi = core::f64::consts::PI;
         let iv = |v: Vec3<f64>| {
             Vec3::new(

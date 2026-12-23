@@ -35,7 +35,12 @@ const DISCLOSED_READS: usize = 0;
 /// qualified form this file uses; `.lo()`/`.hi()` are the method forms
 /// the allowlist prose greps for and the ones a future read is most
 /// likely to arrive as.
-const NEEDLES: [&str; 4] = ["geom_core::test_support::RawEnds::lo(", "geom_core::test_support::RawEnds::hi(", ".lo()", ".hi()"];
+const NEEDLES: [&str; 4] = [
+    "geom_core::test_support::RawEnds::lo(",
+    "geom_core::test_support::RawEnds::hi(",
+    ".lo()",
+    ".hi()",
+];
 
 #[test]
 fn validate_rs_holds_exactly_the_bracket_reads_the_allowlist_discloses() {

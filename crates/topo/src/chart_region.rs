@@ -149,7 +149,7 @@
 
 use geom::Surface;
 use geom_brep::ssi::ChartAxis;
-use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::interval::certified_lo;
 use geom_core::k_stats::{AttemptEnd, Ended, Magnitude, decide_magnitude, read_in_turn_after};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{
@@ -3008,7 +3008,7 @@ fn certified_arms<T: Decide + Bounds>(
             // outside the monotone range is the whole guard: within
             // it, `cos v_abs ≤ cos|v|` for every `v` in the window,
             // which is the claim the arm makes.
-            if !(certified_hi(v_abs) <= core::f64::consts::FRAC_PI_2) {
+            if !v_abs.ends().is_some_and(|x| x.hi() <= core::f64::consts::FRAC_PI_2) {
                 return Err(ChartRegionError::ArmUnbounded { chart: "sphere" });
             }
             (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
@@ -3027,7 +3027,7 @@ fn certified_arms<T: Decide + Bounds>(
         Surface::Spindle { sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
             let v_abs = v_lo.abs().max(v_hi.abs());
-            if !(certified_hi(v_abs) <= core::f64::consts::PI) {
+            if !v_abs.ends().is_some_and(|x| x.hi() <= core::f64::consts::PI) {
                 return Err(ChartRegionError::ArmUnbounded { chart: "spindle" });
             }
             (
@@ -6644,8 +6644,8 @@ mod inf_arms_interval {
     use geom::{NurbsSurface, Surface};
     use geom_core::k_stats::decide;
     use geom_core::spline::KnotVector;
-    use geom_core::{Bounds, Interval, Margin, Point3, Real, Sign};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Bounds, Interval, Margin, Point3, Real, Sign};
     use std::sync::Arc;
 
     /// The `(4, 1)` orthogonal chart, under the interval scalar: the

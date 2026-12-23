@@ -435,8 +435,8 @@ pub(super) fn rational_vector_area_each(
 mod tests {
     use super::*;
     use geom_core::Bounds;
-    use geom_core::test_support::RawEnds as _;
     use geom_core::spline::KnotVector;
+    use geom_core::test_support::RawEnds as _;
 
     fn iv(x: f64) -> Interval {
         pt(x)

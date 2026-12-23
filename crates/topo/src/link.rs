@@ -7635,8 +7635,8 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod clearance_rows {
-    use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
 
     use super::{ArcReach, Reading, Unsettled, metric::Distance};
 

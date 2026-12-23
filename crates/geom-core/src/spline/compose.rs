@@ -1365,10 +1365,10 @@ mod tests {
     use super::exact_q::{Q, QInt};
     use super::*;
     use crate::real::Bounds;
-    use crate::test_support::RawEnds as _;
     use crate::spline::algebra::insert_knot_plan;
     use crate::spline::basis;
     use crate::spline::knots::{InteriorKnot, find_span_in};
+    use crate::test_support::RawEnds as _;
     use num_bigint::BigInt;
 
     /// **A row squared is the general product, bit for bit**: rows of

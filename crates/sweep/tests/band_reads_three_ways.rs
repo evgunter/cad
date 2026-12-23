@@ -23,8 +23,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Bounds, Decide, ErrorTextReading, Interval, Point3, Sign, Tol, Vec3};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Bounds, Decide, ErrorTextReading, Interval, Point3, Sign, Tol, Vec3};
 use sweep::blend::{
     BlendError, BlendRequest, ClassifiedMargin, Convexity, chamfer_edges, fillet_edges,
 };

@@ -518,7 +518,10 @@ fn member(top: f64) -> Body<f64> {
 /// Whether the enclosure of `x` holds `value` and is no wider than
 /// `width`, as the reason it does not.
 fn held(x: Boxed, value: f64, width: f64) -> Result<(), String> {
-    let (lo, hi) = (geom_core::test_support::RawEnds::lo(x), geom_core::test_support::RawEnds::hi(x));
+    let (lo, hi) = (
+        geom_core::test_support::RawEnds::lo(x),
+        geom_core::test_support::RawEnds::hi(x),
+    );
     if lo <= value && value <= hi && hi - lo <= width {
         Ok(())
     } else {

@@ -5,8 +5,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
 use crate::common;
+use geom_core::test_support::RawEnds as _;
 
 use common::{brick, cube_into, finished, mapped_cube, prism, prism_z};
 use geom_core::Tol;

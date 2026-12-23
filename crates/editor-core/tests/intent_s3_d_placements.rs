@@ -11,7 +11,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
 use crate::fixture::{self, ang, insert, len};
 use editor_core::Dimension;
 use editor_core::pose::PoseDef;
@@ -20,6 +19,7 @@ use editor_core::{
     ProfileDoc, RecipeNodeId, StationMove, TubeWindow, ValuePayload,
 };
 use geom_core::Tol;
+use geom_core::test_support::RawEnds as _;
 
 /// Every vertex of the body `node` evaluates to, sorted, at `f64`.
 fn vertices(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<[f64; 3]> {

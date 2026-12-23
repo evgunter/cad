@@ -2800,19 +2800,26 @@ mod ray_table_tests {
             let angle = RAY_BASE + (k as f64) * RAY_STEP;
             let (sin, cos) = Interval::from_f64(angle).sin_cos();
             assert!(
-                geom_core::test_support::RawEnds::lo(cos) <= c && c <= geom_core::test_support::RawEnds::hi(cos),
+                geom_core::test_support::RawEnds::lo(cos) <= c
+                    && c <= geom_core::test_support::RawEnds::hi(cos),
                 "ray {k}: cos {c} outside [{}, {}]",
                 geom_core::test_support::RawEnds::lo(cos),
                 geom_core::test_support::RawEnds::hi(cos)
             );
             assert!(
-                geom_core::test_support::RawEnds::lo(sin) <= s && s <= geom_core::test_support::RawEnds::hi(sin),
+                geom_core::test_support::RawEnds::lo(sin) <= s
+                    && s <= geom_core::test_support::RawEnds::hi(sin),
                 "ray {k}: sin {s} outside [{}, {}]",
                 geom_core::test_support::RawEnds::lo(sin),
                 geom_core::test_support::RawEnds::hi(sin)
             );
             // The enclosure is narrow enough to tell a mistyped digit.
-            assert!(geom_core::test_support::RawEnds::hi(cos) - geom_core::test_support::RawEnds::lo(cos) < 1e-12, "ray {k}");
+            assert!(
+                geom_core::test_support::RawEnds::hi(cos)
+                    - geom_core::test_support::RawEnds::lo(cos)
+                    < 1e-12,
+                "ray {k}"
+            );
         }
     }
 }

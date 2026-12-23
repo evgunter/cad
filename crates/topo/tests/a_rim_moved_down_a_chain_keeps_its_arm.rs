@@ -28,11 +28,11 @@
 use crate::common;
 
 use geom_brep::DihedralClass;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Band, Bounds, Decide, Interval, ParamSymbol, Point3, Real, RigidMotion, Sym, SymBudget, Tol,
     UnitVec3, Vec3,
 };
-use geom_core::test_support::RawEnds as _;
 use topo::{AtRestPolicy, Body, EdgeKey};
 
 /// The chain's bar: its length along `x`, half its height across, its

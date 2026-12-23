@@ -11,8 +11,8 @@
 use core::f64::consts::PI;
 
 use crate::band_open_mixed_chain::chamfer_row;
-use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, chamfer_edges, fillet_edges};
 use sweep::test_support::{at_rest, extruded};

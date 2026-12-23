@@ -511,8 +511,8 @@ fn a_nested_pair_builds_under_every_boolean() {
 #[test]
 fn the_snowman_builds_at_the_interval_scalar() {
     use crate::common::interval::iv;
-    use geom_core::{Bounds, Interval};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Bounds, Interval};
     let ball_iv = |r: f64, y: f64| -> AtRestBody<Interval> {
         let ball = sweep::test_support::revolved_about_y_at::<Interval>(
             vec![

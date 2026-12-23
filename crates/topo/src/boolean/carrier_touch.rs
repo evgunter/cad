@@ -302,7 +302,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
                 Ok(Sign::Positive)
             );
             // A piece whose reach does not certify is not halved either.
-            let at_floor = !(certified_hi(ell) > self.floor);
+            let at_floor = !ell.ends().is_some_and(|x| x.hi() > self.floor);
             let piece = Piece {
                 span: (a, b),
                 mid,

@@ -330,14 +330,20 @@ fn held_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> (T, T) {
 /// clamped bracket's end is read: every value read so is a distance
 /// (`geom::cover::low_end` says when that is a reading).
 fn key_lo<T: SpanLocate>(x: T) -> f64 {
-    #[expect(clippy::disallowed_methods, reason = "domain: a distance, whose true value every defined value brackets")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a distance, whose true value every defined value brackets"
+    )]
     let ends = x.unasked_ends();
     ends.map_or(f64::NEG_INFINITY, |(lo, _)| lo)
 }
 
 /// The high end of `x`'s bracket, for ordering; poison reads highest.
 fn key_hi<T: SpanLocate>(x: T) -> f64 {
-    #[expect(clippy::disallowed_methods, reason = "domain: a distance, whose true value every defined value brackets")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a distance, whose true value every defined value brackets"
+    )]
     let ends = x.unasked_ends();
     ends.map_or(f64::INFINITY, |(_, hi)| hi)
 }
@@ -719,14 +725,16 @@ impl<T: SpanLocate> NearRun<T> {
         // `geom::cover::low_end` states, and the reason; that no clamp
         // hiding a value under ε has been built is not.
         let low = self.read(&from, of, &to, floor);
-        #[expect(clippy::disallowed_methods, reason = "domain: whether a distance is poison")]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "domain: whether a distance is poison"
+        )]
         let ends = low.unasked_ends();
-        let low = if ends.is_some() {
-            low
-        } else {
-            T::zero()
-        };
-        #[expect(clippy::disallowed_methods, reason = "domain: whether a distance is poison")]
+        let low = if ends.is_some() { low } else { T::zero() };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "domain: whether a distance is poison"
+        )]
         let high = from
             .on
             .iter()
@@ -1197,8 +1205,8 @@ mod rows {
     /// then reads a fraction of the width).
     #[test]
     fn a_thin_strips_near_run_is_certified_at_a_box_scalar() {
-        use geom_core::{Bounds as _, Interval};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds as _, Interval};
         let iv = Interval::from_f64;
         let lift = |q: Point3<f64>| Point3::new(iv(q.x), iv(q.y), iv(q.z));
         let edge = |a: Point3<f64>, b: Point3<f64>| {
@@ -1311,8 +1319,8 @@ mod rows {
     /// cover is refused, and the run reads nothing.
     #[test]
     fn a_near_runs_cuts_stay_held_points_at_a_box_scalar() {
-        use geom_core::{Bounds as _, Interval};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds as _, Interval};
         let lift = geom_core::lift::Stated(Interval::from_f64);
         let iv = |(a, b): (f64, f64)| (Interval::from_f64(a), Interval::from_f64(b));
         let wave = wave(0.0);
@@ -1383,8 +1391,8 @@ mod rows {
     /// its parent's low.
     #[test]
     fn a_near_run_beside_an_arc_ending_off_a_lines_start_rises_to_the_gap() {
-        use geom_core::{Bounds as _, Interval};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds as _, Interval};
         let ((line, span), (arc, arc_span)) = cylinder_shape();
         let gap = 1.08e-4;
         let mut run =

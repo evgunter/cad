@@ -42,7 +42,6 @@ use geom::Curve3;
 use geom::Surface;
 use geom_brep::EdgeCurveSpec;
 use geom_core::UnitVec3;
-use geom_core::interval::certified_lo;
 use geom_core::k_stats::TestSite;
 use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point3, Real, Sign, Tol, Vec3};
 use topo::construction::Construct;
@@ -982,7 +981,7 @@ impl<T: Decide + Bounds> CapSliver<T> {
                     )
                 };
                 let (ta, tb) = arc_window(arc, foot_a, None, foot_b).ok_or_else(backward)?;
-                if !(certified_lo(tb - ta) > 0.0) {
+                if !(tb - ta).ends().is_some_and(|x| x.lo() > 0.0) {
                     return Err(backward());
                 }
                 let frame = SectionFrame { shape };
@@ -1417,8 +1416,8 @@ mod poly_rows;
 mod tests {
     use super::{CapSliver, CycleReading, Exact, SectionFrame, SliverBoundary};
     use geom::Curve3;
-    use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, Vec3};
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, Vec3};
     use topo::{EdgeKey, FaceKey};
 
     /// A sliver enclosure about the origin in the `z = 0` plane, spelled

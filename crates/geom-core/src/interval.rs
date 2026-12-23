@@ -959,7 +959,7 @@ impl Real for Interval {
         };
         let [big_a, big_b, d] = parts.map(|e| enclose_expansion(&e, 0.0));
         let rise = (big_a.powi(2) + big_b.powi(2)).sqrt() + d.abs();
-        if !(certified_lo(rise) > 0.0) {
+        if !rise.ends().is_some_and(|x| x.lo() > 0.0) {
             return plain();
         }
         enclose_expansion(&squares, 0.0) / rise
@@ -2058,13 +2058,25 @@ mod tests {
         use crate::spline::SpanLocate;
         let x = Interval::from_bounds(0.2, 0.8);
         let c = x.clip_to(0.5, 1.0);
-        assert_eq!((crate::test_support::RawEnds::lo(c), crate::test_support::RawEnds::hi(c)), (0.5, 0.8));
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(c),
+                crate::test_support::RawEnds::hi(c)
+            ),
+            (0.5, 0.8)
+        );
         assert!(c.is_certified());
         let uncertified = Interval::from_bounds(-1.0, 4.0).sqrt();
         assert!(!uncertified.is_certified());
         assert!(!uncertified.clip_to(0.5, 1.0).is_certified());
         let missed = x.clip_to(0.9, 1.0);
-        assert_eq!((crate::test_support::RawEnds::lo(missed), crate::test_support::RawEnds::hi(missed)), (0.2, 0.8));
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(missed),
+                crate::test_support::RawEnds::hi(missed)
+            ),
+            (0.2, 0.8)
+        );
         assert!(Real::is_poison(
             Interval::from_f64(f64::NAN).clip_to(0.0, 1.0)
         ));

@@ -19,8 +19,8 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use crate::band_closed_mixed_chain_shapes::{assert_touch_escalation, tightest_interval};
 use crate::common::interval::iv;
-use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, UnbuiltEnd, chamfer_edges, fillet_edges};
 use sweep::test_support::{assert_naming_totality, at_rest, extruded};

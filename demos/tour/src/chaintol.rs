@@ -390,7 +390,10 @@ pub fn certified_pin_boxes(links: usize, tol: Tol) -> Vec<(f64, f64)> {
                     // advisory cloud against.
                     let nominal = k as f64 * crate::chain::LINK_LENGTH;
                     (
-                        max_bound((certified_hi(x) - nominal).abs(), (nominal - certified_lo(x)).abs()),
+                        max_bound(
+                            (certified_hi(x) - nominal).abs(),
+                            (nominal - certified_lo(x)).abs(),
+                        ),
                         max_bound(certified_hi(y).abs(), certified_lo(y).abs()),
                     )
                 })

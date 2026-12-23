@@ -503,8 +503,8 @@ pub(super) const fn w_rational(degree: usize) -> usize {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use geom_core::test_support::RawEnds as _;
     use super::*;
+    use geom_core::test_support::RawEnds as _;
 
     /// **The square is the product with its value kept off zero**: the
     /// jet of `(1 + t)` at `t ∈ [−2, 2]` squares to the product's

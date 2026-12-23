@@ -34,8 +34,8 @@
 
 use geom::{NurbsCurve3, NurbsSurface};
 use geom_core::Bounds;
-use geom_core::test_support::RawEnds as _;
 use geom_core::spline::{KnotVector, basis};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Point3, Vec3};
 
 fn kv(knots: Vec<f64>, degree: usize) -> KnotVector {

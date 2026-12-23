@@ -289,7 +289,9 @@ fn an_arc_held_cover_encloses_its_stored_points_at_interval() {
         }
         let w = all
             .iter()
-            .map(|x| geom_core::test_support::RawEnds::hi(*x) - geom_core::test_support::RawEnds::lo(*x))
+            .map(|x| {
+                geom_core::test_support::RawEnds::hi(*x) - geom_core::test_support::RawEnds::lo(*x)
+            })
             .fold(0.0, f64::max);
         if w > 1e-3 * c.scale {
             huge.push(format!(
@@ -301,7 +303,10 @@ fn an_arc_held_cover_encloses_its_stored_points_at_interval() {
             Site::Point(q) => (p - *q).norm(),
             Site::Line(l) => l.distance(p),
         };
-        let m = |x: Interval| 0.5 * (geom_core::test_support::RawEnds::lo(x) + geom_core::test_support::RawEnds::hi(x));
+        let m = |x: Interval| {
+            0.5 * (geom_core::test_support::RawEnds::lo(x)
+                + geom_core::test_support::RawEnds::hi(x))
+        };
         let centre = Point3::new(m(mid.x), m(mid.y), m(mid.z));
         let spread = geom_core::test_support::RawEnds::hi((mid - ipt(centre)).norm());
         let mut note = |i: usize, miss: f64| {
@@ -319,9 +324,15 @@ fn an_arc_held_cover_encloses_its_stored_points_at_interval() {
         let cross = 2.0 * f64::EPSILON * c.e.semi_axes().1.abs();
         for &(p, own) in &owned {
             let own = own + cross;
-            note(0, (p - centre).norm() - spread - geom_core::test_support::RawEnds::hi(radius) - own);
+            note(
+                0,
+                (p - centre).norm() - spread - geom_core::test_support::RawEnds::hi(radius) - own,
+            );
             for (d, s) in dirs.iter().zip(sups) {
-                note(1, (p - Point3::origin()).dot(*d) - geom_core::test_support::RawEnds::hi(s) - own);
+                note(
+                    1,
+                    (p - Point3::origin()).dot(*d) - geom_core::test_support::RawEnds::hi(s) - own,
+                );
             }
             for (s, (near, far)) in sites.iter().zip(ranges) {
                 let d = dist(s, p);
@@ -361,7 +372,9 @@ fn the_interval_support_along_the_arcs_own_normal_is_a_rounding_of_its_semi_axis
         ),
     ];
     let anchor = Point3::new(40.25, -7.5, 3.125);
-    let w = |x: Interval| geom_core::test_support::RawEnds::hi(x) - geom_core::test_support::RawEnds::lo(x);
+    let w = |x: Interval| {
+        geom_core::test_support::RawEnds::hi(x) - geom_core::test_support::RawEnds::lo(x)
+    };
     for (n, toward) in frames {
         for a in [2.0, 2.2e1, 2.2e4, 2.2e7] {
             let ie = Ellipse::anchored(

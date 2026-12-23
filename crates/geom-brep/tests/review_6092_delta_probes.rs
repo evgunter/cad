@@ -19,8 +19,8 @@ use geom_brep::props::quad::{LaneEnd, LaneRun, RoundWindow, nurbs_patch_face_rou
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;
 use geom_core::spline::algebra::split_points;
-use geom_core::{Bounds, Interval};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, Interval};
 
 fn uniform(degree: usize, spans: usize) -> KnotVector {
     let mut k = vec![0.0; degree + 1];

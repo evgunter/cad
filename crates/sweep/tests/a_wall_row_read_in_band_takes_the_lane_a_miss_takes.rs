@@ -23,8 +23,8 @@
 use crate::common::semicircle_wall::{
     arc_wall, band, derived, in_band, recharted, semicircle_prism, wall_half_edges,
 };
-use geom_core::{Bounds, Vec3};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, Vec3};
 use topo::{AtRestPolicy, Body, FaceKey, HalfEdgeKey, Pcurve, PcurveMintError};
 
 /// The arc wall, its rims (the `IsoArc` rows) and its seams (the

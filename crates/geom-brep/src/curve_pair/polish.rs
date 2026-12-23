@@ -329,8 +329,8 @@ mod tests {
     #[test]
     fn a_parameter_held_at_its_runs_end_is_the_end_itself() {
         use geom_core::interval::Interval;
-        use geom_core::{Bounds, Real};
         use geom_core::test_support::RawEnds as _;
+        use geom_core::{Bounds, Real};
         let bits = |x: Interval| (x.lo(), x.hi());
         let (lo, hi) = (Interval::zero(), Interval::tau());
         assert!(hi.hi() > hi.lo(), "the end is an enclosure");

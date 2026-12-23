@@ -19,7 +19,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
 use geom::{Curve3, Surface};
 use geom_brep::curve_face::conic_oracle::exact::root;
 use geom_brep::intersect::{
@@ -27,6 +26,7 @@ use geom_brep::intersect::{
 };
 use geom_brep::{FocalImage, Pcurve, PcurveCache, Reach, chart_pcurve};
 use geom_core::exact::Dd;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use topo::splitting::split;
 use topo::{AtRestBody, Body};

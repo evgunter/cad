@@ -20,8 +20,8 @@ use crate::shared::ring::p3 as p;
 use geom_brep::props::quad::{LaneEnd, LaneRun, RoundWindow, nurbs_patch_face_rounds};
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, Interval};
 
 /// A C⁰ biquadratic patch: span ends per axis, and the
 /// `(2·su + 1) × (2·sv + 1)` net with its weights.
