@@ -181,7 +181,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Profile/NestingTooDeep",
     "Profile/NonSimple",
     "Profile/RayCastingExhausted",
-    "Profile/SliverLoop",
     "Profile/TangencyContradicted",
     // Its sample is `Profile/NonSimple`'s refusal, which is filed above.
     "RepeatedProfile",

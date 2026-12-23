@@ -352,7 +352,8 @@ fn an_axis_and_a_plane_square_to_it_become_one_frame_mate() {
         assert!(!scene.offered(&mut tool), "{said}: refused");
         let one = scene
             .session
-            .one_mate(&tool)
+            .way_out(&tool)
+            .one
             .unwrap_or_else(|| panic!("{said}: one mate is offered"));
         assert!(matches!(one.says, Says::Frame { .. }), "{said}: {one:?}");
         assert_eq!(
@@ -411,7 +412,7 @@ fn the_frame_mate_keeps_the_plane_mates_offset_as_its_own() {
     scene.mated(&mut tool, VarKind::Plane, true, plane);
     tool.set_offset(1, Some(len(0.003)));
     assert!(!scene.offered(&mut tool));
-    let one = scene.session.one_mate(&tool).expect("offered");
+    let one = scene.session.way_out(&tool).one.expect("offered");
     taken(&mut scene, &mut tool, &one);
     let offset = scene.editor().rows()[0]
         .offset()
@@ -430,7 +431,7 @@ fn an_axis_and_a_point_off_it_become_one_frame_mate() {
         scene.vertex(LEFT, [0.02, 0.02, MATING_HEIGHT[LEFT]]),
     ];
     let mut tool = scene.refused([(VarKind::Axis, false, axis), (VarKind::Point, false, point)]);
-    let one = scene.session.one_mate(&tool).expect("offered");
+    let one = scene.session.way_out(&tool).one.expect("offered");
     assert!(matches!(one.says, Says::Frame { .. }), "{one:?}");
     taken(&mut scene, &mut tool, &one);
     assert_eq!(scene.holds(), (vec![VarKind::Frame], 0));
@@ -455,7 +456,7 @@ fn a_direction_the_other_mate_already_fixes_is_offered_struck() {
         (VarKind::Direction, true, direction),
         (VarKind::Axis, false, axis),
     ]);
-    let one = scene.session.one_mate(&tool).expect("offered");
+    let one = scene.session.way_out(&tool).one.expect("offered");
     assert_eq!(one.says, Says::Row(1));
     assert_eq!(one.label(), "keep only mate 2");
     taken(&mut scene, &mut tool, &one);
@@ -471,7 +472,7 @@ fn a_pair_no_one_mate_says_is_offered_nothing() {
         let mut scene = Scene::blocks(side);
         let mates = mates(&scene);
         let tool = scene.refused(mates);
-        scene.session.one_mate(&tool)
+        scene.session.way_out(&tool).one
     };
     assert_eq!(
         offered(EVEN, &|scene| [
@@ -492,14 +493,6 @@ fn a_pair_no_one_mate_says_is_offered_nothing() {
         ]),
         None,
         "one face square to the axis and one not"
-    );
-    assert_eq!(
-        offered(EVEN, &|scene| [
-            (Axis, true, scene.axes(EVEN)),
-            (Plane, true, scene.ends()),
-        ]),
-        None,
-        "the axes one way and the faces the other: no copy holds both"
     );
     assert_eq!(
         offered([SIDE, WIDE], &|scene| [
@@ -570,7 +563,7 @@ fn a_spin_that_reads_a_variable_is_offered_no_frame() {
         assert!(scene.offered(&mut tool), "{text} lands");
         scene.mated(&mut tool, VarKind::Plane, true, ends);
         assert!(!scene.offered(&mut tool), "refused");
-        assert_eq!(scene.session.one_mate(&tool).is_some(), offers, "{text}");
+        assert_eq!(scene.session.way_out(&tool).one.is_some(), offers, "{text}");
     }
 }
 
@@ -592,7 +585,7 @@ fn a_turn_typed_beside_the_pair_is_offered_no_frame() {
         scene.mated(&mut tool, VarKind::Plane, true, ends);
         assert!(!scene.offered(&mut tool), "refused");
         overconstrained(&tool);
-        assert_eq!(scene.session.one_mate(&tool).is_some(), !typed);
+        assert_eq!(scene.session.way_out(&tool).one.is_some(), !typed);
     }
 }
 
@@ -615,7 +608,7 @@ fn a_tie_between_corners_is_settled_by_their_order() {
         spun(&mut scene, &mut tool, turned);
         scene.mated(&mut tool, VarKind::Plane, true, ends);
         assert!(!scene.offered(&mut tool), "refused");
-        let one = scene.session.one_mate(&tool).expect("offered");
+        let one = scene.session.way_out(&tool).one.expect("offered");
         assert!(
             one.hover().contains("keeps the turn it has now, 45°"),
             "{}",
@@ -665,7 +658,7 @@ fn two_tubes_picked_by_their_walls_are_offered_the_frame() {
                 (VarKind::Axis, false, axes),
                 (VarKind::Plane, opposed, ends),
             ]);
-            let one = scene.session.one_mate(&tool).expect("offered");
+            let one = scene.session.way_out(&tool).one.expect("offered");
             assert!(matches!(one.says, Says::Frame { .. }), "{one:?}");
             taken(&mut scene, &mut tool, &one);
             let foot = scene
@@ -715,7 +708,7 @@ fn a_holes_seam_is_the_corner_taken_and_not_the_blocks() {
     let axes = [rim(RIGHT), rim(LEFT)];
     let ends = scene.ends();
     let tool = scene.refused([(VarKind::Axis, false, axes), (VarKind::Plane, true, ends)]);
-    let one = scene.session.one_mate(&tool).expect("offered");
+    let one = scene.session.way_out(&tool).one.expect("offered");
     let Says::Frame { mate, .. } = one.says else {
         panic!("a frame mate")
     };
@@ -769,7 +762,7 @@ fn a_mate_said_twice_is_offered_the_first() {
         let mut scene = Scene::blocks(EVEN);
         let mate = (kind, flip, picks(&scene));
         let mut tool = scene.refused([mate.clone(), mate]);
-        let one = scene.session.one_mate(&tool).expect("offered");
+        let one = scene.session.way_out(&tool).one.expect("offered");
         assert_eq!(one.says, Says::Row(0), "{kind:?}");
         // The landed bundle stands: the press takes the refusal away.
         one.put(scene.session.committed_doc(), &mut tool);
@@ -839,7 +832,7 @@ fn an_instances_axis_and_plane_become_one_frame_mate() {
     );
     assert!(!scene.offered(&mut tool), "refused");
     overconstrained(&tool);
-    let one = scene.session.one_mate(&tool).expect("offered");
+    let one = scene.session.way_out(&tool).one.expect("offered");
     taken(&mut scene, &mut tool, &one);
     assert_eq!(scene.holds(), (vec![VarKind::Frame], 0));
     let top = scene
@@ -916,7 +909,7 @@ fn a_change_the_history_would_refuse_is_not_offered() {
     // Taking a mate off a member leaves a document the history refuses
     // (`work/doctail/a-mate-on-a-pattern-member-cannot-be-struck.md`),
     // so no press would land.
-    assert_eq!(scene.session.one_mate(&tool), None);
+    assert_eq!(scene.session.way_out(&tool).one, None);
 }
 
 // ---- Reviewer rows (9796) ------------------------------------------
@@ -959,13 +952,14 @@ fn rv_two_frame_mates_that_disagree_are_offered_nothing() {
     );
     assert!(!scene.offered(&mut tool), "refused");
     overconstrained(&tool);
-    let one = scene.session.one_mate(&tool);
+    let one = scene.session.way_out(&tool).one;
     assert_eq!(one, None, "{:?}", one.as_ref().map(OneMate::hover));
 }
 
 /// **Every agreeing pair of ends, senses, turn, offset and order is
 /// offered the frame, and stands as the two ask; every contradicting
-/// one is offered nothing.** Judged here from the geometry, not from the
+/// one is offered the frame with the plane mate turned**, which keeps
+/// the copy the way round the axis mate stands it. Judged here from the geometry, not from the
 /// module's own reading.
 #[test]
 fn rv_sweep_of_senses_turns_and_offsets_from_the_copys_start() {
@@ -1023,9 +1017,10 @@ fn sweep(end: CapEnd) {
                         let sign = |end| if end == CapEnd::End { 1.0 } else { -1.0 };
                         let outward = sign(end) * before.c2.z;
                         let agrees = (outward * sign(onto) < 0.0) == plane_flip;
-                        let one = scene.session.one_mate(&tool);
-                        if one.is_some() != agrees {
-                            wrong.push(format!("{said}: offered {}", one.is_some()));
+                        let one = scene.session.way_out(&tool).one;
+                        let turns = one.as_ref().map(|one| one.turned.map(|t| (t.row, t.flip)));
+                        if turns != Some((!agrees).then_some((1, !plane_flip))) {
+                            wrong.push(format!("{said}: offered {one:?}"));
                             continue;
                         }
                         let Some(one) = one else { continue };
@@ -1117,7 +1112,7 @@ fn widened(turned: f64) -> [f64; 2] {
             let ends = scene.ends();
             scene.mated(&mut tool, VarKind::Plane, true, ends);
             assert!(!scene.offered(&mut tool));
-            let one = scene.session.one_mate(&tool).expect("offered");
+            let one = scene.session.way_out(&tool).one.expect("offered");
             taken(&mut scene, &mut tool, &one);
         }
         let was = scene.stands().linear;
@@ -1162,7 +1157,7 @@ fn rv_the_rows_are_numbered_past_a_struck_one() {
     scene.mated(&mut tool, VarKind::Axis, false, axes);
     scene.mated(&mut tool, VarKind::Plane, true, ends);
     assert!(!scene.offered(&mut tool));
-    let one = scene.session.one_mate(&tool).expect("offered");
+    let one = scene.session.way_out(&tool).one.expect("offered");
     assert_eq!(one.label(), "replace mates 2 and 3 with one frame mate");
     // Neither has landed, so each row goes as it is struck.
     taken(&mut scene, &mut tool, &one);
@@ -1196,7 +1191,7 @@ fn rv_an_offset_reading_a_variable_still_drives() {
             .expect("it parses");
         tool.set_offset(1, by);
         assert!(!scene.offered(&mut tool));
-        let one = scene.session.one_mate(&tool).expect("offered");
+        let one = scene.session.way_out(&tool).one.expect("offered");
         taken(&mut scene, &mut tool, &one);
         let was = scene.stands().translation.z;
         let var = scene
@@ -1216,8 +1211,9 @@ fn rv_an_offset_reading_a_variable_still_drives() {
     }
 }
 
-/// **A direction the kept mate contradicts is offered nothing, and the
-/// kept row is the one that holds the other, whichever came first.**
+/// **The kept row is the one that holds the other, whichever came
+/// first**, and so where the other asks for that direction the other way
+/// round: it adds nothing that the kept one does not already fix.
 #[test]
 fn rv_keep_only_is_the_row_that_implies_the_other() {
     use VarKind::{Axis, Direction, Plane};
@@ -1225,7 +1221,7 @@ fn rv_keep_only_is_the_row_that_implies_the_other() {
         let mut scene = Scene::blocks(EVEN);
         let mates = mates(&scene);
         let tool = scene.refused(mates);
-        scene.session.one_mate(&tool).map(|one| one.says)
+        scene.session.way_out(&tool).one.map(|one| one.says)
     };
     let said = [
         offered(&|s| [(Axis, false, s.axes(EVEN)), (Direction, true, s.ends())]),
@@ -1242,8 +1238,8 @@ fn rv_keep_only_is_the_row_that_implies_the_other() {
             Some(Says::Row(1)),
             Some(Says::Row(0)),
             Some(Says::Row(1)),
-            None,
-            None,
+            Some(Says::Row(0)),
+            Some(Says::Row(1)),
         ]
     );
 }
@@ -1278,7 +1274,7 @@ fn rv_a_frame_finished_over_a_landed_one_is_not_said_to_hold_it() {
     assert!(tool.pick(scene.session.committed_doc(), other).is_none());
     assert!(!scene.offered(&mut tool), "refused");
     overconstrained(&tool);
-    let Some(one) = scene.session.one_mate(&tool) else {
+    let Some(one) = scene.session.way_out(&tool).one else {
         return;
     };
     let (label, hover) = (one.label(), one.hover());
@@ -1312,7 +1308,7 @@ fn rv_a_target_in_another_space_is_offered_the_frame() {
     spun(&mut scene, &mut tool, 0.4);
     scene.mated(&mut tool, VarKind::Plane, true, ends);
     assert!(!scene.offered(&mut tool), "refused");
-    let one = scene.session.one_mate(&tool).expect("offered");
+    let one = scene.session.way_out(&tool).one.expect("offered");
     taken(&mut scene, &mut tool, &one);
     let foot = scene
         .stands()
@@ -1354,7 +1350,7 @@ fn rv_a_driven_slide_is_said_dropped_before_the_offer() {
     scene.mated(&mut tool, VarKind::Plane, true, ends);
     assert!(!scene.offered(&mut tool));
     let dropped = rows(&scene, &tool).dropped.len();
-    let one = scene.session.one_mate(&tool);
+    let one = scene.session.way_out(&tool).one;
     if let Some(one) = one {
         taken(&mut scene, &mut tool, &one);
         assert_eq!(scene.holds(), (vec![VarKind::Frame], 0), "the slide went");
@@ -1423,7 +1419,7 @@ fn rv_small_and_far_bodies_are_offered_the_frame() {
         spun(&mut scene, &mut tool, 0.3);
         scene.mated(&mut tool, VarKind::Plane, true, ends);
         assert!(!scene.offered(&mut tool));
-        let one = scene.session.one_mate(&tool);
+        let one = scene.session.way_out(&tool).one;
         assert!(one.is_some(), "scale {scale} at {at}: offered");
         taken(&mut scene, &mut tool, &one.expect("offered"));
         let foot = scene
@@ -1460,8 +1456,8 @@ fn rv_what_the_offer_costs() {
         at.elapsed()
     };
     let refusal = time(&mut || assert!(!scene.offered(&mut tool)));
-    let first = time(&mut || assert!(scene.session.one_mate(&tool).is_some()));
-    let again = time(&mut || assert!(scene.session.one_mate(&tool).is_some()));
+    let first = time(&mut || assert!(scene.session.way_out(&tool).one.is_some()));
+    let again = time(&mut || assert!(scene.session.way_out(&tool).one.is_some()));
     eprintln!("refusal {refusal:?}, the offer {first:?}, asked again {again:?}");
     // The target's height dragged with the draft held.
     let slot = pncad::document::SlotId::Distance;
@@ -1481,7 +1477,7 @@ fn rv_what_the_offer_costs() {
             scene.session.pump();
         });
         let mut one = None;
-        let ask = time(&mut || one = scene.session.one_mate(&tool));
+        let ask = time(&mut || one = scene.session.way_out(&tool).one);
         eprintln!(
             "drag {step}: run {run:?}, asking {ask:?}, offered {}",
             one.is_some()
@@ -1508,7 +1504,7 @@ fn rv_a_turned_frames_row_shows_its_offset_and_its_turn() {
     scene.mated(&mut tool, VarKind::Plane, true, ends);
     tool.set_offset(1, Some(len(0.003)));
     assert!(!scene.offered(&mut tool));
-    let one = scene.session.one_mate(&tool).expect("offered");
+    let one = scene.session.way_out(&tool).one.expect("offered");
     taken(&mut scene, &mut tool, &one);
     let editor = scene.editor();
     let offset = editor.rows()[0]
@@ -1607,7 +1603,7 @@ fn rv_a_mirrored_copy_is_offered_the_frame() {
     spun(&mut scene, &mut tool, 0.3);
     scene.mated(&mut tool, VarKind::Plane, true, ends);
     assert!(!scene.offered(&mut tool), "refused");
-    let one = scene.session.one_mate(&tool).expect("offered");
+    let one = scene.session.way_out(&tool).one.expect("offered");
     taken(&mut scene, &mut tool, &one);
     let foot = scene
         .stands()
@@ -1632,7 +1628,7 @@ fn rv2_the_hover_says_the_turn_the_copy_has() {
         let stands = c0.y.atan2(c0.x).to_degrees();
         scene.mated(&mut tool, VarKind::Plane, true, ends);
         assert!(!scene.offered(&mut tool));
-        let one = scene.session.one_mate(&tool).expect("offered");
+        let one = scene.session.way_out(&tool).one.expect("offered");
         let hover = one.hover();
         let said = format!("the turn it has now, {degrees}°");
         if !hover.contains(&said) {
@@ -1735,10 +1731,427 @@ fn a_chamfered_end_picked_by_its_wall_is_offered_the_frame() {
     let ends = [end(RIGHT, false), end(LEFT, true)];
     let mut scene = scene;
     let mut tool = scene.refused([(VarKind::Axis, false, axes), (VarKind::Plane, true, ends)]);
-    let one = scene.session.one_mate(&tool).expect("offered");
+    let one = scene.session.way_out(&tool).one.expect("offered");
     taken(&mut scene, &mut tool, &one);
     let foot = scene
         .stands()
         .transform_point(Point3::new(MATING_AT[RIGHT], 0.0, 0.0));
     assert!(near(foot, [0.0, 0.0, MATING_HEIGHT[LEFT]]), "{foot:?}");
+}
+
+/// A pick with the way it faces in its body's own axes.
+type Faces = (MatePick, f64);
+
+impl Scene {
+    /// A cap of `body`, facing out of it.
+    fn facing(&self, body: usize, end: CapEnd) -> Faces {
+        let out = if end == CapEnd::End { 1.0 } else { -1.0 };
+        (self.cap(body, end), out)
+    }
+
+    /// The upright edge of `body`, as it runs.
+    fn running(&self, body: usize) -> Faces {
+        let pick = self.upright(body, SIDE);
+        let (_, ev) = self.session.landed_pair().expect("landed");
+        let MatePick::Edge(edge) = &pick else {
+            panic!("an edge: {pick:?}")
+        };
+        let run = pncad::select::edge_frame(ev, self.bodies[body], &edge.name)
+            .expect("a straight edge")
+            .axis
+            .z;
+        (pick, run)
+    }
+
+    /// `tool` with a mate of `kind` added and picked in the order given,
+    /// its sense left as it opens; the sense its row then shows.
+    fn opened(&self, tool: &mut PlacementEditor, kind: VarKind, picks: Vec<MatePick>) -> bool {
+        mated_by(self, tool, kind, picks);
+        let landed = self.session.placement_proposal(tool).expect("landed");
+        let proposal = (*landed.proposed).as_ref().expect("a bundle");
+        tool.open_senses(proposal);
+        tool.rows().last().expect("the row").flip()
+    }
+
+    /// Which way the right copy's own up runs in the target.
+    fn up(&self) -> f64 {
+        self.stands().linear.c2.z
+    }
+}
+
+/// **A new mate opens in the sense that agrees with the mate before it**:
+/// over every pair of kinds that fix the way the copy faces, either sense
+/// of the first, each end of the copy, and either side picked first. What
+/// agrees is read here off where the first mate stands the copy.
+///
+/// *Red if* a new row takes its kind's own sense whatever stands before
+/// it: half the rows then open `flip` the wrong way round.
+fn opens_the_way_round_it_stands_the_copy(first: VarKind) {
+    use VarKind::{Axis, Direction, Plane};
+    let mut wrong = Vec::new();
+    let mut turned = [0, 0];
+    {
+        for first_flip in [false, true] {
+            let mut scene = Scene::blocks(EVEN);
+            let mut landed = scene.editor();
+            let picks = if first == Axis {
+                scene.axes(EVEN)
+            } else {
+                scene.ends()
+            };
+            scene.mated(&mut landed, first, first_flip, picks);
+            assert!(scene.offered(&mut landed), "{first} {first_flip} lands");
+            let up = scene.up();
+            for second in [Axis, Plane, Direction] {
+                for end in [CapEnd::Start, CapEnd::End] {
+                    for to_first in [false, true] {
+                        let (on, to) = if second == Axis {
+                            (scene.running(RIGHT), scene.running(LEFT))
+                        } else {
+                            (scene.facing(RIGHT, end), scene.facing(LEFT, CapEnd::End))
+                        };
+                        let agrees = on.1 * up * to.1 < 0.0;
+                        let mut picks = vec![on.0, to.0];
+                        if to_first {
+                            picks.reverse();
+                        }
+                        let mut tool = landed.clone();
+                        let opens = scene.opened(&mut tool, second, picks);
+                        turned[usize::from(agrees)] += 1;
+                        if opens != agrees {
+                            wrong.push(format!(
+                                "{second} on {end:?} (target first: {to_first}) after {first} \
+                                 flip {first_flip}: opens {opens}"
+                            ));
+                        }
+                        assert!(!scene.offered(&mut tool), "two directions never land");
+                        assert_eq!(scene.session.way_out(&tool).opposite, None);
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(
+        turned.iter().all(|&n| n >= 4),
+        "both ways round: {turned:?}"
+    );
+}
+
+#[test]
+fn a_new_mate_opens_the_way_round_an_axis_mate_stands_the_copy() {
+    opens_the_way_round_it_stands_the_copy(VarKind::Axis);
+}
+
+#[test]
+fn a_new_mate_opens_the_way_round_a_plane_mate_stands_the_copy() {
+    opens_the_way_round_it_stands_the_copy(VarKind::Plane);
+}
+
+#[test]
+fn a_new_mate_opens_the_way_round_a_direction_mate_stands_the_copy() {
+    opens_the_way_round_it_stands_the_copy(VarKind::Direction);
+}
+
+/// **Where nothing fixes the way the copy faces, a mate opens in its
+/// kind's own sense**: the first of all, and one beside a point.
+///
+/// *Red if* a plane opens `flush` beside any mate, or a point is read as
+/// fixing a direction.
+#[test]
+fn a_mate_nothing_before_it_turns_opens_as_its_kind_does() {
+    let mut scene = Scene::blocks(EVEN);
+    let mut tool = scene.editor();
+    let ends = scene.ends().to_vec();
+    assert!(scene.opened(&mut tool, VarKind::Plane, ends.clone()));
+
+    let mut tool = scene.editor();
+    let point = [
+        scene.vertex(RIGHT, [0.02, 0.02, 0.0]),
+        scene.vertex(LEFT, [0.02, 0.02, MATING_HEIGHT[LEFT]]),
+    ];
+    scene.mated(&mut tool, VarKind::Point, false, point);
+    assert!(scene.offered(&mut tool));
+    assert!(scene.opened(&mut tool, VarKind::Plane, ends), "opposed");
+}
+
+/// **A mate the first says nothing of opens in its kind's own sense**:
+/// faces along the axis the first mates.
+///
+/// *Red if* a plane opens `flush` beside any axis mate.
+#[test]
+fn a_mate_across_the_first_opens_as_its_kind_does() {
+    let mut scene = Scene::blocks(EVEN);
+    let mut tool = scene.editor();
+    scene.mated(&mut tool, VarKind::Axis, true, scene.axes(EVEN));
+    assert!(scene.offered(&mut tool), "{:?}", tool.pending());
+    let walls = vec![scene.wall(RIGHT), scene.wall(LEFT)];
+    assert!(
+        scene.opened(&mut tool, VarKind::Plane, walls),
+        "faces along the axis"
+    );
+}
+
+/// **A sense the person chose stands, and one that opened follows its
+/// picks and outlives the mate it followed.**
+///
+/// *Red if* the sense is worked out again over a chosen one, kept when
+/// the row is picked onto the other end, or dropped with the first mate:
+/// removing that one would turn the copy over.
+#[test]
+fn a_chosen_sense_stands_and_an_opened_one_follows_its_picks() {
+    let mut scene = Scene::blocks(EVEN);
+    let mut tool = scene.editor();
+    scene.mated(&mut tool, VarKind::Axis, false, scene.axes(EVEN));
+    assert!(scene.offered(&mut tool));
+    let tops = vec![scene.cap(RIGHT, CapEnd::End), scene.cap(LEFT, CapEnd::End)];
+    let level = scene.opened(&mut tool, VarKind::Plane, tops.clone());
+    let again = scene.opened(&mut tool.clone(), VarKind::Plane, scene.ends().to_vec());
+    assert_ne!(level, again, "the copy's two ends face two ways");
+
+    let mut chosen = scene.editor();
+    mated_by(&scene, &mut chosen, VarKind::Plane, tops);
+    chosen.set_sense(1, !level);
+    let proposal = scene.session.placement_proposal(&chosen).expect("landed");
+    chosen.open_senses((*proposal.proposed).as_ref().expect("a bundle"));
+    assert_eq!(chosen.rows()[1].flip(), !level, "the person's own");
+
+    // Picked onto the copy's other end, the row follows.
+    let mut picked = tool.clone();
+    picked.focus(1);
+    picked.pick(
+        scene.session.committed_doc(),
+        scene.cap(RIGHT, CapEnd::Start),
+    );
+    let proposal = scene.session.placement_proposal(&picked).expect("landed");
+    picked.open_senses((*proposal.proposed).as_ref().expect("a bundle"));
+    assert_eq!(picked.rows()[1].flip(), again);
+
+    tool.strike(0, true);
+    assert!(
+        scene.offered(&mut tool),
+        "the plane alone: {:?}",
+        tool.pending()
+    );
+    assert_eq!(scene.editor().rows()[0].flip(), level);
+    assert!(scene.up() > 0.0, "the copy is not turned over");
+}
+
+/// **Two mates that ask the copy to face opposite ways are said to, and
+/// one press lands the way out**; two that ask the same twice are left
+/// to the kernel's words.
+///
+/// *Red if* the contradiction is not told apart (`opposite` is `None`),
+/// the press leaves the draft refused, or the frame it writes stands the
+/// copy the way the later mate asked.
+#[test]
+fn a_contradiction_is_said_and_one_press_lands_the_way_out() {
+    let mut scene = Scene::blocks(EVEN);
+    let tops = [scene.cap(RIGHT, CapEnd::End), scene.cap(LEFT, CapEnd::End)];
+    let axes = scene.axes(EVEN);
+    let mut tool = scene.refused([
+        (VarKind::Axis, false, axes.clone()),
+        (VarKind::Plane, true, tops),
+    ]);
+    let up = scene.up();
+    let way = scene.session.way_out(&tool);
+    assert_eq!(
+        way.opposite.expect("told apart").to_string(),
+        "mates 1 and 2 ask the copy to face opposite ways, so nowhere it stands holds both. As \
+         flush, mate 2 asks it to face the way mate 1 does"
+    );
+    let one = way.one.expect("offered");
+    assert_eq!(
+        one.label(),
+        "replace mates 1 and 2 with one frame mate, mate 2 flush"
+    );
+    taken(&mut scene, &mut tool, &one);
+    assert_eq!(scene.holds(), (vec![VarKind::Frame], 0));
+    assert!((scene.up() - up).abs() < 1e-9, "the way mate 1 stands it");
+    let top = scene.stands().transform_point(Point3::new(
+        MATING_AT[RIGHT] - 0.02,
+        -0.02,
+        MATING_HEIGHT[RIGHT],
+    ));
+    assert!(near(top, [-0.02, -0.02, MATING_HEIGHT[LEFT]]), "{top:?}");
+
+    // One of the two alone, where the other then says nothing more.
+    let mut scene = Scene::blocks(EVEN);
+    let mut tool = scene.refused([
+        (VarKind::Axis, false, axes),
+        (VarKind::Direction, false, scene.ends()),
+    ]);
+    let way = scene.session.way_out(&tool);
+    assert!(way.opposite.is_some());
+    let one = way.one.expect("offered");
+    assert_eq!(one.label(), "keep only mate 1");
+    assert_eq!(
+        one.hover(),
+        "mate 2 asks the copy to face the other way: strikes out mate 2"
+    );
+    // Mate 1 is what the document holds, so nothing is left to land.
+    one.put(scene.session.committed_doc(), &mut tool);
+    assert!(!scene.offered(&mut tool));
+    assert!(tool.pending().is_none(), "{:?}", tool.pending());
+    assert_eq!(tool.rows().len(), 1);
+    assert_eq!(scene.holds().0, [VarKind::Axis]);
+}
+
+/// **Two mates that ask the same direction twice are no contradiction**.
+///
+/// *Red if* every pair refused is said to face opposite ways.
+#[test]
+fn two_mates_that_agree_are_not_said_to_contradict() {
+    let mut scene = Scene::blocks(EVEN);
+    let walls = [scene.wall(RIGHT), scene.wall(LEFT)];
+    let tool = scene.refused([
+        (VarKind::Plane, true, walls.clone()),
+        (VarKind::Direction, true, walls),
+    ]);
+    assert_eq!(scene.session.way_out(&tool).opposite, None);
+}
+
+/// **A contradiction no one press lands says the step that does**: with
+/// the copy's turn driven by hand no frame may replace the pair.
+///
+/// *Red if* the sentence stops at the contradiction with no button under
+/// it.
+#[test]
+fn a_contradiction_with_no_button_says_what_to_remove() {
+    let mut scene = Scene::blocks(EVEN);
+    let mut tool = scene.editor();
+    scene.mated(&mut tool, VarKind::Axis, false, scene.axes(EVEN));
+    assert!(scene.offered(&mut tool));
+    spun(&mut scene, &mut tool, 0.3);
+    let coord = {
+        let (doc, ev) = scene.session.landed_pair().expect("landed");
+        let bundle = tool
+            .proposal(doc, ev, scene.session.tol())
+            .expect("a bundle");
+        bundle
+            .values
+            .into_iter()
+            .find(|row| row.coord.dimension() == Dimension::Angle)
+            .expect("a turn")
+            .coord
+    };
+    let tops = [scene.cap(RIGHT, CapEnd::End), scene.cap(LEFT, CapEnd::End)];
+    scene.mated(&mut tool, VarKind::Plane, true, tops);
+    tool.type_value(
+        coord,
+        pncad::document::Formula::literal(0.5, Dimension::Angle).expect("an angle"),
+    );
+    assert!(!scene.offered(&mut tool));
+    let way = scene.session.way_out(&tool);
+    assert_eq!(way.one, None);
+    assert_eq!(
+        way.opposite.expect("told apart").to_string(),
+        "mates 1 and 2 ask the copy to face opposite ways, so nowhere it stands holds both. \
+         Remove one of them. As flush, mate 2 asks it to face the way mate 1 does"
+    );
+}
+
+// ---- Reviewer rows (10093) ------------------------------------------
+
+/// **The sense a contradiction names is one that agrees**: with the row
+/// it names read as it says, the two no longer ask opposite ways. Swept
+/// over a direction mate along each axis of a frame mate, either first.
+#[test]
+fn rv_the_sense_named_is_one_that_agrees() {
+    let mut wrong = Vec::new();
+    let mut told = 0;
+    for frame_first in [false, true] {
+        for along in ["the frame's x", "the frame's z"] {
+            for flip in [false, true] {
+                let mut scene = Scene::blocks(EVEN);
+                let [on, to] = scene.axes(EVEN);
+                let top = MATING_HEIGHT[LEFT];
+                let frame = vec![
+                    on,
+                    scene.vertex(RIGHT, [0.02, -0.02, 0.0]),
+                    to,
+                    scene.vertex(LEFT, [0.02, -0.02, top]),
+                ];
+                let direction = if along == "the frame's z" {
+                    scene.ends().to_vec()
+                } else {
+                    vec![
+                        rv_wall_along_x(&scene, RIGHT),
+                        rv_wall_along_x(&scene, LEFT),
+                    ]
+                };
+                let mut tool = scene.editor();
+                let mates = [(VarKind::Frame, frame), (VarKind::Direction, direction)];
+                let order = if frame_first { [0, 1] } else { [1, 0] };
+                for (nth, at) in order.into_iter().enumerate() {
+                    let (kind, picks) = mates[at].clone();
+                    mated_by(&scene, &mut tool, kind, picks);
+                    let sense = kind == VarKind::Direction && flip;
+                    tool.set_sense(nth, sense);
+                    assert_eq!(scene.offered(&mut tool), nth == 0, "{:?}", tool.pending());
+                }
+                let Some(opposite) = scene.session.way_out(&tool).opposite else {
+                    continue;
+                };
+                told += 1;
+                let mut turned = tool.clone();
+                let Some(named) = opposite.turned else {
+                    continue;
+                };
+                turned.set_sense(named.row, named.flip);
+                assert!(!scene.offered(&mut turned));
+                if let Some(still) = scene.session.way_out(&turned).opposite {
+                    wrong.push(format!(
+                        "{along}, frame first {frame_first}: said {:?}; so turned: {:?}",
+                        opposite.to_string(),
+                        still.to_string()
+                    ));
+                }
+            }
+        }
+    }
+    assert!(told > 0, "some pair contradicts");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The wall of `body` facing its own `+x`.
+fn rv_wall_along_x(scene: &Scene, body: usize) -> MatePick {
+    let (_, ev) = scene.session.landed_pair().expect("landed");
+    let node = scene.bodies[body];
+    let name = pncad::select::all_faces(ev, node)
+        .into_iter()
+        .find(|name| pncad::select::face_frame(ev, node, name).is_ok_and(|pose| pose.axis.x > 0.5))
+        .expect("a wall facing +x");
+    scene.face(body, name)
+}
+
+/// **A mate that replaces a landed one leaves the copy the way round it
+/// stands**, and a row given another kind opens as that kind does.
+///
+/// *Red if* a landed mate struck out is not asked which way the copy
+/// stands: the plane mate opens `opposed` and turns the copy over; or if
+/// a row keeps the sense it opened in under its last kind.
+#[test]
+fn a_mate_in_place_of_a_landed_one_turns_no_copy_over() {
+    let mut scene = Scene::blocks(EVEN);
+    let mut tool = scene.editor();
+    scene.mated(&mut tool, VarKind::Axis, false, scene.axes(EVEN));
+    assert!(scene.offered(&mut tool));
+    assert!(scene.up() > 0.0, "the premise");
+    let mut tool = scene.editor();
+    tool.strike(0, true);
+    let tops = vec![scene.cap(RIGHT, CapEnd::End), scene.cap(LEFT, CapEnd::End)];
+    assert!(!scene.opened(&mut tool, VarKind::Plane, tops), "flush");
+
+    let mut other = tool.clone();
+    other.choose_kind(1, VarKind::Axis, scene.session.landed_pair());
+    other.choose_kind(1, VarKind::Plane, scene.session.landed_pair());
+    assert!(
+        other.rows()[1].flip(),
+        "the kind's own, until it is read again"
+    );
+
+    assert!(scene.offered(&mut tool), "{:?}", tool.pending());
+    assert_eq!(scene.holds().0, [VarKind::Plane]);
+    assert!(scene.up() > 0.0, "the copy is not turned over");
 }
