@@ -432,7 +432,7 @@ fn a_revolve_is_placed_and_patterned_through_a_source() {
 }
 
 /// **The combine places a revolve off its space through a source**
-/// (`session::in_one_space`): a union of a box and a revolve in a space of
+/// (`session::write_relations`): a union of a box and a revolve in a space of
 /// its own places the revolve into the box's space, its body read as the
 /// revolve's body variable (`as_body`), which the placement reads through
 /// a source it mints. The union lands and evaluates.
@@ -442,12 +442,11 @@ fn the_combine_places_a_revolve_off_its_space_through_a_source() {
     let (mut session, revolve) = revolved(tol);
     let boxed = common::xy_box_in(&mut session, SIZE);
     session.pump();
-    let union = landed(
-        &mut session,
-        SessionOp::AddBoolean {
-            spec: viewer::session::BooleanSpec::Union(vec![boxed.into(), revolve.into()]),
-        },
+    let combine = common::named(
+        &session,
+        viewer::session::BooleanSpec::Union(vec![boxed.into(), revolve.into()]),
     );
+    let union = landed(&mut session, combine);
     let doc = session.committed_doc();
     let body = doc.output(revolve, 0).expect("the revolve's body");
     let placed: Vec<_> = doc
@@ -783,6 +782,7 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
                 from: body.into(),
                 tool: vec![tool.into()],
             },
+            relates: Vec::new(),
         },
     );
     for row in session.tree_rows() {
@@ -819,11 +819,10 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
     assert_eq!(
         tool_row.said,
         format!(
-            "the copy {} copies {}, which this body is built on",
-            viewer::tree::said(&pncad::document::sentence!(by.node(tool_copy))),
-            viewer::tree::said(&pncad::document::sentence!(by.read(t)))
+            "the copy of {} copies a body this one is built on",
+            viewer::tree::said_in(&doc, &pncad::document::sentence!(by.read(t)))
         ),
-        "the tool's row names its copy and the body it copies"
+        "the tool's row names its copy by the body it copies, once"
     );
 
     let out = session.perform(tool_row.op.clone());
@@ -1156,7 +1155,13 @@ fn a_split_half_does_not_offer_its_siblings_placements() {
             pncad::document::BodyRead::plain(half(port)),
             pncad::document::BodyRead::plain(Operand::from(doc.output(other, 0).expect("other"))),
         ]);
-        landed(session, SessionOp::AddBoolean { spec })
+        landed(
+            session,
+            SessionOp::AddBoolean {
+                spec,
+                relates: Vec::new(),
+            },
+        )
     };
     let zero = fused(&mut session, 0);
     let one = fused(&mut session, 1);

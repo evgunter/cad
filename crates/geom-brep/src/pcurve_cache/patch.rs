@@ -81,12 +81,17 @@ impl PatchClass {
                 Self::along(surface, || line.axis == crate::ssi::ChartAxis::U)
                     .map(|class| (class, PatchImage::Iso(line.point(*at0), line.vector(*rate))))
             }
-            Pcurve::General(net) | Pcurve::Fitted(net) => Self::along(surface, || {
-                net.control().split_first().is_none_or(|(first, rest)| {
-                    rest.iter().all(|p| geom_core::is_exact_zero(p.x - first.x))
+            Pcurve::General(_) | Pcurve::Fitted(_) => {
+                let Some(net) = image.net() else {
+                    unreachable!("a fitted or a general image draws a net")
+                };
+                Self::along(surface, || {
+                    net.control().split_first().is_none_or(|(first, rest)| {
+                        rest.iter().all(|p| geom_core::is_exact_zero(p.x - first.x))
+                    })
                 })
-            })
-            .map(|class| (class, PatchImage::Net(net))),
+                .map(|class| (class, PatchImage::Net(net)))
+            }
             Pcurve::Harmonic { .. }
             | Pcurve::FocalSection(_)
             | Pcurve::Spiric { .. }

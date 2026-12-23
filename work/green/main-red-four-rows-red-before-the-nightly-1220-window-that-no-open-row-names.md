@@ -2,9 +2,10 @@
 id: main-red-four-rows-red-before-the-nightly-1220-window-that-no-open-row-names
 kind: issue
 title: Main red: four slow rows red at both ends of the 2026-12-20 nightly window that no open row names (fillet spine mint and two interval corpus rows at 1e-12, an SSI branch row at 1e-6)
-status: open
+status: closed
 opened: 2026-12-20
 priority: P1
+closed: 2026-12-23
 ---
 
 
@@ -47,3 +48,19 @@ CAD_TOLERANCE_EPS=1e-12 cargo nextest run --profile ci -p editor-core --ignore-d
 CAD_TOLERANCE_EPS=1e-6 cargo nextest run --profile ci -p geom-brep --ignore-default-filter \
   -E 'test(=m5_pr7_ssi::a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature)'
 ```
+
+## Closed (2026-12-23): all four pinned, each filed on its owner
+
+Closed by GREEN's lane A (PR 9883). Each row is pinned red at main's
+reading at the ε it fails (`pinned_red::row`). The pins are green at
+default, 1e-6 and 1e-12 on probes 51224177523, 51224191972 and
+51224204397.
+
+- The SSI branch (1e-6): since SECTARMS's PR 9418;
+  `work/sectarms/a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418.md`.
+- The lantern's fillet over a box (1e-12): red since BOXFINISH's PR 8496
+  landed it; its stop has since moved to the contact edge's touch hull;
+  `work/boxfinish/a-fillet-over-a-box-on-its-radius-escalates-its-contact-edge-on-the-touch-hull-at-1e-12.md`.
+- Both corpus rows (1e-12): `path_sweeps`'s node 72 at Interval, since
+  PYDOOR's PR 8577 added the document;
+  `work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`.

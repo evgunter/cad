@@ -108,6 +108,9 @@ pub use editor_core::{
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use editor_core::{OperandRead, ReadIndex};
+// What each placement copies (`Doc::copy_index`), for a reader that names
+// a placement by it.
+pub use editor_core::{Copied, CopyIndex, CopyOf};
 // The delete door's companion query: which nodes a delete of one node
 // must take with it, in an order the door accepts. A GUI both states
 // the cost of the button and builds the sequence behind it from this.
@@ -553,10 +556,14 @@ pub use editor_core::{
 };
 // What a finding's assertion recourse determines, as data: the
 // `Quieting` an unproven coincidence carries (a `Gap` or `Distance`
-// over two `QuietingRef`s, `= 0`, with the edits that author it), and
-// the `OpposedPair` of faces an interference's quieting `Gap` is
-// written over.
-pub use editor_core::{CarriedAssertion, OpposedPair, Quieting, QuietingRef};
+// over two `QuietingRef`s, `= 0`) or a count of pieces does (`solids`
+// of one, `= n`), with the edits that author it; the `Recount` that
+// writes a new number in a count that fails (`PiecesAnswer` says which
+// of the two a count of pieces carries); and the `OpposedPair` of faces
+// an interference's quieting `Gap` is written over.
+pub use editor_core::{
+    CarriedAssertion, OpposedPair, PiecesAnswer, Quieting, QuietingRef, Recount,
+};
 
 // Split, inline and flatten: the first-class
 // recorded refactorings. `split` cuts a closed node set out into a new
@@ -595,9 +602,9 @@ pub use editor_core::{PinMultiplicity, PinSites, UpdateError, mixed_pins, update
 // or evaluation); `enforce_checks` is the one refusing path, and the
 // CALLER chooses where to gate on it. Deliberately NOT in the prelude
 // (prelude membership is corpus-measured).
-// `subject_body` resolves a placement-output finding's (placement, output_ix) attribution
-// back to the flagged body and the declarations its producer minted
-// for it, in the same evaluation.
+// `subject_body` resolves the body a finding names (the variable that
+// holds it, and the member) back to the flagged body and the
+// declarations its producer minted for it, in the same evaluation.
 // `run_checks_on` is the registry over a `Subject` the caller gathered
 // — the door `run_checks` wraps, for a caller that already holds the
 // document's product.
@@ -626,8 +633,8 @@ pub use editor_core::pose;
 /// carry — by the payload rule this list states at `NodeRefusal`.
 ///
 /// [`CheckEvidence::Escalated`] and [`CheckEvidence::Unsupported`] are
-/// two different findings about the SAME thing: the component count
-/// for this subject is unknowable, because a shell's orientation read
+/// two different findings about the SAME thing: this subject's pieces
+/// cannot be counted, because a shell's orientation read
 /// escalated or because a face of it is outside the flux inventory.
 /// Which shell, and which of the five ways the door refused, is
 /// `source` — and a consumer that could match the arm and not name its

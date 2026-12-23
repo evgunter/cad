@@ -45,7 +45,7 @@ the row why the number was chosen.
 The viewer's `#[cfg(feature = "app")]` rows run in exactly one CI step
 and that step carries no `CAD_TOLERANCE_EPS`, so they are gated at the
 default row only —
-`work/ciw/the-viewer-app-feature-rows-gate-one-eps-of-three.md`. This
+`work/vigil/the-viewer-app-feature-rows-gate-one-eps-of-three.md`. This
 row is live on `main` today and the gate is green.
 
 ## Fence
