@@ -1482,3 +1482,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 
 2026-12-23 23:49Z **PR 10076 merged to the gate** (38c3f9fc5d): the result of the logged run is posted for Ev; the merge compiles clean. **PR 10210's delta read (6f5a7c0be1), right:** the strip at a reflex corner is held by the cell below it, every cap goes through `Strips::cap`; it merges to main after the hold and its decline count. **PR 10100's hosted run is all green**; it merges when the hold ends. The gate's one unlisted red (`one_side_along: row` in `recourse_roster`) is main's own fix, in merge 3. **PR 10228 (a notch on a cylinder, 209ebeba5e): letter H, DUAL**, both slots at once.
 **Touch line:** the prototype passes 9 of 15, the rest waiting for the cap circle (4) and the slab's record (2); build it, stacked on the tangent tie, H, two reviews.
+
+2026-12-23 23:50Z PR 10228's two reviews are drawn and wait for containers (session_01BJC3B1sEE19r2RW4KQxwtk, session_01BJC3B3iNUGgB1UkRxPWq1v). The touch line's go is sent with four conditions; the link's cut takes the recorded touch's own sectors alone.
