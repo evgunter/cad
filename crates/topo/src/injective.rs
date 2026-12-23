@@ -1317,6 +1317,24 @@ impl Boundary {
         }
     }
 
+    /// **Which ends of its stored `v` the face comes to the points
+    /// `(up, down)` by**, `(high, low)`: each end's parallel decided at its
+    /// point as [`face_extent`] decides one ([`parallel_at`]). What
+    /// [`singular_ends`] reads where one vertex is at both of a sheet's
+    /// apexes. `None` where the stored extent is unknown, or neither end is
+    /// at its point: the vertex is then off the face's own chart.
+    fn ends_at(
+        &self,
+        surface: &Surface<Interval>,
+        (up, down): (Point3<Interval>, Point3<Interval>),
+        band: Band,
+    ) -> Option<(bool, bool)> {
+        let [(u, _), (v0, v1)] = self.chart_extent(surface, band)?;
+        let high = parallel_at(surface, (u, v1), up, band);
+        let low = parallel_at(surface, (u, v0), down, band);
+        (high || low).then_some((high, low))
+    }
+
     /// A face's lifted edges as the crossing count reads its whole
     /// boundary ([`crate::wedge_reach::RimPieces::crossings`]); `None` where one
     /// holds no carrier.
@@ -6848,20 +6866,10 @@ fn singular_ends(
             let v = geom::sheet_apex(major_radius, minor_radius).v;
             let [(_, up), (_, down)] = sheet_apexes(line, major_radius, minor_radius);
             let (high, low) = (held(up), held(down));
-            // One vertex at both apexes, a horn's one cusp: the ends of the
-            // face's `v` there are the ones its stored extent reaches, each
-            // read at the point as the extent's are ([`parallel_at`]). A
-            // face reaching neither puts its vertex off its own chart.
+            // One vertex at both apexes, a horn's one cusp: its ends are the
+            // ones the face comes to it by ([`Boundary::ends_at`]).
             let (high, low) = if high && low {
-                let [(u, _), (v0, v1)] = b.chart_extent(surface, band)?;
-                let ends = (
-                    parallel_at(surface, (u, v1), up, band),
-                    parallel_at(surface, (u, v0), down, band),
-                );
-                if ends == (false, false) {
-                    return None;
-                }
-                ends
+                b.ends_at(surface, (up, down), band)?
             } else {
                 (high, low)
             };
