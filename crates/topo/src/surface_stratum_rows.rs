@@ -550,7 +550,7 @@ fn placed<T: Scalar>(
     near_region_lifted(
         body,
         face,
-        (stored, &surface, &lift_boundary(body, face)),
+        (stored, &surface, &lift_boundary(body, face, band())),
         &Near { piece, within },
         uv,
         band(),

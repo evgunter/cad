@@ -786,6 +786,16 @@ pub(crate) enum NearPiece {
     Point(Point3<Interval>),
 }
 
+impl NearPiece {
+    /// The piece as a near run reads from it.
+    fn run_from(&self) -> geom_brep::RunFrom<'_, Interval> {
+        match self {
+            Self::Span(arc) => geom_brep::RunFrom::Span(&arc.0, arc.1),
+            Self::Point(p) => geom_brep::RunFrom::Point(*p),
+        }
+    }
+}
+
 /// **A connected set of a face's carrier, read about a piece**: every
 /// point of the carrier within `within` metres of `piece`.
 ///
@@ -886,30 +896,50 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     uv: (f64, f64),
     band: Band,
 ) -> CellRegion {
-    use geom_brep::{NearRun, RunFrom, RunPart};
-    if piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
-        return CellRegion::Undecided;
-    }
-    let from = match &near.piece {
-        NearPiece::Span(arc) => RunFrom::Span(&arc.0, arc.1),
-        NearPiece::Point(p) => RunFrom::Point(*p),
-    };
+    use geom_brep::{NearRun, RunPart};
     // The station's distance to the piece, from above: the set read is
     // every carrier point within the greater of it and `within`.
-    let Some(off) = NearRun::of(from, &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))])
-        .and_then(|run| run.high())
-        .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
-        .map(|(_, hi)| hi)
-    else {
+    let Some(off) = NearRun::of(
+        near.piece.run_from(),
+        &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))],
+    )
+    .and_then(|run| run.high())
+    .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h)) else {
         return CellRegion::Undecided;
     };
-    let within = near.within.max(off);
-    if !cuts_in_one_piece(surface, &near.piece, within, band) {
+    if !near_is_free((surface, boundary), near, off.1, band) {
         return CellRegion::Undecided;
+    }
+    witness(body, face, (stored, boundary), uv, band)
+}
+
+/// **Whether the set of a face's carrier about a piece lies on one side of
+/// its trim** ([`near_region_lifted`]'s step 1), the set read being every
+/// carrier point within the greater of `near.within` and `holding` of the
+/// piece: it is one connected set, and clear of every stop past the stop's
+/// error. Which side is not said: a point of the set, placed, says it
+/// ([`side_of_station`]).
+///
+/// `false` where the piece is not shown within `near.within` of the
+/// carrier, where the carrier is not shown cut in one piece at that reach
+/// ([`cuts_in_one_piece`]), and where a stop does not clear.
+pub(crate) fn near_is_free(
+    (surface, boundary): (&Surface<Interval>, &[BoundaryStop]),
+    near: &Near,
+    holding: f64,
+    band: Band,
+) -> bool {
+    use geom_brep::{NearRun, RunPart};
+    if piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
+        return false;
+    }
+    let within = near.within.max(holding);
+    if !cuts_in_one_piece(surface, &near.piece, within, band) {
+        return false;
     }
     let reach = Interval::from_bounds(within, within);
     let clear = |target: RunPart<'_, Interval>, error: StopError| {
-        let Some(mut run) = NearRun::of(from, &[target]) else {
+        let Some(mut run) = NearRun::of(near.piece.run_from(), &[target]) else {
             return false;
         };
         loop {
@@ -921,14 +951,24 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
             }
         }
     };
-    let boundary_free = boundary.iter().all(|stop| match stop {
+    boundary.iter().all(|stop| match stop {
         BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
         BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
         BoundaryStop::Unreadable => false,
-    });
-    if !boundary_free {
-        return CellRegion::Undecided;
-    }
+    })
+}
+
+/// **Which side of the face's trim its station `uv` lies on**, for a set
+/// [`near_is_free`] holds it in: [`witness`], at the trim's error.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
+pub(crate) fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    (stored, boundary): (&Surface<T>, &[BoundaryStop]),
+    uv: (f64, f64),
+    band: Band,
+) -> CellRegion {
     witness(body, face, (stored, boundary), uv, band)
 }
 
