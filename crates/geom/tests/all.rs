@@ -152,6 +152,8 @@ mod curves_quotient_bound;
 mod curves_r2_lt_probes;
 #[path = "curves/review_knots_weights_seal.rs"]
 mod curves_review_knots_weights_seal;
+#[path = "curves/review_loop_length.rs"]
+mod curves_review_loop_length;
 #[path = "curves/review_m5_pr2_e2e.rs"]
 mod curves_review_m5_pr2_e2e;
 #[path = "curves/review_m5_pr3_attack.rs"]
