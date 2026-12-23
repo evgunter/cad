@@ -23,6 +23,13 @@ names: line, circle and ellipse. A spiric, NURBS or periodic carrier's
 method is a walk (`geom_brep::curve_pair::method`). Naming them there is
 the whole change to arm 6.
 
+**The other half of the same gap is one loop against itself**:
+`the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`, on PR
+9830's branch and not on main, for an outline that crosses itself on a
+spline side. Both arms ask `meet`, so one widening closes both rows. When
+9830 merges main, its arm takes `validate::reads_carrier` for its own
+list, and the two rows name each other in `refs`.
+
 **It cannot be made alone, because the walk would refuse honest bodies.**
 Two splines that run side by side use up `meet`'s budget
 (`MeetFault::Unsettled(Exhausted)`) though they stand apart. On the reader

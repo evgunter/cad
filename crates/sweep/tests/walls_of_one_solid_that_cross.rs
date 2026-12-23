@@ -268,11 +268,11 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
     topo::finish(Built::of(body), tol())
 }
 
-/// The plate `|x| ≤ x`, `y` in `ys`, with the D-shaped hole, between the
-/// planes `z = 0.4·x ± 0.5`, so the hole's rims are ellipses once its wall
+/// The plate of the profile `loops`, the D-shaped hole among them, between
+/// the planes `z = 0.4·x ± 0.5`, so the hole's rims are ellipses once its wall
 /// is the unit cylinder.
-fn tilted(x: f64, ys: (f64, f64)) -> AtRestBody<f64> {
-    let slab = extruded(vec![rect((-x, x), ys), d_hole()], 3.0);
+fn tilted(loops: Vec<ProfileLoop<f64>>) -> AtRestBody<f64> {
+    let slab = extruded(loops, 3.0);
     let cut = |body: &AtRestBody<f64>, z: f64| {
         let plane = topo::test_support::split_plane(
             Point3::new(0.0, 0.0, z),
@@ -295,6 +295,7 @@ fn a_hole_through_the_side_is_refused_where_its_rims_are_ellipses() {
     let band = Band::linear(tol()).unwrap();
     let in_band = (band.zero() * band.escalate()).sqrt();
     let clear = 4.0 * band.escalate();
+    let plate = |x: f64, ys: (f64, f64)| tilted(vec![rect((-x, x), ys), d_hole()]);
     for (name, x, ys, want) in [
         ("0.4 out", 5.0, (-5.0, 0.6), Finish::RingMeetsOuter),
         ("0.001 out", 1.5, (-0.5, 0.999), Finish::RingMeetsOuter),
@@ -304,11 +305,11 @@ fn a_hole_through_the_side_is_refused_where_its_rims_are_ellipses() {
         ("0.4 in", 5.0, (-5.0, 1.4), Finish::Embedded),
         ("0.0001 in", 5.0, (-5.0, 1.0001), Finish::Embedded),
     ] {
-        check(name, &bowed(&tilted(x, ys), Sheet::Cylinder, 0.4), want);
+        check(name, &bowed(&plate(x, ys), Sheet::Cylinder, 0.4), want);
     }
     // Past the band the face's check has nothing to say; how near its
     // walls may stand is the embedding question's.
-    let got = bowed(&tilted(5.0, (-5.0, 1.0 + clear)), Sheet::Cylinder, 0.4);
+    let got = bowed(&plate(5.0, (-5.0, 1.0 + clear)), Sheet::Cylinder, 0.4);
     let ring = |f: &ValidationError| {
         matches!(
             f,
@@ -322,6 +323,25 @@ fn a_hole_through_the_side_is_refused_where_its_rims_are_ellipses() {
             .map_or_else(|e| !e.as_slice().iter().any(ring), |_| true),
         "past the band: {got:?}"
     );
+}
+
+/// **A hole that runs into another hole is refused where its rims are
+/// ellipses**, with no corner of either inside the other, and one that
+/// stands clear of it finishes.
+#[test]
+fn a_hole_through_another_hole_is_refused_where_its_rims_are_ellipses() {
+    for (name, y, want) in [
+        ("0.4 into it", 0.6, Finish::RingMeetsRing),
+        ("touching", 1.0, Finish::RingMeetsRing),
+        ("0.4 clear", 1.4, Finish::Embedded),
+    ] {
+        let plate = tilted(vec![
+            rect((-5.0, 5.0), (-5.0, 5.0)),
+            d_hole(),
+            rect((-3.0, 3.0), (y, 2.0)),
+        ]);
+        check(name, &bowed(&plate, Sheet::Cylinder, 0.4), want);
+    }
 }
 
 /// **On flat caps the same hole is refused on a circle**, through the

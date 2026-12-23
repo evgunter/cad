@@ -10111,55 +10111,35 @@ pub(crate) fn tier3_local_checks_marked<
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
         for &ring in &face.rings {
-            match ring_outer_contact_about_as(body, face.outer, ring, normal, band) {
-                RingOuterVerdict::Disjoint => {
-                    let Some(plane) = plane else {
-                        continue; // the nesting residue, enumerated above
-                    };
-                    match ring_nesting(body, face.outer, ring, plane, band) {
-                        RingNestingVerdict::FaceSide => {}
-                        RingNestingVerdict::OffFaceSide { ring_vertex } => {
-                            errors.push(ValidationError::RingOutsideOuter {
-                                face: face_key,
-                                ring,
-                                ring_vertex,
-                            });
-                        }
-                        RingNestingVerdict::OnLoop(contact) => {
-                            errors.push(ValidationError::RingMeetsOuter {
-                                face: face_key,
-                                ring,
-                                contact,
-                            });
-                        }
-                        RingNestingVerdict::Undecided(source) => {
-                            errors.push(ValidationError::RingNestingUndecided {
-                                face: face_key,
-                                ring,
-                                source,
-                            });
-                        }
-                    }
+            let read = ring_outer_contact_about_as(body, face.outer, ring, normal, band);
+            if let Some(refused) = read.against_outer(face_key, ring) {
+                errors.push(refused);
+                continue;
+            }
+            let Some(plane) = plane else {
+                continue; // the nesting residue, enumerated above
+            };
+            match ring_nesting(body, face.outer, ring, plane, band) {
+                RingNestingVerdict::FaceSide => {}
+                RingNestingVerdict::OffFaceSide { ring_vertex } => {
+                    errors.push(ValidationError::RingOutsideOuter {
+                        face: face_key,
+                        ring,
+                        ring_vertex,
+                    });
                 }
-                RingOuterVerdict::Contact(contact) => {
+                RingNestingVerdict::OnLoop(contact) => {
                     errors.push(ValidationError::RingMeetsOuter {
                         face: face_key,
                         ring,
                         contact,
                     });
                 }
-                RingOuterVerdict::Escalated(source) => {
-                    errors.push(ValidationError::RingContactEscalated {
+                RingNestingVerdict::Undecided(source) => {
+                    errors.push(ValidationError::RingNestingUndecided {
                         face: face_key,
                         ring,
                         source,
-                    });
-                }
-                RingOuterVerdict::Unread(why) => {
-                    errors.push(ValidationError::RingContactUnread {
-                        face: face_key,
-                        ring,
-                        why,
                     });
                 }
             }
@@ -10171,41 +10151,15 @@ pub(crate) fn tier3_local_checks_marked<
                 (ring, other) if lone_vertex(body, other).is_some() => (other, ring),
                 pair => pair,
             };
-            let contact = if lone_vertex(body, other).is_some() {
+            let read = if lone_vertex(body, other).is_some() {
                 lone_rings_contact(body, ring, other, band)
             } else {
                 ring_outer_contact_about_as(body, other, ring, normal, band)
             };
-            match contact {
-                RingOuterVerdict::Disjoint => {
-                    if let Some(plane) = plane {
-                        errors.extend(ring_pair_nesting(body, face_key, ring, other, plane, band));
-                    }
-                }
-                RingOuterVerdict::Contact(contact) => {
-                    errors.push(ValidationError::RingMeetsRing {
-                        face: face_key,
-                        ring,
-                        other,
-                        contact: RingPairContact::of(contact),
-                    });
-                }
-                RingOuterVerdict::Escalated(source) => {
-                    errors.push(ValidationError::RingPairContactEscalated {
-                        face: face_key,
-                        ring,
-                        other,
-                        source,
-                    });
-                }
-                RingOuterVerdict::Unread(why) => {
-                    errors.push(ValidationError::RingPairContactUnread {
-                        face: face_key,
-                        ring,
-                        other,
-                        why,
-                    });
-                }
+            if let Some(refused) = read.against_ring(face_key, ring, other) {
+                errors.push(refused);
+            } else if let Some(plane) = plane {
+                errors.extend(ring_pair_nesting(body, face_key, ring, other, plane, band));
             }
         }
         pinch_corner_errors(body, face_key, facts, band, &mut errors);
@@ -11101,6 +11055,65 @@ pub(crate) enum RingOuterVerdict {
     Unread(geom_brep::curve_pair::MeetUnread),
 }
 
+impl RingOuterVerdict {
+    /// Check 9's refusal of `ring` against `face`'s outer loop; `None` on
+    /// disjoint loops alone.
+    fn against_outer(self, face: FaceKey, ring: LoopKey) -> Option<ValidationError> {
+        Some(match self {
+            Self::Disjoint => return None,
+            Self::Contact(contact) => ValidationError::RingMeetsOuter {
+                face,
+                ring,
+                contact,
+            },
+            Self::Escalated(source) => ValidationError::RingContactEscalated { face, ring, source },
+            Self::Unread(why) => ValidationError::RingContactUnread { face, ring, why },
+        })
+    }
+
+    /// Check 9's refusal of `ring` against `face`'s ring `other`, read as
+    /// the outer loop; `None` on disjoint loops alone.
+    fn against_ring(self, face: FaceKey, ring: LoopKey, other: LoopKey) -> Option<ValidationError> {
+        Some(match self {
+            Self::Disjoint => return None,
+            Self::Contact(contact) => ValidationError::RingMeetsRing {
+                face,
+                ring,
+                other,
+                contact: RingPairContact::of(contact),
+            },
+            Self::Escalated(source) => ValidationError::RingPairContactEscalated {
+                face,
+                ring,
+                other,
+                source,
+            },
+            Self::Unread(why) => ValidationError::RingPairContactUnread {
+                face,
+                ring,
+                other,
+                why,
+            },
+        })
+    }
+
+    /// **Two loops' answer, given their edge pairs' in turn**: the first
+    /// contact, else the first pair not decided, else disjoint.
+    fn of_pairs(pairs: impl IntoIterator<Item = Self>) -> Self {
+        let mut undecided = None;
+        for found in pairs {
+            match found {
+                Self::Disjoint => {}
+                Self::Contact(_) => return found,
+                Self::Escalated(_) | Self::Unread(_) => {
+                    undecided.get_or_insert(found);
+                }
+            }
+        }
+        undecided.unwrap_or(Self::Disjoint)
+    }
+}
+
 /// The first contact between `ring` and the outer loop `outer` of the
 /// same face, in the six shapes the arms below can decide
 /// ([`RingContact`]).
@@ -11465,31 +11478,20 @@ fn ring_outer_meeting<T: geom::StoresFoot>(
         cycle.iter().filter_map(edge).collect()
     };
     let (ring_edges, outer_edges) = (read(ring_cycle), read(outer_cycle));
-    let mut undecided: Option<RingOuterVerdict> = None;
-    for r in &ring_edges {
-        for o in &outer_edges {
-            let (ring_edge, outer_edge) = (r.edge, o.edge);
-            let found = match (r.segment, o.segment) {
-                (Some(rseg), Some(oseg)) => match segments_meet(rseg, oseg, normal, band) {
-                    EdgePair::Apart => RingOuterVerdict::Disjoint,
-                    EdgePair::Meet => RingOuterVerdict::Contact(RingContact::EdgesMeet {
-                        ring_edge,
-                        outer_edge,
-                    }),
-                    EdgePair::Unsure(source) => RingOuterVerdict::Escalated(source),
-                },
-                _ => spans_meet(r, o, band),
-            };
-            match found {
-                RingOuterVerdict::Disjoint => {}
-                RingOuterVerdict::Contact(_) => return found,
-                RingOuterVerdict::Escalated(_) | RingOuterVerdict::Unread(_) => {
-                    undecided.get_or_insert(found);
-                }
-            }
-        }
-    }
-    undecided.unwrap_or(RingOuterVerdict::Disjoint)
+    let pairs = ring_edges
+        .iter()
+        .flat_map(|r| outer_edges.iter().map(move |o| (r, o)));
+    RingOuterVerdict::of_pairs(pairs.map(|(r, o)| match (r.segment, o.segment) {
+        (Some(rseg), Some(oseg)) => match segments_meet(rseg, oseg, normal, band) {
+            EdgePair::Apart => RingOuterVerdict::Disjoint,
+            EdgePair::Meet => RingOuterVerdict::Contact(RingContact::EdgesMeet {
+                ring_edge: r.edge,
+                outer_edge: o.edge,
+            }),
+            EdgePair::Unsure(source) => RingOuterVerdict::Escalated(source),
+        },
+        _ => spans_meet(r, o, band),
+    }))
 }
 
 /// **The carriers check 9 hands to [`geom_brep::curve_pair::meet`]**. An
@@ -19189,6 +19191,50 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// **A pair of edges whose reading did not finish refuses the face**,
+    /// wherever it stands among pairs read apart, and a contact past it is
+    /// still the answer.
+    #[test]
+    fn an_unread_pair_refuses_its_two_loops() {
+        use geom_brep::curve_pair::{MeetFault, MeetUnread};
+        let why = MeetUnread::of(MeetFault::Unwalked(geom::PieceWalkRefusal::Exhausted)).unwrap();
+        let (face, ring, other) = (FaceKey::default(), LoopKey::default(), LoopKey::default());
+        let apart = || RingOuterVerdict::Disjoint;
+        let unread = || RingOuterVerdict::Unread(why);
+        let contact = || {
+            RingOuterVerdict::Contact(RingContact::EdgesMeet {
+                ring_edge: EdgeKey::default(),
+                outer_edge: EdgeKey::default(),
+            })
+        };
+        for at in 0..3 {
+            let loops = || {
+                let mut pairs = [apart(), apart(), apart()];
+                pairs[at] = unread();
+                RingOuterVerdict::of_pairs(pairs)
+            };
+            assert!(
+                matches!(
+                    loops().against_outer(face, ring),
+                    Some(ValidationError::RingContactUnread { why: got, .. }) if got == why
+                ),
+                "unread at {at}"
+            );
+            assert!(
+                matches!(
+                    loops().against_ring(face, ring, other),
+                    Some(ValidationError::RingPairContactUnread { why: got, .. }) if got == why
+                ),
+                "unread at {at}, two rings"
+            );
+        }
+        let past = RingOuterVerdict::of_pairs([unread(), contact()]);
+        assert!(matches!(past, RingOuterVerdict::Contact(_)));
+        let clear = || RingOuterVerdict::of_pairs([apart(), apart()]);
+        assert!(clear().against_outer(face, ring).is_none());
+        assert!(clear().against_ring(face, ring, other).is_none());
     }
 
     /// **A lone-vertex ring on an ellipse arc of its outer loop meets
