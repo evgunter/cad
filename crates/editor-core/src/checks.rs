@@ -2161,7 +2161,8 @@ pub fn subject_body<P, T: topo::AtRestPolicy + Decide>(
     let (node, port) = doc.defined_by(read)?;
     let value = match ev.stand(node).ok()? {
         crate::eval::Stand::Family(family) => family.members.at(member)?,
-        crate::eval::Stand::Value(value) => Some(value).filter(|_| member.is_empty())?,
+        crate::eval::Stand::Value(value) if member.is_empty() => value,
+        crate::eval::Stand::Value(_) => return None,
     };
     product::sources_of(value)?
         .into_iter()
