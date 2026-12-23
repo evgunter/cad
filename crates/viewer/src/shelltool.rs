@@ -256,6 +256,11 @@ impl ShellTool {
         self.target.as_ref().map(|held| held.at)
     }
 
+    /// Its node, as the document last spoke it.
+    pub(crate) fn spoken_target(&self) -> Option<&SpokenNode> {
+        self.target.as_ref().map(|held| &held.node)
+    }
+
     /// The held faces' names, in designation order: what the commit
     /// opens.
     pub fn faces(&self) -> Vec<StableName> {

@@ -2644,7 +2644,10 @@ fn one_key<T: Decide>(
 ) -> Result<bool, ChartRegionError> {
     let fa = body_a.face(face_a).ok_or(ChartRegionError::Corrupt)?;
     let fb = body_b.face(face_b).ok_or(ChartRegionError::Corrupt)?;
-    Ok(std::ptr::eq(body_a, body_b) && fa.record().surface == fb.record().surface)
+    Ok(Body::one_surface_record(
+        (body_a, fa.record().surface),
+        (body_b, fb.record().surface),
+    ))
 }
 
 /// Exact-bit equality of two scalars through their brackets: both
@@ -2664,7 +2667,7 @@ fn exact_pair<T: Bounds>(a: T, b: T) -> bool {
 /// takes the typed divergence, which costs nothing the arm gate would
 /// not refuse anyway. Different kinds are never identical.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-pub(crate) fn surface_bits_equal<T: Decide + Bounds>(a: &Surface<T>, b: &Surface<T>) -> bool {
+fn surface_bits_equal<T: Decide + Bounds>(a: &Surface<T>, b: &Surface<T>) -> bool {
     use geom::SurfacePairing as P;
     match a.paired_with(b) {
         P::KindsDiffer => false,
@@ -2821,7 +2824,9 @@ fn loop_uv_polygon<T: Decide + Bounds>(
             .as_ref()
             .and_then(|(lift, rows)| Some((lift, rows[i]?)));
         let entry = if let Some((cache, (lift, row))) = body.pcurve(he).zip(row) {
-            let image = &lift.rows()[row].pcurve;
+            // A fit read beside its deck element is a net, which no
+            // straight-segment read takes: its form refuses as one.
+            let image = lift.rows()[row].image.stored_form();
             axes.push(held_axis(image));
             pcurve_entry(image, cache.params(), forward, Some(lift.joint_point(row)))
                 .map_err(refuse)?

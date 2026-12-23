@@ -99,17 +99,18 @@ fn ball_inside_the_prism(c: [f64; 3], inside: f64) -> f64 {
 /// The volume half-width each run of
 /// [`a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest`]
 /// that measures reads, at ε `1e-9` and `1e-6`, measured in debug on
-/// `sectarms/join-spline-edge-in-face`. Either union and the prism less
-/// the ball read one enclosure each; the prism's first order reads one
-/// about twenty times the ball's first, on the flat wall, and forty on
-/// the flared one.
+/// main at `a886bc7eedc` and on `sectarms/trim-piece-degree-pad`, which
+/// read every width to the bit. Either union and the prism less the ball
+/// read one enclosure each. On the flat wall the prism's first order
+/// reads the wider one and the ball's the narrower; on the flared wall
+/// the two swap.
 const BALL_ROW_PAD: [(&str, [f64; 2]); 6] = [
-    ("the flat wall: prism ∪ ball", [6.30e-6, 1.49e-4]),
-    ("the flat wall: ball ∪ prism", [3.15e-7, 7.49e-6]),
-    ("the flat wall: prism ∖ ball", [6.30e-6, 1.49e-4]),
-    ("the flared wall: prism ∪ ball", [1.03e-5, 2.56e-4]),
-    ("the flared wall: ball ∪ prism", [2.59e-7, 6.63e-6]),
-    ("the flared wall: prism ∖ ball", [1.03e-5, 2.56e-4]),
+    ("the flat wall: prism ∪ ball", [1.10e-6, 3.85e-5]),
+    ("the flat wall: ball ∪ prism", [1.22e-11, 2.43e-8]),
+    ("the flat wall: prism ∖ ball", [1.10e-6, 3.85e-5]),
+    ("the flared wall: prism ∪ ball", [9.61e-11, 2.86e-7]),
+    ("the flared wall: ball ∪ prism", [4.31e-8, 1.74e-6]),
+    ("the flared wall: prism ∖ ball", [9.61e-11, 2.86e-7]),
 ];
 
 /// Four times run `what`'s [`BALL_ROW_PAD`] at `eps`, where one was
