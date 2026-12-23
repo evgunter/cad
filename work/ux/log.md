@@ -4325,3 +4325,17 @@ round after the review myself. The report is `reviews/10006.md` on
   moves when it comes or goes.
 - New rows: `a-failure-callout-is-drawn-over-the-axes-and-the-scale-bar`,
   `split-and-mirror-do-not-draw-the-plane-they-take`.
+
+**13:19Z. The menus by keyboard, and a driver that refuses a greyed control**
+(PR 10089; my own read of the diff: every menu goes through one door, and a
+test over the source holds that). `Tab` reaches a menu's first entry,
+`Enter` on it closes the menu, and taking a tool's offer from the keyboard
+puts the keyboard on the commit.
+
+- The script driver's `click` now fails on a greyed control, and says why it
+  is greyed. Three tests had pressed one unnoticed. One of them undid with
+  Ctrl+Z, which the app did not have, so that arm had tested nothing.
+- A menu inside a menu still has the empty stop
+  (`a-menu-in-a-menu-has-an-empty-tab-stop`).
+- The hand to the commit has no test of its own for a pattern's member, nor
+  for a split's half outside the Boolean tool. They use the same door.
