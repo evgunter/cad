@@ -826,8 +826,8 @@ impl NearPiece {
     /// The factor is a choice. A line whose length is decided within it has
     /// its direction within that factor, and the hull of a shorter one is
     /// no longer than its ends' enclosures are wide, to that factor. A
-    /// factor of three already reads a segment three lengths wide
-    /// (`path_rows`).
+    /// factor of three already lets a line read nearly three lengths past
+    /// its ends (`path_rows`).
     pub(crate) fn chord(ends: [Point3<Interval>; 2]) -> (Self, Point3<Interval>) {
         use geom_core::spline::SpanLocate as _;
         let (dir, length) = geom_core::UnitVec3::chord(ends[1] - ends[0]);

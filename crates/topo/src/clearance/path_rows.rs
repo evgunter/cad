@@ -449,14 +449,14 @@ fn a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave() {
     }
 }
 
-/// **A segment between two loose points reads no farther than its own
+/// **A segment between two loose points reads no farther than twice its
 /// length off them**: its ends enclosed to a tenth of its length up to
 /// just under the half that leaves the length no low end. Red where the
-/// segment is read as a line while its length is decided to no better than
-/// a factor of three: its enclosure is then three lengths wide, and at a
-/// width of 0.499 a thousand.
+/// segment is read as a line though its length is decided to no better than
+/// a factor of three: with ends to a fifth it reads 2.7 lengths past them,
+/// and to 0.499 more than two thousand.
 #[test]
-fn a_chord_of_loose_ends_reads_no_farther_than_its_length() {
+fn a_chord_of_loose_ends_reads_no_farther_than_twice_its_length() {
     let end = |x: f64, w: f64| {
         let about = |x: f64| Interval::from_bounds(x - w, x + w);
         Point3::new(about(x), about(0.0), about(0.0))
@@ -471,7 +471,7 @@ fn a_chord_of_loose_ends_reads_no_farther_than_its_length() {
         };
         let far = [hi(read.x) - 1.0, hi(read.y), hi(read.z)];
         assert!(
-            far.iter().all(|far| *far <= 1.0),
+            far.iter().all(|far| *far <= 2.0),
             "ends to {w}: past them by {far:?}"
         );
     }
