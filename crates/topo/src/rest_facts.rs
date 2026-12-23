@@ -1376,6 +1376,7 @@ pub(crate) struct FaceFacts<'a, T: geom_core::Real> {
     /// No reading of a face takes it yet; compared, so that one that does
     /// finds a carried answer given on the same.
     closes: BTreeMap<EdgeKey, geom_brep::contact::CreaseCloses>,
+    tied_faces: BTreeMap<VertexKey, Vec<&'a TiedFaces<T>>>,
 }
 
 impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
@@ -1397,6 +1398,7 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             vertices_on_plane,
             end_pins,
             closes,
+            tied_faces,
             // Read as the names of the face's own cells
             // (`clearance::PointTies`), never as a fact of the face; the
             // carry leaves out each face that reads one
@@ -1424,6 +1426,12 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             edges_along: (vertices.iter())
                 .filter_map(|&v| Some((v, edges_along.get(v)?.as_slice())))
                 .collect(),
+            tied_faces: (vertices.iter())
+                .filter_map(|&v| {
+                    let of: Vec<_> = tied_faces.get(v)?.iter().filter(|t| t.faces().contains(&face)).collect();
+                    (!of.is_empty()).then_some((v, of))
+                })
+                .collect(),
             on_plane: on_plane.get(face),
             vertices_on_plane: vertices_on_plane.get(face),
         }
@@ -1432,6 +1440,14 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
     /// [`Tier3Facts::class`]; `None` for an edge the face was not made over.
     pub(crate) fn class(&self, edge: EdgeKey) -> Option<EdgeClass> {
         self.classes.get(&edge).copied()
+    }
+
+    pub(crate) fn tied_faces(&self, vertex: VertexKey) -> &[&'a TiedFaces<T>] {
+        self.tied_faces.get(&vertex).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn closes(&self, edge: EdgeKey) -> Option<geom_brep::contact::CreaseCloses> {
+        self.closes.get(&edge).copied()
     }
 
     /// [`Tier3Facts::edge_run`] of the face.
@@ -1512,7 +1528,11 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
             vertices_on_plane,
             end_pins,
             closes,
+            tied_faces,
         } = self;
+        if !(tied_faces.is_empty() && other.tied_faces.is_empty()) {
+            return false;
+        }
         let held = |a: Option<&HeldResidual<T>>, b: Option<&HeldResidual<T>>| match (a, b) {
             (None, None) => true,
             (Some(a), Some(b)) => match (T::held(a), T::held(b)) {

@@ -2861,7 +2861,7 @@ fn embedding_refusals(face: FaceKey) -> Vec<(&'static str, crate::clearance::Eng
             R::TurnContradicted {
                 a: face,
                 b: face,
-                edge: crate::entity::EdgeKey::default(),
+                shared: SharedCell::Edge(crate::entity::EdgeKey::default()),
             },
         ),
         (

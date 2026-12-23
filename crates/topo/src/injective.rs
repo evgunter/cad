@@ -1619,7 +1619,6 @@ impl Facts {
                     let pairs: Vec<TiedPair> = kept
                         .tied_faces(v)
                         .iter()
-                        .filter(|t| t.faces().contains(&face))
                         .map(|t| TiedPair {
                             faces: t.faces(),
                             edges: t.edges(),

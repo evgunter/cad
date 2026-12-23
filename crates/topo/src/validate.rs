@@ -13882,6 +13882,7 @@ where
 fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'static, str> {
     use crate::clearance::{CellBudget, EngineRefusal as R};
     match refusal {
+        R::ReadingsDisagree { .. } => "two readings of one corner disagree".into(),
         R::Sliver { .. } => "a separation sits wholly inside the band".into(),
         R::Budget {
             stop: CellBudget::Depth { max_cell_depth },
