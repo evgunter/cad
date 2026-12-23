@@ -7065,6 +7065,42 @@ mod tests {
         assert!(against > 0, "no polygon folds over");
     }
 
+    /// **A loop smaller than its own slack winds no way it can prove.** A
+    /// square of area `1e-6`, walked either way: its winding is proved
+    /// until the vertex pad, or the closure's gap over its height, reaches
+    /// that area.
+    #[test]
+    fn a_loop_within_its_slack_proves_no_winding() {
+        let (lo, hi) = (0.5, 0.501);
+        let square = [(lo, lo), (hi, lo), (hi, hi), (lo, hi)];
+        let (area, side) = ((hi - lo) * (hi - lo), hi - lo);
+        for back in [false, true] {
+            let mut corners = square;
+            if back {
+                corners.reverse();
+            }
+            let chords: Vec<TrimChord> = (0..4)
+                .map(|i| iso(corners[i], corners[(i + 1) % 4]))
+                .collect();
+            let cells = trim_cells(&chords, IMAGE_INIT_PIECES).unwrap();
+            let read = |vertex: f64, gap: f64| Winding::of(&cells, vertex, gap).0;
+            let (under, over) = (0.4, 1.1);
+            for (vertex, gap, proved) in [
+                (0.0, 0.0, true),
+                (under * area, under * side, true),
+                (over * area, 0.0, false),
+                (0.0, over * side, false),
+                (0.6 * area, 0.6 * side, false),
+            ] {
+                assert_eq!(
+                    read(vertex, gap),
+                    proved.then_some(!back),
+                    "back {back}, vertex pad {vertex}, gap {gap}"
+                );
+            }
+        }
+    }
+
     /// **A thin region far along its chart winds as it winds.** Slivers
     /// `1e-10` to `1e-8` on a side near `(0.9, 0.9)`, whose shoelace about
     /// the chart's origin is all rounding.

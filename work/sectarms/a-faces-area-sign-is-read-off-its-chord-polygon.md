@@ -40,9 +40,10 @@ of the images: their signed chart area, enclosed with every lune and the
 closure counted. A level that does not prove it reads the area as the
 magnitude of Green's sum, which holds the area whichever way the loop
 winds. The rows are `a_folded_polygon_turns_no_area_over` and
-`folded_polygons_areas_are_held`. No body was found
-that reaches the body-level reading above: the review's two attempts
-(2026-12-23) are a wall split by a folded strip, which `mef` refuses to
-build on a spline face (`PcurveMint { SplineChart }`), and a thin plate
-under a V-shaped top, whose surface area and volume hold their closed forms
-at ε 1e-9 on main and on this branch.
+`folded_polygons_areas_are_held`. No body reaches the
+body-level reading above, as far as the review could build one
+(2026-12-23). `mef` refuses to split a spline wall by a folded strip
+(`PcurveMint { SplineChart }`). Four thin plates under a V-shaped top hold
+their closed-form area and volume, at ε 1e-9 on main and at 1e-9 and 1e-12
+on this branch; main refuses them at 1e-12, on the span limit. That is no
+proof: an imported edge with an uneven parametrization was not tried.

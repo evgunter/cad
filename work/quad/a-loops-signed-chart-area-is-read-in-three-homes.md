@@ -30,6 +30,11 @@ is the face's orientation question. It has three spellings:
 - `topo::props::quad_lane`'s `Turn`: the rectangle lane's way round its
   trim rectangle, read off the sides' held lines.
 
+None of the three takes its sign off a chord polygon alone (read
+2026-12-23). `chart_side` pays each curved piece's lune, and `Winding` pays
+the lunes, the vertex pads and the closing gap. `Turn` reads exact sides:
+each image is held to one chart line, so it is its own chord.
+
 One pair is still spelled twice inside `topo`, below the shared
 decision: `loop_winding`'s `SegmentQ::term` (a planar spline edge's
 bulge enclosure and its length) and `spline_trim`'s `area_terms` (a
