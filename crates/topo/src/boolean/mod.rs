@@ -642,6 +642,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "curve_face_end_run_off"
         | "curve_face_end_run_at"
         | "curve_face_end_run_nearest"
+        | "curve_face_end_run_apex"
         | "curve_face_end_run_off_axis"
         | "curve_face_end_run_plane" => {
             CrossingDecision::OnEdge.subject()

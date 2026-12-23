@@ -9,7 +9,8 @@ use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
 use super::carrier_distance::{Between, Run, RunReading, between, run_on, run_reading};
-use super::{OnSpan, Pose, cross};
+use super::pose::{PoseRefusal, PoseRung};
+use super::{CrossWhy, OnSpan, Pose, cross};
 use crate::curve_pair::{Span, SpanEnd};
 
 const HALF_ANGLES: [f64; 3] = [0.2, 0.7, 1.3];
@@ -28,7 +29,7 @@ fn frame() -> Frame<f64> {
 fn cone(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(half_angle, Tol::witness()),
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -74,13 +75,14 @@ fn rises_to(surface: &Surface<f64>, c: &Curve3<f64>, (from, way): (f64, f64), of
 /// inside the span where neither end is**: touches at 0.1, 1 and 10 m of
 /// slant on both nappes of cones of 0.2, 0.7 and 1.3 rad, at slopes of
 /// `1e-2` to `0.7` off the ruling, each end `0.3ε`, `0.9ε`, `30ε` or
-/// `1000ε` off.
+/// `1000ε` off. A touch whose own curvature is in the band refuses on a
+/// rung of its pose, and fewer than a quarter do at any ε.
 ///
 /// Mutant: a line's run on a cone unread, red (`Inside` at every end).
 #[test]
 fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
     let eps = band().zero();
-    let (mut joined, mut inside) = (0, 0);
+    let (mut joined, mut inside, mut open) = (0, 0, 0);
     for half_angle in HALF_ANGLES {
         let surface = cone(half_angle);
         for (way, slant) in [(1.0, 0.1), (-1.0, 1.0), (1.0, 10.0)] {
@@ -93,8 +95,25 @@ fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
                         let label = format!(
                             "{half_angle} rad, nappe {way}, slant {slant}, slope {s}, ends {near}ε and {far}ε, {flip}"
                         );
-                        let found = cross(&Span::new(&c, (a.min(b), a.max(b))), &surface, band())
-                            .unwrap_or_else(|refused| panic!("{label}: {:?}", refused.windows));
+                        let span = Span::new(&c, (a.min(b), a.max(b)));
+                        let found = match cross(&span, &surface, band()) {
+                            Ok(found) => found,
+                            Err(refused) => {
+                                let refused = refused.windows;
+                                let in_band = refused.iter().all(|w| {
+                                    matches!(
+                                        w.why,
+                                        CrossWhy::Pose(PoseRefusal::InBand {
+                                            rung: PoseRung::Kappa | PoseRung::ConeLead,
+                                            ..
+                                        })
+                                    )
+                                });
+                                assert!(in_band, "{label}: {refused:?}");
+                                open += 1;
+                                continue;
+                            }
+                        };
                         assert!(matches!(found.pose, Pose::Tangent(_)), "{label}: {found:?}");
                         let [meeting] = found.meetings.as_slice() else {
                             panic!("{label}: one meeting, got {:?}", found.meetings);
@@ -114,7 +133,12 @@ fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
             }
         }
     }
-    assert!(joined > 0 && inside > 0, "{joined} joined, {inside} inside");
+    let all = joined + inside + open;
+    assert!(4 * open < all, "{open} of {all} touches refused");
+    assert!(
+        joined > all / 3 && inside > all / 5,
+        "{joined} joined, {inside} inside of {all}"
+    );
 }
 
 /// **A run between two ends on a cone is off where it dips off between
@@ -172,6 +196,8 @@ fn a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other() {
 ///   and back to it: on;
 /// - along that ruling moved `9Kε` off, square to the cone: off, though
 ///   nothing between its ends is read but the apex's plane;
+/// - along a line leaning a fiftieth off a ruling, for `5ε` from the apex:
+///   on;
 /// - along the axis from the apex, whose ends alone are on: off;
 /// - along a line square to the axis at the apex: off a metre out.
 ///
@@ -206,6 +232,20 @@ fn a_run_through_the_apex_is_read_on_both_nappes() {
                 (RunReading::Off, false),
                 "{half_angle} rad, {run:?}, moved off"
             );
+        }
+        // Off the ruling by a tenth of a band's zero over a run a few long,
+        // steeper than it and less steep: neither end is told from the
+        // apex's plane.
+        for lean in [-0.02, 0.0, 0.02] {
+            let d = UnitVec3::squared(ruling + normal * lean);
+            for end in [-5.0, 5.0] {
+                let run = (0.0, end * band().zero());
+                let short = read(&Curve3::line(apex, d), run);
+                assert_eq!(
+                    short, on,
+                    "{half_angle} rad, {lean} off the ruling, {run:?}"
+                );
+            }
         }
         // Both ends within the cone's reach of the apex, and the axis run
         // inside the nappe between them.

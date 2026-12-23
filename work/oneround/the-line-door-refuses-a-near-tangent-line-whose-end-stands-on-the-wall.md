@@ -39,6 +39,8 @@ The line door should decide these ends and find the end's meeting, rather than r
 
 ## Closed
 
-By the first route, for every line on a plane, a cylinder or a sphere. The distance along the line is convex, so its ends and its nearest point decide the run (`carrier_distance::line_run`). The smallest body's span answers the start's meeting. The 6,048 spans answer 5,760, each by the closed form; the other 288, at slope 1e-3 on a wall of 1 cm, have a touch whose own curvature is in the band's gap.
+By the first route, for every line on a plane, a cylinder or a sphere. The distance along the line is convex, so its ends and its nearest point decide the run (`carrier_distance::ConvexLine`). The smallest body's span answers the start's meeting. The 6,048 spans answer 5,760, each by the closed form; the other 288, at slope 1e-3 on a wall of 1 cm, have a touch whose own curvature is in the band's gap.
+
+Readings move beside the touches. A crossing that hugs the wall to both ends of its span is no longer the near end's, since both runs are certified and C5 gives such a root to neither: `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md` has the two shapes. In the review's 131 body pairs (786 ops) no op moves between built and refused, and 16 pairs refuse with another variant.
 
 A line on a cone has no run reading, and drops an end's meeting without a refusal: `a-line-beside-its-touch-on-a-cone-reads-no-meeting-at-the-end`.
