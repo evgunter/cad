@@ -1375,15 +1375,15 @@ impl Places {
     }
 
     /// **The leave of an edge that runs off the face over `piece`**, where
-    /// its last foot is decided off the face. The guess before took each
+    /// its last foot is not placed on the face. The guess before took each
     /// foot for a point of the face ([`Feet::apart`]), so it passed the
     /// trim by. Past the trim the trim is the face's nearest, so the leave
     /// is the trim's own, looked for from the piece's far end inward: a step
     /// of the distance to the trim never passes it.
     ///
     /// Asked once for a head, of the first failed piece that ends at its goal
-    /// and starts past the band of the trim. `None` where the foot is not decided off the face
-    /// there, or [`LEAVE_STEPS`] steps do not come to the trim.
+    /// and starts past the band of the trim. `None` where the edge is not off
+    /// the face there, or [`LEAVE_STEPS`] steps do not come to the trim.
     fn run_off(
         &mut self,
         feet: &mut Feet<'_>,
@@ -1399,11 +1399,11 @@ impl Places {
         }
         self.asked_off = true;
         let (level, give) = (head_level(band), SHARE * slack(band));
-        let mut off_face = |feet: &mut Feet<'_>, t: f64| {
+        let mut side = |feet: &mut Feet<'_>, t: f64| {
             feet.at(t, &[])
-                .is_some_and(|foot| region.side(w, foot.at) == CellRegion::Outside)
+                .map_or(CellRegion::Undecided, |foot| region.side(w, foot.at))
         };
-        if !off_face(feet, far) {
+        if side(feet, far) == CellRegion::Inside {
             return None;
         }
         let mut t = far;
@@ -1418,7 +1418,11 @@ impl Places {
                 return None;
             }
         }
-        if !(feet.off_trim(boundary, t, f64::INFINITY) <= level && off_face(feet, t)) {
+        // Off the face for certain, or past the band of its foot as well: a
+        // spline's foot is held to its domain, whose end is the face's too.
+        let off =
+            side(feet, t) == CellRegion::Outside || feet.apart(boundary, t) >= band.escalate();
+        if !(off && feet.off_trim(boundary, t, f64::INFINITY) <= level) {
             return None;
         }
         // Back over the trim, to where it lets go on the face's side.
