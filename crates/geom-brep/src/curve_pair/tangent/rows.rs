@@ -15,10 +15,15 @@ struct Lane<T> {
 }
 
 type Side<T> = (Curve3<T>, (f64, f64));
-/// A gap inside the band's zero.
-const GAP: f64 = 5e-10;
-/// The angle, in radians, two curves pass each other at.
-const SHALLOW: f64 = 1e-3;
+/// A gap inside the band's zero: half of it.
+fn gap() -> f64 {
+    Tol::witness().eps() / 2.0
+}
+/// The angle, in radians, two curves pass each other at, its square two
+/// thousand gaps.
+fn shallow() -> f64 {
+    (2e3 * gap()).sqrt()
+}
 
 type Pair<T> = (Side<T>, Side<T>);
 
@@ -159,19 +164,19 @@ impl<T: geom::StoresFoot> Lane<T> {
         );
         ((upright, (-0.7, 1.0)), (flat, (-1.0, 1.5)))
     }
-    /// The unit circle, and a line [`GAP`] above its top, sliding with it.
+    /// The unit circle, and a line [`gap`] above its top, sliding with it.
     fn apart(&self) -> Pair<T> {
         let ring = self.circle((self.v)(0.0), Self::c(0.0), Self::c(1.0));
-        let over = self.at(Self::c(0.0), Self::c(1.0 + GAP), Self::c(0.0));
+        let over = self.at(Self::c(0.0), Self::c(1.0 + gap()), Self::c(0.0));
         (
             (ring, (0.6, 2.4)),
             (self.line(over, Self::dir(1.0, 0.0, 0.0)), (-1.0, 1.0)),
         )
     }
     /// A circle standing on the origin along `x`, sliding along `y`, and a
-    /// line that passes [`GAP`] above it at the angle [`SHALLOW`].
+    /// line that passes [`gap`] above it at the angle [`shallow`].
     fn passing(&self) -> Pair<T> {
-        self.passing_at(SHALLOW)
+        self.passing_at(shallow())
     }
     fn passing_at(&self, angle: f64) -> Pair<T> {
         let upright = Curve3::circle(
@@ -180,7 +185,7 @@ impl<T: geom::StoresFoot> Lane<T> {
             Size::fixture(Self::c(1.0)),
             Self::dir(0.0, 0.0, -1.0),
         );
-        let over = self.at(Self::c(0.0), Self::c(0.0), Self::c(GAP));
+        let over = self.at(Self::c(0.0), Self::c(0.0), Self::c(gap()));
         let along = Self::dir(angle.cos(), angle.sin(), 0.0);
         (
             (upright, (-0.5, 0.6)),
@@ -276,7 +281,10 @@ macro_rules! lane {
             out.sort_by(|x, y| x[0].0.total_cmp(&y[0].0));
             back.sort_by(|x, y| x[0].0.total_cmp(&y[0].0));
             for (x, y) in out.iter().flatten().zip(back.iter().flatten()) {
-                let (near, real) = ((x.1.0 - y.1.0).abs() < 1e-5, x.1.0.is_finite());
+                let (near, real) = (
+                    (x.1.0 - y.1.0).abs() < 1e-5 * x.1.0.abs().max(1.0),
+                    x.1.0.is_finite(),
+                );
                 assert!(near || !real, "operand order: {out:?} {back:?}");
             }
             out
@@ -302,8 +310,10 @@ fn slopes(read: [(&str, Vec<Read>); 2], want: &[[f64; 2]]) {
         assert_eq!(met.len(), want.len(), "{scalar}: {met:?}");
         for (m, want) in met.iter().zip(want) {
             for ((_, (lo, hi)), want) in m.iter().zip(want) {
+                // Relative past one: a shallow crossing's slope is large.
+                let of = want.abs().max(1.0);
                 assert!(
-                    lo - 1e-6 <= *want && *want <= hi + 1e-6 && hi - lo < 1e-5,
+                    lo - 1e-6 * of <= *want && *want <= hi + 1e-6 * of && hi - lo < 1e-5 * of,
                     "{scalar}: {lo}..{hi}, not {want}, of {met:?}"
                 );
             }
@@ -386,11 +396,11 @@ fn a_touch_of_the_plane_is_a_crossing_of_the_curve() {
 /// leaves out the curves' second derivatives.
 #[test]
 fn a_crossing_a_gap_apart_is_its_closest_pairs() {
-    let (sin, cos) = SHALLOW.sin_cos();
-    let det = sin * sin - GAP;
+    let (sin, cos) = shallow().sin_cos();
+    let det = sin * sin - gap();
     slopes(
         both!(passing),
-        &[[sin * cos / det, sin * (1.0 - GAP) / det]],
+        &[[sin * cos / det, sin * (1.0 - gap()) / det]],
     );
 }
 
@@ -495,8 +505,8 @@ fn an_unread_saddle_has_no_tangent() {
                 let on = Hit::On { t, margin };
                 super::meeting((&a, &b), Root::Unread, (a.carrier().eval(t), on, on), band)
             };
-            let shallow = read(SHALLOW, None);
-            [shallow, read(1e-5, Some(shallow.on_a))].map(|m| {
+            let shallow = read(shallow(), None);
+            [shallow, read((gap() / 5.0).sqrt(), Some(shallow.on_a))].map(|m| {
                 let Hit::On { t, .. } = m.on_a else {
                     panic!("the side stands")
                 };
