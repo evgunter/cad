@@ -46,3 +46,8 @@ selection stays on the pin's face, as after the boolean here. Steps in
 `the-pattern-tool-asks-nothing`.
 
 - 2026-12-23 — Re-titled and banded P1 on request in chat. The design question of an extrude that joins by default is withdrawn, per the note at the top.
+- 2026-12-23 — The fourth fix, on focus: driven again on main, a click on
+  `Commit boolean` leaves the keyboard on nothing. The outline on `Pattern
+  tool…` was the hover look of the button under the resting pointer. The
+  keyboard does pass to a button nobody reached for when a button is
+  pressed by Enter, which is `remove-loop-keeps-the-keyboard`.
