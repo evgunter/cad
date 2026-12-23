@@ -1975,3 +1975,64 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - **the tour's frames** (P2, E; two rows): letter E, no review lane, read by the orchestrator.
   - **`a-foot-on-a-spline-at-a-dual-bounds-the-carriers-speed-afresh`** (P2, E), to 9957's lane, which knows the code: letter E, no review lane, read by the orchestrator.
 - **Busy mode** is on again, so the new pull requests stay drafts and are verified locally.
+
+## 2026-12-23 09:16Z — the mean-width census is in; a second design fork
+
+- **Mean widths:** the lane's census found every site that the row names but one, and seven more. It stopped on a case that fits neither way out, a run that goes out on one edge and back on another in the same place. That case is a part of a wider one: a loop whose two sides lie within ε of each other has no direction that the geometry determines, and an operation refuses it today only because of the mean width. Read by its sign alone, it would be answered, and the boolean's door would not object.
+  - **So the unit is split by one test:** has a question about a distance already refused a sliver before the sign is read? Where one has (a profile, a chart region, a measurement), the lane builds now, a PR of its own, letter H. Where none has (the windings read while an operation builds, and tier 3's check 6), a design fork decides first: `briefs/designer-a-loops-direction.md`, three designers, drawn on `analysis/design-fork/scalar-a-loops-direction`.
+  - **Two rows split off:** a volume against a user's bound, held as `(bound − V)/A`, where two ratified clauses pull apart (it goes to designers, then to Ev); and the mesher's `chart_frame`.
+- **PR 9799:** the re-read of its fixes is APPROVE-WITH-FIXES. The certificate that the unit rests on had no row, so two rows land before the merge. The orchestrator has read the whole change.
+- **The reached cap:** the first of two designers has reported.
+- **The dual's value view** runs as a lane on the orchestrator's machine, since the account is at its limit of running sessions and 9957's lane did not wake.
+
+## 2026-12-23 09:18Z — the reached cap: both first reports are in, round 2 sent
+
+- **They agree on the cut:** a refinement that stopped paying is not a cap reached, and work that ran out while it still paid is. They agree too that raising the work allowed never exchanges one answer for another, on one standing with its own recourse, and on one factor for the run. Seven questions are left (`briefs/fork-reached-cap/round-2.md`). Both reports are on `analysis/design-fork/scalar-a-reached-cap`.
+- **The first report's side findings**, for whoever cuts the fork's first unit. Not filed as rows, since each is a reached cap that reads as something else, and the fork decides what it should say. The orchestrator has not checked them, except where it says so:
+  - `pair_section.rs` `whole_reading_refused` and `spline_implicit.rs` `crossing_refused` turn a spent budget into an unaccounted section and into a tangency;
+  - `edge_nurbs.rs` turns a spent surface inversion into an inconclusive foot point with a NaN distance;
+  - `PairBoundaryUnresolved.pieces` reports the face cap whatever the cause;
+  - `pair_section/ruling.rs`'s `COVERAGE_*` walls are read in debug builds only;
+  - `topo/src/validate.rs` exempts a spline face whose side does not read. Checked: the exemption is stated there and on `CurvedSenseInverted`, so it is not silent. A reading that ran out of work is exempt with the rest.
+
+## 2026-12-23 09:26Z — no mean-width site has a guard that holds
+
+- The lane put the sign alone in place at the sites of its first list and ran slivers through them. **None passed the test that the split rests on.** The orchestrator's split was made on the census's reading that guards were there, and the lane has corrected that reading.
+- **The profile builds now, both halves:** its simplicity pass misses two arcs that run within ε of each other between crossings (79,036 of 2,000,000 random pairs are refused by the mean width alone), so the guard is completed first and the sign follows. It is one crate and one decision, so its letter is **M, tier SINGLE** (logged before any draw), and not the H of the wider unit.
+- **The rest joins the design fork:** `chart_region`'s orientation, the `props` signs, and `face_extent`, which waits with `certify_section_area`. The same page of facts went to all three designers.
+- The lane filed two rows on its branch: a volume against a user's bound held as a mean thickness (P1, design), and the mesher's `chart_frame` (TESSLIE, P3).
+- **The reached cap:** after two rounds the designers agree on all but how the work factor reaches a loop, and whether a bound whose spending starts another construction is a cap. A closing round is out.
+
+## 2026-12-23 09:29Z — projected hull bounds split; the loop-direction reports begin
+
+- **Projected hull bounds:** the lane measured and stopped. Five of the thirteen lifts are limb 2's or run at `Interval` only, and the row's route holds there. The other eight feed the pcurve certificate's envelope, a bound held in a field where the closed-form lanes put a true `T`. That is a design question, and it waits on the row (P2; no body is wrong by it).
+  - The five are built with `certificate-bound-fields-hold-limb-bounds-as-t` in one PR, since that row's fields are where they come out. Letter M, SINGLE, as before.
+- **PR 9799:** the code is final and accepted (`c89f26ff5b`). Against main in 504 Booleans of the public door, no case is lost and 168 that main refuses now build. 60 that both refuse now say `InvalidInput` of a sound operand, through an arm that main has too: a follow-up PR of its own, letter E.
+- **Loop direction:** the first of three reports, and its addendum, are recorded on the fork's branch. EMBEDGATE's P0 `the-at-rest-gate-certifies-embedding` bears on what happens in the meantime.
+
+## 2026-12-23 09:32Z — the reached cap goes to Ev (PR 10010)
+
+- Two designers, three rounds, agreed on all of it. Four decisions are asked: what counts as a cap reached (work that ran out while refining still helped, and not a stall), that a cap never picks which answer, one work factor for the whole run, and that the document does not record it.
+- The means and the seven units are in the row's section "The design (2026-12-23)", on the PR's branch.
+- The first unit waits for the answer: it is the class, the factor and the offset fit.
+
+## 2026-12-23 10:07Z — which way a loop runs: three first reports, round 2 out
+
+- Three designers. Two read the direction at a point that the loop goes round and that stands clear of it; the third trusts the area's sign and leaves thinness to the embedding question.
+- Ev has ruled on the same question for a solid (PR 5119, DESIGN `[coincidence.booleans]`, "A shell's role is read from outside it"): an aimed ray, refusing only on a pair of faces, then the volume's sign alone. Round 2 asks each to state its answer as the plane's case of that ruling.
+- Found on the way: 24 runs in topo's slow set have a recorded tie and a definite region, and in 15 the tie's order contradicts it (one designer's partial run, not repeated). Today the geometry answers those, since the tie is read only at a Zero.
+- PR 10020 (a dual holds its value view) and the tour's frames (branch `scalar/the-tour-builds-its-frames-at-its-scalar`) are read and accepted; each merges when its lane's own list is green.
+
+## 2026-12-23 10:34Z — 9799's final report; the loop fork closes on one form
+
+- **9799** (`4b81338840`): green on its own runs, and its row is closed on the branch. Main has since changed `topo`'s containment and ray readers, so `geom-brep` and `topo` run here on the merge of the two before it lands. The follow-up for the 60 solids whose refusal blames a sound operand is letter E, and I read it.
+- **Which way a loop runs:** two of three closing reports are in. All three designers have PR 5119's form one dimension down, and one question for Ev. Its PR opens when the third is in.
+- **The tour's frames** (PR 10030): read and accepted. It merges once its suite and wall 8's 1e-6 check pass on its merge of main.
+
+## 2026-12-23 10:40Z — 9799 merged; which way a loop turns is with Ev
+
+- **9799** merged 10:39Z as `b9913ee152d`, on local evidence: its own runs on `4b81338840`, and 6,870 of 6,870 tests of `geom-brep` and `topo` on its merge of main. Its lane goes on with the wording of the 60 refusals (letter E, I read it).
+- **`a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval`** (P1, E), filed by that unit, is dispatched: letter E, no review lane, read by the orchestrator.
+- **Which way a loop turns:** agreed after three rounds, and with Ev as `[ev]` PR 10034. One question: may an operation stop, naming two edges that are too close to tell apart. The order of the work is on `a-mean-width-or-thickness-is-not-a-distance-margin`, on that branch.
+- **Its first unit waits on no answer** and is dispatched: a run that folds back on itself is known by its edges, and not by a zero area or an error's text (`scalar/a-run-that-folds-back-is-known-by-its-edges`). Letter M, SINGLE, FULL: no verdict should move, but a wrong order there puts the material on the wrong side.
+- **Filed from the designers' reports:** `a-shells-role-inside-an-operation-falls-to-its-volume-where-two-faces-touch` (P3), `whether-two-faces-share-an-area-is-held-against-epsilon-as-a-mean-width` (P2) and `a-section-strip-thinner-than-epsilon-ends-the-boolean-as-a-defect` (P2).
