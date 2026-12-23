@@ -2,10 +2,11 @@
 id: five-doc-links-in-the-viewers-app-half-do-not-resolve
 kind: issue
 title: five doc links in the viewer's app half name items that do not resolve
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P3
 cost: E
+branch: ux/foot-captions
 ---
 
 
