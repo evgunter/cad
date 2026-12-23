@@ -23,7 +23,7 @@ use eframe::egui;
 use pncad::document::VarId;
 use pncad::geom_core::Point3;
 
-use crate::camera::Camera;
+use crate::camera::{Camera, Projector};
 use crate::display::DisplayView;
 use crate::input::ViewportSize;
 use crate::pickindex::{DrawnFace, PickIndex};
@@ -53,24 +53,43 @@ struct Seen {
     spaces: BTreeMap<VarId, egui::Rect>,
 }
 
-/// A frame's camera, over the viewport `rect` of the window.
+/// A frame's camera, over the viewport `rect` of the window. Its matrix
+/// is formed once for the thousands of points a frame asks it for.
 #[derive(Clone, Copy)]
-pub(super) struct Eye<'a> {
-    pub(super) camera: &'a Camera,
-    pub(super) rect: egui::Rect,
-    pub(super) viewport: ViewportSize,
-    pub(super) pixels_per_point: f64,
+pub(super) struct Eye {
+    projector: Projector,
+    near: f64,
+    rect: egui::Rect,
+    viewport: ViewportSize,
+    pixels_per_point: f64,
 }
 
-impl Eye<'_> {
+impl Eye {
+    /// `None` where the viewport has no size, or the camera no
+    /// projection over it.
+    pub(super) fn new(
+        camera: &Camera,
+        rect: egui::Rect,
+        viewport: ViewportSize,
+        pixels_per_point: f64,
+    ) -> Option<Self> {
+        Some(Self {
+            projector: camera.projector(viewport.aspect()?).ok()?,
+            near: camera.near(),
+            rect,
+            viewport,
+            pixels_per_point,
+        })
+    }
+
     /// How far past the near plane `p` is.
     fn past(&self, p: Point3<f64>) -> f64 {
-        (p - self.camera.eye()).dot(self.camera.forward()) - self.camera.near()
+        self.projector.depth(p) - self.near
     }
 
     /// Where `p`, past the near plane, is on the window, in points.
     fn at(&self, p: Point3<f64>) -> Option<egui::Pos2> {
-        let ndc = self.camera.project(p, self.viewport.aspect()?).ok()??;
+        let ndc = self.projector.project(p).ok()??;
         let px = self.viewport.cursor_of([ndc[0], ndc[1]])?;
         Some(on_screen(self.rect, px, self.pixels_per_point))
     }
@@ -148,7 +167,7 @@ impl Eye<'_> {
 
 /// What the picture shows of `index` under `display`, `None` where no
 /// space needs saying.
-fn seen(index: &PickIndex, display: &DisplayView, eye: Eye<'_>) -> Option<Seen> {
+fn seen(index: &PickIndex, display: &DisplayView, eye: Eye) -> Option<Seen> {
     if !index.mixes_spaces(display) {
         return None;
     }
@@ -187,9 +206,9 @@ fn on_screen(rect: egui::Rect, px: [f64; 2], pixels_per_point: f64) -> egui::Pos
         )
 }
 
-/// **What a caption stands clear of**: the drawn faces, boxes about what else is written over the
-/// picture, and legs (the drawn profiles and datums, which a person
-/// clicks), in points.
+/// **What a caption stands clear of**: the drawn faces, boxes about what
+/// else is written over the picture, and legs (the drawn profiles and
+/// datums, which a person clicks), in points.
 #[derive(Default)]
 struct Taken {
     faces: Vec<Face>,
@@ -210,46 +229,62 @@ impl Taken {
     }
 
     /// **Whether a caption at `at` reads as naming a body of `space`**:
-    /// one stands over its width, and no other space's body over that
-    /// width reaches down to within the caption's own height of it, or
-    /// lower. A person reads a caption as the body's it is under, and
-    /// between two nearly level either may be read.
+    /// one stands over its width less an eighth at each end, and no other
+    /// space's body over any of its width reaches down to within the
+    /// caption's own height of it, or lower. A person reads a caption as
+    /// the body's it is under: between two nearly level either may be
+    /// read, and a body over an end alone is not the one.
     ///
-    /// A body's bottom is what is drawn of it over the caption's width,
-    /// read off its triangles (`outlines`): the box about an L reaches
-    /// down where the L does not. Only the faces whose boxes could
-    /// decide it are read, and its own only as far as the first triangle
-    /// that reaches low enough.
+    /// A body's bottom is what is drawn of it there, read off its
+    /// triangles (`outlines`): the box about an L reaches down where the
+    /// L does not. A dense face has thousands, asked for in every frame,
+    /// so a face is read only where its box leaves the answer open, and
+    /// only until it is known: its own faces first, until one is clear of
+    /// every other's box, then the others that could still be as low.
     fn under(&self, at: egui::Rect, space: VarId, outlines: Outlines<'_>) -> bool {
-        let over = |own: bool| {
+        let over = |own: bool, width: egui::Rangef| {
             self.faces.iter().filter(move |face| {
                 (face.space == Some(space)) == own
                     && face.held.bottom() <= at.top()
-                    && face.held.right() > at.left()
-                    && face.held.left() < at.right()
+                    && face.held.right() > width.min
+                    && face.held.left() < width.max
             })
         };
-        let mut other = f32::NEG_INFINITY;
-        for face in over(false) {
-            if face.held.bottom() > other {
+        let width = at.x_range();
+        let middle = width.shrink(at.width() / 8.0);
+        // Lower than this, no other body can be as low.
+        let clear = over(false, width)
+            .map(|face| face.held.bottom())
+            .fold(f32::NEG_INFINITY, f32::max)
+            + at.height();
+        let mut own = f32::NEG_INFINITY;
+        for face in over(true, middle) {
+            if own > clear {
+                break;
+            }
+            if face.held.bottom() > own {
                 outlines(face, &mut |ends| {
-                    other = other.max(bottom_over(ends, at.x_range()));
-                    true
+                    let bottom = bottom_over(ends, middle);
+                    // What is out of the view above it is not over the caption.
+                    if bottom > face.held.top() {
+                        own = own.max(bottom);
+                    }
+                    own <= clear
                 });
             }
         }
-        over(true).any(|face| {
-            let mut lower = false;
-            // What is out of the view above it is not over the caption.
-            let enough = (other + at.height()).max(face.held.top());
-            if face.held.bottom() > enough {
-                outlines(face, &mut |ends| {
-                    lower = bottom_over(ends, at.x_range()) > enough;
-                    !lower
-                });
-            }
-            lower
-        })
+        let as_low = own - at.height();
+        own > f32::NEG_INFINITY
+            && !over(false, width).any(|face| {
+                let mut reaches = false;
+                if face.held.bottom() >= as_low {
+                    outlines(face, &mut |ends| {
+                        reaches = bottom_over(ends, width) >= as_low;
+                        !reaches
+                    });
+                }
+                reaches
+            })
     }
 }
 
@@ -261,6 +296,9 @@ type Outlines<'a> = &'a dyn Fn(&Face, &mut dyn FnMut(&[egui::Pos2]) -> bool);
 /// line between two of them; minus infinity where it is not over it.
 fn bottom_over(ends: &[egui::Pos2], width: egui::Rangef) -> f32 {
     let mut lowest = f32::NEG_INFINITY;
+    if ends.iter().all(|end| end.x < width.min) || ends.iter().all(|end| end.x > width.max) {
+        return lowest;
+    }
     for (i, &a) in ends.iter().enumerate() {
         for &b in &ends[i + 1..] {
             let (left, right) = if a.x <= b.x { (a, b) } else { (b, a) };
@@ -358,7 +396,7 @@ impl crate::app::ViewerBehavior<'_> {
     pub(super) fn space_captions(
         &self,
         ui: &egui::Ui,
-        eye: Eye<'_>,
+        eye: Eye,
         display: &DisplayView,
         outlines: &[[f32; 3]],
         overlays: &[egui::Rect],
@@ -587,7 +625,7 @@ mod tests {
         // The caption runs from 390 to 510.
         assert!(!stands(20.0, &[corner]), "the foot is aside");
         assert!(stands(20.0, &[]), "nothing else is over it");
-        assert!(stands(95.0, &[corner]), "the foot is over its end");
+        assert!(stands(135.0, &[corner]), "the foot is over it");
     }
 
     /// **A few points of its own body over one end of a caption do not
@@ -767,12 +805,7 @@ mod tests {
                         0.5,
                     )
                     .expect("a camera");
-                    let eye = Eye {
-                        camera: &camera,
-                        rect,
-                        viewport: size,
-                        pixels_per_point: 1.0,
-                    };
+                    let eye = Eye::new(&camera, rect, size, 1.0).expect("a view");
                     let seen =
                         super::seen(&index, &display, eye).expect("the bar is in its own space");
                     let wanted: Vec<_> = seen

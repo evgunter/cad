@@ -2133,14 +2133,11 @@ impl ViewerBehavior<'_> {
         let steps = self.step_overlay(ui, rect, viewport, pixels_per_point);
         self.stand_in_captions(ui, rect);
         self.failure_callouts(ui, rect, viewport, pixels_per_point);
-        if captioned {
+        if captioned
+            && let Some(eye) =
+                super::captions::Eye::new(self.camera, rect, viewport, pixels_per_point)
+        {
             let overlays = [self.overlays(ui, rect), steps].concat();
-            let eye = super::captions::Eye {
-                camera: self.camera,
-                rect,
-                viewport,
-                pixels_per_point,
-            };
             self.space_captions(ui, eye, &display, &outlines, &overlays);
         }
     }
