@@ -303,6 +303,8 @@ mod rv_matehead_probes;
 mod save_and_fork_doors;
 #[path = "saved_layout.rs"]
 mod saved_layout;
+#[path = "review_narrow_window.rs"]
+mod review_narrow_window;
 #[path = "scene_build.rs"]
 mod scene_build;
 #[path = "screen_view.rs"]

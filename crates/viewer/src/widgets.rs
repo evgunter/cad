@@ -7809,3 +7809,115 @@ mod sentence_tests {
         );
     }
 }
+
+/// Review of PR 10166: a losing button in a row that wraps.
+#[cfg(all(test, feature = "app"))]
+mod review_narrow_losing {
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::panic)]
+
+    use eframe::egui;
+
+    /// One frame of a row of `before` and a losing button in a column
+    /// `width` wide: the button's rows, its left edge past the column's,
+    /// its right edge past the column's, and the passes the frame took.
+    fn frame(ctx: &egui::Context, width: f32, before: &str) -> (usize, f32, f32, u64) {
+        let first = ctx.cumulative_pass_nr();
+        let edges = core::cell::Cell::new((0.0, 0.0));
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(900.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            ui.set_max_width(width);
+            super::column(ui, |ui| {
+                edges.set((ui.max_rect().left(), ui.max_rect().right()));
+                super::row(ui, |ui| {
+                    ui.label(before);
+                    super::losing(ui, "review", (), |ui| ui.button("Discard pending changes"));
+                });
+            });
+        });
+        output.textures_delta.clear();
+        let run = crate::app::drive::landed_in(&output.shapes)
+            .into_iter()
+            .find(|run| run.text.contains("Discard"))
+            .expect("the button");
+        let (left, right) = edges.get();
+        (
+            run.rows.len(),
+            run.allocated.left() - left,
+            run.allocated.right() - right,
+            ctx.cumulative_pass_nr() - first,
+        )
+    }
+
+    /// Where the row has no room left for the button it starts a line,
+    /// rather than breaking its words in what is left.
+    #[test]
+    fn a_losing_button_starts_a_line_before_it_breaks_its_words() {
+        let mut bad = Vec::new();
+        for width in (180..=320).step_by(10) {
+            let ctx = egui::Context::default();
+            for _ in 0..3 {
+                frame(&ctx, width as f32, "Close");
+            }
+            let (rows, left, past, passes) = frame(&ctx, width as f32, "a mate on it");
+            if rows > 1 || past > 1.0 {
+                bad.push(format!(
+                    "{width}: {rows} rows at {left}, {past} past, {passes}"
+                ));
+            }
+            let fresh = egui::Context::default();
+            let (rows, left, past, passes) = frame(&fresh, width as f32, "a mate on it");
+            if rows > 1 || past > 1.0 {
+                bad.push(format!(
+                    "fresh {width}: {rows} rows at {left}, {past} past, {passes}"
+                ));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// At rest it asks for no second pass, at any width.
+    #[test]
+    fn a_losing_button_at_rest_asks_for_nothing() {
+        let ctx = egui::Context::default();
+        for width in (120..=320).step_by(1) {
+            for _ in 0..2 {
+                frame(&ctx, width as f32, "a mate on it");
+            }
+            let first = frame(&ctx, width as f32, "a mate on it");
+            let again = frame(&ctx, width as f32, "a mate on it");
+            assert_eq!(first, again, "{width}");
+            assert_eq!(first.3, 1, "{width}: {first:?}");
+        }
+    }
+
+    /// How it is laid out is decided by the width, not by the widths it
+    /// has had.
+    #[test]
+    fn a_losing_button_lands_where_its_width_says() {
+        let mut bad = Vec::new();
+        for width in (120..=320).step_by(5) {
+            let mut seen = Vec::new();
+            for start in [900.0, 100.0] {
+                let ctx = egui::Context::default();
+                for _ in 0..3 {
+                    frame(&ctx, start, "a mate on it");
+                }
+                for _ in 0..2 {
+                    frame(&ctx, width as f32, "a mate on it");
+                }
+                seen.push(frame(&ctx, width as f32, "a mate on it"));
+            }
+            if seen[0] != seen[1] {
+                bad.push(format!("{width}: {seen:?}"));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+}
