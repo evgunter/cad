@@ -930,34 +930,33 @@ like follows from what a wall is:
   their inward normals. At an edge between two of them it is found again
   where the moved surfaces meet, as in the closed shell. At an edge that
   only one of them has, it ends on that face's normals there: square.
-- **`shell(B, t, open)` is the part of `B` in the wall of the faces not
+- **`shell(B, t, open)` is the wall of the faces of `B` that are not
   opened.** With none opened, that is the closed shell.
 
-Nothing here asks whether two faces meet smoothly, or at what angle:
+An opened face is not read at all, so nothing asks whether two faces meet
+smoothly, or at what angle:
 
-- Where a kept face meets an opened one at more than 90°, measured
-  through the material, the wall's square end lies inside the body, and
-  nothing is left of the opened face beside it. An edge where the two
-  run smoothly into each other (180°) is one of these.
-- Where they meet at less than 90°, the square end would stand out of the
-  body. The body cuts it off, and a strip of the opened face is left as
-  the rim.
-- At 90° the two are the same rim, so the shape changes continuously
-  through it.
+- The rim is always at right angles to its wall. It lies in the opened
+  face only where the two faces meet at 90°. Where a mouth narrows, its
+  inner edge lies below the opened face, and where a mouth widens, above
+  it, outside `B`. A flat rim is a second step, a cut by a plane.
+- Where two walls that lean differently meet at the rim, their ends stand
+  at different heights, and a small face along the joint between the two
+  closes the step.
 - An edge between two opened faces bounds no wall, and is gone from the
   result.
 
-A flat rim on a mouth that narrows is a second step, a cut by a plane.
-The result is as closed as any body. What opens is the shape, and not
-the topology.
+**One routine makes a set of faces thick**, and shell is its caller. Any
+other operation that thickens faces calls the same one. The result is as
+closed as any body. What opens is the shape, and not the topology.
 
 *Not yet*: the square end. The cavity is made closed first, and the
 opened face's side of it is moved back out to that face, so every rim
 lies in the opened face, one that has no such rim refuses, and an opened
 face still needs an offset of its own. An opening of several faces that
-share an edge refuses too. An edge whose angle passes through 90° along
-its length, and a square end along an edge that is neither straight nor
-a circle, will refuse at first
+share an edge refuses too. A square end along an edge that is neither
+straight nor a circle, and one that would run into another part of the
+body, will refuse at first
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns

@@ -13,8 +13,8 @@ design: true
 ## What is owed
 
 The definition is in `crates/geom-brep/README.md` (O4, *Opened*): a shell
-is the part of the body in the walls of the faces it keeps, and a wall
-ends square at its own boundary. The code never ends a wall square. It
+is the walls of the faces it keeps, and a wall ends square at its own
+boundary, whether that leaves it inside the body or outside. The code never ends a wall square. It
 makes the closed shell, moves the cavity's side of each opened face back
 out to that face, and glues the pair as a whole ring, so every rim lies in
 the opened face.
@@ -40,21 +40,25 @@ Measured at `f64` on main, 2026-12-23:
   that one face of the set has and edges that two have. An opened face
   then needs no offset of its own, so opening a round whose radius is at
   most `t` is no longer refused for that.
-- **The body trims the square ends that would stand out of it** (the
-  edges under 90°). There the rim is what the code builds today.
-- **Build the rim edge by edge round the opened region.** Whole-ring
-  gluing is the case where every edge leaves a strip.
-- **Make the rim's record a list**: for each opened face, the strips of it
-  that are left (none, one or several), and one end face for each
-  square-ended edge, named by the opened face and that edge.
-  `RimNaming` holds one annular face and one ring today, and
+- **Build the rim edge by edge round the opened region**, one end face for
+  each edge. Nothing of an opened face is left, except where an end face
+  happens to lie in it (at 90°).
+- **Close the step where two walls that lean differently meet at the
+  rim.** At a square corner between a wall that leans by 5° and one that
+  is upright, at `t = 2`, the two ends reach the joint's inner edge 0.175
+  apart. The joint is the surface through the old edge and its moved twin,
+  and the higher wall shows a triangle of it.
+- **A wall that sticks out can run into another part of the body.** The
+  opened cavity is no longer inside the body by construction, so this
+  needs a test, and refuses, typed.
+- **Make the rim's record a list**: for each opened face, one end face for
+  each edge it shares with a kept one, named by the two faces and that
+  edge. `RimNaming` holds one annular face and one ring today, and
   `docs/GUIDE.md` says that each named face becomes a rim.
-- **Say which end an edge has by its angle against 90°**, all along it. In
-  the band of 90° the two ends are the same rim to within the tolerance.
-  An edge that passes through 90° refuses, typed.
-- **Mouths that narrow change from a flat rim to a square one** (a
-  reducer's small end, a bottle, a top edge chamfered before hollowing),
-  so `docs/GUIDE.md` says so, and shows the plane cut that flattens one.
+- **A leaning wall's rim changes from flat to square**, on a mouth that
+  widens (a moulded cup with draft) and on one that narrows (a reducer's
+  small end, a bottle, a top edge chamfered before hollowing).
+  `docs/GUIDE.md` says so, and shows the plane cut that flattens one.
 - `OpenFaceChartPartial` loses its reason: two faces on one surface meet
   smoothly, so the wall ends square at the edge between them.
 - A square end along a straight or circular edge is a plane, a cylinder or
