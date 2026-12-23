@@ -5,13 +5,12 @@
 //!
 //! # What the preview rows are actually claiming
 //!
-//! `sketch::preview` runs the SAME ladder the edit door runs on
-//! commit — lower, resolve, replay, validate — and the point of the
-//! rows below is that the two cannot disagree: a walk the door
-//! refuses is a walk the preview refuses, in the same words, and a
-//! chain that previews is a chain the door accepts. That is why the
-//! ill-typed row asserts against BOTH surfaces rather than trusting
-//! one of them.
+//! `sketch::preview` runs the ladder that evaluation runs on what the
+//! document holds — resolve, replay, validate — and the point of the
+//! rows below is that the two cannot disagree: a walk that evaluation
+//! refuses is a walk the preview refuses, at the same step. That is why
+//! the ill-typed row asserts against both rather than trusting one of
+//! them.
 
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
@@ -29,7 +28,7 @@ use pncad::profile::{
     TipState, Verb,
 };
 use viewer::props::Notation;
-use viewer::session::{DocSession, Refusal, SessionOp};
+use viewer::session::{DocSession, SessionOp};
 use viewer::sketch::{self, LoopEnd, PreviewError, admits_at, preview};
 
 /// The flattening tolerance the rows read at — a tenth of a

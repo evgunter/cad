@@ -25,6 +25,8 @@ test_utils::gated_to![
     "crates/editor-core/src/trace.rs",
     "crates/editor-core/src/step_handle.rs",
     "crates/editor-core/src/edit.rs",
+    "crates/editor-core/tests/corpus/",
+    "crates/editor-core/tests/fixture/",
     "crates/editor-core/src/eval/",
     "crates/editor-core/src/persist/",
     "crates/editor-core/tests/outline_held_random.rs",
