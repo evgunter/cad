@@ -2260,3 +2260,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 ## 2026-12-23 21:53Z: PR 10173's review starts
 
 - **PR 10173** is frozen at `0ecd49c3269`, its merge with CLEAR's PR 10161 and main. CLEAR's own one-sided reading of a clearance gives way to `k_stats::decide_bound`; the author compared the two over 628 enclosures and they agree, which the review is asked to test. The reviewer drawn at 20:43Z starts on this head. The author's list runs beside it, and so do `sweep`'s slow injectivity rows, here.
+
+## 2026-12-23 21:54Z: PR 10104 owes nine slow rows on main as it is
+
+- **PR 10104's lane** finds one red of its own on `7eabfa5dc3e`, a `?` with no marker (`escalation-question-marks`), mended locally, and nine slow `editor-core` rows red: the four tilted cuts, and `revalue_corpus`'s `boss_union` and `plate_param` (both, and their `_apart_to_its_parting`) and `cut_cylinder`. Its base is older than PRs 10177 and 10148, which mended such rows, and all nine passed today on main with PR 10129. It merges main and runs them there: what is red then is its own until shown otherwise. The PR does not merge before that.
