@@ -3921,3 +3921,8 @@ rehearsed it. 9783 waits on its reviewer's neighbour cases of
 `group::held_together`. New rows: `a-failure-callout-jumps-as-the-view-moves`
 (P2, with 9837) and `a-mate-implication-row-reds-at-the-1e-12-tolerance`
 (P2, with 9810; red at the nightly's 1e-12 row).
+
+**04:45Z. 9818's camera sweep is saved**: `ux/spaces-said-reviewer-sweep`
+at e4cda7b5a7 (never merges); how to run it and move it to a new head is in
+the comment above it in `captions.rs`. It prints counts and passes whatever
+they are. 9818 itself is still stopped and waits for the user.
