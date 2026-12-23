@@ -93,7 +93,7 @@ def net(UB, KV, gt, zt):
             W.append(float(wc[i])); P.append([float(q[i]/wc[i]) for q in cols[j]])
     return [float(k) for k in K5], [float(k) for k in KV], P, W
 
-def part(eps, row, T, sign):
+def part(eps, row, T, sign, tan=False):
     UB = ['.15', '.2', '.25', '.3', '.35', '.4', '.45', '.5', '.55', '.6', '.65', '.7', '.75', '.8']
     VB = ['.025', '.075', '.125', '.175', '.225', '.375', '.525', '.675']
     KU, KV = clamped(UB, 3), clamped(VB, 3)
@@ -116,7 +116,7 @@ def part(eps, row, T, sign):
           (s, Spl(KV, [F('.8')*eps*a/vl + Hs*b for a, b in zip(lin.c, mu.c)]))]
     amp = Spl(KU, [sign*(hd*a + F('1.56')*T*eps*b) for a, b in zip(om.c, ta.c)])
     gt = [(sm, Spl(KV, [kd*x for x in lin.c])),
-          (s, Spl(KV, [T*eps*a/vl + sep*b for a, b in zip(lin.c, mu.c)])),
+          (s, Spl(KV, [T*eps*a + sep*b for a, b in zip((exact(KV, lambda v: (v/vl)**2) if tan else Spl(KV, [x/vl for x in lin.c])).c, mu.c)])),
           (Spl(KU, [-x for x in amp.c]), bt)]
     return net(UB, KV, gt, zt), dict(box=('.1', '.85', '.03', '.22'), inside=('.3', '.115'))
 def high(eps, row, sign):
@@ -128,7 +128,7 @@ def high(eps, row, sign):
     gt = [(cst(KU, 1), exact(KV, lambda v: cb*v*v)),
           (exact(KU, lambda u: -(cb*vc*vc + sign*depth)*B((u-F('.5'))/F('.05'))), exact(KV, lambda v: B((v-vc)/F('.035'))))]
     return net(UB, KV, gt, zt), dict(box=('.38', '.62', '.74', '.9'), inside=('.5', '.82'))
-def lip(eps, row, sign):
+def lip(eps, row, sign, tan=False):
     UB = ['.4', '.45', '.5', '.55', '.6']; VB = ['.05', '.2', '.35', '.5', '.65', '.8']
     KU, KV = clamped(UB, 3), clamped(VB, 3)
     cst = lambda K, x: shape(K, lambda t: mpf(x))
@@ -137,9 +137,84 @@ def lip(eps, row, sign):
     para = exact(KV, lambda v: row*eps + F('.6')*eps*v*(F('.4')-v)/F('.04'))
     c0, h = F('1e-4'), F('1.08e-2')
     zt = [(cst(KU, 1), Spl(KV, [a - F('.05')*b for a, b in zip(para.c, mu.c)]))]
-    gt = [(cst(KU, 1), cst(KV, c0)),
+    off = Spl(KV, [mpf(0), mpf(0)] + [c0]*(nb-2)) if tan else cst(KV, c0)     # tan: on the cylinder and tangent to it along the row
+    gt = [(cst(KU, 1), off),
           (exact(KU, lambda u: -sign*h*B((u-F('.5'))/F('.05'))), exact(KV, lambda v: B((v-F('.35'))/F('.15'))))]
     return net(UB, KV, gt, zt), dict(box=('.38', '.62', '.02', '.68'), inside=('.5', '.35'))
+def pocket(eps, row, sign):
+    """A slit along the rim. g = G (((u - .5)/.08)^2 + ((v - .5)/.3)^2 - 1): the wall crosses the
+    cylinder inward 0.6 eps over the row and back outward 0.3 eps over it, 1 cm deep between, and
+    in the middle of that hangs 5 cm down. The whole loop is within 0.6 eps of the end; the two
+    crossings are two sheets of the wall 0.3 eps apart. The twin is the same wall 2 cm further out."""
+    UB = ['.44', '.46', '.48', '.5', '.52', '.54', '.56']
+    VB = ['.4', '.45', '.5', '.55', '.6']
+    KU, KV = clamped(UB, 3), clamped(VB, 3)
+    cst = lambda K, x: shape(K, lambda t: mpf(x))
+    G = F('.01')
+    level = shape(KV, lambda v: row*eps + F('.6')*eps*(1 if v < F('.5') else mpf(1)/2))
+    zt = [(cst(KU, 1), level),
+          (exact(KU, lambda u: -F('.05')*B((u-F('.5'))/F('.02'))), exact(KV, lambda v: B((v-F('.5'))/F('.05'))))]
+    gt = [(exact(KU, lambda u: G*((u-F('.5'))/F('.08'))**2), cst(KV, 1)),
+          (cst(KU, 1), exact(KV, lambda v: G*((v-F('.5'))/F('.3'))**2 - (G if sign > 0 else -G)))]
+    return net(UB, KV, gt, zt), dict(box=('.38', '.62', '.1', '.9'), inside=('.5', '.5'))
+def two(eps, row, sign):
+    """Both ends of the face z in [-0.05, 0]: up 0.6 eps from the row, down to 0.9 eps over the
+    lower end, and on down to 0.3 eps over it. The loop's top is on the upper lip, its bottom on
+    the lower one."""
+    UB = ['.4', '.45', '.5', '.55', '.6']
+    VB = ['.05', '.2', '.275', '.35', '.5', '.65', '.725', '.8', '.95']
+    KU, KV = clamped(UB, 3), clamped(VB, 3)
+    cst = lambda K, x: shape(K, lambda t: mpf(x))
+    lo, c0, h = -F('.05'), F('1e-4'), F('3.65e-2')
+    top, bot = row*eps + F('.6')*eps, lo + F('.9')*eps
+    def z(t):       # by coefficient: flat enough that each lip's strand is on it
+        if t < F('.3'): return row*eps + F('.6')*eps*min(mpf(1), t/F('.175'))
+        if t < F('.7'): return top + (bot-top)*(t-F('.3'))/F('.4')
+        return bot - F('.6')*eps*(t-F('.7'))/F('.3')
+    zt = [(cst(KU, 1), shape(KV, z))]
+    gt = [(cst(KU, 1), cst(KV, c0)),
+          (exact(KU, lambda u: -sign*h*B((u-F('.5'))/F('.05'))), exact(KV, lambda v: B((v-F('.5'))/F('.225'))))]
+    return net(UB, KV, gt, zt), dict(box=('.38', '.62', '.06', '.94'), inside=('.5', '.5'))
+def round_(eps, row, sign):
+    """A loop round a patch at the end: the wall lies 2 cm under the end, and the loop is there;
+    inside the loop a flat top stands 0.6 eps over the row, and on it the wall comes back to
+    0.3 eps inside the cylinder."""
+    UB = ['.3', '.35', '.4', '.44', '.45', '.47', '.5', '.53', '.55', '.56', '.6', '.65', '.7']
+    VB = ['.3', '.35', '.4', '.44', '.45', '.47', '.5', '.53', '.55', '.56', '.6', '.65', '.7']
+    KU, KV = clamped(UB, 3), clamped(VB, 3)
+    cst = lambda K, x: shape(K, lambda t: mpf(x))
+    c0, h, low = F('1e-3'), F('1.1e-2'), F('.02')
+    flat = lambda K: shape(K, lambda t: mpf(1) if abs(t-F('.5')) < F('.07') else mpf(0))     # 1 on [.45, .55], 0 off [.35, .65]
+    big = lambda K: exact(K, lambda t: B((t-F('.5'))/F('.1')))
+    small = lambda K: exact(K, lambda t: B((t-F('.5'))/F('.03')))
+    up = low + row*eps + F('.6')*eps
+    zt = [(cst(KU, 1), cst(KV, -low)), (flat(KU), Spl(KV, [up*x for x in flat(KV).c]))]
+    gt = [(cst(KU, 1), cst(KV, c0)), (big(KU), Spl(KV, [-sign*h*x for x in big(KV).c]))]
+    if sign > 0: gt.append((small(KU), Spl(KV, [(h-c0-F('.3')*eps)*x for x in small(KV).c])))
+    return net(UB, KV, gt, zt), dict(box=('.28', '.72', '.28', '.72'), inside=('.42', '.5'))
+def lip2(eps, row, sign, both=False):
+    """`lip` (or, with `both`, `two`) with one critical point: g = G (((u - .5)/.08)^2 +
+    ((v - vc)/b)^2 - 1), an ellipse whose top is on the lip. The twin is the wall 2 cm further out."""
+    VB = ['.05', '.2', '.275', '.35', '.5', '.65', '.725', '.8', '.95'] if both else ['.05', '.2', '.35', '.5', '.65', '.8']
+    KU, KV = clamped([], 3), clamped(VB, 3)
+    cst = lambda K, x: shape(K, lambda t: mpf(x))
+    G, vc, b = F('.01'), (F('.5') if both else F('.45')), (F('.4') if both else F('.35'))
+    if both:
+        lo = -F('.05'); top, bot = row*eps + F('.6')*eps, lo + F('.9')*eps
+        def z(t):
+            if t < F('.3'): return row*eps + F('.6')*eps*min(mpf(1), t/F('.175'))
+            if t < F('.7'): return top + (bot-top)*(t-F('.3'))/F('.4')
+            return bot - F('.6')*eps*(t-F('.7'))/F('.3')
+        zs = shape(KV, z)
+    else:
+        nb = len(KV)-4
+        mu = Spl(KV, [mpf(0)]*(nb-5) + [F('.1'), F('.3'), F('.55'), F('.8'), mpf(1)])
+        para = exact(KV, lambda v: row*eps + F('.6')*eps*v*(F('.4')-v)/F('.04'))
+        zs = Spl(KV, [a - F('.05')*c for a, c in zip(para.c, mu.c)])
+    zt = [(cst(KU, 1), zs)]
+    gt = [(exact(KU, lambda u: G*((u-F('.5'))/F('.08'))**2), cst(KV, 1)),
+          (cst(KU, 1), exact(KV, lambda v: G*((v-vc)/b)**2 - (G if sign > 0 else -G)))]
+    return net([], KV, gt, zt), dict(box=('.38', '.62', '.05', '.95'), inside=('.5', '.5'))
 def cap(eps, below, sign):
     """Plane z = 1 - below eps + s (x0 - x), y = (2u - 1) W, x = x0 - 2 W v."""
     rc = sqrt(2*below*eps)
@@ -177,7 +252,7 @@ def check(net, partner, hint, n=48):
     grid's lines, bisected). `top` is the highest of them, `rest` the least phi on the rest of
     the wall off its first row."""
     S = surf(net)
-    if partner == 'cyl': f = lambda u, v: (lambda q: (sqrt(q[0]**2+q[1]**2)-1, q[2]))(S(u, v))
+    if partner.startswith('cyl'): f = lambda u, v: (lambda q: (sqrt(q[0]**2+q[1]**2)-1, q[2]))(S(u, v))
     else: f = lambda u, v: (lambda q: (sqrt(q[0]**2+q[1]**2+q[2]**2)-1, q[2]))(S(u, v))
     u1, u2, v1, v2 = [F(x) for x in hint['box']]
     us = [u1+(u2-u1)*mpf(i)/n for i in range(n+1)]; vs = [v1+(v2-v1)*mpf(j)/n for j in range(n+1)]
@@ -219,6 +294,19 @@ def cases():
             for sg in (1, -1): yield f"lip|{e}|row={r}|{'loop' if sg > 0 else 'twin'}", e, 'cyl', (lambda e=e, r=r, sg=sg: lip(F(e), F(r), sg))
         for below in ('0.9', '100'):
             for sg in (1, -1): yield f"cap|{e}|below={below}|{'loop' if sg > 0 else 'twin'}", e, 'sphere', (lambda e=e, below=below, sg=sg: cap(F(e), F(below), sg))
+    # the second batch, after the first so that its line numbers stand
+    for e in EPS:
+        for r in ROWS:
+            for sg in (1, -1): yield f"part-tan|{e}|row={r}|T=100|{'loop' if sg > 0 else 'twin'}", e, 'cyl', (lambda e=e, r=r, sg=sg: part(F(e), F(r), F(100), sg, True))
+            for sg in (1, -1): yield f"lip-tan|{e}|row={r}|{'loop' if sg > 0 else 'twin'}", e, 'cyl', (lambda e=e, r=r, sg=sg: lip(F(e), F(r), sg, True))
+        for sg in (1, -1): yield f"pocket|{e}|row=-0.9|{'loop' if sg > 0 else 'twin'}", e, 'cyl', (lambda e=e, sg=sg: pocket(F(e), F('-0.9'), sg))
+        for sg in (1, -1): yield f"two|{e}|row=-0.9|{'loop' if sg > 0 else 'twin'}", e, 'cyl:-0.05:0', (lambda e=e, sg=sg: two(F(e), F('-0.9'), sg))
+        for sg in (1, -1): yield f"round|{e}|row=-0.9|{'loop' if sg > 0 else 'twin'}", e, 'cyl', (lambda e=e, sg=sg: round_(F(e), F('-0.9'), sg))
+    # the third batch
+    for e in EPS:
+        for r in ROWS:
+            for sg in (1, -1): yield f"lip2|{e}|row={r}|{'loop' if sg > 0 else 'twin'}", e, 'cyl', (lambda e=e, r=r, sg=sg: lip2(F(e), F(r), sg))
+        for sg in (1, -1): yield f"two2|{e}|row=-0.9|{'loop' if sg > 0 else 'twin'}", e, 'cyl:-0.05:0', (lambda e=e, sg=sg: lip2(F(e), F('-0.9'), sg, True))
 if __name__ == '__main__':
     only = sys.argv[1:] and [int(x) for x in sys.argv[1:]]
     g = lambda x: mp.nstr(x, 5)
@@ -226,12 +314,12 @@ if __name__ == '__main__':
         for k, (name, es, partner, build) in enumerate(cases()):
             if only and k not in only: continue
             nt, hint = build(); c = check(nt, partner, hint)
-            end = mpf(0) if partner == 'cyl' else mpf(1)
+            end = mpf(0) if partner.startswith('cyl') else mpf(1)
             if c['loop']: c['top_over_end_in_eps'] = (c['top']-end)/F(es); c['bottom_under_end'] = end-c['bottom']
             line = f"{k}\t{name}\t" + ' '.join(f"{a}={v if isinstance(v, (bool, int)) else g(v)}" for a, v in c.items())
             print(line, flush=True); truth.write(line+'\n'); truth.flush()
             assert c['loop'] is name.endswith('loop'), name
             assert c['rest'] > 0 and (c['loop'] or c['lowest'] > 0), name
             KU, KV, P, W = nt
-            out.write('\t'.join([name, es, ' '.join(map(repr, KU)), ' '.join(map(repr, KV)), ' '.join(repr(x) for p in P for x in p), ' '.join(map(repr, W)), partner])+'\n')
+            out.write('\t'.join([name, es, ' '.join(map(repr, KU)), ' '.join(map(repr, KV)), ' '.join(repr(x) for p in P for x in p), ' '.join(map(repr, W)), partner.split(':')[0], ' '.join(partner.split(':')[1:]) or ('-1 0' if partner == 'cyl' else '0.9 inf')])+'\n')
             out.flush()

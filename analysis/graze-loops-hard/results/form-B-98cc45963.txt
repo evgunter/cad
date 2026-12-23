@@ -1,0 +1,162 @@
+0|part|1e-6|row=0|T=100|loop|false Declined(Enclosed;|32.629s|runs=3 patchdeclines=3 
+1|part|1e-6|row=0|T=100|twin|false Declined(Enclosed;|16.567s|runs=3 patchdeclines=3 
+2|part|1e-6|row=0|T=0.3|loop|false Declined(Enclosed;|33.321s|runs=3 patchdeclines=3 
+3|part|1e-6|row=0|T=0.3|twin|false Declined(Enclosed;|17.232s|runs=3 patchdeclines=3 
+4|high|1e-6|row=0|loop|false Declined(Enclosed;|18.811s|runs=3 patchdeclines=0 apart=64 of 64
+5|high|1e-6|row=0|twin|true LoopFree(;|1.2045s|runs=1 patchdeclines=0 apart=2 of 2
+6|lip|1e-6|row=0|loop|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+7|lip|1e-6|row=0|twin|NO ANSWER|120.02s|runs=0 patchdeclines=0 
+8|part|1e-6|row=0.9|T=100|loop|false Declined(Enclosed;|81.620s|runs=3 patchdeclines=3 
+9|part|1e-6|row=0.9|T=100|twin|false Declined(Enclosed;|37.679s|runs=3 patchdeclines=3 
+10|part|1e-6|row=0.9|T=0.3|loop|false Declined(Floor;|11.230s|runs=0 patchdeclines=0 
+11|part|1e-6|row=0.9|T=0.3|twin|false Declined(Floor;|6.4363s|runs=0 patchdeclines=0 
+12|high|1e-6|row=0.9|loop|false Declined(Enclosed;|19.794s|runs=3 patchdeclines=0 apart=64 of 64
+13|high|1e-6|row=0.9|twin|true LoopFree(;|1.7627s|runs=1 patchdeclines=0 apart=2 of 2
+14|lip|1e-6|row=0.9|loop|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+15|lip|1e-6|row=0.9|twin|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+16|part|1e-6|row=-0.9|T=100|loop|false Declined(Enclosed;|39.890s|runs=3 patchdeclines=3 
+17|part|1e-6|row=-0.9|T=100|twin|false Declined(Enclosed;|25.478s|runs=3 patchdeclines=3 
+18|part|1e-6|row=-0.9|T=0.3|loop|false Declined(Enclosed;|38.808s|runs=3 patchdeclines=3 
+19|part|1e-6|row=-0.9|T=0.3|twin|false Declined(Enclosed;|22.885s|runs=3 patchdeclines=3 
+20|high|1e-6|row=-0.9|loop|false Declined(Enclosed;|21.518s|runs=3 patchdeclines=0 apart=64 of 64
+21|high|1e-6|row=-0.9|twin|true LoopFree(;|2.0838s|runs=1 patchdeclines=0 apart=2 of 2
+22|lip|1e-6|row=-0.9|loop|NO ANSWER|120.02s|runs=0 patchdeclines=0 
+23|lip|1e-6|row=-0.9|twin|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+24|cap|1e-6|below=0.9|loop|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+25|cap|1e-6|below=0.9|twin|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+26|cap|1e-6|below=100|loop|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+27|cap|1e-6|below=100|twin|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+28|part|1e-9|row=0|T=100|loop|false Declined(Enclosed;|29.178s|runs=3 patchdeclines=3 
+29|part|1e-9|row=0|T=100|twin|false Declined(Enclosed;|24.455s|runs=3 patchdeclines=3 
+30|part|1e-9|row=0|T=0.3|loop|false Declined(Enclosed;|37.539s|runs=3 patchdeclines=3 
+31|part|1e-9|row=0|T=0.3|twin|false Declined(Enclosed;|24.820s|runs=3 patchdeclines=3 
+32|high|1e-9|row=0|loop|false Declined(Enclosed;|14.847s|runs=3 patchdeclines=0 apart=64 of 64
+33|high|1e-9|row=0|twin|true LoopFree(;|1.3672s|runs=1 patchdeclines=0 apart=2 of 2
+34|lip|1e-9|row=0|loop|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+35|lip|1e-9|row=0|twin|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+36|part|1e-9|row=0.9|T=100|loop|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+37|part|1e-9|row=0.9|T=100|twin|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+38|part|1e-9|row=0.9|T=0.3|loop|false Declined(Floor;|9.4113s|runs=0 patchdeclines=0 
+39|part|1e-9|row=0.9|T=0.3|twin|false Declined(Floor;|8.4843s|runs=0 patchdeclines=0 
+40|high|1e-9|row=0.9|loop|false Declined(Enclosed;|14.288s|runs=3 patchdeclines=0 apart=64 of 64
+41|high|1e-9|row=0.9|twin|true LoopFree(;|1.0221s|runs=1 patchdeclines=0 apart=2 of 2
+42|lip|1e-9|row=0.9|loop|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+43|lip|1e-9|row=0.9|twin|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+44|part|1e-9|row=-0.9|T=100|loop|false Declined(Enclosed;|31.638s|runs=3 patchdeclines=3 
+45|part|1e-9|row=-0.9|T=100|twin|false Declined(Enclosed;|19.614s|runs=3 patchdeclines=3 
+46|part|1e-9|row=-0.9|T=0.3|loop|false Declined(Enclosed;|31.052s|runs=3 patchdeclines=3 
+47|part|1e-9|row=-0.9|T=0.3|twin|false Declined(Enclosed;|20.330s|runs=3 patchdeclines=3 
+48|high|1e-9|row=-0.9|loop|false Declined(Enclosed;|15.750s|runs=3 patchdeclines=0 apart=64 of 64
+49|high|1e-9|row=-0.9|twin|true LoopFree(;|.94316s|runs=1 patchdeclines=0 apart=2 of 2
+50|lip|1e-9|row=-0.9|loop|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+51|lip|1e-9|row=-0.9|twin|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+52|cap|1e-9|below=0.9|loop|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+53|cap|1e-9|below=0.9|twin|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+54|cap|1e-9|below=100|loop|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+55|cap|1e-9|below=100|twin|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+56|part|1e-12|row=0|T=100|loop|false Declined(Enclosed;|44.149s|runs=3 patchdeclines=3 
+57|part|1e-12|row=0|T=100|twin|false Declined(Enclosed;|29.022s|runs=3 patchdeclines=3 
+58|part|1e-12|row=0|T=0.3|loop|false Declined(Enclosed;|71.799s|runs=3 patchdeclines=3 
+59|part|1e-12|row=0|T=0.3|twin|false Declined(Enclosed;|66.123s|runs=3 patchdeclines=3 
+60|high|1e-12|row=0|loop|false Declined(Enclosed;|14.546s|runs=3 patchdeclines=0 apart=64 of 64
+61|high|1e-12|row=0|twin|true LoopFree(;|.95622s|runs=1 patchdeclines=0 apart=2 of 2
+62|lip|1e-12|row=0|loop|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+63|lip|1e-12|row=0|twin|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+64|part|1e-12|row=0.9|T=100|loop|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+65|part|1e-12|row=0.9|T=100|twin|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+66|part|1e-12|row=0.9|T=0.3|loop|false Declined(Floor;|16.522s|runs=0 patchdeclines=0 
+67|part|1e-12|row=0.9|T=0.3|twin|false Declined(Floor;|7.3793s|runs=0 patchdeclines=0 
+68|high|1e-12|row=0.9|loop|false Declined(Enclosed;|12.789s|runs=3 patchdeclines=0 apart=64 of 64
+69|high|1e-12|row=0.9|twin|true LoopFree(;|1.0824s|runs=1 patchdeclines=0 apart=2 of 2
+70|lip|1e-12|row=0.9|loop|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+71|lip|1e-12|row=0.9|twin|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+72|part|1e-12|row=-0.9|T=100|loop|false Declined(Enclosed;|36.048s|runs=3 patchdeclines=3 
+73|part|1e-12|row=-0.9|T=100|twin|false Declined(Enclosed;|37.030s|runs=3 patchdeclines=3 
+74|part|1e-12|row=-0.9|T=0.3|loop|false Declined(Enclosed;|85.544s|runs=3 patchdeclines=3 
+75|part|1e-12|row=-0.9|T=0.3|twin|NO ANSWER|120.01s|runs=2 patchdeclines=2 
+76|high|1e-12|row=-0.9|loop|false Declined(Enclosed;|13.290s|runs=3 patchdeclines=0 apart=64 of 64
+77|high|1e-12|row=-0.9|twin|true LoopFree(;|.96206s|runs=1 patchdeclines=0 apart=2 of 2
+78|lip|1e-12|row=-0.9|loop|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+79|lip|1e-12|row=-0.9|twin|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+80|cap|1e-12|below=0.9|loop|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+81|cap|1e-12|below=0.9|twin|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+82|cap|1e-12|below=100|loop|NO ANSWER|120.01s|runs=0 patchdeclines=0 
+83|cap|1e-12|below=100|twin|NO ANSWER|120.00s|runs=0 patchdeclines=0 
+84|part-tan|1e-6|row=0|T=100|loop|false Declined(Enclosed;|41.250s|runs=3 patchdeclines=3 
+85|part-tan|1e-6|row=0|T=100|twin|false Declined(Enclosed;|26.827s|runs=3 patchdeclines=3 
+86|lip-tan|1e-6|row=0|loop|NO ANSWER|150.01s|runs=0 patchdeclines=0 
+87|lip-tan|1e-6|row=0|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+88|part-tan|1e-6|row=0.9|T=100|loop|false Declined(Floor;|13.674s|runs=0 patchdeclines=0 
+89|part-tan|1e-6|row=0.9|T=100|twin|false Declined(Enclosed;|29.376s|runs=3 patchdeclines=3 
+90|lip-tan|1e-6|row=0.9|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+91|lip-tan|1e-6|row=0.9|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+92|part-tan|1e-6|row=-0.9|T=100|loop|false Declined(Enclosed;|31.492s|runs=3 patchdeclines=3 
+93|part-tan|1e-6|row=-0.9|T=100|twin|false Declined(Enclosed;|17.598s|runs=3 patchdeclines=3 
+94|lip-tan|1e-6|row=-0.9|loop|NO ANSWER|150.01s|runs=0 patchdeclines=0 
+95|lip-tan|1e-6|row=-0.9|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+96|pocket|1e-6|row=-0.9|loop|true LoopFree(;|3.4814s|runs=1 patchdeclines=0 apart=12 of 12
+97|pocket|1e-6|row=-0.9|twin|true LoopFree(;|.59851s|runs=1 patchdeclines=0 apart=0 of 0
+98|two|1e-6|row=-0.9|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+99|two|1e-6|row=-0.9|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+100|round|1e-6|row=-0.9|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+101|round|1e-6|row=-0.9|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+102|part-tan|1e-9|row=0|T=100|loop|false Declined(Enclosed;|41.333s|runs=3 patchdeclines=3 
+103|part-tan|1e-9|row=0|T=100|twin|false Declined(Enclosed;|26.745s|runs=3 patchdeclines=3 
+104|lip-tan|1e-9|row=0|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+105|lip-tan|1e-9|row=0|twin|NO ANSWER|150.01s|runs=0 patchdeclines=0 
+106|part-tan|1e-9|row=0.9|T=100|loop|false Declined(Floor;|11.866s|runs=0 patchdeclines=0 
+107|part-tan|1e-9|row=0.9|T=100|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+108|lip-tan|1e-9|row=0.9|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+109|lip-tan|1e-9|row=0.9|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+110|part-tan|1e-9|row=-0.9|T=100|loop|false Declined(Enclosed;|45.567s|runs=3 patchdeclines=3 
+111|part-tan|1e-9|row=-0.9|T=100|twin|false Declined(Enclosed;|33.053s|runs=3 patchdeclines=3 
+112|lip-tan|1e-9|row=-0.9|loop|NO ANSWER|150.01s|runs=0 patchdeclines=0 
+113|lip-tan|1e-9|row=-0.9|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+114|pocket|1e-9|row=-0.9|loop|true LoopFree(;|4.3362s|runs=1 patchdeclines=0 apart=12 of 12
+115|pocket|1e-9|row=-0.9|twin|true LoopFree(;|.83406s|runs=1 patchdeclines=0 apart=0 of 0
+116|two|1e-9|row=-0.9|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+117|two|1e-9|row=-0.9|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+118|round|1e-9|row=-0.9|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+119|round|1e-9|row=-0.9|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+120|part-tan|1e-12|row=0|T=100|loop|false Declined(Enclosed;|65.194s|runs=3 patchdeclines=3 
+121|part-tan|1e-12|row=0|T=100|twin|false Declined(Enclosed;|51.421s|runs=3 patchdeclines=3 
+122|lip-tan|1e-12|row=0|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+123|lip-tan|1e-12|row=0|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+124|part-tan|1e-12|row=0.9|T=100|loop|false Declined(Floor;|10.599s|runs=0 patchdeclines=0 
+125|part-tan|1e-12|row=0.9|T=100|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+126|lip-tan|1e-12|row=0.9|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+127|lip-tan|1e-12|row=0.9|twin|NO ANSWER|150.01s|runs=0 patchdeclines=0 
+128|part-tan|1e-12|row=-0.9|T=100|loop|false Declined(Enclosed;|69.047s|runs=3 patchdeclines=3 
+129|part-tan|1e-12|row=-0.9|T=100|twin|false Declined(Enclosed;|52.142s|runs=3 patchdeclines=3 
+130|lip-tan|1e-12|row=-0.9|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+131|lip-tan|1e-12|row=-0.9|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+132|pocket|1e-12|row=-0.9|loop|true LoopFree(;|4.1252s|runs=1 patchdeclines=0 apart=12 of 12
+133|pocket|1e-12|row=-0.9|twin|true LoopFree(;|.58832s|runs=1 patchdeclines=0 apart=0 of 0
+134|two|1e-12|row=-0.9|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+135|two|1e-12|row=-0.9|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+136|round|1e-12|row=-0.9|loop|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+137|round|1e-12|row=-0.9|twin|NO ANSWER|150.00s|runs=0 patchdeclines=0 
+138|lip2|1e-6|row=0|loop|false Declined(Enclosed;|4.2355s|runs=3 patchdeclines=0 apart=0 of 0
+139|lip2|1e-6|row=0|twin|true LoopFree(;|.13974s|runs=1 patchdeclines=0 apart=0 of 0
+140|lip2|1e-6|row=0.9|loop|false Declined(Enclosed;|3.6407s|runs=3 patchdeclines=0 apart=0 of 0
+141|lip2|1e-6|row=0.9|twin|true LoopFree(;|.14310s|runs=1 patchdeclines=0 apart=0 of 0
+142|lip2|1e-6|row=-0.9|loop|false Declined(Enclosed;|3.4495s|runs=3 patchdeclines=0 apart=0 of 0
+143|lip2|1e-6|row=-0.9|twin|true LoopFree(;|.13709s|runs=1 patchdeclines=0 apart=0 of 0
+144|two2|1e-6|row=-0.9|loop|false Declined(Enclosed;|8.2707s|runs=3 patchdeclines=0 apart=0 of 0
+145|two2|1e-6|row=-0.9|twin|true LoopFree(;|.19395s|runs=1 patchdeclines=0 apart=0 of 0
+146|lip2|1e-9|row=0|loop|false Declined(Enclosed;|3.7444s|runs=3 patchdeclines=0 apart=0 of 0
+147|lip2|1e-9|row=0|twin|true LoopFree(;|.17125s|runs=1 patchdeclines=0 apart=0 of 0
+148|lip2|1e-9|row=0.9|loop|false Declined(Enclosed;|3.3194s|runs=3 patchdeclines=0 apart=0 of 0
+149|lip2|1e-9|row=0.9|twin|true LoopFree(;|.14692s|runs=1 patchdeclines=0 apart=0 of 0
+150|lip2|1e-9|row=-0.9|loop|false Declined(Enclosed;|3.3325s|runs=3 patchdeclines=0 apart=0 of 0
+151|lip2|1e-9|row=-0.9|twin|true LoopFree(;|.13736s|runs=1 patchdeclines=0 apart=0 of 0
+152|two2|1e-9|row=-0.9|loop|false Declined(Enclosed;|7.5308s|runs=3 patchdeclines=0 apart=0 of 0
+153|two2|1e-9|row=-0.9|twin|true LoopFree(;|.18811s|runs=1 patchdeclines=0 apart=0 of 0
+154|lip2|1e-12|row=0|loop|false Declined(Enclosed;|3.0570s|runs=3 patchdeclines=0 apart=0 of 0
+155|lip2|1e-12|row=0|twin|true LoopFree(;|.13407s|runs=1 patchdeclines=0 apart=0 of 0
+156|lip2|1e-12|row=0.9|loop|false Declined(Enclosed;|3.4159s|runs=3 patchdeclines=0 apart=0 of 0
+157|lip2|1e-12|row=0.9|twin|true LoopFree(;|.16247s|runs=1 patchdeclines=0 apart=0 of 0
+158|lip2|1e-12|row=-0.9|loop|false Declined(Enclosed;|3.2681s|runs=3 patchdeclines=0 apart=0 of 0
+159|lip2|1e-12|row=-0.9|twin|true LoopFree(;|.15899s|runs=1 patchdeclines=0 apart=0 of 0
+160|two2|1e-12|row=-0.9|loop|false Declined(Enclosed;|8.9298s|runs=3 patchdeclines=0 apart=0 of 0
+161|two2|1e-12|row=-0.9|twin|true LoopFree(;|.19408s|runs=1 patchdeclines=0 apart=0 of 0

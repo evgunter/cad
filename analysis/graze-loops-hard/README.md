@@ -94,11 +94,49 @@ other two are running and this table will be completed.
 | `lip`, any row | no answer after 9 minutes (still running) | listed, no component, 14 ms |
 | `cap` | not yet run | not yet run |
 
+## The second and third batches (cases 84 to 161)
+
+`cases.txt` now has an eighth field, the partner face's range along its axis
+(`-1 0`, `-0.05 0`, or `0.9 inf` for the sphere); `main.rs` does not read it.
+
+| family | what it is | rows |
+|---|---|---|
+| `part-tan`, `lip-tan` | `part` (T = 100) and `lip` with the wall tangent to the cylinder along the row under the risen part | 0, 0.9, -0.9 |
+| `pocket` | a slit along the rim: the wall crosses the cylinder inward 0.6 eps below the end and back outward 0.3 eps below it, over 16 % of the rim, and is 1 cm inside the cylinder between. The whole loop is inside both faces and nowhere deeper than 0.6 eps under the end | -0.9 |
+| `two` | a wall with a lip at each end of a cylinder face `-0.05 <= z <= 0`; the loop's top is 0.34 eps under the upper end and its bottom on the lower | -0.9 |
+| `round` | a loop at z = -0.02 round a patch of the wall that stands on the end | -0.9 |
+| `lip2`, `two2` | `lip` and `two` with one critical point (g is an ellipse in (u, v)), so that a sweep can finish | 0, 0.9, -0.9; -0.9 |
+
+`pocket` is the third limit of the construction: a loop wholly within the
+sliver, bounding a pocket of any depth. The wall is then two sheets 0.3 eps
+apart, and the partner's rim edge passes within eps of the wall along the
+whole loop.
+
+## On the set-aside rule (graze-form-B at 98cc45963, the stage alone)
+
+`runB.sh` and `summB.sh` are the runner and the summary; 120 s a case for the
+first batch, 150 s for the rest.
+
+| family | loops | twins |
+|---|---|---|
+| `part`, `part-tan`, rows 0 and -0.9 | declined at the patch step (an at-end cell that is not regular beside a live one), all three widths, 17 to 85 s | the same |
+| `part`, `part-tan`, row 0.9 | declined `Floor` before the sweep, or no answer | declined, or no answer |
+| `high` | declined `Enclosed` at the loop's own cells; the rim's cells all set aside | **clear**, 1 to 2 s |
+| `lip`, `lip-tan`, `cap`, `two`, `round` | no answer (in the sweep, before the patch step) | no answer |
+| `lip2`, `two2` | declined `Enclosed` at the loop's own cells, 3 to 9 s; no cell was at the end (the row is off the partner), so these do not make the rule act | **clear**, 0.1 to 0.2 s |
+| `pocket` | **clears** (12 at-end cells, none live), 3.5 to 4.3 s, at all three eps | clear |
+
+`pocket` is cleared by the rule as worded, not by a missing check: every cell
+the loop touches has its height at the end decided Zero. The partner's rim
+circle against the same wall refuses (`Unsettled(Floor)`, 0.4 s), and answers
+"no meetings" on the twin; so the boolean is refused by the edge's read and by
+nothing else.
+
 ## Not done
 
 - The loop's truth is sampled (a 49 × 49 grid in a box round the loop, each
   zero crossing bisected), as loopfix's is. It is not an enclosure.
-- No case has a first row that is partly on the cylinder and partly off it, and
-  none has a wall tangent to the cylinder along the row under the risen part of
-  `part` or `lip`. If a rule only sets a cell aside when it can do nothing else
-  with it, these cases may not make it act; say so and I will add the tangency.
+- No case has a first row that is partly on the cylinder and partly off it.
+- No case has a loop crossing a periodic wall's seam, or a patch that joins the
+  rectangle's edge only on a side that does not bound the wall's face.
+- Main's readings are not taken for the second and third batches.
