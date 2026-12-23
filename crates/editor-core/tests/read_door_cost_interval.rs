@@ -20,7 +20,7 @@ use geom_core::Tol;
 
 /// A 2×2 plate with a round hole, extruded: the hole's radius, the
 /// extrude's depth and the hole's centre `x`, each `± half`.
-fn three_parameter_plate(half: f64) -> ProfileDoc {
+pub(crate) fn three_parameter_plate(half: f64) -> ProfileDoc {
     let mut doc = ProfileDoc::empty_derived("three-parameter-plate", Tol::witness());
     for (n, v) in [("hole_r", 0.25), ("depth", 0.5), ("hole_x", 1.0)] {
         doc = step(

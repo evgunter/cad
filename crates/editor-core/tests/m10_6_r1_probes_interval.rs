@@ -425,7 +425,7 @@ fn a_body_against_itself_meets_itself_at_zero_clearance() {
 /// A plate whose web is `distance(wall 0, wall 2) = 2`, placed by a
 /// uniform parameter, with an assertion `web ≥ bound`. No
 /// clearance anywhere.
-fn web_plate(bound: f64, law: Distribution) -> (ProfileDoc, editor_core::VarId, RecipeNodeId) {
+pub(crate) fn web_plate(bound: f64, law: Distribution) -> (ProfileDoc, editor_core::VarId, RecipeNodeId) {
     web_across(
         &[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)],
         bound,
@@ -727,7 +727,7 @@ fn report_key_tells_two_budgets_apart() {
 // ------------------------------------------ 5. row 1's three reds
 
 /// The unit's neck with the bound / the pairing / the box as arguments.
-fn neck(bound: f64, wall_b: u32, law: Distribution) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn neck(bound: f64, wall_b: u32, law: Distribution) -> (ProfileDoc, RecipeNodeId) {
     neck_related(bound, wall_b, law, AssertionRelation::AtLeast)
 }
 

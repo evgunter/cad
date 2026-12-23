@@ -186,7 +186,7 @@ pub(crate) fn notch_with(nominal: f64, dist: Distribution, height: Formula) -> P
 /// profile geometry, reachable only through the lift's guided second
 /// pass, and the depth feeds a magnitude slot. Before this unit the
 /// first of those reached the interval lane as a constant.
-fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
+pub(crate) fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: name("hole_r"),

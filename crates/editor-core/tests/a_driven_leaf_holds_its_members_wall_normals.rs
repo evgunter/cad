@@ -82,7 +82,7 @@ fn named(name: &'static str) -> Formula {
 
 /// The slab, its far top corner at `x = v` where `two` names a second
 /// variable and at `x = w` otherwise.
-fn slab(two: bool) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn slab(two: bool) -> (ProfileDoc, RecipeNodeId) {
     let mut r = Recorder::new();
     // The quotient hop's boxes sit inside the band, so `v − w` reads
     // Zero over the whole box with nothing to prove it.

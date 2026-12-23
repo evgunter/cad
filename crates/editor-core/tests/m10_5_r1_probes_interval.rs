@@ -926,7 +926,7 @@ fn the_fold_is_the_same_under_both_driver_schedules() {
 /// parameter: nominal 0.5 of clearance to each wall and to the floor.
 /// The macroscopic question is "does the slider keep ≥ c to the
 /// channel across the placement tolerance?"
-fn channel_and_slider(place_half: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+pub(crate) fn channel_and_slider(place_half: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     declare_with(&mut r, "place", 0.0, place_half);
     let channel = extruded(

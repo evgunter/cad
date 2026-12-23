@@ -171,7 +171,7 @@ fn slab_slot(depth: f64) -> (ProfileDoc, RecipeNodeId) {
 
 /// A slab with a SECOND, annotated parameter that the query is not
 /// about — the document the one-field contract has to pin.
-fn two_param_slab() -> ProfileDoc {
+pub(crate) fn two_param_slab() -> ProfileDoc {
     let mut r = Recorder::new();
     declare(&mut r, "depth", 1.0);
     r.push(DocEdit::DeclareVar {

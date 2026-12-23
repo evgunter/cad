@@ -29,7 +29,7 @@ use geom_core::{SymRules, Tol};
 
 /// How the rectangle is spelled.
 #[derive(Clone, Copy, Debug)]
-enum Form {
+pub(crate) enum Form {
     /// The pen, turning by `turn/4`.
     PenTurns,
     /// The pen, turning by `π/2` written in radians.
@@ -39,7 +39,7 @@ enum Form {
 }
 
 /// The width `w = 1 ± half`, depth and height 1, and its profile node.
-fn slab(half: f64, form: Form) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn slab(half: f64, form: Form) -> (ProfileDoc, RecipeNodeId) {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("w"),

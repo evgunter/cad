@@ -143,7 +143,7 @@ fn cube_at(doc: ProfileDoc, corner: V) -> (ProfileDoc, SitedRef, SitedRef) {
 }
 
 /// A gap measure: the document after it and the measure.
-fn gap_node(doc: &ProfileDoc, outer: &SitedRef, inner: &SitedRef) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn gap_node(doc: &ProfileDoc, outer: &SitedRef, inner: &SitedRef) -> (ProfileDoc, RecipeNodeId) {
     crate::fixture::measure_node(
         doc,
         MeasurePrimitive::Gap { outer: 0, inner: 1 },
@@ -187,7 +187,7 @@ fn wall(bore: bool, r: f64) -> impl Fn(V) -> f64 {
 /// **A pin and a bore, posed off the axes, the radius `r` toleranced**,
 /// and the cube's edge crossing the wall at a slant: the document, the
 /// wall, the edge and its foot vertex.
-fn round_wall(bore: bool, corner: V) -> (ProfileDoc, SitedRef, SitedRef, SitedRef) {
+pub(crate) fn round_wall(bore: bool, corner: V) -> (ProfileDoc, SitedRef, SitedRef, SitedRef) {
     let doc = ProfileDoc::empty_derived("gap-round-wall", Tol::witness());
     let (doc, _) = step(
         doc,
@@ -223,7 +223,7 @@ fn round_wall(bore: bool, corner: V) -> (ProfileDoc, SitedRef, SitedRef, SitedRe
 /// Where the cube's edge stands for each wall: across the pin, passing
 /// within the radius of its axis, and across the bore's hollow with its
 /// ends in the plate.
-fn corner(bore: bool) -> V {
+pub(crate) fn corner(bore: bool) -> V {
     let mid = add(AT, turned([0.0, 0.0, 1.0]), 1.0);
     if bore {
         [mid[0] + 0.2, mid[1] - 0.1, mid[2] - 0.5]
