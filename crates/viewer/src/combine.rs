@@ -3012,14 +3012,9 @@ pub(crate) fn operand_said(
             _ => Sentence::from("a body"),
         };
     };
-    // An index is a `Count` literal at every read a tool writes; the
+    // An index is an integer at every read a tool writes; the
     // per-member creation's own index names no one member.
-    #[allow(clippy::cast_possible_truncation)]
-    let at: Vec<i64> = read
-        .at
-        .iter()
-        .filter_map(|index| index.literal_value().map(|value| value as i64))
-        .collect();
+    let at: Vec<i64> = read.at.iter().filter_map(Formula::as_integer).collect();
     let member = if at.is_empty() {
         String::new()
     } else {
