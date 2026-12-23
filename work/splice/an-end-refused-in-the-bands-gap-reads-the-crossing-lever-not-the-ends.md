@@ -4,7 +4,7 @@ kind: issue
 title: an edge end that cross refuses in the band's gap reads the crossing-interior lever, not the end's own (move the vertex onto the face or clear of it)
 status: open
 opened: 2026-12-22
-priority: P2
+priority: P1
 cost: M
 refs: [an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out]
 ---
@@ -21,3 +21,7 @@ Every consumer routes an escalated method window to the crossing-interior decisi
 ## What would close it
 
 The end's refusal carries its end (a `CrossWhy` arm of its own, or a `MeetFault` one), and the consumers route it to a decision whose lever is the vertex's. Every exhaustive match on `CrossWhy` (about a dozen files in `topo` and `geom-brep`) takes the arm. Until then the refusal is typed and margin-ranked, and only its words name the wrong lever.
+
+## Band
+
+P1, not P2 (PR 9793's review, 2026-12-23): this is the recourse text of every refusal the gap-end unit adds (7,729 of main's answers on the 182,160-arc end battery), so each of them names a lever the user cannot act on.

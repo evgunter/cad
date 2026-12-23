@@ -187,7 +187,34 @@ const RUN_BUDGET: usize = 64;
 /// The meter a refusal names where a root's place turns on a run not
 /// certified within [`RUN_BUDGET`] pieces, every point read within the
 /// band's zero ([`RunReading::Uncertified`] with no diagnosis).
-pub(super) const END_RUN_BUDGET: &str = "curve_face_end_run_budget";
+const END_RUN_BUDGET: &str = "curve_face_end_run_budget";
+
+/// **What a run read neither on nor off refuses on**
+/// ([`RunReading::Uncertified`]): `Ok` the band's diagnosis where a point
+/// of it fell in the gap, `Err` the meter `curve_face_end_run_budget`
+/// where its certificate ran out. Every reader that refuses over such a run reads
+/// it by this map.
+///
+/// # Errors
+///
+/// The meter's row, where the run's certificate ran out.
+pub const fn uncertified(
+    diag: Option<geom_core::Indeterminate>,
+) -> Result<geom_core::Indeterminate, &'static str> {
+    match diag {
+        Some(diag) => Ok(diag),
+        None => Err(END_RUN_BUDGET),
+    }
+}
+
+/// [`uncertified`] as a meeting's fault.
+#[must_use]
+pub const fn uncertified_fault(diag: Option<geom_core::Indeterminate>) -> MeetFault {
+    match uncertified(diag) {
+        Ok(diag) => MeetFault::Escalated(diag),
+        Err(row) => MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
+    }
+}
 
 /// **Whether every point of `carrier` over `run` is decided on
 /// `surface`**: within the band's zero of it ([`run_within`], by the

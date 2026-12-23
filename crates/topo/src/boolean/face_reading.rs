@@ -187,7 +187,7 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
         // every root: by the span's end rule, its run read on the surface.
         // A run that joins it to an end is carried as one, so the trim's
         // guard below reads it like any other.
-        use geom_brep::curve_pair::{MeetFault, RootPlace, RootUnplaced};
+        use geom_brep::curve_pair::{RootPlace, RootUnplaced};
         let on = |_, run| {
             geom_brep::curve_face::carrier_distance::run_reading(surface, carrier, run, band)
         };
@@ -211,10 +211,7 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                     window: (run.0.without_tangent(), run.1.without_tangent()),
                     why: CrossWhy::Method {
                         door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
-                        fault: diag.map_or(
-                            MeetFault::Unsettled(geom_brep::roots::Unsettled::Exhausted),
-                            MeetFault::Escalated,
-                        ),
+                        fault: geom_brep::curve_face::carrier_distance::uncertified_fault(diag),
                     },
                 }));
             }

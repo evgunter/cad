@@ -839,8 +839,8 @@ fn graze_window<T: Decide>(
 ///
 /// [`PoseRung::Kappa`] in band: the root's place against an end, or the
 /// overlap, in the gap or in the zero band, or the place turning on a run
-/// read in the gap; its meter ([`super::carrier_distance::END_RUN_BUDGET`])
-/// where it turns on a run not certified within its budget.
+/// read in the gap; its meter where it turns on a run not certified
+/// within its budget ([`super::carrier_distance::uncertified`]).
 fn reaches<T: Decide>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
@@ -855,11 +855,14 @@ fn reaches<T: Decide>(
     let place = span
         .place_root(g.at, |_, run| on(run), band)
         .map_err(|why| match why {
-            RootUnplaced::Band(diag) | RootUnplaced::Run(Some(diag), _) => in_band(diag),
-            RootUnplaced::Run(None, _) => PoseRefusal::Meter {
-                rung: PoseRung::Kappa,
-                row: super::carrier_distance::END_RUN_BUDGET,
-            },
+            RootUnplaced::Band(diag) => in_band(diag),
+            RootUnplaced::Run(diag, _) => super::carrier_distance::uncertified(diag).map_or_else(
+                |row| PoseRefusal::Meter {
+                    rung: PoseRung::Kappa,
+                    row,
+                },
+                &in_band,
+            ),
         })?;
     if matches!(place, crate::curve_pair::RootPlace::Past) {
         // The reach's overlap with the span, `h + r − |at − m|` where it

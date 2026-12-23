@@ -180,10 +180,12 @@ fn a_crossing_beside_a_spline_arcs_end_is_never_lost() {
 /// escalation and aims at the arc's second target: the spline face reads
 /// each as the circle face does. Read where the end's meeting was
 /// decided again off the plane, a third of them read the other side.
-/// The circle face's vertex stands within `Kε` of the plane on the legs
-/// whose height reads just inside the escalation, in the band's gap,
-/// and those refuse (C5: an end the band reads in its gap owns no
-/// meeting): 36 of the 82 heights read.
+/// The circle face reads 36 of the 82 heights, those from
+/// `Kε·(1 + 3·10⁻¹⁰)` up, either side. At `Kε` and under, its vertex
+/// stands in the band's gap of the plane and the circle refuses (C5: an
+/// end the band reads in its gap owns no meeting); the heights `10⁻¹⁰`
+/// and `2·10⁻¹⁰` of `Kε` over it refuse too, within the rounding of the
+/// vertex's height.
 #[test]
 fn the_crossing_beside_a_spline_arcs_end_reaches_the_verdict() {
     let net = rim_spline();

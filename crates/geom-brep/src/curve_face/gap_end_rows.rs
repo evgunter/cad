@@ -6,8 +6,12 @@
 //! the crossing lies just past the other end or inside the span, the gap
 //! end is held by no meeting and lies farther than the band's escalation
 //! from the crossing, so the arc refuses on it. Each arc is built on the
-//! plane door, the conic × quadric door (a sphere) and the conic × torus
-//! door, the ends' distances checked first.
+//! plane door, the conic × quadric door (a sphere and a cylinder), the
+//! conic × torus door and the line × quadric door (a line into a sphere),
+//! the ends' distances checked first. A straight line on the plane door
+//! takes the inside arc alone: an arc of it with both ends within the
+//! band rises less than the band's escalation, and the pose refuses it
+//! whole (`curve_face_pose_axis_parallel`).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -105,6 +109,53 @@ fn torus(slope: f64) -> Pose {
     bulging("the torus", surface, slope)
 }
 
+fn cylinder(slope: f64) -> Pose {
+    let surface = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(2.0, Tol::witness()),
+    };
+    bulging("the cylinder", surface, slope)
+}
+
+/// A straight line crossing the plane `z = 0` at the origin, rising at
+/// `slope`, its parameter arc length: its distance is its height.
+fn line_on_the_plane(slope: f64) -> Pose {
+    let carrier = Curve3::line(
+        Point3::origin(),
+        geom_core::UnitVec3::squared(Vec3::new((1.0 - slope * slope).sqrt(), 0.0, slope)),
+    );
+    let at = carrier.clone();
+    Pose {
+        name: "a line on the plane",
+        carrier,
+        surface: Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        },
+        root: 0.0,
+        distance: Box::new(move |t| at.eval(t).z),
+    }
+}
+
+/// A straight line entering the sphere of radius 2 about the origin at
+/// `(2, 0, 0)` at `slope` to its tangent plane, its parameter arc length.
+fn line_into_the_sphere(slope: f64) -> Pose {
+    let carrier = Curve3::line(
+        Point3::new(2.0, 0.0, 0.0),
+        geom_core::UnitVec3::squared(Vec3::new(-slope, (1.0 - slope * slope).sqrt(), 0.0)),
+    );
+    let at = carrier.clone();
+    Pose {
+        name: "a line into the sphere",
+        carrier,
+        surface: Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(2.0, Tol::witness()),
+        },
+        root: 0.0,
+        distance: Box::new(move |t| (at.eval(t) - Point3::origin()).norm() - 2.0),
+    }
+}
+
 /// The arc `params` of `pose`, its start checked to stand in the band's
 /// gap and its stop to read `stop` (`"on"` within the zero, `"off"` past
 /// `Kε`): `cross`'s refusal, panicking on an answer.
@@ -135,11 +186,16 @@ fn refused(pose: &Pose, what: &str, params: (f64, f64), stop: &str) -> CrossRefu
     }
 }
 
-/// Whether a window of `refusal` holds `t`, escalated on a distance from
-/// the surface read in the band's gap: the end's own reading
-/// (`curve_face_end_run_at`), or the run's question whether an end of it
-/// is off the surface (`curve_face_end_run_off`).
-fn escalated_over(refusal: &CrossRefusal<f64>, t: f64) -> bool {
+/// The end's own reading against the surface, as the end pass reads it.
+const END_AT: &str = "curve_face_end_run_at";
+
+/// The run's question whether an end of it is off the surface, as the
+/// root's place reads it.
+const RUN_OFF: &str = "curve_face_end_run_off";
+
+/// Whether a window of `refusal` holds `t`, escalated on the reading
+/// `predicate` of a distance from the surface in the band's gap.
+fn escalated_over(refusal: &CrossRefusal<f64>, t: f64, predicate: &str) -> bool {
     refusal.windows.iter().any(|w| {
         w.window.0 <= t
             && t <= w.window.1
@@ -148,10 +204,7 @@ fn escalated_over(refusal: &CrossRefusal<f64>, t: f64) -> bool {
                 CrossWhy::Method {
                     fault: MeetFault::Escalated(diag),
                     ..
-                } if matches!(
-                    diag.predicate,
-                    Some("curve_face_end_run_at" | "curve_face_end_run_off")
-                )
+                } if diag.predicate == Some(predicate)
             )
     })
 }
@@ -162,15 +215,20 @@ fn escalated_over(refusal: &CrossRefusal<f64>, t: f64) -> bool {
 /// run reads the start, which the end pass reads in the gap, held by no
 /// meeting and farther from the crossing than the band's escalation.
 /// The designers' arc on the plane (the root 1e-9 m past the stop, the
-/// start 2.1e-8 m before it), and its shape on the sphere and the torus
-/// at slope 2e-2 (the stop 0.5ε off, the start 3ε). Red where the arc
-/// answers the stop's meeting with the start silently off the surface.
+/// start 2.1e-8 m before it), and its shape on the other doors at slope
+/// 2e-2 (the stop 0.5ε off, the start 3ε). The end pass refuses the start
+/// on its own reading. Red where the arc answers the stop's meeting with
+/// the start silently off the surface.
 #[test]
 fn a_root_past_the_stop_leaves_a_gap_start_refused() {
-    let arcs: [Arc; 3] = [
+    let arcs: [Arc; 5] = [
         (plane(), |r| (r - 2.1e-8, r - 1e-9)),
         (sphere(S), |r| (r - 3.0 * E / S, r - 0.5 * E / S)),
+        (cylinder(S), |r| (r - 3.0 * E / S, r - 0.5 * E / S)),
         (torus(S), |r| (r - 3.0 * E / S, r - 0.5 * E / S)),
+        (line_into_the_sphere(S), |r| {
+            (r - 3.0 * E / S, r - 0.5 * E / S)
+        }),
     ];
     for (pose, params) in arcs {
         let params = params(pose.root);
@@ -188,8 +246,8 @@ fn a_root_past_the_stop_leaves_a_gap_start_refused() {
             refusal.found
         );
         assert!(
-            escalated_over(&refusal, params.0),
-            "{}: escalated over the start, got {:?}",
+            escalated_over(&refusal, params.0, END_AT),
+            "{}: escalated over the start on its own reading, got {:?}",
             pose.name,
             refusal.windows
         );
@@ -199,21 +257,26 @@ fn a_root_past_the_stop_leaves_a_gap_start_refused() {
 /// **The same stretch with the crossing just inside the stop refuses on
 /// the start too**: the root's run to the start is in the gap at its end,
 /// so whether the root joins the start turns on a run the band does not
-/// read. The plane's arc moved 2e-9 m; on the sphere and the torus the
+/// read, and the root's place escalates on that run's question whether
+/// its end is off. The plane's arc moved 2e-9 m; on the other doors the
 /// root 0.5ε of rise inside the stop, the start 2ε off.
 #[test]
 fn a_root_just_inside_the_stop_refuses_on_the_gap_start() {
-    let arcs: [Arc; 3] = [
+    let arcs: [Arc; 5] = [
         (plane(), |r| (r - 1.9e-8, r + 1e-9)),
         (sphere(S), |r| (r - 2.0 * E / S, r + 0.5 * E / S)),
+        (cylinder(S), |r| (r - 2.0 * E / S, r + 0.5 * E / S)),
         (torus(S), |r| (r - 2.0 * E / S, r + 0.5 * E / S)),
+        (line_into_the_sphere(S), |r| {
+            (r - 2.0 * E / S, r + 0.5 * E / S)
+        }),
     ];
     for (pose, params) in arcs {
         let params = params(pose.root);
         let refusal = refused(&pose, "just inside the stop", params, "on");
         assert!(
-            escalated_over(&refusal, params.0),
-            "{}: escalated over the start, got {:?}",
+            escalated_over(&refusal, params.0, RUN_OFF),
+            "{}: escalated over the start on its run, got {:?}",
             pose.name,
             refusal.windows
         );
@@ -222,17 +285,42 @@ fn a_root_just_inside_the_stop_refuses_on_the_gap_start() {
 
 /// **A root inside the span whose run to a gap end is nowhere decided off
 /// refuses** (the inside-root case): read not joined it is inside, read
-/// joined it is the start's, and the band decides neither. The stop is
+/// joined it is the start's, and the band decides neither, so the root's
+/// place escalates over the run on that run's reading: its question
+/// whether its end is off, and on the plane door a line's run, which is
+/// read by its end's own distance (`line_run_from_a_root`). The stop is
 /// decided off (1e-6 m past the root on the plane, 100ε of rise on the
-/// sphere and the torus).
+/// other doors).
 #[test]
 fn an_inside_root_whose_run_to_a_gap_end_is_undecided_refuses() {
-    let arcs: [Arc; 3] = [
-        (plane(), |r| (r - 2.1e-8, r + 1e-6)),
-        (sphere(S), |r| (r - 3.0 * E / S, r + 100.0 * E / S)),
-        (torus(S), |r| (r - 3.0 * E / S, r + 100.0 * E / S)),
+    let arcs: [(Arc, &str); 6] = [
+        ((plane(), |r| (r - 2.1e-8, r + 1e-6)), RUN_OFF),
+        (
+            (sphere(S), |r| (r - 3.0 * E / S, r + 100.0 * E / S)),
+            RUN_OFF,
+        ),
+        (
+            (cylinder(S), |r| (r - 3.0 * E / S, r + 100.0 * E / S)),
+            RUN_OFF,
+        ),
+        (
+            (torus(S), |r| (r - 3.0 * E / S, r + 100.0 * E / S)),
+            RUN_OFF,
+        ),
+        (
+            (line_on_the_plane(S), |r| {
+                (r - 3.0 * E / S, r + 100.0 * E / S)
+            }),
+            END_AT,
+        ),
+        (
+            (line_into_the_sphere(S), |r| {
+                (r - 3.0 * E / S, r + 100.0 * E / S)
+            }),
+            RUN_OFF,
+        ),
     ];
-    for (pose, params) in arcs {
+    for ((pose, params), run) in arcs {
         let params = params(pose.root);
         let refusal = refused(&pose, "inside", params, "off");
         assert!(
@@ -242,8 +330,8 @@ fn an_inside_root_whose_run_to_a_gap_end_is_undecided_refuses() {
             refusal.found
         );
         assert!(
-            escalated_over(&refusal, params.0) && escalated_over(&refusal, pose.root),
-            "{}: escalated from the start over the root, got {:?}",
+            escalated_over(&refusal, params.0, run) && escalated_over(&refusal, pose.root, run),
+            "{}: escalated from the start over the root on {run}, got {:?}",
             pose.name,
             refusal.windows
         );
@@ -263,8 +351,8 @@ fn an_end_on_the_surface_no_meeting_holds_refuses() {
     let params = (pose.root - 3.0 * E / s, pose.root - 0.5 * E / s);
     let refusal = refused(&pose, "past the stop", params, "on");
     assert!(
-        escalated_over(&refusal, params.0),
-        "escalated over the start, got {:?}",
+        escalated_over(&refusal, params.0, END_AT),
+        "escalated over the start on its own reading, got {:?}",
         refusal.windows
     );
     assert!(
