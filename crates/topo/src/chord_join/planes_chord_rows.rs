@@ -99,7 +99,7 @@ fn a_booleans_seam_edges_lie_along_their_planes_lines() {
 #[test]
 fn a_splits_rulings_lie_along_the_cylinders_axis() {
     let tol = Tol::witness();
-    let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1e-3, tol);
+    let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1e-3, tol);
     let tilt = RigidMotion::rotation(UnitVec3::exact_x(), TURN).unwrap();
     let axis = Vec3::new(0.0, -TURN.sin(), TURN.cos());
     let drum = carried_out(&drum, tilt);
