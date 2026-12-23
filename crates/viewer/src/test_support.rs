@@ -1108,20 +1108,38 @@ fn valued(
     bundle
 }
 
+/// **What `ask` reads of `session` once every act it asks after has been
+/// tried**: asked and pumped until nothing is left to try, as a pane
+/// asks each frame.
+pub fn tried<T>(
+    session: &mut crate::session::DocSession,
+    ask: impl Fn(&crate::session::DocSession) -> T,
+) -> T {
+    loop {
+        let read = ask(session);
+        if !session.trying() {
+            return read;
+        }
+        session.pump();
+        std::thread::yield_now();
+    }
+}
+
 /// **The product fault's commits** — the label and op of each act the
 /// landed run's gather refusal offers ([`crate::recourse::offers`]),
-/// read off `current`, a session's run while it is the committed
+/// once each is tried ([`tried`]), while that run is the committed
 /// document's (`DocSession::current`). Empty with no fault, and with no
 /// current run.
-pub fn product_commits(
-    current: Option<crate::session::Current<'_>>,
-) -> Vec<crate::recourse::Commit> {
+pub fn product_commits(session: &mut crate::session::DocSession) -> Vec<crate::recourse::Commit> {
     use crate::recourse::{Failure, Offer, offers};
-    let Some(ran) = current.and_then(crate::session::Current::gather_refusal) else {
-        return Vec::new();
-    };
-    offers(Failure::Run(ran))
-        .drawn
+    let drawn = tried(session, |session| {
+        session
+            .current()
+            .and_then(crate::session::Current::gather_refusal)
+            .map(|ran| offers(Failure::Run(ran)).drawn)
+    });
+    drawn
+        .unwrap_or_default()
         .into_iter()
         .map(|offer| match offer {
             Offer::Commit(commit) => *commit,
@@ -1130,22 +1148,24 @@ pub fn product_commits(
         .collect()
 }
 
-/// **What each of `current`'s check findings offers**, drawn, in report
-/// order: a session's run while it is the committed document's
-/// (`DocSession::current`); `None` with no current run, or nothing
-/// checked.
+/// **What each of the landed run's check findings offers**, drawn, in
+/// report order, once each is tried ([`tried`]), while that run is the
+/// committed document's (`DocSession::current`); `None` with no current
+/// run, or nothing checked.
 pub fn finding_offers(
-    current: Option<crate::session::Current<'_>>,
+    session: &mut crate::session::DocSession,
 ) -> Option<Vec<Vec<crate::recourse::Offer>>> {
     use crate::recourse::{Failure, offers};
-    let current = current?;
-    current.checks()?;
-    Some(
-        current
-            .findings()
-            .map(|ran| offers(Failure::Run(ran)).drawn)
-            .collect(),
-    )
+    tried(session, |session| {
+        let current = session.current()?;
+        current.checks()?;
+        Some(
+            current
+                .findings()
+                .map(|ran| offers(Failure::Run(ran)).drawn)
+                .collect(),
+        )
+    })
 }
 
 /// **The commits a refused batch offers** ([`crate::recourse::offers`]),

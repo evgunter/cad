@@ -3426,10 +3426,14 @@ does, there is no button, and the fault says the steps in words.
 
 Today's means: the act is run on a scratch copy of the document, that is
 evaluated, and the faults of the two are compared, once per landed
-document (`DocSession::clears`). An answer read off a run is kept
-under that run as well as under the document it was asked of
-(`generation::RunMemo`), and until the run of an edit lands its control
-is drawn greyed with the last answer. The faults compared are a node's own
+document (`DocSession::clears`). The trial runs on a worker of its own
+(`evalseam::TrialService`), so no frame waits for one: a control not yet
+answered is drawn greyed with "checking what this would do", what the
+selected body asks is answered before what the findings do, and the press
+stages the act again before it is recorded. Nothing is asked while a
+gesture or an edit has no run of its own; its controls are drawn greyed
+with the last answer. Every answer is kept under the document and the run
+it was asked of (`generation::RunMemo`). The faults compared are a node's own
 failure, the product's, and a body nothing uses; an at-rest finding
 between bodies the product did not hold before is not among them. Two
 acts are asked only whether they land (`DocSession::lands`), since their

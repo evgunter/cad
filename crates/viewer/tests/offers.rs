@@ -23,7 +23,7 @@ use viewer::combine::AssertionTool;
 use viewer::recourse::{Failure, Lead, Offer, REEVALUATE, offers};
 use viewer::session::{AssertedClaim, AssertedSeat, DocSession, SessionOp};
 use viewer::test_support::{
-    CLEARANCE_SIDE as SIDE, finding_offers, inserted, len, placed, rectangle,
+    CLEARANCE_SIDE as SIDE, finding_offers, inserted, len, placed, rectangle, tried,
 };
 
 /// **Two blocks along `x`, the second's left wall at `x = at`**, each
@@ -50,11 +50,20 @@ pub(crate) fn blocks(tol: Tol, at: f64) -> DocSession {
 
 /// The landed report's findings, with what each offers, while the run
 /// is the committed document's.
-fn offered(session: &DocSession) -> Vec<(CheckFinding, Vec<Offer>)> {
+fn offered(session: &mut DocSession) -> Vec<(CheckFinding, Vec<Offer>)> {
+    let offers = finding_offers(session).expect("the landed run is the committed one");
     let report = session.checks().expect("the registry ran");
     assert!(report.pending.is_empty(), "the inline door settled");
-    let offers = finding_offers(session.current()).expect("the landed run is the committed one");
     report.findings.iter().cloned().zip(offers).collect()
+}
+
+/// The Checks window's rows, each offer tried.
+fn check_rows(session: &mut DocSession) -> Vec<viewer::frame::CheckRow> {
+    tried(session, |session| {
+        let (landed, _) = session.landed_pair().expect("landed");
+        let report = session.checks().expect("the registry ran");
+        viewer::frame::check_rows(report, landed, session.current())
+    })
 }
 
 /// Perform `op`, landing it: its outcome's node.
@@ -106,7 +115,7 @@ fn a_coincidences_commit_is_the_kernels_assertion_one_undo_and_quiets_it() {
     let tol = Tol::witness();
     let mut session = blocks(tol, SIDE);
     let mut checked = 0;
-    for (finding, offers) in offered(&session) {
+    for (finding, offers) in offered(&mut session) {
         let CheckEvidence::UnprovenCoincidence { quieting, .. } = &finding.evidence else {
             continue;
         };
@@ -114,7 +123,7 @@ fn a_coincidences_commit_is_the_kernels_assertion_one_undo_and_quiets_it() {
             .iter()
             .filter_map(|offer| match offer {
                 Offer::Commit(commit) => Some(commit.op.clone()),
-                Offer::Lead(_) | Offer::Unoffered(_) => None,
+                Offer::Lead(_) | Offer::Checking(_) | Offer::Unoffered(_) => None,
             })
             .collect();
         let Some(carried) = quieting.as_ref().filter(|_| finding.quiet.is_none()) else {
@@ -178,22 +187,17 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
     let mut session = blocks(tol, SIDE);
     // The session's own report and landed document: a clone of the
     // report is another value, and `Current` offers on its own only.
-    fn row(session: &DocSession) -> viewer::frame::CheckRow {
-        let (landed, _) = session.landed_pair().expect("landed");
-        viewer::frame::check_rows(
-            session.checks().expect("checked"),
-            landed,
-            session.current(),
-        )
-        .into_iter()
-        .find(|row| {
-            row.sentence
-                .to_string()
-                .contains("rests on one carrier against")
-        })
-        .expect("the walls' contact has a row")
+    fn row(session: &mut DocSession) -> viewer::frame::CheckRow {
+        check_rows(session)
+            .into_iter()
+            .find(|row| {
+                row.sentence
+                    .to_string()
+                    .contains("rests on one carrier against")
+            })
+            .expect("the walls' contact has a row")
     }
-    let drawn = row(&session);
+    let drawn = row(&mut session);
     let [Offer::Commit(commit)] = &drawn.offers[..] else {
         panic!("the contact offers its claim: {:?}", drawn.offers)
     };
@@ -211,7 +215,7 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
     let again = session.perform(SessionOp::Reevaluate);
     assert!(again.refusal.is_none(), "{:?}", again.refusal);
     assert!(session.current().is_none(), "the run is outstanding");
-    let words = row(&session);
+    let words = row(&mut session);
     assert!(words.offers.is_empty(), "an outstanding run offers nothing");
     assert!(
         words.sentence.to_string().contains("assert Gap("),
@@ -238,36 +242,31 @@ fn a_stale_run_offers_no_document_editing_op() {
     let tol = Tol::witness();
     let mut session = blocks(tol, SIDE);
     assert!(
-        offered(&session)
+        offered(&mut session)
             .iter()
             .any(|(_, offers)| !offers.is_empty()),
         "the premise: the landed run offers"
     );
-    let commit = offered(&session)
+    let commit = offered(&mut session)
         .into_iter()
         .find_map(|(_, offers)| match offers.into_iter().next()? {
             Offer::Commit(commit) => Some(commit.op),
-            Offer::Lead(_) | Offer::Unoffered(_) => None,
+            Offer::Lead(_) | Offer::Checking(_) | Offer::Unoffered(_) => None,
         })
         .expect("a Commit");
     let outcome = session.perform(commit);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert!(session.current().is_none(), "the edit's run is outstanding");
-    assert_eq!(finding_offers(session.current()), None, "no finding offers");
+    assert_eq!(finding_offers(&mut session), None, "no finding offers");
     assert!(
-        viewer::test_support::product_commits(session.current()).is_empty(),
+        viewer::test_support::product_commits(&mut session).is_empty(),
         "no product fault offers"
     );
     assert!(
         session.tree_rows().iter().all(|row| row.offers.is_empty()),
         "no tree row offers"
     );
-    let (landed, _) = session.landed_pair().expect("the older run is still shown");
-    let rows = viewer::frame::check_rows(
-        session.checks().expect("its checks"),
-        landed,
-        session.current(),
-    );
+    let rows = check_rows(&mut session);
     assert!(
         rows.iter().all(|row| row.offers.is_empty()),
         "the Checks rows draw no control"
@@ -282,7 +281,7 @@ fn a_stale_run_offers_no_document_editing_op() {
     session.pump();
     assert!(session.current().is_some(), "landed, the run is current");
     assert!(
-        finding_offers(session.current()).is_some(),
+        finding_offers(&mut session).is_some(),
         "and offers are read off it"
     );
 }
@@ -302,7 +301,7 @@ fn an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it() {
     let tol = Tol::witness();
     // The blocks overlap 2 mm along x.
     let mut session = blocks(tol, SIDE - 0.002);
-    let leads: Vec<_> = offered(&session)
+    let leads: Vec<_> = offered(&mut session)
         .into_iter()
         .filter(|(finding, _)| is_interference(finding) && finding.quiet.is_none())
         .map(|(finding, offers)| {
@@ -385,11 +384,11 @@ fn an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it() {
 fn the_same_commit_taken_twice_authors_one_assertion() {
     let tol = Tol::witness();
     let mut session = blocks(tol, SIDE);
-    let commit = offered(&session)
+    let commit = offered(&mut session)
         .into_iter()
         .find_map(|(_, offers)| match offers.into_iter().next()? {
             Offer::Commit(commit) => Some(commit.op),
-            Offer::Lead(_) | Offer::Unoffered(_) => None,
+            Offer::Lead(_) | Offer::Checking(_) | Offer::Unoffered(_) => None,
         })
         .expect("the walls' contact commits its claim");
     let steps = session.history().len();
@@ -446,11 +445,7 @@ fn a_previews_run_offers_no_document_editing_op() {
         session.current().is_none(),
         "a preview's run is not current"
     );
-    assert_eq!(
-        finding_offers(session.current()),
-        None,
-        "and nothing offers"
-    );
+    assert_eq!(finding_offers(&mut session), None, "and nothing offers");
 }
 
 /// **The interference row says its Gap once**: drawn with its Lead, the
@@ -463,20 +458,15 @@ fn a_previews_run_offers_no_document_editing_op() {
 fn an_interference_drawn_with_its_lead_is_not_said_twice() {
     let tol = Tol::witness();
     let mut session = blocks(tol, SIDE - 0.002);
-    let row = |session: &DocSession| {
-        let (landed, _) = session.landed_pair().expect("landed");
-        viewer::frame::check_rows(
-            session.checks().expect("checked"),
-            landed,
-            session.current(),
-        )
-        .into_iter()
-        .find(|row| row.sentence.to_string().contains(" overlap"))
-        .expect("the overlap has a row")
+    let row = |session: &mut DocSession| {
+        check_rows(session)
+            .into_iter()
+            .find(|row| row.sentence.to_string().contains(" overlap"))
+            .expect("the overlap has a row")
     };
     let clause = "assert a negative Gap between";
     let others = "Recourse: move the two apart";
-    let drawn = row(&session);
+    let drawn = row(&mut session);
     assert!(
         matches!(&drawn.offers[..], [Offer::Lead(Lead::AssertGap { .. })]),
         "{:?}",
@@ -486,7 +476,7 @@ fn an_interference_drawn_with_its_lead_is_not_said_twice() {
     assert!(!said.contains(clause) && said.contains(others), "{said}");
     let again = session.perform(SessionOp::Reevaluate);
     assert!(again.refusal.is_none(), "{:?}", again.refusal);
-    let words = row(&session);
+    let words = row(&mut session);
     assert!(words.offers.is_empty());
     let said = words.sentence.to_string();
     assert!(said.contains(clause) && said.contains(others), "{said}");
@@ -509,7 +499,7 @@ fn an_unused_node_offers_the_product_door_only_where_it_draws_a_body() {
     assert!(profile.refusal.is_none(), "{:?}", profile.refusal);
     let profile = profile.made.expect("a profile");
     session.pump();
-    let unused_of = |session: &DocSession, node: RecipeNodeId| {
+    let unused_of = |session: &mut DocSession, node: RecipeNodeId| {
         offered(session)
             .into_iter()
             .find(|(f, _)| {
@@ -519,7 +509,11 @@ fn an_unused_node_offers_the_product_door_only_where_it_draws_a_body() {
             .map(|(_, offers)| offers)
             .unwrap_or_else(|| panic!("{node:?} is reported unused"))
     };
-    assert_eq!(unused_of(&session, profile), [], "a profile draws no body");
+    assert_eq!(
+        unused_of(&mut session, profile),
+        [],
+        "a profile draws no body"
+    );
     let extrude = session.perform(SessionOp::AddExtrude {
         profile,
         distance: len(0.01),
@@ -528,7 +522,7 @@ fn an_unused_node_offers_the_product_door_only_where_it_draws_a_body() {
     let extrude = extrude.made.expect("an extrude");
     session.pump();
     assert!(
-        matches!(&unused_of(&session, extrude)[..], [Offer::Commit(commit)]
+        matches!(&unused_of(&mut session, extrude)[..], [Offer::Commit(commit)]
             if commit.op == SessionOp::AddToProduct { node: extrude, body: None }),
         "the extrude draws its body and offers the door"
     );
@@ -563,7 +557,7 @@ fn a_failed_node_offers_no_product_door() {
         session.run_standing().lacks(extrude),
         "the premise: an extrude of no distance has no value"
     );
-    let findings = offered(&session);
+    let findings = offered(&mut session);
     let (_, offers) = findings
         .iter()
         .find(|(f, _)| {
@@ -599,7 +593,7 @@ fn a_failed_node_offers_no_product_door() {
         session.run_standing().lacks(extrude),
         "and the extrude still has no value"
     );
-    let commits = viewer::test_support::product_commits(session.current());
+    let commits = viewer::test_support::product_commits(&mut session);
     assert!(
         !commits.is_empty(),
         "the premise: the stranded product's recourse offers the other bodies"
@@ -654,9 +648,11 @@ fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
         let mut session = DocSession::inline(doc, tol);
         session.pump();
         assert!(session.run_standing().lacks(profile), "the premise");
-        let current = session.current().expect("landed");
-        let ran = current.node(profile).expect("the profile's own failure");
-        let offers = offers(Failure::Run(ran)).drawn;
+        let offers = tried(&mut session, |session| {
+            let current = session.current().expect("landed");
+            let ran = current.node(profile).expect("the profile's own failure");
+            offers(Failure::Run(ran)).drawn
+        });
         (session, profile, offers)
     };
     let (mut session, profile, offers) = drawn(vec![

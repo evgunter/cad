@@ -6209,6 +6209,16 @@ pub(crate) fn offer_control(
         Offer::Lead(lead) => offer_button(ui, offer.label()?)
             .clicked()
             .then(|| Taken::Lead(lead.clone())),
+        Offer::Checking(label) => {
+            let button = egui::Button::new(label.as_str()).wrap();
+            gated_button(
+                ui,
+                button,
+                Some(crate::generation::Waits::Trial.words()),
+                None,
+            );
+            None
+        }
         Offer::Unoffered(act) => {
             message_toned(ui, act.words(), theme, crate::frame::Tone::Advisory);
             None

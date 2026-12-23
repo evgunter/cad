@@ -16,7 +16,7 @@ use crate::display::free_move_check;
 use crate::drafts::{NameDraft, RenameDraft, VariableFocus};
 use crate::forms::FieldWriting;
 use crate::frame::Tone;
-use crate::generation::Settled;
+use crate::generation::{Settled, Waits};
 use crate::props::{self, Notation, SlotDriver, SlotGroup, SlotRow, SlotValue, VariableRow};
 use crate::session::{
     NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName, admits,
@@ -31,10 +31,6 @@ use crate::widgets::{
 
 /// What the door that opens the add-variable form says.
 pub(crate) const NEW_VARIABLE: &str = "New variable…";
-
-/// Why a button whose answer reads the run is greyed while the run on
-/// screen is of an earlier document.
-pub(crate) const WAITS_FOR_THE_RUN: &str = "the last change has not been evaluated yet";
 
 /// Why `Add to the product` is greyed on a node its run gave no value.
 pub(crate) const PRODUCT_WAITS_FOR_A_VALUE: &str =
@@ -982,7 +978,7 @@ impl ViewerBehavior<'_> {
                     match held.answer {
                         None => {
                             let button = egui::Button::new("Into a space of its own");
-                            let waits = (!held.settled).then_some(WAITS_FOR_THE_RUN);
+                            let waits = held.waits.map(Waits::words);
                             if crate::widgets::gated_button(ui, button, waits, None) {
                                 self.ops.push(SessionOp::IntoOwnSpace { placement: node });
                             }
@@ -1020,7 +1016,7 @@ impl ViewerBehavior<'_> {
         // changes, or an offer arriving ahead, moves no button.
         let mut seen: Vec<(String, usize)> = Vec::new();
         let offers = self.session.placement_offers(node);
-        let waits = (!offers.settled).then_some(WAITS_FOR_THE_RUN);
+        let waits = offers.waits.map(Waits::words);
         for offer in offers.answer {
             let count = match seen.iter_mut().find(|(label, _)| *label == offer.label) {
                 Some((_, count)) => {
@@ -1110,7 +1106,7 @@ impl ViewerBehavior<'_> {
         });
         let Settled {
             answer: act,
-            settled,
+            waits: unread,
         } = self.session.product_act(node, body);
         // What the body's standing says and the button that changes it
         // are blocks apart (`pane::hold`): the sentence arriving moves
@@ -1129,13 +1125,13 @@ impl ViewerBehavior<'_> {
             let taken = out
                 .is_some_and(|label| ui.add(egui::Button::new(label).wrap()).clicked())
                 .then_some(SessionOp::TakeFromProduct { node, body });
-            let Some(act) =
-                act.filter(|act| held.is_none() || (act.joins && (act.held.is_none() || !settled)))
-            else {
+            let Some(act) = act.filter(|act| {
+                held.is_none() || (act.joins && (act.held.is_none() || unread.is_some()))
+            }) else {
                 return taken;
             };
-            let waits = if !settled {
-                Some(WAITS_FOR_THE_RUN)
+            let waits = if let Some(unread) = unread {
+                Some(unread.words())
             } else if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
                 Some(PRODUCT_WAITS_FOR_A_VALUE)
             } else if held.is_none() && !crate::world::is_drawn(doc, &standing, node) {

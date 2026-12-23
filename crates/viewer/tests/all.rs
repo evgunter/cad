@@ -261,6 +261,8 @@ mod takeovers;
 mod theme;
 #[path = "tree_badges.rs"]
 mod tree_badges;
+#[path = "trials.rs"]
+mod trials;
 #[path = "undo_tree.rs"]
 mod undo_tree;
 #[path = "view_toggles.rs"]

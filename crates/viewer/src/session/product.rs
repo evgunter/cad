@@ -9,34 +9,25 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
+use std::sync::Arc;
 
 use pncad::document::{
-    Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, Evaluation, Moved, Node, Operand,
-    OperandSlot, ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId,
-    SlotValue, Speaker, VarDef, VarId, product_recorded,
+    Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, EvalOptions, Evaluation, Moved, Node,
+    Operand, OperandSlot, ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording,
+    SlotId, SlotValue, Speaker, VarDef, VarId, product_recorded,
 };
+use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
 
 use super::{
     Current, DocSession, OpOutcome, PlaceTarget, Refusal, SessionOp, Takeover, retarget, select,
 };
-use crate::generation::Settled;
+use crate::evalseam::{Trial, TrialRequest, TrialService};
+use crate::generation::{Moment, RunMemo, Settled, Waits};
 use crate::group::{self, Group, InWorld, Replaced, Rewrite, Several};
-use crate::recourse::Answers;
+use crate::recourse::{Answered, Answers, BodyAsked, Found, ProductAct, Question};
 use crate::world::{self, RunStanding};
-
-/// **The product door on one body**, as its control says it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ProductAct {
-    /// The control's label, naming every body the act brings.
-    pub label: String,
-    /// Whether it brings more to a body the product has: to a group that
-    /// has its `⊔`, or to the copy of a body others are mated to since.
-    pub joins: bool,
-    /// Why the act does not land, in the words of its own refusal.
-    pub held: Option<String>,
-}
 
 /// **An act staged on a scratch document**, not yet recorded.
 pub(super) struct Staged {
@@ -212,11 +203,37 @@ impl Door {
     }
 }
 
-impl DocSession {
+/// **What an act is tried on**: the committed document and the run it is
+/// read off, held apart from the session so that a worker can try one
+/// ([`crate::evalseam::TrialService`]). Every act is staged here, for a
+/// trial and for the press alike.
+#[derive(Debug)]
+pub(super) struct Bench {
+    doc: Arc<Doc<ProfileProgram>>,
+    standing: RunStanding,
+    evaluation: Option<Arc<Evaluation<f64>>>,
+    /// The kind of the run's gather refusal, where it refused.
+    gather: Option<ProductErrorKind>,
+    options: EvalOptions,
+    tol: Tol,
+    /// The copies whose space was minted for them
+    /// ([`DocSession::minted_for`]).
+    minted: BTreeSet<RecipeNodeId>,
+}
+
+/// **Who stages an act**: `held` says which drawn copies a pick outside
+/// the document holds a name on, and `cancel` stops the runs the staging
+/// takes.
+#[derive(Clone, Copy)]
+pub(super) struct Press<'a> {
+    held: &'a dyn Fn(RecipeNodeId) -> bool,
+    cancel: &'a CancelToken,
+}
+
+impl Bench {
     /// **An act a failure offers, staged** on a scratch copy of the
     /// committed document and recorded nowhere: `None` where it writes
-    /// nothing. `held` says which drawn copies a pick outside the
-    /// document holds a name on.
+    /// nothing.
     ///
     /// # Errors
     ///
@@ -224,20 +241,20 @@ impl DocSession {
     pub(super) fn staged(
         &self,
         op: &SessionOp,
-        held: &dyn Fn(RecipeNodeId) -> bool,
+        press: Press<'_>,
     ) -> Result<Option<Staged>, Refusal> {
-        let doc = self.committed_doc();
+        let doc = &*self.doc;
         match op {
             SessionOp::AddToProduct { node, body } => {
-                if self.run_standing().lacks(*node) {
+                if self.standing.lacks(*node) {
                     return Err(Refusal::NoValue {
                         node: doc.spoken(*node),
                     });
                 }
                 let mut read = Some(read_of(doc, *node, *body)?);
-                self.staged_doors(held, |_, _| read.take())
+                self.staged_doors(press, |_, _| read.take())
             }
-            SessionOp::ProductIntoWorld => self.staged_doors(held, |doc, product| {
+            SessionOp::ProductIntoWorld => self.staged_doors(press, |doc, product| {
                 world::strays_of(doc, product).first().copied()
             }),
             SessionOp::TakeFromProduct { node, body } => {
@@ -255,17 +272,13 @@ impl DocSession {
                 base,
                 loops,
                 ids,
-            } => match self.set_program_of(*node, base, loops.clone(), ids.clone())? {
+            } => match super::set_program_of(doc, *node, base, loops.clone(), ids.clone())? {
                 Some(edit) => self.staged_edits(|run| apply(run, edit)),
                 None => Ok(None),
             },
             SessionOp::AssertQuieting { quieting } => {
-                self.staged_creation(self.assert_quieting(quieting.clone())?)
-            }
-            SessionOp::EachMember(each) => self.staged_creation(self.each_member(each.clone())?),
-            SessionOp::AcceptPartVersion { id } => {
-                let edits = self.accepted_version(*id)?;
-                self.staged_edits(|run| edits.into_iter().try_for_each(|edit| apply(run, edit)))
+                let creating = super::assert_quieting(doc, quieting.clone())?;
+                self.staged_edits(|run| creating(run, &|_| false).map(drop).map_err(refused))
             }
             _ => unreachable!("no failure offers this act: {op:?}"),
         }
@@ -277,19 +290,18 @@ impl DocSession {
     /// spaces is never written on the way.
     fn staged_doors(
         &self,
-        held: &dyn Fn(RecipeNodeId) -> bool,
+        press: Press<'_>,
         mut next: impl FnMut(&Doc<ProfileProgram>, &[VarId]) -> Option<VarId>,
     ) -> Result<Option<Staged>, Refusal> {
-        let standing = self.run_standing();
         let mut moved = Moved::default();
         let mut seed = None;
         let staged = self.staged_edits(|run| {
             let was = world::product_reads(run.doc());
             let mut product = was.clone();
             while let Some(read) = next(run.doc(), &product) {
-                let door = Door::of(run.doc(), &standing, &product, read)?;
+                let door = Door::of(run.doc(), &self.standing, &product, read)?;
                 product =
-                    self.write_door(run, door, read, product, held, (&mut moved, &mut seed))?;
+                    self.write_door(run, door, read, product, press, (&mut moved, &mut seed))?;
                 assert!(
                     !world::strays_of(run.doc(), &product).contains(&read),
                     "the product door brings the body it is asked for into the world"
@@ -313,7 +325,7 @@ impl DocSession {
         &self,
         action: impl FnOnce(&mut Recording<'_, ProfileProgram>) -> Result<(), Refusal>,
     ) -> Result<Option<Staged>, Refusal> {
-        let mut run = Recording::start(self.committed_doc(), self.tol);
+        let mut run = Recording::start(&self.doc, self.tol);
         action(&mut run)?;
         let recorded = run.finish().map_err(refused)?;
         Ok((!recorded.edits.is_empty()).then_some(Staged {
@@ -321,39 +333,6 @@ impl DocSession {
             moved: Moved::default(),
             seed: None,
         }))
-    }
-
-    /// A creation's run, recorded nowhere.
-    fn staged_creation(&self, creating: super::Creating) -> Result<Option<Staged>, Refusal> {
-        self.staged_edits(|run| creating(run, &|_| false).map(drop).map_err(refused))
-    }
-
-    /// **An act of the product's door, performed**: staged, recorded as
-    /// one undo, and every pick held outside the document followed where
-    /// it moved a name.
-    pub(super) fn product_act_done(
-        &mut self,
-        op: &SessionOp,
-        outside: &mut dyn select::Holds,
-    ) -> OpOutcome {
-        let mut held = BTreeSet::new();
-        select::held_on(&mut self.derived.selection, &mut held);
-        select::held_on(outside, &mut held);
-        match self.staged(op, &|node| held.contains(&node)) {
-            Ok(Some(Staged {
-                recorded,
-                moved,
-                seed,
-            })) => {
-                let outcome = self.record_run(recorded, seed);
-                if outcome.refusal.is_none() {
-                    self.follow(&moved, outside);
-                }
-                outcome
-            }
-            Ok(None) => OpOutcome::default(),
-            Err(refusal) => OpOutcome::refused(refusal),
-        }
     }
 
     /// `door` written on `run`: what the product `was` reads after it,
@@ -365,7 +344,7 @@ impl DocSession {
         door: Door,
         read: VarId,
         was: Vec<VarId>,
-        held: &dyn Fn(RecipeNodeId) -> bool,
+        press: Press<'_>,
         (moved, seed): (&mut Moved, &mut Option<crate::evalseam::Seed>),
     ) -> Result<Vec<VarId>, Refusal> {
         let doc = run.doc();
@@ -393,7 +372,7 @@ impl DocSession {
             Door::Place(body) => {
                 super::placed_in_world(run, Operand::Var(body)).map_err(refused)?
             }
-            Door::Group(group) => self.write_group(run, &group, &was, held, (moved, seed))?,
+            Door::Group(group) => self.write_group(run, &group, &was, press, (moved, seed))?,
         };
         let mut product: Vec<VarId> = Vec::new();
         for at in was {
@@ -421,7 +400,7 @@ impl DocSession {
             .node_space(placement)
             .and_then(|space| doc.operation_of(space))
             .filter(|&space| doc.node(space).is_some_and(crate::graph::is_new_space))
-            .filter(|&space| self.minted_for(space, placement));
+            .filter(|_| self.minted.contains(&placement));
         retarget(run, placement, &PlaceTarget::space(VarId::WORLD)).map_err(refused)?;
         let emptied = minted.filter(|&id| {
             run.doc()
@@ -434,32 +413,6 @@ impl DocSession {
         }
     }
 
-    /// **Whether one history step on the path to the cursor, between
-    /// states this session holds, inserted the space `space` and stood
-    /// `placement` in it** — a gesture's own provenance, so the product
-    /// door deletes only a space made for the copy it moves, never one a
-    /// person or a script made. The walk stops at the first state the
-    /// session has not loaded, so it reads nothing from the store: the
-    /// path past the state a reopen attached at is read only once undo
-    /// has reached it, and a document opened with both already in it
-    /// shows no such step until then.
-    fn minted_for(&self, space: RecipeNodeId, placement: RecipeNodeId) -> bool {
-        let path = self.history.path();
-        path.windows(2)
-            .rev()
-            .map_while(|step| {
-                Some((
-                    self.history.entry(step[0]).doc()?,
-                    self.history.entry(step[1]).doc()?,
-                ))
-            })
-            .any(|(before, after)| {
-                before.node(space).is_none()
-                    && after.output(space, 0).is_some()
-                    && after.node_space(placement) == after.output(space, 0)
-            })
-    }
-
     /// **`group` as one body in the world**: its `⊔`, written or added
     /// to, and the world's copy of that, placed by the identity bundle
     /// or, where one member has a copy there, that copy re-pointed onto
@@ -469,7 +422,7 @@ impl DocSession {
         run: &mut Recording<'_, ProfileProgram>,
         group: &Group,
         product: &[VarId],
-        held: &dyn Fn(RecipeNodeId) -> bool,
+        press: Press<'_>,
         (moved, seed): (&mut Moved, &mut Option<crate::evalseam::Seed>),
     ) -> Result<VarId, Refusal> {
         let doc = run.doc();
@@ -516,7 +469,7 @@ impl DocSession {
             }
         };
         assert!(
-            group::lists_each_body_once(run.doc(), &self.run_standing(), list),
+            group::lists_each_body_once(run.doc(), &self.standing, list),
             "a group's `⊔` lists each body once, as the latest body it has become"
         );
         let place = match &group.in_world {
@@ -548,9 +501,9 @@ impl DocSession {
                 &[source],
                 &Operand::Node(list),
                 &[],
-                (&self.eval_options(), &CancelToken::new()),
-                self.memo().as_deref(),
-                held,
+                (&self.options, press.cancel),
+                self.evaluation.as_deref(),
+                press.held,
             )
             .map_err(refused)?;
         moved.0.append(&mut taken.moved.0);
@@ -558,103 +511,90 @@ impl DocSession {
         Ok(copy)
     }
 
-    /// **The product door on the body `node` draws**, as its control
-    /// says it: the label naming every body one press brings, and the
-    /// act's own refusal where it does not land. `None` for a node with
-    /// no body. Read once per moment and body.
-    pub fn product_act(
-        &self,
-        node: RecipeNodeId,
-        body: Option<u32>,
-    ) -> Settled<Option<ProductAct>> {
-        self.off_the_run(&self.product_acts, &(node, body), || {
-            let doc = self.committed_doc();
-            let read = read_of(doc, node, body).ok()?;
-            let door = Door::of(doc, &self.run_standing(), &world::product_reads(doc), read);
-            let label = match &door {
-                Ok(door @ Door::Group(_)) => door.says(doc, read),
-                _ => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
-            };
-            let joins = matches!(&door, Ok(Door::Group(group))
-                if (group.list.is_some() && !group.is_written())
-                    || doc.space_of(read) == Some(VarId::WORLD));
-            let held = door
-                .and_then(|_| self.recordable(&SessionOp::AddToProduct { node, body }))
-                .err()
-                .map(|refusal| self.words(&refusal));
-            Some(ProductAct { label, joins, held })
-        })
-    }
-
-    /// `refusal`, in the committed document's words.
-    fn words(&self, refusal: &Refusal) -> String {
-        let by = Speaker::of(self.committed_doc());
-        crate::tree::said(&refusal.said(by, None))
-    }
-
-    /// Whether `op`, an act a failure offers, lands on the committed
-    /// document. Asked once per landed document; a part's new version is
-    /// asked of its plan alone, its edits not applied.
-    pub fn lands(&self, op: &SessionOp) -> bool {
-        // Read off the folder's last read as well as the document, so
-        // asked each time, of the plan alone.
-        if let SessionOp::AcceptPartVersion { id } = op {
-            return self
-                .accepted_version(*id)
-                .is_ok_and(|edits| !edits.is_empty());
+    /// **`question`, answered** by trying what it asks of.
+    fn answered(&self, question: Question, cancel: &CancelToken) -> Answered {
+        let press = Press {
+            held: &|_| false,
+            cancel,
+        };
+        match question {
+            Question::Door(asked) => Answered::Door(asked, self.door(asked, press)),
+            Question::OwnSpace(placement) => {
+                Answered::OwnSpace(placement, self.own_space(placement, press))
+            }
+            Question::IntoWorld => Answered::IntoWorld(self.into_world_label()),
+            Question::Act(asked) => {
+                let does = self.does(&asked.0, asked.1, press);
+                Answered::Act(asked, does)
+            }
         }
-        self.asked(op, None, || {
-            self.recordable(op).is_ok_and(|staged| staged.is_some())
+    }
+
+    /// **The product door on the body `node` draws**, as its controls
+    /// say it, and the act's own refusal where it does not land. `None`
+    /// for a node with no body.
+    fn door(&self, (node, body): BodyAsked, press: Press<'_>) -> Option<ProductAct> {
+        let doc = &*self.doc;
+        let read = read_of(doc, node, body).ok()?;
+        let door = Door::of(doc, &self.standing, &world::product_reads(doc), read);
+        let named = match &door {
+            Ok(door) => door.says(doc, read),
+            Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
+        };
+        let label = match &door {
+            Ok(Door::Group(_)) => named.clone(),
+            _ => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
+        };
+        let joins = matches!(&door, Ok(Door::Group(group))
+            if (group.list.is_some() && !group.is_written())
+                || doc.space_of(read) == Some(VarId::WORLD));
+        let held = door
+            .and_then(|_| self.recordable(&SessionOp::AddToProduct { node, body }, press))
+            .err()
+            .map(|refusal| self.words(&refusal));
+        Some(ProductAct {
+            label,
+            named,
+            joins,
+            held,
         })
     }
 
-    /// **Whether one press of `op` answers the failure `answers`**: it
-    /// lands, that failure is gone, and it raises no other. Judged on a
-    /// scratch document: `op` staged on the committed one, that
-    /// evaluated from the landed run, and the failures of the two
-    /// compared: each node's own, the product's, and the bodies nothing
-    /// uses. Asked once per landed document, and `false` while the run
-    /// is not the committed document's.
-    pub fn clears(&self, answers: Answers, op: &SessionOp) -> bool {
-        self.current().is_some_and(|current| {
-            self.asked(op, Some(answers), || {
-                self.leaves_clear(current.run, answers, op)
-            })
-        })
+    /// `refusal`, in the document's words.
+    fn words(&self, refusal: &Refusal) -> String {
+        crate::tree::said(&refusal.said(Speaker::of(&self.doc), None))
     }
 
-    fn asked(
-        &self,
-        op: &SessionOp,
-        answers: Option<Answers>,
-        derive: impl FnOnce() -> bool,
-    ) -> bool {
-        self.asked
-            .get_or(self.moment(), &(op.clone(), answers), derive)
+    /// Whether `op` lands on the document, and answers `answers`.
+    fn does(&self, op: &SessionOp, answers: Option<Answers>, press: Press<'_>) -> bool {
+        match answers {
+            Some(answers) => self.leaves_clear(answers, op, press),
+            None => self
+                .recordable(op, press)
+                .is_ok_and(|staged| staged.is_some()),
+        }
     }
 
     /// `op` staged, where the history would record it: every check the
     /// commit makes passes, the shared validator's included.
-    fn recordable(&self, op: &SessionOp) -> Result<Option<Staged>, Refusal> {
-        let staged = self.staged(op, &|_| false)?;
+    fn recordable(&self, op: &SessionOp, press: Press<'_>) -> Result<Option<Staged>, Refusal> {
+        let staged = self.staged(op, press)?;
         if let Some(staged) = &staged {
             pncad::workspace::Version::of(&staged.recorded.doc, self.tol)?;
         }
         Ok(staged)
     }
 
-    fn leaves_clear(&self, run: &super::LandedRun, answers: Answers, op: &SessionOp) -> bool {
-        let Ok(Some(staged)) = self.recordable(op) else {
+    /// `op` staged, evaluated from the landed run, and the failures of
+    /// the two compared: each node's own, the product's, and the bodies
+    /// nothing uses.
+    fn leaves_clear(&self, answers: Answers, op: &SessionOp, press: Press<'_>) -> bool {
+        let (Some(ran), Ok(Some(staged))) = (&self.evaluation, self.recordable(op, press)) else {
             return false;
         };
         let doc = &staged.recorded.doc;
-        let after: Evaluation<f64> = pncad::document::evaluate(
-            doc,
-            Some(&run.evaluation),
-            &CancelToken::new(),
-            &self.eval_options(),
-            self.tol,
-        );
+        let after: Evaluation<f64> =
+            pncad::document::evaluate(doc, Some(ran), press.cancel, &self.options, self.tol);
         let failed = |doc: &Doc<ProfileProgram>, ev: &Evaluation<f64>| -> BTreeSet<RecipeNodeId> {
             doc.ids()
                 .into_iter()
@@ -663,7 +603,7 @@ impl DocSession {
                 .filter(|&id| crate::tree::own_error(id, ev).is_some())
                 .collect()
         };
-        let (was, now) = (failed(&run.doc, &run.evaluation), failed(doc, &after));
+        let (was, now) = (failed(&self.doc, ran), failed(doc, &after));
         if !now.is_subset(&was) {
             return false;
         }
@@ -676,7 +616,7 @@ impl DocSession {
                 .collect()
         };
         let idle = unused(doc);
-        if !idle.is_subset(&unused(&run.doc)) {
+        if !idle.is_subset(&unused(&self.doc)) {
             return false;
         }
         // The product makes a body, or fails on a node that had failed:
@@ -686,7 +626,7 @@ impl DocSession {
         let gather = product_recorded(doc, &after, self.tol)
             .err()
             .map(|e| e.kind());
-        let before = run.gather.as_ref().err().map(|e| e.kind());
+        let before = self.gather;
         let reads_a_failure = matches!(
             gather,
             Some(ProductErrorKind::ReadFailed | ProductErrorKind::ReadPoisoned)
@@ -708,21 +648,14 @@ impl DocSession {
         gathers && answered
     }
 
-    /// **Why a copy in the world has no "Into a space of its own"**, and
-    /// the steps to it: `None` where one press gives it one and raises no
-    /// failure. Read once per moment and placement.
-    pub fn own_space_held(&self, placement: RecipeNodeId) -> Settled<Option<&'static str>> {
-        self.off_the_run(&self.own_spaces, &placement, || {
-            self.own_space_asked(placement)
-        })
-    }
-
-    fn own_space_asked(&self, placement: RecipeNodeId) -> Option<&'static str> {
+    /// Why `placement`'s copy has no space of its own to go to, and the
+    /// steps to one.
+    fn own_space(&self, placement: RecipeNodeId, press: Press<'_>) -> Option<&'static str> {
         let op = SessionOp::IntoOwnSpace { placement };
-        if self.clears(Answers::Probe, &op) {
+        if self.leaves_clear(Answers::Probe, &op, press) {
             return None;
         }
-        let doc = self.committed_doc();
+        let doc = &*self.doc;
         Some(
             if super::target_change_held(doc, placement, PlaceTarget::NewSpace).is_err() {
                 "Its own mates or values read the world, so it cannot leave alone: edit the placement \
@@ -738,49 +671,19 @@ impl DocSession {
             },
         )
     }
-}
-
-impl Current<'_> {
-    /// [`DocSession::clears`] on this run's document.
-    pub(crate) fn clears(self, answers: Answers, op: &SessionOp) -> bool {
-        self.session.clears(answers, op)
-    }
-
-    /// [`DocSession::lands`] on this run's document.
-    pub(crate) fn lands(self, op: &SessionOp) -> bool {
-        self.session.lands(op)
-    }
-
-    /// [`DocSession::product_act`]'s label for the body `node` draws, on
-    /// the row that names it.
-    pub(crate) fn unused_label(self, node: RecipeNodeId) -> Option<String> {
-        self.session
-            .product_act(node, None)
-            .answer
-            .map(|act| act.label)
-    }
-
-    /// The label of the product door on the body `node` draws, every
-    /// body it brings named.
-    pub(crate) fn add_label(self, node: RecipeNodeId) -> Option<String> {
-        let doc = self.doc();
-        let read = read_of(doc, node, None).ok()?;
-        let door = Door::of(doc, self.run_standing(), &world::product_reads(doc), read).ok()?;
-        Some(door.says(doc, read))
-    }
 
     /// **What one press brings into the world for a product reading
     /// bodies outside it**, as its control names it, or the refusal in
     /// words where a body has no way there.
-    pub(crate) fn into_world_label(self) -> Result<String, String> {
-        let doc = self.doc();
+    fn into_world_label(&self) -> Result<String, String> {
+        let doc = &*self.doc;
         let strays = world::strays(doc);
         let mut brought: Vec<VarId> = Vec::new();
         let mut places = String::new();
         let mut moves = true;
         for &stray in &strays {
-            let door = Door::of(doc, self.run_standing(), &world::product_reads(doc), stray)
-                .map_err(|refusal| self.session.words(&refusal))?;
+            let door = Door::of(doc, &self.standing, &world::product_reads(doc), stray)
+                .map_err(|refusal| self.words(&refusal))?;
             moves &= matches!(door, Door::IntoWorld { .. });
             let bodies: Vec<VarId> = match &door {
                 Door::Group(group) => group.members().collect(),
@@ -800,6 +703,408 @@ impl Current<'_> {
             "{verb} {} into the world{places}",
             group::named(doc, &brought)
         ))
+    }
+}
+
+impl Trial for Bench {
+    fn answer(&self, question: Question, cancel: &CancelToken) -> Answered {
+        self.answered(question, cancel)
+    }
+}
+
+/// The most questions about findings one job takes: few, so that a body
+/// selected meanwhile is answered next.
+const FINDINGS_AT_ONCE: usize = 4;
+
+/// **The questions the panes have asked and no trial has answered**: what
+/// the selected body's controls ask, the newest first, before what every
+/// finding's offers ask.
+#[derive(Debug, Default)]
+pub(super) struct Unanswered {
+    /// When they were asked: a later moment asks its own.
+    at: Option<Moment>,
+    selected: VecDeque<Question>,
+    findings: VecDeque<Question>,
+    /// The ones the worker holds.
+    out: Vec<Question>,
+}
+
+impl Unanswered {
+    fn since(&mut self, moment: Moment) -> &mut Self {
+        if self.at != Some(moment) {
+            *self = Self {
+                at: Some(moment),
+                ..Self::default()
+            };
+        }
+        self
+    }
+
+    fn ask(&mut self, moment: Moment, question: Question, selected: bool) {
+        let held = self.since(moment);
+        if held.out.contains(&question) || held.selected.contains(&question) {
+            return;
+        }
+        let waiting = held.findings.iter().position(|asked| *asked == question);
+        match (selected, waiting) {
+            (true, at) => {
+                if let Some(at) = at {
+                    held.findings.remove(at);
+                }
+                held.selected.push_front(question);
+            }
+            (false, Some(_)) => {}
+            (false, None) => held.findings.push_back(question),
+        }
+    }
+
+    /// The next job's questions, taken.
+    fn next(&mut self, moment: Moment) -> Vec<Question> {
+        let held = self.since(moment);
+        held.out = if held.selected.is_empty() {
+            let few = held.findings.len().min(FINDINGS_AT_ONCE);
+            held.findings.drain(..few).collect()
+        } else {
+            held.selected.drain(..).collect()
+        };
+        held.out.clone()
+    }
+}
+
+impl DocSession {
+    /// This session with its acts tried through `trials`, in place of the
+    /// inline seam [`DocSession::new`] gives it, which tries them inside
+    /// [`DocSession::pump`]. Taken before the first pump: a job the
+    /// replaced seam holds is dropped with it.
+    #[must_use]
+    pub fn with_trials(mut self, trials: Box<dyn TrialService>) -> Self {
+        self.trials = trials;
+        self
+    }
+
+    /// The committed document, and what the landed run says of it, for an
+    /// act to be tried on.
+    fn bench(&self, doc: Arc<Doc<ProfileProgram>>) -> Bench {
+        let minted = doc
+            .placements()
+            .into_iter()
+            .filter(|&placement| world::movable_into_world(&doc, placement).is_some())
+            .filter(|&placement| {
+                doc.node_space(placement)
+                    .and_then(|space| doc.operation_of(space))
+                    .is_some_and(|space| self.minted_for(space, placement))
+            })
+            .collect();
+        let run = self.derived.landed.as_ref();
+        Bench {
+            standing: self.run_standing(),
+            evaluation: self.memo(),
+            gather: run.and_then(|run| run.gather.as_ref().err().map(|e| e.kind())),
+            options: self.eval_options(),
+            tol: self.tol,
+            minted,
+            doc,
+        }
+    }
+
+    /// **Whether one history step on the path to the cursor, between
+    /// states this session holds, inserted the space `space` and stood
+    /// `placement` in it** — a gesture's own provenance, so the product
+    /// door deletes only a space made for the copy it moves, never one a
+    /// person or a script made. The walk stops at the first state the
+    /// session has not loaded, so it reads nothing from the store: the
+    /// path past the state a reopen attached at is read only once undo
+    /// has reached it, and a document opened with both already in it
+    /// shows no such step until then.
+    fn minted_for(&self, space: RecipeNodeId, placement: RecipeNodeId) -> bool {
+        let path = self.history.path();
+        path.windows(2)
+            .rev()
+            .map_while(|step| {
+                Some((
+                    self.history.entry(step[0]).doc()?,
+                    self.history.entry(step[1]).doc()?,
+                ))
+            })
+            .any(|(before, after)| {
+                before.node(space).is_none()
+                    && after.output(space, 0).is_some()
+                    && after.node_space(placement) == after.output(space, 0)
+            })
+    }
+
+    /// Whether the creation once per member a refused seat offers would
+    /// be recorded: read once, as the refusal is made, since the refusal
+    /// carries the offer.
+    pub(super) fn each_member_lands(&self, each: &super::EachMember) -> bool {
+        let Ok(creating) = self.each_member(each.clone()) else {
+            return false;
+        };
+        let mut run = Recording::start(self.committed_doc(), self.tol);
+        creating(&mut run, &|_| false).is_ok()
+            && run.finish().is_ok_and(|staged| {
+                !staged.edits.is_empty()
+                    && pncad::workspace::Version::of(&staged.doc, self.tol).is_ok()
+            })
+    }
+
+    /// **An act of the product's door, performed**: staged, recorded as
+    /// one undo, and every pick held outside the document followed where
+    /// it moved a name.
+    pub(super) fn product_act_done(
+        &mut self,
+        op: &SessionOp,
+        outside: &mut dyn select::Holds,
+    ) -> OpOutcome {
+        let mut held = BTreeSet::new();
+        select::held_on(&mut self.derived.selection, &mut held);
+        select::held_on(outside, &mut held);
+        let bench = self.bench(Arc::new(self.committed_doc().clone()));
+        let press = Press {
+            held: &|node| held.contains(&node),
+            cancel: &CancelToken::new(),
+        };
+        match bench.staged(op, press) {
+            Ok(Some(Staged {
+                recorded,
+                moved,
+                seed,
+            })) => {
+                let outcome = self.record_run(recorded, seed);
+                if outcome.refusal.is_none() {
+                    self.follow(&moved, outside);
+                }
+                outcome
+            }
+            Ok(None) => OpOutcome::default(),
+            Err(refusal) => OpOutcome::refused(refusal),
+        }
+    }
+
+    /// **Hands the worker what the panes have asked, and keeps what it
+    /// has answered** of the document and run at hand.
+    pub(super) fn try_acts(&mut self) {
+        self.keep_answers();
+        if self.trials.busy() || self.current().is_none() {
+            return;
+        }
+        let moment = self.moment();
+        let questions = self
+            .unanswered
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .next(moment);
+        if questions.is_empty() {
+            return;
+        }
+        let bench = match &self.trial_bench {
+            Some((at, bench)) if *at == moment => Arc::clone(bench),
+            _ => {
+                let Some(run) = &self.derived.landed else {
+                    return;
+                };
+                let bench: Arc<dyn Trial> = Arc::new(self.bench(Arc::clone(&run.doc)));
+                self.trial_bench = Some((moment, Arc::clone(&bench)));
+                bench
+            }
+        };
+        self.trials.submit(TrialRequest {
+            moment,
+            on: bench,
+            questions,
+        });
+        self.keep_answers();
+    }
+
+    fn keep_answers(&mut self) {
+        while let Some(done) = self.trials.poll() {
+            let moment = done.moment;
+            if moment != self.moment() {
+                continue;
+            }
+            for answered in done.answers {
+                match answered {
+                    Answered::Door(asked, act) => self.product_acts.keep(moment, asked, act),
+                    Answered::OwnSpace(copy, held) => self.own_spaces.keep(moment, copy, held),
+                    Answered::IntoWorld(said) => self.into_world.keep(moment, (), said),
+                    Answered::Act(asked, does) => self.asked.keep(moment, asked, does),
+                }
+            }
+            self.unanswered().since(moment).out.clear();
+        }
+    }
+
+    fn unanswered(&self) -> std::sync::MutexGuard<'_, Unanswered> {
+        self.unanswered
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// **Whether an act is being tried**, or waits to be: its controls
+    /// are greyed until [`DocSession::pump`] takes the answer.
+    pub fn trying(&self) -> bool {
+        self.current().is_some() && {
+            let moment = self.moment();
+            let mut unanswered = self.unanswered();
+            let held = unanswered.since(moment);
+            !(held.selected.is_empty() && held.findings.is_empty() && held.out.is_empty())
+        }
+    }
+
+    /// **The answer kept in `memo` for `key`**, and the last there was
+    /// while this moment's is not in: nothing is asked while the run is
+    /// not the committed document's, a gesture's preview included, and
+    /// else `question` is, `selected` where the pane's subject asks.
+    fn tried<K: PartialEq + Clone, V: Clone>(
+        &self,
+        memo: &RunMemo<K, V>,
+        key: &K,
+        question: impl FnOnce() -> Question,
+        selected: bool,
+    ) -> Settled<Option<V>> {
+        let waits = if self.current().is_none() {
+            Waits::Run
+        } else if let Some(answer) = memo.at(self.moment(), key) {
+            return Settled {
+                answer: Some(answer),
+                waits: None,
+            };
+        } else {
+            self.unanswered().ask(self.moment(), question(), selected);
+            Waits::Trial
+        };
+        Settled {
+            answer: memo.last(key),
+            waits: Some(waits),
+        }
+    }
+
+    /// **The product door on the body `node` draws**, as its control says
+    /// it: `None` for a node with no body, and the plain label, greyed,
+    /// until its first trial answers.
+    pub fn product_act(
+        &self,
+        node: RecipeNodeId,
+        body: Option<u32>,
+    ) -> Settled<Option<ProductAct>> {
+        self.door_said((node, body), true)
+    }
+
+    /// [`DocSession::product_act`], `selected` where the pane's subject
+    /// asks.
+    fn door_said(&self, asked: BodyAsked, selected: bool) -> Settled<Option<ProductAct>> {
+        if read_of(self.committed_doc(), asked.0, asked.1).is_err() {
+            return Settled {
+                answer: None,
+                waits: None,
+            };
+        }
+        let Settled { answer, waits } = self.tried(
+            &self.product_acts,
+            &asked,
+            || Question::Door(asked),
+            selected,
+        );
+        Settled {
+            answer: answer.unwrap_or_else(|| {
+                let label = crate::recourse::ADD_TO_THE_PRODUCT.to_owned();
+                Some(ProductAct {
+                    named: label.clone(),
+                    label,
+                    joins: false,
+                    held: None,
+                })
+            }),
+            waits,
+        }
+    }
+
+    /// Whether `op`, an act a failure offers, lands on the committed
+    /// document: tried once per moment. A part's new version is asked of
+    /// its plan alone, its edits not applied.
+    pub fn lands(&self, op: &SessionOp) -> Found {
+        // Read off the folder's last read as well as the document, so
+        // asked each time, of the plan alone.
+        if let SessionOp::AcceptPartVersion { id } = op {
+            return if self
+                .accepted_version(*id)
+                .is_ok_and(|edits| !edits.is_empty())
+            {
+                Found::Does
+            } else {
+                Found::DoesNot
+            };
+        }
+        self.found(op, None)
+    }
+
+    /// **Whether one press of `op` answers the failure `answers`**: it
+    /// lands, that failure is gone, and it raises no other. Judged on a
+    /// scratch document: `op` staged on the committed one, that
+    /// evaluated from the landed run, and the failures of the two
+    /// compared: each node's own, the product's, and the bodies nothing
+    /// uses. Tried once per moment, and it does not while the run is not
+    /// the committed document's.
+    pub fn clears(&self, answers: Answers, op: &SessionOp) -> Found {
+        if self.current().is_none() {
+            return Found::DoesNot;
+        }
+        self.found(op, Some(answers))
+    }
+
+    /// What the trial of `op` found. One the last run's trial found not
+    /// to do it stays undrawn until this one's says otherwise.
+    fn found(&self, op: &SessionOp, answers: Option<Answers>) -> Found {
+        let asked = (op.clone(), answers);
+        let question = || Question::Act(asked.clone());
+        match self.tried(&self.asked, &asked, question, false) {
+            Settled {
+                answer: Some(false),
+                ..
+            } => Found::DoesNot,
+            Settled { waits: Some(_), .. } => Found::Checking,
+            Settled { waits: None, .. } => Found::Does,
+        }
+    }
+
+    /// **Why a copy in the world has no "Into a space of its own"**, and
+    /// the steps to it: `None` where one press gives it one and raises no
+    /// failure.
+    pub fn own_space_held(&self, placement: RecipeNodeId) -> Settled<Option<&'static str>> {
+        let question = || Question::OwnSpace(placement);
+        let Settled { answer, waits } = self.tried(&self.own_spaces, &placement, question, true);
+        Settled {
+            answer: answer.flatten(),
+            waits,
+        }
+    }
+}
+
+impl Current<'_> {
+    /// [`DocSession::clears`] on this run's document.
+    pub(crate) fn clears(self, answers: Answers, op: &SessionOp) -> Found {
+        self.session.clears(answers, op)
+    }
+
+    /// [`DocSession::lands`] on this run's document.
+    pub(crate) fn lands(self, op: &SessionOp) -> Found {
+        self.session.lands(op)
+    }
+
+    /// [`DocSession::product_act`] on this run's document, as a finding's
+    /// offer asks it.
+    pub(crate) fn product_act(self, node: RecipeNodeId) -> Option<ProductAct> {
+        self.session.door_said((node, None), false).answer
+    }
+
+    /// The control that brings the product into the world, or the steps in
+    /// words where a body has no way there; `None` until its trial has
+    /// answered once.
+    pub(crate) fn into_world_label(self) -> Option<Result<String, String>> {
+        let memo = &self.session.into_world;
+        self.session
+            .tried(memo, &(), || Question::IntoWorld, false)
+            .answer
     }
 }
 

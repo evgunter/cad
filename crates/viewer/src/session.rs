@@ -76,11 +76,11 @@ use crate::display::{DisplayFault, DisplayState, DisplayView};
 use crate::docio::{self, DirResolver, NoFile};
 use crate::evalseam::{
     CertifyDone, CertifyRequest, CertifyService, DoorDone, DoorRequest, DoorService, EvalRequest,
-    EvalService, InlineCertifier, InlineEvaluator, InlineProver, InlineRanger, RangeReport,
-    RangeRequest, RangeRun, RangeService, RangeState,
+    EvalService, InlineCertifier, InlineEvaluator, InlineProver, InlineRanger, InlineTrier,
+    RangeReport, RangeRequest, RangeRun, RangeService, RangeState, TrialService,
 };
 use crate::g1;
-use crate::generation::{Generation, Moment, RunMemo, Settled};
+use crate::generation::{Generation, Moment, RunMemo, Settled, Waits};
 use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
@@ -606,10 +606,8 @@ pub struct DocSession {
     /// ([`DocSession::repoint_button`]), each source row and "copy of" row
     /// asking under its own source and selected body: each asks the same
     /// check as an offer's row, so once per document change.
-    repoints: crate::generation::GenerationMap<
-        (VarId, Option<RecipeNodeId>),
-        crate::frame::RepointButton,
-    >,
+    repoints:
+        crate::generation::RunMemo<(VarId, Option<RecipeNodeId>), crate::frame::RepointButton>,
     /// **The door's judgement of the placement editor's last bundle**
     /// ([`DocSession::bundle_judgement`]), kept per generation and op:
     /// the panel, the picture and the op's own landing ask it of one
@@ -622,18 +620,28 @@ pub struct DocSession {
         crate::placement::ProposalInputs,
         crate::placement::Proposed,
     >,
-    /// **The product door's control last read**
-    /// ([`DocSession::product_act`]), per moment and body: the
-    /// properties pane asks every frame, and its answer stages the act.
-    product_acts:
-        crate::generation::RunMemo<(RecipeNodeId, Option<u32>), Option<product::ProductAct>>,
-    /// **Why each copy last asked of has no space of its own to go to**
-    /// ([`DocSession::own_space_held`]), per moment and placement.
-    own_spaces: crate::generation::RunMemo<RecipeNodeId, Option<&'static str>>,
+    /// **The act trial's seam**: what a press would do is found here,
+    /// beside the landing it is asked of, and the next request cancels it
+    /// ([`DocSession::request_eval`]).
+    trials: Box<dyn TrialService>,
+    /// What the panes have asked and no trial has answered
+    /// ([`DocSession::trying`]). Behind a mutex because the panes ask
+    /// through a shared borrow.
+    unanswered: std::sync::Mutex<product::Unanswered>,
+    /// What this moment's acts are tried on.
+    trial_bench: Option<(Moment, Arc<dyn crate::evalseam::Trial>)>,
+    /// **What the product door on each body asked of says**
+    /// ([`DocSession::product_act`]), per moment.
+    product_acts: RunMemo<crate::recourse::BodyAsked, Option<crate::recourse::ProductAct>>,
+    /// **Why each copy asked of has no space of its own to go to**
+    /// ([`DocSession::own_space_held`]), per moment.
+    own_spaces: RunMemo<RecipeNodeId, Option<&'static str>>,
+    /// What the act that brings the product into the world is called, or
+    /// its steps, per moment.
+    into_world: RunMemo<(), Result<String, String>>,
     /// **What each offered act was found to do** ([`DocSession::lands`],
-    /// [`DocSession::clears`]), per moment: every frame's offers ask,
-    /// and an answer is a scratch evaluation.
-    asked: crate::generation::RunMemo<(SessionOp, Option<crate::recourse::Answers>), bool>,
+    /// [`DocSession::clears`]), per moment.
+    asked: RunMemo<crate::recourse::ActAsked, bool>,
     /// **The last `SetBundle` committed**, with where the door's scratch
     /// solve of it stands each copy ([`DocSession::bundle_landing`]).
     landing: Option<BundleLanding>,
@@ -1328,12 +1336,16 @@ impl DocSession {
             offers: crate::generation::RunMemo::default(),
             moved: crate::generation::GenerationMemo::default(),
             priced: std::sync::Mutex::new(None),
-            repoints: crate::generation::GenerationMap::default(),
+            repoints: crate::generation::RunMemo::default(),
             bundles: crate::generation::GenerationMemo::default(),
             proposals: crate::generation::GenerationMemo::default(),
-            product_acts: crate::generation::RunMemo::default(),
-            own_spaces: crate::generation::RunMemo::default(),
-            asked: crate::generation::RunMemo::default(),
+            trials: Box::new(InlineTrier::new()),
+            unanswered: std::sync::Mutex::default(),
+            trial_bench: None,
+            product_acts: RunMemo::default(),
+            own_spaces: RunMemo::default(),
+            into_world: RunMemo::default(),
+            asked: RunMemo::default(),
             landing: None,
         };
         session.request_eval();
@@ -2028,7 +2040,7 @@ impl DocSession {
         let last = if settled { None } else { memo.last(key) };
         Settled {
             answer: last.unwrap_or_else(|| memo.get_or(self.moment(), key, ask)),
-            settled,
+            waits: (!settled).then_some(Waits::Run),
         }
     }
 
@@ -2044,14 +2056,14 @@ impl DocSession {
 
     /// **The re-point button of `source` onto `onto`**
     /// ([`crate::frame::repoint_button`]) of the committed document, read
-    /// once per generation, source and body and kept
+    /// once per moment, source and body and kept
     /// (`DocSession::repoints`).
     pub fn repoint_button(
         &self,
         source: VarId,
         onto: Option<RecipeNodeId>,
     ) -> crate::frame::RepointButton {
-        self.repoints.get_or(self.generation, &(source, onto), || {
+        self.repoints.get_or(self.moment(), &(source, onto), || {
             crate::frame::repoint_button(self.committed_doc(), source, onto, self.tol)
         })
     }
@@ -2332,6 +2344,7 @@ impl DocSession {
         if let Some(report) = self.ranger.poll() {
             self.take_range(report);
         }
+        self.try_acts();
         landings
     }
 
@@ -3071,7 +3084,9 @@ impl DocSession {
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
             SessionOp::EachMember(each) => self.each_member(each),
             SessionOp::AddAssertion { a, b, claim } => self.add_assertion(a, b, claim),
-            SessionOp::AssertQuieting { quieting } => self.assert_quieting(quieting),
+            SessionOp::AssertQuieting { quieting } => {
+                assert_quieting(self.committed_doc(), quieting)
+            }
             SessionOp::AssertSolids {
                 of,
                 relation,
@@ -4424,7 +4439,7 @@ impl DocSession {
         loops: Vec<LoopProgram<Formula>>,
         ids: Vec<Vec<Option<StepId>>>,
     ) -> OpOutcome {
-        match self.set_program_of(node, base, loops, ids) {
+        match set_program_of(self.committed_doc(), node, base, loops, ids) {
             Ok(Some(edit)) => self.commit(edit),
             Ok(None) => OpOutcome::default(),
             Err(refusal) => OpOutcome::refused(refusal),
@@ -4454,7 +4469,7 @@ impl DocSession {
         loops: Vec<LoopProgram<Formula>>,
         ids: Vec<Vec<Option<StepId>>>,
     ) -> Result<Vec<Maintenance>, Refusal> {
-        let Some(edit) = self.set_program_of(node, base, loops, ids)? else {
+        let Some(edit) = set_program_of(self.committed_doc(), node, base, loops, ids)? else {
             return Ok(Vec::new());
         };
         let mut run = Recording::start(self.committed_doc(), self.tol);
@@ -4471,46 +4486,6 @@ impl DocSession {
             .into_iter()
             .filter(|row| !row.is_silent_retirement())
             .collect())
-    }
-
-    /// **The one `SetProgram` [`SessionOp::EditProfile`] commits**, or
-    /// `None` when it would write nothing.
-    fn set_program_of(
-        &self,
-        node: RecipeNodeId,
-        base: &ProfileProgram<Formula>,
-        loops: Vec<LoopProgram<Formula>>,
-        ids: Vec<Vec<Option<StepId>>>,
-    ) -> Result<Option<DocEdit<ProfileProgram>>, Refusal> {
-        self.require_kind(node, NodeKindWanted::Profile)?;
-        let doc = self.committed_doc();
-        let Some(Node::Profile(current)) = doc.node(node) else {
-            unreachable!("`require_kind` admitted node {} as a profile", node)
-        };
-        // The editor's program is an edit OF the program it loaded;
-        // over any other program it would be a guess about what the
-        // person meant. Compared as written and by value, so a value
-        // moved since the load refuses and a unit rewrite does not.
-        if sketch::written_program(doc, current) != *base {
-            return Err(Refusal::ProfileEditStale {
-                node: doc.spoken(node),
-            });
-        }
-        let loops = carry_unmoved(doc, current, loops, &ids);
-        // The carried loops read each unmoved argument's variable, so
-        // they are compared with the program re-authored.
-        let authored = ProfileProgram {
-            loops: current.loops.iter().map(LoopProgram::authored).collect(),
-            ids: current.ids.clone(),
-            on: None,
-        };
-        let unchanged = sketch::is_committed(&authored, &loops, &ids);
-        Ok((!unchanged).then_some(DocEdit::SetProgram {
-            node,
-            loops,
-            ids,
-            fresh: Vec::new(),
-        }))
     }
 
     /// Insert one extrude of an existing profile
@@ -4914,23 +4889,6 @@ impl DocSession {
             }
             AssertedSeat::Minted(reference) => Ok(reference.operand(doc)),
         }
-    }
-
-    /// **Author a finding's assertion** ([`SessionOp::AssertQuieting`]):
-    /// the kernel's own edits for it (`Quieting::record`), one action.
-    /// **Its own check**: a document that already holds an assertion
-    /// saying the claim (`Quieting::held_in`) refuses
-    /// [`Refusal::ClaimHeld`], so the same offer taken twice authors one
-    /// assertion. A read the claim names that the document no longer
-    /// holds is the insert door's to refuse, in its own words.
-    fn assert_quieting(&self, quieting: pncad::document::Quieting) -> Result<Creating, Refusal> {
-        let doc = self.committed_doc();
-        if let Some(held) = quieting.held_in(doc) {
-            return Err(Refusal::ClaimHeld {
-                assertion: doc.spoken(held),
-            });
-        }
-        Ok(creating(move |run| quieting.record(run)))
     }
 
     /// Insert one pattern of an existing body, fused or not
@@ -5445,9 +5403,7 @@ impl DocSession {
                 Refusal::WrongNodeKind {
                     node,
                     wanted,
-                    each: self
-                        .lands(&SessionOp::EachMember(each.clone()))
-                        .then(|| Box::new(each)),
+                    each: self.each_member_lands(&each).then(|| Box::new(each)),
                 }
             }
             other => other,
@@ -5482,16 +5438,7 @@ impl DocSession {
     /// wrong-kind refuse the same arm, because both mean "there is
     /// nothing of that kind there to consume".
     fn require_kind(&self, node: RecipeNodeId, wanted: NodeKindWanted) -> Result<(), Refusal> {
-        let doc = self.committed_doc();
-        if admits(doc, node, wanted) {
-            Ok(())
-        } else {
-            Err(Refusal::WrongNodeKind {
-                node: doc.spoken(node),
-                wanted,
-                each: None,
-            })
-        }
+        require_kind(self.committed_doc(), node, wanted)
     }
 
     /// **An edit that writes what the document already holds is not
@@ -6346,8 +6293,10 @@ impl DocSession {
         // The landing this request will replace no longer wants its door,
         // nor its certified clearances: its rows say certifying stopped,
         // which stays true if this request is cancelled in turn.
+        // An act tried on the document this one replaces answers nothing.
         self.door.cancel();
         self.certifier.cancel();
+        self.trials.cancel();
         if let Some(run) = self.derived.landed.as_mut()
             && matches!(run.clearances, Clearances::Certifying)
         {
@@ -6360,6 +6309,81 @@ impl DocSession {
             resolver: self.requested_resolver.clone(),
             seed,
         });
+    }
+}
+
+/// **The one `SetProgram` [`SessionOp::EditProfile`] commits**, or
+/// `None` when it would write nothing.
+fn set_program_of(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    base: &ProfileProgram<Formula>,
+    loops: Vec<LoopProgram<Formula>>,
+    ids: Vec<Vec<Option<StepId>>>,
+) -> Result<Option<DocEdit<ProfileProgram>>, Refusal> {
+    require_kind(doc, node, NodeKindWanted::Profile)?;
+    let Some(Node::Profile(current)) = doc.node(node) else {
+        unreachable!("`require_kind` admitted node {} as a profile", node)
+    };
+    // The editor's program is an edit OF the program it loaded;
+    // over any other program it would be a guess about what the
+    // person meant. Compared as written and by value, so a value
+    // moved since the load refuses and a unit rewrite does not.
+    if sketch::written_program(doc, current) != *base {
+        return Err(Refusal::ProfileEditStale {
+            node: doc.spoken(node),
+        });
+    }
+    let loops = carry_unmoved(doc, current, loops, &ids);
+    // The carried loops read each unmoved argument's variable, so
+    // they are compared with the program re-authored.
+    let authored = ProfileProgram {
+        loops: current.loops.iter().map(LoopProgram::authored).collect(),
+        ids: current.ids.clone(),
+        on: None,
+    };
+    let unchanged = sketch::is_committed(&authored, &loops, &ids);
+    Ok((!unchanged).then_some(DocEdit::SetProgram {
+        node,
+        loops,
+        ids,
+        fresh: Vec::new(),
+    }))
+}
+
+/// **Author a finding's assertion** ([`SessionOp::AssertQuieting`]):
+/// the kernel's own edits for it (`Quieting::record`), one action.
+/// **Its own check**: a document that already holds an assertion
+/// saying the claim (`Quieting::held_in`) refuses
+/// [`Refusal::ClaimHeld`], so the same offer taken twice authors one
+/// assertion. A read the claim names that the document no longer
+/// holds is the insert door's to refuse, in its own words.
+fn assert_quieting(
+    doc: &Doc<ProfileProgram>,
+    quieting: pncad::document::Quieting,
+) -> Result<Creating, Refusal> {
+    if let Some(held) = quieting.held_in(doc) {
+        return Err(Refusal::ClaimHeld {
+            assertion: doc.spoken(held),
+        });
+    }
+    Ok(creating(move |run| quieting.record(run)))
+}
+
+/// `node` is of the kind `wanted`, or the typed refusal saying it is not.
+fn require_kind(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    wanted: NodeKindWanted,
+) -> Result<(), Refusal> {
+    if admits(doc, node, wanted) {
+        Ok(())
+    } else {
+        Err(Refusal::WrongNodeKind {
+            node: doc.spoken(node),
+            wanted,
+            each: None,
+        })
     }
 }
 
@@ -7802,8 +7826,12 @@ impl core::fmt::Debug for DocSession {
             repoints: _,
             bundles: _,
             proposals: _,
+            trials: _,
+            unanswered: _,
+            trial_bench: _,
             product_acts: _,
             own_spaces: _,
+            into_world: _,
             asked: _,
             landing: _,
         } = self;

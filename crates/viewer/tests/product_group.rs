@@ -11,7 +11,10 @@ use crate::common;
 use pncad::document::{Doc, Operand, ProfileProgram, RecipeNodeId, VarId};
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use viewer::generation::{Settled, Waits};
+use viewer::recourse::ProductAct;
 use viewer::session::{DocSession, SessionOp};
+use viewer::test_support::tried;
 
 const BOLT: [f64; 3] = [0.005, 0.005, 0.02];
 
@@ -97,11 +100,25 @@ fn world_places(doc: &Doc<ProfileProgram>) -> Vec<RecipeNodeId> {
         .collect()
 }
 
+/// The product door's control on the body `node` draws, tried.
+fn act_on(
+    session: &mut DocSession,
+    node: RecipeNodeId,
+    body: Option<u32>,
+) -> Settled<Option<ProductAct>> {
+    tried(session, |session| session.product_act(node, body))
+}
+
+/// Why `copy` has no space of its own to go to, tried.
+fn leave_of(session: &mut DocSession, copy: RecipeNodeId) -> Settled<Option<&'static str>> {
+    tried(session, |session| session.own_space_held(copy))
+}
+
 /// Every offer the fault makes, pressed on its own: landed, the fault
 /// gone, one undo back to the document, one redo forward again. The
 /// labels, and the findings after each press.
 fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
-    viewer::test_support::product_commits(session.current())
+    viewer::test_support::product_commits(session)
         .into_iter()
         .map(|viewer::recourse::Commit { label, op }| {
             let before = session.committed_doc().clone();
@@ -394,7 +411,7 @@ fn a_mated_pair_is_added_as_one_body_by_one_press_on_either() {
     rest_on(&mut session, bolt, c2, c1);
     let before = session.committed_doc().clone();
     for pressed in [c1, c2] {
-        let act = session.product_act(pressed, None).answer.expect("a body");
+        let act = act_on(&mut session, pressed, None).answer.expect("a body");
         assert_eq!(act.held, None);
         for member in [c1, c2] {
             assert!(act.label.contains(&said(&session, member)), "{}", act.label);
@@ -458,7 +475,7 @@ fn a_body_mated_on_later_joins_the_same_group() {
     rest_on(&mut session, bolt, c3, c2);
     assert_eq!(group_of(&session).2, [c1, c2], "mating alone adds nothing");
     let before = session.committed_doc().clone();
-    let act = session.product_act(c1, None).answer.expect("a body");
+    let act = act_on(&mut session, c1, None).answer.expect("a body");
     assert_eq!(
         act.label,
         format!("Add {} to the product", said(&session, c3))
@@ -596,8 +613,7 @@ fn members_the_world_holds_apart_are_not_added_together() {
     );
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
-    let held = session
-        .product_act(copy, None)
+    let held = act_on(&mut session, copy, None)
         .answer
         .and_then(|act| act.held)
         .expect("held");
@@ -762,8 +778,7 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
     assert!(!session.run_standing().lacks(split), "the member is cut");
-    let held = session
-        .product_act(plate, None)
+    let held = act_on(&mut session, plate, None)
         .answer
         .and_then(|act| act.held)
         .expect("no press says which body");
@@ -951,30 +966,39 @@ fn a_repaired_bodys_doors_open_when_the_repair_lands() {
         distance(&mut session, body, 0.0);
         session.pump();
     }
-    let failed = session.product_act(plate, None);
+    let failed = act_on(&mut session, plate, None);
     let why = failed.answer.clone().and_then(|act| act.held);
-    assert!(failed.settled && why.is_some(), "premise: {failed:?}");
+    assert!(
+        failed.waits.is_none() && why.is_some(),
+        "premise: {failed:?}"
+    );
     for body in [plate, bolt] {
         distance(&mut session, body, 0.004);
         let between = session.product_act(plate, None);
-        assert!(!between.settled);
+        assert_eq!(between.waits, Some(Waits::Run));
         assert_eq!(between.answer, failed.answer, "nothing jumps");
     }
     // First asked before the landing: there is no last answer to draw.
-    assert!(!session.own_space_held(copy).settled);
+    let first = session.own_space_held(copy);
+    assert_eq!(first.waits, Some(Waits::Run));
     session.pump();
-    let act = session.product_act(plate, None);
-    assert!(act.settled);
+    assert_eq!(
+        session.product_act(plate, None).waits,
+        Some(Waits::Trial),
+        "and it is tried off the frame"
+    );
+    let act = act_on(&mut session, plate, None);
+    assert_eq!(act.waits, None);
     assert_eq!(act.answer.expect("a body").held, None);
-    let leave = session.own_space_held(copy);
-    assert!(leave.settled);
+    let leave = leave_of(&mut session, copy);
+    assert_eq!(leave.waits, None);
     assert_eq!(leave.answer, None);
 }
 
 /// The product's door pressed on `node`, and undone: its label before the
 /// press, and what the group's one list held after it.
 fn pressed_again(session: &mut DocSession, node: RecipeNodeId) -> (String, Vec<RecipeNodeId>) {
-    let act = session.product_act(node, None).answer.expect("a body");
+    let act = act_on(session, node, None).answer.expect("a body");
     assert_eq!(act.held, None);
     let before = session.committed_doc().clone();
     let (place, list, _) = group_of(session);
@@ -1029,14 +1053,14 @@ fn the_group_stands_in_place_of_the_copy_clicked_alone() {
     assert_eq!(sources[0], sources[1], "premise: one source");
     let bolt = rested(&mut session, plate, bolt);
 
-    let asked = session.product_act(bolt, None).answer.expect("a body");
+    let asked = act_on(&mut session, bolt, None).answer.expect("a body");
     let held = asked.held.expect("no press says which copy");
     for place in places {
         assert!(held.contains(&said(&session, place)), "{held}");
     }
 
     for (clicked, other) in [(places[0], places[1]), (places[1], places[0])] {
-        let act = session.product_act(clicked, None).answer.expect("a body");
+        let act = act_on(&mut session, clicked, None).answer.expect("a body");
         assert_eq!(act.held, None);
         assert!(act.joins);
         assert!(
@@ -1080,7 +1104,7 @@ fn a_second_copy_of_a_body_mated_onto_it_joins_it() {
         "premise: one source"
     );
     rest_in(&mut session, plate, plate, second);
-    let act = session.product_act(second, None).answer.expect("a body");
+    let act = act_on(&mut session, second, None).answer.expect("a body");
     assert_eq!(act.held, None);
     add(&mut session, second);
     assert_eq!(group_of(&session).2, [plate, second]);
@@ -1112,7 +1136,7 @@ fn two_versions_of_a_mated_body_are_not_added_together() {
         },
     );
     session.pump();
-    let act = session.product_act(alone, None).answer.expect("a body");
+    let act = act_on(&mut session, alone, None).answer.expect("a body");
     assert_eq!(act.held, None);
     assert_eq!(
         act.label,
@@ -1120,8 +1144,7 @@ fn two_versions_of_a_mated_body_are_not_added_together() {
         "nothing is mated to it"
     );
     let bolt = rested(&mut session, plate, bolt);
-    let held = session
-        .product_act(bolt, None)
+    let held = act_on(&mut session, bolt, None)
         .answer
         .and_then(|act| act.held)
         .expect("no press says which version");
@@ -1130,7 +1153,7 @@ fn two_versions_of_a_mated_body_are_not_added_together() {
     }
     let before = session.committed_doc().clone();
     for version in [alone, other] {
-        let act = session.product_act(version, None).answer.expect("a body");
+        let act = act_on(&mut session, version, None).answer.expect("a body");
         assert_eq!(act.held, None);
         add(&mut session, version);
         let mut listed = group_of(&session).2;
@@ -1139,7 +1162,7 @@ fn two_versions_of_a_mated_body_are_not_added_together() {
         want.sort();
         assert_eq!(listed, want);
         // The group's own list says which from then on.
-        let again = session.product_act(bolt, None).answer.expect("a body");
+        let again = act_on(&mut session, bolt, None).answer.expect("a body");
         assert!(!again.joins, "{again:?}");
         one_undo(&mut session, &before);
         did(&mut session, SessionOp::Undo);
@@ -1180,7 +1203,7 @@ fn a_member_patterned_after_the_press_is_one_entry_of_the_list() {
         },
     );
     assert_eq!(group_of(&session), (place, list, vec![plate]));
-    let act = session.product_act(family, None).answer.expect("a body");
+    let act = act_on(&mut session, family, None).answer.expect("a body");
     assert_eq!(act.held, None);
     add(&mut session, family);
     assert_eq!(group_of(&session), (place, list, vec![plate, family]));
@@ -1278,13 +1301,9 @@ fn the_halves_of_a_split_mated_body_make_one_group() {
         },
     );
     session.pump();
-    let half = |session: &DocSession, body| {
-        session
-            .product_act(split, Some(body))
-            .answer
-            .expect("a body")
-    };
-    let first = half(&session, 0);
+    let half =
+        |session: &mut DocSession, body| act_on(session, split, Some(body)).answer.expect("a body");
+    let first = half(&mut session, 0);
     assert_eq!((first.held, first.joins), (None, false));
     did(
         &mut session,
@@ -1298,7 +1317,7 @@ fn the_halves_of_a_split_mated_body_make_one_group() {
     let mut want = vec![copy, split];
     want.sort();
     assert_eq!(listed, want);
-    let second = half(&session, 1);
+    let second = half(&mut session, 1);
     assert_eq!((second.held, second.joins), (None, true));
     did(
         &mut session,
@@ -1346,7 +1365,7 @@ fn joining_a_group_placed_twice_names_both_placements() {
         said(&session, second)
     );
     let washer = rested(&mut session, plate, bolt);
-    let act = session.product_act(washer, None).answer.expect("a body");
+    let act = act_on(&mut session, washer, None).answer.expect("a body");
     assert_eq!(act.held, None);
     assert!(act.joins);
     assert_eq!(
@@ -1407,7 +1426,7 @@ fn a_list_inside_the_groups_list_is_read_through() {
     session.pump();
     assert_eq!(group_of(&session), (place, list, vec![plate, inner]));
     for body in [plate, copy] {
-        let act = session.product_act(body, None).answer.expect("a body");
+        let act = act_on(&mut session, body, None).answer.expect("a body");
         assert!(act.held.is_some(), "it is in the product: {act:?}");
     }
     did(
@@ -1418,7 +1437,7 @@ fn a_list_inside_the_groups_list_is_read_through() {
         },
     );
     assert!(session.product_fault().is_none());
-    let act = session.product_act(copy, None).answer.expect("a body");
+    let act = act_on(&mut session, copy, None).answer.expect("a body");
     assert_eq!(act.held, None);
     add(&mut session, copy);
     let (at, to, mut listed) = group_of(&session);
@@ -1598,16 +1617,14 @@ fn a_space_of_its_own_is_offered_only_where_it_lands() {
         common::into_space(&mut session, copy, VarId::WORLD);
         session.pump();
     }
-    assert_eq!(session.own_space_held(c1).answer, None);
-    assert_eq!(session.own_space_held(c2).answer, None);
+    assert_eq!(leave_of(&mut session, c1).answer, None);
+    assert_eq!(leave_of(&mut session, c2).answer, None);
     rest_on(&mut session, bolt, c2, c1);
-    let mated = session
-        .own_space_held(c2)
+    let mated = leave_of(&mut session, c2)
         .answer
         .expect("its mate reads the world");
     assert!(mated.contains("strike"), "{mated}");
-    let rested_on = session
-        .own_space_held(c1)
+    let rested_on = leave_of(&mut session, c1)
         .answer
         .expect("copy 2 rests on it");
     assert_ne!(mated, rested_on);
@@ -1615,8 +1632,7 @@ fn a_space_of_its_own_is_offered_only_where_it_lands() {
     did(&mut session, SessionOp::Undo);
     let (mut session, _, c1, _, _) = bolts("own-space-product");
     add(&mut session, c1);
-    let read = session
-        .own_space_held(c1)
+    let read = leave_of(&mut session, c1)
         .answer
         .expect("the product reads it");
     assert!(read.contains("out of the product"), "{read}");
@@ -1640,11 +1656,13 @@ fn a_fault_no_press_answers_says_the_steps() {
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
     assert!(session.product_fault().is_some(), "the premise");
-    let ran = session
-        .current()
-        .and_then(viewer::session::Current::gather_refusal)
-        .expect("a fault");
-    let offers = viewer::recourse::offers(viewer::recourse::Failure::Run(ran)).drawn;
+    let offers = tried(&mut session, |session| {
+        let ran = session
+            .current()
+            .and_then(viewer::session::Current::gather_refusal)
+            .expect("a fault");
+        viewer::recourse::offers(viewer::recourse::Failure::Run(ran)).drawn
+    });
     assert!(
         matches!(&offers[..], [viewer::recourse::Offer::Unoffered(words)]
             if words.words().contains("apart")),

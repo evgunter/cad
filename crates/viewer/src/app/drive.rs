@@ -511,9 +511,10 @@ pub(crate) fn index_answered(app: &ViewerApp) -> bool {
 
 /// **Nothing the toolbar's progress read names can change before the
 /// next op**: no wait is outstanding (so the document landed and its
-/// evaluation is current), and the index attempt is answered.
+/// evaluation is current), the index attempt is answered, and every act
+/// a control offers has been tried.
 pub(crate) fn quiescent(app: &ViewerApp) -> bool {
-    app.progress().is_none() && index_answered(app)
+    app.progress().is_none() && index_answered(app) && !app.session.trying()
 }
 
 /// **[`quiescent`], and no check is still running at rest** — the

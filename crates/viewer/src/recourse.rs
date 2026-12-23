@@ -49,6 +49,8 @@ pub enum Offer {
     Commit(Box<Commit>),
     /// Opens the act's form, pre-filled.
     Lead(Lead),
+    /// An act whose trial has not answered: its label, greyed.
+    Checking(String),
     /// An act the failure names that this viewer has no door for.
     Unoffered(Unoffered),
 }
@@ -218,6 +220,7 @@ impl Offer {
                 | Lead::EditPlacement { label, .. }
                 | Lead::Slot { label, .. },
             ) => Some(label),
+            Self::Checking(label) => Some(label),
             Self::Unoffered(_) => None,
         }
     }
@@ -300,6 +303,10 @@ impl<'a> Ran<'a> {
 /// The label of the control that adds a body to the product.
 pub const ADD_TO_THE_PRODUCT: &str = "Add to the product";
 
+/// The label of the control that brings the product into the world, while
+/// what it brings is being read.
+const BRING_INTO_THE_WORLD: &str = "Bring into the world";
+
 /// **The name the pin's recourse gives the accept**
 /// (`pncad::workspace::NOT_HELD_RECOURSE`, "record the \"accept
 /// updated version\" edit"), which the control's label begins with, so
@@ -368,7 +375,7 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
                 crate::world::has_a_body_to_add(doc, current.run_standing(), node, None)
             })
             .and_then(|node| {
-                let label = current.unused_label(node)?;
+                let label = current.product_act(node)?.label;
                 cleared(
                     current,
                     Answers::Unused(node),
@@ -407,19 +414,80 @@ pub enum Answers {
     Probe,
 }
 
+/// **The product door on one body**, as its controls say it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProductAct {
+    /// The label where the body is the pane's subject: a lone body needs
+    /// no name, and a group names every body the act brings.
+    pub label: String,
+    /// The label where the control stands apart from the body: every
+    /// body the act brings named, a lone one too.
+    pub named: String,
+    /// Whether it brings more to a body the product has: to a group that
+    /// has its `⊔`, or to the copy of a body others are mated to since.
+    pub joins: bool,
+    /// Why the act does not land, in the words of its own refusal.
+    pub held: Option<String>,
+}
+
+/// The output body of a node, by its port where the node draws several.
+pub type BodyAsked = (RecipeNodeId, Option<u32>);
+
+/// An act, and the failure it is offered for: `None` asks only whether it
+/// lands.
+pub type ActAsked = (SessionOp, Option<Answers>);
+
+/// **A question about an act not yet pressed**, answered by trying it on
+/// a scratch copy of the landed document
+/// ([`crate::evalseam::TrialService`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Question {
+    /// What the product door on a body says.
+    Door(BodyAsked),
+    /// Why a copy has no "Into a space of its own".
+    OwnSpace(RecipeNodeId),
+    /// What the one act that brings the product into the world is called.
+    IntoWorld,
+    /// Whether an act lands, and answers its failure.
+    Act(ActAsked),
+}
+
+/// **A [`Question`]'s answer**, with the key it was asked under.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Answered {
+    /// `None` for a node with no body.
+    Door(BodyAsked, Option<ProductAct>),
+    /// `None` where one press gives the copy one.
+    OwnSpace(RecipeNodeId, Option<&'static str>),
+    /// The label, or the steps in words where no one press does it.
+    IntoWorld(Result<String, String>),
+    /// Whether it does.
+    Act(ActAsked, bool),
+}
+
+/// **What a trial found of an act**, as an offer is drawn off it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Found {
+    /// One press does it.
+    Does,
+    /// No press of it does.
+    DoesNot,
+    /// Not known yet.
+    Checking,
+}
+
 /// **The act `op` as the answer to `answers`**: a button only where one
 /// press lands, clears that failure and raises no other
 /// ([`crate::session::DocSession::clears`]). Every act this module
-/// commits for a run's failure is drawn through this or [`landing`].
+/// commits for a run's failure is drawn through this or [`landing`], and
+/// greyed until its trial answers.
 fn cleared(
     current: Current<'_>,
     answers: Answers,
     label: impl Into<String>,
     op: SessionOp,
 ) -> Option<Offer> {
-    current
-        .clears(answers, &op)
-        .then(|| Offer::commit(label, op))
+    found(current.clears(answers, &op), label, op)
 }
 
 /// **The act `op` where it lands**: for an act whose effect on its own
@@ -428,7 +496,16 @@ fn cleared(
 /// and whose outcome would take a whole check of the product, or a part
 /// evaluated, to see.
 fn landing(current: Current<'_>, label: impl Into<String>, op: SessionOp) -> Option<Offer> {
-    current.lands(&op).then(|| Offer::commit(label, op))
+    found(current.lands(&op), label, op)
+}
+
+/// `op` as an offer, `found` what its trial says.
+fn found(found: Found, label: impl Into<String>, op: SessionOp) -> Option<Offer> {
+    match found {
+        Found::Does => Some(Offer::commit(label, op)),
+        Found::DoesNot => None,
+        Found::Checking => Some(Offer::Checking(label.into())),
+    }
 }
 
 /// **A product fault's offers** (D10 `[operations]`): for a slot
@@ -449,7 +526,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                 {
                     continue;
                 }
-                let Some(label) = current.add_label(node) else {
+                let Some(label) = current.product_act(node).map(|act| act.named) else {
                     continue;
                 };
                 // Any member of a group brings the whole of it.
@@ -493,14 +570,15 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
 /// steps in words.
 fn into_the_world(current: Current<'_>) -> Offer {
     match current.into_world_label() {
-        Ok(label) => cleared(
+        None => Offer::Checking(BRING_INTO_THE_WORLD.to_owned()),
+        Some(Ok(label)) => cleared(
             current,
             Answers::Product,
             label,
             SessionOp::ProductIntoWorld,
         )
         .unwrap_or(Offer::Unoffered(Unoffered::NoPressIntoTheWorld)),
-        Err(steps) => Offer::Unoffered(Unoffered::Steps(steps)),
+        Some(Err(steps)) => Offer::Unoffered(Unoffered::Steps(steps)),
     }
 }
 
@@ -1273,7 +1351,7 @@ mod tests {
                 made.iter()
                     .filter_map(|offer| match offer {
                         Offer::Unoffered(act) => Some(act.clone()),
-                        Offer::Commit(_) | Offer::Lead(_) => None,
+                        Offer::Commit(_) | Offer::Lead(_) | Offer::Checking(_) => None,
                     })
                     .collect::<Vec<_>>(),
                 "{class:?}: the words are the offers' words"

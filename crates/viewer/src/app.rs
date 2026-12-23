@@ -1064,6 +1064,26 @@ fn certifier() -> Result<Box<dyn crate::evalseam::CertifyService>, StartupError>
     }
 }
 
+/// The trial seam: [`prover`]'s shape over the acts the controls offer.
+///
+/// # Errors
+///
+/// [`StartupError::Worker`] if the OS refuses the thread; the wasm arm
+/// is infallible. Every offered act would otherwise read as being
+/// checked forever.
+fn trier() -> Result<Box<dyn crate::evalseam::TrialService>, StartupError> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        Ok(Box::new(
+            crate::evalseam::ThreadTrier::spawn().map_err(StartupError::Worker)?,
+        ))
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        Ok(Box::new(crate::evalseam::InlineTrier::new()))
+    }
+}
+
 /// The range seam: a `range?` run, stepped on its own worker.
 ///
 /// # Errors
@@ -1333,6 +1353,7 @@ impl ViewerApp {
         let mut session = DocSession::new(document, tol, evaluator()?)
             .with_door(prover()?)
             .with_certifier(certifier()?)
+            .with_trials(trier()?)
             .with_ranger(ranger()?);
         session.set_notation(notation);
 
@@ -3117,6 +3138,11 @@ impl ViewerApp {
         if self.session.proving() || self.session.certifying() || self.session.ranging() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(250));
+        }
+        // A greyed control under the pointer waits for these, a few to a
+        // job, so they are collected each frame.
+        if self.session.trying() {
+            ui.ctx().request_repaint();
         }
     }
 }
@@ -11696,7 +11722,7 @@ mod properties_pane_tests {
                 && !painted.iter().any(|(run, _)| run == ADD_TO_THE_PRODUCT),
             "the stray copy is in the product, not offered again: {painted:?}"
         );
-        let recourse = crate::test_support::product_commits(driven.app.session.current());
+        let recourse = crate::test_support::product_commits(&mut driven.app.session);
         let [crate::recourse::Commit { label, .. }] = &recourse[..] else {
             panic!("the fault offers one action: {recourse:?}")
         };
@@ -11763,7 +11789,7 @@ mod properties_pane_tests {
             driven.app.session.product_fault()
         );
         let held = crate::session::held_placement(driven.app.session.committed_doc(), copy);
-        let offers = crate::test_support::product_commits(driven.app.session.current());
+        let offers = crate::test_support::product_commits(&mut driven.app.session);
         let [crate::recourse::Commit { label, .. }] = &offers[..] else {
             panic!("the fault offers one act: {offers:?}")
         };
@@ -12376,6 +12402,7 @@ mod properties_pane_tests {
         let before = product_of(&driven);
         // The unused finding's row, in the Checks window.
         driven.app.checks_shown = true;
+        let painted = driven.quiet();
         let rows = crate::frame::check_rows(
             driven.app.session.checks().expect("the landing checked"),
             driven.app.session.landed_pair().expect("landed").0,
@@ -12390,7 +12417,6 @@ mod properties_pane_tests {
                 ))),
             "the revolve's unused finding offers the door"
         );
-        let painted = driven.quiet();
         assert_eq!(
             painted
                 .iter()
@@ -21847,7 +21873,7 @@ mod properties_pane_tests {
             );
             let before = driven.app.session.committed_doc().clone();
             let label = if in_product {
-                let offers = crate::test_support::product_commits(driven.app.session.current());
+                let offers = crate::test_support::product_commits(&mut driven.app.session);
                 let [offer] = &offers[..] else {
                     panic!("one offer: {offers:?}")
                 };
@@ -23913,7 +23939,7 @@ mod lead_tests {
     #[test]
     fn a_lead_opens_its_form_filled_with_what_the_failure_determines() {
         use crate::combine::AssertionMeasure;
-        use crate::recourse::{Failure, Lead, Offer, offers};
+        use crate::recourse::{Lead, Offer};
         use crate::test_support::{CLEARANCE_SIDE as SIDE, inserted, len, placed, rectangle};
         use pncad::document::{Doc, Node, ProfileProgram};
         use pncad::geom_core::Tol;
@@ -23934,13 +23960,13 @@ mod lead_tests {
         }
         let mut session = crate::session::DocSession::inline(doc, tol);
         session.pump();
-        let current = session.current().expect("landed");
-        let leads: Vec<Lead> = current
-            .findings()
-            .flat_map(|ran| offers(Failure::Run(ran)).drawn)
+        let leads: Vec<Lead> = crate::test_support::finding_offers(&mut session)
+            .expect("landed and checked")
+            .into_iter()
+            .flatten()
             .filter_map(|offer| match offer {
                 Offer::Lead(lead) => Some(lead),
-                Offer::Commit(_) | Offer::Unoffered(_) => None,
+                Offer::Commit(_) | Offer::Checking(_) | Offer::Unoffered(_) => None,
             })
             .collect();
         let [lead @ Lead::AssertGap { pair, .. }] = &leads[..] else {
