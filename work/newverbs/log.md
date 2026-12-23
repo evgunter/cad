@@ -167,3 +167,17 @@ Nothing dispatched.
   `analysis/font-reader/`). The two versions differ on 4 of them. Their
   Rust interfaces differ entirely, so a built-in library costs a port at
   an update as well. Both designers are looking for holes in it.
+- 2026-12-23 — **Text: the font names its reader** (round 3; both
+  designers for it, separately, from the start). **Taken by me from
+  them:** the program ships every reader and folders hold none; the call
+  takes a tagged record and returns fixed-point numbers, since outlines
+  fall on halves of a font unit (554,000 coordinates of printable ASCII
+  in 108 files: none finer); a fresh instance for each string; limits far
+  above any real font, and a refusal past them; `wasmi`'s
+  `portable-dispatch` and `deterministic` features, without which it
+  overflowed the stack when itself run as WebAssembly in Node. A reader
+  has to report a glyph that it cannot outline: the experiment's does
+  not. Two builds of one reader in two directories, on one machine and
+  one toolchain, gave the same hash. **Owed by the first unit:** ARM, a
+  real browser, a rebuild in CI. Lengths are not read across documents
+  yet, since two parts reading one toleranced length are correlated.
