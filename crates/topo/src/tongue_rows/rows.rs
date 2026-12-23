@@ -933,9 +933,12 @@ const MEASURED_EPS: [f64; 3] = [1e-6, 1e-9, 1e-12];
 /// `A` and `B` open five bands of angle about a hinge one long and run
 /// two across it; their far corners stand 2.2, 9.5 and 10 bands apart.
 /// At `c1` both faces turn 175° onto edges five long, which part at a
-/// chord of `0.087·phi`; at `c0` both turn a right angle. Red if a run
-/// gates a cell's certificate at `c1`, where the chord times the run
-/// across the hinge is 0.87 of a band. At `Interval` at `ε = 1e-12`
+/// chord of `0.087·phi`; at `c0` both turn a right angle. The chord at
+/// `c1` times the run across the hinge is 0.87 of a band, but a cell pair
+/// that holds both of the hinge's ends is certified by its reading at
+/// `c0`, so a length that gates the certificate moves nothing here: the
+/// body so shallow at both ends is `near_run_bodies`'
+/// `no_lever::the_lid`. At `Interval` at `ε = 1e-12`
 /// neither pose builds (each refused at `newell_plane_residual`), so on
 /// that leg the row reads no body: it holds both poses to that refusal
 /// and is no guard there. Every other leg measured reads both poses.

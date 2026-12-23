@@ -68530,8 +68530,7 @@ mod tied_rows {
     /// the rim through the vertex over both its arms, the one before it
     /// or the one after it alone (the vertex at an end of its side), or at
     /// its corner; against the plane's side through the vertex or its
-    /// corner. Red if the bend is levered at a length again, or read
-    /// against the fact.
+    /// corner. Red if the bend is read against the fact.
     #[test]
     fn a_bend_is_read_by_its_true_sign_at_any_radius() {
         let w = wall();
