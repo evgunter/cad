@@ -1727,14 +1727,30 @@ impl<'a> Feet<'a> {
         })
     }
 
-    /// The foot of the edge's point at `t`, on the other end of a closed
-    /// spline's domain where that is nearer the place of `other`: a foot on
-    /// the seam is a point of both ends.
+    /// The foot of the edge's point at `t`, brought to `other`'s end of a
+    /// spline's domain where the two lie half the domain apart or more and
+    /// that end is within the level of the point: the two are then either
+    /// side of a seam, and a path of the chart between them is the whole way
+    /// round. So a piece across a seam has a path beside it wherever one of
+    /// its ends lies within the level of the seam, however near.
     fn beside(&self, t: f64, foot: Foot, other: Foot) -> Foot {
-        let apart = |(u, v): (f64, f64)| (u - other.at.0).abs() + (v - other.at.1).abs();
-        self.across(t, foot.at)
-            .filter(|twin| twin.off <= self.level && apart(twin.at) < apart(foot.at))
-            .unwrap_or(foot)
+        let Some([us, vs]) = spline_domain(self.surface) else {
+            return foot;
+        };
+        let end = |x: f64, other: f64, (lo, hi): (f64, f64)| {
+            let end = if other - lo <= hi - other { lo } else { hi };
+            ((x - other).abs() >= 0.5 * (hi - lo)).then_some(end)
+        };
+        let ((u, v), (ou, ov)) = (foot.at, other.at);
+        [
+            end(u, ou, us).map(|u| (u, v)),
+            end(v, ov, vs).map(|v| (u, v)),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|at| self.foot_at(t, at))
+        .find(|at_end| at_end.off <= self.level)
+        .unwrap_or(foot)
     }
 
     /// The place across a spline's domain from one on its end, with the
