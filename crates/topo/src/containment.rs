@@ -2870,7 +2870,7 @@ mod tests {
             assert_straddle(
                 got,
                 &recorded,
-                (LoopDecision::ArcSpan, WALK_ROWS.conic().rows().straddle()),
+                (LoopDecision::ArcSpan, WALK_ROWS.conic().rows().straddle().key()),
                 (gap * sup, gap * inf),
                 &format!("overlap √({k}ε)"),
             );

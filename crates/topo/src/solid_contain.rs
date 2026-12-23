@@ -5742,7 +5742,7 @@ mod per_solid_entry_tests {
                 !matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order())
+                        if diag.predicate == Some(SCHEDULE_ROWS.order().key())
                 ),
                 "cubes {m}ε apart: the ray refuses on a pair, {got:?}"
             );
@@ -5859,7 +5859,7 @@ mod per_solid_entry_tests {
                 let pair = matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order())
+                        if diag.predicate == Some(SCHEDULE_ROWS.order().key())
                 );
                 assert!(
                     !pair && !matches!(got, Ok(Some(SolidContainment::Out))),
@@ -6534,7 +6534,7 @@ mod reach_tests {
                     decided += 1;
                     assert_eq!(reached, Some(true), "off {off:e}: decided, reached");
                 }
-                Err(diag) if crate::validate::in_band(&diag) => {
+                Err(diag) if crate::validate::in_band(diag.source()) => {
                     in_band += 1;
                     assert_eq!(
                         reached,

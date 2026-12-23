@@ -1241,7 +1241,7 @@ mod rows {
         )
         .expect_err("in band");
         assert!(matches!(
-            read_at_corner(Err(diag), face(), &line, &arc, band()),
+            read_at_corner(Err(diag.erased()), face(), &line, &arc, band()),
             Err(TieRefused::InBand(_))
         ));
         let alone = read_at_corner(Ok(None), face(), &line, &arc, band()).unwrap();

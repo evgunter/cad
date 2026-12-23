@@ -7940,7 +7940,7 @@ mod minted_rule_rows {
             Margin::of(residual),
             band,
         );
-        rule.side(decided, |s| s == Sign::Positive)
+        rule.side(decided.map_err(geom_core::decision::Escalation::erased), |s| s == Sign::Positive)
             .map(|placed| placed.is_some())
     }
 
@@ -11644,7 +11644,7 @@ mod junction_end_rows {
         );
         assert!(diag().is_err(), "the in-band reading is one");
         assert_eq!(
-            end_on_touch(stops, || diag().map(|_| true)),
+            end_on_touch(stops, || diag().map(|_| true).map_err(geom_core::decision::Escalation::erased)),
             Err(JunctionEndGap::ReflexCorner),
             "a corner in band"
         );
@@ -11701,7 +11701,7 @@ mod touch_sheets_part_rows {
             "a Zero over a Positive is served: the sheets do not part"
         );
         assert_eq!(
-            read(-small).unwrap_err().predicate,
+            read(-small).unwrap_err().source().predicate,
             Some(super::TOUCH_SHEETS_PART.straddle),
             "a Zero over a Negative straddles"
         );

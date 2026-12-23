@@ -15280,7 +15280,7 @@ mod tests {
             band,
         );
         assert_eq!(
-            super::too_close(&straddle.margin).render(Reading::AtRest),
+            super::too_close(&straddle.source().margin).render(Reading::AtRest),
             format!("Recourse: {}", geom_core::COINCIDENCE_RECOURSE)
         );
         assert_eq!(

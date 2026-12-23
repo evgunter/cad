@@ -71,7 +71,7 @@ fn the_sphere_trim_window_agrees_with_the_old_headroom() {
         let headroom = Margin::metered(T::tau() - (raw.1 - raw.0), InfSpeed::new(radius));
         decide(SolidPointRead::SphereTrimPeriod, headroom, band)
             .map(|sign| sign == Sign::Positive)
-            .map_err(margin)
+            .map_err(|e| margin(e.erased()))
     }
     let band = band();
     let radius = 4.0;
@@ -106,7 +106,7 @@ fn the_chart_region_excess_forms_agree_with_the_old_excess() {
             band,
         )
         .map(|sign| sign == Sign::Zero)
-        .map_err(margin)
+        .map_err(|e| margin(e.erased()))
     }
     fn old_seam<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Option<f64>> {
         decide(
@@ -115,7 +115,7 @@ fn the_chart_region_excess_forms_agree_with_the_old_excess() {
             band,
         )
         .map(|sign| sign == Sign::Positive)
-        .map_err(margin)
+        .map_err(|e| margin(e.erased()))
     }
     let band = band();
     let radius = 0.6;
@@ -174,7 +174,7 @@ fn the_wrap_band_agrees_with_the_old_excess_through_its_forward_door() {
             band,
         )
         .map(|sign| sign == Sign::Zero)
-        .map_err(margin)
+        .map_err(|e| margin(e.erased()))
     }
     let band = band();
     let radius = 0.8;

@@ -283,14 +283,14 @@ fn each_cause_of_an_unread_area_is_its_own_finding() {
             Margin::of(0.5 * band.escalate()),
             band,
         )
-        .expect_err("a margin inside the band escalates"),
+        .expect_err("a margin inside the band escalates").erased(),
     );
     // The area gate's rejection of a decided Negative area, as a face
     // swallowed by the other's hole reads it: a deduction, never a reading
     // in the band.
     let deduced = ChartRegionError::Escalated(
         crate::validate::decide_positive(ChartRegionRead::Area, Margin::of(-0.25_f64), band)
-            .expect_err("a decided Negative is the positive gate's rejection"),
+            .expect_err("a decided Negative is the positive gate's rejection").erased(),
     );
     let finding = |unread| {
         let cause = AreaUnread::of(unread);

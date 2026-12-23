@@ -1719,14 +1719,14 @@ pub(in crate::boolean) mod tests {
         );
         let poisoned = Indeterminate {
             margin: MarginDiag::INVALID,
-            ..straddle
+            ..straddle.erased()
         };
         let said = |site, read, diag| {
             BooleanError::coincidence(site, read, diag).render(geom_brep::recourse::Reading::Build)
         };
         let tangent = DeclarationRead::Spent(GlueClass::Tangent);
         for site in [Coincide::Rim, Coincide::TangentLocus] {
-            let (after, before) = (said(site, tangent, straddle), said(site, tangent, poisoned));
+            let (after, before) = (said(site, tangent, straddle.erased()), said(site, tangent, poisoned));
             assert!(!after.contains(UNREADABLE_MARGIN_NOTE), "{site:?}: {after}");
             assert!(
                 before.contains(UNREADABLE_MARGIN_NOTE),

@@ -4231,7 +4231,7 @@ mod tests {
     fn in_band() -> BooleanError {
         let diag =
             decide(SectorPairRead::Crescent, Margin::of(gray()), band_witness()).expect_err("mid-band");
-        sectors_coincide(DeclarationRead::Moot, diag)
+        sectors_coincide(DeclarationRead::Moot, diag.erased())
     }
     fn fault() -> BooleanError {
         BooleanError::ClassificationInvariant {
@@ -4702,7 +4702,7 @@ mod tests {
             );
             assert_eq!(
                 diag.predicate,
-                Some(reading.predicate),
+                Some(reading.predicate.key()),
                 "the caller's predicate"
             );
         }

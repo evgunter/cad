@@ -1313,7 +1313,7 @@ mod tests {
         let poisoned =
             geom_core::k_stats::decide(SplitFaceRead::Coplanar, Margin::of(f64::NAN), band)
                 .unwrap_err();
-        assert!(poisoned.margin.is_invalid());
+        assert!(poisoned.source().margin.is_invalid());
         let lever = format!("Recourse: {}", super::super::SPLIT_COINCIDENCE_RECOURSE);
         let noted = geom_core::lever_recourse(
             super::super::SPLIT_COINCIDENCE_RECOURSE,
@@ -1322,8 +1322,8 @@ mod tests {
         let read = geom_core::k_stats::decide(SplitFaceRead::Coplanar, Margin::of(5e-9), band)
             .unwrap_err();
         for (label, reading, want) in [
-            ("poisoned", SectorReading::Escalated(poisoned), &noted),
-            ("in band", SectorReading::Escalated(read), &lever),
+            ("poisoned", SectorReading::Escalated(poisoned.erased()), &noted),
+            ("in band", SectorReading::Escalated(read.erased()), &lever),
             (
                 "against its neighbours",
                 SectorReading::GrazeAgainstNeighbours {

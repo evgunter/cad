@@ -3087,7 +3087,7 @@ mod tests {
             Err(BooleanError::coincidence(
                 Coincide::Sectors,
                 DeclarationRead::Moot,
-                diag,
+                diag.erased(),
             ))
         };
         let fault = || {

@@ -7,6 +7,7 @@
 //! and 9e2, a sphere the session box holds about each frame's
 //! origin) — not a counterexample search.
 
+use geom_core::decision::Escalation;
 use super::*;
 use crate::construction::MevSite;
 use crate::ring_path::RingPathRead;
@@ -640,7 +641,7 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
                     quadric.lever(&surface, q),
                 ),
                 band(),
-            )?;
+            ).map_err(Escalation::erased)?;
             assert!(lean != Sign::Zero, "every path arrives across the chord");
             path_parity(&path, &arcs, Some(1), band())
         };

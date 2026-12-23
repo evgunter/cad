@@ -4561,7 +4561,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some(ChartRegionRead::CylinderAxisSense),
+            predicate: Some(ChartRegionRead::CylinderAxisSense.key()),
             terminal_sliver: false,
         };
         let poisoned = ChartRegionError::Escalated(diag(geom_core::MarginDiag::INVALID));
@@ -5361,7 +5361,7 @@ mod tests {
                 CarrierPremise::Decided,
                 Band::new(10.0, 100.0).unwrap(),
             ),
-            ChartRegionRead::CylinderAxisSense,
+            ChartRegionRead::CylinderAxisSense.key(),
             Sign::Zero,
             geom_core::MarginKind::Value,
         );
@@ -6789,7 +6789,7 @@ mod inf_arms_interval {
         };
         assert_eq!(
             decide(
-                crate::pcurves::decision::PcurveJointRead::PoleJoint,
+                crate::pcurves::PcurveJointRead::PoleJoint,
                 Margin::of(sup(1e-12)),
                 band()
             ),
@@ -6798,7 +6798,7 @@ mod inf_arms_interval {
         for span in [1e-9, 5e-9] {
             assert!(
                 decide(
-                    crate::pcurves::decision::PcurveJointRead::PoleJoint,
+                    crate::pcurves::PcurveJointRead::PoleJoint,
                     Margin::of(sup(span)),
                     band()
                 )
@@ -6808,7 +6808,7 @@ mod inf_arms_interval {
         }
         assert_eq!(
             decide(
-                crate::pcurves::decision::PcurveJointRead::PoleJoint,
+                crate::pcurves::PcurveJointRead::PoleJoint,
                 Margin::of(sup(1.0)),
                 band()
             ),
