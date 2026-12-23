@@ -2370,6 +2370,11 @@ fn arc_clear_of_circle<T: Decide>(
 ///   offers the PATHS `.fillet(r)` door, which constructs an exact
 ///   tangency.
 ///
+/// Where the internal clearance is Zero the circles stay within ε of each
+/// other between any two places where they do, so arcs that cross or
+/// touch nowhere inside both are then asked whether they lie along each
+/// other between their ends ([`run_together`]): an overlap.
+///
 /// The margins and the crossings read one [`Circles2`], so the factors
 /// the crossings take are the margins decided, bit for bit.
 ///
@@ -2799,7 +2804,8 @@ fn candidates<T: Decide>(
 /// joint pass classifies the joint by its turn ([`joint_tangency`]).
 /// How far the two run within ε of each other past the joint is not
 /// read: that neighbourhood is the joint's own, and its extent is not a
-/// number any pass reads (`[topology.census]`).
+/// number any pass reads (`[topology.census]`). Two arcs that reach a
+/// second end within ε of each other are read by [`run_together`].
 fn end_in_stretch<T: Decide>(
     seg: &Seg<T>,
     other: &Seg<T>,

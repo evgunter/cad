@@ -38,8 +38,10 @@
 //!    and its extent is not a number any pass reads
 //!    (`[topology.census]`). An adjacent pair is read beyond the vertex
 //!    it shares — at a tangent cusp, by its far ends: within ε
-//!    touches, in band escalates, definite validates however long the
-//!    stretch before it. Whether a tangent cusp is a legal edge is the
+//!    refuses, in band escalates, definite validates however long the
+//!    stretch before it. Two arcs that share a second place within ε,
+//!    and lie along each other between the two, are an overlap
+//!    (`seg::run_together`). Whether a tangent cusp is a legal edge is the
 //!    sweep's second-order question, asked where it becomes one.
 //! 4. **Tangent joints** (D1's profile tangency) — every *joint*
 //!    (adjacent-segment junction at its shared vertex) is classified by

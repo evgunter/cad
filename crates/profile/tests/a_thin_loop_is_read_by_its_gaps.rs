@@ -179,6 +179,32 @@ fn arcs_tangent_at_a_corner_or_between_two_are_no_loop() {
     }
 }
 
+/// **Arcs that share both corners and go round opposite ways are a
+/// loop**, on the same circles: a disc, whose arcs meet at the corners
+/// and nowhere else although the circles stay within ε between them.
+#[test]
+fn arcs_the_two_ways_round_near_concentric_circles_bound_a_disc() {
+    let [one, two] = near_concentric(17.0 * eps(), -0.5 * eps());
+    let (v, w) = (rim(one, 0.1), rim(one, 0.2));
+    let long = core::f64::consts::TAU - turn_about(two, v, w);
+    for (sweeps, reversed) in [
+        ((0.1, long), false),
+        (
+            (
+                0.1 - core::f64::consts::TAU,
+                -(core::f64::consts::TAU - long),
+            ),
+            true,
+        ),
+    ] {
+        let p = one_loop(ProfileLoop::new([
+            (v, arc(one, sweeps.0)),
+            (w, arc(two, sweeps.1)),
+        ]));
+        assert_eq!(read(&p), Read::Valid { reversed }, "sweeps {sweeps:?}");
+    }
+}
+
 /// **A corner and a crossing past it.** The circles cross 0.24 rad
 /// either side of angle 0 and stay within ε between. Both arcs leave a
 /// corner at one crossing: past the other they cross, and where the

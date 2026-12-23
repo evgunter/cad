@@ -1190,6 +1190,11 @@ fn near_concentric_arcs_read_their_tangency_on_each_carrier() {
         second: pair.1,
         kind: ContactKind::Overlap,
     };
+    let touch = || ProfileError::NonSimple {
+        first: pair.0,
+        second: pair.1,
+        kind: ContactKind::Touch,
+    };
     let crossing = || ProfileError::NonSimple {
         first: pair.0,
         second: pair.1,
@@ -1204,6 +1209,14 @@ fn near_concentric_arcs_read_their_tangency_on_each_carrier() {
         (17.0, -0.5, (0.1, 0.4), (0.3, 0.05), Err("circle_side")),
         (17.0, -0.5, (-0.3, 0.2), (-0.05, -0.25), Err("circle_side")),
         (34.0, 0.9, (0.05, 0.1), (0.12, 0.08), Ok(overlap())),
+        // End to end: the arcs share a point and no stretch.
+        (
+            17.0,
+            -0.5,
+            (0.1, 0.4),
+            (0.1 + 17.0 * eps * 0.1f64.sin(), -0.2),
+            Ok(touch()),
+        ),
     ] {
         let (one, two) = near_concentric(d * eps, g * eps);
         let p = profile(vec![
