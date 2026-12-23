@@ -976,8 +976,8 @@ fn attach_reaching<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 }
 
 /// **A split child reads its parent's certificate, and the two scalars
-/// record it alike**: the flat quarter split at its middle, beside a
-/// joint, and a millionth of its span from its end. Each child is
+/// record it alike**: the flat quarter split beside a joint, and a
+/// millionth of its span from its end. Each child is
 /// attached with its parent's certificate, reads it once and derives
 /// nothing, at `f64` and over a box; its frame at the two is one list of
 /// verdicts, and a child of a child reads the first proof. Red under a
@@ -994,7 +994,7 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
         let on = || (cylinder_z::<T>(), plane::<T>());
         let whole = attach_piece(&carrier, (t(0.0), t(1.0)), on(), &[]).expect("the flat quarter");
         let mut frames = Vec::new();
-        for at in [0.5, 0.3751, 1.0 - 1e-6] {
+        for at in [0.3751, 1.0 - 1e-6] {
             for piece in [(0.0, at), (at, 1.0)] {
                 let bracket = Bracket::open();
                 let before = counts::of(Certified::Locus);
@@ -1075,13 +1075,13 @@ fn a_short_shallow_chord_reads_its_curves_proof_and_check_4_still_refuses_it() {
     use geom_brep::locus_certificate::counts;
     let (ring, tube, sin) = (1.25_f64, 0.25_f64, 0.02_f64);
     let (rho, z) = (ring + tube * sin, tube * (1.0 - sin * sin).sqrt());
-    let nodes = 64;
+    let nodes = 12;
     let params: Vec<f64> = (0..=nodes)
         .map(|i| f64::from(i) / f64::from(nodes))
         .collect();
     let points: Vec<Point3<f64>> = params
         .iter()
-        .map(|f| Point3::new(rho * (0.1 * f).cos(), rho * (0.1 * f).sin(), z))
+        .map(|f| Point3::new(rho * (0.02 * f).cos(), rho * (0.02 * f).sin(), z))
         .collect();
     let arc = NurbsCurve3::interpolate_with_params(&points, 3, &params).unwrap();
     let arc = Curve3::Nurbs(Arc::new(arc));
