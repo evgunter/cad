@@ -12,6 +12,12 @@
 //! `rw_spans` measures an overlap with its pieces joined across a gap under the
 //! zero, over a seam too ([`joined_pieces`]);
 //! `rw_box_spans` (kinds 0 to 2) and `rw_box_pairs` take `RW_N` and `RW_SEED`.
+//!
+//! **At b14736f0f0** three rows are red: the two filed P1s, and
+//! `rw_joined_vertices_inside_an_overlap`, which judges by the carriers' ends
+//! where the decided reading is by the vertices. Added for that head:
+//! `rw_box_seam` (`RW_KIND` 1 or 2), `rw_box_record` (`RW_NEAR=1` for ends
+//! within 25 ε), `rw_joined_seam` and `rw_periodic_overlaps`.
 #![allow(
     clippy::all,
     clippy::pedantic,
@@ -1029,4 +1035,440 @@ fn rw_joined_vertices_inside_an_overlap() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Whole or nearly whole turns and a short span over the seam, one end or the
+/// gap or the whole span moving over a box. An answer stands only where no
+/// member has an overlap past the escalation, its pieces joined.
+#[test]
+#[ignore = "a differential, run by hand"]
+fn rw_box_seam() {
+    let (n, kind) = (envn("RW_N", 200), envn("RW_KIND", 1));
+    let sp = [0.0, 0.5, 0.3][kind];
+    let mut rng = R(envn("RW_SEED", 1) as u64 * 91 + kind as u64);
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    for i in 0..n {
+        let u = |x: f64| x * E / sp;
+        // Metres in ε: a = (0, turn - short), b = (-before, after).
+        let l = rng.r(1.0, 24.0);
+        let into = [rng.r(0.0, 1.5), rng.r(0.0, l), l - rng.r(0.0, 1.5)][rng.n(3)];
+        let short = [0.0, rng.r(0.0, 0.95), rng.r(0.0, 25.0)][rng.n(3)];
+        let what = rng.n(4);
+        let wide = if rng.u() < 0.2 { 1e5 } else { 12.0 };
+        let w = rng.l(0.02, wide);
+        let fixed = [short, into, l - into];
+        fn read<T: StoresFoot>(
+            kind: usize,
+            sp: f64,
+            f: [f64; 3],
+            what: usize,
+            t: T,
+            o: usize,
+        ) -> Met<T> {
+            let k = |x: f64| T::from_f64(x * E / sp);
+            let c = shape::<T>(kind);
+            let zero = T::from_f64(0.0);
+            let short = if what == 0 { k(f[0]) + t } else { k(f[0]) };
+            let lo = zero - k(f[1]) - if what == 1 || what == 3 { t } else { zero };
+            let hi = k(f[2]) + if what == 2 { t } else { zero } - if what == 3 { t } else { zero };
+            let a = Span::new(&c, (zero, T::from_f64(TAU) - short));
+            let b = Span::new(&c, (lo, hi));
+            if o == 0 {
+                meet(&a, &b, band())
+            } else {
+                meet(&b, &a, band())
+            }
+        }
+        for o in 0..2 {
+            let hi = u(w);
+            let boxed = shipped(|| {
+                let t =
+                    Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(0.0, hi), 0.0, hi);
+                read::<Boxed>(kind, sp, fixed, what, t, o)
+                    .map(|m| (has_run(&m), m.points.len()))
+                    .ok()
+            });
+            let mut key =
+                boxed.map_or("box refused".to_string(), |b| format!("box ok run={}", b.0));
+            if let Some((run, _)) = boxed {
+                for s in 0..=20 {
+                    let d = w * s as f64 / 20.0;
+                    let (mut sh, mut x, mut y) = (fixed[0], fixed[1], fixed[2]);
+                    match what {
+                        0 => sh += d,
+                        1 => x += d,
+                        2 => y += d,
+                        _ => {
+                            x += d;
+                            y -= d
+                        }
+                    }
+                    if y <= -x {
+                        key = "falls".into();
+                        break;
+                    }
+                    let ps = comps((0.0, TAU - u(sh)), (-u(x), u(y)), Some(TAU));
+                    let big = joined_pieces(&ps, Some(TAU), |p, q| (q - p) * sp / E)
+                        .into_iter()
+                        .fold(-1.0, f64::max);
+                    if (!run && big > 10.03) || (run && big < 0.97) {
+                        key = format!("WRONG run={run}");
+                        println!(
+                            "  {key} i={i}.{o} short, before, after {fixed:?} moving {what} by {w} at {d}: overlap {big}"
+                        );
+                        break;
+                    }
+                    if let Ok(m) = read::<f64>(kind, sp, fixed, what, u(d), o) {
+                        if has_run(&m) != run {
+                            key = "MEMBER DIFFERS".into();
+                            println!("  {key} i={i}.{o}");
+                            break;
+                        }
+                    }
+                }
+            }
+            *tally.entry(key).or_default() += 1;
+        }
+    }
+    for (k, v) in &tally {
+        println!("TALLY seam {kind} {k}: {v}");
+    }
+}
+
+type Rec = (Vec<(&'static str, geom_core::Sign)>, Vec<&'static str>);
+fn recorded<X>(f: impl FnOnce() -> X) -> (X, Rec) {
+    let bracket = geom_core::k_stats::Bracket::open();
+    let x = f();
+    let r = bracket.finish();
+    let v = r.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+    (
+        x,
+        (
+            v,
+            r.escalations
+                .iter()
+                .map(|e| e.source.predicate.unwrap_or("?"))
+                .collect(),
+        ),
+    )
+}
+
+/// The record of a box against its members', on spans of one curve as bodies
+/// have them (`RW_NEAR` unset) and with ends set within 25 ε (`RW_NEAR=1`).
+#[test]
+#[ignore = "a differential, run by hand"]
+fn rw_box_record() {
+    let (n, near) = (envn("RW_N", 200), envn("RW_NEAR", 0) == 1);
+    let mut rng = R(envn("RW_SEED", 1) as u64 * 17 + 3);
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    let mut shown = 0;
+    #[derive(Clone, Copy, Debug)]
+    struct P {
+        pose: usize,
+        line: bool,
+        r: f64,
+        x: f64,
+        y: f64,
+        d: f64,
+        moves: usize,
+        turned: f64,
+    }
+    fn read<T: StoresFoot>(p: P, t: T, o: usize) -> Met<T> {
+        let k = T::from_f64;
+        let z = k(0.0);
+        let m = |i: usize| if p.moves == i { t } else { z };
+        let r = k(p.r) + m(0);
+        let (x, y) = (k(p.x) + m(1), k(p.y) + m(2));
+        let (ca, cb) = if p.line {
+            let at = |s: T| Point3::new(s, k(0.25), z);
+            (
+                Curve3::line(at(m(3)), UnitVec3::exact_x()),
+                Curve3::line(at(m(3) + k(p.turned)), UnitVec3::exact_x()),
+            )
+        } else {
+            let c = Point3::new(m(3), k(0.25), z);
+            let u = Vec3::new(k(p.turned.cos()), k(p.turned.sin()), z);
+            (
+                Curve3::circle(c, Vec3::unit_z(), Size::fixture(r), Vec3::unit_x()),
+                Curve3::circle(c, Vec3::unit_z(), Size::fixture(r), u),
+            )
+        };
+        let full = if p.line { k(4.0) } else { k(TAU) };
+        // a and b in one curve's parameter; b's is named from `turned`.
+        let e = k(p.d);
+        let (a, b) = match p.pose {
+            // the rest of the rim, or the next edge along
+            0 => ((z, x), (x + e, full)),
+            // apart
+            1 => ((z, x), (x + k(0.3), x + k(0.3) + y * k(0.2))),
+            // a full rim and an arc from its seam
+            2 => ((z, full), (e, y)),
+            // a full rim and an arc elsewhere in it
+            3 => ((z, full), (x * k(0.5), x * k(0.5) + y * k(0.3))),
+            // one the first part of the other
+            4 => ((z, full), (e, x)),
+            // laid over an end
+            _ => ((z, x), (x * k(0.5), x + y * k(0.1))),
+        };
+        let off = k(p.turned);
+        let (a, b) = (Span::new(&ca, a), Span::new(&cb, (b.0 - off, b.1 - off)));
+        if o == 0 {
+            meet(&a, &b, band())
+        } else {
+            meet(&b, &a, band())
+        }
+    }
+    for i in 0..n {
+        let line = rng.u() < 0.4;
+        let p = P {
+            pose: rng.n(6),
+            line,
+            r: (1 + rng.n(12)) as f64 / 8.0,
+            x: rng.r(0.4, 2.0),
+            y: rng.r(0.4, 3.0),
+            d: if near { rng.r(-25.0, 25.0) * E } else { 0.0 },
+            moves: rng.n(4),
+            turned: if rng.u() < 0.5 { 0.0 } else { rng.r(-0.5, 0.5) },
+        };
+        let w = rng.l(1e-7, 1e-1);
+        let lo = if rng.u() < 0.5 { 0.0 } else { -0.5 * w };
+        for o in 0..2 {
+            let (boxed, rec) = shipped(|| {
+                let t = Sym::param_over(
+                    ParamSymbol::new(1),
+                    Interval::from_bounds(lo, lo + w),
+                    lo,
+                    lo + w,
+                );
+                recorded(|| {
+                    read::<Boxed>(p, t, o)
+                        .map(|m| (m.shared.is_some(), has_run(&m), m.points.len()))
+                        .ok()
+                })
+            });
+            let kind = if p.line { "line" } else { "arc" };
+            let mut key = match boxed {
+                None => format!("{kind} pose {} refused", p.pose),
+                Some(_) if !rec.1.is_empty() => {
+                    format!("{kind} pose {} ok, escalation left {}", p.pose, rec.1[0])
+                }
+                Some(_) => format!("{kind} pose {} ok, one record", p.pose),
+            };
+            if boxed.is_some() && rec.1.is_empty() {
+                for s in 0..=8 {
+                    let t = lo + w * s as f64 / 8.0;
+                    let (m, r) = recorded(|| read::<f64>(p, t, o));
+                    if m.is_err() {
+                        continue;
+                    }
+                    if r.0 != rec.0 {
+                        let same = |v: &[(&'static str, geom_core::Sign)]| {
+                            v.iter().filter(|v| v.0 == "curve_pair_meet_same").count()
+                        };
+                        let by =
+                            r.0.iter()
+                                .zip(&rec.0)
+                                .find(|(a, b)| a != b)
+                                .map_or("length".into(), |(a, b)| format!("{a:?}/{b:?}"));
+                        key = format!(
+                            "{kind} pose {} PARTED meet_same {} by {by}",
+                            p.pose,
+                            if same(&r.0) == same(&rec.0) {
+                                "alike"
+                            } else {
+                                "DIFFERS"
+                            }
+                        );
+                        shown += 1;
+                        if shown < 12 {
+                            println!(
+                                "  {key} i={i}.{o} t={t:e} box [{lo:e}, {:e}] {p:?} {} against {}",
+                                lo + w,
+                                r.0.len(),
+                                rec.0.len()
+                            );
+                        }
+                        break;
+                    }
+                }
+            }
+            *tally.entry(key).or_default() += 1;
+        }
+    }
+    for (k, v) in &tally {
+        println!("TALLY rec {k}: {v}");
+    }
+}
+
+/// A whole or nearly whole turn and a short span over its seam, every end
+/// joined to a vertex up to the zero off it: silent past the escalation,
+/// between the short span's vertices.
+#[test]
+#[ignore = "a differential, run by hand"]
+fn rw_joined_seam() {
+    use super::SpanEnd::{Start, Stop};
+    let mut rng = R(envn("RW_SEED", 1) as u64 * 13 + 1);
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    for i in 0..envn("RW_N", 20000) {
+        let kind = 1 + rng.n(2);
+        let sp = [0.0, 0.5, 0.3][kind];
+        let c = shape::<f64>(kind);
+        let u = |x: f64| x * E / sp;
+        let short = if rng.u() < 0.3 { 0.0 } else { rng.r(0.0, 1.9) };
+        let l = rng.r(7.0, 16.0);
+        let x = if rng.u() < 0.6 {
+            rng.r(0.0, 2.0)
+        } else {
+            rng.r(0.0, l)
+        };
+        let (x, y) = if rng.u() < 0.5 {
+            (x, l - x)
+        } else {
+            (l - x, x)
+        };
+        // A vertex between a's two ends, within the zero of both.
+        let v = c.eval(u(-short
+            + rng
+                .r(
+                    short - 0.95_f64.min(short).max(short - 0.95),
+                    0.95_f64.min(short),
+                )
+                .clamp(0.0, short)));
+        let (p, q) = (rng.r(-0.95, 0.95), rng.r(-0.95, 0.95));
+        let (vb, wb) = (c.eval(u(-x + p)), c.eval(u(y + q)));
+        let whole = (0.0, TAU - u(short));
+        let fits = whole_ends(&c, whole)
+            .iter()
+            .all(|e| (*e - v).norm() < 0.97 * E);
+        if !fits {
+            continue;
+        }
+        let a = Span::new(&c, whole)
+            .joined(Start, v, band())
+            .joined(Stop, v, band());
+        let b = Span::new(&c, (u(-x), u(y)))
+            .joined(Start, vb, band())
+            .joined(Stop, wb, band());
+        let long = (vb - wb).norm() / E;
+        for (o, m) in [meet(&a, &b, band()), meet(&b, &a, band())]
+            .iter()
+            .enumerate()
+        {
+            let key = match m {
+                Err(_) => "refused".into(),
+                Ok(m) if !has_run(m) && long > 10.03 => {
+                    println!(
+                        "  SILENT i={i}.{o} kind {kind} short {short} x {x} y {y} p {p} q {q}: {long}"
+                    );
+                    "SILENT".to_string()
+                }
+                Ok(m) => format!("ok run={}", has_run(m)),
+            };
+            *tally.entry(key).or_default() += 1;
+        }
+    }
+    println!("TALLY joined seam {tally:?}");
+}
+fn whole_ends(c: &Curve3<f64>, w: (f64, f64)) -> [Point3<f64>; 2] {
+    [c.eval(w.0), c.eval(w.1)]
+}
+
+/// Overlaps of 11 to 30 ε on a closed spline, over its seam, inside it and
+/// at a joint of two spans: a run or a refusal.
+#[test]
+fn rw_periodic_overlaps() {
+    use geom::curves::PeriodicNurbs3;
+    let control = (0..5).map(|i| Point3::new(f64::from(i * i % 5), f64::from(i % 3), 0.1));
+    let net = PeriodicNurbs3::new((0..5).map(f64::from).collect(), control.collect(), 5.0);
+    let c = Curve3::Periodic(std::sync::Arc::new(net.unwrap()));
+    let mut wrong = Vec::new();
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    for (l, x) in [
+        (10.8, 0.9),
+        (10.8, 9.9),
+        (15.0, 0.0),
+        (15.0, 5.0),
+        (30.0, 15.0),
+    ] {
+        for at in [0.0, 2.3, 2.5] {
+            let v = c.deriv(at).norm();
+            let b = Span::new(&c, (at - x * E / v, at + (l - x) * E / v));
+            for a in [
+                Span::new(&c, (0.0, 5.0)),
+                Span::new(&c, (0.0, 5.0 - 0.4 * E / v)),
+                Span::new(&c, (0.0, 5.0)).endless(),
+            ] {
+                for (o, m) in [meet(&a, &b, band()), meet(&b, &a, band())]
+                    .iter()
+                    .enumerate()
+                {
+                    *tally
+                        .entry(match m {
+                            Ok(m) => format!(
+                                "Ok shared={} run={} n={}",
+                                m.shared.is_some(),
+                                has_run(m),
+                                m.points.len()
+                            ),
+                            Err(r) => format!("refused {:?}", r.fault).chars().take(26).collect(),
+                        })
+                        .or_default() += 1;
+                    if m.as_ref().is_ok_and(|m| !has_run(m)) {
+                        wrong.push(format!("{l} long, {x} before {at}, order {o}"));
+                    }
+                }
+            }
+        }
+    }
+    println!("TALLY periodic {tally:?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **Where the ends' rule passes an open ring, the box's record parts from a
+/// member's that decided it**: an edge 10 to 30 ε long, or longer, end to end
+/// with another 0.9 ε off. Prints both.
+#[test]
+#[ignore = "prints"]
+fn rw_a_passed_end_parts_the_record() {
+    fn read<T: StoresFoot>(len: T, gap: f64, o: usize) -> Met<T> {
+        let k = T::from_f64;
+        let l = shape::<T>(0);
+        let a = Span::new(&l, (k(0.0) - k(gap * E) - len, k(0.0) - k(gap * E)));
+        let b = Span::new(&l, (k(0.0), k(1.0)));
+        if o == 0 {
+            meet(&a, &b, band())
+        } else {
+            meet(&b, &a, band())
+        }
+    }
+    for gap in [0.0, 0.9] {
+        for (lo, hi) in [
+            (9.3, 30.0),
+            (9.3, 1e6),
+            (10.05, 30.0),
+            (12.0, 1e6),
+            (1e3, 1e6),
+        ] {
+            for o in 0..2 {
+                let (n, rec) = shipped(|| {
+                    let t = Sym::param_over(
+                        ParamSymbol::new(1),
+                        Interval::from_bounds(lo * E, hi * E),
+                        lo * E,
+                        hi * E,
+                    );
+                    recorded(|| read::<Boxed>(t, gap, o).map(|m| m.points.len()).ok())
+                });
+                let (m, mrec) =
+                    recorded(|| read::<f64>(hi * E, gap, o).map(|m| m.points.len()).ok());
+                println!(
+                    "PASS gap {gap} [{lo}, {hi}] {o}: box {n:?} left {:?}, member {m:?}, one record {}, verdicts {} / {}",
+                    rec.1,
+                    rec.0 == mrec.0,
+                    rec.0.len(),
+                    mrec.0.len()
+                );
+            }
+        }
+    }
 }
