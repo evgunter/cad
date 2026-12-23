@@ -4227,3 +4227,19 @@ program (`the-revolve-axis-is-not-drawn`).
   keyboard with the driver's disabled controls (`ux/keyboard-menu`), and a
   typed zero read as computed with the path rows' verb menu
   (`ux/typed-zero`). Both are easy rows, and I read them myself.
+
+**11:27Z. The closing drives are out.** The plan's exit check asks for a fresh
+drive of the first parts, so three people-like drives run side by side, by the
+brief `briefs/explore-3.md` on `ux/briefs`. They make parts from the screen
+alone and read the source only afterwards. Their rows are taken in from their
+branches.
+
+- `ux/drive-first-parts` (session_013mPGJ5dNgiQK8e7Hj3ycm8): plate, boss,
+  variable, knob.
+- `ux/drive-assembly` (session_013mPGJ6Kb8nVspDe8YMDRKp): bracket and pin, a
+  part used in another document, a row of holes, a mirrored half.
+- `ux/drive-mistakes` (session_013mPGJ3JRcWw8nqzCFsD1zZ): shell, loft, path
+  profile, tilted plane, a requirement, keyboard alone, a small window.
+
+A finding as bad as what the program was opened for is dispatched in this
+sitting. The rest goes to the next one.
