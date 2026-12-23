@@ -2178,6 +2178,7 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
 /// the gathering of two, a turn or a mirror drops the ends or swaps them.
 #[test]
 fn the_ends_a_crease_closes_at_go_with_the_body() {
+    use crate::FinishedBody as _;
     let tol = Tol::witness();
     let lens = crate::node_lens::node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
     let turn = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_z(), 0.3)
