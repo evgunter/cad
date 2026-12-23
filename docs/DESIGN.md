@@ -1241,12 +1241,17 @@ parameter-driven topology change is stated, not emergent.
 **A door judges the document, never one evaluation of it.**
 `[recipe.doors]` An edit is refused only for what it writes that no
 values of the document make valid: a kind, a read, an id, a cycle, a
-profile's lattice of verbs, a written count, a loft's list of sections.
-A fault that depends on values is evaluation's, judged at every binding
-it runs (each member, each analysis sample, the nominal) and reported as
-that node's typed error. So the edit door and the load door admit the
-same documents, a value edit owes either door nothing, and no edit is
-refused for a fault it did not write.
+written count, a loft's list of sections. What a person writes in
+several edits is not judged between them: the steps of a profile or a
+path are held as they are written, and whether they make an outline yet
+is evaluation's to judge. So is a fault that depends on values, judged
+at every binding it runs (each member, each analysis sample, the
+nominal). Evaluation reports either as that node's typed error. So the
+edit door and the load door admit the same documents, a value edit owes
+either door nothing, and no edit is refused for a fault it did not
+write. *Not yet*: both doors still refuse a chain of steps for their
+order, one that has not closed among them
+(`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
 
 **The recipe keeps the form that was written.** `[recipe.forms]` Where
 people state the same thing in more than one natural way, the recipe may
