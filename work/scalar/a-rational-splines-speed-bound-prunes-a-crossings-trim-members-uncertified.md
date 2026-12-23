@@ -22,8 +22,17 @@ bound falls short, the ball may not hold the run's ends, a member the run
 comes near is left out, and the crossing reads its own point's side of the
 trim with no refusal.
 
+**A second reader rests on it under a certificate.**
+`curve_face::carrier_distance::between`
+(`crates/geom-brep/src/curve_face/carrier_distance.rs`) says whether the
+span stays on the surface between a crossing and a trim meeting. It bounds
+each piece by `carrier_speed::speed_between` and
+`carrier_speed::curvature_hi_over`, both computed the same way. Where either
+falls short, `Between::Stays` is no certificate, and a meeting the span
+leaves the band on the way to can be read as the crossing's.
+
 Every other bisection that steps by the same bound has the same gap
-(`carrier_touch::Walk`, `carrier_distance`'s runs); this is the first that
-drops a member by it. No body is known to reach it. What would close it is
+(`carrier_touch::Walk`, `carrier_distance`'s other runs); `boundary_near` is
+the first that drops a member by it. No body is known to reach it. What would close it is
 an outward-rounded bound at `f64`, or a prune that reads the member against
 the run's own points.

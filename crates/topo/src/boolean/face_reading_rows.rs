@@ -1746,7 +1746,15 @@ fn a_crossing_is_told_apart_from_the_curves_next_crossing_on_the_trim() {
 /// `y`, read alone. The crossings are found at a gap narrower than the
 /// run's, at which a curve within the band's own gap of the surface refuses
 /// as a graze.
-fn first_side((y, face): (&Body<f64>, FaceKey), carrier: &Curve3<f64>, run: (f64, f64)) -> String {
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls face_crossings, which
+// carries the bound; reads no bracket of its own
+fn first_side<T>((y, face): (&Body<T>, FaceKey), carrier: &Curve3<T>, run: (T, T)) -> String
+where
+    T: geom_core::Certifies
+        + geom_core::Bounds
+        + geom_brep::curve_face::StoresCrossing
+        + crate::props::AtRestPolicy,
+{
     let surface = y.proven_face(face).expect_described().clone();
     let span = Span::new(carrier, run);
     let zero = band().zero();
@@ -1828,6 +1836,54 @@ fn an_edge_met_past_the_crossings_stretch_or_over_an_undecided_one_is_not_its() 
         let got = first_side((&y, low_y_face(&y)), &circle, (turn - 0.5, turn + 0.5));
         assert_eq!(got, "in band", "{over} over, {behind:?} behind");
     }
+}
+
+/// **Nor is such an edge passed over where the search alone finds it, and
+/// another edge is met.** At `Interval` the pair walk runs out of budget on
+/// a spline against a line, so each edge is searched beside. The arc stands
+/// five zero bands over the face `y = 0` at its top, crosses it at a sine of
+/// `10⁻³` each way, and passes half a zero band under both of the face's
+/// upright edges, each five hundred zero bands past a crossing. The first
+/// crossing is one meeting with the near edge; the way to the far one rises
+/// into the band's gap, so whether that is the same meeting is not known. In
+/// band.
+///
+/// Mutant: an undecided stretch passed over in the search alone, red
+/// (`edge`).
+#[test]
+fn an_edge_the_search_finds_over_an_undecided_stretch_is_not_passed_over() {
+    use geom_core::{Interval, Real};
+    let zero = band().zero();
+    let (top, sine) = (5.0 * zero, 1e-3);
+    // `y = top − k·x²`, whose slope at its zero `x = c` is `sine`.
+    let c = 2.0 * top / sine;
+    let k = top / (c * c);
+    let edge = c + 0.5 * zero / sine;
+    let brick = ((-edge, edge), (0.0, 1.0), (-1.0, 1.0));
+    let y: Body<Interval> = crate::test_support::brick(brick.0, brick.1, brick.2, tol());
+    let witness: Body<f64> = crate::test_support::brick(brick.0, brick.1, brick.2, tol());
+    let low = low_y_face(&witness);
+    let nth = witness.faces().position(|(k, _)| k == low).unwrap();
+    let (face, _) = y.faces().nth(nth).expect("the bricks' faces agree");
+    // The parabola over `[a, b]`, whose middle is no crossing nor the top.
+    let (a, b) = (-3.0 * c, 4.0 * c);
+    let point = |x: f64, y: f64| Point3::new(x, y, 0.0).map(Interval::from_f64);
+    let knots = geom_core::spline::Knots::from(
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+    );
+    let control = vec![
+        point(a, top - k * a * a),
+        point(0.5 * (a + b), top - k * a * b),
+        point(b, top - k * b * b),
+    ];
+    let net = geom::NurbsCurve3::new(
+        knots.fixture_at(Interval::from_f64),
+        control,
+        vec![Interval::one(); 3],
+    );
+    let arc = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+    let run = (Interval::zero(), Interval::one());
+    assert_eq!(first_side((&y, face), &arc, run), "in band");
 }
 
 /// **A crossing is not read as a boundary meeting its curve reaches only
