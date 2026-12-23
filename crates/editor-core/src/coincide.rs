@@ -525,6 +525,32 @@ pub struct Residual {
     /// For a row between two cells with an axis, what of one axis, one
     /// radius and one sense the door established.
     pub axes: Option<Axes>,
+    /// The row's copies no mate was tried on, where the recourse is none.
+    pub untried: Vec<Untried>,
+}
+
+/// **A copy a mate was not tried on**, since too many coincidences
+/// already proven read it to ask each again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Untried {
+    /// The copy.
+    pub copy: crate::VarId,
+    /// How many proven coincidences read it.
+    pub proven: usize,
+}
+
+impl Untried {
+    /// That it was not tried, and why.
+    pub(crate) fn words(&self, by: crate::Speaker<'_>) -> crate::Sentence {
+        crate::sentence!(
+            "a mate of ",
+            by.read(self.copy),
+            format_args!(
+                " was not tried, because {} coincidences already proven rest on it",
+                self.proven
+            )
+        )
+    }
 }
 
 /// **An unproven row's axes** (`[coincidence.structural]`: "coaxiality
@@ -1307,6 +1333,7 @@ pub fn prove<P: crate::ProfilePayload>(
                     }
                 });
                 let axes = left.map(|left| axes(doc, &stated, constructions, left));
+                let mut untried = Vec::new();
                 // A construction makes two axes one; none changes a sense
                 // the row decided.
                 let recourse = if matches!(traced, Traced::HeadingUnread(_)) {
@@ -1314,7 +1341,8 @@ pub fn prove<P: crate::ProfilePayload>(
                 } else if left == Some(Component::Sense) {
                     Recourse::Assert
                 } else {
-                    let named = match &mut edits {
+                    let named;
+                    (named, untried) = match &mut edits {
                         Some(edits) => edits.settling(
                             (at, k),
                             constructions,
@@ -1325,7 +1353,7 @@ pub fn prove<P: crate::ProfilePayload>(
                                 gap,
                             },
                         )?,
-                        None => None,
+                        None => (None, Vec::new()),
                     };
                     match named {
                         Some(edit) => edit,
@@ -1340,6 +1368,7 @@ pub fn prove<P: crate::ProfilePayload>(
                         constructions: constructions.clone(),
                         replay,
                         axes,
+                        untried,
                     },
                     recourse,
                 });

@@ -7079,6 +7079,7 @@ fn one_coincidence(recourse: Recourse, a: u64, b: u64) -> editor_core::CheckFind
                 ],
                 replay: Unreplayed::Numeric,
                 axes: None,
+                untried: Vec::new(),
             }),
             recourse,
             restated: Vec::new(),

@@ -829,6 +829,9 @@ impl<'a> SaidFinding<'a> {
                 if let Some(axes) = &residual.axes {
                     axes_words(f, (axes, recourse), by)?;
                 }
+                for untried in &residual.untried {
+                    say!(f, "; ", untried.words(by))?;
+                }
                 match restated.len() {
                     0 => Ok(()),
                     1 => f.write_str("; a fold step's row at its cells is reported with it"),
@@ -2032,6 +2035,7 @@ fn left_in_a_part(
                 .collect(),
             replay: crate::coincide::Unreplayed::ThroughAPart,
             axes: None,
+            untried: Vec::new(),
         },
         recourse: crate::coincide::Recourse::Assert,
     }

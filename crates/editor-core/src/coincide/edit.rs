@@ -20,6 +20,16 @@
 //! for every value of the variables, so it holds where two of them are
 //! one.
 //!
+//! Two bounds on that, each of which only withholds a mate and never
+//! offers one unchecked:
+//!
+//! - A mate is tried only on a copy that at most [`RESTING_MOST`] proven
+//!   rows read. The finding then says that it was not tried, and why
+//!   ([`Untried`]).
+//! - A proven row is asked again off its two cells alone, so a mate is
+//!   withheld where only the replay of the row's own operation could
+//!   prove it again.
+//!
 //! No candidate is judged from the row's residual: a solve is an ordinary
 //! expression, which does not say that it came from two poses.
 
@@ -28,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use super::stated::{self, Stated};
 use super::{
     Axes, Canceled, Component, Construction, Heading, Map, MateEdit, MatePose, NamedCell,
-    NamedCoincidence, Origin, Recourse, Traced, Walked, constructions, one_axis, replay,
+    NamedCoincidence, Origin, Recourse, Traced, Untried, Walked, constructions, one_axis, replay,
     stated_by_the_mates,
 };
 use crate::node::RecipeNodeId;
@@ -36,6 +46,12 @@ use crate::{
     DocEdit, EvalOptions, Evaluation, Formula, Maintenance, MateSense, ProfileDoc, Recording,
     VarId, VarKind,
 };
+
+/// **How many proven rows may read a copy that a mate is tried on.**
+/// Each mate tried replays, in the document with it made, the copy and
+/// what stands on it, so the cost of a check's mates grows with the rows
+/// that read each copy times the copies. REASON
+const RESTING_MOST: usize = 8;
 
 /// **A cell where a mate would read it**: the first copy it is read
 /// through, and its face there. A cell in a family's member has none
@@ -150,6 +166,8 @@ pub(super) struct Edits<'a> {
     /// The copies the check's unproven rows are read in, evaluated where
     /// they stand; none until a mate is made.
     standing: std::cell::OnceCell<Evaluation<f64>>,
+    /// The proven rows that read each copy a mate was considered on.
+    resting: BTreeMap<RecipeNodeId, Vec<At>>,
     /// The nodes that read each node.
     readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
 }
@@ -184,6 +202,7 @@ impl<'a> Edits<'a> {
             mates: HashMap::new(),
             variables: BTreeMap::new(),
             standing: std::cell::OnceCell::new(),
+            resting: BTreeMap::new(),
             readers,
         }
     }
@@ -191,7 +210,8 @@ impl<'a> Edits<'a> {
     /// **The edit that settles the row at `at`**, whose cells are walked
     /// to `walked` and whose replay left `residue`: a mate first, then
     /// one variable for two (`[placement]`: a relation the placement can
-    /// still carry is a mate). `None` where no candidate passes.
+    /// still carry is a mate). `None` where no candidate passes. Beside it,
+    /// where it is no mate, the copies none was tried on.
     ///
     /// # Errors
     ///
@@ -201,17 +221,20 @@ impl<'a> Edits<'a> {
         at: At,
         walked: &[Result<Construction, super::Unwalked>],
         residue: &Residue,
-    ) -> Result<Option<Recourse>, Canceled> {
+    ) -> Result<(Option<Recourse>, Vec<Untried>), Canceled> {
         if self.stop.cancel.is_canceled() {
             return Err(Canceled);
         }
-        if let Some(mate) = self.mate(&self.nodes[at.0].1[at.1], walked, residue)? {
-            return Ok(Some(Recourse::Mate(Box::new(mate))));
+        let mut untried = Vec::new();
+        let row = &self.nodes[at.0].1[at.1];
+        if let Some(mate) = self.mate(row, walked, residue, &mut untried)? {
+            return Ok((Some(Recourse::Mate(Box::new(mate))), Vec::new()));
         }
-        match residue.gap {
-            Some(pair) => self.one_variable(at, pair),
-            None => Ok(None),
-        }
+        let variable = match residue.gap {
+            Some(pair) => self.one_variable(at, pair)?,
+            None => None,
+        };
+        Ok((variable, untried))
     }
 
     /// **The mate that would establish what `row` is missing**: one axis
@@ -219,12 +242,15 @@ impl<'a> Edits<'a> {
     /// read as poses of that kind. Each copy is tried as the one to mate:
     /// first the one no axis mate reaches yet, then the one placed later,
     /// since what stood first is what the later was placed against.
-    /// `None` where no copy can carry one, or none passes ([`Self::made`]).
+    /// `None` where no copy can carry one, or none passes ([`Self::made`]);
+    /// `untried` takes each copy too many proven rows read
+    /// ([`RESTING_MOST`]).
     fn mate(
         &mut self,
         row: &NamedCoincidence,
         walked: &[Result<Construction, super::Unwalked>],
         residue: &Residue,
+        untried: &mut Vec<Untried>,
     ) -> Result<Option<MateEdit>, Canceled> {
         let kind = match residue.left {
             Some(Component::Axis) => VarKind::Axis,
@@ -269,7 +295,25 @@ impl<'a> Edits<'a> {
             _ => &[MateSense::Same, MateSense::Opposed],
         };
         for (mated, onto) in sides {
-            for edit in self.candidates(kind, mated, onto) {
+            let candidates = self.candidates(kind, mated, onto);
+            let Some(MateEdit {
+                placement, copy, ..
+            }) = candidates.first()
+            else {
+                continue;
+            };
+            let proven = self.resting(*placement).len();
+            if proven > RESTING_MOST {
+                let copy = Untried {
+                    copy: *copy,
+                    proven,
+                };
+                if !untried.contains(&copy) {
+                    untried.push(copy);
+                }
+                continue;
+            }
+            for edit in candidates {
                 for &sense in senses {
                     let edit = MateEdit {
                         sense,
@@ -415,9 +459,9 @@ impl<'a> Edits<'a> {
     }
 
     /// **Whether every row the check proved is proven with `edits`
-    /// made**, a mate on `placement`. A row changes only with
-    /// what its cells are read in, so the rows asked are those with a
-    /// cell in the copy or in what is built on it.
+    /// made**, a mate on `placement`. A row changes only with what its
+    /// cells are read in, so the rows asked are those that read the copy
+    /// ([`Self::resting`]).
     ///
     /// Each is read off its two cells' own bodies
     /// ([`replay::Open::proves_by_its_cells`]). The operation that decided
@@ -425,23 +469,11 @@ impl<'a> Edits<'a> {
     /// costs, so a row only that replay could prove (a meeting of cells at
     /// a point) is taken as unproven, and the mate is not named.
     fn keeps(
-        &self,
+        &mut self,
         placement: RecipeNodeId,
         edits: Vec<DocEdit<crate::ProfileProgram>>,
     ) -> Result<bool, Canceled> {
-        let below = self.below(placement);
-        let rows: Vec<At> = self
-            .nodes
-            .iter()
-            .enumerate()
-            .flat_map(|(n, (_, rows))| (0..rows.len()).map(move |k| (n, k)))
-            .filter(|&(n, k)| {
-                self.proven[n][k]
-                    && replay::cells_of(self.doc, &self.nodes[n].1[k])
-                        .iter()
-                        .any(|node| below.contains(node))
-            })
-            .collect();
+        let rows = self.resting(placement).to_vec();
         if rows.is_empty() {
             return Ok(true);
         }
@@ -480,6 +512,28 @@ impl<'a> Edits<'a> {
             }
         }
         Ok(true)
+    }
+
+    /// The rows the check proved that read `placement`'s copy: with a
+    /// cell in it or in what is built on it.
+    fn resting(&mut self, placement: RecipeNodeId) -> &[At] {
+        if !self.resting.contains_key(&placement) {
+            let below = self.below(placement);
+            let rows = self
+                .nodes
+                .iter()
+                .enumerate()
+                .flat_map(|(n, (_, rows))| (0..rows.len()).map(move |k| (n, k)))
+                .filter(|&(n, k)| {
+                    self.proven[n][k]
+                        && replay::cells_of(self.doc, &self.nodes[n].1[k])
+                            .iter()
+                            .any(|node| below.contains(node))
+                })
+                .collect();
+            self.resting.insert(placement, rows);
+        }
+        &self.resting[&placement]
     }
 
     /// Whether `edited`'s replay proves the row at `at` off its cells.
