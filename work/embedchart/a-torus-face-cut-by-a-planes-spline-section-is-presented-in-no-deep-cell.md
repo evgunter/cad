@@ -61,3 +61,15 @@ torus were not traced and may belong here:
 `germ_plane_torus_frame::a_band_pose_under_the_tubes_top_…`, and
 `section_end_poses`'s `a_torus_section_read_square_…` and
 `the_torus_square_lever_…`.
+
+**On main too, and cheap there** (`67ed984786`, `clearance::embedded` of
+each result, ε 10⁻⁹, depth 40, 65,536 pairs, the edge readings held). Of
+`germ_coplanar_conic`'s nine bodies the three of "outer equator arc in the
+box top" refuse, and the other six read `Embedded` in under half a second.
+A repair can be tried on these three:
+
+| op | refusal | splits | time |
+|---|---|---|---|
+| `A ∪ B` | `Uncertified { 3v3, 5v1, Edge 16v1, Departure }` | 321 | 2.4 s |
+| `A ∩ B` | `Uncertified { 3v1, 7v1, Edge 15v1, Departure }` | 253 | 4.9 s |
+| `A ∖ B` | `Uncertified { 5v1, 8v1, Edge 16v1, Departure }` | 305 | 2.4 s |
