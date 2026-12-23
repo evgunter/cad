@@ -599,7 +599,6 @@ where
 /// one outward side, and the plane they turn onto.
 struct Wall<T: Real> {
     faces: Vec<FaceKey>,
-    key: SurfaceKey,
     /// A point of the pivot line.
     pivot: Point3<T>,
     /// The outward normal before.
@@ -635,8 +634,8 @@ fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>
     // ---- Decide: the walls, their neighbours and their new planes. ----
     let groups = selection(body, selected)?;
     let mut walls: Vec<Wall<T>> = Vec::new();
-    for (key, faces) in groups {
-        if let Some(wall) = turned(body, key, faces, &draft, band)? {
+    for faces in groups {
+        if let Some(wall) = turned(body, faces, &draft, band)? {
             walls.push(wall);
         }
     }
@@ -705,7 +704,7 @@ fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>
 fn selection<T: Decide>(
     body: &Body<T>,
     selected: &[FaceKey],
-) -> Result<Vec<(SurfaceKey, Vec<FaceKey>)>, DraftError<T>> {
+) -> Result<Vec<Vec<FaceKey>>, DraftError<T>> {
     if selected.is_empty() {
         return Err(DraftError::NoWalls);
     }
@@ -753,7 +752,7 @@ fn selection<T: Decide>(
             }
         }
     }
-    Ok(groups.into_iter().map(|(key, _, f)| (key, f)).collect())
+    Ok(groups.into_iter().map(|(.., faces)| faces).collect())
 }
 
 /// The vertices on `face`'s boundary, each once, loop by loop.
@@ -800,7 +799,6 @@ fn point_at<T: Real>(body: &Body<T>, vertex: VertexKey) -> Point3<T> {
 /// would stand from the case the predicate excludes.
 fn turned<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    key: SurfaceKey,
     faces: Vec<FaceKey>,
     draft: &Draft<T>,
     band: Band,
@@ -937,7 +935,6 @@ fn turned<T: geom_brep::ScalarLanes>(
     };
     Ok(Some(Wall {
         faces,
-        key,
         pivot,
         was: n,
         outward,
