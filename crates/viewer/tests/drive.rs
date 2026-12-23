@@ -1684,7 +1684,8 @@ mod pattern_member_pick {
         click(&mut driver, "subtract");
         vclick(&mut driver, plate_at.0, plate_at.1);
         vclick(&mut driver, pin_at.0, pin_at.1);
-        click(&mut driver, "Commit boolean");
+        // The pin stands in a space of its own, so the button names the move.
+        click(&mut driver, "Place *");
         assert!(
             driver
                 .session()
