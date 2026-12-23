@@ -150,6 +150,8 @@ mod named_source;
 mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
+#[path = "review_9783_delta.rs"]
+mod review_9783_delta;
 #[path = "review_9783.rs"]
 mod review_9783;
 #[path = "review_bundle_editor_r2.rs"]
