@@ -101,8 +101,8 @@ Rows (`sweep::all the_football_revolves`):
   must-refuse neighbour. It is told it crosses
   (`Crosses(Coincidence)`, 15 s).
 - `a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses`:
-  the part-way lune pinned refused, never told it crosses (about 340 s,
-  slow set).
+  the part-way lune's construction asked directly at a pair budget of
+  4096, pinned refused, never told it crosses.
 - The three freed rows certify their bodies.
 
 ## The cusp's budget (not taken here)
@@ -125,4 +125,8 @@ A fix that saves the budget would refuse a presented face against a face
 exit that reads a pair with one face unpresented shown never to certify
 deeper: the end arm, `notch_apart`, `seam_parted`, the pencil, and on
 `embedgate/pinned-two-face-pair` also `grown_to_arc`. That is a new
-argument, so it was reported as a fork, not built.
+argument, so it was reported as a fork, not built. The orchestrator
+ruled it not wanted (2026-12-23): a faster refusal of a valid body is
+no gain, and the lunes need a reading at the cusp, the cusp row's
+(`work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md`,
+which has this trace and the lunes' times).

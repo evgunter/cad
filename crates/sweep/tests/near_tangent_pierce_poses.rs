@@ -212,6 +212,11 @@ const EDGE_ON_FACES: [(&str, usize, f64, f64, [&str; 3]); 4] = [
     ),
 ];
 
+/// The [`EDGE_ON_FACES`] poses whose far vertex reads past the band at
+/// ε = 1e-9, so that every run refuses at the vertex: the only poses, and
+/// the only ε, at which that refusal stands for the section edge's.
+const VERTEX_ON_THE_EDGE: [&str; 2] = ["Ltop", "asym"];
+
 /// A pose, one of its runs, and the findings that run ships.
 type Shipped = (
     f64,
@@ -686,7 +691,10 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
                     decision: BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
                     diag,
                     ..
-                }) if diag.predicate == Some("bool_vertex_face_side") => {
+                }) if at_1e9
+                    && VERTEX_ON_THE_EDGE.contains(&name)
+                    && diag.predicate == Some("bool_vertex_face_side") =>
+                {
                     vertex_read = true;
                     true
                 }

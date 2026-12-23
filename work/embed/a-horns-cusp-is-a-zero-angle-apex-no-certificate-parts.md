@@ -99,5 +99,30 @@ reaches it from one side).
 
 The horn's lunes revolved part way are still this row's. Their caps
 meet the sheet at the cusp, where the sheet is `Structural`, and each
-pair holding the cusp now splits until the pair budget is spent (about
-340 s) where the rim refused it at once.
+pair holding the cusp now splits until the pair budget is spent, where
+the rim refused it at once. The two rows run long until the cusp is read
+(slow set; local, CI's build settings, the finish's 65,536-pair budget):
+
+| row | default | 1e-6 | 1e-12 |
+|---|---|---|---|
+| `a_horns_cusp_turns_on_the_faces_side_from_above_and_below` (stops at its first lune) | 319 s | 284 s | 289 s |
+| `a_horns_cusp_revolved_part_way_is_its_lune` | 336 s | 291 s | 293 s |
+
+Measured at the cusp, on the lune from above with the rim read (a probe
+on `first_order`'s stuck exits, `probes/football-rim/stuck-exit-probe.patch`):
+
+- 22,791 departure fallbacks with a face unpresented, essentially all
+  of them cap × sheet (`1v1` or `2v1`, planes through the axis, against
+  the sheet `4v1`), at the cusp `1v1` (the shared meridian and the cusp
+  vertex) or beside it.
+- The sheet is `Structural(Vertices([cusp]))` in every one: no chart of
+  it reads the corner at the cusp.
+- The cap is presented. `against` (`unsigned_against`, `unsigned_by_row`)
+  finds no unsigned vertex on it, so `stuck_together` does not fire and
+  the pair falls to `Split { Departure }`.
+- The exits that read a pair with one face unpresented, and so could
+  still certify it deeper: the end arm (`second_order_edge`, with the
+  unpresented face as the carrier), `notch_apart`, `seam_parted`, the
+  pencil, and on `embedgate/pinned-two-face-pair` `grown_to_arc` at
+  `departure`'s head. A faster refusal would only refuse a valid body
+  sooner; what the lunes need is a reading of the sheet at the cusp.

@@ -1313,36 +1313,51 @@ fn a_disc_crossing_the_needles_sheet_beside_its_rim_is_never_embedded() {
 
 /// **A horn's lune revolved part way is refused at rest, never told it
 /// crosses**: the needle's lune from above, revolved through `θ = 2`
-/// ([`a_horns_cusp_turns_on_the_faces_side_from_above_and_below`]). Its two
-/// caps meet the sheet at the cusp, where the sheet is unread
-/// (`Structural` at the cusp) and the caps are presented, so every cell
-/// pair holding the cusp is split until the pair budget is spent
-/// (65,536 pairs, about 340 s locally at CI's build settings,
-/// `work/embedgate/the-depth-floor-names-departure-where-a-face-is-stuck-at-an-unread-corner.md`).
-/// Its rim, the disc's tangency to the sheet, is read: the end arm splits
-/// it where the sheet is stuck only at its cusp, off the rim. The body is
-/// valid, so a refusal is the most it may read. Red if it is told it
-/// crosses, or if it builds (then this row and the cusp's rows are
-/// stale).
+/// ([`a_horns_cusp_turns_on_the_faces_side_from_above_and_below`]), its
+/// construction asked directly at a pair budget of 4096. Its two caps
+/// meet the sheet at the cusp, where the sheet is unread (`Structural` at
+/// the cusp) and the caps are presented, so every cell pair holding the
+/// cusp is split until the budget is spent: refused, at any budget, until
+/// the cusp is read
+/// (`work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md`;
+/// at the finish's budget of 65,536 pairs about 340 s). Its rim, the disc's
+/// tangency to the sheet, is read: the end arm splits it where the sheet
+/// is stuck only at its cusp, off the rim
+/// (`work/embedgate/the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim.md`).
+/// The body is valid, so a refusal is the most it may read. Red if it is
+/// told it crosses, or if it is embedded (then this row and the cusp's
+/// rows are stale).
 #[test]
 fn a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses() {
+    let tol = Tol::witness();
     let lp = bulge_loop(vec![
         (Point2::new(0.0, 0.0), -(PI / 8.0).tan()),
         (Point2::new(1.0, 1.0), 0.0),
         (Point2::new(0.0, 1.0), 0.0),
     ]);
-    let got = revolve(
+    let built = sweep::test_support::revolve_construction(
         &validated(vec![lp]),
         y_axis(),
         Revolution::Partial(2.0),
-        Tol::witness(),
-    );
-    let Err(e) = got else {
-        panic!("the part-way lune builds: this row and the cusp's are stale");
-    };
-    let text = format!("{e:?}");
+        tol,
+    )
+    .expect("the part-way lune's construction");
+    let body = topo::test_support::completed(built.body, tol).expect("the lune's rows complete");
+    let of = topo::geometric(&body, tol).expect("tier 3 passes the lune");
+    let verdict = topo::clearance::embedded(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol).unwrap(),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 4096,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+        },
+    )
+    .verdict;
     assert!(
-        text.contains("EmbeddingUncertified") && !text.contains("Crosses"),
-        "the part-way lune is refused uncertified at rest, never told it crosses: {text}"
+        matches!(verdict, topo::clearance::Embedding::Refused(_)),
+        "the part-way lune is refused at rest, never told it crosses: {verdict:?}"
     );
+    println!("the part-way lune: {verdict:?}");
 }
