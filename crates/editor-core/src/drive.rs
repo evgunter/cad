@@ -3736,26 +3736,23 @@ mod tests {
         let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
         let held = block_record(&mut leaf, slab.block).clone();
         for upto in [0, held.verdicts.len() / 2, held.verdicts.len()] {
-            leaf.nodes.insert(
-                slab.block,
-                NodeResult::Failed(crate::eval::NodeError {
-                    node: slab.block,
-                    kind: NodeErrorKind::EmptyOperand {
-                        input: slab.profile,
-                    },
-                    escalations: Arc::new(Vec::new()),
-                    keys: None,
-                    verdicts: Arc::new(held.verdicts[..upto].to_vec()),
-                    marks: Arc::new(
-                        held.marks
-                            .iter()
-                            .filter(|m| m.before <= upto)
-                            .copied()
-                            .collect(),
-                    ),
-                    sym: Arc::default(),
-                }),
-            );
+            leaf.plant_failure(crate::eval::NodeError {
+                node: slab.block,
+                kind: NodeErrorKind::EmptyOperand {
+                    input: slab.profile,
+                },
+                escalations: Arc::new(Vec::new()),
+                keys: None,
+                verdicts: Arc::new(held.verdicts[..upto].to_vec()),
+                marks: Arc::new(
+                    held.marks
+                        .iter()
+                        .filter(|m| m.before <= upto)
+                        .copied()
+                        .collect(),
+                ),
+                sym: Arc::default(),
+            });
             let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
             assert!(
                 matches!(
