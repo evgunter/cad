@@ -2385,3 +2385,9 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **A run of a rest's feet comes before the rest ask's wiring**, not after it (`embed/rest-feet-run`, P1). An ellipse along a cylinder (`a_lens_cell_wide_past_its_ball`, `15v5` and `22v1`) spends its 65,536 cuts, since the pieces are cut to the trim's distance, about 1e-8. Read as one run, every pose clears in 71 pieces or fewer. Tipped cones need it and the singular charts' unit both.
 - **PR 9890 and `embed/near-region-singular-charts` conflict where git does not say**: `lift_boundary` takes the band as a third argument, and `surface_stratum_rows.rs` calls it with two. The second to land fixes it; the resolution is on `embed/rest-feet-run`.
 - **Busy mode**: our PRs stay in draft until their fixes are pushed, and a lane's listed local run is the gate.
+- 2026-12-23 (from REACHHOLD): Ev approved PR 9881. Between two solids of
+  one body, as within one, the embedding question is the one search for a
+  meeting no tie states (DESIGN `[topology.tiers]`, "Two solids of one
+  body").
+  Your row that stops the census searching within one solid keeps its
+  scope; the search between solids goes when REACHHOLD's build lands.

@@ -693,3 +693,9 @@
 - 2026-12-23 — **Verify once, locally or on CI, whichever is faster; a green local run needs no wait for the hosted one** (prompt review, at Ev's request in chat). `heldrecords/briefs`' `common.md` is changed to say so. The unit briefs still say "wait for `gate ok`"; read that as "once verified".
   - **Older text said otherwise**, and lanes were waiting on CI they knew would be green. The rule is `docs/prompts/implementer-discipline.md` §2, with "Merging is your judgement" in `memories/orchestration-model.md`. Tell any running lane whose brief predates this.
   - **Point at a general rule; do not copy it** into a brief or a plan. The copies are what outlived this one.
+- 2026-12-23 (from REACHHOLD): Ev approved PR 9881. Between two solids of
+  one body, as within one, the embedding question is the one search for a
+  meeting no tie states (DESIGN `[topology.tiers]`, "Two solids of one
+  body").
+  Your two rows parked on REACHHOLD's census row wait on that build, not
+  on a curved lane in the census. Records stay what a door owes.
