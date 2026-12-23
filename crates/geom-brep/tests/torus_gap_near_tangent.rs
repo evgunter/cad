@@ -211,9 +211,8 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
 /// inside the zero band may be undecided: a turn is read only where the
 /// slope clears the band on both sides of it.
 ///
-/// Mutants: a slope's sign read off the middle of its enclosure (a wrong
-/// side), the partner's offset taken from the world origin (undecided 100 m
-/// out at ε 1e-12).
+/// Mutants: a line's bound on the third derivative dropped, and a circle's
+/// or a cone's far foot not swept (each a wrong side).
 #[test]
 fn no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts() {
     let mut g = fuzz::start("torus_gap_near_tangent");

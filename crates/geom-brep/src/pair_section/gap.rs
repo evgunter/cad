@@ -786,6 +786,40 @@ mod tests {
         }
     }
 
+    /// **Where a pose stands from the world origin is not read.** A pose
+    /// moved by dyadic lengths its coordinates hold exactly reads each
+    /// enclosure bit for bit as it did. Mutant: the offset formed as a
+    /// difference of two readings from the origin.
+    #[test]
+    fn a_moved_pose_reads_the_same_enclosures() {
+        let posed = |by: [f64; 3]| {
+            let at = |x: f64, y: f64, z: f64| Point3::new(x + by[0], y + by[1], z + by[2]);
+            let core = Core::of(
+                &geom::Frame::new(
+                    at(0.5, -0.25, 1.75),
+                    Vec3::new(0.0, 0.6, 0.8),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                geom_core::Size::new(2.0).unwrap(),
+            );
+            let line = geom::Frame::new(
+                at(1.25, 0.375, -0.5),
+                Vec3::new(0.36, 0.48, 0.8),
+                Vec3::new(0.8, -0.6, 0.0),
+            )
+            .axis_line();
+            let posed = Posed::new(
+                &core.circle.value_brackets(),
+                Spine::Line(line).value_brackets(),
+            );
+            [0.0, 1.0, 2.5].map(|phi| {
+                let r = posed.read(false, phi);
+                [r.d, r.g[0], r.g[1], r.g[2]].map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+            })
+        };
+        assert_eq!(posed([0.0; 3]), posed([512.0, -384.0, 640.0]));
+    }
+
     /// **A reading's gap from its nearer level is bounded over the whole
     /// of its enclosure, both ways.** `D` in `[0.9, 1.1]` against the
     /// levels `2` and `0.95`: the nearer is `0.95`, which `D` may touch,
