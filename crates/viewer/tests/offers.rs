@@ -387,7 +387,8 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
         "with no control, the assertion is said: {}",
         words.headline
     );
-    let others = "Recourse: build them as one construction";
+    // One block is placed by values alone, so its mate is the other act.
+    let others = "Recourse: mate the side wall over";
     assert!(
         drawn.headline.to_string().contains(others) && words.headline.to_string().contains(others),
         "the acts no control takes are said either way: {}",
