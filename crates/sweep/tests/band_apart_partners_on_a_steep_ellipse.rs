@@ -206,7 +206,7 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
                 &[
                     "k = 60, A ∪ B: tier 3′ escalates at the carrier gap alone",
                     "hi: 1.099209804842071e-11",
-                    "predicate: Some(\"pm_census_ef_pierce_span_straddle\")",
+                    "predicate: Some(\"topo::CensusRead::PierceSpanStraddle\")",
                 ],
                 build_at_the_closed_form,
             );
