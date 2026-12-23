@@ -33,7 +33,7 @@
 //! keeps the caller's conservative verdict.
 
 use geom::cover::{Cover, ParamWindow};
-use geom_core::k_stats::{Pick, choose};
+use geom_core::k_stats::{check_unlogged, unlogged};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::body::Body;
@@ -105,8 +105,7 @@ impl<T: Real> Circle<T> {
 }
 
 /// K name: how far two candidate axes part two points of the faces they
-/// were read off (metres), the chord between them at those faces' reach,
-/// less ε.
+/// were read off (metres): the chord between them at those faces' reach.
 const PAIR_SAME_AXIS: &str = "bool_pair_same_axis";
 
 /// **The candidate axes `faces` give**: each planar face's outward
@@ -117,21 +116,27 @@ const PAIR_SAME_AXIS: &str = "bool_pair_same_axis";
 /// **Two normals are one direction where telling them apart moves no
 /// gap by more than ε**: the chord from one to the other or to its
 /// negation, levered at the diameter of a ball holding every face given
-/// ([`reach`]), is less than ε. A gap along `−n` is the gap along `n`. The
+/// ([`reach`]), reads Zero. A gap along `−n` is the gap along `n`. The
 /// earlier normal is kept, and each later one is read against the kept
 /// ones alone, so no chain of near pairs merges two axes that are not
 /// themselves near.
 ///
 /// **What a merge can lose.** The gap of two items along an axis is
 /// `(q − p)·n` for a point of each, so for two items in the ball it
-/// moves by at most the levered chord, so by less than ε, between the axis dropped and
-/// the one kept. A pair the dropped axis parts by more than ε past the
-/// band is parted by the kept one. For a point farther off than the
-/// ball's diameter the loss grows with its distance.
+/// moves by at most the levered chord, at most ε, between the axis
+/// dropped and the one kept. A pair the dropped axis parts by more than
+/// ε past the band is parted by the kept one. For a point farther off
+/// than the ball's diameter the loss grows with its distance.
 ///
-/// The merge is a heuristic's choice of what to read (ledger row F59): a
-/// gap decided along any axis is the certificate. Where the chord's
-/// enclosure holds ε, both axes are kept.
+/// The merge is a choice of what to read, taken off the log (ledger row
+/// F59): a gap decided along any axis is the certificate. Where the band
+/// does not decide the chord, both axes are kept. Zero is read on the
+/// chord itself, not as a chord less ε, so a leaf over a wide box still
+/// merges two normals proved one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F59): an undecided chord keeps both axes, each sound to read"
+)]
 pub(crate) fn face_axes<'b, T: Decide + 'b>(
     faces: impl IntoIterator<Item = (&'b Body<T>, FaceKey)>,
     band: Band,
@@ -147,21 +152,26 @@ pub(crate) fn face_axes<'b, T: Decide + 'b>(
     let Some(reach) = reach(&faces) else {
         return normals;
     };
+    let is_zero = |m| {
+        matches!(
+            check_unlogged(PAIR_SAME_AXIS, m, band, "F59"),
+            Ok(Sign::Zero)
+        )
+    };
     let one_direction = |n: UnitVec3<T>, k: UnitVec3<T>| {
         [n.get() - k.get(), n.get() + k.get()]
             .into_iter()
-            .any(|chord| {
-                let parted = Margin::levered(chord.norm(), reach).less(band.zero());
-                choose(PAIR_SAME_AXIS, parted, "F59") == Pick::Negative
-            })
+            .any(|chord| is_zero(Margin::levered(chord.norm(), reach).value()))
     };
-    let mut kept: Vec<UnitVec3<T>> = Vec::new();
-    for n in normals {
-        if !kept.iter().any(|&k| one_direction(n, k)) {
-            kept.push(n);
+    unlogged("F59", || {
+        let mut kept: Vec<UnitVec3<T>> = Vec::new();
+        for n in normals {
+            if !kept.iter().any(|&k| one_direction(n, k)) {
+                kept.push(n);
+            }
         }
-    }
-    kept
+        kept
+    })
 }
 
 /// The diameter of a ball holding every one of `faces` that has a
