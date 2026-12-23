@@ -1485,7 +1485,7 @@ mod document_name_and_checks_window {
 #[cfg(feature = "app")]
 mod pattern_member_pick {
     use crate::common;
-    use pncad::document::{Node, RecipeNodeId};
+    use pncad::document::{CheckId, Node, RecipeNodeId};
     use viewer::app::drive::Driver;
     use viewer::session::Selection;
 
@@ -1573,29 +1573,24 @@ mod pattern_member_pick {
         driver.settle().expect("settles");
     }
 
-    #[test]
-    fn a_pin_of_an_unfused_pattern_clicked_as_the_body_removed_reads_every_member() {
-        let tol = pncad::tolerance::witness();
-        let mut driver = Driver::start(
-            common::tempdir("drive-pattern-member-pick").join("prefs.toml"),
-            tol,
-        )
-        .expect("the app starts");
-        click(&mut driver, "Add");
-        click(&mut driver, "New profile");
-        click(&mut driver, "Add rectangle loop");
-        click(&mut driver, "Extrude");
-        click(&mut driver, "Add");
-        click(&mut driver, "New profile");
-        click(&mut driver, "Add circle loop");
-        field(&mut driver, "radius = ", 0, "1 mm");
-        field(&mut driver, "x = ", 0, "-3 mm");
-        click(&mut driver, "Extrude");
+    /// **A plate, and a pin drawn through it on a free profile**: the
+    /// plate's extrude, and a point of the viewport the pin is drawn at.
+    fn plate_and_pin(driver: &mut Driver) -> (RecipeNodeId, (f32, f32)) {
+        click(driver, "Add");
+        click(driver, "New profile");
+        click(driver, "Add rectangle loop");
+        click(driver, "Extrude");
+        click(driver, "Add");
+        click(driver, "New profile");
+        click(driver, "Add circle loop");
+        field(driver, "radius = ", 0, "1 mm");
+        field(driver, "x = ", 0, "-3 mm");
+        click(driver, "Extrude");
         // The inspector's Extrude commits at once and selects the extrude,
         // whose distance is its creation default holding the keyboard, so
         // drawn as the text being edited: found by its row's name.
-        field(&mut driver, "distance", 0, "10 mm");
-        click(&mut driver, "Zoom to fit");
+        field(driver, "distance", 0, "10 mm");
+        click(driver, "Zoom to fit");
 
         // Where the plate and the pin are drawn, found by clicking.
         let plate = driver
@@ -1611,12 +1606,23 @@ mod pattern_member_pick {
                 )
             })
             .expect("the plate");
-        let hits = scan(&mut driver);
+        let hits = scan(driver);
         let pin_at = hits
             .iter()
             .find(|hit| hit.2 != plate)
             .unwrap_or_else(|| panic!("the pin is drawn somewhere: {hits:?}"));
-        let pin_at = (pin_at.0, pin_at.1);
+        (plate, (pin_at.0, pin_at.1))
+    }
+
+    #[test]
+    fn a_pin_of_an_unfused_pattern_clicked_as_the_body_removed_reads_every_member() {
+        let tol = pncad::tolerance::witness();
+        let mut driver = Driver::start(
+            common::tempdir("drive-pattern-member-pick").join("prefs.toml"),
+            tol,
+        )
+        .expect("the app starts");
+        let (plate, pin_at) = plate_and_pin(&mut driver);
         click(&mut driver, "Combine");
         click(&mut driver, "Pattern tool…");
         vclick(&mut driver, pin_at.0, pin_at.1);
@@ -1658,6 +1664,63 @@ mod pattern_member_pick {
             said.contains("Move ") && said.contains(" and subtract"),
             "the commit names the move: {said}"
         );
+    }
+
+    /// **A plate with a row of holes is one correct part**: a fused
+    /// pattern of a pin, subtracted. Its pins stand apart, and they are
+    /// the cut's tool, not a piece of the part, so the connectedness
+    /// check says nothing of them. Red where the check reads a copy of
+    /// the tool as a subject.
+    #[test]
+    fn a_row_of_holes_is_no_part_in_pieces() {
+        let tol = pncad::tolerance::witness();
+        let mut driver = Driver::start(
+            common::tempdir("drive-row-of-holes").join("prefs.toml"),
+            tol,
+        )
+        .expect("the app starts");
+        let (plate, pin_at) = plate_and_pin(&mut driver);
+        click(&mut driver, "Combine");
+        click(&mut driver, "Pattern tool…");
+        vclick(&mut driver, pin_at.0, pin_at.1);
+        click(&mut driver, "fused");
+        click(&mut driver, "Commit pattern");
+        let hits = scan(&mut driver);
+        let plate_at = hits
+            .iter()
+            .find(|hit| hit.2 == plate)
+            .unwrap_or_else(|| panic!("the plate is drawn: {hits:?}"));
+        click(&mut driver, "Combine");
+        click(&mut driver, "Boolean tool…");
+        click(&mut driver, "subtract");
+        vclick(&mut driver, plate_at.0, plate_at.1);
+        vclick(&mut driver, pin_at.0, pin_at.1);
+        click(&mut driver, "Commit boolean");
+        assert!(
+            driver
+                .session()
+                .committed_doc()
+                .ids()
+                .iter()
+                .any(|&id| matches!(
+                    driver.session().committed_doc().node(id),
+                    Some(Node::Subtract { .. })
+                )),
+            "the premise, a subtract landed: {}",
+            driver.dump()
+        );
+        let report = driver.session().checks().expect("the checks ran");
+        assert!(
+            !report.skipped.contains(&CheckId::Connectedness),
+            "the premise, the check is on"
+        );
+        let said: Vec<String> = report
+            .findings
+            .iter()
+            .filter(|finding| finding.check == CheckId::Connectedness)
+            .map(ToString::to_string)
+            .collect();
+        assert!(said.is_empty(), "{said:?}");
     }
 }
 

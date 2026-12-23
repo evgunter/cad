@@ -311,7 +311,7 @@ impl std::fmt::Display for Dropped {
         let picks = matches!(self.lost, Lost::Picks { .. });
         let why = match self.why {
             DropWhy::Closed if picks => "the tool was closed",
-            DropWhy::ToolOpened if picks => "another was opened",
+            DropWhy::ToolOpened if picks => "another tool was opened",
             DropWhy::DocumentMoved if picks => "another document took this one's place",
             DropWhy::NodeGone if picks => "the node it was opened on is no longer in the document",
             DropWhy::Undo => "undo took them back first; undo again to step the history",

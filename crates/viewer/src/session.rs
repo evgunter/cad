@@ -2839,6 +2839,7 @@ impl DocSession {
                 OpOutcome::default()
             }
             SessionOp::SetVariable { var, value } => self.set_variable(var, value),
+            SessionOp::Recount { recount } => self.recount(&recount),
             SessionOp::SetVariableUnit { var, unit } => self.set_variable_unit(var, unit),
             SessionOp::SetVariableText { var, text } => self.set_variable_text(var, &text),
             SessionOp::DeclareVar { name, value } => self.declare_var(name, value),
@@ -5264,6 +5265,23 @@ impl DocSession {
             });
         }
         Ok(creating(move |run| quieting.record(run)))
+    }
+
+    /// **Write a finding's number in the assertion that fails**
+    /// ([`SessionOp::Recount`]), the kernel's own edit for it
+    /// (`Recount::edit`). Where the assertion says it already the change
+    /// is refused [`Refusal::ClaimHeld`], so the same offer taken twice is
+    /// one undo; where it says another number, by the edit's own refusal.
+    fn recount(&mut self, recount: &pncad::document::Recount) -> OpOutcome {
+        let doc = self.committed_doc();
+        if let Some(held) = recount.held_in(doc) {
+            let assertion = doc.spoken(held);
+            return OpOutcome::refused(Refusal::ClaimHeld { assertion });
+        }
+        match recount.edit(doc) {
+            Ok(edit) => self.commit(edit),
+            Err(error) => OpOutcome::refused(Refusal::Edit(Box::new(error))),
+        }
     }
 
     /// Insert one pattern of an existing body, fused or not
