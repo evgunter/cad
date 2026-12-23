@@ -3123,7 +3123,8 @@ are the viewer's, put on where it speaks a node over a document:
 `tree::called` for a node, `tree::said_in` for a sentence as text,
 `widgets::sentence` for a drawn one, and `tree::Named` for a node a
 fault holds past its document. A sentence said with no document at hand,
-and the kernel's plain text, keep a placement's kind.
+a failure's offers (`recourse`) and the kernel's plain text keep a
+placement's kind.
 
 ### The placement editor commits a placement's whole bundle
 
@@ -3395,7 +3396,8 @@ body is built on", "Re-point bracket onto G" — for as long as that is
 true, and nothing records a decline: not pressing it is the decline. The source's own row
 and the placement's "copy of" row re-point too, onto the selected
 body, under the offer's verb and asking the offer's check: where it
-refuses, the button is disabled and says the refusal. No gesture re-points a
+refuses, the button is disabled and says the refusal, and where the
+source reads that body already there is no button. No gesture re-points a
 placement unasked. A pattern's member 0 stands
 where the body stood. A split takes the seen body over by
 `above ⊔ below`, its two halves standing where that body stood. A split
