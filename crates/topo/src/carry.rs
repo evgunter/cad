@@ -283,8 +283,10 @@ fn facts_of<'a, T: Real>(s: &Side<'a, T>) -> FaceFacts<'a, T> {
 fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     let same = T::same_value;
     // Each side's face is one its body listed and [`boundary_of`] resolved.
-    let surface = |s: &Side<'_, T>| s.body.proven_face(s.face).surface().ok();
-    let (Some(sx), Some(sy)) = (surface(x), surface(y)) else {
+    let (Ok(sx), Ok(sy)) = (
+        x.body.proven_face(x.face).surface(),
+        y.body.proven_face(y.face).surface(),
+    ) else {
         return false;
     };
     let point = |b: &Body<T>, k: PointKey| b.get_point(k).copied();
