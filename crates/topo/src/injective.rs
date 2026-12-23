@@ -11826,6 +11826,8 @@ enum As {
     Notch,
     /// Two shared edges that are one run ([`Reading::Run`]).
     Run(SharedRun),
+    /// The curve, over this column axis alone ([`across_the_line`]).
+    Over(Axis),
 }
 
 /// [`present_curved`], its corner read as `how` says.
@@ -11841,7 +11843,7 @@ fn present_curved_as<'a>(
     let notch = matches!(how, As::Notch);
     let one_run = match how {
         As::Run(run) => Some(run),
-        As::Curve | As::Notch => None,
+        As::Curve | As::Notch | As::Over(_) => None,
     };
     let e = piece
         .boundary
@@ -11894,7 +11896,10 @@ fn present_curved_as<'a>(
         // together. Stuck only where both are, at the common part of their
         // loci; an axis a smaller cell may read leaves the part unstuck.
         let mut unread: Option<Unpresented> = None;
-        for column in [Axis::U, Axis::V] {
+        for column in [Axis::U, Axis::V]
+            .into_iter()
+            .filter(|&c| !matches!(how, As::Over(only) if only != c))
+        {
             let span = through.as_ref().map_or((t0, t1), |th| th.span);
             let pieces = Pieces::of(&chart, column, span, continued);
             let Graph {
@@ -14320,6 +14325,71 @@ fn present_corner<'a>(
             .or_else(|unread| run_from_line(piece, c, unread, near_edges, near_vertices, band)),
         Reading::PlaneLine(o) => present_plane_corner(piece, c, o, band),
     })
+}
+
+/// **A corner's curve read over the axis its other edge is held on**:
+/// `piece`'s second reading, where the first, `read`, ran the shared curve
+/// on along an unshared coordinate line past the vertex ([`RunOn`]).
+///
+/// The curve is read over the first column axis it is a graph over
+/// ([`present_curved_as`]). Where the line advances along that axis and the
+/// corner is obtuse, the two are read as one run, whose part along the line
+/// is off the shared cell, and a partner that runs on past the vertex too,
+/// along another edge, has no separator with it ([`past_read`],
+/// [`graphs_of`]). Over the axis the line is held on it has no width, so
+/// the curve folds back at it ([`graph_read`]) and its zero stops at the
+/// vertex: the shared edge alone.
+///
+/// Both present the face's part of the cell, so what either is parted
+/// from, the face is. Which one parts a pair is not read off the corner:
+/// the sign is read by the separator's derivative across the curve, along
+/// one axis in the one and along the other in the other, and either can be
+/// the undecided one. So this is asked only of a pair the first reading
+/// does not certify.
+///
+/// `None` where the first reading ran on along no such line, or the curve
+/// is not read over that axis.
+fn across_the_line<'a>(
+    piece: &Piece<'a>,
+    read: &Presentation<'_>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Option<Presentation<'a>> {
+    let Presentation::Of(q) = read else {
+        return None;
+    };
+    let Zero::Curve(_, c) = &q.zero else {
+        return None;
+    };
+    let (run, vertex) = (c.run?, c.past?);
+    let &[key] = c.along.edges.as_slice() else {
+        return None;
+    };
+    let edges = &piece.boundary.edges;
+    let index = |key| edges.iter().position(|r| r.key == key);
+    let (read, other) = (index(key)?, index(run.edge)?);
+    let [u] = edges.get(other)?.uses.as_slice() else {
+        return None;
+    };
+    let corner = Corner {
+        vertex,
+        read,
+        other,
+        on: OnShared::Read,
+        lens: false,
+    };
+    let over = As::Over(u.iso?.held);
+    present_curved_as(
+        piece,
+        read,
+        Some(corner),
+        near_edges,
+        near_vertices,
+        band,
+        over,
+    )
+    .ok()
 }
 
 /// **A corner read from its line, where the line's reading does not
@@ -22545,6 +22615,25 @@ fn first_order(
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
+    }
+    // Either face's second reading of a corner, against the other's first
+    // and its second.
+    let across_x = across_the_line(x, px, &ex, &near.vertices, band);
+    let across_y = across_the_line(y, py, &ey, &near.vertices, band);
+    let (ax, ay) = (
+        across_x.as_ref().map(Presentation::pieces),
+        across_y.as_ref().map(Presentation::pieces),
+    );
+    let pairs = [
+        (ax.as_ref(), Some(&qys)),
+        (Some(&qxs), ay.as_ref()),
+        (ax.as_ref(), ay.as_ref()),
+    ];
+    if pairs.into_iter().any(|(a, b)| {
+        a.zip(b)
+            .is_some_and(|(a, b)| every_piece_pair(a, b, parted))
+    }) {
+        return Outcome::Certified { corner: true };
     }
     // A piece whose zero is a shared vertex alone, beside a shared edge:
     // parted at that vertex, every other piece as above.
@@ -54774,6 +54863,332 @@ mod presentation_rows {
                 row_parted(&b, at, 0.1, &y),
                 !crosses,
                 "slope {slope:e}: the tubes meet again {lift:e} rad up"
+            );
+        }
+    }
+
+    /// Where `V` stands on the ellipse of [`leaning`]'s rows, but for one.
+    const LEAN_V: f64 = 0.01;
+
+    /// The arc `(from, to)` of the ellipse the plane `z = y` cuts from the
+    /// unit cylinder about `z`, as a rational quadratic net over `[0, 1]`.
+    fn leaning_arc((from, to): (f64, f64)) -> Curve3<Interval> {
+        let (m, h) = (0.5 * (from + to), 0.5 * (to - from));
+        let at = |phi: f64, r: f64| Point3::new(r * phi.cos(), r * phi.sin(), r * phi.sin());
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                .expect("knots"),
+            vec![at(from, 1.0), at(m, 1.0 / h.cos()), at(to, 1.0)],
+            vec![1.0, h.cos(), 1.0],
+        )
+        .expect("a net");
+        Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
+    }
+
+    /// The ellipse the faces of [`leaning`] share, on `s`: its carrier from
+    /// vertex 1 to vertex 2, or back where `!leaves`; `plus` where the face
+    /// traverses it from vertex 1.
+    fn shared_arc(s: &Surface<Interval>, (phi, leaves): (f64, bool), plus: bool) -> Rim {
+        let (v, far) = (phi, phi + 0.8);
+        if leaves {
+            net_rim(1, [1, 2], leaning_arc((v, far)), s, plus)
+        } else {
+            net_rim(1, [2, 1], leaning_arc((far, v)), s, !plus)
+        }
+    }
+
+    /// The edge `n` on `carrier` over `[0, 1]`, on `s`.
+    fn net_rim(
+        n: u64,
+        ends: [u64; 2],
+        carrier: Curve3<Interval>,
+        s: &Surface<Interval>,
+        plus: bool,
+    ) -> Rim {
+        let row =
+            geom_brep::chart_pcurve_over(&carrier, iv0(0.0), iv0(1.0), s, band()).expect("a row");
+        let curve = ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve");
+        let end = |t: f64| {
+            let [u, v] = curve.at(iv0(t));
+            p2((mid(u), mid(v)))
+        };
+        Rim {
+            stated: None,
+            key: edge(n),
+            arc: Some((carrier, (iv0(0.0), iv0(1.0)))),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus,
+                image: Some([end(0.0), end(1.0)]),
+                iso: None,
+                curve: Some(curve),
+            }],
+            ..Rim::bare()
+        }
+    }
+
+    /// The unit cylinder about `axis`, its azimuth from `x`.
+    fn rod_about(axis: Vec3<Interval>) -> Surface<Interval> {
+        Surface::Cylinder {
+            frame: geom::Frame::new(origin(), axis, ex()),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        }
+    }
+
+    /// The edge `n` straight in `s`'s chart from `from` to `to`, `held` on
+    /// one axis, on `carrier` over `span`.
+    fn coordinate_rim(
+        n: u64,
+        ends: [u64; 2],
+        (from, to): ((f64, f64), (f64, f64)),
+        held: Axis,
+        (carrier, span): (Curve3<Interval>, (f64, f64)),
+        plus: bool,
+    ) -> Rim {
+        let at = match held {
+            Axis::U => from.0,
+            Axis::V => from.1,
+        };
+        Rim {
+            stated: None,
+            key: edge(n),
+            arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus,
+                image: Some([p2(from), p2(to)]),
+                iso: Some(Iso {
+                    held,
+                    at: iv0(at),
+                    full: false,
+                }),
+                curve: None,
+            }],
+            ..Rim::bare()
+        }
+    }
+
+    /// **The unit cylinder's face at an obtuse corner on its parallel**:
+    /// above the ellipse `z = y` from `V` at `phi` on (edge 1, vertex 1
+    /// to vertex 2, shared) and above the parallel through `V` back from it
+    /// (edge 2, from vertex 1 to vertex 3), obtuse at `V`. The shared
+    /// ellipse's carrier runs from `V`, or to it where `!leaves`.
+    fn leaning((phi, leaves): (f64, bool)) -> (Surface<Interval>, Boundary) {
+        let s = rod_about(ez());
+        let v = phi.sin();
+        let ellipse = shared_arc(&s, (phi, leaves), true);
+        let circle = Curve3::circle(
+            Point3::new(iv0(0.0), iv0(0.0), iv0(v)),
+            ez(),
+            geom_core::Size::fixture(iv0(1.0)),
+            ex(),
+        );
+        let far = phi - 0.8;
+        let parallel = coordinate_rim(
+            2,
+            [3, 1],
+            ((far, v), (phi, v)),
+            Axis::V,
+            (circle, (far, phi)),
+            true,
+        );
+        let at = |u: f64, v: f64| Point3::new(iv0(u.cos()), iv0(u.sin()), iv0(v));
+        let end = phi + 0.8;
+        let mut b = walled(
+            vec![ellipse, parallel],
+            &[(1, at(phi, v)), (2, at(end, end.sin())), (3, at(far, v))],
+            geom_brep::FaceSense::ALONG,
+        );
+        b.extent = Some([(far, end), (v, 2.0)]);
+        b.facts = Some(notch_facts());
+        (s, b)
+    }
+
+    /// The plane `z = y`'s face inside the unit cylinder about `z`, its two
+    /// edges the ellipse up to [`leaning`]'s vertex and on past it.
+    fn leaning_disc((phi, leaves): (f64, bool)) -> (Surface<Interval>, Boundary) {
+        let half = 0.5_f64.sqrt();
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(origin(), v3a([0.0, -half, half]), ex()),
+        };
+        let at = |phi: f64| Point3::new(iv0(phi.cos()), iv0(phi.sin()), iv0(phi.sin()));
+        let mut disc = walled(
+            vec![
+                shared_arc(&plane, (phi, leaves), true),
+                net_rim(3, [4, 1], leaning_arc((phi - 0.8, phi)), &plane, true),
+            ],
+            &[(1, at(phi)), (2, at(phi + 0.8)), (4, at(phi - 0.8))],
+            geom_brep::FaceSense::ALONG,
+        );
+        disc.facts = Some(notch_facts());
+        (plane, disc)
+    }
+
+    /// `b`'s cell `(u, v)` at its corner, on `s`.
+    fn lean_piece<'a>(
+        n: u64,
+        s: &'a Surface<Interval>,
+        b: &'a Boundary,
+        local: &'a Local,
+        (u, v): ((f64, f64), (f64, f64)),
+    ) -> Piece<'a> {
+        Piece {
+            toward: None,
+            face: face(n),
+            surface: s,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local,
+            ball: Ball::holding(origin(), origin()),
+        }
+    }
+
+    /// Whether `x` and `y`, sharing edge 1 and vertex 1, are certified, the
+    /// same either way round; and `x`'s two readings of its corner.
+    fn lean_read<'a>(
+        x: &'a Piece<'a>,
+        y: &Piece<'a>,
+    ) -> (bool, Presentation<'a>, Option<Presentation<'a>>) {
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: vec![vertex(1)],
+        };
+        let none = FacePoses::default();
+        let [a, b] = [(x, y), (y, x)].map(|(p, q)| {
+            matches!(
+                departure(p, q, &near, band(), true, (&none, &none)),
+                Outcome::Certified { .. }
+            )
+        });
+        assert_eq!(a, b, "either face first");
+        let poses = Poses::none(Box::leak(Box::default()));
+        let poses = Box::leak(Box::new(poses));
+        let first = present(x, &[0], &[vertex(1)], band(), poses).expect("read");
+        let second = across_the_line(x, &first, &[0], &[vertex(1)], band());
+        (a, first, second)
+    }
+
+    /// The curved zero of a presentation in one piece.
+    fn curved_zero(p: &Presentation<'_>) -> Curved {
+        match p {
+            Presentation::Of(q) => match &q.zero {
+                Zero::Curve(_, c) => (**c).clone(),
+                z => panic!("a curve's zero: {z:?}"),
+            },
+            _ => panic!("one piece"),
+        }
+    }
+
+    /// **An obtuse corner on a coordinate line is parted from a partner
+    /// that runs straight on by its second reading** ([`across_the_line`]):
+    /// the cylinder's corner of [`leaning`], and the plane `z = y` inside
+    /// the cylinder, its two edges the ellipse up to `V` and on past it.
+    /// Over the cylinder's azimuth the ellipse and the parallel are one run,
+    /// past `V` along the parallel; the plane's run is past `V` along the
+    /// ellipse, and no separator holds both. Over the axis the ellipse alone
+    /// is the zero, up to `V`, and the pair is certified. Red if the second
+    /// reading is not asked.
+    #[test]
+    fn an_obtuse_corner_on_a_parallel_is_parted_from_a_partner_running_straight_on() {
+        let (s, b) = leaning((LEAN_V, true));
+        let (plane, disc) = leaning_disc((LEAN_V, true));
+        let half = 0.5_f64.sqrt();
+        let (px, py) = (LEAN_V.cos(), LEAN_V.sin() / half);
+        let local = at_the_corner();
+        for h in [1e-2, 1e-4, 1e-6] {
+            let v = LEAN_V.sin();
+            let x = lean_piece(1, &s, &b, &local, ((LEAN_V - h, LEAN_V + h), (v, v + h)));
+            let y = lean_piece(
+                2,
+                &plane,
+                &disc,
+                &local,
+                ((px - h, px + h), (py - h, py + h)),
+            );
+            let (certified, first, second) = lean_read(&x, &y);
+            let run = curved_zero(&first).run.map(|r| r.edge);
+            assert_eq!(run, Some(edge(2)), "{h:e}: one run along the parallel");
+            let second = curved_zero(&second.expect("read over the axis too"));
+            assert!(
+                second.run.is_none() && second.past.is_none(),
+                "{h:e}: up to V"
+            );
+            assert!(certified, "{h:e}: parted");
+        }
+    }
+
+    /// **The second reading hides no crossing** ([`across_the_line`]): the
+    /// corner of [`leaning`] against the unit cylinder about `y`, which
+    /// meets the cylinder about `z` in the ellipse they share and again in
+    /// the plane `z = −y`. Its face lies on the corner's own side of the
+    /// shared ellipse, `z ≥ y`, bounded by its ruling through `V`, so the
+    /// second meeting crosses the parallel `2·`[`LEAN_V`] past `V` and runs
+    /// on up both faces. No cell that holds the crossing is certified. Red
+    /// if the second reading drops the face past `V`'s column.
+    #[test]
+    fn a_second_reading_never_certifies_a_partner_crossing_just_past_the_vertex() {
+        let (s, b) = leaning((LEAN_V, true));
+        let turned = rod_about(v3a([0.0, 1.0, 0.0]));
+        let v = LEAN_V.sin();
+        // The cylinder about `y`: azimuth from `x` toward `−z`.
+        let on = |u: f64, w: f64| Point3::new(iv0(u.cos()), iv0(w), iv0(-u.sin()));
+        let ruling = Curve3::line(
+            on(-LEAN_V, 0.0),
+            geom_core::UnitVec3::checked(v3a([0.0, 1.0, 0.0])),
+        );
+        let (line, ellipse) = (
+            coordinate_rim(
+                3,
+                [4, 1],
+                ((-LEAN_V, v - 0.8), (-LEAN_V, v)),
+                Axis::U,
+                (ruling, (v - 0.8, v)),
+                false,
+            ),
+            shared_arc(&turned, (LEAN_V, true), false),
+        );
+        let end = LEAN_V + 0.8;
+        let mut other = walled(
+            vec![ellipse, line],
+            &[
+                (1, on(-LEAN_V, v)),
+                (2, on(-end, end.sin())),
+                (4, on(-LEAN_V, v - 0.8)),
+            ],
+            geom_brep::FaceSense::ALONG,
+        );
+        other.extent = Some([(-end, -LEAN_V), (v - 0.8, end.sin())]);
+        other.facts = Some(notch_facts());
+        let local = at_the_corner();
+        for h in [4.0, 6.0, 20.0].map(|k| k * LEAN_V) {
+            // Both faces hold the crossing at `z = −y = 2·LEAN_V`.
+            let cross = 2.0 * LEAN_V;
+            assert!(
+                cross < v + h && LEAN_V - h < -cross.asin(),
+                "{h}: in both cells"
+            );
+            let x = lean_piece(1, &s, &b, &local, ((LEAN_V - h, LEAN_V + h), (v, v + h)));
+            let y = lean_piece(
+                2,
+                &turned,
+                &other,
+                &local,
+                ((-LEAN_V - h, -LEAN_V), (v - h, v + h)),
+            );
+            let (certified, _, second) = lean_read(&x, &y);
+            assert!(!certified, "{h}: a crossing");
+            // The second reading's rectangle holds the crossing point.
+            let Some(Presentation::Of(q)) = second else {
+                panic!("{h}: read over the axis too");
+            };
+            let u = -cross.asin();
+            assert!(
+                q.x.0 <= u && u <= q.x.1 && q.y.0 <= cross && cross <= q.y.1,
+                "{h}: {:?} × {:?}",
+                q.x,
+                q.y
             );
         }
     }
