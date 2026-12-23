@@ -1,5 +1,5 @@
-//! **An embedding question takes a spline edge's cover once for each lift
-//! of a face it bounds, not once a cell** ([`geom::Curve3::with_span_memo`]): counted, not timed.
+//! **An embedding question reads a spline edge's chart image off what its
+//! row holds** ([`geom_brep::HeldRow`]): counted, not timed.
 #![allow(clippy::expect_used)]
 
 use geom_core::spline::restrictions;
@@ -9,8 +9,11 @@ use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 use crate::test_support_fixtures::two_cubes_on_one_spline_edge;
 
 /// A unit cube with one vertical edge carried as a spline, asked the
-/// question: embedded, at 32,600 restrictions, where taking the edge's
-/// cover again for each point asked of it takes 53,040. The rest are a
+/// question: embedded, at 32,600 restrictions, where a chart curve that
+/// holds nothing takes 52,768. The edge's cover is 272 more of either when
+/// it is taken again for each point, too few for this bound to see:
+/// `cell_region`'s `a_lifted_boundary_reads_its_spline_edge_once` holds
+/// that. The rest are a
 /// plane face's image of the edge, derived again for each presentation
 /// (`work/embed/a-plane-faces-image-of-a-curved-edge-is-derived-again-at-every-presentation.md`),
 /// so a fix there lowers the bound.

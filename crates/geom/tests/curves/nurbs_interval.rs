@@ -481,12 +481,17 @@ fn a_memoised_edge_keeps_ranges_an_ulp_apart_apart() {
 
 /// **An edge that keeps its cover reads the nearest the plain edge's
 /// cover does, and restricts its net once.** The circle's net over its
-/// whole domain, a window across a knot, that window moved an ulp at one
-/// end and one inside a span, from three points: `nearest_over` is
-/// `cover_over`'s near distance bit for bit on the plain edge and on the
+/// whole domain, a window across a knot, that window moved an ulp at
+/// either end, one with each end a bracket on the same outer bounds, and
+/// one inside a span, from three points: `nearest_over` is `cover_over`'s
+/// near distance, bounds and certification, on the plain edge and on the
 /// keeping one, first read and second. A second round of points takes no
-/// restriction on the keeping edge. Red where the cover is keyed by less
-/// than the window, or is taken again for each point.
+/// restriction on the keeping edge. **An uncertified window is never served
+/// a certified one's cover**: the same bounds with an end that is not
+/// certified read on the keeping edge as on the plain one, after the
+/// certified window has been read. Red where the cover is keyed by less
+/// than the window's four bounds, or without its certification, or is
+/// taken again for each point.
 #[test]
 fn an_edge_that_keeps_its_cover_reads_every_point_off_one_restriction() {
     use geom::cover::{ParamWindow, Site};
@@ -496,11 +501,22 @@ fn an_edge_that_keeps_its_cover_reads_every_point_off_one_restriction() {
     ));
     let keeps = plain.with_span_memo();
     let at = Interval::from_f64;
-    let windows = [(0.0, 1.0), (0.1, 0.6), (0.1, 0.6f64.next_up()), (0.3, 0.4)]
-        .map(|(a, b)| ParamWindow::new(at(a), at(b)));
+    let mut windows = [
+        (0.0, 1.0),
+        (0.1, 0.6),
+        (0.1, 0.6f64.next_up()),
+        (0.1f64.next_up(), 0.6),
+        (0.3, 0.4),
+    ]
+    .map(|(a, b)| ParamWindow::new(at(a), at(b)))
+    .to_vec();
+    windows.extend([
+        ParamWindow::new(Interval::from_bounds(0.1, 0.12), at(0.6)),
+        ParamWindow::new(at(0.1), Interval::from_bounds(0.6, 0.62)),
+    ]);
     let points = [(3.0, 0.0, 1.0), (-0.2, 0.4, 0.1), (0.0, 5.0, -2.0)]
         .map(|(x, y, z)| Point3::new(at(x), at(y), at(z)));
-    let bits = |x: Interval| [x.lo().to_bits(), x.hi().to_bits()];
+    let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
     let all = |edge: &geom::Curve3<Interval>| {
         windows
             .iter()
@@ -523,4 +539,28 @@ fn an_edge_that_keeps_its_cover_reads_every_point_off_one_restriction() {
     assert_eq!(got, want, "the keeping edge, second read");
     assert!(first > 0, "the fixture restricts its net");
     assert_eq!(second, 0, "a second round restricts nothing");
+
+    // `√[−1, 0]` is zero with its domain left: added, it keeps the bounds
+    // and drops the certification.
+    let drop = |x: Interval| x + Interval::from_bounds(-1.0, 0.0).sqrt();
+    let (a, b) = (at(0.1), at(0.6));
+    for (what, lo, hi) in [("low", drop(a), b), ("high", a, drop(b))] {
+        assert!(!(lo.is_certified() && hi.is_certified()), "the {what} end");
+        let same = |x: Interval, y: Interval| (x.lo(), x.hi()) == (y.lo(), y.hi());
+        assert!(
+            same(lo, a) && same(hi, b),
+            "the {what} end keeps its bounds"
+        );
+        let read = |edge: &geom::Curve3<Interval>, lo, hi| {
+            edge.nearest_over(ParamWindow::new(lo, hi), points[0])
+                .map(bits)
+        };
+        let want = read(&plain, lo, hi);
+        assert_ne!(
+            want,
+            read(&plain, a, b),
+            "the fixture: the {what} end shows"
+        );
+        assert_eq!(read(&keeps, lo, hi), want, "the {what} end uncertified");
+    }
 }

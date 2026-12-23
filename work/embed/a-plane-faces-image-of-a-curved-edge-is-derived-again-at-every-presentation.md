@@ -26,7 +26,7 @@ covers too. Measured on main with those in place (2026-12-23, default ε,
   and 62% in restricting nets;
 - a cube with one spline edge
   (`one_question_restricts_once_rows::a_cube_with_a_spline_edge_is_asked_off_one_reading_of_it`):
-  32,600 restrictions for 17 certificates, against 53,040 before.
+  32,600 restrictions for 17 certificates, against 53,040 with nothing held.
 
 ## What would close it
 

@@ -39,7 +39,6 @@ pub fn span_piece((t0, t1): (f64, f64), n: usize, i: usize) -> (f64, f64) {
 /// The cells are locks and not filled at construction, because most of a
 /// body's edges are near no cell that asks, and filling costs a net's
 /// restriction three times a piece.
-#[derive(Debug)]
 pub struct HeldRow {
     row: Pcurve<Interval>,
     span: (f64, f64),
@@ -47,7 +46,25 @@ pub struct HeldRow {
     held: OnceLock<Box<[Piece]>>,
 }
 
-#[derive(Debug, Default)]
+/// The row and its cut, without what is held: which pieces have been read
+/// yet is not part of what the row is.
+impl core::fmt::Debug for HeldRow {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            row,
+            span,
+            pieces,
+            held: _,
+        } = self;
+        f.debug_struct("HeldRow")
+            .field("row", row)
+            .field("span", span)
+            .field("pieces", pieces)
+            .finish()
+    }
+}
+
+#[derive(Default)]
 struct Piece {
     whole: OnceLock<ChartWindow<Interval>>,
     middle: OnceLock<ChartWindow<Interval>>,

@@ -839,10 +839,10 @@ mod margin_rows {
     use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
     use super::{
-        Ball, BoundaryStop, CellRegion, StopError, cell_region, lift_boundary, placement_band,
-        stop_clear,
+        Ball, BoundaryStop, CellRegion, StopError, cell_region, clear_of_boundary, lift_boundary,
+        placement_band, stop_clear,
     };
-    use crate::test_support_fixtures::exact_segment;
+    use crate::test_support_fixtures::{exact_segment, two_cubes_on_one_spline_edge};
     use crate::{Body, EdgeKey, FaceKey};
 
     fn tol() -> Tol {
@@ -861,6 +861,35 @@ mod margin_rows {
             crate::test_support_fixtures::describe_as_intersections(&mut body, tol());
         }
         body
+    }
+
+    /// **A face's lifted boundary reads a spline edge once for all the
+    /// cells asked of it**: a cube's face beside its spline edge, asked of
+    /// a ball the edge's cover clears and of one on the edge that nothing
+    /// clears, which walks the edge's pieces. Asked again, of those and of
+    /// a third ball its cover clears, it restricts nothing. Red where the
+    /// cover is taken again for each ball
+    /// ([`geom::Curve3::nearest_over`]), and where the stops keep nothing
+    /// ([`geom::Curve3::with_span_memo`] in [`lift_boundary`]).
+    #[test]
+    fn a_lifted_boundary_reads_its_spline_edge_once() {
+        use geom_core::spline::restrictions;
+        let (body, [edge, _]) = two_cubes_on_one_spline_edge(tol());
+        let face = body.face_of_linked(body.proven_edge(edge).record().he_plus);
+        let stops = lift_boundary(&body, face);
+        let ball = |(x, y): (f64, f64), reach: f64| Ball {
+            centre: Point3::new(x, y, 0.5).map(Interval::from_f64),
+            reach: Interval::from_f64(reach),
+        };
+        let ask = |b: Ball| clear_of_boundary(&stops, b, band());
+        let (clear, met) = (ball((0.5, 0.5), 0.1), ball((1.0, 1.0), 1e-3));
+        let (first, told) = restrictions::taken_by(|| [ask(clear), ask(met)]);
+        assert_eq!(told, [true, false], "the balls' readings");
+        assert!(first > 0, "the first asks read the net");
+        let (second, told) =
+            restrictions::taken_by(|| [ask(clear), ask(met), ask(ball((0.4, 0.6), 0.1))]);
+        assert_eq!(told, [true, false, true], "the balls' readings again");
+        assert_eq!(second, 0, "asked again, it restricts nothing");
     }
 
     /// The plane face whose carrier holds `p` with its normal along `axis`.
