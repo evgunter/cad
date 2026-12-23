@@ -36,3 +36,15 @@ everywhere (`PERIODIC_READS_ITS_VIEW`). Its clamped view
 (`PeriodicNurbs3::clamped_view`) would read as a NURBS span does
 (`slit::marched_rider` reads one that way). `sectors::closed_reach` is
 the caller that hands this reading a closed carrier.
+
+## 2026-12-23: a circle against a spindle takes the same arm (BOXES, PR 10081)
+
+A conic against a `Surface::Spindle` has no arm in `conic_or_line_on`
+either, so it falls to the last one and reads
+`Unread(EdgeInFaceGap::SplineFace)`, though neither is a spline. A
+union of a partial revolve's lemon or apple meets it: the wedge's meridian
+arcs end on its own spindle face. In 600 random poses of sphere and
+spindle bodies, 24 unions refuse so, five of them before that PR and 19
+where an earlier door had refused. All 24 are of bodies that hold no
+sampled point in common, so each is a union the parting stops, not a
+wrong answer.
