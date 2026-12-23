@@ -357,6 +357,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         geom_brep::contact::CONTACT_END_ORDER => {
             "whether an edge's faces part one way from an end of the edge where they meet flush"
         }
+        geom_brep::contact::CONTACT_ROWS_ONE => {
+            "whether two curved faces hold one edge along their shared side"
+        }
         geom_brep::contact::CONTACT_ROW_ON_PLANE => {
             "whether a spline face's edge lies on the plane it meets"
         }
@@ -6264,7 +6267,8 @@ impl BooleanError {
                     geom_brep::ChartArmRefusal::Unbounded =>
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
-                        "the corner's position or its reach is not a number",
+                        "the corner's position or its reach is not a finite number, or not one \
+                         the scalar certifies",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(

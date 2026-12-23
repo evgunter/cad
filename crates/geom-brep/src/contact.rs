@@ -34,8 +34,8 @@
 //!   for two tori). Its Bernstein form over a piece of the edge bounds it
 //!   there.
 //! - **A row of both faces' spline charts** ([`net_cover`]): the edge is
-//!   one side of each chart's domain, and the two nets hold that row as
-//!   one homogeneous net. `det(B′, D₊, D₋)`, `B` the row and each `D`
+//!   one side of each chart's domain, and the two nets' rows along it are
+//!   decided one within the band ([`one_row`]). `det(B′, D₊, D₋)`, `B` the row and each `D`
 //!   that chart's derivative across it, is a B-spline whose Bernstein
 //!   coefficients on each knot span bound it.
 //! - **A spline wall's row against a plane** ([`plane_cover`]): the edge
@@ -112,6 +112,11 @@ const READS: usize = 512;
 /// How many pieces a conic's span is cut into first: a whole turn's
 /// eighths, so each piece's half-angle stays within `tan(π/16)`.
 const CONIC_PIECES: u32 = 8;
+
+/// The decision of whether two rows of control points are one row
+/// ([`one_row`]): the greatest distance between matching points, within
+/// the band.
+pub const CONTACT_ROWS_ONE: &str = "contact_rows_one";
 
 /// **A point of the reader's cover of an edge**: the cover's first cut
 /// `piece` (a conic span's eighth, a line's whole span, or on a shared
@@ -515,6 +520,35 @@ pub(crate) struct Piece<T> {
     down: Vec<Bern<T>>,
     /// Each cone's arm along the ruling the piece lies on.
     rulings: Vec<Ruling<T>>,
+    /// What the sine may miss, paid into every factor of the piece's
+    /// margin; `None` where it is read off the faces' own normals.
+    miss: Option<Miss<T>>,
+}
+
+/// **How far one face's normal stands off the one the sine reads**, over
+/// a piece: twice `√(off / of)`, where `off` is the squared length of the
+/// part the reading leaves out of that normal and `of` the squared length
+/// of the normal it reads. For `a = b + d`, the unit vectors along `a`
+/// and `b` are at most `2|d|/|b|` apart, and the dihedral's sine moves by
+/// at most as much.
+#[derive(Clone, Debug)]
+pub(crate) struct Miss<T> {
+    off: Bern<T>,
+    of: Bern<T>,
+}
+
+impl<T: Real> Miss<T> {
+    /// Its bound from above over the piece.
+    fn above(&self) -> T {
+        let ((_, off), (of, _)) = (self.off.hull(), self.of.hull());
+        // A squared length, so its least is no less than zero.
+        T::integer(2_u32) * (off.max(T::zero()) / of).sqrt()
+    }
+
+    fn halves(&self) -> (Self, Self) {
+        let ((off0, off1), (of0, of1)) = (self.off.halves(), self.of.halves());
+        (Self { off: off0, of: of0 }, Self { off: off1, of: of1 })
+    }
 }
 
 /// **A cone's arm along a ruling, over a piece** ([`AlongFaces`]): the
@@ -546,7 +580,13 @@ impl<T: Real> Piece<T> {
             up,
             down,
             rulings: Vec::new(),
+            miss: None,
         }
+    }
+
+    /// The piece with what its sine may miss.
+    fn missing(self, miss: Option<Miss<T>>) -> Self {
+        Self { miss, ..self }
     }
 
     fn halves(&self) -> [Self; 2] {
@@ -575,7 +615,8 @@ impl<T: Real> Piece<T> {
                 )
             })
             .unzip();
-        let half = |num, sine, up, down, rulings| Self {
+        let (m0, m1) = self.miss.as_ref().map(Miss::halves).unzip();
+        let half = |num, sine, up, down, rulings, miss| Self {
             origin: self.origin,
             num,
             depth: self.depth + 1,
@@ -584,10 +625,11 @@ impl<T: Real> Piece<T> {
             up,
             down,
             rulings,
+            miss,
         };
         [
-            half(2 * self.num, s0, u0, d0, r0),
-            half(2 * self.num + 1, s1, u1, d1, r1),
+            half(2 * self.num, s0, u0, d0, r0, m0),
+            half(2 * self.num + 1, s1, u1, d1, r1, m1),
         ]
     }
 
@@ -673,8 +715,18 @@ impl PieceRead {
     }
 }
 
-/// The piece's `√(Π up / Π down)` bounded from below and from above.
-fn norm_bounds<T: Real>(p: &Piece<T>) -> (T, T) {
+/// **What turns a piece's forms into bounds on its sine**: its
+/// `√(Π up / Π down)` from below and from above, and what the sine may
+/// miss ([`Miss`]) from above, zero where nothing.
+#[derive(Clone, Copy, Debug)]
+struct Norms<T> {
+    least: T,
+    most: T,
+    missed: T,
+}
+
+/// The piece's [`Norms`].
+fn norm_bounds<T: Real>(p: &Piece<T>) -> Norms<T> {
     let zero = T::zero();
     let product = |f: &[Bern<T>]| {
         f.iter().fold((T::one(), T::one()), |(lo, hi), b| {
@@ -684,15 +736,35 @@ fn norm_bounds<T: Real>(p: &Piece<T>) -> (T, T) {
     };
     let (ulo, uhi) = product(&p.up);
     let (dlo, dhi) = product(&p.down);
-    ((ulo / dhi).sqrt(), (uhi / dlo).sqrt())
+    Norms {
+        least: (ulo / dhi).sqrt(),
+        most: (uhi / dlo).sqrt(),
+        missed: p.miss.as_ref().map_or(zero, Miss::above),
+    }
 }
 
-/// A form's bounds over a piece whose norm `√(Π up / Π down)` lies in
-/// `(least, most)`: from below where it is positive, from below where it
-/// is negative (negated), and in magnitude from above.
-fn form_bounds<T: Real>(form: &Bern<T>, (least, most): (T, T)) -> (T, T, T) {
+/// A form's bounds over a piece: from below where it is positive, from
+/// below where it is negative (negated), and in magnitude from above.
+///
+/// What the sine may miss is taken off the first two and added to the
+/// third, whole, for every factor's form: a factor is the sine times a
+/// scale in `[0, 1]` ([`Ruling`]), so it misses by no more than the sine
+/// does (a scale past one would have to charge its own multiple). The
+/// margin is the least of its factors', and each is bounded
+/// outward, so a crossing is decided under its margin and a touch over
+/// it.
+fn form_bounds<T: Real>(form: &Bern<T>, norms: Norms<T>) -> (T, T, T) {
     let (lo, hi) = form.hull();
-    (lo * least, -(hi * least), lo.abs().max(hi.abs()) * most)
+    let Norms {
+        least,
+        most,
+        missed,
+    } = norms;
+    (
+        lo * least - missed,
+        -(hi * least) - missed,
+        lo.abs().max(hi.abs()) * most + missed,
+    )
 }
 
 /// A piece's sine bounded as [`form_bounds`] bounds it.
@@ -820,7 +892,7 @@ fn touch<T: Decide>(
 /// A factor's touch ([`touch`]).
 fn factor_touch<T: Decide>(
     f: &Factor<'_, T>,
-    norms: (T, T),
+    norms: Norms<T>,
     band: Band,
 ) -> Result<geom_core::k_stats::Magnitude, Indeterminate> {
     touch(form_bounds(&f.form, norms).2, f.touching, band)
@@ -834,7 +906,7 @@ fn factor_touch<T: Decide>(
 fn factor_crosses<T: Decide>(
     f: &Factor<'_, T>,
     sign: Sign,
-    norms: (T, T),
+    norms: Norms<T>,
     band: Band,
 ) -> Result<(), Indeterminate> {
     let (positive, negative, _) = form_bounds(&f.form, norms);
@@ -857,7 +929,7 @@ fn factor_crosses<T: Decide>(
 /// ([`record`]), outside the door: the same question, answered.
 fn crossing_sign<T: Decide>(
     factors: &[Factor<'_, T>],
-    norms: (T, T),
+    norms: Norms<T>,
     band: Band,
 ) -> Option<NonzeroSign> {
     let read = geom_core::k_stats::read_in_turn(
@@ -923,17 +995,34 @@ fn classify<T: Decide>(
 /// and the quotient by the next order decided off zero
 /// (`"contact_end_order"`), with the crease's sign. Order one, then two.
 /// In Bernstein form the quotient is exact:
-/// `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. `None` where
+/// `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. What the sine
+/// may miss ([`Miss`]) is conceded with the lower orders.
+///
+/// What this decides is of the sine's values, not of its slope. Over the
+/// piece the sine is `xᵏ` times the quotient to within the conceded part,
+/// which bounds the miss everywhere on it and says nothing of the miss's
+/// own derivative, as it says nothing of the lower orders'. The conceded
+/// part is within the zero band and the quotient past the escalation
+/// band, at an arm no longer, so the sine has the quotient's sign before
+/// the piece's far end, and until then is within the band of a sine that
+/// has it.
+///
+/// `None` where
 /// the lower orders are not conceded or the quotient is not decided by
 /// order two.
 fn end_read_factor<T: Decide>(
     f: &Factor<'_, T>,
     conceding: crate::ReachBounds<'_, T>,
-    (least, most): (T, T),
+    norms: Norms<T>,
     end: End,
     band: Band,
 ) -> Option<NonzeroSign> {
     let arm = f.crossing.get()?;
+    let Norms {
+        least,
+        most,
+        missed,
+    } = norms;
     let coefficients: Vec<T> = match end {
         End::Start => f.form.0.clone(),
         End::Finish => f.form.0.iter().rev().copied().collect(),
@@ -944,7 +1033,7 @@ fn end_read_factor<T: Decide>(
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
         if !matches!(
-            touch(lower * most, conceding, band),
+            touch(lower * most + missed, conceding, band),
             Ok(geom_core::k_stats::Magnitude::Zero)
         ) {
             return None;
@@ -1722,54 +1811,107 @@ impl<T: Decide> Posed<T> {
             .collect()
     }
 
-    /// Whether `other`'s `v`-start row is this one's, value for value:
-    /// one `u` knot structure, its knots one up to a shift (a reversed
-    /// chart's are negated), one row net and weights. Each value is read
-    /// on the value channel ([`geom_core::SpanLocate::same_structure`]),
-    /// one point each and the same real: the identity is a premise of the
-    /// reading, which a dual or a symbolic build reads as its base does
-    /// (DUAL-DESIGN DL3), and the contact class is then derived at this
-    /// scalar. An enclosure wider than a point is never read as one value,
-    /// so two rows held in such enclosures read no identity.
-    fn same_row(&self, other: &Self) -> bool {
-        let (a, b) = (self.chart.knot_values_u(), other.chart.knot_values_u());
-        let same = |x: T, y: T| x.same_structure(y);
-        let (a0, b0) = (a.values()[0], b.values()[0]);
-        a.structure() == b.structure()
-            && a.values()
-                .iter()
-                .zip(b.values())
-                .all(|(&x, &y)| same(x - a0, y - b0))
-            && self
-                .row(0)
-                .iter()
-                .zip(other.row(0))
-                .all(|(p, q)| p.iter().zip(q).all(|(&x, y)| same(x, y)))
+    /// Whether `other`'s `v`-start row is this one's ([`one_row`]).
+    ///
+    /// # Errors
+    ///
+    /// [`one_row`]'s.
+    fn same_row(&self, other: &Self, band: Band) -> Result<bool, Indeterminate> {
+        let row = |posed: &Self| {
+            let (nu, nv) = posed.chart.control_counts();
+            let along = |net: &[_]| (0..nu).map(|i| net[i * nv]).collect::<Vec<_>>();
+            let weights: Vec<T> = (0..nu).map(|i| posed.chart.weights()[i * nv]).collect();
+            (along(posed.chart.control()), weights)
+        };
+        let ((p, pw), (q, qw)) = (row(self), row(other));
+        one_row(
+            (self.chart.knot_values_u(), &p, &pw),
+            (other.chart.knot_values_u(), &q, &qw),
+            band,
+        )
     }
 }
 
-/// A span's sine, with the forms over its norms above and below.
-type Forms<T> = (Bern<T>, Vec<Bern<T>>, Vec<Bern<T>>);
+/// A row of a net: its knots, control points and weights.
+pub type NetRow<'a, T> = (
+    &'a geom_core::spline::Knots<T>,
+    &'a [geom_core::Point3<T>],
+    &'a [T],
+);
 
-/// **The cover of a row of both faces' spline charts** over the edge's
-/// span `(t0, t1)` (module docs): each face's chart posed so the row is
-/// its `v`-start ([`Posed`]), the two rows one homogeneous net (the minus
-/// chart's `u` reversed where its row runs the other way), and on each
-/// knot span of the row within the edge `det(Bn, Dn₊, Dn₋)` over
-/// `|Bn × Dn₊|·|Bn × Dn₋| / |Bn|`, where `Bn = A₀′W₀ − A₀W₀′` and
-/// `Dn = A₁W₀ − A₀W₁` (`A_j`, `W_j` the homogeneous row `j` of the posed
-/// net) are the row's and the derivative across it's numerators over
-/// `W₀²`. The sine's sign is the posed charts' turned back to the faces'
-/// own chart normals and to the carrier's direction (`rate`, the plus
-/// image's way along the row).
+/// **Whether two rows of control points are one row**, the one reading
+/// of it: one knot structure, its knots one up to a shift, one weight at
+/// each place, and the greatest distance between matching points decided
+/// within the band ([`CONTACT_ROWS_ONE`]). Both rows run through one
+/// basis, nonnegative and of sum one, so that distance bounds how far
+/// apart they are at any parameter: where it is decided zero, matching
+/// parameters are one point of the edge (DESIGN `[intrinsic.meaning]`).
 ///
-/// `None` where an image is no iso line along a domain side of its chart,
-/// or the two rows are not one net.
+/// Knots and weights are structure, points at every scalar
+/// (`SplineError::CarrierWeightNotAPoint`), so they are compared exactly,
+/// on their values; the shift is taken in `f64` at every scalar, so every
+/// lane compares the same numbers. `Ok(false)` where the structure
+/// differs, with nothing decided, or where the points are decided apart.
 ///
 /// # Errors
 ///
-/// Where the image's way along the row, or a knot span's place against
-/// the edge's ends, lands in the band.
+/// The escalation of a distance in band, which is no answer: the rows are
+/// neither one nor two there.
+pub fn one_row<T: Decide>(
+    (ka, pa, wa): NetRow<'_, T>,
+    (kb, pb, wb): NetRow<'_, T>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let shifted = |k: &geom_core::spline::Knots<T>| -> Option<Vec<f64>> {
+        let read: Option<Vec<f64>> = k.values().iter().map(|x| x.point_value()).collect();
+        let read = read?;
+        let first = *read.first()?;
+        Some(read.into_iter().map(|x| x - first).collect())
+    };
+    let knots = matches!((shifted(ka), shifted(kb)), (Some(a), Some(b)) if a == b);
+    let weights = wa.len() == wb.len() && wa.iter().zip(wb).all(|(&x, &y)| x.same_structure(y));
+    if ka.structure() != kb.structure() || !knots || !weights || pa.len() != pb.len() {
+        return Ok(false);
+    }
+    let gap = pa
+        .iter()
+        .zip(pb)
+        .map(|(&p, &q)| (p - q).norm())
+        .fold(T::zero(), T::max);
+    let decided = crate::dihedral::decide_magnitude(CONTACT_ROWS_ONE, Margin::of(gap), band)?;
+    Ok(decided == geom_core::k_stats::Magnitude::Zero)
+}
+
+/// A span's sine, with the forms over its norms above and below.
+type Forms<T> = (Bern<T>, Vec<Bern<T>>, Vec<Bern<T>>, Option<Miss<T>>);
+
+/// **The cover of a row of both faces' spline charts** over the edge's
+/// span `(t0, t1)` (module docs): each face's chart posed so the row is
+/// its `v`-start ([`Posed`]), the two rows one row ([`one_row`]; the minus
+/// chart's `u` reversed where the images run the rows opposite ways), and on each
+/// knot span of the row within the edge `det(Bn, Dn₊, Dn₋)` over
+/// `|Bn × Dn₊|·|Bn × Dn₋| / |Bn|`, where `Bn = A₀′W₀ − A₀W₀′` and
+/// `Dn = A₁W₀ − A₀W₁` (`A_j`, `W_j` the homogeneous row `j` of the posed
+/// net, each chart's own) are the row's and the derivative across it's
+/// numerators over `W₀²`. The sine's sign is the posed charts' turned back to the faces'
+/// own chart normals and to the carrier's direction (`rate`, the plus
+/// image's way along the row).
+///
+/// **What a gap between the rows costs.** Each face's normal is read at
+/// its own row's points, within the band of the other's, as a plane's is
+/// beside a wall ([`plane_cover`]). `Bn` is the plus row's in both
+/// normals, so the minus one is read as `Bn × Dn₋` where the chart's own
+/// is `Bn₋ × Dn₋`; the part left out, `(Bn₋ − Bn) × Dn₋`, is paid into
+/// the sine ([`Miss`]), and is zero where the two rows hold one value.
+///
+/// `None` where an image is no iso line along a domain side of its chart,
+/// or the two rows are not one.
+///
+/// # Errors
+///
+/// Where an image's way along the row, a knot span's place against the
+/// edge's ends, or the distance between the rows ([`one_row`]) lands in
+/// the band.
 pub(crate) fn net_cover<T: Decide>(
     [(plus, image_plus), (minus, image_minus)]: [(&geom::NurbsSurface<T>, &crate::Pcurve<T>); 2],
     (t0, t1): (T, T),
@@ -1779,7 +1921,7 @@ pub(crate) fn net_cover<T: Decide>(
         crate::Pcurve::IsoLine { at0, rate, .. } => Some((at0, rate)),
         _ => None,
     };
-    let ((at0, rate), _) = (affine(image_plus)?, affine(image_minus)?);
+    let ((at0, rate), (_, rate_minus)) = (affine(image_plus)?, affine(image_minus)?);
     // One chart on one side of its domain for both faces is a face against
     // itself across its own seam: each side's material lies past a
     // different end of the chart, which no one row's net holds.
@@ -1791,22 +1933,32 @@ pub(crate) fn net_cover<T: Decide>(
     }
     let posed_plus = Posed::of(plus, image_plus)?;
     let mut posed_minus = Posed::of(minus, image_minus)?;
-    if !posed_plus.same_row(&posed_minus) {
-        posed_minus = Posed {
-            chart: posed_minus.chart.reversed_u(),
-            flips: !posed_minus.flips,
-        };
-        if !posed_plus.same_row(&posed_minus) {
-            return None;
+    let mut read = || -> Result<Option<Vec<Piece<T>>>, Indeterminate> {
+        let way = row_way(rate, band)?;
+        if row_way(rate_minus, band)? != way {
+            posed_minus = Posed {
+                chart: posed_minus.chart.reversed_u(),
+                flips: !posed_minus.flips,
+            };
         }
-    }
-    Some(net_pieces(
-        &posed_plus,
-        Partner::Row(&posed_minus),
-        (at0, rate),
-        (t0, t1),
-        band,
-    ))
+        if !posed_plus.same_row(&posed_minus, band)? {
+            return Ok(None);
+        }
+        net_pieces(
+            &posed_plus,
+            Partner::Row(&posed_minus),
+            (at0, rate, way),
+            (t0, t1),
+            band,
+        )
+        .map(Some)
+    };
+    read().transpose()
+}
+
+/// Which way an image runs its row, by its rate along it.
+fn row_way<T: Decide>(rate: T, band: Band) -> Result<NonzeroSign, Indeterminate> {
+    crate::dihedral::decide_nonzero("contact_row_way", Margin::of(rate), band)
 }
 
 /// **What the row's chart meets across the edge**: the other face's
@@ -1850,28 +2002,29 @@ pub(crate) fn plane_cover<T: Decide>(
         return None;
     };
     let posed = Posed::of(chart, image)?;
-    Some(net_pieces(
-        &posed,
-        Partner::Plane {
-            normal,
-            origin: Vec3::new(origin.x, origin.y, origin.z),
-            plus: plane_plus,
-        },
-        (at0, rate),
-        span,
-        band,
-    ))
+    Some(row_way(rate, band).and_then(|way| {
+        net_pieces(
+            &posed,
+            Partner::Plane {
+                normal,
+                origin: Vec3::new(origin.x, origin.y, origin.z),
+                plus: plane_plus,
+            },
+            (at0, rate, way),
+            span,
+            band,
+        )
+    }))
 }
 
 fn net_pieces<T: Decide>(
     plus: &Posed<T>,
     partner: Partner<'_, T>,
-    (at0, rate): (T, T),
+    (at0, rate, way): (T, T, NonzeroSign),
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
     use geom_core::Sign;
-    let way = crate::dihedral::decide_nonzero("contact_row_way", Margin::of(rate), band)?;
     // The sine is read as `(N₊ × N₋)·C′`: the posed charts' normals
     // turned back to the faces' own, and `C′` along the carrier. A plane
     // that is the plus face swaps the order.
@@ -1969,10 +2122,13 @@ fn net_pieces<T: Decide>(
         }
         // The span's forms, `None` past the degree a product is exact at.
         let formed = || -> Option<Forms<T>> {
-            let bn = bvec_minus(
-                &bvec_times(&a0.clone().map(|c| c.derivative()), &w0)?,
-                &bvec_times(&a0, &w0.derivative())?,
-            );
+            let along = |row: &BVec<T>, wt: &Bern<T>| {
+                Some(bvec_minus(
+                    &bvec_times(&row.clone().map(|c| c.derivative()), wt)?,
+                    &bvec_times(row, &wt.derivative())?,
+                ))
+            };
+            let bn = along(&a0, &w0)?;
             let across = |row0: &BVec<T>, wt0: &Bern<T>, row1: &BVec<T>, wt1: &Bern<T>| {
                 Some(bvec_minus(&bvec_times(row1, wt0)?, &bvec_times(row0, wt1)?))
             };
@@ -1982,10 +2138,26 @@ fn net_pieces<T: Decide>(
                 (Across::Rows(_), Some(((m0, v0), (m1, v1)))) => {
                     let dm = across(m0, v0, m1, v1)?;
                     let cm = bvec_cross(&bn, &dm)?;
+                    let read = bvec_dot(&cm, &cm)?;
+                    // The minus row's own derivative less the plus row's.
+                    let apart = bvec_minus(&along(m0, v0)?, &bn);
+                    let zero = apart
+                        .iter()
+                        .all(|b| b.0.iter().all(|&c| geom_core::is_exact_zero(c)));
+                    let miss = if zero {
+                        None
+                    } else {
+                        let off = bvec_cross(&apart, &dm)?;
+                        Some(Miss {
+                            off: bvec_dot(&off, &off)?,
+                            of: read.clone(),
+                        })
+                    };
                     (
                         bvec_dot(&bn, &bvec_cross(&dp, &dm)?)?,
                         vec![bvec_dot(&bn, &bn)?],
-                        vec![bvec_dot(&cp, &cp)?, bvec_dot(&cm, &cm)?],
+                        vec![bvec_dot(&cp, &cp)?, read],
+                        miss,
                     )
                 }
                 // `(N × n)·B′` with `N = B′ × D` the row's chart normal and
@@ -1995,19 +2167,17 @@ fn net_pieces<T: Decide>(
                     bvec_dot(&bvec_cross(&cp, &bvec_const(*normal))?, &bn)?,
                     Vec::new(),
                     vec![bvec_dot(&cp, &cp)?, bvec_dot(&bn, &bn)?],
+                    None,
                 ),
             })
         };
-        let (raw, up, down) =
+        let (raw, up, down, miss) =
             formed().ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))?;
         let sine = if flip { raw.scaled(-T::one()) } else { raw };
         let (s, e) = (b0 + span * xa, b0 + span * xb);
-        pieces.push(Piece::first(
-            u32::try_from(j).unwrap_or(u32::MAX),
-            ParamMap::Affine(t_of(s), t_of(e)),
-            sine,
-            (up, down),
-        ));
+        let origin = u32::try_from(j).unwrap_or(u32::MAX);
+        let map = ParamMap::Affine(t_of(s), t_of(e));
+        pieces.push(Piece::first(origin, map, sine, (up, down)).missing(miss));
     }
     Ok(pieces)
 }
@@ -2453,5 +2623,183 @@ mod tests {
         );
         let read = field(&lemon(), &carrier, band);
         assert!(matches!(read, Ok(Field::Negated)), "{read:?}");
+    }
+
+    /// A degree-one chart from the row `row` (its knots `0, ½, 1`) a step
+    /// `across` away: `S(x, v) = row(x) + v·across`.
+    fn ruled<T: Decide>(row: [[f64; 3]; 3], across: [f64; 3]) -> Surface<T> {
+        use geom_core::spline::Knots;
+        // Each run its knot and multiplicity.
+        let held = |runs: &[(f64, usize)]| {
+            let runs = runs.iter().map(|&(k, m)| (c(k), m.try_into().unwrap()));
+            Knots::new(runs.collect(), 1).unwrap()
+        };
+        let control = row
+            .iter()
+            .flat_map(|&[x, y, z]| {
+                let far = [x + across[0], y + across[1], z + across[2]];
+                [p::<T>([x, y, z]), p(far)]
+            })
+            .collect();
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                held(&[(0.0, 2), (0.5, 1), (1.0, 2)]),
+                held(&[(0.0, 2), (1.0, 2)]),
+                control,
+                vec![T::one(); 6],
+            )
+            .unwrap(),
+        ))
+    }
+
+    /// The row `x ∈ [0, 1]`, its middle at `½`.
+    const ROW: [[f64; 3]; 3] = [[0.0; 3], [0.5, 0.0, 0.0], [1.0, 0.0, 0.0]];
+
+    /// The contact of two [`ruled`] charts along their `v`-starts, the
+    /// minus one's row and step, the plus one's [`ROW`] and `ŷ`; each
+    /// face's image runs its row over the edge's `[0, 1]`, the minus one
+    /// backwards where `backwards`.
+    fn along_rows<T: Decide>(
+        (row, across): ([[f64; 3]; 3], [f64; 3]),
+        backwards: bool,
+    ) -> Option<Result<Contact<T>, Indeterminate>> {
+        let plus = ruled::<T>(ROW, [0.0, 1.0, 0.0]);
+        let minus = ruled::<T>(row, across);
+        let image = |ends: (f64, f64)| {
+            crate::Pcurve::iso_row(c::<T>(0.0), (c(ends.0), c(ends.1)), (c(0.0), c(1.0)))
+        };
+        let (ip, im) = (
+            image((0.0, 1.0)),
+            image(if backwards { (1.0, 0.0) } else { (0.0, 1.0) }),
+        );
+        let arm = geom_core::test_support::fixture_lever(T::one());
+        contact_over(
+            [(&plus, Some(&ip)), (&minus, Some(&im))],
+            &Curve3::line(p([0.0; 3]), geom_core::UnitVec3::exact_x()),
+            (c(0.0), c(1.0)),
+            ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            },
+            band(),
+        )
+    }
+
+    /// `ROW` with every point moved by `by`.
+    fn moved(by: [f64; 3]) -> [[f64; 3]; 3] {
+        ROW.map(|q| core::array::from_fn(|k| q[k] + by[k]))
+    }
+
+    /// Every scalar's reading of one pair, checked by `holds`.
+    fn at_each_scalar(
+        minus: ([[f64; 3]; 3], [f64; 3]),
+        backwards: bool,
+        holds: impl Fn(&str, Option<&'static str>, Option<bool>),
+    ) {
+        fn read<T: Decide>(
+            minus: ([[f64; 3]; 3], [f64; 3]),
+            backwards: bool,
+        ) -> (Option<&'static str>, Option<bool>) {
+            match along_rows::<T>(minus, backwards) {
+                None => (Some("two rows"), None),
+                Some(Err(cause)) => (cause.predicate, None),
+                Some(Ok(Contact::Crossing(_))) => (None, Some(true)),
+                Some(Ok(Contact::Touching)) => (None, Some(false)),
+                Some(Ok(_)) => (Some("another class"), None),
+            }
+        }
+        let (why, got) = read::<f64>(minus, backwards);
+        holds("f64", why, got);
+        let (why, got) = read::<Interval>(minus, backwards);
+        holds("Interval", why, got);
+        let budget = geom_core::SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let ((why, got), _) = geom_core::sym::with_session(budget, || {
+            read::<geom_core::Sym<Interval>>(minus, backwards)
+        });
+        holds("Sym<Interval>", why, got);
+    }
+
+    /// **Two rows built apart by rounding are one row** ([`one_row`]): the
+    /// minus chart's row a few ulps off the plus one's in every
+    /// coordinate, crossing it at a right angle and going on from it flat,
+    /// each read at every scalar, whichever way its image runs. Red where
+    /// the rows are compared value for value.
+    #[test]
+    fn rows_a_few_ulps_apart_read_as_one() {
+        let ulps = [3.0e-16, -2.0e-16, 4.0e-16];
+        let mut flipped = moved(ulps);
+        for (row, backwards) in [(moved(ulps), false), {
+            flipped.reverse();
+            (flipped, true)
+        }] {
+            for (across, crosses) in [([0.0, 0.0, 1.0], true), ([0.0, -1.0, 0.0], false)] {
+                at_each_scalar((row, across), backwards, |lane, why, got| {
+                    assert_eq!(got, Some(crosses), "{lane}, {backwards}: {why:?}");
+                });
+            }
+        }
+    }
+
+    /// **Two rows farther apart than the band are two**, which no identity
+    /// reaches, and **a distance in the band is neither**: it escalates
+    /// under its own name, and the reader hands no answer on. Red where an
+    /// undecided distance reads as either answer.
+    #[test]
+    fn rows_past_the_band_are_two_and_rows_in_it_escalate() {
+        let band = band();
+        let apart = |by: f64| moved([0.0, 0.0, by]);
+        at_each_scalar(
+            (apart(2.0 * band.escalate()), [0.0, 0.0, 1.0]),
+            false,
+            |lane, why, _| {
+                assert_eq!(why, Some("two rows"), "{lane}");
+            },
+        );
+        let sliver = 0.5 * (band.zero() + band.escalate());
+        at_each_scalar((apart(sliver), [0.0, 0.0, 1.0]), false, |lane, why, _| {
+            assert_eq!(why, Some(CONTACT_ROWS_ONE), "{lane}");
+        });
+    }
+
+    /// **A gap within the band that turns the row is paid, not passed**
+    /// ([`Miss`]). The last span of both rows is two band-widths long, and
+    /// the minus row's leaves it at `0.45` of a slope, within the band
+    /// throughout; the minus chart's step leans along the row, so its own
+    /// normal there stands `0.38` in the sine off the plus chart's, which
+    /// it goes on from flat elsewhere. The reading in the plus row's
+    /// tangent alone is a touch. Red (a decided touch) where the miss is
+    /// not paid.
+    #[test]
+    fn a_gap_in_the_band_that_turns_the_row_is_paid() {
+        let e = band().zero();
+        let end = 0.5 + 2.0 * e;
+        let plus = ruled::<f64>(
+            [[0.0; 3], [0.5, 0.0, 0.0], [end, 0.0, 0.0]],
+            [0.0, 1.0, 0.0],
+        );
+        let minus = ruled::<f64>(
+            [[0.0; 3], [0.5, 0.0, 0.0], [end, 0.0, 0.9 * e]],
+            [1.0, -1.0, 0.0],
+        );
+        let image = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+        let arm = geom_core::test_support::fixture_lever(1.0);
+        let got = contact_over(
+            [(&plus, Some(&image)), (&minus, Some(&image))],
+            &line([0.0; 3], [1.0, 0.0, 0.0]),
+            (0.0, 1.0),
+            ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            },
+            band(),
+        )
+        .expect("the rows are one within the band");
+        assert!(
+            !matches!(got, Ok(Contact::Touching | Contact::Crossing(_))),
+            "a class read across a normal the reading does not hold: {got:?}"
+        );
     }
 }
