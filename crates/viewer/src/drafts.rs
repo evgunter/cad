@@ -1672,6 +1672,7 @@ impl Drafts {
                 }
             }
             // A look at the document: what a field asked for still waits.
+            // select-pick: admitted — reads the op, and makes no pick
             SessionOp::Select(_)
             | SessionOp::Follow(_)
             | SessionOp::ProveRange { .. }
@@ -3697,6 +3698,57 @@ mod tests {
             "a name offered is not typed"
         );
         assert_eq!(drafts.held_profile(), None);
+    }
+
+    /// **An offer is for the entry that asked while it waits**: a slot's
+    /// while its text stands in its field, any other until the document
+    /// moves or its field is typed over, and neither once the form names
+    /// another variable.
+    #[test]
+    fn an_offer_enters_only_a_text_that_still_waits() {
+        use super::Asked;
+        use pncad::document::{SlotId, VarId, VarName};
+
+        let zz = VarName::from_static("zz");
+        let (node, slot) = (RecipeNodeId::new(0, 1), SlotId::Distance);
+        let slots = Asked::Slot {
+            node,
+            slot,
+            text: "zz".to_owned(),
+        };
+        let variables = Asked::Variable {
+            var: VarId::new(0, 7),
+            text: "zz".to_owned(),
+        };
+        for asked in [slots, variables] {
+            let offered = || {
+                let mut drafts = Drafts {
+                    expr_target: Some((node, slot)),
+                    expr_text: "zz".to_owned(),
+                    ..Drafts::default()
+                };
+                drafts.offer_variable(zz.clone(), Some(asked.clone()));
+                assert_eq!(drafts.asker(), Some(&asked), "it waits");
+                drafts
+            };
+            let stands = matches!(asked, Asked::Slot { .. });
+
+            let mut renamed = offered();
+            renamed.new_variable_name = "yy".to_owned();
+            assert_eq!(renamed.asker(), None, "another variable");
+
+            let mut retyped = offered();
+            retyped.expr_text = "zz + 1".to_owned();
+            assert_eq!(retyped.asker().is_none(), stands, "{asked:?}");
+
+            let mut looked = offered();
+            looked.accepted(&SessionOp::Select(crate::session::Selection::None));
+            assert_eq!(looked.asker(), Some(&asked), "a look moves nothing");
+
+            let mut undone = offered();
+            undone.accepted(&SessionOp::Undo);
+            assert_eq!(undone.asker().is_some(), stands, "{asked:?}");
+        }
     }
 
     /// **Refused text held for a profile slot is released when the

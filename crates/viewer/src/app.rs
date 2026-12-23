@@ -22162,6 +22162,43 @@ mod properties_pane_tests {
             );
         }
 
+        /// **A draft holding another change keeps it**: the offer taken over
+        /// such a draft declares the variable by itself, and the text is
+        /// then entered into the draft, whose changes land together.
+        #[test]
+        fn an_offer_taken_over_a_pending_draft_keeps_the_other_change() {
+            let mut driven = with_w();
+            type_into_x(&mut driven, 0, "zz");
+            let landed = driven.app.session.doc().clone();
+            edit(&mut driven)
+                .write_entry(
+                    (0, 1),
+                    StepArg::TargetX,
+                    &crate::drafts::HeldEntry::Text("w/3".to_owned()),
+                    &landed,
+                )
+                .expect("held, and not offered");
+            let states = driven.app.session.history().len();
+            driven.click(crate::pane::properties::NEW_VARIABLE_COMMIT);
+            driven.quiet();
+            let source = |driven: &Driven, slot| driven.row(profile(), slot).source;
+            assert_eq!(
+                source(&driven, outline(0, StepArg::PointX)).as_deref(),
+                Some("zz"),
+                "the text that asked"
+            );
+            assert_eq!(
+                source(&driven, outline(1, StepArg::TargetX)).as_deref(),
+                Some("w / 3.0"),
+                "and the change the draft held"
+            );
+            assert_eq!(
+                driven.app.session.history().len(),
+                states + 2,
+                "the declaration, then the draft's changes"
+            );
+        }
+
         /// **A text its field no longer refuses is said to be un-entered**:
         /// the variable it names is declared by another door, and the text
         /// stands, un-entered, with that under it.

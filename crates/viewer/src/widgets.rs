@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are twenty-six — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are twenty-seven — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -42,7 +42,8 @@
 //! [`slot_field_key`], which names the id a slot's value field is drawn
 //! under; and [`text_in_the_field`], which answers what is typed in the
 //! focused value field and nowhere else, with `untaken_slot`, which names
-//! where that text is kept.
+//! where that text is kept; and [`entered`], which reads the Enter that
+//! left a one-line field.
 //! Every read of Escape is [`escape`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
@@ -3222,6 +3223,7 @@ mod roster_tests {
             "slot_field_key",
             "text_in_the_field",
             "untaken_slot",
+            "entered",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -3846,11 +3848,17 @@ mod tests {
             .iter()
             .map(|(_, spelling)| spelling.as_str())
             .collect();
+        // Where one is written by itself it is read, and not said.
+        let read: Vec<String> = spellings.iter().map(|at| format!("'{at}'")).collect();
+        let read: Vec<&str> = read.iter().map(String::as_str).collect();
         let boxes: Vec<String> = sources
             .iter()
             .flat_map(|src| {
-                test_utils::source::production_literal_sites(src, &spellings)
+                let sites = |of: &[&str]| test_utils::source::production_literal_sites(src, of);
+                let read = sites(&read);
+                sites(&spellings)
                     .into_iter()
+                    .filter(move |site| !read.contains(site))
                     .map(move |site| format!("{}/{site}", src.display()))
             })
             .collect();
