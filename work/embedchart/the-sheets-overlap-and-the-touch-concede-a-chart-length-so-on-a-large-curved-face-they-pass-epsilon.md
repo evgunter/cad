@@ -37,10 +37,20 @@ cone's radius `ρ`, and up to `(R + r)·a` on a torus. So:
   read a cell 1 to 16 ulps from an edge as holding none of the face,
   which at `v = 1e3` drops up to 1.7e-12 m. It is on main for cells in
   the middle of an edge. (At `v = 1e6` it is 1.75e-9 m, past ε = 1e-9
-  too; whether a face in the box can have so large a `v`, by a carrier
-  whose origin lies far outside it, was not looked at);
-- at the default ε = 1e-9 neither passes inside the session box. A face
-  on a carrier wider than the box (a shallow dome) was not looked at.
+  too, for a carrier whose origin lies that far outside the box);
+- at the default ε = 1e-9 each is a thousand times that: a radius of about
+  90,000, a length of about 560,000. **The session box does not rule that
+  out.** It bounds the region a face occupies and not its carrier
+  (`crates/geom-core/README.md`, "The session box"), so a small patch of a
+  carrier that wide, or of one whose origin is that far away, may be inside
+  it. No such body was built.
+
+**All five can grant a certificate**, and not only withhold one (read off
+the code, not run): a pair is certified as soon as either face presents
+`Vacuous` in its cell, and `sheets` answers that directly, the touch, the
+reach and the cover through `vacuous`, and `on_canonical_sheet` through
+`sheets`. What goes unread is a strip of the face at the cell's side, as
+wide as the overlap or gap that is really there.
 
 `on_canonical_sheet`'s other reader, `pole_band`, is not in this: the
 one-chart reading decides what it concedes there, and the pole slivers
