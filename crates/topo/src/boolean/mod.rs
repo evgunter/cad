@@ -360,6 +360,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         geom_brep::contact::CONTACT_ROW_ON_PLANE => {
             "whether a spline face's edge lies on the plane it meets"
         }
+        geom_brep::contact::CONTACT_ROW_REGULAR => {
+            "whether a spline face leaves its edge in some direction all along it"
+        }
         crate::solid_contain::POINT_READ => {
             "which side of a solid's boundary a point clear of it lies on"
         }

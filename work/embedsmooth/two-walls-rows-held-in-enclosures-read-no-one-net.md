@@ -20,6 +20,10 @@ the turn bound, which does not carry it (`wedge_chart_span`, margin
 `Invalid`). It stands unmarked today, and with an unread edge refused at
 rest the body is refused.
 
+A row held in points is read, an arc's included: `same_row` compares the
+control points and weights as the chart holds them, and not their
+products `w·P`, which an enclosure forms wider than a point.
+
 **Why equal boxes are not enough.** Two equal boxes hold two rows that
 need not be one: the reading would take a member's row on one wall for
 another member's on the other. The identity is structural (the loft

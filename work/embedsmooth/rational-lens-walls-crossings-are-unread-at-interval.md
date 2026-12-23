@@ -11,7 +11,7 @@ cost: M
 
 **What happens.**
 `lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars`
-(`crates/sweep/tests/self_intersection_proves_injectivity.rs:6977`)
+(`crates/sweep/tests/self_intersection_proves_injectivity.rs`)
 holds the `f64` lens body's carriers at `Interval` and asks tier 3 first;
 with an unread edge refused at rest, the body's six edges refuse
 (`SliverDihedral { check: Span }`, `contact_crossing`, margin `Invalid`):

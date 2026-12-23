@@ -2,8 +2,11 @@
 id: the-contact-reader-drops-a-knot-span-short-in-the-parameter
 kind: issue
 title: The contact reader drops an end knot span shorter than ε in the parameter however long it is in space, and calls a mixed edge a crease
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+pr: 10049
+branch: boxfinish/a-short-knot-span-is-read
 priority: P1
 cost: E
 refs: [9843]
@@ -20,3 +23,8 @@ Found by PR 9843's review, and older than that PR: measured with the same answer
 **The row**, red: `a_short_knot_span_at_an_end_is_read` in `crates/geom-brep/src/contact_attack.rs` at `766f50ca112852af28f1b4cc60a8c03849308613` (branch `review/boxed-loft-1`).
 
 **What closes it.** The place of a span's end against the edge's end is a distance along the row, so it is decided as one: the parameter difference at a certified bound on the row's speed over that stretch. The other places that hand a parameter difference to a linear band in this module are to be looked for at the same time.
+
+**Closed** by placing each span by length. Its stretch within the edge is measured at a bound from above on
+the row's length over the span, and a span is left out only where the sum of the stretches out to the edge's
+end is within the band. No piece runs past its own knot. `contact_row_way`, which handed the linear band the
+image's rate, reads a length too. The margin sites of `contact.rs` and `edge_wedge.rs` hold no other such one.

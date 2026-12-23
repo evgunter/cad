@@ -12,17 +12,17 @@ design: true
 
 **What happens.** A corner pinned through three or more sections at
 v-degree 2 or 3 (`a_corner_pinned_through_three_sections_builds`,
-`crates/sweep/tests/pinned_corners_build.rs:293`;
-`a_corner_pinned_through_a_cubic_solve_stays_one_point`, `:561`) and
+`crates/sweep/tests/pinned_corners_build.rs`;
+`a_corner_pinned_through_a_cubic_solve_stays_one_point`) and
 the partial revolve's hinge (`a_sweep_turning_about_a_profile_edge_builds_its_wedge`,
-`crates/sweep/tests/pinned_corners_at_the_loft_door.rs:648`) build walls
+`crates/sweep/tests/pinned_corners_at_the_loft_door.rs`) build walls
 whose rims run into the pinned vertex. The contact reader reads those
 rims against their caps piece by piece: every piece off the vertex is
 decided off zero (least sine 0.996–0.998 at depth 8–9) but no piece is
 decided, because the crossing arm (`WedgeWalk::crossing_arm`,
-`crates/geom-brep/src/edge_wedge.rs:904`) is unread: the wall's chart
+`crates/geom-brep/src/edge_wedge.rs`) is unread: the wall's chart
 cells bound no curvature at the collapsed side, so `chart_arm_over`
-(`crates/geom-brep/src/curvature_arm.rs:131`) returns none. Each rim is
+(`crates/geom-brep/src/curvature_arm.rs`) returns none. Each rim is
 refused at rest (`SliverDihedral { check: Span }`, `contact_crossing`,
 margin `Invalid`).
 

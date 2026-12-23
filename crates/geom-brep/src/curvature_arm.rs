@@ -436,6 +436,37 @@ mod tests {
         }
     }
 
+    /// **At an enclosure the arm is no longer than its tightest member
+    /// bends.** A flat tenth of a metre of sheet, its control points boxes
+    /// of half-width `h`, read across its middle: the member with its
+    /// middle point raised by `h` and the others lowered bends there
+    /// tightest. Where an arm is read it is no longer. Red where a cell's
+    /// bend is bounded over the chart of the boxes' centres, which is flat.
+    #[test]
+    fn an_enclosures_arm_is_no_longer_than_its_tightest_member_bends() {
+        let net: Vec<[f64; 3]> = (0..9)
+            .map(|k| [0.05 * f64::from(k / 3), 0.05 * f64::from(k % 3), 0.0])
+            .collect();
+        let (a, b) = ([0.04, 0.05, 0.0], [0.06, 0.05, 0.0]);
+        let mut any = false;
+        for h in [1e-4, 1e-3, 5e-3, 1e-2] {
+            let boxes = wall::<Interval>(3, &net, |x| Interval::from_bounds(x - h, x + h));
+            let Some(arm) = over(crate::NurbsLane::certified(), &boxes, a, b) else {
+                continue;
+            };
+            any = true;
+            let mut member = net.clone();
+            for (k, q) in member.iter_mut().enumerate() {
+                q[2] = if k == 4 { h } else { -h };
+            }
+            let jet = wall::<f64>(3, &member, |x| x).ders(0.5, 0.5);
+            let bend = 1.0 / crate::shape_operator::max_principal_curvature(&jet);
+            let arm = arm.length().lo();
+            assert!(arm <= bend, "h = {h}: {arm} over the member's {bend}");
+        }
+        assert!(any, "no box reads an arm");
+    }
+
     /// **Equal wide boxes are not one point**: the flat collapsed wall held
     /// in boxes a millionth wide, its corner's boxes equal, reads no arm at
     /// the corner, since a member's own points need not coincide; held in
