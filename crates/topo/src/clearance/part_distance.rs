@@ -1669,10 +1669,7 @@ fn farthest_from_vertex(v: &Point3<Interval>, s: &Stretch<'_>) -> f64 {
 /// How far a curve's rate turns over a parameter range: the rate over it
 /// ([`rate_over`]) less the rate at its middle, so that what is left is the
 /// turning and not the rate's rounding.
-fn turning(
-    carrier: &geom::Curve3<Interval>,
-    t: (f64, f64),
-) -> Option<geom_core::Vec3<Interval>> {
+fn turning(carrier: &geom::Curve3<Interval>, t: (f64, f64)) -> Option<geom_core::Vec3<Interval>> {
     Some(rate_over(carrier, t)? - carrier.deriv(middle(t)))
 }
 

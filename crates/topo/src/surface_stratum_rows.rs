@@ -48,6 +48,8 @@ fn band() -> Band {
 #[derive(Clone, Copy, Debug)]
 enum Kind {
     Sphere(f64),
+    /// The major radius, then the tube's: a spindle's sheet where the first
+    /// is the less.
     Torus(f64, f64),
     Cone(f64),
 }
@@ -172,6 +174,10 @@ impl Patch {
             Kind::Sphere(r) => Surface::Sphere {
                 frame,
                 radius: geom::Radius::fixture(f(r), tol()),
+            },
+            Kind::Torus(big, r) if big < r => Surface::Spindle {
+                frame,
+                sheet: geom::SpindleSheet::fixture(f(big), f(r), tol()),
             },
             Kind::Torus(big, r) => Surface::Torus {
                 frame,
