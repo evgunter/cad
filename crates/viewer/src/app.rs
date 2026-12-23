@@ -2112,6 +2112,7 @@ impl ViewerApp {
     fn document_replaced(&mut self) {
         self.derived = DocumentDerived::owed();
         self.scene_stands = SceneStands::default();
+        self.pending_added.clear();
         // Another document's graph is fitted afresh, as its picture is.
         self.graph = crate::pane::graph::GraphView::default();
         self.drafts.document_replaced();
@@ -2795,7 +2796,7 @@ impl ViewerApp {
                             ui.label("nothing has been checked yet");
                         }
                     },
-                    Some((report, (landed, _))) => {
+                    Some((report, landed)) => {
                         if report.findings.is_empty() && report.pending.is_empty() {
                             ui.label(if listed.is_empty() {
                                 "no findings"
@@ -2948,9 +2949,9 @@ impl ViewerApp {
     /// floor and scrolls sideways as one unit. Each row also scrolls on
     /// its own, for what is wider than any folding: the New… form, whose
     /// field and two buttons need more than the floor, and the second
-    /// row's sentences. The reads come first on the second row, at its
-    /// left, so a red badge is in sight whatever the status line says
-    /// after them.
+    /// row's sentences. The parts that offer another version come first on
+    /// the second row ([`Self::parts_read`]), and the reads after them, so
+    /// a red badge is in sight whatever the status line says after it.
     ///
     /// **No scroll bar**: a bar over a row of controls would take the
     /// clicks aimed at them, so the regions have none and the wheel
@@ -2981,15 +2982,17 @@ impl ViewerApp {
                 rule.center().y,
                 ui.visuals().widgets.noninteractive.bg_stroke,
             );
-            // The second row: the reads at its left, then the status
-            // line. While there is a status the reads take at most half
-            // the row, so the line always has room to begin in; each
-            // half scrolls on its own.
+            // The second row: the parts whose file is not what is drawn,
+            // the reads, then the status line. While there is a status it
+            // keeps half the row, or a third beside the parts, so the line
+            // always has room to begin in; the reads and the line scroll,
+            // each on its own, and the parts are always in view.
             fixed_row(ui, laid, line, |ui| {
-                let cap = if self.status.is_some() {
-                    laid / 2.0
-                } else {
-                    laid
+                let parts = self.parts_read(ui, ops, laid);
+                let cap = match (self.status.is_some(), parts > 0.0) {
+                    (true, true) => laid * 2.0 / 3.0 - parts,
+                    (true, false) => laid / 2.0,
+                    (false, _) => laid - parts,
                 };
                 sideways_within(ui, "viewer_reads", Some(line), Some(cap), |ui| {
                     ui.set_max_width(f32::INFINITY);
@@ -3297,13 +3300,70 @@ impl ViewerApp {
         }
     }
 
+    /// **The parts whose file is not what is drawn of them, and the accept
+    /// of each other version**, first in the toolbar's second row; how wide
+    /// they stand. An offer to act on is in view whatever else the row
+    /// says, so it has at most three quarters of the row's `laid` points,
+    /// half while a status stands, with the sentence cut short before the
+    /// button and each whole on hover.
+    ///
+    /// **While the pointer rests on the row, nothing after them moves**:
+    /// room they give up stands empty (the accept that ends them is under
+    /// the pointer), and they take no more than they had until it leaves.
+    fn parts_read(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, laid: f32) -> f32 {
+        let begun = ui.cursor().left();
+        let stood = egui::Id::new("viewer_parts_stood");
+        let held = if ui.rect_contains_pointer(ui.max_rect()) {
+            ui.data(|data| data.get_temp::<f32>(stood))
+        } else {
+            None
+        };
+        let share = laid * if self.status.is_some() { 0.5 } else { 0.75 };
+        let most = held.map_or(share, |held| held.min(share));
+        let apart = self.session.parts_apart();
+        if most > 0.0
+            && let Some(badge) = self
+                .session
+                .landed_pair()
+                .and_then(|(landed, _)| frame::parts_badge(&apart, landed))
+        {
+            let offers: Vec<_> = apart.into_iter().flat_map(|part| part.offers).collect();
+            let buttons: f32 = offers
+                .iter()
+                .filter_map(crate::recourse::Offer::label)
+                .map(|label| button_width(ui, label))
+                .sum();
+            let room = (most - buttons).max(most / 2.0);
+            let whole = crate::nodes::said_in(self.session.doc(), badge.said());
+            ui.scope(|ui| {
+                ui.set_max_width(room);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                let drawn = draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+                if button_width(ui, &whole) > room {
+                    drawn.on_hover_text(whole);
+                }
+            });
+            let room = most - (ui.cursor().left() - begun);
+            if let Some(crate::widgets::Taken::Op(op)) =
+                crate::widgets::offer_controls_on_a_line(ui, &offers, &self.theme, room)
+            {
+                self.offered.push(op);
+            }
+        }
+        let drawn = ui.cursor().left() - begun;
+        let wide = held.unwrap_or(0.0).max(drawn);
+        ui.data_mut(|data| data.insert_temp(stood, wide));
+        ui.add_space(wide - drawn);
+        wide
+    }
+
     /// **The toolbar's second row, before its status line**: the reads
     /// that badge the document's state, the reddest at the left — the
     /// nodes that failed, the product's verdict and its recourse — then
     /// the evaluation's progress, the standing choices, the at-rest
     /// verdict and the checks, the display budget's δ, the palette
-    /// picker and what it says about the preferences, the display
-    /// seams' badges, and the parts whose file is not what is drawn.
+    /// picker and what it says about the preferences, and the display
+    /// seams' badges.
     /// `shown` is how wide the row's window on them is.
     fn reads_row(
         &mut self,
@@ -3561,24 +3621,6 @@ impl ViewerApp {
             self.session.landed_pair().map(|(doc, _)| doc),
         ) {
             draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
-        }
-        // The parts whose file is not what is drawn of them, and the
-        // accept of each other version. The last of the reads, so that
-        // the accept that ends it moves no control under the pointer.
-        let apart = self.session.parts_apart();
-        if let Some(badge) = self
-            .session
-            .landed_pair()
-            .and_then(|(landed, _)| frame::parts_badge(&apart, landed))
-        {
-            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
-            let offers: Vec<_> = apart.into_iter().flat_map(|part| part.offers).collect();
-            let room = shown - (ui.cursor().left() - begun);
-            if let Some(crate::widgets::Taken::Op(op)) =
-                crate::widgets::offer_controls_on_a_line(ui, &offers, &self.theme, room)
-            {
-                self.offered.push(op);
-            }
         }
         // The door's answer, the certified clearances and a
         // `range?` run's answer are background results too; they
@@ -8962,7 +9004,7 @@ mod properties_pane_tests {
         let mut session = crate::session::DocSession::inline(document, tol);
         session.pump();
         let face = cap_of(pncad::prelude::CapEnd::End);
-        let body = face.feature(session.doc());
+        let body = face.feature(session.doc()).expect("a feature");
         session.perform(SessionOp::Select(Selection::Face(face)));
         if stale {
             let deleted = session.perform(SessionOp::DeleteNode { node: body });
@@ -14800,7 +14842,7 @@ mod properties_pane_tests {
         driven.app.checks_shown = true;
         let rows = crate::frame::check_rows(
             driven.app.session.checks().expect("the landing checked"),
-            driven.app.session.landed_pair().expect("landed").0,
+            driven.app.session.landed_pair().expect("landed"),
             driven.app.session.current(),
         );
         let row = rows
@@ -17361,7 +17403,7 @@ mod properties_pane_tests {
         let painted = driven.quiet();
         let rows = crate::frame::check_rows(
             driven.app.session.checks().expect("the landing checked"),
-            driven.app.session.landed_pair().expect("landed").0,
+            driven.app.session.landed_pair().expect("landed"),
             driven.app.session.current(),
         );
         assert!(

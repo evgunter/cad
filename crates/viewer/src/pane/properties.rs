@@ -1017,6 +1017,7 @@ impl ViewerBehavior<'_> {
         let label = crate::widgets::sentence(ui, &label, self.session.doc(), None);
         self.ops.extend(label.map(SessionOp::Follow));
         if standing.live()
+            && let Some(feature) = feature
             && delete_button(
                 ui,
                 self.session,
@@ -2556,12 +2557,12 @@ pub(crate) fn related_entry(
 /// **A picked entity's header**: the pick as the chrome says one
 /// ([`PickedName`]), and the node its Delete deletes — the feature the
 /// words name ([`PickedName::feature`]), so the button deletes what the
-/// label names. It is the node [`crate::session::FaceSelection::feature`]
+/// label names, and none is offered where they name none. It is the node [`crate::session::FaceSelection::feature`]
 /// answers too, so the graph marks what the header deletes.
 pub(crate) fn entity_header(
     picked: &PickedName<'_>,
     by: pncad::document::Speaker<'_>,
-) -> (Sentence, RecipeNodeId) {
+) -> (Sentence, Option<RecipeNodeId>) {
     (Said(picked, by).sentence(), picked.feature(by))
 }
 
@@ -3996,7 +3997,7 @@ mod tests {
         let unclassified = face(Vec::new());
         assert_eq!(
             unclassified.feature(&doc),
-            named,
+            Some(named),
             "the graph's feature is the header's"
         );
         let by = pncad::document::Speaker::TAG;
@@ -4005,7 +4006,7 @@ mod tests {
             (said.to_string(), feature),
             (
                 "the face of node 000000000003, on node 000000000005".to_owned(),
-                named
+                Some(named)
             ),
         );
         let cap = face(vec![RoleSeg::Cap(CapEnd::End)]);
@@ -4014,12 +4015,12 @@ mod tests {
             (said.to_string(), feature),
             (
                 "the end cap of node 000000000003, on node 000000000005".to_owned(),
-                named
+                Some(named)
             ),
         );
         assert_eq!(
             cap.feature(&doc),
-            named,
+            Some(named),
             "the graph's feature is the header's"
         );
     }

@@ -1462,7 +1462,7 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
 
     /// The document a carried row's build read for `part`, at any depth
     /// ([`Self::documents`]'s, for one reference); `None` where none did.
-    pub(crate) fn document(&self, part: &DocRef) -> Option<&ProfileDoc> {
+    pub(crate) fn document(&self, part: &DocRef) -> Option<&Arc<ProfileDoc>> {
         let mut seen = BTreeSet::new();
         let mut level: Vec<(&(DocRef, u64), &Refusals)> = self
             .rows
@@ -1471,7 +1471,7 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
             .collect();
         while !level.is_empty() {
             if let Some((_, held)) = level.iter().find(|(key, _)| key.0 == *part) {
-                return Some(held.doc.as_ref());
+                return Some(&held.doc);
             }
             level = level
                 .into_iter()

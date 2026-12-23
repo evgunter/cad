@@ -20,7 +20,7 @@
 //!   their instances: "pin 1's copy of the end cap of Extrude 1".
 //! - Two entities of one body still alike are one and "another such face".
 
-use crate::spoken::Speaker;
+use crate::spoken::{SiteSpeaker, Speaker};
 use crate::var::VarId;
 use crate::{RecipeNodeId, Sentence, StableName, sentence};
 
@@ -58,7 +58,7 @@ pub(crate) fn told_apart(
     by: Speaker<'_>,
 ) -> Vec<Sentence> {
     // Each is said where it is read; a part's own, at its instance.
-    let said_by: Vec<Speaker<'_>> = entities
+    let said_by: Vec<SiteSpeaker<'_>> = entities
         .iter()
         .map(|e| part.map_or_else(|| by.through(e.read), |instance| by.at(instance)))
         .collect();

@@ -2322,6 +2322,7 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         viewer::nodes::said(&pncad::document::sentence!(
             pncad::document::Speaker::of(landed)
                 .within(evaluation)
+                .unread()
                 .name(name)
         ))
     };

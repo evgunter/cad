@@ -207,7 +207,7 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
     };
     assert_eq!(
         picked.feature(session.committed_doc()),
-        cube,
+        Some(cube),
         "the flat is still the extrude's face"
     );
     assert_ne!(

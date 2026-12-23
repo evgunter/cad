@@ -2803,7 +2803,8 @@ pub fn parts_badge(parts: &[crate::parts::PartApart], doc: &Doc<ProfileProgram>)
         };
         let became = match part.standing {
             Standing::Current => return None,
-            Standing::Behind => "holds another version than the one used here",
+            Standing::Behind if part.drawn => "holds another version than the one used here",
+            Standing::Behind => "holds another version than the one this document asks for",
             Standing::Gone => "is gone, and the version kept of it is drawn",
             Standing::GoneOrDamaged => {
                 "is gone or does not open, and the version kept of it is drawn"
@@ -3184,7 +3185,7 @@ fn coincidence_cells(
         .filter_map(|(cell, label)| {
             let named = match (cell, part) {
                 (NamedCell::Entity { name, .. }, Some(instance)) => (
-                    said(pncad::document::sentence!(by.name(name))),
+                    said(pncad::document::sentence!(by.at(instance).name(name))),
                     Selection::Node(instance),
                 ),
                 (NamedCell::Tool { .. } | NamedCell::Piece { .. }, Some(_)) => return None,
@@ -3266,8 +3267,9 @@ fn row_key(finding: &CheckFinding, earlier: &[RowKey]) -> RowKey {
 ///
 /// The report is the landed run's: its placements' ids are spelled in the
 /// document that run was over, which the committed one passes while a
-/// run is outstanding. `landed` must be that run's document
-/// (`DocSession::landed_pair`). [`ChecksReport::speaker`] refuses another
+/// run is outstanding. `landed` must be that run's document, with the run
+/// (`DocSession::landed_pair`): a copy's face is said in its part's words,
+/// which the run holds. [`ChecksReport::speaker`] refuses another
 /// document, but not another version of this one, since a document's id
 /// survives every edit: the landed-against-committed choice is the
 /// caller's, and `ViewerApp::checks_window` makes it.
@@ -3277,10 +3279,10 @@ fn row_key(finding: &CheckFinding, earlier: &[RowKey]) -> RowKey {
 /// ([`CheckFinding::headline_beside_its_assertion`]).
 pub fn check_rows(
     report: &ChecksReport,
-    landed: &Doc<ProfileProgram>,
+    (landed, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
     current: Option<Current<'_>>,
 ) -> Vec<CheckRow> {
-    let by = report.speaker(landed);
+    let by = report.speaker(landed).within(evaluation);
     let mut keys: Vec<RowKey> = Vec::new();
     let mut rows: Vec<CheckRow> = report
         .findings
@@ -4208,6 +4210,17 @@ mod tests {
     use crate::display::{AdmissionFault, Held};
     use crate::nodes::RowStatus;
 
+    /// A run of `doc`.
+    fn evaluated(doc: &Doc<ProfileProgram>) -> Evaluation<f64> {
+        pncad::document::evaluate::<f64>(
+            doc,
+            None,
+            &pncad::document::CancelToken::new(),
+            &pncad::document::EvalOptions::default(),
+            pncad::geom_core::Tol::witness(),
+        )
+    }
+
     /// **One unproven coincidence between `cells`, about `subject`,
     /// reported over `doc`**: the Checks window's rows are read from
     /// this. Built by hand, the one fixture here that does: a run of the
@@ -4283,7 +4296,7 @@ mod tests {
             a: copy(0),
             b: copy(1),
         };
-        let rows = check_rows(&report, &doc, None);
+        let rows = check_rows(&report, (&doc, &evaluated(&doc)), None);
         assert_eq!(
             rows.iter()
                 .map(|row| (
@@ -4334,7 +4347,7 @@ mod tests {
             name: name.clone(),
         };
         let report = coincidence_report(&doc, split, vec![cell(0), cell(1)]);
-        let rows = check_rows(&report, &doc, None);
+        let rows = check_rows(&report, (&doc, &evaluated(&doc)), None);
         let face = |body| {
             Selection::Face(FaceSelection {
                 name: name.clone(),

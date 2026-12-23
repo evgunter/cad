@@ -85,13 +85,13 @@
 //! Module kind: **vocabulary** (`crates/viewer/README.md`, Module
 //! boundaries). It names no driver type and no `app`-only crate.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::At;
 use editor_core::names::{CarriedAs, SegOrigin, origin};
 use pncad::document::pose::{PoseRole, PoseValue};
 use pncad::document::{
-    Doc, Evaluation, Node, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
+    Doc, Evaluation, Node, PassedOn, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
 };
 use pncad::geom_core::{Point3, Real, Tol, Vec3};
 use pncad::prelude::{ProfileEdgeRef, RoleSeg, StableName, attribute};
@@ -1884,12 +1884,12 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
         // same inversion the graph and the panel read
         // (`FaceSelection::feature`), so a click and a graph selection
         // of one feature mark one set.
-        Selection::Face(face) => vec![face.feature(doc)],
+        Selection::Face(face) => face.feature(doc).into_iter().collect(),
         // The feature the EDGE is, by the same inversion: an edge is
         // the same kind of picked entity a face is, and selecting one
         // shows the same feature's rows.
-        Selection::Edge(edge) => vec![edge.feature(doc)],
-        Selection::Vertex(vertex) => vec![vertex.feature(doc)],
+        Selection::Edge(edge) => edge.feature(doc).into_iter().collect(),
+        Selection::Vertex(vertex) => vertex.feature(doc).into_iter().collect(),
         // Every node the variable drives. A variable is the one
         // selection with no geometry of its own, and the useful
         // question about it is exactly "what does this number move".
@@ -1905,13 +1905,23 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
     }
     // One walk of the names per call, not one per selected node: a
     // variable selection asks the same question of every node it
-    // drives.
+    // drives. What a drawn node passes on is asked once for the node, and
+    // every name an instance's copy holds is then the instance's.
+    let mut passed: BTreeMap<RecipeNodeId, PassedOn> = BTreeMap::new();
     let made: Vec<Made> = index
         .ids()
         .ids()
         .filter_map(|id| {
             let name = index.name_of(id).ok()?;
             let on = index.ids().key_of(id)?.node;
+            let passed = passed.entry(on).or_insert_with(|| doc.passed_on(on));
+            if let Some(instance) = passed.entered(name.node) {
+                return Some(Made {
+                    id,
+                    spelled: BTreeSet::new(),
+                    feature: Some(instance),
+                });
+            }
             Some(Made {
                 id,
                 spelled: spelled_here(doc, on, name),
@@ -1933,19 +1943,19 @@ struct Made {
     /// ([`spelled_here`]).
     spelled: BTreeSet<RecipeNodeId>,
     /// The feature it is ([`crate::nodes::feature_of`]).
-    feature: RecipeNodeId,
+    feature: Option<RecipeNodeId>,
 }
 
 /// **The nodes of `doc` the name `level`, read at the node `site`,
 /// passes through**: the node each of its carried levels is spelled at,
-/// down to the first a part spelled, whose ids are none of `doc`'s.
+/// down to the first that is not `doc`'s own.
 fn spelled_here(
     doc: &Doc<ProfileProgram>,
     mut site: RecipeNodeId,
     mut level: &StableName,
 ) -> BTreeSet<RecipeNodeId> {
     let mut nodes = BTreeSet::new();
-    while !matches!(doc.spelled_at(site, level.node), Some(Spelled::Part(_))) {
+    while doc.spelled_at(site, level.node) == Some(Spelled::Here) {
         nodes.insert(level.node);
         let Some((Some(next), inner)) = carried_level(doc, level) else {
             break;
@@ -1985,7 +1995,7 @@ fn marked_for(
             .map(|m| m.id)
             .collect()
     };
-    let minted = pick(&|made| made.feature == node);
+    let minted = pick(&|made| made.feature == Some(node));
     if !minted.is_empty() {
         return minted;
     }
@@ -1995,12 +2005,14 @@ fn marked_for(
     // entities it carries are the ones minted anywhere below it.
     let below: BTreeSet<RecipeNodeId> = made
         .iter()
-        .map(|made| made.feature)
+        .filter_map(|made| made.feature)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .filter(|&minter| crate::display::derives_from(doc, node, minter))
         .collect();
-    let through = pick(&|made| made.spelled.contains(&node) || below.contains(&made.feature));
+    let through = pick(&|made| {
+        made.spelled.contains(&node) || made.feature.is_some_and(|of| below.contains(&of))
+    });
     if !through.is_empty() {
         return through;
     }

@@ -1797,7 +1797,8 @@ impl SeatReads {
     #[must_use]
     pub fn said(&self, by: Speaker<'_>) -> Sentence {
         match self {
-            Self::Entities(names, on, _) => crate::nodes::entities_said(names, *on, by),
+            // With no body known, the draft says no read either.
+            Self::Entities(names, on, _) => crate::nodes::entities_said(names, *on, by.unread()),
             Self::Node(node, _) => sentence!(by.node(*node)),
             Self::Var(var) => by.read(*var),
             Self::Built(built, parts) => {

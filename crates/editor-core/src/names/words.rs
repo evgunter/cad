@@ -91,7 +91,7 @@ use crate::names::role::{
 };
 use crate::node::RecipeNodeId;
 use crate::spoken::Carry;
-use crate::spoken::{Say, Speaker};
+use crate::spoken::{Placed, Say, SiteSpeaker, Speaker};
 use profile::PieceRole;
 
 /// **A name in words** ([module docs](self)): `the end cap of Extrude
@@ -121,11 +121,18 @@ pub fn leaf_role(name: &StableName) -> LeafRole<'_> {
     LeafRole(name)
 }
 
+/// The name as read where the enclosing sentence is ([`Speaker::here`]).
 impl Say for LeafRole<'_> {
     fn say(&self, f: &mut crate::Sentence, by: Speaker<'_>) -> fmt::Result {
-        f.append(words(self.0, by, &by.detail_of(self.0)));
+        f.append(said_at(self.0, by.here()));
         Ok(())
     }
+}
+
+/// `name`'s words, as `by` says it where it was read, at the detail its
+/// table gives it.
+pub(crate) fn said_at(name: &StableName, by: SiteSpeaker<'_>) -> Sentence {
+    words(name, by, &by.detail_of(name))
 }
 
 /// Its sentence, each node said by tag ([`crate::Speaker::TAG`]).
@@ -147,9 +154,10 @@ impl LeafRole<'_> {
     /// sentence that says which node holds the entity says it only
     /// where it is not one of these.
     #[must_use]
-    pub fn nodes(&self, by: Speaker<'_>) -> Vec<RecipeNodeId> {
+    pub fn nodes(&self, by: SiteSpeaker<'_>) -> Vec<RecipeNodeId> {
         let walk = walk(self.0, by);
-        core::iter::once(walk.feature())
+        let feature = walk.feature().into_iter();
+        feature
             .chain(walk.here().iter().filter_map(|step| match step {
                 Step::Join(join, _) => Some(join.at),
                 Step::Wrap(_) => None,
@@ -159,9 +167,9 @@ impl LeafRole<'_> {
 
     /// **The feature of the speaker's document the entity is of**: the
     /// node that made it ([`role_leaf`]'s), or, for a part's entity, the
-    /// instance it came in through.
+    /// instance it came in through; `None` where nothing says whose it is.
     #[must_use]
-    pub fn feature(&self, by: Speaker<'_>) -> RecipeNodeId {
+    pub fn feature(&self, by: SiteSpeaker<'_>) -> Option<RecipeNodeId> {
         walk(self.0, by).feature()
     }
 }
@@ -174,7 +182,7 @@ impl LeafRole<'_> {
 /// is a node of the part's ([`LeafRole::feature`] asks where it is read).
 #[must_use]
 pub fn role_leaf(name: &StableName) -> &StableName {
-    walk(name, Speaker::TAG).leaf
+    walk(name, Speaker::TAG.unread()).leaf
 }
 
 /// **Whose ids a name is in**, where it is read
@@ -219,7 +227,7 @@ impl Detail {
 }
 
 /// `name` in words at `detail`, each node and step said by `by`.
-pub(crate) fn words(name: &StableName, by: Speaker<'_>, detail: &Detail) -> Sentence {
+pub(crate) fn words(name: &StableName, by: SiteSpeaker<'_>, detail: &Detail) -> Sentence {
     let mut out = Sentence::new();
     say(name, by, detail, |text| out.append(text), |_| ());
     out
@@ -262,7 +270,7 @@ pub(crate) fn words(name: &StableName, by: Speaker<'_>, detail: &Detail) -> Sent
 /// step it names in a spelling of its own for each, so names that read
 /// apart by tag read apart said by it.
 pub(crate) fn table_details(table: &NameTable) -> BTreeMap<NameRef, Detail> {
-    let by = Speaker::TAG;
+    let by = Speaker::TAG.unread();
     let names: Vec<&NameRef> = table.iter_refs().map(|(name, _)| name).collect();
     let bare = Detail::Open(BTreeSet::new());
     let mut alike: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -339,7 +347,9 @@ impl<'n> Alike<'n> {
             .entry(open.clone())
             .or_insert_with(|| vec![None; len]);
         let name = self.names[i];
-        row[i].get_or_insert_with(|| words(name, Speaker::TAG, &Detail::Open(open.clone())).key())
+        row[i].get_or_insert_with(|| {
+            words(name, Speaker::TAG.unread(), &Detail::Open(open.clone())).key()
+        })
     }
 
     /// How many of `among` read alike with the `i`th name at `open`.
@@ -358,7 +368,7 @@ impl<'n> Alike<'n> {
         let rivals: Vec<usize> = (0..self.names.len()).filter(|&j| j != i).collect();
         let mut open = BTreeSet::new();
         let mut left = rivals.clone();
-        let mut shut = cited_positions(self.names[i], Speaker::TAG);
+        let mut shut = cited_positions(self.names[i], Speaker::TAG.unread());
         loop {
             let mine = self.words(&open, i).to_owned();
             left.retain(|&j| self.words(&open, j) == mine);
@@ -406,7 +416,7 @@ impl<'n> Alike<'n> {
 }
 
 /// Every citation of `name`'s full form, nearest first.
-fn cited_positions(name: &StableName, by: Speaker<'_>) -> Vec<Pos> {
+fn cited_positions(name: &StableName, by: SiteSpeaker<'_>) -> Vec<Pos> {
     let mut all = Vec::new();
     say(
         name,
@@ -427,7 +437,7 @@ fn cited_positions(name: &StableName, by: Speaker<'_>) -> Vec<Pos> {
 /// each name it says to `at` by position.
 fn say(
     name: &StableName,
-    by: Speaker<'_>,
+    by: SiteSpeaker<'_>,
     detail: &Detail,
     mut text: impl FnMut(Sentence),
     mut at: impl FnMut(&[u16]),
@@ -448,7 +458,7 @@ fn say(
 /// at its position, by a speaker at the node it is read at.
 enum Item<'n, 's> {
     Text(Sentence),
-    Name(&'n StableName, Pos, Speaker<'s>),
+    Name(&'n StableName, Pos, SiteSpeaker<'s>),
 }
 
 fn text<'n, 's>(s: impl Into<Sentence>) -> Item<'n, 's> {
@@ -467,7 +477,7 @@ struct Cites<'p, 'd, 's> {
     next: u16,
     detail: &'d Detail,
     /// Who says the names cited, at the node that cites them.
-    by: Speaker<'s>,
+    by: SiteSpeaker<'s>,
 }
 
 impl<'s> Cites<'_, '_, 's> {
@@ -542,10 +552,10 @@ impl<'s> Cites<'_, '_, 's> {
 /// the leaf.
 enum Wrap<'n, 's> {
     /// A fragment, its qualifier said at the node that cut it.
-    Part(&'n Qualifier, Speaker<'s>),
+    Part(&'n Qualifier, SiteSpeaker<'s>),
     /// A part's entity, as this instance's copy of it, the instance said
     /// by the document that holds it.
-    Instance(RecipeNodeId, Speaker<'s>),
+    Instance(RecipeNodeId, SiteSpeaker<'s>),
     Split,
     ToolCopy,
     Member(&'n super::role::MemberAt),
@@ -565,7 +575,7 @@ struct Join {
 /// join, by the document whose ids it is in.
 enum Step<'n, 's> {
     Wrap(Wrap<'n, 's>),
-    Join(Join, Speaker<'s>),
+    Join(Join, SiteSpeaker<'s>),
 }
 
 /// A name, its carrying segments and qualifiers looked through.
@@ -575,8 +585,9 @@ struct Walk<'n, 's> {
     /// The name the walk stopped at.
     leaf: &'n StableName,
     /// The document whose ids the leaf is in: `None` for a part's that
-    /// is not at hand, whose leaf is said by its kind.
-    by: Option<Speaker<'s>>,
+    /// is not at hand and for a name nothing places, whose leaf is said by
+    /// its kind.
+    by: Option<SiteSpeaker<'s>>,
 }
 
 impl<'n, 's> Walk<'n, 's> {
@@ -597,10 +608,10 @@ impl<'n, 's> Walk<'n, 's> {
 
     /// The node of the document the name was read in that the entity is
     /// of ([`LeafRole::feature`]).
-    fn feature(&self) -> RecipeNodeId {
+    fn feature(&self) -> Option<RecipeNodeId> {
         match self.steps.get(self.here().len()) {
-            Some(Step::Wrap(Wrap::Instance(instance, _))) => *instance,
-            _ => self.leaf.node,
+            Some(Step::Wrap(Wrap::Instance(instance, _))) => Some(*instance),
+            _ => self.by.map(|_| self.leaf.node),
         }
     }
 }
@@ -608,26 +619,31 @@ impl<'n, 's> Walk<'n, 's> {
 /// `name`'s walk as `by` says it: a join `by` says nothing of is no
 /// step, so it neither brackets nor runs a cited name on. Each level is
 /// read at its own site, so where it comes in through an instance
-/// ([`Speaker::enters`]) the walk goes on in the part's document, past
-/// the gather of its product ([`Speaker::part`]), which the part's own
+/// ([`SiteSpeaker::placed`]) the walk goes on in the part's document, past
+/// the gather of its product ([`SiteSpeaker::part`]), which the part's own
 /// drawing never says.
-fn walk<'n, 's>(name: &'n StableName, mut by: Speaker<'s>) -> Walk<'n, 's> {
+fn walk<'n, 's>(name: &'n StableName, mut by: SiteSpeaker<'s>) -> Walk<'n, 's> {
     let mut steps = Vec::new();
     let mut at = name;
     let mut gather = None;
     loop {
-        if let Some(entry) = by.enters(at.node) {
-            steps.push(Step::Wrap(Wrap::Instance(entry.instance, by)));
-            let Some((part, gathers)) = by.part(entry) else {
-                return Walk {
-                    steps,
-                    leaf: at,
-                    by: None,
+        let unsaid = |steps| Walk {
+            steps,
+            leaf: at,
+            by: None,
+        };
+        match by.placed(at.node) {
+            Placed::Here => {}
+            Placed::Unknown => return unsaid(steps),
+            Placed::Part(entry) => {
+                steps.push(Step::Wrap(Wrap::Instance(entry.instance, by)));
+                let Some((part, gathers)) = by.part(entry) else {
+                    return unsaid(steps);
                 };
-            };
-            by = part;
-            gather = gathers;
-            continue;
+                by = part;
+                gather = gathers;
+                continue;
+            }
         }
         let tail = fragment_tail_start(&at.path);
         // `[parent, Fragment(q1), Fragment(q2)]` is the q2 part of the
@@ -653,7 +669,7 @@ fn walk<'n, 's>(name: &'n StableName, mut by: Speaker<'s>) -> Walk<'n, 's> {
             CarriedAs::From(read) => {
                 by = level.through(read);
                 let join = Join { at: at.node, read };
-                (gather != Some(at.node) && !join_words(join, by).is_empty())
+                (gather != Some(at.node) && !join_words(join, *by).is_empty())
                     .then_some(Step::Join(join, by))
             }
             CarriedAs::Split => Some(Step::Wrap(Wrap::Split)),
@@ -706,7 +722,7 @@ fn wraps<'w, 'n, 's>(
 fn expand<'n, 's>(
     name: &'n StableName,
     pos: &[u16],
-    by: Speaker<'s>,
+    by: SiteSpeaker<'s>,
     detail: &Detail,
 ) -> Vec<Item<'n, 's>> {
     if !detail.opens(pos) {
@@ -728,7 +744,7 @@ fn assembled<'n, 's>(
         pos,
         next: 0,
         detail,
-        by: by.unwrap_or(Speaker::TAG),
+        by: by.unwrap_or(Speaker::TAG.unread()),
     };
     let levels = levels(steps);
     let last = levels.len() - 1;
@@ -742,7 +758,7 @@ fn assembled<'n, 's>(
     match *by {
         Some(by) => {
             let said_whole = cites.said_whole_within(leaf);
-            items.extend(head(leaf, by, &mut cites));
+            items.extend(head(leaf, *by, &mut cites));
             if !said_whole {
                 items.push(text(sentence!(" of ", feature)));
             }
@@ -767,7 +783,7 @@ fn assembled<'n, 's>(
         }
         for step in *joins {
             if let Step::Join(join, by) = *step {
-                items.push(text(join_words(join, by)));
+                items.push(text(join_words(join, *by)));
             }
         }
     }
@@ -796,7 +812,7 @@ fn assembled<'n, 's>(
 /// from another's**: those words as they are shown, after each instance
 /// the entity came in through. The words are empty for
 /// a part that is not at hand.
-pub(crate) fn made_by(name: &StableName, by: Speaker<'_>) -> (Sentence, String) {
+pub(crate) fn made_by(name: &StableName, by: SiteSpeaker<'_>) -> (Sentence, String) {
     let walk = walk(name, by);
     let made = walk.made_by();
     let mut shown = String::new();
@@ -812,7 +828,7 @@ pub(crate) fn made_by(name: &StableName, by: Speaker<'_>) -> (Sentence, String) 
 /// **A name's own words** ([`beside`]): its role and `feature`, the
 /// words for the node that made its leaf, with no join it carries and each
 /// thing its role cites said by its kind alone.
-pub(crate) fn own(name: &StableName, by: Speaker<'_>, feature: Sentence) -> Sentence {
+pub(crate) fn own(name: &StableName, by: SiteSpeaker<'_>, feature: Sentence) -> Sentence {
     let mut walk = walk(name, by);
     walk.steps.retain(|step| matches!(step, Step::Wrap(_)));
     let closed = Detail::Open(BTreeSet::new());
@@ -830,7 +846,7 @@ pub(crate) fn own(name: &StableName, by: Speaker<'_>, feature: Sentence) -> Sent
 /// each with the node that carried it: two bodies of one table that hold
 /// one feature differ in one.
 pub(crate) fn carried(name: &StableName) -> Vec<(RecipeNodeId, crate::VarId)> {
-    walk(name, Speaker::TAG)
+    walk(name, Speaker::TAG.unread())
         .steps
         .iter()
         .filter_map(|step| match step {
@@ -1669,12 +1685,12 @@ mod tests {
              of node 000000000003"
         );
         assert_eq!(
-            words(&blend, Speaker::TAG, &open(&[&[0]])).to_string(),
+            words(&blend, Speaker::TAG.unread(), &open(&[&[0]])).to_string(),
             "the blend face over the seam edge of a face and a face of node 000000000002 of node \
              000000000003"
         );
         assert_eq!(
-            words(&blend, Speaker::TAG, &open(&[])).to_string(),
+            words(&blend, Speaker::TAG.unread(), &open(&[])).to_string(),
             "the blend face over an edge of node 000000000003"
         );
         let merged = name(
@@ -1683,11 +1699,11 @@ mod tests {
             vec![RoleSeg::Merged(vec![wall(1), wall(2), wall(3)])],
         );
         assert_eq!(
-            words(&merged, Speaker::TAG, &open(&[])).to_string(),
+            words(&merged, Speaker::TAG.unread(), &open(&[])).to_string(),
             "the merged face of 3 faces of node 000000000003"
         );
         assert!(
-            words(&merged, Speaker::TAG, &open(&[&[0], &[1]]))
+            words(&merged, Speaker::TAG.unread(), &open(&[&[0], &[1]]))
                 .to_string()
                 .contains(" and 1 more of node"),
             "two in full, then how many more"
@@ -1699,7 +1715,7 @@ mod tests {
             vec![RoleSeg::Merged(vec![rim(1), rim(2)])],
         );
         assert_eq!(
-            words(&joined, Speaker::TAG, &open(&[])).to_string(),
+            words(&joined, Speaker::TAG.unread(), &open(&[])).to_string(),
             "the joined edge of 2 edges of node 000000000003"
         );
     }
@@ -1764,7 +1780,7 @@ mod tests {
         let details = table_details(&table);
         names
             .iter()
-            .map(|n| words(n, Speaker::TAG, &details[*n]).to_string())
+            .map(|n| words(n, Speaker::TAG.unread(), &details[*n]).to_string())
             .collect()
     }
 
@@ -1819,8 +1835,8 @@ mod tests {
             "said within the table, two names read alike: {said:#?}"
         );
         assert_eq!(
-            words(&mixed, Speaker::TAG, &open(&[&[0]])).to_string(),
-            words(&faces, Speaker::TAG, &open(&[&[0]])),
+            words(&mixed, Speaker::TAG.unread(), &open(&[&[0]])).to_string(),
+            words(&faces, Speaker::TAG.unread(), &open(&[&[0]])),
             "the premise: the opening the first rival asks for makes the second alike"
         );
     }

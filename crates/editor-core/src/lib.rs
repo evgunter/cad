@@ -124,7 +124,7 @@ pub use copies::{Copied, CopyIndex, CopyOf};
 pub use distribution::{Distribution, DistributionFault, DistributionField};
 pub use doc::{
     DisplayUnitRefusal, DistributionRefusal, Doc, DocParamField, FreeValue, FreeVar, NameCarrier,
-    OperandRead, ReadIndex, Unused, VarName,
+    OperandRead, PassedOn, ReadIndex, Unused, VarName,
 };
 pub use drive::{
     BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, Deciding, DriveConfig,
@@ -161,8 +161,9 @@ pub use sentence::{
 };
 pub use spoken::{
     ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
-    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
-    ToldText, display_said, held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
+    SaidNode, SaidVar, Say, Sentence, SiteSpeaker, Speaker, SpokenName, SpokenNode, SpokenSpace,
+    SpokenVar, ToldText, display_said, held_by, held_within, node_kind_noun, node_text, spoken_by,
+    spoken_within, var_text,
 };
 
 pub use expr::{

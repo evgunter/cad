@@ -16,8 +16,9 @@ test_utils::gated_to![
 use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{self, insert, len, on_frame, place, square};
 use editor_core::{
-    CapEnd, DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Evaluation, Label, Node,
-    ProfileDoc, RecipeNodeId, RoleSeg, Speaker, Spelled, StableName, sentence,
+    CapEnd, DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Evaluation, Label, Node, Operand,
+    ProfileDoc, RecipeNodeId, RoleSeg, SiteSpeaker, Speaker, Spelled, SplitHalf, StableName,
+    VarDecl, VarName, held_within, leaf_role, sentence,
 };
 use geom_core::Tol;
 
@@ -84,7 +85,12 @@ fn colliding() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, EvalOptions) {
 /// `name` read at `site`, as `doc` says it over `run`, each node by its
 /// quoted label with its tag left out.
 fn said(doc: &ProfileDoc, run: &Evaluation<f64>, site: RecipeNodeId, name: &StableName) -> String {
-    let whole = sentence!(Speaker::of(doc).within(run).at(site).name(name)).to_string();
+    said_by(Speaker::of(doc).within(run).at(site), name)
+}
+
+/// `name` as `by` says it, each node by its quoted label.
+fn said_by(by: SiteSpeaker<'_>, name: &StableName) -> String {
+    let whole = sentence!(by.name(name)).to_string();
     let mut parts = whole.split(" (");
     let mut words = parts.next().unwrap().to_owned();
     for part in parts {
@@ -168,4 +174,134 @@ fn a_copy_in_a_copy_is_said_from_the_outside_in() {
             r#""assembly 1"'s copy of the end cap of "the plate""#,
         ]
     );
+}
+
+/// **A name nothing places is said by its kind alone, and is of no node**:
+/// read at a copy that is gone, or read nowhere in a document that holds a
+/// part. Red if either comes out as the host's extrude, which has the
+/// name's id.
+#[test]
+fn a_name_nothing_places_is_said_by_its_kind_alone() {
+    let (host, plate, copy, opts) = colliding();
+    let run = fixture::run(&host, &opts);
+    let cap = end_cap(plate);
+    let unread = Speaker::of(&host).within(&run).unread();
+    assert_eq!(said_by(unread, &cap), "a face");
+    assert_eq!(leaf_role(&cap).feature(unread), None);
+
+    let without = fixture::step(host, DocEdit::DeleteNode { id: copy }).0;
+    let gone = Speaker::of(&without).at(copy);
+    assert_eq!(said_by(gone, &cap), "a face");
+    assert_eq!(leaf_role(&cap).feature(gone), None);
+    assert!(leaf_role(&cap).nodes(gone).is_empty());
+    // A document that holds no part holds no part's name.
+    assert_eq!(
+        said_by(Speaker::of(&without).unread(), &cap),
+        r#"the end cap of "the plate""#
+    );
+}
+
+/// **A value goes on saying a copy's face as it did when it was made**,
+/// in the part's words, once the copy is deleted. Red if whose the name
+/// was, or the part's document, is not kept with the nodes.
+#[test]
+fn a_kept_name_outlives_its_copy() {
+    /// A face read at a copy, as a pick of it says it.
+    struct Picked(StableName, RecipeNodeId);
+    impl editor_core::Say for Picked {
+        fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> std::fmt::Result {
+            f.name(by.at(self.1).name(&self.0))
+        }
+    }
+    let (host, plate, copy, opts) = colliding();
+    let run = fixture::run(&host, &opts);
+    let kept = held_within(&Picked(end_cap(plate), copy), &host, &run);
+    let without = fixture::step(host, DocEdit::DeleteNode { id: copy }).0;
+    let kept = kept.respoken(&without);
+    let run = fixture::run(&without, &opts);
+    let by = Speaker::of(&without).within(&run).or_held(&kept).at(copy);
+    assert_eq!(
+        said_by(by, &end_cap(plate)),
+        r#""pin 1"'s copy of the end cap of "the pin's block""#
+    );
+}
+
+/// **A copy's own body is the copy's**: its row is minted at the
+/// instance, by this document. Red if it is said as a part's entity.
+#[test]
+fn a_copys_own_body_is_the_hosts() {
+    let (host, _, copy, opts) = colliding();
+    let run = fixture::run(&host, &opts);
+    let body = run
+        .table_at(copy)
+        .expect("the copy evaluated")
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| name.kind == EntityKind::Body)
+        .expect("a copy names its body");
+    assert_eq!(body.node, copy, "the premise");
+    assert_eq!(host.spelled_at(copy, copy), Some(Spelled::Here));
+    assert!(!said(&host, &run, copy, &body).contains("copy of"));
+}
+
+/// **A split that both documents minted, re-pointed in the host at the
+/// part's copy, spells names either could have**: the host's own cuts and
+/// the part's, passed on whole, have one minter, and nothing here tells
+/// them apart. One the host minted after the copy is the host's. Red if
+/// the first is said as the host's.
+#[test]
+fn a_split_the_part_also_made_places_neither() {
+    let cut = |id: &str| {
+        let (doc, body) = block(id, "block");
+        let name = VarName::from_static("cut");
+        let doc = fixture::step(
+            doc,
+            DocEdit::DeclareVar {
+                name: name.clone(),
+                def: VarDecl::source(Operand::Node(body)),
+            },
+        )
+        .0;
+        let var = doc.var_named(name.as_str()).expect("declared");
+        let tool = fixture::plane_on(&doc, body, [0.0, 0.0, 0.5], [0.0, 0.0, 1.0]);
+        let (doc, split) = insert(
+            doc,
+            Node::Split {
+                target: Operand::Var(var).into(),
+                tool: tool.clone(),
+            },
+        );
+        (doc, body, split, tool)
+    };
+    let (part, _, split, _) = cut("split-part");
+    let half = part.output(split, SplitHalf::Above.port()).expect("a half");
+    let mut store = PartStore::new();
+    let whole = editor_core::BodyRead::plain(Operand::Var(half));
+    let part = fixture::assemble_world_copies(insert(part, fixture::stood(whole)).0);
+    let part = store.insert(part, Tol::witness());
+    let (host, body, theirs, tool) = cut("split-host");
+    assert_eq!(split, theirs, "the premise: one id in both");
+    let (host, copy) = with_copy(host, part, "copy");
+    // The copy stands in the tool's space.
+    let (host, stood) = fixture::stood_in(host, copy, body);
+    let host = fixture::step(
+        host,
+        DocEdit::DefineVar {
+            var: VarName::from_static("cut").into(),
+            def: VarDecl::source(Operand::Node(stood)),
+            fresh: Vec::new(),
+        },
+    )
+    .0;
+    assert_eq!(host.spelled_at(copy, split), Some(Spelled::Part(copy)));
+    assert_eq!(host.spelled_at(split, split), None);
+    let (host, later) = insert(
+        host,
+        Node::Split {
+            target: stood.into(),
+            tool,
+        },
+    );
+    assert_eq!(host.spelled_at(later, later), Some(Spelled::Here));
+    assert_eq!(host.spelled_at(later, split), Some(Spelled::Part(copy)));
 }

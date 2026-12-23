@@ -116,8 +116,8 @@ use pncad::document::say;
 use pncad::document::{
     AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Coord, Doc,
     Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeStanding,
-    ProfileProgram, ReadIndex, RecipeNodeId, Say, Sentence, Speaker, SplitSide, SpokenNode, Stand,
-    ValuePayload, held_by, node_kind_noun,
+    ProfileProgram, ReadIndex, RecipeNodeId, Say, Sentence, SiteSpeaker, Speaker, SplitSide,
+    SpokenNode, Stand, ValuePayload, held_by, node_kind_noun,
 };
 use pncad::prelude::StableName;
 use pncad::select::{
@@ -1567,27 +1567,32 @@ impl core::fmt::Display for DrawnBody {
 /// made it, read at the drawn node `on`
 /// ([`pncad::select::LeafRole::feature`]). An entity of a part is the
 /// instance's that brought it in, whatever this document holds at the
-/// ids the part spelled it with. The one rule for it — what the graph
+/// ids the part spelled it with, and an entity nothing places is `None`.
+/// The one rule for it — what the graph
 /// highlights for a
 /// pick ([`FaceSelection::feature`]), what the viewport focuses
 /// (`crate::marks::focus`) and what the property header's Delete deletes
 /// — so each is the node the pick's sentence names, a name the
 /// attribution walk cannot classify included (said as its own node's).
-pub fn feature_of(name: &StableName, on: RecipeNodeId, doc: &Doc<ProfileProgram>) -> RecipeNodeId {
+pub fn feature_of(
+    name: &StableName,
+    on: RecipeNodeId,
+    doc: &Doc<ProfileProgram>,
+) -> Option<RecipeNodeId> {
     leaf_role(name).feature(Speaker::of(doc).at(on))
 }
 
 /// **The entities of a selection, said**: each as a pick of it on `on`
 /// is said ([`PickedName`]) where the body it reads is known, else by its
-/// name alone; several joined with `and`.
+/// name alone, read where `by` is; several joined with `and`.
 pub fn entities_said(
     names: &[StableName],
     on: Option<DrawnBody>,
-    by: Speaker<'_>,
+    by: SiteSpeaker<'_>,
 ) -> pncad::document::Sentence {
     pncad::document::Sentence::joined(
         names.iter().map(|name| match on {
-            Some(on) => pncad::document::Said(&PickedName::new(name, on), by).sentence(),
+            Some(on) => pncad::document::Said(&PickedName::new(name, on), *by).sentence(),
             None => pncad::document::sentence!(by.name(name)),
         }),
         " and ",
@@ -1641,7 +1646,7 @@ impl<'a> PickedName<'a> {
     }
 
     /// The feature this pick is of, as `by` says it ([`feature_of`]).
-    pub fn feature(&self, by: Speaker<'_>) -> RecipeNodeId {
+    pub fn feature(&self, by: Speaker<'_>) -> Option<RecipeNodeId> {
         leaf_role(self.name).feature(by.at(self.on.node()))
     }
 }
@@ -1649,9 +1654,9 @@ impl<'a> PickedName<'a> {
 impl Say for PickedName<'_> {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         let Self { name, on } = *self;
-        let by = by.at(on.node());
-        say!(f, by.name(name))?;
-        if on.body != 0 || !leaf_role(name).nodes(by).contains(&on.node) {
+        let read = by.at(on.node());
+        say!(f, read.name(name))?;
+        if on.body != 0 || !leaf_role(name).nodes(read).contains(&on.node) {
             say!(f, ", on ", pncad::document::Said(&on, by))?;
         }
         Ok(())
@@ -2321,7 +2326,7 @@ pub fn carried_lines(
         .collect()
 }
 
-/// **A failure's site in words** (`NodeErrorKind::site`): one sentence
+/// **The site of `node`'s failure in words** (`NodeErrorKind::site`): one sentence
 /// per entry, in citing order. A named entity is said by its name and
 /// the read it lies in; one with no name says why it has none and where
 /// it lies, so the reader is told of every entry whether or not the
@@ -2329,6 +2334,7 @@ pub fn carried_lines(
 pub fn site_lines(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
+    node: RecipeNodeId,
     kind: &NodeErrorKind,
 ) -> Vec<Sentence> {
     kind.site()
@@ -2341,7 +2347,8 @@ pub fn site_lines(
                     doc.operation_of(at.read).is_some_and(|on| {
                         match doc.spelled_at(on, name.node) {
                             Some(Spelled::Part(instance)) => instance == on,
-                            Some(Spelled::Here) | None => name.node == on,
+                            Some(Spelled::Here) => name.node == on,
+                            None => false,
                         }
                     })
                 }
@@ -2351,7 +2358,7 @@ pub fn site_lines(
             // it apart from the minter's other names, not its full address.
             pncad::document::Said(
                 &SiteLine(entry, said_by_its_name),
-                Speaker::of(doc).within(evaluation),
+                Speaker::of(doc).within(evaluation).at(node).nested(),
             )
             .sentence()
         })
@@ -2383,7 +2390,8 @@ impl Say for SiteLine<'_> {
             SiteName::Named(name) => {
                 let by = match entry.on {
                     SiteOn::Operand(at) => by.through(at.read),
-                    SiteOn::Accumulated { .. } | SiteOn::Built => by,
+                    // A body the failed operation was making.
+                    SiteOn::Accumulated { .. } | SiteOn::Built => by.here(),
                 };
                 say!(f, "at ", by.name(name))?;
             }
@@ -2501,7 +2509,7 @@ fn status_of(
         Standing::Failed(error, evaluation) => RowStatus::Failed {
             failure: Box::new(error.failure(doc, Speaker::of(doc).within(evaluation))),
             carried: carried_lines(doc, &error.kind, files),
-            site: site_lines(doc, evaluation, &error.kind)
+            site: site_lines(doc, evaluation, error.node, &error.kind)
                 .into_iter()
                 .map(|line| SiteSaid { line, unlit: None })
                 .collect(),

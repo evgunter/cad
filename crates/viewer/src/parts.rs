@@ -221,6 +221,8 @@ pub struct PartApart {
     /// The instances drawn from another version than its file's, in the
     /// document's order.
     pub instances: Vec<pncad::document::RecipeNodeId>,
+    /// Whether any of them is drawn: one that failed uses no version.
+    pub drawn: bool,
     /// Its file's name; `None` where it has no file.
     pub file: Option<String>,
     /// More to say of it: the store's refusal of a file that does not

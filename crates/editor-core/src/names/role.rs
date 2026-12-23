@@ -541,7 +541,7 @@ impl core::fmt::Display for StableName {
         write!(
             f,
             "{}",
-            crate::sentence!(crate::spoken::Speaker::TAG.name(self))
+            crate::sentence!(crate::spoken::Speaker::TAG.unread().name(self))
         )
     }
 }

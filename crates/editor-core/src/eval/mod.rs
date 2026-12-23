@@ -319,7 +319,10 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// **The document of the part `part` as this run read it**, at any
     /// depth; `None` where this run built none of it.
     #[must_use]
-    pub fn part_read(&self, part: &crate::ident::DocRef) -> Option<&crate::ProfileDoc> {
+    pub fn part_read(
+        &self,
+        part: &crate::ident::DocRef,
+    ) -> Option<&std::sync::Arc<crate::ProfileDoc>> {
         self.parts.document(part)
     }
 
@@ -3224,11 +3227,11 @@ impl crate::spoken::Say for NodeErrorKind {
                 f,
                 by.node_as(*instance, "instance"),
                 "'s seam declaration crosses at ",
-                by.name(outer),
+                by.minted().name(outer),
                 sentence!(
                     " on the remainder and claims ", // The part's own nodes and steps are another document's
                     // ids, so its name is said by tag.
-                    crate::spoken::Speaker::TAG.name(name),
+                    crate::spoken::Speaker::TAG.unread().name(name),
                     format_args!(
                         " in \
                  the part, which this version of the part does not name. {}",
@@ -3284,7 +3287,7 @@ impl crate::spoken::Say for NodeErrorKind {
                     Some(name) => say!(
                         f,
                         format_args!("the {verb} op refused at "),
-                        by.name(name),
+                        by.here().name(name),
                         ": ",
                         told
                     ),

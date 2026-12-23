@@ -1303,7 +1303,7 @@ impl CopyRef {
     /// `by`, saying a name of this copy's as it is read: through its
     /// variable, or, for a part's piece, at the instance it entered
     /// through.
-    pub(crate) fn said_by(self, by: crate::spoken::Speaker<'_>) -> crate::spoken::Speaker<'_> {
+    pub(crate) fn said_by(self, by: crate::spoken::Speaker<'_>) -> crate::spoken::SiteSpeaker<'_> {
         match self.through {
             Some(instance) => by.at(instance),
             None => by.through(self.var),

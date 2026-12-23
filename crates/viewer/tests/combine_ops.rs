@@ -4748,7 +4748,7 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
     );
     assert_ne!(
         face.feature(session.committed_doc()),
-        moved,
+        Some(moved),
         "and the face's FEATURE is the extrude upstream — the two answers differ here",
     );
     let doc = session.committed_doc();

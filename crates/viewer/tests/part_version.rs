@@ -211,6 +211,135 @@ mod driven {
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
+    /// Where `text` first stands in what is painted, its part on screen.
+    fn seen(d: &Driver, text: &str) -> Option<egui::Rect> {
+        d.screen()
+            .iter()
+            .filter(|landed| landed.text == text)
+            .find_map(viewer::app::drive::Landed::visible)
+    }
+
+    /// **The offer is in view while a notice stands**, in a wide window
+    /// and a narrow one, and a click on it is a click on the accept. Red
+    /// if the reads or the notice push the button past the row's edge.
+    #[test]
+    fn the_accept_is_in_view_while_a_notice_stands() {
+        let (dir, mut d) = opened_after("part-version-notice", change_the_pin);
+        d.open(&dir.join("absent.pncad"))
+            .expect("the open is asked");
+        d.settle().expect("settles");
+        for wide in [1280.0, 700.0] {
+            d.resize(egui::vec2(wide, 800.0));
+            d.settle().expect("settles");
+            assert!(
+                d.dump().contains("cannot read the file"),
+                "the premise: a notice stands at {wide}: {}",
+                d.dump()
+            );
+            let strip = seen(&d, MOVED_ON).unwrap_or_else(|| panic!("{wide}: {}", d.dump()));
+            let button = seen(&d, ACCEPT).unwrap_or_else(|| panic!("{wide}: {}", d.dump()));
+            assert!(strip.width() > 80.0, "{wide}: {strip:?}");
+            assert!(button.width() > 80.0, "{wide}: {button:?}");
+            assert!(button.right() <= wide, "{wide}: {button:?}");
+        }
+        click(&mut d, ACCEPT);
+        assert!(!d.dump().contains("parts:"), "{}", d.dump());
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
+    /// **The strip that goes moves nothing under a resting pointer**: the
+    /// checks badge after it stays where it was until the pointer leaves
+    /// the row, and then takes the room. Red if the badge slides under
+    /// the pointer, or if the room is never given back.
+    #[test]
+    fn a_read_after_the_strip_stays_under_a_resting_pointer() {
+        let (dir, mut d) = opened_after("part-version-hold", change_the_pin);
+        let badge = d
+            .screen()
+            .iter()
+            .map(|landed| landed.text.clone())
+            .find(|text| text.starts_with("checks: "))
+            .expect("the badge is drawn");
+        let before = seen(&d, &badge).expect("in view");
+        click(&mut d, ACCEPT);
+        assert!(!d.dump().contains("parts:"), "{}", d.dump());
+        let read = |d: &Driver| {
+            d.screen()
+                .iter()
+                .find(|landed| landed.text.starts_with("checks: "))
+                .map(|landed| landed.allocated.left())
+                .expect("the badge is drawn")
+        };
+        assert_eq!(read(&d), before.left(), "held under the pointer");
+        d.move_to(d.in_viewport(0.5, 0.5).expect("the viewport is drawn"));
+        d.settle().expect("settles");
+        assert!(read(&d) < before.left(), "and given back: {}", d.dump());
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
+    /// **A strip that arrives waits for the pointer to leave the row**.
+    /// Red if the badge under the pointer is pushed along by it.
+    #[test]
+    fn a_strip_that_arrives_moves_nothing_under_a_resting_pointer() {
+        let (dir, mut plate) = workshop("part-version-arrives");
+        add_part(&mut plate);
+        let badge = |d: &Driver| {
+            d.screen()
+                .iter()
+                .find(|landed| landed.text.starts_with("checks: "))
+                .and_then(viewer::app::drive::Landed::visible)
+                .expect("the badge is in view")
+        };
+        let before = badge(&plate);
+        plate.move_to(before.center());
+        change_the_pin(&dir);
+        // A save reads the folder again.
+        plate
+            .save(&dir.join("plate.pncad"))
+            .expect("the save is asked");
+        plate.settle().expect("settles");
+        assert_eq!(plate.session().parts_apart().len(), 1, "the premise");
+        assert_eq!(
+            badge(&plate).left(),
+            before.left(),
+            "held under the pointer"
+        );
+        plate.move_to(plate.in_viewport(0.5, 0.5).expect("the viewport is drawn"));
+        plate.settle().expect("settles");
+        assert!(plate.shows(ACCEPT), "{}", plate.dump());
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
+    /// **A copy that failed is not said to use a version**: its part's
+    /// file moved on and the version it asks for is in no folder, so the
+    /// strip says the version asked for, and still offers the accept. Red
+    /// if it says one is used here, or if the offer goes.
+    #[test]
+    fn a_failed_copy_is_not_said_to_use_a_version() {
+        let (dir, mut d) = opened_after("part-version-failed", |dir| {
+            change_the_pin(dir);
+            for entry in std::fs::read_dir(dir).expect("the folder reads") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    std::fs::remove_dir_all(&path).expect("the kept versions go");
+                }
+            }
+        });
+        let dump = d.dump();
+        assert!(dump.contains("failed"), "the premise: {dump}");
+        assert!(!dump.contains("used here"), "{dump}");
+        assert!(
+            d.shows(
+                "parts: pin.pncad (2 copies) holds another version than the one this document \
+                 asks for"
+            ),
+            "{dump}"
+        );
+        click(&mut d, ACCEPT);
+        assert!(!d.dump().contains("failed"), "{}", d.dump());
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
     /// **A part drawn from its kept version, its own file gone, says
     /// so**, naming a copy, since no file is left to name; the hover says
     /// where to put the file back. Red if the strip says nothing, or

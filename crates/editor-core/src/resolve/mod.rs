@@ -203,7 +203,7 @@ impl ResolveError {
     ) -> core::fmt::Result {
         let lead = |f: &mut crate::Sentence, name: &StableName| match reference {
             Some(reference) => write!(f, "{reference}"),
-            None => say!(f, by.name(name)),
+            None => say!(f, by.here().name(name)),
         };
         match self {
             Self::Vanished {
@@ -584,14 +584,14 @@ impl crate::spoken::Say for GroupCutters {
             by: Speaker<'_>,
         ) -> core::fmt::Result {
             match names {
-                [one] => say!(f, by.name(one)),
+                [one] => say!(f, by.here().name(one)),
                 many => {
                     write!(f, "{} cutters (", many.len())?;
                     for (i, n) in many.iter().enumerate() {
                         if i > 0 {
                             write!(f, "; ")?;
                         }
-                        say!(f, by.name(n))?;
+                        say!(f, by.here().name(n))?;
                     }
                     write!(f, ")")
                 }
@@ -935,13 +935,13 @@ impl crate::Say for Walls<'_> {
     fn say(&self, f: &mut crate::Sentence, _: crate::Speaker<'_>) -> core::fmt::Result {
         match self.0 {
             [] => write!(f, "no wall"),
-            [one] => say!(f, self.1.name(one)),
+            [one] => say!(f, self.1.here().name(one)),
             many => {
                 for (i, w) in many.iter().enumerate() {
                     match i {
-                        0 => say!(f, self.1.name(w))?,
-                        _ if i + 1 == many.len() => say!(f, " and ", self.1.name(w))?,
-                        _ => say!(f, ", ", self.1.name(w))?,
+                        0 => say!(f, self.1.here().name(w))?,
+                        _ if i + 1 == many.len() => say!(f, " and ", self.1.here().name(w))?,
+                        _ => say!(f, ", ", self.1.here().name(w))?,
                     }
                 }
                 Ok(())

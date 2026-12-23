@@ -1103,6 +1103,47 @@ impl ReadIndex {
     }
 }
 
+/// **Whose names a node passes on** ([`Doc::passed_on`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassedOn {
+    /// The nodes of this document on the way down, the node asked first:
+    /// each may spell a name read there.
+    own: Vec<RecipeNodeId>,
+    /// The instance the way ends at, whose part spells every other.
+    instance: Option<RecipeNodeId>,
+}
+
+impl PassedOn {
+    /// Whether these are where a name spelled at `minter` came from.
+    fn reaches(&self, minter: RecipeNodeId) -> bool {
+        self.instance.is_some() || self.own.contains(&minter)
+    }
+
+    /// The instance a name spelled at `minter` and read here came in
+    /// through, asked of nothing else: `None` where a node of this document
+    /// on the way may spell it.
+    pub fn entered(&self, minter: RecipeNodeId) -> Option<RecipeNodeId> {
+        self.instance.filter(|_| !self.own.contains(&minter))
+    }
+
+    /// **Whose ids a name spelled at `minter` and read here is in**;
+    /// `None` where these reach no such name, or where it can be either's:
+    /// an id this document minted before the instance can be the part's
+    /// too, and one it minted after cannot, since the mint chains over the
+    /// instance's own insert, which no part holds of itself.
+    #[must_use]
+    pub fn spelled(&self, minter: RecipeNodeId) -> Option<crate::names::Spelled> {
+        use crate::names::Spelled;
+        if !self.own.contains(&minter) {
+            return self.instance.map(Spelled::Part);
+        }
+        let either = self
+            .instance
+            .is_some_and(|instance| minter.0.ordinal() < instance.0.ordinal());
+        (!either).then_some(Spelled::Here)
+    }
+}
+
 impl<P> Doc<P> {
     /// The empty document under the given identity: no nodes, no
     /// params, recorded ε = the process's ambient tolerance (M4 PR 6
@@ -1303,18 +1344,17 @@ impl<P> Doc<P> {
 
     /// **Whose ids a name spelled at `minter` is in, read at `site`**.
     /// `site` is followed through the nodes that pass their input's names
-    /// on unchanged (a placement's copy, a split's intact entities, a
-    /// mirror's image, [`verbatim_edge`](crate::names::verbatim_edge)): it
-    /// reaches `minter`, and the name is this document's, or an instance
-    /// first, and the name is that part's. A site that mints names of its
-    /// own cites those of what it reads, so there each body it reads is
-    /// followed.
+    /// on ([`Self::passed_on`]): it reaches `minter`, and the name is this
+    /// document's, or an instance first, and the name is that part's. A
+    /// site that mints names of its own cites those of what it reads, so
+    /// there each body it reads is followed.
     ///
     /// It asks where the name was read and never whether `minter` is held
     /// here: a mint chain starts empty in every document, so a part and
     /// this document whose first edits are alike mint the same ids.
-    /// `None` where `site` reaches neither, or what it reads answers two
-    /// ways.
+    /// `None` where nothing says: `site` reaches neither, what it reads
+    /// answers two ways, or the name can be either's
+    /// ([`PassedOn::spelled`]).
     #[must_use]
     pub fn spelled_at(
         &self,
@@ -1324,33 +1364,44 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        if let Some(spelled) = self.passed_on(site, minter) {
-            return Some(spelled);
+        let passed = self.passed_on(site);
+        if passed.reaches(minter) {
+            return passed.spelled(minter);
         }
         let mut read = self
             .upstream(site)
             .into_iter()
-            .filter_map(|input| self.passed_on(input, minter));
+            .map(|input| self.passed_on(input))
+            .filter(|passed| passed.reaches(minter))
+            .map(|passed| passed.spelled(minter));
         let first = read.next()?;
-        read.all(|other| other == first).then_some(first)
+        read.all(|other| other == first).then_some(first)?
     }
 
-    /// [`Self::spelled_at`] down the names `site` passes on unchanged.
-    fn passed_on(&self, site: RecipeNodeId, minter: RecipeNodeId) -> Option<crate::names::Spelled> {
-        use crate::names::{Spelled, VerbatimEdge, verbatim_edge};
-        let mut at = site;
-        let mut seen = BTreeSet::new();
-        while seen.insert(at) {
-            let edge = verbatim_edge(self.node(at)?);
+    /// **The names `site` passes on unchanged**: down from it through each
+    /// placement's copy, split's intact entities and mirror's image
+    /// ([`verbatim_edge`](crate::names::verbatim_edge)), to the first node
+    /// that mints its own names or instances a part.
+    #[must_use]
+    pub fn passed_on(&self, site: RecipeNodeId) -> PassedOn {
+        use crate::names::{VerbatimEdge, verbatim_edge};
+        let mut passed = PassedOn {
+            own: Vec::new(),
+            instance: None,
+        };
+        let mut at = Some(site);
+        while let Some(id) = at.filter(|id| !passed.own.contains(id)) {
+            let Some(node) = self.node(id) else { break };
+            passed.own.push(id);
+            let edge = verbatim_edge(node);
             if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
-                return Some(Spelled::Part(at));
+                passed.instance = Some(id);
             }
-            if at == minter {
-                return Some(Spelled::Here);
-            }
-            at = self.read_operation(edge?.carried_read()?)?;
+            at = edge
+                .and_then(|edge| edge.carried_read())
+                .and_then(|read| self.read_operation(read));
         }
-        None
+        passed
     }
 
     /// **Whether this document holds an instance**: where a payload name
