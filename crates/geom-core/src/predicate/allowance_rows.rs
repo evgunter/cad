@@ -1,13 +1,13 @@
-//! **A bound carried as a margin's allowance decides as the lifted
-//! spelling did, and encloses what it stands for** (the crate README,
+//! **A bound carried as a margin's allowance encloses what it stands
+//! for, and decides wherever its lifted spelling did** (the crate README,
 //! DL5.2; [`Allowance`]).
 //!
 //! Each door that takes an `f64` bound is driven against the spelling it
 //! replaces, the bound lifted through [`Real::from_computed`] and the
 //! margin formed in `T`, over margins placed on and either side of the
 //! band's two edges, at `f64`, `Interval` (a point reading and a wide
-//! one), `Sym<f64>` and `Dual<f64>`. The verdict (the sign, or the kind
-//! of refusal) must be the one the lifted spelling gave. At `Interval`
+//! one), `Sym<f64>` and `Dual<f64>`. There the verdict (the sign, or the
+//! kind of refusal) is the one the lifted spelling gave. At `Interval`
 //! the applied allowance must enclose the exact `r · scale − less` over
 //! the reading's ends, read in exact rationals. At `Sym` the verdict
 //! word includes whether the decision was proved, so a door proves
@@ -15,9 +15,12 @@
 //! product with a bound, nothing through a subtracted one, nothing over a
 //! bound alone, whatever its value.
 //!
-//! Over a box a bound is one number, read as that number: a margin whose
-//! reading moves is read through its expression with the bound in it,
-//! where the lifted unknown left it on its interval.
+//! Two things differ. **At `Sym` over a box a bound decides more**: it is
+//! read as its number, so a margin whose reading moves is read through its
+//! expression with the bound in it, where the lifted unknown left it on
+//! its interval. **And fewer refusals are terminal**: a margin in band at
+//! its bound is a terminal sliver only where it is in band at every
+//! smaller bound too.
 
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
@@ -77,6 +80,15 @@ fn verdict_of<T: Decide, A: MarginTerms>(m: Margin<T, A>) -> String {
     word(k_stats::decide_reported("allowance_rows", m, band()))
 }
 
+/// `new`, a door's word, is `old`, its lifted spelling's, but that a
+/// refusal the lifted spelling calls terminal need not be one at the door
+/// ([`a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band`]).
+#[track_caller]
+fn decides_as(new: &str, old: &str, what: &str) {
+    let refinable = old == "undecided(terminal true)" && new == "undecided(terminal false)";
+    assert!(refinable || new == old, "{what}: {new}, lifted {old}");
+}
+
 /// One scalar's rows: for each margin, allowance and door, the new
 /// spelling's verdict against the lifted one's. `at` builds the reading
 /// at the scalar; `zero` is a reading that is zero as a form (at `Sym`,
@@ -88,77 +100,77 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
             // The reading whose margin lands at `target` (to rounding).
             let r = (target + less) / scale;
             let what = format!("{label}: target {target:e}, scale {scale:e}, less {less:e}");
-            assert_eq!(
-                verdict_of(Margin::of(at(r)).less(less)),
-                verdict_of(Margin::of(at(r) - lifted(less))),
-                "less, {what}"
+            decides_as(
+                &verdict_of(Margin::of(at(r)).less(less)),
+                &verdict_of(Margin::of(at(r) - lifted(less))),
+                &format!("less, {what}"),
             );
-            assert_eq!(
-                verdict_of(Margin::of(at(r)).less_floored(less)),
-                verdict_of(Margin::of((at(r) - lifted(less)).max(T::zero()))),
-                "less_floored, {what}"
+            decides_as(
+                &verdict_of(Margin::of(at(r)).less_floored(less)),
+                &verdict_of(Margin::of((at(r) - lifted(less)).max(T::zero()))),
+                &format!("less_floored, {what}"),
             );
             let r = target / scale;
-            assert_eq!(
-                verdict_of(Margin::levered_at(at(r), fixture_lever(scale))),
-                verdict_of(Margin::levered(at(r), fixture_lever(lifted(scale)))),
-                "levered_at, {what}"
+            decides_as(
+                &verdict_of(Margin::levered_at(at(r), fixture_lever(scale))),
+                &verdict_of(Margin::levered(at(r), fixture_lever(lifted(scale)))),
+                &format!("levered_at, {what}"),
             );
-            assert_eq!(
-                verdict_of(Margin::bound_levered(r, fixture_lever(at(scale)))),
-                verdict_of(Margin::levered(lifted(r), fixture_lever(at(scale)))),
-                "bound_levered, {what}"
+            decides_as(
+                &verdict_of(Margin::bound_levered(r, fixture_lever(at(scale)))),
+                &verdict_of(Margin::levered(lifted(r), fixture_lever(at(scale)))),
+                &format!("bound_levered, {what}"),
             );
-            assert_eq!(
-                verdict_of(Margin::metered_bound(r, InfSpeed::new(at(scale)))),
-                verdict_of(Margin::metered(lifted(r), InfSpeed::new(at(scale)))),
-                "metered_bound, {what}"
+            decides_as(
+                &verdict_of(Margin::metered_bound(r, InfSpeed::new(at(scale)))),
+                &verdict_of(Margin::metered(lifted(r), InfSpeed::new(at(scale)))),
+                &format!("metered_bound, {what}"),
             );
         }
-        assert_eq!(
-            verdict_of(Margin::<T>::bound(target)),
-            verdict_of(Margin::of(lifted(target))),
-            "{label}: bound {target:e}"
+        decides_as(
+            &verdict_of(Margin::<T>::bound(target)),
+            &verdict_of(Margin::of(lifted(target))),
+            &format!("{label}: bound {target:e}"),
         );
-        assert_eq!(
-            verdict_of(Margin::<T>::bound_of(Margin::of(target))),
-            verdict_of(Margin::of(lifted(target))),
-            "{label}: bound_of {target:e}"
+        decides_as(
+            &verdict_of(Margin::<T>::bound_of(Margin::of(target))),
+            &verdict_of(Margin::of(lifted(target))),
+            &format!("{label}: bound_of {target:e}"),
         );
     }
     // A reading that is zero as a form, through each door, the bound
     // exactly zero or one included: what the lifted spelling proved.
     for b in [0.0, -0.0, 1.0, 2.5] {
         let what = format!("{label}: a form-zero reading, bound {b:e}");
-        assert_eq!(
-            verdict_of(Margin::of(zero()).less(b)),
-            verdict_of(Margin::of(zero() - lifted(b))),
-            "less, {what}"
+        decides_as(
+            &verdict_of(Margin::of(zero()).less(b)),
+            &verdict_of(Margin::of(zero() - lifted(b))),
+            &format!("less, {what}"),
         );
-        assert_eq!(
-            verdict_of(Margin::of(zero()).less_floored(b)),
-            verdict_of(Margin::of((zero() - lifted(b)).max(T::zero()))),
-            "less_floored, {what}"
+        decides_as(
+            &verdict_of(Margin::of(zero()).less_floored(b)),
+            &verdict_of(Margin::of((zero() - lifted(b)).max(T::zero()))),
+            &format!("less_floored, {what}"),
         );
-        assert_eq!(
-            verdict_of(Margin::levered_at(zero(), fixture_lever(b))),
-            verdict_of(Margin::levered(zero(), fixture_lever(lifted(b)))),
-            "levered_at, {what}"
+        decides_as(
+            &verdict_of(Margin::levered_at(zero(), fixture_lever(b))),
+            &verdict_of(Margin::levered(zero(), fixture_lever(lifted(b)))),
+            &format!("levered_at, {what}"),
         );
-        assert_eq!(
-            verdict_of(Margin::bound_levered(b, fixture_lever(zero()))),
-            verdict_of(Margin::levered(lifted(b), fixture_lever(zero()))),
-            "bound_levered, {what}"
+        decides_as(
+            &verdict_of(Margin::bound_levered(b, fixture_lever(zero()))),
+            &verdict_of(Margin::levered(lifted(b), fixture_lever(zero()))),
+            &format!("bound_levered, {what}"),
         );
-        assert_eq!(
-            verdict_of(Margin::metered_bound(b, InfSpeed::new(zero()))),
-            verdict_of(Margin::metered(lifted(b), InfSpeed::new(zero()))),
-            "metered_bound, {what}"
+        decides_as(
+            &verdict_of(Margin::metered_bound(b, InfSpeed::new(zero()))),
+            &verdict_of(Margin::metered(lifted(b), InfSpeed::new(zero()))),
+            &format!("metered_bound, {what}"),
         );
-        assert_eq!(
-            verdict_of(Margin::<T>::bound(b)),
-            verdict_of(Margin::of(lifted(b))),
-            "bound, {what}"
+        decides_as(
+            &verdict_of(Margin::<T>::bound(b)),
+            &verdict_of(Margin::of(lifted(b))),
+            &format!("bound, {what}"),
         );
     }
     // Poison stays poison.
@@ -426,4 +438,225 @@ fn a_margin_that_crosses_its_bound_over_the_box_is_undecided() {
         assert_eq!(less(0.125), "Positive proven false", "under it");
         assert_eq!(less(0.875), "Negative proven false", "over it");
     });
+}
+
+/// **A bound that is itself an enclosure's end loosens with the box, so
+/// a margin in the band at it is not refused for good**: `c` at every
+/// member, less the upper end of `s·y·(1 − y)` over `y`'s box, reads in the
+/// band over `[0, 1]` and past it over every sixteenth. Red where the first
+/// reading is a terminal sliver, which the driver refuses and never
+/// bisects.
+#[test]
+fn a_bound_that_loosens_with_the_box_is_refined_where_every_sixteenth_decides() {
+    let s = 1e-8;
+    let read = |lo: f64, hi: f64| {
+        with_session(budget(), || {
+            let y = Interval::from_bounds(lo, hi);
+            let past = (Interval::from_f64(s) * y * (Interval::from_f64(1.0) - y)).hi();
+            verdict_of(Margin::of(settled(1.31e-8)).less(past))
+        })
+        .0
+    };
+    assert_eq!(read(0.0, 1.0), "undecided(terminal false)", "the whole box");
+    let unknown = with_session(budget(), || {
+        let past = 1e-8;
+        verdict_of(Margin::of(settled(1.31e-8) - Sym::from_computed(past)))
+    })
+    .0;
+    assert_eq!(unknown, "undecided(terminal false)", "the bound an unknown");
+    for k in 0..16 {
+        let lo = f64::from(k) / 16.0;
+        assert_eq!(
+            read(lo, lo + 0.0625),
+            "Positive proven false",
+            "the sixteenth at {lo}"
+        );
+    }
+}
+
+/// **Entering a bound at its number decides what the lifted unknown
+/// decided, alike**: random readings over two moving parameters, straight,
+/// cancelling and bent, under all four terms and bounds of every size, an
+/// infinite, a NaN and a signed zero among them. Where the unknown's
+/// spelling decided, the door decides the same sign; where the door
+/// decides and the spelling did not, every sampled member lies on the side
+/// it says. At `f64` and a bare `Interval` the two are one word.
+#[test]
+fn a_bound_at_its_number_decides_as_its_unknown_did_or_where_it_did_not() {
+    fn mix(state: &mut u64) -> u64 {
+        *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = *state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    fn reading<T: Real>(shape: u64, x: T, y: T, c: T) -> T {
+        match shape {
+            0 => (x + c) - x,
+            1 => (x * y + c) - x * y,
+            2 => x * T::from_f64(1e-8) + c,
+            3 => ((x + c).powi(2) - x.powi(2) - x * c * T::from_f64(2.0)).sqrt(),
+            4 => x * (T::one() - x) * c + y - y,
+            _ => (x - y).abs() * c,
+        }
+    }
+    fn combine<T: Real>(term: u64, r: T, b: T) -> T {
+        match term {
+            0 => r - b,
+            1 => (r - b).max(T::zero()),
+            2 => r * b,
+            _ => b,
+        }
+    }
+    fn door<T: Real>(term: u64, r: T, b: f64) -> Margin<T, Allowance> {
+        match term {
+            0 => Margin::of(r).less(b),
+            1 => Margin::of(r).less_floored(b),
+            2 => Margin::levered_at(r, fixture_lever(b)),
+            _ => Margin::bound(b),
+        }
+    }
+    let mut state = 0x5eed_u64;
+    let (mut newly, mut both, mut wrong) = (0, 0, Vec::new());
+    let mut in_band = 0;
+    for case in 0..6000 {
+        let u = |s: &mut u64| (mix(s) >> 11) as f64 / (1u64 << 53) as f64;
+        let size = |s: &mut u64| {
+            let m = 10f64.powi((mix(s) % 11) as i32 - 10) * (0.5 + u(s));
+            if mix(s) % 2 == 0 { m } else { -m }
+        };
+        let (shape, term) = (mix(&mut state) % 6, mix(&mut state) % 4);
+        let c = size(&mut state);
+        let b = match mix(&mut state) % 16 {
+            0 => 0.0,
+            1 => -0.0,
+            2 => f64::NAN,
+            3 => f64::INFINITY,
+            4 => f64::NEG_INFINITY,
+            5 => c,
+            6 => c.next_up(),
+            7 => f64::MAX,
+            _ => size(&mut state),
+        };
+        let (x0, y0) = (u(&mut state), u(&mut state));
+        let (wx, wy) = (size(&mut state).abs(), size(&mut state).abs());
+        // At f64 and a bare interval: one word.
+        let f = |x: f64, y: f64| reading(shape, x, y, c);
+        decides_as(
+            &verdict_of(door(term, f(x0, y0), b)),
+            &verdict_of(Margin::of(combine(term, f(x0, y0), b))),
+            &format!("f64, case {case}"),
+        );
+        let iv = |lo, w: f64| Interval::from_bounds(lo, lo + w);
+        let i = reading(shape, iv(x0, wx), iv(y0, wy), Interval::from_f64(c));
+        decides_as(
+            &verdict_of(door(term, i, b)),
+            &verdict_of(Margin::of(combine(term, i, Interval::from_f64(b)))),
+            &format!("Interval, case {case}"),
+        );
+        let (was, now) = with_session(budget(), || {
+            let p = |name: &str, lo: f64, w: f64| {
+                Sym::param_over(
+                    crate::sym::ParamSymbol::new(test_utils::symbol_id(name)),
+                    Interval::from_bounds(lo, lo + w),
+                    lo,
+                    lo + w,
+                )
+            };
+            let (x, y) = (p("mix_x", x0, wx), p("mix_y", y0, wy));
+            let r = reading(shape, x, y, Sym::from_f64(c));
+            (
+                verdict_of(Margin::of(combine(term, r, Sym::from_computed(b)))),
+                verdict_of(door(term, r, b)),
+            )
+        })
+        .0;
+        let decided = |w: &str| w.contains("proven");
+        if decided(&was) {
+            both += 1;
+            assert_eq!(
+                now, was,
+                "decided before, case {case}: {shape} {term} {c:e} {b:e}"
+            );
+        } else if decided(&now) {
+            newly += 1;
+            // Members, well inside the box, against the side claimed.
+            for k in 1..8 {
+                let t = f64::from(k) / 8.0;
+                let m = combine(term, f(x0 + wx * t, y0 + wy * t), b);
+                let slack = 1e-13 * (1.0 + b.abs().min(1e3));
+                let ok = match &now[..4] {
+                    "Posi" => m > ZERO - slack,
+                    "Nega" => m < -ZERO + slack,
+                    _ => m.abs() < ESCALATE + slack,
+                };
+                if !ok {
+                    wrong.push((case, shape, term, c, b, m, now.clone()));
+                }
+            }
+        } else if was != now {
+            in_band += 1;
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert!(
+        both > 500 && newly > 50,
+        "vacuous: {both} {newly} {in_band}"
+    );
+}
+
+/// **A refusal under a bound is terminal only where every smaller bound
+/// leaves the margin in the same band** (E6): one of zero takes a scaled
+/// margin and a bound alone to zero, so neither is ever terminal, and a
+/// difference is where its reading is in the band by itself, on the same
+/// side.
+#[test]
+fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
+    let at = Interval::from_f64;
+    let refused = |terminal: bool| format!("undecided(terminal {terminal})");
+    for (got, terminal, what) in [
+        (verdict_of(Margin::of(at(5e-9))), true, "no bound"),
+        (
+            verdict_of(Margin::of(at(5e-9)).less(2e-9)),
+            true,
+            "less: in band at zero too",
+        ),
+        (
+            verdict_of(Margin::of(at(-3e-9)).less(2e-9)),
+            true,
+            "less: the same, below",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-8)).less(4.5e-8)),
+            false,
+            "less: past the band at zero",
+        ),
+        (
+            verdict_of(Margin::of(at(0.0)).less(-5e-9)),
+            false,
+            "less: in the zero at zero",
+        ),
+        (
+            verdict_of(Margin::of(at(-5e-9)).less(-1e-8)),
+            false,
+            "less: across the zero from it",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-9)).less_floored(2e-9)),
+            true,
+            "floored: in band at zero too",
+        ),
+        (
+            verdict_of(Margin::levered_at(at(5e-9), fixture_lever(1.0))),
+            false,
+            "scale: a bound arm",
+        ),
+        (
+            verdict_of(Margin::<Interval>::bound(5e-9)),
+            false,
+            "a bound alone",
+        ),
+    ] {
+        assert_eq!(got, refused(terminal), "{what}");
+    }
 }

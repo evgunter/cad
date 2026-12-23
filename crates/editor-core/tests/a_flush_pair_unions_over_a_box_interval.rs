@@ -19,16 +19,16 @@
 //! read at that number. Red if a bound is an unknown over the box: the
 //! `Subtract` refuses at `section_site_foot_along`.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::drive::SymbolicDials;
+use editor_core::eval::NodeValue;
 use editor_core::{
-    Bodies, CancelToken, EvalOptions, Evaluation, FreeVar, Node, NodeResult, ProfileDoc,
-    RecipeNodeId, evaluate,
+    Bodies, CancelToken, EvalOptions, Evaluation, FreeVar, Node, ProfileDoc, RecipeNodeId, evaluate,
 };
 use geom_core::{Decide, Interval, Sign, Sym, Tol};
 
@@ -36,13 +36,9 @@ use crate::blocks::{block, block_on};
 use crate::fixture::insert;
 
 /// The signs a node's record holds under `predicate`, in order.
-fn signs<T: Decide + topo::AtRestPolicy>(
-    node: Option<&NodeResult<T>>,
-    predicate: &str,
-) -> Vec<Sign> {
+fn signs<T: Decide + topo::AtRestPolicy>(node: &NodeValue<T>, predicate: &str) -> Vec<Sign> {
     let signs: Vec<Sign> = node
-        .and_then(NodeResult::verdicts)
-        .expect("a built node holds its record")
+        .verdicts
         .iter()
         .filter(|v| v.predicate == predicate)
         .map(|v| v.sign)
@@ -82,12 +78,13 @@ fn builds_over_its_slide(
             evaluate::<Sym<Interval>>(doc, None, &CancelToken::new(), &opts, Tol::witness())
         });
     for &(node, what) in nodes {
-        let got = boxed.result(node).expect("evaluated");
-        assert!(
-            matches!(got, NodeResult::Ok(_)),
-            "the {what}, slide ±{w:e}: {got:?}"
-        );
-        let escalations = got.escalations().expect("a built node holds its record");
+        let got = boxed.usable(node).unwrap_or_else(|standing| {
+            panic!(
+                "the {what}, slide ±{w:e}: {standing}: {:?}",
+                boxed.node_error(node)
+            )
+        });
+        let escalations = &got.escalations;
         for &reading in readings {
             assert!(
                 !escalations
@@ -96,8 +93,8 @@ fn builds_over_its_slide(
                 "the {what}, slide ±{w:e}, leaves {reading} undecided: {escalations:?}"
             );
             assert_eq!(
-                signs(witness.result(node), reading),
-                signs(Some(got), reading),
+                signs(witness.usable(node).expect("the f64 build"), reading),
+                signs(got, reading),
                 "the {what}, slide ±{w:e}, records {reading} as the f64 build does"
             );
         }

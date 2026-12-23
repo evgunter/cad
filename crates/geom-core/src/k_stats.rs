@@ -2989,6 +2989,10 @@ impl Real for Probe {
         Self(x)
     }
 
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        Self(b.get())
+    }
+
     fn told_reading(&self) -> crate::told::Reading {
         crate::told::Reading::value(self.0)
     }

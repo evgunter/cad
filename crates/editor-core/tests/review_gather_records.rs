@@ -113,7 +113,7 @@ fn a_doors_census_reads_one_record_whoever_asks_first() {
         assert!(
             ev.value(union).is_some(),
             "the union builds: {:?}",
-            ev.result(union)
+            ev.stand(union)
         );
         let value = ev.value(door).expect("the door builds");
         (
@@ -142,7 +142,7 @@ fn a_doors_census_reads_one_record_whoever_asks_first() {
         assert!(
             ev.value(union).is_some(),
             "the union builds: {:?}",
-            ev.result(union)
+            ev.stand(union)
         );
         let census = |ev: &Evaluation<Sym<Interval>>| {
             Arc::clone(
@@ -262,7 +262,7 @@ fn a_family_of_doors_gathers_over_records_that_registered() {
     let (product, censuses) = session(|| {
         let ev: Evaluation<Sym<Interval>> =
             evaluate(&doc, None, &CancelToken::new(), &options(&doc), tol);
-        assert!(ev.built(door).is_ok(), "{:?}", ev.result(door));
+        assert!(ev.built(door).is_ok(), "{:?}", ev.stand(door));
         let product =
             editor_core::product::product_recorded(&doc, &ev, tol).expect("the product gathers");
         let censuses: Vec<usize> = product

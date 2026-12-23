@@ -592,10 +592,17 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/curve_pair/span.rs",
-            2,
+            3,
             "`Span::place` reads the ends' sides at the seed, and whether the foot over \
              the span was held at an end, where the chord and the span's walk decide; \
-             `Span::read` takes `On`'s `t` for `Reading::On`",
+             `Span::read` takes `On`'s `t` for `Reading::On`; `Span::beside` starts the \
+             closest pair's polish at it",
+        ),
+        (
+            "topo/src/clearance/part_distance.rs",
+            1,
+            "a row's chord takes its ends at points of the edge, near the places it asks \
+             for: any point of the edge will do",
         ),
         (
             "geom-brep/src/curve_pair/span_rows.rs",
@@ -1314,5 +1321,86 @@ fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
             let want = if off == 0.0 { "on" } else { "off" };
             assert_eq!(got, want, "off {off:e}, box ±{w:e}");
         }
+    }
+}
+
+/// A line and a circle turned by an angle, each with a point of its own
+/// turned with it, the point's gap to the carrier read at `S`.
+fn turned_gap<S: geom_core::Decide + super::StoresFoot>(
+    circle: bool,
+    turn: S,
+) -> Result<OnCarrier<S>, super::CarrierRefusal> {
+    let (s, c) = turn.sin_cos();
+    let f = S::from_f64;
+    let (x, z) = (Vec3::new(c, s, f(0.0)), Vec3::new(f(0.0), f(0.0), f(1.0)));
+    let origin = Point3::new(f(0.0), f(0.0), f(0.0));
+    let (carrier, near) = if circle {
+        (
+            Curve3::circle(origin, z, geom_core::Size::fixture(f(0.5)), x),
+            f(0.0),
+        )
+    } else {
+        (
+            Curve3::line(origin, geom_core::UnitVec3::new(x, "rows", band()).unwrap()),
+            f(0.5),
+        )
+    };
+    carrier.on_carrier(origin + x * f(0.5), near, band())
+}
+
+/// **A point turned with its line or circle reads on over a wide turn**:
+/// the gap is zero by `sin² + cos² = 1`, which the identity test proves at
+/// any width and an enclosure of the gap does not. Red where the closed
+/// foot's gap is read under a bound of zero: a circle's escalates from a
+/// turn of ±1e-4.
+#[test]
+fn a_point_turned_with_its_carrier_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 64,
+    };
+    let mut got = Vec::new();
+    for circle in [false, true] {
+        for w in [1e-9, 1e-6, 1e-4, 1e-2, 1e-1] {
+            let read = with_session(budget, || {
+                let turn = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("carrier_turn")),
+                    Interval::from_bounds(0.3 - w, 0.3 + w),
+                    0.3 - w,
+                    0.3 + w,
+                );
+                name(turned_gap(circle, turn))
+            })
+            .0;
+            got.push((circle, w, read));
+        }
+    }
+    assert!(got.iter().all(|(_, _, read)| *read == "on"), "{got:?}");
+}
+
+/// **A closed foot's gap at rest is proven where it is zero in the
+/// symbols**: a deferring session at `Sym<f64>`, as the coincidence door
+/// runs one, discharges it. Red where the closed foot's gap is read under
+/// a bound of zero, over which nothing is proven.
+#[test]
+fn a_closed_foots_gap_discharges_in_a_deferring_session() {
+    use geom_core::sym::deferred::{discharge_or_why, with_deferred_session};
+    use geom_core::{ParamSymbol, Sym, SymBudget, SymRetry, SymRules};
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 64,
+    };
+    for circle in [false, true] {
+        let got = with_deferred_session(budget, SymRules::shipped(), SymRetry::none(), || {
+            let turn = Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id("turn")), 0.3);
+            match turned_gap(circle, turn) {
+                Ok(OnCarrier::On { margin, .. }) => discharge_or_why(margin),
+                other => panic!("on its carrier at f64: {other:?}"),
+            }
+        })
+        .0;
+        assert_eq!(got, Ok(()), "circle: {circle}");
     }
 }

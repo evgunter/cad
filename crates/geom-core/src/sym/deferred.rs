@@ -137,7 +137,8 @@ pub enum Undischarged {
     KeepsAPlace,
     /// The Zero that did not discharge keeps an opaque value in its
     /// early form: a value computed apart from the parameter symbols
-    /// ([`super::SymOp::Opaque`]), which no rebuilding of the variables
+    /// ([`super::SymOp::Opaque`]), or a margin's bound
+    /// ([`super::SymOp::Bound`]), which no rebuilding of the variables
     /// exposes.
     KeepsAnOpaqueAtom,
     /// The Zero that did not discharge is over the parameter symbols
@@ -173,7 +174,9 @@ fn discharged(margin: MarginDiag, why: bool) -> Result<(), Undischarged> {
             Undischarged::Otherwise
         } else if super::keeps_a(node, super::SymOp::Place) == Some(true) {
             Undischarged::KeepsAPlace
-        } else if super::keeps_a(node, super::SymOp::Opaque) == Some(true) {
+        } else if super::keeps_a(node, super::SymOp::Opaque) == Some(true)
+            || super::keeps_a(node, super::SymOp::Bound) == Some(true)
+        {
             Undischarged::KeepsAnOpaqueAtom
         } else if super::froze_on_its_budget(node) == Some(true) {
             Undischarged::OverTheBudget

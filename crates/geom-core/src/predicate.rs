@@ -1099,11 +1099,11 @@ impl<T: crate::real::Real> Lever<T> {
 /// supremum, a rounding pad, an arm read off a bracket) carries it as its
 /// [`Allowance`], the second parameter; `()` there is a margin read in
 /// `T` alone. Which of the two a margin is, is a fact of its type, never
-/// of the bound's value. The bound stays `f64` until the decision, which
-/// forms the margin in the run's scalar with the operations the bound's
-/// lifted spelling used, so it decides and proves what that spelling
-/// did; the `T` it forms is the decision's and reaches no caller. A
-/// margin carrying a bound has no [`Margin::value`] exit.
+/// of the bound's value: a margin with no bound to carry is not one with
+/// a bound of zero, which nothing proves zero. The bound stays `f64` until
+/// the decision, which forms the margin in the run's scalar, reading the
+/// bound at its number over a box; the `T` it forms is the decision's and
+/// reaches no caller. A margin carrying a bound has no [`Margin::value`] exit.
 #[derive(Debug, Clone, Copy)]
 pub struct Margin<T, A = ()> {
     reading: T,
@@ -1130,33 +1130,73 @@ enum Term {
     Bound(f64),
 }
 
+/// **A margin's bound, on its way into the decision that reads it**
+/// ([`crate::Real::from_bound`]). Minted only by [`Allowance::apply`], so
+/// a scalar's `from_bound` has no other caller.
+#[derive(Debug, Clone, Copy)]
+pub struct HeldBound(f64);
+
+impl HeldBound {
+    /// The bound, for a scalar's `from_bound`.
+    pub(crate) const fn get(self) -> f64 {
+        self.0
+    }
+}
+
+impl Term {
+    /// This term at a bound of zero.
+    const fn at_zero(self) -> Self {
+        match self {
+            Self::Less(_) => Self::Less(0.0),
+            Self::LessFloored(_) => Self::LessFloored(0.0),
+            Self::Scale(_) => Self::Scale(0.0),
+            Self::Bound(_) => Self::Bound(0.0),
+        }
+    }
+}
+
 impl Allowance {
     /// **The margin, formed in `T`**: the reading with the bound entered
-    /// through [`crate::Real::from_place`] and combined as its lifted
-    /// spelling combined it. Its callers are this module's decision
-    /// ([`MarginTerms`]) and [`Margin::at_f64`], which reads the concrete
-    /// `f64`; the `T` is decided and dropped.
+    /// through [`crate::Real::from_bound`] and combined as its term
+    /// says. Its callers are this module's decision ([`MarginTerms`]) and
+    /// [`Margin::at_f64`], which reads the concrete `f64`; the `T` is
+    /// decided and dropped.
     ///
     /// **A bound is one number for the whole box.** At a dual it is a
     /// constant, at `Interval` the point, and at `Sym` a number the
     /// identity test takes as an unknown, so no margin is proved zero
-    /// over it, and a read over the box takes as its point. So the read
-    /// door reads the margin's expression where the reading moves (E12:
-    /// an expression gives no enclosure only where it holds a value found
-    /// by iteration, and a bound is none), on the number the interval
-    /// already takes the bound at.
-    ///
-    /// The caller owes that its bound holds at every member of the box,
-    /// not at the nominal alone: an admission's reach, a certified
-    /// enclosure's end, or a number of the run's.
+    /// over a bound it subtracts, while a read over the box takes it at its
+    /// point. So the read door reads the margin's expression where the
+    /// reading moves (E12: an expression gives no enclosure only where it
+    /// holds a value found by iteration, and a bound is none), on the
+    /// number the interval already takes the bound at.
     fn apply<T: crate::real::Real>(self, reading: T) -> T {
-        let lift = T::from_place;
+        let lift = |b| T::from_bound(HeldBound(b));
         match self.0 {
             Term::Less(b) => reading - lift(b),
             Term::LessFloored(b) => (reading - lift(b)).max(T::zero()),
             Term::Scale(s) => reading * lift(s),
             Term::Bound(b) => lift(b),
         }
+    }
+
+    /// **Whether a margin in band at this bound is in band at every bound
+    /// from zero to it**, on the same side: `at` its escalation. A bound
+    /// read off an enclosure shrinks with the box, so a margin in band at
+    /// it can decide on a smaller box; only where no smaller bound takes
+    /// it out of the band is the sliver final. The margin runs one way in
+    /// the bound, so its two ends hold what lies between.
+    fn in_band_at_every_smaller_bound<T: Decide>(
+        self,
+        reading: T,
+        at: &Indeterminate,
+        band: Band,
+    ) -> bool {
+        let below = |e: &Indeterminate| e.margin.bounds().map(|(_, hi)| hi < 0.0);
+        Self(self.0.at_zero())
+            .apply(reading)
+            .sign_within(band)
+            .is_err_and(|zero| zero.terminal_sliver && below(&zero) == below(at))
     }
 }
 
@@ -1176,7 +1216,14 @@ mod sealed {
 
     impl Sealed for Allowance {
         fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
-            self.apply(reading).sign_within(band)
+            self.apply(reading).sign_within(band).map_err(|e| {
+                let last =
+                    e.terminal_sliver && self.in_band_at_every_smaller_bound(reading, &e, band);
+                Indeterminate {
+                    terminal_sliver: last,
+                    ..e
+                }
+            })
         }
     }
 }
@@ -1380,6 +1427,9 @@ impl<T: crate::real::Real> Margin<T> {
     /// **This margin less an `f64` bound**: `self − less`, the bound
     /// carried as the margin's [`Allowance`] (a rounding pad, a
     /// supremum; negative where one is added).
+    ///
+    /// The caller owes that the bound holds at every member of the box the
+    /// reading speaks for, not at the nominal alone.
     pub fn less(self, less: f64) -> Margin<T, Allowance> {
         Self::with(self.reading, Term::Less(less))
     }
@@ -1388,16 +1438,19 @@ impl<T: crate::real::Real> Margin<T> {
     /// lower bound on a distance charged a rounding bound. A charge that
     /// takes it past zero leaves it saying nothing (zero), never a
     /// negative distance.
+    ///
+    /// The caller owes that the bound holds at every member of the box the
+    /// reading speaks for, not at the nominal alone.
     pub fn less_floored(self, less: f64) -> Margin<T, Allowance> {
         Self::with(self.reading, Term::LessFloored(less))
     }
 
     /// Door: **a bound with no `T` operand**, an `f64` length (a floor, a
     /// supremum, a bracket end) decided at the run's scalar on its value
-    /// alone, as `T::from_computed(x)` was: at `Interval` the point
-    /// `[x, x]`, at `Sym` an unknown no identity is proved over, at a dual
-    /// its value; a recording lane records it as it records every
-    /// margin. The dimensional argument is [`Margin::of`]'s.
+    /// alone: at `Interval` the point `[x, x]`, at `Sym` a number no
+    /// identity is proved over, at a dual its value; a recording lane records it as it records every
+    /// margin. The dimensional argument is [`Margin::of`]'s, and the
+    /// caller's debt [`Self::less`]'s.
     pub fn bound(x: f64) -> Margin<T, Allowance> {
         Self::with(T::zero(), Term::Bound(x))
     }
@@ -1413,19 +1466,24 @@ impl<T: crate::real::Real> Margin<T> {
 
     /// Door: [`Margin::levered`] at an **arm read as an `f64` bound**
     /// (an arm summed from distances, an arm read off a bracket):
-    /// `x · arm`.
+    /// `x · arm`. The arm is the caller's debt as [`Self::less`]'s bound
+    /// is, and in the direction it decides: an arm no shorter than a
+    /// member's settles that member's zero, and only one no longer settles
+    /// its sign.
     pub fn levered_at(x: T, arm: Lever<f64>) -> Margin<T, Allowance> {
         Self::with(x, Term::Scale(arm.0))
     }
 
     /// Door: [`Margin::levered`] of a **dimensionless `f64` bound** (an
-    /// enclosure's zero-free lower bound) at the arm `arm`: `arm · x`.
+    /// enclosure's zero-free lower bound) at the arm `arm`: `arm · x`. The
+    /// bound holds at every member of the box, as [`Self::less`]'s does.
     pub fn bound_levered(x: f64, arm: Lever<T>) -> Margin<T, Allowance> {
         Self::with(arm.0, Term::Scale(x))
     }
 
     /// Door: [`Margin::metered`] of a **parameter span read as an `f64`
-    /// bound** (a window's room, a box's gap): `rate · span`.
+    /// bound** (a window's room, a box's gap): `rate · span`. The span
+    /// holds at every member of the box, as [`Self::less`]'s bound does.
     pub fn metered_bound(span: f64, rate: InfSpeed<T>) -> Margin<T, Allowance> {
         Self::with(rate.get(), Term::Scale(span))
     }
@@ -3014,8 +3072,10 @@ pub struct Indeterminate {
     /// mirror, where no subdivision decides it — interval enclosures
     /// shrink monotonically, so a sub-box's stays inside the band its
     /// parent's was inside (DESIGN Q1: such an enclosure is *terminal*
-    /// for the driver). `false` for every other escalation: a straddling
-    /// enclosure, a point margin, a poisoned one, and every escalation
+    /// for the driver). A margin carrying a bound ([`Margin::less`]) is
+    /// inside it only where it is at every smaller bound too, since a
+    /// bound read off an enclosure shrinks with the box. `false` for every
+    /// other escalation: a straddling enclosure, a point margin, a poisoned one, and every escalation
     /// minted outside the classifier. The driver reads this, never the
     /// margin.
     ///

@@ -608,22 +608,35 @@ pub trait Real:
     /// (`scripts/gates/from-computed-sites.sh`).
     fn from_computed(x: f64) -> Self;
 
-    /// Embeds **a number the run holds fixed over the box**: a place, an
-    /// `f64` the code chose to evaluate at, or a margin's bound, formed in
-    /// `T` for its decision and dropped (DL5.2). It is one number for the
-    /// whole run. Its value is [`Real::from_f64`]'s,
+    /// Embeds a **place**: an `f64` the code chose to evaluate at (DL5.2),
+    /// one number for the whole run. Its value is [`Real::from_f64`]'s,
     /// and at [`crate::Sym`] it is a node of its own carrying that number:
     /// a read over the box that chose it reads
     /// it as its point, while the identity test keeps it an unknown of
     /// its own and the re-valuation instrument makes no claim through
-    /// it, since a build at other values would choose another number.
+    /// it, since a build at other values would choose another place.
     /// Declared, never defaulted, like [`Real::from_computed`].
     ///
-    /// Only a place-taking evaluator's private step calls it, the margin's
-    /// decision (`Allowance::apply`), and a scalar's own impl
-    /// (`scripts/gates/from-computed-sites.sh` names the steps): a value that stands in for a moving quantity entered
+    /// Only a place-taking evaluator's private step calls it, and a
+    /// scalar's own impl (`scripts/gates/from-computed-sites.sh` names
+    /// the steps): a value that stands in for a moving quantity entered
     /// here would read as a constant of the box.
     fn from_place(x: f64) -> Self;
+
+    /// Embeds **a margin's bound** for the decision that reads it, which
+    /// forms the margin in `T` and drops it
+    /// ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
+    /// number for the whole box. Its value is [`Real::from_f64`]'s; at a
+    /// dual it is a constant, and at [`crate::Sym`] a node of its own
+    /// carrying the number: a read over the box takes it at that number,
+    /// while the identity test keeps it an unknown, so nothing is proved
+    /// over it. It is no place ([`Real::from_place`]): the code did not
+    /// choose where to evaluate, and no other choice was open.
+    ///
+    /// Only a margin's decision holds a [`HeldBound`](crate::predicate::HeldBound),
+    /// so nothing else can call it. Declared, never defaulted, like
+    /// [`Real::from_computed`].
+    fn from_bound(b: crate::predicate::HeldBound) -> Self;
 
     /// **What this scalar reads as in a sentence**: its value, its
     /// enclosure, or nothing ([`crate::told::Reading`]). The one
@@ -3156,6 +3169,10 @@ impl Real for f64 {
 
     fn from_place(x: f64) -> Self {
         x
+    }
+
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        b.get()
     }
 
     fn told_reading(&self) -> crate::told::Reading {

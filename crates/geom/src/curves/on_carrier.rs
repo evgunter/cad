@@ -123,6 +123,7 @@
 
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
+use geom_core::solved::decide_lengthened;
 use geom_core::spline::SpanLocate as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed,
@@ -240,18 +241,15 @@ impl<'c, T: Decide> Foot<'c, T> {
         T: StoresFoot,
     {
         let gap = self.gap_reading(band);
-        if let (
-            Ok(Decided {
-                sign: Sign::Zero,
-                margin,
-            }),
-            Some(reach),
-        ) = (gap, self.held.reach())
+        if let Ok(Decided {
+            sign: Sign::Zero,
+            margin,
+        }) = gap
         {
             return Ok(OnCarrier::On {
                 t: self.t,
                 margin,
-                reach,
+                reach: self.held.reach(),
             });
         }
         let clear = match self.carrier.clearance(self.q) {
@@ -287,49 +285,54 @@ impl<'c, T: Decide> Foot<'c, T> {
 }
 
 impl Held {
-    /// How far along another candidate's point could lie, `None` where
-    /// nothing admitted the parameter. It guards which parameter is handed
-    /// on, not whether the foot is nearest: the model's is one stated
-    /// number, a closed form's, one chosen on a circle's axis, or a held
-    /// end, which need not be the nearest point.
+    /// How far along another candidate's point could lie: an admitted
+    /// foot's reach. `None` where there is no other candidate: the model's
+    /// parameter is one stated number, a closed form's, one chosen on a
+    /// circle's axis, or a held end, which need not be the nearest point.
+    /// The reach guards which parameter is handed on, not whether the foot
+    /// is nearest.
     fn reach(self) -> Option<f64> {
         match self {
-            Self::Model => Some(0.0),
             Self::Admitted(reach) => Some(reach),
-            Self::Seed(_) if super::one_foot::mutant("seed-admitted") => Some(0.0),
-            Self::Seed(_) => None,
+            Self::Model | Self::Seed(_) => None,
+        }
+    }
+
+    /// Whether a gap read in the zero certifies the parameter: it is the
+    /// model's, or a check admitted it.
+    fn certifies(self) -> bool {
+        match self {
+            Self::Model | Self::Admitted(_) => true,
+            Self::Seed(_) => super::one_foot::mutant("seed-admitted"),
         }
     }
 }
 
 impl<T: Decide> Foot<'_, T> {
-    /// The gap read for every candidate the foot's check admits: the gap
-    /// at the foot lengthened by its reach (`curve_carrier_gap`), zero for
-    /// the model's one stated parameter ([`Held::reach`]).
+    /// The gap read for every candidate the foot's check admits
+    /// (`curve_carrier_gap`, [`geom_core::solved::decide_lengthened`]): an
+    /// admitted foot's is lengthened by its reach, and the model's, which
+    /// has no other candidate, is read alone ([`Held::reach`]).
     ///
     /// At a foot nothing admitted, a gap read in the zero certifies no
     /// parameter: it is refused under `curve_carrier_unadmitted`, so the
     /// point's reading escalates where nothing else decides it.
     fn gap_reading(&self, band: Band) -> Result<Decided, Indeterminate> {
-        let gap = Margin::of(self.gap);
-        let Some(reach) = self.held.reach() else {
-            let gap = decide_reported("curve_carrier_gap", gap, band)?;
-            if gap.sign != Sign::Zero {
-                return Ok(gap);
-            }
-            return Err(geom_core::k_stats::gate_rejection(
-                "curve_carrier_unadmitted",
-                gap,
-                band,
-                geom_core::SizedPass::NonZero,
-            ));
-        };
         let reach = if super::one_foot::mutant("on-without-reach") {
-            0.0
+            None
         } else {
-            reach
+            self.held.reach()
         };
-        decide_reported("curve_carrier_gap", gap.less(-reach), band)
+        let gap = decide_lengthened("curve_carrier_gap", Margin::of(self.gap), reach, band)?;
+        if gap.sign != Sign::Zero || self.held.certifies() {
+            return Ok(gap);
+        }
+        Err(geom_core::k_stats::gate_rejection(
+            "curve_carrier_unadmitted",
+            gap,
+            band,
+            geom_core::SizedPass::NonZero,
+        ))
     }
 
     /// **The foot settled again from a piece the Off's walk keeps**
@@ -352,20 +355,17 @@ impl<T: Decide> Foot<'_, T> {
         let (foot, record) =
             geom_core::k_stats::detached(|| c.settle(self.q, c.foot_at(self.q, mid), hold, band));
         let (gap, gap_record) = geom_core::k_stats::detached(|| foot.gap_reading(band));
-        if let (
-            Ok(Decided {
-                sign: Sign::Zero,
-                margin,
-            }),
-            Some(reach),
-        ) = (gap, foot.held.reach())
+        if let Ok(Decided {
+            sign: Sign::Zero,
+            margin,
+        }) = gap
         {
             geom_core::k_stats::splice(record);
             geom_core::k_stats::splice(gap_record);
             return Some(OnCarrier::On {
                 t: foot.t,
                 margin,
-                reach,
+                reach: foot.held.reach(),
             });
         }
         geom_core::k_stats::splice_superseded(gap_record);
@@ -424,11 +424,13 @@ pub enum OnCarrier<T> {
         /// The gap reading's margin.
         margin: MarginDiag,
         /// How far along the carrier, in metres, another candidate the
-        /// foot's check admits could lie from `t`'s point: zero where
-        /// the foot is a closed form or a held end, the enclosure's
-        /// length where it was searched ([`super::one_foot`]). A reader
-        /// that decides where `t` stands along decides for every one.
-        reach: f64,
+        /// foot's check admits could lie from `t`'s point: the
+        /// enclosure's length where it was searched
+        /// ([`super::one_foot`]). `None` where the foot is a closed form
+        /// or a held end, one stated number with no other candidate. A
+        /// reader that decides where `t` stands along decides for every
+        /// one ([`geom_core::solved::decide_lengthened`]).
+        reach: Option<f64>,
     },
     /// Definitely past the band from the whole carrier.
     Off,

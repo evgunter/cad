@@ -12,7 +12,7 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, Entry, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, SplitHalf,
+    CancelToken, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, SplitHalf, names::Entry,
 };
 use fixture::{insert, len, on_frame, plane_on, slid, wall};
 use geom_core::Interval;
@@ -165,10 +165,10 @@ fn f64_and_interval_lanes_emit_identical_name_tables() {
     for id in &ef.order {
         let vf = ef
             .value(*id)
-            .unwrap_or_else(|| panic!("f64 node {id:?} failed: {:?}", ef.nodes.get(id)));
+            .unwrap_or_else(|| panic!("f64 node {id:?} failed: {:?}", ef.stand(*id)));
         let vi = ei
             .value(*id)
-            .unwrap_or_else(|| panic!("interval node {id:?} failed: {:?}", ei.nodes.get(id)));
+            .unwrap_or_else(|| panic!("interval node {id:?} failed: {:?}", ei.stand(*id)));
         let _ = (vf, vi);
         assert_eq!(
             crate::fixture::tables(&ef, *id),

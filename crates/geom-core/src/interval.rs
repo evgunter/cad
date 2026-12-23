@@ -585,6 +585,10 @@ impl Real for Interval {
         Self(DInterval::point(x))
     }
 
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        Self(DInterval::point(b.get()))
+    }
+
     /// The enclosure's ends; an empty or ill-formed one does not read.
     fn told_reading(&self) -> crate::told::Reading {
         crate::told::Reading::enclosure(self.0.lo(), self.0.hi())

@@ -264,7 +264,7 @@ fn enclose_indet(
     }
     if let Places::Read(sess) = places
         && let Some(node) = sess.node_of(super::SymId(id))
-        && node.op == SymOp::Place
+        && matches!(node.op, SymOp::Place | SymOp::Bound)
         && let Some(x) = node.held_number()
     {
         return Some(Interval::from_bounds(x, x));

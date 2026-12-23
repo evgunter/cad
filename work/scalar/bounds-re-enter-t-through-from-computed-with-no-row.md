@@ -45,14 +45,14 @@ class for such a bound.
 
 It keeps forming the bound in `T`, inside the decision and dropped there,
 so no caller holds one and DL5.2's bound row holds as written. It enters
-through `Real::from_place` and no longer `from_computed`: a number the run
-holds fixed over its box, which the identity test takes as an unknown and
-a read over the box takes at its number
-(`a-closed-foots-zero-reach-enters-its-gap-as-an-unknown`). Deciding
+through `Real::from_bound` and no longer `from_computed`: a node of its own
+(`SymOp::Bound`), which the identity test takes as an unknown and a read
+over the box takes at its number (`a-closed-foots-zero-reach-enters-its-gap-as-an-unknown`). Deciding
 without the `T` would need every scalar's decision to take the bound
 beside the reading, and the read door to enclose a reading apart from its
-bound; nothing gained by that was found. The gate names it among its
-steps, so its marker is gone.
+bound; nothing gained by that was found. `from_bound` takes a `HeldBound`,
+which only `Allowance::apply` mints, so its type confines it and it needs
+no entry in the gate.
 
 Still owed here: `form_ceiling`, the two `from_f64` sites, and
 `PeriodicChartWindow::finish`.
