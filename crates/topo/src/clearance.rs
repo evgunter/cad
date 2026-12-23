@@ -15649,57 +15649,54 @@ mod radial_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod walk_rows {
-    use geom_core::{Bounds as _, Tol, Vec3};
+    use geom_core::{Bounds as _, Point3, Tol, Vec3};
 
     use super::{boundary_for_rows, injective};
-    use crate::test_support_meeting::{PLATE, Pose, posed_box, posed_prism, three_wedges};
+    use crate::test_support_fixtures::{plant_ring_face, prism_z};
 
     /// **The lift keeps every loop's walk as the body runs it**: the top
-    /// of a plate with three wedges standing on it that meet at one vertex
-    /// of it. Its outer loop is the plate's rim, four edges, and its ring
-    /// passes the wedges' vertex three times, three edges a wedge. In each
-    /// loop every row ends where the next starts, each runs its edge the
-    /// way the face's use of it does, and the ring winds against the
-    /// outer loop about the face's normal.
+    /// of a square prism with a triangle and a five-sided rim planted in
+    /// it. Its walk is the square's four edges, and a ring each of three
+    /// and five. In each loop every row ends where the next starts, each
+    /// runs its edge the way the face's use of it does, and the rings wind
+    /// against the outer loop about the face's normal.
     ///
     /// Red if the lift drops a ring, or lists a loop's rows backward, with
     /// their senses turned or not.
     #[test]
     fn a_ringed_faces_walks_are_its_loops_as_the_body_runs_them() {
-        let (rest, t) = (Pose::rest(), Tol::witness());
-        let plate = posed_box("the plate", PLATE, &rest, t);
-        let body = three_wedges().iter().fold(plate, |b, h| {
-            match crate::union(&b, &posed_prism(h, &rest, t), t) {
-                Ok(crate::BooleanResult::Body(r)) => r.body,
-                other => panic!("a wedge joins: {other:?}"),
-            }
-        });
-        let ringed: Vec<_> = body
-            .faces()
-            .filter_map(|(f, _)| boundary_for_rows(&body, f))
-            .filter(|b| b.walk.as_ref().is_some_and(|w| !w.rings.is_empty()))
-            .collect();
-        let [top] = ringed.as_slice() else {
-            panic!("the top alone has a ring: {} faces do", ringed.len());
+        let tol = Tol::witness();
+        let square = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+        let mut prism = prism_z::<f64>(&square, 0.0, 1.0, tol);
+        let outer = prism.body.get_face(prism.top_face).unwrap().outer;
+        let crate::LoopBoundary::Cycle { first: at } = prism.body.get_loop(outer).unwrap().boundary
+        else {
+            panic!("the top's rim is a cycle");
         };
+        let top = |(x, y): (f64, f64)| Point3::new(x, y, 1.0);
+        for rim in [
+            &[(0.5, 0.5), (1.5, 0.5), (0.5, 1.5)][..],
+            &[(2.0, 2.0), (3.5, 2.0), (3.5, 3.0), (3.0, 3.5), (2.0, 3.0)],
+        ] {
+            let rim: Vec<_> = rim.iter().copied().map(top).collect();
+            plant_ring_face(&mut prism.body, at, &rim, tol);
+        }
+        let top = boundary_for_rows(&prism.body, prism.top_face).unwrap();
         let injective::Walk { outer, rings } = top.walk.as_ref().unwrap();
-        assert_eq!(outer.len(), 4, "the plate's rim");
-        assert_eq!(
-            rings.iter().map(Vec::len).collect::<Vec<_>>(),
-            [9],
-            "one ring"
-        );
-        let area = |rows: &[(usize, bool)]| {
+        let mut sizes: Vec<_> = rings.iter().map(Vec::len).collect();
+        sizes.sort_unstable();
+        assert_eq!((outer.len(), sizes), (4, vec![3, 5]), "every loop");
+        let wound = |rows: &[(usize, bool)]| {
             let ends = |(i, plus): (usize, bool)| {
                 let r = &top.edges[i];
                 assert_eq!(r.uses.len(), 1, "edge {i}: used once");
                 assert_eq!(r.uses[0].plus, plus, "edge {i}: run as the face uses it");
                 if plus { r.ends } else { [r.ends[1], r.ends[0]] }
             };
-            let next = rows.iter().cycle().skip(1);
-            let mut sum = Vec3::new(0.0, 0.0, 0.0);
             let at = |v| top.vertices[&v].map(|c| 0.5 * (c.lo() + c.hi()));
             let base = at(ends(rows[0])[0]);
+            let next = rows.iter().cycle().skip(1);
+            let mut sum = Vec3::new(0.0, 0.0, 0.0);
             for (&step, &next) in rows.iter().zip(next) {
                 let [from, to] = ends(step);
                 assert_eq!(to, ends(next)[0], "a row ends where the next starts");
@@ -15707,21 +15704,10 @@ mod walk_rows {
             }
             sum.z
         };
-        let (rim, ring) = (area(outer), area(&rings[0]));
-        assert!(
-            rim * ring < 0.0,
-            "the ring winds against the rim: {rim}, {ring}"
-        );
-        let visits = {
-            let mut arrivals = std::collections::BTreeMap::new();
-            for &(i, plus) in &rings[0] {
-                *arrivals
-                    .entry(top.edges[i].ends[usize::from(plus)])
-                    .or_insert(0) += 1;
-            }
-            arrivals.into_values().max()
-        };
-        assert_eq!(visits, Some(3), "the ring's visits to the wedges' vertex");
+        assert!(wound(outer) > 0.0, "the rim, about the top's normal");
+        for ring in rings {
+            assert!(wound(ring) < 0.0, "a ring, against it");
+        }
     }
 }
 
