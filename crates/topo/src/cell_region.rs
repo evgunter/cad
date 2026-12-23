@@ -852,7 +852,7 @@ pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
 ///   are one interval about `0`, or the whole turn: a disc, or a belt
 ///   round the nappe, and either is connected.
 /// - **A spindle sheet, a spline, a fitted surface**: not read.
-fn cuts_in_one_piece(
+pub(crate) fn cuts_in_one_piece(
     surface: &Surface<Interval>,
     piece: &NearPiece,
     within: f64,

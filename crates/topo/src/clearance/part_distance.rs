@@ -352,33 +352,39 @@ const RUN_STATIONS: usize = 8;
 /// (`docs/DESIGN.md` `[topology.tiers]`): `trim_low` is a distance from the
 /// part to the face's trim from below.
 ///
-/// **What the feet say.** Take a point `c` of the part, past the band from
-/// the trim, and suppose the face came within the band of it. The nearest
-/// point `q` of the face is then no point of the trim, so the face runs on
-/// about `q` and `c - q` is square to the carrier: `q` is a foot of `c`.
-/// Where `c` has one foot within the band ([`one_foot`]), `q` is that one.
-/// So where the foot of every point of the part lies off the face, the part
-/// is past the band from it.
+/// **What a foot says.** Take a point `c` of the part, and the carrier
+/// points within the band of it: where there are any they are one connected
+/// set ([`crate::cell_region::cuts_in_one_piece`]), and `c`'s nearest
+/// carrier point, its foot, is one of them. None of them is a point of the
+/// trim, which is past the band from `c`. So they lie on one side of the
+/// trim together, the foot's: where the foot is off the face, the face is
+/// past the band from `c`. Two carrier points as near as each other are
+/// both in the set, and either says the same.
 ///
 /// The trim is the lifted edges `trim_low` is read against, and the face
 /// ends at them to within each stop's certified error
 /// ([`crate::cell_region::StopError`]): the edge's own residual off the
 /// face's carrier, so the face's extent is known no finer than it,
 /// whichever of the two is taken. `trim_low` is decided past the band at
-/// that resolution.
+/// that resolution. A stop with no error of its own is cleared at the band:
+/// that asks more of the feet and nothing less of `trim_low`, so a clear
+/// says the same there.
 ///
 /// **Why one station places a run of pieces.** The part is read in pieces,
-/// in order along it, whole pieces and never samples. A piece within the
-/// band of the carrier, or not shown past it, needs its feet placed. They
-/// lie in a connected set of the carrier ([`feet_of`]), and where that set
-/// clears every stop of the trim ([`crate::cell_region::near_is_free`]) it
-/// lies on one side of it. Every edge and vertex of every loop is a stop,
-/// so a hole or a spike of the face in the set would have a stop in it. Two
-/// consecutive pieces share an end, whose foot is in both sets, so a run of
-/// such pieces lies on one side as a whole, and one station in any of its
-/// sets says which ([`crate::cell_region::side_of_station`]). A set and a
-/// station are points in space: a period of the chart, a lap of a closed
-/// carrier or a seam between two pieces changes nothing.
+/// in order along it, whole pieces and never samples. A piece not shown
+/// past the band from the carrier needs its feet placed. The set read for
+/// it holds the foot of every point of it, its two ends among them, and is
+/// connected ([`feet_of`]); where it clears every stop of the trim
+/// ([`crate::cell_region::near_is_free`]) it lies on one side of it. Every
+/// edge and vertex of every loop is a stop, so a hole or a spike of the
+/// face in the set would have a stop in it. A seam is none, the face lying
+/// on both sides of it, and a set across one is on one side of the trim all
+/// the same. Two consecutive pieces share an end, and both sets hold that
+/// end's foot (every one, where it has several), so a run of such pieces
+/// lies on one side as a whole. One station in any of its sets says which
+/// ([`crate::cell_region::side_of_station`]). A set and a station are
+/// points in space: a period of the chart or a lap of a closed carrier
+/// changes nothing.
 ///
 /// **A run ends** at a piece past the band from the whole carrier, which
 /// clears alone and hands no side on, and at the part's own ends. A piece
@@ -390,8 +396,8 @@ const RUN_STATIONS: usize = 8;
 /// decides ([`on_the_face`]).
 ///
 /// `None` where this reading does not decide, and the cells then read the
-/// part: `trim_low` not past the band; a carrier with no closed form; more
-/// than one foot not excluded; a piece not cleared at the cutter's floor; a
+/// part: `trim_low` not past the band; a carrier with no closed form, or not
+/// shown cut in one piece at the band; a piece not cleared at the cutter's floor; a
 /// run none of whose stations is placed, an answer on the trim itself being
 /// no side; a window read through a motion; [`FEET_PIECES`] read.
 fn by_feet(
@@ -419,7 +425,9 @@ fn by_feet(
                 // question-mark: not-a-search — `None` hands the part to the cell reading, which
                 // reads it whole: a fallback, never a refusal ahead of a later reading that could
                 // answer
-                match one_foot(w.surface, &s, band).then(|| feet_of(&s, w, region, band)) {
+                match one_side_at_the_band(&s, w.surface, band)
+                    .then(|| feet_of(&s, w, region, band))
+                {
                     Some(Some(uv)) => run.push(Placed { t, uv }),
                     _ => stack.extend(halves(t)?),
                 }
@@ -490,26 +498,21 @@ fn halves(t: Option<(f64, f64)>) -> Option<[Option<(f64, f64)>; 2]> {
     (t0 < tm && tm < t1).then_some([Some((tm, t1)), Some((t0, tm))])
 }
 
-/// **Whether each point of a stretch has one foot within the band on the
-/// carrier**, a foot being a point of the carrier the line to it is square
-/// to.
-/// - **A plane** has one foot of any point.
-/// - **A cylinder, a sphere, a ring torus**: where the band is under a
-///   quarter of the reach, a point within the band of the carrier is nearer
-///   it than its medial axis, and every other foot is past the reach.
-/// - **A cone**: a point's feet lie on the two lines the cone cuts from the
-///   plane through the point and the axis, one on each. One of the two
-///   lines stands past the band all along the stretch. The apex is no foot,
-///   and a face that holds it holds it as a vertex, a stop of its trim.
-fn one_foot(surface: &geom::Surface<Interval>, s: &Stretch<'_>, band: Band) -> bool {
-    if matches!(surface, geom::Surface::Cone { .. }) {
-        return forms_along(surface, s).is_some_and(|forms| {
-            forms
-                .iter()
-                .any(|g| past_the_band(least_magnitude(*g), band))
-        });
-    }
-    crate::cell_region::one_disc_radius(surface).is_some_and(|quarter| past_the_band(quarter, band))
+/// **Whether the carrier points within the band of each point of a stretch
+/// are one connected set** ([`by_feet`]).
+fn one_side_at_the_band(s: &Stretch<'_>, surface: &geom::Surface<Interval>, band: Band) -> bool {
+    crate::cell_region::cuts_in_one_piece(surface, &near_piece(s), band.escalate(), band)
+}
+
+/// A stretch as the piece a set is read about.
+fn near_piece(s: &Stretch<'_>) -> crate::cell_region::NearPiece {
+    use crate::cell_region::NearPiece;
+    s.over
+        .map_or(NearPiece::Point(s.mid), |(carrier, (t0, t1))| {
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
+            let span = (Interval::from_f64(t0), Interval::from_f64(t1));
+            NearPiece::Span(Box::new((carrier.clone(), span)))
+        })
 }
 
 /// **A connected set of the carrier that holds every foot of a stretch and
@@ -533,13 +536,12 @@ fn feet_of(
     band: Band,
 ) -> Option<Option<(f64, f64)>> {
     use crate::cell_region::{Near, NearPiece};
-    // The signed form the feet are read by: the one nearer the middle, a
-    // cone's other line standing past the band ([`one_foot`]).
-    let magnitude = |g: Interval| hi(g.abs());
+    // The signed form the feet are read by: the nearest at the middle.
+    let far = |g: &Interval| hi(g.abs());
     let nearer = signed_forms(w.surface, &s.mid)?
         .iter()
         .enumerate()
-        .min_by(|(_, (a, _)), (_, (b, _))| magnitude(*a).total_cmp(&magnitude(*b)))
+        .min_by(|(_, (a, _)), (_, (b, _))| far(a).total_cmp(&far(b)))
         .map(|(k, _)| k)?;
     let foot = |p: Point3<Interval>| {
         signed_forms(w.surface, &p).map(|forms| {
@@ -560,20 +562,28 @@ fn feet_of(
         piece_farthest_from_carrier(w.surface, &piece)
             .is_some_and(|within| region.free(w, Near { piece, within }, held(from)))
     };
-    let first = match (is_plane(w.surface), s.straight_ends(), s.over) {
-        (true, Some(ends), _) => plane_feet(w, ends).map(|(piece, _)| (piece, middle_foot)),
-        (_, _, Some((carrier, (t0, t1)))) => {
-            // from_f64: concrete — a parameter place the reading chose, an exact f64
-            let span = (Interval::from_f64(t0), Interval::from_f64(t1));
-            Some((NearPiece::Span(Box::new((carrier.clone(), span))), s.mid))
+    let first = match s.straight_ends() {
+        Some(ends) if is_plane(w.surface) => {
+            plane_feet(w, ends).map(|(piece, _)| (piece, middle_foot))
         }
-        (_, _, None) => Some((NearPiece::Point(s.mid), s.mid)),
+        _ => Some((near_piece(s), s.mid)),
     };
     if first.is_some_and(|(piece, from)| free(piece, &from)) {
         return Some(uv);
     }
-    let boxed = foot(s.enc)?;
-    free(NearPiece::Point(boxed), &middle_foot).then_some(uv)
+    // A cone has two forms, one a line. The box is of the feet on one of
+    // them, so it is read only where that is the nearer all along: else a
+    // point's nearest foot, which the next piece's set holds, is not in it.
+    let forms = forms_along(w.surface, s)?;
+    let own = far(&forms[nearer]);
+    let nearest_all_along = forms
+        .iter()
+        .enumerate()
+        .all(|(k, g)| k == nearer || least_magnitude(*g) > own);
+    if !nearest_all_along {
+        return None;
+    }
+    free(NearPiece::Point(foot(s.enc)?), &middle_foot).then_some(uv)
 }
 
 /// **Which side of the trim a run lies on**: the first of its stations the
@@ -2598,6 +2608,10 @@ pub(super) fn ask(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod feet_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
     use geom::{Curve3, Surface};
     use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
@@ -3093,7 +3107,7 @@ mod rows {
     /// (`RegionMemo`, as the asks read it): the face's window, posed by
     /// `motion` where one is given, its boundary by key, and the door, all
     /// handed to `f`.
-    fn on_body<R>(
+    pub(super) fn on_body<R>(
         body: &crate::Body<f64>,
         face: crate::FaceKey,
         motion: Option<&geom_core::RigidMotion<f64>>,
