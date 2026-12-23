@@ -454,7 +454,7 @@ fn a_fit_off_its_placed_copy_is_refused_and_not_moved() {
     let read = |image: &Pcurve<f64>| {
         PcurveCache::certify_stated_image(image, past, &carrier, &surface, band(), Some(lane))
     };
-    let stated = place(&Pcurve::General(Arc::new(image))).expect("a stated net is moved");
+    let stated = place(&Pcurve::General(Arc::new(image))).unwrap();
     read(&stated).unwrap();
     assert!(place(fit.pcurve()).is_none());
     let refused = read(fit.pcurve());
