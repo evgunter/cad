@@ -73422,23 +73422,40 @@ mod sphere_chain_steps {
         }
     }
 
-    /// **A chain with a gap is not read.** The square with its east side's
-    /// box dropped: its corners there follow one another a unit apart, one
-    /// below the station and one above, so the crossing between them is
-    /// nowhere in the chain, and a station in the square would count none.
-    /// The gap is asked at every place in the chain, its end against its
-    /// start included, where it is a lift that does not close.
+    /// **A chain with a gap is not read.** An arch run counterclockwise,
+    /// legs `u ∈ [0, 1]` and `[2, 3]`, and the same with its east leg's
+    /// boxes dropped: the chain then runs from the arch's inner corner
+    /// straight on to its outer one, both above the station, so the leg's
+    /// two crossings are nowhere in it, their net is zero in every copy,
+    /// and a station in the leg would count no winding. The gap is asked
+    /// at every place in the chain, its end against its start included,
+    /// where it is a lift that does not close.
     ///
     /// *Breaks if* two links running one into the next are not asked to
     /// meet.
     #[test]
     fn a_chain_with_a_gap_places_nothing() {
-        let mut boxes = polygon(&CCW);
-        let side = boxes.remove(3);
-        assert_eq!(side, ((1.0, 1.0), (-0.5, 0.5)), "the east side");
+        let mut boxes = polygon(&[
+            (0.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.5),
+            (2.0, 0.5),
+            (2.0, -1.0),
+            (3.0, -1.0),
+            (3.0, 1.0),
+            (0.0, 1.0),
+        ]);
+        let arch = chain(&boxes, true);
+        assert!(!arch.places_off((2.5, 0.0)), "in the east leg");
+        assert!(arch.places_off((1.5, 0.0)), "between the legs");
+        let leg: Vec<_> = boxes.drain(7..12).collect();
+        assert!(
+            leg[0] == ((2.0, 2.0), (-1.0, 0.5)) && leg[4] == ((3.0, 3.0), (-1.0, 1.0)),
+            "the leg's two sides: {leg:?}"
+        );
         for _ in 0..boxes.len() {
             let gapped = chain(&boxes, true);
-            for u in [0.5, 2.0] {
+            for u in [1.5, 2.5] {
                 assert!(!gapped.places_off((u, 0.0)), "u = {u} from {:?}", boxes[0]);
             }
             boxes.rotate_left(1);

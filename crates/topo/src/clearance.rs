@@ -16562,11 +16562,13 @@ mod one_chart_rows {
     /// and 1 off its own axis, its rows closed forms read as piece boxes.
     /// The stations are the four corners, a tenth in, of every fourth
     /// piece's box: each lies in the box, so only halving clears it, and
-    /// two of the four lie across the row from the other two. On each
-    /// lune some are placed beside a row the loop runs forward, and some
-    /// beside one it runs back. The rest of the sphere, the unbounded side
-    /// of its loop in such a chart, is asked too, and none of its stations
-    /// is placed.
+    /// two of the four lie across the row from the other two.
+    /// - The lune's loop runs its rows backward, and some of its stations
+    ///   are placed.
+    /// - The lune as a face of the other sense, its loop walked the other
+    ///   way, runs them forward, and some are again.
+    /// - The rest of the sphere, the unbounded side of its loop in such a
+    ///   chart, has none placed.
     ///
     /// *Breaks if* a piece is not halved, its halves or a backward row's
     /// pieces are read out of the loop's order, or a face on the unbounded
@@ -16575,9 +16577,10 @@ mod one_chart_rows {
     fn beside_a_curved_row_the_chart_places_what_halving_clears() {
         for tilt in [0.3, 1.0] {
             let (body, face, other) = lune_tilted(tilt);
-            for f in [face, other] {
-                let w = window_of(&body, f, Which::First, None).unwrap();
-                let chain = crate::injective::sphere_chain(&w.boundary).expect("a chain");
+            // How many stations beside a row run backward, and forward, are
+            // placed off `f`.
+            let placed = |f, boundary| {
+                let chain = crate::injective::sphere_chain(boundary).expect("a chain");
                 let mut placed = [0usize; 2];
                 let pieces = chain.boxes().into_iter().filter_map(|(r, p)| Some((r, p?)));
                 for (((u0, u1), (v0, v1)), plus) in pieces.step_by(4) {
@@ -16593,15 +16596,30 @@ mod one_chart_rows {
                         }
                     }
                 }
-                if f == face {
-                    assert!(
-                        placed.iter().all(|&n| n > 0),
-                        "tilt {tilt}: beside a row run back, and one run forward: {placed:?}"
-                    );
-                } else {
-                    assert_eq!(placed, [0, 0], "tilt {tilt}: the rest of the sphere");
-                }
+                placed
+            };
+            let own = window_of(&body, face, Which::First, None).unwrap().boundary;
+            let mut turned = own.clone();
+            turned.sense = !turned.sense;
+            let walk = turned.outer.as_mut().expect("the lune's walk");
+            walk.reverse();
+            for (_, plus) in walk {
+                *plus = !*plus;
             }
+            for us in turned.edges.iter_mut().flat_map(|e| &mut e.uses) {
+                us.plus = !us.plus;
+            }
+            let (back, forward) = (placed(face, &own), placed(face, &turned));
+            assert!(
+                back[0] > 0 && back[1] == 0 && forward[0] == 0 && forward[1] > 0,
+                "tilt {tilt}: beside rows run back {back:?}, and forward {forward:?}"
+            );
+            let rest = window_of(&body, other, Which::First, None).unwrap();
+            assert_eq!(
+                placed(other, &rest.boundary),
+                [0, 0],
+                "tilt {tilt}: the rest of the sphere"
+            );
         }
     }
 
