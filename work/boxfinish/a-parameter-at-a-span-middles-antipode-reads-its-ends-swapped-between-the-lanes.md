@@ -2,10 +2,12 @@
 id: a-parameter-at-a-span-middles-antipode-reads-its-ends-swapped-between-the-lanes
 kind: issue
 title: Span::place_param at the antipode of the span's middle logs the two ends' sides swapped between a box and its f64 witness, so the leaf reads as a flip
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
+pr: 10213
+closed: 2026-12-23
 ---
 
 Found by the second review of PR 10022, following a record that parts on arcs
@@ -70,3 +72,15 @@ naming it fails on the two sides swapped.
 `Span::branch` stays for what is held to a span or decided inside it. Its
 reader `Span::witness_params` has the same tie
 (`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
+
+**`topo`'s `ring_path` had the same fault.** Its in-span reading put a sign for
+each end on the record, on a parameter named about the span's middle. It is
+one reading now, the lesser distance (`Period::inside_by`), the same number on
+both copies. The naming on the turn from the start would not have done there:
+no chord is read first, so its tie at the start would have shown.
+
+In place of the row this names as its closing condition
+(`a_parameter_at_the_middles_antipode`, a probe that is never merged), the
+`geom-brep` row holds more: the two lanes' logs are equal, entry for entry, at
+the antipode and at four other places in the gap, on a circle, an ellipse and a
+spiric, and over a box.

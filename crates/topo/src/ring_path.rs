@@ -1619,9 +1619,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     // one decided out of span passes the crossing over whatever the
     // others read.
     // Every in-span reading takes its carrier, whose period it reads
-    // ([`span_readings`]).
+    // ([`span_reading`]).
     let in_span = |carrier: &geom::Curve3<T>, t: T, span: (T, T), arm: T| {
-        span_readings(carrier, t, span, arm, slack, band)
+        span_reading(carrier, t, span, arm, slack, band)
     };
     let inside = Ok(Sign::Positive);
     // A crossing of a torus arc's plane on the plane's other loop is no
@@ -1651,7 +1651,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
         arrives_on,
         |piece, arc, arrival| -> Result<Option<bool>, PathRefusal> {
             let mut flip = false;
-            let mut readings: Vec<[Result<Sign, Indeterminate>; 5]> = Vec::with_capacity(2);
+            let mut readings: Vec<[Result<Sign, Indeterminate>; 3]> = Vec::with_capacity(2);
             match (piece.clone(), arc.clone()) {
                 (Piece::Arc(p) | Piece::Meridian(p), LoopArc::Conic(_) | LoopArc::Oval(_)) => {
                     let sec = section(arc);
@@ -1690,14 +1690,13 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     };
                     for (m, slope) in roots {
                         let t = m.t();
-                        let [p0, p1] = m.readings();
-                        let [a0, a1] = in_span(
+                        let on_arc = in_span(
                             &carrier(arc),
                             param(arc, p.at(t)),
                             sec.span,
                             sec.speed * slope,
                         );
-                        readings.push([p0, p1, a0, a1, on_own(sec.own, p.at(t))]);
+                        readings.push([m.reading(), on_arc, on_own(sec.own, p.at(t))]);
                     }
                 }
                 // A crest is a torus's, whose paths' arcs are parallels
@@ -1760,14 +1759,13 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     for (m, slope) in roots {
                         let t = m.t();
                         let s = circle.param_in(p.at(t), span);
-                        let [p0, p1] = m.readings();
-                        let [a0, a1] = in_span(
+                        let on_arc = in_span(
                             &geom::Curve3::Circle(circle),
                             s,
                             span,
                             circle.radius() * slope,
                         );
-                        readings.push([p0, p1, a0, a1, own.read(p.at(t), slack, band)]);
+                        readings.push([m.reading(), on_arc, own.read(p.at(t), slack, band)]);
                     }
                 }
                 // The torus's one segment is the lead along a tube radius,
@@ -1827,10 +1825,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     // The plane moved by δ moves the root by δ over the
                     // slope the ruling crosses it at, `|m̂·d̂|`.
                     let slope = across.abs();
-                    let [p0, p1] = in_span(&p.carrier(), t, p.span, p.circle.radius() * slope);
+                    let on_piece = in_span(&p.carrier(), t, p.span, p.circle.radius() * slope);
                     let ruling = geom::Curve3::Line(geom::Line { origin, dir });
-                    let [a0, a1] = in_span(&ruling, s, span, slope);
-                    readings.push([p0, p1, a0, a1, inside]);
+                    readings.push([on_piece, in_span(&ruling, s, span, slope), inside]);
                 }
                 (
                     Piece::Segment { from, to, .. } | Piece::Ruling { from, to },
@@ -1873,9 +1870,10 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                         if !point {
                             return Ok(None);
                         }
-                        let [a0, a1] =
-                            in_span(&carrier(arc), param(arc, from), sec.span, sec.speed);
-                        let reading = [a0, a1, on_own(sec.own, from)];
+                        let reading = [
+                            in_span(&carrier(arc), param(arc, from), sec.span, sec.speed),
+                            on_own(sec.own, from),
+                        ];
                         if reading.contains(&Ok(Sign::Negative)) {
                             return Ok(Some(flip));
                         }
@@ -1891,8 +1889,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     // The plane moved by δ moves the root by δ over the
                     // slope the segment crosses it at, `|n̂·d̂|`.
                     let slope = ((d0 - d1) / (to - from).norm()).abs();
-                    let [a0, a1] =
-                        in_span(&carrier(arc), param(arc, x), sec.span, sec.speed * slope);
+                    let on_arc = in_span(&carrier(arc), param(arc, x), sec.span, sec.speed * slope);
                     // With one end on the plane and the other decided off
                     // it, the segment meets the plane once, at that end:
                     // the crossing's place on the segment is in the zero
@@ -1904,7 +1901,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     } else {
                         inside
                     };
-                    readings.push([on_end, inside, a0, a1, on_own(sec.own, x)]);
+                    readings.push([on_end, on_arc, on_own(sec.own, x)]);
                 }
                 (
                     Piece::Segment { ruling, lever, .. },
@@ -2199,11 +2196,10 @@ impl<T: Decide> ConicArc<T> {
     }
 }
 
-/// **Whether `t` lies inside `span`**, read at each end
-/// (**`split_ring_path_in_span`**: the parameter's distance from the
-/// end, metered at the rate `arm`, charged `slack` metres: `slack / arm`
-/// in the parameter, [`charge`]), each reading kept whole, escalations
-/// included.
+/// **Whether `t` lies inside `span`** (**`split_ring_path_in_span`**: the
+/// parameter's distance inside it, from its nearer end, metered at the
+/// rate `arm`, charged `slack` metres: `slack / arm` in the parameter,
+/// [`charge`]), negative past it.
 ///
 /// **Its premise, which this door cannot check:** `t` and `span` are
 /// both a parameter of `carrier`, the curve whose span is read: a piece's
@@ -2212,37 +2208,38 @@ impl<T: Decide> ConicArc<T> {
 /// `t` off it. A ruling's carrier is formed from its line only to answer
 /// that it has no period.
 ///
-/// On a carrier with a period
-/// ([`geom::Curve3::period`]) each end's distance is also read on `t`'s
-/// copy a period away
-/// ([`Period::span_margins`](geom_core::period::Period::span_margins)):
-/// every periodic `t` read here is named about its span's middle
-/// (`plane_roots`, `CircleArc::param`, `Conic::param_in`, `Oval::param`),
-/// and a box across the middle's antipode is named whole on one copy, so
-/// on a near-full arc its other copy can reach into the span past the
-/// start (`span_turn_rows`). At `f64` the copy is no nearer. The period
+/// On a carrier with a period ([`geom::Curve3::period`]) the distance is
+/// read on `t`'s copy a period away too
+/// ([`Period::inside_by`](geom_core::period::Period::inside_by)): a box
+/// named whole on one copy can reach into a near-full arc's span on the
+/// other (`span_turn_rows`).
+///
+/// **One reading, and not one for each end.** Every periodic `t` read here
+/// is named about its span's middle (`plane_roots`, `CircleArc::param`,
+/// `Conic::param_in`, `Oval::param`). At the middle's antipode two copies
+/// are as near, a rounding takes one at `f64`, and the copy says which end
+/// `t` is past. The lesser distance is the same number on both. A naming on
+/// the turn from the start would move the tie to the start instead, where a
+/// path does meet an arc, and no chord is read before this. The period
 /// is the carrier's answer, never one built here. The meter stays this
 /// lane's own: a root's distance from an end is levered by the slope its
 /// piece crosses the other's plane at ([`path_parity`]).
-fn span_readings<T: Decide>(
+fn span_reading<T: Decide>(
     carrier: &geom::Curve3<T>,
     t: T,
-    (lo, hi): (T, T),
+    span: (T, T),
     arm: T,
     slack: T,
     band: Band,
-) -> [Result<Sign, Indeterminate>; 2] {
-    let read = |m: T| {
-        decide(
-            "split_ring_path_in_span",
-            Margin::metered(charge(m, slack / arm), InfSpeed::new(arm)),
-            band,
-        )
-    };
-    let (start, stop) = carrier
+) -> Result<Sign, Indeterminate> {
+    let inside = carrier
         .period()
-        .map_or((t - lo, hi - t), |p| p.span_margins(t, (lo, hi)));
-    [read(start), read(stop)]
+        .map_or((t - span.0).min(span.1 - t), |p| p.inside_by(t, span));
+    decide(
+        "split_ring_path_in_span",
+        Margin::metered(charge(inside, slack / arm), InfSpeed::new(arm)),
+        band,
+    )
 }
 
 /// **`m` shrunk toward zero by `slack`**, to zero inside it: a margin
@@ -2359,7 +2356,7 @@ fn segment_misses<T: Decide>(
 ///   as computed, which reads exactly zero on two statements of one locus)
 ///   and the arcs are decided disjoint on it:
 ///   each end of either lies outside the other's span
-///   ([`span_readings`]). Two arcs of one circle overlap only where one
+///   ([`span_reading`]). Two arcs of one circle overlap only where one
 ///   holds an end of the other.
 ///
 /// `Ok(false)` where neither is decided. The apart and in-span readings
@@ -2378,15 +2375,9 @@ fn misses_in_plane<T: Decide>(
     if decide("split_ring_path_same_circle", Margin::of(differ), band)? != Sign::Zero {
         return Ok(false);
     }
-    // An end lies outside a span when either of its two readings is
-    // decided outside; an escalation counts only where neither is.
     let outside =
         |carrier: &geom::Curve3<T>, t: T, span: (T, T), arm: T| -> Result<bool, Indeterminate> {
-            let readings = span_readings(carrier, t, span, arm, slack, band);
-            if readings.contains(&Ok(Sign::Negative)) {
-                return Ok(true);
-            }
-            readings.iter().find_map(|r| r.err()).map_or(Ok(false), Err)
+            Ok(span_reading(carrier, t, span, arm, slack, band)? == Sign::Negative)
         };
     // Two overlapping arcs of one circle hold at least two ends inside
     // each other, so any three of the four readings decide the same.
@@ -2621,13 +2612,12 @@ impl<T: Copy> InSpan<T> {
         }
     }
 
-    /// The piece's own in-span readings: inside is past both ends, an end
-    /// on one.
-    fn readings(self) -> [Result<Sign, Indeterminate>; 2] {
-        match self {
-            Self::Inside(_) => [Ok(Sign::Positive), Ok(Sign::Positive)],
-            Self::End(_) => [Ok(Sign::Zero), Ok(Sign::Zero)],
-        }
+    /// The piece's own in-span reading ([`span_reading`]).
+    fn reading(self) -> Result<Sign, Indeterminate> {
+        Ok(match self {
+            Self::Inside(_) => Sign::Positive,
+            Self::End(_) => Sign::Zero,
+        })
     }
 }
 
