@@ -1338,9 +1338,11 @@ fn head_to(
 /// and past the trim a path of the chart, which no stretch from the trim
 /// itself has.
 ///
-/// The goal took the edge's foot for a point of the face ([`Feet::apart`]).
-/// It is placed here where the trim does not hold the goal, and where it is
-/// not on the face the head ends where the edge ran off it ([`run_off`]).
+/// The goal took the edge's foot for a point of the face ([`Feet::apart`]),
+/// so where the trim does not hold it, two feet are placed. Off the face
+/// where the trim lets go, the edge ran off beside the trim, and the head
+/// ends there. Not on it at the goal, the head ends where the edge ran off
+/// on the way ([`run_off`]).
 fn course(
     feet: &mut Feet<'_>,
     to_goal: (f64, f64),
@@ -1368,39 +1370,47 @@ fn course(
     if trim == Some(goal) {
         return places;
     }
+    let mut side = |feet: &mut Feet<'_>, t: f64| {
+        feet.at(t, &[])
+            .map_or(CellRegion::Undecided, |foot| region.side(w, foot.at))
+    };
+    if trim.is_some_and(|t| side(feet, t) == CellRegion::Outside) {
+        return places;
+    }
+    let at_goal = side(feet, goal);
+    if at_goal == CellRegion::Inside {
+        places.push(goal);
+        return places;
+    }
     let from = trim.unwrap_or(near);
     let past_trim = if from_end { (goal, from) } else { (from, goal) };
-    match run_off(feet, past_trim, from_end, (w, boundary), region, band) {
-        Some([_, end]) if end == from => {}
-        Some([over, end]) => places.extend([over, end]),
+    let off = at_goal == CellRegion::Outside;
+    match run_off(feet, past_trim, from_end, off, boundary, band) {
+        Some(over_and_end) => places.extend(over_and_end),
         None => places.push(goal),
     }
     places
 }
 
-/// **The leave of an edge that runs off the face over `piece`**, where its
-/// last foot is not placed on the face, and the place before it where the
-/// edge comes over the trim. Past the trim the trim is the face's nearest,
-/// so the leave is the trim's own, looked for from the piece's far end
-/// inward: a step of the distance to the trim never passes it. Both are the
-/// near end where the steps come to that: the edge ran off beside it.
+/// **The leave of an edge that runs off the face over `piece`**, and before
+/// it the place where the edge comes over the trim; `off` says that its last
+/// foot is decided off the face, and else it is not placed. Past the trim
+/// the trim is the face's nearest, so the leave is the trim's own, looked
+/// for from the piece's far end inward: a step of the distance to the trim
+/// never passes it.
 ///
 /// `None` where the edge is not off the face there, or [`LEAVE_STEPS`] steps
-/// do not come to the trim.
+/// do not come to the trim, as beside a trim it closes on slowly.
 fn run_off(
     feet: &mut Feet<'_>,
     piece: (f64, f64),
     from_end: bool,
-    (w, boundary): (&FaceRead<'_>, &Keyed<Interval>),
-    region: &mut Regions<'_>,
+    off: bool,
+    boundary: &Keyed<Interval>,
     band: Band,
 ) -> Option<[f64; 2]> {
     let (near, far) = if from_end { (piece.1, piece.0) } else { piece };
     let (level, give) = (head_level(band), SHARE * slack(band));
-    let side = region.side(w, feet.at(far, &[])?.at);
-    if side == CellRegion::Inside {
-        return None;
-    }
     let mut t = far;
     for _ in 0..LEAVE_STEPS {
         let d = feet.off_trim(boundary, t, f64::INFINITY);
@@ -1410,19 +1420,15 @@ fn run_off(
         let on = (d - (level - 0.5 * give)) / feet.rate_at((t, t), false);
         t = if from_end { t + on } else { t - on };
         if !(piece.0 < t && t < piece.1) {
-            t = near;
-            break;
+            return None;
         }
     }
     // The steps passed no trim, so the edge is off the face here where it
     // was at the far end. Where that did not say, a spline's foot held to
     // the end of its domain, the place stands past the band itself.
-    let off = side == CellRegion::Outside || feet.apart(boundary, t) >= band.escalate();
+    let off = off || feet.apart(boundary, t) >= band.escalate();
     if !(off && feet.off_trim(boundary, t, f64::INFINITY) <= level) {
         return None;
-    }
-    if t == near {
-        return Some([near; 2]);
     }
     // Back over the trim, to where it lets go on the face's side.
     let back = if from_end { (t, near) } else { (near, t) };
