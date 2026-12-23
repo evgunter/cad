@@ -550,8 +550,8 @@ fn the_pierces_readings_fit_under_the_admission_floor() {
 
 /// **The worst residual drawn fits under the admission floor**: the
 /// worst of 300 000 random residuals `(p − o)·n`, `o` up to a kilometre
-/// off, measured exactly. It rounds `2.67u·|p − o|`, about a tenth of the
-/// floor at its 620 m.
+/// off, measured exactly. It rounds `2.67u·|p − o|`, under a sixtieth of
+/// the floor at its 620 m.
 #[test]
 fn the_worst_residual_drawn_fits_under_the_admission_floor() {
     let p = Point3::new(

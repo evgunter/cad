@@ -211,10 +211,10 @@ mod rows {
     /// formula over the same `f64` points and axis read exactly.
     ///
     /// The exact value takes the rounded axis as given. `û` is a unit to
-    /// about `2u`, which scales every coordinate along it by as much: about
-    /// `0.43` of the floor at the diagonal, on top of the error measured
-    /// here. A common scale moves no gap near zero, and the sum still fits
-    /// `32·u·D`.
+    /// about `2u`, which scales every coordinate along it by as much,
+    /// `2u·D` at the diagonal: a sixteenth of the floor, on top of the
+    /// error measured here. A common scale moves no gap near zero, and the
+    /// sum still fits the floor.
     ///
     /// The same formula at `Interval` encloses each value too, and that is
     /// checked; its width is not the reading's error but the enclosure's
