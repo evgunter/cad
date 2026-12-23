@@ -174,7 +174,7 @@ fn name(n: &'static str) -> VarName {
 }
 
 /// The leaf box: one axis at [`half`] around the nominal.
-fn box_of(doc: &ProfileDoc, axis: &str) -> ParamBox {
+pub(crate) fn box_of(doc: &ProfileDoc, axis: &str) -> ParamBox {
     let mut axes = BTreeMap::new();
     axes.insert(
         doc.var_named(axis).expect("the fixture declares the axis"),
@@ -407,7 +407,7 @@ fn hexagon() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 /// nothing. A cylinder cell's support along any direction is its box's,
 /// so a bound under the gap holds only by refining: this is the fixture
 /// where the inner subdivision earns its keep.
-fn tube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+pub(crate) fn tube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let circle = |radius: f64| LoopProgram::Circle {
@@ -433,7 +433,7 @@ fn tube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 
 /// The tube's outer and inner walls, each its own scope, by the names
 /// the extrude minted.
-fn tube_walls(doc: &ProfileDoc, minted: RecipeNodeId) -> (Selection, Selection) {
+pub(crate) fn tube_walls(doc: &ProfileDoc, minted: RecipeNodeId) -> (Selection, Selection) {
     let wall = |l: usize| Selection {
         at: minted,
         body: 0,
