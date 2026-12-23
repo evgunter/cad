@@ -41,3 +41,8 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 - MAJOR (a shared row's image on a plane is not restated by a reversal; DEMONSTRATED, on main as well): TAKEN. m1, m3 (DEMONSTRATED), m2, m4 (BY-INSPECTION): TAKEN. n1 ARGUED DOWN (the result is right; documented). n2 TAKEN. Style: S1, S2, S3, S4, S5, S8, S9, S10, S11 TAKEN, S6 if easy; S7 ARGUED DOWN.
 - Fix pass to the implementer's session at 13:17Z, with the merge of main.
 - Review served by claude-opus-5-6 (get_session). Turn 3,013 s; tokens: input 1,820, output 58,802, cache write 410,811, cache read 10,419,589.
+
+## PR 10026, after the pair
+
+- Fix pass 10:54Z to 14:01:47Z, on `dc1c10705`: all items done, `offset_meters` fixed as well. The volume refusal of one shape main reads rightly by coincidence was accepted by the orchestrator.
+- The delta (from `d0b1c60587`) to R1's session at 14:03Z, the same arm. R2 does not re-read.
