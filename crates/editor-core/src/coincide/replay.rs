@@ -682,6 +682,7 @@ fn why_no_value(ev: &Evaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
 }
 
 /// Why a carrier verdict the replay reads is not proven.
+#[derive(Debug)]
 enum CarrierFail {
     /// Its Zero over the faces is not discharged, for this reason; and,
     /// for two planes, what their verdict over the ball enclosing them
@@ -989,7 +990,7 @@ mod tests {
             recorded.escalations
         );
         assert!(
-            matches!(read, Some(Err((Component::Axis, ..)))),
+            matches!(read, Some(Err(CarrierFail::Left(Component::Axis, ..)))),
             "the axis is not established: {read:?}"
         );
     }
@@ -1050,7 +1051,7 @@ mod tests {
             .collect();
         assert_eq!(axis, [geom_core::Sign::Zero], "one tilt, read at the reach");
         assert!(
-            matches!(read, Some(Err((Component::Axis, ..)))),
+            matches!(read, Some(Err(CarrierFail::Left(Component::Axis, ..)))),
             "a numeric tilt does not discharge: {read:?}"
         );
     }
