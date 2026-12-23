@@ -1177,6 +1177,8 @@ mod one_spline_fuzz;
 #[cfg(test)]
 mod one_spline_rows;
 #[cfg(test)]
+mod open_ring_review_rows;
+#[cfg(test)]
 mod order_rows;
 #[cfg(test)]
 mod parallel_margin_rows;

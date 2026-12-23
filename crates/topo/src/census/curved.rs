@@ -1652,6 +1652,27 @@ mod tests {
         );
     }
 
+    /// **Review row, never merge: two arcs of one circle that overlap past
+    /// the escalation do not read clean.** RED on `26044a8e24` at `11` to
+    /// `19` of the zero, where no meeting and no refusal is given.
+    #[test]
+    fn two_arcs_overlapping_past_the_escalation_do_not_read_clean() {
+        let c = circle(Point3::new(0.0, 0.0, 0.0), 1.0);
+        let mut clean = Vec::new();
+        for l in [11.0, 15.0, 19.0, 25.0] {
+            let a = read(c.clone(), (0.0, 1.0));
+            let over = read(c.clone(), (1.0 - l * band().zero(), 2.0));
+            let inside = read(c.clone(), (0.5, 0.5 + l * band().zero()));
+            for (what, b) in [("over the end", over), ("inside", inside)] {
+                let met = interior_meeting(&Body::new(), &a, &b, band(), &mut Vec::new());
+                if matches!(met, Some(None)) {
+                    clean.push(format!("{what}, {l}"));
+                }
+            }
+        }
+        assert!(clean.is_empty(), "read clean: {clean:?}");
+    }
+
     /// **A crossing beside a shared run is a meeting and no overlap**: two
     /// edges along one self-crossing cubic share a run and cross where the
     /// cubic crosses itself. Pass 5′'s reading lists the run first, an
