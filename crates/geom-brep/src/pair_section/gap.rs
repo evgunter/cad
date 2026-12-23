@@ -864,7 +864,7 @@ mod tests {
     }
 
     /// The lean at one angle.
-    fn lean_at(sweep: &Sweep<'_, f64>, r: &Reading<f64>) -> f64 {
+    fn lean_at(sweep: &Sweep<'_, crate::TorusPairRead, f64>, r: &Reading<f64>) -> f64 {
         sweep.lean(r, r.g1.abs(), 0.0)
     }
 
@@ -919,7 +919,7 @@ mod tests {
                 let smooth = sweep.third(&r, reach).map(|third| {
                     let over = Sweep::taylor(&r, third, w);
                     let lean = sweep.lean(&r, over.least_slope, w);
-                    (lean, Sweep::<f64>::spread(&over))
+                    (lean, Sweep::<crate::TorusPairRead, f64>::spread(&over))
                 });
                 read_smooth += usize::from(smooth.is_some_and(|(lean, _)| lean > 0.0));
                 for i in -20..=20 {
