@@ -26151,7 +26151,7 @@ mod decided_meeting_rows {
             + read
                 .escalations
                 .iter()
-                .filter(|e| e.predicate() == Some(gap))
+                .filter(|e| e.predicate() == gap)
                 .count()
     }
 
