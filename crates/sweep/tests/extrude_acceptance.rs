@@ -982,7 +982,7 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
     };
     assert_eq!(
         in_section_1.to_string(),
-        format!("in loft section 1, {WORDS}"),
+        format!("in loft section 2, {WORDS}"),
         "a loft's section"
     );
     let square = Profile::new(at(1.0), vec![l_loop()])

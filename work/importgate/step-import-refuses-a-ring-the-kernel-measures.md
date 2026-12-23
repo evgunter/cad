@@ -4,7 +4,7 @@ kind: issue
 title: step import refuses every ring on a curved face, though the kernel measures one on a cone wall and on a rim-and-ruling cylinder or torus wall
 status: open
 opened: 2026-10-10
-priority: P3
+priority: P0
 cost: M
 ---
 
@@ -32,3 +32,20 @@ at rest on the adopted body, which refuses what props cannot read.
 
 
 - 2026-11-02 — moved from FOREIGN to IMPORTGATE by `git mv` when FOREIGN merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and FOREIGN had fallen far under it).
+
+## Third-party files (2026-12-23)
+
+Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused. Eight refuse here,
+more than for any other cause, from Onshape, SolidWorks, ACIS and KiCad. A
+cross-hole or a boss on a cylinder is enough, so it is P0,
+with `step-import-refuses-a-ringed-cylinder-wall-the-kernel-measures`. Not
+measured: whether each file's ring is one the kernel can already measure.
+
+- `pollen-robotics/AmazingHand` @ `3e8241074df3`, `cad/step/Amazing Hand Parts - Link.step` (ONSHAPE BY PTC INC, 1.200; CC-BY-4.0; sha256 `682d87c9be4d`)
+- `open-dynamic-robot-initiative/open_robot_actuator_hardware` @ `66af1522b4fb`, `mechanics/actuator_module_v1/step_files/motor_antigravity_4004_custom_shaft.STEP` (SolidWorks 2017; BSD-3-Clause; sha256 `aed48801c939`)
+- `open-dynamic-robot-initiative/open_robot_actuator_hardware` @ `66af1522b4fb`, `mechanics/actuator_module_v1/step_files/transmission_pulley_at3_t10_motor.STEP` (SolidWorks 2017; BSD-3-Clause; sha256 `da8c5bccfcbc`)
+- `open-dynamic-robot-initiative/open_robot_actuator_hardware` @ `66af1522b4fb`, `mechanics/foot_contact_switch_v1/step_files/foot_structure.STEP` (SolidWorks 2017; BSD-3-Clause; sha256 `0a8abaa62780`)
+- `KiCad/kicad-packages3D` @ `b8b3cfdfad88`, `Varistor.3dshapes/RV_Disc_D9mm_W4.2mm_P5mm.step` (kicad StepUp; CC-BY-SA-4.0 + KiCad exception; sha256 `bb9bf9f38149`)
+- `usnistgov/engineering-design-models` @ `dc4ed1c352bf`, `models/STEP/STI/piston/piston.stp` (ST-ACIS; US-Gov PD as asserted by NIST; sha256 `53e51989a305`)
+- `usnistgov/engineering-design-models` @ `dc4ed1c352bf`, `models/STEP/STI/clevis21/clevis21.stp` (ST-ACIS; US-Gov PD as asserted by NIST; sha256 `4fff420338c4`)
+- `usnistgov/engineering-design-models` @ `dc4ed1c352bf`, `models/STEP/STI/mohne/mohne.stp` (ST-ACIS; US-Gov PD as asserted by NIST; sha256 `6055a001a96b`)

@@ -122,7 +122,7 @@ fn rested(session: &mut DocSession, tools: &mut Tools, kind: VarKind) {
     assert!(tool.pick(session.doc(), bottom).is_none());
     assert!(tool.pick(session.doc(), top).is_none());
     if kind != VarKind::Plane {
-        tool.choose_kind(0, kind);
+        tool.choose_kind(0, kind, session.landed_pair());
     }
     common::into_to_space(session, tool);
     commit(session, tools, "the rest");

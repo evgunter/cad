@@ -4,7 +4,7 @@ kind: issue
 title: ssi: the ℝ³ lane ends an open branch at the caller's slab, which is not geometry, so slab-face flushes and slab-corner touches are artefacts of the box
 status: open
 opened: 2026-10-02
-priority: P2
+priority: P1
 cost: M
 design: true
 ---
@@ -89,3 +89,7 @@ branch meeting it is the desync `FittedCarrier::component` already
 refuses. The slab-face flush and slab-corner touch remain possible on
 the region's cube for the cylinder pair; none of the stage's rows
 reaches one.
+
+- 2026-12-23 — P1, from P2: the box is not geometry and can
+  still cut a branch, so `crates/geom-brep/README.md` C3 states an exception
+  to its rule.

@@ -39,7 +39,7 @@ fn cap(block: RecipeNodeId, on: RecipeNodeId, end: CapEnd) -> FaceSelection {
 }
 
 fn add_datum(session: &mut DocSession, space: VarId, _kind: VarKind) -> RecipeNodeId {
-    let outcome = session.perform(SessionOp::AddDatum { space });
+    let outcome = session.perform(SessionOp::AddDatum { space, seat: None });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     outcome.made.expect("the datum")
@@ -68,8 +68,8 @@ fn at(session: &DocSession, node: RecipeNodeId) -> [f64; 3] {
 
 fn datum_frame(session: &DocSession, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]) {
     let (_, ev) = session.landed_pair().expect("landed");
-    let Some(pncad::document::NodeResult::Ok(value)) = ev.nodes.get(&datum) else {
-        panic!("the datum evaluates: {:?}", ev.nodes.get(&datum))
+    let Ok(value) = ev.usable(datum) else {
+        panic!("the datum evaluates: {:?}", ev.stand(datum))
     };
     let pncad::document::ValuePayload::Datum(held) = &value.payload else {
         panic!("a frame")
@@ -89,7 +89,7 @@ fn rested_on_datum(label: &str, gap: f64) -> (DocSession, RecipeNodeId, RecipeNo
     let datum = add_datum(&mut session, VarId::WORLD, VarKind::Plane);
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    let mut tool = crate::common::tree_picked(doc, copy).expect("opens");
+    let mut tool = crate::common::graph_picked(doc, copy).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
     tool.pick_datum(doc, datum);
@@ -313,7 +313,7 @@ fn a_copy_rested_on_a_datum_built_on_it_is_refused() {
     assert!(tool.pick(doc, cap(block, copy, CapEnd::End)).is_none());
     commit(&mut session, &tool, "the datum on the copy");
     let doc = session.doc();
-    let mut tool = crate::common::tree_picked(doc, copy).expect("opens");
+    let mut tool = crate::common::graph_picked(doc, copy).expect("opens");
     tool.add_mate(VarKind::Plane);
     assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
     tool.pick_datum(doc, datum);
@@ -342,6 +342,7 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
     let states = session.history().len();
     let op = SessionOp::AddDatum {
         space: VarId::WORLD,
+        seat: None,
     };
     let outcome = session.perform(op.clone());
     assert!(outcome.refusal.is_none());
@@ -365,7 +366,7 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
     let mut tool = tool;
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    tool.choose_kind(0, VarKind::Plane);
+    tool.choose_kind(0, VarKind::Plane, None);
     let states = session.history().len();
     assert!(
         tool.pick(session.doc(), cap(block, copy, CapEnd::End))

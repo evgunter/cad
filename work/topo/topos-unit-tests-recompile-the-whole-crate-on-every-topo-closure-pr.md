@@ -39,3 +39,14 @@ is cpu-s on a throughput-bound build (parallelism 3.5 of 4), so it is
 roughly wall-time.
 
 — filed by the CI wall-time lane (NURBS)
+
+## Measured again (2026-12-23, PR 9985)
+
+topo's in-crate tests are now 667 `#[cfg(test)]` modules and about 305k
+lines, 35k of them in `injective.rs`'s `presentation_rows`. On a 4-vCPU
+container, with the gate's profile, the harness compiled in 366 s after the
+library's 184 s. Dropping line tables that the link stripped makes it 327 s,
+and building the harness alone at opt 0 (`scripts/rustc-test-crates-opt0.sh`)
+about 120 s. The move this row asks for would now save at most that. After a
+one-line topo edit the harness takes 49 s of a local rebuild, beside the 43 s
+of `tests/`'s binary, so there it saves little wall time until both shrink.

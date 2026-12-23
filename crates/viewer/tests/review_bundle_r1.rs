@@ -67,12 +67,11 @@ fn r1_a_faulting_verdict_is_an_op_that_does_not_land() {
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
-    let proposal = common::proposed(&session, &tool, choice(VarKind::Point, false))
-        .expect("two faces propose as points");
-    let verdict = session.bundle_door(&proposal.op());
+    let op = common::points_off_flat_faces(&session, &tool);
+    let verdict = session.bundle_door(&op);
     let says_stands = verdict.is_ok();
     let states = session.history().len();
-    let outcome = session.perform(proposal.op());
+    let outcome = session.perform(op);
     let landed = outcome.refusal.is_none() && session.history().len() == states + 1;
     std::fs::remove_dir_all(&bench.dir).expect("removable");
     assert!(
@@ -245,13 +244,16 @@ fn r1_a_number_typed_on_a_freedom_a_later_kind_takes_does_not_wedge_the_draft() 
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
-    let mut tool = tool.chosen(choice(VarKind::Plane, true)).expect("a rest");
-    tool.type_value(Coord::slide(TargetAxis::X), common::len(0.01));
+    let mut tool = tool
+        .chosen(choice(VarKind::Direction, true))
+        .expect("the faces' normals, opposed");
+    tool.type_value(Coord::slide(TargetAxis::Z), common::len(0.01));
+    let left = common::proposed(&session, &tool, choice(VarKind::Direction, true));
     assert!(
-        common::proposed(&session, &tool, choice(VarKind::Plane, true)).is_ok(),
-        "the premise: the rest leaves x"
+        left.is_ok(),
+        "the premise: the direction leaves z: {left:?}"
     );
-    let changed = common::proposed(&session, &tool, choice(VarKind::Point, false));
+    let changed = common::proposed(&session, &tool, choice(VarKind::Plane, true));
     std::fs::remove_dir_all(&bench.dir).expect("removable");
     assert!(
         changed.is_ok(),

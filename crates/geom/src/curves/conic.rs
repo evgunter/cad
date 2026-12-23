@@ -197,7 +197,7 @@ use geom_core::{
 };
 
 use crate::azimuth::{self, Azimuth};
-use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
+use crate::cover::{Cover, CoverSpan, EllipseGauge, ParamWindow, Pieced};
 use crate::curves::boxes::ArcWindow;
 use crate::curves::{Curve3, Line};
 use crate::frame::Frame;
@@ -668,12 +668,13 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// stores, from which a reader builds the [`ConicPoly`] it asks.
     fn position(&self) -> Position<T>;
 
-    /// **The cover of the arc over `window`**, stated from the point
+    /// **The cover of the arc over `span`**, the whole conic's or a
+    /// window's, stated from the point
     /// the conic stores. This body is a conic held at its centre's
     /// ([`Cover::arc`] on its frame); a kind that can be held elsewhere
     /// states its own. `None` for a datum that is not a finite number.
-    fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
-        Cover::arc(&self.frame(), self.semi_axes(), window)
+    fn cover_over(&self, span: CoverSpan<T>) -> Option<Cover<T>> {
+        Cover::arc(&self.frame(), self.semi_axes(), span)
     }
 
     /// **The arc in pieces over `windows`, read for each piece's
@@ -914,8 +915,8 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     fn extent_along(&self, window: &ArcWindow<T>, origin: Point3<T>, n: Vec3<T>) -> (T, T) {
         (**self).extent_along(window, origin, n)
     }
-    fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
-        (**self).cover_over(window)
+    fn cover_over(&self, span: CoverSpan<T>) -> Option<Cover<T>> {
+        (**self).cover_over(span)
     }
     fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
         (**self).pieces_over(windows)
@@ -1108,10 +1109,8 @@ fn offset_extent<T: Real>(window: &ArcWindow<T>, p: T, q: T, phase: (T, T)) -> (
     };
     let (r0, r1) = (end(t0), end(t1));
     let (trough, crest) = offset_crests(p, q, phase);
-    let hi = window.crest_outside(p, q).select_le_zero(crest, r0.max(r1));
-    let lo = window
-        .crest_outside(-p, -q)
-        .select_le_zero(trough, r0.min(r1));
+    let hi = window.at_crest(p, q, crest, r0.max(r1));
+    let lo = window.at_crest(-p, -q, trough, r0.min(r1));
     (r0.min(r1).min(lo), r0.max(r1).max(hi))
 }
 
@@ -1574,6 +1573,14 @@ impl<T: Real> Conic<T> for Circle<T> {
     }
 }
 
+/// How far short of its pole [`Ellipse::distance_below`] holds its
+/// multiplier, as a share of the least semi-axis squared: `2⁻²⁰`.
+const FOOT_GAP: f64 = 1.0 / 1_048_576.0;
+
+/// The Newton steps [`Ellipse::distance_below`] takes: they read 0.98 of the
+/// distance or more at random points at aspects to `10⁸`, and four 0.89.
+const FOOT_STEPS: u32 = 8;
+
 /// **An ellipse's stored placement as its walk reads it**
 /// ([`Ellipse::stored`]).
 pub(super) struct Stored<T: Real> {
@@ -1628,6 +1635,104 @@ impl<T: Real> Ellipse<T> {
             self.at.u_ref() * self.semi_u.get(),
             self.at.v_ref() * self.semi_v.get(),
         )
+    }
+
+    /// **How far `p` stands from the ellipse, from below**: the greater of
+    /// its gauge ([`Self::gauge_at`]) and a bound that is the distance
+    /// itself at the right multiplier.
+    ///
+    /// With `(u, v)` the unit coordinates of `p`'s foot
+    /// ([`Conic::unit_in_plane`]), `h` its height, `m = min(a, b)²`,
+    /// `r = τ·m/a²` and `s = τ·m/b²`, every `τ > −1` has
+    ///
+    /// `|p − q|² ≥ h² + m·τ·G`, `G = u²/(1 + r) + v²/(1 + s) − 1`
+    ///
+    /// for every point `q` of the ellipse: the right side is `h²` plus the
+    /// least over the whole plane of `|foot − q|² + m·τ·F(q)`, a convex
+    /// quadratic in `q` for such a `τ`, and `F`, the ellipse's level
+    /// ([`Conic::level_at`]), is zero on it. So no choice of `τ` reads past
+    /// the distance, and the greatest of the bounds at a few is taken.
+    ///
+    /// The best `τ` makes the bound the distance: the root of
+    /// `(u/(1 + r))² + (v/(1 + s))² = 1`, or `−1` where that has none (a
+    /// point of the long axis past the tip's centre of curvature). It is
+    /// approached from below by [`FOOT_STEPS`] Newton steps, from the
+    /// greatest of: `−1`, held a [`FOOT_GAP`] short; the `τ` at which one
+    /// term alone is 1; and, inside the ellipse, the `τ` at which one term
+    /// is what the other leaves of 1 at `τ = 0`, which is next to the root
+    /// in a long ellipse, whose long term hardly moves with `τ`.
+    ///
+    /// **`G` is read so that it keeps its digits at every distance.** As
+    /// written it cancels beside the ellipse; as the level less
+    /// `r·u²/(1 + r) + s·v²/(1 + s)`, far from it, by the square of the
+    /// distance. With `u = c + δ`, `c` the anchor's coordinate (about a
+    /// centre `c` is 0 and the `−1` stays), and `l = δ·(2c + δ)`, which is
+    /// `u² − c²`, `u`'s share of `G` is `(l − c²·r)/(1 + r)` and is
+    /// `l − u²·r/(1 + r)`. It is the first where `r` and `l` are over zero
+    /// and the second elsewhere, in one reading that decides neither:
+    ///
+    /// `l⁺/(1 + r⁺) + l⁻ − min(u², c²)·r⁺/(1 + r⁺) − u²·r⁻/(1 + r⁻)`,
+    ///
+    /// `⁺` and `⁻` a number's parts over and under zero. No term taken
+    /// away passes `c²` in size, and the pole's `1/(1 + r)` multiplies
+    /// nothing but `u²`. At `f64` it is computed as if exact.
+    ///
+    /// At a box scalar every step is enclosed, and the low end is under
+    /// the distance of every point and every ellipse in the boxes. `m/a²`
+    /// and `m/b²` are read no greater than 1, so `r` and `s` are over `−1`
+    /// at semi-axes of any width, and no division is undecided.
+    #[must_use]
+    pub fn distance_below(&self, p: Point3<T>) -> T {
+        let (zero, one, two) = (T::zero(), T::one(), T::from_f64(2.0));
+        let tiny = T::from_f64(f64::MIN_POSITIVE);
+        let (a, b) = self.semi_axes();
+        let m = a.min(b).powi(2);
+        let (du, dv) = self.unit_of(p - self.at.origin());
+        let ((cu, cv), left) = match self.held {
+            Held::Centre => ((zero, zero), -one),
+            Held::Arc { phase } => (phase, zero),
+        };
+        // Each axis: `c²`, `δ`, `2c + δ`, `c + δ`, and `m` over its square.
+        let axes = [(cu, du, b / a), (cv, dv, a / b)]
+            .map(|(c, d, over)| (c.powi(2), d, two * c + d, c + d, over.powi(2).min(one)));
+        let [(.., u, ku), (.., v, kv)] = axes;
+        let (u, v) = (u.abs(), v.abs());
+        // What each term leaves of 1 at `τ = 0`.
+        let [by_u, by_v] = axes.map(|(cc, d, wide, ..)| (one - cc - d * wide).max(tiny).sqrt());
+        let start = T::from_f64(FOOT_GAP - 1.0)
+            .max((u - one) / ku)
+            .max((v - one) / kv)
+            .max(((u / by_v - one) / ku).min(zero))
+            .max(((v / by_u - one) / kv).min(zero));
+        // Past this the two terms' sum is under 1.
+        let most = (u + v) / ku.min(kv);
+        let (mut best, mut t) = (zero, start);
+        for _ in 0..=FOOT_STEPS {
+            let (over, under) = (t.max(zero), t.min(zero));
+            // `G`; the two terms' sum, less 1 and whole; and the sum's
+            // rate in `−2τ`.
+            let (mut g, mut excess, mut sum, mut slope) = (left, left, zero, zero);
+            for (cc, d, wide, x, k) in axes {
+                let (up, down) = (k * over, k * under);
+                let (wu, wd) = (one / (one + up), one / (one + down));
+                let (near, held) = (d * wu, x * wd);
+                // `l⁻`: `l` is `u² − c²`, so never under `−c²`.
+                let short = (d * wide).min(zero).max(-cc);
+                let taken = x.powi(2).min(cc) * up * wu;
+                g = g + ((near * wide).max(zero) + short - taken) - x * down * held;
+                excess = excess + ((near * (wide * wu)).max(zero) + short - taken * (one + wu))
+                    - held * (down * (two + down)) * held;
+                let term = (held * wu).powi(2);
+                sum = sum + term;
+                slope = slope + term * k * wu * wd;
+            }
+            best = best.max(m * t * g);
+            t = (t + sum * excess / ((sum.sqrt() + one) * slope.max(tiny)))
+                .max(start)
+                .min(most);
+        }
+        let foot = (self.height_of(p).powi(2) + best).sqrt();
+        foot.max(self.gauge_at(zero).distance_below(p))
     }
 
     /// The ellipse placed by `frame`, at its centre, with `semi_u` along
@@ -2255,17 +2360,17 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         }
     }
 
-    fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
+    fn cover_over(&self, span: CoverSpan<T>) -> Option<Cover<T>> {
         match self.held {
-            Held::Centre => Cover::arc(&self.at, self.semi_axes(), window),
-            Held::Arc { .. } => Cover::arc_of(*self, window),
+            Held::Centre => Cover::arc(&self.at, self.semi_axes(), span),
+            Held::Arc { .. } => Cover::arc_of(*self, span),
         }
     }
 
     fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
         match self.held {
             Held::Centre => Pieced::arcs(&self.at, self.semi_axes(), windows),
-            Held::Arc { .. } => Pieced::covers(windows.iter().map(|&w| self.cover_over(w))),
+            Held::Arc { .. } => Pieced::covers(windows.iter().map(|&w| self.cover_over(w.into()))),
         }
     }
 
@@ -3774,6 +3879,10 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod door_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod distance_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

@@ -4,7 +4,7 @@ kind: issue
 title: Delete the box-scalar sweep-leaf switch: the sweep doors finish their own result at every scalar
 status: open
 opened: 2026-11-02
-priority: P1
+priority: P0
 cost: M
 refs: [f64-tier-3-reads-volume-uncomputable-in-band-on-hairline-revolves, 6371]
 ---
@@ -191,3 +191,25 @@ it waits on the walls' edge gap and the plate's junction, whose rows
 carry the measurements.
 - 2026-12-20 — the wall's-aim row closed (`boxfinish/form-remainder-bound`) and leaves `blocked_on`: every face's own ray on the door's slab reads at `± 0.25`. (BOXFINISH form-remainder-bound lane)
 - 2026-12-21 — the plate's row closed (PR 9719: check 7 reads an enclosing scalar's own sum, and the plate certifies whole with the box arm off), so its last blocker leaves `blocked_on` and the row is open. Dispatch is the orchestrator's. (boxfinish/plate-past-the-junction lane)
+
+## 2026-12-23: main certifies a box over which parts come apart and interfere
+
+Measured at `f64` on main `070c2daef1`. Corpus document `pin_in_bore`,
+variable 18 (38 is alike): a mate's slide along the pin's axis, 1 m. At
+the nominal the underside of the pin's head rests on the housing. Main
+certifies `± 1e-4` m in one leaf. Every member from `± 1e-9` out builds
+and passes its gate, but none has the nominal's record of the `⊔`'s
+finish (first at entry 3957, `plane_eq_parallel` against
+`census_aligned_axial_overlap`), and from `-1e-7` down the document's
+own checks report an `Interference` that the nominal has not. The box
+lane never asks the `⊔`'s census, so the leaf matches on what was asked.
+
+This is the ratified exception's price, not a break of it, and the
+deletion ends it: with the gate at the node the leaf refuses. So the row
+is P0, and **a certificate main gives over members that are built
+differently, or whose checks find something different, is not one the
+deletion loses.** A record that differs only because a containment ray
+grazes an edge at the nominal (`blocks_on_one_floor`, eight variables)
+is no such case: there the reader records too much, and the certificate
+is still owed. The drive's paragraph on what a leaf has not
+had now names the `⊔`.

@@ -575,7 +575,7 @@ fn two_arc_chain(r1: Formula, r2: Formula, side: profile::ArcSide) -> LoopProgra
 }
 
 /// The profile node's content key, out of one evaluation.
-fn key_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> editor_core::ContentKey {
+fn key_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> editor_core::eval::ContentKey {
     ev.value(node).expect("the profile evaluates").content_key
 }
 

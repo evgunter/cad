@@ -2,8 +2,11 @@
 id: expected-components-is-intent-outside-the-document
 kind: issue
 title: ChecksConfig::expected_components is intent stated outside the document
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-22
+branch: ux/connectedness
+pr: 9816
 ---
 
 
@@ -21,3 +24,11 @@ which the stage-5 work (FORK-S5C, assertions as the only acknowledgment
 vocabulary) is shaping. Found by FORK-S5C's designer A
 (`design/intent-s5-s5c-A.md` on branch `design/intent-s5-s5c-A`,
 "Off-question finding"); left for the fork's answer to place.
+
+## Closed (2026-12-22)
+
+`ChecksConfig::expected_components` and `CheckEvidence::StaleExpectation`
+are gone (Ev, PR 9153, 2026-12-14, decision 1). The expected count is
+derived from the document, and a count that is meant is an assertion in
+it, `assert(solids(x) = n)`, which the finding carries as a `Quieting`.
+A stale one is `Violated`, loud by itself.

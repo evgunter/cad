@@ -4,8 +4,9 @@ kind: issue
 title: STEP import refuses a ringed cylinder wall that the kernel builds and measures
 status: open
 opened: 2026-10-10
-priority: P3
+priority: P0
 cost: M
+refs: [step-import-refuses-a-ring-the-kernel-measures]
 ---
 
 
@@ -39,3 +40,8 @@ rest, with the outerness inference the planar path already runs; the
 prose in the three files then states what the gate admits.
 
 - 2026-11-02 — moved from FOREIGN to IMPORTGATE by `git mv` when FOREIGN merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and FOREIGN had fallen far under it).
+
+P0 on request in chat (2026-12-23): a hole or a boss in a cylinder wall is
+everyday geometry. The third-party files that refuse here are listed in
+`step-import-refuses-a-ring-the-kernel-measures`, which covers the other
+curved walls; one change may close both.

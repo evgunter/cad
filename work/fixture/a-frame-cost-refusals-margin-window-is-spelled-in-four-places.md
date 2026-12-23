@@ -19,3 +19,5 @@ PR 7131's cost rows each check that a refusal named a predicate with its margin'
 `geom_core::test_support` already holds `at_the_frame_cost_band` and `upper`, which every one of these suites can reach. Its natural home is beside them: one `upper_in(margin, (lo, hi))` or `escalated(cause, predicate, window)`, with the four callers moved onto it.
 
 Found by the review of PR 7402 (style Q1). (GREEN, U8)
+
+**2026-12-23 (`pcert/mirrored-images`).** The second spelling is gone: `pcurve_cache/frame_cost.rs` went with the pins it served.

@@ -2,7 +2,8 @@
 id: unproven-coincidence-finding-has-no-checks-window-budget-row
 kind: issue
 title: The checks-window census renders every CheckEvidence arm but UnprovenCoincidence, so its finding is held to no word budget
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-10-20
 priority: P4
 cost: E
@@ -31,3 +32,13 @@ a set difference over its rows (as `every_forwarded_arm_has_a_row`
 does), and a row for `UnprovenCoincidence` built from a fixture (the
 glue of two extrudes in `coincidence_door.rs` raises five) or a
 payload a test constructor exposes.
+
+## Closed
+
+`every_check_evidence_arm_has_a_row` holds `check_findings` to a roster
+of `CheckEvidence`, `AtRestEvidence` and `coincide::Recourse`, and
+`every_check_finding_has_a_headline_within_its_budget` holds each row's
+headline to `test_utils::refusal::HEADLINE_BUDGET`, its own words with
+each entity counted as one. `check_headlines_over_the_corpus` holds
+every finding of the corpus's documents to the same, and each entity to
+`ENTITY_BUDGET`.

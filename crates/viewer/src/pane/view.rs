@@ -63,7 +63,18 @@ impl ViewerBehavior<'_> {
         match self.session.path() {
             // A path, which nothing bounds, so `widgets::message`.
             Some(path) => crate::widgets::message(ui, format!("file: {}", path.display())),
-            None => ui.weak("unsaved document"),
+            None => {
+                let kept = self.session.kept();
+                let losses = crate::loss::losses(
+                    crate::loss::Goes::Document,
+                    kept,
+                    self.drafts,
+                    self.tools,
+                    crate::widgets::text_in_the_field(ui.ctx()).as_deref(),
+                    self.session.committed_doc(),
+                );
+                ui.weak(crate::loss::standing(kept, &losses))
+            }
         };
         if let Some(status) = self.status.as_ref() {
             ui.separator();
@@ -151,10 +162,7 @@ fn toggles_ui(
 
 /// A space as its toggle names it: as a sentence does, capitalised.
 fn space_label(doc: &Doc<ProfileProgram>, space: VarId) -> String {
-    crate::tools::capitalised(&crate::tree::said(
-        &pncad::document::Said(&doc.spoken_space(space), pncad::document::Speaker::of(doc))
-            .sentence(),
-    ))
+    crate::tools::capitalised(&crate::spaces::Stands::at(doc, space).name())
 }
 
 /// The camera's state as the View pane's two lines, read in the working
@@ -424,7 +432,7 @@ mod tests {
                 .said()
                 .clone()
         };
-        let name = crate::tree::node_label(&doc, extrude, &files);
+        let name = crate::nodes::node_label(&doc, extrude, &files);
         let at = crate::pane::headless::find(
             &crate::pane::headless::landed(|ui| {
                 toggles_ui(ui, &doc, &doc, &groups, label);

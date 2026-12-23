@@ -294,13 +294,11 @@ fn flushed_across_spaces(session: &DocSession, mut tool: PlacementEditor) -> Pla
 }
 
 /// **A `to` picked in another space is held, then "Into <space>" and
-/// the mate land as two steps** (Ev, `[ev]` PR 6600): the flush the door
-/// refuses lands nothing and is held; "Into" the wide box's space is a
-/// target change of its own, which lands alone, the copy's bundle as it
-/// was; the held flush is then made over it and lands as the second
-/// step, one `SetBundle` holding it.
+/// the mate land as one step**: the flush the door refuses lands nothing
+/// and is held; "Into" the wide box's space sets the target of the whole
+/// draft, which then passes, one `SetBundle` holding both.
 #[test]
-fn a_held_cross_space_mate_lands_after_into_its_space_in_two_steps() {
+fn a_held_cross_space_mate_lands_with_into_its_space_in_one_step() {
     let tol = Tol::witness();
     let (mut session, tool, copy) = small_placed_beside_wide("place-live-held", tol);
     let before = session.committed_doc().clone();
@@ -325,31 +323,22 @@ fn a_held_cross_space_mate_lands_after_into_its_space_in_two_steps() {
     tools
         .placement_mut()
         .expect("open")
-        .retarget_into(wide_space);
-    let into = offered(&session, tools.placement_mut().expect("open")).expect("the target passes");
+        .set_target(viewer::session::PlaceTarget::space(wide_space));
+    let into = offered(&session, tools.placement_mut().expect("open")).expect("both pass");
     assert!(
-        matches!(&into, SessionOp::SetBundle { placement, target, constraints, base }
+        matches!(&into, SessionOp::SetBundle { placement, target, constraints, .. }
             if *placement == copy
                 && *target == viewer::session::PlaceTarget::space(wide_space)
-                && *constraints == base.constraints),
-        "the target alone, the bundle as it was: {into:?}"
+                && constraints.iter().filter(|c| c.mate().is_some()).count() == 1),
+        "one SetBundle holding the target and the flush: {into:?}"
     );
-    assert!(landed(&mut session, &mut tools, into), "the target lands");
+    assert!(landed(&mut session, &mut tools, into), "it lands");
     assert_eq!(session.history().len(), states + 1, "as one undo step");
     assert_eq!(
         session.committed_doc().node_space(copy),
         Some(wide_space),
         "the copy is into the wide box's space"
     );
-    let flush =
-        offered(&session, tools.placement_mut().expect("open")).expect("the held flush passes");
-    assert!(
-        matches!(&flush, SessionOp::SetBundle { placement, constraints, .. }
-            if *placement == copy && constraints.iter().filter(|c| c.mate().is_some()).count() == 1),
-        "one SetBundle holding the flush the door refused: {flush:?}"
-    );
-    assert!(landed(&mut session, &mut tools, flush), "the flush lands");
-    assert_eq!(session.history().len(), states + 2, "the second undo step");
     let editor = tools.placement().expect("the editor stays open");
     assert!(editor.pending().is_none(), "nothing held once it passes");
     assert_eq!(
@@ -445,9 +434,9 @@ fn discard_drops_the_held_draft() {
 }
 
 /// **Undo takes back a held draft first**, as the profile editor's: a
-/// committed change stays, the held flush goes, and the tools answer the
-/// placement whose draft went (`Tools::undo_pending`, which the chrome
-/// spends an Undo on instead of stepping the history).
+/// committed change stays, the held flush goes, and the tools answer that
+/// they took it (`Tools::undo_pending`, which the chrome spends an Undo
+/// on instead of stepping the history).
 #[test]
 fn an_undo_spends_the_held_draft_not_the_committed_change() {
     let tol = Tol::witness();
@@ -462,9 +451,8 @@ fn an_undo_spends_the_held_draft_not_the_committed_change() {
     let states = session.history().len();
     let held = flushed_across_spaces(&session, tools.placement().expect("open").clone());
     *tools.placement_mut().expect("open") = held;
-    assert_eq!(
+    assert!(
         tools.undo_pending(session.committed_doc()),
-        Some(copy),
         "the undo is spent on the held draft"
     );
     let editor = tools.placement().expect("open");
@@ -472,10 +460,12 @@ fn an_undo_spends_the_held_draft_not_the_committed_change() {
         editor.rows().is_empty() && editor.pending().is_none(),
         "the flush went"
     );
-    assert!(!editor.holds_changes(), "nothing left to take back");
-    assert_eq!(
-        tools.undo_pending(session.committed_doc()),
-        None,
+    assert!(
+        editor.closing_loses().is_none(),
+        "nothing left to take back"
+    );
+    assert!(
+        !tools.undo_pending(session.committed_doc()),
         "the next undo is the history's"
     );
     assert_eq!(session.history().len(), states, "the history did not step");
@@ -484,6 +474,210 @@ fn an_undo_spends_the_held_draft_not_the_committed_change() {
         0.005,
         "the committed change stays"
     );
+}
+
+/// **The one leaving rule**: whichever way the placement editor closes
+/// over a held draft, the draft is let go of once and said, on the
+/// placement it was on, with why. A door that wrote the open tool past
+/// `Tools`'s one writer would say nothing here.
+#[test]
+fn every_way_out_of_a_held_draft_says_it() {
+    let tol = Tol::witness();
+    let (mut session, tool, copy) = small_placed_beside_wide("place-live-ways-out", tol);
+    let held = flushed_across_spaces(&session, tool);
+    let datum = SessionOp::AddDatum {
+        space: pncad::document::VarId::WORLD,
+        seat: None,
+    };
+    let made = session.perform(datum.clone()).made.expect("a datum");
+    session.pump();
+    let doc = session.committed_doc();
+    let edit = |placement| PlacementEditor::edit(doc, placement);
+    type Door<'a> = Box<dyn Fn(&mut Tools) + 'a>;
+    let doors: Vec<(&str, Door<'_>, &str)> = vec![
+        (
+            "its button",
+            Box::new(Tools::close),
+            "the editor was closed",
+        ),
+        (
+            "a tool's menu entry",
+            Box::new(|tools| tools.open(ToolKind::Boolean)),
+            "a tool was opened",
+        ),
+        (
+            "the profile-on-a-face entry",
+            Box::new(|tools| tools.open(ToolKind::ProfileOnFace)),
+            "a tool was opened",
+        ),
+        (
+            "a finding's assertion",
+            Box::new(|tools| tools.open_assertion(viewer::combine::AssertionTool::new())),
+            "a tool was opened",
+        ),
+        (
+            "edit placement on another node",
+            Box::new(|tools| assert!(tools.open_placement_or_news(edit(made)).is_none())),
+            "the editor was opened on another placement",
+        ),
+        (
+            "a finding's lead to the same placement",
+            Box::new(|tools| assert!(tools.open_placement_or_news(edit(copy)).is_none())),
+            "the editor was opened again",
+        ),
+        (
+            "a refused target held",
+            Box::new(|tools| {
+                let news = tools.hold_target(copy, viewer::session::PlaceTarget::NewSpace, doc);
+                assert!(news.is_none());
+            }),
+            "the editor was opened again",
+        ),
+        (
+            "a datum made",
+            Box::new(|tools| tools.datum_made(&datum, Some(made), doc)),
+            "the editor was opened on another placement",
+        ),
+        (
+            "a document replaced",
+            Box::new(Tools::document_replaced),
+            "the document changed under them",
+        ),
+    ];
+    let on = viewer::nodes::name_of(doc, copy);
+    for (door, leave, why) in &doors {
+        let mut tools = Tools::new();
+        tools.open_placement(held.clone());
+        assert!(!tools.has_dropped(), "{door}: nothing let go of yet");
+        leave(&mut tools);
+        let said: Vec<String> = tools
+            .take_dropped(None)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            said,
+            [format!(
+                "{on}: the changes pending in the placement editor were discarded — {why}"
+            )],
+            "{door}"
+        );
+
+        // The same door over an editor that holds nothing says nothing.
+        tools.open_placement(edit(copy).expect("a placement"));
+        let _ = tools.take_dropped(None);
+        leave(&mut tools);
+        assert!(
+            tools.take_dropped(None).is_empty(),
+            "{door}: nothing was held"
+        );
+    }
+}
+
+/// **What closing loses is what the document will not hold**: a change
+/// taken and still landing lands with the editor closed, a mate row
+/// nothing was picked for holds nothing, and a mate with one side picked
+/// is lost though the door was never asked for it.
+#[test]
+fn closing_loses_only_what_lands_nowhere() {
+    let tol = Tol::witness();
+    let (session, mut tool, copy) = small_placed_beside_wide("place-live-closing", tol);
+    assert!(tool.closing_loses().is_none(), "as loaded");
+    tool.add_mate(pncad::document::VarKind::Plane);
+    assert!(
+        tool.closing_loses().is_none(),
+        "a row nothing is picked for"
+    );
+    assert!(offered(&session, &mut tool).is_none());
+    assert!(tool.closing_loses().is_none(), "nor once it was offered");
+
+    let mut landing = PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
+    landing.type_value(Coord::slide(TargetAxis::X), common::len(0.005));
+    assert!(landing.closing_loses().is_some(), "typed, not yet offered");
+    assert!(offered(&session, &mut landing).is_some(), "it is taken");
+    assert!(landing.closing_loses().is_none(), "and lands by itself");
+    landing.type_value(Coord::slide(TargetAxis::Y), common::len(0.005));
+    assert!(
+        landing.closing_loses().is_some(),
+        "a change that waits on it is made nowhere"
+    );
+
+    let Selection::Face(top) = face_at(&session, [0.0, 0.0]) else {
+        unreachable!("a face pick")
+    };
+    assert!(tool.pick(session.doc(), top).is_none());
+    assert!(offered(&session, &mut tool).is_none(), "half a mate");
+    assert_eq!(
+        tool.closing_loses().map(viewer::nodes::Named::id),
+        Some(copy),
+        "the side picked is lost"
+    );
+}
+
+/// **A placement that moved or went under a held draft says what was
+/// lost with it**, by the one loss sentence and nothing beside it; under
+/// a draft that held nothing, a placement that went is said and one that
+/// moved is not, since the editor shows it as it is now.
+#[test]
+fn a_bundle_changed_under_a_held_mate_says_it_went() {
+    let tol = Tol::witness();
+    let (mut session, tool, copy) = small_placed_beside_wide("place-live-reload", tol);
+    let held = flushed_across_spaces(&session, tool.clone());
+    let on = viewer::nodes::name_of(session.committed_doc(), copy);
+    let left = |event: &viewer::tools::ToolNotice| {
+        use viewer::placement::PlacementEvent;
+        use viewer::tools::ToolNotice;
+        matches!(
+            event,
+            ToolNotice::Place(
+                PlacementEvent::Reloaded { .. } | PlacementEvent::PlacementGone { .. }
+            )
+        )
+    };
+    let mut elsewhere = tool.clone();
+    elsewhere.type_value(Coord::slide(TargetAxis::X), common::len(0.005));
+    let changed = offered(&session, &mut elsewhere).expect("a typed value passes");
+    for (what, op, why) in [
+        ("reloaded", changed, "the document changed under them"),
+        (
+            "deleted",
+            SessionOp::DeleteNode { node: copy },
+            "it is no longer in the document",
+        ),
+    ] {
+        let mut holding = Tools::new();
+        holding.open_placement(held.clone());
+        let mut quiet = Tools::new();
+        quiet.open_placement(tool.clone());
+        let out = session.perform(op);
+        assert!(out.refusal.is_none(), "{what}: {:?}", out.refusal);
+        session.pump();
+        let doc = session.committed_doc();
+        let events = holding.reconcile(doc, session.landed_pair());
+        assert!(!events.iter().any(left), "{what}: said once: {events:?}");
+        let said: Vec<String> = holding
+            .take_dropped(None)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            said,
+            [format!(
+                "{on}: the changes pending in the placement editor were discarded — {why}"
+            )],
+            "{what}"
+        );
+        let events = quiet.reconcile(doc, session.landed_pair());
+        assert_eq!(
+            events.iter().any(left),
+            what == "deleted",
+            "{what}: its own news: {events:?}"
+        );
+        assert!(
+            quiet.take_dropped(None).is_empty(),
+            "{what}: nothing was held"
+        );
+    }
 }
 
 /// **A change made while the last one lands is made over the bundle it
@@ -505,7 +699,10 @@ fn a_change_made_while_the_last_lands_is_made_over_it() {
     assert!(landed(&mut session, &mut tools, first), "x lands");
     assert_eq!(slide_of(session.committed_doc(), copy, TargetAxis::Y), 0.0);
     let editor = tools.placement_mut().expect("open");
-    assert!(editor.holds_changes(), "y is held over what x wrote");
+    assert!(
+        editor.closing_loses().is_some(),
+        "y is held over what x wrote"
+    );
     let second = offered(&session, editor).expect("y passes, over x");
     assert!(landed(&mut session, &mut tools, second), "y lands");
     let doc = session.committed_doc();

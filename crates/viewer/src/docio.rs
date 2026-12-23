@@ -34,15 +34,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use pncad::document::{
-    DocRef, DocumentId, PartResolver, PersistError, ProfileDoc, Recourse, ResolveFailure, Staged,
-    load,
+    ContentPin, DocRef, DocumentId, PartResolver, PersistError, ProfileDoc, Recourse,
+    ResolveFailure, Staged, load,
 };
 use pncad::geom_core::Tol;
 use pncad::workspace::{
-    HistoryArea, Missing, Replaces, Scan, VersionSource, Workspace, WorkspaceError,
+    HistoryArea, Missing, Replaces, Scan, Version, VersionSource, Workspace, WorkspaceError,
 };
 
 use crate::history::{History, HistoryNotice};
+use crate::page::HandedFile;
+use crate::platform::Folders;
 
 /// The viewer's document seam: part references resolve against **the
 /// opened file's own directory**, and nothing else.
@@ -135,24 +137,42 @@ impl PartResolver for DirResolver {
 /// holds its parts, so every reference refuses; saving the document
 /// beside its parts gives the session a [`DirResolver`] over them.
 #[derive(Debug)]
-pub struct NoFile;
+pub struct NoFile(Folders);
 
 impl NoFile {
-    /// The one `NoFile` seam every session shares. The evaluation's
-    /// memo is keyed by its seam's identity, and this seam answers
-    /// every reference the same way, so one identity serves all.
-    pub fn seam() -> Arc<dyn PartResolver> {
-        static SEAM: OnceLock<Arc<dyn PartResolver>> = OnceLock::new();
-        Arc::clone(SEAM.get_or_init(|| Arc::new(NoFile)))
+    /// The one `NoFile` seam every session with `folders` shares. The
+    /// evaluation's memo is keyed by its seam's identity, and this seam
+    /// answers every reference the same way, so one identity serves all.
+    pub fn seam(folders: Folders) -> Arc<dyn PartResolver> {
+        static ON_DISK: OnceLock<Arc<dyn PartResolver>> = OnceLock::new();
+        static NONE: OnceLock<Arc<dyn PartResolver>> = OnceLock::new();
+        let seam = match folders {
+            Folders::OnDisk => &ON_DISK,
+            Folders::None => &NONE,
+        };
+        Arc::clone(seam.get_or_init(|| Arc::new(NoFile(folders))))
     }
 }
 
 impl PartResolver for NoFile {
     fn resolve(&self, _: &DocRef, _: Tol) -> Result<ProfileDoc, ResolveFailure> {
-        Err(ResolveFailure::unresolved(format!(
+        Err(ResolveFailure::unresolved(no_file(self.0)))
+    }
+}
+
+/// What a part reads as where the document has no file, in a session with
+/// `folders`: a save beside its parts is the way through only where
+/// there is a folder to save into.
+pub fn no_file(folders: Folders) -> String {
+    match folders {
+        Folders::OnDisk => format!(
             "this document has no file, so no directory holds its parts. {}",
             Recourse("save it beside its parts")
-        )))
+        ),
+        Folders::None => format!(
+            "a browser tab has no folder, so nothing here holds this document's parts. {}",
+            Recourse("open its file in the desktop viewer, from the folder that holds them")
+        ),
     }
 }
 
@@ -183,7 +203,7 @@ impl core::fmt::Display for DocIoError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Read { message } => write!(f, "cannot read the file: {message}"),
-            Self::Persist { said, .. } => f.write_str(&crate::tree::said(said)),
+            Self::Persist { said, .. } => f.write_str(&crate::nodes::said(said)),
             Self::History(error) => write!(f, "{error}"),
         }
     }
@@ -202,15 +222,91 @@ impl core::error::Error for DocIoError {}
 /// for a file the document layer refuses, [`DocIoError::History`] for
 /// a head the shared validator refuses.
 pub fn open(path: &Path, tol: Tol) -> Result<(History, Option<HistoryNotice>), DocIoError> {
+    History::open(
+        HistoryArea::open(file_dir(path)),
+        document_at(path, tol)?,
+        tol,
+    )
+    .map_err(|e| DocIoError::History(Box::new(e)))
+}
+
+/// **Whether the file at `path` reads as a document**, with nothing
+/// opened.
+///
+/// # Errors
+///
+/// As [`open`], the history aside.
+pub fn reads(path: &Path, tol: Tol) -> Result<(), DocIoError> {
+    document_at(path, tol).map(|_| ())
+}
+
+/// The document the file at `path` holds.
+fn document_at(path: &Path, tol: Tol) -> Result<ProfileDoc, DocIoError> {
     let text = std::fs::read_to_string(path).map_err(|e| DocIoError::Read {
         message: e.to_string(),
     })?;
-    let doc = load(&text, tol).map_err(|error| DocIoError::Persist {
-        said: pncad::document::load_refusal_said(&text, &error, pncad::document::Labels::Kept),
+    loaded(&text, tol)
+}
+
+/// **The version of document `id` the file at `path` holds**, and
+/// `None` where no version of it can be read there.
+pub fn version_at(path: &Path, id: DocumentId, tol: Tol) -> Option<ContentPin> {
+    let doc = document_at(path, tol).ok()?;
+    (doc.id() == id)
+        .then(|| Version::of(&doc, tol).ok())?
+        .map(|version| version.pin())
+}
+
+/// The document `text` spells.
+fn loaded(text: &str, tol: Tol) -> Result<ProfileDoc, DocIoError> {
+    load(text, tol).map_err(|error| DocIoError::Persist {
+        said: pncad::document::load_refusal_said(text, &error, pncad::document::Labels::Kept),
         error: Box::new(error),
-    })?;
-    History::open(HistoryArea::open(file_dir(path)), doc, tol)
-        .map_err(|e| DocIoError::History(Box::new(e)))
+    })
+}
+
+/// **A document read from a file a browser handed over**
+/// ([`read_handed`]): read once, and held while a question about it
+/// stands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HandedDocument {
+    /// The file's name.
+    pub name: String,
+    /// What it holds.
+    pub doc: Arc<ProfileDoc>,
+}
+
+/// The document in a file a browser handed over.
+///
+/// # Errors
+///
+/// As [`open`], in its words: [`DocIoError::Read`] for bytes the
+/// browser could not read or that are not text, [`DocIoError::Persist`]
+/// for text the document layer refuses.
+pub fn read_handed(file: &HandedFile, tol: Tol) -> Result<HandedDocument, DocIoError> {
+    let read = |message| DocIoError::Read { message };
+    let bytes = file.bytes.as_ref().map_err(|said| read(said.clone()))?;
+    // The reader `open` reads a file through, so bytes that are not
+    // text are refused in one sentence.
+    let text = std::io::read_to_string(&**bytes).map_err(|e| read(e.to_string()))?;
+    Ok(HandedDocument {
+        name: file.name.clone(),
+        doc: Arc::new(loaded(&text, tol)?),
+    })
+}
+
+/// **The whole text of `doc`'s file**: byte for byte what [`save`]
+/// writes at its path, for a build that hands the file over instead.
+///
+/// # Errors
+///
+/// [`WorkspaceError::Save`], as [`save`] refuses a document the shared
+/// validator refuses.
+pub fn text(doc: &ProfileDoc, tol: Tol) -> Result<String, WorkspaceError> {
+    pncad::document::save(doc, tol).map_err(|error| WorkspaceError::Save {
+        id: doc.id(),
+        error: Box::new(error),
+    })
 }
 
 /// Write `doc` at `path` through the store of the folder the file

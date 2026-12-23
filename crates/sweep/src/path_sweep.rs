@@ -77,12 +77,10 @@
 //! axis is not parallel to the first turn's leaves the plane a path
 //! lies in ([`PathSweepError::NotPlanar`]).
 //!
-//! **A body whose distant legs meet builds.** No tier of the finish
-//! reads one solid's walls crossing each other, so a chain that comes
-//! back through itself returns a body that overlaps itself, as a loft
-//! along a spine past a full turn does
-//! (`work/lathe/self-overlapping-spines-build-and-validate.md` owns the
-//! gap); the suite's row of such a chain is pinned at that.
+//! **A body whose distant legs meet is refused at its finish**
+//! ([`PathSweepError::NotFinished`]): the at-rest gate asks whether a
+//! solid's walls cross each other, so a chain that comes back through
+//! itself does not finish.
 
 use geom_brep::WedgeRefusal;
 use geom_core::{Band, BandError, Decide, Indeterminate, Point3, Real, RigidMotion, Tol};
@@ -284,7 +282,7 @@ pub enum PathSweepError {
     SmoothJoinRefuted {
         /// The rim.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree ([`geom_brep::MixedStations`]).
         mixed: geom_brep::MixedStations,
     },
     /// The built body is not a finished body at its scalar.
@@ -443,7 +441,7 @@ impl PathSweepError {
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
                 "along the rim {edge}, {mixed}. {}",
-                geom_core::MOVE_RECOURSE
+                mixed.ending(geom_core::MOVE_RECOURSE, geom_core::KERNEL_DEFECT_ENDING)
             ),
             Self::NotFinished { findings } => {
                 write!(f, "the swept body is not a finished body: {findings}")
@@ -652,7 +650,10 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
     }
     let runs = extrude::loop_runs(profile, false, band)
         .map_err(|source| PathSweepError::Section { source })?;
-    if let Some(loop_index) = runs.iter().position(|r| profile::is_full_turn(&r.segs)) {
+    if let Some(loop_index) = runs
+        .iter()
+        .position(|r| profile::validate::is_full_turn(&r.segs))
+    {
         return Err(PathSweepError::FullTurnLoop { loop_index });
     }
     let slabs = slabs_of(profile, legs, band, tol)?;

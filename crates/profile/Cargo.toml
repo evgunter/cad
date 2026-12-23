@@ -45,11 +45,15 @@ probe = ["geom-core/probe"]
 geom-core = { path = "../geom-core" }
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+bvh = { path = "../bvh", features = ["test-support"] }
+dev-externals = { path = "../dev-externals" }
 # `test-support` for `geom_core::test_support::rigid`, the suites' door a
 # fixture plane held as numbers is minted at a lane scalar through.
 # `sym-revalue-testing` for `recorded_directions`' two-lanes row, which
 # records every decision a `Sym` lane takes at two valuations.
-geom-core = { path = "../geom-core", features = ["test-support", "sym-revalue-testing"] }
+geom-core = { path = "../geom-core", features = ["test-support", "sym-revalue-testing", "identity-pass-testing", "sym-profile-testing"] }
 # Self dev-dependency: turns `test-support` on for THIS crate's own
 # integration tests without exposing it to production dependents. Same
 # shape and same argument as sweep's, written out there: a
@@ -67,7 +71,7 @@ proptest = { workspace = true }
 # (tests/review_m2_pr2_consumers.rs) is the PR 4/PR 3 composition
 # dry-run: it lowers validated arc segments onto `geom` Circle
 # carriers; geom is acyclic here (it does not depend on profile).
-geom = { path = "../geom" }
+geom = { path = "../geom", features = ["test-support"] }
 
 # ONE test binary for the whole suite (see tests/all.rs). Each extra test
 # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.

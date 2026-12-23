@@ -99,6 +99,7 @@
 //! }
 //! ```
 
+use geom_core::scalar_map::MapScalar;
 use geom_core::spline::SpanLocate;
 use geom_core::{CertifiedBounds, Point2, Point3, Real, Vec2, Vec3};
 
@@ -125,7 +126,7 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 }
 
 macro_rules! value_views {
-    ($($family:ident: $($ty:ident)::+;)*) => {$(
+    ($($family:ident: $($ty:ident)::+ by $projected:path;)*) => {$(
         /// The family `Real::view` reads this type through.
         struct $family;
 
@@ -133,15 +134,16 @@ macro_rules! value_views {
             type At<S: Real> = $($ty)::+<S>;
 
             fn projected<S: Real>(x: &$($ty)::+<S>) -> $($ty)::+<S::Value> {
-                geom_core::scalar_map::MapScalar::projected(x)
+                $projected(x)
             }
         }
 
         impl<T: Real> $($ty)::+<T> {
             /// This geometry without its tangent: itself, borrowed, where
             /// the scalar carries none, and its projection at a dual
-            /// ([`geom_core::scalar_map::MapScalar::projected`]). Places
-            /// are evaluated on it.
+            /// ([`geom_core::scalar_map::MapScalar::projected`]; a
+            /// [`Curve3`]'s spline holds its own, and every view of it
+            /// reads that one). Places are evaluated on it.
             #[must_use]
             pub fn value_view(&self) -> geom_core::ValueView<'_, $($ty)::+<T::Value>> {
                 T::view::<$family>(self)
@@ -151,11 +153,11 @@ macro_rules! value_views {
 }
 
 value_views! {
-    CurveValues: crate::curves::Curve3;
-    SurfaceValues: crate::surfaces::Surface;
-    NurbsCurve2Values: crate::curves::NurbsCurve2;
-    NurbsCurve3Values: crate::curves::NurbsCurve3;
-    NurbsSurfaceValues: crate::surfaces::NurbsSurface;
+    CurveValues: crate::curves::Curve3 by Curve3::held_projection;
+    SurfaceValues: crate::surfaces::Surface by MapScalar::projected;
+    NurbsCurve2Values: crate::curves::NurbsCurve2 by MapScalar::projected;
+    NurbsCurve3Values: crate::curves::NurbsCurve3 by MapScalar::projected;
+    NurbsSurfaceValues: crate::surfaces::NurbsSurface by MapScalar::projected;
 }
 
 macro_rules! curve_places {

@@ -22,7 +22,7 @@ PR 6415 reads an edge lying in a planar face of its **own** solid, where a face 
 
 ## Fix
 
-First find a body that reaches these arms (a refusal measured, `memories/refusal-text-is-not-cause.md`). Then read `EdgeInFace` through `chord_on_edge`, and give the edge-edge arms the lens held against both sheets, or a typed refusal naming it.
+First find a body that reaches these arms (a refusal measured). Then read `EdgeInFace` through `chord_on_edge`, and give the edge-edge arms the lens held against both sheets, or a typed refusal naming it.
 
 Moved from RESTREAD to CONTACTHOLD on 2026-11-20, by `git mv`, when RESTREAD merged into CONTACTHOLD: RESTREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 

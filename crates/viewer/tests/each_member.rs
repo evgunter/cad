@@ -56,6 +56,11 @@ fn end_cap(body: RecipeNodeId) -> viewer::session::FaceSelection {
 /// refusal draws, labelled [`viewer::recourse::EACH_MEMBER`], whose op
 /// is answered.
 fn refused_offering_each(session: &mut DocSession, op: SessionOp) -> SessionOp {
+    refused_offering(session, op, viewer::recourse::EACH_MEMBER)
+}
+
+/// [`refused_offering_each`], the commit labelled `label`.
+fn refused_offering(session: &mut DocSession, op: SessionOp, label: &str) -> SessionOp {
     let before = session.committed_doc().clone();
     let out = session.perform(op);
     let refusal = out
@@ -78,16 +83,12 @@ fn refused_offering_each(session: &mut DocSession, op: SessionOp) -> SessionOp {
     );
     let commits = viewer::test_support::refusal_commits(&refusal);
     let labels: Vec<&str> = commits.iter().map(|c| c.label.as_str()).collect();
-    assert_eq!(
-        labels,
-        [viewer::recourse::EACH_MEMBER],
-        "the refusal offers each member alone"
-    );
+    assert_eq!(labels, [label], "the refusal offers each member alone");
     commits.into_iter().next().expect("one commit").op
 }
 
 /// **`op` lands, the binder the family `pattern` is yielded from
-/// yielding every output of the node it made**, which the tree shows
+/// yielding every output of the node it made**, which the graph shows
 /// evaluated; answers the made node.
 fn lands_in_the_binder(
     session: &mut DocSession,
@@ -122,12 +123,12 @@ fn lands_in_the_binder(
         eval.node_error(made).map(|e| &e.kind)
     );
     let row = session
-        .tree_rows()
+        .node_rows()
         .into_iter()
         .find(|row| row.id == made)
-        .expect("the tree shows the node the binder holds");
+        .expect("the graph shows the node the binder holds");
     assert!(
-        matches!(row.status, viewer::tree::RowStatus::Ok),
+        matches!(row.status, viewer::nodes::RowStatus::Ok),
         "its row reads Ok: {:?}",
         row.status
     );
@@ -139,8 +140,9 @@ fn lands_in_the_binder(
 fn member_bounds(session: &DocSession, node: RecipeNodeId, port: u8) -> Vec<([f64; 3], [f64; 3])> {
     let eval = session.evaluation().expect("landed");
     let family = eval
-        .result(node)
-        .and_then(editor_core::NodeResult::family)
+        .stand(node)
+        .ok()
+        .and_then(editor_core::Stand::family)
         .unwrap_or_else(|| panic!("{node:?} is one result per member"));
     family
         .bodies(port)
@@ -253,17 +255,20 @@ fn a_pattern_at_a_subtracts_kept_body_cuts_each_member() {
     let tol = Tol::witness();
     let (mut session, _body, pattern) = boxed_pattern(tol);
     // A box over member 0 alone, in a space of its own: the subtract
-    // places it into the family's space at the identity.
+    // places it into the family's space at the identity, and the offer
+    // says so.
     let cutter = common::xy_box_in(&mut session, [0.04, 0.04, 0.02]);
     session.pump();
-    let each = refused_offering_each(
+    let each = refused_offering(
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Subtract {
                 from: pattern.into(),
                 tool: vec![cutter.into()],
             },
+            relates: Vec::new(),
         },
+        "Each member: Place Extrude into the space of Extrude and subtract",
     );
     assert!(
         matches!(&each, SessionOp::EachMember(EachMember::Subtract { .. })),
@@ -352,6 +357,7 @@ fn a_subtract_of_a_profile_from_a_pattern_offers_nothing() {
                 from: pattern.into(),
                 tool: vec![profile.into()],
             },
+            relates: Vec::new(),
         },
     );
 }

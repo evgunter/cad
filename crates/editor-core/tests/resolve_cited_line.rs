@@ -13,8 +13,8 @@
 use crate::fixture::{desc, insert, len, slid};
 use crate::resolve_group_membership::{Placed, moved, placed};
 use editor_core::{
-    CancelToken, Diagnosis, EntityKind, Entry, EvalOptions, Evaluation, Node, ProfileDoc,
-    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate,
+    CancelToken, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, Resolution,
+    ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry, resolve::Diagnosis,
 };
 use geom_core::Tol;
 
@@ -210,7 +210,7 @@ fn a_vanished_piece_is_offered_the_pieces_of_its_line() {
                     name.path.as_slice(),
                     [
                         RoleSeg::From { read, .. },
-                        RoleSeg::Fragment(editor_core::Qualifier::Ends(_))
+                        RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))
                     ] if *read == from_read
                 )
                 && t2.lookup(name).is_none()
@@ -236,7 +236,7 @@ fn a_vanished_piece_is_offered_the_pieces_of_its_line() {
         .filter(|(name, _)| {
             name.kind == EntityKind::Edge
                 && matches!(name.path.as_slice(), [RoleSeg::From { read, of: inner }]
-                    if *read == from_read && matches!(inner.path.last(), Some(RoleSeg::Fragment(editor_core::Qualifier::Ends(_))))
+                    if *read == from_read && matches!(inner.path.last(), Some(RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))))
                         && inner.node == notched
                         && inner.path.first() == line.path.first())
         })

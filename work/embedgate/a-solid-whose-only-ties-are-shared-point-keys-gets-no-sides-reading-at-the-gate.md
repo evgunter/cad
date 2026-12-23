@@ -4,7 +4,7 @@ kind: issue
 title: census::confirm_only reads nothing when a solid holds no record, so a solid whose only in-solid ties are shared point keys gets no sides reading at the gate
 status: open
 opened: 2026-12-06
-priority: P2
+priority: P1
 cost: E
 refs: [a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate]
 ---
@@ -23,3 +23,7 @@ tier 3′ there. Under PR 8574's recommendation the gate reads sides at
 every tie, point keys included, so this becomes load-bearing when that
 lands; until then the embedding question reads such a pinch as a
 crossing anyway.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  the gate would pass a wrong-sided pinch unread, and DESIGN carries the
+  exception.

@@ -55,9 +55,8 @@
 
 use crate::common::approx::band;
 use geom_core::Tol;
-use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{Chain, ChainClosure};
+use sweep::blend::{BlendRequest, Chain, ChainClosure, run_battery};
 use sweep::test_support::keyed::dome;
 use sweep::test_support::{
     cube, dome_rims, n_arc_rims, resolved_links, walked_chains, walked_links, wedge_fill,

@@ -1210,7 +1210,7 @@ pub(crate) enum RebuildHold {
 pub(crate) struct RebuildRead {
     pub(crate) param: ParamWitness,
     pub(crate) sides: [(RecipeNodeId, u32); 2],
-    pub(crate) keys: [crate::ContentKey; 2],
+    pub(crate) keys: [crate::eval::ContentKey; 2],
 }
 
 impl ClearanceReport {

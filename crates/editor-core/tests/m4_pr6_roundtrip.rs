@@ -49,7 +49,11 @@ fn eval_fingerprint(label: &str, doc: &ProfileDoc) -> String {
          fingerprint comparison cannot see evaluation health):\n{}",
         bad.join("\n")
     );
-    format!("{:?}|{:?}|{:?}", ev.order, ev.nodes, ev.appearance)
+    let nodes: Vec<_> = ev
+        .stands()
+        .map(|(id, stand)| (id, stand, ev.node_error(id)))
+        .collect();
+    format!("{:?}|{:?}|{:?}", ev.order, nodes, ev.appearance)
 }
 
 /// The fewest documents the corpus registers: as many as it held when
