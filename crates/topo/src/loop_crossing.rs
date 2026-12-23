@@ -319,8 +319,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             return None;
         }
         let ends = a.shared_ends(b);
-        let (met, unread) =
-            crate::census::meet_unlogged_past(&a.span, &b.span, &ends, self.band);
+        let (met, unread) = crate::census::meet_unlogged_past(&a.span, &b.span, &ends, self.band);
         if let Some(fault) = unread {
             let cells = [Cell::Edge(a.edge), Cell::Edge(b.edge)];
             let named = format_args!("loop edges {:?} and {:?}", a.edge, b.edge);
@@ -349,7 +348,9 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         points
             .iter()
             // A point of the run inside both edges is no meeting of its own.
-            .filter(|m| !(run.is_some() && matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }))))
+            .filter(|m| {
+                !(run.is_some() && matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. })))
+            })
             .find_map(|m| self.meeting(a, b, m))
     }
 

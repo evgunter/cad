@@ -4,7 +4,7 @@ kind: issue
 title: tier 3's self-meeting arm skips a planar loop's spiric, NURBS and periodic edges, and every curved face's loops
 status: open
 opened: 2026-12-22
-priority: P3
+priority: P2
 cost: M
 refs: [tier3-never-checks-a-planar-loop-is-simple, validate-tier3-curved-boundary-containment]
 ---
@@ -22,6 +22,9 @@ region per face", states the rule for every face.
   runs on every planar face of every validated body. So a planar loop
   that crosses or touches itself along a spline profile edge or a torus
   section's spiric edge passes tier 3 with nothing handed to the gate.
+  Every extruded spline profile has two such caps, each read as if its
+  spline edges met nothing, against DESIGN's "Tier 3 never passes as
+  apart two parts of the boundary it cannot read": hence P2.
 - **Faces on curved surfaces.** The arm runs on planes alone.
   `validate-tier3-curved-boundary-containment` named that half and is
   closed (PR 6163, the region arm), which reads a loop's side and not

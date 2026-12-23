@@ -62,14 +62,24 @@ type Arc = (usize, Conic, (f64, f64));
 /// `ccw` or clockwise seen from `+z`.
 const fn circle(y: f64, r: f64, ccw: bool, x: f64) -> Conic {
     let (center, axes) = ((0.0, y), (r, r));
-    Conic { center, axes, ccw, x }
+    Conic {
+        center,
+        axes,
+        ccw,
+        x,
+    }
 }
 
 /// The ellipse of semi-axes `axes` about `(0, y)`, counter-clockwise from
 /// `+x`.
 const fn ellipse(y: f64, axes: (f64, f64)) -> Conic {
     let (center, ccw, x) = ((0.0, y), true, 1.0);
-    Conic { center, axes, ccw, x }
+    Conic {
+        center,
+        axes,
+        ccw,
+        x,
+    }
 }
 
 /// A sheet on the `z = 0` plane: two faces whose loops run around
@@ -544,17 +554,23 @@ fn lune_from_a_corner(other: (f64, f64), rise: f64) -> (Vec<(f64, f64)>, Vec<Arc
     let y = (-q + (q * q - 4.0 * p * r).sqrt()) / (2.0 * p);
     let x = 2.0 * (1.0 - y * y).sqrt();
     let own = (y.atan2(x / 2.0), 2.07);
-    let (from, to) = (2.0, ((y - y0) / b).atan2(x / a));
+    let (from, to) = (2.2, ((y - y0) / b).atan2(x / a));
     let at = |(a, b): (f64, f64), y0: f64, t: f64| (a * t.cos(), y0 + b * t.sin());
-    let back = Conic { ccw: false, ..ellipse(y0, other) };
+    let back = Conic {
+        ccw: false,
+        ..ellipse(y0, other)
+    };
     (
         vec![(x, y), at((2.0, 1.0), 0.0, own.1), at(other, y0, from)],
-        vec![(0, ellipse(0.0, (2.0, 1.0)), own), (2, back, (2.0 * PI - from, 2.0 * PI - to))],
+        vec![
+            (0, ellipse(0.0, (2.0, 1.0)), own),
+            (2, back, (2.0 * PI - from, 2.0 * PI - to)),
+        ],
     )
 }
 
-/// A finger whose corner `(2, 0)` stands on a slab's sloped top (edge 5,
-/// or, `split`, a corner of its own there, vertex 6), its underside a
+/// A finger whose corner `(2, 0)` stands on a slab's sloped top (edge 4,
+/// or, `split`, a corner of its own there, vertex 5), its underside a
 /// spline from `(0, 0)` (edge 0).
 fn splined_finger(split: bool) -> (Body<f64>, Vec<VertexKey>, Vec<EdgeKey>) {
     let mut outline = vec![
@@ -577,93 +593,249 @@ fn splined_finger(split: bool) -> (Body<f64>, Vec<VertexKey>, Vec<EdgeKey>) {
     (body, v, e)
 }
 
-#[test]
-fn zz_probe() {
-    fn show<T: Scalar>(label: &str, body: &Body<T>) {
-        let (words, touches) = arm(body);
-        let words: Vec<String> = words
-            .iter()
-            .map(|w| {
-                let w = format!("{w:?}");
-                w[..w.len().min(330)].to_string()
-            })
-            .collect();
-        println!("== {label}: touches {touches:?}");
-        for w in words {
-            println!("    {w}");
-        }
-    }
-    let eps = tol().eps();
-    for (name, other) in [("circle", (2.0, 2.0)), ("ellipse", (1.9, 1.7))] {
-        for k in [0.0, 0.3, 0.5, 1.0, 3.0, 10.0, 20.0, 50.0, 100.0, 1e6, -0.3, -1.0, -1.5, -3.0, -10.0, -20.0, -50.0, -100.0, -1e6] {
-            let (o, a) = lune_from_a_corner(other, k * eps);
-            show(&format!("lune {name} {k} f64"), &sheet_at::<f64>(&o, &a).0);
-            show(&format!("lune {name} {k} Interval"), &sheet_at::<Interval>(&o, &a).0);
-        }
-    }
-    show("splined", &splined_finger(false).0);
-    show("splined split", &splined_finger(true).0);
-    let (mut body, v, _) = splined_finger(true);
-    one_key(&mut body, [v[1], v[5]]);
-    show("splined one key", &body);
-    // a spur down onto the slab
-    let spur = [(0.0, 0.0), (8.0, 0.0), (8.0, 6.0), (3.0, 6.0), (3.0, 2.0), (3.0, 5.0), (7.0, 5.0), (7.0, 2.0), (0.0, 2.0)];
-    show("spur", &sheet(&spur, &[]).0);
-    // osculating
-    for th0 in [PI / 4.0, FRAC_PI_2, 0.0] {
-        for sc in [1.0, 1.0 + 1e-9, 1.0 + 1e-6, 1.001, 0.999, 0.8, 1.3] {
-            let (o, a) = osculating(th0, sc);
-            show(&format!("osc {th0} {sc}"), &sheet(&o, &a).0);
-        }
-    }
-    // tangent tip on a dome, tilted
-    for tilt in [0.0, 0.3, 1.0, 2.0, 3.0, 5.0, 9.0, 20.0, 1e6, -0.3, -1.0, -2.0, -3.0, -5.0, -9.0, -20.0, -1e6] {
-        let o = [(-3.0, -1.0), (5.0, -1.0), (5.0, 4.0), (1.0, 3.0), (0.0, 1.0), (4.0, 1.0 + 4.0 * tilt * eps), (4.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (-3.0, 0.0)];
-        show(&format!("tantip {tilt}"), &sheet(&o, &[(7, circle(0.0, 1.0, true, 1.0), (0.0, PI))]).0);
-    }
-    // a lens sharing both ends
-    for s in [1e-1_f64, 1e-3, 1e-5, 1e-6, 1e-7, 3e-8] {
-        let r = (1.0 + s * s) / (2.0 * s);
-        let h = (1.0_f64 / r).asin();
-        let o = [(-1.0, 0.0), (1.0, 0.0)];
-        let _ = o;
-        let o = [(1.0, 0.0), (0.0, -3.0), (-1.0, 0.0)];
-        // edge 2 is the line from (-1,0) to (1,0)?  take the arc back
-        let _ = (r, h, o);
-        let t = [(-1.0, 0.0), (0.0, s), (1.0, 0.0), (0.5, 0.0)];
-        let _ = t;
-        // chord and arc: outline two vertices
-        let (b, _, _) = sheet(&[(-1.0, 0.0), (1.0, 0.0), (0.0, 3.0)], &[(0, circle(s - r, r, false, -1.0), (FRAC_PI_2 - h, FRAC_PI_2 + h))]);
-        show(&format!("flat arc under a triangle {s}"), &b);
-    }
-}
-
-/// `osculating` at the ellipse's parameter `th0`: its arc, and the arc of
-/// a circle tangent to it there, of `scale` times its osculating circle's
-/// radius, on edges that share no end.
-fn osculating(th0: f64, scale: f64) -> (Vec<(f64, f64)>, Vec<Arc>) {
-    let (s, c) = th0.sin_cos();
-    let p = (2.0 * c, s);
-    let ctr = (1.5 * c * c * c, -3.0 * s * s * s);
-    let ctr = (p.0 + (ctr.0 - p.0) * scale, p.1 + (ctr.1 - p.1) * scale);
-    let r = (p.0 - ctr.0).hypot(p.1 - ctr.1);
-    let al = (p.1 - ctr.1).atan2(p.0 - ctr.0);
-    let at = |a: f64| (ctr.0 + r * a.cos(), ctr.1 + r * a.sin());
-    let own = |t: f64| (2.0 * t.cos(), t.sin());
-    let back = Conic { center: ctr, ..circle(0.0, r, false, 1.0) };
-    (
-        vec![own(th0 - 0.6), own(th0 + 0.6), at(al + 0.4), at(al - 0.4)],
-        vec![
-            (0, ellipse(0.0, (2.0, 1.0)), (th0 - 0.6, th0 + 0.6)),
-            (2, back, (2.0 * PI - al - 0.4, 2.0 * PI - al + 0.4)),
-        ],
-    )
-}
-
 /// Puts the second vertex on the first's point key.
 fn one_key(body: &mut Body<f64>, [keep, gone]: [VertexKey; 2]) {
     let point = body.get_vertex(keep).unwrap().point;
     let orphan = body.get_vertex(gone).unwrap().point;
     body.vertices.get_mut(gone).unwrap().point = point;
     body.points.remove(orphan);
+}
+
+/// Both faces refuse once, each undecided on two of `among`, for a reason
+/// `why` holds.
+#[track_caller]
+fn undecided<T: Scalar>(
+    label: &str,
+    body: &Body<T>,
+    among: &[Cell],
+    why: impl Fn(&SelfMeetingUnread) -> bool,
+) {
+    let (words, _) = arm(body);
+    assert_eq!(words.len(), 2, "{label}: one refusal per face: {words:?}");
+    for word in &words {
+        assert!(
+            matches!(
+                word,
+                ValidationError::LoopSelfMeetingUndecided { parts, why: got, .. }
+                    if parts.iter().all(|part| among.contains(part)) && why(got)
+            ),
+            "{label}: undecided on {among:?}: {word:?}"
+        );
+    }
+}
+
+/// **Two edges from one corner that near each other again far from it**
+/// are read there as two that share nothing: in band, whether they meet
+/// is undecided and refuses; touching they touch, and past the band they
+/// cross or stand apart. The corner itself is no such place: an arc
+/// beside its own neighbour stands within the band of it.
+fn a_corners_two_arcs_meeting_again<T: Scalar>(scalar: &str) {
+    let eps = tol().eps();
+    // A circle, and an ellipse no circle: the two arms that read a pair of
+    // coplanar conics.
+    for (name, other) in [("circle", (2.0, 2.0)), ("ellipse", (1.9, 1.7))] {
+        let at = |rise: f64| {
+            let (outline, arcs) = lune_from_a_corner(other, rise);
+            let (body, _, e) = sheet_at::<T>(&outline, &arcs);
+            (
+                format!("{name} at {scalar}, rise {rise}"),
+                body,
+                [e[0], e[2]],
+            )
+        };
+        for k in [0.5, 1.0, 3.0, 10.0, -1.5, -3.0, -10.0, -20.0] {
+            let (label, body, arcs) = at(k * eps);
+            undecided(&label, &body, &arcs.map(Cell::Edge), |why| {
+                matches!(
+                    why,
+                    SelfMeetingUnread::Escalated(_) | SelfMeetingUnread::Unread(_)
+                )
+            });
+        }
+        let (label, body, [a, b]) = at(0.0);
+        let side = None;
+        touches(
+            &label,
+            &body,
+            &[CensusContact::EdgeEdgeCross { a, b, side }],
+        );
+        let (label, body, arcs) = at(1e-3);
+        crosses(&label, &body, &arcs.map(Cell::Edge));
+        touches("clear", &at(-1e-3).1, &[]);
+    }
+}
+
+#[test]
+fn a_corners_two_arcs_meeting_again_at_f64() {
+    a_corners_two_arcs_meeting_again::<f64>("f64");
+}
+
+#[test]
+fn a_corners_two_arcs_meeting_again_at_interval() {
+    a_corners_two_arcs_meeting_again::<Interval>("Interval");
+}
+
+/// **A side not read** refuses `Unsided`: a corner beside a spline on the
+/// interior of an edge, on another vertex there, and on another vertex of
+/// its own point key, where the corner arm is silent; and a spur's tip,
+/// whose two sides leave along one line.
+#[test]
+fn a_side_not_read() {
+    let unsided = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Unsided);
+    let (body, v, e) = splined_finger(false);
+    let among = [Cell::Vertex(v[1]), Cell::Edge(e[4])];
+    undecided("on the slab's edge", &body, &among, unsided);
+    let (mut body, v, _) = splined_finger(true);
+    let among = [v[1], v[5]].map(Cell::Vertex);
+    undecided("on its vertex", &body, &among, unsided);
+    one_key(&mut body, [v[1], v[5]]);
+    undecided("on one point key", &body, &among, unsided);
+
+    let spur = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (3.0, 6.0),
+        (3.0, 2.0),
+        (3.0, 5.0),
+        (7.0, 5.0),
+        (7.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let (body, v, e) = sheet(&spur, &[]);
+    undecided(
+        "the spur",
+        &body,
+        &[Cell::Vertex(v[4]), Cell::Edge(e[7])],
+        unsided,
+    );
+}
+
+/// A dome, `arc` over the slab's top from `(a, 0)` to `(−a, 0)` with its
+/// top at `(0, 1)` (edge 7), and an arm whose tip stands there (vertex 4),
+/// its far side leaving the tip along `x` to `to` (edge 4).
+fn tip_on_a_dome(a: f64, to: (f64, f64)) -> [(f64, f64); 10] {
+    [
+        (-3.0, -1.0),
+        (5.0, -1.0),
+        (5.0, 4.0),
+        (1.0, 3.0),
+        (0.0, 1.0),
+        to,
+        (to.0, 0.0),
+        (a, 0.0),
+        (-a, 0.0),
+        (-3.0, 0.0),
+    ]
+}
+
+/// **A side leaving along the tangent of the edge its corner stands on**
+/// is placed by how the two curve apart there, whatever in-band angle it
+/// leaves at: the tip touches its dome, on both faces alike. Along the
+/// dome's own osculating circle the two curve alike, and how they part is
+/// undecided: `Tied`, on the face whose walk meets the tip's other side
+/// first; the other reads the two arcs first, and does not decide whether
+/// they meet again.
+#[test]
+fn a_side_along_the_tangent_it_stands_on() {
+    let eps = tol().eps();
+    let dome = (7, circle(0.0, 1.0, true, 1.0), (0.0, PI));
+    for k in [0.0, 0.3, 1.0, 2.0, 3.0, -0.3, -1.0, -2.0, -3.0] {
+        let outline = tip_on_a_dome(1.0, (4.0, 1.0 + 4.0 * k * eps));
+        let (body, v, e) = sheet(&outline, &[dome]);
+        let (vertex, edge) = (v[4], e[7]);
+        let on = CensusContact::VertexOnEdge { vertex, edge };
+        touches(&format!("tilted {k} ε"), &body, &[on]);
+    }
+
+    // The ellipse of semi-axes 2 and 1 curves as the circle of radius 4 at
+    // its top, and stands under it past it.
+    let to = (4.0 * 0.6_f64.sin(), 4.0 * 0.6_f64.cos() - 3.0);
+    let along = circle(-3.0, 4.0, false, -1.0);
+    let arcs = [
+        (4, along, (FRAC_PI_2, FRAC_PI_2 + 0.6)),
+        (7, ellipse(0.0, (2.0, 1.0)), (0.0, PI)),
+    ];
+    let (body, v, e) = sheet(&tip_on_a_dome(2.0, to), &arcs);
+    let among = [Cell::Vertex(v[4]), Cell::Edge(e[7]), Cell::Edge(e[4])];
+    undecided("osculating", &body, &among, |_| true);
+    let words = arm(&body).0;
+    assert!(
+        words.iter().any(|word| {
+            matches!(
+                word,
+                ValidationError::LoopSelfMeetingUndecided {
+                    why: SelfMeetingUnread::Tied(crate::TieRefused::CurveAlike),
+                    ..
+                }
+            )
+        }),
+        "osculating: {words:?}"
+    );
+}
+
+/// **A hole's loop is read as an outline is**: the notch as a hole in a
+/// square, once reaching the hole's far side and once through it, read on
+/// the square's ring and on the face that covers it.
+#[test]
+fn a_holes_loop() {
+    let holed = |rim: &[(f64, f64)]| {
+        let (mut body, _, e) = sheet(&[(-9.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)], &[]);
+        let at = body.get_edge(e[0]).unwrap().he_plus;
+        let rim: Vec<_> = rim.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect();
+        let ops = crate::test_support_fixtures::plant_ring_face(&mut body, at, &rim, tol());
+        let corners: Vec<VertexKey> = core::iter::once(ops.strut.vertex)
+            .chain(ops.rim.iter().map(|m| m.vertex))
+            .collect();
+        let edges: Vec<EdgeKey> = ops.rim.iter().map(|m| m.edge).collect();
+        (body, ops.kill.ring, corners, edges)
+    };
+    let (body, _, v, e) = holed(&NOTCH);
+    let (vertex, edge) = (v[3], e[0]);
+    let on = CensusContact::VertexOnEdge { vertex, edge };
+    touches("the hole's notch", &body, &[on]);
+    let (body, ring, v, e) = holed(&THROUGH);
+    let among = [Cell::Vertex(v[3]), Cell::Vertex(v[5]), Cell::Edge(e[0])];
+    crosses("the hole's notch run through", &body, &among);
+    let named = |word: &ValidationError| matches!(word, ValidationError::LoopCrossesItself { r#loop, .. } if *r#loop == ring);
+    assert!(arm(&body).0.iter().any(named), "the ring's own loop");
+}
+
+/// **A census reading a body whole finds each touch tier 3 hands on**, as
+/// a door that leaves the touches to its census relies on (a `⊔`'s,
+/// `AtRestBody::validate_assembled`; the marks pass before tier 3′'s): a
+/// vertex on an edge, two vertices, and a run, of one cap's own loop. The
+/// tangent point of two rims is `sweep`'s `face_face_touch` row.
+#[test]
+fn the_census_finds_each_touch() {
+    let mut split = tip_on_a_slab(0.0);
+    // The slab's own corner there is no straight joint, which check 11
+    // refuses.
+    split.splice(8.., [(3.0, 2.0), (0.0, 1.0)]);
+    let mut foot = tip_on_a_slab(0.0);
+    foot.insert(5, (5.0, 2.0));
+    foot[6] = (5.0, 5.0);
+    for (label, profile) in [
+        ("the tip", tip_on_a_slab(0.0)),
+        ("the notch", NOTCH.to_vec()),
+        ("two vertices", split),
+        ("the foot", foot),
+    ] {
+        let body = prism::<f64>(&profile, 1.0, tol()).body;
+        let (words, touches) = arm(&body);
+        assert_eq!(words, vec![], "{label}");
+        assert!(touches.len() >= 2, "{label}: one a cap: {touches:?}");
+        let found = crate::validate_pseudomanifold(&body, &crate::ContactRecords::default(), tol())
+            .expect_err("unrecorded touches");
+        let found: Vec<_> = found
+            .iter()
+            .filter_map(|e| match e {
+                ValidationError::UnrecordedContact { contact, .. } => Some(contact),
+                _ => None,
+            })
+            .collect();
+        for touch in &touches {
+            assert!(found.contains(&touch), "{label}: {touch:?} among {found:?}");
+        }
+    }
 }

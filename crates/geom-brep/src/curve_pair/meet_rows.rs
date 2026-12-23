@@ -3630,3 +3630,42 @@ fn a_segment_across_both_branches_of_an_ellipse_is_never_read_as_one_meeting() {
         }
     }
 }
+
+/// **A refusal says where it could not read**
+/// ([`super::MeetRefusal::past_ends`]). Two arcs from one point that near
+/// each other again far from it, in band there: past the end they share
+/// the second place is still unread. Two arcs in band of each other all
+/// along from the point they share: nothing past that end is. The same
+/// refusal, asked past no end, is its first fault.
+#[test]
+fn a_refusal_past_a_shared_end_is_what_is_unread_elsewhere() {
+    use super::SpanEnd::Start;
+    let ellipse = |y: f64, a: f64, b: f64| flat_ellipse([0.0, y], [1.0, 0.0], a, b);
+    let circle = |y: f64, r: f64| circle([0.0, y, 0.0], [0.0, 0.0, 1.0], r);
+    let read = |a: &Carried, b: &Carried| {
+        let (a, b) = (Span::new(&a.0, a.1), Span::new(&b.0, b.1));
+        let refusal = meet(&a, &b, band()).expect_err("in band somewhere");
+        assert_eq!(refusal.past_ends(&a, &b, &[]), Some(refusal.fault));
+        refusal.past_ends(&a, &b, &[(Start, Start)])
+    };
+
+    // `x²/4 + y² = 1` and the circle of radius 2 whose top stands `rise`
+    // over the ellipse's at `(0, 1)`, both from their lower meeting.
+    for rise in [3e-9_f64, -3e-9] {
+        let c = rise - 1.0;
+        // `4(1 − y²) = 4 − (y − c)²`, the lower root.
+        let y = (-2.0 * c - 4.0 * c.abs()) / 6.0;
+        let x = 2.0 * (1.0 - y * y).sqrt();
+        let own = (ellipse(0.0, 2.0, 1.0), (y.atan2(x / 2.0), 2.0));
+        let round = (circle(c, 2.0), ((y - c).atan2(x), 2.0));
+        assert!(read(&own, &round).is_some(), "rise {rise}: the far place");
+    }
+
+    // The ellipse of semi-axes 10 and 1 from the end of its minor axis,
+    // and a circle curving `1e-8` more, in band of it for 0.02 or more.
+    let from = 1.5 * PI;
+    let own = (ellipse(1.0, 10.0, 1.0), (from, from + 0.5));
+    let r = 1.0 / (0.01 + 1e-8);
+    let round = (circle(r, r), (from, from + 0.05));
+    assert_eq!(read(&own, &round), None, "only beside the shared end");
+}

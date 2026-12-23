@@ -138,7 +138,11 @@ pub(crate) fn leaving_inside<T: Decide>(
     let (deriv, deriv2) = (carrier.deriv(t), carrier.deriv2(t));
     let out = |he| {
         let plus = record.he_plus == he;
-        let (deriv, ahead) = if plus { (deriv, (t, t1)) } else { (-deriv, (t0, t)) };
+        let (deriv, ahead) = if plus {
+            (deriv, (t, t1))
+        } else {
+            (-deriv, (t0, t))
+        };
         (
             Leaving::out((he, edge, plus), [deriv, deriv2], (carrier, ahead)),
             deriv,

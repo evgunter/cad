@@ -1081,6 +1081,21 @@ fn a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes(
             "{label}: the rim's touch on the plate's edge: {findings:?}"
         );
         let r = bridged_rod(0.0, rod_first, true);
+        // The census reads the same tangent point of one face's boundary
+        // where nothing states it, as a door that leaves tier 3's touches
+        // to its census relies on.
+        let whole = topo::validate_pseudomanifold(&r.body, &topo::ContactRecords::default(), tol())
+            .unwrap_err();
+        for finding in &findings {
+            let topo::ValidationError::UnrecordedContact { contact, .. } = finding else {
+                unreachable!("matched above")
+            };
+            assert!(
+                whole.iter().any(|e| matches!(e,
+                    topo::ValidationError::UnrecordedContact { contact: c, .. } if c == contact)),
+                "{label}: the census finds {contact:?} too: {whole:?}"
+            );
+        }
         let errors =
             topo::validate_pseudomanifold(&r.body, &less_face_face(&r), tol()).unwrap_err();
         let found: Vec<_> = errors
