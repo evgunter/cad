@@ -148,6 +148,8 @@ mod landing_gathers;
 mod lands_unplaced;
 #[path = "leaving.rs"]
 mod leaving;
+#[path = "leaving_review.rs"]
+mod leaving_review;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
