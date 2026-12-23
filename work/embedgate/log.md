@@ -1431,3 +1431,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 23:09Z **Strip rule, form 3 builds.** 87% of form 2's saving is on pairs that share two edges, the near-graze's whole saving with it, so it clears the bar. Fires only there; full guard running; one lost verdict ends it.
 
 2026-12-23 23:09Z **Edges in a cylinder's wall, diagnosed; both local.** (2) An edge leaving a face across its rim: the recorded edge–edge meeting becomes the slit's end; frees `the_sweep_subset_ships_no_bad_body` whole. Go, **M, one full review**, on 10236. (1) An edge along a cylinder's ruling, material outside: the plane slit's reading as it stands; after 10042 and 10239; an edge of a wedge wholly in the material reads `Embedded`, so it rests on the sides reading, to be pinned. (3) One cylinder face holding two tied edges on one ruling: trace only.
+
+2026-12-23 23:11Z **PR 10028's kernel job read:** 64 reds over three ε, all placed. Four came up unplaced by the script and are two rows on file (the cubic net's straight edge; the prism unfinished at 1e-6). Merge with the gate's tip building here; it merges on that.
