@@ -1127,7 +1127,9 @@ pub(crate) fn sliver_of<T: Decide>(
 ) -> Option<WedgeEscalation> {
     let (read, log) = geom_core::k_stats::detached(|| {
         stations.iter().find_map(|(sample, station, faces)| {
-            crate::parting::sliver_at(*faces, station, reach, band).map(|cause| (*sample, cause))
+            crate::parting::sliver_at(*faces, station, reach, band)
+                .err()
+                .map(|cause| (*sample, cause))
         })
     });
     geom_core::k_stats::splice_superseded(log);

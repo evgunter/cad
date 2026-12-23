@@ -297,32 +297,37 @@ pub(crate) fn decide_parting<T: Decide>(
 /// **A station that is no tangency's**, as the refusal it reads: the
 /// parting Zero from above and the sine at the faces' arm, from below,
 /// off zero, a joint drawn just off tangent. In band the sine's own
-/// refusal, past it the straddle of the two readings. `None` where they
-/// do not read so.
+/// refusal, past it the straddle of the two readings.
 pub(crate) fn sliver_at<T: Decide>(
     faces: [FaceJet<'_, T>; 2],
     station: &Station<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Option<Indeterminate> {
+) -> Result<(), Indeterminate> {
     let p = station.point();
     let [n1, n2] = faces.map(|f| f.normal(p));
     let sin = n1.cross(n2).norm() / (n1.norm() * n2.norm());
     let bend = AcrossBend::along(faces, p, station.tangent(), sin);
-    let (parting, _) = decide_parting(sin, bend, reach, Some(station), band).ok()?;
+    let Ok((parting, _)) = decide_parting(sin, bend, reach, Some(station), band) else {
+        return Ok(());
+    };
+    if parting.sign != Sign::Zero {
+        return Ok(());
+    }
     let arm = faces
         .into_iter()
         .fold(reach, |reach, f| reach.folded(f.arm(p)))
         .below();
-    if parting.sign != Sign::Zero {
-        return None;
+    let angle = decide_reported(DIHEDRAL_WEDGE_ROWS.name, Margin::levered(sin, arm), band)?;
+    if angle.sign == Sign::Positive {
+        return Err(geom_core::k_stats::straddle(
+            DIHEDRAL_WEDGE_ROWS.straddle,
+            parting,
+            angle,
+            band,
+        ));
     }
-    match decide_reported(DIHEDRAL_WEDGE_ROWS.name, Margin::levered(sin, arm), band) {
-        Err(cause) => Some(cause),
-        Ok(angle) => (angle.sign == Sign::Positive).then(|| {
-            geom_core::k_stats::straddle(DIHEDRAL_WEDGE_ROWS.straddle, parting, angle, band)
-        }),
-    }
+    Ok(())
 }
 
 #[cfg(test)]
