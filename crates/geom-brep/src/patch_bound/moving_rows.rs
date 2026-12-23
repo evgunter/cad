@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::cast_precision_loss)]
 
 use super::*;
-use geom_core::{Point3, Real as _, Vec3};
+use geom_core::{Point3, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 /// A clamped knot vector over `[0, 1]` of degree one to three, with up to

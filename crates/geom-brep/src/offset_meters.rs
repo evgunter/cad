@@ -1897,9 +1897,8 @@ mod tests {
         )
         .unwrap();
         let cells = ChartArmCells::spans(&moving).unwrap();
-        let [cell] = &cells.cells[..] else {
-            panic!("one span, one cell")
-        };
+        assert_eq!(cells.cells.len(), 1, "one span, one cell");
+        let cell = &cells.cells[0];
         for p in [
             [-0.5, 0.5, 0.0],
             [1.5, 0.5, 0.0],
