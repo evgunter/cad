@@ -166,6 +166,10 @@ mod one_mate;
 mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
+#[path = "review_9783.rs"]
+mod review_9783;
+#[path = "review_9783_delta.rs"]
+mod review_9783_delta;
 #[path = "review_bundle_editor_r2.rs"]
 mod review_bundle_editor_r2;
 #[path = "review_intent_e_r1.rs"]
@@ -219,6 +223,8 @@ mod prefs;
 mod probe_6356;
 #[path = "product_door.rs"]
 mod product_door;
+#[path = "product_group.rs"]
+mod product_group;
 #[path = "profile_draw.rs"]
 mod profile_draw;
 #[path = "profile_edit.rs"]
@@ -289,6 +295,8 @@ mod takeovers;
 mod theme;
 #[path = "tree_badges.rs"]
 mod tree_badges;
+#[path = "trials.rs"]
+mod trials;
 #[path = "undo_tree.rs"]
 mod undo_tree;
 #[path = "view_toggles.rs"]
@@ -303,3 +311,7 @@ mod whole_rim_pick;
 test_utils::every_suite_file_is_aggregated!();
 #[path = "source_readers.rs"]
 mod source_readers;
+#[path = "spaces.rs"]
+mod spaces;
+#[path = "spaces_review.rs"]
+mod spaces_review;

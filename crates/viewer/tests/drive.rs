@@ -542,7 +542,10 @@ mod missed_pick_bounds {
         // Beside the plate's central hole, on its material.
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
-        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
+        assert!(
+            dump.contains("member 1: the copy of "),
+            "the premise: {dump}"
+        );
         assert!(!dump.contains("no pick taken"), "the pick retired the line");
         assert_eq!(
             driver.viewport(),
@@ -587,7 +590,10 @@ mod missed_pick_bounds {
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
         // A pick on the plate's copy seats the copy (Ev, PR 6353).
-        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
+        assert!(
+            dump.contains("member 1: the copy of "),
+            "the premise: {dump}"
+        );
         assert!(!dump.contains("no pick taken"), "{dump}");
     }
 }
@@ -649,7 +655,7 @@ mod inspector_surfaces {
             "the premise: the pick placed it, and the placement is selected"
         );
         let dump = d.dump();
-        assert!(dump.contains("editing the placement"), "{dump}");
+        assert!(dump.contains("editing the copy of Revolve 1."), "{dump}");
         assert!(!dump.contains(&tag), "tag {tag} in plain view: {dump}");
     }
 
@@ -1802,7 +1808,11 @@ mod one_reader {
         assert!(d.shows(BOOLEAN), "the tool opened: {}", d.dump());
         assert!(!d.shows(FORM), "and closed the form: {}", d.dump());
         pick_the_face(&mut d);
-        assert!(d.dump().contains("member 1: Place"), "{}", d.dump());
+        assert!(
+            d.dump().contains("member 1: the copy of Extrude"),
+            "{}",
+            d.dump()
+        );
 
         click(&mut d, "Add");
         click(&mut d, "New profile on a face…");

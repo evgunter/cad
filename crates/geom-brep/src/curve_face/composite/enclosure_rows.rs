@@ -10,6 +10,7 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 
+use super::test_support_end_window::ground;
 use crate::curve_face::{Each, Held, Place, Proposal, StoreRefusal};
 use crate::curve_pair::Span;
 
@@ -53,12 +54,6 @@ fn segment(degree: usize, a: Point3<f64>, b: Point3<f64>) -> NurbsCurve3<f64> {
         .map(|i| a + (b - a) * (i as f64 / degree as f64))
         .collect();
     net(degree, k, control, vec![1.0; degree + 1])
-}
-
-fn ground() -> Surface<f64> {
-    Surface::Plane {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-    }
 }
 
 /// A surface of `kind` through `p` with outward normal `n` there.
@@ -602,7 +597,7 @@ fn a_span_end_on_the_surface_is_its_own_bracket() {
     let span = Span::new(&carrier, (0.0, 1.0));
     let walked = super::method(&span, &ground(), band());
     assert!(
-        matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t, _))] if *t == 1.0),
+        matches!(&walked.held[..], [Held::Composite(super::Bracket::End { at, .. })] if *at == 1.0),
         "the end is the meeting: {:?}",
         walked.held
     );
@@ -635,7 +630,7 @@ fn a_near_end_whose_residual_reads_the_far_side_is_the_ends_meeting() {
     let walked = super::method(&span, &fx.surface, fixed);
     assert!(
         walked.windows.is_empty()
-            && matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t, _))] if *t == start),
+            && matches!(&walked.held[..], [Held::Composite(super::Bracket::End { at, .. })] if *at == start),
         "the start is the meeting: {:?} {:?}",
         walked.held,
         walked.windows

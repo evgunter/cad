@@ -21,7 +21,7 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
-use pncad::document::{Doc, ProfileProgram, Speaker};
+use pncad::document::{Doc, ProfileProgram};
 
 use crate::drafts::Drafts;
 use crate::offer::Lost;
@@ -83,7 +83,8 @@ pub(crate) fn losses(
         })
     };
     let placing = tools
-        .leaving_loses(Way::Leave, Speaker::of(doc))
+        // The picks, which alone are said over a document, are not read.
+        .leaving_loses(Way::Leave, None)
         .into_iter()
         .find_map(|lost| match lost {
             Lost::Changes { .. } if begun() => Some(Loss::Mate),
@@ -197,7 +198,7 @@ mod tests {
         let along = Coord::slide(TargetAxis::X);
         let by = typed_value(&doc, along.clone(), "5 mm").expect("a length");
         typed.type_value(along, by);
-        let said = crate::tree::spelled(&doc.spoken(placement));
+        let said = crate::tree::name_of(&doc, placement);
         assert_eq!(held(typed), [Loss::Edits(said)]);
 
         let mut begun = opened();

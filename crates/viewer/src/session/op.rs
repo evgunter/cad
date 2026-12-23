@@ -1357,9 +1357,9 @@ pub enum SessionOp {
     /// product set to the one body of `bodies`, or to a `⊔` of them in
     /// the order given, inserted in the same action; to nothing where
     /// `bodies` is empty. One action, one undo. The door refuses a read
-    /// whose body is not in the world. The properties pane offers it on a
-    /// copy the product reads, to take it out; a body joins the product
-    /// through [`SessionOp::AddToProduct`].
+    /// whose body is not in the world. A body joins the product through
+    /// [`SessionOp::AddToProduct`] and leaves it through
+    /// [`SessionOp::TakeFromProduct`].
     SetProduct {
         /// The bodies the document makes.
         bodies: Vec<Operand>,
@@ -1369,11 +1369,10 @@ pub enum SessionOp {
     /// pick, on a selected body's Properties, and as the action of the
     /// product's recourses and the `unused` finding's. A copy in the
     /// world is added to the slot; a placement's copy nothing reads has
-    /// its placement re-targeted into the world, a `new_space()` it
-    /// leaves empty deleted, and is added — where its own constraints read
-    /// the space it leaves, the move is held instead
-    /// ([`super::Refusal::TargetHeld`]), the chrome opening its placement
-    /// editor with the target set to the world; any other body is placed into
+    /// its placement re-targeted into the world, a `new_space()` a
+    /// gesture made for it and it leaves empty deleted, and is added;
+    /// bodies mated together in another space are added together, as one
+    /// `⊔` placed once ([`crate::group`]); any other body is placed into
     /// the world by the identity bundle and that copy added. One action,
     /// one undo. A copy the product reads already is refused
     /// ([`super::Refusal::InTheProduct`]), and so is a node the landed
@@ -1384,6 +1383,25 @@ pub enum SessionOp {
         node: RecipeNodeId,
         /// The output body a viewport pick hit, for a node with several
         /// outputs (a split's halves); `None` for a graph box.
+        body: Option<u32>,
+    },
+    /// **Bring into the world every body the product reads from outside
+    /// it**, each by the branch of the product door it takes
+    /// ([`SessionOp::AddToProduct`]), the product reading what is brought
+    /// in the body's place: the one act that answers a product that reads
+    /// a body outside the world. One action, one undo. It writes nothing
+    /// where the product reads no such body.
+    ProductIntoWorld,
+    /// **Take a body out of the product**: the product stops reading it,
+    /// or, where it is a member of a group the product holds, the group's
+    /// `⊔` stops listing it and the others stay. One action, one undo. A
+    /// body the product does not hold is refused
+    /// ([`super::Refusal::NotInTheProduct`]), and so is a member a pick
+    /// names a piece of ([`super::Refusal::PieceRead`]).
+    TakeFromProduct {
+        /// The node whose body is taken out.
+        node: RecipeNodeId,
+        /// The output body, for a node with several.
         body: Option<u32>,
     },
     /// **Redefine the source `source` as a read of `onto`** (Ev, PR 6353
@@ -1728,6 +1746,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. }
             | Self::CreateLabelled { .. } => false,
         }
@@ -1834,6 +1854,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. }
             | Self::CreateLabelled { .. } => None,
         }
@@ -2085,6 +2107,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. } => false,
             // A labelled creation is its creation, labelled.
             Self::CreateLabelled { creation, .. } => creation.op().permitted_during_value_gesture(),
@@ -2239,6 +2263,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. } => true,
             Self::CreateLabelled { creation, .. } => creation.op().permitted_during_free_move(),
         }
@@ -2353,6 +2379,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. } => false,
             Self::CreateLabelled { creation, .. } => creation.op().replaces_the_document(),
         }
