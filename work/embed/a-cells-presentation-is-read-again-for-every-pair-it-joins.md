@@ -52,21 +52,14 @@ today.
 
 ## Resolution (EMBEDGATE, 2026-12-23)
 
-The walk hands the certificate a store for each window
-(`injective::kept::KeptCells`, in `clearance::LocalMemo`), and a cell is
-presented once for what it is near. A presentation is kept without the
-surface it borrows, with its pose's place in the face's list, and put
-back on it when it is taken. What a presentation is a function of is
-written on `KeptCells`, and every test of topo's that asks the question
-holds each one it takes against a fresh one.
+The walk hands the certificate a store for each window of each side, one
+where the two sides are one list (`injective::kept::KeptCells`, in
+`clearance::LocalMemo`), and a cell is presented once for what it is
+near. A presentation is kept without the surface it borrows, with its
+pose's place in the face's list, and put back on it when it is taken.
+What a presentation is a function of is written on `KeptCells`. Each one
+topo's unit tests take is held against a fresh one; topo's integration
+tests and `sweep`'s compile without the comparison.
 
-The store keeps what the walk's last level and this one read. Measured on
-19 slow `sweep` tests of the at-rest gate
-(`embedgate/gate-speed-measure`, with the held plane images and the fast
-period test), three at a time, once each: 239 s of CPU without the
-store, 161 s with it. Kept for the whole question instead it takes 167 s
-and saves 250 presentations of 184,913. The 3,637 face pairs those tests
-ask took the same cells to the same ends and depths, with 13% fewer
-decisions. The most any test's peak memory rose is 44 MB (122 to 166 MB,
-on a question that spends its whole pair budget), and 66 MB kept for the
-whole question.
+The store keeps what the walk's last level and this one read: at most a
+presentation for each side of each pair over two levels. MEASURED
