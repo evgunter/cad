@@ -15,3 +15,11 @@ An edge's angle is judged at a reach (`edge_wedge`'s arm) that can be much longe
 **What to decide.** Whether an angle may be judged at a reach past the stretch over which the wall holds that direction. The reach's rule is C7's (`crates/geom-brep/README.md`).
 
 Found by a designer weighing C7's rule on two copies of one row (PR 9843's question). Computed by hand, not run in the kernel.
+
+**2026-12-23 (BOXFINISH): PR 9727's meter answers most of this, by hand.** Ev asked about it on PR 10036, and the meter is being built as PR 10099: a crease is read by the faces' greatest parting, `max (sin θ·s − ½|κ_rel|·s²)` over the narrower face's run. With only the first row of control points off by `δ` and `s` running over the first span `h`:
+
+- degree 2 across the edge: slope `2δ/h`, second derivative `2δ/h²`, so the parting is `δ`;
+- degree 3: `3δ/h` and `6δ/h²`, so it is `¾δ`;
+- degree 1: no bend is counted, and the parting is `δ/h` times the run, a crease as before.
+
+The first two are within ε, so no crease. Not run in the kernel: the lane on PR 10036 runs all three. The whole-edge contact reader still takes a crossing at the longer folded arm (`work/restfront/the-contact-reader-decides-a-crossing-at-the-folded-arm-where-the-stations-read-the-parting.md`, on PR 10099's branch), so it may refuse where the stations read a touch. Then what is left of this row is a wall of degree 1 across.
