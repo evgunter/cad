@@ -21,6 +21,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
+use std::collections::BTreeSet;
+
 use crate::common;
 use pncad::document::AuthoredNode;
 use pncad::document::Bodies;
@@ -956,7 +958,11 @@ fn a_re_pick_stands_before_its_node_with_each_upstream_bodys_covers() {
     common::stand_as_the_tool_does(&mut session, &tools);
 
     let (doc, eval) = session.landed_pair().expect("landed");
-    let before = viewer::world::Picture::before(doc, &viewer::world::RunStanding::of(eval), s3);
+    let before = viewer::world::Picture::before(
+        doc,
+        &viewer::world::RunStanding::of(eval),
+        &BTreeSet::from([s3]),
+    );
     let view = session.display_view();
     assert_eq!(
         view.shown_drawn, before.drawn,
@@ -5817,13 +5823,13 @@ fn a_re_pick_whose_node_is_undone_away_closes_and_says_so() {
         .expect("a split's plane re-picks"),
     );
     common::stand_as_the_tool_does(&mut session, &tools);
-    assert_eq!(session.display().before(), Some(split));
+    assert_eq!(session.display().before(), &BTreeSet::from([split]));
     let undone = session.perform(SessionOp::Undo);
     assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
     session.pump();
     assert_eq!(
         session.display().before(),
-        None,
+        &BTreeSet::new(),
         "a picture before a node gone stands at the end"
     );
     let notices = tools.reconcile(session.committed_doc(), session.landed_pair());

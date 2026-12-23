@@ -924,10 +924,10 @@ fn the_copy(
     let half = matches!(doc.node(copied.node), Some(Node::Split { .. }))
         .then_some(copied.port)
         .flatten()
-        .and_then(|port| pncad::select::SplitHalf::of_output_body(u32::from(port)));
+        .and_then(|port| SplitHalf::of_output_body(u32::from(port)));
     let of = match half {
         _ if copied.is_piece() => format!("a piece of {of}"),
-        Some(half) => format!("{of}'s {} half", half.name()),
+        Some(half) => half_of(half, &of),
         None => of,
     };
     let noun = if copy.pattern { "pattern" } else { "copy" };
@@ -935,6 +935,30 @@ fn the_copy(
         format!("the {noun} of {of}")
     } else {
         format!("{noun} {} of {of}", copy.nth)
+    }
+}
+
+/// `half` of the split named `split`, in the Place tool's own words for
+/// the two ([`split_half_label`]).
+fn half_of(half: SplitHalf, split: &str) -> String {
+    format!("the {} half of {split}", split_half_label(half))
+}
+
+/// **Several things said as one list**: "a, b and c".
+pub fn listed(said: &[String]) -> String {
+    match said.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => said.concat(),
+    }
+}
+
+/// **A body of `node` as the viewer names it**, `body` its index: a
+/// split's by its half, any other as the node ([`called`]).
+pub fn spelled_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> String {
+    let name = name_of(doc, node);
+    match SplitHalf::of_output_body(body) {
+        Some(half) if matches!(doc.node(node), Some(Node::Split { .. })) => half_of(half, &name),
+        _ => name,
     }
 }
 

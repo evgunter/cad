@@ -2,11 +2,13 @@
 id: the-reader-and-d1-read-a-cones-ruling-with-different-arms
 kind: issue
 title: The contact reader and D1 read a cone's ruling with different arms, and disagree near the apex
-status: review
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: M
 design: true
+closed: 2026-12-23
+pr: 9695
 ---
 
 **What happens.** Along a line carrier on a cone (a ruling), the whole-edge

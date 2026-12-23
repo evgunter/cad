@@ -76,8 +76,8 @@ fn copies_of_a_splits_two_halves_are_not_copies_of_one_thing() {
     assert_eq!(
         [name(&doc, up), name(&doc, down)],
         [
-            "the copy of Split's above half",
-            "the copy of Split's below half"
+            "the copy of the above half of Split",
+            "the copy of the below half of Split"
         ]
     );
     let offers =
@@ -85,7 +85,7 @@ fn copies_of_a_splits_two_halves_are_not_copies_of_one_thing() {
     let said: Vec<_> = offers.iter().map(|offer| offer.said.as_str()).collect();
     assert_eq!(
         said,
-        ["the copy of Split's above half: a feature on it belongs to this copy alone"],
+        ["the copy of the above half of Split: a feature on it belongs to this copy alone"],
         "the line under its name says the same name"
     );
 }

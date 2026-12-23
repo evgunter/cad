@@ -1997,6 +1997,26 @@ impl PickIndex {
         (!corners.is_empty()).then(|| map.map_or(centre, |map| map.transform_point(centre)))
     }
 
+    /// **The middle of `node`'s drawing**, in its space's coordinates: of
+    /// the box around every part of it. `None` where no part is drawn.
+    pub fn centre_in_space(&self, node: RecipeNodeId) -> Option<Point3<f64>> {
+        let corners: Vec<Point3<f64>> = self
+            .parts
+            .iter()
+            .filter(|part| part.node() == node)
+            .flat_map(|part| {
+                let map = in_space_of(part);
+                part.mesh()
+                    .positions
+                    .iter()
+                    .map(move |&at| map.map_or(at, |map| map.transform_point(at)))
+            })
+            .collect();
+        let around = bvh::Aabb::from_points(corners)?;
+        let low = Point3::new(around.min_x, around.min_y, around.min_z);
+        Some(low.mid(Point3::new(around.max_x, around.max_y, around.max_z)))
+    }
+
     /// The nearest face a ray meets, as a stable name.
     ///
     /// A thin call into the shipped service: this offers every part as

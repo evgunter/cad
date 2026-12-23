@@ -617,6 +617,70 @@ pub fn tube_on_an_elbow(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], Re
     (doc, [elbow, tube], copy)
 }
 
+/// The mating scene's bodies' centres, along x ([`two_mating_bodies`]).
+pub const MATING_AT: [f64; 2] = [0.0, 0.05];
+/// Their heights, the left's and the right's.
+pub const MATING_HEIGHT: [f64; 2] = [0.02, 0.03];
+/// A tube's bore and outer radii ([`tube_section`]).
+pub const TUBE_RADII: [f64; 2] = [0.008, 0.01];
+
+/// The loop of a circle of `radius` on `centre`.
+fn circle_loop(centre: [f64; 2], radius: f64) -> LoopProgram<Formula> {
+    crate::sketch::path_program(
+        &[Step::Circle {
+            centre: Point2::from_array(centre),
+            radius,
+        }],
+        crate::props::Notation::CANONICAL,
+        &|_, _| None,
+    )
+    .expect("finite steps")
+}
+
+/// A tube's section on `centre`: two circles ([`TUBE_RADII`]).
+pub fn tube_section(centre: [f64; 2]) -> AuthoredNode {
+    let [bore, outer] = TUBE_RADII;
+    Node::Profile(ProfileProgram {
+        loops: vec![circle_loop(centre, outer), circle_loop(centre, bore)],
+        ids: Vec::new(),
+        on: None,
+    })
+}
+
+/// A square block's section on `centre`, `side` on a side.
+pub fn block_section(centre: [f64; 2], side: f64) -> AuthoredNode {
+    rectangle(centre.map(|at| at - side / 2.0), side, side)
+}
+
+/// **Two bodies to mate, each `section` of its centre** ([`MATING_AT`],
+/// along x) **extruded up** ([`MATING_HEIGHT`]) and placed into the
+/// world where it stands. Answers the document, each body's extrude and
+/// each copy, left then right.
+pub fn two_mating_bodies(
+    section: [&dyn Fn([f64; 2]) -> AuthoredNode; 2],
+    tol: Tol,
+) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], [RecipeNodeId; 2]) {
+    let mut doc = Doc::empty_derived("two-mating-bodies", tol);
+    let mut bodies = [RecipeNodeId::WORLD; 2];
+    let mut copies = [RecipeNodeId::WORLD; 2];
+    for i in 0..2 {
+        let (with, profile) = inserted(&doc, section[i]([MATING_AT[i], 0.0]), tol);
+        let (with, body) = inserted(
+            &with,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(MATING_HEIGHT[i]),
+            },
+            tol,
+        );
+        let (with, copy) = placed(&with, body, tol);
+        doc = with;
+        bodies[i] = body;
+        copies[i] = copy;
+    }
+    (doc, bodies, copies)
+}
+
 /// The boss-on-a-face scene's block: 40 × 20 × 10 mm, centred on the
 /// world xy frame and extruded up ([`boss_on_block`]).
 pub const BOSS_BLOCK: [f64; 3] = [0.04, 0.02, 0.01];
