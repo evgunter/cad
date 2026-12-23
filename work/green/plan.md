@@ -85,8 +85,7 @@ Away-channel tag `(S-TCOST orchestrator)`. Unit names occupy
 `TCOST-<n>`, kernel units `TCOST-K<n>`, build-side units `TCOST-B<n>`.
 The A/B ordinal band **S-TCOST = 1400–1499** is claimed and closed —
 three ordinals drawn (1400–1402) and no more, since the protocol is off
-for this program (§Review); `docs/MODEL-AB-LOG.md`'s banding entry is
-the record.
+for this program (§Review).
 
 ### Charter (Ev, in-chat, 2026-09-02 — in substance)
 
@@ -200,8 +199,7 @@ with high risk of being wrong which deserves a full review"*. So there
 is **one default and one exception**:
 
 - **Default: a style review** (`docs/prompts/reviewer-style-lane.md` by
-  path), plus the unit's own claims to falsify. No arm is drawn, no
-  ordinal is claimed, nothing is recorded in `docs/MODEL-AB-LOG.md`.
+  path), plus the unit's own claims to falsify.
 - **Exception: a full review**, where the unit carries a **high risk of
   being WRONG** — whether a defect could land and go unseen. What raises
   it here: a claim of bit-identical output that only a digest can check,
@@ -214,9 +212,9 @@ is **one default and one exception**:
 The orchestrator names which track a unit gets **in its dispatch**, with
 the reason, so a reviewer knows what standard is being applied to them.
 
-Hosted CI is the only gate. Implementer dispatches point at
-`docs/prompts/implementer-discipline.md` by path; reviewer dispatches
-point at `docs/prompts/reviewer-style-lane.md` by path.
+Implementer dispatches point at `docs/prompts/implementer-discipline.md`
+by path; reviewer dispatches point at
+`docs/prompts/reviewer-style-lane.md` by path.
 
 ### Process
 

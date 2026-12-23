@@ -5,6 +5,7 @@ title: each change of a draft held between two spaces costs about 70 to 90 ms on
 status: open
 opened: 2026-12-23
 priority: P2
+cost: M
 ---
 
 ## Finding

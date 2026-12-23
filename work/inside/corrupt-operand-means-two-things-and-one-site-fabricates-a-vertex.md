@@ -50,8 +50,7 @@ is the same shape exactly: a refusal reaching a user with a fabricated
 value in the field that was supposed to locate the problem. The census
 site synthesized an `Indeterminate` whose margin nothing measured;
 this one synthesizes a `VertexKey` no vertex answers to.
-`memories/refusal-text-is-not-cause.md` is the standing memory, at the
-payload rather than the sentence.
+It is a false cause given in the payload rather than in the sentence.
 
 **So the repair is probably not "pick one of the two variants".** If
 `CorruptOperand` genuinely requires a vertex and this door cannot name

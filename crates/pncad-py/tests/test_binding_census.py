@@ -1808,6 +1808,8 @@ FAMILIES: dict[str, str] = {
         "refusals, a `pncad.pyi` entry and one Python row asking a "
         "ring's face for its axis and a box's for none."
     ),
+    # The finding is
+    # `work/pydoor/python-cannot-ask-a-face-or-an-edge-for-its-corners`.
     "B-BOUNDARY-CORNERS": (
         "the ends of the edges round a named face, or of a named edge — "
         "`select::boundary_corners` and the `BoundaryEdge` it answers "
