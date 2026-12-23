@@ -3018,7 +3018,7 @@ mod pair_contact_tests {
     /// round the other way they do not, whichever comes first.
     #[test]
     fn two_arcs_lie_along_each_other_by_their_middles() {
-        let band = Band::linear(Tol::witness()).unwrap();
+        let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let eps = band.zero();
         let on = |gap: f64, start: f64| arc::<f64>((0.0, 0.0), 1.0 + gap * eps, start, 1.0, band);
         let along = |gap, start| {
