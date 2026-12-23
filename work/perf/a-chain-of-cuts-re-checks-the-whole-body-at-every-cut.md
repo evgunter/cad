@@ -57,7 +57,17 @@ Before, 58% of the 99-hole cut was the at-rest gate (`structural_via` →
 faces across an edge read both faces' balls and boundary pieces again,
 and the plate's two caps stand in a pair with every hole. The merge
 scan, check 12 and the census's carrier sweeps now read each face's ball
-once, and boundary pieces only for two planes that read as one.
+once. Every caller of the face-pair door reads boundary pieces only for
+two planes that the ladder has read as one, and after it. So the log of
+decisions changes, and no verdict does: those sweeps log a ball's
+decisions once, a pair that is not two such planes logs none of its
+pieces', and a glue pair of one plane logs its pieces' after the
+ladder's.
+
+Not converted, though each reads one face against many: the glue door's
+`own` and `uncut` (`boolean/glue.rs`, per edge) and its scan of cross
+pairs, `parents_distinct_from` (`boolean/reduce.rs`, per edge and face),
+and `apart_in_plane` (`census/in_plane.rs`, per face pair).
 
 What the 99-hole cut costs after that, callees included, so the lines
 overlap:
@@ -66,11 +76,11 @@ overlap:
   `finish_output` 23%;
 - the join: its contact reads (`contact_over`) grow from 138M at 24
   holes to 513M, and `bool_connect` from 135M to 461M;
-- `merge_coplanar_faces_staged`, over its two callers, from 40M to 427M:
-  292M is a copy of the whole body for each group of curved faces it
-  tries to merge;
-- `BoundaryStations::run_from` about 330M: the lever of each edge walks
-  every station of both its faces, so a cap's is read once an edge.
+- `merge_coplanar_faces_staged`, over its two callers (the merge scan
+  and check 12's trial merge), from 40M to 427M: 292M is a copy of the
+  whole body for each group of curved faces it tries to merge;
+- `BoundaryStations::run_from` about 330M: each edge's wedge lever walks
+  every station of both its faces, so a cap's are walked once an edge.
 
 The last two still grow with the square of the holes. The rest is what
 the carry and the grouping below are for.
