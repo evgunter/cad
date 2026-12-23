@@ -294,13 +294,14 @@ struct FaceRead<'a> {
 type CellMaker<'a> = Box<dyn Fn((f64, f64), (f64, f64)) -> Cell + 'a>;
 
 /// **What the part reading asks of a face's region**: where its region
-/// places a cell, where its point door places a station, or how far a
-/// box stands from the face's part of a cell ([`part_gap`]) at a band.
+/// places a cell, where its point door places a station, or how far the
+/// hull of two points' enclosures stands from the face's part of a cell
+/// ([`part_gap`]) at a band.
 #[derive(Clone)]
 enum RegionAsk {
     Cell(Cell),
     Station((f64, f64)),
-    Part(Cell, Point3<Interval>, Band),
+    Part(Cell, [Point3<Interval>; 2], Band),
     /// Whether a path of the face's chart lies in the face
     /// ([`crate::cell_region::path_on_face`]).
     Path(Box<crate::cell_region::FacePath>),
@@ -341,8 +342,8 @@ fn answer<T: geom_brep::ScalarLanes + CertifiedBounds>(
             RegionAnswer::Free(memo.free(side_b, index, w, &near, reach))
         }
         RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(side_b, index, w, uv)),
-        RegionAsk::Part(cell, enc, band) => {
-            RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, enc, band))
+        RegionAsk::Part(cell, ends, band) => {
+            RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, ends, band))
         }
         RegionAsk::Free(near, reach) => {
             RegionAnswer::Free(memo.free(side_b, index, w, &near, reach))
@@ -351,13 +352,13 @@ fn answer<T: geom_brep::ScalarLanes + CertifiedBounds>(
     }
 }
 
-/// **How far a box stands from a plane face's part of a cell**
+/// **How far a piece stands from a plane face's part of a cell**
 /// ([`part_gap`]).
 #[derive(Clone, Copy, Debug)]
 enum PartGap {
     /// The face has no point in the cell.
     Vacant,
-    /// A distance from every point of the box to every point of the face
+    /// A distance from every point of the piece to every point of the face
     /// in the cell, from below.
     Low(f64),
     /// No part is read: off a plane, a window read through a motion, or
@@ -382,16 +383,16 @@ impl Regions<'_> {
         }
     }
 
-    /// How far the box `enc` stands from the face `of`'s part of `cell`
-    /// ([`part_gap`]), searched until it passes `band`.
+    /// How far the hull of `ends` stands from the face `of`'s part of
+    /// `cell` ([`part_gap`]), searched until it passes `band`.
     fn part(
         &mut self,
         of: &FaceRead<'_>,
         cell: Cell,
-        enc: Point3<Interval>,
+        ends: [Point3<Interval>; 2],
         band: Band,
     ) -> PartGap {
-        match (self.read)(of, RegionAsk::Part(cell, enc, band)) {
+        match (self.read)(of, RegionAsk::Part(cell, ends, band)) {
             RegionAnswer::Part(g) => g,
             _ => PartGap::Unread,
         }
@@ -7868,8 +7869,9 @@ fn apart_about_loci(
 /// refuses, the cell's box; or a plane face's part of it, piece by
 /// piece ([`parted_on_faces`]).
 enum Hull {
-    /// Points whose convex hull holds what is read of the cell; never
-    /// empty, since only [`Hull::net`] builds one.
+    /// Points whose convex hull holds what is read of the cell, or of a
+    /// part's piece ([`part_gap`]); never empty: [`Hull::net`] refuses an
+    /// empty one, and a piece has two.
     Net(Vec<Point3<Interval>>),
     /// A plane face's part of the cell, piece by piece, shared with the
     /// walk's memo; never empty, since only [`Hull::part`] builds one.
@@ -7940,7 +7942,7 @@ impl Hull {
                 .iter()
                 .map(|&p| at(p))
                 .reduce(geom_core::SpanLocate::enclosure_hull)
-                .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
+                .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net refuses one")),
             Self::Part(ref pieces) => part_support(pieces, at),
             Self::Chart(ref cover) => {
                 let (lo, hi) = cover.range_along(n);
@@ -8052,16 +8054,16 @@ fn nearest_of_simplex(corners: &[Vec3<f64>]) -> Option<(Vec3<f64>, Vec<Vec3<f64>
     best
 }
 
-/// **How far the box `enc` stands from a plane face's part of `cell`,
-/// from below** (the part reading's ask, [`RegionAsk::Part`]): the
+/// **How far the hull of `ends` stands from a plane face's part of
+/// `cell`, from below** (the part reading's ask, [`RegionAsk::Part`]): the
 /// face's part of the cell as the walk reads it
 /// ([`LocalMemo::part`], [`injective::plane_part_corners`]), every point
 /// of the face in the cell lying in the convex hull of each of its
 /// piece's quadrilaterals' corners, so in [`Hull::Part`]'s support along
-/// any direction. The gap between the box's support and the part's along
-/// a direction is then a distance from every point of the box to every
+/// any direction. The gap between the ends' support and the part's along
+/// a direction is then a distance from every point of their hull to every
 /// point of the face in the cell, from below ([`support_gap`]), read
-/// along the plane's normal and the line between the two boxes' centres
+/// along the plane's normal and the line between the two centres
 /// and searched from the better ([`searched_separation`]) until it is
 /// past `band`. [`PartGap::Vacant`] where the part has no piece, a cell
 /// holding no point of the face; [`PartGap::Unread`] off a plane, where
@@ -8073,7 +8075,7 @@ fn part_gap<T: Real>(
     (side_b, index): (bool, usize),
     w: &Window<'_, T>,
     cell: Cell,
-    enc: Point3<Interval>,
+    ends: [Point3<Interval>; 2],
     band: Band,
 ) -> PartGap {
     if w.placed.is_some() {
@@ -8085,14 +8087,14 @@ fn part_gap<T: Real>(
     let Some(hull) = Hull::part(part) else {
         return PartGap::Vacant;
     };
-    let piece = Hull::Box(enc);
+    let piece = Hull::Net(ends.to_vec());
     let (u, v) = centre(cell.u, cell.v);
     let n = w.surface.point_normal(u, v);
     let normal = Vec3::new(mid_of(n.x), mid_of(n.y), mid_of(n.z));
     let centres = Vec3::new(
-        mid_of(cell.enc.x) - mid_of(enc.x),
-        mid_of(cell.enc.y) - mid_of(enc.y),
-        mid_of(cell.enc.z) - mid_of(enc.z),
+        mid_of(cell.enc.x) - geom::mid_param(mid_of(ends[0].x), mid_of(ends[1].x)),
+        mid_of(cell.enc.y) - geom::mid_param(mid_of(ends[0].y), mid_of(ends[1].y)),
+        mid_of(cell.enc.z) - geom::mid_param(mid_of(ends[0].z), mid_of(ends[1].z)),
     );
     let Some(from) = [normal, centres]
         .into_iter()

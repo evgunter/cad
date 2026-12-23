@@ -17,8 +17,8 @@ use std::collections::BTreeSet;
 
 use corpus::die_composed;
 use editor_core::{
-    CancelToken, CapEnd, EntityKind, EvalOptions, Node, NodeResult, ProfileDoc, RecipeNodeId,
-    RoleSeg, StableName, evaluate,
+    CancelToken, CapEnd, EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, RoleSeg,
+    StableName, evaluate,
 };
 use fixture::{len, prism_edges};
 use geom_core::Tol;
@@ -35,7 +35,7 @@ fn eval(doc: &ProfileDoc) -> editor_core::Evaluation<f64> {
 
 fn table_of(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId) -> editor_core::NameTable {
     ev.table_at(node)
-        .unwrap_or_else(|| panic!("node {node:?} did not evaluate: {:?}", ev.nodes.get(&node)))
+        .unwrap_or_else(|| panic!("node {node:?} did not evaluate: {:?}", ev.stand(node)))
         .clone()
 }
 
@@ -176,10 +176,10 @@ fn p3_totality_holds_for_a_triangular_prism() {
     let node1 = Node::fillet(prism, len(0.1), prism_edges(&doc, prism, 3));
     let (doc, blank) = fixture::insert(doc, node1);
     let ev = eval(&doc);
-    let NodeResult::Ok(v) = ev.nodes.get(&blank).expect("the fillet") else {
+    let Ok(v) = ev.usable(blank) else {
         panic!(
             "the triangular prism refuses the fillet: {:?}",
-            ev.nodes.get(&blank)
+            ev.stand(blank)
         )
     };
     let editor_core::ValuePayload::Body(body) = &v.payload else {
