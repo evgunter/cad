@@ -373,8 +373,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/bracket.rs",
-        4,
-        0,
+        5,
+        1,
         "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
