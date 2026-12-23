@@ -10,3 +10,9 @@ Exact versions are added when the reports arrive.
 Corners B, first report: 251769 tokens, 330 s (2026-12-23).
 
 Split-wall B, first report: 276895 tokens, 360 s (2026-12-23).
+
+Corners A, first report: 149008 tokens, 411 s (2026-12-23).
+
+Split-wall A, first report: 166741 tokens, 371 s (2026-12-23).
+
+Served versions, read from each designer's transcript: A `claude-fable-5-2` (Fable 5.2), B `claude-opus-5-6` (Opus 5.6), both forks.
