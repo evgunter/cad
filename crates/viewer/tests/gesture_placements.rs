@@ -269,6 +269,7 @@ fn gestures_on(
             "combine with the other copy",
             SessionOp::AddBoolean {
                 spec: viewer::session::BooleanSpec::Union(vec![copy.into(), other.into()]),
+                relates: Vec::new(),
             },
             Reads::AsABody,
             false,
@@ -1018,6 +1019,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
                 &mut session,
                 SessionOp::AddBoolean {
                     spec: viewer::session::BooleanSpec::Union(vec![body.into(), c1.into()]),
+                    relates: Vec::new(),
                 },
             );
             session.pump();
@@ -1646,6 +1648,7 @@ fn mixed_chain(
         session,
         SessionOp::AddBoolean {
             spec: viewer::session::BooleanSpec::Union(vec![k.into(), placed.into()]),
+            relates: Vec::new(),
         },
     );
     session.pump();

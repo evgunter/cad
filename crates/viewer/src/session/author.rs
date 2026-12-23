@@ -167,6 +167,51 @@ impl BooleanSpec {
     }
 }
 
+/// **One placement a combine writes so that its operands share a
+/// space** (D10 `[placement.spaces]`): what the control that presses it
+/// names (`crates/viewer/README.md`, *Place*), carried by the op so the
+/// door writes no other.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Relation {
+    /// An operand nothing places, one member of a family (`xs[i]`)
+    /// included: a copy of it is placed into `into` by the identity
+    /// bundle, and the combine reads the copy.
+    Place {
+        /// The body placed.
+        body: BodyRead<Formula>,
+        /// The space the operands are brought into.
+        into: pncad::document::VarId,
+    },
+    /// A copy, or a pattern's family read whole: its placement's target
+    /// becomes `into`, its bundle as written.
+    Move {
+        /// The placement moved: a copy's own, or the pattern's.
+        placement: pncad::document::RecipeNodeId,
+        /// The space the operands are brought into.
+        into: pncad::document::VarId,
+    },
+}
+
+impl Relation {
+    /// The space it brings its operand into.
+    pub fn into_space(&self) -> pncad::document::VarId {
+        match self {
+            Self::Place { into, .. } | Self::Move { into, .. } => *into,
+        }
+    }
+}
+
+/// **The offer a seat for one body makes of a family it refuses**: the
+/// creation once per member, and the words of the control that takes it,
+/// which name every relation it writes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EachOffer {
+    /// The creation.
+    pub creation: EachMember,
+    /// The control's label.
+    pub label: String,
+}
+
 /// **A creation written once per member of the family its seat for one
 /// body reads** ([`super::SessionOp::EachMember`], D10
 /// `[repetition]`): `{k in xs: op(xs[k])}`. The creation is written
@@ -198,6 +243,9 @@ pub enum EachMember {
         from: pncad::document::Operand,
         /// The bodies removed from each member.
         tool: Vec<BodyRead<Formula>>,
+        /// The placements it writes to bring the tools into the family's
+        /// space.
+        relates: Vec<Relation>,
     },
 }
 
@@ -216,11 +264,16 @@ impl EachMember {
                 body: body.clone(),
                 plane: plane.clone(),
             },
-            Self::Subtract { from, tool } => SessionOp::AddBoolean {
+            Self::Subtract {
+                from,
+                tool,
+                relates,
+            } => SessionOp::AddBoolean {
                 spec: BooleanSpec::Subtract {
                     from: BodyRead::plain(from.clone()),
                     tool: tool.clone(),
                 },
+                relates: relates.clone(),
             },
         }
     }
