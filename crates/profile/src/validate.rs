@@ -729,6 +729,84 @@ impl ProfileError {
             Self::Band(_) | Self::PlaneNotFinite | Self::Structure(_) => ErrorPlaces::default(),
         }
     }
+
+    /// **Whether this refusal of some of a profile's loops stands
+    /// whatever the profile's other loops are.** Every check but one
+    /// reads a loop alone, or two against each other, and a loop only
+    /// gets deeper as loops are added. Several outer loops do not stand:
+    /// a loop around them all makes them its holes.
+    fn stands_with_more_loops(&self) -> bool {
+        match self {
+            Self::MultipleOuterLoops { .. } => false,
+            Self::Band(_)
+            | Self::PlaneNotFinite
+            | Self::EmptyLoop { .. }
+            | Self::DegenerateSegment(_)
+            | Self::NearFullArc(_)
+            | Self::InconsistentArc { .. }
+            | Self::ArcBelowSceneResolution { .. }
+            | Self::NonSimple { .. }
+            | Self::TangentialContact { .. }
+            | Self::TangentJointOutOfRange { .. }
+            | Self::TangentJointOnFullTurn { .. }
+            | Self::TangencyContradicted { .. }
+            | Self::SliverLoop { .. }
+            | Self::NestingTooDeep { .. }
+            | Self::RayCastingExhausted { .. }
+            | Self::Escalated { .. }
+            | Self::Structure(_) => true,
+        }
+    }
+
+    /// The same refusal, each loop it names at `at` of its index: of
+    /// loops validated apart from their profile's others, `at` where
+    /// each is among them all.
+    fn renumbered(mut self, at: impl Fn(usize) -> usize) -> Self {
+        let seg = |s: &mut SegmentRef| s.loop_index = at(s.loop_index);
+        match &mut self {
+            Self::DegenerateSegment(s)
+            | Self::NearFullArc(s)
+            | Self::InconsistentArc { at: s, .. }
+            | Self::ArcBelowSceneResolution { at: s, .. }
+            | Self::Escalated {
+                site: EscalationSite::Segment(s),
+                ..
+            } => seg(s),
+            Self::NonSimple { first, second, .. }
+            | Self::TangentialContact { first, second }
+            | Self::TangencyContradicted { first, second, .. }
+            | Self::Escalated {
+                site: EscalationSite::SegmentPair(first, second),
+                ..
+            } => {
+                seg(first);
+                seg(second);
+            }
+            Self::EmptyLoop { loop_index }
+            | Self::TangentJointOutOfRange { loop_index, .. }
+            | Self::TangentJointOnFullTurn { loop_index }
+            | Self::SliverLoop { loop_index }
+            | Self::NestingTooDeep { loop_index, .. }
+            | Self::Escalated {
+                site: EscalationSite::Loop { loop_index },
+                ..
+            } => *loop_index = at(*loop_index),
+            Self::RayCastingExhausted {
+                loop_index,
+                against_loop,
+            } => {
+                *loop_index = at(*loop_index);
+                *against_loop = at(*against_loop);
+            }
+            Self::MultipleOuterLoops { outer_loops } => {
+                outer_loops.iter_mut().for_each(|i| *i = at(*i));
+            }
+            // A guided validation's, which names loops of its record: a
+            // profile with a loop missing is guided by none.
+            Self::Band(_) | Self::PlaneNotFinite | Self::Structure(_) => {}
+        }
+        self
+    }
 }
 
 impl fmt::Display for ProfileError {
@@ -1913,14 +1991,17 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
             }
         }
         let outer_loops: Vec<usize> = (0..n).filter(|&i| depth[i] == 0).collect();
-        if outer_loops.len() > 1 {
-            return Err(ProfileError::MultipleOuterLoops { outer_loops });
-        }
+        // Depth first: no loop added makes one less deep, and one added
+        // around them all makes several outer loops one
+        // ([`ProfileError::stands_with_more_loops`]).
         if let Some(i) = (0..n).find(|&i| depth[i] >= 2) {
             return Err(ProfileError::NestingTooDeep {
                 loop_index: i,
                 depth: depth[i],
             });
+        }
+        if outer_loops.len() > 1 {
+            return Err(ProfileError::MultipleOuterLoops { outer_loops });
         }
         // With ≥ 1 loop, simplicity makes containment a strict partial
         // order, so a depth-0 loop exists; defensively treat absence as
@@ -2046,6 +2127,19 @@ impl<T: Decide> ConstructedProfile<T> {
             &mut CanonGuide::Recording(Vec::new()),
             Consistency::ByConstruction,
         )
+    }
+
+    /// **What refuses these loops whatever their profile's others
+    /// become**, of a profile whose others are not finished:
+    /// [`validate`](Self::validate)'s refusal, its loops numbered as the
+    /// profile's (`at` the place there of each of these, in order), or
+    /// `None` where they pass or a loop still to come can settle it
+    /// (several outer loops, which a loop around them all makes holes).
+    #[must_use]
+    pub fn wrong_among(&self, at: &[usize], tol: Tol) -> Option<ProfileError> {
+        (self.validate(tol).err())
+            .filter(ProfileError::stands_with_more_loops)
+            .map(|refused| refused.renumbered(|i| at[i]))
     }
 
     /// [`Profile::validate_recording`] of loops the lattice constructed,

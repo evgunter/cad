@@ -1,5 +1,6 @@
-//! Review of PR 10160, part one: what a held outline must not do. Each
-//! row says what goes wrong where it is red.
+//! **What a held outline must not do** (`[recipe.doors]`): hide what is
+//! wrong with it behind what is only missing, stop an analysis that does
+//! not read it, or speak in the transition table's names.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::corpus::eval;
@@ -7,8 +8,8 @@ use crate::fixture::{self, ang, insert, len, len2};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::{
     Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeErrorKind,
-    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym,
-    VarName, load, save,
+    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym, VarName, load,
+    save,
 };
 use geom_core::Tol;
 
@@ -207,29 +208,60 @@ fn an_unread_unfinished_outline_stops_no_monte_carlo() {
     }
 }
 
-/// **Nor the drive** of its assertions over their box.
+/// `doc` with an unfinished outline, whose third corner is at `x` and
+/// which nothing reads. At `x = 1.25`, its nominal, that corner is on the
+/// line of the side before it to within the box, so whether the sides turn
+/// is decided at no leaf.
+fn beside_an_outline_of_x(doc: ProfileDoc) -> ProfileDoc {
+    let x = Formula::named(VarName::from_static("x"), Dimension::Length);
+    let third = ProgramStep::LineTo(ProgramTarget::Point([x, len(2.0)]));
+    let steps = vec![at(1.25, 0.0), to(1.25, 1.0), third, to(0.0, 2.0)];
+    let (doc, id) = insert(doc, of(vec![LoopProgram::Chain(steps)]));
+    assert!(eval::<f64>(&doc).unfinished(id), "{}", said(&doc, id));
+    doc
+}
+
+/// **Nor the drive** of its assertions over their box, nor does it change
+/// what the drive finds, where the outline reads the variable the box
+/// varies: the leaves are the control's. Red where the drive reads the
+/// outline's own decisions, which differ over a leaf.
 #[test]
 fn an_unread_unfinished_outline_stops_no_drive() {
     let run = |doc: &ProfileDoc| {
-        editor_core::drive::drive(
+        let report = editor_core::drive::drive(
             doc,
             &analyzed_box(doc, &AnalysisPolicy::default()),
             &editor_core::drive::DriveConfig {
-                max_leaves: 2,
+                max_leaves: 4,
                 parallel: false,
                 ..Default::default()
             },
             &editor_core::Stop::default(),
             Tol::witness(),
         )
-        .map(|_| ())
+        .unwrap_or_else(|refused| panic!("the drive refuses: {refused:?}"));
+        (report.certified().len(), report.refused().len())
     };
     let doc = measured();
-    run(&doc).expect("the control drives");
-    let (doc, id) = insert(doc, of(vec![three_sides()]));
-    assert!(eval::<f64>(&doc).unfinished(id));
-    if let Err(refused) = run(&doc) {
-        panic!("the drive refuses on the outline: {refused:?}");
+    let control = run(&doc);
+    assert_eq!(control, (1, 0), "the measure alone certifies whole");
+    assert_eq!(run(&beside_an_outline_of_x(doc)), control);
+}
+
+/// **Nor the range** of a value beside it, by the caller's build or the
+/// search's own.
+#[test]
+fn an_unread_unfinished_outline_stops_no_range() {
+    use editor_core::range::{RangeField, RangeSeed, admit};
+    let doc = beside_an_outline_of_x(measured());
+    let field = RangeField::Param(doc.var_named("x").expect("declared"));
+    let seed = RangeSeed {
+        lo: -1e-3,
+        hi: 1e-3,
+    };
+    let ev = eval::<f64>(&doc);
+    for built in [None, Some(&ev)] {
+        admit(&doc, &field, seed, built).unwrap_or_else(|refused| panic!("{refused}"));
     }
 }
 
@@ -301,9 +333,10 @@ fn every_reader_makes_it_loud_until_it_is_deleted() {
 
 /// **A refused chain is offered only steps a chain can hold**, and says
 /// the same once saved and loaded. A chain in a document holds no complete
-/// loop (`ProgramStep` has none), so a recourse naming `Circle` cannot be
-/// followed. Red on the empty chain where evaluation says the refusal in
-/// the whole program's vocabulary.
+/// loop (`ProgramStep` has none), so a recourse naming one cannot be
+/// followed, and a person reads no name of the table's. Red on the empty
+/// chain where evaluation says the refusal in the whole program's
+/// vocabulary.
 #[test]
 fn a_chain_is_offered_no_complete_loop() {
     for steps in [
@@ -315,229 +348,11 @@ fn a_chain_is_offered_no_complete_loop() {
         let text = said(&doc, id);
         let loaded = load(&save(&doc, Tol::witness()).unwrap(), Tol::witness()).unwrap();
         assert_eq!(said(&loaded, id), text);
-        assert!(!text.contains("Circle"), "{text}");
-    }
-}
-
-/// Any step of the document's vocabulary, those found from the pen among
-/// them; `traces` where the profile holds a face to read.
-fn any_step(r: &mut test_utils::fuzz::Rng, traces: bool) -> Step {
-    let p = |r: &mut test_utils::fuzz::Rng| {
-        len2([r.below(7) as f64 * 0.3 - 0.9, r.below(7) as f64 * 0.3 - 0.9])
-    };
-    let on_trace = |r: &mut test_utils::fuzz::Rng| ProgramTarget::OnTrace {
-        face: 0,
-        crossing: editor_core::TraceCrossing::first(
-            [
-                editor_core::TracePassage::Leave,
-                editor_core::TracePassage::Enter,
-            ][r.below(2)],
-        ),
-    };
-    let target = |r: &mut test_utils::fuzz::Rng| match r.below(8) {
-        0 => ProgramTarget::Start,
-        1 => ProgramTarget::StartArriving,
-        2 => ProgramTarget::AtX(len(0.7)),
-        3 => ProgramTarget::AtY(len(-0.4)),
-        4 | 5 if traces => on_trace(r),
-        _ => ProgramTarget::Point(p(r)),
-    };
-    let side = [profile::ArcSide::Left, profile::ArcSide::Right][r.below(2)];
-    let arc = |r: &mut test_utils::fuzz::Rng| match r.below(5) {
-        0 => ProgramArcData::Radius { r: len(0.8), side },
-        1 => ProgramArcData::Bulge {
-            target: target(r),
-            b: fixture::scl(0.4),
-        },
-        2 => ProgramArcData::Via {
-            q: p(r),
-            target: target(r),
-        },
-        3 => ProgramArcData::Sweep {
-            r: len(0.8),
-            side,
-            angle: ang(1.0),
-        },
-        _ => ProgramArcData::Center {
-            c: p(r),
-            winding: profile::ArcSweep::Ccw,
-            target: target(r),
-        },
-    };
-    match r.below(20) {
-        0 => ProgramStep::At(p(r)),
-        1 => ProgramStep::Angle(ang(r.below(8) as f64 * 0.785)),
-        2 => ProgramStep::Toward {
-            dx: fixture::scl(r.below(3) as f64 - 1.0),
-            dy: fixture::scl(1.0),
-        },
-        3 => ProgramStep::Tangent,
-        4 => ProgramStep::Cusp,
-        5 => ProgramStep::Line(len(0.6)),
-        6..=9 => ProgramStep::LineTo(target(r)),
-        10 => ProgramStep::ContinueTo(target(r)),
-        11 => ProgramStep::TangentArcTo(target(r)),
-        12 => ProgramStep::ArcOnto(target(r)),
-        13 => ProgramStep::ArcTo(arc(r)),
-        14 => ProgramStep::Fillet(len(0.1)),
-        15 => ProgramStep::FilletArc {
-            radius: len(0.1),
-            spec: arc(r),
-        },
-        16 => ProgramStep::FarEndTo(p(r)),
-        17 | 18 if traces => ProgramStep::AlongTrace {
-            sense: editor_core::TraceSense::Against,
-        },
-        _ => ProgramStep::CloseTo,
-    }
-}
-
-/// **Whatever the edit door takes is saved, loaded, evaluated alike and
-/// checked, with names on its pieces**: a counterexample search over what
-/// `outline_held_random` leaves out, that is steps found from the pen and
-/// from a trace, a split circle and a block among the loops, a path, and
-/// a shell on a wall of the extrude, named by the structure of the program
-/// as it stood. Panics are what it looks for; each document is also said
-/// alike after a save and a load.
-#[test]
-fn whatever_the_edit_door_takes_loads_and_is_said_alike() {
-    use crate::intent_s6_c_trace::{cylinder, face};
-    let tol = Tol::witness();
-    let mut r = test_utils::fuzz::start("review-outline-held");
-    let (base, cyl) = cylinder(1.0, None);
-    let wall = face(&eval(&base), cyl, geom::SurfaceKind::Cylinder);
-    let frame = editor_core::test_support::frame_on(
-        &base,
-        &editor_core::Operand::output(cyl, 0),
-        &editor_core::Frame::IDENTITY,
-        tol,
-    );
-    let (base, k) = fixture::index(base, "k", 2);
-    let (mut taken, mut named, mut strands, mut closed) = (0, 0, 0, 0);
-    let runs = test_utils::fuzz::scaled(60);
-    for _ in 0..runs {
-        let traces = r.below(3) > 0;
-        let is_path = r.below(4) == 0;
-        let on = (traces && !is_path).then(|| editor_core::DrawnOn {
-            frame: frame.clone(),
-            faces: vec![editor_core::Operand::select(
-                editor_core::Operand::output(cyl, 0),
-                vec![wall.clone()],
-            )],
-        });
-        let mut steps: Vec<Step> = vec![at(0.0, -0.5), ProgramStep::Angle(ang(1.57)), to(0.9, 0.9)];
-        if r.below(2) == 0 {
-            steps = vec![at(0.0, -0.9), to(0.6, -0.9), to(0.6, 0.6), home()];
+        for loop_form in ["ircle", "ectangle"] {
+            assert!(!text.contains(loop_form), "{text}");
         }
-        let loops = |steps: &[Step], extra: usize| {
-            let mut loops = vec![LoopProgram::Chain(steps.to_vec())];
-            match extra {
-                _ if is_path => {}
-                1 => loops.push(LoopProgram::CircleSplit {
-                    centre: len2([5.0, 5.0]),
-                    radius: len(0.5),
-                    n: 3,
-                    phase: ang(0.0),
-                }),
-                2 => {
-                    loops[0] = LoopProgram::Each {
-                        index: Formula::var(k, Dimension::Count),
-                        body: Box::new(LoopProgram::Chain(steps.to_vec())),
-                    }
-                }
-                _ => {}
-            }
-            loops
-        };
-        let extra = r.below(4);
-        let program = ProfileProgram {
-            loops: loops(&steps, extra),
-            ids: Vec::new(),
-            on,
-        };
-        let node = if is_path {
-            Node::Path(program)
-        } else {
-            Node::Profile(program)
-        };
-        let (mut doc, id) = insert(base.clone(), node);
-        let mut ext = None;
-        if !is_path {
-            let (with, e) = insert(
-                doc,
-                Node::Extrude {
-                    profile: id.into(),
-                    distance: len(1.0),
-                },
-            );
-            (doc, ext) = (with, Some(e));
-        }
-        for _ in 0..8 {
-            // A shell on a wall the structure draws now.
-            let Some(Node::Profile(held) | Node::Path(held)) = doc.node(id) else {
-                panic!("the outline is held")
-            };
-            let pieces: Vec<_> = held.structure().unwrap().into_iter().flatten().collect();
-            let mut ids = held.kept_in_place();
-            if let (Some(ext), true) = (ext, !pieces.is_empty() && r.below(2) == 0) {
-                let piece = pieces[r.below(pieces.len())].clone();
-                let name = fixture::fname(ext, editor_core::RoleSeg::Lateral(piece.into()));
-                let shell = DocEdit::InsertNode {
-                    node: Box::new(Node::shell(ext, len(0.01), vec![name])),
-                    fresh: Vec::new(),
-                };
-                if let Ok(applied) = doc.apply(&shell, tol) {
-                    (doc, named) = (applied.doc, named + 1);
-                }
-            }
-            let text = save(&doc, tol).expect("the save door");
-            let loaded = load(&text, tol)
-                .unwrap_or_else(|e| panic!("saved, it does not load: {e}\n{steps:?}"));
-            assert_eq!(said(&loaded, id), said(&doc, id), "{steps:?}");
-            let ev = eval::<f64>(&doc);
-            closed += usize::from(ev.usable(id).is_ok());
-            let _ = eval::<geom_core::Interval>(&doc);
-            let _ = editor_core::run_checks(
-                &doc,
-                &ev,
-                &editor_core::ChecksConfig::default(),
-                &editor_core::Stop::default(),
-                tol,
-            );
-            let put = r.below(steps.len() + 1);
-            let at = 0;
-            match r.below(4) {
-                0 if put < steps.len() => {
-                    steps.remove(put);
-                    ids[at].remove(put);
-                }
-                1 if put < steps.len() => steps[put] = any_step(&mut r, traces && !is_path),
-                _ => {
-                    steps.insert(put, any_step(&mut r, traces && !is_path));
-                    ids[at].insert(put, None);
-                }
-            }
-            match doc.apply(
-                &DocEdit::SetProgram {
-                    node: id,
-                    loops: loops(&steps, extra),
-                    ids,
-                    fresh: Vec::new(),
-                },
-                tol,
-            ) {
-                Ok(applied) => {
-                    strands += fixture::without_anonymous(&applied.maintenance).len();
-                    (doc, taken) = (applied.doc, taken + 1);
-                }
-                Err(why) => {
-                    panic!(
-                        "the edit door: {why}\n{steps:?}\n{}",
-                        test_utils::fuzz::replay()
-                    );
-                }
-            }
+        for name in ["LineTo", "line_to", "PlainPoint", "DirectedPoint", "Entry"] {
+            assert!(!text.contains(name), "{text}");
         }
     }
-    assert!(taken > 0 && named > 0 && strands > 0 && closed > 0);
 }

@@ -262,12 +262,15 @@ fn a_path_ending_where_no_leg_ends_is_unfinished_in_path_words() {
         let (error, said) = refused_when_evaluated(&doc, path);
         assert!(error.is_unfinished(), "{name}: {error:?}");
         assert_eq!(error.raised_at(), ends, "{name}: refused at its end");
-        assert!(
-            said.starts_with("the path is not finished: "),
-            "{name}: {said}"
-        );
-        assert!(said.contains("which is not a leg end"), "{name}: {said}");
-        assert!(!said.contains("closing the loop"), "{name}: {said}");
+        let stops = match ends {
+            0 => "the path has no steps yet".to_owned(),
+            _ => format!(
+                "the path does not end yet: it stops after step {}, ",
+                ends - 1
+            ),
+        };
+        assert!(said.starts_with(&stops), "{name}: {said}");
+        assert!(!said.contains("close"), "{name}: {said}");
     }
 }
 

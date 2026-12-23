@@ -14,8 +14,9 @@ use crate::corpus::eval;
 use crate::fixture::{self, len, len2, scl};
 use crate::wire::doctored;
 use editor_core::{
-    EditError, Formula, LoopProgram, Node, NodeErrorKind, PersistError, ProfileDoc, ProfileProgram,
-    ProgramRefusal, ProgramStep, ProgramTarget, RecipeNodeId, load, save,
+    Dimension, DocEdit, EditError, Formula, FreeVar, LoopProgram, Node, NodeErrorKind,
+    PersistError, ProfileDoc, ProfileProgram, ProgramRefusal, ProgramStep, ProgramTarget,
+    RecipeNodeId, VarDecl, VarName, load, save,
 };
 use geom_core::Tol;
 use profile::{PathErrorKind, ReplayErrorKind};
@@ -123,14 +124,37 @@ fn after_an_open_fillet(leg: ProgramStep<Formula>) -> Vec<LoopProgram<Formula>> 
 #[test]
 fn an_arc_leg_off_an_open_fillet_refuses_when_evaluated() {
     let doc = ProfileDoc::empty_derived("door-step-order-arc", Tol::witness());
-    let arc = ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
-        target: point(4.0, 4.0),
-        b: scl(0.3),
-    });
-    assert_eq!(
-        held_then_refused(&doc, after_an_open_fillet(arc)),
-        (4, PathErrorKind::ArcLegOnOpenFillet)
-    );
+    let named = fixture::step(
+        doc.clone(),
+        DocEdit::DeclareVar {
+            name: VarName::from_static("b"),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Scalar, 0.3)),
+        },
+    )
+    .0;
+    for (doc, b) in [
+        (&doc, scl(0.3)),
+        (
+            &named,
+            Formula::named(VarName::from_static("b"), Dimension::Scalar),
+        ),
+    ] {
+        let arc = ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
+            target: point(4.0, 4.0),
+            b,
+        });
+        assert_eq!(
+            held_then_refused(doc, after_an_open_fillet(arc)),
+            (4, PathErrorKind::ArcLegOnOpenFillet)
+        );
+    }
+    the_line_twin_lands(doc);
+}
+
+/// `line_to` from the anchor [`after_an_open_fillet`] leaves draws the
+/// loop: the control that the leg, and nothing before it, is what a
+/// refused twin is refused for.
+fn the_line_twin_lands(doc: ProfileDoc) {
     let line = ProgramStep::LineTo(point(4.0, 4.0));
     let (doc, twin) = fixture::insert(doc, profile(after_an_open_fillet(line)));
     let ev = eval::<f64>(&doc);
@@ -156,6 +180,7 @@ fn a_fused_arc_off_an_open_fillet_refuses_when_evaluated() {
         held_then_refused(&doc, after_an_open_fillet(fused)),
         (4, PathErrorKind::ArcLegOnOpenFillet)
     );
+    the_line_twin_lands(doc);
 }
 
 /// **An arc closing on its own entry is held at both doors and refused

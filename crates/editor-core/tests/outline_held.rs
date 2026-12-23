@@ -68,12 +68,10 @@ fn an_unfinished_outline_is_quiet_until_something_reads_it() {
     assert!(ev.unfinished(id));
     let failure = fixture::own_failure(&ev, id).expect("it has no value");
     let said = failure.kind.to_string();
-    assert!(
-        said.starts_with(
-            "profile loop 0 is not finished: the program ends at tip state DirectedPoint without \
-             closing the loop. Recourse: "
-        ),
-        "{said}"
+    assert_eq!(
+        said,
+        "profile loop 0 is not closed yet: it stops after step 3, \"line to\". \
+         Recourse: end the last step at \"Start (close)\""
     );
     let (doc, reader) = extruded(doc, id);
     let ev = eval::<f64>(&doc);

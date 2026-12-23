@@ -22982,7 +22982,7 @@ mod properties_pane_tests {
                     pair[0].0 == "2"
                         && pncad::profile::Verb::ALL
                             .iter()
-                            .any(|&verb| pair[1].0 == crate::sketch::verb_phrase(verb))
+                            .any(|&verb| pair[1].0 == verb.phrase())
                 })
                 .expect("the outline's row 2 is painted");
             let label = row
@@ -26376,7 +26376,7 @@ mod properties_pane_tests {
         let painted = driven.quiet();
         let row = painted
             .iter()
-            .filter(|(run, _)| run == crate::sketch::verb_phrase(pncad::profile::Verb::LineTo))
+            .filter(|(run, _)| run == pncad::profile::Verb::LineTo.phrase())
             .nth(2)
             .map(|(_, rect)| rect.center())
             .expect("the third `line to` row is painted");

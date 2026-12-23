@@ -2484,36 +2484,6 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     }
 }
 
-/// **A node's failure as one value**, a written step that cannot follow
-/// the one before it said as the profile editor says it
-/// ([`crate::sketch::replay_refusal`]): the editor under the status
-/// draws the same refusal of the same step. A block's member is no step
-/// the editor lists, and keeps the kernel's words, as geometry does.
-fn failure_of(
-    doc: &Doc<ProfileProgram>,
-    error: &NodeError,
-    by: Speaker<'_>,
-) -> pncad::document::Failure {
-    let mut failure = error.failure(doc, by);
-    // failure-read: admitted — the reading itself: builds the row's status from the run and asks
-    // which node a failure is
-    if let NodeErrorKind::ProfileReplay {
-        loop_,
-        member,
-        error: replay,
-    } = &error.kind
-        && member.is_empty()
-        && matches!(doc.node(error.node), Some(Node::Profile(_)))
-        && let Ok(loop_) = usize::try_from(*loop_)
-        && let refused @ crate::sketch::PreviewError::Transition { .. } =
-            crate::sketch::replay_refusal(loop_, replay)
-    {
-        failure.headline = Sentence::from(refused.to_string());
-        failure.line = pncad::document::sentence!(&failure.title, ": ", &failure.headline);
-    }
-    failure
-}
-
 /// One node's status, read out of the result DAG.
 fn status_of(
     doc: &Doc<ProfileProgram>,
@@ -2533,7 +2503,7 @@ fn status_of(
         // failure-read: admitted — the reading itself: builds the row's status from the run and
         // asks which node a failure is
         Standing::Unfinished(Some(error)) => RowStatus::Unfinished {
-            line: failure_of(doc, error, Speaker::of(doc)).headline,
+            line: error.failure(doc, Speaker::of(doc)).headline,
         },
         Standing::Downstream {
             through,
@@ -2545,7 +2515,7 @@ fn status_of(
         // failure-read: admitted — the reading itself: builds the row's status from the run and
         // asks which node a failure is
         Standing::Failed(error, evaluation) => RowStatus::Failed {
-            failure: Box::new(failure_of(doc, error, Speaker::of(doc).within(evaluation))),
+            failure: Box::new(error.failure(doc, Speaker::of(doc).within(evaluation))),
             carried: carried_lines(doc, &error.kind, files),
             site: site_lines(doc, evaluation, &error.kind)
                 .into_iter()

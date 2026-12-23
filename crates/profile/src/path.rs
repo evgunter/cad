@@ -409,6 +409,7 @@ pub mod program;
 pub mod schedule;
 pub mod shape;
 pub(crate) mod verbs;
+pub mod words;
 
 pub use arc_fillet::ArcCarrierScalar;
 #[doc(hidden)]

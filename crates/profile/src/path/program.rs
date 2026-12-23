@@ -2618,6 +2618,8 @@ pub struct ReplayError<T: Real> {
     /// What the replay was reading the program as: a loop's
     /// ([`Vocabulary::Program`]) or a path's ([`Vocabulary::Path`]).
     vocabulary: Vocabulary,
+    /// The verb of the step before the one being applied.
+    after: Option<Verb>,
     /// The refusal class.
     pub kind: ReplayErrorKind<T>,
 }
@@ -2654,13 +2656,27 @@ impl<T: Real> ReplayError<T> {
         Self {
             applying,
             vocabulary: Vocabulary::Program,
+            after: None,
             kind,
         }
     }
 
-    /// The same refusal, of a program read in `vocabulary`.
-    fn read_as(self, vocabulary: Vocabulary) -> Self {
-        Self { vocabulary, ..self }
+    /// The same refusal, of the program `steps` read in `vocabulary`.
+    fn read_as(self, vocabulary: Vocabulary, steps: &[Step<T>]) -> Self {
+        let after = (self.applying.checked_sub(1)).and_then(|at| steps.get(at));
+        Self {
+            vocabulary,
+            after: after.map(Step::verb),
+            ..self
+        }
+    }
+
+    /// The verb of the step before the one the replay was applying
+    /// ([`Self::raised_at`]), the last step's where the program ended;
+    /// `None` at the first.
+    #[must_use]
+    pub fn after(&self) -> Option<Verb> {
+        self.after
     }
 
     /// **The decision's story** ([`PathError::story`]), where the
@@ -2728,7 +2744,7 @@ impl<T: Real> ReplayError<T> {
 // vocabulary is the other case and takes the other rendering: `Verb`'s
 // own `Display` gives the authoring spelling (the method name the row
 // declares). A GUI words a verb for a person itself; the viewer's
-// phrases are its own (`viewer::sketch::verb_phrase`).
+// phrases are its own (`profile::Verb::phrase`).
 impl<T: Real> core::fmt::Display for ReplayError<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         geom_core::Tell::tell(self, geom_core::Notation::CANONICAL, f)
@@ -3407,7 +3423,7 @@ fn guided<T: ArcCarrierScalar, F: Finish<T>>(
     let got = found.fillets.len();
     let refuse = |r: StructureRefusal| {
         ReplayError::new(steps.len(), ReplayErrorKind::Path(PathError::Structure(r)))
-            .read_as(F::VOCABULARY)
+            .read_as(F::VOCABULARY, steps)
     };
     if got != want {
         return Err(refuse(StructureRefusal::shape(want, got)));
@@ -4133,7 +4149,7 @@ fn drive<T: ArcCarrierScalar, F: Finish<T>>(
 ) -> Result<F, ReplayError<T>> {
     walk(steps, tol, guide)
         .and_then(|walked| F::finish(walked, steps, tol))
-        .map_err(|refusal| refusal.read_as(F::VOCABULARY))
+        .map_err(|refusal| refusal.read_as(F::VOCABULARY, steps))
 }
 
 /// **What a walk finishes as.** The walk, its guide and the record it

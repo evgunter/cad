@@ -14,9 +14,9 @@
 //! behind the enum beside it. A vocabulary the KERNEL owns is not
 //! mirrored at all: the boolean operations, the path verbs, the arc
 //! modes and the target forms are drawn from the kernel's own `ALL`
-//! and only their words are written here, at an exhaustive match (the
-//! verbs' phrases at `crate::sketch::verb_phrase`, beside the other
-//! words a profile's rows say). What
+//! and only the words of the first are written here, at an exhaustive
+//! match (the profile's are the kernel's too, `profile::Verb::phrase`
+//! and its siblings, which its own refusals say). What
 //! no compiler holds is a DELIBERATELY PARTIAL list, which claims no
 //! completeness and so cannot be held to it (`partial_mirror!`,
 //! `crates/viewer/src/vocab.rs`, holds such a list to the weaker thing
@@ -33,7 +33,6 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::Dimension;
-use pncad::profile::{ArcMode, TargetKind};
 use pncad::quantity::UnitDef;
 
 use crate::props;
@@ -76,37 +75,6 @@ vocabulary! {
 
     /// Every template with its label, in the add-loop row's order.
     pub(crate) const ALL;
-}
-
-/// The word the arc-mode picker shows for a mode of the KERNEL's
-/// [`ArcMode`], whose `ALL` the picker offers.
-///
-/// **A match, not a table**, for the reason [`boolean_op_label`] is
-/// one: a mode the vocabulary gains reaches the picker from
-/// `ArcMode::ALL` with no membership edit here, and its word from
-/// this match.
-/// The verbs' phrases are the same kind of match,
-/// `crate::sketch::verb_phrase`: `profile::Verb`'s own `Display` is the
-/// method name, for API readers.
-pub(crate) fn arc_mode_label(mode: ArcMode) -> &'static str {
-    match mode {
-        ArcMode::Radius => "radius",
-        ArcMode::Bulge => "bulge",
-        ArcMode::Via => "via",
-        ArcMode::Center => "centre",
-        ArcMode::Sweep => "sweep",
-        ArcMode::ArcLen => "arc length",
-    }
-}
-
-/// The word a target control shows for a form of the KERNEL's
-/// [`TargetKind`] — [`arc_mode_label`]'s rule, one level down.
-pub(crate) fn target_kind_label(kind: TargetKind) -> &'static str {
-    match kind {
-        TargetKind::Point => "point",
-        TargetKind::Start => crate::sketch::START_LABEL,
-        TargetKind::StartArriving => "Start, arriving tangent",
-    }
 }
 
 /// The fewest subdivisions the `circle_split` count field offers —

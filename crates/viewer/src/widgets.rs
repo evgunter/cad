@@ -74,9 +74,7 @@ use pncad::profile::{
 };
 use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
-use crate::forms::{
-    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_label, target_kind_label,
-};
+use crate::forms::{FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT};
 use crate::props;
 use crate::session::{DocSession, FreeMoveName, GestureName, SessionOp, ValueGestureName};
 use crate::sketch;
@@ -2473,21 +2471,15 @@ pub(crate) fn target_fields(
     let drops = |option: TargetKind| match option {
         TargetKind::Point => None,
         TargetKind::Start | TargetKind::StartArriving => {
-            drops_driven(&driven, &coordinates, &[], target_kind_label(option))
+            drops_driven(&driven, &coordinates, &[], option.phrase())
         }
     };
     egui::ComboBox::from_id_salt(("path_target", salt))
-        .selected_text(target_kind_label(kind))
+        .selected_text(kind.phrase())
         .width(152.0)
         .show_ui(ui, |ui| {
             for &option in TargetKind::ALL {
-                offer(
-                    ui,
-                    (admitted, &drops),
-                    &mut kind,
-                    option,
-                    target_kind_label(option),
-                );
+                offer(ui, (admitted, &drops), &mut kind, option, option.phrase());
             }
         });
     if kind != before {
@@ -2522,7 +2514,7 @@ fn offer<V: Copy + PartialEq>(
     let refused = (option != *chosen)
         .then(|| {
             (admitted.filter(|a| !(a.admits)(option)))
-                .map(|a| sketch::not_well_typed(label, a.state))
+                .map(|a| sketch::not_here(label, a.state))
                 .or_else(|| drops(option))
         })
         .flatten();
@@ -2619,12 +2611,12 @@ pub(crate) fn arc_fields(
         (!driven.is_empty())
             .then(|| {
                 let now = sketch::arc_args(&fresh(mode), second);
-                drops_driven(&driven, &has, &now, arc_mode_label(mode))
+                drops_driven(&driven, &has, &now, mode.phrase())
             })
             .flatten()
     };
     egui::ComboBox::from_id_salt(("arc_mode", salt))
-        .selected_text(arc_mode_label(mode))
+        .selected_text(mode.phrase())
         .width(88.0)
         .show_ui(ui, |ui| {
             for &option in ArcMode::ALL {
@@ -2633,7 +2625,7 @@ pub(crate) fn arc_fields(
                     (modes.as_ref(), &drops),
                     &mut mode,
                     option,
-                    arc_mode_label(option),
+                    option.phrase(),
                 );
             }
         });

@@ -168,7 +168,7 @@ mod driven {
         click(&mut d, "line to", 3);
         click(&mut d, "head toward", 0);
         assert_eq!(steps(&d), closed, "the verb is in the document");
-        let refused = "loop 0 step 5: line to is not well-typed here";
+        let refused = "loop 0 refused at step 5: \"line to\" cannot come after";
         assert_eq!(says(&d, refused), 2, "once each: {}", d.dump());
         click(&mut d, "☰", 4);
         click(&mut d, "Insert step after", 0);

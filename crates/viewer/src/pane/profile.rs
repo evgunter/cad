@@ -759,7 +759,7 @@ pub(crate) fn edit_door_ui(
                             &args.driven(steps_among(&shown, row)),
                             &sketch::step_args(was),
                             &sketch::step_args(&closed),
-                            sketch::START_LABEL,
+                            pncad::profile::TargetKind::Start.phrase(),
                         ),
                         StepRow::Written(..) | StepRow::Blank => None,
                     };
@@ -1359,7 +1359,7 @@ impl StepRow {
 /// **A step is one row**: `☰ N <verb> <its fields>`, wrapping onto a
 /// second line only where the pane is too narrow for its fields.
 /// The verb is said as a person's phrase for it at the row's tip
-/// ([`sketch::step_phrase`]).
+/// ([`Verb::phrase_at`]).
 /// Changing a row's verb replaces the step with a fresh one of that
 /// verb rather than carrying numbers across: two verbs' fields mean
 /// different things (a `line`'s length is not a `turn`'s angle), so a
@@ -1578,7 +1578,7 @@ pub(crate) fn step_rows_ui(
                     StepRow::Written(words, verb) => {
                         // The verb said as a viewed row of it says it at
                         // this tip, then what is written after it.
-                        let phrase = verb.map_or("", |verb| sketch::step_phrase(verb, state));
+                        let phrase = verb.map_or("", |verb| verb.phrase_at(state));
                         let label = ui.label(format!("{phrase}{words}"));
                         if let Some(verb) = verb {
                             label.on_hover_text(sketch::verb_hover(*verb));
@@ -1587,9 +1587,7 @@ pub(crate) fn step_rows_ui(
                     }
                 };
                 let combo = egui::ComboBox::from_id_salt((salt, "verb", index))
-                    .selected_text(
-                        verb.map_or(PICK_A_VERB, |verb| sketch::step_phrase(verb, state)),
-                    )
+                    .selected_text(verb.map_or(PICK_A_VERB, |verb| verb.phrase_at(state)))
                     .width(VERB_WIDTH)
                     // Every verb in view at once, as far as the window
                     // allows: a list scrolled past half its verbs hides the
@@ -1616,7 +1614,7 @@ pub(crate) fn step_rows_ui(
                                         &driven,
                                         &sketch::step_args(was),
                                         &sketch::step_args(&step),
-                                        sketch::step_phrase(option, state),
+                                        option.phrase_at(state),
                                     )
                                 }
                                 _ => None,
@@ -1642,7 +1640,7 @@ pub(crate) fn step_rows_ui(
                                     refusal.is_none(),
                                     egui::Button::selectable(
                                         Some(option) == verb,
-                                        sketch::step_phrase(option, state),
+                                        option.phrase_at(state),
                                     )
                                     .min_size(egui::vec2(VERB_WIDTH, 0.0)),
                                 );
@@ -2083,8 +2081,8 @@ fn move_refused(
     let verb = moved[at].verb();
     let tip = sketch::tip_state_at(&moved, at, tol);
     let why = match sketch::admits_at(tip, verb) {
-        Err(state) => sketch::not_well_typed(sketch::step_phrase(verb, Some(state)), state),
-        Ok(()) => format!("{} does not build there", sketch::step_phrase(verb, tip)),
+        Err(state) => sketch::not_here(verb.phrase_at(Some(state)), state),
+        Ok(()) => format!("{} does not build there", verb.phrase_at(tip)),
     };
     Some(format!("there, step {at} would refuse: {why}"))
 }
@@ -2205,7 +2203,7 @@ mod tests {
             Err(error) if error.is_unfinished() => 0,
             Err(_) => 2,
             Ok(drawn) => match drawn.hold() {
-                None | Some(PreviewHold::OpenChain(_) | PreviewHold::Unfinished(_)) => 0,
+                None | Some(PreviewHold::Unfinished(_)) => 0,
                 Some(PreviewHold::Invalid(_)) => 1,
                 Some(PreviewHold::Refusal(_)) => 2,
             },
@@ -2506,7 +2504,7 @@ mod tests {
     use eframe::egui;
     use pncad::document::{Doc, Node, ProfileProgram};
     use pncad::geom_core::{Point2, Tol};
-    use pncad::profile::{PathErrorKind, ProfileError, SketchPlane, Step, Target, TipState, Verb};
+    use pncad::profile::{PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
 
     use super::preview_verdict;
     use crate::app::GLYPH_HANDLE;
@@ -2516,7 +2514,7 @@ mod tests {
         painted_while_hovering_opened, painted_while_hovering_opened_nth,
     };
     use crate::props::Notation;
-    use crate::sketch::{self, LoopEnd, PreviewError, PreviewHold, PreviewLoop, ProfilePreview};
+    use crate::sketch::{self, LoopEnd, PreviewError, PreviewHold, ProfilePreview};
     use crate::test_support::{self, inserted, line_to, try_inserted, two_legs};
     use crate::theme::Theme;
 
@@ -2748,7 +2746,7 @@ mod tests {
     /// **The verb menu lists every verb by its phrase, its sentence
     /// beside it** — opened on a lone `start at` row, every verb of
     /// `Verb::ALL` is offered (greyed or live) under
-    /// [`sketch::step_phrase`] at the entry, and its [`Verb::meaning`] is painted with
+    /// [`Verb::phrase_at`] at the entry, and its [`Verb::meaning`] is painted with
     /// it (cut to the row with `…`, whole on hover), so a person
     /// choosing reads what each does without hovering.
     #[test]
@@ -2764,7 +2762,7 @@ mod tests {
             );
         });
         for &verb in Verb::ALL {
-            let phrase = sketch::step_phrase(verb, Some(TipState::Entry));
+            let phrase = verb.phrase_at(Some(TipState::Entry));
             assert!(
                 opened.lines().any(|line| line == phrase),
                 "{verb:?}: the menu does not say {phrase:?}: {opened}"
@@ -2783,13 +2781,13 @@ mod tests {
     /// **Both pickers grey a refused choice with the one sentence** —
     /// the verb combo, at a lone row whose tip is the entry, and an arc
     /// spec's mode picker, at an `arc_to` off a plain point. Each is
-    /// the text [`sketch::not_well_typed`] composes, word for word.
+    /// the text [`sketch::not_here`] composes, word for word.
     #[test]
-    fn both_pickers_say_a_refused_choice_is_not_well_typed_in_one_sentence() {
+    fn both_pickers_say_a_refused_choice_is_refused_in_one_sentence() {
         let verb = hovering_a_choice(vec![fresh_row(0)], "start at", "line to");
-        let said = "line to is not well-typed here — the tip is at the entry, before any verb";
+        let said = "\"line to\" cannot be written here, as the first step";
         assert_eq!(
-            sketch::not_well_typed(sketch::verb_phrase(Verb::LineTo), TipState::Entry),
+            sketch::not_here(Verb::LineTo.phrase(), TipState::Entry),
             said
         );
         assert!(verb.lines().any(|line| line == said), "verb combo: {verb}");
@@ -2801,8 +2799,7 @@ mod tests {
             "the arc lands in bulge, so its mode combo reads `bulge`: {arc:?}"
         );
         let mode = hovering_a_choice(vec![fresh_row(0), arc], "bulge", "radius");
-        let said = "radius is not well-typed here — the tip is a bound position with no incoming \
-                    tangent";
+        let said = "\"radius\" cannot be written here, at a point no side arrives at";
         assert!(mode.lines().any(|line| line == said), "mode picker: {mode}");
     }
 
@@ -2813,7 +2810,7 @@ mod tests {
     /// move between two `line to`s is live and says nothing.
     #[test]
     fn a_rows_menu_says_why_a_move_is_stopped() {
-        let refused = "there, step 0 would refuse: line to is not well-typed here";
+        let refused = "there, step 0 would refuse: \"line to\" cannot be written here";
         for (rows, nth, target, why) in [
             (1, 0, super::MOVE_EARLIER, super::STEP_IS_FIRST),
             (1, 0, super::MOVE_LATER, super::STEP_IS_LAST),
@@ -3206,16 +3203,14 @@ mod tests {
     /// **A chain with an unclosable tip draws the legs before it, and
     /// the editor says that tip's own sentence, quietly** — at every
     /// state no `line_to` leaves, as the lattice table lists them. What
-    /// is painted under the step list is the end-of-program refusal
-    /// naming the tip, in the weak voice, holding the commit; never the
-    /// open chain's sentence, which asks for a close the tip cannot
-    /// take.
+    /// is painted under the step list is the end-of-program refusal at
+    /// the tip, in the weak voice; never a close the tip cannot take.
     ///
     /// A tip whose side is written draws that side too, to its anchor.
     ///
     /// Red if the preview draws nothing for such a tip, if a written side
-    /// is left out or runs past its anchor, if it drops the tip's refusal
-    /// or says the open chain's sentence, or if that refusal is said loud.
+    /// is left out or runs past its anchor, if it drops the tip's refusal,
+    /// or if that refusal is said loud.
     #[test]
     fn an_unclosable_tip_draws_its_legs_and_says_its_own_sentence_quietly() {
         let census = test_support::unclosable_tips();
@@ -3248,6 +3243,7 @@ mod tests {
                 step: steps.len(),
                 state,
                 verb: None,
+                after: steps.last().map(Step::verb),
             };
             let preview = path(steps);
             let Ok(prefix) = &preview else {
@@ -3275,7 +3271,7 @@ mod tests {
             assert!(
                 matches!(
                     cut.refusal,
-                    PreviewError::Transition { loop_: 0, step, state: at, verb: None }
+                    PreviewError::Transition { loop_: 0, step, state: at, verb: None, .. }
                         if step == steps_len && at == state
                 ),
                 "{state:?}: {:?}",
@@ -3287,9 +3283,6 @@ mod tests {
                 Some(voices.weak),
                 "{state:?}"
             );
-            // The tip's own refusal holds it, not the open chain's: the
-            // two say one sentence (`sketch::not_closed`), so the hold is
-            // read, not its words.
             assert!(
                 matches!(prefix.hold(), Some(PreviewHold::Unfinished(_))),
                 "{state:?}: {:?}",
@@ -3313,11 +3306,10 @@ mod tests {
                 panic!("{:?}: the legs written draw: {preview:?}", fixture.steps)
             };
             let hold = drawn_legs.hold().expect("it holds the commit");
-            let not_closed = PreviewHold::OpenChain(0).to_string();
-            assert_eq!(hold.to_string(), not_closed, "{:?}", fixture.steps);
+            assert_eq!(hold.not_closed(), Some(0), "{:?}", fixture.steps);
             let (painted, voices) = drawn(&preview);
             assert_eq!(
-                find(&painted, &not_closed).ink,
+                find(&painted, &hold.to_string()).ink,
                 Some(voices.weak),
                 "{:?}",
                 fixture.steps
@@ -3369,31 +3361,22 @@ mod tests {
         );
     }
 
-    /// **A preview that is open AND invalid says the open chain,
-    /// quietly** — one sentence and one tone off one partition of the
-    /// value. `sketch::preview` never builds this value; a sentence
-    /// and a tone read off two partitions would draw the open chain's
-    /// words in the invalid profile's colour.
+    /// **Closed loops that are wrong beside an open one are said loud**:
+    /// a circle drawn twice and a chain of two legs. Red if the open
+    /// chain is said over what no more steps of it mend.
     #[test]
-    fn an_open_and_invalid_preview_says_the_open_chain_quietly() {
-        let planted = Ok(ProfilePreview {
-            plane: SketchPlane::xy(),
-            loops: vec![PreviewLoop::unmapped(
-                vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
-                vec![0, 1, 2],
-                LoopEnd::Unfinished(None),
-            )],
-            invalid: Some(ProfileError::PlaneNotFinite),
-        });
-        let (painted, voices) = drawn(&planted);
+    fn wrong_loops_beside_an_open_one_are_said_loud() {
+        let circle = vec![Step::Circle {
+            centre: Point2::new(0.05, 0.0),
+            radius: 0.01,
+        }];
+        let (painted, voices) = drawn(&previewed(&[circle.clone(), circle, two_legs(0.0, 0.0)]));
         assert_eq!(
-            find_opening(&painted, "loop 0 is not closed").ink,
-            Some(voices.weak)
+            find_opening(&painted, "does not validate: ").ink,
+            Some(voices.actionable)
         );
         assert!(
-            !painted
-                .iter()
-                .any(|landed| landed.text.starts_with("does not validate")),
+            !(painted.iter()).any(|landed| landed.text.contains("is not closed")),
             "{:?}",
             painted.iter().map(|l| &l.text).collect::<Vec<_>>()
         );
@@ -4594,7 +4577,10 @@ mod tests {
             "{rest}"
         );
         let whole = said(&refused, None);
-        assert!(whole.contains("is not well-typed here"), "{whole}");
+        assert!(
+            whole.contains("\"turn by\" cannot come after \"turn by\""),
+            "{whole}"
+        );
         assert_eq!(said(&refused, Some(SaidAbove::Refused)).trim(), "");
         let other = said(&refused, Some(SaidAbove::NotClosed));
         assert_eq!(other, whole, "the status said something else");

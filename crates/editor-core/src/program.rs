@@ -1564,12 +1564,10 @@ impl core::fmt::Display for StraySeat {
 }
 
 /// The sentence for a step order the chain lattice refuses,
-/// [`ProgramRefusal::Transition`]'s at the edit and load doors alike:
-/// [`profile::Refused`]'s clause,
-/// where, and its recourse in the chain's vocabulary. The verb is the
-/// transition table's, which is the [`ProgramStep`] variant's name for
-/// every step but those found from the pen, named by the verb they
-/// lower to ([`crate::step_handle::step_kernel`]); the pen's own
+/// [`ProgramRefusal::Transition`]'s, as evaluation says one
+/// ([`profile::path::words::Order`]). The verb is the
+/// transition table's, a step found from the pen named by the verb it
+/// lowers to ([`crate::step_handle::step_kernel`]); the pen's own
 /// refusals ([`crate::trace::pen_order`]) stand ahead of the lattice's
 /// at those steps.
 pub(crate) fn write_lattice(
@@ -1579,11 +1577,17 @@ pub(crate) fn write_lattice(
     state: profile::TipState,
     verb: Option<profile::Verb>,
 ) -> core::fmt::Result {
-    let refused = state.refused(verb, profile::Vocabulary::Chain);
+    let order = profile::path::words::Order {
+        step: step as usize,
+        state,
+        verb,
+        after: None,
+        path: false,
+    };
     write!(
         f,
-        "{refused}, at loop {loop_} step {step}. {}",
-        crate::sentence::Recourse(refused.recourse())
+        "loop {loop_}{order}. {}",
+        crate::sentence::Recourse(order.recourse())
     )
 }
 

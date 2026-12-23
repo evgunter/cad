@@ -973,6 +973,53 @@ fn a_chains_shape_walks_what_its_replay_walks() {
     );
 }
 
+/// **A chain is wrong only where nothing written next makes it right**
+/// ([`profile::path::prefix::Short`]): of a chain that replays, as a
+/// loop or as a path, no prefix is wrong read as the same. Red if a
+/// prefix's own end, or the anchor its last side is drawn to, refuses
+/// what a later step settles.
+#[test]
+fn no_prefix_of_a_chain_that_replays_is_wrong() {
+    use profile::path::prefix::{read_loop, read_path};
+    let tol = Tol::witness();
+    let mut r = test_utils::fuzz::start("chain-prefix-verdict");
+    let chains = test_utils::fuzz::scaled(4_000);
+    let mut held = [0, 0];
+    for _ in 0..chains {
+        let mut steps: Vec<Step<f64>> = Vec::new();
+        let mut state = TipState::Entry;
+        for _ in 0..9 {
+            steps.push(grown(&mut r, state, &steps));
+            let short = |end: usize, whole: usize| match whole {
+                0 => read_loop(&steps[..end], tol).err(),
+                _ => read_path(&steps[..end], tol).err(),
+            };
+            for (whole, held) in held.iter_mut().enumerate() {
+                if short(steps.len(), whole).is_some() {
+                    continue;
+                }
+                *held += steps.len() - 1;
+                for end in 1..steps.len() {
+                    if let Some(short) = short(end, whole).filter(|short| !short.is_unfinished()) {
+                        panic!(
+                            "{steps:?} replays, and its first {end} steps are wrong: {}\n{}",
+                            short.refused,
+                            test_utils::fuzz::replay()
+                        );
+                    }
+                }
+            }
+            let Some(next) = grows(&steps) else { break };
+            state = next;
+        }
+    }
+    assert!(
+        held.iter().all(|&held| held >= chains / 20),
+        "{held:?} prefixes of loops and of paths over {chains} chains: the generator no longer \
+         reaches them"
+    );
+}
+
 /// **Every construction that continues a carrier, at random values**:
 /// a counterexample search over chains built to close with one
 /// continuation in them — a box whose bottom side is a leg and a

@@ -194,33 +194,22 @@ fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
                 step: 1,
                 state: TipState::PlainPoint,
                 verb: Some(Verb::Tangent),
+                after: Some(Verb::At),
             }
         ),
         "{refusal}",
     );
-    // The sentence is about the step the author picked, so it names the
-    // verb by the phrase the row's menu offers
-    // (`viewer::sketch::verb_phrase`) — not the method name `tangent`,
-    // nor the variant identifier, which is what the table-COORDINATE
-    // sentence renders (`profile`'s `ReplayError`) — and it is the
-    // sentence the menu greys that choice with
-    // (`viewer::sketch::not_well_typed`), behind the step it is about.
+    // The step is named by the phrase the row's menu offers
+    // (`profile::Verb::phrase`), and what can follow by the same.
     let said = refusal.to_string();
-    assert_eq!(
-        said,
-        format!(
-            "loop 0 step 1: {}",
-            viewer::sketch::not_well_typed(
-                viewer::sketch::verb_phrase(Verb::Tangent),
-                TipState::PlainPoint
-            )
+    assert!(
+        said.starts_with(
+            "loop 0 refused at step 1: \"continue smoothly\" cannot come after \"start at\". \
+             Recourse: write there "
         ),
+        "{said}"
     );
-    assert_eq!(
-        said,
-        "loop 0 step 1: continue smoothly is not well-typed here — the tip is a bound position \
-         with no incoming tangent",
-    );
+    assert!(said.contains("\"line to\""), "{said}");
 
     let (loop_, error, unfinished) = held(&template, tol);
     assert_eq!((loop_, error.raised_at(), unfinished), (0, 1, false));
@@ -252,7 +241,7 @@ fn an_unclosed_chain_draws_its_authored_legs_and_is_held_unfinished() {
     .expect("an unfinished chain still draws what it has");
     assert_eq!(drawn.loops.len(), 1);
     assert!(
-        matches!(drawn.loops[0].end, LoopEnd::Unfinished(None)),
+        matches!(drawn.loops[0].end, LoopEnd::Unfinished(Some(_))),
         "the chain has no closing verb, and the preview says so",
     );
     assert!(drawn.has_unfinished_chain());
@@ -324,6 +313,7 @@ fn an_unclosable_chain_reports_the_refusal_for_the_program_that_was_written() {
                 step: 2,
                 state: TipState::DirectedPlain,
                 verb: None,
+                after: Some(Verb::Angle),
             }
         ),
         "{refusal}",
