@@ -20,3 +20,4 @@ Round 3, A: one bound, not two; the depth is the remainder where one factor is t
 Round 3, B: the same answer reached separately: one reading, the conceded distance is the most by which the rest outweighs the decided term, the depth its value for one direction of leaving. Moves from the round-2 text.
 Round 4: the merged text (round4-text.md), each shown the other's round 3.
 Round 4, A: yes with three wording changes (factors, not distances; the rest holds more than the lower orders; the exception stated once).
+Round 4, B: yes with two wording changes (a crease is an edge along which the faces are not tangent; the second factor is a plane through the vertex, not a distance from it). Both sets taken into PR 9909. Tokens in total: A 258,337, B 179,915.
