@@ -32,3 +32,8 @@ away.
 
 The two corners are vertices that both arcs share, so the crossings are
 known there without the root.
+
+A line and an arc do it at ordinary sizes too. The review of PR 10043
+found that 309 of 12,000 triangles with one shallow arc side refuse at
+`f64` as a `NonSimple` crossing and validate at `Interval`. The cause was
+not traced; the shape is this row's.

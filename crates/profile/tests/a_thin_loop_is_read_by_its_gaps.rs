@@ -616,8 +616,9 @@ fn along_from_both_ends(rng: &mut fuzz::Rng) -> Profile<f64> {
 
 /// **No loop within ε of itself throughout validates, and each that does
 /// runs the way it was drawn**: a search over the three families above,
-/// each loop's width and area measured on what is stored. Two arcs are a
-/// loop only where a point of one is past the band from the other.
+/// each loop's width and area measured on what is stored. A valid loop
+/// is wider than the band, Kε, wherever it is widest, of which the
+/// samples miss up to a tenth.
 #[test]
 fn no_loop_within_eps_of_itself_validates() {
     let mut rng = fuzz::start("thin-loop-width");
@@ -636,8 +637,7 @@ fn no_loop_within_eps_of_itself_validates() {
         let drawn = Drawn::of(&p);
         let what = || format!("family {family}, {:?} — {}", drawn.stored, fuzz::replay());
         let widest = drawn.width() / eps();
-        let least = if drawn.stored.len() == 2 { 9.0 } else { 1.0 };
-        assert!(widest > least, "validates {widest}ε wide: {}", what());
+        assert!(widest > 8.5, "validates {widest}ε wide: {}", what());
         let area = drawn.area();
         let around: f64 = drawn
             .segments

@@ -159,10 +159,12 @@
 //! for the same reason.
 //!
 //! **How thin a loop may be is the simplicity pass's question alone.**
-//! Two segments within ε of each other away from their shared vertex
-//! refuse there, a gap in band escalates there, and a loop past both is
-//! real however thin. Its orientation is then a sign and is held against
-//! no tolerance.
+//! A loop within ε of itself throughout refuses there: a vertex of it
+//! stands within ε of a segment that it does not end, or, where it has
+//! two vertices alone, its arcs' middles meet. A gap in band there
+//! escalates. A loop past both is real however thin, and may still run
+//! within ε of itself for any length beside a joint, as at a cusp. Its
+//! orientation is then a sign and is held against no tolerance.
 //!
 //! **The exact-order band.** Choosing each loop's containment
 //! representative — its lexicographic-minimum vertex, the point the

@@ -2579,8 +2579,10 @@ fn arc_arc<T: Decide>(
     }
 }
 
-/// Whether the second arc of a two-vertex loop lies along the first: its
-/// middle is on it.
+/// Whether the two segments of a two-vertex loop lie along each other:
+/// both are arcs, and the second's middle is on the first. An arc and its
+/// chord never do, and a full turn, a loop of its own, is never one of
+/// two.
 ///
 /// The gap between two circles grows only away from where they are
 /// nearest, so between two shared corners it is greatest near the
@@ -2602,12 +2604,11 @@ pub(crate) fn arcs_lie_along<T: Decide>(
     band: Band,
 ) -> Result<bool, Escalation> {
     let (SegKind::Arc(host), SegKind::Arc(arc)) = (&first.kind, &second.kind) else {
-        // An arc and its chord part by the arc's sagitta, which
-        // `segment_straightness` holds past the band.
+        // They part by the arc's sagitta, which `segment_straightness`
+        // holds past the band.
         return Ok(false);
     };
     let ArcSpan::Chord { apex: middle, .. } = arc.span else {
-        // A full turn is a loop of its own.
         return Ok(false);
     };
     let held = joint(arc_span(host, radial_foot(host, middle), band), || {
