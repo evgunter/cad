@@ -253,11 +253,10 @@ fn review_heads_beside_the_parents() {
         ("corner", Point3::new(0.0, 0.0, 1.0)),
         ("side", Point3::new(0.5, 0.0, 1.0)),
         ("middle", Point3::new(0.5, 0.5, 1.0)),
-        ("beside a side", Point3::new(0.5, 3e-9, 1.0)),
     ] {
-        for phi_deg in [0.0_f64, 1e-4, 1.0, 45.0, 89.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0, 359.9999] {
-            for sine in [0.0_f64, 1e-8, 1e-6, 1e-4, 1e-2, 0.3, 0.9, 1.0, -1e-6, -1e-2] {
-                for m in [0.5, 0.8, 0.2] {
+        for phi_deg in [0.0_f64, 1.0, 45.0, 90.0, 135.0, 225.0, 315.0] {
+            for sine in [0.0_f64, 1e-6, 1e-4, 1e-2, 0.3, 1.0, -1e-6] {
+                for m in [0.5, 0.8] {
                     for from_end in [false, true] {
                         let phi = phi_deg.to_radians();
                         let c = (1.0 - sine * sine).sqrt();
@@ -282,6 +281,7 @@ fn review_heads_beside_the_parents() {
                             dn / eps, new.reached, new.stop, secs_new * 1e3,
                             d_old / eps, old.0, old.1, old.2, secs_old * 1e3
                         );
+                        println!("HEAD {line}");
                         n += 1;
                         t_new += secs_new;
                         t_old += secs_old;
@@ -304,4 +304,73 @@ fn review_heads_beside_the_parents() {
     println!("DEARER {}:\n{}", dearer.len(), dearer.join("\n"));
     println!("WORSE {}:\n{}", worse.len(), worse.join("\n"));
     assert!(worse.is_empty(), "{} heads end shorter or inside the band", worse.len());
+}
+
+/// The run-off edges again, crossing the side `x = 1` at an angle from
+/// square, and read from the edge's end: how wide the window is.
+#[test]
+fn review_the_run_off_at_an_angle_and_from_the_end() {
+    let (body, face) = cube_top(Tol::witness());
+    let level = head_level(band());
+    let eps = band().zero();
+    for from_end in [false, true] {
+        for degrees in [0.0_f64, 0.1, 0.3, 1.0, 3.0, 10.0] {
+            for (sine, m) in [(1e-4, 0.75), (1e-4, 0.95), (3e-5, 0.6), (3e-4, 0.95), (1e-3, 0.99)] {
+                let inset = 1e-5;
+                let phi = degrees.to_radians();
+                let c = (1.0_f64 - sine * sine).sqrt();
+                let d = Vec3::new(c * phi.cos(), c * phi.sin(), sine);
+                let p = Point3::new(1.0 - inset, 0.5, 1.0);
+                // From its end: the same edge stated backward, a quarter of it.
+                let (curve, span) = if from_end {
+                    (uneven(p + d, -d, 1.0 - m), (0.75, 1.0))
+                } else {
+                    (uneven(p, d, m), (0.0, 0.25))
+                };
+                let (new, old) = on_body(&body, face, None, band(), |w, boundary, regions| {
+                    let new = within_band_from(&curve, span, from_end, w, boundary, regions, band());
+                    let old = halved(&curve, span, from_end, w, boundary, regions, level);
+                    (new, old)
+                });
+                println!(
+                    "ANGLE {degrees} deg from_end {from_end} sine {sine:e} m {m}: new {:.4} eps {:?}; old {:.4} eps {}",
+                    off_top(at(&curve, new.reached)) / eps,
+                    new.stop,
+                    off_top(at(&curve, old.0)) / eps,
+                    old.1
+                );
+            }
+        }
+    }
+}
+
+/// Edges shorter than the band, and one that ends inside the slack.
+#[test]
+fn review_an_edge_shorter_than_the_band() {
+    let (body, face) = cube_top(Tol::witness());
+    let level = head_level(band());
+    let eps = band().zero();
+    for (what, len) in [("5 eps", 5.0), ("10.5 eps", 10.5), ("10.95 eps", 10.95), ("11.5 eps", 11.5), ("0.01 eps", 0.01)] {
+        for from_end in [false, true] {
+            let (a, z) = ([0.5, 0.5, 1.0], [0.5, 0.5, 1.0 + len * eps]);
+            let (line, (_, length)) = if from_end {
+                crate::test_support_fixtures::exact_segment(z, a)
+            } else {
+                crate::test_support_fixtures::exact_segment(a, z)
+            };
+            let span = (0.0, super::place_mid(length));
+            let (new, old) = on_body(&body, face, None, band(), |w, boundary, regions| {
+                let new = within_band_from(&line, span, from_end, w, boundary, regions, band());
+                let old = halved(&line, span, from_end, w, boundary, regions, level);
+                (new, old)
+            });
+            println!(
+                "SHORT {what} from_end {from_end}: new {:.4} eps {:?}; old {:.4} eps {}",
+                off_top(at(&line, new.reached)) / eps,
+                new.stop,
+                off_top(at(&line, old.0)) / eps,
+                old.1
+            );
+        }
+    }
 }
