@@ -414,6 +414,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddInstance { .. } => true,
         SessionOp::AddMate { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::Select(_)
         | SessionOp::Follow(_)
         | SessionOp::Hover(_)
