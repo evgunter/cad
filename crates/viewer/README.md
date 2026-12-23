@@ -916,17 +916,20 @@ which makes each node in it a link. The toolbar does not wrap: controls
 that do not fit fold into a menu, and below the floor it scrolls.
 
 **What a press acts on is whole at any width**: a button, a choice, a
-picker with its arrow, a link, a value's `…`. A row of them takes as many
-lines as it needs (`widgets::row`), at the width that its pane has
-(`widgets::column`), so a long row does not carry the ones under it out of
-view. One place says what does not fit beside the last thing and starts a
-line, by the width the thing would have on a line of any length
-(`widgets::place`). A sentence that has no room beside its controls has a
-line of its own (`widgets::led`). A value may be cut, and says itself
-whole on hover; a sentence in a pane narrower than its floor may be
-scrolled to. `tests/narrow_window.rs` walks every menu, every tool that
-one opens and every node's form, and asks this of what egui would press
-there.
+picker with its arrow, a link, a value's `…`. A row of them takes as
+many lines as it needs (`widgets::row`), at the width that its pane has
+(`widgets::column`), so a long row does not carry the ones under it out
+of view. One place says what does not fit beside the last thing and
+starts a line, by the width the thing would have on a line of any length
+(`widgets::place`). A sentence that has no room beside its controls has
+a line of its own (`widgets::led`), and so have a value's range state
+and its `same value as`, under the row whose `…` they stand beside where
+there is room: neither lies over a number, and the `…` moves for
+neither. A value may be cut, and says itself whole on hover; a sentence
+in a pane narrower than its floor may be scrolled to.
+`tests/narrow_window.rs` walks every menu, every tool that one opens,
+every node's form, and a value with its range read and with an offer,
+and asks this of what egui would press there.
 
 **The side panel** starts no narrower than a sentence's floor, up to half
 the window (`side_share`), and follows the window until the user drags the

@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are forty-two — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are forty-three — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -24,6 +24,7 @@
 //! `overrun` and [`column_left`], which measure what its column leaves it;
 //! `rest_of_the_line`, `left_of_the_line` and `goes_past`, which say what
 //! a row has left and what does not fit there, with `button_width`,
+//! [`arrow_menu_width`],
 //! [`combo_width`] and `field_room`, which measure what is asked of it;
 //! [`fold`], which lays a fold's heading out and leaves it to be shown;
 //! [`number_text`], [`number_field`] and [`count_field`], which render
@@ -867,12 +868,15 @@ pub(crate) const FIELD_GLYPHS: usize = 12;
 /// what it shows would let the next one in the row come under the pointer
 /// resting on it, and a second press would then be on that one. An open
 /// field is therefore no smaller than it was, and keeps its line; a
-/// longer text widens it, up to its room.
+/// longer text widens it, up to its room. A row of another width is another
+/// row, where it is placed anew.
 #[derive(Clone, Copy)]
 struct Seat {
     field: egui::Id,
     size: egui::Vec2,
     starts_a_line: bool,
+    /// How wide its row was.
+    row: f32,
 }
 
 impl Seat {
@@ -885,11 +889,25 @@ impl Seat {
                 || ui.ctx().is_being_dragged(held.field)
         });
         let left = left_of_the_line(ui);
+        let row = Self::row(ui);
+        let held = held.map(|mut held| {
+            if (held.row - row).abs() > 0.5 {
+                held.size.x = held.size.x.min(row);
+                held.starts_a_line = goes_past(left, held.size.x);
+                held.row = row;
+            }
+            held
+        });
         let moves = held.map_or_else(|| goes_past(left, width), |held| held.starts_a_line);
         if moves && left.is_some() {
             ui.end_row();
         }
         (held, moves)
+    }
+
+    /// How wide the row `ui` draws is, whatever has widened it since.
+    fn row(ui: &egui::Ui) -> f32 {
+        ui.max_rect().width() - overrun(ui)
     }
 
     /// Keep the seat of the field `drawn`, for the next pass to
@@ -904,6 +922,7 @@ impl Seat {
             field: drawn.id,
             size: held.map_or(drawn.rect.size(), |held| held.size),
             starts_a_line: moves,
+            row: held.map_or_else(|| Self::row(ui), |held| held.row),
         };
         ui.data_mut(|data| data.insert_temp(at, seat));
     }
@@ -2464,6 +2483,16 @@ pub(crate) fn door_field(
     field
 }
 
+/// How wide an [`arrow_menu`]'s button is under `label`.
+pub(crate) fn arrow_menu_width(ui: &egui::Ui, label: &str) -> f32 {
+    let gap = if label.is_empty() {
+        0.0
+    } else {
+        ui.spacing().icon_spacing
+    };
+    button_width(ui, label) + gap + ui.spacing().icon_width
+}
+
 /// **A menu's button marked by the arrow the pickers carry**
 /// (`egui::ComboBox`'s own, drawn and not typed), after `label`, which
 /// may be empty; `said` is what a screen reader calls a button with no
@@ -3237,7 +3266,9 @@ pub(crate) fn doors_menu(
 /// line ([`place`]). Which it is, is decided by where the row stands
 /// before `add` draws anything — by the pane's width and the row's own
 /// controls — never by what `add` draws: a state arriving in it moves
-/// none of its doors.
+/// none of its doors. What `add` draws after the `…` has what the row has
+/// left, which egui would lay on past its start: it asks first whether that
+/// is enough (`pane::properties`' `beside_the_doors_ui`).
 pub(crate) fn at_the_right_edge<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     place(ui, doors_width(ui));
     let right = ui.clip_rect().right() - ui.spacing().item_spacing.x;
@@ -3606,6 +3637,7 @@ mod roster_tests {
             "left_of_the_line",
             "goes_past",
             "button_width",
+            "arrow_menu_width",
             "combo_width",
             "field_room",
             "fold",
@@ -3631,6 +3663,28 @@ mod roster_tests {
             named.len(),
             found.len()
         );
+    }
+
+    /// **A picker is made here** ([`combo`]), which asks whether it fits
+    /// beside the last thing in its row.
+    ///
+    /// *Breaks if* an `egui::ComboBox` is made anywhere else in the crate,
+    /// or twice in this file.
+    #[test]
+    fn no_picker_bypasses_the_door() {
+        let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
+        let made: Vec<(std::path::PathBuf, usize)> = test_utils::source::rust_sources(&src)
+            .into_iter()
+            .map(|path| {
+                let text = test_utils::source::code_only(
+                    &std::fs::read_to_string(&path).expect("a source file"),
+                );
+                let made = text.matches("ComboBox::").count();
+                (path, made)
+            })
+            .filter(|(_, made)| *made > 0)
+            .collect();
+        assert_eq!(made, [(src.join("widgets.rs"), 1)]);
     }
 
     /// **The roster of message call sites**, which

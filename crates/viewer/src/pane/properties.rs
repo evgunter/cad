@@ -1566,7 +1566,8 @@ impl ViewerBehavior<'_> {
     ) {
         match group {
             SlotGroup::Scalar(row) => {
-                crate::widgets::row(ui, |ui| {
+                let tagged = [(row, "")];
+                let beside = crate::widgets::row(ui, |ui| {
                     ui.label(row.label.as_str());
                     // The field is all the row holds besides its doors
                     // and its words, so an expression has the rest.
@@ -1574,28 +1575,32 @@ impl ViewerBehavior<'_> {
                     if row.structural {
                         after.push(WHOLE_NUMBER.to_owned());
                     }
+                    let mut room = left_after(ui, &after) - crate::widgets::doors_width(ui);
                     // A range state's cell is budgeted while a reading
                     // stands for the field, so the field gives it room
-                    // and the doors stay where they stand.
-                    let states = usize::from(self.has_range_reading(node, row));
-                    let room = left_after(ui, &after)
-                        - crate::widgets::doors_width(ui)
-                        - states as f32 * range_cell_width(ui);
+                    // and the doors stay where they stand; not where that
+                    // would leave no room for a number, since the state is
+                    // then under the row.
+                    let number = crate::widgets::NumberField::room(ui, "");
+                    if self.has_range_reading(node, row) && room - range_cell_width(ui) >= number {
+                        room -= range_cell_width(ui);
+                    }
                     let field = self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
+                    if row.structural {
+                        ui.weak(WHOLE_NUMBER);
+                    }
                     // At the row's right edge, so every row's doors stand
                     // in one column and none moves as its field's text
-                    // does; an offer, on the row it is about so its
-                    // arrival moves no row, stands beside them.
+                    // does.
                     crate::widgets::at_the_right_edge(ui, |ui| {
                         self.slot_doors_ui(ui, node, row, field.as_ref(), true);
-                        ui.horizontal(|ui| self.range_state_ui(ui, node, row, ""));
-                        ui.horizontal(|ui| self.offer_doors(ui, node, &[(row, "")]));
-                        if row.structural {
-                            ui.weak(WHOLE_NUMBER);
-                        }
-                    });
-                });
+                        self.beside_the_doors_ui(ui, node, &tagged)
+                    })
+                })
+                .inner;
                 self.edit_doors_ui(ui, [row]);
+                self.range_line_ui(ui, node, &tagged, beside.range_under);
+                self.offers_line_ui(ui, node, &tagged, beside.offers_under);
                 self.slot_notes_ui(ui, node, row);
             }
             SlotGroup::Vector { family, rows } => {
@@ -1604,7 +1609,7 @@ impl ViewerBehavior<'_> {
                     .zip(Axis3::ALL)
                     .map(|(row, axis)| (row, axis.label()))
                     .collect();
-                crate::widgets::row(ui, |ui| {
+                let beside = crate::widgets::row(ui, |ui| {
                     ui.label(family.label());
                     let mut fields = Vec::new();
                     for (axis, row) in Axis3::ALL.iter().zip(rows.iter()) {
@@ -1625,15 +1630,13 @@ impl ViewerBehavior<'_> {
                     }
                     crate::widgets::at_the_right_edge(ui, |ui| {
                         self.value_doors_ui(ui, node, &tagged, None, true);
-                        ui.horizontal(|ui| {
-                            for (row, axis) in &tagged {
-                                self.range_state_ui(ui, node, row, axis);
-                            }
-                        });
-                        ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
-                    });
-                });
+                        self.beside_the_doors_ui(ui, node, &tagged)
+                    })
+                })
+                .inner;
                 self.edit_doors_ui(ui, rows.iter());
+                self.range_line_ui(ui, node, &tagged, beside.range_under);
+                self.offers_line_ui(ui, node, &tagged, beside.offers_under);
                 // The notes stay PER COMPONENT: a reading is one
                 // field's. Each names its component's slot.
                 for row in rows.iter() {
@@ -1641,6 +1644,87 @@ impl ViewerBehavior<'_> {
                 }
             }
         }
+    }
+
+    /// **What stands beside a value's `…`**, right to left in what its row
+    /// has left: the state of a range run, then an offer. Each is there
+    /// where it fits whole, so neither lies over the row's number nor goes
+    /// past its left edge, and under the row where it does not, which is
+    /// what this answers. The `…` is drawn first, and moves for neither.
+    fn beside_the_doors_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        rows: &[(&SlotRow, &str)],
+    ) -> Beside {
+        let mut beside = Beside {
+            range_under: false,
+            offers_under: false,
+        };
+        if rows
+            .iter()
+            .any(|(row, _)| self.has_range_reading(node, row))
+        {
+            if range_cell_width(ui) <= ui.available_width() {
+                ui.horizontal(|ui| {
+                    for (row, tag) in rows {
+                        self.range_state_ui(ui, node, row, tag);
+                    }
+                });
+            } else {
+                beside.range_under = true;
+            }
+        }
+        let offered = self.offers_of(node, rows);
+        if !offered.is_empty() {
+            if offers_width(ui, &offered) <= ui.available_width() {
+                ui.horizontal(|ui| self.offer_doors(ui, node, offered));
+            } else {
+                beside.offers_under = true;
+            }
+        }
+        beside
+    }
+
+    /// **A row's range state on a line of its own under it**, where it is
+    /// `shown` there: the line it has on the row, one line high whatever
+    /// the run writes, in a block of its own (`pane::hold`).
+    fn range_line_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        rows: &[(&SlotRow, &str)],
+        shown: bool,
+    ) {
+        let slots: Vec<SlotId> = rows.iter().map(|(row, _)| row.slot).collect();
+        super::hold::block(ui, ("range state", node, slots), |ui| {
+            if shown {
+                crate::widgets::row(ui, |ui| {
+                    for (row, tag) in rows {
+                        self.range_state_ui(ui, node, row, tag);
+                    }
+                });
+            }
+        });
+    }
+
+    /// **A row's offers on a line of their own under it**, where they are
+    /// `shown` there: a block of its own (`pane::hold`), keyed by the slots
+    /// it offers for, since the line comes and goes.
+    fn offers_line_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        rows: &[(&SlotRow, &str)],
+        shown: bool,
+    ) {
+        let slots: Vec<SlotId> = rows.iter().map(|(row, _)| row.slot).collect();
+        super::hold::block(ui, ("offers", node, slots), |ui| {
+            let offered = self.offers_of(node, rows);
+            if shown && !offered.is_empty() {
+                crate::widgets::row(ui, |ui| self.offer_doors(ui, node, offered));
+            }
+        });
     }
 
     /// **A component's right-click doors**: the doors menu of its one
@@ -1772,26 +1856,13 @@ impl ViewerBehavior<'_> {
         untouched: bool,
     ) {
         self.edit_doors_ui(ui, rows.iter().map(|(row, _)| row));
-        // The offers stand on the row's doors line, as a slot row's do,
-        // so taking one moves no row (README, `same value as`); a row
-        // with none draws no line. The line comes and goes with the
-        // draft (offered only while it is untouched), so it is a block
-        // of its own (`pane::hold`), keyed by the slots it offers for,
-        // as its neighbour the row's refusal is keyed by its step.
-        let slots: Vec<SlotId> = rows.iter().map(|(row, _)| row.slot).collect();
-        super::hold::block(ui, ("offers", node, slots), |ui| {
-            if untouched
-                && rows
-                    .iter()
-                    .any(|(row, _)| !self.session.offered(node, row.slot).is_empty())
-            {
-                let tagged: Vec<(&SlotRow, &str)> = rows
-                    .iter()
-                    .map(|(row, name)| (row, name.as_str()))
-                    .collect();
-                crate::widgets::row(ui, |ui| self.offer_doors(ui, node, &tagged));
-            }
-        });
+        // Offered only while the draft is untouched, so the line comes and
+        // goes with the draft; taking an offer moves no row (README,
+        // `same value as`).
+        let tagged: Vec<(&SlotRow, &str)> = (rows.iter())
+            .map(|(row, name)| (row, name.as_str()))
+            .collect();
+        self.offers_line_ui(ui, node, &tagged, untouched);
         // The refused text is said by the held row, once, under its
         // fields (`pane::profile`): here, the readings and the naming
         // field.
@@ -1944,7 +2015,7 @@ impl ViewerBehavior<'_> {
     /// What a slot has to SAY, under its row: why the text its field
     /// holds was refused ([`refused_words`]), its readings
     /// ([`Self::slot_readings_ui`]), then its naming field.
-    pub(crate) fn slot_notes_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
+    fn slot_notes_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
         let standing = (self.drafts)
             .standing(&EntryField::Slot {
                 node,
@@ -1994,7 +2065,7 @@ impl ViewerBehavior<'_> {
 
     /// The notes a slot says under its row ([`slot_notes`]), in a hold
     /// block of their own: a reading that lands later moves no row
-    /// under the pointer. Where the row has no room for its `range?`
+    /// under the pointer. Where the row has no room for its `range…`
     /// reading ([`RangeShown::Under`]), the reading and its stop are
     /// here too.
     fn slot_readings_ui(
@@ -2032,8 +2103,8 @@ impl ViewerBehavior<'_> {
         });
     }
 
-    /// **A used `range…` door's state, on its row** (`proven 5…20 mm`):
-    /// the reading's first line, `tag` ahead of it for a component, in a
+    /// **A used `range…` door's state, on its row** or the line under it
+    /// ([`Self::range_line_ui`]), `proven 5…20 mm`: the reading's first line, `tag` ahead of it for a component, in a
     /// cell of fixed width ([`range_cell_width`]) on one line, cut short
     /// where it is longer, the whole reading on its hover; beside it a
     /// slot of fixed width that holds the run's stop while it proves.
@@ -2051,19 +2122,30 @@ impl ViewerBehavior<'_> {
         };
         let doc = self.session.doc();
         let height = ui.spacing().interact_size.y;
-        // Right to left: the stop's slot stands rightmost, nearest the
-        // doors, drawn empty once the run has stopped.
+        // The stop's slot stands rightmost, nearest the doors, drawn empty
+        // once the run has stopped: first on the row, which is laid right to
+        // left, and last on a line of its own.
         let stop_width = text_width(ui, STOP, egui::TextStyle::Body);
-        ui.allocate_ui_with_layout(
-            egui::vec2(stop_width, height),
-            egui::Layout::right_to_left(egui::Align::Center),
-            |ui| {
-                ui.set_min_width(stop_width);
-                if proving && stop_link(ui) {
-                    self.ops.push(SessionOp::StopRange);
-                }
-            },
-        );
+        let mut stop = |ui: &mut egui::Ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(stop_width, height),
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    ui.set_min_width(stop_width);
+                    if proving && stop_link(ui) {
+                        self.ops.push(SessionOp::StopRange);
+                    }
+                },
+            );
+        };
+        let beside = ui.layout().prefer_right_to_left();
+        let width = if beside {
+            stop(ui);
+            RANGE_STATE_WIDTH
+        } else {
+            let line = ui.available_size_before_wrap().x;
+            (line - stop_width - ui.spacing().item_spacing.x).max(RANGE_STATE_WIDTH)
+        };
         let state = if tag.is_empty() {
             crate::nodes::said_in(doc, first)
         } else {
@@ -2073,11 +2155,22 @@ impl ViewerBehavior<'_> {
             .iter()
             .map(|line| crate::nodes::said_in(doc, line))
             .collect();
-        let cell = ui.add_sized(
-            egui::vec2(RANGE_STATE_WIDTH, height),
-            egui::Label::new(crate::app::toned(state, &self.theme, Tone::Advisory)).truncate(),
-        );
+        let said = crate::app::toned(state, &self.theme, Tone::Advisory);
+        let said = egui::Label::new(said).truncate();
+        let cell = if beside {
+            ui.add_sized(egui::vec2(width, height), said)
+        } else {
+            let from_the_left = egui::Layout::left_to_right(egui::Align::Center);
+            let line = ui.allocate_ui_with_layout(egui::vec2(width, height), from_the_left, |ui| {
+                ui.set_min_width(width);
+                ui.add(said)
+            });
+            line.inner
+        };
         let _ = cell.on_hover_text(detail.join("\n"));
+        if !beside {
+            stop(ui);
+        }
     }
     /// **The offer a typed value earns** (D10), on its row's doors
     /// line: `same value as`, then one menu per row on offer — its
@@ -2091,20 +2184,18 @@ impl ViewerBehavior<'_> {
     /// one step. Nothing is drawn while nothing is offered
     /// (`DocSession::offered`).
     ///
-    /// **A menu on a line the row already has**, so an offer arriving
-    /// moves no row under the pointer.
-    fn offer_doors(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[(&SlotRow, &str)]) {
-        let offered: Vec<(SlotId, &str, Vec<props::Offered>)> = rows
-            .iter()
-            .map(|(row, tag)| (row.slot, *tag, self.session.offered(node, row.slot)))
-            .filter(|(_, _, offered)| !offered.is_empty())
-            .collect();
-        if offered.is_empty() {
-            return;
-        }
+    /// **A menu on a line the row already has**, where that has the room
+    /// ([`Self::beside_the_doors_ui`]), so an offer arriving moves no row
+    /// under the pointer.
+    fn offer_doors(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        offered: Vec<(SlotId, String, Vec<props::Offered>)>,
+    ) {
         crate::widgets::message_toned(ui, OFFERED, &self.theme, Tone::Advisory);
         for (slot, tag, offered) in offered {
-            crate::widgets::arrow_menu(ui, tag, OFFERED, |ui| {
+            crate::widgets::arrow_menu(ui, &tag, OFFERED, |ui| {
                 for offer in offered {
                     let named = self.session.committed_doc().var_name(offer.var).is_some();
                     let hover = if named { OFFER_HOVER } else { SHARE_HOVER };
@@ -2132,6 +2223,22 @@ impl ViewerBehavior<'_> {
                 }
             });
         }
+    }
+
+    /// **What is offered for each of `rows`** ([`Self::offer_doors`]), with
+    /// its tag: those with nothing on offer left out.
+    fn offers_of(
+        &self,
+        node: RecipeNodeId,
+        rows: &[(&SlotRow, &str)],
+    ) -> Vec<(SlotId, String, Vec<props::Offered>)> {
+        rows.iter()
+            .map(|(row, tag)| {
+                let offered = self.session.offered(node, row.slot);
+                (row.slot, (*tag).to_owned(), offered)
+            })
+            .filter(|(_, _, offered)| !offered.is_empty())
+            .collect()
     }
 
     /// **Open the naming field** for `var`, the variable `slot` reads
@@ -3625,9 +3732,29 @@ fn range_cell_width(ui: &egui::Ui) -> f32 {
         + text_width(ui, STOP, egui::TextStyle::Body)
 }
 
-/// **Where a slot's `range?` reading is drawn**: on its row, where the
-/// row has the room ([`ViewerBehavior::range_state_ui`]), or under it,
-/// where the row is a held field's doors line.
+/// **How wide a row's offers are** (`ViewerBehavior::offer_doors`): the
+/// words ahead of them and each one's menu, the spacing before each
+/// included.
+fn offers_width(ui: &egui::Ui, offered: &[(SlotId, String, Vec<props::Offered>)]) -> f32 {
+    let spacing = ui.spacing().item_spacing.x;
+    let menus: f32 = (offered.iter())
+        .map(|(_, tag, _)| spacing + crate::widgets::arrow_menu_width(ui, tag))
+        .sum();
+    spacing + text_width(ui, OFFERED, egui::TextStyle::Body) + menus
+}
+
+/// **What a value's row had no room for beside its `…`**
+/// ([`ViewerBehavior::beside_the_doors_ui`]).
+struct Beside {
+    /// Whether its range state is under it.
+    range_under: bool,
+    /// Whether its offers are under it.
+    offers_under: bool,
+}
+
+/// **Where a slot's `range?` reading is drawn**: on its row, or on a line
+/// under it as long ([`ViewerBehavior::range_state_ui`]), or in full under
+/// it, where the row is a held field's doors line.
 #[derive(Clone, Copy)]
 enum RangeShown {
     /// On the row; nothing of it under the row.

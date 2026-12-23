@@ -147,15 +147,25 @@ fn pressables(driver: &mut Driver) -> Vec<Control> {
 }
 
 /// Each control that `driver` draws cut: its frame goes on past the side
-/// of what it is drawn in, or its words end in an ellipsis.
+/// of what it is drawn in, or its words end in an ellipsis. And each that
+/// lies over a number, or under one, of its own pane.
 fn cut_controls(driver: &mut Driver, pressed: &mut BTreeSet<String>) -> Vec<String> {
     let mut bad = Vec::new();
+    let mut numbers = driver.controls();
+    numbers.retain(|control| control.role == Role::SpinButton);
     for control in pressables(driver) {
         let (rect, shown) = (control.rect, control.shown);
         pressed.insert(control.name.clone());
         let elided = driver.screen().iter().any(|run| {
             run.galley.elided && control.name == run.text && rect.contains(run.allocated.center())
         });
+        for number in &numbers {
+            let over = shown.intersect(number.shown);
+            if over.width() > 1.0 && over.height() > 1.0 {
+                let (name, on) = (&control.name, &number.name);
+                bad.push(format!("{name:?} lies over {on:?} by {over:?}"));
+            }
+        }
         let past = (rect.right() - shown.right()).max(shown.left() - rect.left());
         if past > 1.0 || elided {
             bad.push(format!(
@@ -349,6 +359,107 @@ fn no_nodes_form_cuts_a_control() {
             bad.extend(cut_at_each_width(&mut driver, &state, &mut pressed));
         }
     }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// Types `text` over the first number of the row that starts with `label`.
+fn write(driver: &mut Driver, label: &str, text: &str) {
+    let label = driver.find(label, 0).expect("its row");
+    let field = (driver.controls().into_iter())
+        .filter(|control| control.role == Role::SpinButton)
+        .filter(|control| control.shown.y_range().contains(label.y))
+        .min_by(|a, b| a.rect.left().total_cmp(&b.rect.left()))
+        .expect("its number");
+    let at = field.shown.center();
+    driver
+        .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+        .expect("clicked");
+    driver
+        .key(egui::Key::A, egui::Modifiers::COMMAND)
+        .expect("all");
+    driver.type_text(text).expect("typed");
+    driver
+        .key(egui::Key::Enter, egui::Modifiers::NONE)
+        .expect("entered");
+    driver.settle().expect("settles");
+}
+
+/// Runs the range of each value on show, from its `…`, and answers how
+/// many there are and what is cut while each one's reading stands.
+fn cut_by_a_reading(driver: &mut Driver, state: &str) -> (usize, Vec<String>) {
+    let (mut read, mut bad) = (0, Vec::new());
+    for nth in 0.. {
+        driver.resize(egui::vec2(1280.0, 2400.0));
+        driver.settle().expect("settles");
+        if driver.click("…", nth).is_err() {
+            break;
+        }
+        driver.settle().expect("settles");
+        // One that no run can be made for is greyed, and a value of three
+        // numbers has one for each.
+        if !(0..3).any(|one| driver.click("range…", one).is_ok()) {
+            driver
+                .key(egui::Key::Escape, egui::Modifiers::NONE)
+                .expect("closes");
+            continue;
+        }
+        driver.settle().expect("settles");
+        read += 1;
+        let state = format!("{state}, range {nth}");
+        bad.extend(cut_at_each_width(driver, &state, &mut BTreeSet::new()));
+    }
+    (read, bad)
+}
+
+/// **A value's range reading and its offer are whole beside it, or under
+/// it**: with each in turn, no control goes past the pane on either side
+/// or lies over a number.
+///
+/// *Breaks if* what stands beside a `…` is drawn without asking whether
+/// its row has the room.
+#[test]
+fn no_reading_or_offer_cuts_a_control() {
+    let dir = common::tempdir("narrow-readings");
+    let (_, five) = long_named(&dir);
+    let (mut read, mut bad) = (0, Vec::new());
+    for tube in ["New ring tube", "New elbow tube"] {
+        let mut driver = opened(Some(&five), 1280.0);
+        click(&mut driver, "Add");
+        click(&mut driver, tube);
+        let (more, cut) = cut_by_a_reading(&mut driver, tube);
+        read += more;
+        bad.extend(cut);
+        // Two lengths alike: one is offered the other's.
+        for start in ["tube major radius", "tube minor radius"] {
+            write(&mut driver, start, "0.02");
+        }
+        assert!(driver.shows("same value as"), "{}", driver.dump());
+        let state = format!("{tube}, an offer");
+        bad.extend(cut_at_each_width(&mut driver, &state, &mut BTreeSet::new()));
+    }
+    // Values with long names.
+    let mut driver = opened(Some(&five), 1280.0);
+    click(&mut driver, "Add");
+    click(&mut driver, "New plane");
+    click(&mut driver, "Close");
+    // A zero has no range.
+    write(&mut driver, "slide along x value", "0.02");
+    write(&mut driver, "spin about x value", "0.3");
+    let (more, cut) = cut_by_a_reading(&mut driver, "a plane");
+    read += more;
+    bad.extend(cut);
+    let ring = dir.join("ring.pncad");
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    std::fs::copy(here.join("tests/gallery_ring.pncad"), &ring).expect("copied");
+    let mut driver = opened(Some(&ring), 1280.0);
+    select(&mut driver, "Revolve");
+    driver.resize(egui::vec2(1280.0, 2400.0));
+    driver.settle().expect("settles");
+    write(&mut driver, "origin x", "0.001");
+    let (more, cut) = cut_by_a_reading(&mut driver, "a revolve");
+    read += more;
+    bad.extend(cut);
+    assert_eq!(read, 10, "readings");
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
