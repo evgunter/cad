@@ -8,6 +8,7 @@
 
 use geom_brep::{Dihedral, Station};
 use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
+use topo::construction::Construct as _;
 use topo::test_support::{Prism, prism, split_plane};
 use topo::{AtRestPolicy, SplitPart};
 
@@ -91,7 +92,24 @@ fn a_strip_is_a_corner_by_its_width_at_interval() {
 fn a_split_across_the_crease_reads_the_strips_width() {
     let tol = Tol::witness();
     for (width, corner) in [(1e-3, false), (1.0, true)] {
-        let body = topo::finish(topo::Built::of(walls::<f64>(width, tol).body), tol).unwrap();
+        let mut built = walls::<f64>(width, tol).body;
+        // The smooth crease comes to rest on its two faces.
+        let scaffolds: Vec<_> = built
+            .edges()
+            .map(|(edge, _)| edge)
+            .filter(|&edge| {
+                let curve = built.get_curve_geom(built.get_edge(edge).unwrap().curve);
+                matches!(
+                    curve.unwrap().certified().unwrap().description(),
+                    geom_brep::EdgeDescription::Scaffold(_)
+                )
+            })
+            .collect();
+        assert_eq!(scaffolds.len(), usize::from(!corner));
+        for edge in scaffolds {
+            built.describe_at_rest(edge, tol).unwrap();
+        }
+        let body = topo::finish(topo::Built::of(built), tol).unwrap();
         let plane = split_plane(
             Point3::new(0.0, 0.0, HEIGHT / 3.0),
             Vec3::new(0.0, 0.0, 1.0),
