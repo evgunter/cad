@@ -6565,7 +6565,6 @@ No open items.
 | 57 | `arc-rim-span-count-hand-spells-interior` | charttail | open | topo pcurves' arc-rim span count hand-spells the interior-knot filter KnotVector::interior already names |
 | 57 | `at-rest-check-rows-left-unwitnessed` | atrest | open | Stage 5 C's at-rest check leaves one spec clause unwitnessed: a ⊔ whose gather refuses |
 | 57 | `census-link-fuzz-prism-fixture-escalates-at-1e-6` | atrest | open | census link_fuzz's prism fixture escalates its own description at eps 1e-6 on some seeds |
-| 57 | `early-round-decisions-past-convergence-the-extent-gate-and-the-meter-lever` | quad | open | The face-extent gate and the meter's lever guard decide at a round a later one could answer |
 | 57 | `fit-subject-ungathered-has-no-producer` | atrest | open | FitSubject::Ungathered is public with no producer since the at-rest gate retired, and no row schedules its retirement |
 | 57 | `flag-and-pivot-pose-kinds` | msolve | open | the Flag and Pivot pose kinds: reads, charts, folds, persistence, picks, and the rung-1 composition through each part's construction |
 | 57 | `gap-reads-a-cells-carrier-beyond-the-cell` | atrest | open | Gap reads a face's carrier beyond the face, so a cell beside a face reads as inside it |
