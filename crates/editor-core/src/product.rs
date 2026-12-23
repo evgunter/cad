@@ -1368,6 +1368,7 @@ fn census_of<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     // A read assembled twice keys its pieces' names alike, so each such
     // name is a tie over those pieces, as the door's own table names it.
     let repeated = |read: crate::VarId| pieces.pieces.iter().filter(|p| p.read == read).count() > 1;
+    let t = geom_core::probe_span::span("gather.key_names");
     let mut next = std::collections::BTreeMap::new();
     let mut sources: Vec<Source<T>> = Vec::new();
     for piece in &pieces.pieces {
@@ -1415,6 +1416,7 @@ fn census_of<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
             });
         }
     }
+    drop(t);
     let mut product = gather_sources(doc, tol, (sources, record), decided)?;
     product.pieces = Some(Arc::clone(pieces));
     product.parts = pieces.pieces.iter().map(|piece| piece.carry.parts).sum();
@@ -1486,7 +1488,11 @@ fn gather_value<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     let carry = &value.carry;
     Ok(match carry.census_at(node) {
         // A door that assembled pieces: its own census, as it kept it.
-        Some(census) => census.verdict(doc, tol)?.fresh(),
+        Some(census) => {
+            let verdict = census.verdict(doc, tol)?;
+            let _t = geom_core::probe_span::span("gather.fresh_copy");
+            verdict.fresh()
+        }
         None => {
             let Some(bodies) = sources_of(value) else {
                 return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
@@ -1736,6 +1742,7 @@ fn gather_into<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
             .filter(|body| body.body().solids().next().is_some()),
     )
     .map_or(crate::eval::Frame::Own, |first| first.frame().clone());
+    let t = geom_core::probe_span::span("gather.graft_all");
     let mut grafted: Vec<Grafted<'_, T>> = Vec::with_capacity(sources.len());
     for source in &sources {
         let Source { node, body, .. } = source;
@@ -1769,6 +1776,8 @@ fn gather_into<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
         grafted.push((source, Arc::new(keys)));
     }
 
+    drop(t);
+    let t = geom_core::probe_span::span("gather.finish_or_read");
     // The graft's finish, ONCE, on the aggregate — before any name is
     // carried, so a product that is not a finished body refuses as that
     // before any naming collision is read. The census over this product
@@ -1814,6 +1823,8 @@ fn gather_into<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
             (body, Recorded::Kernel(rows), findings)
         }
     };
+    drop(t);
+    let t = geom_core::probe_span::span("gather.names_and_carries");
     // Each graft is one arrival of the product's census.
     let groups: std::collections::BTreeMap<topo::SolidKey, u32> = grafted
         .iter()
@@ -1902,6 +1913,8 @@ fn gather_into<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
     // them: in its copy, as that copy's placement output names it.
     // The flush pairs between copies are rows of their own, which no
     // record cites (`topo::AtRestPolicy::flush_at_rest`).
+    drop(t);
+    let t = geom_core::probe_span::span("gather.flush_at_rest");
     let flush = match geom_core::Band::linear(tol) {
         Ok(band) => T::flush_at_rest(&aggregate, &|solid| groups.get(&solid).copied(), band, tol),
         Err(error) => topo::FlushAtRest {
@@ -1909,6 +1922,8 @@ fn gather_into<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
             ..topo::FlushAtRest::default()
         },
     };
+    drop(t);
+    let _t = geom_core::probe_span::span("gather.rows");
     // The census's rows number from 0, so a record it minted cites its
     // row of `coincidences`; the flush rows follow, which no record
     // cites.

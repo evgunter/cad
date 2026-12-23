@@ -424,11 +424,13 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         tol: Tol,
     ) -> Result<crate::GraftKeys, AssembleError> {
+        let moving = geom_core::probe_span::span("graft.move_image");
         let image = motion
             .map(|m| arrival.placed_image(&m, HeldKind::Finished.move_logs_its_ask::<T>(), tol))
             .transpose()
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
+        drop(moving);
         let keys = self.graft(image.as_ref().unwrap_or(&**arrival), arrival.records())?;
         self.keep(arrival, arrival.kept_verdict(KernelOnly(())), motion, &keys);
         Ok(keys)
@@ -452,11 +454,13 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         tol: Tol,
     ) -> Result<crate::GraftKeys, AssembleError> {
+        let moving = geom_core::probe_span::span("graft.move_image");
         let image = motion
             .map(|m| arrival.placed_image(&m, HeldKind::Leaf.move_logs_its_ask::<T>(), tol))
             .transpose()
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
+        drop(moving);
         let keys = self.graft(image.as_ref().unwrap_or(&**arrival), arrival.records())?;
         // Carried only where every lane's leaf is a finished body, so
         // every lane carries it; its held finish record is relogged here,
@@ -482,6 +486,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         keys: &crate::GraftKeys,
     ) {
+        let _keep = geom_core::probe_span::span("graft.keep_verdict");
         let (Some(kept), Some(verdict)) = (self.arrivals.kept.as_mut(), verdict) else {
             self.arrivals.kept = None;
             return;

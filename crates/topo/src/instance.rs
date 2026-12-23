@@ -275,7 +275,11 @@ pub fn graft_disjoint_all_keyed<T: geom_brep::ScalarLanes>(
     }
     #[cfg(debug_assertions)]
     let before = dst.arena_counts();
+    let mint = geom_core::probe_span::span("graft.mint");
     let (map, targets) = crate::boolean::combine::graft_solids_minted(dst, src)?;
+    drop(mint);
+    #[cfg(debug_assertions)]
+    let _sweep = geom_core::probe_span::span("graft.debug_tier1_sweep");
     #[cfg(debug_assertions)]
     dst.assert_euler_postcondition(before, graft_delta(src), "graft_disjoint_all_keyed");
     Ok(GraftKeys {

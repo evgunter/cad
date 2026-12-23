@@ -6085,6 +6085,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     members: &[(RecipeNodeId, crate::VarId, &View<'_, T>, Option<u8>)],
     tol: Tol,
 ) -> OpResult<T> {
+    let _whole = geom_core::probe_span::span("assemble_node.total");
     let mut fused = topo::Assembled::new();
     // Each operand's bodies, read once, with its table and what it
     // carries: a yield is the family of bodies its port yields (the one
@@ -6187,14 +6188,18 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         });
         named.push((read, table, bridges));
     }
+    let t = geom_core::probe_span::span("assemble_node.names");
     let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
+    drop(t);
     let arrivals = Arrivals::of(&fused, &citing);
     // The graft of its members is its scalar's leaf
     // (`topo::AtRestPolicy::leaf_assembled`), as they are: finished at
     // `f64`, its census recording each touch between two members; tier
     // 2 at the box scalars, where a taker finishes it.
+    let t = geom_core::probe_span::span("assemble_node.gate");
     let leaf = T::leaf_assembled(fused, tol)
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
+    drop(t);
     // Where the door's finish decided its graft (`f64`, `Probe`, a dual),
     // its census's rows are the value's coincidences, numbered as the
     // census numbered them, so a record it minted cites its row there.

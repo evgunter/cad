@@ -1054,7 +1054,10 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
     let mut errors = Vec::new();
     let geo = snapshot(body);
     let mut declared = Declared::index(&geo, contacts);
+    let t = geom_core::probe_span::span("census.candidates");
     let cands = Candidates::build(body, &geo, band, strategy, plant);
+    drop(t);
+    let t = geom_core::probe_span::span("census.face_pairs");
     let mut found = planar_face_pairs(body, &geo, band, region, &cands);
     let curved = curved_same_side_pairs(body, &geo, band, &cands, trace.as_deref_mut());
     found.same_side.extend(curved.overlap);
@@ -1067,6 +1070,8 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         found.opposed.iter().chain(&found.same_side),
     );
     declared.add_unread(&found.unread);
+    drop(t);
+    let t = geom_core::probe_span::span("census.point_edge_sweeps");
     let mut pass = UnreadPass::default();
     sweep_vertex_vertex(
         body,
@@ -1145,6 +1150,8 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
     sweep_same_solid_tangent_lines(body, &declared, band, &cands, &mut errors);
     sweep_self_touch_points(body, &geo, &declared, band, &mut errors);
     name_unread_areas(&found.unread, &mut errors);
+    drop(t);
+    let t = geom_core::probe_span::span("census.cross_solid_backstop");
     sweep_cross_solid_backstop(
         body,
         &geo,
@@ -1158,6 +1165,8 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         trace,
         &mut errors,
     );
+    drop(t);
+    let _t = geom_core::probe_span::span("census.confirm");
     confirm_records(
         body,
         &geo,

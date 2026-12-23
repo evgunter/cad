@@ -19,6 +19,7 @@
 
 // `#[derive(MapScalar)]` names this crate by its path, here as elsewhere.
 extern crate self as geom_core;
+pub mod probe_span;
 pub mod arc;
 pub mod bisect;
 pub mod bit_identity;

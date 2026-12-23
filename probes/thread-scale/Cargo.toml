@@ -1,0 +1,26 @@
+# MEASUREMENT ONLY: branch newverbs/thread-scale-probe, never merged.
+[package]
+name = "thread-scale"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+pncad = { path = "../../crates/pncad" }
+topo = { path = "../../crates/topo" }
+geom-core = { path = "../../crates/geom-core" }
+viewer = { path = "../../crates/viewer" }
+
+# The root workspace's own release profile: assertions on, overflow
+# checks off. Line tables only for perf.
+[profile.release]
+debug-assertions = true
+debug = "line-tables-only"
+
+# What a published build is: cargo's release default.
+[profile.noassert]
+inherits = "release"
+debug-assertions = false

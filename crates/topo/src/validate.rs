@@ -12611,7 +12611,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // gate's) the graft's tier 3 is theirs: carried, none of it
         // derived again. Otherwise it is derived.
         let (arrivals, kept) = arrivals.into_parts();
+        let carry = geom_core::probe_span::span("gate.carry_verdicts");
         let carried_verdict = kept.map(|kept| Self::carried(&body, band, tol, kept));
+        drop(carry);
         let (sign, facts) = match carried_verdict {
             Some(verdict) => verdict,
             None => {
@@ -12633,6 +12635,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 (sign, facts)
             }
         };
+        let confirm = geom_core::probe_span::span("gate.confirm_records");
         let region = CertifiedLanes::<T>::held().region;
         // What the arrivals carried in, confirmed where the graft put it
         // as a deciding door's gate confirms its own: a record that does
@@ -12644,6 +12647,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
+        drop(confirm);
+        let _census = geom_core::probe_span::span("gate.census");
         let recorded = crate::census::record_at_rest(
             &body,
             &carried,
