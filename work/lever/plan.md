@@ -49,14 +49,15 @@ lanes to their merges, and the two tracks speak through each other's
 | the face-pair door (H, dual) | PR 9767, `oneround/face-pair-door`, into PR 7948's branch | ONEROUND |
 | a gathered cone's tie (M, single) | `oneround/gathered-tie`, off main | ONEROUND |
 | the line hinge (H, dual) | `lever/line-hinge`, into PR 7948's branch | LEVER |
-| the two design questions of step 2 | `analysis/design-fork/lever-*` | LEVER |
+| the two design questions of step 2 | `[ev]` PR 9905, `lever/ev-one-sided`, into PR 7948's branch: decision 2 answered, 1's names and 3 with Ev | LEVER |
+| the side between two edges at a corner (H, dual) | `lever/corner-side`, on `lever/ev-one-sided`, into PR 7948's branch | LEVER |
 
 ONEROUND's briefs, which a new brief can name, are on `oneround/briefs`.
 This track's are on `lever/briefs`.
 
 ## Order
 
-1. **The hinge**: `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line` (P1, H). Re-scope it on today's `edge_wedge` first, since PR 9514 rewrote the walk it edits.
+1. **The hinge**: `a-dihedral-along-a-line-edge-is-levered-from-the-edges-line` (P1, H). It moves the wedge readers that RESTFRONT's check-4 meter (PR 9727) leaves, and caps certification's parallelism check by the same run. It is stacked on `restfront/check4-meter` and merges after that unit is on main.
 2. **Two design questions, at once.** Five parked P1 rows wait on them.
    - **Corners:** `a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges`. Its answer may need the signed line form that the claim types left out.
    - **A curved wall against the split plane:** `no-page-says-what-the-split-reads-of-a-curved-face-at-a-vertex`. The unit it gates is the split's other half (U2b).
