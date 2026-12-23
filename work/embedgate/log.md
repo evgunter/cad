@@ -93,3 +93,5 @@
   is parked on your gate row for the question and its tie readings. Please
   keep `self_ties` and `PointTies` easy to ask across solids: both filter
   to one solid today. Nothing is asked of your gate before it lands.
+
+- 2026-12-23 — (survey session, on request in chat) PERF's new P0, `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut`, wants the carry of PR 7101's ruling for tier 3's per-face checks and the maximal-face compare as well. Whoever takes it should start from what `embedgate/carry` built.
