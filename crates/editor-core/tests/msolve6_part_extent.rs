@@ -18,10 +18,11 @@ use topo::construction::Construct;
 
 use std::sync::Arc;
 
+use editor_core::NodeStanding;
 use editor_core::{
     CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, Frame, MateFault, MateRef, Node,
-    NodeErrorKind, NodeResult, PartFault, ProfileDoc, ReachRefusal, RecipeNodeId, ResolveFault,
-    content_pin, product,
+    NodeErrorKind, PartFault, ProfileDoc, ReachRefusal, RecipeNodeId, ResolveFault, content_pin,
+    product,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, insert, len, on_frame, revolve_about, run, solve};
@@ -206,12 +207,12 @@ fn a4_an_unresolvable_part_fails_its_instance_in_the_resolvers_voice() {
     let (doc, mate) = seat(doc, (ids[0], body), (lost, lost_body));
     assert_eq!(mate.placement, lost, "the mate is the lost instance's");
     let ev = run(&doc, &opts);
-    let part_fault = |ev: &Evaluation<f64>| match ev.result(lost) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    let part_fault = |ev: &Evaluation<f64>| match crate::fixture::own_failure(ev, lost) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Part { fault, .. } => fault.clone(),
             other => panic!("expected the part's own refusal, got {other:?}"),
         },
-        other => panic!("expected a failure, got {other:?}"),
+        None => panic!("expected a failure, got {:?}", ev.stand(lost)),
     };
     assert!(
         matches!(
@@ -230,30 +231,26 @@ fn a4_an_unresolvable_part_fails_its_instance_in_the_resolvers_voice() {
         (None, None),
         "no bundle refused: the lost instance's refusal is its part's"
     );
-    assert!(
-        matches!(ev.result(ids[0]), Some(NodeResult::Ok(_))),
-        "{:?}",
-        ev.result(ids[0])
-    );
+    assert!(ev.usable(ids[0]).is_ok(), "{:?}", ev.stand(ids[0]));
     // No resolver at all: the same arm, in that voice, at the instance
     // the seat is read against — which the lost instance reads, so it
     // is poisoned through it before its own part is asked.
     let none = run(&doc, &EvalOptions::default());
     assert!(
         matches!(
-            none.result(ids[0]),
-            Some(NodeResult::Failed(e)) if matches!(
+            crate::fixture::own_failure(&none, ids[0]),
+            Some(e) if matches!(
                 &e.kind,
                 NodeErrorKind::Part { fault: PartFault::NoResolver, .. }
             )
         ),
         "{:?}",
-        none.result(ids[0])
+        none.stand(ids[0])
     );
     assert!(
-        matches!(none.result(lost), Some(NodeResult::Poisoned { through }) if *through == ids[0]),
+        matches!(none.usable(lost), Err(NodeStanding::Poisoned { through, .. }) if through == ids[0]),
         "{:?}",
-        none.result(lost)
+        none.stand(lost)
     );
 }
 
@@ -337,7 +334,7 @@ fn a5_a_mated_part_is_evaluated_exactly_once() {
     );
     assert_eq!(mate.placement, ids[1]);
     for &id in &ids {
-        assert!(matches!(after.result(id), Some(NodeResult::Ok(_))));
+        assert!(after.usable(id).is_ok());
     }
 }
 
@@ -521,7 +518,9 @@ fn a6_no_edit_asks_the_store() {
             &DocEdit::SetAppearance {
                 body: doc.read_of_node(a).expect("the instance's one output"),
                 name: in_part(a, body, CapEnd::End).name,
-                attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(200, 30, 30)),
+                attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(
+                    200, 30, 30,
+                )),
             },
             tol,
         )
@@ -725,11 +724,7 @@ fn a5_at_interval_the_reach_brackets_the_f64_lanes() {
         Tol::witness(),
     );
     for &id in &ids {
-        assert!(
-            matches!(ev.result(id), Some(NodeResult::Ok(_))),
-            "{:?}",
-            ev.result(id)
-        );
+        assert!(ev.usable(id).is_ok(), "{:?}", ev.stand(id));
     }
     assert_eq!(ev.part_evaluations, 1);
 }
@@ -930,9 +925,9 @@ fn a6_a_mate_chained_to_a_refused_one_removes_like_any_other() {
     );
     let ev = run(&doc, &opts);
     assert!(
-        matches!(ev.result(c), Some(NodeResult::Poisoned { through }) if *through == b),
+        matches!(ev.usable(c), Err(NodeStanding::Poisoned { through, .. }) if through == b),
         "the copy seated on the undecided one is poisoned through it: {:?}",
-        ev.result(c)
+        ev.stand(c)
     );
     let remove = unseat(m2.placement);
     {
@@ -1013,10 +1008,6 @@ fn a5_two_mated_parts_evaluate_once_each() {
     let ev = run(&doc, &opts);
     assert_eq!(ev.part_evaluations, 2);
     for id in [a, b, c] {
-        assert!(
-            matches!(ev.result(id), Some(NodeResult::Ok(_))),
-            "{:?}",
-            ev.result(id)
-        );
+        assert!(ev.usable(id).is_ok(), "{:?}", ev.stand(id));
     }
 }

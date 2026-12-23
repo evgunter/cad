@@ -159,3 +159,46 @@ fn a_rod_across_the_outer_equator_builds_at_its_volume() {
     };
     at_its_volume("the rod across the outer equator", got, Op::Subtract, rod);
 }
+
+/// **The torus faces of the rod across the tube are parted beside their
+/// section's corner** (`topo::clearance::embedded`): the ∩ of
+/// [`a_rod_across_the_tube_builds_at_its_volume`] cuts the donut's torus
+/// into faces that meet along its seams, parallels of its chart, each
+/// corner between a seam (a coordinate line, shared) and the rod's section
+/// spline. Two that share a seam, asked alone, read `Embedded`. Two torus
+/// faces that share such a line and cross beside it are `topo`'s
+/// `two_torus_faces_crossing_beside_the_shared_line_are_never_certified`.
+/// Red, `Uncertified`, where a torus's coordinate line beside a projected
+/// row is read by no corner.
+#[test]
+fn a_rod_across_the_tubes_faces_are_parted_beside_their_corner() {
+    use geom::SurfaceKind;
+    use topo::clearance::{Budgets, Embedding, embedded};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    let built = topo::intersect(&donut(), &rod_z(2.0, 0.0, 0.7), tol).expect("the ∩ builds");
+    let at = &built.body().expect("a body").body;
+    let on = |v, k| {
+        let mut faces = at.faces_of_vertex(v).unwrap_or_default();
+        faces.sort();
+        faces.dedup();
+        faces.retain(|&f| topo::query::face_surface_kind(at, f) == Some(k));
+        faces
+    };
+    let (corner, pair) = at
+        .vertex_points()
+        .find_map(|(v, _)| {
+            let pair = on(v, SurfaceKind::Torus);
+            (pair.len() == 2 && !on(v, SurfaceKind::Cylinder).is_empty()).then_some((v, pair))
+        })
+        .expect("two torus faces and the rod's wall at one vertex");
+    let budgets = Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let verdict = embedded(&at.geometric(), pair, band, budgets).verdict;
+    assert!(
+        matches!(verdict, Embedding::Embedded),
+        "at {corner:?}: {verdict:?}"
+    );
+}

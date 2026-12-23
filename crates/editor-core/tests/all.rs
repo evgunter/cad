@@ -183,6 +183,8 @@ mod bound_shape_door;
 mod cascade_delete;
 #[path = "cert3r1_dump.rs"]
 mod cert3r1_dump;
+#[path = "check_headlines_over_the_corpus.rs"]
+mod check_headlines_over_the_corpus;
 #[path = "clearance_refusals_say_what_they_found.rs"]
 mod clearance_refusals_say_what_they_found;
 #[path = "coincidence_door.rs"]
@@ -343,8 +345,6 @@ mod placement_values_direction;
 mod reach_slab_cut_sector_side;
 #[path = "read_door_cost_interval.rs"]
 mod read_door_cost_interval;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "refactor_pose_definitions.rs"]
 mod refactor_pose_definitions;
 #[path = "refusal_concision.rs"]
@@ -918,6 +918,8 @@ mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
 mod a_faces_loop_reads_each_joint_off_the_body;
 #[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
 mod a_fillets_spine_token_reads_alike_at_every_scalar;
+#[path = "a_finding_names_an_edit_it_checked.rs"]
+mod a_finding_names_an_edit_it_checked;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
 mod a_keel_ring_names_its_two_edges;
 #[path = "a_mate_on_a_full_turn_bore_names.rs"]
@@ -1088,6 +1090,8 @@ mod split_joined_keys_tie;
 mod union_flush_fuses;
 #[path = "union_member_orders_decide_alike.rs"]
 mod union_member_orders_decide_alike;
+#[path = "value_bound_slot.rs"]
+mod value_bound_slot;
 #[path = "value_chart_sweeps.rs"]
 mod value_chart_sweeps;
 #[path = "vessel_cavity_interval.rs"]

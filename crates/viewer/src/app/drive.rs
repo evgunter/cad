@@ -542,11 +542,15 @@ pub(crate) fn index_answered(app: &ViewerApp) -> bool {
 }
 
 /// **Nothing the toolbar's progress read names can change before the
-/// next op**: no wait is outstanding (so the document landed and its
-/// evaluation is current), the index attempt is answered, and every act
-/// a control offers has been tried.
+/// next op**: every key and click that arrived is done, no wait is
+/// outstanding (so the document landed and its evaluation is current), the
+/// index attempt is answered, and every act a control offers has been
+/// tried.
 pub(crate) fn quiescent(app: &ViewerApp) -> bool {
-    app.progress().is_none() && index_answered(app) && !app.session.trying()
+    app.pressed.is_done()
+        && app.progress().is_none()
+        && index_answered(app)
+        && !app.session.trying()
 }
 
 /// **[`quiescent`], and no check is still running at rest** — the
@@ -555,7 +559,7 @@ pub(crate) fn quiescent(app: &ViewerApp) -> bool {
 /// worker after the evaluation lands, so a driven step read only to
 /// [`quiescent`] can see the findings before the door has answered.
 /// A clearance requirement's certified answer is waited for too, which
-/// its row reads `certifying…` until it lands.
+/// its row reads `pending` until it lands.
 /// The in-crate rows wait on [`quiescent`] alone: a row about the
 /// checks waits for them itself.
 fn at_rest(app: &ViewerApp) -> bool {
@@ -595,8 +599,9 @@ fn settled<T>(
 /// Why the app has not settled, in the words a stuck run is read in.
 fn unsettled(app: &ViewerApp) -> String {
     format!(
-        "the app did not settle in {SETTLE_FRAMES} frames: progress {:?}, index held {}, \
-         refusal held {}, checks pending {:?}",
+        "the app did not settle in {SETTLE_FRAMES} frames: keys done {}, progress {:?}, \
+         index held {}, refusal held {}, checks pending {:?}",
+        app.pressed.is_done(),
         app.progress(),
         app.picks.index().is_some(),
         app.picks.error().is_some(),
@@ -638,6 +643,13 @@ pub enum DriveError {
         /// caller most likely meant.
         near: Vec<String>,
     },
+    /// The label asked for is on a control that cannot be pressed.
+    Disabled {
+        /// The label.
+        text: String,
+        /// What its hover says of why, empty where it says nothing.
+        why: String,
+    },
     /// The viewport pane was not drawn in the last frame.
     NoViewport,
     /// The app did not settle.
@@ -667,6 +679,13 @@ impl DriveError {
                 write!(f, "`{text}` #{nth} is not on screen ({shown} visible)")?;
                 if !near.is_empty() {
                     write!(f, "; near: {}", near.join(" | "))?;
+                }
+                Ok(())
+            }
+            Self::Disabled { text, why } => {
+                write!(f, "`{text}` is disabled")?;
+                if !why.is_empty() {
+                    write!(f, ": {why}")?;
                 }
                 Ok(())
             }
@@ -748,6 +767,11 @@ impl Driver {
         let page = crate::page::RecordedPage::default();
         self.app.go_through(Some(Box::new(page.clone())));
         page
+    }
+
+    /// **The app on a Mac, from the next frame on**, as far as egui asks.
+    pub fn on_a_mac(&mut self) {
+        self.ctx.set_os(egui::os::OperatingSystem::Mac);
     }
 
     /// **The app on a machine that can show no file dialog, from the
@@ -1134,6 +1158,21 @@ impl Driver {
         })
     }
 
+    /// **What the keyboard is on**: the text painted in the focused
+    /// widget, empty for one that paints none, or `None` with nothing
+    /// focused.
+    #[must_use]
+    pub fn focused(&self) -> Option<String> {
+        let id = self.ctx.memory(egui::Memory::focused)?;
+        let held = self.ctx.read_response(id).map(|widget| widget.rect);
+        let painted = held.and_then(|rect| {
+            (self.last.landed.iter())
+                .find(|landed| rect.contains(landed.allocated.center()))
+                .map(|landed| landed.text.clone())
+        });
+        Some(painted.unwrap_or_default())
+    }
+
     /// Whether `text` is painted visibly at all in the last frame.
     #[must_use]
     pub fn shows(&self, text: &str) -> bool {
@@ -1187,14 +1226,58 @@ impl Driver {
         self.settle()
     }
 
+    /// **Whether what is under `at` is disabled**, as egui answers it: the
+    /// smallest widget there, in the layer a press there reaches.
+    #[must_use]
+    pub fn disabled_at(&self, at: egui::Pos2) -> bool {
+        crate::widgets::under(&self.ctx, at).is_some_and(|widget| !widget.enabled)
+    }
+
+    /// **`text`, painted at `at`, can be pressed**.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Disabled`] where it cannot, with what the pointer
+    /// rested on it is told.
+    pub fn pressable(&mut self, text: &str, at: egui::Pos2) -> Result<(), DriveError> {
+        if !self.disabled_at(at) {
+            return Ok(());
+        }
+        // What the hover covers is painted under it still, as it was.
+        let under: Vec<(String, egui::Rect)> = (self.last.landed.iter())
+            .map(|landed| (landed.text.clone(), landed.allocated))
+            .collect();
+        self.rest_at(at);
+        let tips: Vec<egui::Rect> = self.ctx.memory(|memory| {
+            (memory.areas().visible_layer_ids().into_iter())
+                .filter(|layer| layer.order == egui::Order::Tooltip)
+                .filter_map(|layer| memory.area_rect(layer.id))
+                .collect()
+        });
+        let why: Vec<&str> = (self.last.landed.iter())
+            .filter(|landed| {
+                (landed.visible())
+                    .is_some_and(|seen| tips.iter().any(|tip| tip.contains(seen.center())))
+                    && !(under.iter())
+                        .any(|(text, rect)| *text == landed.text && *rect == landed.allocated)
+            })
+            .map(|landed| landed.text.as_str())
+            .collect();
+        Err(DriveError::Disabled {
+            text: text.to_owned(),
+            why: why.join(" "),
+        })
+    }
+
     /// **Click the `nth` visible painting of `text`** with the primary
     /// button, then settle.
     ///
     /// # Errors
     ///
-    /// [`Self::find`]'s, and [`Self::click_at`]'s.
+    /// [`Self::find`]'s, [`Self::pressable`]'s, and [`Self::click_at`]'s.
     pub fn click(&mut self, text: &str, nth: usize) -> Result<(), DriveError> {
         let at = self.find(text, nth)?;
+        self.pressable(text, at)?;
         self.click_at(
             at,
             egui::PointerButton::Primary,
@@ -1337,7 +1420,9 @@ impl Driver {
 
     /// **The last frame as text**, one visible painting per line in
     /// reading order — top to bottom, then left to right — each as
-    /// `x,y wxh text`, with a galley's newlines shown as `⏎`.
+    /// `x,y wxh text`, with a galley's newlines shown as `⏎` and
+    /// ` [disabled]` after what is on a control that cannot be pressed
+    /// ([`Self::disabled_at`]).
     #[must_use]
     pub fn dump(&self) -> String {
         let mut shown: Vec<(egui::Rect, &str)> = self
@@ -1364,12 +1449,13 @@ impl Driver {
         }
         for (rect, text) in shown {
             out.push_str(&format!(
-                "{:.0},{:.0} {:.0}x{:.0} {}\n",
+                "{:.0},{:.0} {:.0}x{:.0} {}{}\n",
                 rect.min.x,
                 rect.min.y,
                 rect.width(),
                 rect.height(),
-                text.replace('\n', "⏎")
+                text.replace('\n', "⏎"),
+                self.disabled_mark(rect)
             ));
         }
         out
@@ -1378,7 +1464,7 @@ impl Driver {
     /// **Every painting of the last frame**, clipped or not, in paint
     /// order, each as `x,y wxh [clip x,y wxh] text` with `hidden` on
     /// one whose part on screen is empty — for a control that was laid
-    /// out where no one can see it.
+    /// out where no one can see it — and [`Self::dump`]'s ` [disabled]`.
     #[must_use]
     pub fn dump_all(&self) -> String {
         let rect_of = |rect: egui::Rect| {
@@ -1396,7 +1482,7 @@ impl Driver {
                 continue;
             }
             out.push_str(&format!(
-                "{} [clip {}]{} {}\n",
+                "{} [clip {}]{} {}{}\n",
                 rect_of(landed.allocated),
                 rect_of(landed.clip),
                 if landed.visible().is_some() {
@@ -1404,10 +1490,20 @@ impl Driver {
                 } else {
                     " hidden"
                 },
-                landed.text.replace('\n', "⏎")
+                landed.text.replace('\n', "⏎"),
+                landed.visible().map_or("", |seen| self.disabled_mark(seen))
             ));
         }
         out
+    }
+
+    /// What a dump says after a text painted at `rect`.
+    fn disabled_mark(&self, rect: egui::Rect) -> &'static str {
+        if self.disabled_at(rect.center()) {
+            " [disabled]"
+        } else {
+            ""
+        }
     }
 
     /// The pointer's last position.
@@ -1689,9 +1785,9 @@ mod drive_review_unclosed {
     /// a refusal of an outline that goes on to close.
     #[test]
     fn review_the_first_minute_of_an_outline_says_only_what_is_missing() {
-        let not_closed = "loop 0 is not closed: its last row has to end at \"Start (close)\"";
-        let filleted = "loop 0 is not closed: its last row can be \"close with the fillet\"";
-        let no_rows = "loop 0 is not closed: it has no rows yet, and its last row has to end at \"Start (close)\" or be \"close with the fillet\"";
+        let not_closed = "loop 0 is not closed: its last row has to end at \"Start (close)\" (\"Add step\", under its rows, writes the next one)";
+        let filleted = "loop 0 is not closed: its last row can be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
+        let no_rows = "loop 0 is not closed: it has no rows yet, and its last row has to end at \"Start (close)\" or be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
         let nothing_yet = crate::pane::profile::NOTHING_DRAWN_YET;
         let side = |x: f64, y: f64, th: f64| [at(x, y), Step::Angle(th), fillet(0.006)];
         let mut rounded = [
@@ -1733,6 +1829,8 @@ mod drive_review_unclosed {
         ];
         for (name, steps, draws_at) in starts {
             let mut driver = started(&steps);
+            // Tall enough for thirteen rows and the verdict under them.
+            driver.resize(egui::vec2(1400.0, 1400.0));
             edit(&mut driver, RowEdit::Clear);
             let empty = said(&driver);
             eprintln!("{name}, no rows: {empty:?}");

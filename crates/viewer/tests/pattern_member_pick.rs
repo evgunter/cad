@@ -96,7 +96,7 @@ fn a_ray_picked_member_at_the_tool_seat_cuts_every_hole_in_one_space() {
     tool.set_operation(BooleanOp::Subtract);
     tool.pick(&doc, plate);
     tool.pick_at(&doc, face.node, Some(face.body));
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(line.contains(", every member"), "{line}");
     let spec = tool.spec().expect("seated");
     let v = volume_of(&mut session, spec, tol);
@@ -140,7 +140,7 @@ fn a_fused_pattern_clicked_at_the_tool_seat_is_read_as_it_was() {
         tool.family_picks().is_empty(),
         "no member row on a fused body"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(
         !line.contains("every member") && !line.contains('['),
         "{line}"
@@ -239,7 +239,7 @@ fn a_family_picked_in_the_graph_keeps_its_read_through_every_operation_pair() {
             tool.pick(&doc, holes);
             for op in [next, start] {
                 tool.set_operation(op);
-                let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+                let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
                 assert!(line.contains(", every member"), "{start:?}->{op:?}: {line}");
                 let reads = match tool.spec().expect("held") {
                     BooleanSpec::Union(m) | BooleanSpec::Intersect(m) => m,
@@ -271,7 +271,7 @@ fn a_narrowed_member_keeps_its_index_through_every_operation_pair() {
             tool.choose_member(1, vec![1]);
             for op in [next, start] {
                 tool.set_operation(op);
-                let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+                let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
                 assert!(
                     line.contains("[1]") && !line.contains("every member"),
                     "{start:?}->{op:?}: {line}"
@@ -307,7 +307,7 @@ fn a_member_clicked_at_the_body_kept_reseated_as_a_union_member_reads_the_family
         "the body kept reads the member clicked"
     );
     tool.set_operation(BooleanOp::Union);
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert_eq!(
         tool.spec().expect("held"),
         BooleanSpec::Union(vec![holes.into(), plate.into()]),
@@ -343,7 +343,7 @@ fn an_intersect_with_a_clicked_row_is_empty_and_says_why() {
     session.pump();
     let row = session.node_row(made).expect("a row");
     let said = match row.readout {
-        Some(viewer::tree::Readout::Empty(emptiness)) => emptiness.to_string(),
+        Some(viewer::nodes::Readout::Empty(emptiness)) => emptiness.to_string(),
         other => panic!("the row intersected whole is empty: {other:?}"),
     };
     assert_eq!(said, "empty: its operands share no material");
@@ -407,7 +407,7 @@ fn the_member_row_widens_a_narrowed_read_back_to_every_member() {
         },
         "every member again"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(line.contains(", every member"), "{line}");
     // The row chose every member: an intersect keeps it whole.
     tool.set_operation(BooleanOp::Intersect);
@@ -540,7 +540,7 @@ fn an_empty_subtract_says_what_took_the_material() {
     ] {
         let row = session.node_row(node).expect("a row");
         assert!(
-            matches!(&row.readout, Some(viewer::tree::Readout::Empty(why)) if why.to_string() == said),
+            matches!(&row.readout, Some(viewer::nodes::Readout::Empty(why)) if why.to_string() == said),
             "{said}: {row:?}"
         );
     }

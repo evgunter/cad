@@ -514,7 +514,7 @@ fn circle_split_is_a_one_step_program_with_structural_seams() {
 }
 
 /// `circle_split` refusals: the radius gate is `circle`'s own (funnel
-/// row `path_circle_radius`), and n < 2 is the structural
+/// row `profile::Gate::PathCircleRadius`), and n < 2 is the structural
 /// [`PathError::CircleSplitCount`] class.
 #[test]
 fn circle_split_refuses_nonpositive_radius_and_tiny_counts() {
@@ -579,7 +579,7 @@ fn rectangle_is_a_one_step_program_from_its_lower_left_corner() {
 }
 
 /// `rectangle` refuses a width or height that is not definitely
-/// positive, naming the side (funnel row `path_rectangle_side`): zero
+/// positive, naming the side (funnel row `profile::Gate::PathRectangleSide`): zero
 /// and negative are refusals, and a side the funnel cannot classify —
 /// an `f64` inside the band, an interval straddling zero — escalates
 /// on that row.
@@ -604,7 +604,7 @@ fn rectangle_refuses_a_nonpositive_side() {
     match profile::rectangle(o, 5.0 * eps, 1.0, Tol::witness()) {
         Err(PathError::Escalated { source, .. }) => assert_eq!(
             source.predicate,
-            Some("path_rectangle_side"),
+            Some(profile::Gate::PathRectangleSide.key()),
             "an f64 width inside the band escalates on the rectangle's row"
         ),
         other => panic!("an f64 width inside the band must escalate, got {other:?}"),
@@ -622,7 +622,7 @@ fn rectangle_refuses_a_nonpositive_side() {
     ) {
         Err(PathError::Escalated { source, .. }) => assert_eq!(
             source.predicate,
-            Some("path_rectangle_side"),
+            Some(profile::Gate::PathRectangleSide.key()),
             "a height straddling zero escalates on the rectangle's row"
         ),
         other => panic!("a height straddling zero must escalate, got {other:?}"),

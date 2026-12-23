@@ -38,6 +38,15 @@ pub enum SeatClass {
     Reference,
 }
 
+/// **Whether what reads a body at `seat` holds some of it**: every
+/// [`SeatClass::Material`] seat but a subtraction's cutters, which the
+/// result has nothing of.
+#[must_use]
+pub const fn keeps_matter(seat: OperandSlot) -> bool {
+    matches!(class(seat), SeatClass::Material)
+        && !matches!(seat, OperandSlot::Cut(_) | OperandSlot::Cuts)
+}
+
 /// **The class of `seat`**. Exhaustive with no wildcard arm, so a seat
 /// added to [`OperandSlot`] does not compile until it is classed.
 /// [`OperandSlot::Input`] and [`OperandSlot::Of`] are no operand row's

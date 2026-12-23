@@ -7,8 +7,8 @@
 
 use crate::fixture::{self, insert, len};
 use editor_core::{
-    Axis3, DocEdit, EditError, EvalOptions, Formula, LoftFault, LoftSection, Node, NodeResult,
-    Operand, ProfileDoc, RecipeNodeId, SlotId, StationMove, ValuePayload,
+    Axis3, DocEdit, EditError, EvalOptions, Formula, LoftFault, LoftSection, Node, Operand,
+    ProfileDoc, RecipeNodeId, SlotId, StationMove, ValuePayload,
 };
 use geom_core::Tol;
 
@@ -23,8 +23,8 @@ fn measured(doc: &ProfileDoc, node: RecipeNodeId) -> ([f64; 2], f64) {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let Some(NodeResult::Ok(value)) = ev.result(node) else {
-        panic!("{node} evaluates: {:?}", ev.result(node));
+    let Ok(value) = ev.usable(node) else {
+        panic!("{node} evaluates: {:?}", ev.stand(node));
     };
     let ValuePayload::Body(body) = &value.payload else {
         panic!("{node} is a body: {:?}", value.payload);
@@ -342,11 +342,9 @@ fn evaluation_refusal(
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match ev.result(loft) {
-        Some(NodeResult::Failed(editor_core::NodeError { kind, .. })) => {
-            (refused(kind), format!("{kind:?}"))
-        }
-        other => panic!("{loft} refuses at evaluation: {other:?}"),
+    match crate::fixture::own_failure(&ev, loft) {
+        Some(editor_core::NodeError { kind, .. }) => (refused(kind), format!("{kind:?}")),
+        None => panic!("{loft} refuses at evaluation: {:?}", ev.stand(loft)),
     }
 }
 
@@ -556,16 +554,16 @@ fn assert_degenerate_stacking(doc: &ProfileDoc, loft: RecipeNodeId) {
     );
     assert!(
         matches!(
-            ev.result(loft),
-            Some(NodeResult::Failed(editor_core::NodeError {
+            crate::fixture::own_failure(&ev, loft),
+            Some(editor_core::NodeError {
                 kind: editor_core::NodeErrorKind::Loft(sweep::LoftError::DegenerateStacking {
                     slab: 0
                 }),
                 ..
-            }))
+            })
         ),
         "{:?}",
-        ev.result(loft)
+        ev.stand(loft)
     );
 }
 

@@ -55,9 +55,9 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, CanonicalSegment, CapEnd, EntityKey, Entry, EvalOptions, Evaluation, Formula,
-    LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, RoleSeg, StepSegmentsError, ValuePayload, WrittenAt, evaluate,
+    CancelToken, CanonicalSegment, CapEnd, EvalOptions, Evaluation, Formula, LoopProgram, Node,
+    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
+    StepSegmentsError, ValuePayload, WrittenAt, evaluate, names::EntityKey, names::Entry,
 };
 use fixture::{insert, len, len2, on_frame, tol};
 use geom_core::Point2;

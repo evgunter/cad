@@ -379,9 +379,10 @@ fn an_undecided_tie_at_a_full_turn_takes_both_crests() {
         ] {
             let wid = |x: f64| Interval::from_bounds(x - w, x + w);
             let window = ArcWindow::new(wid(t0), wid(t1));
-            let tie = window.crest_outside(wid(p), wid(q));
+            let exact = |x: f64| Interval::from_bounds(x, x);
+            let tie = window.at_crest(wid(p), wid(q), exact(0.0), exact(1.0));
             assert!(
-                tie.lo() <= 0.0 && tie.hi() > 0.0,
+                tie.lo() <= 0.0 && tie.hi() >= 1.0,
                 "w = {w:e}, [{t0}, {t1}]: the crest test [{}, {}] is decided, so this row \
                  does not reach the hull",
                 tie.lo(),

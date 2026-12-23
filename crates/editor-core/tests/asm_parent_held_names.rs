@@ -18,9 +18,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use editor_core::{
-    Attr, CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation,
-    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, ResolveFailure, ResolveFault,
-    Rgba8, RoleSeg, StableName, apply, content_pin, evaluate,
+    CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, LoopProgram,
+    Node, ProfileDoc, ProfileProgram, RecipeNodeId, ResolveFailure, ResolveFault, RoleSeg,
+    StableName, appearance::Attr, appearance::Rgba8, apply, content_pin, evaluate,
 };
 use fixture::{insert, len, point, table, tol};
 use geom_core::Tol;
@@ -365,7 +365,7 @@ fn sibling_versions_mint_different_step_ids_and_a_held_name_vanishes_across_them
             // sibling's leg, which is the rebind this row refuses.
             assert_eq!(
                 loss.cause,
-                editor_core::AppearanceLossCause::Vanished {
+                editor_core::appearance::AppearanceLossCause::Vanished {
                     candidates: Vec::new()
                 },
                 "and it is lost as Vanished, with nothing offered"
@@ -410,7 +410,7 @@ fn sibling_versions_mint_two_node_ids_and_neither_resolves_the_others_names() {
                 matches!(
                     &f.error,
                     editor_core::ResolveError::NodeGone {
-                        edit: editor_core::RecipeEditRef::ForeignNode { node },
+                        edit: editor_core::resolve::RecipeEditRef::ForeignNode { node },
                         ..
                     } if *node == carried
                 ),

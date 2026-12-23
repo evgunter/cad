@@ -106,6 +106,42 @@ fn wedges_meeting_at_a_vertex_build_one_body_in_every_member_order() {
     every_order("four wedges", &four_wedges(), [22, 48, 29]);
 }
 
+/// **A plate notched by four holes that meet at one vertex is embedded**:
+/// the plate joined with two notches open to its side and two wedges, at
+/// 45° steps. One plane face's outer loop passes the vertex three times,
+/// and a face that shares only the vertex with it is certified apart only
+/// by reading it as its sectors, one a visit (`topo::injective`,
+/// `present_plane`). Red if the visits are read only where there are two.
+#[test]
+fn a_plate_notched_by_four_holes_at_one_vertex_is_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let rest = Pose::rest();
+    let holes = [
+        notch(5.0, 35.0, 0, 2.0),
+        notch(50.0, 80.0, 1, 2.0),
+        wedge(95.0, 125.0, 2),
+        wedge(140.0, 170.0, 3),
+    ];
+    let joined = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| match union(a, b, t()) {
+        Ok(BooleanResult::Body(r)) => r.body,
+        other => panic!("{other:?}"),
+    };
+    let tool = holes[1..]
+        .iter()
+        .fold(posed_prism(&holes[0], &rest, t()), |u, h| {
+            joined(&u, &posed_prism(h, &rest, t()))
+        });
+    let built = joined(&posed_box("the plate", PLATE, &rest, t()), &tool);
+    let faces = built.faces().map(|(k, _)| k).collect();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let band = geom_core::Band::linear(t()).unwrap();
+    let got = embedded(&built.geometric(), faces, band, budgets).verdict;
+    assert_eq!(got, Embedding::Embedded);
+}
+
 /// **Holes meeting at a vertex with a reflex sector there build one body
 /// in every member order**: three wedges on one side, leaving the top a
 /// reflex sector between them, and an L-shaped hole whose reflex corner

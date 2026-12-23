@@ -40,6 +40,7 @@ use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
 };
 
+use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
 use crate::curve_pair::Span;
@@ -94,9 +95,9 @@ pub struct Singular<T: Real> {
     pub at: T,
     /// The singular point itself (a cone's apex).
     pub point: Point3<T>,
-    /// The carrier parameters about `at` within which every root of the
-    /// residual near the point lies.
-    pub spread: (T, T),
+    /// How far from `at`, in the carrier's parameter, a root of the
+    /// residual near the point can lie.
+    pub spread: T,
 }
 
 /// **What the pose computed for the door's method** ([`Pose::Isolated`]):
@@ -358,7 +359,7 @@ pub fn pose<T: ScalarLanes>(
 /// the carrier over these parameters is everywhere decided on it, a point
 /// of it decided off it, or neither
 /// ([`super::carrier_distance::run_reading`]).
-pub(super) type OnRun<'a, T> = &'a dyn Fn((T, T)) -> super::carrier_distance::RunReading;
+pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::RunReading;
 
 // ------------------------------------------------------------- the cull
 
@@ -1213,26 +1214,17 @@ fn spiric_plane<T: ScalarLanes>(
             // Data a span spelled past the mint can carry, so a refusal,
             // not a fault: the regime's margin read as its rejection.
             let in_band = PoseRefusal::in_band(PoseRung::SpiricRegime);
-            let (name, read) = match regime {
-                geom::SpiricRegime::ThroughAxis => (
-                    "curve_face_pose_spiric_off_axis",
-                    geom_core::k_stats::decide_reported(
-                        "curve_face_pose_spiric_off_axis",
-                        Margin::of(offset.abs()),
-                        band,
-                    )
-                    .map_err(in_band)?,
-                ),
+            let (name, margin) = match regime {
+                geom::SpiricRegime::ThroughAxis => {
+                    (geom::SpiricSite::CurveFaceOffAxis, Margin::of(offset.abs()))
+                }
                 _ => (
-                    "curve_face_pose_spiric_two_ovals",
-                    geom_core::k_stats::decide_reported(
-                        "curve_face_pose_spiric_two_ovals",
-                        Margin::of((ring.major_radius() - ring.minor_radius()) - offset.abs()),
-                        band,
-                    )
-                    .map_err(in_band)?,
+                    geom::SpiricSite::CurveFaceTwoOvals,
+                    Margin::of((ring.major_radius() - ring.minor_radius()) - offset.abs()),
                 ),
             };
+            let read = geom_core::k_stats::decide_reported(name, margin, band)
+                .map_err(|e| in_band(e.erased()))?;
             return Err(PoseRefusal::InBand {
                 rung: PoseRung::SpiricRegime,
                 diag: geom_core::k_stats::gate_rejection(
@@ -1240,7 +1232,8 @@ fn spiric_plane<T: ScalarLanes>(
                     read,
                     band,
                     geom_core::SizedPass::Positive,
-                ),
+                )
+                .erased(),
             });
         }
     }
@@ -1920,7 +1913,7 @@ fn line_cone<T: ScalarLanes>(
         ConeRead::Through { at, reach } => Pose::Through(Singular {
             at,
             point: cone.0.origin,
-            spread: (at - reach, at + reach),
+            spread: reach,
         }),
         ConeRead::ApexUndecided { at, reach, why } => {
             // A line along a generator has no quadratic: its spread is no
@@ -2440,7 +2433,7 @@ fn conic_apex<T: Decide>(
         Ok(Sign::Zero) => Ok(Some(Pose::Through(Singular {
             at: theta_a,
             point: cone.0,
-            spread: (theta_a - spread_phi, theta_a + spread_phi),
+            spread: spread_phi,
         }))),
         Err(diag) => Err(PoseRefusal::InBand {
             rung: PoseRung::ApexSpread,

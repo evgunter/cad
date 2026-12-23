@@ -8,16 +8,15 @@
 use geom::Surface;
 use geom_core::k_stats::Bracket;
 use geom_core::{Band, Point3, Size, Tol, UnitVec3, Vec3};
-use sweep::blend::BlendKind;
-use sweep::blend::Convexity;
 use sweep::blend::arms::{
     ArmRecord, BandRecord, Unregulated, chamfer_strip, plane_plane_blend, plane_sphere_blend,
 };
+use sweep::blend::{BlendKind, Convexity};
 
-const P3: &str = "fillet3_spine_regularity";
+const P3: &str = sweep::blend::BlendDecision::SpineRegularity.key();
 /// Predicate 3 on a straight spine: the band cylinder's radius decided
 /// positive (`geom::RadiusMint::BlendCylinder`).
-const CYLINDER: &str = "blend_cylinder_radius";
+const CYLINDER: &str = geom::RadiusMint::BlendCylinder.key();
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -87,7 +86,7 @@ fn a_torus_is_decided_where_it_is_regulated_and_the_mint_decides_nothing() {
     let names: Vec<_> = decided.verdicts.iter().map(|v| v.predicate).collect();
     assert_eq!(
         names,
-        [P3, geom::RING_ROW],
+        [P3, geom::RingConvention::Ring.key()],
         "regulating a torus decides the margin, then the ring half"
     );
     assert!(decided.escalations.is_empty(), "and escalates nothing");
@@ -193,7 +192,7 @@ fn a_ruled_band_has_no_ball_and_a_balls_band_is_not_ruled() {
 
 /// **A straight spine's predicate 3 is decided once, on the record's own
 /// radius, by the constructor.** Regulating a cylinder record logs one
-/// verdict, its radius's (`blend_cylinder_radius`); a radius inside the
+/// verdict, its radius's (`geom::RadiusMint::BlendCylinder`); a radius inside the
 /// band escalates there, so the decision read the record's radius; a
 /// torus record logs no straight decision (its two are the token
 /// mint's).
@@ -240,7 +239,7 @@ fn a_straight_spine_is_asked_once_of_the_records_own_radius() {
             .iter()
             .map(|v| v.predicate)
             .collect::<Vec<_>>(),
-        [P3, geom::RING_ROW],
+        [P3, geom::RingConvention::Ring.key()],
         "a circular spine is decided by the token's mint alone"
     );
 }
@@ -301,14 +300,14 @@ fn a_regulated_arm_is_minted_from_what_was_decided_on_its_band() {
 #[test]
 fn the_battery_decides_predicate_3_once_on_each_straight_link() {
     let body: topo::Body<f64> = sweep::test_support::block(1.0, 1.0, 1.0, Tol::witness());
-    let req = sweep::blend::battery::BlendRequest {
+    let req = sweep::blend::BlendRequest {
         body: &body,
         records: &topo::ContactRecords::default(),
         meets: sweep::blend::Meet::edges(topo::query::all_edges(&body)),
         size: Size::fixture(0.2),
     };
     let frame = Bracket::open();
-    let verdict = sweep::blend::battery::run_battery(&req, band())
+    let verdict = sweep::blend::run_battery(&req, band())
         .expect("the box at r = 0.2 is a valid fillet request");
     let trail = frame.finish();
     assert_eq!(verdict.chains.len(), 12, "twelve one-link chains");
@@ -342,7 +341,7 @@ fn the_battery_decides_predicate_3_once_on_each_straight_link() {
 fn a_straight_spine_past_the_square_root_of_the_float_range_regulates_at_every_scalar() {
     fn door<T: geom_core::Decide + geom_core::Bounds>(r: T) -> bool {
         matches!(
-            sweep::blend::battery::spine_regularity(
+            sweep::blend::spine_regularity(
                 sweep::blend::arms::Spine::Straight,
                 Size::new(r).expect("a finite length"),
                 (sweep::blend::Meet::Edge(topo::EdgeKey::default()), band()),

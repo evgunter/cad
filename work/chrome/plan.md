@@ -194,10 +194,10 @@ are attributed to the branch. The map therefore named files as live that
 were not, and missed at least one that was.
 
 Measured, after PR 3055's reviewer caught it: **#2929 does not touch
-`crates/viewer/tests/tree_badges.rs` at all** — its diff is 40 files and
+`crates/viewer/tests/node_badges.rs` at all** — its diff is 40 files and
 that is not among them; its branch merely carries pre-`main` content
 there. **#2934 (`msolve/9-from-face`) touches both that file AND
-`crates/viewer/src/tree.rs`**, and `tree.rs` is what I told the lane was
+`crates/viewer/src/nodes.rs`**, and `tree.rs` is what I told the lane was
 clear ground and is where its whole change lives.
 
 **The authoritative source is the PR's own file list**, which GitHub

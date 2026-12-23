@@ -16,7 +16,7 @@ Found by CHROME while closing
 
 When a mate cluster refuses, the kernel records the fault against every
 instance and mate it reached, each as its own `NodeResult::Failed`
-(`crates/viewer/src/tree.rs`, module header, second section). So
+(`crates/viewer/src/nodes.rs`, module header, second section). So
 `Evaluation::usable` answers `NodeStanding::Failed { node }` for an
 instance the fault only reached, and its `Display`
 (`crates/editor-core/src/eval/mod.rs`, `impl Display for NodeStanding`)
@@ -26,7 +26,7 @@ DAG-downstream of that instance is `Poisoned { through: N }`, which
 points at N too.
 
 The viewer now reads every standing it shows through
-`viewer::tree::standing_as_drawn`, which re-points both at the blamed
+`viewer::nodes::standing_as_drawn`, which re-points both at the blamed
 mate. The kernel's own vocabulary still does not, and every refusal
 that carries a `NodeStanding` inherits the misdirection for an API
 consumer that is not the viewer:
@@ -45,7 +45,7 @@ consumer that is not the viewer:
   the standing's recourse, *"fix the node's own failure"* included.
 
 **The viewer builds kernel values that break their own field docs.**
-`viewer::tree::standing_as_drawn` answers `NodeStanding::Poisoned
+`viewer::nodes::standing_as_drawn` answers `NodeStanding::Poisoned
 { node, through: mate }` for a cluster-refused node. `NodeStanding`'s
 docs say `through` is the node's *"nearest failed ancestor"*, and a mate
 is not a DAG ancestor of anything. The re-read value reaches
@@ -70,7 +70,7 @@ reading on `Evaluation`, carry cross-placement blame, with its own
 wording (not "ancestor", not "upstream") for a mate? The rule would then
 live in the kernel, and the viewer's `blamed_mates` /
 `downstream_of_mate` would become a read of it. That would retire
-`standing_as_drawn` and its wrappers in `viewer::tree`, and the
+`standing_as_drawn` and its wrappers in `viewer::nodes`, and the
 `frame::index_refusal_as_drawn` wrapper.
 
 ## Parked on the D10 hold (2026-10-17, WIRE triage)
@@ -90,10 +90,10 @@ Its trigger fired: `a-mate-relates-two-poses` (stage 3 C, PR #5267) merged on 20
 From the read-only `wirehold-triage` against origin/main 8509df2510. INTENT closed on 2026-10-30, and every trigger this row waited on has fired.
 
 **Still real, reshaped.**
-- The blame is now a placement that holds a constraint (`viewer/src/tree.rs:1134-1145`, `blamed_mates`).
+- The blame is now a placement that holds a constraint (`viewer/src/nodes.rs:1134-1145`, `blamed_mates`).
 - `NodeStanding`'s "fix the node's own failure" is unchanged (`eval/mod.rs:625`), and the viewer still re-reads through `standing_as_drawn` (`tree.rs:876`).
 - `FILED_NO_RECOURSE` parks `MeasureRefUnreadable/NodeFailed` and `/NodePoisoned` on this row (`tests/refusal_concision_chains.rs:257-259`).
-- Stale citations of this row as `work/wire/…` are at `viewer/src/tree.rs:875`, `blend.rs:247`, `combine.rs:1111` and `session/select.rs:343`. Repoint them to `work/wirehold/` with the fix.
+- Stale citations of this row as `work/wire/…` are at `viewer/src/nodes.rs:875`, `blend.rs:247`, `combine.rs:1111` and `session/select.rs:343`. Repoint them to `work/wirehold/` with the fix.
 - Sibling: `msolve/a-mate-is-poisoned-through-a-member-its-own-solve-faulted` (open).
 
 A design fork: designer pair, then `[ev]`.

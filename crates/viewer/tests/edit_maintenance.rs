@@ -23,7 +23,7 @@ use crate::common;
 use pncad::document::Formula;
 use test_utils::refusal::tagged;
 
-use editor_core::{Attr, Rgba8};
+use editor_core::{appearance::Attr, appearance::Rgba8};
 use pncad::document::{
     Dimension, Doc, DocEdit, FreeVar, LoopProgram, Maintenance, Node, ProfileProgram, ProgramStep,
     ProgramTarget, RecipeNodeId, SlotId, SpokenName, SpokenNode, StepArg, VarName,
@@ -144,7 +144,7 @@ fn assert_line_words(line: &str, rows: &[Maintenance]) {
     let words: Vec<String> = rows
         .iter()
         .map(|row| {
-            viewer::tree::said(
+            viewer::nodes::said(
                 &pncad::document::Said(row, pncad::document::Speaker::TAG).sentence(),
             )
         })

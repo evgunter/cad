@@ -331,7 +331,7 @@ fn a_stand_in_is_told_from_the_body_the_outside_tint_and_the_marks() {
 /// them, and no stand-in tint keeps the pair apart under all three
 /// dichromacies (the best, a near-black at 0.9, measures 0.041). There
 /// a selected stand-in is told by the hover's words and its reader's
-/// tree row, not by colour.
+/// node row, not by colour.
 #[test]
 fn a_stand_in_under_a_state_mark_is_told_from_a_body_under_it() {
     for theme in Theme::ALL

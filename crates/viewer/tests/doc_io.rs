@@ -249,10 +249,10 @@ fn a_gallery_document_opens_evaluates_and_saves_back() {
     );
     session.pump();
 
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert_eq!(rows.len(), 3, "profile, revolve and its placement");
     assert!(
-        !viewer::tree::has_faults(&rows),
+        !viewer::nodes::has_faults(&rows),
         "a gallery document evaluates clean: {:?}",
         rows.iter().map(|r| &r.status).collect::<Vec<_>>()
     );

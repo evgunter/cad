@@ -22,8 +22,8 @@ use std::sync::Arc;
 use crate::fixture;
 
 use editor_core::{
-    BodyRead, DocumentId, EntityKey, Entry, EvalOptions, Formula, Node, NodeErrorKind, ProfileDoc,
-    RecipeNodeId, RoleSeg, ValuePayload, VarId,
+    BodyRead, DocumentId, EvalOptions, Formula, Node, NodeErrorKind, ProfileDoc, RecipeNodeId,
+    RoleSeg, ValuePayload, VarId, names::EntityKey, names::Entry,
 };
 use fixture::{in_member, insert, len, on_frame, run};
 use geom_core::Tol;
@@ -138,8 +138,9 @@ pub(crate) fn instances_of<T: geom_core::Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
 ) -> Vec<Arc<Body<T>>> {
     assert!(
-        ev.result(id)
-            .and_then(editor_core::NodeResult::family)
+        ev.stand(id)
+            .ok()
+            .and_then(editor_core::Stand::family)
             .is_some(),
         "{id:?} is a family: {:?}",
         ev.node_error(id)
@@ -219,7 +220,7 @@ fn a_family_of_families_is_one_member_per_pair_outer_first() {
                 master.as_ref().clone(),
             ))
             .expect("the inner row exists");
-        let at_flat = |e: &editor_core::EntityRef| editor_core::EntityRef {
+        let at_flat = |e: &editor_core::names::EntityRef| editor_core::names::EntityRef {
             body: u32::try_from(flat(*i as usize, *j as usize)).unwrap(),
             key: e.key,
         };
@@ -240,7 +241,7 @@ fn a_family_of_families_is_one_member_per_pair_outer_first() {
         let ix = ix as u32;
         let named = |key: EntityKey| {
             of_outer
-                .name_of(&editor_core::EntityRef { body: ix, key })
+                .name_of(&editor_core::names::EntityRef { body: ix, key })
                 .is_some()
         };
         assert!(named(EntityKey::Body), "body {ix} is named");

@@ -17,7 +17,7 @@
 //!
 //! | command | does |
 //! |---|---|
-//! | `click "label" [n]` | primary click on the `n`th (0-based) visible painting of `label`; a label ending in `*` matches any text starting with the rest |
+//! | `click "label" [n]` | primary click on the `n`th (0-based) visible painting of `label`; a label ending in `*` matches any text starting with the rest; with no `n` and several matches, takes the first and prints how many; fails on a disabled control, with its reason |
 //! | `dclick "label" [n]` | double click on it |
 //! | `rclick "label" [n]` | secondary click on it |
 //! | `hover "label" [n]` | rest the pointer on it past the tooltip delay |
@@ -32,8 +32,9 @@
 //! | `window w h` | lay the app out in a `w`×`h` window |
 //! | `settle` | frames until nothing is outstanding, the at-rest checks included |
 //! | `expect "label"` | fail unless `label` is on screen |
-//! | `dump` | print every visible painting as `x,y wxh text` |
+//! | `dump` | print every visible painting as `x,y wxh text`, ` [disabled]` after a control that cannot be pressed |
 //! | `dumpall` | print every painting, clipped or not, with its clip rect |
+//! | `focus` | print the text of what has the keyboard |
 //! | `nodes` | print every node's row: name, status, placed, readout |
 //! | `picture path.png` | render the window as the last frame painted it, chrome and viewport, to a PNG |
 //! | `echo text` | print `text` |
@@ -180,18 +181,25 @@ fn located(driver: &Driver, label: &str, nth: usize) -> Result<egui::Pos2, Strin
     let Some(prefix) = label.strip_suffix('*') else {
         return driver.find(label, nth).map_err(|error| error.to_string());
     };
-    let shown: Vec<egui::Pos2> = driver
-        .screen()
-        .iter()
-        .filter(|landed| landed.text.starts_with(prefix))
-        .filter_map(|landed| landed.visible().map(|rect| rect.center()))
-        .collect();
+    let shown = matching(driver, label);
     shown.get(nth).copied().ok_or_else(|| {
         format!(
             "no visible text starting `{prefix}` #{nth} ({} visible)",
             shown.len()
         )
     })
+}
+
+/// Where each visible painting that `label` matches is, in paint order.
+fn matching(driver: &Driver, label: &str) -> Vec<egui::Pos2> {
+    let (text, prefix) = match label.strip_suffix('*') {
+        Some(text) => (text, true),
+        None => (label, false),
+    };
+    (driver.screen().iter())
+        .filter(|landed| landed.text == text || (prefix && landed.text.starts_with(text)))
+        .filter_map(|landed| landed.visible().map(|rect| rect.center()))
+        .collect()
 }
 
 /// One command, done.
@@ -210,6 +218,13 @@ fn perform(driver: &mut Driver, run: &mut Run, words: &[String]) -> Result<(), S
     match command.as_str() {
         "click" | "dclick" | "rclick" => {
             let at = located(driver, label(arg(0))?, index(arg(1))?)?;
+            let matched = matching(driver, label(arg(0))?).len();
+            if arg(1).is_none() && matched > 1 {
+                println!("matched {matched}, took the first");
+            }
+            if command != "rclick" {
+                drive(driver.pressable(label(arg(0))?, at))?;
+            }
             let (button, count) = match command.as_str() {
                 "dclick" => (egui::PointerButton::Primary, 2),
                 "rclick" => (egui::PointerButton::Secondary, 1),
@@ -276,11 +291,15 @@ fn perform(driver: &mut Driver, run: &mut Run, words: &[String]) -> Result<(), S
             print!("{}", driver.dump_all());
             Ok(())
         }
+        "focus" => {
+            println!("{:?}", driver.focused());
+            Ok(())
+        }
         "nodes" => {
-            for row in driver.session().tree_rows() {
+            for row in driver.session().node_rows() {
                 println!(
                     "{} {:?}{}{}",
-                    viewer::tree::spelled(&row.spoken),
+                    viewer::nodes::spelled(&row.spoken),
                     row.status,
                     if row.placements.is_empty() {
                         ""

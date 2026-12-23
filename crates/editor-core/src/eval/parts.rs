@@ -125,9 +125,8 @@ pub(crate) struct PartValue<T: topo::AtRestPolicy + Decide> {
     /// then those it carried up: the overlaps between its copies,
     /// reported and never refused, as its own at-rest check reads them
     /// (`checks::at_rest::reading`).
-    pub interference: Arc<
-        Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::InterferenceFinding>>>,
-    >,
+    pub interference:
+        Arc<Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::DocInterference>>>>,
     /// The census findings its gate refuses, its own first: inner
     /// at-rest health is the outermost gate's business.
     pub at_rest:
@@ -188,7 +187,8 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
                     a::CarriedInterference {
                         route,
                         pin: pinned.pin,
-                        finding: pinned.finding,
+                        finding: pinned.finding.finding,
+                        doc: pinned.finding.doc,
                     }
                 })
                 .collect(),
@@ -617,8 +617,8 @@ fn without_its_acts(said: &crate::Sentence) -> crate::Sentence {
         if at > 0 {
             let _ = out.write_str("\n");
         }
-        match line.before_last("Recourse: ") {
-            Some(account) => {
+        match line.split_last("Recourse: ") {
+            Some((account, _)) => {
                 cut = true;
                 out.append(account);
             }
@@ -1288,7 +1288,10 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                             doc_ref.id,
                             crate::checks::at_rest::Pinned {
                                 pin: doc_ref.pin,
-                                finding,
+                                finding: crate::checks::at_rest::DocInterference {
+                                    doc: crate::checks::at_rest::PinnedDoc::new(Arc::clone(doc)),
+                                    finding,
+                                },
                             },
                         )
                     })
@@ -1298,7 +1301,10 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                             row.route,
                             crate::checks::at_rest::Pinned {
                                 pin: row.pin,
-                                finding: row.finding,
+                                finding: crate::checks::at_rest::DocInterference {
+                                    doc: row.doc,
+                                    finding: row.finding,
+                                },
                             },
                             Arc::default(),
                         )

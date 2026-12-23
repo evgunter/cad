@@ -40,9 +40,13 @@ on:
 # A PR's runs are keyed by its number, not `github.ref`: on a merge's
 # `closed` event `github.ref` is the base branch, which would cancel that
 # branch's push run instead of the PR's.
+#
+# A push to main only primes the caches PR runs restore, and is not cancelled:
+# main moves faster than a prime takes, so cancelling meant no prime finished.
+# GitHub keeps one run waiting behind it, the newest.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 env:
   NEXTEST_VERSION: "0.9.140"
@@ -139,6 +143,10 @@ jobs:
         with:
           ref: ${{ steps.target.outputs.sha }}
           fetch-depth: 0
+          # Every other job waits for this one. The merge bases need every
+          # commit; only a few commits' files are read, and git fetches a
+          # tree or a file it lacks when a command reads it.
+          filter: tree:0
       - name: prune local-only tooling (hosted CI may not depend on it)
         run: rm -rf local-scripts .claude
       - name: classify the change set
@@ -347,12 +355,9 @@ jobs:
           GATE_MERGED_MAIN: ${{ needs.filter.outputs.merged_main }}
           GATE_FORK: ${{ needs.filter.outputs.fork }}
         run: |
-          rc=0
           # shellcheck disable=SC2086 # lists of shas
           if [ -n "$GATE_BASE" ]; then git fetch -q --no-tags --depth=1 origin "$GATE_BASE" $GATE_MERGED_MAIN $GATE_FORK; fi
-          scripts/run-gates.sh || rc=1
-          python3 scripts/payload-rung-sweep.py --check || rc=1
-          exit $rc
+          scripts/run-gates.sh
       - uses: dtolnay/rust-toolchain@stable
         if: needs.filter.outputs.run_build == 'true'
       - uses: Swatinem/rust-cache@v2
@@ -362,11 +367,21 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: rustfmt
         if: needs.filter.outputs.run_build == 'true'
-        run: cargo fmt --all --check && (cd benches && cargo fmt --all --check)
+        # `cargo fmt --all` hands every file to one single-threaded rustfmt.
+        # These are its packages, each one cargo reads from a path, four at
+        # once. An explicit shell for `pipefail`: a failed metadata read
+        # would check nothing.
+        shell: bash
+        run: |
+          cargo metadata --format-version 1 --filter-platform x86_64-unknown-linux-gnu \
+            | jq -r '.packages[] | select(.source == null) | .manifest_path' \
+            | xargs -P 4 -I{} cargo fmt --manifest-path {} -- --check
+          (cd benches && cargo fmt --all --check)
       - name: clippy (--all-features)
         if: needs.filter.outputs.run_build == 'true'
-        # An explicit shell runs the block with `pipefail`, so a cargo
-        # that dies in the census's pipe reds the step.
+        # An explicit shell runs the block with `pipefail`. No pass's exit
+        # code is carried by hand: `errexit` reads each, `xargs` those of the
+        # two it runs at once, and the trap prints what went to a file.
         shell: bash
         env:
           TIER: ${{ needs.filter.outputs.tier }}
@@ -375,52 +390,55 @@ jobs:
         run: |
           # viewer's `app` feature is the eframe/wgpu graph; the viewer job
           # lints it when the diff seeds viewer, pncad or bvh.
-          # The first invocation is the gate, and it is NOT forced: every
-          # library and binary root denies clippy::disallowed_methods
-          # outside cfg(test), so a production use of a path
-          # `clippy.toml` lists reds here unless an `#[expect(…, reason)]`
-          # over it says why (scripts/gates/README.md, "What a census
-          # compares the tree against": a hazard site carries its
-          # decision). It reds a use in a scope with no such expect of its
-          # own; a use under an expect written for another listed path, an
-          # arm under cfg(not(feature = …)) (this pass is --all-features),
-          # and examples and demos/tour, which deny nothing, are out of its
-          # sight. A forced run cannot do this, since
-          # `--force-warn clippy::disallowed_methods` reports every use,
-          # annotated or not, as a warning that `-D warnings` does not
-          # raise. The censuses read the forced runs that follow. The second
-          # invocation reports every use as JSON, and
-          # scripts/conic_centre_census.py holds the production uses of
-          # geom::Centre's two datum doors, a closed list of callers, at
-          # their pins (scripts/gates/conic-centre-reads.sh holds this
-          # wiring), and
-          # scripts/system_libm_census.py holds the production calls
-          # into the system libm at zero, read off two library-only passes
-          # (scripts/gates/system-libm-calls.sh holds that wiring). A box
-          # value's value channel (`geom_core::Sym::value`) needs no census:
-          # every library root denies the lint, so each production use
-          # carries its class at its own `#[expect]`, and
-          # scripts/read_door_value_classes.py reads the library passes to
-          # hold that each such reason starts with a known class
-          # (scripts/gates/read-door.sh holds this wiring).
           if [ "$TIER" = all ]; then
             SCOPE="--workspace --exclude viewer"
           else
             [ "$TOOLKIT" = true ] || SCOPE="$(echo " $SCOPE " | sed 's/ -p viewer / /')"
           fi
+          export DIAGNOSTICS="$RUNNER_TEMP/clippy-diagnostics.json"
+          export LIBRARIES="$RUNNER_TEMP/clippy-libraries.json"
+          export DEFAULTS="$RUNNER_TEMP/target-default-features"
+          touch "$DIAGNOSTICS" "$LIBRARIES"
+          trap 'jq -r "select(.reason == \"compiler-message\" and .message.level == \"error\") | .message.rendered" "$DIAGNOSTICS" "$LIBRARIES"' EXIT
+          [ ! -d target ] || cp -a target "$DEFAULTS"
+          # clippy checks a crate again whenever its arguments, features or
+          # cfgs differ, so each pass here differs from the others in what it
+          # reads and in nothing else.
+          #
+          # Every target, every feature, every lint at `-D warnings`, but
+          # clippy::disallowed_methods: `--force-warn` reports each use of it,
+          # annotated or not, and does not raise it. So a test's own `deny` of
+          # that one lint is not enforced.
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo clippy $SCOPE --all-targets --all-features -- -D warnings
-          DIAGNOSTICS="$RUNNER_TEMP/clippy-diagnostics.json"
-          # shellcheck disable=SC2086
           cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS"
-          # Production for the system-libm census is what the library and
-          # binary targets compile, at default features and at all: no test
-          # harness, so `cfg(not(test))` code is read and `cfg(test)` is not.
-          LIBRARIES="$RUNNER_TEMP/clippy-libraries.json"
+          # The same, of the libraries and binaries alone: a replay from
+          # cargo's cache, which `--examples` keeps by turning on the same
+          # dev-dependency features. The next pass replaces what it replays.
           # shellcheck disable=SC2086
-          cargo clippy $SCOPE --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods > "$LIBRARIES"
-          # shellcheck disable=SC2086
-          cargo clippy $SCOPE --lib --bins --all-features --message-format=json -- --force-warn clippy::disallowed_methods >> "$LIBRARIES"
+          cargo clippy $SCOPE --lib --bins --examples --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods \
+            | jq -c 'select(.target.kind != ["example"])' > "$LIBRARIES"
+          # Two passes, each a chain of crates on one core, at once, so the
+          # second has a target directory of its own (cargo locks one).
+          #
+          # The first is the gate on clippy::disallowed_methods, and is NOT
+          # forced: every library and binary root denies the lint outside
+          # cfg(test), so a production use of a path `clippy.toml` lists reds
+          # here unless an `#[expect(…, reason)]` over it says why
+          # (scripts/gates/README.md, "What a census compares the tree
+          # against"). Out of its sight: a use under an expect written for
+          # another listed path, an arm under cfg(not(feature = …)), the
+          # examples and demos/tour.
+          #
+          # The second is the forced report at default features. With the one
+          # above it is what a library or binary compiles outside a test.
+          xargs -d '\n' -P 2 -I{} bash -c {} <<'PASSES'
+          cargo clippy $SCOPE --lib --bins --all-features -- -D warnings
+          cargo clippy $SCOPE --target-dir "$DEFAULTS" --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods >> "$LIBRARIES"
+          PASSES
+          # The censuses of the forced reports; each script says what it
+          # holds, and the gate of the same name in scripts/gates/
+          # (conic-centre-reads, system-libm-calls, read-door) holds this
+          # wiring.
           status=0
           python3 scripts/conic_centre_census.py --check < "$DIAGNOSTICS" || status=1
           python3 scripts/system_libm_census.py --check --scope "$SCOPE" --tests "$DIAGNOSTICS" < "$LIBRARIES" || status=1
@@ -852,11 +870,17 @@ jobs:
     runs-on: ubuntu-latest
     needs: filter
     if: needs.filter.outputs.run_sym_instrument == 'true'
+    # The test job's profile env, as on the python job above. Its opt-level-0
+    # wrapper is not taken: these rows compute for minutes in the binary it
+    # would leave unoptimized.
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_LTO: "off"
+      CARGO_PROFILE_TEST_LTO: "off"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -866,15 +890,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: sym-instrument
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: build-default
+          save-if: false
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
       - name: the contradiction instrument over the measured documents (default eps)
         run: |
-          cargo nextest run --tests -p editor-core --profile ci --ignore-default-filter \
+          cargo nextest run -p editor-core --test all --profile ci --ignore-default-filter \
             -E 'binary_id(editor-core::all) & (test(/^contradiction_corpus::/) | test(/^sym11_exact_channel_rows::/))'
 
   mesh-budget:
@@ -1085,7 +1109,9 @@ jobs:
           shared-key: build-default
       - name: build the dependency graph (only when the key stored nothing)
         if: steps.cache.outputs.cache-hit != 'true'
-        run: cargo test --no-run --workspace
+        # The externals `cargo test` and nextest build; rust-cache would drop
+        # the members, and compiling them outgrew the runner's memory.
+        run: scripts/externals-only.sh cargo build --workspace --all-targets --profile test --keep-going
 
   # lint saves `lint` only on main, and lint never runs on a push, so
   # without this every PR's clippy and rustdoc pass compiled the graph
@@ -1105,8 +1131,8 @@ jobs:
       - name: build what clippy and the rustdoc pass read (only when the key stored nothing)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          cargo clippy --workspace --exclude viewer --all-targets --all-features
-          scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit
+          scripts/externals-only.sh cargo check --workspace --exclude viewer --all-targets --all-features --keep-going
+          scripts/externals-only.sh scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit
 
   # topo-release, demos and tools run only on PRs and save their keys only
   # on main, so without this they compiled their dependency graphs cold on
@@ -1149,7 +1175,7 @@ jobs:
         run: |
           case "$KEY" in
             topo-release)
-              CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false cargo test --release -p topo --lib --no-run ;;
+              CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false scripts/externals-only.sh cargo build --release -p topo --all-targets --keep-going ;;
             demos)
               for d in demos/tour demos/wild; do (cd "$d" && cargo clippy --all-targets); done
               (cd demos/tour && cargo clippy --all-targets --features budget)

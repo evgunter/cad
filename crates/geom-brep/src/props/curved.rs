@@ -5891,7 +5891,7 @@ fn require_circle_span<T: Decide>(
 fn require_span_within_period<T: Decide, R: TurnRate<T>>(
     (t0, t1): (T, T),
     forward_rate: InfSpeed<T>,
-    rate: impl FnOnce(Extent<T>) -> (R, TurnRows<R::Straddle>),
+    rate: impl FnOnce(Extent<T>) -> (R, TurnRows<R::Straddle<&'static str>>),
     forward: &'static str,
     band: Band,
     refuse: fn(&'static str) -> PropsError,

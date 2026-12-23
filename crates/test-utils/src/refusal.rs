@@ -22,6 +22,20 @@
 /// The word budget for a refusal the viewer shows.
 pub const BUDGET: usize = 75;
 
+/// **The word budget for a check finding's headline**
+/// (`editor_core::CheckFinding::headline`), which the Checks window lists
+/// one under another: its own words, each entity it names counted as one
+/// ([`ENTITY_BUDGET`] is an entity's). What was found, how the things it is
+/// found of stand, and what to do. The longest is a family's miscounted
+/// pieces, whose recourse names two edits and the assertion one replaces.
+/// One that needs more is saying what the fold below it holds.
+pub const HEADLINE_BUDGET: usize = 45;
+
+/// **The word budget for one entity as a headline says it**
+/// (`editor_core::coincide::cells_apart`), its id aside: its role, the
+/// feature that made it, and which of two alike it is.
+pub const ENTITY_BUDGET: usize = 20;
+
 /// The words whose presence makes a clause a sentence rather than a
 /// label: articles, determiners, pronouns, auxiliaries, negations, and
 /// the three verbs every wrapper states its refusal with. Matched on a

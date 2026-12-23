@@ -35,7 +35,7 @@ type a slide to lift the copy clear before a mate can be picked.
 
 Also seen on the drive: the copy's own space reads in the graph as
 `Space d2753aaf77cf`, unlabelled, and `nodes` lists it as `NoResult`
-(the story-side half is `graph/the-windmill-story-reads-a-space-row-as-a-fault`).
+(the story-side half is the windmill story's sweeps, which now leave a space's row out).
 
 ## Fix
 
