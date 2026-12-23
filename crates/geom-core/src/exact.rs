@@ -635,11 +635,11 @@ fn sin_past_f64<S: crate::Real>(
 /// carried past `S`'s own digits ([`sin_past_f64`]), so the numerator's
 /// cancellation costs nothing at the apex's distance. `None` where an
 /// expansion is not finite; a caller keeps every nonzero input within
-/// `2^±100` and `α` within a right angle. `lift` and `tail` are
-/// [`sin_past_f64`]'s.
+/// `2^±100` and `α` within a right angle, and hands `α` as the `f64` it
+/// is and as `S` states it. `lift` and `tail` are [`sin_past_f64`]'s.
 pub(crate) fn cone_foot<S: crate::Real>(
     [at, by, apex, k]: [[f64; 3]; 4],
-    alpha: f64,
+    (alpha, half_angle): (f64, S),
     lift: &impl Fn(&Expansion) -> S,
     tail: &impl Fn(f64) -> S,
 ) -> Option<crate::ConeFoot<S>> {
@@ -685,8 +685,7 @@ pub(crate) fn cone_foot<S: crate::Real>(
     let radial = radial.map(|e| lift(&e) / k2);
     let height = lift(&along) / k2.sqrt();
     let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
-    // from_f64: concrete — `S` is `f64`, or `Interval` at the stated point `alpha`, exactly
-    let (sin_a, cos_a) = S::from_f64(alpha).sin_cos();
+    let (sin_a, cos_a) = half_angle.sin_cos();
     let numer = lift(&stand) - (sine_s + sine_s + rest) * rest * lift(&both);
     Some(crate::ConeFoot {
         radial,

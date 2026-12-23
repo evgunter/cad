@@ -3350,7 +3350,7 @@ impl Real for f64 {
             .then(|| {
                 crate::exact::cone_foot(
                     points,
-                    half_angle,
+                    (half_angle, half_angle),
                     &crate::exact::Expansion::estimate,
                     &|_| 0.0,
                 )

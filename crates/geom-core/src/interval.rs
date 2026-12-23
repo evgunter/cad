@@ -957,9 +957,12 @@ impl Real for Interval {
             let alpha = stated_point(half_angle)?;
             crate::real::cone_foot_in_range(pts, alpha)
                 .then(|| {
-                    crate::exact::cone_foot(pts, alpha, &|e| enclose_expansion(e, 0.0), &|b| {
-                        Self::from_bounds(-b, b)
-                    })
+                    crate::exact::cone_foot(
+                        pts,
+                        (alpha, half_angle),
+                        &|e| enclose_expansion(e, 0.0),
+                        &|b| Self::from_bounds(-b, b),
+                    )
                 })
                 .flatten()
         };
