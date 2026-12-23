@@ -2235,7 +2235,7 @@ pub fn slot_typed_edit(
     Ok(slot_formula_edit(
         node,
         slot,
-        typed_formula(slot_dimension(doc, node, slot), value, unit)?,
+        typed_literal(slot_dimension(doc, node, slot), value, unit)?,
     ))
 }
 
@@ -2252,25 +2252,11 @@ pub fn is_lone_zero(value: SlotValue) -> bool {
     matches!(value, SlotValue::Continuous(0.0) | SlotValue::Count(0))
 }
 
-/// **The literal a number typed at a slot of `dimension` writes**, remembering `unit`
-/// — what [`slot_typed_edit`] puts in a slot the document holds and a
-/// profile editor's held field puts in its draft, so a typed number
-/// means one formula at both.
-///
-/// # Errors
-///
-/// [`slot_typed_edit`]'s.
-pub fn typed_formula(
-    dimension: Dimension,
-    value: SlotValue,
-    unit: Option<UnitDef>,
-) -> Result<Formula, pncad::document::DimensionError> {
-    typed_literal(slot.expr_dimension(), value, unit)
-}
-
 /// **The literal a number typed at `dimension` writes**, remembering
-/// `unit`: [`typed_formula`]'s, for a field over no slot (a placement's
-/// value or a mate's offset).
+/// `unit`: what [`slot_typed_edit`] puts in a slot the document holds,
+/// and a field over a draft (a profile editor's, a placement's value, a
+/// mate's offset) in its draft, so a typed number means one formula at
+/// every field.
 ///
 /// # Errors
 ///

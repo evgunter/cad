@@ -400,7 +400,7 @@ pncad::geom_brep::ended_by_write!(Pending);
 pub(crate) enum HeldEntry {
     /// Text, for the draft to parse.
     Text(String),
-    /// A typed number, as the literal it writes (`props::typed_formula`).
+    /// A typed number, as the literal it writes (`props::typed_literal`).
     Literal(Formula),
 }
 
@@ -779,7 +779,7 @@ impl ProfileEdit {
     /// **What a held field's entry writes into argument `arg` of held
     /// row `at`** — a text, judged ([`Self::judge_text`]) and written as
     /// the formula it reads, or a number, as the literal it types
-    /// (`props::typed_formula`) — over whatever the argument held, a
+    /// (`props::typed_literal`) — over whatever the argument held, a
     /// literal or an expression alike, committed with the rest of the
     /// program. A refusal changes nothing the draft holds.
     ///
