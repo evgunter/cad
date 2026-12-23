@@ -6,8 +6,20 @@
 //! depth (no edge is cleared from its reach past the band), so no
 //! presentation of one, two or three edges reads it, and the embedding
 //! question then halves it against a neighbour until the pair budget runs
-//! out. Read whole, the slab is embedded wherever its caps stand past the
-//! band.
+//! out. Read whole, the slab is embedded wherever the question asks no
+//! more of it.
+//!
+//! **What more it asks at `f64`: the rest of each edge** (`docs/DESIGN.md`
+//! `[topology.tiers]`). An edge that leaves a face it does not bound is
+//! read as a head, within `Kε + ε` of that face, and a rest past the band;
+//! an edge with no rest refuses. A wall's edge along the height ends
+//! `h·Kε` from the cap it leaves, and a cap's short edge `f·Kε` from the
+//! long wall it leaves, each its farthest. So a slab with `h` or `f` at or
+//! under `1.1` ([`LEVEL`]) refuses naming such an edge, wherever no part
+//! refuses first, and one with both past it is embedded. No slab stands at
+//! the level itself, where the rounding would decide. At `Interval` the
+//! rests stand down (`topo`'s `part_distance::RestAsk`), and a slab past
+//! the band is embedded.
 //!
 //! Every slab is asked in five placements ([`Pose`]) at `f64` and at
 //! `Interval`, and every one is a finished body that reaches the question:
@@ -32,10 +44,11 @@
 //! so does a long wall's far edge from a cap: it runs at height `Kε` over
 //! `x` in `[0.9ε, 2 + 0.9ε]`, with its feet for `x ≤ 2` on the cap's own
 //! edge. A distance decided at the band is read clear (`sign_within`'s
-//! `>=`), so the as-built slab, whose stored distance is the band to the
-//! bit, is embedded. A placement whose rounding leaves that distance under
-//! the band, or undecided, refuses the pair, and rightly
-//! ([`may_read`]).
+//! `>=`), so no part of the as-built slab, whose stored distance is the
+//! band to the bit, refuses: at `Interval` it is embedded, and at `f64` it
+//! refuses at an edge with no rest. A placement whose rounding leaves that
+//! distance under the band, or undecided, refuses the pair at the part, and
+//! rightly ([`may_read`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -44,7 +57,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom_core::{Band, Interval, Point2, Point3, Real as _, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{ExtrudeError, Extrusion, extrude};
-use topo::clearance::{Budgets, CellBudget, Embedding, EngineRefusal, embedded};
+use topo::clearance::{Budgets, CellBudget, Embedding, EngineRefusal, StrangerPart, embedded};
 use topo::{AtRestBody, FaceKey, FinishedBody as _, Isometry, Reflection, VertexKey};
 
 /// The pair budget the embedding question is asked at: the cavity door's
@@ -70,15 +83,33 @@ impl Height {
     }
 }
 
-/// The slabs: the end face's width in `Kε`, and the height. The witness's
-/// three widths at the band's edge, and two slabs past it.
-const SLABS: [(f64, Height); 5] = [
+/// A slab: the end face's width in `Kε`, and the height.
+type Dims = (f64, Height);
+
+/// The slabs at `Interval`: the witness's three widths at the band's edge,
+/// and two slabs past it.
+const SLABS: [Dims; 5] = [
     (1.002, Height::AtTheBand),
     (1.1, Height::AtTheBand),
     (1.5, Height::AtTheBand),
     (1.002, Height::Past(1.01)),
     (1.5, Height::Past(1.1)),
 ];
+
+/// The slabs at `f64`: two at the band's edge, a width either side of the
+/// level ([`LEVEL`]); one whose height is past the band and under the
+/// level; and two past both.
+const SLABS_AT_F64: [Dims; 5] = [
+    (1.002, Height::AtTheBand),
+    (1.5, Height::AtTheBand),
+    (1.5, Height::Past(1.01)),
+    (1.2, Height::Past(1.2)),
+    (1.5, Height::Past(1.2)),
+];
+
+/// The level a head is within, `Kε + ε`, in `Kε`: an edge whose farthest
+/// point stands no farther than this from a face it leaves has no rest.
+const LEVEL: f64 = 1.1;
 
 /// Each slab's lean along its length, in `ε`: past none of the extrude
 /// door's bands in any placement.
@@ -108,25 +139,35 @@ enum Reads {
     Sliver,
     /// That edge's distance bracketed across the band's edge.
     BandGap,
+    /// An edge of the top cap or the front wall with no rest beside the
+    /// other.
+    NoRest,
 }
 
 /// What one scalar's row asks and reads.
 struct Row {
-    /// A slab at the band's edge: its placements, each with its verdict at
-    /// the default `ε`, as measured. A refusal stands at `Kε` itself, on
-    /// the side of it the rounding left it: at `f64`, `6.3e-7·Kε` inside a
-    /// hundred units out, within `1e-8·Kε` of it turned or mirrored.
+    /// The slabs asked.
+    slabs: [Dims; 5],
+    /// Whether an edge with no rest refuses here.
+    rests: bool,
+    /// A slab at the band's edge whose short edges have rests, or where
+    /// none is asked: its placements, each with its verdict at
+    /// the default `ε`, as measured. A part's refusal stands at `Kε` itself,
+    /// on the side of it the rounding left it: at `f64`, `6.3e-7·Kε` inside
+    /// a hundred units out, within `1e-8·Kε` of it turned or mirrored.
     at_the_band: [(Pose, Reads); 5],
     /// A slab past the band: its placements. Each is embedded.
     past_it: [Pose; 5],
 }
 
 const AT_F64: Row = Row {
+    slabs: SLABS_AT_F64,
+    rests: true,
     at_the_band: [
-        (Pose::AsBuilt, Reads::Embedded),
+        (Pose::AsBuilt, Reads::NoRest),
         (Pose::Turned, Reads::BandGap),
         (Pose::Far, Reads::Sliver),
-        (Pose::OffGrid, Reads::Embedded),
+        (Pose::OffGrid, Reads::NoRest),
         (Pose::Mirrored, Reads::BandGap),
     ],
     past_it: [
@@ -141,6 +182,8 @@ const AT_F64: Row = Row {
 /// At `Interval` the enclosures straddle the band's edge in every
 /// placement but as built.
 const AT_INTERVAL: Row = Row {
+    slabs: SLABS,
+    rests: false,
     at_the_band: [
         (Pose::AsBuilt, Reads::Embedded),
         (Pose::Turned, Reads::BandGap),
@@ -164,6 +207,50 @@ impl Row {
             Height::AtTheBand => self.at_the_band.map(|(pose, _)| pose),
             Height::Past(_) => self.past_it,
         }
+    }
+
+    /// Whether the top cap's short edges have no rest beside the front
+    /// wall, which the question asks before any part of the wall.
+    fn cap_edges_without_rest(&self, (width, _): Dims) -> bool {
+        self.rests && width < LEVEL
+    }
+
+    /// Whether some edge of the slab has no rest.
+    fn without_rest(&self, (width, height): Dims) -> bool {
+        self.rests && width.min(height.in_bands()) < LEVEL
+    }
+
+    /// How the whole slab reads at `pose`, where that is the same at every
+    /// `ε` row.
+    ///
+    /// At the band's edge, turned generically, a bracket a few ulps wide
+    /// holds the band's edge at every `ε`, and the reading that brackets it
+    /// is the part's: the walk alone reads the caps, or nothing.
+    fn at_every_eps(&self, slab: Dims, pose: Pose) -> Option<Reads> {
+        if self.cap_edges_without_rest(slab) {
+            return Some(Reads::NoRest);
+        }
+        match slab.1 {
+            Height::AtTheBand => match pose {
+                Pose::Turned | Pose::Mirrored => Some(Reads::BandGap),
+                Pose::AsBuilt => self.at_the_default(slab, pose),
+                _ => None,
+            },
+            Height::Past(_) => Some(if self.without_rest(slab) {
+                Reads::NoRest
+            } else {
+                Reads::Embedded
+            }),
+        }
+    }
+
+    /// How the whole slab reads at `pose` at the default `ε`.
+    fn at_the_default(&self, slab: Dims, pose: Pose) -> Option<Reads> {
+        if self.cap_edges_without_rest(slab) || slab.1 != Height::AtTheBand {
+            return self.at_every_eps(slab, pose);
+        }
+        let measured = self.at_the_band.iter().find(|(at, _)| *at == pose);
+        measured.map(|m| m.1)
     }
 }
 
@@ -334,9 +421,15 @@ fn names(a: FaceKey, b: FaceKey, pair: [FaceKey; 2]) -> bool {
 fn reads(slab: &Slab, verdict: &Embedding) -> Option<Reads> {
     let (a, b, how) = match verdict {
         Embedding::Embedded => return Some(Reads::Embedded),
-        Embedding::Refused(EngineRefusal::Sliver { a, b, near, .. }) if near.is_some() => {
-            (*a, *b, Reads::Sliver)
-        }
+        Embedding::Refused(EngineRefusal::Sliver {
+            a,
+            b,
+            near: Some(near),
+            ..
+        }) => match near.stranger {
+            StrangerPart::WholeEdge(_) => (*a, *b, Reads::NoRest),
+            _ => (*a, *b, Reads::Sliver),
+        },
         Embedding::Refused(
             EngineRefusal::BandGap { a, b, near, .. }
             | EngineRefusal::BracketBudget { a, b, near, .. },
@@ -349,17 +442,22 @@ fn reads(slab: &Slab, verdict: &Embedding) -> Option<Reads> {
 /// **A verdict a slab may read in any placement at any `ε` row**:
 /// embedded, or, at the band's edge, a distance read at the band between
 /// two faces that stand `Kε` apart: the caps, or the front wall and the top
-/// cap. The walk's budget spent is no such reading, and off the edge nothing is.
-fn may_read(slab: &Slab, height: Height, verdict: &Embedding) -> bool {
+/// cap; and never embedded where an edge of it has no rest, nor refused at
+/// such an edge where none has. The walk's budget spent is no such reading,
+/// and off the edge no distance is.
+fn may_read(slab: &Slab, row: &Row, dims: Dims, verdict: &Embedding) -> bool {
     match verdict {
-        Embedding::Embedded => true,
+        Embedding::Embedded => !row.without_rest(dims),
         Embedding::Crosses(_) => false,
+        Embedding::Refused(_) if reads(slab, verdict) == Some(Reads::NoRest) => {
+            row.without_rest(dims)
+        }
         Embedding::Refused(
             EngineRefusal::Sliver { a, b, .. }
             | EngineRefusal::BandGap { a, b, .. }
             | EngineRefusal::BracketBudget { a, b, .. },
         ) => {
-            height == Height::AtTheBand
+            dims.1 == Height::AtTheBand
                 && (names(*a, *b, slab.caps) || names(*a, *b, slab.front_and_top()))
         }
         Embedding::Refused(_) => false,
@@ -377,7 +475,7 @@ struct Reading<'a> {
 /// The whole-body readings against what each slab may read at every `ε`
 /// row, and against the measured verdicts at the default one.
 fn hold(got: &[Reading<'_>], row: &Row) {
-    assert_eq!(got.len(), 5 * SLABS.len(), "each slab in each placement");
+    assert_eq!(got.len(), 25, "each slab in each placement");
     let default_eps = Tol::witness().eps() == geom_core::tolerance::DEFAULT_EPS;
     for Reading {
         faces,
@@ -387,22 +485,20 @@ fn hold(got: &[Reading<'_>], row: &Row) {
     } in got
     {
         let what = format!("{slab:?} {pose:?}: {verdict:?}");
-        assert!(may_read(faces, slab.1, verdict), "it may not read {what}");
+        assert!(
+            may_read(faces, row, *slab, verdict),
+            "it may not read {what}"
+        );
         let read = reads(faces, verdict);
-        if *pose == Pose::AsBuilt {
-            assert_eq!(read, Some(Reads::Embedded), "as built it is whole: {what}");
+        if let Some(want) = row.at_every_eps(*slab, *pose) {
+            assert_eq!(read, Some(want), "at every eps: {what}");
         }
-        if slab.1 == Height::AtTheBand {
-            // Turned generically, a bracket a few ulps wide holds the band's
-            // edge at every `ε`, and the reading that brackets it is the
-            // part's: the walk alone reads the caps, or nothing.
-            if [Pose::Turned, Pose::Mirrored].contains(pose) {
-                assert_eq!(read, Some(Reads::BandGap), "the part is asked: {what}");
-            }
-            if default_eps {
-                let measured = row.at_the_band.iter().find(|(at, _)| at == pose);
-                assert_eq!(read, measured.map(|m| m.1), "at the default eps: {what}");
-            }
+        if default_eps {
+            assert_eq!(
+                read,
+                row.at_the_default(*slab, *pose),
+                "at the default eps: {what}"
+            );
         }
     }
 }
@@ -436,8 +532,13 @@ fn shows_loose(pair: [FaceKey; 2], verdict: &Embedding) -> bool {
 /// alone: `(width, which pair, the pair, its verdict)`. Each is refused with
 /// its bracket's high end at the distance it stands, past the band. **Red
 /// here with `Embedded` is the bound tightened: re-pin it so.**
-fn the_loose_pairs(got: &[(f64, usize, [FaceKey; 2], Embedding)]) {
-    assert_eq!(got.len(), 6, "two pairs of each slab at the band's edge");
+fn the_loose_pairs(got: &[(f64, usize, [FaceKey; 2], Embedding)], row: &Row) {
+    let at_the_band = row.slabs.iter().filter(|s| s.1 == Height::AtTheBand);
+    assert_eq!(
+        got.len(),
+        2 * at_the_band.count(),
+        "two pairs of each slab at the band's edge"
+    );
     for (width, which, pair, verdict) in got {
         assert!(
             shows_loose(*pair, verdict),
@@ -451,7 +552,7 @@ fn the_loose_pairs(got: &[(f64, usize, [FaceKey; 2], Embedding)]) {
 macro_rules! every_pose {
     ($t:ty, $c:expr, $row:expr) => {{
         let row: &Row = $row;
-        let slabs = SLABS.map(|slab| (slab, Slab::of(slab)));
+        let slabs = row.slabs.map(|slab| (slab, Slab::of(slab)));
         let mut got = Vec::new();
         let mut loose = Vec::new();
         for (slab, faces) in &slabs {
@@ -473,18 +574,21 @@ macro_rules! every_pose {
             }
         }
         hold(&got, row);
-        the_loose_pairs(&loose);
+        the_loose_pairs(&loose, row);
     }};
 }
 
 /// **A thin slab whose end faces are no wider than twice the band reads
-/// them whole**, at `f64`: at every `ε` row the as-built slab is embedded
-/// and every other verdict is one [`may_read`] admits; at the default row
-/// every verdict is the measured one. Red where a cell holding a convex
+/// them whole**, at `f64`: at every `ε` row a slab past the level is
+/// embedded in every placement, one under it refuses at an edge with no rest
+/// in every placement, and at the band's edge every verdict is one
+/// [`may_read`] admits; at the default row every verdict is the measured
+/// one. Red where a cell holding a convex
 /// face whole is read by no presentation, where only a face no wider than
 /// the band is read whole (the as-built slab `1.002·Kε` wide, its end a
-/// hair wider): the lower guard of `present_plane`'s factor 2; and where a
-/// wall's far edge is read nearer the cap than it stands, or not at all.
+/// hair wider): the lower guard of `present_plane`'s factor 2; where a
+/// wall's far edge is read nearer the cap than it stands, or not at all; and
+/// where an edge with no rest is read as clear.
 #[test]
 fn a_thin_slabs_end_faces_are_read_whole_in_every_pose() {
     every_pose!(f64, |x: f64| x, &AT_F64);
@@ -504,7 +608,9 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval() {
 /// under the band.
 #[test]
 fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
-    let slab = SLABS[0];
+    // Wide enough that the cap's short edges have a rest, so that the wall's
+    // part is asked.
+    let slab = SLABS_AT_F64[1];
     let faces = Slab::of(slab);
     let built = placed!(f64, |x: f64| x, (slab.0, slab.1), Pose::ExtrudedTurned);
     if Tol::witness().eps() == 1e-12 {
@@ -542,11 +648,12 @@ fn a_refusal_is_admitted_only_at_the_bands_edge() {
             near: None,
         })
     };
-    for slab in SLABS {
+    let of = |row: &'static Row| row.slabs.map(|slab| (row, slab));
+    for (row, slab) in of(&AT_F64).into_iter().chain(of(&AT_INTERVAL)) {
         let faces = Slab::of(slab);
         for pair in [faces.caps, faces.front_and_top()] {
             assert_eq!(
-                may_read(&faces, slab.1, &gap(pair)),
+                may_read(&faces, row, slab, &gap(pair)),
                 slab.1 == Height::AtTheBand,
                 "{slab:?}, two faces h·Kε apart"
             );
@@ -557,10 +664,10 @@ fn a_refusal_is_admitted_only_at_the_bands_edge() {
                 a: pair[0],
                 b: pair[1],
             });
-            assert!(!may_read(&faces, slab.1, &spent), "{slab:?}, a budget");
+            assert!(!may_read(&faces, row, slab, &spent), "{slab:?}, a budget");
         }
         for pair in faces.loose {
-            assert!(!may_read(&faces, slab.1, &gap(pair)), "{slab:?}, an end");
+            assert!(!may_read(&faces, row, slab, &gap(pair)), "{slab:?}, an end");
         }
     }
 }

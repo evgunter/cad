@@ -695,9 +695,12 @@ still do:
   asked: the pair's proof shows that the edge does not meet the face
   there, and the rest shows that it gets clear. An edge that is all head
   refuses. If the census reads it as lying in the other face, it is a
-  contact, and needs a record. *Not yet*: the rest is not asked, so an edge
-  that leaves and comes back within the band is not refused for it
-  (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band.md`).
+  contact, and needs a record. *Not yet at the box scalars* (`Interval`,
+  `Sym` over it): the rest is not asked there
+  (`work/embed/the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier.md`).
+  *Not yet*: the question is handed no records, so an edge that is all head
+  refuses whatever the census reads
+  (`work/embed/an-edge-lying-along-a-face-it-meets-refuses-though-the-census-reads-it-in-the-face.md`).
 - **Neither face is wholly within the band of the other.** One point
   clear of it shows that.
 

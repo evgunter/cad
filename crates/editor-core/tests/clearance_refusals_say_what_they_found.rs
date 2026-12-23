@@ -361,6 +361,57 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     );
 }
 
+/// **An edge that meets what two faces share says how it refused**: one
+/// with no rest says every point of it was decided within the level, and
+/// one whose head stopped short says how far it was followed, by which
+/// bound, and never a distance found.
+#[test]
+fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
+    let k = FaceKey::default();
+    let e = EdgeKey::default();
+    let whole = EngineRefusal::Sliver {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        near: Some(Box::new(NearPart {
+            shared: SharedCell::Face(k),
+            of: Which::Second,
+            stranger: StrangerPart::WholeEdge(e),
+            length: (0.0, 1.1e-8),
+        })),
+    };
+    assert_eq!(
+        whole.to_string(),
+        "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, the edge EdgeKey(null) of the second face, which \
+         meets the shared cell, was decided within 1.1e-8 of the other face at every point of \
+         it, which self_intersection_gap does not decide past its band"
+    );
+    let head = |stop| EngineRefusal::Budget { stop, a: k, b: k }.to_string();
+    let followed = "beside a cell shared by face FaceKey(null) of the first side and face \
+                    FaceKey(null) of the second side, the edge EdgeKey(null), which meets it, \
+                    was followed 5e-5 m from it, where it is still within the band of the other \
+                    face, ";
+    assert_eq!(
+        head(CellBudget::HeadCuts {
+            edge: e,
+            reached: 5e-5,
+            max_run_cuts: 4096,
+        }),
+        format!("{followed}in 4096 cuts, its budget, and where it leaves the band is not decided")
+    );
+    assert_eq!(
+        head(CellBudget::HeadFloor {
+            edge: e,
+            reached: 5e-5,
+        }),
+        format!(
+            "{followed}to a piece that does not halve, so the f64 grid itself is the bound, and \
+             where it leaves the band is not decided"
+        )
+    );
+}
+
 /// **A refusal about one face names its side too**: two bodies'
 /// arenas carry the same key values, so a bare key locates nothing in
 /// a question over two of them. The measure door says the engine's
