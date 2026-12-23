@@ -1506,3 +1506,22 @@ from about 13,000 s to 82,000 s. That is far above the bar. Take away every
 refusal's seconds and the most a carry saves, and about 12,200 gate-seconds
 remain (the suite ×1.36). That is before the refused pairs pay for
 whatever reading certifies them.
+
+## 2026-12-23 (from SECTARMS): crossed bodies that finish today
+
+`crates/sweep/tests/walls_of_one_solid_that_cross.rs`, main at
+`f173a0cc21`, ε 1e-6, 1e-9 and 1e-12. Each finishes at `Bar::Tier3`, and
+`clearance::embedded` reads `Crosses` on each and `Embedded` on its honest
+twin, in 10 ms to 1 s at opt 1:
+
+- **On verbs alone**: `loft_body` over two sections, degree 1, whose two
+  holes change sides (square to square, and square to diamond). Every
+  ring is nested on both caps, so no check of a face can find it. Tier 3′
+  passes both, since its census reads no crossing of two spline walls
+  inside one solid. The square-to-diamond body also comes back from a STEP
+  file as a finished solid (run by hand, no row).
+- A hole re-charted out through the plate's side, its rims ellipses or
+  splines, and an outline re-charted through its own far side. Tier 3′
+  refuses these.
+
+The gate turns the file's `Finish::Passes` rows on crossed bodies red.

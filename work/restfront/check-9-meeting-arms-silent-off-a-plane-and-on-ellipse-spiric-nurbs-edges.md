@@ -116,3 +116,13 @@ every pair of `Line`, `Circle` and `Ellipse` carriers (and whose walk the
 spiric and spline pairs). The same reader would read a ring's edge
 against its outer loop's on an `Ellipse` carrier, the half of this row
 arms 2, 3 and 5 skip, without a new closed form here.
+
+## 2026-12-23 (from SECTARMS): closed solids pass on this gap
+
+"No verb is known to mint the shape" still holds for a ring crossing its
+outer loop, but public doors do make a closed solid with one, and it
+finishes: a wall re-charted (`set_face_surfaces_describing`) so that the
+hole's rim, an ellipse on a tilted cap or a spline on a flat one, runs 0.4
+out through the outer loop. The rows are in
+`crates/sweep/tests/walls_of_one_solid_that_cross.rs`, and the P0 is
+`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`.
