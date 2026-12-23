@@ -3,11 +3,13 @@
 //! to its copy, straight and with the far section sheared, its width or
 //! its height over a box.
 //!
-//! The box of no width is read at `f64`, `Interval` and `Sym<Interval>`.
-//! A box with width is read at `f64` and `Sym<Interval>`, where a drive's
-//! leaves run (E6 certifies none at `Interval` alone): plain `Interval`
-//! cannot see that a moving value equals itself, so it leaves a span's
-//! own end undecided against itself (`pcurve_span_covered`) at any width.
+//! Plain `Interval` is read on the straight loft at the box of no width
+//! alone. It cannot see that a value with width equals itself, so it
+//! leaves a span's own end undecided against itself
+//! (`pcurve_span_covered`) over any box, and beside an oblique side, whose
+//! length rounding alone gives width. A drive's leaves run at
+//! `Sym<Interval>`, where that is an identity, and E6 certifies none at
+//! `Interval` alone.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::{Bracket, Recorded};
@@ -91,15 +93,16 @@ fn over_a_box(half: f64, shear: f64, tall: bool) {
 
 use geom_core::Real as _;
 
-/// **At the box of no width the three scalars record one vector.** Red
-/// at both box lanes where two nets' rows are compared value for value,
-/// or a chart's arm is read only where every number is a point.
+/// **At the box of no width the lanes record `f64`'s vector**, `Interval`
+/// on the straight loft and `Sym<Interval>` on the sheared one too. Red
+/// where two nets' rows are compared value for value, or a chart's arm is
+/// read only where every number is a point.
 #[test]
-fn at_no_width_three_scalars_record_one_vector() {
+fn at_no_width_the_lanes_record_what_f64_does() {
+    let [w, h] = [2.0, 1.0].map(Interval::from_f64);
+    let straight = record("f64", 2.0, 1.0, 0.0);
+    alike("Interval", &straight, &record("Interval", w, h, 0.0));
     for shear in [0.0, 0.3] {
-        let at_f64 = record("f64", 2.0, 1.0, shear);
-        let [w, h] = [2.0, 1.0].map(Interval::from_f64);
-        alike("Interval", &at_f64, &record("Interval", w, h, shear));
         over_a_box(0.0, shear, false);
     }
 }
