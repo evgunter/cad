@@ -4,6 +4,8 @@ kind: issue
 title: a failed free profile stands in as its loops but cannot be free-moved on its own
 status: open
 opened: 2026-12-13
+priority: P3
+cost: M
 ---
 
 

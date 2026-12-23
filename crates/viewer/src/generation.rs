@@ -27,7 +27,7 @@
 ///
 /// The counter is not readable: every consumer compares generations
 /// and none displays one, so `Debug` is the only door to the number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Generation(u64);
 
 impl Generation {
