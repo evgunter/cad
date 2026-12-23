@@ -3974,3 +3974,7 @@ Times in this entry are clock readings where given. The first three items happen
   - The list is `briefs/main-reds-fix-2.md`. I read that delta myself; then the row and the merge, on the lane's local runs, slow sets included.
 - 2026-12-23 06:20Z — PR 9907: 37 of the 46 slow editor-core tests left over have run on the planted commit, with no hit; nine have no result (memory, time or stack), named in the PR's body.
 - 2026-12-23 06:22Z — PR 9907's lane matched the 53 slow reds it met on main to rows: 48 have a live row, one is on PR 9825's branch, and four have rows closed on 12-22 or 12-23 by a fix its base did not have. Of those, it replays one seed of topo's square-wall oracle on main (`0x4275016a48aa42ea`). PR 9825 merges main before its last push, since main moves the revalue pins.
+- 2026-12-23 06:25Z — **PR 9907's review is in** (`review/PR-9907/report.md` at `a00fc74e1c`): APPROVE-WITH-FIXES, 0 MAJOR, 7 MINOR, 6 NOTE, 11 style. The panic is unreachable by type, and 0 of 10,762 compared readings differ from the base at three ε.
+  - Taken: all seven MINORs, NOTEs 8, 9, 10 and 12, all eleven style items (two of them into the filed bracket item or by condition). No change: 11 and 13. My adjudication is not blind.
+  - One is taken further than asked. The review offers a row that ties "has no lane" to "reads its roles at its base"; the list deletes the second question, so that the walk and the panic ask the same one.
+  - The list is `briefs/duals-role-fix-list.md`. I read the delta; then the row and the merge.
