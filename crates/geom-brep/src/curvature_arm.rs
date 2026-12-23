@@ -232,12 +232,13 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use geom::Curve3;
+    use geom_core::scalar_map::Included as _;
     use geom_core::{Lever, Point3, Vec3};
 
     fn read(
         chart: &geom::NurbsSurface<f64>,
     ) -> Result<crate::ArmCells<f64>, crate::ChartArmRefusal> {
-        Ok((crate::ChartArmCells::spans(chart)?, |x| (x, x)))
+        Ok((crate::ChartArmCells::spans(&chart.included())?, |x| (x, x)))
     }
 
     /// **An edge's arm bounds the chart's arm at every point of the edge
@@ -271,7 +272,7 @@ mod tests {
         let over = super::chart_arm_over(read, &chart, &edge, (0.0, 10.0), reach)
             .expect("the bump's cells bound an arm")
             .length();
-        let cells = crate::ChartArmCells::spans(&chart).unwrap();
+        let cells = crate::ChartArmCells::spans(&chart.included()).unwrap();
         for k in 0..=10 {
             let t = f64::from(k);
             let at = cells.arm(edge.eval(t), reach.length()).unwrap();
@@ -309,7 +310,7 @@ mod tests {
     /// middle with no slack, misses the bend its near end reaches.
     #[test]
     fn an_arm_read_from_brackets_is_no_longer_than_any_members() {
-        let cells = crate::ChartArmCells::spans(&dented()).unwrap();
+        let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
         let point = |x: f64| (x, x);
         for (x, reach) in [((0.0, 0.2), (0.5, 2.0)), ((8.0, 9.6), (3.0, 3.0))] {
             let arm = cells
@@ -337,7 +338,7 @@ mod tests {
     /// bit, so a point scalar's arm does not know of brackets.
     #[test]
     fn an_arm_read_from_points_is_the_arm_at_them() {
-        let cells = crate::ChartArmCells::spans(&dented()).unwrap();
+        let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
         for (x, slack, reach) in [(0.1, 0.0, 0.7), (9.3, 0.1, 3.0), (9.7, 0.0, 0.2)] {
             assert_eq!(
                 cells.arm_outward([(x, x), (0.3, 0.3), (0.0, 0.0)], slack, (reach, reach)),
