@@ -3431,7 +3431,7 @@ no ray through the segment. `bool_cone_apex_nappe` left the tree with
 |---|---|
 | `bool_ruled_region_frame` | a bare literal: the point's distance from a cylinder's axis, or from a cone's apex (`Zero` reads the point from the apex) |
 | `bool_ruled_region_nappe` | a bare literal: a point's height over the cone's apex along the axis — the query's, a generator's target, a conic edge's middle, a line edge's end, a conic's root on a ruling leg's meridian plane |
-| `bool_ruled_region_component` | a bare literal: which of a meridian plane's two points of an edge a root is, by its offset from the axis along the leg's radial, `2ρ` from the other |
+| `bool_ruled_region_component` | a bare literal: which curve of a leg's plane a root lies on, and an edge's offset from that plane: anywhere on an edge parallel to it, and beside a ruling leg a line edge's at its two ends and at the two ends of its stretch along the leg |
 | `bool_ruled_region_collinear` | a bare literal: whether a line edge lies on a ruling leg's line, by its ends' larger distance from it |
 | `bool_ruled_region_span` | a bare literal: a root's parameter against its edge's span ends, at the conic's smaller semi-axis or the line's unit speed |
 | `bool_ruled_region_at` | a bare literal: a crossing's, or an end of an edge on the leg's line, place along its leg from the leg's start, arc length on a parallel and metres on a ruling |
@@ -3724,9 +3724,11 @@ plane's section curve. These leave the roster:
   (`bool_{sphere,torus,ruled}_region_roots_{noise,coaxial,extreme,slack}`).
 
 These stay, read now by the shared landing:
-`bool_torus_region_component` and `bool_ruled_region_component` (a root's
-section, read through the chart's channels, and an edge's offset from a
-plane it is parallel to). `bool_ruled_region_nappe` stays, read by the
+`bool_torus_region_component` and `bool_ruled_region_component` (which
+curve of a leg's plane a root lies on, read through the chart's channels,
+and an edge's offset from that plane: anywhere on an edge parallel to it,
+and beside a ruling leg a line edge's at its two ends and at the two ends
+of its stretch along the leg). `bool_ruled_region_nappe` stays, read by the
 cone's apex reach and its generators' targets.
 
 These join:
