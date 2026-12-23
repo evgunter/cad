@@ -72507,14 +72507,15 @@ mod tied_rows {
                             [("rate", read.rate, rate), ("second", read.second, second)]
                         {
                             assert!(
-                                i.is_certified() && i.lo() <= f + 1e-14 && f - 1e-14 <= i.hi(),
+                                i.ends()
+                                    .is_some_and(|e| e.lo() <= f + 1e-14 && f - 1e-14 <= e.hi()),
                                 "{what} at d {d:e}, u {u}: {f:e} in {i:?}"
                             );
                         }
                     }
                     for i in [read.rate, read.second] {
                         assert!(
-                            i.hi() - i.lo() <= 8.0 * d + 1e-13,
+                            i.ends().is_some_and(|e| e.hi() - e.lo() <= 8.0 * d + 1e-13),
                             "d {d:e}, u {x:?}: as narrow as the axes are close: {i:?}"
                         );
                     }
