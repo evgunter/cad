@@ -186,6 +186,8 @@ mod review_10098;
 mod review_10098_reads;
 #[path = "review_10145.rs"]
 mod review_10145;
+#[path = "review_10235.rs"]
+mod review_10235;
 #[path = "review_9783.rs"]
 mod review_9783;
 #[path = "review_9783_delta.rs"]
