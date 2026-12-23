@@ -3976,3 +3976,13 @@ the Python door is a PYDOOR row, and my two pre-landing checks run the census
 now (20 s, no build). Of the open branches, 9818 has three unlisted names of
 its own and is told; 9810 had listed main's two already, and main took its
 words.
+
+**05:17Z. PR 9837 lands: every callout's size is read before
+anything is placed.** The same failures, window and view draw the same
+picture; the callouts take at most a third of it, those with a point on the
+model first; the line for the rest has one row in the top right corner. It
+closes `a-callout-never-drawn-is-placed-at-a-guess` and
+`which-failures-get-a-callout-depends-on-the-window-you-came-from`. A hundred
+failures cost 9 to 14 ms a frame where main takes up to 41. A hundred that all
+have a point on the model, seconds a frame on main at 1600 by 1000, are being
+measured on its head; a row follows if they are still slow.
