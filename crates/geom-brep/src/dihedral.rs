@@ -2158,6 +2158,7 @@ pub(crate) fn pair_contact_class<T: Decide>(
     };
     crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1)
         .contact_class(tangency, &stations, reach, band)
+        .map(|crossed| crossed.map(|c| c.sign))
 }
 
 /// **What a settled reading of an edge stores**: the one map from a
