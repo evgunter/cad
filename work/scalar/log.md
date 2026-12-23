@@ -1994,3 +1994,11 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - `PairBoundaryUnresolved.pieces` reports the face cap whatever the cause;
   - `pair_section/ruling.rs`'s `COVERAGE_*` walls are read in debug builds only;
   - `topo/src/validate.rs` exempts a spline face whose side does not read. Checked: the exemption is stated there and on `CurvedSenseInverted`, so it is not silent. A reading that ran out of work is exempt with the rest.
+
+## 2026-12-23 09:26Z — no mean-width site has a guard that holds
+
+- The lane put the sign alone in place at the sites of its first list and ran slivers through them. **None passed the test that the split rests on.** The orchestrator's split was made on the census's reading that guards were there, and the lane has corrected that reading.
+- **The profile builds now, both halves:** its simplicity pass misses two arcs that run within ε of each other between crossings (79,036 of 2,000,000 random pairs are refused by the mean width alone), so the guard is completed first and the sign follows. It is one crate and one decision, so its letter is **M, tier SINGLE** (logged before any draw), and not the H of the wider unit.
+- **The rest joins the design fork:** `chart_region`'s orientation, the `props` signs, and `face_extent`, which waits with `certify_section_area`. The same page of facts went to all three designers.
+- The lane filed two rows on its branch: a volume against a user's bound held as a mean thickness (P1, design), and the mesher's `chart_frame` (TESSLIE, P3).
+- **The reached cap:** after two rounds the designers agree on all but how the work factor reaches a loop, and whether a bound whose spending starts another construction is a cap. A closing round is out.
