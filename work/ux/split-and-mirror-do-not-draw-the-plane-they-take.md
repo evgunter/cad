@@ -2,12 +2,13 @@
 id: split-and-mirror-do-not-draw-the-plane-they-take
 kind: issue
 title: split and mirror light the picked face but not the plane they take of it, and mark a held variable or datum plane nowhere
-status: review
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
 branch: ux/planes-drawn
 pr: 10158
+closed: 2026-12-23
 ---
 
 ## Finding
@@ -38,3 +39,7 @@ Draw the held plane, and before the click the one that it would give, as
 a mate row draws what it takes. `marks::given` with `Gives::Plane` draws
 a circle on the face, which does not reach past it: this row needs the
 plane drawn across the body that it cuts or mirrors.
+
+## Closed (2026-12-23)
+
+PR 10158. Each draws the plane that it holds, as a circle and an arrow about the body, and, dashed, the one that a click would give. A curved face is said to have no plane, and Commit waits.

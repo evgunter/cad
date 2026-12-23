@@ -4531,3 +4531,19 @@ full review, and my own read of its fixes). Landed on the same local run as PR
   asked, or the test asks more.
 - New rows: `a-count-in-a-form-cuts-its-fraction`,
   `the-profile-editors-arc-menus-say-nothing-of-their-choices`.
+
+**20:18Z. Split and mirror draw the plane they take** (PR 10158, one full review,
+and my own read of its fixes). Landed on the same local run as PR 10145. The
+report is `reviews/10158.md` on `ux/briefs`.
+
+- **Drawn is what the commit takes**: each plane drawn over the review's
+  bodies, copies and mirrors was compared with the one that landed.
+- **My brief was wrong on one point**: it asked that a plane the picture is
+  behind on is not drawn. The body on screen is as far behind, so the plane went
+  out and came back at every step of a drag. The two are read off one landed run
+  now, and are drawn together.
+- **Class:** a mark asked where a body is and not where the picture draws it, so
+  a body drawn only as its copy got no plane.
+- New rows: `a-failure-callout-is-drawn-over-a-profiles-step-numbers`,
+  `a-committed-split-or-mirror-does-not-show-its-plane`,
+  `a-re-picked-plane-is-not-drawn`.
