@@ -4,7 +4,7 @@ kind: issue
 title: "`shell::winds_once` sums a whole circle's azimuth over nine stations, and reads no turn where the chart's axis passes between the arc and the octagon"
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -31,8 +31,14 @@ wrong answer was found: the volume is the closed form's, the body
 validates, and its half by x ≥ 0 has half the volume (at 1e-9). At
 thickness 0.05 the verb refuses either way.
 
-**Not checked:** `band_seam`'s call, cones and cylinders, the mesh and an
-export of the face without a seam.
+**The body can't be meshed.** `mesh::tessellate` (ε 1e-9, chordal 1e-4)
+refuses `DomainUnread { OuterOpen { winding: Deck { u: 1, v: 0 } } }` on
+the sphere's zone at the 8 of 18 directions that are misread. The other
+10 mesh closed, with the closed form's area and volume. So a plain verb
+on a plain ball returns a body that validates and can't be drawn.
+
+**Not checked:** `band_seam`'s call, cones and cylinders, and an export
+of the face without a seam.
 
 ## Done when
 
