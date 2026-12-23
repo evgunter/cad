@@ -868,7 +868,12 @@ fn a_boolean_on_a_torus_decides_no_ring() {
 /// fewer grazes and two more parallels at every ε, tier 3's again alone.
 /// The fourth was `bool_torus_region_component`, `(44, 1)`, until main
 /// `49b271874d`, which reads the leg's nearer extreme from the plane instead.
-const READINGS: [[(usize, usize); 4]; 2] = [[(0, 0); 4], [(55, 0), (35, 1), (6, 0), (29, 0)]];
+/// `(55, 0), (35, 1), (6, 0), (29, 0)` until main `84130734a7` (PR 10051),
+/// which reads a part beside a face it is clear of by its feet, a run at a
+/// time, where the walk placed a station of the torus face for each of its
+/// cells: six fewer frames, eight fewer grazes, two fewer parallels and
+/// seven fewer extremes at the default ε, tier 3's again alone.
+const READINGS: [[(usize, usize); 4]; 2] = [[(0, 0); 4], [(49, 0), (27, 1), (4, 0), (22, 0)]];
 
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
 /// for `Torus` and for nothing else; a spindle sheet's kind keeps the
