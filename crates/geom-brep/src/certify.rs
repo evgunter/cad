@@ -4917,6 +4917,36 @@ pub fn line_holds<T: Decide>(
     pick == geom_core::k_stats::Pick::Positive
 }
 
+/// **A straight edge's line through its two vertices `ends`, and its
+/// length**: what a reader of the edge that meets its vertices reads it on.
+///
+/// Where the edge's held line passes both vertices to rounding
+/// (`edge_line_at_vertices`, a choice, ledger row F60), the line runs from
+/// the first along the held direction, and the length is the vertices'
+/// separation along it. It is then the edge's own line to rounding, which
+/// a reader charges as it charges a chord's.
+///
+/// Where the held line stands off a vertex by more, no one line is both the
+/// edge's and through its vertices. The line is the chord of the two: it
+/// passes both, as the readings at the edge's ends do, and stands within
+/// the band of the held one between them.
+pub fn line_through<T: Decide>(
+    held: &geom::Line<T>,
+    (a, b): (Point3<T>, Point3<T>),
+) -> (geom::Line<T>, T) {
+    let off = held.distance(a).max(held.distance(b));
+    let scale = (a - Point3::origin()).norm() + (b - Point3::origin()).norm();
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let spare = geom_core::rounding_charge(scale) - off;
+    let pick = geom_core::k_stats::choose("edge_line_at_vertices", Margin::of(spare), "F60");
+    if pick == geom_core::k_stats::Pick::Positive {
+        let dir = held.dir.turned_toward(b - a);
+        (geom::Line { origin: a, dir }, (b - a).dot(dir.get()))
+    } else {
+        geom::Line::chord(a, b)
+    }
+}
+
 impl<T: Decide> IntersectionDraft<T> {
     /// Reads the edge from its certified curve, if it has one, the points
     /// of `start(he_plus)` and `end(he_plus)`, and the surfaces it is to be
