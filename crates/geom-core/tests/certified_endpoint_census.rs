@@ -540,12 +540,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/quad/trimmed.rs",
-        26,
-        20,
-        "`cuts`' crossing bracket (2), `one_way_runs`' advance (3), `BandPart::of`'s box (2) and \
-         `by_density`'s trim box and band windows (13) refuse the bracket they read by name: an \
-         advance that does not certify counts as both signs, and a box that does not ends the \
-         density's reading. The \
+        8,
+        2,
+        "`cuts`' crossing bracket (2) refuses the bracket it reads by name. The \
          remainder is `composite_piece`'s 3: the located cell's containment test only picks \
          which cell's polynomial the rule reads, and the rule then integrates at `chord.ell` of \
          the same chord, whose slope's decoration rides into the piece's value (an uncertified \
@@ -559,7 +556,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `read_density` read to choose what to read next, go through `lo_or_refuse` and `certified_hi`, so an \
          area that does not certify is `NaN` and no choice holds of it. Every other read in \
          `props/quad/` goes through \
-         `lo_or_refuse`/`certified_hi`/`mid` (`props/bracket.rs`), which are the guarded ones, \
+         `lo_or_refuse`/`certified_hi`/`mid`/`ends` (`props/bracket.rs`), which are the guarded ones, \
          or asks `is_certified()` of the bracket it reads (`rotational.rs`)",
     ),
     ("crates/geom-brep/src/props/spiric.rs", 20, 20, ""),

@@ -43,6 +43,13 @@ pub(super) fn hi_or_refuse(x: Interval) -> f64 {
     if !x.is_certified() { f64::NAN } else { x.hi() }
 }
 
+/// **Both ends of a certified bracket**, `(lo, hi)`, or `None`: the one
+/// read a window over a bracket is clamped from.
+pub(super) fn ends(x: Interval) -> Option<(f64, f64)> {
+    let (lo, hi) = (lo_or_refuse(x), hi_or_refuse(x));
+    (lo <= hi).then_some((lo, hi))
+}
+
 /// **A bracket read as an exact `f64`**: `Some` only for a point bracket
 /// that certifies — the exact structure (a parameter, a coefficient, a
 /// sign) the lanes read off their inputs, and refuse without.

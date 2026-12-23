@@ -21,7 +21,7 @@ use super::run::{
     Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
 };
 use crate::props::PropsError;
-use crate::props::bracket::{AbsEnclosure, lo_or_refuse, mid, pt};
+use crate::props::bracket::{AbsEnclosure, ends, lo_or_refuse, mid, pt};
 
 /// Weight of one chord cell of the trimmed lane's exact arm, by the
 /// chart's bidegree `(p_u, p_v)`, read at face entry. A cell is one nested
@@ -668,11 +668,14 @@ fn one_way_runs(points: &[RPt2], (du, dv): (f64, f64)) -> usize {
     let mut last = None;
     for w in points.windows(2) {
         let advance = (w[1].0 - w[0].0) * pt(du) + (w[1].1 - w[0].1) * pt(dv);
-        if !advance.is_certified() || (advance.lo() <= 0.0 && advance.hi() >= 0.0) {
+        let forward = if lo_or_refuse(advance) > 0.0 {
+            Some(true)
+        } else if certified_hi(advance) < 0.0 {
+            Some(false)
+        } else {
             unsigned += 1;
             continue;
-        }
-        let forward = Some(advance.lo() > 0.0);
+        };
         if forward != last {
             runs += 1;
             last = forward;
@@ -3146,10 +3149,9 @@ impl BandPart {
                 (Interval::hull(x, chord.0), Interval::hull(y, chord.1))
             });
             let (x, y) = (widen(x, slack), widen(y, slack));
-            if !x.is_certified() || !y.is_certified() {
-                return None;
-            }
-            if x.hi() < lo || hi < x.lo() {
+            // Refused where either is.
+            let ((left, right), _) = (ends(x)?, ends(y)?);
+            if right < lo || hi < left {
                 continue;
             }
             part.reach = Some(part.reach.map_or((x, y), |(rx, ry)| {
@@ -3278,43 +3280,30 @@ impl AreaRule<'_> {
     /// cell, which the chart's own polynomial or quotient there is; at a
     /// knot line `g` may jump, and [`Self::density`] cuts there.
     fn by_density(&self, poly: &Polygon, cells: &mut usize) -> Option<(Interval, f64)> {
-        let domains = [self.net.knots_u().domain(), self.net.knots_v().domain()];
-        let covers = |b: Interval, d: (f64, f64)| (b.hi() - b.lo()) / (d.1 - d.0);
-        let along_v = covers(self.trim_box.1, domains[1]) > covers(self.trim_box.0, domains[0]);
+        // The region is clamped to both of the trim box's ranges, so both
+        // must hold it.
+        let (box_u, box_v) = (ends(self.trim_box.0)?, ends(self.trim_box.1)?);
+        let (du, dv) = (self.net.knots_u().domain(), self.net.knots_v().domain());
+        let covers = |b: (f64, f64), d: (f64, f64)| (b.1 - b.0) / (d.1 - d.0);
+        let along_v = covers(box_v, dv) > covers(box_u, du);
         // `x` runs across the bands and `y` along them.
         let (across, along, (dx, dy), gap) = if along_v {
-            (
-                self.trim_box.1,
-                self.trim_box.0,
-                (domains[1], domains[0]),
-                poly.gap_v,
-            )
+            (box_v, box_u, (dv, du), poly.gap_v)
         } else {
-            (
-                self.trim_box.0,
-                self.trim_box.1,
-                (domains[0], domains[1]),
-                poly.gap_u,
-            )
+            (box_u, box_v, (du, dv), poly.gap_u)
         };
-        // The chart is read within the trim box, as every sup of the lane.
-        let within = |b: Interval, held: Interval, d: (f64, f64)| {
-            let (lo, hi) = (held.lo().max(d.0), held.hi().min(d.1));
-            (lo <= hi).then(|| ParamRange::new(b.lo().clamp(lo, hi), b.hi().clamp(lo, hi)))?
-        };
-        // The region is clamped to both ranges, so both must hold it.
-        // Neither end is a number where the box is refused.
-        if !across.is_certified()
-            || !along.is_certified()
-            || across.lo().is_nan()
-            || across.hi() <= across.lo()
-        {
+        if across.1 <= across.0 {
             return None;
         }
+        // The chart is read within the trim box, as every sup of the lane.
+        let within = |b: (f64, f64), held: (f64, f64), d: (f64, f64)| {
+            let (lo, hi) = (held.0.max(d.0), held.1.min(d.1));
+            (lo <= hi).then(|| ParamRange::new(b.0.clamp(lo, hi), b.1.clamp(lo, hi)))?
+        };
         let mut cuts = vec![f64::NEG_INFINITY];
         cuts.extend(algebra::range_grid_points(
-            across.lo(),
-            across.hi(),
+            across.0,
+            across.1,
             DENSITY_BANDS,
             &[],
         ));
@@ -3329,7 +3318,8 @@ impl AreaRule<'_> {
             } = BandPart::of(&poly.cells, along_v, [band[0], band[1]], dy.0)?;
             // No boundary in the band's columns, so no region either.
             let Some((x, y)) = reach else { continue };
-            let x = Interval::from_bounds(x.lo().max(band[0]), x.hi().min(band[1]));
+            let (x, y) = (ends(x)?, ends(y)?);
+            let x = (x.0.max(band[0]), x.1.min(band[1]));
             let (x, y) = (within(x, across, dx)?, within(y, along, dy)?);
             let (u, v) = if along_v { (y, x) } else { (x, y) };
             let (g, read) = self.density(u, v);

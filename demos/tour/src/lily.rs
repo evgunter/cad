@@ -2176,8 +2176,16 @@ fn wall8_measures(what: &str, tol: Tol) {
     pncad::mesh::validate::check_volume(&mesh, volume, area, DELTA)
         .unwrap_or_else(|e| panic!("wall 8 ({what}): the union's volume misses its mesh's: {e:?}"));
     let pad = props.enclosure.volume_pad;
+    let (centre, held) = WALL8_VOLUME;
+    // The agreement below eases as the bracket widens, so its width is held
+    // to the certificate's own.
+    assert!(
+        pad <= 2.0 * held,
+        "wall 8 ({what}): the volume is held to ± {pad:.1e} m³ at ε {:e}, past twice the \
+         1e-9 certificate's {held:.1e}",
+        tol.eps()
+    );
     if tol.eps() != 1e-9 {
-        let (centre, held) = WALL8_VOLUME;
         assert!(
             (volume - centre).abs() <= pad + held,
             "wall 8 ({what}): the volume {volume:.7} ± {pad:.1e} m³ at ε {:e} misses the \
