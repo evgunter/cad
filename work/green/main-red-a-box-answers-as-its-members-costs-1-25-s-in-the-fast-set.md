@@ -2,8 +2,9 @@
 id: main-red-a-box-answers-as-its-members-costs-1-25-s-in-the-fast-set
 kind: issue
 title: Main red (fast set): a_box_answers_as_its_members_or_escalates costs 1.25 s, over the 1 s bar, and fails the gate of every PR that tests topo
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P1
 cost: E
 refs: [9850, 9964]
@@ -23,3 +24,7 @@ each at every point of `points()`, and asks for more than 100 answered points.
 
 **What done is.** Fewer points at the same floors, or the row in the slow set of
 `.config/nextest.toml`.
+
+## Closed (2026-12-23)
+
+Main lists the row in the slow set since `143b2b221a`.

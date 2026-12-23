@@ -79,24 +79,30 @@ cancelled. 9985 also builds topo's unit-test harness at opt-level 0.
 
 ## Read on hosted runners
 
-Two runs of a diff that selects the whole workspace, one of 9964 (51294426274)
-and one of 9985 (51296611728), which has none of the six. `gates` is the same
-work in both, so 9964's runner was the faster by about a quarter; the last
-column takes that out.
+Three runs of a diff that selects the whole workspace: one of PR 9985
+(51296611728), which has none of the six, and two of 9964 (51294426274 and
+51325647628). `gates` is the same work in all three, so 9964's runners were the
+faster, by 27% and 20%; the last column takes that out.
 
-| step | 9985's run | 9964's run | at equal runners |
-|---|---|---|---|
-| `change filter`: checkout | 71 s | 16 s | (the network's) |
-| `change filter`: classify | 28 s | 14 s | |
-| lint: filter self-test | 58 s | 30 s | -29% |
-| lint: gates (the yardstick) | 276 s | 201 s | |
-| lint: rustfmt | 54 s | 30 s | -24% |
-| lint: clippy | 568 s | 257 s | -38% |
-| lint: rustdoc | 289 s | 174 s | -17% |
-| the lint job | 1,277 s | 723 s | -22% |
+| step | 9985 | 9964 | 9964, later | at equal runners |
+|---|---|---|---|---|
+| `change filter`: checkout | 71 s | 16 s | 18 s | (the network's) |
+| `change filter`: classify | 28 s | 14 s | 11 s | |
+| lint: gates (the yardstick) | 276 s | 201 s | 222 s | |
+| lint: rustfmt | 54 s | 30 s | 37 s | -24%, -15% |
+| lint: clippy | 568 s | 257 s | 223 s | -38%, -51% |
+| lint: rustdoc | 289 s | 174 s | 177 s | -17%, -24% |
+| the lint job | 1,277 s | 723 s | 724 s | -22%, -30% |
 
-One pair, so a size and not a rate. The local pairs said -49% for clippy and
--40% for rustdoc.
+The local pairs said -49% for clippy, -40% for rustdoc and -63% for rustfmt.
+
+`sym instrument`'s build takes 648 seconds with main's cache restored and 946
+and 951 without one, against 1,070 to 1,510 in seven earlier jobs. The job is
+25.6 minutes in the first case, 14 of them its two long rows.
+
+The kernel build is 455 seconds in the later run, with main's cache. That is
+9985's and 10037's work and not this row's PR's. No run of 9964 has a slow-set
+job, since its diff edits no test.
 
 ## Next levers
 
@@ -113,9 +119,9 @@ One pair, so a size and not a rate. The local pairs said -49% for clippy and
 
 Replaying the 556 runs with the local ratios of every cut above, and one that
 was withdrawn (the harness's wait), gave a median of 16.3 minutes, 58% of runs
-over 15 minutes and 15% fewer runner minutes. The hosted pair is less kind to
-clippy and rustdoc than those ratios, and 9985's builds were not in the replay,
-so take the number from the nightly and not from here.
+over 15 minutes and 15% fewer runner minutes. The hosted runs are less kind to
+rustdoc and rustfmt than those ratios, and 9985's builds were not in the
+replay, so take the number from the nightly and not from here.
 
 ## Done when
 
