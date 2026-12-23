@@ -37,7 +37,9 @@
 //!    [`face_carrier_kind`] hands back the face's stored
 //!    [`SurfaceKind`](crate::prelude::SurfaceKind) tag — a value too, the one "is this face
 //!    planar" is a comparison of — with [`edge_carrier_kind`] doing
-//!    the same for an edge's [`CurveKind`] tag. Arena keys are
+//!    the same for an edge's [`CurveKind`] tag. [`entity_pose`] answers
+//!    with the plane, axis or point a pose definition would read off the
+//!    entity. Arena keys are
 //!    body-lineage-scoped and do not leave `editor-core`; a NURBS
 //!    face or edge has no canonical frame, so the frame doors refuse
 //!    it rather than nominating one (its kind is still readable).
@@ -99,9 +101,9 @@ pub use editor_core::{
     SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, SplitHalf, StepId,
     SurfaceKindSet, TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
     all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
-    edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame, face_name,
-    family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf,
-    select, select_member, select_where, select_where_member, vertex_position,
+    edge_carrier_kind, edge_frame, edge_name, entity_pose, face_carrier_kind, face_frame,
+    face_name, family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body,
+    role_leaf, select, select_member, select_where, select_where_member, vertex_position,
 };
 /// The kernel contact FINDING — "this face pair would verify as this
 /// class" — the last part of a vocabulary this list already carried the
