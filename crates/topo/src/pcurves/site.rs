@@ -150,14 +150,10 @@ pub(crate) enum SplitRefusal {
 ///   rim's sub-arc joints only where the row's arc is the edge's
 ///   interval, so it refuses a split rim's child typed
 ///   (`work/tesslane/a-split-arc-rim-meshes-no-chord-point-on-its-sub-arc-joints.md`).
-/// - **The trimmed quadrature lane.** It subdivides a `General` image
-///   over its whole knot domain, so it refuses a carried child's
-///   sub-range typed rather than integrate chart the face does not
-///   bound. A split of a seam that holds a `General` row is a standing
-///   producer of that shape, filed as
-///   `work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`.
-///   No regression: before this carry the split left the face
-///   rowless, which the lane refuses too.
+/// - **The trimmed quadrature lane.** It reads the part of a carried
+///   `General` image that the child spans
+///   (`geom_brep::props::quad::TrimPiece::over`), and refuses a part of
+///   one whose weights vary.
 ///
 /// # Errors
 ///

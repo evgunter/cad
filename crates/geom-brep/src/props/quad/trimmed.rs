@@ -2,11 +2,12 @@
 //! theorem on the trim loop's own chart image — its chords, lunes and
 //! pads, and the chord polygon's exact and composite rules.
 
+use geom::NurbsCurve2;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, cross, dot};
 use geom_core::spline::algebra;
-use geom_core::spline::{KnotVector, ParamRange, RingRefinement, constant_weight};
-use geom_core::{Band, Bounds, Decide};
+use geom_core::spline::{KnotVector, Knots, ParamRange, RingRefinement, constant_weight};
+use geom_core::{Band, Bounds, Decide, Point2};
 
 use super::cells::{HULL_BLOCKS_PER_SPAN, MeasureCells, knot_aligned_cuts, span_cells};
 use super::net::{
@@ -356,6 +357,57 @@ impl TrimPiece {
             control,
             weights,
         })
+    }
+
+    /// **The image over `[t0, t1]` alone**, a part of its knot domain: the
+    /// piece the engine subdivides whole, for an edge that spans part of its
+    /// stored image. The image is split at each end strictly inside its
+    /// domain, in certification arithmetic, so the piece's polygon encloses
+    /// the split's rounding. The image's own domain is the image.
+    ///
+    /// # Errors
+    ///
+    /// [`PropsError::QuadratureUnsupported`] for a range that is no part of
+    /// the domain, and for a part of an image whose weights vary, whose split
+    /// weights are no `f64`s.
+    pub fn over(self, (t0, t1): (f64, f64)) -> Result<Self, PropsError> {
+        let refuse = |what| PropsError::QuadratureUnsupported { what };
+        let (d0, d1) = self.knots.domain();
+        if (t0, t1) == (d0, d1) {
+            return Ok(self);
+        }
+        if !(d0 <= t0 && t0 < t1 && t1 <= d1) {
+            return Err(refuse(
+                "a net trim image whose carrier interval is not part of its own knot \
+                 domain — past it the image is no chart the face bounds",
+            ));
+        }
+        if self.weights.windows(2).any(|w| w[0] != w[1]) {
+            return Err(refuse(
+                "a net trim image with varying weights whose carrier interval is part of \
+                 its knot domain — the trimmed lane holds a piece's weights exactly, and \
+                 a split's are rounded",
+            ));
+        }
+        let split = || -> Option<NurbsCurve2<Interval>> {
+            let knots = Knots::from(self.knots.clone()).map(Interval::point).ok()?;
+            let points = self.control.iter().map(|&(u, v)| Point2::new(u, v));
+            let ones = vec![Interval::point(1.0); self.control.len()];
+            let mut image = NurbsCurve2::new(knots, points.collect(), ones).ok()?;
+            if t0 > d0 {
+                image = image.split_at(t0).ok()?.1;
+            }
+            if t1 < d1 {
+                image = image.split_at(t1).ok()?.0;
+            }
+            Some(image)
+        };
+        let part = split().ok_or(refuse(
+            "a net trim image that does not split at its carrier interval's ends",
+        ))?;
+        let control: Vec<RPt2> = part.control().iter().map(|p| (p.x, p.y)).collect();
+        let weights = vec![1.0; control.len()];
+        Self::new(part.knots_f64_interim().clone(), control, weights)
     }
 
     /// The image's knot vector.

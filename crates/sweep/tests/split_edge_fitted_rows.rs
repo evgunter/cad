@@ -402,23 +402,21 @@ fn rows(body: &Body<f64>) -> Vec<String> {
 /// What else reads a carried `General` row on the split body. The
 /// minting pass, run again, derives exactly the rows the split
 /// carried, so on this chart the carry is the pass's own answer. The
-/// trimmed quadrature lane subdivides a `General` image over its whole
-/// knot domain, so it refuses the children's sub-ranges typed
-/// (`work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`)
-/// where it measured the unsplit body.
+/// trimmed quadrature lane reads each child's own part of the parent's
+/// image, so the split body measures what the unsplit one does.
+/// *Breaks if* a child's image is read whole (its half of the seam is
+/// integrated twice).
 #[test]
-fn the_mint_rederives_the_carried_rows_and_the_trimmed_lane_refuses_their_sub_range() {
-    let (mut body, he, edge, chart) = general_seam_at_rest::<f64>();
+fn the_mint_rederives_the_carried_rows_and_the_trimmed_lane_measures_their_sub_range() {
+    let (mut body, he, edge, _) = general_seam_at_rest::<f64>();
     // Raw door: the measured body is a body whose edge descriptions do not certify, which tier 3 refuses (DescriptionNotAdjacent).
-    assert!(
-        topo::test_support::measure_unvalidated(
-            &body,
-            Tol::witness(),
-            topo::test_support::pinned_resolution(Tol::witness())
-        )
-        .is_ok(),
-        "the trimmed lane measures the unsplit body"
-    );
+    let measured = |body: &Body<f64>| {
+        let resolution = topo::test_support::pinned_resolution(Tol::witness());
+        let read = topo::test_support::measure_unvalidated(body, Tol::witness(), resolution)
+            .expect("the trimmed lane measures the body");
+        (read.enclosure.volume, read.enclosure.volume_pad)
+    };
+    let whole = measured(&body);
     let (t0, t1) = body.pcurve(he).unwrap().params();
     body.split_edge(edge, (t0 + t1) * 0.5, Tol::witness())
         .expect("the split carries the General row");
@@ -430,17 +428,9 @@ fn the_mint_rederives_the_carried_rows_and_the_trimmed_lane_refuses_their_sub_ra
         carried,
         "the mint derives the rows the split carried, bit for bit"
     );
-    let wall = face_on(&body, chart);
-    // Raw door: the measured body is a body whose edge descriptions do not certify, which tier 3 refuses (DescriptionNotAdjacent).
-    match topo::test_support::measure_unvalidated(
-        &body,
-        Tol::witness(),
-        topo::test_support::pinned_resolution(Tol::witness()),
-    ) {
-        Err(topo::MassPropsError::Face {
-            face,
-            source: geom_brep::PropsError::QuadratureUnsupported { .. },
-        }) if face == wall => {}
-        other => panic!("the trimmed lane refuses the wall's sub-range typed: {other:?}"),
-    }
+    let split = measured(&body);
+    assert!(
+        (split.0 - whole.0).abs() <= split.1 + whole.1 + 1e-12,
+        "the split body measures {split:?}, the unsplit one {whole:?}"
+    );
 }

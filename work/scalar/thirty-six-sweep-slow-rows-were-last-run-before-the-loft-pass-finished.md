@@ -49,7 +49,7 @@ Passed on the earlier tree:
 - `split_edge_fitted_rows::a_split_carries_an_attached_fitted_row_to_each_child_at_the_interval_scalar`
 - `split_edge_fitted_rows::a_split_carries_the_general_row_to_each_child`
 - `split_edge_fitted_rows::a_split_carries_the_general_row_to_each_child_at_the_interval_scalar`
-- `split_edge_fitted_rows::the_mint_rederives_the_carried_rows_and_the_trimmed_lane_refuses_their_sub_range`
+- `split_edge_fitted_rows::the_mint_rederives_the_carried_rows_and_the_trimmed_lane_measures_their_sub_range`
 - `verbs_offc_consumer::an_approx_faced_body_moves_under_a_rigid_map`
 - `verbs_offc_consumer::an_approx_faced_body_validates_at_tier_three`
 - `verbs_offc_consumer::the_boolean_gate_refuses_an_approx_operand_by_kind`
