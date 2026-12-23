@@ -5733,7 +5733,7 @@ impl DocSession {
     }
 
     /// **A subtract once per member of `family`**, carrying what brings
-    /// its operands together ([`Self::into_one_space`]), where it lands.
+    /// its operands together ([`Self::bringing_together`]), where it lands.
     fn each_subtract(
         &self,
         family: &Operand,
@@ -5748,7 +5748,7 @@ impl DocSession {
             .chain(tool.iter().cloned())
             .collect();
         let (relates, lands) =
-            self.into_one_space(&operands, |relates| self.landing(each(relates)).map(|_| ()));
+            self.bringing_together(&operands, |relates| self.landing(each(relates)).map(|_| ()));
         lands.map(|()| each(&relates))
     }
 
@@ -5757,7 +5757,7 @@ impl DocSession {
     /// nothing owed, else into the first of the others', in the
     /// operands' order, that does. Where none lands, the relations into
     /// the first operand's space and what is in the way there.
-    fn into_one_space(
+    fn bringing_together(
         &self,
         operands: &[pncad::document::BodyRead<Formula>],
         lands: impl Fn(&[Relation]) -> Result<(), Refusal>,
@@ -5925,7 +5925,7 @@ impl DocSession {
             }
             let (relates, lands) = match self.combine_seats(&reads) {
                 Err(refusal) => (relations(doc, &operands, homes[0], self.tol), Err(refusal)),
-                Ok(()) => self.into_one_space(&operands, |relates| {
+                Ok(()) => self.bringing_together(&operands, |relates| {
                     self.combining(reads.clone(), relates)
                         .and_then(|action| self.stage_creation(|run| action(run, &|_| false)))
                         .map(|_| ())

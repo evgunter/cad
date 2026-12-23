@@ -9,7 +9,7 @@ priority: P2
 
 ## Finding
 
-`DocSession::into_one_space` (`crates/viewer/src/session.rs`) stages a combine's whole run in the first operand's space, and where that leaves something owed, again in the space of each of the other operands until one lands. Where every operand is held where it is, none lands, and the run is staged once per space before the panel says what is in the way.
+`DocSession::bringing_together` (`crates/viewer/src/session.rs`) stages a combine's whole run in the first operand's space, and where that leaves something owed, again in the space of each of the other operands until one lands. Where every operand is held where it is, none lands, and the run is staged once per space before the panel says what is in the way.
 
 Measured by `review_named_press::what_an_offer_costs` (ignored; it adds held copies of loose boxes to each corpus document), the first ask, in the gate's test build:
 

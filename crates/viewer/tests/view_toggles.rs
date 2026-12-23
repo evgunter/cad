@@ -898,7 +898,7 @@ fn placed_into(
 /// *Breaks if* the two drawings make two rows, or a drawing escapes its
 /// space's hide.
 #[test]
-fn two_copies_into_one_space_draw_an_outline_under_one_row() {
+fn two_copies_bringing_together_draw_an_outline_under_one_row() {
     let tol = Tol::witness();
     let (doc, cube, drawn, t, _) = drawn_on_a_box("toggles-outline-one-space", tol);
     let (doc, _) = placed_into(&doc, cube, t, [0.0, 0.0, 0.0], tol);
