@@ -17,8 +17,8 @@ use common::tol;
 use geom_core::{Point2, Tol};
 use profile::path::program::replay_drawn;
 use profile::{
-    ArcData, CornerReason, CornerWindow, Deferral, Open, PathError, PathErrorKind, ReplayError,
-    ReplayErrorKind, Start, Step, Target, replay,
+    ArcData, CornerReason, CornerWindow, Deferral, Gate, Open, PathError, PathErrorKind,
+    ReplayError, ReplayErrorKind, Start, Step, Target, replay,
 };
 
 const QUARTER: f64 = core::f64::consts::FRAC_PI_2;
@@ -359,7 +359,9 @@ fn a_junction_read_at_a_fillets_run_in_is_not_the_fillets() {
     let source = own_refusal(&steps, 6, "the junction is unresolvable at the run in");
     let junction = match &source {
         PathError::JunctionTurnWithinTolerance { .. } => true,
-        PathError::Escalated { gate, .. } => gate.predicate().starts_with("path_junction_"),
+        PathError::Escalated { gate, .. } => {
+            matches!(gate, Gate::PathJunctionTurn | Gate::PathJunctionSide)
+        }
         _ => false,
     };
     assert!(junction, "the junction's own refusal: {source}");

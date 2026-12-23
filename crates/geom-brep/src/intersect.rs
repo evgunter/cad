@@ -28,7 +28,7 @@
 //!   divides runs, and refuses [`SectionError::DegenerateOperand`] when
 //!   it is not definitely positive (`pn_aperture_*`, `coc_aperture_*`).
 //!   This is the file's BAND posture on an operand convention — the one
-//!   `torus_tube_positive` takes on the torus — and it is a posture, not a
+//!   `geom::RadiusMint::TorusTube` takes on the torus — and it is a posture, not a
 //!   numerical necessity: `sin α` of a stored `α` is relatively exact,
 //!   and a quotient by it is the correctly rounded value for the datum
 //!   as stored. A cone holds the convention exactly from its mint
@@ -3292,8 +3292,8 @@ const PT_SPIRIC_REGIME: geom::SpiricRegimeSites = geom::SpiricReader::PlaneTorus
 ///    axis ⇒ [`PlaneTorusSection::MeridianCircles`], each standing at
 ///    most that sum off the plane; definite (`pt_axis_plane_gap_floor`) ⇒ the
 ///    axis-parallel plane OFF the axis, and then the spiric's regime
-///    ([`geom::spiric_regime`] under `pt_spiric_off_axis` and
-///    `pt_spiric_two_ovals` / `pt_spiric_two_ovals_floor`, `d` that same
+///    ([`geom::spiric_regime`] under `geom::SpiricSite::PlaneTorusOffAxis` and
+///    `geom::SpiricSite::PlaneTorusTwoOvals` / `geom::SpiricSite::PlaneTorusTwoOvalsFloor`, `d` that same
 ///    gap), read with that tilt displacement beside it: two ovals ⇒
 ///    [`PlaneTorusSection::SpiricOvals`], minted through
 ///    [`Curve3::spiric`]; otherwise the section is a node, a folded

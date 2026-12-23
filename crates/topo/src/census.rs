@@ -3992,7 +3992,7 @@ fn edge_vertex_at<T: Decide>(
 ///
 /// At a vertex cut, `q` is where [`on_edge_interior_reading`] put the
 /// vertex's foot, so the distance read here is the gap that reading
-/// decided `Zero` (`curve_carrier_gap`), recomputed from `q`: one
+/// decided `Zero` (`geom::CarrierRead::Gap`), recomputed from `q`: one
 /// quantity in two spellings, which can part by a rounding at the band's
 /// edge. A parting is loud (the bound goes unbacked, or an escalation is
 /// pushed), never a silent pass. The helper also serves a bound at the
@@ -4635,7 +4635,7 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
 /// more than `Kε + reach − c` from every point of `S`. The height gate
 /// holds `h`, and so `2c`, under `(K − 1)ε`, so that is past `g`: no
 /// point of the curve lies over `S`. At `f64` the bound's own rounding is
-/// not charged, as at `curve_carrier_clear` and the cleared disc: the
+/// not charged, as at `geom::CarrierRead::Clear` and the cleared disc: the
 /// chain also needs that rounding under `Kε − c`, which it is to
 /// kilometres and can pass at far coordinates. A clear it falsely
 /// licenses there needs the curve to approach `S` near head-on, where
@@ -18376,7 +18376,7 @@ mod tests {
             let _ = ef_overlap_cells(&body, e, f, &geo, band(), &mut errors);
             escalated(&errors)
                 .into_iter()
-                .filter(|p| p.starts_with("curve_carrier_"))
+                .filter(|p| geom::CarrierRead::ALL.iter().any(|c| c.key() == *p))
                 .collect()
         };
         // Two readings in the band's edge: the corner's own on the
@@ -20943,7 +20943,7 @@ mod tests {
         /// from well below it: whether that edge crosses the line is
         /// not decidable, and the lane refuses, typed. The side edge's
         /// end is read first, and its distance from the line is in the
-        /// band (`curve_carrier_gap`).
+        /// band (`geom::CarrierRead::Gap`).
         #[test]
         fn a_crossing_within_the_band_escalates() {
             let lift = 0.3 + 3.0 * band().zero();
@@ -20957,7 +20957,7 @@ mod tests {
             let (cuts, errors) = crossings(&body, face, edge);
             assert!(cuts.is_none(), "{cuts:?}");
             assert!(
-                escalated(&errors).contains(&"curve_carrier_gap"),
+                escalated(&errors).contains(&geom::CarrierRead::Gap.key()),
                 "{errors:?}"
             );
         }
@@ -20968,7 +20968,7 @@ mod tests {
         /// slanted side meeting the line at `x ≈ 0.917`) is none; a
         /// crossing in the band of the end refuses the lane: the edge's
         /// end, read first, lies in the band of the side's line
-        /// (`curve_carrier_gap`).
+        /// (`geom::CarrierRead::Gap`).
         #[test]
         fn a_crossing_is_cut_only_strictly_inside_the_span() {
             let (body, face, edge) = lap(&[(0.9, 0.2), (1.1, 0.2), (1.1, 0.42), (0.9, 0.42)]);
@@ -20990,7 +20990,7 @@ mod tests {
             let (cuts, errors) = crossings(&body, face, edge);
             assert!(cuts.is_none(), "{cuts:?}");
             assert!(
-                escalated(&errors).contains(&"curve_carrier_gap"),
+                escalated(&errors).contains(&geom::CarrierRead::Gap.key()),
                 "{errors:?}"
             );
         }
