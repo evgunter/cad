@@ -29,7 +29,7 @@ the M7-4 record. Findings where the two disagree are in **Deltas**, at the end.
 | `nist/nist_ftc_09_asme1_rd.stp` | nist | NIST MBE PMI Validation & Conformance Testing test cases | US Gov work, **PD-equivalent** | courtesy only | **YES** | refuses (an in-band tangency, `step_snap_relation`); no-endorsement line required |
 | `nist/nist_ftc_11_asme1_rb.stp` | nist | ↑ same project | US Gov work, **PD-equivalent** | courtesy only | **YES** | imports since the M7-5 band-seam re-mint (#252); no-endorsement line required |
 | `occ-oss/cq_red_cube_blue_cylinder.step` | occ-oss | `CadQuery/cadquery` → `tests/testdata/red_cube_blue_cylinder.step` | Apache-2.0 | **yes** | **YES** | imports since #252; Onshape header (D4) |
-| `occ-oss/b123d_nema17_bracket.step` | occ-oss | `gumyr/build123d` → `docs/topology_selection/examples/nema-17-bracket.step` | Apache-2.0 | **yes, incl. upstream NOTICE** | **YES** (moot) | refuses today; **see D1** |
+| `occ-oss/b123d_nema17_bracket.step` | occ-oss | `gumyr/build123d` → `docs/topology_selection/examples/nema-17-bracket.step` | Apache-2.0 | **yes, incl. upstream NOTICE** | **YES** | imports since the reader takes `SURFACE_CURVE` edges; **see D1** |
 | `stepcode/sg1-c5-214.stp` | stepcode | `stepcode/stepcode` → `data/ap214e3/sg1-c5-214.stp` | BSD-3-Clause *as redistributed* — origin unclear | **yes** | **EXCLUDED — UNCLEAR (D2)** | imports; the one import-class exclusion |
 | `stepcode/dm1-id-214.stp` | stepcode | ↑ `data/ap214e3/dm1-id-214.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses (`B_SPLINE_SURFACE`) |
 | `stepcode/io1-cm-214.stp` | stepcode | ↑ `data/ap214e3/io1-cm-214.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses (`\X2\`) |
@@ -40,9 +40,9 @@ Source URLs: `github.com/adafruit/Adafruit_CAD_Parts` · `github.com/CadQuery/ca
 `nist.gov/ctl/smart-connected-systems-division/smart-connected-manufacturing-systems-group/mbe-pmi-0`
 
 **Verdict distribution: 9 render-OK · 7 of those require attribution · 4
-EXCLUDED (all stepcode).** Of the 9 cleared, 7 import today (the 5 Adafruit
-files, `nist_ftc_11_asme1_rb` and the CadQuery cube); `b123d_nema17_bracket`
-and `nist_ftc_09_asme1_rd` refuse, so **the montage is exactly those 7** —
+EXCLUDED (all stepcode).** Of the 9 cleared, 8 import today (the 5 Adafruit
+files, `nist_ftc_11_asme1_rb`, the CadQuery cube and `b123d_nema17_bracket`);
+`nist_ftc_09_asme1_rd` refuses, so **the montage is exactly those 8** —
 `demos/wild`'s pinned cell set — and it clears cleanly. `sg1-c5-214.stp` is the only file this audit removes from a montage the
 kernel could otherwise produce.
 
@@ -95,13 +95,12 @@ kernel could otherwise produce.
 > nor the U.S. Government endorses, recommends, or has any connection with this
 > software; no NIST name or logo is used to imply endorsement.*
 
-*(The montage has since added `nist_ftc_11` and the CadQuery cube (#252), and the
-shipped block in `demos/README.md` carries both — the second NIST file under the
+*(The montage has since added `nist_ftc_11` and the CadQuery cube (#252), and
+`b123d_nema17_bracket`, and the shipped block in `demos/README.md` carries all three — the second NIST file under the
 NIST terms above, and the CadQuery entry with its source URL, "used under the
 Apache License, Version 2.0" linking the committed license text, and the
-statement that the geometry was modified only by our own tessellation. If
-`b123d_nema17_bracket` ever imports, extend it the same way, plus the NOTICE text
-from D1.)*
+statement that the geometry was modified only by our own tessellation, and the
+build123d entry the same way plus the NOTICE text from D1.)*
 
 ## Deltas — where this audit differs from the M7-4 record
 

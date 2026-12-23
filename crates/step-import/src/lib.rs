@@ -189,7 +189,7 @@
 //! is a *dialect* of it, and reading files nobody here authored is
 //! the only way to learn which differences are real. `tests/wild/`
 //! holds thirteen license-verified foreign files (see the crate's
-//! `NOTICE`); five widenings came out of them, none of which relaxes
+//! `NOTICE`); six widenings came out of them, none of which relaxes
 //! what the reader is willing to BELIEVE:
 //!
 //! - **Lexical** ([`parse`]): a string literal folded across a raw
@@ -210,6 +210,10 @@
 //!   `build_axes` defaults are read rather than guessed. A frame whose
 //!   stated fields are rigid within their rounding is adopted bit for
 //!   bit; any other is built by `build_axes`.
+//! - **Surface curves**: an edge's `SURFACE_CURVE` (or `SEAM_CURVE`, or
+//!   `INTERSECTION_CURVE`) is read as the 3-D curve it states. Its
+//!   pcurves are not read: the importer mints its own and certifies the
+//!   3-D curve on both faces.
 //! - **Assemblies**: one rigid `ITEM_DEFINED_TRANSFORMATION` covering
 //!   all of a file's content places the body through
 //!   [`topo::transform_rigid`]. Per-component placement, and any

@@ -30,8 +30,10 @@ use geom::{Curve3, Surface};
 use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair};
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
-use crate::cell_region::{CellRegion, Near, NearPiece, lift_boundary, near_region_lifted};
-use crate::clearance::{Within, head_level, head_on, piece_farthest_from_carrier};
+use crate::cell_region::{
+    CellRegion, Near, NearPiece, cell_region, lift_boundary, near_region_lifted,
+};
+use crate::clearance::{Within, head_level, head_on, piece_farthest_from_carrier, piece_off_plane};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::{Body, FaceKey};
 
@@ -377,6 +379,12 @@ impl Leaving {
         }
     }
 
+    /// The curve over `[0, len]` as a piece.
+    fn piece(&self, len: f64) -> NearPiece {
+        let (curve, per) = self.curve();
+        span(curve, 0.0, len * per)
+    }
+
     /// The curve as the kernel reads it, and its parameter per length.
     fn curve(&self) -> (Curve3<Interval>, f64) {
         let lift = geom_core::lift::Certified;
@@ -392,6 +400,12 @@ impl Leaving {
             }
         }
     }
+}
+
+/// `curve` over `[a, b]` as a piece.
+fn span(curve: Curve3<Interval>, a: f64, b: f64) -> NearPiece {
+    let at = |x: f64| Interval::from_bounds(x, x);
+    NearPiece::Span(Box::new((curve, (at(a), at(b)))))
 }
 
 const SPHERE: Patch = Patch {
@@ -427,14 +441,15 @@ fn posed(patch: Patch, pose: Pose) -> Patch {
 /// pole and a cone's apex among them), a line as built and a circle of
 /// radius `0.05` turned, at sines from `1e-6` to 0.85.
 ///
-/// Up to a sine of 0.8 each head reaches its leave. At 0.85 the edge
-/// rises close beside the corner's sides. Let `x` be the ratio of its
-/// distance from the carrier to its distance from a side. The side's own
-/// stratum holds the head until the edge is `(K + 1)ε` from the side, so
-/// `x(K + 1)ε` from the carrier. The set about a piece there clears the
-/// side by its error, `ε`, where `(K + 1)(1 − x) > 1`. Where it does
-/// not, `x ≥ K/(K + 1)`: the edge already stands `K·ε` off the face, and
-/// the rest begins past the band.
+/// Up to a sine of 0.8 each head reaches its leave, and at 0.85 from the
+/// pole and the apex, whose sides stand farther from the edge. At 0.85 from
+/// a square corner the edge rises close beside the two sides, at `π/4` to
+/// each. Let `x` be the ratio of its distance from the carrier to its
+/// distance from a side. The side's own stratum holds the head until the
+/// edge is `(K + 1)ε` from the side, so `x(K + 1)ε` from the carrier. The
+/// set about a piece there clears the side by its error, `ε`, where
+/// `(K + 1)(1 − x) > 1`. Here `x` is 0.916, so it does not, and the head
+/// ends at `x` of its leave: past the band, as `x ≥ K/(K + 1)`.
 ///
 /// Red where a face on any of the three carriers is not read (the head
 /// ends at the corner's reach, inside the band at a half), its station is
@@ -518,12 +533,19 @@ fn heads_reach<
                 // At a wide ε the shallowest edge ends before it leaves.
                 let a = a.min(0.05);
                 let got = head.reached / per;
-                let ends = if sine > 0.8 {
-                    got <= a * 1.000_01 && patch.off(edge.at(got)) >= band().escalate()
+                // The share of its leave the head reaches: `x` from a
+                // square corner at the steepest, else the whole of it.
+                let square = phi.abs() != FRAC_PI_2;
+                let share = if sine > 0.8 && square {
+                    sine / (sine * sine + 0.5 * (1.0 - sine * sine)).sqrt()
                 } else {
-                    (0.999 * a..=a * 1.000_01).contains(&got)
+                    1.0
                 };
-                if !ends {
+                // A hundred roundings of a coordinate: at ε 1e-12 the
+                // turned circle's head ends 2.7e-14 short.
+                let rounding = 5e-14;
+                let past = share == 1.0 || patch.off(edge.at(got)) >= band().escalate();
+                if !(past && got >= 0.999 * share * a - rounding && got <= a * 1.000_01) {
                     short.push(format!(
                         "{what} {r:?} sine {sine}: {got:e} of {a:e} {:?}",
                         head.stop
@@ -561,9 +583,7 @@ fn placed<
     within: f64,
     uv: (f64, f64),
 ) -> CellRegion {
-    let (curve, per) = edge.curve();
-    let at = |x: f64| Interval::from_bounds(x, x);
-    let piece = NearPiece::Span(Box::new((curve, (at(0.0), at(len * per)))));
+    let piece = edge.piece(len);
     let stored = body.face(face).unwrap().surface().unwrap();
     let surface = geom_core::scalar_map::Reads::read_brackets(stored);
     near_region_lifted(
@@ -724,17 +744,22 @@ fn a_set_that_may_reach_the_trim_is_placed_on_neither_side_at_interval() {
 ///   trim, the piece `1e-3` from it: `Inside` at a reach of half that,
 ///   undecided at twice it;
 /// - a ring torus's inner equator, `R − r = 1e-3`: `Inside` at a reach
-///   under a quarter of that, undecided over it, where the reach check
-///   refuses (it refuses a set in one piece: any ball cuts a ring torus
-///   in one piece, so the check costs a reading there and guards none);
+///   under a quarter of that;
 /// - a cone's apex inside a cap of one nappe, the piece over the apex:
 ///   undecided at a reach past its height, where the ball holds points
 ///   of the other nappe, which no trim parts from the cap; `Inside`
-///   under it.
+///   under it;
+/// - a piece up the cap's ruling from the slant 0.02 to 0.03: `Inside` at
+///   the reach 0.01, undecided at 0.021, past its low end's slant and under
+///   its middle's height, where the low end's ball holds the apex;
+/// - a short piece at the slant 2e-3, its reach 1e-3, its station up the
+///   ruling: `Inside` beside it, undecided from the slant 0.01 up, where
+///   the set that holds the station holds the apex.
 ///
-/// Red where the reach check is dropped (the torus), or the cone's
-/// height is not held to the reach (the apex, read `Inside` over points
-/// off the face).
+/// Red where the cone's height is not held to the reach (each of the
+/// three), is held at its middle or from above (the piece up the ruling),
+/// or is held to the reach asked and not the station's (the short piece):
+/// each reads `Inside` over points of the other nappe.
 #[test]
 fn a_singular_point_in_the_set_is_read_on_each_carrier() {
     use CellRegion::{Inside, Undecided};
@@ -779,13 +804,11 @@ fn a_singular_point_in_the_set_is_read_on_each_carrier() {
     let (body, [face, _]) = thin.body::<f64>();
     let ring = thin.leaving((0.0, PI), FRAC_PI_2, 0.0, None);
     let uv = thin.chart(ring.at(5e-5));
-    for (reach, want) in [(2e-4, Inside), (3e-4, Undecided)] {
-        assert_eq!(
-            placed((&body, face), &ring, 1e-4, reach, uv),
-            want,
-            "at a thin ring's inner equator, at {reach}"
-        );
-    }
+    assert_eq!(
+        placed((&body, face), &ring, 1e-4, 2e-4, uv),
+        Inside,
+        "at a thin ring's inner equator"
+    );
 
     let (cone, tip) = crate::test_support_fixtures::cone_cap(0.5, 1.0, tol());
     let nappe = whole(Kind::Cone(0.5), (-PI, PI), (0.0, 1.0 / 0.5_f64.cos()));
@@ -798,17 +821,202 @@ fn a_singular_point_in_the_set_is_read_on_each_carrier() {
             "beside an apex inside the face, at {reach}"
         );
     }
+    let up = |slant| nappe.leaving((0.3, slant), FRAC_PI_2, 0.0, None);
+    for (reach, want) in [(0.01, Inside), (0.021, Undecided)] {
+        assert_eq!(
+            placed((&cone, tip), &up(0.02), 0.01, reach, (0.3, 0.025)),
+            want,
+            "up a ruling, at {reach}"
+        );
+    }
+    for (slant, want) in [
+        (2.2e-3, Inside),
+        (0.01, Undecided),
+        (0.05, Undecided),
+        (0.3, Undecided),
+    ] {
+        assert_eq!(
+            placed((&cone, tip), &up(2e-3), 1e-4, 1e-3, (0.3, slant)),
+            want,
+            "a short piece near the apex, its station at the slant {slant}"
+        );
+    }
+}
+
+/// **A piece's distance from a plane is read from below all along it**
+/// ([`piece_off_plane`]): under every sampled height, and past zero, on a
+/// line, a circle, and a spline of degree one whose lowest point is its
+/// end, its crease off the middle. Each is lowest away from its middle.
+///
+/// Red where the height is read at the middle alone, or the spline's
+/// slope at its middle stands for its slope past the crease.
+#[test]
+fn a_pieces_distance_from_a_plane_is_from_below() {
+    let lift = geom_core::lift::Certified;
+    let pose = Pose::turned();
+    let at = |x: f64, h: f64| pose.at([x, 0.3, h]);
+    let line = Leaving {
+        p: at(0.0, 0.5),
+        t: pose.along([0.8, 0.0, 0.6]),
+        c: None,
+    };
+    let circle = Leaving {
+        p: at(0.0, 0.5),
+        t: pose.along([0.8, 0.0, 0.6]),
+        c: Some((at(-0.6, 1.3), pose.along([0.6, 0.0, -0.8]), 1.0)),
+    };
+    let creased = geom::NurbsCurve3::new(
+        geom_core::KnotVector::clamped(vec![0.0, 0.0, 0.3, 1.0, 1.0], 1).unwrap(),
+        vec![at(0.0, 1.0), at(0.3, 2.0), at(1.0, 1.9)],
+        vec![1.0; 3],
+    )
+    .unwrap();
+    let creased = Curve3::Nurbs(creased.into());
+    let height = |p: Point3<f64>| pose.local(p)[2].abs();
+    let along = |of: &dyn Fn(f64) -> Point3<f64>| {
+        (0..=200)
+            .map(|i| height(of(f64::from(i) / 200.0)))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(pose.o, pose.z, pose.x),
+    }
+    .fixture_at(lift)
+    .frame()
+    .unwrap();
+    for (what, piece, least) in [
+        ("a line", line.piece(0.5), along(&|s| line.at(0.5 * s))),
+        (
+            "a circle",
+            circle.piece(0.5),
+            along(&|s| circle.at(0.5 * s)),
+        ),
+        (
+            "a creased spline",
+            span(creased.fixture_at(lift), 0.0, 1.0),
+            along(&|s| creased.eval(s)),
+        ),
+    ] {
+        let off = piece_off_plane((plane.origin(), plane.axis_unit()), &piece).unwrap();
+        let (low, _) = geom_core::CertifiedEnclosure::certified_bracket(off).unwrap();
+        assert!(
+            0.0 < low && low <= least,
+            "{what}: {low:e} from below, {least:e} sampled"
+        );
+    }
+}
+
+/// **A cell far from a flat cone's apex and near its apex plane is placed
+/// on its own nappe**: on caps whose half-angle nears a right one, cells a
+/// millionth of their slant wide, at heights between `ε` and `K·ε`:
+/// `Inside` on the cap's nappe, `Outside` as far down the other.
+///
+/// Red where a cone's face is placed at the verdict's band, which reads no
+/// nappe there.
+#[test]
+fn a_cell_near_a_flat_cones_apex_plane_is_placed_on_its_nappe() {
+    let (eps, top) = (band().zero(), band().escalate());
+    for (angle, slants) in [
+        (1.5_f64, vec![15.0, 100.0]),
+        (FRAC_PI_2 - 9.63e-5, vec![1e5]),
+    ] {
+        let (cone, face) = crate::test_support_fixtures::cone_cap(angle, 0.01, tol());
+        for s in slants.into_iter().map(|k| k * eps) {
+            let h = s * angle.cos();
+            assert!(eps < h && h < top && s > top, "the height {h:e} of {s:e}");
+            let wide = 1e-6 * s;
+            for (v, want) in [
+                ((s, s + wide), CellRegion::Inside),
+                ((-s - wide, -s), CellRegion::Outside),
+            ] {
+                assert_eq!(
+                    cell_region(&cone, face, (0.3, 0.3 + 1e-6), v, band()),
+                    want,
+                    "half-angle {angle}, slants {v:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A set of a carrier read about a piece, and the face it is asked of.
+struct Asked<'a> {
+    patch: &'a Patch,
+    /// The face, and whether it is the rectangle or the rest.
+    face: (&'a Body<f64>, FaceKey, bool),
+    edge: Leaving,
+    len: f64,
+    within: f64,
+    uv: (f64, f64),
+}
+
+impl Asked<'_> {
+    /// Where the set is placed, and how many of `tries` points sampled in
+    /// the piece's balls and put on the carrier lie in it: each read
+    /// against the rectangle by its closed form, and on the placed side.
+    fn sampled(
+        &self,
+        rng: &mut test_utils::fuzz::Rng,
+        tries: usize,
+        what: &str,
+    ) -> (CellRegion, usize) {
+        let Self {
+            patch,
+            face: (body, face, inside),
+            edge,
+            len,
+            within,
+            uv,
+        } = self;
+        let got = placed((body, *face), edge, *len, *within, *uv);
+        let holds = match got {
+            CellRegion::Undecided => return (got, 0),
+            CellRegion::Inside => *inside,
+            CellRegion::Outside => !*inside,
+        };
+        let mut read = 0;
+        for _ in 0..tries {
+            let c = edge.at(rng.range(0.0, *len));
+            let d = Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            );
+            let (u, v) = patch.chart(c + d * *within);
+            let y = patch.jet(u, v).0;
+            if (y - c).norm() > *within {
+                continue;
+            }
+            read += 1;
+            assert_eq!(
+                patch.holds(y),
+                holds,
+                "{what}: {got:?} on {patch:?}, {edge:?} over {len:e} at {within:e}: {y:?} at \
+                 {:?}; {}",
+                patch.chart(y),
+                test_utils::fuzz::replay()
+            );
+        }
+        (got, read)
+    }
 }
 
 /// **No carrier point within a placed set's reach lies on the other
-/// side**, over random pieces at every scale from the band to the face,
-/// beside a side, a corner or the middle of a rectangle on each
-/// carrier: each point is sampled in the piece's ball, put on the
-/// carrier, and read against the rectangle by its closed form.
+/// side**: each point is sampled in the piece's ball, put on the carrier,
+/// and read against the face by its closed form. Over random pieces at
+/// every scale from the band to the face, beside a side, a corner or the
+/// middle of a rectangle on each carrier and of two caps, a sphere's that
+/// holds its pole and a cone's that holds its apex.
+///
+/// Before them, sets written down, each placed on its own side: one inside
+/// each rectangle and one outside it, one over the sphere cap's pole, and
+/// three belts round the cone cap, each about a piece near the axis whose
+/// ball reaches the far side of the nappe. Red there where the kernel
+/// decides nothing.
 #[test]
 fn no_sampled_point_of_a_placed_set_lies_across_the_trim() {
+    use CellRegion::{Inside, Outside};
     let mut rng = test_utils::fuzz::start("surface_stratum_sampled");
-    let replay = test_utils::fuzz::replay();
     let polar = Patch {
         v: (0.5, FRAC_PI_2),
         ..SPHERE
@@ -822,13 +1030,92 @@ fn no_sampled_point_of_a_placed_set_lies_across_the_trim() {
         kind: Kind::Torus(0.3, 0.2),
         ..SPHERE
     };
-    for patch in [SPHERE, polar, TORUS, inner, CONE, tipped] {
-        let patch = posed(patch, Pose::turned());
-        let (body, faces) = patch.body::<f64>();
-        let rest = !matches!(patch.kind, Kind::Cone(_));
+    // A cap's azimuths are the whole turn: its patch has no body of its own.
+    let bowl = Patch {
+        u: (-PI, PI),
+        v: (-FRAC_PI_2, 0.5_f64.asin()),
+        ..SPHERE
+    };
+    let nappe = Patch {
+        u: (-PI, PI),
+        v: (0.0, 1.0 / 0.5_f64.cos()),
+        ..CONE
+    };
+    let (cap, pole_face) = crate::test_support_fixtures::sphere_cap(0.5, tol());
+    let (cone, tip) = crate::test_support_fixtures::cone_cap(0.5, 1.0, tol());
+
+    let over = bowl.leaving((0.3, -FRAC_PI_2 + 0.01), -FRAC_PI_2, 0.0, None);
+    let set = Asked {
+        patch: &bowl,
+        face: (&cap, pole_face, true),
+        edge: over,
+        len: 0.02,
+        within: 0.05,
+        uv: bowl.chart(over.at(0.015)),
+    };
+    let (got, read) = set.sampled(&mut rng, 400, "over the pole");
+    assert!(got == Inside && read > 0, "over the pole: {got:?}, {read}");
+    for (x, h, len, within) in [
+        (0.02, 0.35, 1e-4, 0.25),
+        (0.02, 0.35, 1e-4, 0.3),
+        (0.02, 0.8, 1e-4, 0.5),
+    ] {
+        let edge = Leaving {
+            p: Point3::new(x, 0.0, h),
+            t: Vec3::unit_z(),
+            c: None,
+        };
+        let middle = h + 0.5 * len;
+        let far = Point3::new(-middle * 0.5_f64.tan(), 0.0, middle);
+        assert!(
+            (far - edge.at(0.5 * len)).norm() < within,
+            "a belt holds the far side at its middle's height"
+        );
+        let set = Asked {
+            patch: &nappe,
+            face: (&cone, tip, true),
+            edge,
+            len,
+            within,
+            uv: (0.3, middle / 0.5_f64.cos()),
+        };
+        let what = format!("a belt at {h}, reach {within}");
+        let (got, read) = set.sampled(&mut rng, 400, &what);
+        assert!(got == Inside && read > 0, "{what}: {got:?}, {read}");
+    }
+
+    let turned = [SPHERE, polar, TORUS, inner, CONE, tipped].map(|p| posed(p, Pose::turned()));
+    let mut faces = Vec::new();
+    for patch in turned {
+        let (body, [face, rest]) = patch.body::<f64>();
+        let rest = (!matches!(patch.kind, Kind::Cone(_))).then_some(rest);
+        faces.push((patch, body, face, rest));
+    }
+    for (patch, body, face, _) in &faces {
+        let ((u0, u1), (v0, v1)) = (patch.u, patch.v);
+        let vm = 0.5 * (v0 + v1);
+        for (u, want) in [(0.5 * (u0 + u1), Inside), (u1 + 0.3, Outside)] {
+            let edge = patch.leaving((u, vm), FRAC_PI_2, 0.0, None);
+            let set = Asked {
+                patch,
+                face: (body, *face, true),
+                edge,
+                len: 1e-3,
+                within: 1e-2,
+                uv: patch.chart(edge.at(5e-4)),
+            };
+            let (got, read) = set.sampled(&mut rng, 40, "at a rectangle's middle, or past it");
+            assert!(got == want && read > 0, "{patch:?} at {u}: {got:?}, {read}");
+        }
+    }
+    faces.push((bowl, cap, pole_face, None));
+    faces.push((nappe, cone, tip, None));
+
+    for (patch, body, face, rest) in &faces {
+        let surface = geom_core::scalar_map::Reads::read_brackets(&patch.surface::<f64>());
         // Pieces placed inside and outside the face asked, and points read.
         let mut counts = [0usize; 3];
-        for k in 0..test_utils::fuzz::scaled(60) {
+        for k in 0..test_utils::fuzz::scaled(45) {
             let pick = |rng: &mut test_utils::fuzz::Rng, (a, b): (f64, f64)| {
                 let off = rng.log_uniform(1e-9, 0.3) * if rng.below(3) == 0 { -1.0 } else { 1.0 };
                 match rng.below(3) {
@@ -839,7 +1126,7 @@ fn no_sampled_point_of_a_placed_set_lies_across_the_trim() {
             };
             let uv = (pick(&mut rng, patch.u), pick(&mut rng, patch.v));
             if matches!(patch.kind, Kind::Cone(_)) && uv.1 <= 0.0
-                || matches!(patch.kind, Kind::Sphere(_)) && uv.1 >= FRAC_PI_2
+                || matches!(patch.kind, Kind::Sphere(_)) && uv.1.abs() >= FRAC_PI_2
             {
                 continue;
             }
@@ -851,52 +1138,28 @@ fn no_sampled_point_of_a_placed_set_lies_across_the_trim() {
             };
             let edge = patch.leaving(uv, rng.range(0.0, TAU), sine, bend);
             let len = rng.log_uniform(1e-9, 0.3).min(bend.unwrap_or(1.0));
-            let (curve, per) = edge.curve();
-            let at = |x: f64| Interval::from_bounds(x, x);
-            let piece = NearPiece::Span(Box::new((curve, (at(0.0), at(len * per)))));
-            let surface = geom_core::scalar_map::Reads::read_brackets(&patch.surface::<f64>());
-            let Some(farthest) = piece_farthest_from_carrier(&surface, &piece) else {
+            let Some(farthest) = piece_farthest_from_carrier(&surface, &edge.piece(len)) else {
                 continue;
             };
             let within = farthest * rng.log_uniform(1.0, 20.0);
             let foot = patch.chart(edge.at(0.5 * len));
-            for (face, inside) in [(faces[0], true), (faces[1], false)] {
-                if !(inside || rest) {
-                    continue;
-                }
-                let got = placed((&body, face), &edge, len, within, foot);
-                let holds = match got {
-                    CellRegion::Undecided => continue,
-                    CellRegion::Inside => {
-                        counts[0] += 1;
-                        inside
-                    }
-                    CellRegion::Outside => {
-                        counts[1] += 1;
-                        !inside
-                    }
+            for (face, inside) in [(Some(*face), true), (*rest, false)] {
+                let Some(face) = face else { continue };
+                let set = Asked {
+                    patch,
+                    face: (body, face, inside),
+                    edge,
+                    len,
+                    within,
+                    uv: foot,
                 };
-                for _ in 0..40 {
-                    let c = edge.at(rng.range(0.0, len));
-                    let d = Vec3::new(
-                        rng.range(-1.0, 1.0),
-                        rng.range(-1.0, 1.0),
-                        rng.range(-1.0, 1.0),
-                    );
-                    let (u, v) = patch.chart(c + d * within);
-                    let y = patch.jet(u, v).0;
-                    if (y - c).norm() > within {
-                        continue;
-                    }
-                    counts[2] += 1;
-                    assert_eq!(
-                        patch.holds(y),
-                        holds,
-                        "piece {k}: {got:?} on {patch:?}, {edge:?} over {len:e} at {within:e}: \
-                         {y:?} at {:?}; {replay}",
-                        patch.chart(y)
-                    );
+                let (got, read) = set.sampled(&mut rng, 40, &format!("piece {k}"));
+                match got {
+                    CellRegion::Undecided => {}
+                    CellRegion::Inside => counts[0] += 1,
+                    CellRegion::Outside => counts[1] += 1,
                 }
+                counts[2] += read;
             }
         }
         println!(

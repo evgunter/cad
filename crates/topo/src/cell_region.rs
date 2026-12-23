@@ -41,7 +41,7 @@
 //! subdivision consumer's looseness has to run.
 //!
 //! **A second reading: a set of the carrier read about a piece**
-//! ([`near_region_lifted`]): every carrier point within a reach of a
+//! ([`near_is_free`], then [`side_of_station`]): every carrier point within a reach of a
 //! piece (an edge's carrier over a span, or a point), the piece lying
 //! within that reach of the carrier ([`Near`]). It takes the same two
 //! steps, the set's cover in place of a ball: each stop is cleared by
@@ -104,8 +104,7 @@ pub(crate) struct FloorRows {
     /// A spiric or spline edge's.
     pub(crate) ball: &'static str,
 }
-/// A carrier's singular set: a cone's apex, or the plane through it
-/// square to the axis; a torus's axis.
+/// A carrier's singular set: a cone's apex; a torus's axis.
 const CELL_REGION_SINGULAR: &str = "cell_region_singular_gap";
 
 /// What [`cell_region`] says about one cell of a face's carrier.
@@ -305,14 +304,16 @@ fn place<T: geom_brep::ScalarLanes>(
 /// place for the band's zero below its top, which no decision of a
 /// centre so placed reads.
 ///
-/// A chart's singular point is no reason for `band` where the door reads
-/// none near the centre. A sphere's region is read in space, a pole a
-/// point like any other. A ring torus stays off its axis. A cone's door
-/// reads the apex by decisions of its own (which nappe a point is on,
-/// whether it is the apex), but both callers clear the apex at `band`
-/// first, so each falls as at `band`. A spindle sheet, whose door leaves
-/// a point near its axis unread, and a spline with a collapsed side are
-/// placed at `band` ([`placed_at_the_band`]).
+/// A chart's singular point is no reason for `band` on a sphere, whose
+/// region is read in space, a ring torus, which stays off its axis, or a
+/// cone, whose apex both callers clear at `band` first. A cone's door also
+/// reads which nappe the centre is on, by the sign of its height over the
+/// apex, which on a flat cone may lie in `band` far from the apex. The
+/// centre lies on the carrier, so past any rounding that sign is the nappe,
+/// and the band's bottom is half an edge's certified error, never under
+/// half the `ε` it was certified at. An edge's nappe is read past the
+/// band's top, no less than the edge's own distance from the carrier. The
+/// other carriers are [`placed_at_the_band`].
 fn placement_band<T: geom_core::Real>(
     surface: &Surface<T>,
     boundary: &[BoundaryStop],
@@ -768,12 +769,16 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
 }
 
 /// A stop read against a piece's points within a distance of the carrier
-/// ([`near_region_lifted`]): metres from the piece to the stop, from
+/// ([`clears_every_stop`]): metres from the piece to the stop, from
 /// below, less that distance.
 const CELL_REGION_NEAR: &str = "cell_region_near_gap";
 
-/// **The cuts a stop's near run may spend** ([`near_region_lifted`]'s
-/// step 1): each stop's distance to the piece is refined until its low
+/// A cone's apex plane, through the apex square to the axis, read against
+/// a piece ([`cuts_in_one_piece`]): metres from the piece to the plane,
+/// from below, less the set's reach.
+const CELL_REGION_APEX_PLANE: &str = "cell_region_apex_plane_gap";
+
+/// **The cuts a stop's near run may spend** ([`clears_every_stop`]): each stop's distance to the piece is refined until its low
 /// end clears the stop or these are spent, and the first stop that does
 /// not clear ends the step. So a set costs its face at most this many
 /// cuts per stop, beside a part's `1.5 · RUN_CUTS`
@@ -871,7 +876,7 @@ impl NearPiece {
 /// along the connected piece, make one connected set. A piece that
 /// leaves the carrier by more than `within` has points whose ball cuts
 /// nothing, and the set can fall into parts on both sides of the trim.
-/// [`near_region_lifted`] checks both halves, the first from above
+/// [`near_is_free`] checks both halves, the first from above
 /// ([`piece_farthest_from_carrier`]), and is undecided where either is
 /// not shown.
 #[derive(Clone, Debug)]
@@ -898,12 +903,12 @@ pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
 /// points** ([`Near`]'s premise), so that a set clear of the trim lies on
 /// one side of it.
 ///
-/// - **A plane, a cylinder, a sphere, a ring torus**: `within` is under a
-///   quarter of the carrier's reach ([`one_disc_radius`]), and the cut is
-///   one disc. These carriers are smooth throughout. A sphere's pole is a
-///   singular point of its chart alone. A ring torus's axis is no nearer
-///   the torus than its reach, `min(r, R − r)`, so no ball read comes
-///   near it.
+/// - **A plane, a cylinder, a sphere, a ring torus**: any ball does. The
+///   distance from a point has no local minimum on the carrier but its
+///   least, taken at a point, on a circle or on the whole sphere, and each
+///   piece of a cut holds a local minimum. So none of them needs the check
+///   that `within` is under a quarter of the reach ([`one_disc_radius`]):
+///   it only leaves some sets undecided.
 /// - **A cone**, which has no reach at its apex: the piece is decided
 ///   farther than `within`, past the band, from the plane through the
 ///   apex square to the axis. No ball then meets that plane, so each lies
@@ -931,7 +936,7 @@ pub(crate) fn cuts_in_one_piece(
     surface
         .frame()
         .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
-        .is_some_and(|height| clear_at_band(CELL_REGION_SINGULAR, height, radius, band))
+        .is_some_and(|height| clear_at_band(CELL_REGION_APEX_PLANE, height, radius, band))
 }
 
 /// **Where a set of a face's carrier read about a piece lies** ([`Near`]):
@@ -946,15 +951,19 @@ pub(crate) fn cuts_in_one_piece(
 ///    where the station placed in step 2 lies farther from the piece: the
 ///    set read is then every carrier point within that farther reach,
 ///    which holds the station.
-/// 2. **Witness** ([`witness`]). The station at `uv` of the face's
+/// 2. **Witness** ([`side_of_station`]). The station at `uv` of the face's
 ///    stored chart says on which side the whole set lies.
 ///
 /// [`CellRegion::Undecided`] where either step does not decide, where
 /// the piece is not shown within `within` of the carrier, and where the
 /// carrier is not shown cut in one piece at that reach
 /// ([`cuts_in_one_piece`]): `Near`'s premise.
+///
+/// The two steps as one (test support): a reader asks them apart, a set at
+/// a time and one station for a run of them.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs), lifting through Interval::from_certified
+#[cfg(test)]
 pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -977,11 +986,11 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     if !near_is_free((surface, boundary), near, (off.1, 0.0), band) {
         return CellRegion::Undecided;
     }
-    witness(body, face, (stored, boundary), uv, band)
+    side_of_station(body, face, (stored, boundary), uv, band)
 }
 
 /// **Whether the set of a face's carrier about a piece lies on one side of
-/// its trim** ([`near_region_lifted`]'s step 1), the set read being every
+/// its trim**, the set read being every
 /// carrier point within the greater of `near.within` and `holding` of the
 /// piece: it is one connected set, and clear of every stop past the stop's
 /// error ([`clears_every_stop`]). Which side is not said: a point of the set, placed, says it

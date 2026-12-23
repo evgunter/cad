@@ -690,12 +690,10 @@ fn on_the_face(
 
 /// **The station of a face's chart under `p`**: the foot of `p` on the
 /// carrier (`chart_point`), read as one place of the chart. `None` where
-/// the foot does not read or lies on the chart's singular set, but at a
-/// sphere's pole. Within the band of a pole the chart's azimuth is no
-/// reading (its enclosure may hold the whole turn), so a sphere's is read
-/// here off the foot's direction about the axis, at its middle and scaled
-/// to a unit. It is a place, and nothing is owed it: each reader takes
-/// the station's own distance.
+/// the foot does not read or lies on the chart's singular set. At a
+/// sphere's pole, where the chart's azimuth may be the whole turn, it is
+/// read off the foot's direction about the axis at its middle: only a
+/// place, whose own distance each reader takes.
 fn foot_station(
     surface: &geom::Surface<Interval>,
     p: Point3<Interval>,
@@ -905,10 +903,8 @@ pub(super) fn read_to_face(
         } else {
             Some(lo(run.low()))
         };
-        if let Some(trim_low) = trim_low {
-            if let Some(read) = by_feet(at, w, trim_low, region, band) {
-                return read;
-            }
+        if let Some(read) = trim_low.and_then(|low| by_feet(at, w, low, region, band)) {
+            return read;
         }
     }
     let root = w.root;
@@ -2837,7 +2833,7 @@ pub(super) mod rows {
                     CellRegion::Outside
                 })
             }
-            RegionAsk::Cell(_) | RegionAsk::Near(..) => RegionAnswer::Cell(CellRegion::Undecided),
+            RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Undecided),
             RegionAsk::Path(_) => RegionAnswer::Path(false),
             RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
         };
@@ -3078,7 +3074,6 @@ pub(super) mod rows {
                     crate::FaceContainment::Out
                 },
             )),
-            RegionAsk::Near(near, (u, v)) => RegionAnswer::Cell(side(clear(&near), (u, v))),
             RegionAsk::Free(near, _) => RegionAnswer::Free(clear(&near)),
             RegionAsk::Side(uv) => RegionAnswer::Cell(side(true, uv)),
             RegionAsk::Path(_) => RegionAnswer::Path(false),
@@ -3149,44 +3144,18 @@ pub(super) mod rows {
         ) -> R,
     ) -> R {
         use super::super::{
-            FaceRead, LocalMemo, RegionAnswer, RegionAsk, RegionMemo, Regions, Which, part_gap,
-            window_of,
+            FaceRead, LocalMemo, RegionAsk, RegionMemo, Regions, Which, answer, window_of,
         };
         let Ok(w) = window_of(body, face, Which::Second, motion) else {
             panic!("the face's window reads");
         };
         let mut memo = RegionMemo::at(band);
         let mut locals = LocalMemo::default();
-        let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
-            RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, &w, cell)),
-            RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, &w, uv)),
-            RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, &w, &near, uv)),
-            RegionAsk::Path(path) => RegionAnswer::Path(memo.path(of.side_b, 0, &w, &path)),
-            RegionAsk::Free(near, reach) => {
-                RegionAnswer::Free(memo.free(of.side_b, 0, &w, &near, reach))
-            }
-            RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(of.side_b, 0, &w, uv)),
-            RegionAsk::Part(cell, enc, band) => {
-                RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), &w, cell, enc, band))
-            }
+        let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+            answer((&mut memo, &mut locals), (of.side_b, 0), &w, ask)
         };
         let keyed = crate::injective::near_run::Keyed::of(&w.boundary);
         f(&w.face_read(true), &keyed, &mut Regions { read: &mut read })
-    }
-
-    /// The head of `carrier` from the start of `span` against `face`, at
-    /// the head's level.
-    pub(crate) fn head_of(
-        body: &crate::Body<f64>,
-        face: crate::FaceKey,
-        carrier: &Curve3<Interval>,
-        span: (f64, f64),
-        band: geom_core::Band,
-    ) -> super::Within {
-        on_body(body, face, None, band, |w, boundary, regions| {
-            let level = super::head_level(band);
-            super::within_band_from(carrier, span, false, w, boundary, regions, level)
-        })
     }
 
     /// **A piece whose distance to the carrier does not certify has none**
@@ -3458,7 +3427,7 @@ pub(super) mod rows {
                 // the hole.
                 if !of.side_b {
                     return match ask {
-                        RegionAsk::Cell(_) | RegionAsk::Near(..) | RegionAsk::Side(_) => {
+                        RegionAsk::Cell(_) | RegionAsk::Side(_) => {
                             RegionAnswer::Cell(CellRegion::Inside)
                         }
                         RegionAsk::Path(_) => RegionAnswer::Path(true),
@@ -3494,9 +3463,7 @@ pub(super) mod rows {
                     })),
                     // The fixture knows its hole for cells and stations, not
                     // for a set about a piece: the set is left to the cells.
-                    RegionAsk::Near(..) | RegionAsk::Side(_) => {
-                        RegionAnswer::Cell(CellRegion::Undecided)
-                    }
+                    RegionAsk::Side(_) => RegionAnswer::Cell(CellRegion::Undecided),
                     RegionAsk::Free(..) => RegionAnswer::Free(false),
                     RegionAsk::Path(_) => RegionAnswer::Path(false),
                     RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
@@ -3718,9 +3685,7 @@ pub(super) mod rows {
         let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
             // The tied frontier the row works through is the cells'; a set
             // about the point is left to them, as every cell is.
-            RegionAsk::Cell(_) | RegionAsk::Near(..) | RegionAsk::Side(_) => {
-                RegionAnswer::Cell(CellRegion::Undecided)
-            }
+            RegionAsk::Cell(_) | RegionAsk::Side(_) => RegionAnswer::Cell(CellRegion::Undecided),
             RegionAsk::Free(..) => RegionAnswer::Free(false),
             RegionAsk::Path(_) => RegionAnswer::Path(false),
             RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::Out)),
@@ -3834,9 +3799,7 @@ pub(super) mod rows {
         let (below, above) = (key(1), key(2));
         // Both faces are their whole windows.
         let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
-            RegionAsk::Cell(_) | RegionAsk::Near(..) | RegionAsk::Side(_) => {
-                RegionAnswer::Cell(CellRegion::Inside)
-            }
+            RegionAsk::Cell(_) | RegionAsk::Side(_) => RegionAnswer::Cell(CellRegion::Inside),
             RegionAsk::Free(..) => RegionAnswer::Free(true),
             RegionAsk::Path(_) => RegionAnswer::Path(true),
             RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::In)),

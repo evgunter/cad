@@ -29,3 +29,15 @@ With both removed in a scratch build, on top of this mend, the two poses are emb
 - **A foot near a sphere's pole** had no station (`foot_station`), so an edge leaving a sphere from a pole stopped the same way.
 
 **Mended** on `embed/near-region-singular-charts`: `surface_stratum_rows` holds the rows. What is left has its own rows: the two above, `an-edge-leaving-a-cone-from-its-apex-has-its-head-stop-at-the-apexs-reach` and `an-edge-leaving-a-spindle-or-spline-face-over-its-interior-has-no-surface-stratum`.
+
+**Each condition of the cone, and the row that goes red without it** (all in `surface_stratum_rows`):
+
+| Dropped or changed | Red |
+|---|---|
+| The height is held to the reach asked, not to the station's where that is farther | `a_singular_point_in_the_set_is_read_on_each_carrier`, its short piece |
+| The height is read from above | the same row, its piece up a ruling |
+| The height is read at the piece's middle alone | the same, and `a_pieces_distance_from_a_plane_is_from_below` |
+| A spline's slope at its middle stands for its slope along the piece | `a_pieces_distance_from_a_plane_is_from_below`, its creased spline |
+| The height is held to no reach | `a_singular_point_in_the_set_is_read_on_each_carrier`, and `no_sampled_point_of_a_placed_set_lies_across_the_trim` |
+| A cone's face is placed at the verdict's band | `a_cell_near_a_flat_cones_apex_plane_is_placed_on_its_nappe` |
+| No set is placed | all three rows that place a set |

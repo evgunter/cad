@@ -49,7 +49,7 @@ impl Part {
         let p = |q: &Point3<f64>| pose.transform_point(*q);
         let over = |curve: Curve3<f64>, (a, b): (f64, f64)| {
             Placed::Edge(
-                geom_core::scalar_map::Reads::read_brackets(&curve),
+                Box::new(geom_core::scalar_map::Reads::read_brackets(&curve)),
                 (iv(a), iv(b)),
             )
         };
@@ -83,7 +83,7 @@ impl Part {
 
 enum Placed {
     Point(Point3<Interval>),
-    Edge(Curve3<Interval>, (Interval, Interval)),
+    Edge(Box<Curve3<Interval>>, (Interval, Interval)),
 }
 
 /// The reading of `part` against `face` of `body`, both moved by `pose`,

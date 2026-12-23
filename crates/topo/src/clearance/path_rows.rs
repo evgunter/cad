@@ -9,7 +9,7 @@
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::{Band, Interval, Point3, Size, Tol, Vec3, spline::KnotVector};
 
-use super::rows::{carriers, cube_top, head_of, on_body};
+use super::rows::{carriers, cube_top, on_body};
 use super::{Feet, Foot, Stretch, head_level, hi, path_beside, piece_within, separation};
 use crate::cell_region::{FacePath, lift_boundary, path_on_face};
 use crate::spline_region::rows::{rect, ruled, sheet, square_tube, twisted};
@@ -184,7 +184,9 @@ fn head(
     let (body, face) = sheet(chart, uv);
     let q = p + d * len;
     let (line, (_, length)) = exact_segment([p.x, p.y, p.z], [q.x, q.y, q.z]);
-    head_of(&body, face, &line, (0.0, super::place_mid(length)), band()).reached
+    crate::clearance::head_on(&body, face, &line, (0.0, super::place_mid(length)), band())
+        .unwrap()
+        .reached
 }
 
 /// The first length past which `off` is over the level, by halving
