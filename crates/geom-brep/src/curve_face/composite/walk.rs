@@ -1083,25 +1083,31 @@ fn slope_lever<T: Decide>(piece: &Piece<T>, slope: &[T]) -> T {
     let least = slope.iter().map(|v| v.abs()).fold(slope[0].abs(), T::min);
     let most = piece.den.iter().map(|v| v.abs()).fold(T::zero(), T::max);
     let n = T::integer(piece.num.len().saturating_sub(1));
+    budget_at_the_box::<T>() * T::integer(2_usize) * n * piece.terms * most / least
+}
+
+/// **The posed reading's rounding budget on a number of the box's size**:
+/// `geom_core::tolerance::ADMISSION_FLOOR` per metre of the box's
+/// diagonal, read at the box. A lever in this unit stands within the box
+/// exactly where the budget of what it multiplies stays under what it
+/// divides by.
+fn budget_at_the_box<T: Decide>() -> T {
     T::lit(geom_core::lit!(
         geom_core::tolerance::ADMISSION_FLOOR / geom_core::tolerance::SESSION_BOX_DIAGONAL
             * geom_core::tolerance::SESSION_BOX_EXTENT
-    )) * T::integer(2_usize)
-        * n
-        * piece.terms
-        * most
-        / least
+    ))
 }
 
 /// **A continuation's side's lever**, as a length: the length `L` the
 /// walk's numbers round at ([`lever_length`]) times the `growth` of that
 /// rounding on the continuation ([`outward`]), over the distance `metres`
-/// the side is read at. The side is read only where sixteen units of the
-/// grown rounding stay under that distance: `ADMISSION_FLOOR · L · growth
-/// ÷ |metres|` within the box ([`posed`]). As the slope's
+/// the side is read at. The side is read only where the budget of the
+/// grown rounding stays under that distance: `(ADMISSION_FLOOR ÷
+/// diagonal) · box · L · growth ÷ |metres|` within the box ([`posed`],
+/// [`budget_at_the_box`]). As the slope's
 /// ([`slope_lever`]), it does not read ε.
 fn continued_lever<T: Decide>(length: T, growth: T, metres: T) -> T {
-    T::lit(geom_core::lit!(geom_core::tolerance::ADMISSION_FLOOR)) * length * growth / metres.abs()
+    budget_at_the_box::<T>() * length * growth / metres.abs()
 }
 
 /// **The part of a monotone piece that holds every point of it within

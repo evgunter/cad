@@ -70,6 +70,11 @@ impl<T: Real> Stored<T> {
     /// **How far the stored extent reaches along an axis**: the point's
     /// largest `|coordinate|` plus its radii, the half-extent of the
     /// least origin-centred cube holding the point's ball.
+    ///
+    /// The radii count along every axis, a circle's own included: a
+    /// reading adds two carriers' radii to their centres' distance, so two
+    /// level rings of 1 km, one at each end of the box, would read 4,000 m
+    /// against a diagonal of 3,464 m if their own axis counted none.
     #[must_use]
     pub fn reach(&self) -> T {
         let v = self.point - Point3::origin();

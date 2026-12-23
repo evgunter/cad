@@ -181,7 +181,7 @@ fn a_kilometre_out(p: i32, top: f64, off: f64) -> (NurbsCurve3<f64>, Surface<f64
 /// both scalars. The span
 /// stops `c` zero bands off the wall, so the stop reads ON and the
 /// crossing stands past it. The wall's residual rounds at about `1e-13`
-/// there, which moves the quintic's exact crossing to `0.6151`, and a
+/// there, which moves the quintic's exact crossing to `0.6142`, and a
 /// continuation multiplies it: at `f64` the quintic's
 /// computed side changes short of the exact root. Red where
 /// `walk::outward` takes a computed side for the model's, and at
@@ -194,10 +194,10 @@ fn an_end_meetings_arc_holds_the_exact_crossing_a_kilometre_out() {
     for (p, top, zero, offs, near, exact) in [
         (
             5,
-            1e6,
-            1e-12,
-            &[0.4584, 0.5079, 0.6234, 0.8313][..],
-            0.615,
+            1.2e-6 / test_utils::least_eps(),
+            test_utils::least_eps(),
+            &[0.70, 0.77, 0.84, 0.91][..],
+            0.6141,
             false,
         ),
         (3, 1e2, 1e-9, &[0.003], 0.6031, true),
@@ -233,7 +233,7 @@ fn an_end_meetings_arc_holds_the_exact_crossing_a_kilometre_out() {
 }
 
 /// **A side read widths past an end counts its rounding's growth.** The
-/// cubic carrier a kilometre out, `10⁴` zero bands off at its far end, on
+/// cubic carrier a kilometre out, `8·10³` zero bands off at its far end, on
 /// a span `0.3` long that stops `0.742` of a band off the wall. Within a
 /// width past the stop the continuation reads on the other side by more
 /// than a piece's rounding, never by the `(1 + 2x)⁶` times that a reading
@@ -241,9 +241,9 @@ fn an_end_meetings_arc_holds_the_exact_crossing_a_kilometre_out() {
 /// `walk::outward`'s growth is one.
 #[test]
 fn a_side_read_widths_past_an_end_counts_its_roundings_growth() {
-    let zero = 1e-12;
+    let zero = 2e-12;
     let band = Band::linear_at(Tol::witness(), zero).unwrap();
-    let (net, wall, stop) = a_kilometre_out(3, 1e4 * zero, 0.742 * zero);
+    let (net, wall, stop) = a_kilometre_out(3, 8e3 * zero, 0.742 * zero);
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
     let walked = super::method(&Span::new(&carrier, (stop - 0.3, stop)), &wall, band);
     assert!(

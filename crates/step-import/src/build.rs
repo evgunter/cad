@@ -1207,7 +1207,6 @@ fn deferred_carrier(
     deferred: Deferred,
     (p_start, p_end): (Point3<f64>, Point3<f64>),
     file: FileBand,
-    band: geom_core::Band,
 ) -> Result<Curve3<f64>, StepImportError> {
     if matches!(deferred, Deferred::Segment) {
         let Ok((dir, _)) = (p_end - p_start).checked_direction() else {
@@ -1238,7 +1237,7 @@ fn deferred_carrier(
     let on: Vec<Curve3<f64>> = [p_start, p_end, mid]
         .into_iter()
         .map(|p| {
-            generators_through(surface, p, band)
+            generators_through(surface, p)
                 .into_iter()
                 .filter(|g| file.read(Reading::EdgeOnDescription, held_gap(g, spec)) == Read::Zero)
                 .collect::<Vec<_>>()
@@ -1281,11 +1280,12 @@ fn deferred_carrier(
 /// is no size ([`geom_core::Size::new`]: a sphere's at a pole, where the
 /// station's cosine underflows, or a torus's past the floats) is not
 /// offered: it is no curve.
-fn generators_through(
-    surface: &Surface<f64>,
-    p: Point3<f64>,
-    band: geom_core::Band,
-) -> Vec<Curve3<f64>> {
+///
+/// A line is held at `p`'s foot on it, written as `p` less its residual:
+/// a file may place a cylinder's axis point, and a slender cone's apex,
+/// far from the wall, where the line's origin would be a long stored
+/// length and the walk back would round at that length.
+fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>> {
     let Some(frame) = surface.frame() else {
         return Vec::new();
     };
@@ -1297,38 +1297,22 @@ fn generators_through(
         return Vec::new();
     };
     match *surface {
-        Surface::Cylinder { frame, radius, .. } => {
-            let origin = frame.origin();
+        Surface::Cylinder { radius, .. } => {
             // A direction not unit to rounding has no generator to offer.
             geom_core::UnitVec3::stated(axis)
-                .map(|axis| Curve3::line(origin + radial * radius.get(), axis))
+                .map(|axis| Curve3::line(p + radial * (radius.get() - rho), axis))
                 .into_iter()
                 .collect()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let apex = frame.origin();
+        Surface::Cone { half_angle, .. } => {
             // The ruling from the apex to `p`: along `+axis` on the nappe
             // that opens that way, against it on the mirror nappe (the
-            // kernel's cone is the complete double-nappe locus). Its line
-            // is held at the apex, the one point every ruling shares, so
-            // a tip's bits are the apex's. A slender wall's apex can stand
-            // past where the session-box door admits a line's origin,
-            // though no door asks the cone for it
-            // (`geom::stored_extent`): there the line is held at `p`'s
-            // foot on it.
+            // kernel's cone is the complete double-nappe locus).
             let (s, c) = half_angle.sin_cos();
             let c = if along < 0.0 { -c } else { c };
+            let foot = p - (radial * c - axis * s) * (rho * c - along * s);
             geom_core::UnitVec3::stated(axis * c + radial * s)
-                .map(|ruling| {
-                    let held = if geom_brep::session_box::admits_stored(apex, 0.0, band) {
-                        apex
-                    } else {
-                        apex + ruling.get() * off.dot(ruling.get())
-                    };
-                    Curve3::line(held, ruling)
-                })
+                .map(|ruling| Curve3::line(foot, ruling))
                 .into_iter()
                 .collect()
         }
@@ -2348,15 +2332,7 @@ fn build_vertices(
                 (None, None) => continue,
             };
             let surface = solid.surface(sides[&id].0);
-            c.carrier = Some(deferred_carrier(
-                id,
-                spec,
-                surface,
-                deferred,
-                (a, b),
-                file,
-                eps_band,
-            )?);
+            c.carrier = Some(deferred_carrier(id, spec, surface, deferred, (a, b), file)?);
             progress = true;
         }
         if progress {
@@ -3814,7 +3790,6 @@ mod tests {
     /// `u = 0`), and a torus's two isos through a point, each on the torus.
     #[test]
     fn the_generators_through_a_point_lie_on_their_surface() {
-        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(
                 Point3::new(1.0, 2.0, 3.0),
@@ -3824,7 +3799,7 @@ mod tests {
             radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         let p = Point3::new(1.0, 4.0, 5.0);
-        let rulings = generators_through(&cylinder, p, band);
+        let rulings = generators_through(&cylinder, p);
         assert_eq!(
             rulings.len(),
             1,
@@ -3844,7 +3819,7 @@ mod tests {
         };
         let v: f64 = 0.7;
         let q = Point3::new(0.0, 3.0 + v.cos(), v.sin());
-        let isos = generators_through(&torus, q, band);
+        let isos = generators_through(&torus, q);
         assert_eq!(isos.len(), 2, "a torus has two generators through a point");
         for iso in &isos {
             assert!(
@@ -3857,7 +3832,7 @@ mod tests {
             }
         }
         assert!(
-            generators_through(&cylinder, Point3::new(1.0, 2.0, 9.0), band).is_empty(),
+            generators_through(&cylinder, Point3::new(1.0, 2.0, 9.0)).is_empty(),
             "a point on the axis reads no azimuth"
         );
     }

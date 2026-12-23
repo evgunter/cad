@@ -187,8 +187,8 @@ fn a_seamed_slender_frustum_imports_inside_the_box_with_its_apex_far_past_it() {
 /// imports**: 100 m in radius, narrowing 0.3 mm over 10 m, its apex about
 /// 3,300 km below, past the box the session-box door reads a stored
 /// extent against at 1e-9 (731 km). A cone's apex is not asked, and the
-/// seam's line is held at its foot by the seam where the door would not
-/// admit it at the apex. At the least ε the wall's own rounding refuses it first. *Breaks if* the
+/// seam's line is held at its foot by the seam. At the least ε the wall's
+/// own rounding refuses it first. *Breaks if* the
 /// importer anchors a cone's ruling at the apex, which the door then
 /// asks as the line's origin.
 #[test]
