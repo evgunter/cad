@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/thin-slab-spends`, at the frozen head `@@HEAD@@`. Read `git diff origin/main...@@HEAD@@`. The kernel change is `part_gap` in `crates/topo/src/clearance/part_distance.rs`: a straight piece of an edge is read as the hull of its two ends, where it was read as its axis-aligned box.
+**PR 10095**, `embed/thin-slab-spends`, at the frozen head `7ca918c52f3841a2c01294d6f5af93b3cb246d54`. Read `git diff origin/main...7ca918c52f3841a2c01294d6f5af93b3cb246d54`. The kernel change is `part_gap` in `crates/topo/src/clearance.rs` and `Piece::ends` in `crates/topo/src/clearance/part_distance.rs`: a straight piece of an edge is read as the hull of its two ends, where it was read as its axis-aligned box.
 
 Read the PR body; every tracker row it carries; `part_distance.rs` from its head to the cells' search, and every reader of `part_gap`; `crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs` whole; `[topology.tiers]` in `docs/DESIGN.md`.
 
