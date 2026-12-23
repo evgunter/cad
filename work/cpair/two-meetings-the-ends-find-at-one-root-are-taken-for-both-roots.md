@@ -14,7 +14,7 @@ silent wrong answer.
 
 ## What is wrong
 
-`crates/geom-brep/src/curve_pair/pose.rs:2929` `owed` takes two found meetings
+`crates/geom-brep/src/curve_pair/pose.rs` `owed` takes two found meetings
 for a first harmonic's two roots and offers nothing more
 (`_ => Harmonic::Cross(Vec::new())`), for a line and a conic in one plane and
 for two circles in one plane. Two span ends can both meet the other span at

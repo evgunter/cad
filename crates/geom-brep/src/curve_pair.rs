@@ -442,8 +442,11 @@ pub fn meet<T: geom::StoresFoot>(
 /// a pair read as one curve meets along its shared run, which takes the
 /// ends' meetings with it. **With no run, spans of one curve share only
 /// points**: the ends' meetings, and then the witnesses' ([`Found::join`]).
-/// The ends stay first, since an end's meeting stands at the overlap's end or
-/// outside it, and a witness that reads as that end may stand inside.
+/// The ends stay first: a witness that reads as an overlap's end may stand
+/// inside it, where the end's own meeting does not. The seam of a closed span
+/// is an end that does stand inside, so the order alone does not keep one
+/// meeting from standing for both ends of an overlap, and
+/// [`one_meeting_holds_one_end`] asks.
 fn closed<T: geom::StoresFoot>(
     arm: Arm,
     a: &Span<'_, T>,
@@ -950,9 +953,9 @@ impl<T: Decide> Found<T> {
     /// **The witnesses' reading joined to the ends'**, where it found no
     /// run. Every overlap of two spans of one curve ends at ends of theirs, so
     /// the ends list both ends of one too short to be read inside, where the
-    /// witnesses may name one of them alone. A witness read first could stand up to the
-    /// zero inside an overlap, and its ring reach the far end of one longer
-    /// than the escalation. One left undecided is held here.
+    /// witnesses may name one of them alone. A witness read first could stand
+    /// up to the zero inside an overlap, and its ring reach the far end of one
+    /// longer than the escalation. One left undecided is held here.
     fn join(&mut self, witnesses: Self, band: Band) {
         self.held.extend(witnesses.held);
         for m in witnesses.points {
