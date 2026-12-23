@@ -50,3 +50,28 @@ A type, not a text, carries "this run encloses nothing" from where it is
 found to where the slit's order is read, and a Zero area with no such
 structure is a refusal of its own. What replaces `2·A/P` for a run that
 does enclose something is not this row's: it stays with the parent.
+
+## Measured (2026-12-23)
+
+`topo` and `sweep`, each ring run read both ways by a temporary build
+(the old area-then-tie answer beside the new one), on the tree of
+`25d30e264` at opt-level 1.
+
+| runs | default ε | `1e-6` | `1e-12` |
+| --- | --- | --- | --- |
+| Zero, with a tie, folds back | 102 | 102 | 102 |
+| Zero, no tie, folds back | 68 | 68 | 68 |
+| Zero, does not fold back | 0 | 0 | 0 |
+| definite or refused, folds back | 0 | 0 | 0 |
+| definite, with a tie at its end | 36 | 36 | 36 |
+| new answer differs from the old | 0 | 0 | 0 |
+
+- All 170 are on planes, come down to one straight edge with the chord's
+  two end point keys, and are in four `topo` test files. 33 need step 3.
+  None holds an edge run both ways, so step 2 is held by the planted row
+  alone. The planted rows' own seven folded runs are not counted.
+- No ring run on a wall, a quadric or a carried chord read Zero.
+- The default ε ran both crates' fast and slow sets. The other two ran the
+  fast set, `topo`'s integration tests, and each slow test that winds a
+  planar ring at the default ε. Each test had a time cap, so a test that
+  met it is read only up to the cap: 286, 59 and 78 tests.
