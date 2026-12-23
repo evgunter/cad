@@ -618,6 +618,7 @@ impl StopError {
             .pair()
             .iter()
             .any(|s| s.shares_content_by(surface, T::same_value));
+        let own = (own || review_mutant() == 1) && review_mutant() != 11;
         let (miss, pin) = if own {
             let pin = upper(Interval::from_certified(certificate.max_residual));
             (locus.decided_miss(), pin)
@@ -628,22 +629,24 @@ impl StopError {
             let params = (Interval::from_certified(t0), Interval::from_certified(t1));
             let Some(miss) = Self::derived(
                 &carrier,
-                params,
+                if review_mutant() == 9 { (params.1, params.0) } else { params },
                 &geom_core::scalar_map::Reads::read_brackets(surface),
                 band,
             ) else {
                 return (Self::Band, Self::Band);
             };
-            let pin = [params.0, params.1]
+            let pin = [params.0, if review_mutant() == 7 { params.0 } else { params.1 }]
                 .into_iter()
                 .zip(ends)
+                .take(if review_mutant() == 6 { 1 } else { 2 })
                 .map(|(t, end)| upper((carrier.eval(t) - end?).norm()))
                 .try_fold(0.0_f64, |worst, off| off.map(|off| worst.max(off)));
+            let pin = if review_mutant() == 4 { Some(0.0) } else { pin };
             (miss, pin)
         };
         let pinned = pin.map_or(Self::Band, |pin| Self::Certified(miss + pin));
         match curve.carrier() {
-            geom::Curve3::Line(_) => (pinned, pinned),
+            geom::Curve3::Line(_) if !(review_mutant() == 12 && !own) => (pinned, pinned),
             _ => (Self::Certified(miss), pinned),
         }
     }
@@ -679,8 +682,31 @@ impl StopError {
         band: Band,
     ) -> Option<f64> {
         let (read, _) = geom_core::k_stats::detached(|| {
-            geom_brep::edge_operand(carrier, params, surface, band)
+            if review_mutant() == 8 {
+                <Interval as geom_brep::ScalarLanes>::within_band(
+                    geom_brep::Reader::Pose,
+                    carrier,
+                    params,
+                    surface,
+                    band,
+                )
+            } else {
+                geom_brep::edge_operand(carrier, params, surface, band)
+            }
         });
+        match review_mutant() {
+            2 if matches!(read, Err(geom_brep::BandRefusal::Gap(_))) => return Some(band.zero()),
+            3 => return None,
+            5 => return Some(band.zero()),
+            10 if matches!(read, Ok(geom_brep::BandReading::Within { .. })) => {
+                return Some(0.5 * band.zero());
+            }
+            13 if matches!(read, Ok(geom_brep::BandReading::Off { .. })) => {
+                return Some(band.zero());
+            }
+            14 if read.is_err() => return Some(band.zero()),
+            _ => {}
+        }
         matches!(read, Ok(geom_brep::BandReading::Within { .. })).then(|| band.zero())
     }
 
@@ -1809,3 +1835,16 @@ mod margin_rows {
         }
     }
 }
+
+/// Reviewer harness: which mutant of the derived bound is switched on
+/// (`REVIEW_MUTANT`), 0 for none.
+fn review_mutant() -> u32 {
+    std::env::var("REVIEW_MUTANT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+#[path = "cell_region_review_probes.rs"]
+mod review_probes;
