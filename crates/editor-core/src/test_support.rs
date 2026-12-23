@@ -2073,16 +2073,16 @@ pub fn lanes_at_the_nominal(
     Ok(lanes)
 }
 
-/// **How many entries of documents' tables this thread has walked**: for
-/// every walk of the whole of a document's nodes, its variables or their
-/// names, how many it holds. What `ask` costs over a document in steps
-/// and not in time: a question of one node that walks the document makes
-/// a reader of every node cost the square of it, which a count taken at
-/// two sizes shows and a time does not say reliably.
-pub fn entries_walked(ask: impl FnOnce()) -> usize {
-    let before = crate::kept::entries_walked();
+/// **How many times `ask` walks a table of a document from end to end**,
+/// on this thread: its nodes, its variables or their names. What a
+/// question costs, in steps and not in time. A question of one node that
+/// walks the document makes a reader of every node cost the square of it,
+/// and this count then grows with the document where it would be the same
+/// at any size.
+pub fn tables_walked(ask: impl FnOnce()) -> usize {
+    let before = crate::kept::tables_walked();
     ask();
-    crate::kept::entries_walked() - before
+    crate::kept::tables_walked() - before
 }
 
 #[cfg(test)]

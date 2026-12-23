@@ -45,22 +45,22 @@ impl<K, V> core::ops::Deref for Table<K, V> {
 impl<K, V> Table<K, V> {
     /// The map itself, for a reader outside the crate to walk.
     pub(crate) fn whole(&self) -> &BTreeMap<K, V> {
-        walked(self.0.len());
+        walked();
         &self.0
     }
 
     pub(crate) fn iter(&self) -> btree_map::Iter<'_, K, V> {
-        walked(self.0.len());
+        walked();
         self.0.iter()
     }
 
     pub(crate) fn keys(&self) -> btree_map::Keys<'_, K, V> {
-        walked(self.0.len());
+        walked();
         self.0.keys()
     }
 
     pub(crate) fn values(&self) -> btree_map::Values<'_, K, V> {
-        walked(self.0.len());
+        walked();
         self.0.values()
     }
 }
@@ -79,19 +79,17 @@ std::thread_local! {
     static WALKED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
-/// A walk of a table of `entries` began: counted for
-/// [`crate::test_support::entries_walked`], and nothing otherwise.
+/// A walk of a table began: counted for
+/// [`crate::test_support::tables_walked`], and nothing otherwise.
 #[inline]
-fn walked(entries: usize) {
+fn walked() {
     #[cfg(any(test, feature = "test-support"))]
-    WALKED.with(|walked| walked.set(walked.get() + entries));
-    #[cfg(not(any(test, feature = "test-support")))]
-    let _ = entries;
+    WALKED.with(|walked| walked.set(walked.get() + 1));
 }
 
-/// The entries every walk on this thread has covered so far.
+/// The walks begun on this thread so far.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn entries_walked() -> usize {
+pub(crate) fn tables_walked() -> usize {
     WALKED.with(core::cell::Cell::get)
 }
 
@@ -182,7 +180,7 @@ impl<P> Doc<P> {
 mod tests {
     use geom_core::Tol;
 
-    use crate::test_support::{entries_walked, len};
+    use crate::test_support::{len, tables_walked};
     use crate::{
         BodyRead, Dimension, Doc, DocEdit, Formula, FreeVar, Node, Operand, ProfileProgram,
         RecipeNodeId, Var, VarDecl, VarId, VarName,
@@ -298,13 +296,12 @@ mod tests {
         }
     }
 
-    /// **A question asked of every node walks the document once**, and
-    /// asked again walks nothing: the entries walked for each entry held
-    /// are a few at six copies and at twenty-four, and none after. Each
-    /// question alone, so it is red for whichever of them walks the
-    /// document to answer of one node or one variable.
+    /// **A question asked of every node walks the document a few times**,
+    /// as many at six copies as at twenty-four, and asked again walks
+    /// nothing. Each question alone, so it is red for whichever of them
+    /// walks the document to answer of one node or one variable.
     #[test]
-    fn a_question_of_every_node_walks_the_document_once() {
+    fn a_question_of_every_node_walks_the_document_a_few_times() {
         type Ask = fn(&Doc<ProfileProgram>, RecipeNodeId);
         let of_nodes: [(&str, Ask); 5] = [
             ("outputs", |doc, id| drop(doc.outputs(id))),
@@ -332,15 +329,11 @@ mod tests {
         for copies in [6, 24] {
             let doc = document(copies);
             let (nodes, vars) = (doc.ids(), doc.var_ids());
-            let held = nodes.len() + vars.len();
             let judge = |name: &str, ask: &dyn Fn(&Doc<ProfileProgram>)| {
                 let doc = doc.clone();
-                let first = entries_walked(|| ask(&doc));
-                assert!(
-                    first <= 8 * held,
-                    "{name}, {copies} copies: {first} entries walked of the {held} held"
-                );
-                let again = entries_walked(|| ask(&doc));
+                let first = tables_walked(|| ask(&doc));
+                assert!(first <= 12, "{name}, {copies} copies: {first} walks");
+                let again = tables_walked(|| ask(&doc));
                 assert_eq!(again, 0, "{name}, {copies} copies, asked again");
             };
             for (name, ask) in of_nodes {
