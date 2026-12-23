@@ -92,3 +92,10 @@ ends. The two-end direction then stands for the reason it was left:
 the exact sweeps read from both ends and intersect, and a direction
 taken from the carrier disagrees with those ends by the body's
 tolerance.
+
+**Where the door declines** (a margin that holds an opaque value;
+`Real::meet_readings` in `geom-core` states the class) the wide length
+would be the read. No site is known to lose there: on a boxed slab less
+a tilted rod, whose crossings are such values, no predicate of the
+census is among the undecided asks at `± 0.25` or `± 0.45`, and a boxed
+slab with one opaque corner validates over `± 0.3`.

@@ -2,12 +2,10 @@
 id: an-offset-read-twice-through-its-own-foot-or-axial-part-widens-over-a-box-in-twenty-five-generic-readings
 kind: issue
 title: Twenty-five generic readings take a norm or dot of an offset built from a box input and a parameter derived from that input (x − a·(x·a), x + d·t at a foot), so over a box the input is read twice
-status: closed
+status: open
 opened: 2026-11-28
-closed: 2026-12-23
 priority: P2
 cost: M
-pr: 9973
 ---
 
 
@@ -102,7 +100,7 @@ are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
 `disc_bound`, `slack_at`), as on main. Read the citations above in those
 terms.
 
-## Closed (2026-12-23): the door reads every shape of the class at its members
+## Re-judged with the read door on (2026-12-23): the door reads the shapes where it reads at all
 
 Measured on PR 9973 by a scratch probe at `Sym<Interval>` with one
 parameter boxed: the value's own interval, the read door's enclosure
@@ -118,8 +116,31 @@ A point 0.61 from a tilted axis, moved by `±0.1`:
 | `(x + d·t)·v` | `[0.1634, 0.2745]` | `[0.0901, 0.3478]` | the members' |
 
 At `±1e-3` the door reads each at its members' range to four digits.
-What the class cost a decision is gone at the sites listed, none of
-them re-spelled. The shapes were measured, not each of the twenty-five
+What the class costs a decision is gone where the door reads the margin,
+with no site re-spelled. The shapes were measured, not each of the twenty-five
 sites. A site that runs at plain `Interval` over a chart cell, past a
 lift out of the leaf's expression, is
 `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`'s.
+
+### Where the door declines (why this row is open)
+
+The door reads a margin only through an expression it can enclose. One
+that holds an opaque value (a crossing found by iteration) it does not,
+and the value's own interval is the read, spelling and all
+(`Real::meet_readings` in `geom-core` states the class). A unit slab of
+height `1 ± h` less a round rod leaning half a radian, by
+`topo::subtract` at `Sym<Interval>` with the shipped rules, is such a
+body. Its undecided asks, each with whether its margin reaches an opaque
+node (a scratch log, PR 9973):
+
+| predicate | undecided, `h = 0.25` | widest |
+|---|---|---|
+| `curve_carrier_piece_clear` | 624 | 0.51 |
+| `curve_foot_nearer` | 334 | 5.1 |
+| `side_at_infinity_vertex` | 3 | 0.50 |
+
+All reach one. `side_at_infinity_vertex` is a site of the list above
+(`topo::solid_contain::vertex`); the first two are the foot readings the
+curve sites ask through. So the class still costs decisions there. Not
+shown: how many of these a narrower spelling would decide, which is the
+first thing to measure at a site before it is re-spelled.
