@@ -4788,8 +4788,6 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
             offer_root(r.face, (r.t, r.slack), Sign::Zero, Some(Mark::Graze))?;
         } else {
             for (r, geo) in held {
-                // question-mark: not-a-search — ray_crossings' count needs the
-                // side of every face that holds the crossing.
                 let outward = root_outward(body, r.face, geo, r, ray, band)?;
                 offer_root(r.face, (r.t, r.slack), outward, None)?;
             }
