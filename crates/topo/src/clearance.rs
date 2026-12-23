@@ -7973,8 +7973,11 @@ fn nearest_of_simplex(corners: &[Vec3<f64>]) -> Option<(Vec3<f64>, Vec<Vec3<f64>
                 let (d, e) = (q - p, r - p);
                 let n = d.cross(e);
                 let nn = n.dot(n);
+                // Three points in a line to rounding, as two parallel edges
+                // give, have no plane: its normal would be the rounding.
+                let flat = nn <= 1e-20 * d.dot(d) * e.dot(e);
                 let (s, t) = (-p.cross(e).dot(n) / nn, -d.cross(p).dot(n) / nn);
-                (s > 0.0 && t > 0.0 && s + t < 1.0).then(|| n * (p.dot(n) / nn))
+                (!flat && s > 0.0 && t > 0.0 && s + t < 1.0).then(|| n * (p.dot(n) / nn))
             }
             _ => None,
         };
