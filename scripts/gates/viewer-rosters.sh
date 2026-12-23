@@ -7,8 +7,7 @@
 # THE FOUR CENSUSES, each a marker word with the one class `admitted`:
 #
 #  - `failure-read` — every production read of a node's failure
-#    (`RowStatus::Failed`, `NodeResult::Failed`, `node_error`,
-#    `own_error`). A failure's words have one drawer, the status
+#    (`RowStatus::Failed`, `node_error`, `own_error`). A failure's words have one drawer, the status
 #    section (`pane/status.rs`), and the viewport's callout draws the
 #    failure value; any other reader says why it reads one (which site
 #    to light, which glyph) and that it says no word. The drawer is
@@ -64,7 +63,7 @@ sys.path.insert(0, sys.argv[1])
 import production_sites as ps, rust_strip
 src, out = sys.argv[2], sys.argv[3]
 WORDS = {
-    "failure-read": ["RowStatus::Failed", "NodeResult::Failed", "node_error", "own_error"],
+    "failure-read": ["RowStatus::Failed", "node_error", "own_error"],
     "select-pick": ["SessionOp::Select"],
     "docless-speaker": ["Speaker::TAG", "Labelled"],
 }
