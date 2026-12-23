@@ -7,7 +7,8 @@
 
 use geom_core::test_support::fixture;
 use geom_core::{
-    Bounds, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, SymRetry, SymRules, Tol, Vec3,
+    Bounds, Decide, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, SymRetry, SymRules, Tol,
+    Vec3,
 };
 use topo::test_support::{finished, mapped_cube, split_plane};
 
