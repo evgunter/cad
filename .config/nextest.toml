@@ -2328,6 +2328,11 @@ failure-output = "immediate-final"
 # The twisted loft's re-attach threshold, measured per sign by bisecting
 # the kernel's certifier (hosted, alone, the fastest of three):
 #    3.95 s  sweep::all offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured
+# The split of the same body, clear and through (local, opt 0, beside the
+# row above's 25.6 s there):
+#    3.33 s  sweep::all offc_r1_probes::a_split_clears_or_refuses_a_finished_approx_walled_body
+# The symbolic tier's door row (hosted, alone, scaled to the median runner):
+#    0.45 s  topo props::at_rest_policy_tests::sym_over_f64_gates_run_the_doors
 # The lap rows of PR 9647's fix pass (local, gate env, opt 1, alone):
 #   37.5 s  topo injective::lap_review_rows::a_second_lap_crossing_the_first_is_two_runs
 #    4.7 s  topo injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters
@@ -2660,6 +2665,9 @@ failure-output = "immediate-final"
 #   0.31 s  geom-brep::all torus_gap_near_tangent::a_core_by_the_partners_axis_reads_no_side_its_gap_contradicts
 # and its cell on the band's edge (the hosted kernel job on PR 10053):
 #  0.331 s  geom-brep pair_section::gap::tests::a_cell_on_the_bands_outer_edge_clears_or_refuses
+# Every point of a net's image against its swept box and its pieces' box, at
+# `Interval` (this box, opt 1, alone):
+#   0.29 s  geom-brep pcurve_cache::projected::sweep_rows::the_swept_box_certifies_every_point_at_interval
 # The box row of the turned-side reader (PR 9850): two boxed notched bodies
 # and five members of each, every point's side read on all of them. The
 # hosted kernel shard's time (run 51323065964):
@@ -3067,6 +3075,7 @@ not (
   (binary_id(topo) & test(=splitting::section_loops::far_clear_rows::a_segment_clears_a_far_centred_conic_only_where_it_is_clear)) |
   (binary_id(geom-brep) & test(=pcurve_cache::iso_arc_weight_search::no_arc_rim_certifies_under_its_miss)) |
   (binary_id(geom-brep) & test(=pcurve_cache::analytic_net_rows::a_nets_read_on_an_analytic_chart_ends_by_its_supremum)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::projected::sweep_rows::the_swept_box_certifies_every_point_at_interval)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::by_turn_rows::check_4_reads_a_625_span_chord_in_one_part_a_span) | test(=pcurve_cache::by_turn_rows::a_dropped_first_reading_leaves_no_decision_at_sym) | test(=pcurve_cache::by_turn_rows::a_passing_first_reading_keeps_its_decisions_at_sym))) |
   (binary_id(geom-brep) & (test(=curve_pair::order_rows::the_needle_spun_about_its_shared_end_reads_one_answer_in_either_order) | test(=curve_pair::order_rows::a_near_miss_in_the_gap_beside_no_meeting_escalates) | test(=curve_pair::order_rows::a_heights_extreme_in_the_gap_beside_no_meeting_reads_apart) | test(=curve_pair::order_rows::the_needle_tilted_on_a_half_decade_grid_reads_its_oracle_in_either_order) | test(=curve_pair::meet_rows::ellipses_crossing_near_a_touch_read_one_meeting_where_their_arc_is_in_band))) |
   (binary_id(topo) & test(=live::tests::a_faces_loops_are_walked_in_one_place)) |
@@ -3465,7 +3474,8 @@ not (
   (binary_id(sweep::all) & test(=a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes)) |
   (binary_id(sweep::all) & test(=a_boxed_lofts_finish_reads_every_crease::a_boxed_lofts_finish_reads_every_crease)) |
   (binary_id(geom-brep::all) & test(=a_touch_identity_is_zero_only_where_every_member_is_on_both_operands::a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius)) |
-  (binary_id(sweep::all) & test(=offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured)) |
+  (binary_id(topo) & test(=props::at_rest_policy_tests::sym_over_f64_gates_run_the_doors)) |
+  (binary_id(sweep::all) & (test(=offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured) | test(=offc_r1_probes::a_split_clears_or_refuses_a_finished_approx_walled_body))) |
   (binary_id(sweep::all) & (test(=two_curved_rims_tangent_at_a_vertex_alone::a_boss_beside_a_hole_with_ellipse_rims_tangent_at_a_vertex_is_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_bosses_crossing_from_a_common_vertex_are_not_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_along_the_rims_tangent_are_refused_at_once) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded))) |
   (binary_id(sweep::all) & (test(=review_fillet_e2_probes::the_ring_recourse_reaches_the_front_door_off_the_sample_lattice_and_is_followable) | test(=snowman::a_slab_cutting_a_cap_off_a_banded_ball_builds) | test(=review_pr12_probes::probe_g_door_a_fields) | test(=blend_recourse_followability::the_ring_recourse_is_screened_first_on_a_lattice_aligned_dimple) | test(=snowman::a_bar_through_a_ball_builds_under_every_boolean) | test(=verbs_rim_r1_probes::the_554_pair_decides_its_dihedral_at_any_neck_radius) | test(=a_thin_wall_bounds_the_band::a_band_past_a_thin_walls_far_face_refuses_at_the_reach_meter) | test(=blend_recourse_followability::the_foot_inside_a_face_recourse_names_a_request_that_builds))) |
   (binary_id(mesh::all) & (test(=reach_probes::a_cone_face_through_its_apex_meshes_on_the_cone_row) | test(=reach_probes::a_ringless_cone_face_near_its_apex_meshes_sound))) |
