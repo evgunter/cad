@@ -1295,7 +1295,7 @@ fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod margin_rows {
     use geom::Surface;
-    use geom_core::{Band, CertifiedBounds, Interval, Point3, Tol, Vec3};
+    use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point3, Tol, Vec3};
 
     use super::{
         Ball, BoundaryStop, CellRegion, Near, Reach, StopError, cell_region, clear_of_boundary,
