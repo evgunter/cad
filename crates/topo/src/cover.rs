@@ -2424,7 +2424,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
 /// `geom_brep::session_box::edge_cover`). Topo's readers of a carrier over
 /// a span come through here, but for two production sites that read
 /// `cover_over` directly: `boolean::zip`'s one-vertex seam (the ball of its
-/// span) and `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
+/// span) and `rim_wedge`'s rim (its whole circle). Read alone by a reader that holds a lifted carrier and
 /// span with no edge record behind them (`cell_region`'s boundary arcs,
 /// through `containment::arc_distance_floor`, and the
 /// clearance sweep's face boundary, `clearance::boundary_of`), which

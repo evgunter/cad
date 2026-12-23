@@ -5,6 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom::cover::Cover;
 use geom_core::{Band, Bounds, Decide, Interval, Point2, Real, Tol, Vec3};
 use topo::{AtRestPolicy, Body, FaceKey};
 
@@ -41,11 +42,10 @@ fn face<T: Decide + AtRestPolicy>(
     one
 }
 
-/// The gap along `d` between the head's wall and the washer's top.
-fn gap<T: Decide + AtRestPolicy + geom_brep::ScalarLanes + Bounds>(
+/// The covers of the head's wall and of the washer's top.
+fn covers<T: Decide + AtRestPolicy + geom_brep::ScalarLanes + Bounds>(
     at: impl Fn(f64) -> T + Copy,
-    d: Vec3<T>,
-) -> T {
+) -> [Cover<T>; 2] {
     let band = Band::linear(Tol::witness()).unwrap();
     let washer = ring((0.25, 0.75), (0.0, 1.0), at);
     let head = ring((0.0, 0.5), (1.0, 1.25), at);
@@ -54,8 +54,15 @@ fn gap<T: Decide + AtRestPolicy + geom_brep::ScalarLanes + Bounds>(
         matches!(s, geom::Surface::Plane { frame }
             if (frame.origin().y - at(1.0)).hi().abs() < 1e-9)
     });
-    let (xl, xh) = head.face_cover(wall, band).unwrap().range_along(d);
-    let (yl, yh) = washer.face_cover(top, band).unwrap().range_along(d);
+    [
+        head.face_cover(wall, band).unwrap(),
+        washer.face_cover(top, band).unwrap(),
+    ]
+}
+
+/// The gap between two covers along `d`.
+fn gap<T: Real>([x, y]: &[Cover<T>; 2], d: Vec3<T>) -> T {
+    let ((xl, xh), (yl, yh)) = (x.range_along(d), y.range_along(d));
     (yl - xh).max(xl - yh)
 }
 
@@ -67,8 +74,9 @@ fn gap<T: Decide + AtRestPolicy + geom_brep::ScalarLanes + Bounds>(
 #[test]
 fn a_head_on_a_washer_has_no_gap_over_a_box_of_tilts() {
     let a = 6.7e-6;
+    let at_f64 = covers(|x| x);
     for t in [-a, 0.0, 0.5 * a, a] {
-        let g = gap(|x| x, Vec3::new(t, -1.0, 0.0));
+        let g = gap(&at_f64, Vec3::new(t, -1.0, 0.0));
         assert!((g + 1.25 * t.abs()).abs() < 1e-15, "tilt {t:e} reads {g:e}");
     }
     let iv = Interval::from_f64;
