@@ -57,3 +57,19 @@ Shown to all: the three second reports, three passages read on main (the census'
 | first unit: structure and the key test | moved | moved off it, to the reader with the key test in front | moved |
 
 The orchestrator settled the two that are its own: structure goes first, since it waits on nothing of Ev's and stands whatever the answer; the shell's reader gets a row.
+
+## With Ev (2026-12-23 10:39Z)
+
+`[ev]` PR 10034, opened by the orchestrator from the reconciled reports. The first unit was dispatched before the answer, as agreed, at 10:37Z (`scalar/a-run-that-folds-back-is-known-by-its-edges`).
+
+Three rows were filed from the reports: the shell's reader inside an operation, `chart_region_area` as a question of its own, and a section strip thinner than ε that ends as a defect.
+
+Tokens written, from each lane's session:
+
+| | first report | with its addendum | in all |
+|---|---|---|---|
+| A | 48,208 | 59,968 | 134,294 |
+| B | 44,750 | 53,694 | 85,554 |
+| C | 73,973 | none | 112,719 |
+
+Served versions: A `claude-opus-5-6`, B `claude-fable-5-2`, C `claude-opus-5-6`.
