@@ -1128,7 +1128,9 @@ impl<T: Decide> WedgeWalk<'_, T> {
 /// **The first station two faces touch at by their parting and not by
 /// their angle** ([`crate::parting::sliver_at`]): neither a corner's
 /// description nor a tangency's holds there, so it is refused at the
-/// wedge. `None` where no station reads so.
+/// wedge. The angle is levered no farther than the narrower face runs
+/// there, as certification levers a tangency's. `None` where no station
+/// reads so.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a station is a sliver is asked beside a class's own reading, and only ever refuses; its run is superseded"
@@ -1140,7 +1142,7 @@ pub(crate) fn sliver_of<T: Decide>(
 ) -> Option<WedgeEscalation> {
     let (read, log) = geom_core::k_stats::detached(|| {
         stations.iter().find_map(|(sample, station, faces)| {
-            crate::parting::sliver_at(*faces, station, reach, band)
+            crate::parting::sliver_at(*faces, station, reach.narrower_at(station), band)
                 .err()
                 .map(|cause| (*sample, cause))
         })

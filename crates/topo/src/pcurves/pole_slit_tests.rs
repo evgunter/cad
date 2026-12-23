@@ -47,7 +47,12 @@ fn slit_cap_with(
     let tol = Tol::witness();
     let v0 = 0.5;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(0.0, v0), geom_brep::FaceSense::ALONG).unwrap();
+    // Off the slit's own great circle where the slit is doubled, so the
+    // faces beside it have a boundary that stands away from it.
+    let start = if doubled { 0.5 } else { 0.0 };
+    let seed = body
+        .mvfs(at(start, v0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let sphere = body
         .set_face_surface(
             seed.face,
@@ -91,9 +96,9 @@ fn slit_cap_with(
                 r#loop: seed.r#loop,
             },
             at(PI, v0),
-            // A period below the azimuth it covers, `[0, π]`: its
+            // A period below the azimuth it covers, `[start, π]`: its
             // image's base sits a period below the slit's.
-            rim(-2.0 * PI * periods, PI - 2.0 * PI * periods),
+            rim(start - 2.0 * PI * periods, PI - 2.0 * PI * periods),
             tol,
         )
         .unwrap();
@@ -103,7 +108,7 @@ fn slit_cap_with(
                 he1: first_arc.he_minus,
                 he2: first_arc.he_plus,
             },
-            rim(PI, 2.0 * PI),
+            rim(PI, 2.0 * PI + start),
             FaceSurface::Shared {
                 key: sphere,
                 sense: geom_brep::FaceSense::ALONG,
