@@ -225,3 +225,99 @@ fn a_ring_of_a_few_bands_has_an_undecided_class() {
         println!("r = R - r = {scale}·Kε: {}", read.is_ok());
     }
 }
+
+/// **Over a box, a decided side is never the wrong one, and `meet` keeps
+/// one crossing, the edge's own**: the rings above with the tube's radius
+/// or the major radius over a width, the whole meridian for the edge. The
+/// distance's own reading is counted beside it.
+#[test]
+fn over_a_box_a_decided_side_is_the_azimuths() {
+    use geom_core::{Bounds, Interval};
+    let band = Band::linear(Tol::witness()).unwrap();
+    let mut keys = slotmap::SlotMap::<SurfaceKey, ()>::with_key();
+    let key = keys.insert(());
+    let mut rng = fuzz::start("review_side_box");
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    for i in 0..fuzz::scaled(1000) {
+        let (surface, frame, major, minor) = ring(&mut rng, band);
+        // Half a width of the ring's own half at most, so it stays a ring.
+        let room = (0.4 * (major - minor - band.escalate())).min(0.4 * minor);
+        let width = rng.log_uniform(1e-12, 1e-1) * room;
+        let which = [major, minor][rng.below(2)];
+        let boxed = |x: f64| {
+            let w = if x == which { width } else { 0.0 };
+            Interval::from_bounds(x - w, x + w)
+        };
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let lifted = surface.fixture_at(geom_core::lift::Stated(&boxed));
+        let charted = Charted::record(key, &lifted);
+        let v = match rng.below(4) {
+            0 => PI,
+            1 => PI + rng.log_uniform(1e-9, 1e-1),
+            _ => rng.range(-PI, PI),
+        };
+        let uv = Point2::new(point(rng.range(-PI, PI)), point(v));
+        let Ok(leg) = SurfaceCurve::parallel(&charted, uv, true) else {
+            *tally.entry("no leg".into()).or_default() += 1;
+            continue;
+        };
+        let u = rng.range(-PI, PI);
+        let edge = SurfaceCurve::meridian(&charted, Point2::new(point(u), point(0.0)), true)
+            .unwrap()
+            .carrier();
+        let what = format!(
+            "{} #{i}: R {major:e} r {minor:e} v {v} w {width:e}",
+            fuzz::replay()
+        );
+        // A whole turn, started away from the crossing.
+        let from = v - 1.0;
+        let on = OnSurface::edge(key, &edge, (point(from), point(from + 2.0 * PI)));
+        let turn = || ((point(0.0), point(2.0 * PI)), true);
+        let toward = frame.radial(u);
+        let truth = |p: Point3<Interval>| {
+            let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
+            let p = Point3::new(mid(p.x), mid(p.y), mid(p.z));
+            (p - frame.origin()).dot(toward) > 0.0
+        };
+        if let Ok(CoSurface::Roots(roots)) = on.under(&leg.carrier(), turn().0, true, band)
+            && let Ok(new) = on.section_on(&leg.chart, ROW, band)
+        {
+            for m in roots {
+                let y = m.place.point().map(Interval::without_tangent);
+                let want = if truth(y) {
+                    Sign::Positive
+                } else {
+                    Sign::Negative
+                };
+                let was = on.section().of_its_own(y, None, ROW, band);
+                let is = new.of_its_own(y, None, ROW, band);
+                assert!(is.is_err() || is.as_ref().ok() == Some(&want), "{what}");
+                if was.is_ok() && is.is_err() {
+                    println!("old alone, R - r {:e}: {what} {is:?}", major - minor);
+                }
+                *tally
+                    .entry(format!("old {} new {}", was.is_ok(), is.is_ok()))
+                    .or_default() += 1;
+            }
+        }
+        match on.meet(&leg, turn, ROW, band) {
+            Ok(Met::Meets(got)) => {
+                assert_eq!(got.len(), 1, "{what}: {got:?}");
+                assert!(got[0].sided, "{what}");
+                *tally.entry("one meeting".into()).or_default() += 1;
+            }
+            Ok(other) => panic!("{what}: {other:?}"),
+            Err(why) => {
+                let why = match why {
+                    MeetRefusal::Section(_) => "section",
+                    MeetRefusal::Straddle(_) => "straddle",
+                    MeetRefusal::Place(_) => "place",
+                    MeetRefusal::Windows { .. } => "windows",
+                    _ => "other",
+                };
+                *tally.entry(format!("meet refuses: {why}")).or_default() += 1;
+            }
+        }
+    }
+    println!("{tally:#?}");
+}
