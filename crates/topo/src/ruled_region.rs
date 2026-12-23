@@ -69,7 +69,7 @@
 //!
 //! Before any path, `p` is read against every edge on its own carrier
 //! ([`crate::region::circle_edge_hit`] for a circle or an ellipse,
-//! [`crate::ray_walk::on_segment`] for a line,
+//! [`line_edge_hit`] for a line,
 //! [`crate::region::spline_edge_hit`] for a spline): on an edge, or within the
 //! band of one of its ends, is the point on the boundary ([`None`]); in
 //! the band of one refuses.
@@ -130,7 +130,7 @@
 //!   bound on the cone face's reach from its apex), the displacement the
 //!   crossing angle buys within that scale of the crossing.
 
-use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
@@ -150,7 +150,7 @@ use crate::validate::decide;
 /// A conic edge's boundary reading's rows (module docs).
 const BOUNDARY: ConicRows = crate::rows::RULED_REGION_CONIC;
 
-/// A line edge's boundary reading's rows ([`ray_walk::on_segment`]).
+/// A line edge's boundary reading's rows ([`line_edge_hit`]).
 const LINE: SegmentRows = crate::rows::RULED_REGION_LINE;
 
 /// The surface a ruled face lies on.
@@ -662,6 +662,21 @@ impl<T: Decide> RuledFaceRegion<T> {
     }
 }
 
+/// Whether `p` is within the band of `line` over `span`: the segment's
+/// reading ([`ray_walk::on_segment_margin`]) with the distance taken from
+/// the line the edge holds. A chord drawn between the span's two ends has
+/// a direction as wide over a box as the ends over their distance.
+fn line_edge_hit<T: Decide>(
+    line: &geom::Line<T>,
+    span: (T, T),
+    p: Point3<T>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let distance = || line.distance_within(p, span);
+    let ends = (line.at(span.0), line.at(span.1));
+    ray_walk::on_segment_margin(ends.0, ends.1, p, distance, &LINE, band).map(|on| on.is_some())
+}
+
 impl<T: geom::StoresFoot> Region<T> for RuledFaceRegion<T> {
     fn edges(&self) -> &[Edge<T>] {
         &self.edges
@@ -671,7 +686,7 @@ impl<T: geom::StoresFoot> Region<T> for RuledFaceRegion<T> {
         &mut self.edges
     }
 
-    /// A line as a segment ([`ray_walk::on_segment`]), a conic on its
+    /// A line over its span ([`line_edge_hit`]), a conic on its
     /// own carrier, a spline by its contact ([`spline_edge_hit`]).
     fn on_edge(&self, edge: &Edge<T>, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
         if let geom::Curve3::Nurbs(ref spline) = edge.carrier {
@@ -679,8 +694,10 @@ impl<T: geom::StoresFoot> Region<T> for RuledFaceRegion<T> {
         } else if edge.carrier.is_curved() {
             circle_edge_hit(&edge.carrier, edge.turn.as_ref(), BOUNDARY, p, band)
         } else {
-            ray_walk::on_segment(edge.at(edge.t0), edge.at(edge.t1), p, &LINE, band)
-                .map_err(RegionRefusal::Escalated)
+            let geom::Curve3::Line(ref line) = edge.carrier else {
+                unreachable!("an edge of no other kind is admitted")
+            };
+            line_edge_hit(line, (edge.t0, edge.t1), p, band).map_err(RegionRefusal::Escalated)
         }
     }
 }

@@ -657,20 +657,14 @@ where
 }
 
 /// Is `q` within the band of the closed segment `[a, b]`? One step of
-/// [`on_boundary`], for a caller whose cycle is not all segments — a
-/// loop with arcs asks it of its straight edges only, since an arc's
-/// chord is not boundary.
+/// [`on_boundary`], between two bare points. A caller that holds an edge
+/// reads its line ([`on_segment_margin`]), and only its straight edges, since
+/// an arc's chord is not boundary.
 ///
 /// # Errors
 ///
 /// As [`on_boundary`].
-pub(crate) fn on_segment<T, P>(
-    a: P,
-    b: P,
-    q: P,
-    rows: &SegmentRows,
-    band: Band,
-) -> Result<bool, Indeterminate>
+fn on_segment<T, P>(a: P, b: P, q: P, rows: &SegmentRows, band: Band) -> Result<bool, Indeterminate>
 where
     T: Decide,
     P: RaySpace<T>,

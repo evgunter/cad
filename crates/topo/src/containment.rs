@@ -1180,7 +1180,7 @@ pub(crate) enum EdgeContact {
 impl<T: Decide> LoopEdge<T> {
     /// **The one boundary reading of an edge** `a → b`, shared by every
     /// point-in-loop door: a straight edge by the distance to its closed
-    /// segment ([`ray_walk::on_segment`]), a conic by
+    /// segment ([`ray_walk::on_segment_margin`]), a conic by
     /// [`ConicArc::hit`], a spiric or a spline by
     /// [`PiecedArc::contact`].
     pub(crate) fn contact(
@@ -2162,6 +2162,32 @@ mod tests {
             Ok(Err(OnLoop { edge, .. })) => assert_eq!(edge, 1, "the second edge holds the point"),
             _ => panic!("a point on the second edge, clear of the first, is on it"),
         }
+    }
+
+    /// **A straight edge over a box holds the points on its line**
+    /// ([`LoopEdge::contact`]): an edge along x a metre and a half long, its
+    /// far vertex a box 1e-4 wide, read at a point 0.7 m along it. The held
+    /// direction reads it on the edge. The chord of the two vertices, as wide
+    /// in direction as that box over the length, leaves it undecided.
+    #[test]
+    fn a_straight_edge_over_a_box_holds_the_points_on_its_line() {
+        use geom_core::{Interval, Real};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let at = |x| Point3::new(x, Interval::from_f64(0.0), Interval::from_f64(0.0));
+        let near = at(Interval::from_f64(0.0));
+        let ends = (near, at(Interval::from_bounds(1.5 - 5e-5, 1.5 + 5e-5)));
+        let held = geom::Line {
+            origin: near,
+            dir: geom_core::UnitVec3::exact_x(),
+        };
+        let read = |edge: LoopEdge<Interval>| {
+            edge.contact(ends, at(Interval::from_f64(0.7)), WALK_ROWS, band)
+        };
+        assert!(matches!(
+            read(LoopEdge::Chord(Some(held))),
+            Ok(EdgeContact::On(_))
+        ));
+        assert!(read(LoopEdge::Chord(None)).is_err(), "the premise");
     }
 
     /// **A ball in a short arc's annulus that the cover cannot clear is

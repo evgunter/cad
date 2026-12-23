@@ -566,7 +566,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
 ///   ([`crate::containment::held_arc_floor`] reads the same), so the
 ///   error is the carrier's distance bound from the face's carrier;
 /// - **a line edge**: the chord between its two vertices
-///   (`containment::LoopEdge::Chord`, `contain::on_segment`), which lies
+///   (`containment::LoopEdge::Chord`, `ray_walk::on_segment_margin`), which lies
 ///   within the greater of its two end residuals of the carrier (the
 ///   distance between two lines is affine along them, so it is greatest at
 ///   an end), so the error is the carrier's bound plus those residuals.
