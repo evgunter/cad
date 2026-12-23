@@ -1550,7 +1550,7 @@ mod margin_rows {
         Torus(f64, f64),
     }
 
-    type Placed = (Shape, geom::Frame<f64>);
+    type OnFrame = (Shape, geom::Frame<f64>);
 
     fn framed(o: [f64; 3], axis: Vec3<f64>, u_ref: Vec3<f64>) -> geom::Frame<f64> {
         geom::Frame::new(Point3::new(o[0], o[1], o[2]), axis, u_ref)
@@ -1558,7 +1558,7 @@ mod margin_rows {
 
     /// The surface every point of which stands `h` off the one placed,
     /// along its normal, and a point's distance from it.
-    fn moved((shape, frame): Placed, h: f64) -> (geom::Surface<f64>, impl Fn(Point3<f64>) -> f64) {
+    fn moved((shape, frame): OnFrame, h: f64) -> (geom::Surface<f64>, impl Fn(Point3<f64>) -> f64) {
         use geom::Surface;
         let along = |by: f64| {
             geom::Frame::new(
@@ -1679,7 +1679,7 @@ mod margin_rows {
         let size = geom_core::Size::fixture;
         let (cone_angle, tilt) = (0.5_f64, 0.4_f64);
         let mut keys = Body::<f64>::new();
-        let mut face = |placed: Placed| (keys.add_surface(moved(placed, 0.0).0), placed);
+        let mut face = |placed: OnFrame| (keys.add_surface(moved(placed, 0.0).0), placed);
         let floor = face((Shape::Plane, framed(o, z, x)));
         let coplanar = face((Shape::Plane, framed([2.0, 1.0, 0.0], z, y)));
         let front = face((Shape::Plane, framed(o, y, x)));
