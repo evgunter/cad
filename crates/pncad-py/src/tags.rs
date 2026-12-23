@@ -1751,6 +1751,9 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
         TransformError::NoCarrier { .. } => "no_carrier",
         TransformError::Corrupt { .. } => "corrupt",
         TransformError::Unrestated { .. } => "unrestated",
+        TransformError::Band(_) => "band",
+        TransformError::Unplaced { .. } => "unplaced",
+        TransformError::PlacedOffItsRow { .. } => "placed_off_its_row",
     }
 }
 

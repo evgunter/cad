@@ -1860,6 +1860,34 @@ impl<T: Real> Pcurve<T> {
         })
     }
 
+    /// **This image as the mint places it**: the image of `carrier` over
+    /// `[t0, t1]` on `surface` ([`chart_pcurve_over`]), in the principal
+    /// window (C4), read off the same singular ends this one is: a row
+    /// off a pole end is derived off that end, at the parameter the row
+    /// stores, and one off apex ends off those. What check 4 reads a
+    /// stored row's placement against, and what a map that moves an
+    /// image out of its window restates it as.
+    ///
+    /// # Errors
+    ///
+    /// As [`chart_pcurve`].
+    pub fn placed_again(
+        &self,
+        carrier: &Curve3<T>,
+        span: (T, T),
+        surface: &Surface<T>,
+        band: Band,
+    ) -> Result<Self, PcurveCertifyError>
+    where
+        T: Decide,
+    {
+        let ends = match self {
+            Self::Projected(image) => image.ends_read(),
+            _ => projected::EndsRead::Stated(SingularEnds::default()),
+        };
+        chart_image(carrier, Some(span), ends, surface, band)
+    }
+
     /// The same image under the chart reflection `(u, v) ↦ (u, −v)`,
     /// for every variant that HAS one (the section below names the one
     /// that does not) —
@@ -1876,7 +1904,7 @@ impl<T: Real> Pcurve<T> {
     /// **Why a certificate of the source is a certificate of the
     /// result** — stated once, here; the doors that carry one across
     /// ([`crate::PcurveCache::mirrored_v`],
-    /// [`crate::EdgeCurve::with_chart_v_mirrored`]) point back rather
+    /// [`crate::EdgeCurve::with_charts_v_mirrored`]) point back rather
     /// than restate. A certificate is a record of metred NORMS —
     /// sampled residuals `|S(P(tᵢ)) − C(tᵢ)|`, an envelope over the
     /// span, on the fitted lane a hull sup-norm — and stores nothing in
@@ -9257,14 +9285,7 @@ fn placement_terms<T: Decide>(
         return Ok((T::zero(), T::zero()));
     }
     let (arm_u, arm_v) = chart_sup_arms_at(surface, &stored.chart_box(t0, t1));
-    // A row read off a pole end is placed against the image derived off
-    // that same end, at the parameter the row stores, and a row read off
-    // apex ends against the image derived off those same ends.
-    let ends = match stored {
-        Pcurve::Projected(image) => image.ends_read(),
-        _ => projected::EndsRead::Stated(SingularEnds::default()),
-    };
-    let derived = chart_image(carrier, Some((t0, t1)), ends, surface, band)?;
+    let derived = stored.placed_again(carrier, (t0, t1), surface, band)?;
     let at = stored.eval(t0);
     let past_half = |d: T, period: Option<Period<T>>| match period {
         Some(p) => (d.abs() - p.half()).max(T::zero()),

@@ -1,7 +1,7 @@
 //! **M10-7 R1: the census, attacked with a profile the PR never built.**
 //! Two COLLINEAR consecutive walls — an edge split by a vertex whose
 //! coordinates are the same expression of the parameter — so
-//! `side_planes_cosurface` would be a true identity for the tier to
+//! `sweep::CosurfaceRead::SidePlanes` would be a true identity for the tier to
 //! discharge. Evidence-only rows print; the one gate asserts that the
 //! `LineTo` spelling of such walls cannot be built.
 //!
@@ -117,7 +117,7 @@ fn split_at_point(doc: &editor_core::ProfileDoc, tol: Tol) -> BTreeMap<&'static 
 }
 
 /// Two collinear consecutive walls are the one profile on which
-/// `side_planes_cosurface` is a true identity. Spelled with `LineTo`,
+/// `sweep::CosurfaceRead::SidePlanes` is a true identity. Spelled with `LineTo`,
 /// the junction refuses as `JunctionTurnWithinTolerance` at evaluation; the declared
 /// spelling, `ContinueTo`, builds them, and
 /// `m10_7_r2_probes_interval::r2_collinear_walls_should_discharge_side_planes_cosurface`
