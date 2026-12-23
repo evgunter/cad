@@ -1,0 +1,882 @@
+//! **Tier 3 reads a planar face's boundary against itself**
+//! ([`crate::loop_crossing`]): one row per place a boundary meets itself,
+//! each with both verdicts, and what the at-rest gate does with a touch.
+//! A crossing refuses `LoopCrossesItself` at tier 3 whatever the body
+//! records; a touch passes tier 3, is handed on, and refuses at the gate
+//! unless a record backs it. The one-point-key pinch is the corner arm's
+//! (`validate`'s rows).
+#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+
+use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+
+use geom::Curve3;
+use geom_core::{Band, Interval, Point3, Size, Tol, Vec3};
+
+use crate::cell::Cell;
+use crate::euler::{MefSite, MevSite};
+use crate::props::AtRestPolicy;
+use crate::rest_facts::{Coincidences, SelfTouch};
+use crate::test_support_fixtures::{plane_every_face, prism};
+use crate::{Body, Built, CensusContact, EdgeKey, SelfMeetingUnread, ValidationError, VertexKey};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// A conic of the `z = 0` plane: its centre, its semi-axes along `x` and
+/// `y`, whether it runs counter-clockwise seen from `+z`, and which way
+/// along `x` (`±1`) its parameter 0 stands. A circle where the two axes
+/// are one.
+#[derive(Clone, Copy, Debug)]
+struct Conic {
+    center: (f64, f64),
+    axes: (f64, f64),
+    ccw: bool,
+    x: f64,
+}
+
+impl Conic {
+    fn carrier<T: AtRestPolicy>(self) -> Curve3<T> {
+        let f = T::from_f64;
+        let center = Point3::new(f(self.center.0), f(self.center.1), f(0.0));
+        let axis = Vec3::new(f(0.0), f(0.0), f(if self.ccw { 1.0 } else { -1.0 }));
+        let u_ref = Vec3::new(f(self.x), f(0.0), f(0.0));
+        let (a, b) = self.axes;
+        if a.to_bits() == b.to_bits() {
+            return Curve3::circle(center, axis, Size::fixture(f(a)), u_ref);
+        }
+        let axes = (Size::fixture(f(a)), Size::fixture(f(b)));
+        Curve3::ellipse(center, axis, axes.0, axes.1, u_ref).unwrap()
+    }
+}
+
+/// An edge of an outline drawn on an arc: the edge's index, its carrier
+/// and its span.
+type Arc = (usize, Conic, (f64, f64));
+
+/// The circle of radius `r` about `(0, y)`, its parameter 0 along `x`;
+/// `ccw` or clockwise seen from `+z`.
+const fn circle(y: f64, r: f64, ccw: bool, x: f64) -> Conic {
+    let (center, axes) = ((0.0, y), (r, r));
+    Conic {
+        center,
+        axes,
+        ccw,
+        x,
+    }
+}
+
+/// The ellipse of semi-axes `axes` about `(0, y)`, counter-clockwise from
+/// `+x`.
+const fn ellipse(y: f64, axes: (f64, f64)) -> Conic {
+    let (center, ccw, x) = ((0.0, y), true, 1.0);
+    Conic {
+        center,
+        axes,
+        ccw,
+        x,
+    }
+}
+
+/// A sheet on the `z = 0` plane: two faces whose loops run around
+/// `outline`, each planed through its corners, edge `i` running from
+/// `outline[i]` to the next corner, on a chord or on its arc of `arcs`.
+fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Vec<EdgeKey>) {
+    sheet_at(outline, arcs)
+}
+
+/// [`sheet`] at a scalar.
+fn sheet_at<T: AtRestPolicy>(
+    outline: &[(f64, f64)],
+    arcs: &[Arc],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let tol = tol();
+    let f = T::from_f64;
+    let p = |k: usize| Point3::new(f(outline[k].0), f(outline[k].1), f(0.0));
+    let mut body = Body::<T>::new();
+    let seed = body.mvfs(p(0), geom_brep::FaceSense::ALONG).unwrap();
+    let r#loop = seed.r#loop;
+    let first = body.mev_line(MevSite::Lone { r#loop }, p(1), tol).unwrap();
+    let mut prev = first;
+    let mut edges = vec![prev.edge];
+    let mut corners = vec![seed.vertex, prev.vertex];
+    for k in 2..outline.len() {
+        let (he1, he2) = (prev.he_minus, prev.he_minus);
+        prev = body.mev_line(MevSite::Fan { he1, he2 }, p(k), tol).unwrap();
+        edges.push(prev.edge);
+        corners.push(prev.vertex);
+    }
+    let close = body
+        .mef_chord(
+            MefSite::Chords {
+                he1: prev.he_minus,
+                he2: first.he_plus,
+            },
+            tol,
+        )
+        .unwrap();
+    edges.push(close.edge);
+    plane_every_face(&mut body, tol);
+    for (edge, conic, (param_start, param_end)) in arcs {
+        let he = body.get_edge(edges[*edge]).unwrap().he_plus;
+        let r#loop = body.get_half_edge(he).unwrap().parent_loop;
+        let face = body.get_loop(r#loop).unwrap().face;
+        let chart = body.get_face(face).unwrap().surface;
+        body.set_edge_curve(
+            edges[*edge],
+            geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart(chart),
+                carrier: conic.carrier(),
+                param_start: f(*param_start),
+                param_end: f(*param_end),
+            },
+            tol,
+        )
+        .unwrap();
+    }
+    (body, corners, edges)
+}
+
+/// The self-meeting arm's words on `body`, and the touches tier 3 hands
+/// on, once each.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+fn arm<T: geom_core::Bounds + AtRestPolicy>(
+    body: &Body<T>,
+) -> (Vec<ValidationError>, Vec<CensusContact>) {
+    let mut handed = Coincidences::default();
+    let (errors, _) = crate::validate::tier3_local_checks_marked(
+        body,
+        &mut slotmap::SecondaryMap::new(),
+        &mut crate::Tier3Facts::default(),
+        &mut handed,
+        tol(),
+        crate::validate::PlusVCheck::NotMade,
+        <T as crate::props::AtRestPolicy>::offset_fit_lane(),
+    );
+    let words = errors
+        .into_iter()
+        .filter(|e| {
+            matches!(
+                e,
+                ValidationError::LoopCrossesItself { .. }
+                    | ValidationError::LoopSelfMeetingUndecided { .. }
+                    | ValidationError::PinchCornerCrossed { .. }
+                    | ValidationError::PinchCornerEscalated { .. }
+            )
+        })
+        .collect();
+    let touches = handed.into_touches();
+    (
+        words,
+        touches
+            .into_iter()
+            .map(|SelfTouch { contact, .. }| contact)
+            .collect(),
+    )
+}
+
+/// Each of `body`'s two faces refuses once, and one of them names two
+/// parts of `among` (each names the first crossing its own walk meets, and
+/// the two walk the boundary opposite ways).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+#[track_caller]
+fn crosses<T: geom_core::Bounds + AtRestPolicy>(label: &str, body: &Body<T>, among: &[Cell]) {
+    let (words, _) = arm(body);
+    assert_eq!(words.len(), 2, "{label}: one refusal per face: {words:?}");
+    let mut named = false;
+    for word in &words {
+        let ValidationError::LoopCrossesItself {
+            face,
+            r#loop,
+            parts,
+        } = word
+        else {
+            panic!("{label}: a crossing: {word:?}");
+        };
+        assert_eq!(body.get_loop(*r#loop).unwrap().face, *face, "{label}");
+        named |= parts.iter().all(|part| among.contains(part));
+    }
+    assert!(named, "{label}: two of {among:?}: {words:?}");
+}
+
+/// Tier 3 passes both faces and hands on exactly `expected`.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+#[track_caller]
+fn touches<T: geom_core::Bounds + AtRestPolicy>(
+    label: &str,
+    body: &Body<T>,
+    expected: &[CensusContact],
+) {
+    let (words, mut found) = arm(body);
+    assert_eq!(words, vec![], "{label}: a touch is no refusal");
+    let mut expected = expected.to_vec();
+    let spell = |c: &CensusContact| format!("{c:?}");
+    found.sort_by_key(spell);
+    expected.sort_by_key(spell);
+    assert_eq!(found, expected, "{label}: the touches handed on");
+}
+
+/// A slab with an arm over it whose tip comes down on the slab's top at
+/// `(3, 2)`, `lift` above it: the void between is closed by the touch.
+fn tip_on_a_slab(lift: f64) -> Vec<(f64, f64)> {
+    vec![
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (2.0, 6.0),
+        (3.0, 2.0 + lift),
+        (4.0, 5.0),
+        (7.0, 5.0),
+        (7.0, 2.0),
+        (0.0, 2.0),
+    ]
+}
+
+/// A face cut nearly in two by a notch whose reflex corner reaches its far
+/// side at `(3, 0)`: the void touches itself there, the face lying apart
+/// to either side.
+const NOTCH: [(f64, f64); 5] = [(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (3.0, 0.0), (0.0, 4.0)];
+
+/// A face whose notch runs on past its far side, through it at vertices
+/// `(4, 0)` and `(2, 0)`.
+const THROUGH: [(f64, f64); 7] = [
+    (0.0, 0.0),
+    (6.0, 0.0),
+    (6.0, 4.0),
+    (4.0, 0.0),
+    (3.0, -1.0),
+    (2.0, 0.0),
+    (0.0, 4.0),
+];
+
+/// **A vertex on an edge's interior**: the arm's tip touches the slab,
+/// and a notch its face's far side; a notch running on through that side
+/// crosses it.
+#[test]
+fn a_vertex_on_an_edge() {
+    let on = |vertex, edge| CensusContact::VertexOnEdge { vertex, edge };
+    let (body, v, e) = sheet(&tip_on_a_slab(0.0), &[]);
+    touches("the tip", &body, &[on(v[4], e[7])]);
+    let (body, v, e) = sheet(&NOTCH, &[]);
+    touches("the notch", &body, &[on(v[3], e[0])]);
+
+    let (body, v, e) = sheet(&THROUGH, &[]);
+    let among = [Cell::Vertex(v[3]), Cell::Vertex(v[5]), Cell::Edge(e[0])];
+    crosses("the notch run through", &body, &among);
+}
+
+/// **Two vertices at one place on two point keys**: as
+/// [`a_vertex_on_an_edge`], the edge split there.
+#[test]
+fn two_vertices_at_one_place() {
+    let mut tip = tip_on_a_slab(0.0);
+    tip.insert(8, (3.0, 2.0));
+    let (body, v, _) = sheet(&tip, &[]);
+    let [a, b] = [v[4], v[8]];
+    touches("the tip", &body, &[CensusContact::VertexVertex { a, b }]);
+
+    let mut through = THROUGH.to_vec();
+    through.splice(1..1, [(2.0, 0.0), (4.0, 0.0)]);
+    let (body, v, _) = sheet(&through, &[]);
+    crosses(
+        "the notch run through",
+        &body,
+        &[v[1], v[2], v[5], v[7]].map(Cell::Vertex),
+    );
+}
+
+/// **Two interiors crossing** always refuse: a spike driven through the
+/// far side of its face.
+#[test]
+fn two_interiors_crossing() {
+    let spike = [(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (3.0, -2.0), (0.0, 4.0)];
+    let (body, _, e) = sheet(&spike, &[]);
+    crosses("the spike", &body, &[e[0], e[2], e[3]].map(Cell::Edge));
+}
+
+/// **Two interiors tangent at a point**: two lobes kissing across a void
+/// touch, and so do two voids kissing across the face (a rod bridged
+/// onto a plate leaves one so); a round bump inside its own face's floor
+/// crosses it.
+#[test]
+fn two_interiors_tangent() {
+    let lobes = [
+        (-1.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 3.0),
+        (-4.0, 3.0),
+        (-4.0, -3.0),
+        (1.0, -3.0),
+        (1.0, -1.0),
+        (-1.0, -1.0),
+        (-2.0, -1.0),
+        (-2.0, 1.0),
+    ];
+    let arcs = [
+        (0, circle(1.0, 1.0, true, 1.0), (PI, 2.0 * PI)),
+        (6, circle(-1.0, 1.0, true, 1.0), (0.0, PI)),
+    ];
+    let (body, _, e) = sheet(&lobes, &arcs);
+    let [a, b] = crate::census::ordered(e[0], e[6]);
+    let contact = CensusContact::EdgeEdgeCross { a, b, side: None };
+    touches("the lobes", &body, &[contact]);
+
+    let voids = [
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (3.0, -1.0),
+        (3.0, 1.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (-3.0, 1.0),
+        (-3.0, -1.0),
+    ];
+    let arcs = [
+        (0, circle(-1.0, 1.0, false, -1.0), (0.0, PI)),
+        (4, circle(1.0, 1.0, false, 1.0), (0.0, PI)),
+    ];
+    let (body, _, e) = sheet(&voids, &arcs);
+    let [a, b] = crate::census::ordered(e[0], e[4]);
+    let contact = CensusContact::EdgeEdgeCross { a, b, side: None };
+    touches("the voids", &body, &[contact]);
+
+    let nested = [
+        (-3.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 3.0),
+        (-1.0, 1.0),
+        (1.0, 1.0),
+        (-3.0, 3.0),
+    ];
+    let arcs = [(3, circle(1.0, 1.0, true, 1.0), (PI, 2.0 * PI))];
+    let (body, _, e) = sheet(&nested, &arcs);
+    crosses("the bump", &body, &[e[0], e[3]].map(Cell::Edge));
+}
+
+/// **A run two edges share**, on lines and on a circle: an arm's foot
+/// flat on the slab touches; a loop running over its own run again the
+/// same way crosses.
+#[test]
+fn a_shared_run() {
+    let mut foot = tip_on_a_slab(0.0);
+    foot.insert(5, (5.0, 2.0));
+    foot[6] = (5.0, 5.0);
+    let (body, v, e) = sheet(&foot, &[]);
+    let over = |a, b| {
+        let [a, b] = crate::census::ordered(a, b);
+        CensusContact::EdgeEdgeOverlap { a, b }
+    };
+    let on = |vertex, edge| CensusContact::VertexOnEdge { vertex, edge };
+    touches(
+        "the foot",
+        &body,
+        &[over(e[4], e[8]), on(v[4], e[8]), on(v[5], e[8])],
+    );
+
+    let again = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 4.0),
+        (1.0, 3.0),
+        (2.0, 0.0),
+        (4.0, 0.0),
+        (5.0, 3.0),
+        (0.0, 5.0),
+    ];
+    let (body, v, e) = sheet(&again, &[]);
+    crosses(
+        "the second pass",
+        &body,
+        &[Cell::Vertex(v[4]), Cell::Edge(e[0]), Cell::Edge(e[4])],
+    );
+
+    let c = FRAC_PI_4.cos();
+    let saddle = [
+        (1.0, 0.0),
+        (-1.0, 0.0),
+        (-2.0, 0.0),
+        (-2.0, 1.0),
+        (-c, c),
+        (c, c),
+        (c, 3.0),
+        (-4.0, 3.0),
+        (-4.0, -2.0),
+        (1.0, -2.0),
+    ];
+    let arcs = [
+        (0, circle(0.0, 1.0, true, 1.0), (0.0, PI)),
+        (
+            4,
+            circle(0.0, 1.0, false, -1.0),
+            (FRAC_PI_4, FRAC_PI_4 + FRAC_PI_2),
+        ),
+    ];
+    let (body, v, e) = sheet(&saddle, &arcs);
+    touches(
+        "the saddle",
+        &body,
+        &[over(e[0], e[4]), on(v[4], e[0]), on(v[5], e[0])],
+    );
+}
+
+/// **The cone section's shape** refuses: a loop whose corner stands on
+/// the middle of a conic edge, inside the face that edge bounds, as the
+/// plane × cone split once made. A notch under a half-conic whose reflex
+/// corner reaches the conic's top touches it, though one of the notch's
+/// sides shares the conic's end; clear of the conic it is no meeting.
+/// In band of an edge that shares no end with it, whether a corner meets
+/// that edge is undecided and refuses.
+#[test]
+fn the_cone_sections_loop_through_its_own_vertex() {
+    let band = Band::linear(tol()).unwrap();
+    let gap = 0.5 * (band.zero() + band.escalate());
+    for (label, a, carrier) in [
+        ("circle", 1.0, circle(0.0, 1.0, true, 1.0)),
+        ("ellipse", 2.0, ellipse(0.0, (2.0, 1.0))),
+    ] {
+        let lunes = |y: f64| {
+            sheet(
+                &[(a, 0.0), (-a, 0.0), (0.0, y), (0.5 * a, -4.0), (a, -4.0)],
+                &[(0, carrier, (0.0, PI))],
+            )
+        };
+        let (body, v, e) = lunes(1.0);
+        let (vertex, edge) = (v[2], e[0]);
+        touches(
+            label,
+            &body,
+            &[CensusContact::VertexOnEdge { vertex, edge }],
+        );
+        touches(label, &lunes(0.5).0, &[]);
+        let (body, v, e) = sheet(
+            &[
+                (-a, 0.0),
+                (a, 0.0),
+                (a, 3.0),
+                (-0.35, 2.0),
+                (0.0, -1.0),
+                (0.35, 2.0),
+                (-a, 3.0),
+            ],
+            &[(0, carrier, (PI, 2.0 * PI))],
+        );
+        crosses(label, &body, &[Cell::Vertex(v[4]), Cell::Edge(e[0])]);
+    }
+    let (body, _, e) = sheet(&tip_on_a_slab(gap), &[]);
+    let (words, _) = arm(&body);
+    assert_eq!(words.len(), 2, "one per face: {words:?}");
+    for word in &words {
+        assert!(
+            matches!(
+                word,
+                ValidationError::LoopSelfMeetingUndecided {
+                    parts,
+                    why: SelfMeetingUnread::Escalated(_),
+                    ..
+                } if parts.contains(&Cell::Edge(e[7]))
+            ),
+            "in band of the slab's top: {word:?}"
+        );
+    }
+}
+
+/// **The gate asks for the touch's record, and a record excuses no
+/// crossing**: the prism over the arm's tip on its slab passes tier 3,
+/// refuses at rest `UnrecordedContact` once per cap while it records
+/// nothing, and finishes recording the two. The prism whose notch runs
+/// through its far side refuses at tier 3, its meetings recorded or not.
+#[test]
+fn a_touch_is_the_gates_and_a_crossing_is_tier_3s() {
+    let tol = tol();
+    let on_caps = |p: &crate::test_support_fixtures::Prism<f64>, v: usize, e: [usize; 2]| {
+        [&p.bottom, &p.top].map(|rim| {
+            let ends = e.map(|k| rim[k]);
+            let edge = p
+                .body
+                .edges()
+                .map(|(k, _)| k)
+                .find(|&k| {
+                    let (a, b) = p.body.edge_vertices(k).unwrap();
+                    ends.contains(&a) && ends.contains(&b)
+                })
+                .expect("the cap's edge");
+            (rim[v], edge)
+        })
+    };
+    let cells =
+        |pairs: [(VertexKey, EdgeKey); 2]| pairs.map(|(v, e)| (Cell::Vertex(v), Cell::Edge(e)));
+
+    let p = prism::<f64>(&tip_on_a_slab(0.0), 1.0, tol);
+    let meets = on_caps(&p, 4, [7, 8]);
+    assert_eq!(crate::validate_geometric(&p.body, tol), Ok(()), "tier 3");
+    let refused = crate::finish(Built::of(p.body.clone()), tol).unwrap_err();
+    let mut asked: Vec<_> = refused
+        .as_slice()
+        .iter()
+        .map(|e| match e {
+            ValidationError::UnrecordedContact {
+                contact: CensusContact::VertexOnEdge { vertex, edge },
+                ..
+            } => (*vertex, *edge),
+            other => panic!("only the two touches: {other:?}"),
+        })
+        .collect();
+    asked.sort_unstable();
+    let mut expected = meets.to_vec();
+    expected.sort_unstable();
+    assert_eq!(asked, expected);
+    let records = crate::test_support::records(&p.body, cells(meets));
+    crate::finish(Built::of(p.body).recording(records), tol).expect("the recorded touch");
+
+    let p = prism::<f64>(&THROUGH, 1.0, tol);
+    // Nothing else in tier 3 sees the crossing.
+    let crossing = |errors: &[ValidationError]| {
+        assert!(
+            errors.len() == 2
+                && errors
+                    .iter()
+                    .all(|e| matches!(e, ValidationError::LoopCrossesItself { .. })),
+            "one crossing per cap, and nothing else: {errors:?}"
+        );
+    };
+    crossing(&crate::validate_geometric(&p.body, tol).unwrap_err());
+    let records = crate::test_support::records(&p.body, cells(on_caps(&p, 3, [0, 1])));
+    let recorded = crate::finish(Built::of(p.body).recording(records), tol).unwrap_err();
+    crossing(recorded.as_slice());
+}
+
+/// Two arcs that share the corner `V` near `(1.9, -0.35)` and near one
+/// another again at `(0, 1)`, `rise` apart there, and the chord joining
+/// their free ends: the ellipse `x²/4 + y² = 1` counter-clockwise past the
+/// top, and `other` semi-axes' ellipse (a circle where they are one) back
+/// to `V`, its top `rise` over the first's.
+fn lune_from_a_corner(other: (f64, f64), rise: f64) -> (Vec<(f64, f64)>, Vec<Arc>) {
+    let (a, b) = other;
+    let y0 = 1.0 + rise - b;
+    // Both at `y`: `4(1 − y²) = a²(1 − (y − y0)²/b²)`, the lower root.
+    let k = a * a / (b * b);
+    let (p, q, r) = (k - 4.0, -2.0 * k * y0, 4.0 - a * a + k * y0 * y0);
+    let y = (-q + (q * q - 4.0 * p * r).sqrt()) / (2.0 * p);
+    let x = 2.0 * (1.0 - y * y).sqrt();
+    let own = (y.atan2(x / 2.0), 2.07);
+    let (from, to) = (2.2, ((y - y0) / b).atan2(x / a));
+    let at = |(a, b): (f64, f64), y0: f64, t: f64| (a * t.cos(), y0 + b * t.sin());
+    let back = Conic {
+        ccw: false,
+        ..ellipse(y0, other)
+    };
+    (
+        vec![(x, y), at((2.0, 1.0), 0.0, own.1), at(other, y0, from)],
+        vec![
+            (0, ellipse(0.0, (2.0, 1.0)), own),
+            (2, back, (2.0 * PI - from, 2.0 * PI - to)),
+        ],
+    )
+}
+
+/// A finger whose corner `(2, 0)` stands on a slab's sloped top (edge 4,
+/// or, `split`, a corner of its own there, vertex 5), its underside a
+/// spline from `(0, 0)` (edge 0).
+fn splined_finger(split: bool) -> (Body<f64>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let mut outline = vec![
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (3.0, 3.0),
+        (6.0, 3.0),
+        (6.0, 2.0),
+        (-2.0, -2.0),
+        (-2.0, -5.0),
+        (9.0, -5.0),
+        (9.0, 6.0),
+        (-1.0, 6.0),
+    ];
+    if split {
+        outline.insert(5, (2.0, 0.0));
+    }
+    let (mut body, v, e) = sheet(&outline, &[]);
+    crate::test_support_fixtures::draw_on_bezier_arc(&mut body, e[0], 0.8, 0.5, tol());
+    (body, v, e)
+}
+
+/// Puts the second vertex on the first's point key.
+fn one_key(body: &mut Body<f64>, [keep, gone]: [VertexKey; 2]) {
+    let point = body.get_vertex(keep).unwrap().point;
+    let orphan = body.get_vertex(gone).unwrap().point;
+    body.vertices.get_mut(gone).unwrap().point = point;
+    body.points.remove(orphan);
+}
+
+/// Both faces refuse once, each undecided on two of `among`, for a reason
+/// `why` holds.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+#[track_caller]
+fn undecided<T: geom_core::Bounds + AtRestPolicy>(
+    label: &str,
+    body: &Body<T>,
+    among: &[Cell],
+    why: impl Fn(&SelfMeetingUnread) -> bool,
+) {
+    let (words, _) = arm(body);
+    assert_eq!(words.len(), 2, "{label}: one refusal per face: {words:?}");
+    for word in &words {
+        assert!(
+            matches!(
+                word,
+                ValidationError::LoopSelfMeetingUndecided { parts, why: got, .. }
+                    if parts.iter().all(|part| among.contains(part)) && why(got)
+            ),
+            "{label}: undecided on {among:?}: {word:?}"
+        );
+    }
+}
+
+/// **Two edges from one corner that near each other again far from it**
+/// are read there as two that share nothing: in band, whether they meet
+/// is undecided and refuses; touching they touch, and past the band they
+/// cross or stand apart. At the band's own bounds either answer is right,
+/// and at `Interval` on a band as fine as its enclosures the ones past it
+/// may be undecided too; what no answer may be is silent on a place in
+/// band. The corner itself is no such place: an arc beside its own
+/// neighbour stands within the band of it.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar: &str) {
+    let eps = tol().eps();
+    // A circle, and an ellipse no circle: the two arms that read a pair of
+    // coplanar conics.
+    for (name, other) in [("circle", (2.0, 2.0)), ("ellipse", (1.9, 1.7))] {
+        let at = |rise: f64| {
+            let (outline, arcs) = lune_from_a_corner(other, rise);
+            let (body, _, e) = sheet_at::<T>(&outline, &arcs);
+            (
+                format!("{name} at {scalar}, rise {rise}"),
+                body,
+                [e[0], e[2]],
+            )
+        };
+        let in_band = |label: &str, body: &Body<T>, arcs: [EdgeKey; 2]| {
+            undecided(label, body, &arcs.map(Cell::Edge), |why| {
+                matches!(
+                    why,
+                    SelfMeetingUnread::Escalated(_) | SelfMeetingUnread::Unread(_)
+                )
+            });
+        };
+        let refuses = |body: &Body<T>| {
+            let (words, _) = arm(body);
+            let undecided =
+                |w: &ValidationError| matches!(w, ValidationError::LoopSelfMeetingUndecided { .. });
+            !words.is_empty() && words.iter().all(undecided)
+        };
+        for k in [1.5, 3.0, -1.5, -3.0] {
+            let (label, body, arcs) = at(k * eps);
+            in_band(&label, &body, arcs);
+        }
+        for k in [0.5, 1.0, 10.0, -10.0, -20.0] {
+            let (label, body, [a, b]) = at(k * eps);
+            let side = None;
+            let touch = [CensusContact::EdgeEdgeCross { a, b, side }];
+            match k {
+                _ if refuses(&body) => in_band(&label, &body, [a, b]),
+                10.0 => crosses(&label, &body, &[a, b].map(Cell::Edge)),
+                _ if k < 0.0 => touches(&label, &body, &[]),
+                _ => touches(&label, &body, &touch),
+            }
+        }
+        let (label, body, [a, b]) = at(0.0);
+        let side = None;
+        touches(
+            &label,
+            &body,
+            &[CensusContact::EdgeEdgeCross { a, b, side }],
+        );
+        let fine = |body: &Body<T>| scalar == "Interval" && eps <= 1e-12 && refuses(body);
+        let (label, body, arcs) = at(1e-3);
+        if !fine(&body) {
+            crosses(&label, &body, &arcs.map(Cell::Edge));
+        }
+        let (label, body, _) = at(-1e-3);
+        if !fine(&body) {
+            touches(&label, &body, &[]);
+        }
+    }
+}
+
+#[test]
+fn a_corners_two_arcs_meeting_again_at_f64() {
+    a_corners_two_arcs_meeting_again::<f64>("f64");
+}
+
+#[test]
+fn a_corners_two_arcs_meeting_again_at_interval() {
+    a_corners_two_arcs_meeting_again::<Interval>("Interval");
+}
+
+/// **A side not read** refuses `Unsided`: a corner beside a spline on the
+/// interior of an edge, on another vertex there, and on another vertex of
+/// its own point key, where the corner arm is silent; and a spur's tip,
+/// whose two sides leave along one line.
+#[test]
+fn a_side_not_read() {
+    let unsided = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Unsided);
+    let (body, v, e) = splined_finger(false);
+    let among = [Cell::Vertex(v[1]), Cell::Edge(e[4])];
+    undecided("on the slab's edge", &body, &among, unsided);
+    let (mut body, v, _) = splined_finger(true);
+    let among = [v[1], v[5]].map(Cell::Vertex);
+    undecided("on its vertex", &body, &among, unsided);
+    one_key(&mut body, [v[1], v[5]]);
+    undecided("on one point key", &body, &among, unsided);
+
+    let spur = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (3.0, 6.0),
+        (3.0, 2.0),
+        (3.0, 5.0),
+        (7.0, 5.0),
+        (7.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let (body, v, e) = sheet(&spur, &[]);
+    undecided(
+        "the spur",
+        &body,
+        &[Cell::Vertex(v[4]), Cell::Edge(e[7])],
+        unsided,
+    );
+}
+
+/// A dome, `arc` over the slab's top from `(a, 0)` to `(−a, 0)` with its
+/// top at `(0, 1)` (edge 7), and an arm whose tip stands there (vertex 4),
+/// its far side leaving the tip along `x` to `to` (edge 4).
+fn tip_on_a_dome(a: f64, to: (f64, f64)) -> [(f64, f64); 10] {
+    [
+        (-3.0, -1.0),
+        (5.0, -1.0),
+        (5.0, 4.0),
+        (1.0, 3.0),
+        (0.0, 1.0),
+        to,
+        (to.0, 0.0),
+        (a, 0.0),
+        (-a, 0.0),
+        (-3.0, 0.0),
+    ]
+}
+
+/// **A side leaving along the tangent of the edge its corner stands on**
+/// is placed by how the two curve apart there, whatever in-band angle it
+/// leaves at: the tip touches its dome, on both faces alike. Along the
+/// dome's own osculating circle the two curve alike, and how they part is
+/// undecided: `Tied`, on the face whose walk meets the tip's other side
+/// first; the other reads the two arcs first, and does not decide whether
+/// they meet again.
+#[test]
+fn a_side_along_the_tangent_it_stands_on() {
+    let eps = tol().eps();
+    let dome = (7, circle(0.0, 1.0, true, 1.0), (0.0, PI));
+    for k in [0.0, 0.3, 1.0, 2.0, 3.0, -0.3, -1.0, -2.0, -3.0] {
+        let outline = tip_on_a_dome(1.0, (4.0, 1.0 + 4.0 * k * eps));
+        let (body, v, e) = sheet(&outline, &[dome]);
+        let (vertex, edge) = (v[4], e[7]);
+        let on = CensusContact::VertexOnEdge { vertex, edge };
+        touches(&format!("tilted {k} ε"), &body, &[on]);
+    }
+
+    // The ellipse of semi-axes 2 and 1 curves as the circle of radius 4 at
+    // its top, and stands under it past it.
+    let to = (4.0 * 0.6_f64.sin(), 4.0 * 0.6_f64.cos() - 3.0);
+    let along = circle(-3.0, 4.0, false, -1.0);
+    let arcs = [
+        (4, along, (FRAC_PI_2, FRAC_PI_2 + 0.6)),
+        (7, ellipse(0.0, (2.0, 1.0)), (0.0, PI)),
+    ];
+    let (body, v, e) = sheet(&tip_on_a_dome(2.0, to), &arcs);
+    let among = [Cell::Vertex(v[4]), Cell::Edge(e[7]), Cell::Edge(e[4])];
+    undecided("osculating", &body, &among, |_| true);
+    let words = arm(&body).0;
+    assert!(
+        words.iter().any(|word| {
+            matches!(
+                word,
+                ValidationError::LoopSelfMeetingUndecided {
+                    why: SelfMeetingUnread::Tied(crate::TieRefused::CurveAlike),
+                    ..
+                }
+            )
+        }),
+        "osculating: {words:?}"
+    );
+}
+
+/// **A hole's loop is read as an outline is**: the notch as a hole in a
+/// square, once reaching the hole's far side and once through it, read on
+/// the square's ring and on the face that covers it.
+#[test]
+fn a_holes_loop() {
+    let holed = |rim: &[(f64, f64)]| {
+        let (mut body, _, e) = sheet(&[(-9.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)], &[]);
+        let at = body.get_edge(e[0]).unwrap().he_plus;
+        let rim: Vec<_> = rim.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect();
+        let ops = crate::test_support_fixtures::plant_ring_face(&mut body, at, &rim, tol());
+        let corners: Vec<VertexKey> = core::iter::once(ops.strut.vertex)
+            .chain(ops.rim.iter().map(|m| m.vertex))
+            .collect();
+        let edges: Vec<EdgeKey> = ops.rim.iter().map(|m| m.edge).collect();
+        (body, ops.kill.ring, corners, edges)
+    };
+    let (body, _, v, e) = holed(&NOTCH);
+    let (vertex, edge) = (v[3], e[0]);
+    let on = CensusContact::VertexOnEdge { vertex, edge };
+    touches("the hole's notch", &body, &[on]);
+    let (body, ring, v, e) = holed(&THROUGH);
+    let among = [Cell::Vertex(v[3]), Cell::Vertex(v[5]), Cell::Edge(e[0])];
+    crosses("the hole's notch run through", &body, &among);
+    let named = |word: &ValidationError| matches!(word, ValidationError::LoopCrossesItself { r#loop, .. } if *r#loop == ring);
+    assert!(arm(&body).0.iter().any(named), "the ring's own loop");
+}
+
+/// **A census reading a body whole finds each touch tier 3 hands on**, as
+/// a door that leaves the touches to its census relies on (a `⊔`'s,
+/// `AtRestBody::validate_assembled`; the marks pass before tier 3′'s): a
+/// vertex on an edge, two vertices, and a run, of one cap's own loop. The
+/// tangent point of two rims is `sweep`'s `face_face_touch` row.
+#[test]
+fn the_census_finds_each_touch() {
+    let mut split = tip_on_a_slab(0.0);
+    // The slab's own corner there is no straight joint, which check 11
+    // refuses.
+    split.splice(8.., [(3.0, 2.0), (0.0, 1.0)]);
+    let mut foot = tip_on_a_slab(0.0);
+    foot.insert(5, (5.0, 2.0));
+    foot[6] = (5.0, 5.0);
+    for (label, profile) in [
+        ("the tip", tip_on_a_slab(0.0)),
+        ("the notch", NOTCH.to_vec()),
+        ("two vertices", split),
+        ("the foot", foot),
+    ] {
+        let body = prism::<f64>(&profile, 1.0, tol()).body;
+        let (words, touches) = arm(&body);
+        assert_eq!(words, vec![], "{label}");
+        assert!(touches.len() >= 2, "{label}: one a cap: {touches:?}");
+        let found = crate::validate_pseudomanifold(&body, &Default::default(), tol())
+            .expect_err("unrecorded touches");
+        let found: Vec<_> = found
+            .iter()
+            .filter_map(|e| match e {
+                ValidationError::UnrecordedContact { contact, .. } => Some(contact),
+                _ => None,
+            })
+            .collect();
+        for touch in &touches {
+            assert!(found.contains(&touch), "{label}: {touch:?} among {found:?}");
+        }
+    }
+}

@@ -18,6 +18,7 @@
 use crate::clearance::{Budgets, Embedding, EngineRefusal, StrangerPart, Which};
 use crate::construction::FaceSurface;
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
+use crate::validate::ConstructionFacts;
 use crate::{EdgeKey, FaceKey, VertexKey};
 use geom_core::{Band, Point3, Real as _, Tol};
 use std::collections::BTreeMap;
@@ -340,7 +341,11 @@ fn budgets() -> Budgets {
 }
 
 /// What the door reads of `S` against `P`, and of the whole body, on
-/// tier 3's own facts: a body tier 3 refuses is no row here.
+/// tier 3's own facts: a body tier 3 refuses is no row here, but for one
+/// whose face stands within the band of itself (the L's end wall under
+/// its hanging vertex), which its self-meeting arm refuses first
+/// ([`ConstructionFacts::geometric_but_self_near`]) and no reading here
+/// calls embedded.
 fn read(what: &str, built: &Built) -> (Embedding, Embedding) {
     read_pair(what, built, ["S", "P"])
 }
@@ -348,13 +353,18 @@ fn read(what: &str, built: &Built) -> (Embedding, Embedding) {
 /// [`read`] of the pair `faces`.
 fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embedding) {
     let band = Band::linear(tol()).unwrap();
-    let geometric = crate::geometric(&built.body, tol())
+    let (geometric, near) = ConstructionFacts::geometric_but_self_near(&built.body, tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3 passes: {e:?}"));
     let pair = faces.map(|name| built.faces[name]).to_vec();
     let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
+    let whole = crate::clearance::embedded(&geometric, all, band, budgets()).verdict;
+    assert!(
+        near.is_empty() || !matches!(whole, Embedding::Embedded),
+        "{what}: embedded, and tier 3 refuses it: {near:?}"
+    );
     (
         crate::clearance::embedded(&geometric, pair, band, budgets()).verdict,
-        crate::clearance::embedded(&geometric, all, band, budgets()).verdict,
+        whole,
     )
 }
 
@@ -376,7 +386,7 @@ fn refuses_at_the_edge(verdict: &Embedding, built: &Built, meant: InBand) -> boo
 #[test]
 fn the_engine_names_a_part_in_the_band_of_the_ls_pair() {
     let built = the_l(in_band(), POSES[0]);
-    let geometric = crate::geometric(&built.body, tol())
+    let (geometric, _) = ConstructionFacts::geometric_but_self_near(&built.body, tol())
         .unwrap_or_else(|e| panic!("the L: tier 3 passes: {e:?}"));
     let pair = ["S", "P"].map(|name| built.faces[name]).to_vec();
     let band = Band::linear(tol()).unwrap();

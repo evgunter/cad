@@ -90,41 +90,54 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
     out
 }
 
-/// **The coincidences tier 3 handed on that no record backs**
-/// (`[topology.tiers]` item 3): each pair of edges leaving a vertex along
-/// one carrier ([`crate::rest_facts::Coincident`]) that no edge–edge
-/// record backs (`recorded`, every recorded pair), as the census names
-/// an overlap it finds
-/// unrecorded, witnessed at the vertex. Shared bounds back nothing: two
-/// edges between the same two point keys are owed their record. A pair a
-/// record backs is the confirmation's ([`confirm_only`]), which reads its
-/// two wedges.
-pub(crate) fn unbacked<T: geom_core::Real>(
-    body: &Body<T>,
-    coincident: &[crate::rest_facts::Coincident],
-    recorded: &[(crate::EdgeKey, crate::EdgeKey)],
-) -> Vec<ValidationError> {
-    coincident
-        .iter()
-        .filter(|c| {
-            let [a, b] = c.edges;
-            !recorded
+/// **The pairs of cells a body's records state**, of the three kinds tier
+/// 3 hands on.
+pub(crate) struct RecordedPairs {
+    pub(crate) vertex_vertex: Vec<(crate::VertexKey, crate::VertexKey)>,
+    pub(crate) vertex_edge: Vec<(crate::VertexKey, crate::EdgeKey)>,
+    pub(crate) edge_edge: Vec<(crate::EdgeKey, crate::EdgeKey)>,
+}
+
+impl RecordedPairs {
+    /// Whether a record states the two cells of `contact`.
+    fn states(&self, contact: &super::CensusContact) -> bool {
+        use super::CensusContact as C;
+        match *contact {
+            C::VertexVertex { a, b } => self
+                .vertex_vertex
                 .iter()
-                .any(|&(x, y)| super::ordered(x, y) == [a, b])
-        })
-        .map(|c| {
-            let [a, b] = c.edges;
-            let Some(vertex) = body.get_vertex(c.vertex) else {
-                unreachable!(
-                    "tier 3 handed on a coincidence at {:?}, which the body it read does not hold",
-                    c.vertex
-                )
-            };
-            ValidationError::UnrecordedContact {
-                contact: super::CensusContact::EdgeEdgeOverlap { a, b },
-                witness: super::witness(body.point_of(c.vertex, vertex)),
-                margin: None,
-            }
+                .any(|&pair| pair == (a, b) || pair == (b, a)),
+            C::VertexOnEdge { vertex, edge } => self.vertex_edge.contains(&(vertex, edge)),
+            C::EdgeEdgeCross { a, b, .. } | C::EdgeEdgeOverlap { a, b } => self
+                .edge_edge
+                .iter()
+                .any(|&(x, y)| super::ordered(x, y) == super::ordered(a, b)),
+            ref other => unreachable!("tier 3 hands on no {other:?}"),
+        }
+    }
+}
+
+/// **The meetings tier 3 handed on that no record backs**
+/// (`[topology.tiers]` item 3), as the census names a meeting it finds
+/// unrecorded:
+/// each ([`crate::rest_facts::SelfTouch`]) that no record of its two
+/// cells backs, an overlap's an edge–edge one.
+///
+/// Shared bounds back nothing: two edges between the same two point keys
+/// are owed their record. A pair a record backs is the confirmation's
+/// ([`confirm_only`]), which reads a coincidence's two wedges.
+pub(crate) fn unbacked(
+    handed: crate::rest_facts::Coincidences,
+    recorded: &RecordedPairs,
+) -> Vec<ValidationError> {
+    handed
+        .into_touches()
+        .into_iter()
+        .filter(|touch| !recorded.states(&touch.contact))
+        .map(|touch| ValidationError::UnrecordedContact {
+            contact: touch.contact,
+            witness: touch.witness,
+            margin: None,
         })
         .collect()
 }
@@ -326,6 +339,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingPairNestingUndecided { .. }
         | ValidationError::PinchCornerCrossed { .. }
         | ValidationError::PinchCornerEscalated { .. }
+        | ValidationError::LoopCrossesItself { .. }
+        | ValidationError::LoopSelfMeetingUndecided { .. }
         | ValidationError::TiedVertexUnread { .. }
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }

@@ -38,7 +38,7 @@ whose ruling decides whether that silent pass stands.
 
 PR 8844's reviewers built the row. It is the prism with a sliver corner
 at an in-band angle (R2's fixture), pinned as
-`a_doubled_line_does_not_revert::a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_angle`.
+`a_doubled_line_does_not_revert::a_sliver_corner_refuses_unrecorded_on_one_line_and_undecided_at_an_in_band_angle`.
 It is red under M10, where the census's line reading is dropped and the
 in-band corner is handed on and refused. Whether that pair's silent pass
 is legal is

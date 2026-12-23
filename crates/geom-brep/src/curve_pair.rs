@@ -51,12 +51,14 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
+mod beside;
 pub mod on_surface;
 mod polish;
 pub mod pose;
 pub mod span;
 mod walk;
 
+pub use beside::apart_past_ends;
 pub use pose::{Candidate, Pose, PoseRefusal, Sense, WindowBound, WindowSpans, pose};
 pub use span::{
     AtFoot, EndRun, GapMeter, Hit, Joins, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd,

@@ -6476,25 +6476,26 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **Whether pass 5 reads line edges `a` and `b` overlapping along a
-/// length**: [`parallel_overlap`], the reading pass 5 and
+/// **Where pass 5 reads line edges `a` and `b` overlapping along a
+/// length**, the middle of their run: [`parallel_overlap`], the reading pass 5 and
 /// [`collinear_overlaps`] make of a pair, read in key order
 /// ([`ordered`]) so it answers one way for the pair whichever is named
 /// first. It is meaningful only beside a decided sense: two edges near
 /// the band's length read parallel at any angle, so tier 3 asks it only
 /// of two straight sides already decided to leave their vertex the same
 /// way (`crate::tied_vertex::tied_vertex_errors`). A reading that
-/// escalates, or an edge that is not a line, is `false`.
-pub(crate) fn line_overlap<T: Decide>(body: &Body<T>, a: EdgeKey, b: EdgeKey, band: Band) -> bool {
+/// escalates, or an edge that is not a line, is `None`.
+pub(crate) fn line_overlap<T: Decide>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> Option<Point3<T>> {
     let [a, b] = ordered(a, b);
     let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
-    let (Some(ea), Some(eb)) = (line(a), line(b)) else {
-        return false;
-    };
-    matches!(
-        parallel_overlap(&ea, &eb, band, &mut Vec::new()),
-        Some(Some(_))
-    )
+    let (ea, eb) = (line(a)?, line(b)?);
+    let ((lo, hi), _) = parallel_overlap(&ea, &eb, band, &mut Vec::new())??;
+    Some(ea.p0 + ea.dir.get() * geom::mid_param(lo, hi))
 }
 
 /// **Where pass 5′ reads `a` and `b` overlapping along one curve**: the
@@ -9775,10 +9776,11 @@ enum Recorded {
 
 mod confirm_only;
 mod curved;
+pub(crate) use curved::{meet_unlogged_past, meeting_unread};
 mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
-pub(crate) use confirm_only::{Confirmation, confirm_only, unbacked};
+pub(crate) use confirm_only::{Confirmation, RecordedPairs, confirm_only, unbacked};
 pub(crate) use curved::{EdgeSpan, edge_span};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;

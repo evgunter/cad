@@ -3630,3 +3630,89 @@ fn a_segment_across_both_branches_of_an_ellipse_is_never_read_as_one_meeting() {
         }
     }
 }
+
+/// **Two spans stand apart past an end they share**
+/// ([`super::apart_past_ends`]) where the only stretch in band is beside
+/// it. Two arcs from one point that near each other again far from it, in
+/// band there, do not. Two arcs in band of each other along from the
+/// point they share and apart past that do. Neither does where the end is
+/// not named, and a short lune in band from one shared end to the other
+/// does not. `meet` refuses the first two.
+#[test]
+fn two_spans_stand_apart_past_a_shared_end() {
+    use super::SpanEnd::{Start, Stop};
+    use super::apart_past_ends;
+    let normal = Vec3::new(0.0, 0.0, 1.0);
+    let ellipse = |y: f64, a: f64, b: f64| flat_ellipse([0.0, y], [1.0, 0.0], a, b);
+    let circle = |y: f64, r: f64| circle([0.0, y, 0.0], [0.0, 0.0, 1.0], r);
+    let read = |a: &Carried, b: &Carried| {
+        let (a, b) = (Span::new(&a.0, a.1), Span::new(&b.0, b.1));
+        assert!(meet(&a, &b, band()).is_err(), "in band somewhere");
+        assert!(
+            !apart_past_ends(&a, &b, &[], normal, band()),
+            "no end named"
+        );
+        let past = apart_past_ends(&a, &b, &[(Start, Start)], normal, band());
+        assert_eq!(
+            past,
+            apart_past_ends(&b, &a, &[(Start, Start)], normal, band())
+        );
+        past
+    };
+
+    // `x²/4 + y² = 1` and the circle of radius 2 whose top stands `rise`
+    // over the ellipse's at `(0, 1)`, both from their lower meeting.
+    for rise in [3e-9_f64, -3e-9] {
+        let c = rise - 1.0;
+        // `4(1 − y²) = 4 − (y − c)²`, the lower root.
+        let y = (-2.0 * c - 4.0 * c.abs()) / 6.0;
+        let x = 2.0 * (1.0 - y * y).sqrt();
+        let own = (ellipse(0.0, 2.0, 1.0), (y.atan2(x / 2.0), 2.0));
+        let round = (circle(c, 2.0), ((y - c).atan2(x), 2.0));
+        assert!(!read(&own, &round), "rise {rise}: the far place");
+    }
+
+    // The ellipse of semi-axes 10 and 1 from the end of its minor axis,
+    // and a circle curving `1e-8` more, in band of it for 0.02 or more.
+    let from = 1.5 * PI;
+    let own = (ellipse(1.0, 10.0, 1.0), (from, from + 0.5));
+    let r = 1.0 / (0.01 + 1e-8);
+    let round = (circle(r, r), (from, from + 0.05));
+    assert!(read(&own, &round), "only beside the shared end");
+
+    // An arc of the unit circle over its chord, its sagitta `s²/2`.
+    let lune = |s: f64| {
+        let round = (circle(0.0, 1.0), (-s, s));
+        let (p, q) = (round.0.eval(-s), round.0.eval(s));
+        let along = q - p;
+        let chord = line([p.x, p.y, p.z], [along.x, along.y, along.z]);
+        let (a, b) = (
+            Span::new(&round.0, round.1),
+            Span::new(&chord, (0.0, (q - p).norm())),
+        );
+        apart_past_ends(&a, &b, &[(Start, Start), (Stop, Stop)], normal, band())
+    };
+    assert!(lune(1e-3), "a lune wider than the band");
+    assert!(!lune(1e-4), "one in band throughout");
+
+    // The `x` axis from the origin, and a circle that leaves it there,
+    // rises `deep` over it and crosses back before the cut. No share of
+    // that stretch is two escalations off either way.
+    let lobe = |deep: f64| {
+        let x = (2.0 * deep).sqrt();
+        let round = circle(deep - 1.0, 1.0);
+        let round = (Curve3::clone(&round), (PI / 2.0 + x - 0.5, PI / 2.0 + x));
+        let p = round.0.eval(round.1.1);
+        let axis = line([p.x, p.y, 0.0], [1.0, 0.0, 0.0]);
+        let (a, b) = (Span::new(&round.0, round.1), Span::new(&axis, (0.0, 0.5)));
+        let past = apart_past_ends(&a, &b, &[(Stop, Start)], normal, band());
+        assert_eq!(
+            past,
+            apart_past_ends(&b, &a, &[(Start, Stop)], normal, band())
+        );
+        past
+    };
+    let e = band().escalate();
+    assert!(lobe(0.3 * e), "a crossing back less than the band deep");
+    assert!(!lobe(1.7 * e), "one past the band, seen by no cut");
+}

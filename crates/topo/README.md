@@ -46,7 +46,7 @@ Each module's header has its own rules and what it does not do yet.
 |---|---|
 | Arenas, entities, provenance | `body.rs`, `entity.rs`, `geometry.rs`, `provenance.rs`, `live.rs`, `unresolved.rs` (a key that names nothing) |
 | Euler operators | `euler.rs`, `euler_kill.rs`, `euler_ring.rs`, `strut.rs`, `split.rs`, `movefac.rs`, `revert.rs`, `attach.rs` |
-| Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs` |
+| Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs`, `loop_crossing.rs` (a planar face's boundary against itself) |
 | Contact at rest | `census.rs`, `contact.rs` (the vocabulary) |
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
@@ -542,7 +542,12 @@ promises. Here is how each is checked.
   whether a vertex is there
   (`geom_brep::chart_singularity::vertex_at_singular_point`), and STEP
   import goes through it too.
-- **A face is one region** (`one_region.rs`).
+- **A face is one region** (`one_region.rs`), so no loop of a planar face
+  crosses itself (`loop_crossing.rs`). Where one only touches itself,
+  tier 3 hands the touch to the gate, which refuses it
+  (`UnrecordedContact`) where no record of its two cells is handed over.
+  *Not yet*: a spiric, spline or periodic edge, or a curved face
+  (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read
@@ -560,8 +565,8 @@ yet*, against that:
 - a record of a kind that the census has no reading for is held on its
   citation alone, a false one included
   (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`);
-- no gate looks for a touch that no record names, so a body handed no
-  record is finished at tier 3
+- a gate asks for the record of only the touches that tier 3 hands it,
+  so any other touch that no record names is finished at tier 3
   (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
   It waits on the census, which cannot yet read shapes that the
   operations build

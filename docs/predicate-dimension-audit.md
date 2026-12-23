@@ -2431,8 +2431,10 @@ Flagged, NOT fixed here (dispositions):
 
 - **F54** (added by HELDRECORDS' census-log unit) every verdict
   `geom_brep::curve_pair::meet` takes where the census reads two
-  spans' meetings: `topo/src/census/curved.rs` `meet_unlogged`, the
-  census's one door to `meet`. Its callers: the curved edge–edge
+  spans' meetings: `topo/src/census/curved.rs` `meet_unlogged_past`,
+  topo's one door to `meet` off the log. Tier 3's self-meeting arm
+  (`topo/src/loop_crossing.rs`, check 9) calls it directly; the census's
+  callers go through `meet_unlogged`: the curved edge–edge
   reading (`interior_meeting`), which serves pass 5′'s sweep, the
   confirm of a curved edge–edge record, and `curved_overlap`, which ∖
   reads for an unjoined coincidence (`boolean/ops.rs`
@@ -2497,11 +2499,23 @@ Flagged, NOT fixed here (dispositions):
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`; the
   general rule is CPAIR's row).
 
+  **Tier 3's arm on two edges of one loop** drops a refusal's
+  escalations where the refusal is about a point they share alone. Two edges
+  leaving one corner stand within the band of each other there on every
+  face, and the corner arm reads how they leave it. So where the two
+  stand more than the escalation apart everywhere past that stretch
+  (`curve_pair::apart_past_ends`, whose own verdicts are off the log
+  with the meeting's), or everywhere where they share no point, the
+  refusal is no finding, and no answer rests on it. Anywhere else it is
+  the finding `LoopSelfMeetingUndecided`, and its escalations stay.
+
   The margins and their dimensions are `curve_pair`'s own rows.
-  **Carried as `k_stats::unlogged_but_escalations("F54", .., Result::is_err)`**. Not
+  **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** given
+  the refusal, where the reader rests an answer on it. Not
   a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `census::curved::tests::the_census_reads_a_curved_meeting_off_the_log`
-  and `an_undecided_meeting_reaches_the_log_as_an_escalation`;
+  and `an_undecided_meeting_reaches_the_log_as_an_escalation`, and
+  `loop_crossing_rows::a_corners_two_arcs_meeting_again_at_interval`;
   `geom-core` `k_stats::tests::a_route_scope_forwards_a_refusals_escalations_and_drops_its_verdicts`;
   `editor-core` `witness_premises_rows`.
 
