@@ -18,8 +18,7 @@ use crate::session::refuse::Step;
 #[derive(Clone, Copy, Debug)]
 struct Typing {
     field: egui::Id,
-    /// Whether it was handed anything typed ([`handed`]) since its last
-    /// undo or redo.
+    /// Whether it was handed anything typed ([`handed`]).
     typed: bool,
 }
 
@@ -72,9 +71,9 @@ pub(crate) fn between_frames(ctx: &egui::Context) {
     });
 }
 
-/// **What the frame about to begin hands the field with the keyboard**:
-/// `stepped` where `events` starts with an undo or a redo of its own.
-pub(crate) fn handed(ctx: &egui::Context, events: &[egui::Event], stepped: bool) {
+/// **What the frame about to begin hands the field with the keyboard**, for
+/// [`holds_text`].
+pub(crate) fn handed(ctx: &egui::Context, events: &[egui::Event]) {
     let typing = events.iter().any(|event| {
         matches!(
             event,
@@ -91,7 +90,7 @@ pub(crate) fn handed(ctx: &egui::Context, events: &[egui::Event], stepped: bool)
     });
     ctx.data_mut(|data| {
         if let Some(mut was) = data.get_temp::<Typing>(home()) {
-            was.typed = typing || (was.typed && !stepped);
+            was.typed |= typing;
             data.insert_temp(home(), was);
         }
     });

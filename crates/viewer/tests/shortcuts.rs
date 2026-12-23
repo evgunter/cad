@@ -360,13 +360,17 @@ fn a_redo_with_nothing_to_put_back_says_so() {
     assert_eq!(at(&d), steps - 1, "{}", d.dump());
     press(&mut d, SHIFTED, Key::Z);
     assert_eq!(at(&d), steps, "{}", d.dump());
-    // A field opened, and its caret moved, and nothing typed.
+    // A field opened, and its caret just moved, and nothing typed.
+    into_the_distance(&mut d, "0.003 m");
+    d.type_text("37 mm").expect("settles");
+    press(&mut d, Modifiers::NONE, Key::Enter);
     press(&mut d, Modifiers::COMMAND, Key::Z);
-    click(&mut d, "New…");
-    assert!(d.focused().is_some(), "{}", d.dump());
-    press(&mut d, Modifiers::NONE, Key::ArrowLeft);
-    press(&mut d, SHIFTED, Key::Z);
     assert_eq!(at(&d), steps, "{}", d.dump());
+    into_the_distance(&mut d, "0.003 m");
+    d.step(vec![event(Key::ArrowLeft, Modifiers::NONE, true)]);
+    d.step(tap(Key::Z, SHIFTED).to_vec());
+    d.settle().expect("settles");
+    assert_eq!(at(&d), steps + 1, "{}", d.dump());
 }
 
 /// **A field opened on an expression has nothing of its own to undo**:
