@@ -1885,9 +1885,8 @@ pub(crate) fn slot_field_key(node: RecipeNodeId, slot: pncad::document::SlotId) 
 /// keyboard edit opens on where that is not what the field shows (a
 /// driven slot's expression, [`OpenEdit::seed`]). `dimension` is what turns
 /// a typed number into the value the vocabulary's number door carries,
-/// and a typed number it refuses is the frame's news: its
-/// [`crate::session::Refusal`] goes onto `notices`, since there is no
-/// operation for it to ride on.
+/// and a typed number it refuses goes to the text door, which refuses
+/// it in the dimension's words and so keeps it in the field.
 ///
 /// # Text the field itself produced is not an edit
 ///
@@ -1974,7 +1973,6 @@ pub(crate) fn value_field_ops<Op>(
     gesture: GestureVocabulary<impl Fn(f64) -> Op, Op>,
     doors: FieldVocabulary<impl Fn(props::SlotValue) -> Op, impl Fn(String) -> Op>,
     ops: &mut Vec<Op>,
-    notices: &mut Vec<crate::frame::Message>,
 ) -> Option<egui::Response> {
     let FieldShowing {
         name,
@@ -2175,7 +2173,7 @@ pub(crate) fn value_field_ops<Op>(
                     .is_some_and(|seed| props::echoed(text, seed)))
     };
     let handed = match (typed.into_inner(), &open) {
-        (Some((text, edit)), Some(open)) if !own(&text, open) => Some(edit),
+        (Some((text, edit)), Some(open)) if !own(&text, open) => Some((text, edit)),
         _ => None,
     };
     if widget.has_focus() {
@@ -2191,31 +2189,25 @@ pub(crate) fn value_field_ops<Op>(
         ui.data_mut(|data| data.remove::<OpenEdit>(id));
     }
     match handed {
-        // **A number the dimension cannot carry is not an edit, and
-        // it is news.** A `Count` field takes `inf` and `NaN` from its
-        // parser like any other (`props::field_edit`), and
-        // `props::SlotValue::of` is where that stops being a value —
-        // so there is nothing for the number door to carry and the
-        // field keeps what the document says it holds. The refusal is
-        // the one a DRAG of the same value gets from the session's
-        // gesture door, `crate::session::Refusal::Dimension` over the
-        // same `SlotValue::of`, and it reaches the line through the
-        // same `crate::frame::refusal_message`: no operation can carry
-        // a value that never became one, so it goes onto the frame's
-        // notices instead.
-        Some(props::FieldEdit::Number(written)) => {
-            match props::SlotValue::of(dimension, over.canonical_of(written)) {
-                Ok(value) => ops.push((doors.number)(value)),
-                Err(error) => notices.push(crate::frame::refusal_message_untargeted(
-                    &crate::session::Refusal::Dimension(error),
-                )),
-            }
+        // A number the dimension cannot carry has no value for the
+        // number door, so it goes as the text it is: the text door
+        // refuses it in the same words ([`props::number_fault`]), and
+        // its refusal is what keeps the text in the field.
+        Some((text, props::FieldEdit::Number(written))) => {
+            ops.push(
+                match props::SlotValue::of(dimension, over.canonical_of(written)) {
+                    Ok(value) if props::number_fault(dimension, &text).is_none() => {
+                        (doors.number)(value)
+                    }
+                    Ok(_) | Err(_) => (doors.text)(text.trim().to_owned()),
+                },
+            );
         }
-        Some(props::FieldEdit::Expression(text)) => ops.push((doors.text)(text)),
+        Some((_, props::FieldEdit::Expression(text))) => ops.push((doors.text)(text)),
         // An emptied field is not an edit: there is no value it could
         // mean, and blanking a field is not a way to delete anything
         // in this vocabulary.
-        Some(props::FieldEdit::Empty) | None => {}
+        Some((_, props::FieldEdit::Empty)) | None => {}
     }
     Some(widget)
 }
@@ -5771,10 +5763,8 @@ mod value_field_tests {
         /// Every text the last frame painted
         /// (`super::field_tests::painted_texts`).
         texts: Vec<String>,
-        /// Every notice the frames of this gesture put on the frame's
-        /// list, in order — what reaches the line with no operation
-        /// under it.
-        notices: Vec<crate::frame::Message>,
+        /// Each entry the dimension refused, in order.
+        refused: Vec<(SessionOp, Refusal)>,
     }
 
     impl Row {
@@ -5802,7 +5792,7 @@ mod value_field_tests {
                 emitted: Vec::new(),
                 landed: Vec::new(),
                 texts: Vec::new(),
-                notices: Vec::new(),
+                refused: Vec::new(),
             }
         }
 
@@ -5842,7 +5832,7 @@ mod value_field_tests {
                 emitted: Vec::new(),
                 landed: Vec::new(),
                 texts: Vec::new(),
-                notices: Vec::new(),
+                refused: Vec::new(),
             }
         }
 
@@ -5995,7 +5985,6 @@ mod value_field_tests {
             let field = self.field();
             let subject = self.subject.clone();
             let mut ops = Vec::new();
-            let mut notices = Vec::new();
             let rect = &mut self.rect;
             let mut output = ctx.run_ui(input, |ui| {
                 let showing = field.clone();
@@ -6007,7 +5996,6 @@ mod value_field_tests {
                         value_gesture(ValueGestureName::Variable(*var)),
                         crate::pane::properties::variable_doors(*var),
                         &mut ops,
-                        &mut notices,
                     ),
                     Subject::Slot { node, slot } => value_field_ops(
                         ui,
@@ -6019,23 +6007,24 @@ mod value_field_tests {
                         }),
                         crate::pane::properties::slot_doors(*node, *slot),
                         &mut ops,
-                        &mut notices,
                     ),
                 };
                 *rect = ui.min_rect();
             });
             self.texts = super::field_tests::painted_texts(&output.shapes);
             output.textures_delta.clear();
-            self.notices.extend(notices);
             for op in ops {
                 self.emitted.push(op.clone());
                 let outcome = self.session.perform(op.clone());
-                // The harness drives the paths a row can DRIVE: every
-                // refusal this field can reach (a drag over a driven
-                // slot, an unparseable text) is a path `Row` cannot
-                // hold, because a refused frame stops here. Those stay
-                // with `tests/panel_edits.rs`, which reads them at the
-                // session door.
+                if let Some(refusal @ Refusal::Dimension(_)) = outcome.refusal {
+                    self.refused.push((op, refusal));
+                    continue;
+                }
+                // Any other refusal this field can reach (a drag over a
+                // driven slot, an unparseable text) is a path `Row`
+                // cannot hold, because a refused frame stops here.
+                // Those stay with `tests/panel_edits.rs`, which reads
+                // them at the session door.
                 assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
                 if !outcome.committed.is_empty() {
                     self.landed.push(op);
@@ -6144,9 +6133,9 @@ mod value_field_tests {
     ///
     /// `inf` reads as a number on purpose (`props::field_edit`), so
     /// that the refusal downstream names the problem:
-    /// `props::SlotValue::of` refuses it, no operation is emitted, and
-    /// the document does not move. What the typed route owes is the
-    /// line the drag route already gets — the session's gesture door
+    /// `props::SlotValue::of` refuses it, it goes to the text door as
+    /// typed, and the document does not move. The typed route owes the
+    /// line the drag route gets — the session's gesture door
     /// refusing the same value [`Refusal::Dimension`].
     ///
     /// Held three ways, so no two of them can be wrong together: the
@@ -6162,19 +6151,22 @@ mod value_field_tests {
         row.frame(vec![egui::Event::Text("inf".to_owned())]);
         row.click_away();
         let typed_ops = row.taken();
-        assert!(
-            typed_ops.is_empty(),
-            "a value the slot cannot carry is not an edit: {typed_ops:?}"
-        );
         assert_eq!(row.session.history().len(), before, "and nothing lands");
         assert_eq!(row.showing().0, 2.0, "and the field keeps the count");
-        let typed = frame::frame_status_untargeted(&row.notices, &typed_ops, None);
+        let [(op, refusal)] = &row.refused[..] else {
+            panic!("refused once: {:?}", row.refused);
+        };
+        assert!(
+            matches!(op, SessionOp::SetSlotExpression { text, .. } if text == "inf"),
+            "the text goes as it was typed: {op:?}"
+        );
+        assert!(refusal.keeps_text(), "and its field keeps it");
+        let typed = frame::frame_status_untargeted(&[], &typed_ops, Some(refusal));
         let RankedVerdict::Show(said) = &typed else {
             panic!("the typed refusal reaches the line: {typed:?}");
         };
         assert_eq!(said.text(), "a literal value must be finite");
         assert_eq!(said.subject(), frame::Subject::Document);
-        assert_eq!(row.notices.len(), 1, "said once: {:?}", row.notices);
 
         let Subject::Slot { node, slot } = row.subject.clone() else {
             panic!("the row is a slot row");

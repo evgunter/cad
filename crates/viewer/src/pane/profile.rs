@@ -297,7 +297,6 @@ fn held_field(
             text: HeldAct::Text,
         },
         &mut acts,
-        notices,
     );
     let mut typed = None;
     for act in acts {

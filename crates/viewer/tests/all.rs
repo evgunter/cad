@@ -160,6 +160,8 @@ mod leaving_review;
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
 mod mate_kinds;
+#[path = "measure_faces.rs"]
+mod measure_faces;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
 #[path = "named_press.rs"]
@@ -180,6 +182,8 @@ mod re_pick_holds_its_read;
 mod review_10098;
 #[path = "review_10098_reads.rs"]
 mod review_10098_reads;
+#[path = "review_10145.rs"]
+mod review_10145;
 #[path = "review_9783.rs"]
 mod review_9783;
 #[path = "review_9783_delta.rs"]

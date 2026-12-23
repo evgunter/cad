@@ -13,6 +13,7 @@ use std::path::Path;
 use eframe::egui;
 use eframe::egui::accesskit::Role;
 use viewer::app::drive::{Control, Driver, Landed};
+use viewer::session::Hovered;
 
 use crate::common;
 use crate::product_door_words::driven::long_named;
@@ -460,6 +461,114 @@ fn no_reading_or_offer_cuts_a_control() {
     read += more;
     bad.extend(cut);
     assert_eq!(read, 10, "readings");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// Clicks, in the picture, a face that `is` answers for.
+fn pick(driver: &mut Driver, is: impl Fn(&str) -> bool) {
+    for (x, y) in (1..20).flat_map(|x| (3..17).map(move |y| (x, y))) {
+        let (x, y) = (x as f32 / 20.0, y as f32 / 20.0);
+        let at = driver.in_viewport(x, y).expect("the viewport");
+        driver.move_to(at);
+        driver.step(Vec::new());
+        let Some(Hovered::Face(face)) = driver.session().hover() else {
+            continue;
+        };
+        let name = format!("{:?}", face.name);
+        if is(&name) {
+            driver
+                .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+                .expect("picked");
+            driver.settle().expect("settles");
+            return;
+        }
+    }
+    panic!("no such face is seen")
+}
+
+/// Turns the picture over.
+fn turn_over(driver: &mut Driver) {
+    let from = driver.in_viewport(0.5, 0.9).expect("the viewport");
+    for _ in 0..4 {
+        let to = from - egui::vec2(0.0, 300.0);
+        driver
+            .drag(
+                from,
+                to,
+                egui::PointerButton::Middle,
+                egui::Modifiers::NONE,
+                10,
+            )
+            .expect("turns");
+    }
+}
+
+/// **A tool is whole with what its picks make it say**: the measures two
+/// faces rule out, greyed; what a gap through a wall is; and that a curved
+/// face is no plane. Those words are whole too.
+///
+/// *Breaks if* such a line, or the row it stands under, is laid out past
+/// the pane.
+#[test]
+fn no_line_about_a_pick_cuts_a_control() {
+    let tol = pncad::tolerance::witness();
+    let mut bad = Vec::new();
+    let mut walk = |driver: &mut Driver, words: &str| {
+        for width in WIDTHS {
+            driver.resize(egui::vec2(width, 2400.0));
+            driver.settle().expect("settles");
+            let said: Vec<Landed> = (driver.screen().iter())
+                .filter(|run| run.text.replace('\n', " ").contains(words))
+                .cloned()
+                .collect();
+            assert!(!said.is_empty(), "{words} {width}: {}", driver.dump());
+            for run in &said {
+                if is_cut(driver, run) {
+                    bad.push(format!("{width}: {:?} is cut", run.text));
+                }
+            }
+            let cut = cut_controls(driver, &mut BTreeSet::new());
+            bad.extend(cut.into_iter().map(|cut| format!("{words} {width}: {cut}")));
+        }
+        driver.resize(egui::vec2(1600.0, 1200.0));
+        driver.settle().expect("settles");
+    };
+    let blocks = |label: &str| {
+        let (doc, _, _) = viewer::test_support::two_blocks_apart(tol);
+        let prefs = common::tempdir(label).join("prefs.toml");
+        let mut driver = Driver::start_on(prefs, tol, Some(doc)).expect("starts");
+        driver.resize(egui::vec2(1600.0, 1200.0));
+        driver.settle().expect("settles");
+        click(&mut driver, "Require");
+        click(&mut driver, "Assertion tool…");
+        click(&mut driver, "gap");
+        driver
+    };
+    // A top and a wall beside it have no gap.
+    let mut driver = blocks("narrow-refused");
+    pick(&mut driver, |name| name.contains("Cap(End)"));
+    pick(&mut driver, |name| !name.contains("Cap("));
+    let gap = driver.find("gap", 0).expect("the measure");
+    assert!(driver.disabled_at(gap), "{}", driver.dump());
+    walk(&mut driver, "inserted at least contact");
+    // A top and the bottom under it look away from each other.
+    let mut driver = blocks("narrow-note");
+    pick(&mut driver, |name| name.contains("Cap(End)"));
+    turn_over(&mut driver);
+    pick(&mut driver, |name| name.contains("Cap(Start)"));
+    walk(&mut driver, "This gap is negative");
+    // A ring's body, then its curved face for the plane of a split.
+    let ring = common::tempdir("narrow-curved").join("ring.pncad");
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    std::fs::copy(here.join("tests/gallery_ring.pncad"), &ring).expect("copied");
+    let mut driver = opened(Some(&ring), 1280.0);
+    driver.resize(egui::vec2(1600.0, 1200.0));
+    driver.settle().expect("settles");
+    click(&mut driver, "Combine");
+    click(&mut driver, "Split tool…");
+    pick(&mut driver, |_| true);
+    pick(&mut driver, |_| true);
+    walk(&mut driver, "a curved face has no plane");
     assert!(bad.is_empty(), "{bad:#?}");
 }
 

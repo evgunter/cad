@@ -400,6 +400,12 @@ impl ViewerBehavior<'_> {
             *self.notation,
             &|lead| self.leaving_loses(lead.way()),
         );
+        // Under the status that shows the number it is about.
+        super::hold::block(ui, ("gap note", node), |ui| {
+            if let Some(note) = self.session.gap_note(node) {
+                crate::widgets::message_toned(ui, note, &self.theme, frame::Tone::Advisory);
+            }
+        });
         // Always a block, empty where there is nothing to say
         // (`pane::hold`).
         super::hold::block(ui, ("requirement unlit", node), |ui| {
