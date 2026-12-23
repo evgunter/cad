@@ -382,18 +382,31 @@ impl Line {
     }
 }
 
-/// **An arrow along `points`, drawn**: its line in the style its class
-/// reads in ([`Line::of`]), and a head at the reader's end.
+/// **An arrow along `points`, drawn where `seen` shows it**: its line in
+/// the style its class reads in ([`Line::of`]), and a head at the
+/// reader's end. A dash or a dot is a shape of its own, so a line has
+/// only those that `seen` meets, each where the whole line has it: what
+/// an arrow costs is what of it is on the canvas, however long it is.
 pub(crate) fn arrow_shapes(
     points: &[egui::Pos2],
     class: ArrowClass,
     stroke: egui::Stroke,
     zoom: f32,
+    seen: egui::Rect,
 ) -> Vec<egui::Shape> {
+    // The widest a mark reaches from the line it is on: the head's side.
+    let seen = seen.expand(7.0 * zoom + stroke.width);
+    if !egui::Rect::from_points(points).intersects(seen) {
+        return Vec::new();
+    }
     let mut shapes = match Line::of(class) {
         Line::Solid => vec![egui::Shape::line(points.to_vec(), stroke)],
-        Line::Dashed => egui::Shape::dashed_line(points, stroke, 6.0 * zoom, 4.0 * zoom),
-        Line::Dotted => egui::Shape::dotted_line(points, stroke.color, 5.0 * zoom, stroke.width),
+        Line::Dashed => marks_along(points, seen, 10.0 * zoom, 6.0 * zoom)
+            .map(|dash| egui::Shape::line_segment(dash, stroke))
+            .collect(),
+        Line::Dotted => marks_along(points, seen, 5.0 * zoom, 0.0)
+            .map(|[dot, _]| egui::Shape::circle_filled(dot, stroke.width, stroke.color))
+            .collect(),
     };
     if let [.., from, to] = points {
         let along = (*to - *from).normalized();
@@ -407,6 +420,61 @@ pub(crate) fn arrow_shapes(
         ));
     }
     shapes
+}
+
+/// **The marks along `path` that `seen` meets**: a mark `length` long at
+/// every `period` from the path's start, cut in two where it turns a
+/// corner. Where a mark sits is counted from the path's start, whatever
+/// of the path is seen, so no mark moves along its line as the canvas
+/// moves over it.
+fn marks_along(
+    path: &[egui::Pos2],
+    seen: egui::Rect,
+    period: f32,
+    length: f32,
+) -> impl Iterator<Item = [egui::Pos2; 2]> {
+    let mut walked = 0.0;
+    path.array_windows().flat_map(move |&[start, end]| {
+        let (from, along) = (walked, (end - start).length());
+        walked += along;
+        let seen = part_in(start, end, seen).filter(|_| along > 0.0);
+        let (first, last) = seen.map_or((0.0, -1.0), |(enters, leaves)| {
+            (
+                ((from + enters * along - length) / period).ceil().max(0.0),
+                ((from + leaves * along) / period).floor(),
+            )
+        });
+        let at = move |walked: f32| start + (end - start) * ((walked - from) / along);
+        core::iter::successors(Some(first), |mark| Some(mark + 1.0))
+            .take_while(move |&mark| mark <= last)
+            .map(move |mark| {
+                let begins = mark * period;
+                [begins.max(from), (begins + length).min(from + along)]
+            })
+            // A mark at the corner itself is the next stretch's.
+            .filter(move |[begins, _]| *begins < from + along)
+            .map(move |[begins, ends]| [at(begins), at(ends)])
+    })
+}
+
+/// The part of the segment from `start` to `end` inside `rect`, as the
+/// fractions of it where it enters and leaves; `None` where it misses.
+fn part_in(start: egui::Pos2, end: egui::Pos2, rect: egui::Rect) -> Option<(f32, f32)> {
+    let mut part = (0.0_f32, 1.0_f32);
+    for (from, to, least, most) in [
+        (start.x, end.x, rect.min.x, rect.max.x),
+        (start.y, end.y, rect.min.y, rect.max.y),
+    ] {
+        if from == to {
+            if !(least..=most).contains(&from) {
+                return None;
+            }
+            continue;
+        }
+        let (a, b) = ((least - from) / (to - from), (most - from) / (to - from));
+        part = (part.0.max(a.min(b)), part.1.min(a.max(b)));
+    }
+    (part.0 <= part.1).then_some(part)
 }
 
 /// **A status indicator's glyph**: filled for a node with a value,
@@ -661,7 +729,13 @@ pub(crate) fn draw_graph(
                 .iter()
                 .map(|&point| cam.screen(canvas.min, point))
                 .collect();
-            painter.extend(arrow_shapes(&points, arrow.class(), stroke, cam.zoom));
+            painter.extend(arrow_shapes(
+                &points,
+                arrow.class(),
+                stroke,
+                cam.zoom,
+                canvas,
+            ));
         }
     }
 
@@ -1026,7 +1100,7 @@ mod tests {
             (ArrowClass::Observed, Line::Dotted),
         ] {
             assert_eq!(Line::of(class), line, "{class:?}");
-            let shapes = arrow_shapes(&points, class, stroke, 1.0);
+            let shapes = arrow_shapes(&points, class, stroke, 1.0, egui::Rect::EVERYTHING);
             let open = shapes
                 .iter()
                 .filter(|s| matches!(s, egui::Shape::Path(p) if !p.closed))
@@ -1050,6 +1124,89 @@ mod tests {
             };
             assert_eq!((open, segments, dots), drawn, "{class:?} draws as {line:?}");
             assert_eq!(heads, 1, "{class:?} ends in one head");
+        }
+    }
+
+    /// **A line's dashes and dots are the whole line's, less those off
+    /// the canvas**: everything `epaint` draws of the line that the
+    /// canvas shows is drawn at the same place, on a canvas anywhere
+    /// over it. Red if a mark is counted from where the line enters the
+    /// canvas, or if the last mark before the edge is dropped.
+    #[test]
+    fn a_line_partly_on_the_canvas_keeps_its_marks_in_place() {
+        let points = [
+            egui::pos2(0.0, 0.0),
+            egui::pos2(0.0, 63.0),
+            egui::pos2(63.0, 120.0),
+            egui::pos2(63.0, 120.0),
+            egui::pos2(63.0, 400.0),
+        ];
+        let stroke = egui::Stroke::new(1.0, egui::Color32::WHITE);
+        let marks = |shapes: &[egui::Shape]| -> Vec<[egui::Pos2; 2]> {
+            shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::LineSegment { points, .. } => Some(*points),
+                    egui::Shape::Circle(dot) => Some([dot.center; 2]),
+                    _ => None,
+                })
+                .collect()
+        };
+        let near = |a: &[egui::Pos2; 2], b: &[egui::Pos2; 2]| {
+            a.iter().zip(b).all(|(a, b)| a.distance(*b) < 1e-3)
+        };
+        for class in [ArrowClass::Seat(SeatClass::Reference), ArrowClass::Observed] {
+            let whole = marks(&match Line::of(class) {
+                Line::Dashed => egui::Shape::dashed_line(&points, stroke, 6.0, 4.0),
+                _ => egui::Shape::dotted_line(&points, stroke.color, 5.0, stroke.width),
+            });
+            let mut cut = 0;
+            for top in -8_i16..45 {
+                let top = 10.0 * f32::from(top);
+                let canvas =
+                    egui::Rect::from_min_size(egui::pos2(-20.0, top), egui::vec2(100.0, 70.0));
+                let drawn = marks(&arrow_shapes(&points, class, stroke, 1.0, canvas));
+                for mark in &whole {
+                    let on = egui::Rect::from_two_pos(mark[0], mark[1]).intersects(canvas);
+                    assert!(
+                        !on || drawn.iter().any(|drawn| near(drawn, mark)),
+                        "{class:?} from {top}: {mark:?} is not drawn"
+                    );
+                }
+                for mark in &drawn {
+                    assert!(
+                        whole.iter().any(|whole| near(whole, mark)),
+                        "{class:?} from {top}: {mark:?} is no mark of the line"
+                    );
+                }
+                cut += usize::from(!drawn.is_empty() && drawn.len() < whole.len());
+            }
+            assert!(cut > 10, "the canvas cut {class:?} only {cut} times");
+        }
+    }
+
+    /// **An arrow costs what of it the canvas shows**: made ten times as
+    /// long, past the canvas's edge, it is no more shapes; and one wholly
+    /// off the canvas is none. Red if a line is dashed over its whole
+    /// length, which is a frame that grows with the square of the
+    /// document (each arrow of a chain of requirements is as long as the
+    /// graph is tall).
+    #[test]
+    fn an_arrow_past_the_canvas_draws_no_more_shapes() {
+        let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
+        let stroke = egui::Stroke::new(1.0, egui::Color32::WHITE);
+        for class in [
+            ArrowClass::Seat(SeatClass::Material),
+            ArrowClass::Seat(SeatClass::Reference),
+            ArrowClass::Observed,
+        ] {
+            let shapes = |x: f32, to: f32| {
+                let points = [egui::pos2(x, 100.0), egui::pos2(x, to)];
+                arrow_shapes(&points, class, stroke, 1.0, canvas).len()
+            };
+            assert!(shapes(50.0, 1_000.0) > 1, "{class:?} is drawn");
+            assert_eq!(shapes(50.0, 10_000.0), shapes(50.0, 1_000.0), "{class:?}");
+            assert_eq!(shapes(400.0, 10_000.0), 0, "{class:?} off the canvas");
         }
     }
 

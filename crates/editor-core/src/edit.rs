@@ -1070,7 +1070,7 @@ impl Lowering {
             }
             let var = mint_anonymous(new, def)?;
             if let Some(name) = name {
-                new.var_names.insert(var, name.clone());
+                new.var_names_mut().insert(var, name.clone());
             }
             minted.fresh.push((var, dim));
         }
@@ -9110,7 +9110,8 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             }
             yields.retain(|y| new.vars.contains_key(y));
         }
-        new.vars_mut().insert(id, Var::written(crate::WrittenDef::Index(index)));
+        new.vars_mut()
+            .insert(id, Var::written(crate::WrittenDef::Index(index)));
     }
     // D10 `[repetition]`, on EVERY arm: the yield rules' one home.
     yields_door(doc, &new)?;
@@ -10351,7 +10352,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             // the slot door's order is the other way round).
             let def = lower_decl(new, &Lowering::none(), &spoken, def)?;
             new.vars_mut().insert(id, Var::written(def.clone()));
-            new.var_names.insert(id, name.clone());
+            new.var_names_mut().insert(id, name.clone());
             check_definition(new, id)?;
             EditRecord {
                 minted: None,
@@ -10416,7 +10417,8 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                                 }
                             }
                         }
-                        new.vars_mut().insert(binder, Var::written(WrittenDef::Index(index)));
+                        new.vars_mut()
+                            .insert(binder, Var::written(WrittenDef::Index(index)));
                     }
                     check_definition(new, id)?;
                     EditRecord {
@@ -10508,10 +10510,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                             holder: doc.spoken_var(holder),
                         });
                     }
-                    new.var_names.insert(id, name.clone());
+                    new.var_names_mut().insert(id, name.clone());
                 }
                 None => {
-                    new.var_names.remove(&id);
+                    new.var_names_mut().remove(&id);
                     if new.unread_anonymous_vars().contains(&id) {
                         return Err(EditError::AnonymousVarUnread {
                             var: doc.spoken_var(id),
@@ -10543,7 +10545,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 });
             }
             new.vars_mut().remove(&id);
-            new.var_names.remove(&id);
+            new.var_names_mut().remove(&id);
             // The readers stay, unresolved: each now refuses at
             // evaluation, which is structural; a variable nothing read
             // moves nothing evaluated.
@@ -10957,7 +10959,8 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 count: index.count.clone(),
                 seat: crate::IndexSeat::Binder { yields: written },
             };
-            new.vars_mut().insert(first, Var::written(crate::WrittenDef::Index(index)));
+            new.vars_mut()
+                .insert(first, Var::written(crate::WrittenDef::Index(index)));
             EditRecord {
                 minted: None,
                 minted_constraints: Vec::new(),
@@ -11064,7 +11067,7 @@ fn remove_node<P: crate::program::ProfilePayload>(
     new.labels.remove(&id);
     for var in outputs {
         new.vars_mut().remove(&var);
-        new.var_names.remove(&var);
+        new.var_names_mut().remove(&var);
     }
     reported
 }

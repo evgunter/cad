@@ -236,7 +236,7 @@ impl SnapshotWire {
             mint,
             nodes: nodes.into(),
             vars: vars.into(),
-            var_names,
+            var_names: var_names.into(),
             epsilon,
             witnesses,
             metadata,

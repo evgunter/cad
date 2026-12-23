@@ -1373,7 +1373,7 @@ fn a_read_of_a_deleted_node_says_so_in_words() {
     .expect("a delete refuses nothing")
     .doc;
     assert!(doc.node(body).is_some(), "the body stays, stranded");
-    let reads = relations(&doc, &doc.read_index(), body, session.part_files()).reads;
+    let reads = relations(&doc, doc.read_index(), body, session.part_files()).reads;
     let row = reads
         .iter()
         .find(|row| row.seat == Seat::Operand(OperandSlot::Profile))

@@ -272,10 +272,8 @@ impl Binders {
     /// `set` as a chain in its binder's order, outermost first, or the
     /// first two indices of it that are of two binders.
     fn order(&self, set: &BTreeSet<VarId>) -> Reached {
-        let mut chain: Vec<(Option<(VarId, usize)>, VarId)> = set
-            .iter()
-            .map(|&index| (self.seat(index), index))
-            .collect();
+        let mut chain: Vec<(Option<(VarId, usize)>, VarId)> =
+            set.iter().map(|&index| (self.seat(index), index)).collect();
         chain.sort();
         for pair in chain.windows(2) {
             let [(outer_seat, outer), (inner_seat, inner)] = [pair[0], pair[1]];

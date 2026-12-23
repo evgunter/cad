@@ -838,7 +838,7 @@ pub struct Doc<P> {
         skip_serializing_if = "BTreeMap::is_empty",
         with = "crate::persist::strict::var_names"
     )]
-    pub(crate) var_names: BTreeMap<VarId, VarName>,
+    pub(crate) var_names: crate::kept::Table<VarId, VarName>,
     /// The recorded modeling tolerance ε (M4 PR 6 spec D4): new
     /// documents record the process's committed ambient ε; loading
     /// reconciles the recorded value against the process (one process
@@ -1118,7 +1118,7 @@ impl<P> Doc<P> {
             mint: crate::mint::Mint::empty(),
             nodes: BTreeMap::from([(RecipeNodeId::WORLD, Node::World)]).into(),
             vars: BTreeMap::from([(VarId::WORLD, Var::world())]).into(),
-            var_names: BTreeMap::new(),
+            var_names: BTreeMap::new().into(),
             epsilon: tol.eps(),
             witnesses: BTreeMap::new(),
             metadata: BTreeMap::new(),
@@ -2188,7 +2188,7 @@ impl<P> Doc<P> {
 
     /// The variables, by id.
     pub fn vars(&self) -> &BTreeMap<VarId, Var> {
-        &self.vars
+        self.vars.whole()
     }
 
     /// The variable `id`, if live.
@@ -2941,8 +2941,17 @@ impl<P> Doc<P> {
     /// **Who reads what, over the whole document, built once**: every
     /// node's [`Self::operand_reads`] inverted, and every placement under
     /// the node whose body it copies ([`Self::copied_node`]). One walk of
-    /// the nodes; a caller asking of many nodes asks the index.
-    pub fn read_index(&self) -> ReadIndex
+    /// the nodes, which the document keeps; a caller asking of many nodes
+    /// asks the index.
+    pub fn read_index(&self) -> &ReadIndex
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.kept.reads.get_or_init(|| self.read_index_walked())
+    }
+
+    /// [`Self::read_index`]'s walk.
+    fn read_index_walked(&self) -> ReadIndex
     where
         P: crate::program::ProfilePayload,
     {
@@ -3014,13 +3023,18 @@ impl<P> Doc<P> {
     /// of a placement (a pick) is no copy of it. The takeover's
     /// narrower question is [`Self::plain_copies_of`].
     pub fn placements_of_var(&self, var: VarId) -> Vec<RecipeNodeId> {
-        self.copies()
-            .into_iter()
-            .filter(|&placement| {
-                self.copied_read(placement)
-                    .is_some_and(|read| self.copy_chain(read).contains(&var))
-            })
-            .collect()
+        let copied = self.kept.copied.get_or_init(|| {
+            let mut copied: BTreeMap<VarId, Vec<RecipeNodeId>> = BTreeMap::new();
+            for placement in self.copies() {
+                let read = self.copied_read(placement);
+                let chain = read.map(|read| self.copy_chain(read)).unwrap_or_default();
+                for var in chain {
+                    copied.entry(var).or_default().push(placement);
+                }
+            }
+            copied
+        });
+        copied.get(&var).cloned().unwrap_or_default()
     }
 
     /// **The placements whose source reaches the source `source` down
@@ -3335,7 +3349,7 @@ impl<P> Doc<P> {
 
     /// The names, by id.
     pub fn var_names(&self) -> &BTreeMap<VarId, VarName> {
-        &self.var_names
+        self.var_names.whole()
     }
 
     /// The variable named `name`, if any. A linear scan: documents are
@@ -3741,6 +3755,8 @@ impl<P> Doc<P> {
     /// the evaluator is scalar-generic; units erase here, GQ5): the
     /// free variables, then the defined ones evaluated in
     /// [`Self::definition_order`] ([`Self::bind_definitions`]).
+    ///
+    /// One bound at `f64` for reading is [`Self::nominal_env`].
     pub fn var_env<T: Decide>(&self) -> VarEnv<T> {
         let bindings = self
             .free_vars()
@@ -3766,6 +3782,13 @@ impl<P> Doc<P> {
         };
         self.bind_definitions(&mut env);
         env
+    }
+
+    /// **The environment every nominal reading of the document is taken
+    /// in**: [`Self::var_env`] at `f64`, bound once and kept, so a reader
+    /// that evaluates many expressions binds each definition once.
+    pub fn nominal_env(&self) -> &VarEnv<f64> {
+        self.kept.env.get_or_init(|| self.var_env())
     }
 
     /// **Bind every defined variable** in `env` from its definition,
@@ -4295,9 +4318,12 @@ mod tests {
                 Expr::add(read(b), one).expect("lengths add"),
             )),
         );
-        doc.vars_mut().insert(b, Var::written(crate::WrittenDef::Defined(read(a))));
-        doc.var_names.insert(a, super::VarName::from_static("a"));
-        doc.var_names.insert(b, super::VarName::from_static("b"));
+        doc.vars_mut()
+            .insert(b, Var::written(crate::WrittenDef::Defined(read(a))));
+        doc.var_names_mut()
+            .insert(a, super::VarName::from_static("a"));
+        doc.var_names_mut()
+            .insert(b, super::VarName::from_static("b"));
         (doc, a, b)
     }
 

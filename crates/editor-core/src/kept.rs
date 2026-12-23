@@ -4,23 +4,25 @@
 //! reaches), each table built in one walk the first time any of them is
 //! asked. A reader that asks of every node pays for the walk once.
 //!
-//! A table is derived from the nodes and the variables alone, so it is
-//! stale exactly when one of those is written. [`Table`] admits no
-//! writer but [`Doc::nodes_mut`] and [`Doc::vars_mut`], and each drops
-//! every table before it hands the map out.
+//! A table is derived from the nodes, the variables and the variables'
+//! names alone, so it can be stale only once one of those is written.
+//! [`Table`] admits no writer but [`Doc::nodes_mut`], [`Doc::vars_mut`]
+//! and [`Doc::var_names_mut`], and each drops every table before it hands
+//! the map out.
 
-use std::collections::BTreeMap;
+use std::collections::btree_map::{self, BTreeMap};
 use std::sync::OnceLock;
 
 use crate::copies::CopyIndex;
-use crate::doc::Doc;
+use crate::doc::{Doc, ReadIndex, VarName};
+use crate::expr::VarEnv;
 use crate::node::{Node, RecipeNodeId};
 use crate::repetition::{Binders, Reaches};
 use crate::var::{Var, VarId};
 
-/// **A document's nodes, or its variables**: the map they are to every
-/// reader, written only through [`Doc::nodes_mut`] and
-/// [`Doc::vars_mut`].
+/// **A document's nodes, its variables, or their names**: the map they
+/// are to every reader, written only through [`Doc::nodes_mut`],
+/// [`Doc::vars_mut`] and [`Doc::var_names_mut`].
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Table<K, V>(BTreeMap<K, V>);
 
@@ -38,13 +40,59 @@ impl<K, V> core::ops::Deref for Table<K, V> {
     }
 }
 
-impl<'t, K, V> IntoIterator for &'t Table<K, V> {
-    type Item = (&'t K, &'t V);
-    type IntoIter = std::collections::btree_map::Iter<'t, K, V>;
+/// The walks of a whole table, in place of the map's own, so that a test
+/// can count them ([`walked`]).
+impl<K, V> Table<K, V> {
+    /// The map itself, for a reader outside the crate to walk.
+    pub(crate) fn whole(&self) -> &BTreeMap<K, V> {
+        walked(self.0.len());
+        &self.0
+    }
 
-    fn into_iter(self) -> Self::IntoIter {
+    pub(crate) fn iter(&self) -> btree_map::Iter<'_, K, V> {
+        walked(self.0.len());
         self.0.iter()
     }
+
+    pub(crate) fn keys(&self) -> btree_map::Keys<'_, K, V> {
+        walked(self.0.len());
+        self.0.keys()
+    }
+
+    pub(crate) fn values(&self) -> btree_map::Values<'_, K, V> {
+        walked(self.0.len());
+        self.0.values()
+    }
+}
+
+impl<'t, K, V> IntoIterator for &'t Table<K, V> {
+    type Item = (&'t K, &'t V);
+    type IntoIter = btree_map::Iter<'t, K, V>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    static WALKED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// A walk of a table of `entries` began: counted for
+/// [`crate::test_support::entries_walked`], and nothing otherwise.
+#[inline]
+fn walked(entries: usize) {
+    #[cfg(any(test, feature = "test-support"))]
+    WALKED.with(|walked| walked.set(walked.get() + entries));
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = entries;
+}
+
+/// The entries every walk on this thread has covered so far.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn entries_walked() -> usize {
+    WALKED.with(core::cell::Cell::get)
 }
 
 /// **The tables a document keeps**, each built the first time it is asked
@@ -63,6 +111,14 @@ pub(crate) struct Kept {
     pub(crate) reaches: OnceLock<Reaches>,
     /// The space each node's body is in ([`Doc::node_space`]).
     pub(crate) spaces: OnceLock<BTreeMap<RecipeNodeId, VarId>>,
+    /// Who reads each node ([`Doc::read_index`]).
+    pub(crate) reads: OnceLock<ReadIndex>,
+    /// The placements copying each variable ([`Doc::placements_of_var`]).
+    pub(crate) copied: OnceLock<BTreeMap<VarId, Vec<RecipeNodeId>>>,
+    /// Every variable's value at `f64` ([`Doc::nominal_env`]), which
+    /// reads the names: a refusal says a named variable by its name and
+    /// an anonymous one by what it is written as.
+    pub(crate) env: OnceLock<VarEnv<f64>>,
 }
 
 impl Clone for Kept {
@@ -96,6 +152,13 @@ impl<P> Doc<P> {
         &mut self.vars.0
     }
 
+    /// The variables' names, to write: every table kept of the document
+    /// goes.
+    pub(crate) fn var_names_mut(&mut self) -> &mut BTreeMap<VarId, VarName> {
+        self.kept = Kept::default();
+        &mut self.var_names.0
+    }
+
     /// The variables `node` defines, each with its port, in port order.
     pub(crate) fn ports_of(&self, node: RecipeNodeId) -> &[(u8, VarId)] {
         let outputs = self.kept.outputs.get_or_init(|| {
@@ -111,5 +174,146 @@ impl<P> Doc<P> {
             outputs
         });
         outputs.get(&node).map_or(&[], Vec::as_slice)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use geom_core::Tol;
+
+    use crate::test_support::{entries_walked, len};
+    use crate::{
+        BodyRead, Dimension, Doc, DocEdit, Formula, FreeVar, Node, Operand, ProfileProgram,
+        RecipeNodeId, Var, VarDecl, VarId, VarName,
+    };
+
+    fn edited(doc: &Doc<ProfileProgram>, edit: &DocEdit<ProfileProgram>) -> Doc<ProfileProgram> {
+        doc.apply(edit, Tol::witness()).expect("applies").doc
+    }
+
+    fn insert(
+        doc: &Doc<ProfileProgram>,
+        node: crate::node::AuthoredNode,
+    ) -> (Doc<ProfileProgram>, RecipeNodeId) {
+        let doc = edited(
+            doc,
+            &DocEdit::InsertNode {
+                node: Box::new(node),
+                fresh: Vec::new(),
+            },
+        );
+        let id = *doc.ids().last().expect("inserted");
+        (doc, id)
+    }
+
+    /// A tube copied `copies` times into the world, a free variable, and
+    /// one defined from it.
+    fn document(copies: usize) -> Doc<ProfileProgram> {
+        let doc = Doc::empty_derived("kept", Tol::witness());
+        let (mut doc, tube) = insert(
+            &doc,
+            Node::Tube {
+                major_radius: len(1.0),
+                window: crate::node::TubeWindow::Full,
+                minor_radius: len(0.25),
+            },
+        );
+        for _ in 0..copies {
+            doc = insert(
+                &doc,
+                Node::place(
+                    BodyRead::plain(Operand::Node(tube)),
+                    Operand::Var(VarId::WORLD),
+                    crate::stand().bundle(),
+                ),
+            )
+            .0;
+        }
+        let free = VarDecl::Free(FreeVar::continuous(Dimension::Length, 2.0));
+        doc = declare(&doc, "free", free);
+        let free = doc.var_named("free").expect("declared");
+        let read = VarDecl::defined(Formula::var(free, Dimension::Length));
+        declare(&doc, "read", read)
+    }
+
+    fn declare(doc: &Doc<ProfileProgram>, name: &str, def: VarDecl) -> Doc<ProfileProgram> {
+        let name = VarName::new(name.to_owned()).expect("a name");
+        edited(doc, &DocEdit::DeclareVar { name, def })
+    }
+
+    /// Every question a kept table answers, asked of the whole of `doc`.
+    fn answers(doc: &Doc<ProfileProgram>) -> Vec<String> {
+        let mut said = vec![format!("{:?}", doc.nominal_env())];
+        for id in doc.ids() {
+            said.push(format!(
+                "{id:?} {:?} {:?} {:?} {:?} {:?}",
+                doc.outputs(id),
+                doc.node_space(id),
+                doc.node_reach(id),
+                doc.copy_index().get(id),
+                doc.read_index().read_by(id),
+            ));
+        }
+        for id in doc.var_ids() {
+            said.push(format!(
+                "{id:?} {:?} {:?}",
+                doc.var_reach(id),
+                doc.placements_of_var(id),
+            ));
+        }
+        said
+    }
+
+    /// **A document written in place answers for what it now holds**: by
+    /// each of the three doors a table is written through, every answer
+    /// is the one a document never asked before gives. Red for a door
+    /// that leaves the tables standing.
+    #[test]
+    fn a_write_renews_every_answer() {
+        type Write = fn(&mut Doc<ProfileProgram>);
+        let writes: [(&str, Write); 3] = [
+            ("nodes", |doc| {
+                let last = *doc.ids().last().expect("a node");
+                doc.nodes_mut().remove(&last);
+            }),
+            ("vars", |doc| {
+                let free = doc.var_named("free").expect("declared");
+                let moved = FreeVar::continuous(Dimension::Length, 3.0);
+                let moved = Var::written(crate::var::WrittenDef::Free(moved));
+                doc.vars_mut().insert(free, moved);
+            }),
+            ("names", |doc| {
+                let read = doc.var_named("read").expect("declared");
+                doc.var_names_mut().remove(&read);
+            }),
+        ];
+        for (table, write) in writes {
+            let mut doc = document(3);
+            let before = answers(&doc);
+            write(&mut doc);
+            let now = answers(&doc);
+            assert_eq!(now, answers(&doc.clone()), "{table}: a fresh document's");
+            assert_ne!(now, before, "{table}: the write moved an answer");
+        }
+    }
+
+    /// **Asking every node costs the document a few times over, whatever
+    /// its size**: the entries walked for each entry held are the same at
+    /// ten copies and at forty. Red where one node's answer walks the
+    /// document, which is forty walks more at forty copies.
+    #[test]
+    fn asking_every_node_walks_the_document_a_fixed_number_of_times() {
+        for copies in [10, 40] {
+            let doc = document(copies);
+            let held = doc.ids().len() + doc.var_ids().len();
+            let walked = entries_walked(|| {
+                core::hint::black_box(answers(&doc));
+            });
+            assert!(
+                walked <= 12 * held,
+                "{copies} copies: {walked} entries walked of the {held} held"
+            );
+        }
     }
 }

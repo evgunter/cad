@@ -1574,7 +1574,7 @@ pub fn assemble_world_copies_edits(
         });
     // A product already the world's copies is kept as it is, so a
     // document written twice is the one document.
-    let binders = doc.binders();
+    let binders = doc.binders().clone();
     let world: Vec<crate::VarId> = doc
         .copies()
         .into_iter()
@@ -2071,6 +2071,18 @@ pub fn lanes_at_the_nominal(
     .expect("an unstopped replay runs to its end")
     .0;
     Ok(lanes)
+}
+
+/// **How many entries of documents' tables this thread has walked**: for
+/// every walk of the whole of a document's nodes, its variables or their
+/// names, how many it holds. What `ask` costs over a document in steps
+/// and not in time: a question of one node that walks the document makes
+/// a reader of every node cost the square of it, which a count taken at
+/// two sizes shows and a time does not say reliably.
+pub fn entries_walked(ask: impl FnOnce()) -> usize {
+    let before = crate::kept::entries_walked();
+    ask();
+    crate::kept::entries_walked() - before
 }
 
 #[cfg(test)]

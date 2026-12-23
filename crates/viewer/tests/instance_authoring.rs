@@ -1744,7 +1744,7 @@ fn an_instances_part_row_names_its_file_and_is_no_link() {
     let instance = common::instance_in(&mut session, bench.post.id);
     let files = session.part_files();
     let doc = session.committed_doc();
-    let reads = viewer::relations::relations(doc, &doc.read_index(), instance, files).reads;
+    let reads = viewer::relations::relations(doc, doc.read_index(), instance, files).reads;
     let part = reads
         .iter()
         .find(|row| row.seat == viewer::relations::Seat::Part)
