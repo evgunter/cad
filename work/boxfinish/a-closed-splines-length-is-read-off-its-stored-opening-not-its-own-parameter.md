@@ -29,10 +29,12 @@ of 3.40 m read 1.47 m, and one of 2.84 m past it read 0.
 
 **Review tier:** single, FULL, M (a bound that other proofs rest on).
 
-**No body on main reads it wrongly.** An edge's readers are handed the
-clamped view over its span (`geom_brep::EdgeCurve::carrier`), in the
-loop's own parameter, and that view's length was always read rightly; no
-reader of `stored_carrier` asks for a length. PR 10069 has the audit,
-reader by reader. A loop handed straight to
-`geom_brep::WedgeWalk::along_edge` was certified a crease whose sign
-flips inside a span.
+**No body was found that reads it wrongly on main.** An edge's readers
+are handed the clamped view over its span
+(`geom_brep::EdgeCurve::carrier`), in the loop's own parameter, whose
+length was always read rightly. One route hands on the loop itself:
+`EdgeCurve::split_specs` and `restated_spec` copy it into a spec, and the
+doors that re-ask the must-carry rule of that spec reach
+`geom_brep::must_carry_over_edge` with it. That is not proved closed
+(`only-convention-keeps-a-closed-spline-out-of-the-length-readers`, and
+PR 10069's audit).

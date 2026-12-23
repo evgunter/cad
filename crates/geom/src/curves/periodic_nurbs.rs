@@ -72,9 +72,12 @@ pub const PERIODIC_DEGREE: usize = 3;
 /// formulas would read one control point twice.
 pub const PERIODIC_MIN_KNOTS: usize = 3;
 
-/// The widest bracket, in turns, a parameter of
-/// [`PeriodicNurbs3::length_upper_bound`] is read from.
-const WIDEST_BRACKET: i32 = 8;
+/// The most turns [`PeriodicNurbs3::length_upper_bound`] sums over; a
+/// stretch that meets more reads poison. It bounds the sum's cost and
+/// refuses nothing a reader asks for: an edge spans at most one period,
+/// so its stretch meets two turns, or three with a bracket astride an
+/// end.
+const MOST_TURNS: i64 = 32;
 
 /// Why periodic data is not a periodic cubic.
 #[derive(Clone, Debug, PartialEq)]
@@ -622,20 +625,26 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     }
 
     /// **An upper bound on the loop's length between its parameters `a`
-    /// and `b`** (either order, any number of turns from the base turn or
-    /// from each other), in metres: the sum, over the turns the stretch
-    /// meets, of the base opening's bound over the part in each
-    /// ([`NurbsCurve3::length_upper_bound`]). As there, certified at
-    /// `Interval` and the same expression in round-to-nearest at `f64`,
-    /// and poison where the statement refuses; poison too at a parameter
-    /// that is not a finite number, one `2³¹` turns away, or one known
-    /// only to a bracket more than eight turns wide.
+    /// and `b`** (either order, wherever they lie along the loop), in
+    /// metres: the sum, over the turns the stretch meets, of the base
+    /// opening's bound over the part in each
+    /// ([`NurbsCurve3::length_upper_bound`]). A turn the stretch does not
+    /// reach adds nothing, so a box and each of its members sum one
+    /// expression, and the box's bound holds each member's to rounding.
     ///
-    /// A turn the stretch does not reach adds nothing, so a box and each
-    /// of its members sum one expression, whichever turns their brackets
-    /// meet, and the box's bound holds each member's to rounding. What
-    /// rounding leaves between two turns, or outside the turns met, is
-    /// charged at the loop's greatest speed.
+    /// **Proved at `Interval`**, for the exact periodic curve on the
+    /// stored data. Past the base turn that is not the curve
+    /// [`Self::eval`] reads, whose knots there are rounded (module docs):
+    /// the two agree to that rounding. What the base opening's own ends
+    /// leave between two turns, and what falls outside the turns met, is
+    /// charged at the loop's greatest speed. **At `f64`** it is the same
+    /// expression in round-to-nearest, and no bound on a stretch of a few
+    /// ulps: each turn's shift is rounded on its own, so about an ulp of
+    /// the parameter between two turns goes uncharged.
+    ///
+    /// Poison where the statement refuses, at a parameter that is not a
+    /// finite number, at a period with width, and on a stretch, its
+    /// brackets included, that meets more than [`MOST_TURNS`] turns.
     pub fn length_upper_bound(&self, a: T, b: T) -> T {
         self.length_over_turns(a, b)
             .unwrap_or_else(|| T::from_f64(f64::NAN))
@@ -646,17 +655,11 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     fn length_over_turns(&self, a: T, b: T) -> Option<T> {
         let (a, b) = (self.data_param(a), self.data_param(b));
         let (lo, hi) = (a.min(b), a.max(b));
-        let (lo_ends, hi_ends) = (lo.structure_bracket()?, hi.structure_bracket()?);
-        let turn = self.period.point_value()?;
-        let base = self.base.domain().0;
-        // The turn that holds a parameter, counted from the base turn.
-        let holds = |t: f64| {
-            let k = ((t - base) / turn).floor();
-            (k.abs() < f64::from(i32::MAX)).then_some(k as i32)
-        };
-        let (first, start) = (holds(lo_ends.0)?, holds(lo_ends.1)?);
-        let (stop, last) = (holds(hi_ends.0)?, holds(hi_ends.1)?);
-        if start - first > WIDEST_BRACKET || last - stop > WIDEST_BRACKET {
+        let ((from, _), (_, to)) = (lo.structure_bracket()?, hi.structure_bracket()?);
+        let turns = Period::new(self.period.point_value()?);
+        let start = self.base.domain().0;
+        let (first, last) = (turns.turn_from(from, start)?, turns.turn_from(to, start)?);
+        if i64::from(last) - i64::from(first) >= MOST_TURNS {
             return None;
         }
         let period = Period::new(self.period);
@@ -667,19 +670,13 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
             let back = period.times(k);
             self.base.length_upper_bound(lo - back, hi - back) + sup.to_meters(seam)
         };
-        // Past the turns that may hold the start and before those that
-        // may hold the stop, the stretch covers each turn whole.
-        let ends = (first..=start.min(last)).chain(stop.max(start.saturating_add(1))..=last);
-        let sum = ends.map(over).fold(T::zero(), |acc, x| acc + x);
         let outside = (open + period.times(first) - lo).max(T::zero())
             + (hi - close - period.times(last)).max(T::zero());
-        let sum = sum + sup.to_meters(outside);
-        let whole = i64::from(stop) - i64::from(start) - 1;
-        if whole <= 0 {
-            return Some(sum);
-        }
-        let each = self.base.length_upper_bound(open, close) + sup.to_meters(seam);
-        Some(sum + each * T::integer(whole))
+        Some(
+            (first..=last)
+                .map(over)
+                .fold(sup.to_meters(outside), |acc, x| acc + x),
+        )
     }
 
     /// **The base opening**: the clamped view over [`Self::base_span`],

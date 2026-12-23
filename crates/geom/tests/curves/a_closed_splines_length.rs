@@ -112,36 +112,116 @@ fn a_loop_run_backs_length_is_bounded_wherever_its_stretch_lies() {
 /// all: the bound holds at every member, the bracket's reading holds each
 /// member's own to rounding (one astride a whole turn too), and poison
 /// stays poison.
+fn held(loop_: PeriodicNurbs3<f64>) {
+    let (start, _) = loop_.base_span();
+    let period = loop_.period();
+    let c = Curve3::Periodic(Arc::new(loop_));
+    let ci = c.included::<Interval>();
+    for (a0, a1, b0, b1) in [
+        (0.1, 0.4, 0.8, 1.9),
+        (-0.3, 1.2, 1.3, 2.6),
+        (0.2, 0.9, 0.5, 1.1),
+        (0.0, 0.0, 0.9, 1.1),
+        (0.3, 0.35, 3.2, 3.4),
+    ] {
+        let at = |x: f64| start + x * period;
+        let bound = length_hi(
+            &ci,
+            Interval::from_bounds(at(a0), at(a1)),
+            Interval::from_bounds(at(b0), at(b1)),
+        );
+        let part = |x: f64, y: f64, f: f64| x + (y - x) * f;
+        for (f, g) in [
+            (0.0, 0.0),
+            (0.0, 1.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.3, 0.8),
+            (0.7, 0.45),
+        ] {
+            let (a, b) = (part(a0, a1, f), part(b0, b1, g));
+            let length = chords(&c, at(a), at(b), 60);
+            let own = length_hi(&c, at(a), at(b));
+            assert!(
+                length <= bound.hi() && bound.lo() <= own + 1e-12 && own <= bound.hi() + 1e-12,
+                "[{a}, {b}]: {length} bounded by {own}, its box by {bound:?}"
+            );
+        }
+    }
+    assert!(length_hi(&c, f64::NAN, start).is_nan());
+    assert!(length_hi(&c, start, f64::INFINITY).is_nan());
+}
+
 #[test]
 fn a_closed_splines_length_holds_over_a_bracket_and_reads_poison_as_poison() {
-    for c in [loop_(), loop_().reversed()] {
-        let (start, _) = c.base_span();
-        let period = c.period();
-        let c = Curve3::Periodic(Arc::new(c));
-        let ci = c.included::<Interval>();
-        for (a0, a1, b0, b1) in [
-            (0.1, 0.4, 0.8, 1.9),
-            (-0.3, 1.2, 1.3, 2.6),
-            (0.2, 0.9, 0.5, 1.1),
-            (0.0, 0.0, 0.9, 1.1),
-            (0.3, 0.35, 3.2, 3.4),
+    held(loop_());
+}
+
+#[test]
+fn a_loop_run_backs_length_holds_over_a_bracket_and_reads_poison_as_poison() {
+    held(loop_().reversed());
+}
+
+/// A loop on a square's corners, on `knots` and `period`.
+fn square(knots: Vec<f64>, period: f64) -> PeriodicNurbs3<f64> {
+    let control = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)]
+        .map(|(x, y)| Point3::new(x, y, 0.0))
+        .to_vec();
+    PeriodicNurbs3::new(knots, control, period).unwrap()
+}
+
+/// **What the base opening leaves between two turns is charged.** On a
+/// base knot of 0.9 and a period of `2^53` the opening ends at `2^53`,
+/// 0.9 short of a period, so a stretch of 3 across the turn's end is 0.9
+/// short without the charge.
+#[test]
+fn the_seam_between_two_turns_is_charged() {
+    let turn = 2f64.powi(53);
+    let l = square(vec![0.9, turn / 4.0, turn / 2.0, turn * 0.75], turn);
+    assert_eq!(l.base_span().1, turn, "the opening ends short of a period");
+    let least = l.speed_lower_bound().get() * 3.0;
+    let c = Curve3::Periodic(Arc::new(l));
+    let ci = c.included::<Interval>();
+    let (a, b) = (turn - 1.0, turn + 2.0);
+    let boxed = length_hi(&ci, Interval::from_f64(a), Interval::from_f64(b)).hi();
+    let own = length_hi(&c, a, b);
+    assert!(least <= own && least <= boxed, "{least} by {own}, {boxed}");
+}
+
+/// **At `Interval` a stretch of ulps across a far turn's end is
+/// bounded**: the rounding of the turn taken off is charged. At `f64`
+/// such a stretch is not claimed.
+#[test]
+fn a_stretch_of_ulps_across_a_far_turns_end_is_bounded() {
+    let (start, turn) = (0.3, 0.7);
+    let l = square(vec![start, 0.45, 0.65, 0.8], turn);
+    let slowest = l.speed_lower_bound().get();
+    let c = Curve3::Periodic(Arc::new(l)).included::<Interval>();
+    for k in 1..20 {
+        let s = start + f64::from(k) * turn;
+        for (a, b) in [
+            (s.next_down().next_down(), s.next_up()),
+            (s.next_down(), s),
+            (s, s.next_up()),
         ] {
-            let at = |x: f64| start + x * period;
-            let bound = length_hi(
-                &ci,
-                Interval::from_bounds(at(a0), at(a1)),
-                Interval::from_bounds(at(b0), at(b1)),
+            let bound = length_hi(&c, Interval::from_f64(a), Interval::from_f64(b)).hi();
+            assert!(
+                slowest * (b - a) <= bound,
+                "turn {k}: {bound} over [{a:?}, {b:?}]"
             );
-            for (a, b) in [(a0, b0), (a0, b1), (a1, b0), (a1, b1)] {
-                let length = chords(&c, at(a), at(b), 100);
-                let own = length_hi(&c, at(a), at(b));
-                assert!(
-                    length <= bound.hi() && bound.lo() <= own + 1e-12 && own <= bound.hi() + 1e-12,
-                    "[{a}, {b}]: {length} bounded by {own}, its box by {bound:?}"
-                );
-            }
         }
-        assert!(length_hi(&c, f64::NAN, start).is_nan());
-        assert!(length_hi(&c, start, f64::INFINITY).is_nan());
     }
+}
+
+/// A stretch over more turns than are summed reads poison, a bracket
+/// wider than an `i32` counts included.
+#[test]
+fn a_stretch_over_too_many_turns_is_refused() {
+    let l = square(vec![0.0, 0.25, 0.5, 0.75], 1.0);
+    let c = Curve3::Periodic(Arc::new(l));
+    assert!(length_hi(&c, 0.1, 30.1).is_finite());
+    assert!(length_hi(&c, 0.1, 40.1).is_nan());
+    let wide = Interval::from_bounds(-1.5e9, 1.5e9);
+    let bound = length_hi(&c.included::<Interval>(), wide, Interval::from_f64(1.6e9));
+    assert!(bound.hi().is_nan());
 }
