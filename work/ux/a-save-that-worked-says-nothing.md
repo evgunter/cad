@@ -2,10 +2,11 @@
 id: a-save-that-worked-says-nothing
 kind: issue
 title: A save that worked says nothing, by the button or by its keys
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-said
 ---
 
 ## Finding

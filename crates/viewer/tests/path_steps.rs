@@ -396,4 +396,19 @@ mod driven {
             .count();
         assert_eq!(metres, 0, "{}", d.dump());
     }
+
+    /// **A row in two units says each beside its number**, with nothing
+    /// hovered.
+    ///
+    /// Red where a field's unit is not in it, or is one word for the row.
+    #[test]
+    fn a_row_in_two_units_says_each_beside_its_number() {
+        let mut d = profile("steps-two", Vec2::new(1400.0, 1000.0), &[ADD_CIRCLE]);
+        click(&mut d, "0 m");
+        typed(&mut d, "15 mm");
+        let (x, y) = (d.find("15 mm", 0), d.find("0 m", 0));
+        let (x, y) = (x.expect("the centre's x"), y.expect("its y"));
+        assert!((x.y - y.y).abs() < 1.0, "one row: {}", d.dump());
+        assert!(!d.dump().contains("mixed"), "{}", d.dump());
+    }
 }

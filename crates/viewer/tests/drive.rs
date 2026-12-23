@@ -2037,7 +2037,8 @@ mod one_reader {
         assert!(picked, "the premise: an edge is picked: {}", d.dump());
     }
 
-    /// Two blocks side by side, and where on screen each is clicked.
+    /// Two blocks side by side, and where on screen the top of each is
+    /// clicked: two faces that every measure of two faces reads.
     fn two_blocks(label: &str) -> (Driver, [egui::Pos2; 2]) {
         let tol = pncad::tolerance::witness();
         let (doc, _, _) = viewer::test_support::two_blocks_apart(tol);
@@ -2046,18 +2047,30 @@ mod one_reader {
         d.resize(egui::vec2(1600.0, 1200.0));
         d.settle().expect("settles");
         let mut found: Vec<(pncad::document::RecipeNodeId, egui::Pos2)> = Vec::new();
-        for i in 2..18 {
-            let at = d.in_viewport(i as f32 / 20.0, 0.5).expect("the viewport");
-            pick(&mut d, at);
-            if let Selection::Face(face) = d.session().selection()
+        for (y, x) in [10, 9, 11, 8, 12, 7, 13]
+            .into_iter()
+            .flat_map(|y| (2..18).map(move |x| (y, x)))
+        {
+            let at = d
+                .in_viewport(x as f32 / 20.0, y as f32 / 20.0)
+                .expect("the viewport");
+            d.move_to(at);
+            d.step(Vec::new());
+            if let Some(viewer::session::Hovered::Face(face)) = d.session().hover()
+                && format!("{:?}", face.name).contains("Cap(End)")
                 && found.iter().all(|(body, _)| *body != face.node)
             {
                 found.push((face.node, at));
             }
+            if found.len() == 2 {
+                break;
+            }
         }
+        found.sort_by(|(_, a), (_, b)| a.x.total_cmp(&b.x));
         let [left, right] = found[..] else {
-            panic!("the premise: both blocks are clicked: {found:?}")
+            panic!("the premise: both blocks' tops are seen: {found:?}")
         };
+        pick(&mut d, right.1);
         (d, [left.1, right.1])
     }
 
