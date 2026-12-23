@@ -2886,7 +2886,18 @@ fn canonicalize_chart<T: Decide>(
                 true
             } else if is_inner_of_concentric_pair(&chart, &p2, &p1, band).map_err(escalated)? {
                 false
-            } else if wraps && band_seam(&chart, body, [&side1, &side2], band)? {
+            } else if wraps
+                && match sides_turn(&chart, body, [&side1, &side2], band)? {
+                    Turn::Once => true,
+                    Turn::Back => false,
+                    Turn::MeetsAxis => {
+                        return Err(not_expressible(
+                            "a side of the wrapping chart's slit passes through the chart's \
+                             pole, so whether the slit is a band's seam is not read",
+                        ));
+                    }
+                }
+            {
                 // Neither side is a hole, and each winds the period once: the
                 // slit is a band's seam, joining the band's two boundaries,
                 // and the band's surgery cuts it. A wrapping chart whose sides
@@ -2931,38 +2942,56 @@ fn canonicalize_chart<T: Decide>(
     Ok(anchor)
 }
 
-/// Whether a slit's two `sides` each wind `chart`'s period once — the
-/// two boundaries of a band, joined by its seam — read as
-/// [`wraps_its_period`] reads a boundary cycle. A chart with no
-/// closed-form read winds nothing.
-fn band_seam<T: Decide>(
+/// The turn a slit's two `sides` share about `chart`'s axis
+/// ([`turn_of`]): [`Turn::Once`] where each winds, the two boundaries of
+/// a band joined by its seam; [`Turn::Back`] where either comes back; and
+/// [`Turn::MeetsAxis`] where neither comes back and one has no turn. A
+/// chart with no closed-form read winds nothing.
+fn sides_turn<T: Decide>(
     chart: &geom::Surface<T>,
     body: &Body<T>,
     sides: [&[HeKey]; 2],
     band: Band,
-) -> Result<bool, ShellError<T>> {
+) -> Result<Turn, ShellError<T>> {
     let Some(read) = crate::chart::Chart::of(chart) else {
-        return Ok(false);
+        return Ok(Turn::Back);
     };
     let read = (chart, &read);
-    // Both sides wind once, an identity: any side not winding answers
-    // `false`, whatever the other read ([`climb`], [`Answering::Any`]); a
-    // side read in band is kept, refusing only where the other winds.
+    // Both sides wind once, an identity: any side that comes back answers,
+    // whatever the other read ([`climb`], [`Answering::Any`]); a side read
+    // in band is kept, refusing only where the other does not come back.
+    let mut meets = false;
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let unwound = climb(Answering::Any, sides, |side| {
-        let unwinds = winds_once(body, read, side, band).map(|winds| !winds);
-        Rung::holds(unwinds, (), |unread: &TurnUnread| Ok(unread.refusal()))
+    let back = climb(Answering::Any, sides, |side| {
+        let turn = turn_of(body, read, side, band);
+        meets |= matches!(turn, Ok(Turn::MeetsAxis));
+        let back = turn.map(|turn| turn == Turn::Back);
+        Rung::holds(back, (), |unread: &TurnUnread| Ok(unread.refusal()))
     });
-    match unwound {
-        Climb::Answered { answer, .. } => answer.map(|()| false),
-        Climb::Passed => Ok(true),
+    match back {
+        Climb::Answered { answer, .. } => answer.map(|()| Turn::Back),
+        Climb::Passed if meets => Ok(Turn::MeetsAxis),
+        Climb::Passed => Ok(Turn::Once),
         Climb::Undecided(unread) => Err(unread),
     }
     .map_err(ShellError::from)
 }
 
+/// How a closed cycle turns about its chart's axis ([`turn_of`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Turn {
+    /// Once round, either way.
+    Once,
+    /// It comes back to where it started.
+    Back,
+    /// A vertex of it is on the axis, so it has no turn: it passes
+    /// through a pole of a sphere, an apex, and either side of it may be
+    /// the one it goes round.
+    MeetsAxis,
+}
+
 /// Why a cycle's turn about its chart's axis was not read
-/// ([`winds_once`]).
+/// ([`turn_of`]).
 enum TurnUnread {
     /// The lever or the turn, in band.
     Undecided(Indeterminate),
@@ -3015,8 +3044,8 @@ fn edge_turn<T: Decide>(
     Ok(image.eval(t1).x - image.eval(t0).x)
 }
 
-/// The least of `levers`, a cycle's vertices' distances from its chart's
-/// axis; `None` where one of them is on the axis, or there are none.
+/// The least of `levers`, the distances of a cycle's vertices (one or
+/// more) from its chart's axis; `None` where one of them is on the axis.
 ///
 /// # Errors
 ///
@@ -3034,9 +3063,7 @@ fn least_lever<T: Decide>(levers: &[T], band: Band) -> Result<Option<T>, Indeter
     }
 }
 
-/// Whether the closed run of half-edges `cycle` winds `chart`'s `u` once.
-/// A cycle with a vertex on the axis (no lever to read an angle by) does
-/// not.
+/// How the closed run of half-edges `cycle` turns about `chart`'s axis.
 ///
 /// **The turn is the sum of what each edge turns** ([`edge_turn`]).
 /// Consecutive edges meet at a point off the axis, where their branches
@@ -3047,14 +3074,14 @@ fn least_lever<T: Decide>(levers: &[T], band: Band) -> Result<Option<T>, Indeter
 ///
 /// The lever's or the turn's reading, in band, or an edge's want of an
 /// image.
-fn winds_once<T: Decide>(
+fn turn_of<T: Decide>(
     body: &Body<T>,
     (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
     cycle: &[HeKey],
     band: Band,
-) -> Result<bool, TurnUnread> {
+) -> Result<Turn, TurnUnread> {
     // The levers first: an edge ending on the axis may have no image, and
-    // the cycle does not wind whatever it turns.
+    // the cycle has no turn whatever its edges do.
     let levers: Vec<T> = cycle
         .iter()
         .map(|&he| {
@@ -3063,7 +3090,7 @@ fn winds_once<T: Decide>(
         })
         .collect();
     let Some(lever) = least_lever(&levers, band).map_err(TurnUnread::Undecided)? else {
-        return Ok(false);
+        return Ok(Turn::MeetsAxis);
     };
     let mut turn = T::zero();
     for &he in cycle {
@@ -3089,16 +3116,26 @@ fn winds_once<T: Decide>(
     // margin is the distance from half a turn, in metres.
     let past_half = (turn.abs() - T::pi()) * lever;
     decide("shell_chart_winds", Margin::of(past_half), band)
-        .map(|sign| sign == Sign::Positive)
+        .map(|sign| match sign {
+            Sign::Positive => Turn::Once,
+            Sign::Zero | Sign::Negative => Turn::Back,
+        })
         .map_err(TurnUnread::Undecided)
 }
 
 /// Whether the chart `faces` wear WRAPS its period: some cycle of their
 /// common boundary — their loops' half-edges along edges not interior to
 /// them, chained end to start — winds the chart's `u` once, read edge by
-/// edge ([`winds_once`]). A pole cap's rim winds; a window, however wide,
+/// edge ([`turn_of`]). A pole cap's rim winds; a window, however wide,
 /// comes back to where it started. A plane has no period, and a spline
 /// chart no closed-form read, so neither wraps here.
+///
+/// **A boundary through a pole has no turn, and the other pole decides.**
+/// The faces wrap where they hold a pole inside them, which the boundary
+/// then goes round: a cap whose rim passes through the far pole. With no
+/// pole inside they are a window with a corner on the axis (a ball's
+/// wedge, a cone's sector). A pole inside a face's region is a vertex of
+/// it, so it is one inside the faces ([`holds_a_pole`]).
 fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
@@ -3112,6 +3149,7 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
         return Ok(false);
     };
     let interior = interior_edges(body, faces);
+    let mut meets = false;
     let mut boundary: Vec<HeKey> = faces
         .iter()
         .map(|&f| body.proven_face(f))
@@ -3150,15 +3188,49 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
     // refusing only where no cycle winds.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let wound = climb(Answering::Any, &cycles, |cycle| {
-        let winds = winds_once(body, (surface, &chart), cycle, band);
+        let turn = turn_of(body, (surface, &chart), cycle, band);
+        meets |= matches!(turn, Ok(Turn::MeetsAxis));
+        let winds = turn.map(|turn| turn == Turn::Once);
         Rung::holds(winds, (), |unread: &TurnUnread| Ok(unread.refusal()))
     });
     match wound {
         Climb::Answered { answer, .. } => answer.map(|()| true),
+        Climb::Passed if meets => {
+            holds_a_pole(body, &chart, &interior, &cycles, band).map_err(TurnUnread::Undecided)
+        }
         Climb::Passed => Ok(false),
         Climb::Undecided(unread) => Err(unread),
     }
     .map_err(ShellError::from)
+}
+
+/// Whether some vertex of the edges `interior` to a group of faces, off
+/// the group's boundary `cycles`, is on `chart`'s axis.
+///
+/// # Errors
+///
+/// A vertex's distance from the axis in band, where none is on it.
+fn holds_a_pole<T: Decide>(
+    body: &Body<T>,
+    chart: &crate::chart::Chart<T>,
+    interior: &[EdgeKey],
+    cycles: &[Vec<HeKey>],
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let start = |he: HeKey| proven(&body.half_edges, he, EntityId::HalfEdge).start;
+    let rim: Vec<VertexKey> = cycles.iter().flatten().map(|&he| start(he)).collect();
+    let inside: Vec<T> = interior
+        .iter()
+        .flat_map(|&edge| {
+            let data = proven(&body.edges, edge, EntityId::Edge);
+            [data.he_plus, data.he_minus]
+        })
+        .filter(|&he| !rim.contains(&start(he)))
+        .map(|he| {
+            chart.radial(body.linked_vertex_point(start(he), EntityId::HalfEdge(he), "start"))
+        })
+        .collect();
+    Ok(!inside.is_empty() && least_lever(&inside, band)?.is_none())
 }
 
 /// The edges both of whose sides bound faces of `faces` — the seams a
