@@ -480,3 +480,13 @@ never ran. Decided here:
 - *A crescent face whose edge is truly inside the band* (sin θ 5e-6 over
   a run of 6e-6) makes the boolean refuse typed, by the README's table of
   endings. The boolean builds those today.
+
+**PR 9832's review (2026-12-23).** One full review. The bound re-derives
+and holds at `Interval`. At `f64` its spelling cancels for stations far
+from a small or thin ellipse and reads past the distance (1.6e-2
+relative at the worst sampled, 2.5e-9 m inside the session box), the
+unsafe side for a lever: re-posed, not charged. Six minors, all taken:
+the fuzz's `Interval` scales, a filed row false for the spiric, a lost
+certification on wide semi-axes, no row from below on a boxed station,
+one claim in the body, two multipliers no row holds. The fix pass is a
+separate lane, the author being on the meter.
