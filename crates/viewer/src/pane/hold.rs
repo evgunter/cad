@@ -197,7 +197,7 @@ pub(crate) fn block<R>(
         .unwrap_or(0);
     ui.ctx().data_mut(|data| data.insert_temp(depth, outer + 1));
     let top = ui.cursor().top();
-    let answer = add(ui);
+    let answer = counted_once(ui, &key, add);
     let height = ui.cursor().top() - top;
     ui.ctx().data_mut(|data| data.insert_temp(depth, outer));
     if outer == 0 {
@@ -217,6 +217,39 @@ pub(crate) fn block<R>(
         hold.now.retain(|(each, _)| *each != key);
         hold.now.push((key, (top, height)));
         store(ui.ctx(), hold);
+    }
+    answer
+}
+
+/// **`add` drawn where it would be drawn, its widgets counted under
+/// `key`** and as one step of `ui`, however many there are.
+///
+/// egui tells a widget with no id of its own by how many came before it
+/// in its `Ui`, and the keyboard is held by id. So where something
+/// arrives or leaves above it, the keyboard passes from the button that
+/// had it to whichever stands at its count now, a Delete or a `Remove
+/// loop` included. What a block holds is counted by the block, so what
+/// arrives in one shifts no widget after it, and one that leaves takes
+/// its keyboard focus with it.
+fn counted_once<R>(
+    ui: &mut egui::Ui,
+    key: &(impl std::hash::Hash + core::fmt::Debug),
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let from = ui.cursor();
+    let mut inner = ui.new_child(egui::UiBuilder::new().id_salt(id().with(key)));
+    let answer = add(&mut inner);
+    let to = inner.cursor();
+    if to == from {
+        // Nothing drawn: no row, and no spacing after one.
+        ui.skip_ahead_auto_ids(1);
+    } else {
+        ui.advance_cursor_after_rect(inner.min_rect());
+        // Room the block ends in is no widget of it.
+        let room = to.top() - ui.cursor().top();
+        if room != 0.0 && !ui.layout().is_horizontal() {
+            ui.add_space(room);
+        }
     }
     answer
 }

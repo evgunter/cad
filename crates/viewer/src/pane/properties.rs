@@ -88,6 +88,7 @@ impl ViewerBehavior<'_> {
         // held when another above it arrives, leaves or wraps.
         super::hold::reserved(ui);
         let edited = self.tools.edited(self.session.selection());
+        counted_afresh(ui, &edited, self.tools.edited_node());
         if edited != Edited::Tool(ToolKind::Place) {
             self.drafts.sync_placement_edits(None, &[]);
         }
@@ -2368,7 +2369,8 @@ pub(crate) fn placement_controls(
     for mate in constraints.iter().filter(|held| held.is_mate) {
         ui.horizontal(|ui| {
             ui.label(&mate.said);
-            if ui.small_button(REMOVE_CONSTRAINT).clicked() {
+            let remove = ui.small_button(REMOVE_CONSTRAINT);
+            if crate::widgets::clicked_away(&remove) {
                 clicks.remove = Some(mate.mate);
             }
         });
@@ -2713,6 +2715,32 @@ fn unit_shown(row: &VariableRow, notation: Notation) -> Option<UnitDef> {
         return None;
     }
     props::rendering_unit(row.dimension, row.unit, notation)
+}
+
+/// **The pane's widgets counted from a place of their own each time what
+/// it edits changes**, so that none of the new thing's has the id of one
+/// of the last thing's: the keyboard does not pass from a button of the
+/// last selection to the button at the same place of the next, a Delete
+/// say, which nobody reached for. A fold keeps its id, and so stays open
+/// or shut across a selection.
+///
+/// Not a surrender of the focus on a change of selection: that would take
+/// it from what the person did reach for, as the Variables pane's row
+/// field, whose press is what selects its variable ([`row_scope`]).
+fn counted_afresh(ui: &mut egui::Ui, edited: &Edited, on: Option<RecipeNodeId>) {
+    /// Room for every widget the pane draws of one thing.
+    const APART: usize = 1 << 16;
+    let id = egui::Id::new("properties_counted");
+    let now = (edited.clone(), on);
+    let changes = ui.data_mut(|data| {
+        let (was, changes) = data
+            .get_temp::<((Edited, Option<RecipeNodeId>), usize)>(id)
+            .unwrap_or_else(|| (now.clone(), 0));
+        let changes = changes.wrapping_add(usize::from(was != now));
+        data.insert_temp(id, (now, changes));
+        changes
+    });
+    ui.skip_ahead_auto_ids(changes.wrapping_mul(APART));
 }
 
 /// **The scope each variable's row is drawn in**

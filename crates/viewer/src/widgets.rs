@@ -1237,6 +1237,18 @@ pub(crate) struct FieldShowing {
     pub(crate) unit: Option<&'static str>,
 }
 
+/// **Whether `button`, which goes with what its press removes, was
+/// clicked**: it lets go of the keyboard as it goes, or the next row's
+/// button, drawn in its place, would have it, and the next Enter would
+/// remove a row nobody aimed at.
+pub(crate) fn clicked_away(button: &egui::Response) -> bool {
+    let clicked = button.clicked();
+    if clicked {
+        button.surrender_focus();
+    }
+    clicked
+}
+
 /// **Let go of the focused field's keyboard edit, unwritten** — what a
 /// replaced document owes the field typed into over the outgoing one.
 ///

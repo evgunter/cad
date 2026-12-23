@@ -610,13 +610,15 @@ pub(crate) fn edit_door_ui(
         // no loops is the empty region. The loop's number only where
         // there is more than one: "loop 0" over the only loop is a
         // number with nothing to tell apart.
-        ui.horizontal(|ui| {
-            if loops > 1 {
-                ui.label(format!("loop {index}"));
-            }
-            if ui.button(REMOVE_LOOP).clicked() {
-                removed = Some(index);
-            }
+        ui.scope_builder(row_scope(("loop head", node, index)), |ui| {
+            ui.horizontal(|ui| {
+                if loops > 1 {
+                    ui.label(format!("loop {index}"));
+                }
+                if crate::widgets::clicked_away(&ui.button(REMOVE_LOOP)) {
+                    removed = Some(index);
+                }
+            });
         });
         let salt = format!("edit_{}_{index}", node.full());
         let held_rows = edit.loops()[index]
@@ -1166,7 +1168,7 @@ fn shape_word(kind: ShapeKind) -> &'static str {
 /// **The editor's add-loop row**, one button per template
 /// ([`ShapeKind`]): the template clicked, if one was.
 pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
-    ui.horizontal(|ui| {
+    let row = |ui: &mut egui::Ui| {
         let mut added = None;
         for (kind, _) in ShapeKind::ALL {
             if ui.button(add_loop_label(kind)).clicked() {
@@ -1174,8 +1176,17 @@ pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
             }
         }
         added
-    })
-    .inner
+    };
+    ui.scope_builder(row_scope("add loop"), |ui| ui.horizontal(row).inner)
+        .inner
+}
+
+/// **The scope a row under or between the editor's lists is drawn in**:
+/// an id of its own, so its buttons keep theirs, and the keyboard with
+/// them, when a loop or a step arrives or leaves above it (egui counts a
+/// child's widgets from what came before the child).
+fn row_scope(row: impl std::hash::Hash + core::fmt::Debug) -> egui::UiBuilder {
+    egui::UiBuilder::new().id(egui::Id::new("profile editor row").with(row))
 }
 
 /// **Why a driven argument keeps the draft pending**, if one does — said
@@ -1659,8 +1670,10 @@ pub(crate) fn step_rows_ui(
         }
     }
     rows.lit = rows.held.or(hovered);
+    let empty = steps.is_empty();
     let whole = ui
-        .horizontal(|ui| {
+        .scope_builder(row_scope((salt, empty)), |ui| {
+            ui.set_min_height(ui.spacing().interact_size.y);
             // **"Add step" only when there is no row to insert after.**
             // Once the list has rows, every row's menu inserts after it
             // — the last row's being the append — so a second control
