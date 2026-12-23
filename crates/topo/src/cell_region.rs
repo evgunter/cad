@@ -1128,15 +1128,29 @@ impl FacePath {
     }
 }
 
+/// **A spline chart's domain**, `u` then `v`, by its ends' inner sides, so
+/// that every place in it is one the chart is read at; `None` off a
+/// spline.
+pub(crate) fn spline_domain(surface: &Surface<Interval>) -> Option<[(f64, f64); 2]> {
+    use geom_core::spline::SpanLocate as _;
+    let net = surface.spline_chart()?;
+    let inner = |(start, end): (Interval, Interval)| {
+        Some((start.structure_bracket()?.1, end.structure_bracket()?.0))
+    };
+    Some([
+        inner(net.knot_values_u().domain())?,
+        inner(net.knot_values_v().domain())?,
+    ])
+}
+
 /// A range of a chart's axis with some extent, as a spline's partials are
 /// read over one ([`geom::NurbsSurface::rect_jet`]): a range of one place
 /// takes the next place beside it in the domain.
-fn open_range(surface: &geom::Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) -> (f64, f64) {
-    let Some(net) = surface.spline_chart().filter(|_| lo >= hi) else {
+fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) -> (f64, f64) {
+    let Some(domain) = spline_domain(surface).filter(|_| lo >= hi) else {
         return (lo, hi);
     };
-    let knots = [net.knots_u_f64_interim(), net.knots_v_f64_interim()][axis];
-    if hi < knots.domain().1 {
+    if hi < domain[axis].1 {
         (lo, hi.next_up())
     } else {
         (lo.next_down(), hi)
@@ -1201,13 +1215,9 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     }
     // Straight on from an end, the first lead about a band long.
     let long = path.chord.length_floor();
-    let Some(net) = surface.spline_chart().filter(|_| long > 0.0) else {
+    let Some([us, vs]) = spline_domain(surface).filter(|_| long > 0.0) else {
         return false;
     };
-    let (us, vs) = (
-        net.knots_u_f64_interim().domain(),
-        net.knots_v_f64_interim().domain(),
-    );
     let in_domain = |(u, v): (f64, f64)| (us.0..=us.1).contains(&u) && (vs.0..=vs.1).contains(&v);
     let first = (band.escalate() / long).max(1.0);
     [(from, to), (to, from)].into_iter().any(|(from, to)| {

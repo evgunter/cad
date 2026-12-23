@@ -66,7 +66,7 @@ use super::{
     NearPart, PartGap, Point3, Regions, SELF_INTERSECTION_GAP, Shared, SharedCell, Sign,
     StrangerPart, Which, separation,
 };
-use crate::cell_region::{FacePath, centre};
+use crate::cell_region::{FacePath, centre, spline_domain};
 use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
 
 /// **The carrier's signed distances at `p`, with their gradients**: the
@@ -1654,7 +1654,7 @@ impl<'a> Feet<'a> {
     /// distance from the edge's point at `t`; `None` inside the domain, and
     /// off a spline.
     fn across(&self, t: f64, (u, v): (f64, f64)) -> Option<Foot> {
-        let net = self.surface.spline_chart()?;
+        let [us, vs] = spline_domain(self.surface)?;
         let opposite = |x: f64, (lo, hi): (f64, f64)| {
             if x <= lo {
                 hi
@@ -1664,10 +1664,7 @@ impl<'a> Feet<'a> {
                 x
             }
         };
-        let at = (
-            opposite(u, net.knots_u_f64_interim().domain()),
-            opposite(v, net.knots_v_f64_interim().domain()),
-        );
+        let at = (opposite(u, us), opposite(v, vs));
         // One axis at a time, the first that lands near the point.
         [(at.0, v), (u, at.1)]
             .into_iter()
@@ -1736,26 +1733,24 @@ fn chart_place(
     near: Option<(f64, f64)>,
 ) -> Option<(f64, f64)> {
     let at = if let Some(net) = surface.spline_chart() {
-        let domain = (
-            net.knots_u_f64_interim().domain(),
-            net.knots_v_f64_interim().domain(),
-        );
+        let [us, vs] = spline_domain(surface)?;
         let from = near.unwrap_or_else(|| net.project_seed(*p));
-        settle(surface, domain, from, p, FOOT_STEPS)
+        settle(surface, (us, vs), from, p, FOOT_STEPS)
     } else {
         // Each decision picks between names of one place, so it is taken
         // at the least band.
-        let foot = surface.chart_point(*p, Band::least()).ok()?;
-        let at = (place_mid(foot.uv.x), place_mid(foot.uv.y));
-        let turned = |angle: f64, near: f64| {
-            let turn = core::f64::consts::TAU;
-            angle + turn * ((near - angle) / turn).round()
+        let uv = surface.chart_point(*p, Band::least()).ok()?.uv;
+        let (u_period, v_period) = surface.angle_periods()?;
+        // Only a torus wraps in `v`: a sphere's latitude and a spindle
+        // sheet's tube angle each keep to their own window.
+        let v_period = v_period.filter(|_| surface.kind() == geom::SurfaceKind::Torus);
+        let lift = |x: Interval, period: Option<geom_core::period::Period<Interval>>, near| {
+            // from_f64: concrete — a chart place the reading chose, an exact f64
+            let near = Interval::from_f64(near);
+            place_mid(period.map_or(x, |p| p.near(x, near)))
         };
-        match (near, surface.kind()) {
-            (None, _) | (_, geom::SurfaceKind::Plane) => at,
-            (Some(near), geom::SurfaceKind::Torus) => (turned(at.0, near.0), turned(at.1, near.1)),
-            (Some(near), _) => (turned(at.0, near.0), at.1),
-        }
+        let near = near.unwrap_or((place_mid(uv.x), place_mid(uv.y)));
+        (lift(uv.x, u_period, near.0), lift(uv.y, v_period, near.1))
     };
     (at.0.is_finite() && at.1.is_finite()).then_some(at)
 }
