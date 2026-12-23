@@ -38,8 +38,8 @@ const GAP: f32 = 8.0;
 const WIDTH: f32 = 260.0;
 
 /// **What is drawn, as the viewport sees it**: a box about each drawn
-/// face, in points, with the space its body stands in, and the spaces other than the world each with the
-/// box about its bodies.
+/// face, in points, with the space its body stands in, and the spaces
+/// other than the world, each with the box about its bodies.
 struct Seen {
     faces: Vec<(Option<VarId>, egui::Rect)>,
     spaces: BTreeMap<VarId, egui::Rect>,
@@ -55,32 +55,49 @@ pub(super) struct Eye<'a> {
 }
 
 impl Eye<'_> {
+    /// How far past the near plane `p` is.
+    fn past(&self, p: Point3<f64>) -> f64 {
+        (p - self.camera.eye()).dot(self.camera.forward()) - self.camera.near()
+    }
+
+    /// Where `p`, past the near plane, is on the window, in points.
+    fn at(&self, p: Point3<f64>) -> Option<egui::Pos2> {
+        let ndc = self.camera.project(p, self.viewport.aspect()?).ok()??;
+        let px = self.viewport.cursor_of([ndc[0], ndc[1]])?;
+        Some(on_screen(self.rect, px, self.pixels_per_point))
+    }
+
     /// The part of `from`–`to` at the near plane or past it, in points
     /// on the window; `None` where all of it is nearer, which the
     /// picture draws none of.
     fn leg(&self, from: Point3<f64>, to: Point3<f64>) -> Option<[egui::Pos2; 2]> {
-        let (eye, forward) = (self.camera.eye(), self.camera.forward());
-        let past = |p: Point3<f64>| (p - eye).dot(forward) - self.camera.near();
-        let clipped = match (past(from), past(to)) {
+        let clipped = match (self.past(from), self.past(to)) {
             (a, b) if a < 0.0 && b < 0.0 => return None,
             (a, b) if a < 0.0 => [from + (to - from) * (a / (a - b)), to],
             (a, b) if b < 0.0 => [from, from + (to - from) * (a / (a - b))],
             _ => [from, to],
         };
-        let aspect = self.viewport.aspect()?;
-        let [Some(from), Some(to)] = clipped.map(|p| {
-            let ndc = self.camera.project(p, aspect).ok()??;
-            let px = self.viewport.cursor_of([ndc[0], ndc[1]])?;
-            Some(on_screen(self.rect, px, self.pixels_per_point))
-        }) else {
+        let [Some(from), Some(to)] = clipped.map(|p| self.at(p)) else {
             return None;
         };
         Some([from, to])
     }
 
     /// What the view shows of the box with these corners, bit `k` of a
-    /// corner's place its side along axis `k`.
+    /// corner's place its side along axis `k`. With every corner past the
+    /// near plane they are its ends, eight projections in place of its
+    /// twelve edges' twenty-four, on every drawn face of every frame.
     fn boxed(&self, corners: &[Point3<f64>; 8]) -> Option<egui::Rect> {
+        if corners.iter().all(|&p| self.past(p) >= 0.0) {
+            let mut held = egui::Rect::NOTHING;
+            corners
+                .iter()
+                .filter_map(|&p| self.at(p))
+                .for_each(|end| held.extend_with(end));
+            return held
+                .intersects(self.rect)
+                .then(|| held.intersect(self.rect));
+        }
         let ends: Vec<egui::Pos2> = (0..8usize)
             .flat_map(|from| (0..3).map(move |axis| (from, from | 1 << axis)))
             .filter(|(from, to)| from != to)
