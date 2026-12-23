@@ -1607,7 +1607,6 @@ pub(super) fn of_pair_section<T: Decide>(
             | SectionError::WrongLane { .. }
             | SectionError::RoutesToGeneralRung { .. }
             | SectionError::NoRegion { .. }
-            | SectionError::BeyondOperandExtent { .. }
             | SectionError::Carrier(_)
             | SectionError::Size { .. }
             | SectionError::Spiric(_)
