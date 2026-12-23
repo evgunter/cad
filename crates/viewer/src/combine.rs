@@ -3147,7 +3147,7 @@ impl LoftTool {
         let shown = self.sections.len().max(2);
         picks_line((0..shown).map(|i| {
             (
-                format!("section {}", i + 1),
+                pncad::document::OperandSlot::Section(i).label(),
                 self.sections
                     .get(i)
                     .map(|node| pick_said(by, node, &Port::ALONE, Seat::LoftSection)),
