@@ -68,7 +68,7 @@ for every other consumer of a face pick.
 `VertexSelection` (`crates/viewer/src/session/select.rs`) is a third
 `{ name: StableName, node, body }` struct beside `FaceSelection` and
 `EdgeSelection`, each with an identical `tree::PickedEntity` impl
-(`crates/viewer/src/tree.rs`), and `placement::MatePick` is a sub-enum of
+(`crates/viewer/src/nodes.rs`), and `placement::MatePick` is a sub-enum of
 `Selection`'s three pick arms. The entity kind is held twice — by the
 type and by `name.kind` — and the placement editor reads the second
 (`MatePick::entity`). A fix that makes the name's kind a type would

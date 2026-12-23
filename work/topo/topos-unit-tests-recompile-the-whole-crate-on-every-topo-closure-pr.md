@@ -40,11 +40,13 @@ roughly wall-time.
 
 — filed by the CI wall-time lane (NURBS)
 
-## 2026-12-23: the harness also waited for the library (VIGIL, `vigil/gate-long-pole`)
+## Measured again (2026-12-23, PR 9985)
 
-topo's dev-dependency on itself (`topo = { path = ".", … }`) made cargo hold the
-harness until topo's library was built. The gate's builds drop that edge now
-(`scripts/cut-self-dev-deps.py`), so the harness starts four and a half to
-seven minutes sooner on a hosted runner. It is still the last unit to finish: 579 and 747
-seconds of a 685 and 883 second build (run 51265574944), so what this row asks
-is the next cut of `test (kernel)` and of the slow set's job alike.
+topo's in-crate tests are now 667 `#[cfg(test)]` modules and about 305k
+lines, 35k of them in `injective.rs`'s `presentation_rows`. On a 4-vCPU
+container, with the gate's profile, the harness compiled in 366 s after the
+library's 184 s. Dropping line tables that the link stripped makes it 327 s,
+and building the harness alone at opt 0 (`scripts/rustc-test-crates-opt0.sh`)
+about 120 s. The move this row asks for would now save at most that. After a
+one-line topo edit the harness takes 49 s of a local rebuild, beside the 43 s
+of `tests/`'s binary, so there it saves little wall time until both shrink.

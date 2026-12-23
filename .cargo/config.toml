@@ -7,11 +7,10 @@
 # Line tables only, for every local build under this checkout (Ev,
 # 2026-09-26: disk on the agents' boxes is the binding constraint). Full
 # DWARF across the aggregated test binaries costs many gigabytes per
-# target dir; line tables keep file:line in a local backtrace. Hosted CI
-# strips its test binaries and sets CARGO_PROFILE_TEST_DEBUG=0, so a
-# backtrace there names functions only, and a failing row is read by its
-# panic message, which carries its own file:line. An environment
-# variable still wins over this file, so a debugger session asks for
+# target dir; line tables keep file:line in backtraces, which is what a
+# failing row is read by. An environment variable still wins over this
+# file: hosted CI, which strips its test binaries and prints no backtrace,
+# sets CARGO_PROFILE_{DEV,TEST}_DEBUG=0, and a debugger session asks for
 # more with CARGO_PROFILE_DEV_DEBUG=full. This file is read for any cargo
 # invoked under the repo, so it also covers the separately rooted
 # workspaces (benches/, demos/*, tools/*) a root Cargo.toml profile would

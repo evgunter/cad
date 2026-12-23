@@ -40,9 +40,13 @@ on:
 # A PR's runs are keyed by its number, not `github.ref`: on a merge's
 # `closed` event `github.ref` is the base branch, which would cancel that
 # branch's push run instead of the PR's.
+#
+# A push to main only primes the caches PR runs restore, and is not cancelled:
+# main moves faster than a prime takes, so cancelling meant no prime finished.
+# GitHub keeps one run waiting behind it, the newest.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 env:
   NEXTEST_VERSION: "0.9.140"
@@ -302,7 +306,6 @@ jobs:
         run: |
           python3 scripts/ci-filter.py --selftest
           python3 scripts/check-gate-features.py --selftest
-          python3 scripts/cut-self-dev-deps.py --selftest
           python3 scripts/check-mono-anchors.py --selftest
       # `cargo tree` only, no compile. A drift costs every build after it and
       # nothing else shows it (crates/dev-externals/Cargo.toml).
@@ -468,10 +471,13 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.filter.outputs.gate_shards) }}
+    # No debuginfo: TEST_STRIP takes it out of every test binary at the link,
+    # so line tables were compiled and thrown away (12% of topo's unit-test
+    # harness, and 1.4 GB of its peak memory). A panic names its file and line
+    # without them, and no job sets RUST_BACKTRACE. The strip stays for the
+    # standard library's own tables.
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      # None: a linked test binary is stripped of it (TEST_STRIP, for the
-      # runner's disk), so no backtrace could read a line table a build made.
+      CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
@@ -493,14 +499,15 @@ jobs:
         with:
           shared-key: build-default
           save-if: false
-      # Integration-test binaries build at opt-level 0; every library stays
+      # Integration-test binaries, and the unit-test harnesses of topo,
+      # geom-brep and editor-core, build at opt-level 0; every library stays
       # at 1 (scripts/rustc-test-crates-opt0.sh says which and why; the
       # measurement is in work/green/kernel-shard-long-pole-is-one-test-binary.md).
       # Set through $GITHUB_ENV AFTER rust-cache: the variable is RUST*-
       # prefixed, so rust-cache would hash it into the key and miss the
       # entry cache-prime saved. It reaches only workspace members, which
       # the cache does not hold anyway.
-      - name: integration-test binaries build at opt-level 0
+      - name: integration tests and three unit-test harnesses build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
@@ -526,33 +533,29 @@ jobs:
             scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $CARRIED > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
-      # The check reads the committed manifests and the cut rewrites them, so
-      # the script runs both, in that order. The check is a resolve, no
-      # compile (crates/gate-features/Cargo.toml). The cut is for `topo`: its
-      # harness is the longest unit of a kernel build, and its dev-dependency
-      # on itself has it wait for the second longest, topo's library.
-      - name: the scope resolves every member with the --workspace features; then no harness waits for its own library
-        run: python3 scripts/cut-self-dev-deps.py ${{ matrix.scope }}
+      # `--tests` on every nextest call: without it cargo also links each
+      # package's examples, which nextest never runs. Clippy checks them on the
+      # PR (--all-targets), and the nightly's archive links them.
       - name: build
         id: build
-        run: cargo nextest run --no-run --profile ci ${{ matrix.scope }}
+        run: cargo nextest run --tests --no-run --profile ci ${{ matrix.scope }}
       # A wrapper that stops applying costs the build again and nothing
-      # else shows it, so every integration binary this build wrote must be
+      # else shows it, so every such test binary this build wrote must be
       # in the wrapper's log, rewritten, or kept at a level above 1.
-      - name: every integration binary built went through the opt-level-0 wrapper
+      - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
           cat "$CAD_OPT0_LOG"
           bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
+            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
             exit 1
           fi
           if [ "$seen" -ne "$built" ]; then
-            echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
+            echo "::error::the build wrote $built opt-0 test binaries and the opt-level-0 wrapper logged $seen"
             exit 1
           fi
       # crates/verbs/src/mono_anchors.rs pays only while editor-core links
@@ -565,7 +568,7 @@ jobs:
           SCOPE: ${{ matrix.scope }}
         run: |
           rc=0
-          cargo nextest run --profile ci ${{ matrix.scope }} \
+          cargo nextest run --tests --profile ci ${{ matrix.scope }} \
             ${TEST_FILTER:+-E "$TEST_FILTER"} --no-fail-fast || rc=$?
           # Before nextest-failures.py, which deletes the junit report. It
           # re-runs alone, on these binaries, each test this pass reads over
@@ -598,7 +601,7 @@ jobs:
           for eps in 1e-6 1e-12; do
             echo "::group::eps=$eps: $EPS_EXTRA"
             r=0
-            CAD_TOLERANCE_EPS=$eps cargo nextest run --profile ci \
+            CAD_TOLERANCE_EPS=$eps cargo nextest run --tests --profile ci \
               ${{ matrix.scope }} -E "$expr" --no-fail-fast --no-tests=warn || r=$?
             scripts/nextest-failures.py "eps $eps" "$r"
             [ "$r" = 0 ] || rc=1
@@ -627,7 +630,7 @@ jobs:
           # test under `app::` is in it as no test at all.
           members="$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[].name] | join(",")')"
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo nextest list --ignore-default-filter $SCOPE --message-format json \
+          cargo nextest list --tests --ignore-default-filter $SCOPE --message-format json \
             | python3 scripts/check-slow-set-names.py --members "$members" --elsewhere viewer
       # Last, so the failing rows close the log whatever ran after them.
       - name: failing tests (name, panic, seed) and slow fast-set tests
@@ -640,7 +643,7 @@ jobs:
   # diff's added lines spell it or the diff edits the file it lives in
   # (scripts/slow_set.py, `selected`), in a seed; the nightly runs the whole
   # set. The filter names the tests (SLOW_EXPR), the packages owning them
-  # with the pin crates (SLOW_SCOPE) and the test targets holding them
+  # (SLOW_SCOPE) and the test targets holding them
   # (SLOW_TARGETS): this job builds those targets alone, no example, no
   # other test binary and no doc-test (scripts/ci-filter.py, `slow_shard`).
   # The test job checks that every slow-set name exists.
@@ -650,7 +653,7 @@ jobs:
     needs: filter
     if: needs.filter.outputs.run_build == 'true' && needs.filter.outputs.slow_scope != ''
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
@@ -670,7 +673,7 @@ jobs:
           save-if: false
       # The test job's opt-level-0 wrapper, set after rust-cache for the
       # same reason.
-      - name: integration-test binaries build at opt-level 0
+      - name: integration tests and three unit-test harnesses build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
@@ -683,8 +686,6 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
-      - name: the scope resolves every member with the --workspace features; then no harness waits for its own library (as in the test job)
-        run: python3 scripts/cut-self-dev-deps.py ${{ needs.filter.outputs.slow_scope }}
       # Four big test crates compiling at once peak past the runner's 16 GB and its 3 GB swap, and the runner is killed (exit 143): runs 50173121924 (killed) and 50176681920 (built with this swap).
       - name: a 16 GB swap file (several big test crates may compile at once)
         run: |
@@ -695,20 +696,20 @@ jobs:
           free -m
       - name: build
         run: cargo nextest run --no-run --profile ci ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }}
-      - name: every integration binary built went through the opt-level-0 wrapper
+      - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
           cat "$CAD_OPT0_LOG"
           bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
+            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
             exit 1
           fi
           if [ "$seen" -ne "$built" ]; then
-            echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
+            echo "::error::the build wrote $built opt-0 test binaries and the opt-level-0 wrapper logged $seen"
             exit 1
           fi
       - name: test (the slow-set tests this diff adds or edits)
@@ -756,7 +757,7 @@ jobs:
           version: ${{ env.NEXTEST_VERSION }}
       - name: viewer app-feature rows (chrome + gpu pipeline smoke)
         if: '!cancelled()'
-        run: cargo nextest run --profile ci -p viewer --features app
+        run: cargo nextest run --tests --profile ci -p viewer --features app
       # The `ci` profile leaves the slow set out, and the test job's slow-set
       # step builds viewer without `app`, so a slow test under `app::` runs
       # here: when the diff spells it or edits its file (scripts/slow_set.py,
@@ -776,7 +777,7 @@ jobs:
           fi
           slow="$(python3 scripts/slow_set.py --new-expr "$RUNNER_TEMP/new-tests.txt")"
           echo "slow set over viewer (app): $slow"
-          cargo nextest run --profile ci --ignore-default-filter -p viewer --features app \
+          cargo nextest run --tests --profile ci --ignore-default-filter -p viewer --features app \
             -E "package(viewer) & $slow" --no-fail-fast --no-tests=pass
       # The test job leaves viewer's entries to this listing (`--elsewhere`).
       - name: the slow set's viewer entries name only tests that exist (the app-feature listing)
@@ -784,7 +785,7 @@ jobs:
         run: |
           set -o pipefail
           members="$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[].name] | join(",")')"
-          cargo nextest list --ignore-default-filter -p viewer --features app --message-format json \
+          cargo nextest list --tests --ignore-default-filter -p viewer --features app --message-format json \
             | python3 scripts/check-slow-set-names.py --members "$members"
       - name: wasm32 clippy (the browser entry point)
         if: '!cancelled()'
@@ -802,7 +803,7 @@ jobs:
     # the dependency graph cache-prime saved under build-default
     # (scripts/gates/build-default-env-agrees.sh holds the blocks equal).
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
@@ -876,7 +877,7 @@ jobs:
     # wrapper is not taken: these rows compute for minutes in the binary it
     # would leave unoptimized.
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
@@ -912,7 +913,7 @@ jobs:
     timeout-minutes: 45
     # The test job's profile env, as on the python job above.
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
@@ -939,7 +940,7 @@ jobs:
       - name: mesh --features budget
         run: |
           cargo clippy -p mesh --all-targets --features budget -- -D warnings
-          cargo nextest run -p mesh --features budget --profile ci
+          cargo nextest run --tests -p mesh --features budget --profile ci
 
   step-import:
     name: step export fixtures (freecad)
@@ -1091,7 +1092,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'push'
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
@@ -1109,21 +1110,11 @@ jobs:
         id: cache
         with:
           shared-key: build-default
-      # Each member is built with its sources blanked: the same graph and
-      # features, minutes of dependencies instead of the whole workspace's
-      # codegen, which the next push to main cancels or the runner's memory
-      # ends before it saves. A blank build cannot be restored in place of a
-      # member's: rust-cache keeps no member's artifacts, and a checkout's
-      # files are newer than any that a cache holds.
       - name: build the dependency graph (only when the key stored nothing)
         if: steps.cache.outputs.cache-hit != 'true'
-        # For `pipefail`: a failed metadata read would blank nothing.
-        shell: bash
-        run: |
-          cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[].targets[] | [.src_path, if any(.kind[]; endswith("lib") or . == "proc-macro") then "" else "fn main() {}" end] | @tsv' \
-            | while IFS=$'\t' read -r src body; do printf '%s\n' "$body" > "$src"; done
-          cargo test --no-run --workspace
+        # The externals `cargo test` and nextest build; rust-cache would drop
+        # the members, and compiling them outgrew the runner's memory.
+        run: scripts/externals-only.sh cargo build --workspace --all-targets --profile test --keep-going
 
   # lint saves `lint` only on main, and lint never runs on a push, so
   # without this every PR's clippy and rustdoc pass compiled the graph
@@ -1143,8 +1134,8 @@ jobs:
       - name: build what clippy and the rustdoc pass read (only when the key stored nothing)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          cargo clippy --workspace --exclude viewer --all-targets --all-features
-          scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit
+          scripts/externals-only.sh cargo check --workspace --exclude viewer --all-targets --all-features --keep-going
+          scripts/externals-only.sh scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit
 
   # topo-release, demos and tools run only on PRs and save their keys only
   # on main, so without this they compiled their dependency graphs cold on
@@ -1187,7 +1178,7 @@ jobs:
         run: |
           case "$KEY" in
             topo-release)
-              CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false cargo test --release -p topo --lib --no-run ;;
+              CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false scripts/externals-only.sh cargo build --release -p topo --all-targets --keep-going ;;
             demos)
               for d in demos/tour demos/wild; do (cd "$d" && cargo clippy --all-targets); done
               (cd demos/tour && cargo clippy --all-targets --features budget)

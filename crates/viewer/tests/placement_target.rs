@@ -19,9 +19,9 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use viewer::nodes::RowStatus;
 use viewer::placement::PlacementEditor;
 use viewer::session::{BooleanSpec, DocSession, PlaceTarget, Refusal, SessionOp};
-use viewer::tree::RowStatus;
 
 /// The bolt: 5 × 5 × 20 mm.
 const BOLT: [f64; 3] = [0.005, 0.005, 0.02];
@@ -300,7 +300,7 @@ fn a_re_target_holds_on_an_old_space_mate_until_it_is_struck() {
 /// **A re-target admits the reads of the copy it leaves in the old
 /// space, and reports each**: a `⊔` reads copy 1 in the bolt's space;
 /// re-targeting copy 1 into the world lands, the outcome names the `⊔`
-/// (`Maintenance::StrandedSpace`), the `⊔`'s tree row is marked failed,
+/// (`Maintenance::StrandedSpace`), the `⊔`'s node row is marked failed,
 /// and one undo takes it back.
 #[test]
 fn a_re_target_admits_and_reports_a_stranded_reader() {
@@ -334,7 +334,7 @@ fn a_re_target_admits_and_reports_a_stranded_reader() {
     );
     session.pump();
     let row = session
-        .tree_rows()
+        .node_rows()
         .into_iter()
         .find(|row| row.id == reader)
         .expect("the reader's row");
@@ -754,15 +754,22 @@ fn a_stranded_products_offers_all_land() {
     );
     let labels = every_offer_lands(&mut session);
     let doc = session.committed_doc();
-    let named = |node| viewer::tree::name_of(doc, node);
-    let group = format!("Add {} and {} to the product", named(c1), named(c2));
+    let named = |node| viewer::nodes::name_of(doc, node);
+    let group = format!(
+        "Place {} and {} into the world and add to the product",
+        named(c1),
+        named(c2)
+    );
     assert_eq!(
         labels.iter().filter(|label| **label == group).count(),
         1,
         "{labels:?}"
     );
     assert!(
-        labels.contains(&format!("Add {} to the product", named(plate))),
+        labels.contains(&format!(
+            "Place {} into the world and add to the product",
+            named(plate)
+        )),
         "{labels:?}"
     );
 }

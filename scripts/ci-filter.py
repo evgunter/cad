@@ -90,22 +90,19 @@ $GITHUB_OUTPUT and to parse with `while IFS='=' read -r k v`.
                 split in two; `[]` when nothing builds. See `test_shards`>
   GATE_SCOPE=<the gate's packages as -p flags: TEST_SCOPE off the closure tier>
   GATE_SHARDS=<the same split over what the PR gate tests: SEEDS plus test-utils
-                on a closure, TEST_SHARDS on every other tier; every `-p`
-                shard also selects gate-features, and gate-features-app
-                where it holds an APP_PINNED member. ci.yml's test matrix.
-                See `gate_shards`>
-  CLOSURE_SCOPE=<-p flags for the closure less the gate's packages, plus
-                the pin crates; empty on every tier but closure and when the
-                seeds are the whole closure. closure.yml's scope>
+                on a closure, TEST_SHARDS on every other tier. ci.yml's test
+                matrix. See `gate_shards`>
+  CLOSURE_SCOPE=<-p flags for the closure less the gate's packages; empty on
+                every tier but closure and when the seeds are the whole
+                closure. closure.yml's scope>
   SLOW_EXPR=<nextest filterset>|<empty>
   SLOW_SCOPE=<-p flags>|<empty>
   SLOW_TARGETS=<--lib / --test flags>|<empty>
                                 with `--slow-tokens FILE` only: the slow-set
                                 tests the diff adds or edits in a SEED (the
                                 tokens are `check-fast-set-times.py
-                                --new-since`'s), the packages owning them
-                                plus the pin crates, and the test targets
-                                holding them. ci.yml's `slow set` job builds
+                                --new-since`'s), the packages owning them,
+                                and the test targets holding them. ci.yml's `slow set` job builds
                                 and runs exactly these; all empty when the
                                 diff selects none. See `slow_shard`
   RUN_BUILD=true|false          any cargo/grep row at all (false only for docs)
@@ -3202,7 +3199,7 @@ def test_shards(tier: str, cargo_scope: str, run_build: str) -> tuple[str, str]:
         pkgs.append("test-utils")
     if cargo_scope == "--workspace":
         scope = cargo_scope
-        kernel = ["--workspace", *(f"--exclude {p}" for p in (*APP_SHARD, GATE_FEATURES_APP))]
+        kernel = ["--workspace", *(f"--exclude {p}" for p in APP_SHARD)]
         apps = [f"-p {p}" for p in APP_SHARD]
     else:
         scope = " ".join(f"-p {p}" for p in pkgs)
@@ -3231,48 +3228,18 @@ def gate_shards(tier: str, cargo_scope: str, seeds: str, run_build: str) -> tupl
     is `closure_scope`'s. Every other tier gates whatever `test_shards` gives
     it, so a workspace-level diff is still tested whole before it merges."""
     if tier != "closure":
-        scope, shards = test_shards(tier, cargo_scope, run_build)
-    else:
-        names = [s for s in seeds.split(",") if s]
-        if not names:
-            raise ShardError(f"a closure with no seed (scope: '{cargo_scope}'): the gate would test nothing")
-        scope, shards = test_shards(tier, " ".join(f"-p {s}" for s in names), run_build)
-    return with_gate_features(scope), json.dumps(
-        [{**s, "scope": with_gate_features(s["scope"])} for s in json.loads(shards)],
-        separators=(",", ":"),
-    )
-
-
-# THE GATE'S ONE FEATURE SET (crates/gate-features/Cargo.toml): every `-p`
-# scope the gate (`gate_shards`, every tier) and closure.yml (`closure_scope`)
-# build selects `gate-features`, last, and `gate-features-app` after it when
-# the scope holds an `APP_PINNED` member. TEST_SCOPE (clippy's) does not.
-# `cargo test --doc` builds a selected package's dev-dependencies, so a kernel
-# scope selecting the app pins would compile the app layer for its doc-tests;
-# `APP_PINNED` is the pinned members and their dependents, the scopes that
-# resolve them (`_selftest_app_shard_premise` derives it).
-GATE_FEATURES = "gate-features"
-GATE_FEATURES_APP = "gate-features-app"
-APP_PINNED: frozenset[str] = frozenset({"editor-core", "pncad", "pncad-py", "viewer"})
-
-
-def with_gate_features(scope: str) -> str:
-    """A `-p` scope with the pin crates it needs moved to its end; a
-    `--workspace` scope, or an empty one, unchanged."""
-    if not scope or scope.startswith("--workspace"):
-        return scope
-    pins = (GATE_FEATURES, GATE_FEATURES_APP)
-    pkgs = [p for p in scope.replace("-p ", "").split() if p not in pins]
-    tail = pins if APP_PINNED & set(pkgs) else pins[:1]
-    return " ".join(f"-p {p}" for p in [*pkgs, *tail])
+        return test_shards(tier, cargo_scope, run_build)
+    names = [s for s in seeds.split(",") if s]
+    if not names:
+        raise ShardError(f"a closure with no seed (scope: '{cargo_scope}'): the gate would test nothing")
+    return test_shards(tier, " ".join(f"-p {s}" for s in names), run_build)
 
 
 def slow_shard(pairs: list[tuple[str, str]], tokens: set[str], seeds: str) -> tuple[str, str, str]:
     """`(SLOW_EXPR, SLOW_SCOPE, SLOW_TARGETS)`: the slow-set entries `pairs`
     that the diff's `tokens` select (`slow_set.selected`) in a SEED, as one
-    filterset, the packages owning them with the pin crates
-    (`with_gate_features`), and the test targets holding them: `--lib` for a
-    binary id naming the package alone, `--test <name>` for `<pkg>::<name>`.
+    filterset, the packages owning them, and the test targets holding them:
+    `--lib` for a binary id naming the package alone, `--test <name>` for `<pkg>::<name>`.
     ci.yml's `slow set` job builds only these targets, on its own runner
     beside the test job, so it compiles no example, no other test binary
     and no doc-test. A target flag reaches every package the scope selects,
@@ -3288,22 +3255,19 @@ def slow_shard(pairs: list[tuple[str, str]], tokens: set[str], seeds: str) -> tu
     targets = (["--lib"] if any("::" not in b for b in binaries) else []) + [f"--test {t}" for t in tests]
     return (
         slow_set.chosen_expr(pairs, chosen),
-        with_gate_features(" ".join(f"-p {p}" for p in pkgs)),
+        " ".join(f"-p {p}" for p in pkgs),
         " ".join(targets),
     )
 
 
 def closure_scope(tier: str, cargo_scope: str, gate_scope: str) -> str:
     """CLOSURE_SCOPE: the closure's members the gate does not test, as `-p`
-    flags, for closure.yml, with `-p gate-features` added
-    (`with_gate_features`). Empty off the closure tier, where the gate tests
-    everything the tier scopes, and empty when nothing but the pin crates
-    (which have no test) is left."""
+    flags, for closure.yml. Empty off the closure tier, where the gate tests
+    everything the tier scopes."""
     if tier != "closure":
         return ""
-    gated = set(gate_scope.replace("-p ", "").split()) | {GATE_FEATURES, GATE_FEATURES_APP}
-    rest = " ".join(f"-p {p}" for p in cargo_scope.replace("-p ", "").split() if p not in gated)
-    return with_gate_features(rest)
+    gated = set(gate_scope.replace("-p ", "").split())
+    return " ".join(f"-p {p}" for p in cargo_scope.replace("-p ", "").split() if p not in gated)
 
 
 def decorate(
@@ -4471,9 +4435,7 @@ def _selftest_app_shard_premise() -> None:
     rather than leaving a ballast line that moves nothing."""
     try:
         members, deps = _members(_repo_root())
-        # The pin crates dev-depend on members to fix their features and
-        # have no test, so they are in no shard's roster.
-        dependents = set(_closure({APP_ROOT}, deps)) - {GATE_FEATURES, GATE_FEATURES_APP}
+        dependents = set(_closure({APP_ROOT}, deps))
     except Bail as exc:
         raise SystemExit(f"SELFTEST FAILED: the app shard's roster cannot be derived: {exc}") from exc
     for b in APP_BALLAST:
@@ -4488,19 +4450,6 @@ def _selftest_app_shard_premise() -> None:
             f"SELFTEST FAILED: APP_SHARD is {sorted(APP_SHARD)}, but {APP_ROOT}, its "
             f"dependents on this tree and APP_BALLAST are {sorted(want)}"
         )
-    # A kernel scope's doc-tests build gate-features' dev-dependencies, so it
-    # pins no app-shard member; the app pins' reach is APP_PINNED.
-    if deps[GATE_FEATURES] & set(APP_SHARD):
-        raise SystemExit(
-            f"SELFTEST FAILED: {GATE_FEATURES} dev-depends on app-shard members "
-            f"{sorted(deps[GATE_FEATURES] & set(APP_SHARD))}; pin them in {GATE_FEATURES_APP}"
-        )
-    pinned = set(_closure(deps[GATE_FEATURES_APP], deps)) - {GATE_FEATURES, GATE_FEATURES_APP}
-    if APP_PINNED != pinned or not pinned <= set(APP_SHARD):
-        raise SystemExit(
-            f"SELFTEST FAILED: APP_PINNED is {sorted(APP_PINNED)}, but {GATE_FEATURES_APP}'s "
-            f"pinned members and their dependents are {sorted(pinned)}, which must sit in APP_SHARD"
-        )
 
 
 def _selftest_test_shards(t: str) -> None:
@@ -4511,7 +4460,7 @@ def _selftest_test_shards(t: str) -> None:
         return json.dumps([{"shard": n, "scope": s} for n, s in halves], separators=(",", ":"))
 
     kernel = ("--workspace --exclude verbs --exclude editor-core --exclude pncad"
-              " --exclude pncad-py --exclude viewer --exclude mesh --exclude gate-features-app")
+              " --exclude pncad-py --exclude viewer --exclude mesh")
     app = "-p verbs -p editor-core -p pncad -p pncad-py -p viewer -p mesh"
     for what, files, scope, want in (
         # test-utils, alone on the kernel side, rides with the app shard.
@@ -4531,16 +4480,16 @@ def _selftest_test_shards(t: str) -> None:
     # THE GATE TESTS THE SEEDS; closure.yml tests the rest of the closure.
     for what, files, gate, rest in (
         ("a leaf seeds the gate alone", ["crates/geom-core/src/lib.rs"],
-         shards(("kernel", "-p geom-core -p test-utils -p gate-features")),
-         "-p stl -p topo -p gate-features"),
+         shards(("kernel", "-p geom-core -p test-utils")),
+         "-p stl -p topo"),
         ("a seed with no dependents leaves closure.yml nothing", ["crates/stl/src/lib.rs"],
-         shards(("kernel", "-p stl -p test-utils -p gate-features")), ""),
+         shards(("kernel", "-p stl -p test-utils")), ""),
         ("two seeds, one of them in the other's closure",
          ["crates/geom-core/src/lib.rs", "crates/topo/src/lib.rs"],
-         shards(("kernel", "-p geom-core -p topo -p test-utils -p gate-features")),
-         "-p stl -p gate-features"),
+         shards(("kernel", "-p geom-core -p topo -p test-utils")),
+         "-p stl"),
         ("a workspace-level diff gates the whole workspace", ["Cargo.toml"],
-         shards(("kernel", kernel), ("app", app + " -p gate-features -p gate-features-app")), ""),
+         shards(("kernel", kernel), ("app", app)), ""),
         ("a docs change gates nothing", ["docs/DESIGN.md"], "[]", ""),
     ):
         _files_case(t, f"gate shards: {what}", files, GATE_SHARDS=gate, CLOSURE_SCOPE=rest)
@@ -4548,29 +4497,10 @@ def _selftest_test_shards(t: str) -> None:
     # seeded test-utils is gated once and left out of closure.yml's scope.
     scope, _ = gate_shards("closure", "-p test-utils -p topo", "test-utils", "true")
     rest = closure_scope("closure", "-p test-utils -p topo", scope)
-    if (scope, rest) != ("-p test-utils -p gate-features", "-p topo -p gate-features"):
+    if (scope, rest) != ("-p test-utils", "-p topo"):
         raise SystemExit(f"ci-filter selftest FAILED: gate shards: a seeded test-utils: {scope!r} / {rest!r}")
     if closure_scope("all", "--workspace", "--workspace") != "":
         raise SystemExit("ci-filter selftest FAILED: gate shards: closure.yml has a scope on the all tier")
-    # gate-features has no test: a closure it alone is left of has no scope,
-    # and each gate shard selects it once, last.
-    scope, shards_got = gate_shards("closure", "-p mesh -p topo -p gate-features", "mesh,topo", "true")
-    rest = closure_scope("closure", "-p mesh -p topo -p gate-features", scope)
-    want = shards(("kernel", "-p topo -p test-utils -p gate-features"), ("app", "-p mesh -p gate-features"))
-    if (shards_got, rest) != (want, ""):
-        raise SystemExit(f"ci-filter selftest FAILED: gate features: {shards_got!r} / {rest!r}")
-    # The app pins ride only with a scope that resolves a member they pin,
-    # once, last; closure.yml's scope gets them on the same terms.
-    scope, shards_got = gate_shards("closure", "-p topo -p viewer -p gate-features-app", "topo", "true")
-    rest = closure_scope("closure", "-p topo -p viewer -p gate-features-app", scope)
-    want = shards(("kernel", "-p topo -p test-utils -p gate-features"))
-    if (shards_got, rest) != (want, "-p viewer -p gate-features -p gate-features-app"):
-        raise SystemExit(f"ci-filter selftest FAILED: app gate features: {shards_got!r} / {rest!r}")
-    got = with_gate_features("-p gate-features-app -p verbs -p pncad-py")
-    if got != "-p verbs -p pncad-py -p gate-features -p gate-features-app":
-        raise SystemExit(f"ci-filter selftest FAILED: app gate features: {got!r}")
-    if with_gate_features("--workspace") != "--workspace" or with_gate_features("") != "":
-        raise SystemExit("ci-filter selftest FAILED: gate features: a --workspace or empty scope was changed")
     try:
         got = gate_shards("closure", "-p geom-core", "", "true")
     except ShardError:
@@ -4600,8 +4530,7 @@ def _selftest_test_shards(t: str) -> None:
 
 def _selftest_slow_shard(t: str) -> None:
     """SLOW_EXPR / SLOW_SCOPE / SLOW_TARGETS through `--slow-tokens` on the
-    fixture's slow set (topo::all a::slow, a::slower; stl b::slow), and the
-    app pins through `slow_shard` directly."""
+    fixture's slow set (topo::all a::slow, a::slower; stl b::slow)."""
     tok = os.path.join(t, "tokens.txt")
 
     def case(what: str, files: list[str], tokens: str, **want: str) -> None:
@@ -4613,7 +4542,7 @@ def _selftest_slow_shard(t: str) -> None:
     case("one edited slow test builds its package's one binary",
          ["crates/topo/src/lib.rs"], "topo:fn:slower topo:fn:other",
          SLOW_EXPR="(not default() & ((binary_id(topo::all) & (test(=a::slower)))))",
-         SLOW_SCOPE="-p topo -p gate-features", SLOW_TARGETS="--test all")
+         SLOW_SCOPE="-p topo", SLOW_TARGETS="--test all")
     case("a slow test of a crate the diff does not seed is not run",
          ["crates/topo/src/lib.rs"], "stl:file:lib stl:fn:slow",
          SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="")
@@ -4623,7 +4552,7 @@ def _selftest_slow_shard(t: str) -> None:
     case("a lib binary and an integration binary in two seeds",
          ["crates/topo/src/lib.rs", "crates/stl/src/lib.rs"], "topo:file:a stl:slow",
          SLOW_EXPR="(not default() & ((binary_id(topo::all) & (all())) | (binary_id(stl) & (test(=b::slow)))))",
-         SLOW_SCOPE="-p stl -p topo -p gate-features", SLOW_TARGETS="--lib --test all")
+         SLOW_SCOPE="-p stl -p topo", SLOW_TARGETS="--lib --test all")
     case("a docs change seeds nothing", ["docs/DESIGN.md"], "topo:fn:slower",
          SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="")
     got = _selftest_invoke(t, ["--files", "-"], "crates/topo/src/lib.rs\n")
@@ -4633,9 +4562,6 @@ def _selftest_slow_shard(t: str) -> None:
                         "crates/topo/src/lib.rs\n", allow_fail=True)
     if err.returncode == 0 or "slow-set tests" not in err.stderr:
         raise SystemExit(f"ci-filter selftest FAILED: slow shard: an unreadable token file was served\n{err.stderr}")
-    got = slow_shard([("viewer::all", "m::x"), ("topo", "y")], {"viewer:fn:x", "topo:fn:y"}, "viewer,mesh")
-    if got[1:] != ("-p viewer -p gate-features -p gate-features-app", "--test all"):
-        raise SystemExit(f"ci-filter selftest FAILED: slow shard: app pins: {got!r}")
 
 
 def _selftest_slow_set_edits(t: str) -> None:
