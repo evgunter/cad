@@ -11,8 +11,14 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   wherever a refusal was logged. "Traced" means logged on the old gate. The
   merged-gate columns count only tests rerun there: the slow set and mesh by
   this lane, topo's and sweep's fast sets by the merge lane, default eps.
-- `repins-owed.tsv`: every existing test whose expectation has still to change when
-  the gate lands, what it pins today and what it would pin. Not yet re-pinned.
+- `repins-owed.tsv`: existing tests whose expectation has still to change when
+  the gate lands, what each pins today and what it would pin. The slow-set rows
+  were measured at `9053a00a6d` and are being rerun at `300744510a`: some may
+  be settled there already.
+- `repinned.tsv`: existing tests whose expectation the gate branch has changed
+  already, `a706d710cd` to `300744510a`, read from the diff and not run. "Not
+  the gate's" marks a kernel fix made on the branch, which lands with it. A
+  test whose text is unchanged but whose result moves is not in it.
 - `time-bar.tsv`: the fast-set tests over their CI time bar on the merged gate.
 - `witnesses.md`: solids to ask that no test builds.
 - `raw/buckets.py`: counts the refused tests by arm, shared cell and face kinds.
