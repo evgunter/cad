@@ -231,6 +231,15 @@ pub(crate) mod ask_stand_in {
 
     thread_local! {
         static ON: Cell<bool> = const { Cell::new(false) };
+        static ASKED: Cell<u32> = const { Cell::new(0) };
+    }
+
+    /// What `f` returns, and the pairs of faces asked under it on this
+    /// thread.
+    pub(crate) fn counting<R>(f: impl FnOnce() -> R) -> (R, u32) {
+        let before = ASKED.with(Cell::get);
+        let out = f();
+        (out, ASKED.with(Cell::get) - before)
     }
 
     /// Runs `f` with every ask refusing as spent.
@@ -248,6 +257,7 @@ pub(crate) mod ask_stand_in {
         a: FaceKey,
         b: FaceKey,
     ) -> Option<EngineRefusal> {
+        ASKED.with(|n| n.set(n.get() + 1));
         if ON.with(Cell::get) {
             Some(EngineRefusal::Budget {
                 stop: CellBudget::RunCuts {
@@ -10257,6 +10267,67 @@ mod wiring_rows {
             table, expected,
             "(scalar, (answers embedded, read the cube's cell pairs))"
         );
+    }
+
+    /// **Once an ask's refusal is held, no later pair is asked**, and the
+    /// refusal told is that of the first pair met: a unit cube with every
+    /// ask refusing ([`super::ask_stand_in`]), its faces in each of two
+    /// orders. Twelve of its pairs of faces share an edge; one is asked,
+    /// the first face given and the next that meets it. Red where a later
+    /// pair is asked, or names the refusal.
+    #[test]
+    #[allow(clippy::expect_used, clippy::panic)]
+    fn once_a_refusal_is_held_no_later_pair_is_asked() {
+        use super::ask_stand_in::{counting, refusing};
+        let tol = geom_core::Tol::witness();
+        let cube: crate::Body<f64> =
+            crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let geometric = crate::geometric(&cube, tol).expect("a brick passes tier 3");
+        let ask = |faces: &[crate::FaceKey]| {
+            counting(|| {
+                super::embedded(
+                    &geometric,
+                    faces.to_vec(),
+                    geom_core::Band::linear(tol).expect("the witness tolerance has a band"),
+                    super::Budgets {
+                        max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 65_536,
+                    },
+                )
+                .verdict
+            })
+        };
+        let vertices = |f: crate::FaceKey| -> Vec<crate::VertexKey> {
+            cube.vertices()
+                .map(|(v, _)| v)
+                .filter(|&v| cube.faces_of_vertex(v).expect("a live vertex").contains(&f))
+                .collect()
+        };
+        let mut faces: Vec<crate::FaceKey> = cube.faces().map(|(k, _)| k).collect();
+        assert_eq!(
+            ask(&faces),
+            (super::Embedding::Embedded, 12),
+            "no refusal held: each pair that shares an edge is asked"
+        );
+        for order in ["as stored", "reversed"] {
+            let first = faces[0];
+            let next = faces[1..]
+                .iter()
+                .copied()
+                .find(|&f| vertices(f).iter().any(|v| vertices(first).contains(v)))
+                .expect("a face meets the first");
+            let (verdict, asked) = refusing(|| ask(&faces));
+            assert_eq!(asked, 1, "{order}: one pair is asked");
+            let super::Embedding::Refused(super::EngineRefusal::Budget { a, b, .. }) = verdict
+            else {
+                panic!("{order}: the held refusal: {verdict:?}");
+            };
+            assert!(
+                [a, b] == [first, next] || [b, a] == [first, next],
+                "{order}: the first pair met is named: {a:?}, {b:?}, not {first:?}, {next:?}"
+            );
+            faces.reverse();
+        }
     }
 
     #[test]
