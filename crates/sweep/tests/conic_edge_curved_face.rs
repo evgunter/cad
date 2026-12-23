@@ -163,7 +163,7 @@ fn run(
 /// against `expected` through the kernel's mass properties. The cut wall
 /// has no closed form, so its flux is a certified quadrature and the
 /// slack is the enclosure's own half-width `volume_pad`, plus rounding.
-fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
+fn assert_body(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
     let tol = Tol::witness();
     assert_eq!(topo::validate(body), Ok(()), "{label}: validate");
     assert_eq!(
@@ -176,23 +176,15 @@ fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
         Ok(()),
         "{label}: validate_geometric"
     );
-    let m = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-3,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
+    let m = mesh::tessellate(body, 1e-3, tol)
+        .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&m),
         Ok(()),
         "{label}: a closed manifold mesh"
     );
-    let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap_or_else(|e| panic!("{label}: mass properties, got {e:?}"));
+    let p = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{label}: mass properties, got {e:?}"));
     assert!(
         (p.enclosure.volume - expected).abs() <= p.enclosure.volume_pad + 1e-12,
         "{label}: volume {} ± {} against the closed form {expected}",
