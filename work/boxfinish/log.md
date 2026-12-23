@@ -5625,3 +5625,10 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - **Ruled: a box is answered only where every member of it would be.** A crease within the reach's upper end refuses; the arm stays no longer than the lower end. Rejected: leave it to the coming `contact::record` row, since that would land a known parting.
 - Taken: three surviving mutants, the class of docs that call a wide value a refusal, `f64`'s order of refusals, `Interval`s for bare pairs. The one-ulp rounding goes to `chart-arms-fit-radius-rounds-to-nearest`.
 - **CLASS:** a reader made to take a box by reading its conservative end is sound and can still part the lanes, wherever the other end would refuse. Ask of each such reader what a member at the other end answers. PR 9843's readers are being checked for it.
+
+**2026-12-23 01:40Z — Ring parity: the wrong side is real at the reader, in both directions; no body found that reaches it. Stays P1.**
+- **At the reader** (`Outer::side` on a plane, both box scalars, even at a width of 1e-12): a point inside reads Out and one outside reads In, each with 12 decided verdicts and nothing escalated.
+- **On a body,** a neighbouring NaN: two ball wedges united have 8 faces at `f64` and 9 over a zero-width box, because the merge's ring reading escalates and it skips. That is LATHE's `the-interval-ring-door-reads-its-shifts-off-point-values-so-it-places-no-ring`, taken into this PR: fixing it alone would expose the wrong count.
+- **Approved:** brackets. Halve a piece until it is clear of the query's whole rectangle, count those on the right, place each end by its bracket's middle. My condition: one node, one placement, or two readings of one node on opposite sides of the level flip the parity.
+- **Approved:** an undecided ring slot escalates at EVERY scalar. The lane proposed it for the box scalars only, which would be a lane split of its own.
+- The reader door for this record is a stacked second PR. **Tier: single, FULL, letter M,** each.
