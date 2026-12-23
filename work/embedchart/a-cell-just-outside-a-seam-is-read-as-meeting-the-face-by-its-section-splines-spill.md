@@ -3,6 +3,7 @@ id: a-cell-just-outside-a-seam-is-read-as-meeting-the-face-by-its-section-spline
 kind: issue
 title: A cell just outside a face across its seam counts as meeting it, because the section spline that ends on the seam widens the face's extent by more than the chart's slack
 status: open
+priority: P1
 opened: 2026-12-23
 ---
 
@@ -36,3 +37,13 @@ The extent ended at the coordinate line its boundary ends on, or the spill
 bounded by what the spline's end is off that line, so that the cell reads
 `Missed`. Check that no face point is dropped: the spline's own points past
 the seam, if it has any, are the ones in question.
+
+**PR 10076 does not cover it.** It reads the reach on the cell's own span
+where the clip to the extent leaves no more than the touch, a few ulps
+(about 1e-14 here). These clips leave 9.3e-14 and 3.0e-12, which its own
+row holds as the face's part of the cell.
+
+**A direction, not weighed.** The spline edge ends at a joint on the seam,
+and an edge's end is read as its joint's one enclosure, so the extent could
+end where the joint does. That the row's points really are on the near side
+has to be shown from its rate at that end, not from the spill being small.
