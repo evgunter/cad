@@ -28,8 +28,9 @@
 //! Unlike the expression language above, then, this rebuild
 //! TRUSTS the program's structure — only its slot expressions pass a
 //! constructor — and what re-checks it is the load door's snapshot
-//! program walk in `persist::check`, which refuses the lattice class
-//! alone ([`PersistError::ProfileProgram`](crate::PersistError::ProfileProgram)'s
+//! program walk in `persist::check`, which refuses what no edit can be
+//! on the way to and leaves the order of a chain's steps to evaluation
+//! ([`PersistError::ProfileProgram`](crate::PersistError::ProfileProgram)'s
 //! doc accounts for the rest).
 //!
 //! # Two KERNEL-FOREIGN tags

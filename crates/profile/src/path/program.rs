@@ -2626,15 +2626,13 @@ pub struct ReplayError<T: Real> {
 /// (PROFILES-V2 §V1).
 #[derive(Clone, Debug)]
 pub enum ReplayErrorKind<T: Real> {
-    /// **Lattice violation** — the step's verb (or its spec MODE, for
-    /// the ArcData-carrying steps: an inadmissible (state, mode) pair
-    /// is unrepresentable at the typed surface, so at the wire it is
-    /// this class) is not well-typed at the tip's state. No authoring
-    /// surface can produce this: it is the corrupt-or-hand-edited-file
-    /// class, refused typed at the door.
+    /// **A step that does not follow** — the step's verb (or its spec
+    /// MODE, for the ArcData-carrying steps) is not well-typed at the
+    /// tip's state. The typed surface cannot write one. A list of steps
+    /// written one at a time can, on its way to being an outline.
     ///
     /// `verb` is `None` when the program simply ENDED in `state`
-    /// without a closing verb.
+    /// without a closing verb ([`ReplayError::is_unfinished`]).
     Transition {
         /// The tip's lattice state.
         state: TipState,
@@ -2675,6 +2673,18 @@ impl<T: Real> ReplayError<T> {
         }
     }
 
+    /// **Whether the program is only unfinished**: every step follows
+    /// the one before it, and it ends before it is the loop, or the
+    /// path, it was read as. A path that closed has gone past its end,
+    /// and is not.
+    #[must_use]
+    pub fn is_unfinished(&self) -> bool {
+        matches!(
+            self.kind,
+            ReplayErrorKind::Transition { state, verb: None } if state != TipState::Closed
+        )
+    }
+
     /// What the replay read the program as, which a lattice refusal's
     /// sentence is said in ([`TipState::refused`]).
     #[must_use]
@@ -2712,9 +2722,7 @@ impl<T: Real> ReplayError<T> {
     }
 }
 
-// The lattice arms are [`Refused`]'s sentence, framed by this
-// refusal's class: no authoring surface produces a `Step` program off
-// the lattice, so it is the corrupt-or-hand-edited-file class.
+// The lattice arms are [`Refused`]'s sentence, at the step.
 //
 // A sentence about the STEP an API reader WROTE in the typed surface's
 // vocabulary is the other case and takes the other rendering: `Verb`'s
@@ -2736,14 +2744,9 @@ impl<T: Real> geom_core::Tell for ReplayError<T> {
         match &self.kind {
             ReplayErrorKind::Transition { state, verb } => {
                 let refused = state.refused(*verb, self.vocabulary);
-                let class = match (verb, self.vocabulary) {
-                    (Some(_), _) => "no authoring surface can produce this program",
-                    (None, Vocabulary::Path) => "a path ends at a leg end",
-                    (None, Vocabulary::Program | Vocabulary::Chain) => "a chain must end at Start",
-                };
                 write!(
                     f,
-                    "step {}: {refused} (lattice violation — {class}). {}",
+                    "step {}: {refused}. {}",
                     self.applying,
                     geom_core::Recourse(refused.recourse())
                 )

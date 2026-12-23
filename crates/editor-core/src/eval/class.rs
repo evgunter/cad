@@ -45,6 +45,8 @@ pub enum NodeErrorClass {
     Profile,
     /// [`NodeErrorKind::RepeatedProfile`].
     RepeatedProfile,
+    /// [`NodeErrorKind::ProfileEmpty`].
+    ProfileEmpty,
     /// [`NodeErrorKind::ProfileReplay`].
     ProfileReplay,
     /// [`NodeErrorKind::ProfileLaneReplay`].
@@ -244,6 +246,7 @@ impl NodeErrorKind {
             Self::Expr { .. } => C::Expr,
             Self::Profile(_) => C::Profile,
             Self::RepeatedProfile { .. } => C::RepeatedProfile,
+            Self::ProfileEmpty => C::ProfileEmpty,
             Self::ProfileReplay { .. } => C::ProfileReplay,
             Self::ProfileLaneReplay { .. } => C::ProfileLaneReplay,
             Self::Trace(_) => C::Trace,

@@ -1950,16 +1950,33 @@ pub(crate) fn prepare_profile(
         let mut replay_records = Vec::with_capacity(resolved.loops.len());
         // The kernel's loops are numbered as names number loops.
         loop_coordinates(resolved.loops.len())?;
+        if resolved.written.written_steps().is_empty() {
+            return Err(NodeErrorKind::ProfileEmpty);
+        }
+        // A loop that is only unfinished is said where no other is wrong.
+        let mut unfinished = None;
         for (steps, at) in resolved.loops.iter().zip(resolved.written.loops()) {
-            let (lp, record) = profile::replay_recording(steps, tol).map_err(|error| {
-                NodeErrorKind::ProfileReplay {
-                    loop_: at.loop_(),
-                    member: Box::new(at.member().clone()),
-                    error,
+            match replay_loop(steps, tol) {
+                Ok((lp, record)) => {
+                    loops.push(lp);
+                    replay_records.push(record);
                 }
-            })?;
-            loops.push(lp);
-            replay_records.push(record);
+                Err(error) => {
+                    let only = error.is_unfinished();
+                    let kind = NodeErrorKind::ProfileReplay {
+                        loop_: at.loop_(),
+                        member: Box::new(at.member().clone()),
+                        error,
+                    };
+                    if !only {
+                        return Err(kind);
+                    }
+                    unfinished.get_or_insert(kind);
+                }
+            }
+        }
+        if let Some(unfinished) = unfinished {
+            return Err(unfinished);
         }
         // The loops are the replay's own construction, so validation
         // decides no arc's consistency checks (D1).
@@ -1984,6 +2001,31 @@ pub(crate) fn prepare_profile(
         },
         written: resolved.written.clone(),
         decided,
+    })
+}
+
+/// **One loop replayed with its record**, as [`profile::replay_recording`]
+/// replays it, but for a loop refused only for the order of its steps, or
+/// for ending unclosed: where the geometry of the steps before that
+/// already stops the loop being drawn
+/// ([`profile::path::prefix::Drawable::stopped`]), that is the refusal,
+/// since it stands whatever is written next.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: how far a refused loop draws is read aside; the replay's own decisions are the loop's"
+)]
+fn replay_loop(
+    steps: &[profile::Step<f64>],
+    tol: Tol,
+) -> Result<(profile::ConstructedLoop<f64>, profile::ReplayStructure), profile::ReplayError<f64>> {
+    profile::replay_recording(steps, tol).map_err(|error| match error.kind {
+        profile::ReplayErrorKind::Path(_) => error,
+        profile::ReplayErrorKind::Transition { .. } => {
+            let (drawable, _aside) = geom_core::k_stats::detached(|| {
+                profile::path::prefix::drawable_prefix(steps, error.raised_at(), tol)
+            });
+            drawable.stopped.unwrap_or(error)
+        }
     })
 }
 
@@ -2015,18 +2057,28 @@ pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
     use super::{WrittenLoop, WrittenPlace};
     use profile::path::prefix::{drawable_prefix, loop_anchor};
     let (written, _aside) = geom_core::k_stats::detached(|| {
-        let written: Vec<WrittenLoop> = (loops.iter())
-            .map(|steps| {
+        // The loop a replay refusal is about: the first refused for more
+        // than being unfinished, or else the first unfinished
+        // ([`prepare_profile`]).
+        let (mut wrong, mut unfinished) = (None, None);
+        let written: Vec<WrittenLoop> = (loops.iter().enumerate())
+            .map(|(at, steps)| {
                 let steps = match steps {
                     Ok(steps) => steps,
                     Err(anchor) => return WrittenLoop::Unresolved { anchor: *anchor },
                 };
                 match profile::replay(steps, tol) {
                     Ok(lp) => WrittenLoop::Closed(lp),
-                    Err(error) => WrittenLoop::Cut {
-                        drawn: drawable_prefix(steps, error.raised_at(), tol).prefix,
-                        anchor: loop_anchor(steps),
-                    },
+                    Err(error) => {
+                        let drawable = drawable_prefix(steps, error.raised_at(), tol);
+                        let only = error.is_unfinished() && drawable.stopped.is_none();
+                        let first = if only { &mut unfinished } else { &mut wrong };
+                        first.get_or_insert(at);
+                        WrittenLoop::Cut {
+                            drawn: drawable.prefix,
+                            anchor: loop_anchor(steps),
+                        }
+                    }
                 }
             })
             .collect();
@@ -2039,9 +2091,7 @@ pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
         let named: Vec<WrittenPlace> = match kind {
             NodeErrorKind::Profile(error) => places(error),
             NodeErrorKind::RepeatedProfile { error, .. } => places(error),
-            // The replay refuses the first loop it cannot draw.
-            NodeErrorKind::ProfileReplay { .. } => (written.iter())
-                .position(|lp| matches!(lp, WrittenLoop::Cut { .. }))
+            NodeErrorKind::ProfileReplay { .. } => (wrong.or(unfinished))
                 .map(WrittenPlace::Stop)
                 .into_iter()
                 .collect(),

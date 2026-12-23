@@ -158,6 +158,9 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// [`Self::nodes`] ([`Self::written`]); filled by profile evaluation
     /// alone. **Not persisted.**
     pub(crate) written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>>,
+    /// The outlines that are only unfinished and that nothing reads
+    /// ([`Self::unfinished`]). **Not persisted.**
+    pub(crate) unfinished: BTreeSet<RecipeNodeId>,
     /// Completed, canceled or exhausted (spec D5's typed partial result).
     pub outcome: EvalOutcome,
     /// How many nodes actually ran their op this evaluation (spec D4's
@@ -606,6 +609,18 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     #[must_use]
     pub fn written(&self, id: RecipeNodeId) -> Option<&WrittenLoops> {
         self.written.get(&id).map(|loops| &**loops)
+    }
+
+    /// **Whether `id` is an outline that is only unfinished, and that
+    /// nothing reads**: a node with no value because its steps have not
+    /// made a loop, or a path, yet ([`NodeErrorKind::is_unfinished`]).
+    /// It is a failure of the node like any other to a reader of values
+    /// ([`Self::usable`]), and is the failure to say, at this node, once
+    /// something in the document reads it. Until then nothing is wrong,
+    /// and a surface says it quietly.
+    #[must_use]
+    pub fn unfinished(&self, id: RecipeNodeId) -> bool {
+        self.unfinished.contains(&id)
     }
 
     /// **A scalar variable's value in this run** (D10): at this run's
@@ -1704,6 +1719,7 @@ impl Evaluation<f64> {
             order,
             nodes,
             written: BTreeMap::new(),
+            unfinished: BTreeSet::new(),
             outcome: EvalOutcome::Completed,
             reused: 0,
             part_evaluations: 0,
@@ -2386,11 +2402,17 @@ pub enum NodeErrorKind {
         /// written loop it draws, and the member it draws.
         at: Vec<(u32, u32, crate::names::MemberAt)>,
     },
+    /// **A profile with no loops written yet**: an outline that is not
+    /// started. A profile whose one block draws no member is no such
+    /// thing: it is the empty region, a value.
+    ProfileEmpty,
     /// A profile loop's program refused at REPLAY (LIB-SWITCH §4b) —
     /// the driver's typed refusal carried unaltered, with the loop
-    /// coordinate ([`profile::ReplayError`] carries the step). The
-    /// geometry class is V1 class 2: legal at rest, refused under this
-    /// binding.
+    /// coordinate ([`profile::ReplayError`] carries the step): a step
+    /// that does not follow the one before it, a chain that ends before
+    /// it closes ([`Self::is_unfinished`]), or geometry that refuses
+    /// under this binding. Every one is legal at rest. Of several loops
+    /// refused, the first refused for more than being unfinished.
     ProfileReplay {
         /// The refusing loop (program order).
         loop_: u32,
@@ -3078,6 +3100,21 @@ impl NodeErrorKind {
         }
     }
 
+    /// **Whether the node is an outline that is only unfinished**: a
+    /// profile with no loops, or a profile or path whose steps all
+    /// follow one another and end before they make the loop or the path.
+    /// Nothing written in it is wrong. Whether it is said as a failure
+    /// is [`Evaluation::unfinished`]'s.
+    #[must_use]
+    pub fn is_unfinished(&self) -> bool {
+        match self {
+            Self::ProfileEmpty => true,
+            Self::ProfileReplay { error, .. } => error.is_unfinished(),
+            Self::MemberRefused { source, .. } => source.is_unfinished(),
+            _ => false,
+        }
+    }
+
     /// **Where this refusal stands**, in its operands' names
     /// ([`SiteEntry`]): a boolean's and a blend's own site, a fold
     /// step's refusal's. Empty for every other arm, and for a refusal
@@ -3176,13 +3213,33 @@ impl crate::spoken::Say for NodeErrorKind {
                     )
                 ),
             },
+            Self::ProfileEmpty => write!(
+                f,
+                "the profile has no loops yet. {}",
+                crate::sentence::Recourse("add a loop to it")
+            ),
             Self::ProfileReplay {
                 loop_,
                 member,
                 error,
             } => {
+                let vocabulary = error.vocabulary();
+                if let (true, profile::ReplayErrorKind::Transition { state, verb }) =
+                    (error.is_unfinished(), &error.kind)
+                {
+                    let ends = state.refused(*verb, vocabulary);
+                    match vocabulary {
+                        profile::Vocabulary::Path => f.write_str("the path")?,
+                        _ => write!(f, "profile loop {loop_}{}", AtMember(member))?,
+                    }
+                    return write!(
+                        f,
+                        " is not finished: {ends}. {}",
+                        crate::sentence::Recourse(ends.recourse())
+                    );
+                }
                 let told = crate::spoken::ToldText::new(error.clone());
-                match error.vocabulary() {
+                match vocabulary {
                     profile::Vocabulary::Path => say!(f, "the path refused at ", told),
                     _ => say!(
                         f,
@@ -6424,6 +6481,11 @@ where
     // result DAG — canceled prefixes resolve what completed and report
     // the rest as typed losses carrying their standing.
     let resolved_appearance = resolve_appearance(doc, &order, &nodes);
+    let unfinished = (nodes.iter())
+        .filter(|(_, result)| result.error().is_some_and(|e| e.kind.is_unfinished()))
+        .map(|(&id, _)| id)
+        .filter(|&id| doc.read_by(id).is_empty())
+        .collect();
     Evaluation {
         epoch: opts.epoch,
         document: doc.id(),
@@ -6436,6 +6498,7 @@ where
         order,
         nodes,
         written,
+        unfinished,
         outcome,
         recomputed,
         reused,
@@ -6731,6 +6794,7 @@ where
         order,
         nodes,
         written: BTreeMap::new(),
+        unfinished: BTreeSet::new(),
         outcome: EvalOutcome::Completed,
         recomputed: 0,
         reused: 0,

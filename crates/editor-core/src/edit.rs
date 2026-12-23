@@ -2837,13 +2837,15 @@ pub enum EditError {
         /// The missing id.
         id: SpokenNode,
     },
-    /// An edit that CREATES or MODIFIES a profile program wrote a step
-    /// order its lattice of verbs refuses
-    /// ([`crate::program::ProfilePayload::lattice`]), or, for a `SetProgram`
+    /// An edit that CREATES or MODIFIES a profile or path program wrote
+    /// one no edit can be on the way to
+    /// ([`crate::program::ProfilePayload::door_fault`],
+    /// [`crate::program::ProfilePayload::path_fault`]), or, for a `SetProgram`
     /// whose names spell a kept step's piece, a program whose pieces
-    /// cannot be named ([`crate::program::ProfilePayload::partition`]). No
-    /// value is read (`[recipe.doors]`): a program whose values refuse
-    /// is admitted and refused typed at evaluation.
+    /// cannot be named ([`crate::program::ProfilePayload::partition`]).
+    /// Neither its values nor the order of its steps is judged
+    /// (`[recipe.doors]`): a program either refuses is admitted, and
+    /// refused typed at evaluation.
     ProfileProgramRefused {
         /// The profile node (for `InsertNode`, the id being minted).
         node: SpokenNode,
@@ -7954,8 +7956,10 @@ enum Writes {
 /// - the variable every slot and payload expression reads, a measure's
 ///   reference indices, and an assertion's bound against the dimension
 ///   of the measure it reads ([`check_node_slots`]);
-/// - a profile program's lattice of verbs (its blocks in the document
-///   are asked once the edit is written, on every arm,
+/// - what no edit can be on the way to in a profile's or a path's
+///   program ([`crate::program::ProfilePayload::door_fault`],
+///   [`crate::program::ProfilePayload::path_fault`]; a profile's blocks
+///   in the document are asked once the edit is written, on every arm,
 ///   `Doc::block_fault`).
 ///
 /// Nothing here reads a value (`[recipe.doors]`): what a value moves
@@ -8008,7 +8012,7 @@ fn check_written_node<P: crate::program::ProfilePayload>(
         });
     }
     let program = match node {
-        Node::Profile(p) => Some(p.lattice()),
+        Node::Profile(p) => Some(p.door_fault()),
         Node::Path(p) => Some(p.path_fault()),
         _ => None,
     };
@@ -10128,7 +10132,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 slot_admits(slot, formula)?;
             }
             // The ids FIRST: ids the door could not honour make the
-            // lattice below moot, and the caller mends the field named
+            // program's own fault below moot, and the caller mends the field named
             // rather than the program. Minting extends a mint held
             // aside, so a refusal further down leaves the document's
             // untouched.
@@ -10156,7 +10160,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             let shaped = if path {
                 rewritten.path_fault()
             } else {
-                rewritten.lattice()
+                rewritten.door_fault()
             };
             shaped.map_err(|refusal| EditError::ProfileProgramRefused {
                 node: doc.spoken(*node),

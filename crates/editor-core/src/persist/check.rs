@@ -228,13 +228,12 @@ pub(crate) enum Walk {
     /// [`first_unnamed_reader_fault`] over the variable table: a
     /// variable with no name has exactly one reader (VR2, VR9).
     UnnamedReader,
-    /// [`first_program_fault`] over the profile programs' lattice of
-    /// verbs and their blocks' indices against the document's variable
-    /// table (`Doc::block_fault`: an index that is no index, a read of
-    /// it outside its block), and the path programs' open walk of the
-    /// lattice ([`crate::program::ProfilePayload::path_fault`]) — the questions
-    /// the edit door asks a program too (`[recipe.doors]`): a violation
-    /// is the corrupt-file class, which no authoring surface produces.
+    /// [`first_program_fault`] over the profile programs
+    /// ([`crate::ProfileProgram::door_fault`]) and their blocks' indices
+    /// against the document's variable table (`Doc::block_fault`: an
+    /// index that is no index, a read of it outside its block), and the
+    /// path programs ([`crate::program::ProfilePayload::path_fault`]) —
+    /// the questions the edit door asks a program too (`[recipe.doors]`).
     /// A block whose index was deleted loads, as every reader of a
     /// deleted variable does, and is refused at evaluation. No value is read, so a program
     /// whose values refuse loads (V1 class 2: legal at rest) and is
@@ -389,8 +388,8 @@ impl Walk {
 ///
 /// The slot walks before [`Walk::Program`] is a contract of the same
 /// kind with a different reason: a step whose argument is an angle
-/// where the role fixes a length is a slot fault, and "your loop is not
-/// a legal lattice walk" is the wrong sentence for it.
+/// where the role fixes a length is a slot fault, and a program fault
+/// is the wrong sentence for it.
 ///
 /// The rest are FREE, and no row pins them: [`Walk::NonFinite`],
 /// [`Walk::Distribution`] and [`Walk::DisplayUnit`] read the param
@@ -2584,19 +2583,18 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 }
 
 /// The first program fault in the document's profile and path nodes
-/// (module docs): a step order the program's shape refuses at every
-/// value, read off the program alone
-/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), a
-/// step reading a trace the profile does not hold
-/// ([`ProfileProgram::trace_fault`](crate::ProfileProgram::trace_fault)), then
-/// a profile's blocks' faults in the document (`Doc::block_fault`); and
-/// a path's program that is not one chain drawn on no frame
+/// (module docs): what no edit can be on the way to, read off the
+/// program alone
+/// ([`ProfileProgram::door_fault`](crate::ProfileProgram::door_fault)),
+/// then a profile's blocks' faults in the document (`Doc::block_fault`);
+/// and a path's program that is not one chain drawn on no frame
 /// ([`crate::program::ProfilePayload::path_fault`]).
 fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
     use crate::program::ProfilePayload as _;
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let checked = match node {
-            Node::Profile(program) => crate::program::ProfilePayload::lattice(program)
+            Node::Profile(program) => program
+                .door_fault()
                 .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,
