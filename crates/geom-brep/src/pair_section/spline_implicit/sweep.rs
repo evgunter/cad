@@ -96,7 +96,6 @@
 use std::cell::{Cell, RefCell};
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
-use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, decide_reported, gate_rejection};
 use geom_core::{Band, Interval, Margin, Sign, SizedPass, Vec3};
 
@@ -278,10 +277,7 @@ pub(super) fn sweep(
         match read {
             Point::Open => false,
             Point::Undecided(at) => {
-                stopped.set(Some(Declined::Floor(
-                    at,
-                    cell_in_band(cell).map(Escalation::erased),
-                )));
+                stopped.set(Some(Declined::Floor(at, cell_in_band(cell))));
                 false
             }
             Point::InBand(at, why) => {
@@ -331,7 +327,7 @@ pub(super) fn sweep(
                             geom::mid_param(cell.u.0, cell.u.1),
                             geom::mid_param(cell.v.0, cell.v.1),
                         ),
-                        cell_in_band(cell).map(Escalation::erased),
+                        cell_in_band(cell),
                     )));
                 }
             },
@@ -414,11 +410,7 @@ pub(super) fn sweep(
                             geom::mid_param(piece.u.0, piece.u.1),
                             geom::mid_param(piece.v.0, piece.v.1),
                         ),
-                        metres
-                            .is_certified()
-                            .then(|| in_band(metres))
-                            .flatten()
-                            .map(Escalation::erased),
+                        metres.is_certified().then(|| in_band(metres)).flatten(),
                     )));
                 }
                 let m = geom::mid_param(a, b);
@@ -445,10 +437,7 @@ pub(super) fn sweep(
             let Some(above) = side(point, read) else {
                 return Sweep::Declined(Declined::Floor(
                     (ku, kv),
-                    read.is_certified()
-                        .then_some(read)
-                        .and_then(in_band)
-                        .map(Escalation::erased),
+                    read.is_certified().then_some(read).and_then(in_band),
                 ));
             };
             excluded.borrow_mut().push(Excluded {
@@ -498,14 +487,11 @@ pub(super) fn floor_metres(
 /// zero of the partner is nearer than one in band.
 pub(super) fn in_band(metres: Interval, band: Band) -> Option<geom_core::Indeterminate> {
     match decide_reported(CellRead::Excluded, Margin::of(metres), band) {
-        Ok(d) if d.sign == Sign::Zero => Some(gate_rejection(
-            CellRead::Excluded,
-            d,
-            band,
-            SizedPass::NonZero,
-        )),
+        Ok(d) if d.sign == Sign::Zero => {
+            Some(gate_rejection(CellRead::Excluded, d, band, SizedPass::NonZero).erased())
+        }
         Ok(_) => None,
-        Err(why) => Some(why),
+        Err(why) => Some(why.erased()),
     }
 }
 
