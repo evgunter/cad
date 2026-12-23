@@ -146,6 +146,10 @@ mod instance_authoring;
 mod landing_gathers;
 #[path = "lands_unplaced.rs"]
 mod lands_unplaced;
+#[path = "leaving.rs"]
+mod leaving;
+#[path = "leaving_review.rs"]
+mod leaving_review;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
@@ -162,6 +166,10 @@ mod one_mate;
 mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
+#[path = "review_9783.rs"]
+mod review_9783;
+#[path = "review_9783_delta.rs"]
+mod review_9783_delta;
 #[path = "review_bundle_editor_r2.rs"]
 mod review_bundle_editor_r2;
 #[path = "review_intent_e_r1.rs"]
@@ -217,6 +225,8 @@ mod prefs;
 mod probe_6356;
 #[path = "product_door.rs"]
 mod product_door;
+#[path = "product_group.rs"]
+mod product_group;
 #[path = "profile_draw.rs"]
 mod profile_draw;
 #[path = "profile_edit.rs"]
@@ -285,6 +295,8 @@ mod subtract_tool_seat;
 mod takeovers;
 #[path = "theme.rs"]
 mod theme;
+#[path = "trials.rs"]
+mod trials;
 #[path = "undo_tree.rs"]
 mod undo_tree;
 #[path = "view_toggles.rs"]
@@ -299,3 +311,7 @@ mod whole_rim_pick;
 test_utils::every_suite_file_is_aggregated!();
 #[path = "source_readers.rs"]
 mod source_readers;
+#[path = "spaces.rs"]
+mod spaces;
+#[path = "spaces_review.rs"]
+mod spaces_review;

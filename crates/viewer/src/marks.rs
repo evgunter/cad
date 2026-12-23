@@ -112,7 +112,7 @@ pub fn stand_in_said(
     let reader = index.stands_in_for(hover.node(), hover.body()?)?;
     Some(format!(
         "standing in for {}, which has no value",
-        crate::nodes::spelled(&doc.spoken(reader))
+        crate::nodes::name_of(doc, reader)
     ))
 }
 
@@ -376,7 +376,7 @@ pub fn site_said(
     {
         return Some(format!(
             "where {} failed: drawn as the loops it wrote",
-            crate::nodes::spelled(&doc.spoken(*profile))
+            crate::nodes::name_of(doc, *profile)
         ));
     }
     let key = (hover.node(), hover.body()?, hover.name()?.clone());
@@ -384,12 +384,7 @@ pub fn site_said(
         .lit
         .get(&key)?
         .iter()
-        .map(|&failed| {
-            format!(
-                "where {} failed",
-                crate::nodes::spelled(&doc.spoken(failed))
-            )
-        })
+        .map(|&failed| format!("where {} failed", crate::nodes::name_of(doc, failed)))
         .collect();
     (!said.is_empty()).then(|| said.join("; "))
 }

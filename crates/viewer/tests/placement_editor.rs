@@ -1541,7 +1541,7 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
 /// and the panel names it as the pattern**: a pick on member 1 in the
 /// picture, the family picked in the graph, and the Properties'
 /// `edit placement` each open the family's placement, and each says
-/// "editing the pattern …: 2 members, its values read …".
+/// "editing the copies of …: 2 members, its values read …".
 #[test]
 fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
     let tol = Tol::witness();
@@ -1581,7 +1581,7 @@ fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
         })
         .collect();
     assert!(
-        prompts[0].starts_with("editing the pattern ")
+        prompts[0].starts_with("editing the pattern of ")
             && prompts[0].contains(": 2 members, its values read "),
         "the panel names it as the pattern: {}",
         prompts[0]

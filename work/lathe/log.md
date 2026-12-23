@@ -144,3 +144,8 @@ Signed: (CARVE orchestrator)
 
 - 2026-12-18 — Re-stated `a-windowed-tube-whose-circle-touches-its-axis-ends-in-a-name-emission-kernel-defect` on Ev's ruling in chat: a windowed tube at `R = r` is to be supported (name its horn-sheet body), not refused. The full ring at `R = r` and `R < r` keep their refusals. (Duet thread, branch `lathe/support-windowed-horn-tube`)
 - 2026-12-23 — (tracker sweep) STRUT closed; `extrude-arc-walls-are-ruled-in-n-not-w` (P2, M) and `sweep-body-makes-every-caller-derive-its-start-frame` (P3, M) moved here by `git mv` (`docs/doc-ledger/strut-leaves-the-tracker.md`).
+
+- 2026-12-23 — `an-extrusion-along-a-tilted-direction-refuses` (P0, H,
+  `design: true`; lily wall 3) moved here from STRUT, which closed the
+  day it was filed (`docs/doc-ledger/strut-leaves-the-tracker.md`). It
+  sits beside `extrude-arc-walls-are-ruled-in-n-not-w`, the row it cites.

@@ -162,10 +162,7 @@ fn toggles_ui(
 
 /// A space as its toggle names it: as a sentence does, capitalised.
 fn space_label(doc: &Doc<ProfileProgram>, space: VarId) -> String {
-    crate::tools::capitalised(&crate::nodes::said(
-        &pncad::document::Said(&doc.spoken_space(space), pncad::document::Speaker::of(doc))
-            .sentence(),
-    ))
+    crate::tools::capitalised(&crate::spaces::Stands::at(doc, space).name())
 }
 
 /// The camera's state as the View pane's two lines, read in the working

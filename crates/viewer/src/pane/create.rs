@@ -1764,7 +1764,7 @@ impl ViewerBehavior<'_> {
         });
         let waiting = tool
             .awaiting_half()
-            .map(|split| (0, crate::nodes::spelled(split)));
+            .map(|split| (0, crate::nodes::called(self.session.committed_doc(), split)));
         if let Some((_, half)) = half_rows(ui, waiting, &self.theme) {
             // The open tool takes the half itself, as a test drives it;
             // the panel is drawn over what it opened next frame.
@@ -1782,11 +1782,15 @@ impl ViewerBehavior<'_> {
         if let Some(target) = tool.target() {
             let doc = self.session.committed_doc();
             let loaded = tool.loaded_target().cloned();
-            ui.horizontal(|ui| {
+            // The words are a line of their own, so a long name leaves the
+            // choices inside the pane.
+            super::hold::block(ui, "place into", |ui| {
                 ui.label(format!(
                     "into: {}",
                     crate::placement::said_target(doc, target)
                 ));
+            });
+            ui.horizontal(|ui| {
                 let picking = tool.picking_target();
                 if ui
                     .selectable_label(picking, "pick a body")
@@ -1795,8 +1799,10 @@ impl ViewerBehavior<'_> {
                 {
                     edited.pick_target();
                 }
-                if ui.button("the world").clicked() {
-                    edited.set_target(PlaceTarget::space(pncad::document::VarId::WORLD));
+                let world = pncad::document::VarId::WORLD;
+                let named = crate::spaces::Stands::at(self.session.committed_doc(), world).name();
+                if ui.button(named).clicked() {
+                    edited.set_target(PlaceTarget::space(world));
                 }
                 if ui.button("a new space").clicked() {
                     edited.set_target(PlaceTarget::NewSpace);
@@ -1910,13 +1916,7 @@ impl ViewerBehavior<'_> {
             if reading > 0 && tool.target() != Some(loaded) {
                 // It arrives when a run lands, so it is a block of the
                 // hold: a row under a resting pointer stays put.
-                let space = crate::nodes::said(
-                    &pncad::document::Said(
-                        &doc.spoken_space(old),
-                        pncad::document::Speaker::of(doc),
-                    )
-                    .sentence(),
-                );
+                let space = crate::spaces::Stands::at(doc, old).name();
                 let struck = super::hold::block(ui, "place strike", |ui| {
                     ui.button(format!("strike the {reading} that read {space}"))
                         .clicked()
@@ -2398,7 +2398,9 @@ impl ViewerBehavior<'_> {
                     ui.label(crate::pane::properties::THROUGH);
                     crate::pane::properties::related_entry(ui, doc, through, ops);
                 }
-                crate::widgets::repoint_button(ui, button, ops);
+                if let Some(button) = button {
+                    crate::widgets::repoint_button(ui, button, ops);
+                }
             });
         });
     }
@@ -2429,7 +2431,7 @@ impl ViewerBehavior<'_> {
         let into = tool.target().map_or_else(String::new, |target| {
             crate::placement::said_target(doc, target)
         });
-        let read = crate::placement::said_target(doc, &PlaceTarget::space(space));
+        let read = crate::spaces::Stands::at(doc, space).name();
         let theme = &self.theme;
         let key = |part: &'static str| ("off target", key.clone(), part);
         // The sentence wraps to the pane; its button stands under it, so
@@ -2637,8 +2639,9 @@ impl ViewerBehavior<'_> {
                 close = true;
             }
             Some(PartPick::Open(path)) => {
+                // The chooser closes when that document arrives
+                // (`ViewerApp::document_replaced`).
                 self.ops.push(SessionOp::Open(path));
-                close = true;
             }
             None => {}
         }
@@ -2686,13 +2689,7 @@ impl ViewerBehavior<'_> {
         let into = space.as_ref().map(|&space| {
             format!(
                 "a datum in {}",
-                crate::nodes::said(
-                    &pncad::document::Said(
-                        &doc.spoken_space(space),
-                        pncad::document::Speaker::of(doc)
-                    )
-                    .sentence()
-                )
+                crate::spaces::Stands::at(doc, space).name()
             )
         });
         ui.horizontal(|ui| {
@@ -2867,6 +2864,7 @@ impl ViewerBehavior<'_> {
             _ => None,
         };
         let speaker = frame::landed_speaker(self.session.landed_pair());
+        let landed = self.session.landed_pair().map(|(doc, _)| doc);
         // A datum drawn on traces nothing: its row alone.
         let rows: &[(&str, bool)] = if tool.datum().is_some() {
             &[(ON_THE_FACE, true)]
@@ -2918,10 +2916,11 @@ impl ViewerBehavior<'_> {
                     // After the button, so a long name wraps rather than
                     // pushing the button out of the pane.
                     let said = match tool.datum() {
-                        Some(datum) if plane => {
-                            crate::nodes::said(&pncad::document::sentence!(speaker.mention(datum)))
-                        }
-                        _ => crate::drafts::latch_said(held, speaker),
+                        Some(datum) if plane => crate::nodes::said_landed(
+                            landed,
+                            &pncad::document::sentence!(speaker.mention(datum)),
+                        ),
+                        _ => crate::drafts::latch_said(held, speaker, landed),
                     };
                     ui.label(said);
                 })
@@ -3429,7 +3428,9 @@ impl ViewerBehavior<'_> {
             return;
         };
         let by = frame::landed_speaker(self.session.landed_pair());
-        let node = crate::nodes::said(&pncad::document::sentence!(by.node(tool.node())));
+        let landed = self.session.landed_pair().map(|(doc, _)| doc);
+        let node =
+            crate::nodes::said_landed(landed, &pncad::document::sentence!(by.node(tool.node())));
         // What moves with a profile put on another frame, read once per
         // document change (`DocSession::moved_with`).
         let moves = tool
@@ -3456,7 +3457,7 @@ impl ViewerBehavior<'_> {
         if let Some(moves) = &moves {
             crate::widgets::message_toned(
                 ui,
-                crate::combine::moves_line(moves, by),
+                crate::combine::moves_line(moves, self.session.committed_doc()),
                 &self.theme,
                 Tone::Advisory,
             );
@@ -3640,7 +3641,7 @@ impl ViewerBehavior<'_> {
             ui.weak(match target {
                 Some(target) => format!(
                     "{count} edges picked on {}",
-                    crate::nodes::said(&Said(&target, Speaker::of(doc)).sentence())
+                    crate::nodes::said_in(doc, &Said(&target, Speaker::of(doc)).sentence())
                 ),
                 None => open_pick(EdgeRole::Blended.name()),
             })
@@ -3744,8 +3745,8 @@ impl ViewerBehavior<'_> {
     /// **What leaving the open editor by `way` lets go of**, whichever it
     /// is, as a hover says it.
     pub(crate) fn leaving_loses(&self, way: Way) -> Option<String> {
-        let by = frame::landed_speaker(self.session.landed_pair());
-        crate::offer::Lost::all_go(&self.drafts.opening_loses(self.tools, way, by))
+        let landed = self.session.landed_pair();
+        crate::offer::Lost::all_go(&self.drafts.opening_loses(self.tools, way, landed))
     }
 
     /// **The kind noun of the node a tool's commit creates** —
@@ -3987,6 +3988,22 @@ mod tests {
     use crate::theme::Theme;
     use pncad::select::SplitHalf;
     use pncad::topo::BooleanOp;
+
+    /// **What a held field would show follows the document**: a text the
+    /// document has since come to say is no longer one it lacks.
+    #[test]
+    fn a_held_text_is_compared_with_what_the_field_would_show_now() {
+        let held = |shown: &str, text: &str| crate::drafts::Buffered {
+            key: 0,
+            shown: shown.to_owned(),
+            text: text.to_owned(),
+        };
+        let mut edits = vec![held("1", "2")];
+        let _ = painted_text(|ui| {
+            super::buffered_field(ui, &mut edits, 0, "2".to_owned(), 80.0, None);
+        });
+        assert_eq!(edits, [held("2", "2")]);
+    }
 
     /// **The assertion form asks for the measure and nothing about the
     /// bound's shape**: one create button, which inserts at least
@@ -4921,7 +4938,11 @@ mod sketch_face_said {
         let by = crate::frame::landed_speaker(session.landed_pair());
         let last = "the end cap of plinth".to_owned();
         assert_eq!(
-            [tool.face(), tool.trace()].map(|held| crate::drafts::latch_said(held, by)),
+            [tool.face(), tool.trace()].map(|held| crate::drafts::latch_said(
+                held,
+                by,
+                session.landed_pair().map(|(doc, _)| doc)
+            )),
             [last.clone(), last],
             "each latch says its face's node by its last label"
         );

@@ -349,6 +349,13 @@ pub fn gallery_ring_at(tol: Tol) -> String {
 
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
+/// Whether the two are one document, their product slots included, which
+/// `Doc::bit_eq` does not read
+/// (`work/doctail/doc-bit-eq-does-not-read-the-product-slot.md`).
+pub fn same_document(a: &Doc<ProfileProgram>, b: &Doc<ProfileProgram>) -> bool {
+    a.product() == b.product() && a.bit_eq(b)
+}
+
 /// **The Boolean tool's commit of `spec`**: the op it offers, carrying
 /// the placements its control names
 /// ([`viewer::session::DocSession::combine_offer`]).
@@ -391,6 +398,7 @@ pub fn session_insert(session: &mut DocSession, op: SessionOp) -> RecipeNodeId {
                         ),
                         ..
                     }
+                    | DocEdit::SetMembers { .. }
                     | DocEdit::SetProduct { .. }
                     | DocEdit::DeleteNode { .. }
                     | DocEdit::DeclareVar { .. }

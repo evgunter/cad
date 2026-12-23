@@ -1649,7 +1649,7 @@ fn apex_nappe<T: Decide>(
 /// **What arrives at a joint**: the predecessor's exit point in the
 /// chart, and whether a fit placed it. Built from the arriving image
 /// ([`Arrived::of`]), the one place a joint learns its predecessor is a
-/// fit, or from a point no image placed (`Arrived::point`).
+/// fit, or from a point no image placed (`Arrived::point`, a test's).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Arrived<T: Real> {
     exit: geom_core::Point2<T>,

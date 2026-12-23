@@ -1076,6 +1076,18 @@ fn place_each(
     placed
 }
 
+/// The type the picture's own labels are written in: the bearings' and
+/// the spaces' captions'.
+pub(super) fn label_font() -> egui::FontId {
+    egui::FontId::proportional(12.0)
+}
+
+/// The corner the bearings' triad is drawn in, from the view's lower
+/// left, and the height of the strip along its foot the scale bar and
+/// its figure stand in.
+const TRIAD_CORNER: egui::Vec2 = egui::vec2(88.0, 88.0);
+const SCALE_STRIP: f32 = 46.0;
+
 /// **The viewport's bearings**, painted over the picture: an
 /// orientation triad in the lower-left corner — each world axis drawn
 /// from one centre the way it points on screen, labelled, the ones
@@ -1094,7 +1106,7 @@ fn paint_bearings(
     let painter = ui.painter_at(rect);
     let ink = ui.visuals().text_color();
     let dim = ui.visuals().weak_text_color();
-    let font = egui::FontId::proportional(12.0);
+    let font = label_font();
     let reach = 26.0_f32;
     let centre = rect.left_bottom() + egui::vec2(reach + 18.0, -(reach + 18.0));
     let mut axes = triad(camera);
@@ -2281,6 +2293,24 @@ impl ViewerBehavior<'_> {
             .clone()
             .filter(|_| !self.session.names_ahead_of_the_picture())
             .map(|refused| frame::Spelled::in_landed(refused, landed));
+        // What a caption stands clear of, read only where one is drawn;
+        // not what a hover marks, which comes and goes with the pointer.
+        let captioned = self.index.is_some_and(|index| index.mixes_spaces(&display));
+        let outlines = if captioned {
+            [
+                &framed.profiles,
+                &framed.stand_ins,
+                &framed.lit,
+                &framed.preview,
+                &framed.construction,
+            ]
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect()
+        } else {
+            Vec::new()
+        };
         let mut construction = framed.construction;
         construction.extend(self.revolve_axes_lane(&display));
         let marks = composed
@@ -2423,9 +2453,47 @@ impl ViewerBehavior<'_> {
             pixels_per_point,
             *self.notation,
         );
-        self.step_overlay(ui, rect, viewport, pixels_per_point);
-        self.stand_in_captions(ui, rect);
+        let steps = self.step_overlay(ui, rect, viewport, pixels_per_point);
+        let stand_ins = self.stand_in_captions(ui, rect);
         self.failure_callouts(ui, rect, viewport, pixels_per_point);
+        if captioned
+            && let Some(eye) =
+                super::captions::Eye::new(self.camera, rect, viewport, pixels_per_point)
+        {
+            let overlays = [self.overlays(ui, rect), stand_ins, steps].concat();
+            self.space_captions(ui, eye, &display, &outlines, &overlays);
+        }
+    }
+
+    /// **What is written over the picture as it was last drawn**: the
+    /// bearings' corner and strip and the failures' callouts, which a
+    /// space's caption stands clear of.
+    fn overlays(&self, ui: &egui::Ui, rect: egui::Rect) -> Vec<egui::Rect> {
+        let foot = |size: egui::Vec2| {
+            egui::Rect::from_min_size(egui::pos2(rect.left(), rect.bottom() - size.y), size)
+        };
+        let areas = self
+            .failed_rows
+            .iter()
+            .map(|(node, _)| callout_area(*node))
+            .chain([overflow_area()]);
+        ui.ctx().memory(|memory| {
+            [
+                foot(TRIAD_CORNER),
+                foot(egui::vec2(rect.width(), SCALE_STRIP)),
+            ]
+            .into_iter()
+            .chain(
+                areas
+                    .filter(|&id| {
+                        memory
+                            .areas()
+                            .is_visible(&egui::LayerId::new(egui::Order::Foreground, id))
+                    })
+                    .filter_map(|id| memory.area_rect(id)),
+            )
+            .collect()
+        })
     }
 
     /// **The edited profile's drawing, and the loops it draws**, where
@@ -2470,15 +2538,16 @@ impl ViewerBehavior<'_> {
         rect: egui::Rect,
         viewport: ViewportSize,
         pixels_per_point: f64,
-    ) {
+    ) -> Vec<egui::Rect> {
+        let mut written = Vec::new();
         let Some(node) = self.drafts.profile_edit.as_ref().map(|edit| edit.node) else {
-            return;
+            return written;
         };
         let Some((drawn, loops)) = self.edited_drawing(node) else {
-            return;
+            return written;
         };
         let Some(aspect) = viewport.aspect() else {
-            return;
+            return written;
         };
         #[allow(clippy::cast_possible_truncation)]
         let scale = pixels_per_point as f32;
@@ -2528,6 +2597,7 @@ impl ViewerBehavior<'_> {
                     at - egui::vec2(2.0, galley.size().y),
                     galley.size() + egui::vec2(4.0, 0.0),
                 );
+                written.push(frame);
                 painter.rect_filled(
                     frame,
                     2.0,
@@ -2558,15 +2628,18 @@ impl ViewerBehavior<'_> {
                 ));
             }
         }
+        written
     }
 
     /// **What each stand-in is standing in for, said on the picture**:
     /// "showing Extrude 1 in place of Fillet 1" along the viewport's
     /// foot, one line per pair, so the tint a stand-in wears is
     /// explained where it is seen ([`PickIndex::stand_in_pairs`]).
-    fn stand_in_captions(&self, ui: &mut egui::Ui, rect: egui::Rect) {
+    /// Answers where they stand.
+    fn stand_in_captions(&self, ui: &mut egui::Ui, rect: egui::Rect) -> Vec<egui::Rect> {
+        let mut places = Vec::new();
         let Some(index) = self.index else {
-            return;
+            return places;
         };
         let doc = self.session.doc();
         let pairs = index.stand_in_pairs();
@@ -2574,8 +2647,8 @@ impl ViewerBehavior<'_> {
         for (row, (stand_in, reader)) in pairs.into_iter().enumerate() {
             let said = format!(
                 "showing {} in place of {}",
-                crate::nodes::spelled(&doc.spoken(stand_in)),
-                crate::nodes::spelled(&doc.spoken(reader))
+                crate::nodes::name_of(doc, stand_in),
+                crate::nodes::name_of(doc, reader)
             );
             let frame = egui::Frame::popup(ui.style());
             let width = rect.width() - 2.0 * CALLOUT_GAP - frame.total_margin().sum().x;
@@ -2601,7 +2674,9 @@ impl ViewerBehavior<'_> {
             on.set_clip_rect(on.clip_rect().intersect(rect));
             caption(&mut on);
             foot = place.top() - CALLOUT_GAP / 2.0;
+            places.push(place);
         }
+        places
     }
 
     /// **Each failure drawn at its site** (GUI-DESIGN G6): a callout
@@ -2721,7 +2796,7 @@ impl ViewerBehavior<'_> {
         }
         let names: Vec<String> = shown
             .iter()
-            .map(|(node, ..)| crate::nodes::spelled(&doc.spoken(*node)))
+            .map(|(node, ..)| crate::nodes::name_of(doc, *node))
             .collect();
         let places = place_callouts(rect, &wanted, line_place);
         let said: Vec<usize> = (0..places.len()).filter(|&i| places[i].is_none()).collect();
@@ -3804,7 +3879,8 @@ mod tests {
             .iter()
             .map(|face| {
                 let by = pncad::document::Speaker::of(landed).within(eval);
-                crate::nodes::said(
+                crate::nodes::said_in(
+                    landed,
                     &pncad::document::Said(&crate::nodes::PickedName::face(face), by).sentence(),
                 )
             })

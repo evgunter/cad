@@ -14,6 +14,7 @@ cut. Its P0 and P1 slate is built and merged. Its plan set no
 | `blend-mod-recourse-docs-accumulate` | done in the closing PR |
 | `blend-public-types-keep-two-or-three-public-paths` | done in the closing PR |
 | `extrude-arc-walls-are-ruled-in-n-not-w` (P2) | `work/lathe/` |
+| `an-extrusion-along-a-tilted-direction-refuses` (P0, H, filed the day STRUT closed) | `work/lathe/`, beside the arc-wall row it cites |
 | `sweep-body-makes-every-caller-derive-its-start-frame` | `work/lathe/` |
 | `hand-rolled-rim-scans-outside-the-homed-selectors` (P2) | `work/fixture/` |
 | `test-support-has-become-four-modules` | `work/fixture/` |

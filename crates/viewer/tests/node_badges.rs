@@ -740,6 +740,7 @@ fn a_downstream_failure_alone_is_a_fault_the_reader_cannot_act_on() {
     let row = |id: u64, status: RowStatus| nodes::NodeRow {
         id: RecipeNodeId::new(0, id),
         spoken: spoken(RecipeNodeId::new(0, id), Some("Place")),
+        name: "Place".to_owned(),
         which: None,
         placements: Vec::new(),
         status,

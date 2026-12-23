@@ -137,8 +137,8 @@ use pncad::document::Formula;
 use pncad::document::{
     Dimension, DimensionError, Doc, DocEdit, EvalError, Expr, ExprTree, FreeValue, FreeVar,
     LeafSet, LowerFault, MemberCountFault, Node, NodeErrorKind, ProfileProgram, Reached,
-    RecipeNodeId, SlotId, SpokenNode, SpokenVar, UnitSym, VarEnv, VarId, VarName, VectorSlot, eval,
-    eval_count, spoken_by,
+    RecipeNodeId, SlotId, SpokenVar, UnitSym, VarEnv, VarId, VarName, VectorSlot, eval, eval_count,
+    spoken_by,
 };
 use pncad::quantity::{
     Decimal, LengthUnit, ONE, UnitDef, UnitQuantity, WrittenAngle, WrittenLength,
@@ -874,7 +874,7 @@ impl MemberFault {
         // same name, speaking the refusal a family over unlistable indices gets; its slot row
         // saying the node's words a second time is
         // `work/chrome/a-family-slots-member-fault-repeats-the-nodes-failure-words-in-properties.md`
-        let said = crate::nodes::said(&spoken_by(&self.clone().node_error(), doc));
+        let said = crate::nodes::said_in(doc, &spoken_by(&self.clone().node_error(), doc));
         SlotFault::Members {
             fault: Box::new(self),
             said,
@@ -1078,7 +1078,8 @@ impl MemberValues {
         // each with its members, each spoken by `doc` (G4).
         let mut groups: Vec<(String, Vec<&[i64]>)> = Vec::new();
         for (at, error) in self.refused() {
-            let said = crate::nodes::said(
+            let said = crate::nodes::said_in(
+                doc,
                 &pncad::document::Said(error, pncad::document::Speaker::of(doc)).sentence(),
             );
             match groups.iter_mut().find(|(held, _)| *held == said) {
@@ -2287,7 +2288,7 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
             Some(format!(
                 "the {} of {}",
                 doc.node(node)?.slot_label(slot),
-                crate::nodes::spelled(&doc.spoken(node))
+                crate::nodes::name_of(doc, node)
             ))
         })
         .unwrap_or_else(|| crate::nodes::said(&pncad::document::Speaker::of(doc).read(var)))
@@ -2605,7 +2606,7 @@ pub fn slot_literal(
     let expr = doc
         .slot_expansion(node, slot)
         .ok_or_else(|| SlotUnitFault::NoExpression {
-            node: doc.spoken(node),
+            node: crate::nodes::Named::of(doc, node),
             slot,
         })?;
     // A display unit belongs to a LITERAL. An expression's value is
@@ -2617,7 +2618,7 @@ pub fn slot_literal(
     expr.literal_value()
         .or_else(|| expr.is_zero().then_some(0.0))
         .ok_or_else(|| SlotUnitFault::NotALiteral {
-            node: doc.spoken(node),
+            node: crate::nodes::Named::of(doc, node),
             slot,
         })
 }
@@ -2628,7 +2629,7 @@ pub enum SlotUnitFault {
     /// The node carries no expression in that slot.
     NoExpression {
         /// The node named, as the document held it.
-        node: SpokenNode,
+        node: crate::nodes::Named,
         /// The slot named.
         slot: SlotId,
     },
@@ -2636,7 +2637,7 @@ pub enum SlotUnitFault {
     /// notation to rewrite.
     NotALiteral {
         /// The node, as the document held it.
-        node: SpokenNode,
+        node: crate::nodes::Named,
         /// The slot.
         slot: SlotId,
     },
@@ -2656,16 +2657,14 @@ impl core::fmt::Display for SlotUnitFault {
                 write!(
                     f,
                     "{node} carries no expression in its {} slot",
-                    slot.label(),
-                    node = crate::nodes::spelled(node)
+                    slot.label()
                 )
             }
             Self::NotALiteral { node, slot } => write!(
                 f,
                 "the {} slot on {node} is computed, so it has no written unit to change — set \
                  an expression to change what it says",
-                slot.label(),
-                node = crate::nodes::spelled(node)
+                slot.label()
             ),
             Self::Dimension { slot, source } => {
                 write!(
