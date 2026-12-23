@@ -28,6 +28,12 @@ for t in T:
     moved='' if st!='FAIL' else 'same stop' if (w,pair,cell)==(ow,op,oc) else 'another stop'
     v=(w or '').endswith('at Vertex'); wait='waits for 10100' if st=='FAIL' and v and t in pv else 'vertex alone, kinds not read' if st=='FAIL' and v else ''
     rows.append((t,cz.get(t,'?'),state,pair,cell,w or ('not printed' if st=='FAIL' else ''),moved,wait,q))
+ALREADY=('a_horn_reached_at_its_cusp','a_sheet_faces_boundary_encodes','a_thin_lemons_lune_and_half','the_wide_apples_and','a_seam_split_at_a_grazing_tilt','the_outer_lane_prefers','along_the_miss_the_vertex','the_plate_joins_an_edge_lying')
+BY={'JUNCTION-A':'PR 9967','ARC-RETURN':'PR 10028','JUNCTION-B':'PR 10091','LUNES':'PR 10055'}
+def freed(r):
+    if not r[2].startswith('passes'): return ''
+    if any('::'+a in r[0] for a in ALREADY): return 'merge-main-2 alone'
+    return BY[r[1]]+', by its subject' if r[1] in BY else 'not attributed'
 if __name__=='__main__':
     print(len(rows),'of',len(T),collections.Counter(re.sub(r'\d+ bodies','n bodies',r[2]) for r in rows))
     K=collections.defaultdict(collections.Counter)
@@ -35,4 +41,4 @@ if __name__=='__main__':
     print('cause | refused | passes | no verdict | waits 10100 | holder')
     for k,v in sorted(K.items(),key=lambda x:-x[1]['still refused']): print(f"{k} | {v['still refused']} | {v['passes']} | {v['no verdict']} | {v['w']} | {lane.get(k,'')}")
     with open(P+'trial.tsv','w') as o:
-        o.write('test\tcause\theld by\ton the trial merge, default eps\tpair\tshared cell\tstop\tagainst b000da9d4a\t10100\tCPU s\n'); [o.write('\t'.join(map(str,(*r[:2],'meetings-no-record-states lane' if '::a_wall_the_ruling_pierces_twice' in r[0] else lane.get(r[1]) or 'none',*r[2:])))+'\n') for r in rows]
+        o.write('test\tcause\theld by\ton the trial merge, default eps\tpair\tshared cell\tstop\tagainst b000da9d4a\t10100\tCPU s\tfreed by\n'); [o.write('\t'.join(map(str,(*r[:2],'meetings-no-record-states lane' if '::a_wall_the_ruling_pierces_twice' in r[0] else lane.get(r[1]) or 'none',*r[2:],freed(r))))+'\n') for r in rows]

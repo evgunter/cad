@@ -2115,3 +2115,31 @@ cost** (82 to 232 s before, 86 to 248 s after, not taken in turn):
 `a_tilted_dipping_round_meets_the_slab_in_its_closed_form`,
 `probe_the_dimple_lune_through_revolve_across_the_slit_window` and
 `a_cusp_whose_walls_part_definitely_builds_legal`.
+
+## The refused tests on a trial merge (2026-12-23)
+
+The 288 tests that `b000da9d4a` refused, or that the trial's own main brought,
+run at the default ε on a trial merge that was never pushed: `0df9d83fea`
+(merge-main-2, with main `7f0c81b154`) and PRs 9967, 10091, 10055, 10028 and
+10076. PR 10100 was left out for a conflict. 900 CPU seconds a test.
+
+| | tests |
+|---|---|
+| still refused | 201 |
+| refused rightly: the op builds the body wrong (TANG's) | 3 |
+| pass | 78 |
+| pin a refusal, and the body is now read `Embedded` | 1 |
+| no verdict in 900 CPU seconds | 5 |
+
+- **One of the 78 passes over a refusal:** `a_turned_sliver_validates_and_measures_its_own_volume`
+  has three bodies refused inside it.
+- **Nine of the 201 wait for PR 10100**, which was not in the trial.
+- **166 of the 201 stop where they stopped at `b000da9d4a`**, and 35 at another
+  refusal.
+- **41 of the 201 have no holder**: 26 in 21 causes, none of which has more
+  than two tests, and two groups that are not causes, ten tests alone of
+  their kind, and five not traced.
+- **The first refusal only.** Most of these tests end at it, so what they ask
+  later is unread.
+
+The table is `probes/landing-census/trial.tsv`.

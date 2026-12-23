@@ -1,283 +1,289 @@
-test	cause	held by	on the trial merge, default eps	pair	shared cell	stop	against b000da9d4a	10100	CPU s
-sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_seam_in_a_running_walls_strip_refuses_typed_and_one_past_the_foot_builds	ARC-RETURN	embedgate/arc-return lane (files the row)	still refused			not printed	same stop		36.0
-sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_rod_in_a_deep_bore_fillets_over_its_length	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						5.0
-sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_rod_on_a_long_plate_fillets_over_its_length	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						5.4
-sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_tube_in_the_middle_of_a_long_one_fillets_over_its_length	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						3.7
-sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_trim_across_a_running_wall_builds_past_a_quarter_turn	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						23.2
-sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_offset_along_the_line_fillets_over_the_overlap	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						3.8
-sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_shorter_than_its_partner_fillets_over_its_own_length	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						5.0
-sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_stopping_a_hair_short_refuses_typed_and_a_thousand_eps_short_builds	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						1.8
-mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close	BALL-WALL	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)	still refused	4v1/8v5		Budget/Decisions	same stop		578.8
-mesh::all spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta	BALL-WALL	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)	still refused	2v1/9v1		Budget/Decisions	another stop		352.1
-sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						491.5
-sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						609.2
-sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim	BALL-WALL	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)	still refused	3v5/4v1	Edge 19v1	Departure at Edge	another stop		108.1
-sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_2_across_the_rim	JUNCTION	diagnosis lane with SPLINE-CUSP	still refused	3v5/4v1	Edge 15v1	Departure at Edge	same stop		84.1
-sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in	BALL-WALL	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)	still refused	1v5/2v7		Budget/Decisions	same stop		490.8
-sweep::all germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds	JUNCTION-B	embedgate/torus-line-beside-a-row	passes						389.7
-mesh trimmed::collapsed_rows::every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal	COLLAPSED	none	still refused			text: undecided	same stop		35.5
-mesh trimmed::collapsed_rows::the_class_meshes_to_one_digest_at_every_eps	COLLAPSED	none	still refused			text: undecided	same stop		35.3
-mesh::all reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta	CONE-APEX	cone lane, diagnosis first	still refused	2v1/9v1	Vertex 3v3	Departure at Vertex	same stop	vertex alone, kinds not read	16.7
-sweep::all a_cone_apex_meets_a_vertex::a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge	CONE-APEX	cone lane, diagnosis first	still refused	5v3/6v5	Edge 13v1	Departure at Edge	same stop		2.6
-sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	CONE-APEX	cone lane, diagnosis first	still refused	2v1/8v3	Vertex 9v1	Departure at Vertex	same stop	vertex alone, kinds not read	168.9
-sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings	CONE-APEX	cone lane, diagnosis first	still refused	1v5/2v1	Vertex 9v1	Departure at Vertex	same stop	vertex alone, kinds not read	63.2
-sweep::all a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	CONE-APEX	cone lane, diagnosis first	still refused	3v1/8v1	Edge 11v1	Departure at Edge	same stop		1.6
-sweep::all a_plane_moved_to_a_cone_apex::a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op	CONE-APEX	cone lane, diagnosis first	still refused	6v1/10v1	Edge 9v5	Departure at Edge	same stop		3.0
-sweep::all a_plane_moved_to_a_cone_apex::a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op	CONE-APEX	cone lane, diagnosis first	still refused	8v1/10v1	Edge 6v7	Departure at Edge	same stop		7.7
-sweep::all band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form	FILLET-TURN	none	still refused	3v1/10v1	Edge 23v1	Departure at Edge	same stop		25.9
-sweep::all band_turn_overrun_fillet_model::a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_at_interval_and_one_past_its_trim_is_clear	FILLET-TURN	none	passes						1.9
-sweep::all blend_recourse_followability::the_turn_recourse_builds_at_each_end_it_names	FILLET-TURN	none	passes						9.1
-topo::all three_solids_on_one_line::a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order	FLUSH	embedgate/plane-vertex-many-edges, diagnosis first	still refused	5v1/12v1	Edge 22v1	Departure at Edge	same stop		32.3
-topo::all three_solids_on_one_line::an_edge_crossing_both_wedges_refuses_typed_in_every_op_and_its_recourse_builds	FLUSH	embedgate/plane-vertex-many-edges, diagnosis first	passes						30.9
-topo::all three_solids_on_one_line::the_line_less_the_moved_bridge_passes_three_prime_with_its_records	FLUSH	embedgate/plane-vertex-many-edges, diagnosis first	passes						2.2
-topo::all three_solids_on_one_line::the_recourse_of_a_prism_crossing_a_face_beside_a_resting_corner_builds	FLUSH	embedgate/plane-vertex-many-edges, diagnosis first	still refused			SelfContactUnread/EdgeFace	another stop		1.5
-sweep::all a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume	GRAZE-CYL	none	passes, 3 bodies refused in it						462.1
-sweep::all an_aimed_ray_from_far_reads_a_split_side_right::the_seam_split_census_reads_no_side_inside_out	GRAZE-CYL	none	still refused	3v1/9v3		Budget/Pairs	same stop		153.8
-sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_holes_rim_at_a_vertex_builds_sound	JUNCTION-C	carry lane, to compare	still refused	8v7/12v1	Edge 7v1	Departure at Edge	same stop		45.0
-sweep::all a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_holes_rim_at_a_vertex_splits_sound	JUNCTION-C	carry lane, to compare	still refused	3v1/14v3	Edge 18v1	Departure at Edge	same stop		36.4
-sweep::all a_split_through_a_wrap_edges_vertex::a_split_through_a_hole_walls_strut_vertex_keeps_one_face_where_the_piece_goes_round	JUNCTION-C	carry lane, to compare	still refused	3v1/14v3	Edge 18v1	Departure at Edge	same stop		29.8
-sweep::all sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges	HOLLOW-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		37.1
-sweep::all shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows	HOLLOW-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		35.1
-sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone	HOLLOW-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		36.7
-sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola	HOLLOW-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		35.2
-sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola	HOLLOW-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		36.5
-sweep::all a_tangent_joint_on_near_concentric_carriers::a_cusp_whose_walls_part_definitely_builds_legal	IN-BAND-OFF-EDGE	none	still refused	3v1/4v1		Budget/Pairs	same stop		52.3
-sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						28.1
-sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loops_cut_beside_a_first_pass_section_builds	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						92.2
-sweep::all a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						103.6
-sweep::all a_near_right_angle_drum_pair::the_filed_turn_builds_at_its_sliced_volume_at_the_default_band	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						103.2
-sweep::all a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	red on a pin: reads Embedded now			not printed	another stop		68.6
-sweep::all a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	2v3/10v3	Edge 14v1	Departure at Edge	another stop		66.8
-sweep::all band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_refuses_naming_it	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						16.5
-sweep::all blend_recourse_followability::the_reorder_leg_builds_where_the_boolean_serves_the_band	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						24.2
-sweep::all conic_edge_curved_face::a_rim_crossing_builds_in_every_op	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	still refused	3v5/4v1	Edge 15v1	Departure at Edge	same stop		17.7
-sweep::all germ_plane_torus_frame::a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume	JUNCTION-B	embedgate/torus-line-beside-a-row	no verdict: TIMEOUT						898.5
-sweep::all germ_plane_torus_frame::a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	5v1/6v5	Edge 16v1	Departure at Edge	another stop		729.7
-sweep::all germ_radial_hole::a_radial_hole_through_the_tube_builds_at_its_volume	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						121.2
-sweep::all germ_sphere_torus_placements::the_spline_edge_placement_under_every_op	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	2v3/3v1		Budget/Decisions	another stop		536.6
-sweep::all germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint	JUNCTION-B	embedgate/torus-line-beside-a-row	no verdict: TIMEOUT						898.5
-sweep::all germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	6v5/10v5	Vertex 21v3	Departure at Vertex	another stop	vertex alone, kinds not read	545.6
-sweep::all reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						799.9
-sweep::all tang_circle_cylinder::a_tilted_rod_through_a_rim_builds_at_its_sliced_volume	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	still refused			Uncertified	same stop		46.5
-sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_against_the_rod	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						176.8
-sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_unit_ball_against_the_turned_rod	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						188.2
-sweep::all torus_doors_join::a_rod_across_the_tube_builds_at_its_volume	JUNCTION-B	embedgate/torus-line-beside-a-row	passes						58.1
-sweep::all torus_doors_join::a_rod_inside_the_tubes_shadow_builds_at_its_volume	JUNCTION-B	embedgate/torus-line-beside-a-row	passes						49.5
-sweep::all torus_doors_join::a_rod_off_the_axis_line_builds_at_its_volume	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						45.4
-sweep::all verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	still refused			Budget/Decisions	another stop		867.9
-sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_union_is_refused	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						90.2
-sweep::all verbs_cylsph_opening::a_torus_operand_passes_the_pair_gate_and_builds	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	2v1/18v7	Edge 42v5	Departure at Edge	another stop		141.6
-sweep::all verbs_cylsph_opening::a_transversal_pose_builds_in_both_poses	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						230.1
-sweep::all verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						244.6
-sweep::all verbs_germarms2::the_fenced_poses_keep_their_own_outcomes	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						384.4
-sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes	KISS-VOID	rightly refused: the op builds two seams where one edge is owed (TANG)	still refused, rightly			Budget/Pairs	same stop		186.7
-sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose	KISS-VOID	rightly refused: the op builds two seams where one edge is owed (TANG)	still refused, rightly			Budget/Pairs	same stop		199.9
-sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_turned	KISS-VOID	rightly refused: the op builds two seams where one edge is owed (TANG)	still refused, rightly			Budget/Pairs	same stop		185.7
-sweep::all bisector_nodes::a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it	LUNE-ELLIPSE	merge lane	still refused	4v3/9v3	Edge 15v3	Departure at Edge	same stop		76.6
-sweep::all seam_siblings_flipped_together::a_chain_of_three_siblings_reads_one_side	LUNES	PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started	passes						5.2
-sweep::all seam_siblings_flipped_together::a_flip_of_one_seam_sibling_is_named_by_the_regions_side	LUNES	PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started	passes						13.9
-sweep::all seam_siblings_flipped_together::seam_siblings_flipped_together_are_refused_by_name	LUNES	PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started	passes						27.9
-sweep::all self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned	NARROW	none	still refused	2v1/4v1		Budget/Pairs	same stop		178.6
-sweep::all bisector_nodes::a_bores_steep_mouth_through_the_nodes_builds	REFLEX-CURVES	reflex-corner lane, started 2026-12-23	still refused	2v1/10v9	Vertex 11v5	Departure at Vertex	same stop	vertex alone, kinds not read	10.0
-sweep::all bisector_nodes::a_rim_through_the_nodes_builds_at_an_oblique_angle	REFLEX-CURVES	reflex-corner lane, started 2026-12-23	still refused	4v1/8v7	Vertex 12v1	Departure at Vertex	same stop	vertex alone, kinds not read	2.7
-sweep::all bisector_nodes::a_seam_builds_from_twice_root_band_off_a_node	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	1v1/6v3		Budget/Decisions	same stop		78.8
-sweep::all bisector_nodes::an_arc_beside_a_far_node_refuses_as_itself	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	1v1/4v1		Budget/Decisions	same stop		205.6
-sweep::all bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	6v3/8v5	Vertex 16v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	2.7
-sweep::all bisector_nodes::an_oblique_seam_near_a_node_builds	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	1v1/5v7		Budget/Decisions	same stop		73.8
-sweep::all bisector_nodes::the_pipe_cross_builds_with_its_seams_through_the_nodes	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	4v1/8v5	Vertex 10v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	1.7
-sweep::all bisector_nodes::the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes	REFLEX-CURVES	reflex-corner lane, started 2026-12-23	still refused	4v1/5v9	Vertex 12v1	Departure at Vertex	same stop	vertex alone, kinds not read	3.4
-sweep::all rim_star_nodes::a_bores_square_mouth_through_the_nodes_builds	LUNE-ELLIPSE	merge lane	still refused	5v3/9v3	Vertex 13v5	SecondOrder at Vertex	another stop	vertex alone, kinds not read	26.5
-sweep::all rim_star_nodes::a_mouth_and_a_foot_at_half_slope_through_the_nodes_build	LUNE-ELLIPSE	merge lane	still refused	6v5/10v3	Vertex 17v1	Departure at Vertex	another stop	waits for 10100	38.9
-sweep::all rim_star_nodes::a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name	LUNE-ELLIPSE	merge lane	still refused	9v3/17v3	Vertex 20v1	SecondOrder at Vertex	another stop	waits for 10100	86.9
-sweep::all rim_star_nodes::a_rod_on_a_steep_slab_through_the_nodes_builds	REFLEX-CURVES	reflex-corner lane, started 2026-12-23	still refused	1v1/9v5	Vertex 15v1	Departure at Vertex	same stop	vertex alone, kinds not read	9.2
-sweep::all rim_star_nodes::a_rods_foot_on_a_plate_through_the_nodes_builds	LUNE-ELLIPSE	merge lane	still refused	1v3/14v1	Vertex 25v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	22.7
-sweep::all rim_star_nodes::a_rods_steep_end_through_the_nodes_builds	CAP-CORNER	arc-return lane, after RUNCUTS	still refused	4v7/9v3	Vertex 17v1	Departure at Vertex	another stop	waits for 10100	58.1
-sweep::all rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order	CAP-CORNER	arc-return lane, after RUNCUTS	still refused			not printed	same stop		353.1
-sweep::all rim_star_nodes::a_trace_between_two_edges_in_one_sector_answers_as_seams_off	CAP-CORNER	arc-return lane, after RUNCUTS	still refused			not printed	same stop		254.0
-sweep::all rim_star_nodes::the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build	LUNE-ELLIPSE	merge lane	still refused	2v1/5v3	Vertex 15v5	Departure at Vertex	another stop	vertex alone, kinds not read	124.0
-sweep::all rim_star_nodes::the_steep_foot_off_the_node_answers_by_operand_order	CAP-CORNER	arc-return lane, after RUNCUTS	still refused	7v7/11v1	Vertex 10v1	Departure at Vertex	another stop	waits for 10100	25.7
-sweep::all verbs_germarms2::the_steinmetz_pair_answers_identically_under_a_rigid_re_pose	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	3v1/8v5	Vertex 10v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	1.1
-sweep::all verbs_germarms2::the_steinmetz_seams_are_tangent_at_the_sections_pinch_points	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	3v1/8v5	Vertex 10v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	1.8
-topo::all a_vertex_read_by_two_sector_passes::a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose	NOTCH-END	none	still refused	9v1/15v1	Edge 24v1	Departure at Edge	same stop		3.7
-sweep::all join_pierce_runs_sweep::an_edge_in_the_partners_face_plane_records_its_rests_where_the_result_keeps_them	PIERCE-WIDE	none	passes						3.9
-sweep::all join_pierce_runs_sweep::the_sweep_subset_ships_no_bad_body	PIERCE-WIDE	none	still refused			SelfContactUnread	another stop		63.4
-sweep::all curved_notch_pinch::the_curved_notch_less_a_corner_pinch_meshes	PINCHED-WALL	none	still refused	6v1/10v3	Vertex 11v1	Departure at Vertex	same stop	vertex alone, kinds not read	1.0
-sweep::all pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						2.2
-sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one	PINNED	embedgate/pinned-two-face-pair	passes						1.2
-sweep::all pinned_corners_build::a_pinned_sub_arc_joint_builds_as_a_pinned_corner	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						2.9
-topo::all a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_fall_in_a_plate_builds_or_refuses_typed	REFLEX-THREE	embedgate/plane-vertex-many-edges, diagnosis first	still refused	1v1/10v5	Edge 28v3	Departure at Edge	same stop		0.8
-topo::all a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_stand_out_of_a_plate_builds_or_refuses_typed	REFLEX-THREE	embedgate/plane-vertex-many-edges, diagnosis first	still refused	1v1/12v5	Edge 28v3	Departure at Edge	same stop		0.8
-sweep::all mass_props_are_thread_count_invariant::the_session_blocks_bodies_contradict_nothing	RUNCUTS	embedgate/arc-return lane, after ARC-RETURN	passes						86.6
-sweep::all mass_props_are_thread_count_invariant::the_walk_matches_the_serial_walk_at_one_and_four_threads	RUNCUTS	embedgate/arc-return lane, after ARC-RETURN	passes						157.3
-sweep::all sign_walk_plus_v::a_void_read_off_its_volume_is_refined_past_round_zero	RUNCUTS	embedgate/arc-return lane, after ARC-RETURN	passes						5.2
-sweep::all sign_walk_plus_v::the_sign_walk_takes_every_open_solid_past_the_numbers_resolution	RUNCUTS	embedgate/arc-return lane, after ARC-RETURN	passes						10.2
-sweep::all sign_walk_plus_v::the_sign_walks_narrower_bracket_holds_the_closed_form	RUNCUTS	embedgate/arc-return lane, after ARC-RETURN	passes						4.8
-sweep::all parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region	SEAM-ON-WALL	none	still refused			Uncertified	same stop		25.1
-sweep::all a_long_bound_beside_a_short_arm::a_boss_poking_out_of_a_hole	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused			Uncertified	same stop		0.7
-sweep::all a_tangent_joint_on_near_concentric_carriers::a_joint_at_a_crossing_builds_a_corner	SINGLE	none	still refused	3v1/4v1		Budget/Pairs	same stop		164.6
-sweep::all an_arc_tangent_at_a_boolean_vertex::a_round_tilted_to_bend_its_arc_out_of_the_slab_answers	SINGLE	none	still refused	8v3/13v1	Edge 21v3	Departure at Edge	same stop		2.0
-sweep::all bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window	SINGLE	none	still refused	2v1/6v1		Budget/Pairs	same stop		61.3
-editor-core::all intent_e_operation_frame_of_reads::every_corpus_document_reads_alike_in_a_second_computing_frame	SINGLE	none	still refused	1v21/3v1	Edge 19v5	Departure at Edge	same stop		52.3
-sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling	SINGLE	none	still refused			Uncertified	same stop		13.0
-sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused			Uncertified	same stop		0.6
-sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_trimmed_ball_crossing_the_cut_face_is_read_by_its_radical_plane	SINGLE	none	still refused	7v1/11v1	Edge 14v1	Departure at Edge	same stop		4.3
-sweep::all band_closed_mixed_chain_shapes::rounded_outlines_at_their_limits_chamfer_whole	SINGLE	none	still refused	1v1/3v1		Budget/Decisions	same stop		28.4
-sweep::all reach_split_gate_azimuth::every_cut_clear_of_a_partial_turn_sphere_face_splits	SINGLE	none	still refused			text: undecided (Departure)	same stop		177.5
-sweep::all review_cleave_wrongarc::planes_through_a_seam_cap_corner_chord_inside_each_wall_face	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						60.6
-sweep::all self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded	SINGLE	none	still refused	1v3/7v3		Budget/Pairs	same stop		150.3
-topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_at_the_slits_tip_builds	SLIT-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		23.6
-topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds	SLIT-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		23.7
-topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::the_cone_carries_the_ruling_as_a_slit_to_its_apex	SLIT-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		24.9
-topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_boolean_through_the_apex_at_the_slits_tip_builds	SLIT-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		26.4
-topo::all three_solids_on_one_line::the_plate_joins_an_edge_lying_in_a_face_as_one_body	SLIT-END	embedgate/plane-vertex-many-edges, diagnosis first	passes						0.2
-topo::all three_solids_on_one_line::a_prism_against_a_contact_line_on_a_bisector_builds_or_refuses_typed_in_every_op	SLIT-END	embedgate/plane-vertex-many-edges, diagnosis first	passes						9.1
-topo::all three_solids_on_one_line::a_prism_whose_face_holds_the_line_builds_in_every_member_order	SLIT-END	embedgate/plane-vertex-many-edges, diagnosis first	passes						11.3
-topo::all three_solids_on_one_line::the_plate_against_an_edge_lying_in_a_face_builds_in_every_op	SLIT-END	embedgate/plane-vertex-many-edges, diagnosis first	passes						1.5
-topo::all contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex	SMALL-FACE	none	still refused			text: undecided (Departure)	same stop		0.2
-topo::all contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex	SMALL-FACE	none	still refused			text: undecided (Departure)	same stop		0.2
-sweep::all the_football_revolves::a_horn_reached_at_its_cusp_from_one_side_is_a_needle_tip	SPINDLE-RIM	gate lane	passes						0.4
-sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below	SPINDLE-RIM	gate lane	passes						0.9
-sweep::all the_football_revolves::a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it	SPINDLE-RIM	gate lane	passes						0.6
-sweep::all the_football_revolves::the_wide_apples_and_the_lower_needle_mesh_and_measure	SPINDLE-RIM	gate lane	passes						0.8
-sweep::all the_football_revolves::a_horns_cusp_revolved_part_way_is_its_lune	SPINDLE-RIM	gate lane	passes						2.7
-editor-core::all m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged	SPLINE-CUSP	diagnosis lane, started 2026-12-23	still refused			not printed	another stop		0.6
-sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged	SPLINE-CUSP	diagnosis lane, started 2026-12-23	still refused	5v1/6v1	Edge 9v1	SecondOrder at Edge	same stop		0.5
-sweep::all a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged	SPLINE-CUSP	diagnosis lane, started 2026-12-23	still refused	4v1/5v1		Budget/Pairs	same stop		17.8
-sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row	STALL	accepted into the merge as red; the RUNCUTS prototype may fix it	passes						124.8
-mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles	STALL	accepted into the merge as red; the RUNCUTS prototype may fix it	passes						53.5
-mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes	STALL	accepted into the merge as red; the RUNCUTS prototype may fix it	passes						301.7
-sweep::all a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so	STRIP2	plane-vertex lane	still refused	3v1/4v1		Budget/Pairs	same stop		14.2
-sweep::all a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip	STRIP2	plane-vertex lane	still refused	3v1/4v1		Budget/Pairs	same stop		13.0
-sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip	STRIP2	plane-vertex lane	still refused	3v1/4v1		Budget/Pairs	same stop		14.1
-sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band	STRIP2	plane-vertex lane	still refused	3v1/4v1		Budget/Pairs	same stop		14.8
-sweep::all the_walk_cuts_where_its_cells_read::a_bore_just_over_a_band_wide_refuses_on_pairs	THIN-BORE	none	still refused	1v5/2v3		Budget/Pairs	same stop		18.1
-sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_plane_face_divides_it	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		0.2
-sweep::all a_curved_keel_in_the_plane::the_keels_side_grafted_reversed_refuses_its_wedges_at_the_gate	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		1.2
-sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded	TIE-curve	line-and-arc lane, next	still refused			not printed	same stop		0.3
-sweep::all a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		0.3
-sweep::all a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		0.3
-sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		0.2
-sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		0.2
-sweep::all a_curved_keel_in_the_plane::a_curved_keel_closed_at_both_ends_records_its_ring	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		1.0
-sweep::all a_curved_keel_in_the_plane::a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		1.4
-sweep::all a_curved_keel_in_the_plane::a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		1.4
-sweep::all a_curved_keel_on_the_floor_builds_its_slit_form::a_curved_keel_on_the_floor_builds_its_slit_form	TIE-curve	line-and-arc lane, next	still refused			not printed	same stop		0.6
-topo boolean::holdings_rows::a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies	TIE-edgeface-end	ties lane, being built	still refused			not printed	same stop		0.3
-topo::all three_solids_on_one_line::a_contact_line_beside_a_face_holding_it_builds_in_every_op	TIE-edgeface-tied	ties lane, being built	still refused			SelfContactUnread/EdgeFaceOnTiedEdge	same stop		0.3
-topo::all three_solids_on_one_line::a_contact_line_in_a_face_of_the_other_builds_in_every_op	TIE-edgeface-tied	ties lane, being built	still refused			SelfContactUnread/EdgeFaceOnTiedEdge	same stop		0.5
-topo::all three_solids_on_one_line::a_split_of_an_edge_lying_in_an_earlier_face_reads_its_vertex_against_it	TIE-edgeface-tied	ties lane, being built	still refused			SelfContactUnread/EdgeFaceOnTiedEdge	same stop		0.2
-sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid	TIE-facepoint	line-and-arc lane	still refused			SelfContactUnread/FaceFace	same stop		0.2
-sweep::all near_tangent_pierce_poses::near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed	TIE-in-band	pinch-sides lane	still refused			not printed	same stop		4.4
-sweep::all near_tangent_pierce_poses::the_pierce_germs_witnesses_build_every_run	TIE-in-band	pinch-sides lane	still refused			not printed	same stop		0.2
-sweep::all an_edge_on_a_ruling_lying_in_its_own_face::a_ridge_on_a_cylinders_ruling_resting_on_its_floor_passes_tier_3_prime	TIE-offplanes	line-and-arc lane	still refused			SelfContactUnread/EdgeFaceOffPlanes	same stop		0.2
-sweep::all reach_continuation::a_covered_touch_no_vertex_splits_answers_in_both_orders	TIE-offplanes	line-and-arc lane	still refused			SelfContactUnread/EdgeFaceOffPlanes	same stop		1.3
-sweep::all face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.5
-sweep::all face_face_touch::a_cut_reads_the_records_its_tools_solids_hold	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3
-sweep::all face_face_touch::a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3
-editor-core::all a_bridges_minted_edges_meeting_is_quiet::a_bridges_minted_edges_meeting_is_quiet_under_its_gap	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3
-editor-core::all union_fold_face_face_touch::a_slab_across_the_line_leaves_the_touch_on_its_pieces	TIE-tangent	line-and-arc lane	still refused			Boolean	same stop		1.6
-editor-core::all union_fold_face_face_touch::a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side	TIE-tangent	line-and-arc lane	still refused			Boolean	same stop		1.5
-sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_build_alike_at_a_tenth_of_a_millimetre	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4
-sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4
-sweep::all a_line_contact_band_is_minted_whatever_its_seams::both_feet_of_a_crescent_past_seams_build	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4
-sweep::all a_line_contact_carves_alike_whatever_its_seams::a_rod_in_a_corner_keeps_its_wall_contact	TIE-tangent	line-and-arc lane	still refused			not printed	same stop		0.4
-sweep::all a_line_contact_carves_alike_whatever_its_seams::the_bridged_tubes_cap_ring_reads_at_every_scale	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4
-sweep::all a_line_contact_carves_alike_whatever_its_seams::the_bridged_tubes_cap_ring_reads_in_every_shape	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3
-sweep::all a_line_contact_carves_alike_whatever_its_seams::three_mutual_touches_each_consume_their_own_records	TIE-tangent	line-and-arc lane	still refused			not printed	same stop		3.1
-sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::a_rod_in_a_channel_builds_its_contacts_in_every_order	TIE-tangent	line-and-arc lane	still refused			not printed	same stop		1.1
-sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::two_rods_in_one_bore_build_their_bore_contacts_in_either_order	TIE-tangent	line-and-arc lane	still refused			not printed	same stop		2.0
-sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		0.2
-sweep::all a_closed_conic_in_the_partners_face::a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		0.3
-sweep::all a_pierce_held_in_a_curved_face::a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order	TIE-unread-sides	meetings-no-record-states lane	still refused			text: not finished	another stop		0.3
-sweep::all bisector_nodes::a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		0.4
-sweep::all rim_star_nodes::a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		1.4
-sweep::all reach_wall_chord_rows::a_cube_touching_a_drum_at_a_corner_answers_its_closed_form	TIE-vertex-face	ties lane, being built	still refused			SelfContactUnread/VertexCurvedFace	same stop		0.2
-sweep::all reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim	TIE-vertex-face	ties lane, being built	still refused			not printed	same stop		0.2
-editor-core::all intent_s6_d_tangency::a_tangent_arc_leaving_the_trace_proves	TIPS	none	passes						14.2
-editor-core::all intent_s6_e_traced_on_a_face::a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves	TIPS	none	still refused			text: undecided (Departure)	same stop		3.4
-mesh::all one_division::a_run_whose_charts_start_or_wind_differently_reads_one_division	TORUS-CUT-SMALL	torus-meridian lane, diagnosis first	still refused	4v1/14v1	Edge 2v1	Departure at Edge	same stop		11.9
-mesh::all one_division::the_cells_that_fold_under_the_division_alone_mesh_at_mains_count	TORUS-CUT-SMALL	torus-meridian lane, diagnosis first	still refused	5v1/8v1		Budget/Pairs	same stop		183.1
-mesh::all one_division::the_worked_case_half_a_step_from_a_division_point_meshes	TORUS-CUT-SMALL	torus-meridian lane, diagnosis first	still refused	5v1/8v1		Budget/Pairs	same stop		45.7
-sweep::all germ_coplanar_conic::every_op_refuses_or_answers_its_closed_form	TORUS-FITTED	runaway lane is filing the row	still refused			not printed	same stop		20.1
-sweep::all germ_interior_oval::the_corner_bar_builds_its_lenses	TORUS-FITTED	runaway lane is filing the row	still refused	1v11/3v1	Edge 8v5	Departure at Edge	same stop		90.3
-sweep::all germ_plane_torus_frame::a_general_pose_builds_to_its_volume	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	3v1/9v1	Edge 16v1	Departure at Edge	another stop		516.4
-sweep::all germ_plane_torus_frame::the_donuts_corner_bar_builds_at_its_end_squares	TORUS-FITTED	runaway lane is filing the row	still refused	1v11/3v1	Edge 8v5	Departure at Edge	same stop		136.5
-sweep::all germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies	TORUS-FITTED	runaway lane is filing the row	still refused	4v1/5v5	Vertex 2v1	Departure at Vertex	same stop	vertex alone, kinds not read	52.8
-sweep::all germ_torus_doors::subtract_and_intersect_reach_the_doors_union_does	TORUS-FITTED	runaway lane is filing the row	still refused	4v1/7v5	Edge 14v1	Departure at Edge	same stop		85.8
-sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds	TORUS-FITTED	runaway lane is filing the row	still refused	2v3/5v1	Edge 4v1	Departure at Edge	same stop		477.7
-sweep::all section_end_poses::the_torus_square_lever_off_its_centre_builds_at_its_volumes	TORUS-FITTED	runaway lane is filing the row	still refused	2v3/5v1	Edge 4v1	Departure at Edge	same stop		408.6
-sweep::all spline_spiric_operands::a_poke_into_the_cavitys_torus_band_builds	TORUS-FITTED	runaway lane is filing the row	still refused	6v1/12v5	Edge 30v1	Departure at Edge	same stop		34.0
-sweep::all germ_plane_torus_frame::two_one_site_loops_on_one_face_pair_pass_the_dispatch	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		55.7
-sweep::all germ_plane_torus_spiric::every_point_of_the_spiric_box_on_the_one_face_torus_reads_its_side	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		2.9
-sweep::all germ_plane_torus_spiric::the_one_face_and_seamed_tori_s_spiric_poses_answer_as_the_donuts	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	2v1/3v3	Edge 3v1	Departure at Edge	same stop		2.1
-sweep::all self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		0.3
-sweep::all self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		7.0
-sweep::all shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		0.5
-editor-core::all union_member_orders_decide_alike::a_pierce_held_in_a_face_is_one_statement_in_every_member_order	UNREAD-REFUSAL	meetings-no-record-states lane	passes						1.7
-sweep::all a_pierce_held_in_a_curved_face::a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order	UNREAD-REFUSAL	meetings-no-record-states lane	still refused			text: not finished	another stop		0.3
-sweep::all a_pierce_held_in_a_curved_face::a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last	UNREAD-REFUSAL	meetings-no-record-states lane	still refused			text: not finished	another stop		0.5
-topo::all a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ	UNRECORDED	meetings-no-record-states lane	still refused			not printed	same stop		112.8
-topo::all a_vertex_read_by_two_sector_passes::a_touching_vertex_paired_on_the_face_builds_sound_in_every_op	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		1.5
-topo::all a_vertex_read_by_two_sector_passes::a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		2.2
-topo::all a_vertex_read_by_two_sector_passes::every_scene_builds_sound_or_refuses_typed_at_every_pose	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		3.1
-mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						250.8
-mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	no verdict: TIMEOUT						898.0
-mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	no verdict: TIMEOUT						898.3
-sweep::all a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume	UNTRACED	none	still refused	1v1/4v1	Edge 8v1	BandGap	same stop		21.5
-sweep::all a_lofted_cylinder_less_a_ball_holds_its_volume::a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	still refused	4v1/12v3	Edge 21v1	Departure at Edge	same stop		48.2
-sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest	SPHERE-REFLEX	none	still refused	5v3/8v1	Edge 21v1	Departure at Edge	same stop		8.7
-sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_slab_round_the_prism_closes_a_ring_on_each_of_its_big_faces	LOFT-WALL	none	still refused	3v1/19v1	Edge 27v3	Departure at Edge	same stop		77.1
-sweep::all a_rod_down_the_donuts_tube_answers_its_chord_integral::a_rod_down_the_tubes_inner_side_answers_each_volume_its_chord_integral_does	UNTRACED	none	still refused	3v1/9v1	Edge 12v5	Departure at Edge	same stop		89.9
-sweep::all operand_gate_support_plates::plates_at_the_exact_support_of_a_frustum_and_a_torus_are_right_at_every_op	UNTRACED	none	still refused	1v1/5v1	Edge 11v1	BandGap	same stop		19.9
-sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_against_the_stub	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						250.7
-sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_tilted_ball_against_the_turned_rod	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						192.8
-sweep::all an_edge_on_a_ruling_lying_in_its_own_face::a_keel_on_a_cylinders_ruling_through_its_face_refuses_at_tier_3_prime	V-ARC-CORNER	plane-vertex lane (PR 10100, depth floor)	passes						0.6
-sweep::all curved_notch_pinch::a_curved_notch_at_a_corner_pinch_builds_bodies_the_census_cannot_read_yet	V-ARC-CORNER	plane-vertex lane (PR 10100, depth floor)	still refused	1v3/20v3	Vertex 37v1	Departure at Vertex	same stop	waits for 10100	11.3
-sweep::all join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	V-ARC-CORNER	plane-vertex lane (PR 10100, depth floor)	still refused			Uncertified	same stop		21.7
-sweep::all join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie	V-CORNER3	embedgate/plane-vertex-many-edges, diagnosis first	passes						0.9
-sweep::all band_mixed_corner_odd_plus_one::a_short_odd_or_pair_edge_refuses_at_its_meter	V-CORNER3	embedgate/plane-vertex-many-edges, diagnosis first	still refused	1v1/14v1	Edge 24v1	Departure at Edge	same stop		0.5
-sweep::all join_pierce_runs_sweep::a_cube_less_a_pinched_operand_whose_splits_cross_the_seams_faces_builds	V-CORNER4	embedgate/plane-vertex-many-edges, diagnosis first	passes						1.4
-topo::all holes_meeting_at_a_vertex::every_four_hole_grid_configuration_builds_p_minus_u_sound	V-CORNER4	embedgate/plane-vertex-many-edges, diagnosis first	passes						557.0
-sweep::all join_pierce_runs_sweep::a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused			not printed	same stop		41.4
-sweep::all a_long_bound_beside_a_short_arm::a_boss_beside_a_holes_long_edge_at_every_angle	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused			Uncertified	same stop		1.0
-sweep::all an_edge_running_past_a_face_reads_its_crossings::a_crossing_at_a_shallow_angle_builds_or_refuses_typed	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused			text: undecided (Departure)	same stop		4.2
-sweep::all band_one_cycle_members::a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused			text: undecided (Departure)	same stop		1.7
-topo::all a_corner_reads_only_its_own_sectors::the_corners_offer_executes	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused	1v1/7v7	Vertex 21v1	Departure at Vertex	same stop	waits for 10100	2.7
-sweep::all a_minted_vertex_on_a_curved_face::a_difference_leaving_a_cusp_beside_a_tangent_box_builds	VT 8	embedgate/edge-in-a-corner (PR 9885), then embedgate/pinned-two-face-pair	still refused	5v3/11v7	Vertex 8v1	Departure at Vertex	same stop	vertex alone, kinds not read	32.9
-sweep::all a_ruling_lying_on_a_wall::a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face	VT 12	none	still refused	1v3/3v1	Vertex 9v1	Departure at Vertex	same stop	vertex alone, kinds not read	1.8
-sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound	VT 1+2+3	1: embedgate/pinned-two-face-pair; 2, 3: none	still refused	2v1/8v1	Vertex 20v1	Departure at Vertex	same stop	waits for 10100	12.1
-sweep::all a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_two_arc_holes_rim_splits_sound	VT 1	embedgate/pinned-two-face-pair	still refused	2v1/8v1	Vertex 18v1	Departure at Vertex	same stop	vertex alone, kinds not read	6.6
-sweep::all an_arc_tangent_at_a_boolean_vertex::a_tilted_dipping_round_meets_the_slab_in_its_closed_form	VT 1+14	1: embedgate/pinned-two-face-pair; 14: none	still refused	7v3/12v1	Vertex 12v1	Departure at Vertex	same stop	vertex alone, kinds not read	50.7
-sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_inside_build_every_op	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused			Uncertified	same stop		1.3
-sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_outside_build_every_op	VT 4+7	none	still refused			Uncertified	same stop		73.9
-sweep::all contact_edge_must_carry::the_contact_recourse_is_followable_at_each_site_kind	VT 13	none	still refused			text: undecided (Departure)	same stop		1.5
-sweep::all rest_zip_admission::the_tangent_site_keeps_building_pure_contacts	VT 11	none	still refused			not printed	same stop		12.5
-sweep::all review_4781_r1_probes::review_4781_kiss_with_overlap	VT 7+8	8: PR 9885, then embedgate/pinned-two-face-pair; 7: none	still refused	4v1/9v3		TangencyUnread	another stop		0.7
-sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses	VT 7+8+9+10	8: PR 9885, then embedgate/pinned-two-face-pair; rest none	still refused	5v1/8v7	Vertex 10v1	Departure at Vertex	same stop	vertex alone, kinds not read	7.9
-sweep::all sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op	VT 7+8+9+10	8: PR 9885, then embedgate/pinned-two-face-pair; rest none	still refused	5v1/8v7	Vertex 10v1	Departure at Vertex	same stop	vertex alone, kinds not read	8.2
-sweep::all sheets_part_on_slanted_rims::the_bodies_at_the_slanted_rims_touch_read_right_point_by_point	VT 5+6	none	still refused			not printed	same stop		1.3
-sweep::all sheets_part_on_slanted_rims::two_slanted_rims_tangent_on_the_ruling_build_at_their_touch	VT 5+6	none	still refused	5v1/9v1	Vertex 3v3	Departure at Vertex	same stop	vertex alone, kinds not read	1.2
-sweep::all a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused	8v7/11v3	Edge 19v1	Departure at Edge	another stop		1.3
-sweep::all an_aimed_ray_from_far_reads_a_split_side_right::a_seam_split_at_a_grazing_tilt_refuses_its_vertex_as_the_kernels_limit	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						1.4
-sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits	SECTION-END	none; the JUNCTION A lane is asked whether its decided-angle corner covers it	still refused	4v1/7v1	Edge 3v1	Departure at Edge	same stop		25.7
-sweep::all section_end_poses::along_the_miss_the_vertex_and_its_section_end_read_one_offset	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						3.5
-sweep::all the_football_revolves::a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						0.9
-sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused			Uncertified	same stop		0.7
-sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_tangent_to_it_turned	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused			Uncertified	same stop		0.7
-sweep::all a_plane_holding_a_conic_tangent_at_a_vertex::a_tilted_plane_through_a_cap_vertex_cuts_by_the_arcs_bend	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						2.1
-sweep::all a_rim_in_a_face_beside_a_resting_ridge::a_rim_in_a_face_beside_a_resting_ridge_answers_every_op_as_before	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused	1v1/5v1	Edge 9v1	Departure at Edge	another stop		5.9
-sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						95.6
-sweep::all a_split_through_a_wrap_edges_vertex::a_split_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						55.7
-sweep::all a_vertex_on_a_grazing_plane::a_far_stated_planes_section_reading_is_the_stored_planes	JUNCTION-C	carry lane, to compare	still refused	4v1/8v1	Vertex 1v1	Departure at Vertex	same stop	vertex alone, kinds not read	7.8
-sweep::all a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						15.1
-sweep::all a_vertex_on_a_grazing_plane::the_split_reads_a_grazing_vertex_against_its_section	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						14.9
-sweep::all an_aimed_ray_from_far_reads_a_split_side_right::the_side_readers_reach_bounds_a_section_arc_not_its_ellipse	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused	4v1/8v1	Vertex 1v1	Departure at Vertex	another stop	waits for 10100	7.2
-sweep::all one_segment_loop::a_split_through_the_seam_builds_as_the_two_arc_form_does	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						14.0
-sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds	SECTION-END	none; the JUNCTION A lane is asked whether its decided-angle corner covers it	still refused	4v1/7v1	Edge 3v1	Departure at Edge	another stop		87.4
-sweep::all split_across_a_revolve_seam::a_section_touching_a_rim_splits_at_the_closed_form	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						70.1
-sweep::all split_seam_vanishing_tilt::a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused	4v1/8v1	Vertex 1v1	Departure at Vertex	another stop	waits for 10100	4.6
-topo::all a_sliver_whose_wall_closes_a_lens_at_one_vertex::at_f64::a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						3.3
-topo::all a_sliver_whose_wall_closes_a_lens_at_one_vertex::at_interval::a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						1.7
-sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it	LUNE-ELLIPSE	merge lane	still refused	3v3/4v1	Edge 18v1	Departure at Edge	same stop		373.2
-sweep::all band_subdivided_side_walls::lofted_continuation_walls_carry_one_key_per_segment	SPLINE-CUSP	diagnosis lane, started 2026-12-23	still refused	3v3/11v3	Edge 22v5	Departure at Edge	same stop		448.4
-topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds	CUBIC-NET	none	still refused	1v1/3v1	Edge 7v1	Departure at Edge	another stop		7.2
+test	cause	held by	on the trial merge, default eps	pair	shared cell	stop	against b000da9d4a	10100	CPU s	freed by
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_seam_in_a_running_walls_strip_refuses_typed_and_one_past_the_foot_builds	ARC-RETURN	embedgate/arc-return lane (files the row)	still refused			not printed	same stop		36.0	
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_rod_in_a_deep_bore_fillets_over_its_length	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						5.0	PR 10028, by its subject
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_rod_on_a_long_plate_fillets_over_its_length	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						5.4	PR 10028, by its subject
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_tube_in_the_middle_of_a_long_one_fillets_over_its_length	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						3.7	PR 10028, by its subject
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_trim_across_a_running_wall_builds_past_a_quarter_turn	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						23.2	PR 10028, by its subject
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_offset_along_the_line_fillets_over_the_overlap	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						3.8	PR 10028, by its subject
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_shorter_than_its_partner_fillets_over_its_own_length	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						5.0	PR 10028, by its subject
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_stopping_a_hair_short_refuses_typed_and_a_thousand_eps_short_builds	ARC-RETURN	embedgate/arc-return lane (files the row)	passes						1.8	PR 10028, by its subject
+mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close	BALL-WALL	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)	still refused	4v1/8v5		Budget/Decisions	same stop		578.8	
+mesh::all spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta	BALL-WALL	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)	still refused	2v1/9v1		Budget/Decisions	another stop		352.1	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						491.5	PR 9967, by its subject
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						609.2	PR 9967, by its subject
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim	BALL-WALL	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)	still refused	3v5/4v1	Edge 19v1	Departure at Edge	another stop		108.1	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_2_across_the_rim	JUNCTION	diagnosis lane with SPLINE-CUSP	still refused	3v5/4v1	Edge 15v1	Departure at Edge	same stop		84.1	
+sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in	BALL-WALL	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)	still refused	1v5/2v7		Budget/Decisions	same stop		490.8	
+sweep::all germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds	JUNCTION-B	embedgate/torus-line-beside-a-row	passes						389.7	PR 10091, by its subject
+mesh trimmed::collapsed_rows::every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal	COLLAPSED	none	still refused			text: undecided	same stop		35.5	
+mesh trimmed::collapsed_rows::the_class_meshes_to_one_digest_at_every_eps	COLLAPSED	none	still refused			text: undecided	same stop		35.3	
+mesh::all reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta	CONE-APEX	cone lane, diagnosis first	still refused	2v1/9v1	Vertex 3v3	Departure at Vertex	same stop	vertex alone, kinds not read	16.7	
+sweep::all a_cone_apex_meets_a_vertex::a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge	CONE-APEX	cone lane, diagnosis first	still refused	5v3/6v5	Edge 13v1	Departure at Edge	same stop		2.6	
+sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	CONE-APEX	cone lane, diagnosis first	still refused	2v1/8v3	Vertex 9v1	Departure at Vertex	same stop	vertex alone, kinds not read	168.9	
+sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings	CONE-APEX	cone lane, diagnosis first	still refused	1v5/2v1	Vertex 9v1	Departure at Vertex	same stop	vertex alone, kinds not read	63.2	
+sweep::all a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	CONE-APEX	cone lane, diagnosis first	still refused	3v1/8v1	Edge 11v1	Departure at Edge	same stop		1.6	
+sweep::all a_plane_moved_to_a_cone_apex::a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op	CONE-APEX	cone lane, diagnosis first	still refused	6v1/10v1	Edge 9v5	Departure at Edge	same stop		3.0	
+sweep::all a_plane_moved_to_a_cone_apex::a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op	CONE-APEX	cone lane, diagnosis first	still refused	8v1/10v1	Edge 6v7	Departure at Edge	same stop		7.7	
+sweep::all band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form	FILLET-TURN	none	still refused	3v1/10v1	Edge 23v1	Departure at Edge	same stop		25.9	
+sweep::all band_turn_overrun_fillet_model::a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_at_interval_and_one_past_its_trim_is_clear	FILLET-TURN	none	passes						1.9	not attributed
+sweep::all blend_recourse_followability::the_turn_recourse_builds_at_each_end_it_names	FILLET-TURN	none	passes						9.1	not attributed
+topo::all three_solids_on_one_line::a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order	FLUSH	embedgate/plane-vertex-many-edges, diagnosis first	still refused	5v1/12v1	Edge 22v1	Departure at Edge	same stop		32.3	
+topo::all three_solids_on_one_line::an_edge_crossing_both_wedges_refuses_typed_in_every_op_and_its_recourse_builds	FLUSH	embedgate/plane-vertex-many-edges, diagnosis first	passes						30.9	not attributed
+topo::all three_solids_on_one_line::the_line_less_the_moved_bridge_passes_three_prime_with_its_records	FLUSH	embedgate/plane-vertex-many-edges, diagnosis first	passes						2.2	not attributed
+topo::all three_solids_on_one_line::the_recourse_of_a_prism_crossing_a_face_beside_a_resting_corner_builds	FLUSH	embedgate/plane-vertex-many-edges, diagnosis first	still refused			SelfContactUnread/EdgeFace	another stop		1.5	
+sweep::all a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume	GRAZE-CYL	none	passes, 3 bodies refused in it						462.1	not attributed
+sweep::all an_aimed_ray_from_far_reads_a_split_side_right::the_seam_split_census_reads_no_side_inside_out	GRAZE-CYL	none	still refused	3v1/9v3		Budget/Pairs	same stop		153.8	
+sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_holes_rim_at_a_vertex_builds_sound	JUNCTION-C	carry lane, to compare	still refused	8v7/12v1	Edge 7v1	Departure at Edge	same stop		45.0	
+sweep::all a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_holes_rim_at_a_vertex_splits_sound	JUNCTION-C	carry lane, to compare	still refused	3v1/14v3	Edge 18v1	Departure at Edge	same stop		36.4	
+sweep::all a_split_through_a_wrap_edges_vertex::a_split_through_a_hole_walls_strut_vertex_keeps_one_face_where_the_piece_goes_round	JUNCTION-C	carry lane, to compare	still refused	3v1/14v3	Edge 18v1	Departure at Edge	same stop		29.8	
+sweep::all sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges	HOLLOW-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		37.1	
+sweep::all shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows	HOLLOW-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		35.1	
+sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone	HOLLOW-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		36.7	
+sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola	HOLLOW-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		35.2	
+sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola	HOLLOW-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		36.5	
+sweep::all a_tangent_joint_on_near_concentric_carriers::a_cusp_whose_walls_part_definitely_builds_legal	IN-BAND-OFF-EDGE	none	still refused	3v1/4v1		Budget/Pairs	same stop		52.3	
+sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						28.1	PR 9967, by its subject
+sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loops_cut_beside_a_first_pass_section_builds	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						92.2	PR 9967, by its subject
+sweep::all a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						103.6	PR 9967, by its subject
+sweep::all a_near_right_angle_drum_pair::the_filed_turn_builds_at_its_sliced_volume_at_the_default_band	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						103.2	PR 9967, by its subject
+sweep::all a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	red on a pin: reads Embedded now			not printed	another stop		68.6	
+sweep::all a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	2v3/10v3	Edge 14v1	Departure at Edge	another stop		66.8	
+sweep::all band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_refuses_naming_it	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						16.5	PR 9967, by its subject
+sweep::all blend_recourse_followability::the_reorder_leg_builds_where_the_boolean_serves_the_band	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						24.2	PR 9967, by its subject
+sweep::all conic_edge_curved_face::a_rim_crossing_builds_in_every_op	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	still refused	3v5/4v1	Edge 15v1	Departure at Edge	same stop		17.7	
+sweep::all germ_plane_torus_frame::a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume	JUNCTION-B	embedgate/torus-line-beside-a-row	no verdict: TIMEOUT						898.5	
+sweep::all germ_plane_torus_frame::a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	5v1/6v5	Edge 16v1	Departure at Edge	another stop		729.7	
+sweep::all germ_radial_hole::a_radial_hole_through_the_tube_builds_at_its_volume	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						121.2	PR 9967, by its subject
+sweep::all germ_sphere_torus_placements::the_spline_edge_placement_under_every_op	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	2v3/3v1		Budget/Decisions	another stop		536.6	
+sweep::all germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint	JUNCTION-B	embedgate/torus-line-beside-a-row	no verdict: TIMEOUT						898.5	
+sweep::all germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	6v5/10v5	Vertex 21v3	Departure at Vertex	another stop	vertex alone, kinds not read	545.6	
+sweep::all reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						799.9	PR 9967, by its subject
+sweep::all tang_circle_cylinder::a_tilted_rod_through_a_rim_builds_at_its_sliced_volume	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	still refused			Uncertified	same stop		46.5	
+sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_against_the_rod	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						176.8	PR 9967, by its subject
+sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_unit_ball_against_the_turned_rod	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						188.2	PR 9967, by its subject
+sweep::all torus_doors_join::a_rod_across_the_tube_builds_at_its_volume	JUNCTION-B	embedgate/torus-line-beside-a-row	passes						58.1	PR 10091, by its subject
+sweep::all torus_doors_join::a_rod_inside_the_tubes_shadow_builds_at_its_volume	JUNCTION-B	embedgate/torus-line-beside-a-row	passes						49.5	PR 10091, by its subject
+sweep::all torus_doors_join::a_rod_off_the_axis_line_builds_at_its_volume	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						45.4	PR 9967, by its subject
+sweep::all verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	still refused			Budget/Decisions	another stop		867.9	
+sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_union_is_refused	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						90.2	PR 9967, by its subject
+sweep::all verbs_cylsph_opening::a_torus_operand_passes_the_pair_gate_and_builds	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	2v1/18v7	Edge 42v5	Departure at Edge	another stop		141.6	
+sweep::all verbs_cylsph_opening::a_transversal_pose_builds_in_both_poses	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						230.1	PR 9967, by its subject
+sweep::all verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						244.6	PR 9967, by its subject
+sweep::all verbs_germarms2::the_fenced_poses_keep_their_own_outcomes	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						384.4	PR 9967, by its subject
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes	KISS-VOID	rightly refused: the op builds two seams where one edge is owed (TANG)	still refused, rightly			Budget/Pairs	same stop		186.7	
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose	KISS-VOID	rightly refused: the op builds two seams where one edge is owed (TANG)	still refused, rightly			Budget/Pairs	same stop		199.9	
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_turned	KISS-VOID	rightly refused: the op builds two seams where one edge is owed (TANG)	still refused, rightly			Budget/Pairs	same stop		185.7	
+sweep::all bisector_nodes::a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it	LUNE-ELLIPSE	merge lane	still refused	4v3/9v3	Edge 15v3	Departure at Edge	same stop		76.6	
+sweep::all seam_siblings_flipped_together::a_chain_of_three_siblings_reads_one_side	LUNES	PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started	passes						5.2	PR 10055, by its subject
+sweep::all seam_siblings_flipped_together::a_flip_of_one_seam_sibling_is_named_by_the_regions_side	LUNES	PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started	passes						13.9	PR 10055, by its subject
+sweep::all seam_siblings_flipped_together::seam_siblings_flipped_together_are_refused_by_name	LUNES	PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started	passes						27.9	PR 10055, by its subject
+sweep::all self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned	NARROW	none	still refused	2v1/4v1		Budget/Pairs	same stop		178.6	
+sweep::all bisector_nodes::a_bores_steep_mouth_through_the_nodes_builds	REFLEX-CURVES	reflex-corner lane, started 2026-12-23	still refused	2v1/10v9	Vertex 11v5	Departure at Vertex	same stop	vertex alone, kinds not read	10.0	
+sweep::all bisector_nodes::a_rim_through_the_nodes_builds_at_an_oblique_angle	REFLEX-CURVES	reflex-corner lane, started 2026-12-23	still refused	4v1/8v7	Vertex 12v1	Departure at Vertex	same stop	vertex alone, kinds not read	2.7	
+sweep::all bisector_nodes::a_seam_builds_from_twice_root_band_off_a_node	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	1v1/6v3		Budget/Decisions	same stop		78.8	
+sweep::all bisector_nodes::an_arc_beside_a_far_node_refuses_as_itself	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	1v1/4v1		Budget/Decisions	same stop		205.6	
+sweep::all bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	6v3/8v5	Vertex 16v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	2.7	
+sweep::all bisector_nodes::an_oblique_seam_near_a_node_builds	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	1v1/5v7		Budget/Decisions	same stop		73.8	
+sweep::all bisector_nodes::the_pipe_cross_builds_with_its_seams_through_the_nodes	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	4v1/8v5	Vertex 10v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	1.7	
+sweep::all bisector_nodes::the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes	REFLEX-CURVES	reflex-corner lane, started 2026-12-23	still refused	4v1/5v9	Vertex 12v1	Departure at Vertex	same stop	vertex alone, kinds not read	3.4	
+sweep::all rim_star_nodes::a_bores_square_mouth_through_the_nodes_builds	LUNE-ELLIPSE	merge lane	still refused	5v3/9v3	Vertex 13v5	SecondOrder at Vertex	another stop	vertex alone, kinds not read	26.5	
+sweep::all rim_star_nodes::a_mouth_and_a_foot_at_half_slope_through_the_nodes_build	LUNE-ELLIPSE	merge lane	still refused	6v5/10v3	Vertex 17v1	Departure at Vertex	another stop	waits for 10100	38.9	
+sweep::all rim_star_nodes::a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name	LUNE-ELLIPSE	merge lane	still refused	9v3/17v3	Vertex 20v1	SecondOrder at Vertex	another stop	waits for 10100	86.9	
+sweep::all rim_star_nodes::a_rod_on_a_steep_slab_through_the_nodes_builds	REFLEX-CURVES	reflex-corner lane, started 2026-12-23	still refused	1v1/9v5	Vertex 15v1	Departure at Vertex	same stop	vertex alone, kinds not read	9.2	
+sweep::all rim_star_nodes::a_rods_foot_on_a_plate_through_the_nodes_builds	LUNE-ELLIPSE	merge lane	still refused	1v3/14v1	Vertex 25v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	22.7	
+sweep::all rim_star_nodes::a_rods_steep_end_through_the_nodes_builds	CAP-CORNER	arc-return lane, after RUNCUTS	still refused	4v7/9v3	Vertex 17v1	Departure at Vertex	another stop	waits for 10100	58.1	
+sweep::all rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order	CAP-CORNER	arc-return lane, after RUNCUTS	still refused			not printed	same stop		353.1	
+sweep::all rim_star_nodes::a_trace_between_two_edges_in_one_sector_answers_as_seams_off	CAP-CORNER	arc-return lane, after RUNCUTS	still refused			not printed	same stop		254.0	
+sweep::all rim_star_nodes::the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build	LUNE-ELLIPSE	merge lane	still refused	2v1/5v3	Vertex 15v5	Departure at Vertex	another stop	vertex alone, kinds not read	124.0	
+sweep::all rim_star_nodes::the_steep_foot_off_the_node_answers_by_operand_order	CAP-CORNER	arc-return lane, after RUNCUTS	still refused	7v7/11v1	Vertex 10v1	Departure at Vertex	another stop	waits for 10100	25.7	
+sweep::all verbs_germarms2::the_steinmetz_pair_answers_identically_under_a_rigid_re_pose	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	3v1/8v5	Vertex 10v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	1.1	
+sweep::all verbs_germarms2::the_steinmetz_seams_are_tangent_at_the_sections_pinch_points	NODE	lens-node lane (second order, 4); cost lane (decision budget, 3)	still refused	3v1/8v5	Vertex 10v1	SecondOrder at Vertex	another stop	vertex alone, kinds not read	1.8	
+topo::all a_vertex_read_by_two_sector_passes::a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose	NOTCH-END	none	still refused	9v1/15v1	Edge 24v1	Departure at Edge	same stop		3.7	
+sweep::all join_pierce_runs_sweep::an_edge_in_the_partners_face_plane_records_its_rests_where_the_result_keeps_them	PIERCE-WIDE	none	passes						3.9	not attributed
+sweep::all join_pierce_runs_sweep::the_sweep_subset_ships_no_bad_body	PIERCE-WIDE	none	still refused			SelfContactUnread	another stop		63.4	
+sweep::all curved_notch_pinch::the_curved_notch_less_a_corner_pinch_meshes	PINCHED-WALL	none	still refused	6v1/10v3	Vertex 11v1	Departure at Vertex	same stop	vertex alone, kinds not read	1.0	
+sweep::all pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						2.2	not attributed
+sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one	PINNED	embedgate/pinned-two-face-pair	passes						1.2	not attributed
+sweep::all pinned_corners_build::a_pinned_sub_arc_joint_builds_as_a_pinned_corner	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						2.9	not attributed
+topo::all a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_fall_in_a_plate_builds_or_refuses_typed	REFLEX-THREE	embedgate/plane-vertex-many-edges, diagnosis first	still refused	1v1/10v5	Edge 28v3	Departure at Edge	same stop		0.8	
+topo::all a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_stand_out_of_a_plate_builds_or_refuses_typed	REFLEX-THREE	embedgate/plane-vertex-many-edges, diagnosis first	still refused	1v1/12v5	Edge 28v3	Departure at Edge	same stop		0.8	
+sweep::all mass_props_are_thread_count_invariant::the_session_blocks_bodies_contradict_nothing	RUNCUTS	embedgate/arc-return lane, after ARC-RETURN	passes						86.6	not attributed
+sweep::all mass_props_are_thread_count_invariant::the_walk_matches_the_serial_walk_at_one_and_four_threads	RUNCUTS	embedgate/arc-return lane, after ARC-RETURN	passes						157.3	not attributed
+sweep::all sign_walk_plus_v::a_void_read_off_its_volume_is_refined_past_round_zero	RUNCUTS	embedgate/arc-return lane, after ARC-RETURN	passes						5.2	not attributed
+sweep::all sign_walk_plus_v::the_sign_walk_takes_every_open_solid_past_the_numbers_resolution	RUNCUTS	embedgate/arc-return lane, after ARC-RETURN	passes						10.2	not attributed
+sweep::all sign_walk_plus_v::the_sign_walks_narrower_bracket_holds_the_closed_form	RUNCUTS	embedgate/arc-return lane, after ARC-RETURN	passes						4.8	not attributed
+sweep::all parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region	SEAM-ON-WALL	none	still refused			Uncertified	same stop		25.1	
+sweep::all a_long_bound_beside_a_short_arm::a_boss_poking_out_of_a_hole	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused			Uncertified	same stop		0.7	
+sweep::all a_tangent_joint_on_near_concentric_carriers::a_joint_at_a_crossing_builds_a_corner	SINGLE	none	still refused	3v1/4v1		Budget/Pairs	same stop		164.6	
+sweep::all an_arc_tangent_at_a_boolean_vertex::a_round_tilted_to_bend_its_arc_out_of_the_slab_answers	SINGLE	none	still refused	8v3/13v1	Edge 21v3	Departure at Edge	same stop		2.0	
+sweep::all bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window	SINGLE	none	still refused	2v1/6v1		Budget/Pairs	same stop		61.3	
+editor-core::all intent_e_operation_frame_of_reads::every_corpus_document_reads_alike_in_a_second_computing_frame	SINGLE	none	still refused	1v21/3v1	Edge 19v5	Departure at Edge	same stop		52.3	
+sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling	SINGLE	none	still refused			Uncertified	same stop		13.0	
+sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused			Uncertified	same stop		0.6	
+sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_trimmed_ball_crossing_the_cut_face_is_read_by_its_radical_plane	SINGLE	none	still refused	7v1/11v1	Edge 14v1	Departure at Edge	same stop		4.3	
+sweep::all band_closed_mixed_chain_shapes::rounded_outlines_at_their_limits_chamfer_whole	SINGLE	none	still refused	1v1/3v1		Budget/Decisions	same stop		28.4	
+sweep::all reach_split_gate_azimuth::every_cut_clear_of_a_partial_turn_sphere_face_splits	SINGLE	none	still refused			text: undecided (Departure)	same stop		177.5	
+sweep::all review_cleave_wrongarc::planes_through_a_seam_cap_corner_chord_inside_each_wall_face	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						60.6	not attributed
+sweep::all self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded	SINGLE	none	still refused	1v3/7v3		Budget/Pairs	same stop		150.3	
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_at_the_slits_tip_builds	SLIT-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		23.6	
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds	SLIT-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		23.7	
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::the_cone_carries_the_ruling_as_a_slit_to_its_apex	SLIT-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		24.9	
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_boolean_through_the_apex_at_the_slits_tip_builds	SLIT-CONE	cone lane, diagnosis first	still refused			text: undecided	same stop		26.4	
+topo::all three_solids_on_one_line::the_plate_joins_an_edge_lying_in_a_face_as_one_body	SLIT-END	embedgate/plane-vertex-many-edges, diagnosis first	passes						0.2	merge-main-2 alone
+topo::all three_solids_on_one_line::a_prism_against_a_contact_line_on_a_bisector_builds_or_refuses_typed_in_every_op	SLIT-END	embedgate/plane-vertex-many-edges, diagnosis first	passes						9.1	not attributed
+topo::all three_solids_on_one_line::a_prism_whose_face_holds_the_line_builds_in_every_member_order	SLIT-END	embedgate/plane-vertex-many-edges, diagnosis first	passes						11.3	not attributed
+topo::all three_solids_on_one_line::the_plate_against_an_edge_lying_in_a_face_builds_in_every_op	SLIT-END	embedgate/plane-vertex-many-edges, diagnosis first	passes						1.5	not attributed
+topo::all contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex	SMALL-FACE	none	still refused			text: undecided (Departure)	same stop		0.2	
+topo::all contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex	SMALL-FACE	none	still refused			text: undecided (Departure)	same stop		0.2	
+sweep::all the_football_revolves::a_horn_reached_at_its_cusp_from_one_side_is_a_needle_tip	SPINDLE-RIM	gate lane	passes						0.4	merge-main-2 alone
+sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below	SPINDLE-RIM	gate lane	passes						0.9	not attributed
+sweep::all the_football_revolves::a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it	SPINDLE-RIM	gate lane	passes						0.6	merge-main-2 alone
+sweep::all the_football_revolves::the_wide_apples_and_the_lower_needle_mesh_and_measure	SPINDLE-RIM	gate lane	passes						0.8	merge-main-2 alone
+sweep::all the_football_revolves::a_horns_cusp_revolved_part_way_is_its_lune	SPINDLE-RIM	gate lane	passes						2.7	not attributed
+editor-core::all m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged	SPLINE-CUSP	diagnosis lane, started 2026-12-23	still refused			not printed	another stop		0.6	
+sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged	SPLINE-CUSP	diagnosis lane, started 2026-12-23	still refused	5v1/6v1	Edge 9v1	SecondOrder at Edge	same stop		0.5	
+sweep::all a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged	SPLINE-CUSP	diagnosis lane, started 2026-12-23	still refused	4v1/5v1		Budget/Pairs	same stop		17.8	
+sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row	STALL	accepted into the merge as red; the RUNCUTS prototype may fix it	passes						124.8	merge-main-2 alone
+mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles	STALL	accepted into the merge as red; the RUNCUTS prototype may fix it	passes						53.5	not attributed
+mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes	STALL	accepted into the merge as red; the RUNCUTS prototype may fix it	passes						301.7	not attributed
+sweep::all a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so	STRIP2	plane-vertex lane	still refused	3v1/4v1		Budget/Pairs	same stop		14.2	
+sweep::all a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip	STRIP2	plane-vertex lane	still refused	3v1/4v1		Budget/Pairs	same stop		13.0	
+sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip	STRIP2	plane-vertex lane	still refused	3v1/4v1		Budget/Pairs	same stop		14.1	
+sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band	STRIP2	plane-vertex lane	still refused	3v1/4v1		Budget/Pairs	same stop		14.8	
+sweep::all the_walk_cuts_where_its_cells_read::a_bore_just_over_a_band_wide_refuses_on_pairs	THIN-BORE	none	still refused	1v5/2v3		Budget/Pairs	same stop		18.1	
+sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_plane_face_divides_it	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		0.2	
+sweep::all a_curved_keel_in_the_plane::the_keels_side_grafted_reversed_refuses_its_wedges_at_the_gate	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		1.2	
+sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded	TIE-curve	line-and-arc lane, next	still refused			not printed	same stop		0.3	
+sweep::all a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		0.3	
+sweep::all a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		0.3	
+sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		0.2	
+sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		0.2	
+sweep::all a_curved_keel_in_the_plane::a_curved_keel_closed_at_both_ends_records_its_ring	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		1.0	
+sweep::all a_curved_keel_in_the_plane::a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		1.4	
+sweep::all a_curved_keel_in_the_plane::a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads	TIE-curve	line-and-arc lane, next	still refused			SelfContactUnread/EdgeCurve	same stop		1.4	
+sweep::all a_curved_keel_on_the_floor_builds_its_slit_form::a_curved_keel_on_the_floor_builds_its_slit_form	TIE-curve	line-and-arc lane, next	still refused			not printed	same stop		0.6	
+topo boolean::holdings_rows::a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies	TIE-edgeface-end	ties lane, being built	still refused			not printed	same stop		0.3	
+topo::all three_solids_on_one_line::a_contact_line_beside_a_face_holding_it_builds_in_every_op	TIE-edgeface-tied	ties lane, being built	still refused			SelfContactUnread/EdgeFaceOnTiedEdge	same stop		0.3	
+topo::all three_solids_on_one_line::a_contact_line_in_a_face_of_the_other_builds_in_every_op	TIE-edgeface-tied	ties lane, being built	still refused			SelfContactUnread/EdgeFaceOnTiedEdge	same stop		0.5	
+topo::all three_solids_on_one_line::a_split_of_an_edge_lying_in_an_earlier_face_reads_its_vertex_against_it	TIE-edgeface-tied	ties lane, being built	still refused			SelfContactUnread/EdgeFaceOnTiedEdge	same stop		0.2	
+sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid	TIE-facepoint	line-and-arc lane	still refused			SelfContactUnread/FaceFace	same stop		0.2	
+sweep::all near_tangent_pierce_poses::near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed	TIE-in-band	pinch-sides lane	still refused			not printed	same stop		4.4	
+sweep::all near_tangent_pierce_poses::the_pierce_germs_witnesses_build_every_run	TIE-in-band	pinch-sides lane	still refused			not printed	same stop		0.2	
+sweep::all an_edge_on_a_ruling_lying_in_its_own_face::a_ridge_on_a_cylinders_ruling_resting_on_its_floor_passes_tier_3_prime	TIE-offplanes	line-and-arc lane	still refused			SelfContactUnread/EdgeFaceOffPlanes	same stop		0.2	
+sweep::all reach_continuation::a_covered_touch_no_vertex_splits_answers_in_both_orders	TIE-offplanes	line-and-arc lane	still refused			SelfContactUnread/EdgeFaceOffPlanes	same stop		1.3	
+sweep::all face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.5	
+sweep::all face_face_touch::a_cut_reads_the_records_its_tools_solids_hold	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3	
+sweep::all face_face_touch::a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3	
+editor-core::all a_bridges_minted_edges_meeting_is_quiet::a_bridges_minted_edges_meeting_is_quiet_under_its_gap	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3	
+editor-core::all union_fold_face_face_touch::a_slab_across_the_line_leaves_the_touch_on_its_pieces	TIE-tangent	line-and-arc lane	still refused			Boolean	same stop		1.6	
+editor-core::all union_fold_face_face_touch::a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side	TIE-tangent	line-and-arc lane	still refused			Boolean	same stop		1.5	
+sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_build_alike_at_a_tenth_of_a_millimetre	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4	
+sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4	
+sweep::all a_line_contact_band_is_minted_whatever_its_seams::both_feet_of_a_crescent_past_seams_build	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4	
+sweep::all a_line_contact_carves_alike_whatever_its_seams::a_rod_in_a_corner_keeps_its_wall_contact	TIE-tangent	line-and-arc lane	still refused			not printed	same stop		0.4	
+sweep::all a_line_contact_carves_alike_whatever_its_seams::the_bridged_tubes_cap_ring_reads_at_every_scale	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4	
+sweep::all a_line_contact_carves_alike_whatever_its_seams::the_bridged_tubes_cap_ring_reads_in_every_shape	TIE-tangent	line-and-arc lane	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3	
+sweep::all a_line_contact_carves_alike_whatever_its_seams::three_mutual_touches_each_consume_their_own_records	TIE-tangent	line-and-arc lane	still refused			not printed	same stop		3.1	
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::a_rod_in_a_channel_builds_its_contacts_in_every_order	TIE-tangent	line-and-arc lane	still refused			not printed	same stop		1.1	
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::two_rods_in_one_bore_build_their_bore_contacts_in_either_order	TIE-tangent	line-and-arc lane	still refused			not printed	same stop		2.0	
+sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		0.2	
+sweep::all a_closed_conic_in_the_partners_face::a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		0.3	
+sweep::all a_pierce_held_in_a_curved_face::a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order	TIE-unread-sides	meetings-no-record-states lane	still refused			text: not finished	another stop		0.3	
+sweep::all bisector_nodes::a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		0.4	
+sweep::all rim_star_nodes::a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		1.4	
+sweep::all reach_wall_chord_rows::a_cube_touching_a_drum_at_a_corner_answers_its_closed_form	TIE-vertex-face	ties lane, being built	still refused			SelfContactUnread/VertexCurvedFace	same stop		0.2	
+sweep::all reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim	TIE-vertex-face	ties lane, being built	still refused			not printed	same stop		0.2	
+editor-core::all intent_s6_d_tangency::a_tangent_arc_leaving_the_trace_proves	TIPS	none	passes						14.2	not attributed
+editor-core::all intent_s6_e_traced_on_a_face::a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves	TIPS	none	still refused			text: undecided (Departure)	same stop		3.4	
+mesh::all one_division::a_run_whose_charts_start_or_wind_differently_reads_one_division	TORUS-CUT-SMALL	torus-meridian lane, diagnosis first	still refused	4v1/14v1	Edge 2v1	Departure at Edge	same stop		11.9	
+mesh::all one_division::the_cells_that_fold_under_the_division_alone_mesh_at_mains_count	TORUS-CUT-SMALL	torus-meridian lane, diagnosis first	still refused	5v1/8v1		Budget/Pairs	same stop		183.1	
+mesh::all one_division::the_worked_case_half_a_step_from_a_division_point_meshes	TORUS-CUT-SMALL	torus-meridian lane, diagnosis first	still refused	5v1/8v1		Budget/Pairs	same stop		45.7	
+sweep::all germ_coplanar_conic::every_op_refuses_or_answers_its_closed_form	TORUS-FITTED	runaway lane is filing the row	still refused			not printed	same stop		20.1	
+sweep::all germ_interior_oval::the_corner_bar_builds_its_lenses	TORUS-FITTED	runaway lane is filing the row	still refused	1v11/3v1	Edge 8v5	Departure at Edge	same stop		90.3	
+sweep::all germ_plane_torus_frame::a_general_pose_builds_to_its_volume	JUNCTION-B	embedgate/torus-line-beside-a-row	still refused	3v1/9v1	Edge 16v1	Departure at Edge	another stop		516.4	
+sweep::all germ_plane_torus_frame::the_donuts_corner_bar_builds_at_its_end_squares	TORUS-FITTED	runaway lane is filing the row	still refused	1v11/3v1	Edge 8v5	Departure at Edge	same stop		136.5	
+sweep::all germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies	TORUS-FITTED	runaway lane is filing the row	still refused	4v1/5v5	Vertex 2v1	Departure at Vertex	same stop	vertex alone, kinds not read	52.8	
+sweep::all germ_torus_doors::subtract_and_intersect_reach_the_doors_union_does	TORUS-FITTED	runaway lane is filing the row	still refused	4v1/7v5	Edge 14v1	Departure at Edge	same stop		85.8	
+sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds	TORUS-FITTED	runaway lane is filing the row	still refused	2v3/5v1	Edge 4v1	Departure at Edge	same stop		477.7	
+sweep::all section_end_poses::the_torus_square_lever_off_its_centre_builds_at_its_volumes	TORUS-FITTED	runaway lane is filing the row	still refused	2v3/5v1	Edge 4v1	Departure at Edge	same stop		408.6	
+sweep::all spline_spiric_operands::a_poke_into_the_cavitys_torus_band_builds	TORUS-FITTED	runaway lane is filing the row	still refused	6v1/12v5	Edge 30v1	Departure at Edge	same stop		34.0	
+sweep::all germ_plane_torus_frame::two_one_site_loops_on_one_face_pair_pass_the_dispatch	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		55.7	
+sweep::all germ_plane_torus_spiric::every_point_of_the_spiric_box_on_the_one_face_torus_reads_its_side	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		2.9	
+sweep::all germ_plane_torus_spiric::the_one_face_and_seamed_tori_s_spiric_poses_answer_as_the_donuts	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	2v1/3v3	Edge 3v1	Departure at Edge	same stop		2.1	
+sweep::all self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		0.3	
+sweep::all self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		7.0	
+sweep::all shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		0.5	
+editor-core::all union_member_orders_decide_alike::a_pierce_held_in_a_face_is_one_statement_in_every_member_order	UNREAD-REFUSAL	meetings-no-record-states lane	passes						1.7	not attributed
+sweep::all a_pierce_held_in_a_curved_face::a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order	UNREAD-REFUSAL	meetings-no-record-states lane	still refused			text: not finished	another stop		0.3	
+sweep::all a_pierce_held_in_a_curved_face::a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last	UNREAD-REFUSAL	meetings-no-record-states lane	still refused			text: not finished	another stop		0.5	
+topo::all a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ	UNRECORDED	meetings-no-record-states lane	still refused			not printed	same stop		112.8	
+topo::all a_vertex_read_by_two_sector_passes::a_touching_vertex_paired_on_the_face_builds_sound_in_every_op	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		1.5	
+topo::all a_vertex_read_by_two_sector_passes::a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		2.2	
+topo::all a_vertex_read_by_two_sector_passes::every_scene_builds_sound_or_refuses_typed_at_every_pose	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		3.1	
+mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						250.8	PR 9967, by its subject
+mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	no verdict: TIMEOUT						898.0	
+mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	no verdict: TIMEOUT						898.3	
+sweep::all a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume	UNTRACED	none	still refused	1v1/4v1	Edge 8v1	BandGap	same stop		21.5	
+sweep::all a_lofted_cylinder_less_a_ball_holds_its_volume::a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	still refused	4v1/12v3	Edge 21v1	Departure at Edge	same stop		48.2	
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest	SPHERE-REFLEX	none	still refused	5v3/8v1	Edge 21v1	Departure at Edge	same stop		8.7	
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_slab_round_the_prism_closes_a_ring_on_each_of_its_big_faces	LOFT-WALL	none	still refused	3v1/19v1	Edge 27v3	Departure at Edge	same stop		77.1	
+sweep::all a_rod_down_the_donuts_tube_answers_its_chord_integral::a_rod_down_the_tubes_inner_side_answers_each_volume_its_chord_integral_does	UNTRACED	none	still refused	3v1/9v1	Edge 12v5	Departure at Edge	same stop		89.9	
+sweep::all operand_gate_support_plates::plates_at_the_exact_support_of_a_frustum_and_a_torus_are_right_at_every_op	UNTRACED	none	still refused	1v1/5v1	Edge 11v1	BandGap	same stop		19.9	
+sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_against_the_stub	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						250.7	PR 9967, by its subject
+sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_tilted_ball_against_the_turned_rod	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						192.8	PR 9967, by its subject
+sweep::all an_edge_on_a_ruling_lying_in_its_own_face::a_keel_on_a_cylinders_ruling_through_its_face_refuses_at_tier_3_prime	V-ARC-CORNER	plane-vertex lane (PR 10100, depth floor)	passes						0.6	not attributed
+sweep::all curved_notch_pinch::a_curved_notch_at_a_corner_pinch_builds_bodies_the_census_cannot_read_yet	V-ARC-CORNER	plane-vertex lane (PR 10100, depth floor)	still refused	1v3/20v3	Vertex 37v1	Departure at Vertex	same stop	waits for 10100	11.3	
+sweep::all join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	V-ARC-CORNER	plane-vertex lane (PR 10100, depth floor)	still refused			Uncertified	same stop		21.7	
+sweep::all join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie	V-CORNER3	embedgate/plane-vertex-many-edges, diagnosis first	passes						0.9	merge-main-2 alone
+sweep::all band_mixed_corner_odd_plus_one::a_short_odd_or_pair_edge_refuses_at_its_meter	V-CORNER3	embedgate/plane-vertex-many-edges, diagnosis first	still refused	1v1/14v1	Edge 24v1	Departure at Edge	same stop		0.5	
+sweep::all join_pierce_runs_sweep::a_cube_less_a_pinched_operand_whose_splits_cross_the_seams_faces_builds	V-CORNER4	embedgate/plane-vertex-many-edges, diagnosis first	passes						1.4	not attributed
+topo::all holes_meeting_at_a_vertex::every_four_hole_grid_configuration_builds_p_minus_u_sound	V-CORNER4	embedgate/plane-vertex-many-edges, diagnosis first	passes						557.0	not attributed
+sweep::all join_pierce_runs_sweep::a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused			not printed	same stop		41.4	
+sweep::all a_long_bound_beside_a_short_arm::a_boss_beside_a_holes_long_edge_at_every_angle	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused			Uncertified	same stop		1.0	
+sweep::all an_edge_running_past_a_face_reads_its_crossings::a_crossing_at_a_shallow_angle_builds_or_refuses_typed	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused			text: undecided (Departure)	same stop		4.2	
+sweep::all band_one_cycle_members::a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused			text: undecided (Departure)	same stop		1.7	
+topo::all a_corner_reads_only_its_own_sectors::the_corners_offer_executes	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused	1v1/7v7	Vertex 21v1	Departure at Vertex	same stop	waits for 10100	2.7	
+sweep::all a_minted_vertex_on_a_curved_face::a_difference_leaving_a_cusp_beside_a_tangent_box_builds	VT 8	embedgate/edge-in-a-corner (PR 9885), then embedgate/pinned-two-face-pair	still refused	5v3/11v7	Vertex 8v1	Departure at Vertex	same stop	vertex alone, kinds not read	32.9	
+sweep::all a_ruling_lying_on_a_wall::a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face	VT 12	none	still refused	1v3/3v1	Vertex 9v1	Departure at Vertex	same stop	vertex alone, kinds not read	1.8	
+sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound	VT 1+2+3	1: embedgate/pinned-two-face-pair; 2, 3: none	still refused	2v1/8v1	Vertex 20v1	Departure at Vertex	same stop	waits for 10100	12.1	
+sweep::all a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_two_arc_holes_rim_splits_sound	VT 1	embedgate/pinned-two-face-pair	still refused	2v1/8v1	Vertex 18v1	Departure at Vertex	same stop	vertex alone, kinds not read	6.6	
+sweep::all an_arc_tangent_at_a_boolean_vertex::a_tilted_dipping_round_meets_the_slab_in_its_closed_form	VT 1+14	1: embedgate/pinned-two-face-pair; 14: none	still refused	7v3/12v1	Vertex 12v1	Departure at Vertex	same stop	vertex alone, kinds not read	50.7	
+sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_inside_build_every_op	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused			Uncertified	same stop		1.3	
+sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_outside_build_every_op	VT 4+7	none	still refused			Uncertified	same stop		73.9	
+sweep::all contact_edge_must_carry::the_contact_recourse_is_followable_at_each_site_kind	VT 13	none	still refused			text: undecided (Departure)	same stop		1.5	
+sweep::all rest_zip_admission::the_tangent_site_keeps_building_pure_contacts	VT 11	none	still refused			not printed	same stop		12.5	
+sweep::all review_4781_r1_probes::review_4781_kiss_with_overlap	VT 7+8	8: PR 9885, then embedgate/pinned-two-face-pair; 7: none	still refused	4v1/9v3		TangencyUnread	another stop		0.7	
+sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses	VT 7+8+9+10	8: PR 9885, then embedgate/pinned-two-face-pair; rest none	still refused	5v1/8v7	Vertex 10v1	Departure at Vertex	same stop	vertex alone, kinds not read	7.9	
+sweep::all sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op	VT 7+8+9+10	8: PR 9885, then embedgate/pinned-two-face-pair; rest none	still refused	5v1/8v7	Vertex 10v1	Departure at Vertex	same stop	vertex alone, kinds not read	8.2	
+sweep::all sheets_part_on_slanted_rims::the_bodies_at_the_slanted_rims_touch_read_right_point_by_point	VT 5+6	none	still refused			not printed	same stop		1.3	
+sweep::all sheets_part_on_slanted_rims::two_slanted_rims_tangent_on_the_ruling_build_at_their_touch	VT 5+6	none	still refused	5v1/9v1	Vertex 3v3	Departure at Vertex	same stop	vertex alone, kinds not read	1.2	
+sweep::all a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused	8v7/11v3	Edge 19v1	Departure at Edge	another stop		1.3	
+sweep::all an_aimed_ray_from_far_reads_a_split_side_right::a_seam_split_at_a_grazing_tilt_refuses_its_vertex_as_the_kernels_limit	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						1.4	merge-main-2 alone
+sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits	SECTION-END	none; the JUNCTION A lane is asked whether its decided-angle corner covers it	still refused	4v1/7v1	Edge 3v1	Departure at Edge	same stop		25.7	
+sweep::all section_end_poses::along_the_miss_the_vertex_and_its_section_end_read_one_offset	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						3.5	merge-main-2 alone
+sweep::all the_football_revolves::a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						0.9	not attributed
+sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused			Uncertified	same stop		0.7	
+sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_tangent_to_it_turned	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused			Uncertified	same stop		0.7	
+sweep::all a_plane_holding_a_conic_tangent_at_a_vertex::a_tilted_plane_through_a_cap_vertex_cuts_by_the_arcs_bend	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						2.1	not attributed
+sweep::all a_rim_in_a_face_beside_a_resting_ridge::a_rim_in_a_face_beside_a_resting_ridge_answers_every_op_as_before	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused	1v1/5v1	Edge 9v1	Departure at Edge	another stop		5.9	
+sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						95.6	not attributed
+sweep::all a_split_through_a_wrap_edges_vertex::a_split_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						55.7	not attributed
+sweep::all a_vertex_on_a_grazing_plane::a_far_stated_planes_section_reading_is_the_stored_planes	JUNCTION-C	carry lane, to compare	still refused	4v1/8v1	Vertex 1v1	Departure at Vertex	same stop	vertex alone, kinds not read	7.8	
+sweep::all a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						15.1	not attributed
+sweep::all a_vertex_on_a_grazing_plane::the_split_reads_a_grazing_vertex_against_its_section	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						14.9	not attributed
+sweep::all an_aimed_ray_from_far_reads_a_split_side_right::the_side_readers_reach_bounds_a_section_arc_not_its_ellipse	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused	4v1/8v1	Vertex 1v1	Departure at Vertex	another stop	waits for 10100	7.2	
+sweep::all one_segment_loop::a_split_through_the_seam_builds_as_the_two_arc_form_does	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						14.0	not attributed
+sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds	SECTION-END	none; the JUNCTION A lane is asked whether its decided-angle corner covers it	still refused	4v1/7v1	Edge 3v1	Departure at Edge	another stop		87.4	
+sweep::all split_across_a_revolve_seam::a_section_touching_a_rim_splits_at_the_closed_form	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						70.1	not attributed
+sweep::all split_seam_vanishing_tilt::a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	still refused	4v1/8v1	Vertex 1v1	Departure at Vertex	another stop	waits for 10100	4.6	
+topo::all a_sliver_whose_wall_closes_a_lens_at_one_vertex::at_f64::a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						3.3	not attributed
+topo::all a_sliver_whose_wall_closes_a_lens_at_one_vertex::at_interval::a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose	V-THROUGH	PR 10025, in the gate since; the rest waits for the ties unit	passes						1.7	not attributed
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_inside	BALL-WALL	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)	still refused	1v5/4v5		Budget/Decisions	another stop		789.8	
+sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it	LUNE-ELLIPSE	merge lane	still refused	3v3/4v1	Edge 18v1	Departure at Edge	same stop		373.2	
+editor-core names::emit_topo::wavy_loft::a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense	SINGLE	none	still refused	8v3/14v9		Budget/Pairs	same stop		605.3	
+sweep::all band_subdivided_side_walls::lofted_continuation_walls_carry_one_key_per_segment	SPLINE-CUSP	diagnosis lane, started 2026-12-23	still refused	3v3/11v3	Edge 22v5	Departure at Edge	same stop		448.4	
+mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale	UNTRACED	none	still refused	4v1/8v5		Budget/Pairs	same stop		642.6	
+mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes	UNTRACED	none	still refused	4v1/8v5		Budget/Decisions	same stop		538.5	
+mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes	UNTRACED	none	no verdict: TIMEOUT						900.0	
+sweep::all a_rigid_turn_keeps_a_slivers_volume::the_faces_beside_a_slivers_ellipse_run_its_width	GRAZE-CYL	none	still refused			not printed	another stop		422.1	
+topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds	CUBIC-NET	none	still refused	1v1/3v1	Edge 7v1	Departure at Edge	another stop		7.2	

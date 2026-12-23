@@ -40,6 +40,10 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 - `landing.tsv`: the blockers still refused at `b000da9d4a` at the default ε, by
   cause, with what is in flight. `reds.tsv`'s last column says what each test
   reads there.
+- `trial.tsv`: the tests refused at `b000da9d4a`, run again on a trial merge of
+  2026-12-23: `0df9d83fea` (merge-main-2) with PRs 9967, 10091, 10055, 10028 and
+  10076, default ε. One row a test: its cause, who holds it, what it reads, the
+  first refusal, and what freed it where that is plain. `raw/trialtab.py` writes it.
 - `witnesses.md`: solids to ask that no test builds.
 - `raw/buckets.py`: counts the refused tests by arm, shared cell and face kinds.
 - `raw/kinds.py <test>...`: runs tests under the pair logger, which re-asks
