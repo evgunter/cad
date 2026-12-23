@@ -409,9 +409,7 @@ displacement is what is held against the tolerance.
 - **What it proves**: a tilt times a lever is a width. It is a value at
   a point only where the consumed extent says so (below).
 
-A lever read from one point is known from another only to within the
-distance between the two, and a datum read at the first has their offset
-as a term of its reading at the second, in metres.
+### The consumed extent
 
 **The consumed extent (`geom_brep::Reach`) is the region a verdict is
 used over.** It is built only from the geometry consumed (a bounded

@@ -769,15 +769,6 @@ shell.
   point does not divide a surface. One point of it, clear of the other
   solid, places it.
 
-Two things are not decided again over a cell. That the two curvatures
-are apart is tier 3's fact at an end and at a tied vertex of two faces.
-At a tied vertex of two edges tier 3's fact is the side, its direction
-and its part: the question does not decide that side again, and reads
-the bends over its own cells against it. How far the faces part is asked
-by the distances between faces that meet, listed above. Where tier 3 has not
-read a tangency of the body, the question refuses, naming the vertex or
-edge and the reading tier 3 lacks.
-
 The verdict has an entry for each shell, so a side that nobody read
 refuses. Cells that a door carried unchanged owe none. Inside one solid
 there is no outside to be placed in, so the sides are read at every tie.
