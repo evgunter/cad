@@ -22948,7 +22948,7 @@ fn present_on_arc<'a>(
     i: usize,
     near: &Near,
     band: Band,
-    poses: &Poses<'_>,
+    poses: &'a Poses<'_>,
 ) -> Result<Presentation<'a>, Unpresented> {
     let ends: Vec<VertexKey> = p.boundary.edges[i]
         .ends
