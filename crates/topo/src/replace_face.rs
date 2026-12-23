@@ -3984,7 +3984,7 @@ fn shift_chart_v<T: Real>(pcurve: &geom_brep::Pcurve<T>, shift: T) -> Option<geo
     use geom_brep::Pcurve;
     Some(match *pcurve {
         Pcurve::Harmonic { .. } | Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
-            pcurve.translate(T::zero(), shift)
+            return pcurve.translate(T::zero(), shift);
         }
         // Both spiric images are affine in the chart's SECOND channel
         // — the cap's `v` coordinate is its constant term's, the
@@ -7389,8 +7389,8 @@ mod spline_corner {
     fn a_corner_root_inside_the_carrier_is_admitted_through_the_crossing_door() {
         use crate::offset_derive::{SplineRoot, plane_spline_root};
         use geom_brep::curve_face::Candidates;
-        use geom_core::test_support::RawEnds as _;
         use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let (tol, band) = (Tol::witness(), band());
         let spline = std::sync::Arc::new(segment());
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::clone(&spline));
@@ -8681,7 +8681,7 @@ mod iso_row_span_rows {
                 // domain's ends as points (at `f64` they may round onto
                 // them, on this span they do).
                 let bottom = row::<$t>(0.0, (lo, hi));
-                let stored = bottom.pcurve.clone();
+                let stored = bottom.image.stored_form().clone();
                 let (t0, t1) = span::<$t>();
                 let own = [stored.eval(t0).x, stored.eval(t1).x].map(|x| (x.lo(), x.hi()));
                 if $map_has_width {
@@ -8714,9 +8714,11 @@ mod iso_row_span_rows {
                         v: 0,
                         twin: false,
                     };
-                    let image = deck.apply(&r.pcurve, &surface, periods).unwrap();
+                    let image = deck
+                        .apply(r.image.stored_form(), &surface, periods)
+                        .unwrap();
                     let mut out = r.moved_for_tests(deck);
-                    out.pcurve = image;
+                    out.image = geom_brep::LiftedImage::from(image);
                     out
                 };
                 let lifted = Lift::stated_for_tests(

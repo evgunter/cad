@@ -654,8 +654,8 @@ fn a_southern_latitude_places_bit_equal_to_its_atan2() {
 /// never the direct formula's `−1` (PR 5225's round-4 delta, K5).
 #[test]
 fn an_undecided_cut_side_reads_the_turned_formula() {
-    use geom_core::test_support::RawEnds as _;
     use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     use super::Azimuth;
 
@@ -957,12 +957,24 @@ fn a_lifted_copy_refuses_as_its_channels_term_on_every_lane() {
         let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band)
             .unwrap_or_else(|e| panic!("{name}: derives at Interval: {e:?}"));
         let at = |du: f64, dv: f64| {
-            let r64 =
-                PcurveCache::certify(base.translate(du, dv), t0, t1, &carrier, &surface, band)
-                    .map(|_| ());
-            let ri =
-                PcurveCache::certify(base_i.translate(f(du), f(dv)), f(t0), f(t1), &ci, &si, band)
-                    .map(|_| ());
+            let r64 = PcurveCache::certify(
+                base.translate(du, dv).unwrap(),
+                t0,
+                t1,
+                &carrier,
+                &surface,
+                band,
+            )
+            .map(|_| ());
+            let ri = PcurveCache::certify(
+                base_i.translate(f(du), f(dv)).unwrap(),
+                f(t0),
+                f(t1),
+                &ci,
+                &si,
+                band,
+            )
+            .map(|_| ());
             (read(r64), read(ri))
         };
         assert_eq!(
@@ -1059,7 +1071,7 @@ fn a_lifted_copy_never_certifies_at_any_whole_period_count() {
                 }
                 for (du, dv) in moves {
                     let at_f64 = PcurveCache::certify(
-                        row.translate(du, dv),
+                        row.translate(du, dv).unwrap(),
                         t0,
                         t1,
                         &carrier,
@@ -1067,7 +1079,7 @@ fn a_lifted_copy_never_certifies_at_any_whole_period_count() {
                         band,
                     );
                     let at_interval = PcurveCache::certify(
-                        row_i.translate(f(du), f(dv)),
+                        row_i.translate(f(du), f(dv)).unwrap(),
                         f(t0),
                         f(t1),
                         &ci,
@@ -1117,9 +1129,17 @@ fn a_free_channels_offset_is_the_lanes_envelope_not_a_placement_term() {
     let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band).unwrap();
     let dv = 4.0;
     let outcomes = [
-        PcurveCache::certify(base.translate(0.0, dv), t0, t1, &carrier, &surface, band).map(|_| ()),
         PcurveCache::certify(
-            base_i.translate(f(0.0), f(dv)),
+            base.translate(0.0, dv).unwrap(),
+            t0,
+            t1,
+            &carrier,
+            &surface,
+            band,
+        )
+        .map(|_| ()),
+        PcurveCache::certify(
+            base_i.translate(f(0.0), f(dv)).unwrap(),
             f(t0),
             f(t1),
             &ci,

@@ -379,7 +379,7 @@ fn to_bezier_spans_extra(pair: SplineCoeffs<'_, Interval>, extra: &[f64]) -> Ber
 // ---------------------------------------------------------------------
 
 /// The largest row degree [`binom_row`] serves exactly. The rows are
-/// formed in integers ([`super::pieces::binomial`]), so the cap is the
+/// formed in integers ([`super::pieces::binomial_row`]), so the cap is the
 /// values' own, [`super::pieces::BINOMIAL_EXACT_MAX`] (differentially
 /// pinned against `u128` arithmetic in the tests).
 const BINOM_EXACT_MAX: usize = super::pieces::BINOMIAL_EXACT_MAX;
@@ -394,26 +394,8 @@ const BINOM_EXACT_MAX: usize = super::pieces::BINOMIAL_EXACT_MAX;
 /// was considered and rejected: interval arithmetic's products widen outward
 /// unconditionally, which would break the rehearsal's ratified
 /// bit-identity pin for the exact small-degree cases.)
-fn binom_row(n: usize) -> Vec<f64> {
-    binom_table()
-        .get(n)
-        .cloned()
-        .unwrap_or_else(|| vec![f64::NAN; n + 1])
-}
-
-/// The binomial rows `0 ..= BINOM_EXACT_MAX`, built once from
-/// [`super::pieces::binomial`]. A memo, not a second spelling: the
-/// tensor composites ask for the same few rows hundreds of thousands
-/// of times per bound. Every value is exact, so through `n = 54` the
-/// rows are the bits of the multiplicative recurrence they replaced,
-/// which fed the bounds' bit-identity pins (pinned in the tests).
-fn binom_table() -> &'static [Vec<f64>] {
-    static TABLE: std::sync::OnceLock<Vec<Vec<f64>>> = std::sync::OnceLock::new();
-    TABLE.get_or_init(|| {
-        (0..=BINOM_EXACT_MAX)
-            .map(|n| (0..=n).map(|k| super::pieces::binomial(n, k)).collect())
-            .collect()
-    })
+fn binom_row(n: usize) -> Cow<'static, [f64]> {
+    super::pieces::binomial_row(n).map_or_else(|| Cow::Owned(vec![f64::NAN; n + 1]), Cow::Borrowed)
 }
 
 /// Bernstein product of two coefficient rows (degrees from lengths):
@@ -541,8 +523,7 @@ fn build_bern_weights(da: usize, db: usize) -> BernWeights {
 /// never freed: `(BINOM_EXACT_MAX + 1)² = 57 × 57` `OnceLock` slots,
 /// plus, for each pair actually asked for, that pair's table —
 /// `da + db + 1` rows holding `(da + 1)·(db + 1)` certification values in
-/// total. A structural memo of a pure function, like [`binom_table`]
-/// one level down.
+/// total. A structural memo of a pure function.
 fn bern_weights(da: usize, db: usize) -> Cow<'static, BernWeights> {
     const N: usize = BINOM_EXACT_MAX + 1;
     if da >= N || db >= N {

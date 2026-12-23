@@ -526,6 +526,11 @@ pub enum CertifyError {
         /// What the door saw of the miss, where it kept a number.
         margin: Option<MarginDiag>,
     },
+    /// **A description stated a fit** ([`crate::Pcurve::Fitted`]): a fit
+    /// is a proposal its lane admitted for a stored row, not a statement
+    /// of the edge, so no description holds one (DL5.3). The caller's
+    /// error: a stated net is a [`crate::Pcurve::General`] image.
+    FitStated,
     /// **A stated chart image whose bound over the span exceeds the
     /// band, with no miss located** ([`CertCheck::StatedImage`]): the
     /// door's envelope is an upper bound on `|C(t) − S(P(t))|` that may
@@ -1120,6 +1125,11 @@ impl core::fmt::Display for CertifyError {
                 "a two-surface description names surface {key} twice (a locus \
                  on one surface is an image in its chart)"
             ),
+            Self::FitStated => write!(
+                f,
+                "a description states a fitted chart image: a fit is a stored row's, admitted \
+                 by its lane, and a stated net is a general image"
+            ),
             Self::WrapOnNonPeriodic => write!(
                 f,
                 "wrap edge described on a non-periodic surface (a plane's \
@@ -1371,6 +1381,7 @@ impl CertifyError {
             | Self::Unimplemented
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
+            | Self::FitStated
             | Self::TangentCertificateUnsupported
             | Self::TangentDriftUnargued { .. }
             | Self::TangentOrientationFlips { .. }
@@ -3326,10 +3337,26 @@ pub struct NurbsLane<T: geom_core::Certifies> {
 /// ([`crate::ChartArmCells::arm`]).
 pub type ArmReader<T> = fn(&geom::NurbsSurface<T>) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
 
-/// What an [`ArmReader`] reads a chart into: its cells, the read of a
-/// coordinate at `T` as one point, and of a length at `T` as a bound from
-/// above.
-pub type ArmCells<T> = (crate::ChartArmCells, fn(T) -> f64, fn(T) -> f64);
+/// `x`'s certified bracket's two ends, NaN at both where it has none: for
+/// a key, and for a reader that refuses on NaN. A reader that can refuse
+/// where it reads takes [`geom_core::Bounds::ends`].
+pub(crate) fn certified_ends<T: geom_core::CertifiedEnclosure>(x: T) -> (f64, f64) {
+    x.certified_bracket()
+        .map_or((f64::NAN, f64::NAN), geom_core::Ends::pair)
+}
+
+/// `p`'s coordinates' ends as `ends` reads them, `None` where one has
+/// none.
+pub(crate) fn point_ends<T: Real>(
+    p: Point3<T>,
+    ends: fn(T) -> Option<geom_core::Ends>,
+) -> Option<[geom_core::Ends; 3]> {
+    Some([ends(p.x)?, ends(p.y)?, ends(p.z)?])
+}
+
+/// What an [`ArmReader`] reads a chart into: its cells, and the read of a
+/// number at `T` as its ends, `None` where it does not certify.
+pub type ArmCells<T> = (crate::ChartArmCells, fn(T) -> Option<geom_core::Ends>);
 
 /// **A chart's normal-turn reader over windows of its parameters**
 /// ([`NurbsLane::window_normal_turn`]), as a value a walk holds
@@ -3374,43 +3401,34 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     }
 
     /// [`Self::certified_chart_arm`]'s chart read once: its cells at its
-    /// knot spans, bounded once per chart ([`crate::ChartArmCells::spans`]), with the read of a coordinate at
-    /// `T` as one point there, poison otherwise, and of a length as its
-    /// bracket's upper end.
+    /// knot spans, bounded once per chart ([`crate::ChartArmCells::spans`]),
+    /// with the read of a number at `T` as its bracket's ends.
     fn certified_chart_arm_cells(
         chart: &geom::NurbsSurface<T>,
     ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
-        fn point<T: geom_core::CertifiedBounds>(x: T) -> f64 {
-            x.certified_bracket()
-                .and_then(geom_core::Ends::point)
-                .unwrap_or(f64::NAN)
-        }
-        fn above<T: geom_core::CertifiedBounds>(x: T) -> f64 {
-            x.certified_bracket().map_or(f64::NAN, geom_core::Ends::hi)
-        }
         Ok((
             crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::certified_points(chart))?,
-            point::<T>,
-            above::<T>,
+            T::ends,
         ))
     }
 
-    /// [`crate::offset_meters::chart_arm`] at `T`, read where every
-    /// control coordinate, weight and knot of the chart, the point and the
-    /// reach are each one point at `T`. A wider value is a set of charts or
-    /// points, whose cells this door does not enclose, so it reads as
-    /// poison and no arm is read.
+    /// [`crate::offset_meters::chart_arm`] at `T`: the point and the reach
+    /// read outward ([`crate::ChartArmCells::arm_outward`]), so the arm
+    /// bounds from below the arm at every point and reach they stand for,
+    /// and the chart read where every control coordinate, weight and knot
+    /// is one point at `T`. A wider chart is a set of charts, whose cells
+    /// this door does not enclose, so it reads as poison and no arm is
+    /// read.
     fn certified_chart_arm(
         chart: &geom::NurbsSurface<T>,
         p: Point3<T>,
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
         use geom_core::scalar_map::Reads;
-        crate::offset_meters::chart_arm(
-            &chart.certified_points(),
-            p.certified_points(),
-            reach.certified_points(),
-        )
+        let (Some(p), Some(reach)) = (point_ends(p, T::ends), reach.ends()) else {
+            return Err(crate::ChartArmRefusal::Poisoned);
+        };
+        crate::offset_meters::chart_arm(&chart.certified_points(), p, reach)
     }
 
     /// [`crate::offset_meters::window_normal_turn`] at `T`, the chart read
@@ -3423,16 +3441,14 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         windows: &[crate::pcurve_cache::ChartWindow<T>],
         resolution: crate::offset_meters::CellResolution,
     ) -> Option<f64> {
-        let below = |x: T| x.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo);
-        let above = |x: T| x.certified_bracket().map_or(f64::NAN, geom_core::Ends::hi);
         let hulls: Vec<_> = windows
             .iter()
             .map(|w| {
                 [
-                    below(w.u_min),
-                    above(w.u_max),
-                    below(w.v_min),
-                    above(w.v_max),
+                    certified_ends(w.u_min).0,
+                    certified_ends(w.u_max).1,
+                    certified_ends(w.v_min).0,
+                    certified_ends(w.v_max).1,
                 ]
             })
             .collect();
@@ -3683,8 +3699,10 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
     ///
     /// [`crate::ChartArmRefusal`] where no bound is read: a chart the
     /// patch bound refuses, a C⁰ crease within `reach`, an unbounded
-    /// curvature at `p` (a pole), or data wider than a point at `T`
-    /// (`Poisoned`).
+    /// curvature at `p` (a pole), or a point or reach that is no number at
+    /// `T` (`Poisoned`). One known to a bracket is read outward. A chart
+    /// whose own numbers are wider than a point is a set of charts: they
+    /// read as poison, and no arm is read of it.
     pub fn chart_arm(
         self,
         chart: &geom::NurbsSurface<T>,
@@ -4690,7 +4708,7 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
         };
         differ(
             "description",
-            n(description) == n(&other.description)
+            description.stored_numbers() == other.description.stored_numbers()
                 && format!("{description:?}") == format!("{:?}", other.description),
         );
         differ(
@@ -5715,6 +5733,15 @@ fn canonical_of<T: Decide>(
                 // object.
                 // Whether the carrier lies on the chart is read by the
                 // door that holds this (`StatedChart`).
+                // A fit is the lane's proposal, which no description
+                // states (DL5.3): the door refuses it.
+                #[cfg(any(test, feature = "test-support"))]
+                Some(p @ crate::Pcurve::Fitted(_))
+                    if crate::pcurve_cache::dependent_mutants::described_fit_admitted() =>
+                {
+                    p.clone()
+                }
+                Some(crate::Pcurve::Fitted(_)) => return Err(CertifyError::FitStated),
                 Some(p) => p.clone(),
                 // D4, the minted half: an analytic chart's image is
                 // derived from the carrier through the one door that

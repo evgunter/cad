@@ -449,7 +449,7 @@ fn on_side(r: UvRect, domain: UvRect, side: ChartSide) -> bool {
 /// ([`SectionReader::implicit_enclosed`]): the row's composite with the
 /// partner's form, the boundary pass's arithmetic. `None` where the
 /// composite is refused, and that side holds no piece.
-fn side_readers<'p, T: CertifiedBounds>(
+pub(crate) fn side_readers<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
 ) -> [Option<SectionReader>; 4] {
@@ -1639,7 +1639,7 @@ mod tests {
         distinct, edge_runs, face_roots, face_walk, fold, krawczyk, one_arc, one_arc_r3, pt, side,
         with_side,
     };
-    
+
     use geom_core::test_support::RawEnds as _;
 
     /// A biquadratic graph `z = g(x) + h(y)` over `[0, 1]²` from the

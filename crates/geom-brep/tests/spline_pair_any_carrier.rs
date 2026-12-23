@@ -882,9 +882,10 @@ fn a_promoted_line_certifies_where_its_spline_did_on_the_same_image() {
         .map(|c| {
             let chart = geom::Surface::Nurbs(std::sync::Arc::new(flat_wall()));
             let row = fitted.general_image(c, (0.0, 1.0), &chart, band()).unwrap();
-            let geom_brep::Pcurve::General(image) = row.pcurve() else {
-                panic!("the general lane stores a General row: {:?}", row.pcurve());
+            let geom_brep::Pcurve::Fitted(_) = row.pcurve() else {
+                panic!("the general lane stores its fit: {:?}", row.pcurve());
             };
+            let image = row.pcurve().net().expect("a fit draws a net");
             assert_eq!(
                 image.knots_f64_interim().domain(),
                 (0.0, 1.0),
@@ -926,9 +927,9 @@ fn itv(x: f64) -> geom_core::interval::Interval {
 /// the default ε, and above it at 1e-6 and 1e-12).
 #[test]
 fn the_closed_forms_reach_the_same_verdict_at_interval() {
+    use geom_core::Real as _;
     use geom_core::interval::Interval;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::Real as _;
     let one = Interval::from_f64(1.0);
     let lifted = |p: (f64, f64)| (itv(p.0), itv(p.1));
     let line = diagonal();

@@ -13,8 +13,8 @@
 
 use core::f64::consts::TAU;
 
-use geom_core::test_support::RawEnds as _;
 use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz;
 
 use super::harmonic_sup_rows::{band, covers, sampled_residual, zero};
@@ -1475,7 +1475,7 @@ fn a_stored_rows_envelope_refusal_keeps_its_term() {
     }
     let image = chart_pcurve_over(&chord, span.0, span.1, &wall, band())
         .unwrap_or_else(|e| panic!("the chord mints: {e:?}"));
-    let moved = image.translate(TAU, 0.0);
+    let moved = image.translate(TAU, 0.0).unwrap();
     let f = Interval::from_f64;
     for (scalar, got) in [
         (
@@ -1493,7 +1493,8 @@ fn a_stored_rows_envelope_refusal_keeps_its_term() {
                     band(),
                 )
                 .unwrap_or_else(|e| panic!("the chord mints at Interval: {e:?}"))
-                .translate(f(TAU), f(0.0)),
+                .translate(f(TAU), f(0.0))
+                .unwrap(),
                 f(span.0),
                 f(span.1),
                 &chord.fixture_at(geom_core::lift::Stated(f)),

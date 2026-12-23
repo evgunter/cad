@@ -48,8 +48,8 @@ use topo::{AtRestBody, Body};
 /// value — pulling the whole helper module into that suite to save
 /// one line would cost more than it buys. Every other reader — the
 /// three acceptance-slack rows, `budget_meter`, `m7_nurbs_trimmed`,
-/// `issue896_pole_guard`, `r2_bool_door`, `r2_split_door` and
-/// `fitted_refusals`' message — comes through here.
+/// `issue896_pole_guard`, `r2_bool_door` and `r2_split_door` — comes
+/// through here.
 pub fn eps() -> f64 {
     Tol::witness().get().eps
 }

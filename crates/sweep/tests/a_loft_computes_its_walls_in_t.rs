@@ -64,8 +64,26 @@ fn arc_wall<T: topo::AtRestPolicy + geom_core::spline::SpanLocate>(
     }
 }
 
+///
+/// Pinned red at every ε since PR 9677 minted a loft's junctions as shared
+/// rows: the build reads two rim theorems' checks again, not one.
 #[test]
 fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
+    // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`)
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "a lofted arc wall reads its stated rim image's checks again",
+        &[
+            "the build reads exactly the one stated rim image's checks again",
+            "  left: 2\n right: 1",
+        ],
+        a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row,
+    );
+}
+
+/// The row [`a_lofted_arc_wall_is_a_function_of_the_sections_bulge`] runs, under its pin.
+fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
     let (b0, b1) = (0.2, 0.35);
     let symbol = ParamSymbol::new(0xb1e);
     let budget = SymBudget {

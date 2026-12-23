@@ -2820,7 +2820,9 @@ fn loop_uv_polygon<T: Decide + Bounds>(
             .as_ref()
             .and_then(|(lift, rows)| Some((lift, rows[i]?)));
         let entry = if let Some((cache, (lift, row))) = body.pcurve(he).zip(row) {
-            let image = &lift.rows()[row].pcurve;
+            // A fit read beside its deck element is a net, which no
+            // straight-segment read takes: its form refuses as one.
+            let image = lift.rows()[row].image.stored_form();
             axes.push(held_axis(image));
             pcurve_entry(image, cache.params(), forward, Some(lift.joint_point(row)))
                 .map_err(refuse)?
@@ -3008,7 +3010,10 @@ fn certified_arms<T: Decide + Bounds>(
             // outside the monotone range is the whole guard: within
             // it, `cos v_abs ≤ cos|v|` for every `v` in the window,
             // which is the claim the arm makes.
-            if !v_abs.ends().is_some_and(|x| x.hi() <= core::f64::consts::FRAC_PI_2) {
+            if !v_abs
+                .ends()
+                .is_some_and(|x| x.hi() <= core::f64::consts::FRAC_PI_2)
+            {
                 return Err(ChartRegionError::ArmUnbounded { chart: "sphere" });
             }
             (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
@@ -3027,7 +3032,10 @@ fn certified_arms<T: Decide + Bounds>(
         Surface::Spindle { sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
             let v_abs = v_lo.abs().max(v_hi.abs());
-            if !v_abs.ends().is_some_and(|x| x.hi() <= core::f64::consts::PI) {
+            if !v_abs
+                .ends()
+                .is_some_and(|x| x.hi() <= core::f64::consts::PI)
+            {
                 return Err(ChartRegionError::ArmUnbounded { chart: "spindle" });
             }
             (

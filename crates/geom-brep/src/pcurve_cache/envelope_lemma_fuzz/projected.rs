@@ -391,7 +391,12 @@ fn exactness_sweep(mut s: fuzz::Rng) -> usize {
                 lifts.push((0.0, TAU));
             }
             for &(du, dv) in &lifts {
-                let lifted = door(image.translate(du, dv), closed);
+                let lifted = door(
+                    image
+                        .translate(du, dv)
+                        .expect("a closed form takes the map"),
+                    closed,
+                );
                 assert!(
                     lifted.is_err(),
                     "{what}: the row lifted ({du}, {dv}) certified at f64"

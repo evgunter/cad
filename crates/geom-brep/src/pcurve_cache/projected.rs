@@ -2300,6 +2300,17 @@ pub(crate) enum Locus {
     Nappe(Nappe),
 }
 
+impl Locus {
+    /// Limb 2's memo keys' word for the locus.
+    pub(super) fn key(self) -> u64 {
+        match self {
+            Self::Carrier => 0,
+            Self::Nappe(Nappe::Opening) => 1,
+            Self::Nappe(Nappe::Mirror) => 2,
+        }
+    }
+}
+
 /// A face's locus on its chart: on a cone the nappe a carrier whose
 /// middle sits at height `mid` in the chart frame lies on
 /// ([`chart_at`]'s), on every other analytic chart its carrier.
@@ -4074,7 +4085,7 @@ impl<T: geom_core::CertifiedEnclosure> Offset<T> {
     pub(crate) fn upper(&self) -> f64 {
         match self {
             Self::Bound(b, _) | Self::Miss { bound: Ok(b), .. } => {
-                b.certified_bracket().map_or(f64::NAN, geom_core::Ends::hi)
+                crate::certify::certified_ends(*b).1
             }
             Self::Miss { bound: Err(_), .. } => f64::NAN,
         }

@@ -1208,7 +1208,8 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
 
     // ---- The rung-3 door: all three limbs, both operands, the fitted
     // image admitted by them. ----
-    let (_, cert) = geom_core::solved::admit_net(&pcurve, enter, |pcurve| {
+    let (_, cert) = geom_core::solved::admit_net(&pcurve, enter::<T, _>, |held| {
+        let pcurve = T::admitted(held);
         crate::ssi::certify::certify_branch(
             carrier,
             params,
@@ -1751,7 +1752,8 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     // speeds are the tube's, which incidence does not ask.
     let fitted = chart_image(carrier, params, (chart, Some(plane)), band, |_, _| Ok(())).and_then(
         |pcurve| {
-            geom_core::solved::admit_net(&pcurve, enter, |pcurve| {
+            geom_core::solved::admit_net(&pcurve, enter::<T, _>, |held| {
+                let pcurve = T::admitted(held);
                 #[cfg(test)]
                 if crate::pcurve_cache::mutants::net_entry_unchecked() {
                     return Ok(PlaneNurbsIncidence {
@@ -1936,7 +1938,8 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         }
         Ok((entered(image_a, lift), entered(image_b, lift)))
     };
-    let (_, limbs) = geom_core::solved::admit_net(&pair, enter_pair, |(pcurve_a, pcurve_b)| {
+    let (_, limbs) = geom_core::solved::admit_net(&pair, enter_pair, |held| {
+        let (pcurve_a, pcurve_b) = T::admitted(held);
         let (exact_a, exact_b) = (
             exact_chart_image(carrier, params, (a, pcurve_a), band)?,
             exact_chart_image(carrier, params, (b, pcurve_b), band)?,
@@ -4100,9 +4103,11 @@ mod tests {
         t1: f64,
     ) -> Result<NurbsCurve2<T>, SplineError> {
         let image = image.on_domain(t0, t1)?;
-        let stated =
-            |_: &NurbsCurve2<T>| Ok(geom_core::test_support::TestCertificate::bounding(0.0));
-        geom_core::solved::admit_net(&image, enter, stated).map(|a| a.into_parts().0)
+        let stated = |_: &T::Admits<NurbsCurve2<T>>| {
+            Ok(geom_core::test_support::TestCertificate::bounding(0.0))
+        };
+        geom_core::solved::admit_net::<T, _, _, _, _>(&image, enter, stated)
+            .map(|a| T::admitted(&a.into_parts().0).clone())
     }
 
     /// The fit's computed values enter as unknowns at `Sym`: a measured
@@ -4200,8 +4205,8 @@ mod tests {
     }
 
     mod interval {
-        use geom_core::test_support::RawEnds as _;
         use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
 
         use super::*;
 
@@ -4478,8 +4483,8 @@ mod tests {
     /// weights are the carrier's weight exactly.
     #[test]
     fn the_tubes_piece_encloses_the_exact_restriction_at_interval() {
-        use geom_core::test_support::RawEnds as _;
         use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let p = 2;
         let knots = vec![0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0];
         let ctl = [

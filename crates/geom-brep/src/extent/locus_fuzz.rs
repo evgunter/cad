@@ -39,7 +39,7 @@ fn band() -> geom_core::Band {
 /// A carrier of `kind` (an ellipse held at its centre, one held on its
 /// arc, a spiric oval, a rational spline, a periodic loop) and a span
 /// on it, or `None` where the draw builds no carrier.
-fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
+pub(super) fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
     let p = |r: &mut Rng, s: f64| Point3::new(r.range(-s, s), r.range(-s, s), r.range(-s, s));
     let v = |r: &mut Rng| Vec3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
     let scale = [1e-3, 1.0, 50.0][r.below(3)];

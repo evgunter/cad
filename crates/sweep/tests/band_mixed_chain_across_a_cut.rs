@@ -47,7 +47,7 @@
 
 use core::f64::consts::{PI, SQRT_2};
 
-use crate::band_closed_mixed_chain_shapes::{assert_touch_escalation, tightest_interval};
+use crate::band_closed_mixed_chain_shapes::tightest_interval;
 use crate::band_open_mixed_chain::{
     assert_chamfer_unbuilt_at_the_tightest, assert_shared_row_unadmitted,
 };
@@ -134,17 +134,14 @@ impl Verb {
     }
 
     /// The refusal pinned at `Interval` at ε = 1e-12, as these
-    /// witnesses read it: a section's shared row escalates its touch, as
-    /// on every mixed rim ([`assert_touch_escalation`]), or does not admit
+    /// witnesses read it where one refuses and [`SEAM_UNREAD`] does not
+    /// list it: a section's shared row does not admit
     /// ([`assert_shared_row_unadmitted`]); the chamfer's mixed chain
-    /// refuses as every one does. Which of the fillet's two comes first is
-    /// the fixture's, by its radius and pose: the pins say what these
-    /// bodies do, not what every crossing does at that ε.
+    /// refuses as every one does. Which witness refuses is the fixture's,
+    /// by its radius and pose: the pins say what these bodies do, not what
+    /// every crossing does at that ε.
     fn tightest(self, what: &str, e: &BlendError) {
         match self {
-            Self::Fillet if format!("{e:?}").contains("shared_row_touch") => {
-                assert_touch_escalation(what, e);
-            }
             Self::Fillet => assert_shared_row_unadmitted(what, e),
             Self::Chamfer => assert_chamfer_unbuilt_at_the_tightest(what, e),
         }
@@ -425,6 +422,23 @@ fn witnesses<T: Scalar>() -> Vec<Witness<T>> {
     .into()
 }
 
+/// The fillets that stop at `Interval` at ε = 1e-12 on a seam of the
+/// join that reads smooth at its stations and that no bound carries
+/// along it (`SeamUnspanned`)
+/// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
+const SEAM_UNREAD: &[&str] = &[
+    "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.1, \
+     as built",
+    "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.1, \
+     moved off the grid",
+    "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.25, \
+     as built",
+    "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.25, \
+     moved off the grid",
+    "Interval: the slot's run with a cut on a section's tangent point Filleted at 0.25, \
+     moved off the grid",
+];
+
 /// Blend `w` at `r` under `verb` in every pose and check the carve:
 /// tier 3, naming total, one band face over the post's two arcs and one
 /// per other link, the post's cut kept below the band, and the volume
@@ -441,7 +455,16 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
     let da = per_length * (w.lines + w.turn) + per_radian * (w.turn + w.mitre) - a * w.cut_offs;
     for (pose, body) in poses(w.body.clone()) {
         let what = format!("{scalar}: {} {verb:?}ed at {r}, {pose}", w.what);
-        let out = match verb.run(&body, &w.edges, T::from_f64(r)) {
+        let run = verb.run(&body, &w.edges, T::from_f64(r));
+        if tightest_interval::<T>() && SEAM_UNREAD.contains(&what.as_str()) {
+            let got = format!("{:?}", run.map(|_| "built"));
+            assert!(
+                got.contains("SeamUnspanned"),
+                "{what}: pinned to stop on a seam unspanned, got {got}"
+            );
+            continue;
+        }
+        let out = match run {
             Ok(out) => out,
             Err(e) if tightest_interval::<T>() => {
                 verb.tightest(&what, &e);
