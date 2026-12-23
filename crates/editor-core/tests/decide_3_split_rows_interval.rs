@@ -97,7 +97,7 @@ fn decide_3_no_predicate_loses_a_decision() {
             //
             // `carrier_matches_mapped_source` is the other side of the
             // arc's span spelled from the decided turn (`sweep`'s
-            // `arc_span`): the carrier's span meets the pushforward's
+            // `profile::Gate::ArcSpan`): the carrier's span meets the pushforward's
             // atom on the shipped side, four more decisions out of
             // `numeric`.
             //

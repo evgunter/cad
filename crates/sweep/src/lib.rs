@@ -32,7 +32,7 @@
 //!   trilean-parallel to `n` (M2 restriction: oblique extrusion is a
 //!   typed error — see [`ExtrudeError::ObliqueExtrusion`]). The signed
 //!   normal component `w · n` classifies through the named predicate
-//!   `extrusion_normal_component` (margin in meters — it *is* the
+//!   `ExtrusionRead::NormalComponent` (margin in meters — it *is* the
 //!   displacement): definitely positive or negative proceeds; zero
 //!   (in-plane, or a sliver-thin extrusion) is
 //!   [`ExtrudeError::DegenerateExtrusion`]; in-band escalates. The
@@ -85,9 +85,9 @@
 //! - **Cosurface runs**: adjacent segments on the
 //!   identical-by-construction surface — collinear line segments (one
 //!   plane), same-turn arcs on one carrier circle (one cylinder) — are
-//!   one run, decided by the named predicates `side_planes_cosurface`
+//!   one run, decided by the named predicates `CosurfaceRead::SidePlanes`
 //!   (margin: perpendicular distance of the next chord's far endpoint
-//!   from the previous carrier line) and `side_cylinders_cosurface`
+//!   from the previous carrier line) and `CosurfaceRead::SideCylinders`
 //!   (margin: center distance plus radius difference, meters), and a
 //!   run sweeps ONE wall (crate README, "Walls: one per run"). All of a
 //!   loop's consecutive-pair decisions (including the wrap pair at the
@@ -132,7 +132,6 @@ pub mod extrude;
 pub mod loft;
 pub mod path_sweep;
 pub mod revolve;
-pub mod rows;
 pub mod skin;
 // The lowering the sweep verbs share (its own docs say what is in it
 // and what deliberately is not); crate-internal, so not `pub`.
@@ -155,17 +154,21 @@ pub mod test_support;
 pub(crate) const EMPTY_PROFILE: &str =
     "the profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
 
-pub use extrude::{ExtrudeError, ExtrudeSide, Extruded, Extrusion, SideWall, extrude};
+pub use extrude::{
+    ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, SideWall, extrude,
+};
 pub use loft::{
-    LoftError, Lofted, LoopSegment, OneWall, PinnedSite, loft_body, loft_profiles, sweep_body,
+    LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, loft_body, loft_profiles,
+    sweep_body,
 };
 pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
 pub use revolve::tube::{
     TubeDecision, TubeError, TubeWindow, tube_along_arc, tube_along_arc_hollow,
 };
 pub use revolve::{
-    BandWall, Cavity, CavityOrigin, ClearanceDecision, ClosingMerge, Revolution, RevolveAxis,
-    RevolveError, Revolved, RevolvedKind, WedgeCapsError, WedgeFrames, revolve, revolved_caps,
+    BandWall, Cavity, CavityOrigin, ClearanceDecision, ClosingMerge, PathTurnRead, Revolution,
+    RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, WedgeCapsError, WedgeFrames,
+    revolve, revolved_caps,
 };
 // `SketchSegment` is re-exported for `segment_curve`, the retained
 // 2-D-segment → 3-D-curve door (step-export builds exact arc path
@@ -178,10 +181,13 @@ pub use revolve::{
 pub use geom_brep::{ChordRefusal, SketchLine, SketchSegment};
 pub use profile::{ConstructedLoop, ProfileLoop};
 pub use skin::{
-    ArcSweepDecision, LoftGeometry, LoopForm, LoopOutline, PathDecision, ProfileRefusal, Section,
-    SectionLoop, SectionMismatch, SegmentError, SkinError, loft_geometry, loft_parameters,
-    make_compatible, segment_curve, skin, skin_on, skin_parameters, sweep_geometry, sweep_places,
+    ArcSweepDecision, LoftGeometry, LoopForm, LoopOutline, PathCarryRead, PathDecision,
+    ProfileRefusal, Section, SectionLoop, SectionMismatch, SegmentError, SkinError, loft_geometry,
+    loft_parameters, make_compatible, segment_curve, skin, skin_on, skin_parameters,
+    sweep_geometry, sweep_places,
 };
+
+pub use swept::CosurfaceRead;
 
 pub mod blend;
 pub mod chamfer;
