@@ -10928,7 +10928,7 @@ impl<'a, T: Decide> TieReads<'a, T> {
             if one_line(x.edge, y.edge) {
                 return Err(InCorner::Settled);
             }
-            match self.ray_pair(nrm, x.he, y.he, band) {
+            match self.sides_pair(nrm, x, y, band) {
                 Ok(RayPair::Refused) => Err(InCorner::Settled),
                 Ok(RayPair::Unread) if self.keeps(x.he, y.he) => Err(InCorner::Settled),
                 Ok(RayPair::Unread) | Err(_) => Err(InCorner::Undecided),
@@ -10992,7 +10992,23 @@ impl<T: Decide> TieReads<'_, T> {
         ) else {
             return Ok(RayPair::Unread);
         };
-        if !crate::tied_vertex::tied(&lx, &ly, band) {
+        self.sides_pair(nrm, &lx, &ly, band)
+    }
+
+    /// [`Self::ray_pair`] of two sides already read.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::ray_pair`].
+    fn sides_pair(
+        &self,
+        nrm: geom_core::Vec3<T>,
+        lx: &crate::tied_vertex::Leaving<T>,
+        ly: &crate::tied_vertex::Leaving<T>,
+        band: Band,
+    ) -> Result<RayPair, Indeterminate> {
+        let (x, y) = (lx.he, ly.he);
+        if !crate::tied_vertex::tied(lx, ly, band) {
             return Ok(RayPair::TwoRays);
         }
         let (Some(vx), Some(vy)) = (
