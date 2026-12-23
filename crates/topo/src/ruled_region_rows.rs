@@ -1931,3 +1931,329 @@ fn a_joined_ends_section_side_is_read_with_its_reach() {
         "{got:?}"
     );
 }
+
+/// The straight edge from `a` to `b` on a one-span spline of degree 1.
+fn spline_segment(k: u64, a: Point3<f64>, b: Point3<f64>) -> Edge<f64> {
+    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let net = geom::NurbsCurve3::new(kv, vec![a, b], vec![1.0; 2]).unwrap();
+    edge(
+        k,
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        (0.0, 1.0),
+        true,
+    )
+}
+
+/// The cone window `us × vs`, `0 < vs.0 < vs.1`, on the opening nappe or
+/// (`mirror`) carried through the apex onto the other, its two parallels
+/// on splines ([`crate::region::fixture_spline_of_arc`]) and its two
+/// generators on lines or on splines.
+fn splined_window(
+    us: (f64, f64),
+    vs: (f64, f64),
+    mirror: bool,
+    generators: bool,
+) -> Vec<Edge<f64>> {
+    let side = if mirror { -1.0 } else { 1.0 };
+    let run = |k, a, b| {
+        if generators {
+            spline_segment(k, a, b)
+        } else {
+            segment(k, a, b)
+        }
+    };
+    let arc = |k, v: f64, forward: bool| {
+        // The point reflection through the apex takes the parallel at `v`
+        // to the one at `−v`, half a turn round.
+        let turn = if mirror { PI } else { 0.0 };
+        let (s, c) = sin_cos(ALPHA);
+        let on = rim(k, side * v * c, v * s, (us.0 + turn, us.1 + turn), forward);
+        crate::region::fixture_spline_of_arc(&on)
+    };
+    let at = |u, v: f64| on_cone(u, side * v);
+    // The outward normal turns with the nappe: the reflection runs the
+    // window's loop the other way seen from outside.
+    if mirror {
+        vec![
+            arc(1, vs.0, false),
+            run(2, at(us.0, vs.0), at(us.0, vs.1)),
+            arc(3, vs.1, true),
+            run(4, at(us.1, vs.1), at(us.1, vs.0)),
+        ]
+    } else {
+        vec![
+            arc(1, vs.0, true),
+            run(2, at(us.1, vs.0), at(us.1, vs.1)),
+            arc(3, vs.1, false),
+            run(4, at(us.0, vs.1), at(us.0, vs.0)),
+        ]
+    }
+}
+
+/// The bands of the three ε rows.
+fn bands() -> [Band; 3] {
+    [1e-6, 1e-9, 1e-12].map(|eps| Band::new(eps, 10.0 * eps).unwrap())
+}
+
+/// **A cone face a spline edge bounds reads its region, on either nappe,
+/// across the seam and past half a turn.** Windows of the cone whose
+/// parallels are splines, their generators lines or splines: narrow,
+/// across the azimuth `0` the chart's seam is at, and four radians wide;
+/// each on the opening nappe and on the mirror one; one from `10⁻³` of
+/// the apex. Read at every band over a lattice of both nappes, the
+/// answer is the window's own inequality in azimuth and slant, and the
+/// apex is outside.
+#[test]
+fn a_cone_window_between_splines_reads_its_region_on_either_nappe() {
+    let vs_far = (1.0, 2.0);
+    for (us, vs) in [
+        ((0.3, 1.1), vs_far),
+        ((-0.7, 0.9), vs_far),
+        ((0.2, 4.2), vs_far),
+        ((-0.7, 0.9), (1e-3, 2.0)),
+    ] {
+        for mirror in [false, true] {
+            for generators in [false, true] {
+                let region = cone(splined_window(us, vs, mirror, generators), vs.1);
+                let side = if mirror { -1.0 } else { 1.0 };
+                let what = format!("{us:?} × {vs:?}, mirror {mirror}, splined {generators}");
+                for band in bands() {
+                    let mut right = 0;
+                    for (u, v) in cone_lattice().filter(|&(_, v)| v.abs() > 0.01) {
+                        let az = (u - us.0).rem_euclid(TAU);
+                        let Some(want) = both(
+                            within(az, (0.0, us.1 - us.0), 0.01),
+                            within(side * v, vs, 0.01),
+                        ) else {
+                            continue;
+                        };
+                        assert_eq!(
+                            region.contains(on_cone(u, v), band),
+                            Ok(Some(want)),
+                            "{what}, {band:?}: at ({u}, {v})"
+                        );
+                        right += usize::from(want);
+                    }
+                    assert!(right > 0, "{what}: a point of the window is read");
+                    assert_eq!(
+                        region.contains(Point3::origin(), band),
+                        Ok(Some(false)),
+                        "{what}, {band:?}: the apex"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A cone face closed over its apex by a tilted section on a spline
+/// reads the section's side.** The plane `z = 1 + 0.3x` cuts the opening
+/// nappe in an ellipse, carried on two rational quadratics that are its
+/// arcs; the face below it holds the apex. The section's own side is
+/// the truth, at every band, round the whole turn, down to a hundred
+/// escalations from the apex, and nothing of the mirror nappe is in it.
+#[test]
+fn a_cone_closed_over_its_apex_by_a_splined_section_reads_its_side() {
+    let (s, c) = sin_cos(ALPHA);
+    // Where the generator at azimuth `u` meets the plane.
+    let cut = |u: f64| 1.0 / (c - 0.3 * s * sin_cos(u).1);
+    let region = cone(
+        vec![
+            splined_section(1, (2.5, TAU), cut),
+            splined_section(2, (0.0, 2.5), cut),
+        ],
+        2.0,
+    );
+    for band in bands() {
+        let near = 100.0 * band.escalate();
+        for i in 0..24 {
+            let u = f64::from(i) * TAU / 24.0 - PI + 0.07;
+            for (v, want) in [
+                (near, true),
+                (0.5, true),
+                (cut(u) - near, true),
+                (cut(u) + near, false),
+                (1.9, false),
+                (-near, false),
+                (-0.5, false),
+            ] {
+                assert_eq!(
+                    region.contains(on_cone(u, v), band),
+                    Ok(Some(want)),
+                    "{band:?}: at ({u}, {v})"
+                );
+            }
+        }
+        assert_eq!(
+            region.contains(Point3::origin(), band),
+            Ok(Some(true)),
+            "{band:?}: the apex"
+        );
+    }
+}
+
+/// The curve `u ↦ on_cone(u, cut(u))` over `us`, an arc of a plane's
+/// section of the cone, run with the face below it to its left, on a
+/// rational quadratic: the parallel's
+/// ([`crate::region::fixture_spline_of_arc`]) carried onto the plane from
+/// the apex, a projective map, so exactly the section.
+fn splined_section(k: u64, us: (f64, f64), cut: impl Fn(f64) -> f64) -> Edge<f64> {
+    let circle = crate::region::fixture_spline_of_arc(&cone_rim(k, 1.0, us, false));
+    let geom::Curve3::Nurbs(ref net) = circle.carrier else {
+        unreachable!("the fixture's carrier is a spline")
+    };
+    let s = sin_cos(ALPHA).0;
+    // The perspectivity from the apex onto the plane divides a point by
+    // `(z − 0.3x)` at slant 1, linear in the homogeneous point: read off
+    // `cut` at the two azimuths that fix it.
+    let (mean, slope) = {
+        let (a, b) = (1.0 / cut(0.0), 1.0 / cut(PI));
+        ((a + b) / 2.0, (a - b) / 2.0)
+    };
+    let (mut control, mut weights) = (Vec::new(), Vec::new());
+    for (p, w) in net.control().iter().zip(net.weights()) {
+        let scale = mean + slope * p.x / s;
+        control.push(Point3::origin() + (*p - Point3::origin()) / scale);
+        weights.push(w * scale);
+    }
+    // The fixture's knots: one double knot between each two segments.
+    let segments = u32::try_from(control.len() / 2).unwrap();
+    let inner = (1..segments).flat_map(|k| [f64::from(k) / f64::from(segments); 2]);
+    let knots = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]).collect();
+    let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
+    let spline = geom::NurbsCurve3::new(knots, control, weights).unwrap();
+    RegionEdge {
+        carrier: geom::Curve3::Nurbs(std::sync::Arc::new(spline)),
+        ..circle.clone()
+    }
+}
+
+/// **A spline edge is placed on its nappe piece by piece.** Two splines
+/// from the apex and a splined parallel bound a face of the opening nappe
+/// alone: no edge of it runs on the mirror nappe, though two end at the
+/// apex both nappes share, so every point there is outside, down to two
+/// escalations from the apex; a mean of an edge's ends, or a height read
+/// in band beside the apex, would not say so. A spline through the apex
+/// runs on both nappes, whose middle lies on one of them.
+#[test]
+fn a_spline_ending_at_the_apex_keeps_its_nappe_and_one_through_it_does_not() {
+    let (us, v) = ((0.2, 1.4), 2.0);
+    let region = cone(
+        vec![
+            spline_segment(1, Point3::origin(), on_cone(us.1, v)),
+            crate::region::fixture_spline_of_arc(&cone_rim(2, v, us, false)),
+            spline_segment(3, on_cone(us.0, v), Point3::origin()),
+        ],
+        v,
+    );
+    let through = cone(
+        vec![spline_segment(1, on_cone(0.8, -0.5), on_cone(0.8, 2.0))],
+        v,
+    );
+    for band in bands() {
+        for v in [2.0 * band.escalate(), 1e-3, 0.7, 1.9] {
+            for u in [-2.0, 0.8, 0.8 + PI] {
+                // The slant's height is `v·cos α`: past the escalation.
+                assert_eq!(
+                    region.contains(on_cone(u, -v), band),
+                    Ok(Some(false)),
+                    "{band:?}: ({u}, −{v}) on the mirror nappe"
+                );
+            }
+        }
+        assert_eq!(
+            region.contains(on_cone(0.8, 1.0), band),
+            Ok(Some(true)),
+            "{band:?}: in the face"
+        );
+        for v in [1.0, -0.3] {
+            assert_eq!(
+                through.reaches_nappe(on_cone(0.3, v), band),
+                Ok(true),
+                "{band:?}: the nappe of {v}"
+            );
+        }
+    }
+}
+
+/// **A splined ring read alone bounds the rest of the cone.** Tier 3
+/// reads a face cut to one of its cycles
+/// ([`crate::contain::cycle_side`]), which bounds no part of the surface
+/// a face could be: a hole's cycle alone has every point of its nappe off
+/// the hole on its side, past its height as well as short of it. An edge
+/// short of the point still bounds it.
+#[test]
+fn a_splined_hole_read_alone_holds_the_points_past_it() {
+    let mut hole = splined_window((0.3, 1.1), (1.0, 1.5), false, true);
+    hole.reverse();
+    for e in &mut hole {
+        e.forward = !e.forward;
+    }
+    let region = cone(hole, 1.5);
+    for band in bands() {
+        for (u, v, want) in [
+            (0.7, 1.2, false),
+            (0.7, 0.5, true),
+            (0.7, 1.9, true),
+            (0.7, 40.0, true),
+            (2.5, 1.2, true),
+            (-2.0, 1.9, true),
+        ] {
+            assert_eq!(
+                region.contains(on_cone(u, v), band),
+                Ok(Some(want)),
+                "{band:?}: ({u}, {v})"
+            );
+        }
+    }
+}
+
+/// **A point near a cone's splined edge is read by its distance from
+/// it**: within the band's zero on the boundary, in the band refused on
+/// the spline's own rows, and past the escalation on its side.
+#[test]
+fn a_point_near_a_cones_splined_edge_is_read_by_its_distance_from_it() {
+    let (us, vs) = ((-0.7, 0.9), (1.0, 2.0));
+    for mirror in [false, true] {
+        let region = cone(splined_window(us, vs, mirror, true), vs.1);
+        let side = if mirror { -1.0 } else { 1.0 };
+        for band in bands() {
+            // Off the parallel `v = 1` along the generator, and off the
+            // generator `u = 0.9` along the parallel at `v = 1.4`.
+            let r = 1.4 * sin_cos(ALPHA).0;
+            for i in 0..7 {
+                let u = -0.6 + 0.2 * f64::from(i);
+                for sign in [1.0, -1.0] {
+                    let near = |off: f64| {
+                        [
+                            on_cone(u, side * (1.0 + sign * off)),
+                            on_cone(0.9 - sign * off / r, side * 1.4),
+                        ]
+                    };
+                    for p in near(0.5 * band.zero()) {
+                        assert_eq!(region.contains(p, band), Ok(None), "{band:?}: on at {p:?}");
+                    }
+                    for p in near(4.0 * band.zero()) {
+                        assert!(
+                            matches!(
+                                region.contains(p, band),
+                                Err(RegionRefusal::Escalated(diag)) if diag
+                                    .predicate
+                                    .is_some_and(|row| row.starts_with("bool_ruled_region_spline_"))
+                            ),
+                            "{band:?}: in band at {p:?}: {:?}",
+                            region.contains(p, band)
+                        );
+                    }
+                    for p in near(3.0 * band.escalate()) {
+                        assert_eq!(
+                            region.contains(p, band),
+                            Ok(Some(sign > 0.0)),
+                            "{band:?}: past the band at {p:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

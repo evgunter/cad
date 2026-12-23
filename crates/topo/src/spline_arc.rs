@@ -32,10 +32,11 @@
 use std::sync::Arc;
 
 use geom_brep::pcurve_cache::projected::piece_controls;
+use geom_core::bisect::{Step, bisect};
 use geom_core::spline::ParamRange;
-use geom_core::{Band, Decide, Margin, Point3, Sign};
+use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
-use crate::pieced_arc::{PieceBall, PiecedArc, PiecedCrossing, Ray};
+use crate::pieced_arc::{MAX_DEPTH, PieceBall, PiecedArc, PiecedCrossing, Ray};
 use crate::validate::decide;
 
 /// The rows of a ray's crossing of a spline arc — the walk's alone.
@@ -99,6 +100,34 @@ impl<T: Decide> SplineArc<T> {
             .into_iter()
             .map(|(c, _)| Point3::origin() + c)
             .collect()
+    }
+
+    /// **Whether the whole arc lies definitely short of `q` along the unit
+    /// `up`**, on `row`: every piece's net, which holds the piece, decided
+    /// so. A net's two ends are points of the arc, so one of them not
+    /// decided short answers `false`, as does a piece still unread at the
+    /// depth or the budget.
+    pub(crate) fn short_of(
+        &self,
+        q: Point3<T>,
+        up: Vec3<T>,
+        row: &'static str,
+        band: Band,
+    ) -> bool {
+        let short =
+            |c: &Point3<T>| decide(row, Margin::of((*c - q).dot(up)), band) == Ok(Sign::Negative);
+        let walk = bisect(self.roots.iter().copied(), |p| {
+            let net = self.net(&p);
+            if net.iter().all(short) {
+                return Step::Settled;
+            }
+            let ends_short = net.first().is_some_and(short) && net.last().is_some_and(short);
+            if !ends_short || p.depth >= MAX_DEPTH {
+                return Step::Stop(());
+            }
+            Step::Halve(self.halves(p))
+        });
+        matches!(walk, Ok(None))
     }
 }
 
@@ -204,7 +233,7 @@ fn all_as<T: Decide>(
 mod tests {
     use super::*;
     use crate::pieced_arc::{ArcHit, ArcRows};
-    use geom_core::{Interval, Tol, Vec3};
+    use geom_core::{Interval, Tol};
 
     const ROWS: ArcRows = crate::rows::TEST_SPLINE_ARC;
 
@@ -244,6 +273,48 @@ mod tests {
     fn at(t: f64) -> (f64, f64) {
         let p = wave().eval(t);
         (p.x, p.y)
+    }
+
+    /// **[`SplineArc::short_of`] reads the highest point of the arc, not
+    /// its ends**: over four windows, a height `1e-3` over the sampled
+    /// maximum is past the arc and one `1e-3` under it is not, and the
+    /// same downward with the minimum. The maximum lies inside each
+    /// window but the last, whose end it is.
+    fn short_of_reads_the_whole_arc<T: Decide>(lane: &str) {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let f = T::from_f64;
+        for (t0, t1) in [(0.0, 1.0), (0.1, 0.9), (0.1, 0.7), (0.0, 0.1)] {
+            let k = arc::<T>((t0, t1));
+            let ys: Vec<f64> = (0..=20_000)
+                .map(|i| at(t0 + (t1 - t0) * f64::from(i) / 20_000.0).1)
+                .collect();
+            let top = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            let low = ys.iter().copied().fold(f64::INFINITY, f64::min);
+            for (y, up, want) in [
+                (top + 1e-3, 1.0, true),
+                (top - 1e-3, 1.0, false),
+                (low - 1e-3, -1.0, true),
+                (low + 1e-3, -1.0, false),
+            ] {
+                let q = Point3::new(f(9.0), f(y), f(-3.0));
+                let up = Vec3::new(f(0.0), f(up), f(0.0));
+                assert_eq!(
+                    k.short_of(q, up, ROWS.clear, band),
+                    want,
+                    "{lane} {t0}–{t1} at y = {y}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn short_of_reads_the_whole_arc_at_f64() {
+        short_of_reads_the_whole_arc::<f64>("f64");
+    }
+
+    #[test]
+    fn short_of_reads_the_whole_arc_at_interval() {
+        short_of_reads_the_whole_arc::<Interval>("interval");
     }
 
     /// **The arc closed by its chord, read by the row, against the
