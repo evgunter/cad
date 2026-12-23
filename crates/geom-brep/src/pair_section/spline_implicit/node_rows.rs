@@ -1437,7 +1437,7 @@ fn a_nearly_osculating_node_against_a_side_is_read_or_refused_at_a_bounded_cost(
             // A chord's own angle, read at its samples, is in the band where
             // ε is near its end at the node.
             let in_band = matches!(&rest, Err(crate::certify::CertifyError::Escalated { check, .. })
-                if *check == crate::certify::EdgeCheck::Transversality);
+                if *check == crate::certify::CertCheck::Transversality);
             assert!(
                 rest.is_ok() || in_band,
                 "at {eps:e} arc {k}: {:?}",
