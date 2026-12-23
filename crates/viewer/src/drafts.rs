@@ -2103,6 +2103,7 @@ impl Drafts {
             // beside it off the node's failure.
             crate::recourse::Lead::Slot { node, slot, .. } => {
                 tools.leave();
+                tools.show();
                 self.slot_focus = Some((node, slot));
                 None
             }

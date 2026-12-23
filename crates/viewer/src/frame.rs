@@ -2733,9 +2733,7 @@ pub fn product_entry(doc: &Doc<ProfileProgram>, broken: bool) -> Option<Badge> {
     if doc.product().is_none() {
         return Some(
             Badge::read(Subject::Document, sentence!(PRODUCT_NONE), Tone::Advisory).detailed(
-                format!(
-                    "{PRODUCT_MEANS}. It reads none: select a body and press Add to the product"
-                ),
+                format!("{PRODUCT_MEANS}. It reads none: select a body and add it to the product"),
             ),
         );
     }
@@ -4337,7 +4335,7 @@ mod tests {
         assert_eq!(none.tone(), Tone::Advisory, "an empty product is no fault");
         assert!(
             none.detail()
-                .is_some_and(|detail| detail.contains("select a body and press Add to the product")),
+                .is_some_and(|detail| detail.contains("select a body and add it to the product")),
             "its hover says where the act is: {:?}",
             none.detail()
         );
