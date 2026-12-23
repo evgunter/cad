@@ -1,0 +1,166 @@
+diff --git a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs b/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs
+index a8889f7f8..cfb043584 100644
+--- a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs
++++ b/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs
+@@ -253,3 +253,84 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
+         );
+     }
+ }
++
++/// REVIEW 9980 probe: the body of the member whose lift is `lift`, of the
++/// document with roof `roof`: cells and volume, or the stand's debug.
++fn rev9980_member(lift: f64, roof: Option<f64>) -> Result<([usize; 3], f64), String> {
++    let doc = pruning_doc(lift, 0.2, roof);
++    let ev = crate::blocks::run(&doc);
++    let last = *ev.order.last().expect("the document has nodes");
++    let Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) =
++        ev.value(last).map(|v| &v.payload)
++    else {
++        return Err(format!("{:?}", ev.stand(last)));
++    };
++    let body = body.body();
++    let cells = [
++        body.faces().count(),
++        body.edges().count(),
++        body.vertices().count(),
++    ];
++    let done = topo::test_support::finished("a member", body.clone(), Tol::witness());
++    let read = topo::test_support::pinned_volume("a member", &done, Tol::witness());
++    Ok((cells, read.volume))
++}
++
++/// REVIEW 9980 probe (claim 6): drive `(nominal, half, roof)` with the
++/// shipped door and hold members of every certified leaf to the
++/// witness's cells. Env `REV9980_CASE` picks the case.
++#[test]
++fn rev9980_a_certified_leaf_holds_one_topology() {
++    let case = std::env::var("REV9980_CASE").unwrap_or_default();
++    let (nominal, half, roof, leaves): (f64, f64, Option<f64>, usize) = match case.as_str() {
++        "roof03" => (-0.1, 0.2, Some(0.3), 64),
++        "roof025" => (-0.1, 0.2, Some(0.25), 64),
++        "corner" => (-0.4, 0.2, None, 64),
++        "cornerpocket" => (-0.4, 0.15, Some(0.05), 64),
++        "plain" => (-0.1, 0.2, None, 48),
++        _ => (-0.1, 0.2, Some(0.2), 64),
++    };
++    let doc = pruning_doc(nominal, half, roof);
++    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
++    let config = DriveConfig {
++        max_leaves: leaves,
++        ..DriveConfig::default()
++    };
++    let t = std::time::Instant::now();
++    let verdict = drive(
++        &doc,
++        &analyzed,
++        &config,
++        &editor_core::Stop::default(),
++        Tol::witness(),
++    )
++    .expect("the witness builds");
++    println!("REV case {case:?} drive {:?}\n{}", t.elapsed(), verdict.serialize());
++    let witness = rev9980_member(nominal, roof);
++    println!("REV witness {witness:?}");
++    let mut bad = 0;
++    for leaf in verdict.certified() {
++        let (_, lo, hi) = leaf.box_.varying().next().expect("the lift varies");
++        let mut row = Vec::new();
++        for k in 0..=16 {
++            let at = lo + f64::from(k) / 16.0 * (hi - lo);
++            let m = rev9980_member(nominal + at, roof);
++            let same = match (&m, &witness) {
++                (Ok(m), Ok(w)) => m.0 == w.0,
++                _ => false,
++            };
++            if !same {
++                bad += 1;
++                row.push(format!("{at}: {m:?}"));
++            }
++        }
++        println!("REV leaf [{lo}, {hi}] differing members: {row:?}");
++    }
++    // The members across the whole box, for where the topology changes.
++    for k in 0..=40 {
++        let at = -half + f64::from(k) / 40.0 * 2.0 * half;
++        let m = rev9980_member(nominal + at, roof);
++        println!("REV member {at:.4} {:?}", m.map(|m| (m.0, m.1)));
++    }
++    assert_eq!(bad, 0, "a certified leaf holds a member of another topology");
++}
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index 55cc08f00..674d5ac29 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -125,3 +125,11 @@ pub use tolerance::{
+     ToleranceReport,
+ };
+ pub use value_view::{OverScalar, ValueView};
++
++/// REVIEW 9980 scratch switch: a planted fault chosen at run time (env `REV9980`).
++#[doc(hidden)]
++#[must_use]
++pub fn rev9980() -> u32 {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("REV9980").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
++}
+diff --git a/crates/geom-core/src/sym.rs b/crates/geom-core/src/sym.rs
+index 0a5c3e9ad..7a5d613b2 100644
+--- a/crates/geom-core/src/sym.rs
++++ b/crates/geom-core/src/sym.rs
+@@ -5741,6 +5741,9 @@ impl<T: Real> Real for Sym<T> {
+ 
+     /// The lane scalar's, off the number the build computed with.
+     fn same_number(self, other: Self) -> bool {
++        if crate::rev9980() == 5 {
++            return self.told_reading() == other.told_reading();
++        }
+         self.own_number().same_number(other.own_number())
+     }
+ 
+@@ -5895,7 +5898,21 @@ impl<T: Real> Sym<T> {
+     /// build's own, and the door's enclosure of the real, a point where
+     /// the expression cancels, need not be.
+     fn door_ends(self) -> Option<crate::Interval> {
+-        read::ends(self.node(), read::LaneBox::over_a_box(self.own_number())?)
++        let m = crate::rev9980();
++        if m == 1 {
++            return None;
++        }
++        let e = read::ends(self.node(), read::LaneBox::over_a_box(self.own_number())?)?;
++        if m == 2
++            && let Some(x) = crate::real::Bounds::ends(e)
++        {
++            let (lo, hi) = x.pair();
++            let w = hi - lo;
++            if w.is_finite() && w > 0.0 {
++                return Some(crate::Interval::from_bounds(lo + 0.02 * w, hi - 0.02 * w));
++            }
++        }
++        Some(e)
+     }
+ }
+ 
+diff --git a/crates/geom-core/src/sym/read.rs b/crates/geom-core/src/sym/read.rs
+index 731180a20..25910425b 100644
+--- a/crates/geom-core/src/sym/read.rs
++++ b/crates/geom-core/src/sym/read.rs
+@@ -279,7 +279,7 @@ pub(super) fn ends(node: SymId, value: Interval) -> Option<Interval> {
+         // old box and the expression is read over the new one: their
+         // meet holds neither family, so the value's own ends stand
+         // (`settled`'s rule).
+-        if sess.reads.moved || !opens(sess, node) {
++        if (sess.reads.moved && crate::rev9980() != 4) || !opens(sess, node) {
+             return None;
+         }
+         match first_view(sess, node, value) {
+@@ -884,6 +884,10 @@ fn node(
+                     np,
+                 ),
+                 Domain::Checked if a.v.lo() >= 0.0 => fresh(Real::sqrt(a.range()), np),
++                Domain::Checked if crate::rev9980() == 3 && a.v.hi() >= 0.0 => fresh(
++                    Real::sqrt(Interval::from_bounds(a.v.lo().max(0.0), a.v.hi())),
++                    np,
++                ),
+                 _ => None,
+             }
+         }
