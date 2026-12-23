@@ -101,32 +101,76 @@ fn ball_inside_the_prism(r: f64, (below, above): (f64, f64), inside: f64) -> f64
         .sum()
 }
 
-/// The volume half-width each run of
-/// [`a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest`]
-/// that measures reads, at ε `1e-9` and `1e-6`, measured in debug on
-/// main at `a886bc7eedc` and on `sectarms/trim-piece-degree-pad`, which
-/// read every width to the bit. Either union and the prism less the ball
-/// read one enclosure each. On the flat wall the prism's first order
-/// reads the wider one and the ball's the narrower; on the flared wall
-/// the two swap.
-const BALL_ROW_PAD: [(&str, [f64; 2]); 6] = [
-    ("the flat wall: prism ∪ ball", [1.10e-6, 3.85e-5]),
-    ("the flat wall: ball ∪ prism", [1.22e-11, 2.43e-8]),
-    ("the flat wall: prism ∖ ball", [1.10e-6, 3.85e-5]),
-    ("the flared wall: prism ∪ ball", [9.61e-11, 2.86e-7]),
-    ("the flared wall: ball ∪ prism", [4.31e-8, 1.74e-6]),
-    ("the flared wall: prism ∖ ball", [9.61e-11, 2.86e-7]),
+/// The volume half-width each run of the two ball rows reads at ε `1e-12`,
+/// `1e-9` and `1e-6`, asked [`topo::test_support::pinned_resolution`].
+///
+/// On the flat wall and the close arcs the prism's first order reads the
+/// wider enclosure and the ball's the narrower; on the flared wall the two
+/// swap. The wider one refines until the resolution is met and no further,
+/// so its half-width follows the resolution, not the knots of the wall's
+/// trim image. At `1e-12` the wider ones of the flat wall and the close
+/// arcs stop at the kernel's work first ([`WALLED`]), at about twice and
+/// seven times the half-width the resolution asks; four times that work
+/// meets it on both.
+const BALL_PADS: [(&str, [f64; 3]); 9] = [
+    ("the flat wall: prism ∪ ball", [2.30e-8, 5.21e-6, 4.48e-3]),
+    ("the flat wall: ball ∪ prism", [7.10e-14, 1.22e-11, 2.43e-8]),
+    ("the flat wall: prism ∖ ball", [2.30e-8, 5.21e-6, 4.48e-3]),
+    (
+        "the flared wall: prism ∪ ball",
+        [1.49e-13, 9.61e-11, 2.86e-7],
+    ),
+    ("the flared wall: ball ∪ prism", [1.19e-8, 1.12e-5, 1.76e-4]),
+    (
+        "the flared wall: prism ∖ ball",
+        [1.49e-13, 9.61e-11, 2.86e-7],
+    ),
+    ("the close arcs: prism ∪ ball", [4.50e-8, 2.78e-6, 2.26e-3]),
+    ("the close arcs: prism ∖ ball", [4.50e-8, 2.78e-6, 2.26e-3]),
+    (
+        "the close arcs: ball ∪ prism",
+        [5.19e-14, 2.51e-12, 6.36e-8],
+    ),
 ];
 
-/// Four times run `what`'s [`BALL_ROW_PAD`] at `eps`, where one was
-/// measured.
-fn ball_row_guard(what: &str, eps: f64) -> Option<f64> {
-    let column = [1e-9, 1e-6].iter().position(|&e| e == eps)?;
-    let (_, pads) = BALL_ROW_PAD
+/// The runs whose reading stops at the kernel's work at ε `1e-12`, short of
+/// the resolution asked. Every other run meets it at every ε.
+const WALLED: [&str; 4] = [
+    "the flat wall: prism ∪ ball",
+    "the flat wall: prism ∖ ball",
+    "the close arcs: prism ∪ ball",
+    "the close arcs: prism ∖ ball",
+];
+
+/// **Run `what`'s volume holds `want`**, to its own bracket, at a width
+/// within four times its [`BALL_PADS`], at the stop [`WALLED`] states.
+fn volume_holds(what: &str, body: &topo::AtRestBody<f64>, want: f64, t: Tol) {
+    let measured = topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
+        .expect("the body measures");
+    let (volume, pad) = (measured.enclosure.volume, measured.enclosure.volume_pad);
+    println!(
+        "{what}: V = {volume} ± {pad:e}, want {want}, {:?}",
+        measured.stop
+    );
+    topo::test_support::assert_volume_near(what, volume, pad, want, 1e-9);
+    let walled = t.eps() <= 1e-12 && WALLED.contains(&what);
+    let stop = if walled {
+        topo::Stop::Wall
+    } else {
+        topo::Stop::Met
+    };
+    assert_eq!(measured.stop, stop, "{what}: where the reading stops");
+    let (_, pads) = BALL_PADS
         .iter()
         .find(|(run, _)| *run == what)
         .unwrap_or_else(|| panic!("{what}: no measured pad"));
-    Some(4.0 * pads[column])
+    if let Some(column) = [1e-12, 1e-9, 1e-6].iter().position(|&e| e == t.eps()) {
+        let guard = 4.0 * pads[column];
+        assert!(
+            pad <= guard,
+            "{what}: the volume's half-width {pad:e} is past its guard {guard:e}"
+        );
+    }
 }
 
 /// **A ball across the prism's wall and its bottom cap is joined, and its
@@ -150,7 +194,7 @@ fn ball_row_guard(what: &str, eps: f64) -> Option<f64> {
 /// (`work/quad/a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane.md`).
 ///
 /// Each measured run's enclosure is guarded at four times its
-/// [`BALL_ROW_PAD`], so the bracket cannot widen far and still pass.
+/// [`BALL_PADS`], so the bracket cannot widen far and still pass.
 ///
 /// Red against: a certificate with no arm for a sphere beside a spline
 /// (`CertifyError::Unimplemented`); the join reading a spline × sphere
@@ -203,29 +247,7 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
                 Some(want) => {
                     let built = run.unwrap_or_else(|e| panic!("{what}: builds: {e:?}"));
                     let body = &built.body().expect("never empty here").body;
-                    let measured =
-                        topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
-                            .expect("the body measures")
-                            .met()
-                            .expect("the measure settles");
-                    println!(
-                        "{what}: V = {} ± {:e}, want {want}",
-                        measured.volume, measured.volume_pad
-                    );
-                    topo::test_support::assert_volume_near(
-                        &what,
-                        measured.volume,
-                        measured.volume_pad,
-                        want,
-                        1e-9,
-                    );
-                    if let Some(guard) = ball_row_guard(&what, t.eps()) {
-                        assert!(
-                            measured.volume_pad <= guard,
-                            "{what}: the volume's half-width {:e} is past its guard {guard:e}",
-                            measured.volume_pad
-                        );
-                    }
+                    volume_holds(&what, body, want, t);
                 }
                 None => {
                     let refusal = run.expect_err("the wall's two-edge piece has no volume lane");
@@ -304,21 +326,7 @@ fn a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join()
     ] {
         let built = run.unwrap_or_else(|e| panic!("{what}: builds: {e:?}"));
         let body = &built.body().expect("never empty here").body;
-        let measured = topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
-            .expect("the body measures")
-            .met()
-            .expect("the measure settles");
-        println!(
-            "{what}: V = {} ± {:e}, want {want}",
-            measured.volume, measured.volume_pad
-        );
-        topo::test_support::assert_volume_near(
-            what,
-            measured.volume,
-            measured.volume_pad,
-            want,
-            1e-9,
-        );
+        volume_holds(&format!("the close arcs: {what}"), body, want, t);
     }
 }
 
