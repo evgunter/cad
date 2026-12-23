@@ -166,7 +166,7 @@ fn a_square_with_a_boxed_corner_validates_at_interval() {
 /// the chord's own rounding.** At coordinates around `10⁷` the side and
 /// span readings at an adjacent pair's shared vertex came out about
 /// `1.9e-9` from zero, past the default ε row's zero band: these three
-/// escalated at `SegmentPair(0, 1)` (`chord_side`, `line_span`) where
+/// escalated at `SegmentPair(0, 1)` (`profile::Gate::ChordSide`, `profile::Gate::LineSpan`) where
 /// they now decide: a triangle and a quadrilateral validate, and a
 /// pentagon crosses itself. Every ε row decides them the same.
 #[test]

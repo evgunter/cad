@@ -232,7 +232,7 @@ impl<'a, T: Decide> ContactPlan<'a, T> {
     /// **The trim across side `k`'s wall where it runs on past end `j`**,
     /// from `from` to `to`: the section of the wall's surface by the
     /// plane square to the line through the end's touch, the plane the
-    /// one cap there was decided one with (`fillet3_contact_caps_one_plane`)
+    /// one cap there was decided one with (`BlendDecision::ContactCapsOnePlane`)
     /// — a line along a plane, or about a cylinder's axis the arc of the
     /// circle between the two feet that passes the touch, where the band
     /// lies. Each foot of a ball on a cylinder stands less than a half
@@ -300,7 +300,7 @@ impl<'a, T: Decide> ContactPlan<'a, T> {
     /// from the touch, square to the chord and to the axis, the circle's
     /// arc through the touch lying wholly on the touch's side of the
     /// chord. Decided as a trimline's clearance of an edge in its face
-    /// (`fillet3_ring_clearance`); a seam decided on the chord or the
+    /// (`BlendDecision::RingClearance`); a seam decided on the chord or the
     /// touch's side of it refuses as `refused` says, and one in band
     /// escalates. A plane wall has no rulings to read: an edge across
     /// it is the plate's own, which the annulus reads.
@@ -1271,7 +1271,7 @@ impl<T: Decide> ContactPlan<'_, T> {
     }
 
     /// **Which of two faces a self-touching cap leaves is the cap**, and
-    /// which the loop round the void it enclosed (`fillet3_contact_cap_ring`):
+    /// which the loop round the void it enclosed (`BlendDecision::ContactCapRing`):
     /// the cap's outer loop turns about the plane's normal as the source
     /// cap's did, the void's the other way.
     ///
