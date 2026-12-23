@@ -106,25 +106,44 @@ fn every_pose<T: AtRestPolicy>(scalar: &str) -> Vec<Posed<T>> {
     posed
 }
 
+/// The CONIC row whose `Interval` width [`the_sections_interval_width`]
+/// pins.
+const CONIC: &str =
+    "work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md";
+
 /// The piece of the drum on the normal's side of the plane through the
 /// pose's origin: the sliver. `None` where the split refuses at
-/// `Interval` in a pose that turns the drum's axis off `z`, as it does at
-/// its ring path's turn
-/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`),
-/// or, below `ε = 10⁻⁹`, earlier, on the section's width
-/// ([`the_sections_interval_width`]); every other pose splits.
+/// `Interval` in a pose that turns the drum's axis off `z`: at `ε = 10⁻¹²`
+/// on the section's width, as pinned ([`the_sections_interval_width`]),
+/// and at every other `ε` at its ring path's turn
+/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`);
+/// every other pose splits.
 fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> Option<Body<T>> {
     let plane = topo::test_support::split_plane(p.origin, p.normal, tol());
-    let cut = match topo::split(&p.drum, &plane, tol()) {
+    let turned_or_mirrored = p.what.contains("turned") || p.what.contains("mirrored");
+    let split = topo::split(&p.drum, &plane, tol());
+    if interval && turned_or_mirrored && tol().eps() == 1e-12 {
+        let read = split
+            .as_ref()
+            .err()
+            .map_or_else(|| "the split builds".to_owned(), |e| format!("{e:?}"));
+        assert!(
+            split.is_err() && the_sections_interval_width(p, &read),
+            "{}: at ε 1e-12 the split is pinned refusing on the section's Interval width \
+             ({CONIC}); the pinned loss is gone or has changed, re-measure the pin: {read}",
+            p.what
+        );
+        return None;
+    }
+    let cut = match split {
         Ok(cut) => cut,
         Err(e) => {
             let read = format!("{e:?}");
             assert!(
                 interval
-                    && (p.what.contains("turned") || p.what.contains("mirrored"))
-                    && ((read.starts_with("Join(Escalated")
-                        && read.contains("split_ring_path_turn"))
-                        || the_sections_interval_width(p, &read)),
+                    && turned_or_mirrored
+                    && read.starts_with("Join(Escalated")
+                    && read.contains("split_ring_path_turn"),
                 "{}: splits: {read}",
                 p.what
             );
@@ -150,29 +169,36 @@ fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> Option<Body<T>> {
     Some(body)
 }
 
-/// **The section's `Interval` width, pinned below `ε = 10⁻⁹`**: whether
+/// **The section's `Interval` width, pinned at `ε = 10⁻¹²`**: whether
 /// `read`, the split's refusal in the turned or mirrored pose at
 /// `Interval`, is the minted section edge's carrier residual on the
-/// drum's own wall escalating indeterminate, its predicate a
-/// `carrier_on_surface` one.
+/// drum's own wall, its predicate a `carrier_on_surface` one, escalating
+/// on an enclosure that holds zero (`lo ≤ 0 ≤ hi`, both finite) and is
+/// not a terminal sliver, the kernel's word that the enclosure lies
+/// wholly inside one sliver band, off zero: a residual read off the
+/// wall is not this loss.
 ///
 /// The minted section ellipse (the wall against the split plane, held on
 /// its arc) is on the wall: every sampled residual is centred within
 /// `2e-16` of zero. Its enclosure is wide in these two poses, where the
 /// turn's rounding reaches the axis: the arc-held anchor carries its
 /// principal frame's width, and the span's ends read off it carry about
-/// ten times more, so a residual sample encloses about `±1.2e-12`, past
-/// a band zero of `10⁻¹²`. At `ε ≥ 10⁻⁹` the same residuals sit inside
-/// the band, and the split refuses later, at its ring path's turn
-/// ([`sliver`]); neither pose builds at `Interval` at any `ε`, so this
-/// pin costs no `Embedded` reading. The width is the construction's,
-/// `work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`
-/// (traced for
+/// ten times more. The turned pose's first refused sample encloses
+/// `±1.178e-12` (sample 6); the mirrored pose's run to `±2.72e-12`
+/// (sample 6), so its refusal starts near `ε = 2.7·10⁻¹²`. At the
+/// ladder's `ε ≥ 10⁻⁹` the same residuals sit inside the band, and the
+/// split refuses later, at its ring path's turn ([`sliver`]); neither
+/// pose builds at `Interval` at any `ε`, so this pin costs no `Embedded`
+/// reading. The width is the construction's ([`CONIC`], traced for
 /// `work/embedcorner/main-red-the-lens-slivers-interval-row-is-red-at-1e-12-since-it-landed.md`).
+/// [`sliver`] requires this refusal of both poses at `ε = 10⁻¹²`, and
+/// reds when either builds or refuses otherwise.
 ///
 /// **Remove this pin when that row lands**: once it narrows the anchor
 /// and the parameter read off it, the turned pose reaches the ring
-/// path's turn; the mirrored one needs the parameter read narrowed too.
+/// path's turn; the mirrored one needs the parameter read narrowed too,
+/// since it carries a second width past the band on the split plane
+/// `4v1` (`carrier_on_surface_2`, `±1.02e-12` once the wall's narrows).
 fn the_sections_interval_width<T: AtRestPolicy>(p: &Posed<T>, read: &str) -> bool {
     let walls: Vec<_> = p
         .drum
@@ -183,13 +209,22 @@ fn the_sections_interval_width<T: AtRestPolicy>(p: &Posed<T>, read: &str) -> boo
     let &[wall] = walls.as_slice() else {
         panic!("{}: the drum has one wall", p.what);
     };
-    tol().eps() < 1e-9
-        && read.starts_with(&format!(
-            "Join(Euler(DescriptionUncertified {{ edge: Minted, error: Escalated {{ \
-             check: SurfaceResidual {{ surface: {wall:?} }}, sample: "
-        ))
-        && read.contains("cause: Indeterminate {")
-        && read.contains("predicate: Some(\"carrier_on_surface_")
+    read.starts_with(&format!(
+        "Join(Euler(DescriptionUncertified {{ edge: Minted, error: Escalated {{ \
+         check: SurfaceResidual {{ surface: {wall:?} }}, sample: "
+    )) && read.contains("predicate: Some(\"carrier_on_surface_")
+        && read.contains("terminal_sliver: false")
+        && enclosure(read)
+            .is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite() && lo <= 0.0 && 0.0 <= hi)
+}
+
+/// The bounds of the one margin enclosure `read` reports, as its `Debug`
+/// form prints them: `margin: MarginDiag(Enclosure { lo: …, hi: …, `.
+fn enclosure(read: &str) -> Option<(f64, f64)> {
+    let (_, rest) = read.split_once("margin: MarginDiag(Enclosure { lo: ")?;
+    let (lo, rest) = rest.split_once(", hi: ")?;
+    let (hi, _) = rest.split_once(", ")?;
+    Some((lo.parse().ok()?, hi.parse().ok()?))
 }
 
 /// The verdict on `faces` of `body`.
