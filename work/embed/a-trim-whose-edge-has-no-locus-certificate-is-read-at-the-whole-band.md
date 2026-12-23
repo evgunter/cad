@@ -40,3 +40,9 @@ none, and the elbow's edge is on one. Spline faces stay at the band:
 **The tilted elbow still refuses.** At tilt 0.3 its first refusal (cap
 `1v1` against `3v1`) is gone, and it stops at cap `1v1` against `5v1`,
 `HeadFloor` at 1.1e-8, waiting on `embed/head-on-any-carrier`.
+
+**Cost.** Over the question's rows on two bodies of chart edges (`f64`,
+opt level 1, before and after): the circle elbows, 24 to 31 s either way,
+216 readings in 2.5 ms, the slowest 40 µs; the pinned corner, 0.43 to
+0.45 s before and 0.38 to 0.39 s after, 120 readings in 3.1 ms, the
+slowest 180 µs. None of them landed in the band's gap.
