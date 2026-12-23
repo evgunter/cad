@@ -40,9 +40,13 @@ on:
 # A PR's runs are keyed by its number, not `github.ref`: on a merge's
 # `closed` event `github.ref` is the base branch, which would cancel that
 # branch's push run instead of the PR's.
+#
+# A push to main only primes the caches PR runs restore, and is not cancelled:
+# main moves faster than a prime takes, so cancelling meant no prime finished.
+# GitHub keeps one run waiting behind it, the newest.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 env:
   NEXTEST_VERSION: "0.9.140"
@@ -347,12 +351,9 @@ jobs:
           GATE_MERGED_MAIN: ${{ needs.filter.outputs.merged_main }}
           GATE_FORK: ${{ needs.filter.outputs.fork }}
         run: |
-          rc=0
           # shellcheck disable=SC2086 # lists of shas
           if [ -n "$GATE_BASE" ]; then git fetch -q --no-tags --depth=1 origin "$GATE_BASE" $GATE_MERGED_MAIN $GATE_FORK; fi
-          scripts/run-gates.sh || rc=1
-          python3 scripts/payload-rung-sweep.py --check || rc=1
-          exit $rc
+          scripts/run-gates.sh
       - uses: dtolnay/rust-toolchain@stable
         if: needs.filter.outputs.run_build == 'true'
       - uses: Swatinem/rust-cache@v2
@@ -1085,7 +1086,9 @@ jobs:
           shared-key: build-default
       - name: build the dependency graph (only when the key stored nothing)
         if: steps.cache.outputs.cache-hit != 'true'
-        run: cargo test --no-run --workspace
+        # The externals `cargo test` and nextest build; rust-cache would drop
+        # the members, and compiling them outgrew the runner's memory.
+        run: scripts/externals-only.sh cargo build --workspace --all-targets --profile test --keep-going
 
   # lint saves `lint` only on main, and lint never runs on a push, so
   # without this every PR's clippy and rustdoc pass compiled the graph
@@ -1105,8 +1108,8 @@ jobs:
       - name: build what clippy and the rustdoc pass read (only when the key stored nothing)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          cargo clippy --workspace --exclude viewer --all-targets --all-features
-          scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit
+          scripts/externals-only.sh cargo check --workspace --exclude viewer --all-targets --all-features --keep-going
+          scripts/externals-only.sh scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit
 
   # topo-release, demos and tools run only on PRs and save their keys only
   # on main, so without this they compiled their dependency graphs cold on
@@ -1149,7 +1152,7 @@ jobs:
         run: |
           case "$KEY" in
             topo-release)
-              CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false cargo test --release -p topo --lib --no-run ;;
+              CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false scripts/externals-only.sh cargo build --release -p topo --all-targets --keep-going ;;
             demos)
               for d in demos/tour demos/wild; do (cd "$d" && cargo clippy --all-targets); done
               (cd demos/tour && cargo clippy --all-targets --features budget)

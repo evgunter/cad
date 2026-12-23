@@ -377,7 +377,7 @@ impl RunStanding {
                 // A family evaluated once per member built, as its members
                 // did: it lacks no value a reader reads.
                 // standing-read: admitted — `RunStanding::of` asks only whether a node built (a
-                // value, or a family evaluated once per member); the tree's re-read moves a
+                // value, or a family evaluated once per member); the graph's re-read moves a
                 // standing between failed and poisoned, never to or from a value, and the hover on
                 // a stand-in names its reader as the document says it
                 .filter(|&node| run.built(node).is_err())
@@ -904,6 +904,88 @@ pub fn repeats(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
     doc.repeats_source(placement)
 }
 
+/// **The body `node` stands on, where the picture draws it**: the body
+/// whose face the profile it is swept from is drawn on
+/// ([`pncad::document::DrawnOn`]), or, where something with one body has
+/// been made of that body since (a fillet, a union), what was made of it
+/// last. What was cut with it holds none of it ([`seatclass::keeps_matter`]),
+/// and a copy placed of it is another body, so neither is what was made of it.
+///
+/// `None` wherever that body is not itself drawn ([`Picture::of`]): it is
+/// drawn as its copies, or went into something through a copy, or was cut
+/// away, or `standing` leaves it without a value. The picture asked is the
+/// document's, whatever the person shows or hides over it: a body hidden to
+/// see behind it is still there to be joined, and one shown inside a union
+/// is still in that union.
+///
+/// `None` too for a node swept from no profile on a face, for one member of
+/// a family (the read does not say which drawn body it is), where the body
+/// went into several things or into one that leaves several, and where it
+/// is in `node` or in something made of `node` already.
+pub fn stands_on(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    node: RecipeNodeId,
+) -> Option<crate::nodes::DrawnBody> {
+    let rows = |at: RecipeNodeId, of: fn(pncad::document::OperandSlot) -> bool| {
+        doc.node(at)
+            .into_iter()
+            .flat_map(Node::operand_rows)
+            .filter(move |&(seat, _)| of(seat))
+            .flat_map(|(_, var)| doc.read_ports(var))
+    };
+    let on =
+        rows(node, |seat| seatclass::class(seat) == SeatClass::Shape).find_map(|(shape, _)| {
+            match doc.node(shape) {
+                Some(Node::Profile(profile)) => profile.on.as_ref(),
+                _ => None,
+            }
+        })?;
+    let VarDef::Pose(pncad::document::pose::PoseDef::FaceChart { face, .. }) =
+        doc.var(on.frame)?.def()
+    else {
+        return None;
+    };
+    let VarDef::Select(face) = doc.var(*face)?.def() else {
+        return None;
+    };
+    if face.body.is_indexed() {
+        return None;
+    }
+    let [mut under] = doc.read_ports(face.body.read)[..] else {
+        return None;
+    };
+    // What each made is downstream of what it read, so the walk ends.
+    loop {
+        let made: BTreeSet<RecipeNodeId> = doc
+            .ids()
+            .into_iter()
+            .filter(|&id| doc.node(id).is_some_and(|at| !at.makes_a_copy()))
+            .filter(|&id| rows(id, seatclass::keeps_matter).any(|read| read == under))
+            .collect();
+        match made.into_iter().collect::<Vec<_>>()[..] {
+            [] => break,
+            [only] => {
+                let body = doc.read_of_node(only)?;
+                if doc.var(body)?.kind() != VarKind::Body {
+                    return None;
+                }
+                under = doc.defined_by(body)?;
+            }
+            _ => return None,
+        }
+    }
+    let (at, port) = under;
+    let body = u32::from(port);
+    let drawn = !standing.lacks(at)
+        && Picture::of(doc, standing)
+            .drawn
+            .iter()
+            .any(|drawn| drawn.draws(at, body));
+    (drawn && !at_and_after(doc, [&node]).contains(&at))
+        .then(|| crate::nodes::DrawnBody::new(at, body))
+}
+
 /// **What `node` is built on**: everything it reads as a body, at any
 /// depth and in no order — down the [`SeatClass::Material`] seats
 /// alone — the walk stopping at each copy it reaches ([`copy_source`]).
@@ -1274,9 +1356,9 @@ fn repoint_offer_on(
 /// second half is its node's body 1. `None` for a variable no operation
 /// defines: a placement's piece ([`Doc::pick`]) is a piece of a copy,
 /// whose index among the bodies the copy draws the read does not say.
-pub fn read_body(doc: &Doc<ProfileProgram>, var: VarId) -> Option<crate::tree::DrawnBody> {
+pub fn read_body(doc: &Doc<ProfileProgram>, var: VarId) -> Option<crate::nodes::DrawnBody> {
     let (operation, port) = doc.defined_by(var)?;
-    Some(crate::tree::DrawnBody::new(operation, u32::from(port)))
+    Some(crate::nodes::DrawnBody::new(operation, u32::from(port)))
 }
 
 /// **The original body of `node`**: down the copies `node` is a copy of
@@ -1712,7 +1794,7 @@ pub fn drawn_space(
         [Some(space)] => Ok(*space),
         [None] | [] => Err(DrawnSpaceFault::NoSpace),
         _ => Err(DrawnSpaceFault::InSpaces(InSpaces {
-            node: crate::tree::Named::of(doc, node),
+            node: crate::nodes::Named::of(doc, node),
             spaces: spaces
                 .iter()
                 .flatten()
@@ -1738,7 +1820,7 @@ pub enum DrawnSpaceFault {
 #[derive(Debug, Clone, PartialEq)]
 pub struct InSpaces {
     /// The node, as the document held it.
-    pub node: crate::tree::Named,
+    pub node: crate::nodes::Named,
     /// The spaces it is drawn in, in id order, as the document held
     /// them.
     pub spaces: Vec<pncad::document::SpokenSpace>,
@@ -1766,14 +1848,14 @@ impl core::fmt::Display for InSpaces {
             .spaces
             .iter()
             .map(|space| {
-                crate::tree::said(
+                crate::nodes::said(
                     // docless-speaker: admitted — `InSpaces`' `Display`, its spaces already spoken
                     // by the document that raised it
                     &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
                 )
             })
             .collect();
-        let spaces = crate::tree::listed(&said);
+        let spaces = crate::nodes::listed(&said);
         write!(
             f,
             "{node} is drawn through copies in {spaces}, so it stands in no one space: pick \
