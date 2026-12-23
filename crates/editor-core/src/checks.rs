@@ -1609,7 +1609,7 @@ pub fn run_checks_at_rest_on<
                 document: doc.id(),
                 rows,
                 carried,
-                resolver: ev.resolver().cloned(),
+                resolver: ev.parts_as_read(),
                 tol,
                 at: report.findings.len(),
             });
@@ -1642,8 +1642,9 @@ pub struct DoorJob {
     /// The rows its parts owe their own doors, each once per part row,
     /// in its part's ids.
     carried: Vec<at_rest::CarriedCoincidenceRows>,
-    /// The resolver the report's evaluation crossed the seam with, so
-    /// the replay builds the same parts.
+    /// The parts the report's evaluation read
+    /// ([`Evaluation::parts_as_read`]), so the replay builds the same
+    /// ones whatever has become of their files.
     resolver: Option<std::sync::Arc<dyn crate::part::PartResolver>>,
     tol: Tol,
     /// Where its findings go among the report's.

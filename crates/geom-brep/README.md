@@ -1047,11 +1047,11 @@ is refused at the structural act that made the two faces adjacent, and
 a rung that cannot decide or a region that does not read refuses typed,
 naming the lane. The chart collapse and its fence are
 `docs/PCURVE-UNIFY-DESIGN.md`, not restated here. Volume and
-area read a face carrying a `General` pcurve through the trimmed
-quadrature lane (`crates/topo/src/props/quad_lane.rs`), and tessellation through the
-mesher's trimmed path; a rational `General` image refuses typed there,
-and the quadrature lane refuses a face under an image of more than
-1024 knot spans (`TRIM_IMAGE_SPANS`).
+area read a face carrying a `General` or a `Fitted` pcurve through the
+trimmed quadrature lane (`crates/topo/src/props/quad_lane.rs`), which charges each
+row's envelope, and tessellation through the mesher's trimmed path; a
+rational net image refuses typed there, and the quadrature lane refuses
+a face under an image of more than 1024 knot spans (`TRIM_IMAGE_SPANS`).
 
 ### Dispatch
 
@@ -2303,7 +2303,8 @@ closes its chart's full period refuses. (6) Curved tessellation
 meshes every non-planar face on the chart lane from its loops' stored
 pcurves, on every chart row (`mesh/src/trimmed.rs`, its chart scope),
 with certified chordal bounds from hull-bounded jets on a spline chart
-(`nurbs_cert.rs`), a fitted image refusing typed. (7) Mass properties on
+(`nurbs_cert.rs`), a fitted image read through the net its door
+admitted. (7) Mass properties on
 curved-cut faces are certified quadrature (C9, `props/quad/`):
 harmonic pcurve boundaries, polynomial and rational patch flux; a cone
 face needs none, its flux `apex·VA` and area `|axis·VA|/sin α` closed in

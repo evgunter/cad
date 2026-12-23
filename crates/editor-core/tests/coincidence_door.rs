@@ -2109,8 +2109,8 @@ fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, Na
 
 /// **What the door proves on the corpus**: every document's rows, by
 /// the rung that proved each or why none did, and what the door costs:
-/// the replay at `Sym` alone, and the whole door, whose difference is
-/// the discharge. A census for the PR that changes a rung, not a gate.
+/// the replay at `Sym` alone, of the rows' nodes and what they read, and
+/// the whole door, whose difference is the discharge. A census for the PR that changes a rung, not a gate.
 #[test]
 #[ignore = "a census: run in release with --nocapture"]
 fn census_the_door_over_the_corpus() {
@@ -2131,8 +2131,15 @@ fn census_the_door_over_the_corpus() {
                     ..editor_core::EvalOptions::default()
                 },
                 |opts| {
-                    let _: Evaluation<geom_core::Sym<f64>> = editor_core::evaluate(
+                    let mut read: Vec<RecipeNodeId> = Vec::new();
+                    for &(node, rows) in &nodes {
+                        for row in rows {
+                            read.extend(coincide::reads_of(&cd.doc, node, row));
+                        }
+                    }
+                    let _ = editor_core::eval::evaluate_reads::<geom_core::Sym<f64>>(
                         &cd.doc,
+                        &read,
                         None,
                         &editor_core::CancelToken::new(),
                         opts,
