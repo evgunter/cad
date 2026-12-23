@@ -3319,6 +3319,24 @@ pub fn replay_recording<T: ArcCarrierScalar>(
         .map(|closed| (closed.loop_, closed.structure))
 }
 
+/// **[`replay_recording`], reporting what the finished loop emitted**
+/// ([`PrefixEmission`]): each piece's start and carrier, after the close
+/// and any fillet it resolves at the seam. The one walk does all three.
+///
+/// # Errors
+///
+/// [`ReplayError`], exactly as [`replay`].
+pub fn replay_recording_emitting<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    tol: Tol,
+) -> Result<(ConstructedLoop<T>, ReplayStructure, PrefixEmission<T>), ReplayError<T>> {
+    let emitting = Emitting::default();
+    let guide = Guide::recording().emitting_into(emitting.clone());
+    let closed = drive::<T, ClosedLoop<T>>(steps, tol, guide)?;
+    let emitted = whole_emission(steps, &emitting, &closed);
+    Ok((closed.loop_, closed.structure, emitted))
+}
+
 /// What a replay answers.
 type Replaying<T> = Result<ConstructedLoop<T>, ReplayError<T>>;
 
@@ -3384,7 +3402,24 @@ pub fn replay_guided<T: ArcCarrierScalar>(
     structure: &ReplayStructure,
     tol: Tol,
 ) -> Result<ConstructedLoop<T>, ReplayError<T>> {
-    guided::<T, ClosedLoop<T>>(steps, structure, tol).map(|closed| closed.loop_)
+    guided::<T, ClosedLoop<T>>(steps, structure, tol, None).map(|closed| closed.loop_)
+}
+
+/// **[`replay_guided`], reporting what the finished loop emitted**, as
+/// [`replay_recording_emitting`] does.
+///
+/// # Errors
+///
+/// [`ReplayError`], exactly as [`replay_guided`].
+pub fn replay_guided_emitting<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    structure: &ReplayStructure,
+    tol: Tol,
+) -> Result<(ConstructedLoop<T>, PrefixEmission<T>), ReplayError<T>> {
+    let emitting = Emitting::default();
+    let closed = guided::<T, ClosedLoop<T>>(steps, structure, tol, Some(emitting.clone()))?;
+    let emitted = whole_emission(steps, &emitting, &closed);
+    Ok((closed.loop_, emitted))
 }
 
 /// [`replay_guided`]'s pass, finished as `F`: the drive under the
@@ -3394,9 +3429,15 @@ fn guided<T: ArcCarrierScalar, F: Finish<T>>(
     steps: &[Step<T>],
     structure: &ReplayStructure,
     tol: Tol,
+    emitting: Option<Emitting<T>>,
 ) -> Result<F, ReplayError<T>> {
     let want = structure.fillets.len();
-    let finished = drive::<T, F>(steps, tol, Guide::guided(structure.clone()))?;
+    let guide = Guide::guided(structure.clone());
+    let guide = match emitting {
+        Some(sink) => guide.emitting_into(sink),
+        None => guide,
+    };
+    let finished = drive::<T, F>(steps, tol, guide)?;
     let found = finished.structure();
     // Reaching FEWER resolutions than the record describes is not a
     // per-decision disagreement — no single predicate moved — so it is
@@ -3502,7 +3543,7 @@ pub fn replay_open_guided<T: ArcCarrierScalar>(
     structure: &ReplayStructure,
     tol: Tol,
 ) -> Result<PlanarChain<T>, ReplayError<T>> {
-    guided::<T, OpenPath<T>>(steps, structure, tol).map(|open| open.chain)
+    guided::<T, OpenPath<T>>(steps, structure, tol, None).map(|open| open.chain)
 }
 
 /// **Where a chain's prefix leaves the pen**: the tip's position, and
@@ -3691,28 +3732,52 @@ pub fn prefix_emission<T: ArcCarrierScalar>(
         },
         // A chain reports into the sink as it closes; a complete-loop
         // form mints no chain and draws every piece it names.
-        Walked::Closed { at, closed } => match (emitting.take(), steps[at].verb().is_loop_form()) {
-            (Some(pieces), false) => pieces,
-            (None, true) => closed
-                .structure
-                .pieces
-                .iter()
-                .zip(closed.loop_.vertices.iter().zip(&closed.loop_.segments))
-                .map(|(piece, (start, segment))| (*piece, PieceEmission::of(*start, *segment)))
-                .collect(),
-            (reported, form) => unreachable!(
-                "step {at} closed the loop: a chain reports as it closes and a complete-loop \
-                 form does not, yet the sink {} for a step that is {}a complete-loop form",
-                if reported.is_some() {
-                    "holds a report"
-                } else {
-                    "is empty"
-                },
-                if form { "" } else { "not " }
-            ),
-        },
+        Walked::Closed { at, closed } => closed_emission(&emitting, steps[at].verb(), &closed),
     };
     Ok(PrefixEmission { pieces })
+}
+
+/// What the loop `closed`, closed at a step of `verb`, emitted.
+fn closed_emission<T: Real>(
+    emitting: &Emitting<T>,
+    verb: Verb,
+    closed: &ClosedLoop<T>,
+) -> Emitted<T> {
+    match (emitting.take(), verb.is_loop_form()) {
+        (Some(pieces), false) => pieces,
+        (None, true) => closed
+            .structure
+            .pieces
+            .iter()
+            .zip(closed.loop_.vertices.iter().zip(&closed.loop_.segments))
+            .map(|(piece, (start, segment))| (*piece, PieceEmission::of(*start, *segment)))
+            .collect(),
+        (reported, form) => unreachable!(
+            "a step of {verb:?} closed the loop: a chain reports as it closes and a \
+             complete-loop form does not, yet the sink {} for a step that is {}a complete-loop \
+             form",
+            if reported.is_some() {
+                "holds a report"
+            } else {
+                "is empty"
+            },
+            if form { "" } else { "not " }
+        ),
+    }
+}
+
+/// What the whole of `steps`, which closed `closed`, emitted.
+fn whole_emission<T: Real>(
+    steps: &[Step<T>],
+    emitting: &Emitting<T>,
+    closed: &ClosedLoop<T>,
+) -> PrefixEmission<T> {
+    let Some(last) = steps.last() else {
+        unreachable!("an empty program closes no loop")
+    };
+    PrefixEmission {
+        pieces: closed_emission(emitting, last.verb(), closed),
+    }
 }
 
 /// Where a chain closing under an [`prefix_emission`] walk reports the

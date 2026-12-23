@@ -460,6 +460,8 @@ fn handed<P: crate::program::ProfilePayload>(
                 }),
             )
         }
+        // A line of a profile reads numbers alone.
+        Operand::Pose2(_) => Ok(Some(read.clone())),
         Operand::Pose(def) => {
             let mut fault = None;
             let def = def.try_map(
@@ -515,7 +517,9 @@ fn reaches_directly<P>(doc: &Doc<P>, dead: &Dead, var: VarId, sources: &mut Vec<
             }
             direct
         }
-        Some(VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_)) | None => false,
+        Some(VarDef::Free(_) | VarDef::Defined(_) | VarDef::Pose2(_) | VarDef::Index(_)) | None => {
+            false
+        }
     }
 }
 

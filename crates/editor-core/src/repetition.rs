@@ -310,6 +310,7 @@ impl<'d, P: crate::program::ProfilePayload> Reach<'d, P> {
             Some(
                 VarDef::Defined(_)
                 | VarDef::Pose(_)
+                | VarDef::Pose2(_)
                 | VarDef::Select(_)
                 | VarDef::Pick(_)
                 | VarDef::Source(_),

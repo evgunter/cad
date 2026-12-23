@@ -184,6 +184,7 @@ macro_rules! strict_map_section {
 /// the load puts it back.
 pub(crate) mod nodes {
     use super::*;
+    use crate::persist::older::NodeWire;
 
     pub(crate) fn serialize<P, S>(
         map: &BTreeMap<crate::RecipeNodeId, crate::Node<P>>,
@@ -203,23 +204,22 @@ pub(crate) mod nodes {
         out.end()
     }
 
-    pub(crate) fn deserialize<'de, P, D>(
+    /// The map as the file spells it ([`super::super::older::NodeWire`]).
+    pub(in crate::persist) fn deserialize<'de, D>(
         de: D,
-    ) -> Result<BTreeMap<crate::RecipeNodeId, crate::Node<P>>, D::Error>
+    ) -> Result<BTreeMap<crate::RecipeNodeId, NodeWire>, D::Error>
     where
-        P: Deserialize<'de>,
         D: Deserializer<'de>,
     {
-        let mut map: BTreeMap<crate::RecipeNodeId, crate::Node<P>> =
-            strict_map(de, "snapshot node")?;
-        if map.contains_key(&crate::RecipeNodeId::WORLD)
-            || map.values().any(|node| matches!(node, crate::Node::World))
-        {
+        let world = || NodeWire::Now(Box::new(crate::Node::World));
+        let is_world = |node: &NodeWire| matches!(node, NodeWire::Now(node) if matches!(**node, crate::Node::World));
+        let mut map: BTreeMap<crate::RecipeNodeId, NodeWire> = strict_map(de, "snapshot node")?;
+        if map.contains_key(&crate::RecipeNodeId::WORLD) || map.values().any(is_world) {
             return Err(serde::de::Error::custom(
                 "the world is not on the wire: every document holds it from its creation",
             ));
         }
-        map.insert(crate::RecipeNodeId::WORLD, crate::Node::World);
+        map.insert(crate::RecipeNodeId::WORLD, world());
         Ok(map)
     }
 }

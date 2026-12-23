@@ -27,7 +27,7 @@ use crate::eval::{Frame, NodeErrorKind, ValuePayload};
 use crate::expr::{VarEnv, eval_var};
 use crate::mate::PoseSymmetry;
 use crate::names;
-use crate::node::{Node, SlotId};
+use crate::node::Node;
 use crate::pose::{Carrier, PoseConstruction, PoseDef, PoseReadFault, PoseValue, RoleRead};
 use crate::program::ProfileProgram;
 use crate::var::{VarDef, VarId, VarKind};
@@ -375,6 +375,7 @@ fn eval_pose_as<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         VarDef::Pose(def) => definition(doc, results, slot, def, env, tol)?,
         VarDef::Free(_)
         | VarDef::Defined(_)
+        | VarDef::Pose2(_)
         | VarDef::Select(_)
         | VarDef::Pick(_)
         | VarDef::Source(_)
@@ -402,17 +403,16 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 ) -> Result<Posed<T>, NodeErrorKind> {
     let value = value_as(results, node, super::super::family::BODY)?;
     match (&value.payload, doc.node(node)) {
-        (_, Some(revolve @ Node::Revolve { profile, .. })) if port == 1 => {
+        (_, Some(revolve @ Node::Revolve { profile, axis, .. })) if port == 1 => {
             let at = super::super::read_at(doc, OperandSlot::Profile, *profile)?;
             let ValuePayload::Profile(drawn) =
                 &value_as(results, at, super::super::family::PROFILE)?.payload
             else {
                 return Err(NodeErrorKind::MissingInput { input: at });
             };
-            let vals = slots::eval_slots(revolve, env)
+            let vals = slots::eval_slots(doc, revolve, env)
                 .map_err(|(slot, source)| NodeErrorKind::Expr { slot, source })?;
-            let origin = super::slot_point2(&vals, SlotId::Origin);
-            let dir = super::heading(&vals, SlotId::AxisHeading);
+            let sweep::RevolveAxis { origin, dir } = super::revolve_axis(doc, *axis, drawn, &vals)?;
             // The sweep's own arithmetic (`sweep::revolve`'s authored
             // axis frame): the origin placed as a point, the direction
             // decided in the sketch and turned by the plane's frame, so
@@ -968,6 +968,14 @@ pub(crate) fn key_words<T: Decide>(
     use crate::eval::tag::pose as w;
     let mut out = Vec::new();
     for (place, (seat, var)) in node.operand_rows().into_iter().enumerate() {
+        if seat == OperandSlot::AxisLine {
+            if let Some((_, line)) = doc.axis_line(node) {
+                out.push(PoseWord::Tag(w::READ));
+                out.push(PoseWord::Count(place as u64));
+                line_words(doc, node, line, &mut out);
+            }
+            continue;
+        }
         let role = node.seat_role(seat);
         // A plain read's and a plain selection's key is upstream's and
         // the names'; a pose's reads, a role and a member read say more.
@@ -990,6 +998,69 @@ pub(crate) fn key_words<T: Decide>(
         walk(doc, (seat, var), &ports, env, nominal, &mut out)?;
     }
     Ok((!out.is_empty()).then_some(out))
+}
+
+/// **The words of the line a revolve turns about**
+/// ([`crate::eval::tag::line_arm`]). A piece is keyed by where its step is
+/// written and not by the step's id: the profile's content key holds the
+/// program and no id, so an edit that moves the id to another step moves
+/// this key.
+fn line_words<T>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    revolve: &Node<ProfileProgram>,
+    line: &crate::Pose2Def,
+    out: &mut Vec<PoseWord<T>>,
+) {
+    use crate::eval::tag::{line_arm as arm, pose as w};
+    use crate::names::PieceRole;
+    use crate::pose2::{Pose2Def, SketchAxis};
+    out.push(PoseWord::Tag(w::LINE));
+    let piece = match line {
+        Pose2Def::Moved { axis, .. } => {
+            out.push(PoseWord::Tag(match axis {
+                SketchAxis::X => arm::X,
+                SketchAxis::Y => arm::Y,
+            }));
+            return;
+        }
+        Pose2Def::Along { piece } => piece,
+    };
+    let written = revolve
+        .operand_rows()
+        .into_iter()
+        .find(|&(seat, _)| seat == OperandSlot::Profile)
+        .and_then(|(_, profile)| doc.operation_of(profile))
+        .and_then(|at| match doc.node(at) {
+            Some(Node::Profile(p)) => p.ids.iter().enumerate().find_map(|(loop_, steps)| {
+                let step = steps.iter().position(|&held| held == piece.step)?;
+                Some((loop_, step))
+            }),
+            _ => None,
+        });
+    let Some((loop_, step)) = written else {
+        out.push(PoseWord::Tag(arm::GONE));
+        return;
+    };
+    out.push(PoseWord::Tag(arm::ALONG));
+    let (role, k) = match piece.role {
+        PieceRole::Leg => (1, 0),
+        PieceRole::RunIn => (2, 0),
+        PieceRole::Arc => (3, 0),
+        PieceRole::RunOut => (4, 0),
+        PieceRole::Piece(k) => (5, u64::from(k)),
+    };
+    let head = [
+        loop_ as u64,
+        step as u64,
+        role,
+        k,
+        piece.member.len() as u64,
+    ];
+    out.extend(head.map(PoseWord::Count));
+    for &(index, k) in &piece.member {
+        let words = [u64::from(index.0.ordinal()), index.0.digest(), u64::from(k)];
+        out.extend(words.map(PoseWord::Count));
+    }
 }
 
 fn walk<T: Decide>(
@@ -1095,6 +1166,7 @@ fn walk<T: Decide>(
         Some(
             VarDef::Free(_)
             | VarDef::Defined(_)
+            | VarDef::Pose2(_)
             | VarDef::Pick(_)
             | VarDef::Source(_)
             | VarDef::Index(_),

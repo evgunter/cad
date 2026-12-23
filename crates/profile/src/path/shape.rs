@@ -383,6 +383,9 @@ pub struct ChainShape {
     pub schedule: Schedule,
     /// The tip's state before each step, in step order.
     pub entered: Vec<TipState>,
+    /// Per piece, whether it is straight: a line or a side a fillet
+    /// trims a line to, where every other is an arc.
+    pub straight: Vec<bool>,
 }
 
 impl ChainShape {
@@ -438,6 +441,8 @@ enum Pending {
 #[derive(Clone, Debug)]
 struct Walk {
     schedule: Schedule,
+    /// Per piece scheduled, whether it is straight.
+    straight: Vec<bool>,
     /// The step being walked.
     at: usize,
     /// The first step whose values bind the pen since the last fill.
@@ -468,6 +473,7 @@ impl Walk {
     fn new() -> Self {
         Self {
             schedule: Schedule::default(),
+            straight: Vec::new(),
             at: 0,
             since: 0,
             head: None,
@@ -507,10 +513,11 @@ impl Walk {
         );
     }
 
-    /// Fills `piece` at the current step, and settles the joint where
+    /// Fills `piece`, of kind `seg`, at the current step, and settles the joint where
     /// it starts; a chain's first piece's is the seam, settled at the
     /// close.
-    fn fill(&mut self, piece: Piece, continues: bool) {
+    fn fill(&mut self, piece: Piece, seg: Seg, continues: bool) {
+        self.straight.push(seg == Seg::Straight);
         let window = self.window();
         self.schedule.push(
             self.at,
@@ -541,7 +548,7 @@ impl Walk {
         self.first.get_or_insert(seg);
         let continues = along && seg == Seg::Straight && self.last == Some(Seg::Straight);
         self.last = Some(seg);
-        self.fill(piece, continues);
+        self.fill(piece, seg, continues);
     }
 
     fn leg(&mut self, step: usize, seg: Seg, along: bool) {
@@ -807,8 +814,12 @@ pub fn path_shape(steps: &[StepForm]) -> Result<ChainShape, ShapeFault> {
 
 fn shape_ending(steps: &[StepForm], end: End) -> Result<ChainShape, ShapeFault> {
     let mut entered = Vec::with_capacity(steps.len());
-    let schedule = walk_chain(steps, end, &mut entered)?;
-    Ok(ChainShape { schedule, entered })
+    let (schedule, straight) = walk_chain(steps, end, &mut entered)?;
+    Ok(ChainShape {
+        schedule,
+        entered,
+        straight,
+    })
 }
 
 /// **The tip's state before each step of `steps`, as far as
@@ -831,7 +842,7 @@ fn walk_chain(
     steps: &[StepForm],
     end: End,
     entered: &mut Vec<TipState>,
-) -> Result<Schedule, ShapeFault> {
+) -> Result<(Schedule, Vec<bool>), ShapeFault> {
     let mut walker = Walker::new();
     let walked = steps.iter().try_for_each(|&step| walker.step(step));
     entered.clone_from(&walker.entered);
@@ -888,8 +899,9 @@ impl Walker {
         Ok(())
     }
 
-    /// The schedule, where the walk ends `end`.
-    fn end(self, end: End) -> Result<Schedule, ShapeFault> {
+    /// The schedule, and whether each of its pieces is straight, where
+    /// the walk ends `end`.
+    fn end(self, end: End) -> Result<(Schedule, Vec<bool>), ShapeFault> {
         let ends = match end {
             End::Closed => self.state == TipState::Closed,
             End::Open => self.state == TipState::DirectedPoint,
@@ -901,7 +913,7 @@ impl Walker {
                 kind: ShapeFaultKind::Lattice { verb: None },
             });
         }
-        Ok(self.walk.schedule)
+        Ok((self.walk.schedule, self.walk.straight))
     }
 }
 
@@ -1068,12 +1080,14 @@ fn fused_leaves_no_open_fillet(walk: &Walk, state: TipState) -> Result<(), Order
 /// continues it.
 fn carrier(walk: &mut Walk, step: usize, pieces: u32, one_carrier: bool) -> TipState {
     let continues = one_carrier && pieces >= 2;
+    let seg = if one_carrier { Seg::Arc } else { Seg::Straight };
     for k in 0..pieces {
         walk.fill(
             Piece {
                 step,
                 role: PieceRole::Piece(k),
             },
+            seg,
             continues,
         );
     }

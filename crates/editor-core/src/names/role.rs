@@ -675,7 +675,7 @@ pub use profile::PieceRole;
 /// a role reads back as the variant it was written as.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(remote = "profile::PieceRole")]
-enum PieceRoleWire {
+pub(crate) enum PieceRoleWire {
     Leg,
     RunIn,
     Arc,

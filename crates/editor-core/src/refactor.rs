@@ -793,7 +793,7 @@ fn remap_with_selects(
     };
     let rd = |slot: crate::OperandSlot, var: VarId| match source.selection(var) {
         Some(select) => rd_output(slot, select.body.read).map(|_| var),
-        None if pose(var) => Ok(var),
+        None if pose(var) || pose2_def(source, var).is_some() => Ok(var),
         None if source.source(var).is_some() => sourced(slot, var),
         None if source.pick(var).is_some() => rd_body(slot, var).map(|_| var),
         None => rd_output(slot, var),
@@ -867,7 +867,42 @@ fn remap_with_selects(
             crate::var::Select::canonical(selection_kind(source, var), names),
         ))
     };
+    // A line crosses as the one an earlier reader carried, or written
+    // again: its piece at the step the carried profile's insert minted,
+    // its numbers re-pointed at the variables the target holds.
+    let relined = |slot, var, line: &crate::Pose2Def| {
+        let formula = |at: crate::LineMove, &scalar: &VarId| {
+            let written = doc_written(source, scalar, at.dimension());
+            mapped(slot, var, written)
+        };
+        let mut line = line.try_map(&mut |at, scalar| formula(at, scalar))?;
+        if let crate::Pose2Def::Along { piece } = &mut line {
+            let gone = RemapMiss::Read {
+                slot,
+                var,
+                output: false,
+            };
+            let member = |&(index, k): &(VarId, u32)| Some((*vars.map.get(&index)?, k));
+            let Some((&step, member)) = step_map
+                .get(&piece.step)
+                .zip(piece.member.iter().map(member).collect())
+            else {
+                return Err(gone);
+            };
+            piece.step = step;
+            piece.member = member;
+        }
+        Ok(crate::Operand::Pose2(Box::new(line)))
+    };
     for (slot, var) in node.operand_rows() {
+        if let Some(line) = pose2_def(source, var) {
+            let operand = match vars.map.get(&var) {
+                Some(&held) => crate::Operand::Var(held),
+                None => relined(slot, var, line)?,
+            };
+            selects.insert(var, operand);
+            continue;
+        }
         if pose(var) {
             // A pose crosses as the one an earlier reader carried, or as
             // its definition, each read in it carried as the read itself
@@ -1000,7 +1035,7 @@ fn name_selections(
                     .collect();
                 pairs.extend(inner.into_iter().rev());
             }
-            _ if source.selection(from).is_some() => {}
+            _ if source.selection(from).is_some() || pose2_def(source, from).is_some() => {}
             // A source or a pick carries what it reads in place: the
             // read under it stands for the one under the minted one.
             _ if source.source(from).is_some() || source.pick(from).is_some() => {
@@ -2228,6 +2263,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::ProductRead { .. }
             | EditError::SelectionNameKind { .. }
             | EditError::PoseShape { .. }
+            | EditError::AxisLine { .. }
             | EditError::IndexedRead { .. }
             | EditError::SetMembersOnNonList { .. }
             | EditError::SetLoftSectionsOnNonLoft { .. }
@@ -2699,13 +2735,11 @@ fn remap_node(
         },
         Node::Revolve {
             profile,
-            axis_through,
-            axis_heading,
+            axis,
             angle,
         } => Node::Revolve {
             profile: rd(crate::OperandSlot::Profile, *profile)?,
-            axis_through: *axis_through,
-            axis_heading: *axis_heading,
+            axis: rd(crate::OperandSlot::AxisLine, *axis)?,
             angle: *angle,
         },
         // A tube reads nothing: every field is carried.
@@ -2857,7 +2891,7 @@ fn remap_node(
 /// reads, and so is each pose and number that pose is defined over;
 /// the selections and outputs under it cross with their bodies.
 fn node_var_reads(doc: &ProfileDoc, node: &Node<ProfileProgram>) -> BTreeSet<VarId> {
-    let is_pose = |var: VarId| pose_def(doc, var).is_some();
+    let is_pose = |var: VarId| pose_def(doc, var).is_some() || pose2_def(doc, var).is_some();
     // A reader of a defined variable reads what its definition reads.
     let mut through: BTreeSet<VarId> = BTreeSet::new();
     let mut frontier: Vec<VarId> = node.exprs().into_iter().copied().collect();
@@ -3019,6 +3053,9 @@ impl<'s> VarCarry<'s> {
             }
             VarDef::Source(_) => {
                 unreachable!("a source crosses with its reader, minted by the target's insert")
+            }
+            VarDef::Pose2(_) => {
+                unreachable!("a line crosses with its reader, minted by the target's insert")
             }
             VarDef::Pose(_) => {
                 unreachable!("a pose crosses with its reader, minted by the target's insert")
@@ -4038,7 +4075,10 @@ pub fn split(
     // that reads it (`VarCarry`).
     let mut vars = VarCarry::new(doc);
     for id in doc.definition_order().into_iter().filter(|id| {
-        moving.contains(id) && pose_def(doc, *id).is_none() && doc.source(*id).is_none()
+        moving.contains(id)
+            && pose_def(doc, *id).is_none()
+            && pose2_def(doc, *id).is_none()
+            && doc.source(*id).is_none()
     }) {
         if let Some(name) = doc.var_name(id) {
             vars.declare(&mut part, id, name.clone())
@@ -4713,6 +4753,16 @@ fn rewritten_pose_with<P, E>(
     }
 }
 
+/// `var`'s definition, where `doc` holds it as a line of a profile.
+fn pose2_def<P>(doc: &Doc<P>, var: VarId) -> Option<&crate::Pose2Def> {
+    doc.var(var).and_then(|held| held.def().pose2())
+}
+
+/// What a reader of `var` at `dim` reads, as written ([`Doc::written`]).
+fn doc_written<P>(doc: &Doc<P>, var: VarId, dim: Dimension) -> Formula {
+    Formula::from(doc.written(&crate::Expr::var(var, dim)))
+}
+
 /// `var`'s definition, where `doc` holds it as a pose.
 fn pose_def<P>(doc: &Doc<P>, var: VarId) -> Option<&crate::pose::PoseDef> {
     doc.var(var).and_then(|held| held.def().pose())
@@ -4962,7 +5012,7 @@ pub fn inline(
         if part.source(id).is_some() {
             continue;
         }
-        if pose_def(&part, id).is_some() {
+        if pose_def(&part, id).is_some() || pose2_def(&part, id).is_some() {
             if !read.contains(&id) {
                 return Err(InlineError::UnreadPose {
                     var: part.spoken_var(id),

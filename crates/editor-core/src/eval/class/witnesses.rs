@@ -51,6 +51,7 @@ all_classes! {
     PathSweep,
     MissingInput,
     UnresolvedRead,
+    AxisPiece,
     SelectResolve,
     ToleranceConflict,
     ParamBox,
@@ -279,6 +280,13 @@ fn witness(class: C, tol: Tol) -> K {
         C::UnresolvedRead => K::UnresolvedRead {
             slot: crate::OperandSlot::Target,
             var: crate::VarId::new(3, 3),
+        },
+        C::AxisPiece => K::AxisPiece {
+            piece: crate::DrawnPiece {
+                step: crate::StepId::new(3, 3),
+                role: crate::names::PieceRole::Leg,
+                member: Vec::new(),
+            },
         },
         C::SelectResolve => K::SelectResolve {
             slot: crate::OperandSlot::Selection,

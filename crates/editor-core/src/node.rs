@@ -463,9 +463,6 @@ impl StepArg {
 )]
 #[serde(deny_unknown_fields)]
 pub enum SlotId {
-    /// A revolve's axis point component, in its profile's 2-D
-    /// coordinates (Length).
-    Origin(Axis3),
     /// An extrude's distance (Length).
     Distance,
     /// A fillet's constant blend radius (Length).
@@ -485,9 +482,11 @@ pub enum SlotId {
     ShellThickness,
     /// A revolve's sweep angle (Angle).
     RevolveAngle,
-    /// A revolve's axis heading: the angle of its axis line from the
-    /// profile's x axis, about the profile's normal (Angle).
-    AxisHeading,
+    /// A move of the line a revolve turns about, where that is one of
+    /// its profile's axes moved ([`crate::Pose2Def::Moved`]). The number
+    /// is the line's own, held by the variable the revolve reads, and
+    /// addressed at the revolve reading it ([`crate::Doc::slots`]).
+    AxisLine(crate::pose2::LineMove),
     /// A tube's MAJOR radius — the spine circle's radius, from the
     /// spine centre to the tube's own centreline (Length).
     ///
@@ -559,8 +558,7 @@ pub enum SlotId {
     VDegree,
     /// A path sweep's heading: the direction in the profile's plane,
     /// from the profile's x axis about its normal, of the path's left,
-    /// the side a counterclockwise turn bends toward (Angle), read as
-    /// [`SlotId::AxisHeading`] is.
+    /// the side a counterclockwise turn bends toward (Angle).
     Heading,
     /// An OPERAND field (D10: an operand is a read): the slot holds a
     /// read of a variable of [`crate::OperandSlot::kind`]'s kind, written
@@ -598,70 +596,6 @@ pub enum SlotId {
         /// Which of the step's arguments.
         arg: StepArg,
     },
-}
-
-/// A slot family whose members are the three COMPONENTS of one
-/// 3-vector — the vector-valued half of [`SlotId`], named once here so
-/// that a consumer wanting to treat `Origin(X)`, `Origin(Y)` and
-/// `Origin(Z)` as one quantity does not have to re-derive which
-/// variants those are.
-///
-/// **The reason this lives in the node vocabulary and not in a panel.**
-/// "These three slots are one vector" is a fact about the slot
-/// vocabulary (D5), on the same footing as [`SlotId::dimension`] and
-/// [`SlotId::is_structural`]: every component of a family shares a
-/// dimension, and the family is what an editor, a binding, or a
-/// recorded macro means when it says "the origin". A consumer that
-/// matched on `SlotId` itself would answer the question correctly
-/// today and then silently under-cover the next vector slot added; the
-/// exhaustive match in [`SlotId::component`] makes that addition a
-/// compile error instead.
-///
-/// **Nothing enumerates the families, and that is the design.** A
-/// consumer reaches a family from a slot ([`SlotId::component`]) and
-/// its slots back from the family ([`VectorSlot::slot`]); the one site
-/// that groups by family — the properties panel's `group_rows`
-/// (`crates/viewer/src/props.rs`) — walks the slots a node actually
-/// lists, so a family added here is grouped there without an edit. An
-/// array of every variant would not be a census of this declaration
-/// either: a family added to the enum reds [`VectorSlot::slot`] and
-/// [`VectorSlot::label`] and nothing else, so such a list compiles
-/// unchanged one family short of the enum it claims to hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum VectorSlot {
-    /// A revolve's axis point ([`SlotId::Origin`]).
-    Origin,
-}
-
-impl VectorSlot {
-    /// This family's slot for one axis — the inverse of
-    /// [`SlotId::component`], and total.
-    pub fn slot(self, axis: Axis3) -> SlotId {
-        match self {
-            Self::Origin => SlotId::Origin(axis),
-        }
-    }
-
-    /// The family as a prose noun — the one spelling a user-facing
-    /// rendering uses.
-    pub fn label(self) -> String {
-        match self {
-            Self::Origin => "origin".to_owned(),
-        }
-    }
-
-    /// The dimension every component of this family carries.
-    ///
-    /// Answered through [`SlotId::dimension`] rather than restated, so
-    /// the family cannot come to disagree with its own slots: the three
-    /// components share a dimension by construction (each family maps
-    /// to one `SlotId` arm, and that arm's dimension does not depend on
-    /// the axis).
-    pub fn dimension(self) -> Dimension {
-        self.slot(Axis3::X)
-            .dimension()
-            .unwrap_or_else(|| unreachable!("a vector family's components are scalar slots"))
-    }
 }
 
 /// **What dimension a node's slot takes in a document**
@@ -727,19 +661,17 @@ impl SlotId {
     /// slot, that one included.
     pub fn dimension(self) -> Option<Dimension> {
         Some(match self {
-            Self::Origin(_)
-            | Self::Distance
+            Self::Distance
             | Self::Radius
             | Self::ChamferDistance
             | Self::ShellThickness
             | Self::TubeMajorRadius
             | Self::TubeMinorRadius
             | Self::TubeWall => Dimension::Length,
-            Self::RevolveAngle
-            | Self::AxisHeading
-            | Self::Heading
-            | Self::TubeWindowStart
-            | Self::TubeWindowEnd => Dimension::Angle,
+            Self::RevolveAngle | Self::Heading | Self::TubeWindowStart | Self::TubeWindowEnd => {
+                Dimension::Angle
+            }
+            Self::AxisLine(moved) => moved.dimension(),
             Self::VDegree | Self::Index { .. } => Dimension::Count,
             Self::StationSlide { .. } => Dimension::Length,
             Self::StationSpin { .. } => Dimension::Angle,
@@ -802,23 +734,18 @@ impl SlotId {
     /// A prose label — the one spelling a user-facing rendering uses,
     /// so a slot never reaches a reader as `Debug`.
     ///
-    /// It exists for the same reason [`Axis3::label`] and
-    /// [`VectorSlot::label`] do, and it is the outermost of the three:
-    /// a component reads as its family plus its axis, and a profile
-    /// slot as its address plus its role. A panel that spelled these
+    /// It exists for the same reason [`Axis3::label`] does: a profile
+    /// slot reads as its address plus its role. A panel that spelled these
     /// itself would be a second naming of the vocabulary, drifting from
     /// it silently.
     pub fn label(self) -> String {
-        if let Some((family, axis)) = self.component() {
-            return format!("{} {}", family.label(), axis.label());
-        }
         match self {
             Self::Distance => "distance".to_owned(),
             Self::Radius => "radius".to_owned(),
             Self::ChamferDistance => "chamfer distance".to_owned(),
             Self::ShellThickness => "shell thickness".to_owned(),
             Self::RevolveAngle => "revolve angle".to_owned(),
-            Self::AxisHeading => "axis heading".to_owned(),
+            Self::AxisLine(moved) => moved.label().to_owned(),
             Self::TubeMajorRadius => "tube major radius".to_owned(),
             Self::TubeMinorRadius => "tube minor radius".to_owned(),
             Self::TubeWindowStart => "tube window start".to_owned(),
@@ -840,45 +767,6 @@ impl SlotId {
             Self::ValueSpin { .. } => String::from("spin value"),
             Self::ClearanceBound(end) => format!("{} bound", end.label()),
             Self::Bound => String::from("bound"),
-            // Every component variant answered above.
-            Self::Origin(_) => self.component().map_or_else(
-                || String::from("component"),
-                |(family, axis)| format!("{} {}", family.label(), axis.label()),
-            ),
-        }
-    }
-
-    /// The 3-vector family this slot is a component of, and which
-    /// component — `None` for a scalar slot.
-    ///
-    /// The match is EXHAUSTIVE on purpose (see [`VectorSlot`]): a slot
-    /// variant added to this enum has to answer here, so a new vector
-    /// family cannot reach a consumer as three unrelated scalars.
-    pub fn component(self) -> Option<(VectorSlot, Axis3)> {
-        match self {
-            Self::Origin(axis) => Some((VectorSlot::Origin, axis)),
-            Self::Distance
-            | Self::Radius
-            | Self::ChamferDistance
-            | Self::ShellThickness
-            | Self::RevolveAngle
-            | Self::AxisHeading
-            | Self::TubeMajorRadius
-            | Self::TubeMinorRadius
-            | Self::TubeWindowStart
-            | Self::TubeWindowEnd
-            | Self::TubeWall
-            | Self::VDegree
-            | Self::Heading
-            | Self::Operand(_)
-            | Self::Index { .. }
-            | Self::Profile { .. }
-            | Self::StationSlide { .. }
-            | Self::StationSpin { .. }
-            | Self::ValueSlide { .. }
-            | Self::ValueSpin { .. }
-            | Self::ClearanceBound(_)
-            | Self::Bound => None,
         }
     }
 
@@ -1664,30 +1552,28 @@ pub enum Node<P, S: Slot = crate::VarId> {
     },
     /// Revolve an upstream profile about an axis in its own plane.
     ///
-    /// # The axis is written in the profile's own plane
+    /// # The axis is a line of the profile
     ///
-    /// The axis of revolution is a line in the profile's 2-D axes,
-    /// through a point at two lengths and along a heading, and its lift
-    /// to 3-D is the node's `axis` output. A revolve's axis has to lie in
-    /// the profile's plane, and a 3-D axis would make that a coincidence
-    /// the evaluator checks, a tolerance decision on a direction
-    /// residual that classifies a tilt in-plane at one model scale and
-    /// not another (the audit's F15 row). Two lengths and an angle in
-    /// the plane cannot leave it, and a heading cannot be a zero
-    /// direction: both errors are unrepresentable rather than checked,
-    /// and every axis a revolve could legally take is expressible here.
+    /// The revolve turns its profile about one line of it, an `Axis2`
+    /// read: the line along one of its straight pieces, which follows
+    /// the piece, or its x or y axis moved ([`crate::Pose2Def`]). Its
+    /// lift to 3-D is the node's `axis` output. A revolve's axis has to
+    /// lie in the profile's plane, and a 3-D axis would make that a
+    /// coincidence the evaluator checks, a tolerance decision on a
+    /// direction residual that classifies a tilt in-plane at one model
+    /// scale and not another (the audit's F15 row). A line of the
+    /// profile cannot leave the plane and has no zero direction: both
+    /// errors are unrepresentable rather than checked.
+    ///
+    /// The revolve holds no number for its axis. The angle is signed, so
+    /// the way it turns is stored once: a negative angle turns the other
+    /// way.
     Revolve {
         /// The profile node revolved.
         profile: S::Read,
-        /// A point on the axis, in the profile's 2-D coordinates —
-        /// Length, [`SlotId::Origin`]`(X | Y)`. There is no `Z` slot:
-        /// the third coordinate of a point in a plane is not a number
-        /// somebody may type.
-        axis_through: [S; 2],
-        /// The axis's heading from the profile's x axis, about its
-        /// normal — Angle, [`SlotId::AxisHeading`]: `0` is along x and
-        /// `turn/4` along y.
-        axis_heading: S,
+        /// The line it turns about, a line of `profile`
+        /// ([`crate::OperandSlot::AxisLine`]).
+        axis: S::Read,
         /// Sweep angle ([`SlotId::RevolveAngle`]).
         angle: S,
     },
@@ -2141,34 +2027,6 @@ impl Axis3 {
     }
 }
 
-/// The rows of a vector of expressions stored in [`Axis3::ALL`] order:
-/// component `ax` carries the slot `$slot(ax)`, for any family `$slot`
-/// names — a variant, or a closure over a placement step's index. A pair authored in a
-/// sketch frame's 2-D coordinates yields `X` and `Y` alone, because a
-/// point in a plane has two components and `Z` names none of them.
-/// [`axis_arity`] holds the vector to two or three components, so the
-/// zip cannot drop one.
-macro_rules! axis_rows {
-    ($slot:expr, $v:expr, $out:expr) => {{
-        let v = $v;
-        axis_arity(&*v);
-        for (ax, e) in Axis3::ALL.into_iter().zip(v) {
-            $out.push(($slot(ax), e));
-        }
-    }};
-}
-
-/// Compiles for an array of two or three components and nothing else:
-/// the vectors [`axis_rows`] pairs with [`Axis3::ALL`].
-const fn axis_arity<E, const N: usize>(_: &[E; N]) {
-    const {
-        assert!(
-            N == 2 || N == 3,
-            "an axis vector has two or three components"
-        )
-    }
-}
-
 /// The rows both tube kinds share: the reference direction, the two
 /// radii, then whatever the window carries ([`window_rows`]). The
 /// hollow kind appends its wall after them.
@@ -2278,19 +2136,13 @@ macro_rules! node_rows {
                 selection: _,
             } => $out.push((S::ChamferDistance, distance)),
             Node::Shell { thickness, open: _ } => $out.push((S::ShellThickness, thickness)),
-            // X and Y only: the profile's plane supplies the third
-            // coordinate, and a slot for it would be a number nobody
-            // may set.
+            // A moved axis's numbers are the line's, not the node's
+            // (`Doc::slots`).
             Node::Revolve {
                 profile: _,
-                axis_through,
-                axis_heading,
+                axis: _,
                 angle,
-            } => {
-                axis_rows!(S::Origin, axis_through, $out);
-                $out.push((S::AxisHeading, axis_heading));
-                $out.push((S::RevolveAngle, angle));
-            }
+            } => $out.push((S::RevolveAngle, angle)),
             Node::Tube {
                 major_radius,
                 minor_radius,
@@ -2520,10 +2372,9 @@ impl<P> Node<P> {
             } => vec![(O::Profile, *profile)],
             Node::Revolve {
                 profile,
-                axis_through: _,
-                axis_heading: _,
+                axis,
                 angle: _,
-            } => vec![(O::Profile, *profile)],
+            } => vec![(O::Profile, *profile), (O::AxisLine, *axis)],
             Node::Tube { .. } | Node::HollowTube { .. } => Vec::new(),
             Node::Loft {
                 first,
@@ -2626,10 +2477,9 @@ impl<P> Node<P> {
             } => vec![(O::Profile, profile)],
             Node::Revolve {
                 profile,
-                axis_through: _,
-                axis_heading: _,
+                axis,
                 angle: _,
-            } => vec![(O::Profile, profile)],
+            } => vec![(O::Profile, profile), (O::AxisLine, axis)],
             Node::Tube { .. } | Node::HollowTube { .. } => Vec::new(),
             Node::Loft {
                 first,
@@ -3089,13 +2939,11 @@ impl<P, S: Slot> Node<P, S> {
             },
             Node::Revolve {
                 profile,
-                axis_through,
-                axis_heading,
+                axis,
                 angle,
             } => Node::Revolve {
                 profile: read(O::Profile, profile)?,
-                axis_through: map_array(axis_through, f)?,
-                axis_heading: f(axis_heading)?,
+                axis: read(O::AxisLine, axis)?,
                 angle: f(angle)?,
             },
             Node::Tube {
@@ -3451,7 +3299,8 @@ impl<P: crate::program::ProfilePayload> Node<P> {
     /// caller rebuilding a document checks the first and compares the
     /// ids for the second. An anonymous selection or pose an operand
     /// reads is written as the definition it is
-    /// ([`crate::Operand::Select`], [`crate::Operand::Pose`]).
+    /// ([`crate::Operand::Select`], [`crate::Operand::Pose`],
+    /// [`crate::Operand::Pose2`]).
     #[must_use]
     pub fn written(&self, doc: &crate::Doc<P>) -> Node<P::Authored, crate::Formula> {
         self.authored_with(

@@ -1187,6 +1187,8 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProfilePartition {
     pieces: std::collections::BTreeSet<crate::ProfileEdgeRef>,
+    /// The straight ones among `pieces`: every other is an arc.
+    straight: std::collections::BTreeSet<crate::ProfileEdgeRef>,
     walls: std::collections::BTreeSet<crate::PieceRun>,
     corners: std::collections::BTreeSet<crate::ProfileVertexRef>,
     /// The steps of each block ([`LoopProgram::Each`]), with the index
@@ -1195,13 +1197,22 @@ pub struct ProfilePartition {
     blocks: std::collections::BTreeMap<StepId, VarId>,
 }
 
+/// One piece a program's walk schedules ([`ProfileProgram::structure`]).
+struct Drawn {
+    piece: crate::ProfileEdgeRef,
+    /// Whether it continues the one before it by construction (the last,
+    /// for the first).
+    continues: bool,
+    /// Whether it is straight.
+    straight: bool,
+}
+
 impl ProfilePartition {
-    /// One loop's pieces, in drawing order, each with whether it
-    /// continues the one before it (the last, for the first).
-    fn add_loop(&mut self, drawn: &[(crate::ProfileEdgeRef, bool)]) {
+    /// One loop's pieces, in drawing order.
+    fn add_loop(&mut self, drawn: &[Drawn]) {
         let n = drawn.len();
-        let whole = n >= 2 && drawn.iter().all(|&(_, on)| on);
-        let starts: Vec<usize> = (0..n).filter(|&k| whole || !drawn[k].1).collect();
+        let whole = n >= 2 && drawn.iter().all(|d| d.continues);
+        let starts: Vec<usize> = (0..n).filter(|&k| whole || !drawn[k].continues).collect();
         for (i, &first) in starts.iter().enumerate() {
             let end = starts.get(i + 1).copied().unwrap_or(starts[0] + n);
             let mut run: Vec<usize> = (first..end).map(|k| k % n).collect();
@@ -1210,12 +1221,25 @@ impl ProfilePartition {
             // piece after the start vertex.
             run.sort_unstable();
             self.walls.extend(crate::PieceRun::new(
-                run.into_iter().map(|k| drawn[k].0.clone()).collect(),
+                run.into_iter().map(|k| drawn[k].piece.clone()).collect(),
             ));
-            self.corners.insert(drawn[first].0.start());
+            self.corners.insert(drawn[first].piece.start());
         }
+        self.pieces.extend(drawn.iter().map(|d| d.piece.clone()));
+        let straight = drawn.iter().filter(|d| d.straight);
+        self.straight.extend(straight.map(|d| d.piece.clone()));
+    }
+
+    /// **Whether `piece`, one this partition holds, is straight**: `None`
+    /// for a piece it does not hold ([`Self::denotes`]).
+    pub(crate) fn straight(&self, piece: &crate::pose2::DrawnPiece) -> Option<bool> {
+        let written = self.written(&crate::names::Referent::Piece(piece.clone().into()))?;
+        let crate::names::Referent::Piece(bare) = written else {
+            unreachable!("a piece is written as a piece")
+        };
         self.pieces
-            .extend(drawn.iter().map(|(piece, _)| piece.clone()));
+            .contains(&bare)
+            .then(|| self.straight.contains(&bare))
     }
 
     /// Whether this partition holds what `referent` denotes. A piece
@@ -3629,7 +3653,7 @@ impl ProfileProgram {
         Ok(self
             .drawn()?
             .into_iter()
-            .map(|drawn| drawn.into_iter().map(|(piece, _)| piece).collect())
+            .map(|drawn| drawn.into_iter().map(|d| d.piece).collect())
             .collect())
     }
 
@@ -3656,10 +3680,9 @@ impl ProfileProgram {
     }
 
     /// Per kernel loop, the pieces its walk's schedule fills, in drawing
-    /// order, each with whether it continues the one before by
-    /// construction, spelled with the id of the written step that owns
-    /// it and the member that step is drawn at.
-    fn drawn(&self) -> Result<Vec<Vec<(crate::ProfileEdgeRef, bool)>>, ProgramRefusal> {
+    /// order ([`Drawn`]), spelled with the id of the written step that
+    /// owns it and the member that step is drawn at.
+    fn drawn(&self) -> Result<Vec<Vec<Drawn>>, ProgramRefusal> {
         if !self.carries_step_ids() {
             return Err(ProgramRefusal::Unminted);
         }
@@ -3673,12 +3696,17 @@ impl ProfileProgram {
                 shape
                     .pieces()
                     .into_iter()
-                    .map(|p| crate::ProfileEdgeRef::Piece {
-                        step: ids[at.written_step(p.step) as usize],
-                        role: p.role,
-                        member: at.member_of_step(p.step).clone(),
-                    })
                     .zip(shape.continues())
+                    .zip(&shape.straight)
+                    .map(|((p, continues), &straight)| Drawn {
+                        piece: crate::ProfileEdgeRef::Piece {
+                            step: ids[at.written_step(p.step) as usize],
+                            role: p.role,
+                            member: at.member_of_step(p.step).clone(),
+                        },
+                        continues,
+                        straight,
+                    })
                     .collect()
             })
             .collect())

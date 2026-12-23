@@ -1456,6 +1456,14 @@ impl<'a> Speaker<'a> {
                 out.append(self.operand(&body.read));
                 Ok(())
             }
+            Operand::Pose2(def) => match &**def {
+                crate::Pose2Def::Along { piece } => {
+                    write!(out, "the line along a {} of the profile", piece.role)
+                }
+                crate::Pose2Def::Moved { axis, .. } => {
+                    write!(out, "the profile's {} moved", axis.label())
+                }
+            },
             Operand::Pick { placement, of } => {
                 match of.as_slice() {
                     [piece] => {

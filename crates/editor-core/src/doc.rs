@@ -1274,6 +1274,8 @@ impl<P> Doc<P> {
                 .reads()
                 .into_iter()
                 .find_map(|(_, read, _, _)| self.operand_space(read)),
+            // A line of a profile is in the profile's coordinates.
+            crate::Operand::Pose2(_) => None,
         }
     }
 
@@ -1517,6 +1519,10 @@ impl<P> Doc<P> {
                 out.extend(def.scalars().into_iter().map(|(_, &s)| s));
                 return out;
             }
+            // A line along a piece reads the piece, which is no variable.
+            Some(VarDef::Pose2(def)) => {
+                return def.scalars().into_iter().map(|(_, &s)| s).collect();
+            }
             Some(VarDef::Free(_) | VarDef::Output { .. }) | None => {}
         }
         reads.into_iter().map(|(read, _)| read).collect()
@@ -1542,7 +1548,13 @@ impl<P> Doc<P> {
             // is a definition cycle (VR3).
             if !matches!(
                 self.vars.get(&ids[at]).map(Var::def),
-                Some(VarDef::Defined(_) | VarDef::Pose(_) | VarDef::Index(_) | VarDef::Source(_))
+                Some(
+                    VarDef::Defined(_)
+                        | VarDef::Pose(_)
+                        | VarDef::Pose2(_)
+                        | VarDef::Index(_)
+                        | VarDef::Source(_)
+                )
             ) {
                 continue;
             }
@@ -1619,25 +1631,36 @@ impl<P> Doc<P> {
 
     /// **The one slot reading `var`**: the node and the slot whose
     /// expression reads it, where nothing else of the document does.
-    /// `None` where two seats read it, or its one reader is an operand
-    /// row, a definition or the product.
+    /// A number of a line of a profile is a slot of the one node reading
+    /// the line ([`Self::slots`]). `None` where two seats read it, or its
+    /// one reader is an operand row, another definition or the product.
     #[must_use]
     pub fn the_slot_reading(&self, var: VarId) -> Option<(RecipeNodeId, crate::SlotId)>
     where
         P: crate::program::ProfilePayload,
     {
-        let mut sites = self.read_sites().filter(|site| site.read() == var);
-        let (
-            Some(ReadSite::Node {
-                node, seat: None, ..
-            }),
-            None,
-        ) = (sites.next(), sites.next())
-        else {
-            return None;
+        let only = |var: VarId| {
+            let mut sites = self.read_sites().filter(|site| site.read() == var);
+            sites.next().filter(|_| sites.next().is_none())
         };
-        let slots = self.node(node)?.slots();
-        let slot = slots
+        let node = match only(var)? {
+            ReadSite::Node {
+                node, seat: None, ..
+            } => node,
+            ReadSite::Definition { var: line, .. }
+                if self.vars.get(&line)?.def().pose2().is_some() =>
+            {
+                match only(line)? {
+                    ReadSite::Node { node, .. } => node,
+                    ReadSite::Definition { .. } | ReadSite::Product { .. } => return None,
+                }
+            }
+            ReadSite::Node { .. } | ReadSite::Definition { .. } | ReadSite::Product { .. } => {
+                return None;
+            }
+        };
+        let slot = self
+            .slots(node)
             .into_iter()
             .find(|&slot| self.slot(node, slot) == Some(var))?;
         Some((node, slot))
@@ -1926,7 +1949,7 @@ impl<P> Doc<P> {
             // measured length is as observed as the length.
             if !matches!(
                 self.vars.get(&id).map(Var::def),
-                Some(VarDef::Defined(_) | VarDef::Pose(_))
+                Some(VarDef::Defined(_) | VarDef::Pose(_) | VarDef::Pose2(_))
             ) {
                 continue;
             }
@@ -2458,6 +2481,15 @@ impl<P> Doc<P> {
                 let Ok(written) = written;
                 crate::Operand::Pose(Box::new(written))
             }
+            Some(VarDef::Pose2(def)) => {
+                let written = def.try_map(&mut |at, &scalar| {
+                    Ok::<_, core::convert::Infallible>(crate::Formula::from(
+                        self.written(&crate::Expr::var(scalar, at.dimension())),
+                    ))
+                });
+                let Ok(written) = written;
+                crate::Operand::Pose2(Box::new(written))
+            }
             // An anonymous source is its placement's own, written in place
             // as a selection is: its read as written, a further source in
             // place too where it is anonymous. A chain that repeats (which
@@ -2543,7 +2575,9 @@ impl<P> Doc<P> {
                 }
                 None
             }
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => None,
+            // A line of a profile is read only by a node that reads the
+            // profile, which is the read that reaches it.
+            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Pose2(_) | VarDef::Index(_) => None,
         };
         if let Some(at) = at
             && !out.contains(&at)
@@ -2576,6 +2610,9 @@ impl<P> Doc<P> {
                 .reads()
                 .into_iter()
                 .find_map(|(_, &read, _, _)| self.unresolved_read(read)),
+            // A line is whole in its definition: a piece its profile no
+            // longer draws is the evaluation's refusal to name.
+            VarDef::Pose2(_) => None,
             VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => Some(var),
         }
     }
@@ -3572,8 +3609,50 @@ impl<P> Doc<P> {
         }
     }
 
+    /// **Every slot of `node` a number is written at**, in the order a
+    /// reader lists them: the numbers of the line it turns about, where
+    /// that is one of its profile's axes moved
+    /// ([`SlotId::AxisLine`]), then its own ([`Node::slots`]). A line two
+    /// nodes read is one variable, so writing its number at either moves
+    /// both. None for a node the document does not hold.
+    pub fn slots(&self, node: RecipeNodeId) -> Vec<SlotId>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.nodes.get(&node).map_or_else(Vec::new, |held| {
+            self.slot_rows(held)
+                .into_iter()
+                .map(|(slot, _)| slot)
+                .collect()
+        })
+    }
+
+    /// [`Self::slots`] of `node`, each with the variable it reads.
+    pub(crate) fn slot_rows<'d>(&'d self, node: &'d Node<P>) -> Vec<(SlotId, &'d VarId)>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let line = self.axis_line(node);
+        line.into_iter()
+            .flat_map(|(_, def)| def.scalars())
+            .map(|(at, var)| (SlotId::AxisLine(at), var))
+            .chain(node.rows())
+            .collect()
+    }
+
+    /// **The line `node` turns its profile about**: the variable, and the
+    /// line it defines. `None` for a node that reads no line, or a line
+    /// the document does not hold.
+    pub fn axis_line(&self, node: &Node<P>) -> Option<(VarId, &crate::pose2::Pose2Def)> {
+        let Node::Revolve { axis, .. } = node else {
+            return None;
+        };
+        Some((*axis, self.vars.get(axis)?.def().pose2()?))
+    }
+
     /// **The variable a node's slot reads** (VARIABLES-DESIGN VR4): an
-    /// expression slot's variable, or an operand's read; `None` if the
+    /// expression slot's variable, an operand's read, or the number of
+    /// the line it turns about ([`Self::slots`]); `None` if the
     /// node is gone or does not carry the slot.
     pub fn slot(&self, node: RecipeNodeId, slot: SlotId) -> Option<VarId>
     where
@@ -3585,6 +3664,12 @@ impl<P> Doc<P> {
                 .operand_rows()
                 .into_iter()
                 .find_map(|(there, read)| (there == at).then_some(read)),
+            SlotId::AxisLine(at) => {
+                let (_, line) = self.axis_line(node)?;
+                line.scalars()
+                    .into_iter()
+                    .find_map(|(there, &var)| (there == at).then_some(var))
+            }
             slot => node.expr(slot).copied(),
         }
     }
@@ -3742,6 +3827,7 @@ impl<P> Doc<P> {
                 crate::VarDef::Output { .. }
                 | crate::VarDef::Select(_)
                 | crate::VarDef::Pose(_)
+                | crate::VarDef::Pose2(_)
                 | crate::VarDef::Pick(_)
                 | crate::VarDef::Source(_)
                 | crate::VarDef::Index(_) => None,
@@ -4465,7 +4551,8 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             VarDef::Source(_) => self.var(self.doc.source_root(var)?),
             // A pose is in the first space it reaches.
             VarDef::Pose(_) => self.reached_all([var]).first().copied(),
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => None,
+            // A line stands in its profile's coordinates, in no space.
+            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Pose2(_) | VarDef::Index(_) => None,
         }
     }
 

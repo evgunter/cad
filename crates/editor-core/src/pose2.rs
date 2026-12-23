@@ -1,0 +1,423 @@
+//! **A line of a profile** (DESIGN `[variables.poses]`, PATHS-DESIGN
+//! §1b): the definition of an `Axis2` variable
+//! ([`crate::VarDef::Pose2`]), in its profile's own coordinates.
+//!
+//! It is one of two things: the line along a straight piece, which
+//! follows the piece, or the profile's x or y axis moved by two slides
+//! and a spin. A revolve reads one whole ([`crate::Node::Revolve`]).
+//!
+//! A line is scoped to its profile, as a selection is to its body. It is
+//! stored with no profile: a piece names its own by its step's id, and
+//! an axis is that of the profile its reader reads. [`Doc::line_fault`]
+//! is the one check of a revolve's line against its profile, asked at
+//! the edit door and at the load door.
+
+use crate::doc::Doc;
+use crate::expr::Dimension;
+use crate::names::{MemberAt, PieceRole, ProfileEdgeRef};
+use crate::node::{Node, RecipeNodeId, StepId};
+use crate::program::ProfilePayload;
+use crate::var::VarId;
+
+/// **A 2-D pose definition**, its scalars held as `S`: a variable each
+/// as stored, a formula as an edit writes it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Pose2Def<S = VarId> {
+    /// **The line along a straight piece**: through where the piece
+    /// starts, along its ray. A read of the piece and not a copy, so it
+    /// is where the piece is at each evaluation.
+    Along {
+        /// The piece.
+        piece: DrawnPiece,
+    },
+    /// **An axis of the profile, moved**: slid along the profile's x and
+    /// y axes, and spun counterclockwise about the point it was slid to.
+    /// With no moves it is the axis itself.
+    Moved {
+        /// The axis moved.
+        axis: SketchAxis,
+        /// How far along x and along y (Length).
+        slides: [S; 2],
+        /// The turn (Angle).
+        spin: S,
+    },
+}
+
+/// One of a profile's own two axes.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum SketchAxis {
+    /// The x axis.
+    X,
+    /// The y axis.
+    Y,
+}
+
+impl SketchAxis {
+    /// The axis as a reader says it.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::X => "x axis",
+            Self::Y => "y axis",
+        }
+    }
+}
+
+/// **One piece an author drew**, by what made it: the arm
+/// [`ProfileEdgeRef::Piece`] of a profile edge, alone.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DrawnPiece {
+    /// The step's minted id.
+    pub step: StepId,
+    /// Which of the step's pieces.
+    #[serde(with = "crate::names::PieceRoleWire")]
+    pub role: PieceRole,
+    /// Which member of the block enclosing the step drew it; empty
+    /// outside any block, and then absent from the wire.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub member: MemberAt,
+}
+
+impl core::fmt::Debug for DrawnPiece {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        ProfileEdgeRef::from(self.clone()).fmt(f)
+    }
+}
+
+impl From<DrawnPiece> for ProfileEdgeRef {
+    fn from(piece: DrawnPiece) -> Self {
+        let DrawnPiece { step, role, member } = piece;
+        Self::Piece { step, role, member }
+    }
+}
+
+impl ProfileEdgeRef {
+    /// The piece an author drew, or `None` for a kernel-built section's.
+    #[must_use]
+    pub fn drawn(&self) -> Option<DrawnPiece> {
+        match self {
+            Self::Piece { step, role, member } => Some(DrawnPiece {
+                step: *step,
+                role: *role,
+                member: member.clone(),
+            }),
+            Self::Section { .. } => None,
+        }
+    }
+}
+
+/// **One move of a line of a profile** ([`Pose2Def::Moved`]), the
+/// address of its number: a slot of the revolve reading the line
+/// ([`crate::SlotId::AxisLine`]).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum LineMove {
+    /// The slide along the profile's x axis (Length).
+    SlideX,
+    /// The slide along the profile's y axis (Length).
+    SlideY,
+    /// The turn, counterclockwise (Angle).
+    Spin,
+}
+
+impl LineMove {
+    /// Every move, in the order a reader lists them.
+    pub const ALL: [Self; 3] = [Self::SlideX, Self::SlideY, Self::Spin];
+
+    /// The dimension its number is read at.
+    #[must_use]
+    pub fn dimension(self) -> Dimension {
+        match self {
+            Self::SlideX | Self::SlideY => Dimension::Length,
+            Self::Spin => Dimension::Angle,
+        }
+    }
+
+    /// The move as a reader says it, of the axis it moves.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SlideX => "axis slide x",
+            Self::SlideY => "axis slide y",
+            Self::Spin => "axis spin",
+        }
+    }
+}
+
+impl<S> Pose2Def<S> {
+    /// The line along `piece`.
+    #[must_use]
+    pub fn along(piece: DrawnPiece) -> Self {
+        Self::Along { piece }
+    }
+
+    /// `axis` slid by `slides` and turned by `spin`.
+    #[must_use]
+    pub fn moved(axis: SketchAxis, slides: [S; 2], spin: S) -> Self {
+        Self::Moved { axis, slides, spin }
+    }
+
+    /// The kind this definition defines.
+    #[must_use]
+    pub fn kind(&self) -> crate::VarKind {
+        match self {
+            Self::Along { .. } | Self::Moved { .. } => crate::VarKind::Axis2,
+        }
+    }
+
+    /// The piece it reads, for a line along one.
+    #[must_use]
+    pub fn piece(&self) -> Option<&DrawnPiece> {
+        match self {
+            Self::Along { piece } => Some(piece),
+            Self::Moved { .. } => None,
+        }
+    }
+
+    /// Every number it holds, in [`LineMove::ALL`]'s order; none for a
+    /// line along a piece.
+    #[must_use]
+    pub fn scalars(&self) -> Vec<(LineMove, &S)> {
+        match self {
+            Self::Along { .. } => Vec::new(),
+            Self::Moved { slides, spin, .. } => LineMove::ALL
+                .into_iter()
+                .zip(slides.iter().chain([spin]))
+                .collect(),
+        }
+    }
+
+    /// The number at `at`, writable; `None` for a line along a piece.
+    pub(crate) fn scalar_mut(&mut self, at: LineMove) -> Option<&mut S> {
+        match self {
+            Self::Along { .. } => None,
+            Self::Moved { slides, spin, .. } => Some(match at {
+                LineMove::SlideX => &mut slides[0],
+                LineMove::SlideY => &mut slides[1],
+                LineMove::Spin => spin,
+            }),
+        }
+    }
+
+    /// **This definition with each number through `f`**, its axis or its
+    /// piece kept.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s first refusal.
+    pub fn try_map<S2, E>(
+        &self,
+        f: &mut impl FnMut(LineMove, &S) -> Result<S2, E>,
+    ) -> Result<Pose2Def<S2>, E> {
+        Ok(match self {
+            Self::Along { piece } => Pose2Def::Along {
+                piece: piece.clone(),
+            },
+            Self::Moved {
+                axis,
+                slides: [x, y],
+                spin,
+            } => Pose2Def::Moved {
+                axis: *axis,
+                slides: [f(LineMove::SlideX, x)?, f(LineMove::SlideY, y)?],
+                spin: f(LineMove::Spin, spin)?,
+            },
+        })
+    }
+}
+
+/// **Why a line is no axis of the revolve reading it**, decided from the
+/// document alone ([`Doc::line_fault`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LineFault {
+    /// The line runs along a piece of another profile than the one the
+    /// revolve turns, or stands in another's coordinates: a line is
+    /// scoped to its profile.
+    OtherProfile {
+        /// The profile the line is of.
+        of: RecipeNodeId,
+    },
+    /// The piece's step draws no such piece.
+    NoSuchPiece {
+        /// The piece.
+        piece: DrawnPiece,
+    },
+    /// The piece is an arc, which has no line along it.
+    Arc {
+        /// The piece.
+        piece: DrawnPiece,
+    },
+    /// The document's mint log does not hold the piece's step.
+    Unminted {
+        /// The step.
+        step: StepId,
+    },
+    /// A move's variable is of another kind than the move's number, or
+    /// the document's mint log does not hold it (a file's fault, never a
+    /// door's).
+    Scalar {
+        /// The move.
+        at: LineMove,
+        /// The variable.
+        var: VarId,
+        /// Its kind, `None` where the log does not hold it.
+        found: Option<crate::VarKind>,
+    },
+}
+
+impl LineFault {
+    /// What to do about it, where the fault itself says no way out.
+    pub(crate) fn recourse(&self) -> &'static str {
+        match self {
+            Self::OtherProfile { .. } => {
+                "turn about a line of the profile being turned: one of its straight pieces, or \
+                 its x or y axis moved"
+            }
+            Self::NoSuchPiece { .. } | Self::Arc { .. } | Self::Unminted { .. } => {
+                "name a straight piece that the profile draws, or its x or y axis moved"
+            }
+            Self::Scalar { .. } => "write the slides as lengths and the spin as an angle",
+        }
+    }
+}
+
+impl crate::Say for LineFault {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
+        match self {
+            Self::OtherProfile { of } => crate::say!(
+                f,
+                "it is a line of ",
+                by.node(*of),
+                ", which is not the profile being turned"
+            ),
+            Self::NoSuchPiece { piece } => write!(
+                f,
+                "the step it reads draws no {} in the profile being turned",
+                piece.role
+            ),
+            Self::Arc { piece } => write!(
+                f,
+                "the {} it runs along is an arc, and only a straight piece has a line along it",
+                piece.role
+            ),
+            Self::Unminted { .. } => {
+                f.write_str("it reads a step that the document's mint log does not hold")
+            }
+            Self::Scalar {
+                at,
+                found: Some(found),
+                ..
+            } => write!(
+                f,
+                "its {} holds {} {found}, where {} {} is read",
+                at.label(),
+                crate::sentence::article(&found.to_string()),
+                crate::sentence::article(&at.dimension().to_string()),
+                at.dimension()
+            ),
+            Self::Scalar { at, var, .. } => crate::say!(
+                f,
+                "its ",
+                at.label(),
+                " reads ",
+                by.said_var(*var),
+                ", which the document's mint log does not hold"
+            ),
+        }
+    }
+}
+
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for LineFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
+    }
+}
+
+impl<P: ProfilePayload> Doc<P> {
+    /// **What is wrong with the line `def` whoever reads it**: a piece of
+    /// a step the document never minted, or a move holding another kind
+    /// than its number's. A variable or a step the document minted and no
+    /// longer holds is legal: its reader is unresolved, refused at
+    /// evaluation (VR7).
+    pub(crate) fn line_shape_fault(&self, def: &Pose2Def) -> Option<LineFault> {
+        if let Some(piece) = def.piece()
+            && !self.mint.has_step(piece.step)
+        {
+            return Some(LineFault::Unminted { step: piece.step });
+        }
+        def.scalars().into_iter().find_map(|(at, &var)| {
+            let found = match self.var(var) {
+                None if self.mint.has_var(var) => return None,
+                held => held.map(crate::Var::kind),
+            };
+            let holds = found.is_some_and(|kind| kind.dimension() == Some(at.dimension()));
+            (!holds).then_some(LineFault::Scalar { at, var, found })
+        })
+    }
+
+    /// **Why the line `node` turns its profile about is no line of that
+    /// profile**: `None` for a node that reads no line, one that turns
+    /// about a line of its own profile, and one with a read the document
+    /// no longer resolves, which evaluation refuses. No value moves it, so
+    /// the edit door and the load door both ask it.
+    ///
+    /// A line is scoped to its profile (DESIGN `[variables.poses]`): a
+    /// piece is of the profile holding its step, and an axis is of the
+    /// profile the line's readers read, which are one profile.
+    pub(crate) fn line_fault(&self, id: RecipeNodeId, node: &Node<P>) -> Option<LineFault> {
+        let Node::Revolve { profile, axis, .. } = node else {
+            return None;
+        };
+        let (_, line) = self.axis_line(node)?;
+        let turned = self.operation_of(*profile)?;
+        let Some(piece) = line.piece() else {
+            let of = self.nodes.iter().find_map(|(&at, other)| match other {
+                Node::Revolve {
+                    profile,
+                    axis: read,
+                    ..
+                } if at != id && read == axis => {
+                    self.operation_of(*profile).filter(|&of| of != turned)
+                }
+                _ => None,
+            })?;
+            return Some(LineFault::OtherProfile { of });
+        };
+        let of = self.profile_of_step(piece.step)?;
+        if of != turned {
+            return Some(LineFault::OtherProfile { of });
+        }
+        let Some(Node::Profile(payload)) = self.nodes.get(&of) else {
+            unreachable!("a step is held by the profile found holding it")
+        };
+        // A program that draws nothing is refused as a program.
+        match payload.partition().ok()?.straight(piece) {
+            None => Some(LineFault::NoSuchPiece {
+                piece: piece.clone(),
+            }),
+            Some(false) => Some(LineFault::Arc {
+                piece: piece.clone(),
+            }),
+            Some(true) => None,
+        }
+    }
+
+    /// The profile whose program holds the step `step`, if one does.
+    fn profile_of_step(&self, step: StepId) -> Option<RecipeNodeId> {
+        self.nodes.iter().find_map(|(&id, node)| match node {
+            Node::Profile(p) | Node::Path(p) => p
+                .step_ids()?
+                .iter()
+                .flatten()
+                .any(|&held| held == step)
+                .then_some(id),
+            _ => None,
+        })
+    }
+}
