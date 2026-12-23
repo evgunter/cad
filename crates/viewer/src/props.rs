@@ -274,30 +274,118 @@ impl SlotValue {
     }
 }
 
-/// **The drag tick of a field holding a value of `dimension`**, in
-/// CANONICAL units (metres, radians) — the one home of how far a pixel
-/// of drag moves a field, and of the whole-number rule. `None` is a
-/// field whose dimension is not chosen yet: a bare number.
+/// **How far one arrow key moves a field holding a value of
+/// `dimension`**, in CANONICAL units (metres, radians). `None` is a
+/// field whose dimension is not chosen yet: a bare number. A drag moves
+/// by [`Scrub`], which is scaled to the value.
 ///
 /// A tick per dimension and not one number, because the useful range
-/// of a field is its dimension's: half a millimetre per pixel is a
-/// good length tick, and at 0.0005 rad a full turn is twelve thousand
-/// pixels of drag.
-pub const fn drag_tick(dimension: Option<Dimension>) -> f64 {
+/// of a field is its dimension's.
+pub const fn arrow_tick(dimension: Option<Dimension>) -> f64 {
     match dimension {
         // Half a millimetre.
         Some(Dimension::Length) => 0.0005,
-        // A third of a degree: a full turn is a few hundred pixels.
+        // A third of a degree.
         Some(Dimension::Angle) => 0.005,
         // A direction or a normal component, whose useful range is
-        // about [-1, 1]: a hundredth spans it in one gesture.
+        // about [-1, 1].
         Some(Dimension::Scalar) | None => 0.01,
-        // One. A count holds whole numbers, and a field steps by its
-        // tick: an arrow key adds one tick and rounds, so an integer
-        // field at a tick below a half stays where it was, and a float
-        // field dragged below one lands between integers.
+        // One. A count holds whole numbers: an arrow key adds one tick
+        // and rounds, so an integer field at a tick below a half stays
+        // where it was.
         Some(Dimension::Count) => 1.0,
     }
+}
+
+/// The share of a value one point of drag moves it by, so that a
+/// hundred points double it, or take it to nothing.
+const SCRUB_SHARE: f64 = 0.01;
+
+/// **How a drag moves a number field**, fixed when the drag starts, in
+/// the field's unit: [`SCRUB_SHARE`] of the value a point, so a 3 mm
+/// wall and an 80 mm plate each move at a rate that suits them, landing
+/// on round numbers of the unit ([`Self::landed`]).
+///
+/// Fixed at the start rather than read off the value as it moves: a
+/// rate that followed the value would shrink on the way to zero and
+/// never pass it, and a drag out and back would not come back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scrub {
+    /// What one point of drag adds, in the field's unit.
+    pub per_point: f64,
+    /// The power of ten of the field's unit a drag lands on.
+    step: i32,
+    /// Whether the field holds whole numbers, which no finer step lands
+    /// between.
+    whole: bool,
+}
+
+impl Scrub {
+    /// The drag of a field holding `value` of `dimension`, written in
+    /// `unit`.
+    ///
+    /// **A value of zero says nothing of its own scale**, so a drag from
+    /// it is scaled to what it is about: a length by `reach`, the
+    /// distance in metres from the middle of the picture to its edge
+    /// (`None` where nothing is drawn yet), so a hundred points take it
+    /// there; an angle by a quarter turn, and a bare number by one.
+    ///
+    /// A count moves by one in ten points at the least, and lands on
+    /// whole numbers.
+    pub fn of(value: f64, dimension: Dimension, unit: Option<UnitDef>, reach: Option<f64>) -> Self {
+        let whole = dimension == Dimension::Count;
+        let about = match dimension {
+            _ if value != 0.0 => value.abs(),
+            Dimension::Length => {
+                shown_in(unit, reach.unwrap_or(crate::sketch::NOTHING_DRAWN)).abs()
+            }
+            Dimension::Angle => shown_in(unit, core::f64::consts::FRAC_PI_2),
+            Dimension::Scalar | Dimension::Count => 1.0,
+        };
+        let least = if whole { 0.1 } else { f64::MIN_POSITIVE };
+        let per_point = (about * SCRUB_SHARE).clamp(least, f64::MAX);
+        // The least power of ten that is at least half of what a point
+        // adds: a point moves the value two steps at the most.
+        let step = (per_point * 0.5).log10().ceil() as i32;
+        Self {
+            per_point,
+            step: if whole { 0 } else { step },
+            whole,
+        }
+    }
+
+    /// **`value` at the nearest round number of the field's unit**: a
+    /// multiple of the drag's power of ten, or of a tenth of it where the
+    /// drag is `fine` (egui's own slow drag, with Shift). Formed by one
+    /// whole number and one power of ten, so it is spelled with no float
+    /// noise after it.
+    pub fn landed(self, value: f64, fine: bool) -> f64 {
+        round_at(value, self.step - i32::from(fine && !self.whole))
+    }
+}
+
+/// **`value` at the nearest multiple of ten to the `power`**, the float
+/// nearest that decimal; `value` itself where the multiple is out of a
+/// float's exact whole numbers.
+pub fn round_at(value: f64, power: i32) -> f64 {
+    // Every power of ten up to here is a float exactly.
+    const EXACT: i32 = 22;
+    // Past here every float is a whole number.
+    const WHOLE: f64 = 9_007_199_254_740_992.0;
+    if power.abs() > EXACT {
+        return value;
+    }
+    let ten = 10.0_f64.powi(power.abs());
+    let (count, back): (f64, fn(f64, f64) -> f64) = if power < 0 {
+        (value * ten, |count, ten| count / ten)
+    } else {
+        (value / ten, |count, ten| count * ten)
+    };
+    if !count.is_finite() || count.abs() >= WHOLE {
+        return value;
+    }
+    // A negative that rounds to nothing is nothing, and not `-0`.
+    back(count.round(), ten) + 0.0
 }
 
 /// Every unit a value of `dimension` may be written in, read off the

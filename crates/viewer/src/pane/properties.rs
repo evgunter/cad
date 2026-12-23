@@ -1397,8 +1397,8 @@ impl ViewerBehavior<'_> {
     /// `thickness * 2` is a parse refusal at best and a DIFFERENT
     /// variable at worst.
     ///
-    /// The number is shown in the unit the slot is WRITTEN in, scrubbed
-    /// at a tick in that same unit, and authored back through the same
+    /// The number is shown in the unit the slot is WRITTEN in, dragged
+    /// to round numbers of that same unit, and authored back through the same
     /// factor ([`FieldWriting`], the text door's one-multiply
     /// semantics), the unit said after the number
     /// ([`FieldShowing::unit`]): the field is where the unit is read,
@@ -3120,7 +3120,7 @@ const EDIT_DOOR_SEPARATOR: &str = "·";
 /// types them onto `ops`.
 ///
 /// A LENGTH field written in the working notation — so the conversion
-/// and the drag tick are the panel's own ([`FieldWriting`]) and the
+/// and the drag's rate are the panel's own ([`FieldWriting`]) and the
 /// probe reads in the unit every other value nobody wrote reads in.
 /// Three components of one frame, one writing.
 fn free_move_probe(

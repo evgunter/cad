@@ -3590,6 +3590,10 @@ impl eframe::App for ViewerApp {
         // says.
         let mut notation = self.session.notation();
         let failed_rows = self.session.failed_rows();
+        crate::widgets::Scrubbing::picture_reaches(
+            ui.ctx(),
+            self.camera.distance() * pncad::geom_core::Real::tan(self.camera.fov_y() * 0.5),
+        );
         // **The tiles stand on the chrome's own ground.** `no_frame`
         // alone gives the panes no background at all, which does not
         // leave them transparent onto something sensible: it leaves

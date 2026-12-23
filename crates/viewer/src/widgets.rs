@@ -551,7 +551,9 @@ pub(crate) fn number_text(value: f64) -> String {
     props::FieldNumber::bare(value).text(value)
 }
 
-/// **Every numeric field in the chrome**, dragged at `speed` per pixel.
+/// **Every numeric field in the chrome**, written as `writing` says: an
+/// arrow key moves it by the writing's tick, and a drag by a share of
+/// the value it starts from ([`props::Scrub`]).
 ///
 /// One constructor rather than an `egui::DragValue::new` at each site,
 /// because the text is one decision about all of them rather than a
@@ -606,7 +608,7 @@ pub(crate) fn number_text(value: f64) -> String {
 /// anywhere in the crate outside this file.
 pub(crate) fn number_field<Num: egui::emath::Numeric>(
     value: &mut Num,
-    speed: f64,
+    writing: FieldWriting,
     over: props::FieldNumber,
 ) -> NumberField<'_> {
     // The text this frame's field rendered, taken from the formatter
@@ -615,8 +617,25 @@ pub(crate) fn number_field<Num: egui::emath::Numeric>(
     // second call here could disagree with the one the field used.
     let rendered = std::rc::Rc::new(core::cell::RefCell::new(String::new()));
     let parsed = std::rc::Rc::clone(&rendered);
-    let drag = egui::DragValue::new(value)
-        .speed(speed)
+    let started = value.to_f64();
+    // Where a drag's number lands, while one is on this field.
+    let landing: Landing = std::rc::Rc::default();
+    let lands = std::rc::Rc::clone(&landing);
+    let mut drag = egui::DragValue::from_get_set(move |moved| {
+        if let Some(moved) = moved {
+            *value = Num::from_f64(
+                lands
+                    .get()
+                    .map_or(moved, |(scrub, fine)| scrub.landed(moved, fine)),
+            );
+        }
+        value.to_f64()
+    });
+    if Num::INTEGRAL {
+        drag = drag.max_decimals(0).range(Num::MIN..=Num::MAX);
+    }
+    let drag = drag
+        .speed(writing.tick)
         .custom_parser(move |text| {
             if props::echoed(text, &parsed.borrow()) {
                 return None;
@@ -631,6 +650,7 @@ pub(crate) fn number_field<Num: egui::emath::Numeric>(
         });
     NumberField {
         drag,
+        scrubbed: (started, writing, landing),
         prefix: String::new(),
         rendered,
         room: None,
@@ -673,6 +693,9 @@ pub(crate) const FIELD_GLYPHS: usize = 12;
 /// text the hover says.
 pub(crate) struct NumberField<'a> {
     drag: egui::DragValue<'a>,
+    /// The number the field opened on, how it is written, and where the
+    /// field's setter reads the drag on it.
+    scrubbed: (f64, FieldWriting, Landing),
     prefix: String,
     rendered: std::rc::Rc<core::cell::RefCell<String>>,
     /// The room the field is drawn in, where it is not the one its
@@ -685,6 +708,65 @@ pub(crate) struct NumberField<'a> {
     /// Whether the field's value takes a number as it is typed, which is
     /// egui's own way ([`Self::update_while_editing`]).
     live: bool,
+}
+
+/// The drag on a field and whether it is a fine one ([`props::Scrub::landed`]),
+/// set as the field is drawn and read by its setter; `None` where no
+/// drag is on it.
+type Landing = std::rc::Rc<core::cell::Cell<Option<(props::Scrub, bool)>>>;
+
+/// **The drag on a value field, as it started**: the pointer drags one
+/// field at a time.
+#[derive(Clone, Copy)]
+pub(crate) struct Scrubbing {
+    field: egui::Id,
+    scrub: props::Scrub,
+}
+
+impl Scrubbing {
+    /// Where the drag is kept.
+    fn slot() -> egui::Id {
+        egui::Id::new("the_field_dragged")
+    }
+
+    /// Where [`Self::picture_reaches`] keeps its distance.
+    fn reach() -> egui::Id {
+        egui::Id::new("what_the_picture_shows")
+    }
+
+    /// **Tell the frame's fields how far the picture reaches**, in metres
+    /// from its middle to its edge: what a drag of a length from zero is
+    /// scaled to ([`props::Scrub::of`]).
+    pub(crate) fn picture_reaches(ctx: &egui::Context, metres: f64) {
+        ctx.data_mut(|data| data.insert_temp(Self::reach(), metres));
+    }
+
+    /// **The drag on the field `id`**, as it was when it started, and
+    /// `None` where none is on it. The first pass of a drag reads it off
+    /// `value`, the number the field holds then.
+    fn on(
+        ctx: &egui::Context,
+        id: egui::Id,
+        (value, writing): (f64, FieldWriting),
+    ) -> Option<props::Scrub> {
+        let held = ctx
+            .data(|data| data.get_temp::<Self>(Self::slot()))
+            .filter(|held| held.field == id);
+        if !ctx.is_being_dragged(id) {
+            if held.is_some() {
+                ctx.data_mut(|data| data.remove::<Self>(Self::slot()));
+            }
+            return None;
+        }
+        let held = held.unwrap_or_else(|| {
+            let reach = ctx.data(|data| data.get_temp::<f64>(Self::reach()));
+            let scrub = props::Scrub::of(value, writing.dimension, writing.unit, reach);
+            let started = Self { field: id, scrub };
+            ctx.data_mut(|data| data.insert_temp(Self::slot(), started));
+            started
+        });
+        Some(held.scrub)
+    }
 }
 
 /// **The text a value field's open edit holds and nothing took**, under
@@ -812,7 +894,8 @@ impl<'a> NumberField<'a> {
 impl egui::Widget for NumberField<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let Self {
-            drag,
+            mut drag,
+            scrubbed: (value, writing, landing),
             prefix,
             rendered,
             room,
@@ -832,6 +915,12 @@ impl egui::Widget for NumberField<'_> {
             ui.clip_rect()
                 .intersect(bounds.expand2(egui::vec2(0.0, 1.0e4))),
         );
+        // The id the field is about to take.
+        let id = child.next_auto_id();
+        if let Some(scrub) = Scrubbing::on(ui.ctx(), id, (value, writing)) {
+            drag = drag.speed(scrub.per_point);
+            landing.set(Some((scrub, ui.input(|input| input.modifiers.shift_only()))));
+        }
         let mut response = child.add(drag);
         if response.has_focus() {
             let id = response.id;
@@ -1197,7 +1286,7 @@ pub(crate) struct FieldVocabulary<Number, Text> {
 ///
 /// Facts about one field rather than arguments, because they are one
 /// answer: what the field is written in decides both the number it
-/// displays and the tick it scrubs at, and the dimension decides what
+/// displays and how it is dragged, and the dimension decides what
 /// a number read out of it becomes.
 #[derive(Clone, Debug)]
 pub(crate) struct FieldShowing {
@@ -1396,7 +1485,7 @@ pub(crate) fn slot_field_key(node: RecipeNodeId, slot: pncad::document::SlotId) 
 /// spelled once.
 ///
 /// `writing` is how the field is written (`crate::forms::FieldWriting`
-/// — the notation it shows and authors in, and the tick it scrubs at),
+/// — the notation it shows and authors in, and how it is dragged),
 /// `showing` is the number it holds IN that notation, `fixed` is a
 /// text it shows instead of a number, and `source` is the text a
 /// keyboard edit opens on where that is not what the field shows (a
@@ -1572,7 +1661,7 @@ pub(crate) fn value_field_ops<Op>(
         head: (head, shortened),
         room,
     } = FieldHead::fit(ui, &said, &value, room);
-    let mut field = number_field(&mut number, writing.tick, over)
+    let mut field = number_field(&mut number, writing, over)
         .in_room(room)
         .prefix(format!("{head} "));
     if said.expression.is_some() {
@@ -1811,9 +1900,9 @@ pub(crate) fn vec3_row_ops(
 ) {
     let [x, y, z] = components;
     let [ox, oy, oz] = over;
-    let row = ui.add(number_field(x, writing.tick, ox))
-        | ui.add(number_field(y, writing.tick, oy))
-        | ui.add(number_field(z, writing.tick, oz));
+    let row = ui.add(number_field(x, writing, ox))
+        | ui.add(number_field(y, writing, oy))
+        | ui.add(number_field(z, writing, oz));
     drag_ops(&row, *components, gesture, typed, ops);
 }
 
@@ -1890,7 +1979,7 @@ pub(crate) fn named_field(
             return None;
         }
     };
-    let mut field = number_field(&mut written, writing.tick, over);
+    let mut field = number_field(&mut written, writing, over);
     if !name.is_empty() {
         field = field.prefix(format!("{name} "));
     }
@@ -1905,11 +1994,11 @@ pub(crate) fn named_field(
 }
 
 /// **A whole-number field** — an index, an instance, a subdivision
-/// count — at a count's tick ([`props::drag_tick`]), so a form's
-/// count steps the way the panel's does.
+/// count — that steps and drags the way the panel's counts do.
 pub(crate) fn count_field<Num: egui::emath::Numeric>(value: &mut Num) -> NumberField<'_> {
     let over = props::FieldNumber::bare(value.to_f64());
-    number_field(value, props::drag_tick(Some(Dimension::Count)), over)
+    let writing = FieldWriting::of(Dimension::Count, None, props::Notation::CANONICAL);
+    number_field(value, writing, over)
 }
 
 /// **What a step row's fields draw for each argument** — the seam
@@ -3644,7 +3733,7 @@ mod tests {
                         // `a_drag_on_another_field_cannot_steer_the_open_one`).
                         for (axis, component) in mm.iter_mut().enumerate() {
                             let over = crate::props::FieldNumber::bare(*component);
-                            let widget = ui.add(number_field(component, 0.5, over));
+                            let widget = ui.add(number_field(component, FieldWriting::millimetres(), over));
                             let slot = SlotId::Origin(Axis3::ALL[axis]);
                             drag_gesture_ops(
                                 &widget,
@@ -4343,7 +4432,7 @@ mod field_tests {
                 *rect = match built {
                     Built::Door => {
                         let over = crate::props::FieldNumber::bare(*value);
-                        ui.add(number_field(value, 0.5, over)).rect
+                        ui.add(number_field(value, FieldWriting::millimetres(), over)).rect
                     }
                     Built::Bare => ui.add(egui::DragValue::new(value).speed(0.5)).rect,
                     Built::Named => {
@@ -4439,6 +4528,42 @@ mod field_tests {
                  {} — the text it showed was not the value it held",
                 field.value
             );
+        }
+    }
+
+    /// **A drag moves a field by a share of the value it started on, and
+    /// lands on round numbers of the unit**: a hundred points right
+    /// double it whatever its size, ten add a tenth of it, and back to where it started is the
+    /// value it had. Red at a fixed rate, where 3 would read 53.
+    #[test]
+    fn a_drag_moves_a_field_by_a_share_of_its_value() {
+        for (start, ten, hundred) in [
+            (3.0, 3.3, 6.0),
+            (80.0, 88.0, 160.0),
+            (0.3, 0.33, 0.6),
+            (-80.0, -72.0, 0.0),
+            (2000.0, 2200.0, 4000.0),
+        ] {
+            for (points, want) in [(10.0, ten), (100.0, hundred), (0.0, start)] {
+                let mut field = Field::new(start);
+                field.frame(Vec::new());
+                let at = field.rect.center();
+                field.frame(vec![
+                    egui::Event::PointerMoved(at),
+                    egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]);
+                // Past the distance that tells a drag from a click, which
+                // the first move that is one carries whole.
+                for by in [50.0, points] {
+                    field.frame(vec![egui::Event::PointerMoved(at + egui::vec2(by, 0.0))]);
+                }
+                assert_eq!(field.value, want, "{start} dragged {points} points");
+            }
         }
     }
 
@@ -6177,8 +6302,8 @@ mod count_site_tests {
     fn assert_steps_by_one(site: &str, (keyboard, dragged): (i64, i64)) {
         assert_eq!(keyboard, 1, "{site}: one arrow key is one more");
         assert!(
-            (10..=30).contains(&dragged),
-            "{site}: a twenty-point drag moves the count about twenty, not two: {dragged}"
+            (1..=3).contains(&dragged),
+            "{site}: a twenty-point drag moves a small count about two, not twenty: {dragged}"
         );
     }
 
