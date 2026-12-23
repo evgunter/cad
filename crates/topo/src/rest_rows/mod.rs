@@ -3,6 +3,7 @@
 
 mod at_f64;
 mod at_interval;
+mod lens;
 pub(crate) mod neck;
 mod oracle;
 

@@ -303,7 +303,7 @@ reads every rest). Head cuts and seconds, before (48f75dc8b6) and after:
 | cube | 3168 → 3168 | 0.064 → 0.021 s | 0.000 → 0.000 s | 48 Clear |
 | pyramid s=1e-3 | 10196 → 10352 | 0.285 → 1.045 s | 0.007 → 0.006 s | 144 Clear |
 | pyramid s=1e-6 | 10048 → 10322 | 0.291 → 0.754 s | 0.007 → 0.006 s | 144 Clear |
-| neck 100 band | 3160 → 3152 | 0.131 → 0.090 s | 0.008 → 0.007 s | 48 Clear |
+| neck 100 band | 3160 → 3180 | 0.131 → 0.090 s | 0.008 → 0.007 s | 48 Clear |
 | neck 0.5 band | 3180 → 3176 | 0.128 → 0.080 s | 0.002 → 0.002 s | 40 Clear, 8 InBand |
 | tongue | 6130 → 5698 | 0.225 → 0.397 s | 0.002 → 0.002 s | 84 Clear |
 

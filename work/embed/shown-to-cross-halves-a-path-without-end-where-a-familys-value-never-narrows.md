@@ -2,9 +2,10 @@
 id: shown-to-cross-halves-a-path-without-end-where-a-familys-value-never-narrows
 kind: issue
 title: shown_to_cross's where_it_meets halves a path in both halves until its parameters stop halving where a family's value never narrows: exponential calls, and the open decision log runs out of memory
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
+branch: embed/crossing-search-ends
 ---
 
 
@@ -53,3 +54,5 @@ slotted plate whose floor moves, at `Sym<Interval>`, is `Embedded`
 through `embedded` with its corners read off their anchors,
 `corner_on_its_edge_rows::a_slot_whose_floor_moves_is_embedded_in_pose_{0,1}`;
 a notched or boxed body is still owed.)
+
+**Built with `the-crossing-proofs-search-runs-away-in-memory-over-a-family`** (one function, one runaway); the tier is named there. (EMBED orchestrator, 2026-12-22)
