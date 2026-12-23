@@ -1812,8 +1812,7 @@ pub enum PathError<T: Real> {
     /// authored geometry into range is the way to reach the same
     /// division. Naming only the second would send a `toward` caller
     /// to move geometry that does not need moving — the
-    /// wrong-recourse twin of the wrong-cause defect in
-    /// `memories/refusal-text-is-not-cause.md`.
+    /// recourse would be as wrong as a false cause.
     NonFiniteDirection {
         /// The refused x component.
         dx: Told,

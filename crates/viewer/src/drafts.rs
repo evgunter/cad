@@ -1406,6 +1406,15 @@ impl Default for Drafts {
     }
 }
 
+/// The kind noun of the node a combine by `op` creates.
+fn boolean_noun(op: BooleanOp) -> &'static str {
+    match op {
+        BooleanOp::Union => "Union",
+        BooleanOp::Intersect => "Intersect",
+        BooleanOp::Subtract => "Subtract",
+    }
+}
+
 impl Drafts {
     /// **The add-variable form closes**, at its Cancel or once its
     /// declaration is accepted ([`Self::accepted`]), and its fields go
@@ -1761,8 +1770,8 @@ impl Drafts {
     /// the placement editor's, and, kept over a replaced document
     /// ([`Self::document_replaced`]), what a create form's fields hold.
     /// A text that is what its field showed ([`over`]) is not among them,
-    /// nor is the label of a tool that is not in `tools` open; blank ones
-    /// are.
+    /// nor is the label of a tool that is neither open in `tools` nor
+    /// waiting behind the placement editor; blank ones are.
     ///
     /// Every field is named, so a new one is a text or not before this
     /// compiles.
@@ -1824,12 +1833,14 @@ impl Drafts {
             .as_ref()
             .is_some_and(|offer| offer.as_str() == new_variable_name.trim());
         let variable = (!offered).then_some(new_variable_name.as_str());
-        // The label of the open tool alone: a cancelled one's is on no
-        // field a person could look at.
+        // The label of the open tool, or of the boolean tool that comes
+        // back when the placement editor closes: a cancelled one's is on
+        // no field a person could look at.
         let made = tools
             .open_kind()
             .filter(|kind| kind.offers_label())
             .and_then(|kind| self.tool_noun(tools, kind))
+            .or_else(|| Some(boolean_noun(tools.waiting()?.operation())))
             .and_then(|noun| {
                 let proposed = crate::tree::proposed_label(doc, noun);
                 over(
@@ -1855,11 +1866,11 @@ impl Drafts {
         Some(match kind {
             // A re-pick writes a slot; it creates no node.
             ToolKind::Place | ToolKind::Repick => return None,
-            ToolKind::Boolean => match tools.boolean().map(|tool| tool.operation()) {
-                Some(BooleanOp::Union) | None => "Union",
-                Some(BooleanOp::Intersect) => "Intersect",
-                Some(BooleanOp::Subtract) => "Subtract",
-            },
+            ToolKind::Boolean => boolean_noun(
+                tools
+                    .boolean()
+                    .map_or(BooleanOp::Union, |tool| tool.operation()),
+            ),
             ToolKind::Split => "Split",
             ToolKind::Mirror => "Mirror",
             ToolKind::Pattern => match self.pattern_output {
@@ -3214,6 +3225,21 @@ mod tests {
             ["gap", "plate", "next"],
             "the label of the open tool alone"
         );
+        // Waiting behind the placement editor, the tool shows no field,
+        // and its label would be lost as an open one's is.
+        let mut waits = Tools::new();
+        waits.open(ToolKind::Boolean);
+        let said = |tools: &Tools| -> Vec<String> {
+            let texts = drafts.typed_texts(Goes::Everything, tools, &doc);
+            texts.into_iter().map(str::to_owned).collect()
+        };
+        let open = said(&waits);
+        let _ = waits.edit_in_the_way(|tools| {
+            tools.open(ToolKind::Place);
+            None
+        });
+        assert!(waits.boolean().is_none(), "premise: the editor is open");
+        assert_eq!(said(&waits), open, "the waiting tool's label");
         // Each typed back to what its field showed, or the document says.
         let had = drafts.creation_labels.clone();
         let proposed = crate::tree::proposed_label(&doc, "Union").expect("proposed");
