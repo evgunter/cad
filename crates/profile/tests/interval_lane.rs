@@ -76,7 +76,10 @@ fn near_tangency_escalates_via_an_in_band_enclosure() {
         .expect_err("near-tangency must escalate at Interval");
     match err {
         ProfileError::Escalated { source, .. } => {
-            assert_eq!(source.predicate, Some("carrier_circles_internal"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::CarrierCirclesInternal.key())
+            );
             match source.margin.diagnostic_f64_for_error_text() {
                 ErrorTextReading::Enclosure { lo, hi } => {
                     assert!(
@@ -224,7 +227,7 @@ fn tangent_joints_are_derived_alike_at_interval() {
 
 // ------------------------------- arc-carrier fillet corners at the interval
 //
-// `fillet_leg_fit` reads a run on the linear band; here an exact fit's
+// `profile::Gate::FilletLegFit` reads a run on the linear band; here an exact fit's
 // enclosure, a few ulps wide, lies inside that band's Zero and decides.
 
 /// An `Interval` sketch point from exact `f64` coordinates.
@@ -272,7 +275,7 @@ fn arc_leg_fillet_constructs_and_validates_at_interval() {
     );
 }
 
-/// `fillet_leg_fit` at an exact fit: at r = 1 both sides are consumed
+/// `profile::Gate::FilletLegFit` at an exact fit: at r = 1 both sides are consumed
 /// EXACTLY (a bit-zero margin at `f64`). The gate reads the run against
 /// its linear band, the one validation reads a segment's length on, so
 /// the interval scalar's enclosure of that zero, a few ulps wide,

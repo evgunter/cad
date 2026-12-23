@@ -34,19 +34,15 @@ const L: f64 = 1.0;
 const D: f64 = 0.1;
 
 /// **The chamfer-purity claim, in one place**: a chamfer refusal's
-/// text opens with the chamfer's verb and never says "fillet" —
-/// modulo the `fillet3_*` predicate NAMES, which are K-corpus roster
-/// carriers shared by both verbs deliberately (they meter the same
-/// margins) and are therefore stripped before the check.
+/// text opens with the chamfer's verb and never says "fillet".
 fn assert_speaks_as_the_chamfer(refusal: &BlendRefusal, label: &str) {
     let text = refusal.render(geom_brep::recourse::Reading::Build);
     assert!(
         text.starts_with("chamfer: "),
         "the {label} refusal must open with the chamfer's verb: {text}"
     );
-    let without_rosters = text.replace("fillet3_", "");
     assert!(
-        !without_rosters.contains("fillet"),
+        !text.contains("fillet"),
         "the {label} refusal must not speak as the fillet: {text}"
     );
     assert_eq!(
@@ -341,8 +337,8 @@ fn a_chamfer_leaves_a_co_surface_seam_and_refuses_a_cusp_as_the_chamfer() {
 
 /// **An ESCALATED margin under the chamfer's verb**: a setback whose
 /// clearance margin lands inside the band escalates through the
-/// funnel, and the message — which names the `fillet3_*` predicate,
-/// a roster name both verbs meter under — still opens as the chamfer.
+/// funnel, and the message — which names the `BlendDecision`
+/// both verbs meter under — still opens as the chamfer.
 #[test]
 fn a_chamfer_escalation_speaks_as_the_chamfer() {
     let body = cube::<f64>(L, Tol::witness());
@@ -359,7 +355,10 @@ fn a_chamfer_escalation_speaks_as_the_chamfer() {
     .expect_err("an in-band clearance margin escalates");
     match err.error {
         BlendError::Escalated { ref source, .. } => {
-            assert_eq!(source.predicate, Some("fillet3_face_clearance"));
+            assert_eq!(
+                source.predicate,
+                Some(sweep::blend::BlendDecision::FaceClearance.key())
+            );
         }
         ref other => panic!("expected the clearance escalation, got {other:?}"),
     }

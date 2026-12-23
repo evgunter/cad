@@ -1,6 +1,6 @@
 //! **A loop of arcs on one circle is read as its disc only where it is
 //! that disc's boundary**: review rows for `point_in_loop`'s disc read
-//! (`validate.rs`'s `one_circle`, `circle_side`).
+//! (`validate.rs`'s `one_circle`, `profile::Gate::CircleSide`).
 //!
 //! The disc read answers "inside" for a point inside the circle, where
 //! ray parity counts the loop's crossings. The two agree on a loop that

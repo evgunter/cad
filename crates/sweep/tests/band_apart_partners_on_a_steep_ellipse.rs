@@ -33,7 +33,7 @@
 //! builds at its closed form. The tier-3′ census reads the arc's length
 //! at the same speed (`pm_census_curved_speed_floor`), so at `k = 10`
 //! every result is `SOUND`. At `k = 60` the census escalates one more
-//! door, `curve_carrier_gap` at about `6ε`
+//! door, `geom::CarrierRead::Gap` at about `6ε`
 //! (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`),
 //! so there every result passes every other check at its closed form
 //! and tier 3′ escalates there and nowhere else.
@@ -177,7 +177,7 @@ fn pad_ceiling(tol: Tol) -> f64 {
 /// builds at the closed form**, in both operand orders, at both `k`: past
 /// the foot order and past the merge's pcurve span check. At `k = 10`
 /// each result is `SOUND`; at `k = 60` each passes every check but
-/// tier 3′, whose census escalates only at `curve_carrier_gap`.
+/// tier 3′, whose census escalates only at `geom::CarrierRead::Gap`.
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
     let tol = Tol::witness();
@@ -200,7 +200,7 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
             assert!(
                 escalated.iter().all(|e| {
                     matches!(e, topo::ValidationError::CensusEscalated { .. })
-                        && format!("{e:?}").contains("curve_carrier_gap")
+                        && format!("{e:?}").contains(geom::CarrierRead::Gap.key())
                 }),
                 "k = {k}, {op}: tier 3′ escalates at the carrier gap alone: {escalated:?}"
             );
