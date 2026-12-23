@@ -1739,6 +1739,11 @@ impl Near {
         named_cell(&self.edges, &self.vertices, x)
     }
 
+    /// Whether the pair is near two or more of the edges its faces share.
+    pub(crate) fn holds_two_edges(&self) -> bool {
+        self.edges.len() >= 2
+    }
+
     /// The near edges on one side, as indices into that face's boundary.
     pub(crate) fn side(&self, second: bool) -> Vec<usize> {
         self.edges

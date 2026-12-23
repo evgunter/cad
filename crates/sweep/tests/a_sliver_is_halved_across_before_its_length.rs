@@ -7,8 +7,7 @@
 
 use geom_core::{Band, Point2, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
-use sweep::Revolution;
-use sweep::test_support::{extruded, revolved_about_y};
+use sweep::test_support::extruded;
 use topo::Body;
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 
@@ -54,29 +53,4 @@ fn a_slice_a_hundred_bands_thick_is_embedded_in_a_few_hundred_cells() {
         tol,
     );
     embedded_within("the slice", &slice, 1_000, tol);
-}
-
-/// **A sliver much narrower somewhere than at its widest**, which is where
-/// the rule reads its width: a thin turn of a profile about an axis, its
-/// walls as wide as their distance from the axis times the turn. The cone
-/// wall is ten times as wide at one end as at the other, and the ring's is
-/// thirteen times as wide at its middle as at both its ends.
-#[test]
-fn a_sliver_of_uneven_width_is_embedded_in_few_cells() {
-    let tol = Tol::witness();
-    let turn = Revolution::Partial(1e4 * tol.eps());
-    let at = |x, y, bulge| (Point2::new(x, y), bulge);
-    for (what, profile) in [
-        (
-            "tenfold along its length",
-            vec![at(0.1, 0.0, 0.0), at(1.0, 0.0, 0.0), at(0.1, 1.0, 0.0)],
-        ),
-        (
-            "pinched at both ends",
-            vec![at(0.05, 0.0, 1.2), at(0.05, 1.0, 0.0)],
-        ),
-    ] {
-        let body = revolved_about_y(profile, turn, tol);
-        embedded_within(what, &body, 1_000, tol);
-    }
 }

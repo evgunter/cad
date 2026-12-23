@@ -8219,9 +8219,9 @@ enum Axes {
     /// collapsed side), the
     /// relative rule: there the length across shrinks to nothing with
     /// the length along, so metres alone would only ever halve toward the
-    /// collapse and never narrow the turn the certificates need. Else, a
-    /// strip's narrow side while it is a large share of its window's
-    /// ([`strip_axis`]). Else the
+    /// collapse and never narrow the turn the certificates need. Else, for a
+    /// pair near two of the edges its faces share, a strip's narrow side
+    /// while it is a large share of its window's ([`strip_axis`]). Else the
     /// axis of greatest extent in metres at the cell's centre, since the
     /// certificates mostly fail on what the surface does along its
     /// length, not across a narrow strip. Where an axis's speed is small
@@ -8306,83 +8306,56 @@ fn turned_axis(tu: f64, tv: f64) -> Option<bool> {
 }
 
 /// **A strip's narrow side, halved before its length** ([`Axes::Metric`]):
-/// the axis across a cell more than [`STRIP_LENGTH`] times as long as its
-/// face is wide, while its own width takes more than [`STRIP_SHARE`] of the
-/// face's; `None` elsewhere, where metres choose. `lengths` is the cell's,
-/// `widths` its window's at the widest ([`widest`]) and `shares` the cell's
-/// of the window, each along the two axes, the first two in metres.
+/// the axis across a cell more than [`STRIP_LENGTH`] times as long as it is
+/// wide, while its width takes more than [`STRIP_SHARE`] of its window's;
+/// `None` elsewhere, where metres choose. `lengths` is the cell's, in
+/// metres, and `shares` its share of its window, each along the two axes.
+/// Asked only of a pair near two of the edges its faces share
+/// ([`injective::Near::holds_two_edges`]).
 ///
-/// A face that is a long strip meets its neighbours along its long sides. A
-/// cell as wide as the strip holds both of them, or one and the whole width
-/// over to the other, and halving its length changes neither: every one of
-/// the halves is stuck as its parent was. By metres alone the walk makes
-/// them all, down to cells about as long as the strip is wide, and only
-/// then narrows one. Two cuts across at the start leave cells that each
-/// hold one long side at most.
+/// Two faces that share both long edges of a thin strip have cells as wide
+/// as the strip that hold both of them. Where no certificate reads such a
+/// cell, halving its length does not help: every one of the halves is as
+/// wide as the strip too, and stuck as its parent was. By metres alone the
+/// walk makes them all, down to cells about as long as the strip is wide,
+/// and only then narrows one. Two cuts across at the start leave cells that
+/// each hold one long edge at most.
 ///
-/// It reads the face at its widest because a face narrow in one place is no
-/// strip: beside the pinch of an elbow's wall the rulings are short and the
-/// cells have to be cut across them, as metres do (`sweep`'s
-/// `a_circle_elbows_pinched_wall_is_embedded`).
+/// What the faces share is the reason, and no length or width stands in for
+/// it. A wall against itself or against a cap across one edge can be as long
+/// and as thin, and is read whole across: cut there it is refused
+/// (`sweep`'s `a_circle_elbows_pinched_wall_is_embedded`).
 ///
 /// It decides nothing: which axis is halved is cost, and what each cell is
 /// told is its reading's.
-fn strip_axis(lengths: (f64, f64), widths: (f64, f64), shares: (f64, f64)) -> Option<Axis> {
+fn strip_axis(lengths: (f64, f64), shares: (f64, f64)) -> Option<Axis> {
     let across =
         |long: f64, wide: f64, share: f64| long > STRIP_LENGTH * wide && share > STRIP_SHARE;
-    if across(lengths.0, widths.1, shares.1) {
+    if across(lengths.0, lengths.1, shares.1) {
         Some(Axis::V)
-    } else if across(lengths.1, widths.0, shares.0) {
+    } else if across(lengths.1, lengths.0, shares.0) {
         Some(Axis::U)
     } else {
         None
     }
 }
 
-/// How wide `root` is across `axis` at the widest of [`WIDTH_STATIONS`]
-/// places along the other axis, its two ends among them: its parameter
-/// width there at the speed in its middle, in metres.
-fn widest<T: Real>(root: &Window<'_, T>, axis: Axis) -> f64 {
-    let (across, along) = match axis {
-        Axis::U => (root.u, root.v),
-        Axis::V => (root.v, root.u),
-    };
-    let mid = geom::mid_param(across.0, across.1);
-    (0..WIDTH_STATIONS)
-        .map(|i| {
-            let t = f64::from(i) / f64::from(WIDTH_STATIONS - 1);
-            let at = along.0 + t * (along.1 - along.0);
-            let speed = match axis {
-                Axis::U => root.surface.point_jet(mid, at).du,
-                Axis::V => root.surface.point_jet(at, mid).dv,
-            };
-            speed.norm().hi() * (across.1 - across.0)
-        })
-        .fold(0.0, f64::max)
-}
-
-/// The places [`widest`] reads a face's width at: enough to miss no bulge of
-/// a wall that turns once. A choice of cost, as the rule is.
-const WIDTH_STATIONS: u32 = 5;
-
-/// How many times as long as its face is wide a cell is, in metres, where
-/// its width is halved first ([`strip_axis`]). A figure chosen for
-/// speed; no reading rests on it. On 19 of the slowest questions the
-/// at-rest gate asks, 4, 8 and 16 take 92, 93 and 99 thousand splits where
-/// metres alone take 378 thousand, and at 8 and 16 none of the 19 takes more
-/// than it did.
+/// How many times as long as it is wide a cell is, in metres, where its
+/// width is halved first ([`strip_axis`]). A figure chosen for speed; no
+/// reading rests on it.
 const STRIP_LENGTH: f64 = 8.0;
 
 /// The share of its window's width past which a strip's cell is halved
 /// across ([`strip_axis`]): a quarter of the width is not halved, a half is,
 /// and three eighths stands between them, so that a cut off the middle by a
-/// rounding changes nothing. A figure chosen for speed; no reading rests on
-/// it. Over the same 19 questions, one cut across takes 358 thousand splits,
-/// two 93 and three 94.
+/// rounding changes nothing. It stops the cuts where two edges meet at a
+/// point, whose cells hold both at any width. A figure chosen for speed; no
+/// reading rests on it.
 const STRIP_SHARE: f64 = 0.375;
 
-/// The axis `cell` of `root` is halved on.
-fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
+/// The axis `cell` of `root` is halved on; `two_edges` says its pair is
+/// near two of the edges its faces share, where [`strip_axis`] is asked.
+fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes, two_edges: bool) -> Axis {
     let (ru, rv) = match axes {
         Axes::Relative => cell.relative(root),
         Axes::Metric => {
@@ -8404,8 +8377,7 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
                     j.du.norm().hi() * (cell.u.1 - cell.u.0),
                     j.dv.norm().hi() * (cell.v.1 - cell.v.0),
                 );
-                let widths = (widest(root, Axis::U), widest(root, Axis::V));
-                if let Some(across) = strip_axis(metres, widths, cell.relative(root)) {
+                if two_edges && let Some(across) = strip_axis(metres, cell.relative(root)) {
                     return across;
                 }
                 metres
@@ -8653,7 +8625,8 @@ fn split_by<T: Real>(
     // A named axis decides nothing but cost.
     let halve = |split_b: bool, named: Option<Axis>| -> Result<(CellPair, CellPair), Uncut> {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis = named.unwrap_or_else(|| split_axis(cell, root, axes));
+        let two_edges = near.is_some_and(|(n, _)| n.holds_two_edges());
+        let axis = named.unwrap_or_else(|| split_axis(cell, root, axes, two_edges));
         let at = match axes {
             Axes::Metric => {
                 let shared = near.map(|(n, band)| (n.side(split_b), band));
@@ -8698,7 +8671,7 @@ fn split_self<T: Real>(
     floor: u32,
 ) -> Result<[CellPair; 3], Uncut> {
     let cell = pair.a;
-    let axis = split_axis(cell, w, Axes::Metric);
+    let axis = split_axis(cell, w, Axes::Metric, false);
     let (lo, hi) = cell.along(axis);
     let [p, q] = halves(cell, w, axis, geom::mid_param(lo, hi), floor)?;
     let depth = pair.depth + 1;
@@ -15453,7 +15426,7 @@ mod strip_rows {
 
     /// **A strip is halved across until it is a quarter of its window
     /// wide**, whichever axis it is long on: more than eight times as long
-    /// as its face is wide, and past three eighths of it. A cell just under
+    /// as wide, and past three eighths of its window. A cell just under
     /// eight, and one at a quarter however long, are left to metres. Red if
     /// either figure moves past the rows beside it, if a side is compared
     /// with its own share and not the other's, or if a cell is held at its
@@ -15468,32 +15441,30 @@ mod strip_rows {
             (7.9, 1.0, false),
             (1.0, 1.0, false),
         ] {
-            let what = format!("{long} times as long as the face is wide, {share} of it");
+            let what = format!("{long} times as long as wide, {share} of its window");
             let v = across.then_some(Axis::V);
-            assert_eq!(
-                strip_axis((long, share), (1e9, 1.0), (1e-3, share)),
-                v,
-                "{what}"
-            );
+            assert_eq!(strip_axis((long, 1.0), (1e-3, share)), v, "{what}");
             let u = across.then_some(Axis::U);
-            assert_eq!(
-                strip_axis((share, long), (1.0, 1e9), (share, 1e-3)),
-                u,
-                "{what}"
-            );
+            assert_eq!(strip_axis((1.0, long), (share, 1e-3)), u, "{what}");
         }
     }
 
-    /// **The strip rule is read in metres of a real face, and the walk's
-    /// split takes it**: a brick's top `8.1` by 1 is halved across the 1 at
-    /// its whole width and at half of it, and along the `8.1` at a quarter;
-    /// one `7.9` by 1 is halved along at each, as by metres alone. Red
-    /// where the split does not ask the rule, or where the rule reads the
-    /// window's shares for lengths.
+    /// **The strip rule is read in metres of a real face, and only of a
+    /// pair near two shared edges**: a brick's top `8.1` by 1 is then
+    /// halved across the 1 at its whole width and at half of it, and along
+    /// the `8.1` at a quarter; one `3.9` by 1 is halved along at its whole
+    /// width, and at half of it too. Near one shared edge or none, each is
+    /// halved along at every width, as by metres alone. Red where the split
+    /// does not ask the rule, asks it of every pair, or reads the window's
+    /// shares for lengths.
     #[test]
     fn a_long_face_is_halved_across_and_a_shorter_one_along() {
         let tol = Tol::witness();
-        for (long, widths) in [(8.1, [true, true, false]), (7.9, [false; 3])] {
+        for (long, two, widths) in [
+            (8.1, true, [true, true, false]),
+            (3.9, true, [false; 3]),
+            (8.1, false, [false; 3]),
+        ] {
             let body = brick::<f64>((0.0, long), (0.0, 1.0), (0.0, 0.5), tol);
             let mut asked = 0;
             for (face, _) in body.faces() {
@@ -15514,8 +15485,8 @@ mod strip_rows {
                         Axis::U => Cell::on(&w, part(w.u), w.v),
                     };
                     let want = if across { wide } else { long_axis };
-                    let got = split_axis(cell, &w, Axes::Metric);
-                    assert_eq!(got, want, "{long} long, {share} of the width");
+                    let got = split_axis(cell, &w, Axes::Metric, two);
+                    assert_eq!(got, want, "{long} long, {share} of the width, {two}");
                 }
             }
             assert_eq!(asked, 2, "the brick's top and bottom");
@@ -15549,8 +15520,8 @@ mod collapse_rows {
     fn read(w: &Window<'_, f64>, v: (f64, f64)) -> (Axis, Axis) {
         let c = cell(v);
         (
-            split_axis(c, w, Axes::Metric),
-            split_axis(c, w, Axes::Relative),
+            split_axis(c, w, Axes::Metric, false),
+            split_axis(c, w, Axes::Relative, false),
         )
     }
 
