@@ -3,6 +3,8 @@ id: two-walls-each-read-past-a-tied-vertex-are-refused-before-the-tie-is-asked
 kind: issue
 title: Two walls each read past a vertex they share alone are refused as stuck before the tie between their rims is asked, so a valid boss beside a tangent hole is refused
 status: review
+pr: 9990
+branch: embedgate/tied-proof-before-stuck
 opened: 2026-12-23
 priority: P1
 cost: E
@@ -31,10 +33,14 @@ on `embedgate/tangent-at-a-vertex`, cause 4), and reproduced on main at
 
 ## Fix
 
-`first_order` leaves a pair of past curves with a tie between them to the
-tied-vertex arm (`past_at_a_tie`, whose doc gives the argument). The arm is
-unchanged: the tie admits the pair and proves nothing. A pair the arm does not
-part now splits, where it was refused at the root.
+`first_order` leaves such a pair to the tied-vertex arm where the arm reads it
+at the vertex: the arm's own decisions, with each face read at that one point
+(`injective::tied_at_a_limit`). The arm is unchanged, and the check proves
+nothing: it says which pairs are worth asking. Any other is refused at the
+root, as before.
+
+Bosses, holes and pockets leaning straight apart on one side of a plate are
+`Embedded` by the same change.
 
 ## What it does not reach
 
@@ -42,3 +48,6 @@ part now splits, where it was refused at the root.
   read by a corner whose straight sides are not the rims (cause 7).
 - A rim read on along a second arc of another statement (`RunOn`), which the
   arm does not read (cause 6).
+- Two walls on one side of the rims' plane that also lean along the rims'
+  common tangent: refused at the root, as before
+  (`embedcorner/a-crease-whose-face-leaves-its-tied-side-off-square-to-the-ray-is-read-by-no-bound`).

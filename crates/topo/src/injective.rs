@@ -47,8 +47,8 @@
 //!   product of the two arcs' planes, each signed at first order, up to a
 //!   residual decided within the band. A lens it does not read refuses
 //!   typed, naming it.
-//! - **One chart** ([`one_sphere_meets_on_shared`]), two faces of one
-//!   sphere: read in their one chart, the pair's cells are cut only along
+//! - **One chart** ([`one_sphere_meets_on_shared`]), two faces on one
+//!   sphere record: read in their one chart, the pair's cells are cut only along
 //!   meridians both faces bound, and each column between them is placed
 //!   off one face by its station, so the faces meet only beside a shared
 //!   meridian or at a shared pole. `clearance` asks it of a pair the
@@ -183,8 +183,8 @@
 //!   through the gap goes unread there as well, and the pair rests on
 //!   this bound alone (`clearance`'s *Where a verdict is loose*). Nor
 //!   does it on a sphere cell the distance path reads as its sliver at a
-//!   pole ([`sphere_pole_slivers`]), or on two faces of one sphere read
-//!   as one chart ([`one_sphere_meets_on_shared`]): those readings rest
+//!   pole ([`sphere_pole_slivers`]), or on two faces on one sphere record
+//!   read as one chart ([`one_sphere_meets_on_shared`]): those readings rest
 //!   on the same rows and joints, so there too the pair rests on this
 //!   bound.
 //!
@@ -625,9 +625,8 @@ pub(crate) struct Wall {
 /// is exact.
 #[derive(Clone, Debug)]
 pub(crate) struct ChartCurve {
-    row: std::sync::Arc<geom_brep::Pcurve<Interval>>,
-    /// The edge's span the row is over.
-    span: (f64, f64),
+    /// The row, over the edge's span.
+    row: std::sync::Arc<geom_brep::HeldRow>,
     /// The edge is closed: its row's two ends are one vertex, a deck
     /// element apart.
     closed: bool,
@@ -2934,51 +2933,63 @@ fn tie_alone<'a>(x: &Piece<'a>, y: &Piece<'_>, near: &Near) -> Option<(VertexKey
     Some((v, tie, toward))
 }
 
-/// **Two faces each presented by one curve read on past the vertex the
-/// pair shares alone, with a tie between them there** ([`tie_alone`]):
-/// the one pair of parts stuck at a common vertex ([`stuck`]) that an arm
-/// can still part, so [`first_order`] does not refuse it unasked.
+/// **Whether the tied-vertex arm reads a pair stuck at the vertex it
+/// shares alone, there** ([`tied_apart`]): each face is presented by one
+/// curve read on past the vertex, and the arm's own decisions
+/// ([`sides_parted`]) hold with each face read at the vertex alone
+/// ([`tied_at_vertex`]). [`first_order`] refuses any other stuck pair
+/// unasked ([`stuck_together`]).
 ///
-/// **Why the arm may be asked where [`past_read`] may not.** A separator
-/// of the first-order arms reads a past curve only against a partner whose
-/// zero is on the shared cell: that is how it concludes a point of both
-/// zeros is a shared one. Two past curves give neither the other's. The
-/// tied arm concludes it from the two curves themselves
-/// ([`tied_parted`]), and rests on this much of each presentation:
-/// - the face's part of its cell lies in the rectangle on the curve's face
-///   side, the curve read on past the vertex included. That is the
-///   presentation's own claim ([`present_curved`]), made without a
-///   partner; the stretch read on is the next edge's own, on one conic
-///   with this one ([`continues`], [`join_of`]);
-/// - the curve is the zero over the whole of the span it is read over, the
-///   stretch past the vertex too: [`tied_curve`] reads both arms, each
-///   over its own parameters, and [`tied_parted`] asks every arm of one
-///   against every arm of the other.
+/// **A cost guard, which proves nothing**: a pair it admits is read by the
+/// arms below, over its cells, and splits where they do not read it. Each
+/// check here is one of the arm's own, and dropping it costs only time. What
+/// it refuses, no cell reads, but for the lean along the ray: the arm
+/// decides enclosures over cells holding the vertex, and each holds the
+/// value there. On one side of `ψ` the arm asks each face's lean along the
+/// ray to be zero at the band over the cell's reach ([`opening`]), which
+/// a short enough cell always meets; here it is levered at the tie's arm.
+/// So a face leaning along the ray by `η` past the band there is refused,
+/// though a cell shorter than the band over `η` would read it: at any lean
+/// a body is likely to have, one at the walk's depth floor or under it.
 ///
-/// So a common point of the two parts lies on both curves, or, on one side
-/// of `ψ`, past neither; and the curves meet at the vertex alone. No step
-/// asks that either zero is on the shared cell. A curve run on along a
-/// next edge of another carrier ([`RunOn`]) is not read by the arm
-/// ([`tied_curve`]), so a face presented by one stays stuck.
-///
-/// A pair the arm does not part here is split as any other: a smaller cell
-/// may narrow the curves' bends. The tie admits the pair and proves
-/// nothing.
-fn past_at_a_tie(
+/// **Why the arm may be asked where [`past_read`] may not.** The
+/// first-order arms read a past curve only against a partner whose zero is
+/// on the shared cell, which is how they conclude that a point of both
+/// zeros is a shared one. The tied arm concludes it from the two curves
+/// ([`tied_parted`]).
+fn tied_at_a_limit(
     (x, px): (&Piece<'_>, &Result<Presentation<'_>, Unpresented>),
     (y, py): (&Piece<'_>, &Result<Presentation<'_>, Unpresented>),
     near: &Near,
+    band: Band,
 ) -> bool {
-    let Some((v, ..)) = tie_alone(x, y, near) else {
+    let (Ok(Presentation::Of(qx)), Ok(Presentation::Of(qy))) = (px, py) else {
         return false;
     };
-    let past = |p: &Result<Presentation<'_>, Unpresented>| match p {
-        Ok(Presentation::Of(q)) => {
-            matches!(&q.zero, Zero::Curve(_, c) if c.run.is_none() && c.past == Some(v))
-        }
-        _ => false,
+    let Some((v, tie, toward)) = tie_alone(x, y, near) else {
+        return false;
     };
-    past(px) && past(py)
+    let Some(&at_v) = x.boundary.vertices.get(&v) else {
+        return false;
+    };
+    if !(on_its_tie(x, qx, tie) && on_its_tie(y, qy, tie)) {
+        return false;
+    }
+    let psi = tie_plane(tie, at_v);
+    let side = |q: &Presented<'_>| tied_at_vertex(&psi, q, at_v, tie, band);
+    let (Some(a), Some(b)) = (side(qx), side(qy)) else {
+        return false;
+    };
+    sides_parted((&a, &b), &psi, tie, toward, band)
+}
+
+/// The plane the tied-vertex arm reads a pair under ([`tied_parted`]):
+/// through the vertex's point `q`, spanned by the tie's ray and parting.
+fn tie_plane(tie: &Tie, q: Point3<Interval>) -> Psi {
+    Psi::Linear {
+        n: tie.ray.cross(tie.parting_dir),
+        q,
+    }
 }
 
 /// **A tied side that is a curve read past the vertex lies on its tie's
@@ -3133,19 +3144,29 @@ fn tied_parted(
     toward: Sign,
     band: Band,
 ) -> bool {
-    let psi = Psi::Linear {
-        n: tie.ray.cross(tie.parting_dir),
-        q,
-    };
+    let psi = tie_plane(tie, q);
     let (Some(x), Some(y)) = (
         tied_side(&psi, qx, v, q, tie, band),
         tied_side(&psi, qy, v, q, tie, band),
     ) else {
         return false;
     };
+    sides_parted((&x, &y), &psi, tie, toward, band)
+}
+
+/// **The decisions of [`tied_parted`]'s steps 2 to 4** on two tied sides:
+/// the faces open apart past the band, and the sides leave along one ray
+/// and bend apart past it.
+fn sides_parted(
+    (x, y): (&TiedSide, &TiedSide),
+    psi: &Psi,
+    tie: &Tie,
+    toward: Sign,
+    band: Band,
+) -> bool {
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
     let level = is_zero((y.slope - x.slope) * tie.arm.length(), band);
-    opening(&x, &y, toward, band).is_some_and(|o| parts([o], &psi, Some(tie.arm), band))
+    opening(x, y, toward, band).is_some_and(|o| parts([o], psi, Some(tie.arm), band))
         && level
         && x.bends.iter().all(|bx| {
             y.bends.iter().all(|by| {
@@ -3249,7 +3270,8 @@ struct TiedSide {
     steep: Interval,
     /// How far the face's lines out of its tied side run in the
     /// rectangle, at most: `sup|f|` times the rectangle's width across
-    /// the side ([`opening`]'s guard).
+    /// the side ([`opening`]'s guard). At the vertex alone, the tie's arm
+    /// ([`tied_at_vertex`]).
     reach: Interval,
 }
 
@@ -3302,7 +3324,8 @@ fn tied_side(
         }
         _ => return None,
     };
-    tied_read(psi, p, side, tie, (place, arms), |arm| {
+    let over = (p.x, p.y);
+    tied_read(psi, p, (side, over), tie, (place, arms), |arm| {
         p.along_side(side, arm)
     })
 }
@@ -3326,29 +3349,71 @@ fn tied_curve(
     tie: &Tie,
     band: Band,
 ) -> Option<TiedSide> {
-    let Form::Harmonic { image, .. } = &c.form else {
-        return None;
-    };
-    if c.run.is_some() || !c.psi(psi).is_some_and(|x| is_zero(x, band)) {
-        return None;
-    }
-    let place = image.place(c.t, q, tie.ray, band)?;
+    let (_, image, place) = curve_through(psi, c, q, tie, band)?;
     let (lo, hi) = c.t;
     let arms = if lo < place && place < hi {
         Arms::Through((lo, place), (place, hi))
     } else {
         Arms::Corner(c.t)
     };
-    tied_read(psi, p, s, tie, (place, arms), |t| {
-        image.jets(Interval::from_bounds(t.0, t.1))
+    tied_read(psi, p, (s, (p.x, p.y)), tie, (place, arms), |t| {
+        image.jets(iv(t))
+    })
+}
+
+/// **A curve read past the vertex, on `ψ` at the band and passing `q`**:
+/// its chart curve, its image, and the parameter it passes `q` at
+/// ([`tied_curve`]).
+fn curve_through<'c>(
+    psi: &Psi,
+    c: &'c Curved,
+    q: Point3<Interval>,
+    tie: &Tie,
+    band: Band,
+) -> Option<(&'c ChartCurve, &'c Trig, f64)> {
+    let Form::Harmonic { chart, image } = &c.form else {
+        return None;
+    };
+    if c.run.is_some() || !c.psi(psi).is_some_and(|x| is_zero(x, band)) {
+        return None;
+    }
+    let place = image.place(c.t, q, tie.ray, band)?;
+    Some((chart, image, place))
+}
+
+/// **[`tied_curve`]'s side read at the vertex alone** ([`tied_at_a_limit`]):
+/// the face and its curve at the chart point the curve passes `q` at, the
+/// face's reach the tie's arm. `None` for a face presented by anything but
+/// one curve read through `q`.
+fn tied_at_vertex(
+    psi: &Psi,
+    p: &Presented<'_>,
+    q: Point3<Interval>,
+    tie: &Tie,
+    band: Band,
+) -> Option<TiedSide> {
+    let Zero::Curve(s, c) = &p.zero else {
+        return None;
+    };
+    let (chart, image, place) = curve_through(psi, c, q, tie, band)?;
+    let [u, w] = chart.at(at(place));
+    let over = ((u.lo(), u.hi()), (w.lo(), w.hi()));
+    let arms = Arms::Corner((place, place));
+    let side = tied_read(psi, p, (*s, over), tie, (place, arms), |t| {
+        image.jets(iv(t))
+    })?;
+    Some(TiedSide {
+        reach: tie.arm.length(),
+        ..side
     })
 }
 
 /// **A tied side read off its jets** ([`tied_side`], [`tied_curve`]):
-/// the face leaving `ψ` across side `s` of its rectangle at a sine
-/// decided one strict sign ([`departing`]): `ψ`'s rate across `s` over
-/// the whole rectangle ([`rate_on`]) over `|∇ψ|·|f|`, `f` the chart's
-/// derivative across `s` there ([`Presented::leaving`]), which the lean
+/// the face leaving `ψ` across side `s` over `x × y` of its rectangle, all
+/// of it or a point ([`tied_at_vertex`]), at a sine
+/// decided one strict sign ([`departing`]): `ψ`'s rate across `s` there
+/// ([`rate_on`]) over `|∇ψ|·|f|`, `f` the chart's
+/// derivative across `s` there ([`Presented::leaving_over`]), which the lean
 /// and the offset read too; the side's slope at `place` and its bend over each
 /// arm, from `jets` (the side's velocity and acceleration over a
 /// parameter span: the chart's own along a side, the image's along a
@@ -3356,18 +3421,18 @@ fn tied_curve(
 fn tied_read(
     psi: &Psi,
     p: &Presented<'_>,
-    s: Side,
+    (s, (x, y)): (Side, ((f64, f64), (f64, f64))),
     tie: &Tie,
     (place, arms): (f64, Arms<(f64, f64)>),
     jets: impl Fn((f64, f64)) -> (Vec3<Interval>, Vec3<Interval>),
 ) -> Option<TiedSide> {
-    let f = p.leaving(s);
+    let f = p.leaving_over(s, x, y);
     let width = match s.axis() {
-        Axis::U => p.x.1 - p.x.0,
-        Axis::V => p.y.1 - p.y.0,
+        Axis::U => x.1 - x.0,
+        Axis::V => y.1 - y.0,
     };
     let Some(Departs::At(side, sine)) = departing(
-        rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into()) / (psi.gradient_norm() * f.norm()),
+        rate_on(psi, p, s.axis(), x, y) * at(s.into()) / (psi.gradient_norm() * f.norm()),
     ) else {
         return None;
     };
@@ -4306,9 +4371,10 @@ impl<'a> Presentation<'a> {
 
 /// **Where a part is stuck**: the cells of the face's boundary, or the
 /// whole face, such that every cell of the face near one of them is
-/// unpresented against this partner, or presented but signed by no arm
-/// left against it ([`unsigned_against`], [`unsigned_by_row`]), at any
-/// depth. The claim is about
+/// unpresented against this partner, or presented but signed by no
+/// first-order arm against it ([`unsigned_against`], [`unsigned_by_row`]),
+/// at any depth. The second-order arms at a vertex may still part it
+/// ([`stuck_together`]). The claim is about
 /// those cells, not about the cell it was typed in: a smaller cell that
 /// has shed them may be presented.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -4613,7 +4679,16 @@ impl<'a> Presented<'a> {
     /// turned into it**: the direction the face leaves `s` in, which
     /// [`sign_on`] reads a zero side's departure along.
     fn leaving(&self, s: Side) -> Vec3<Interval> {
-        let (fx, fy, _) = self.jet();
+        self.leaving_over(s, self.x, self.y)
+    }
+
+    /// [`Self::leaving`] over `x × y`.
+    fn leaving_over(&self, s: Side, x: (f64, f64), y: (f64, f64)) -> Vec3<Interval> {
+        let (fx, fy, _) = if (x, y) == (self.x, self.y) {
+            self.jet()
+        } else {
+            self.jet_on(x, y)
+        };
         let f = match s.axis() {
             Axis::U => fx,
             Axis::V => fy,
@@ -5466,12 +5541,12 @@ fn piece_boxes(c: &ChartCurve) -> Option<Vec<ChartRect>> {
 /// [`piece_boxes`], each with its piece's span.
 fn cut_row(c: &ChartCurve) -> Option<Vec<((f64, f64), ChartRect)>> {
     if !matches!(
-        c.span.0.partial_cmp(&c.span.1),
+        c.span().0.partial_cmp(&c.span().1),
         Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
     ) {
         return None;
     }
-    cuts_of(c.span, PIECES)
+    cuts_of(c.span(), PIECES)
         .into_iter()
         .map(|t| Some((t, piece_rect(c, t)?)))
         .collect()
@@ -5614,13 +5689,14 @@ pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
     Some(out)
 }
 
-/// **Two faces of one sphere meet in two cells only on what they
+/// **Two faces on one sphere record meet in two cells only on what they
 /// share**: `a`'s part of the cell `ra` and `b`'s part of `rb` have no
 /// common point but within a few ulps of the chart of an edge's row or of
 /// a pole both faces hold. That is modulo premise P: the rows lie on
 /// their edges only within the joint concession's `4ε` (module docs),
 /// which is the worst case. `fa`, `fb` are the faces' frontiers
-/// ([`sphere_frontier`]) on one sphere, which the caller establishes;
+/// ([`sphere_frontier`]) in that record's chart; that they wear one is the
+/// caller's to establish;
 /// `off(side_b, p)` is whether the chart station `p` is placed off the
 /// face `b` (`side_b`) or `a`: by the face's point door, or where the
 /// door does not decide, by the chart ([`SphereChain::places_off`]).
@@ -12161,11 +12237,13 @@ impl ChartCurve {
             l: h.pl[i],
         };
         Self {
-            row: std::sync::Arc::new(geom_brep::Pcurve::Harmonic {
-                u: free(0),
-                v: free(1),
-            }),
-            span: (0.0, TURN),
+            row: Self::holding(
+                geom_brep::Pcurve::Harmonic {
+                    u: free(0),
+                    v: free(1),
+                },
+                (0.0, TURN),
+            ),
             closed: false,
             frame: None,
         }
@@ -12179,18 +12257,20 @@ impl ChartCurve {
             geom_brep::WallTorus::Mirror
         };
         Self {
-            row: std::sync::Arc::new(geom_brep::Pcurve::Spiric {
-                major: w.major,
-                minor: w.minor,
-                offset: w.offset,
-                image: geom_brep::SpiricImage::Wall {
-                    u0: w.u0,
-                    v0: w.v0,
-                    sense: at(w.sigma),
-                    torus,
+            row: Self::holding(
+                geom_brep::Pcurve::Spiric {
+                    major: w.major,
+                    minor: w.minor,
+                    offset: w.offset,
+                    image: geom_brep::SpiricImage::Wall {
+                        u0: w.u0,
+                        v0: w.v0,
+                        sense: at(w.sigma),
+                        torus,
+                    },
                 },
-            }),
-            span: (0.0, TURN),
+                (0.0, TURN),
+            ),
             closed: false,
             frame: None,
         }
@@ -12214,11 +12294,13 @@ impl ChartCurve {
             l: q[i] - p[i],
         };
         Self {
-            row: std::sync::Arc::new(geom_brep::Pcurve::Harmonic {
-                u: free(0),
-                v: free(1),
-            }),
-            span: (0.0, 1.0),
+            row: Self::holding(
+                geom_brep::Pcurve::Harmonic {
+                    u: free(0),
+                    v: free(1),
+                },
+                (0.0, 1.0),
+            ),
             closed: false,
             frame: None,
         }
@@ -12269,16 +12351,34 @@ impl ChartCurve {
             _ => {}
         }
         (span.0.is_finite() && span.1.is_finite() && span.0 <= span.1).then(|| Self {
-            row: std::sync::Arc::new(row),
-            span,
+            row: Self::holding(row, span),
             closed,
             frame: None,
         })
     }
 
+    /// `row` as a chart curve holds it: what it reads over the [`PIECES`]
+    /// pieces of its span kept with it and its clones
+    /// ([`geom_brep::HeldRow`]), since the curve of a face's lifted
+    /// boundary lives for one question and every cell near its edge asks
+    /// them again ([`runs`], [`wall_told`]). Each lift of a face, and each
+    /// use of the edge in it, holds its own. The ends [`Self::deck`] reads
+    /// are kept by nothing.
+    fn holding(
+        row: geom_brep::Pcurve<Interval>,
+        span: (f64, f64),
+    ) -> std::sync::Arc<geom_brep::HeldRow> {
+        std::sync::Arc::new(geom_brep::HeldRow::new(row, span, PIECES))
+    }
+
     /// The row.
     pub(crate) fn row(&self) -> &geom_brep::Pcurve<Interval> {
-        &self.row
+        self.row.row()
+    }
+
+    /// The edge's span the row is over.
+    fn span(&self) -> (f64, f64) {
+        self.row.span()
     }
 
     /// **The harmonic coefficients of a harmonic row**, an angle
@@ -12291,7 +12391,7 @@ impl ChartCurve {
         reason = "the injectivity reader decides on a row's centre-form coefficients, a conic's constant derived: owed a reading from the point it stores (work/conic/the-injectivity-reader-decides-on-a-conic-images-centre-form.md)"
     )]
     pub(crate) fn harmonic(&self) -> Option<Harmonic> {
-        let geom_brep::Pcurve::Harmonic { u, v } = *self.row else {
+        let geom_brep::Pcurve::Harmonic { u, v } = *self.row() else {
             return None;
         };
         if self.frame.is_some() {
@@ -12325,7 +12425,7 @@ impl ChartCurve {
             minor,
             offset,
             image: geom_brep::SpiricImage::Cap { p0, pm, pa },
-        } = *self.row
+        } = *self.row()
         else {
             return None;
         };
@@ -12349,7 +12449,7 @@ impl ChartCurve {
                     sense,
                     torus,
                 },
-        } = *self.row
+        } = *self.row()
         else {
             return None;
         };
@@ -12371,7 +12471,7 @@ impl ChartCurve {
 
     /// Whether the row is a focal section's image.
     fn is_focal(&self) -> bool {
-        matches!(*self.row, geom_brep::Pcurve::FocalSection(_))
+        matches!(*self.row(), geom_brep::Pcurve::FocalSection(_))
     }
 
     /// **Whether the row is read by its enclosures alone on `surface`**
@@ -12392,7 +12492,7 @@ impl ChartCurve {
     /// form reads it first.
     fn is_enclosed_only(&self) -> bool {
         matches!(
-            *self.row,
+            *self.row(),
             geom_brep::Pcurve::Projected(_)
                 | geom_brep::Pcurve::General(_)
                 | geom_brep::Pcurve::Fitted(_)
@@ -12408,7 +12508,7 @@ impl ChartCurve {
     /// through a closed edge's join by evaluation. Read in a frame, the
     /// mapped row is the same form.
     fn extends_past_span(&self) -> bool {
-        self.row.extends_past_span()
+        self.row().extends_past_span()
     }
 
     /// **The curve read in the affine frame `w ↦ lin(w − o)`**, `lin`
@@ -12427,10 +12527,13 @@ impl ChartCurve {
                 l: pl[i],
             };
             return Self {
-                row: std::sync::Arc::new(geom_brep::Pcurve::Harmonic {
-                    u: free(0),
-                    v: free(1),
-                }),
+                row: Self::holding(
+                    geom_brep::Pcurve::Harmonic {
+                        u: free(0),
+                        v: free(1),
+                    },
+                    self.span(),
+                ),
                 frame: None,
                 ..self.clone()
             };
@@ -12463,7 +12566,7 @@ impl ChartCurve {
     /// member's, [`Self::lapped`]).
     fn boxes(&self, parts: Vec<(Interval, [Interval; 2])>) -> Option<[Interval; 2]> {
         Self::parts_hull(parts, |row_t, shift| {
-            let w = self.row.chart_box(at(row_t.lo()), at(row_t.hi()));
+            let w = self.row.box_over((row_t.lo(), row_t.hi()));
             let [u, v] = [bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?];
             Some([u + shift[0], v + shift[1]])
         })
@@ -12513,8 +12616,8 @@ impl ChartCurve {
         if self.extends_past_span() {
             return Some(vec![(place.place(), [at(0.0); 2])]);
         }
-        let (s0, s1) = self.span;
-        let own = lap_width(self.span);
+        let (s0, s1) = self.span();
+        let own = lap_width(self.span());
         let one_lap = place.width.lo() <= own.hi() && own.lo() <= place.width.hi();
         if !(one_lap && s0 <= place.t.lo() && place.t.hi() <= s1) {
             return None;
@@ -12545,7 +12648,7 @@ impl ChartCurve {
     /// not move a derivative.
     fn rate_lap(&self, axis: Axis, place: LapPlace) -> Interval {
         self.derivative_over(axis, self.lapped(place), |row_t| {
-            self.row.rate_box(at(row_t.lo()), at(row_t.hi())).ok()
+            self.row.rate_over((row_t.lo(), row_t.hi()))
         })
     }
 
@@ -12592,11 +12695,11 @@ impl ChartCurve {
     /// runs across a join is read on both sides of it. `None` where `t` is
     /// past the span otherwise, or runs over more than two laps.
     fn reduced(&self, t: Interval) -> Option<Vec<(Interval, [Interval; 2])>> {
-        let (s0, s1) = self.span;
+        let (s0, s1) = self.span();
         if self.extends_past_span() || (s0 <= t.lo() && t.hi() <= s1) {
             return Some(vec![(t, [at(0.0); 2])]);
         }
-        let width = lap_width(self.span);
+        let width = lap_width(self.span());
         let lap_of = |x: f64| ((x - s0) / (s1 - s0)).floor();
         let (first, last) = (lap_of(t.lo()) - 1.0, lap_of(t.hi()) + 1.0);
         if !(s0 < s1 && first.is_finite() && last.is_finite() && last - first <= 3.0) {
@@ -12647,10 +12750,9 @@ impl ChartCurve {
         self.derivative(axis, t, |row_t| {
             let (lo, hi) = (row_t.lo(), row_t.hi());
             match side {
-                Some(side) if lo == hi => self.row.rate_from(at(lo), side),
-                _ => self.row.rate_box(at(lo), at(hi)),
+                Some(side) if lo == hi => self.row().rate_from(at(lo), side).ok(),
+                _ => self.row.rate_over((lo, hi)),
             }
-            .ok()
         })
     }
 
@@ -12660,7 +12762,7 @@ impl ChartCurve {
     /// `geom_brep`.
     fn second_rate(&self, axis: Axis, t: Interval) -> Interval {
         self.derivative(axis, t, |row_t| {
-            self.row
+            self.row()
                 .second_rate_box(at(row_t.lo()), at(row_t.hi()))
                 .ok()
         })
@@ -12698,9 +12800,9 @@ impl ChartCurve {
         if self.frame.is_some() || self.extends_past_span() || !self.closed {
             return None;
         }
-        let (s0, s1) = self.span;
+        let (s0, s1) = self.span();
         let end = |t: f64| {
-            let w = self.row.chart_box(at(t), at(t));
+            let w = self.row().chart_box(at(t), at(t));
             match axis {
                 Axis::U => bounds(w.u_min, w.u_max),
                 Axis::V => bounds(w.v_min, w.v_max),
@@ -18418,18 +18520,10 @@ fn pieces_of(span: (f64, f64), n: usize) -> Vec<Interval> {
     cuts_of(span, n).into_iter().map(iv).collect()
 }
 
-/// [`pieces_of`]'s cut, each piece by its two ends.
-fn cuts_of((t0, t1): (f64, f64), n: usize) -> Vec<(f64, f64)> {
-    let width = t1 - t0;
-    #[allow(clippy::cast_precision_loss)]
-    let bound = |i: usize| {
-        if i == n {
-            t1
-        } else {
-            t0 + width * (i as f64) / (n as f64)
-        }
-    };
-    (0..n).map(|i| (bound(i), bound(i + 1))).collect()
+/// [`pieces_of`]'s cut, each piece by its two ends: the cut an edge's
+/// chart curve holds its readings by (`geom_brep::span_piece`).
+fn cuts_of(span: (f64, f64), n: usize) -> Vec<(f64, f64)> {
+    (0..n).map(|i| geom_brep::span_piece(span, n, i)).collect()
 }
 
 /// **A curve read as a graph** ([`graph`]): the rectangle `R` as
@@ -22470,8 +22564,8 @@ fn first_order(
     // ([`unsigned_by_row`]; that every smaller cell is read so is read
     // off the code, not shown). A pair stuck together is refused, or read
     // at a lens's node by the pencil, which may certify it: a certificate
-    // there rests on the pencil's own argument, not on the loci. Two past
-    // curves tied at the vertex are left to the tied-vertex arm below.
+    // there rests on the pencil's own argument, not on the loci. A pair
+    // the tied-vertex arm reads at the vertex is left to it, below.
     let unpresented =
         |p: &Result<Presentation<'_>, Unpresented>| matches!(p, Err(Unpresented::Structural(_)));
     let against = |p: &Piece<'_>,
@@ -22498,7 +22592,7 @@ fn first_order(
     };
     if let (Some(at_x), Some(at_y)) = (at_x, at_y)
         && stuck_together((x, &at_x), (y, &at_y), near)
-        && !past_at_a_tie((x, &px), (y, &py), near)
+        && !tied_at_a_limit((x, &px), (y, &py), near, band)
     {
         let Some(v) = lens(x, y, near, band) else {
             return Outcome::Refuse(EngineRefusal::Uncertified {
@@ -23102,9 +23196,8 @@ fn held_to_turns(
 /// is read past the shared cell again or not at all, and a past curve
 /// is read only against a presented partner whose zero set is on the
 /// shared cell ([`past_read`]), which no partner stuck at that vertex
-/// is. The one exception is a pair of such curves tied at the vertex,
-/// which [`first_order`] leaves to the tied-vertex arm
-/// ([`past_at_a_tie`]).
+/// is. Two such curves are still asked of the tied-vertex arm, where it
+/// reads them at the vertex ([`tied_at_a_limit`]).
 /// A curve run on along the next edge ([`RunOn`]) is not stuck where
 /// the pair shares an edge: where that edge is not shared, a smaller
 /// cell may decide it onto the face's side and read the curve alone,
@@ -23917,9 +24010,12 @@ pub(crate) fn pencil_plane_read(
 /// PROVIDED each part's locus is true: every cell of the face near it is
 /// unpresented against this partner, or presented and signed by no arm
 /// left ([`Stuck`]). A locus that is too large refuses a pair a split
-/// would decide; one too small costs the walk. A pair stuck together is
-/// still asked of the lens's pencil ([`first_order`]), whose own argument
-/// is what a certificate there rests on.
+/// would decide; one too small costs the walk.
+///
+/// **Two arms are asked of a pair stuck together** ([`first_order`]), each
+/// resting on its own argument and not on the loci: the tied-vertex arm,
+/// where it reads the pair at the vertex ([`tied_at_a_limit`]), and the
+/// lens's pencil. Any other is refused.
 fn stuck_together(
     (x, at_x): (&Piece<'_>, &Stuck),
     (y, at_y): (&Piece<'_>, &Stuck),
@@ -24633,15 +24729,8 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
     // The last piece ends at the span's own end, not at `t0 + span_width`,
     // which rounds off it (on the ring's span, a step short): the hull is
     // the edge's parameters.
-    #[allow(clippy::cast_precision_loss)]
-    let at_k = |k: usize| {
-        if k == PIECES {
-            t1
-        } else {
-            t0 + span_width * (k as f64) / (PIECES as f64)
-        }
-    };
-    let hit: Vec<bool> = (0..PIECES).map(|k| meets(at_k(k), at_k(k + 1))).collect();
+    let cuts = cuts_of(laps.span, PIECES);
+    let hit: Vec<bool> = cuts.iter().map(|&(a, b)| meets(a, b)).collect();
     let first = hit.iter().position(|&h| h)?;
     let last = hit.iter().rposition(|&h| h)?;
     // The run of pieces, in order, the hull spans: `(start, count)`,
@@ -24671,7 +24760,7 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
     let width = lap_width(laps.span);
     let piece = |k: usize| {
         let i = start + k;
-        let (a, b) = (at_k(i % PIECES), at_k(i % PIECES + 1));
+        let (a, b) = cuts[i % PIECES];
         if i >= PIECES {
             ((at(a) + width).lo(), (at(b) + width).hi())
         } else {
@@ -71656,7 +71745,7 @@ mod crease_rows {
     const DOWN: (f64, f64) = (0.0, -1.0);
 
     /// **Two faces each read past the vertex are read apart** where their
-    /// curves part toward the tie's side ([`past_at_a_tie`]): a wall above
+    /// curves part toward the tie's side ([`tied_at_a_limit`]): a wall above
     /// the plane of both rims and one below it, the rims bending away from
     /// each other or the second bending faster the same way; and on one
     /// side of the plane where the leans are in the curves' order. Red if
@@ -74066,7 +74155,7 @@ mod lap_review_rows {
     use super::{
         Axis, ChartCurve, PIECES, Pieces, TURN, apart, at, monotone_run, narrowed, run_reach, runs,
     };
-    use super::{Ends, Interval, Surface};
+    use super::{Curve3, Ends, Interval, Rim, Surface, Use, one_run};
     use geom_core::spline::KnotVector;
     use geom_core::{Bounds as _, Sign, Tol};
     use geom_core::{Point3, Vec3};
@@ -74140,6 +74229,71 @@ mod lap_review_rows {
             "a fit: {row:?}"
         );
         ChartCurve::of(row, span, true).expect("a chart curve")
+    }
+
+    /// **A cell's scans of an edge's net restrict it for the first cell
+    /// alone**: an open net's runs on each axis with every member's image
+    /// and advance, and its pieces told against a rectangle, as each cell
+    /// beside the edge asks them. Asked for one cell and then for another,
+    /// the second restricts nothing. (A closed edge's two ends are read
+    /// afresh besides, by each reader of its deck: [`ChartCurve::deck`].)
+    /// Red where the chart curve holds no readings
+    /// ([`ChartCurve::holding`]), or holds other pieces than the scans cut.
+    #[test]
+    fn a_second_cell_beside_an_edge_restricts_nothing() {
+        use geom_core::spline::restrictions;
+        let pts = [(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN, 0.0)];
+        let h = ChartCurve::of(super::general_net(&pts, RING).0, RING, false).expect("a curve");
+        let scan = |cell: ((f64, f64), (f64, f64))| {
+            for (column, a) in [(Axis::U, cell.0), (Axis::V, cell.1)] {
+                let p = Pieces::of(&h, column, RING, false);
+                for run in runs(&p, &torus(), a).unwrap_or_default() {
+                    for m in &run {
+                        let _ = (p.on(Axis::U, m), p.on(Axis::V, m), p.advance(m));
+                    }
+                }
+            }
+            super::wall_told(&h, RING, [true; 2], cell, |_, _, _| true)
+        };
+        let (first, told) = restrictions::taken_by(|| scan(((0.5, 1.0), (-0.5, 0.5))));
+        assert!(told && first > 0, "the first cell reads the net");
+        let (second, told) = restrictions::taken_by(|| scan(((2.0, 2.4), (-0.6, 0.3))));
+        assert!(told, "the second cell is told too");
+        assert_eq!(second, 0, "the second cell restricts nothing");
+    }
+
+    /// **An edge's reach under a turn is read off the same pieces**
+    /// ([`one_run::shared_run`]): asked for a second cell of a chart with
+    /// periodic axes, it restricts nothing. Red where the chart curve holds
+    /// no readings, or the reach cuts the span into other pieces than the
+    /// ones held.
+    #[test]
+    fn a_second_ask_of_a_reach_under_a_turn_restricts_nothing() {
+        use geom_core::spline::restrictions;
+        let pts = [(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (4.0, 0.0)];
+        let rim = Rim {
+            arc: Some((
+                Curve3::line(
+                    Point3::new(at(10.0), at(10.0), at(10.0)),
+                    geom_core::UnitVec3::exact_x(),
+                ),
+                (at(RING.0), at(RING.1)),
+            )),
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: ChartCurve::of(super::general_net(&pts, RING).0, RING, false),
+            }],
+            ..Rim::bare()
+        };
+        let band = geom_core::Band::linear(Tol::witness()).unwrap();
+        let ask = || one_run::shared_run(&torus(), &rim, &rim, band).is_some();
+        let (first, under) = restrictions::taken_by(ask);
+        assert!(under && first > 0, "the first cell reads the net: {first}");
+        let (second, under) = restrictions::taken_by(ask);
+        assert!(under, "the second cell reads the same");
+        assert_eq!(second, 0, "the second cell restricts nothing");
     }
 
     /// **A fitted net is read a lap on as a general one is**: the same net
