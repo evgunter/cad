@@ -22,7 +22,7 @@
 
 use geom::NurbsSurface;
 use geom_core::descent::{Descent, Stop};
-use geom_core::work::{Allowed, Cap, Counter};
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Bounds as _, Interval, Point3, Real};
 
 use super::super::{
@@ -843,8 +843,10 @@ pub(super) fn apart(arcs: &mut [Listed<'_>], band: Band) -> Vec<Option<CarryRefu
     let mut active: Vec<Vec<usize>> = arcs.iter().map(|a| (0..count(a)).collect()).collect();
     let first: usize = arcs.iter().map(count).sum();
     let mut work = Counter::new(Allowed::fixed(Cap::new(
-        "section_refine_work",
-        "cells halved",
+        &Counted {
+            name: "section_refine_work",
+            unit: "cells halved",
+        },
         REFINE_FLOOR.max(REFINE_PER_CELL.saturating_mul(first)),
     )));
     let mut descent: Option<Descent<()>> = None;

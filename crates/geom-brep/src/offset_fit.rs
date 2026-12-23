@@ -240,7 +240,7 @@ use geom_core::interval::max_bound;
 use geom_core::spline::algebra::equal_split_points;
 use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::spline::{Built, KnotVector, SplineError};
-use geom_core::work::{Cap, Counter, RanOut};
+use geom_core::work::{Cap, Counted, Counter, RanOut};
 use geom_core::{
     Band, BandError, Interval, KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE, Point3, Tol,
     WorkAllowance,
@@ -286,7 +286,13 @@ pub const OFFSET_FIT_SEED_PER_SPAN: usize = 3;
 /// when the NEXT round's schedule would; a wall stop with a non-finite
 /// bound on the grid it stopped on is [`OffsetFitError::BoundNotFinite`]
 /// instead. Never an uncertified return.
-pub const OFFSET_FIT_SAMPLE_CAP: Cap = Cap::new("offset_fit_sample_cap", "samples", 48 * 48);
+pub const OFFSET_FIT_SAMPLE_CAP: Cap = Cap::new(
+    &Counted {
+        name: "offset_fit_sample_cap",
+        unit: "samples",
+    },
+    48 * 48,
+);
 
 /// The fit's cumulative work budget: the sample counts of every grid
 /// its rounds fit, summed, the seed's included. A round runs only if
@@ -305,7 +311,13 @@ pub const OFFSET_FIT_SAMPLE_CAP: Cap = Cap::new("offset_fit_sample_cap", "sample
 ///
 /// Times the call's factor it is the other cap
 /// [`OffsetFitError::WallReached`] names.
-pub const OFFSET_FIT_WORK: Cap = Cap::new("offset_fit_work", "samples fitted in total", 16_384);
+pub const OFFSET_FIT_WORK: Cap = Cap::new(
+    &Counted {
+        name: "offset_fit_work",
+        unit: "samples fitted in total",
+    },
+    16_384,
+);
 
 /// The per-direction on-locus sample count inside each certificate
 /// cell (limb 1's fixed schedule, D9).
@@ -1597,9 +1609,9 @@ fn as_mint_limb<C>(r: Result<C, OffsetFitError>) -> Result<C, OffsetFitError> {
 ///
 /// [`OffsetFitError`]: everything [`fit_offset`] refuses
 /// ([`OffsetFitError::Band`] included), plus [`certify_minted`]'s
-/// refusals on the fresh fit. The fit runs at [`WorkAllowance::ONE`]. A rational fit takes the same path as a
-/// polynomial one — the composite is weighted, so rationality is not a
-/// refusal cause.
+/// refusals on the fresh fit. The fit runs at [`WorkAllowance::ONE`]. A
+/// rational fit takes the same path as a polynomial one — the composite
+/// is weighted, so rationality is not a refusal cause.
 pub fn approx_offset_surface(
     base: std::sync::Arc<NurbsSurface<f64>>,
     d: f64,
@@ -3626,13 +3638,19 @@ mod recourse_tests {
     use geom::curves::fit::FitError;
     use geom_core::descent::{Capped, Descent};
     use geom_core::spline::SplineError;
-    use geom_core::work::{Cap, RanOut};
+    use geom_core::work::{Cap, Counted, RanOut};
     use geom_core::{BandError, BandField, WorkAllowance};
 
     /// A cap of `size` run dry with `spent` of it used, at a factor of 1.
     fn dry(unit: &'static str, size: usize, spent: usize) -> RanOut {
         WorkAllowance::ONE
-            .of(Cap::new("a_cap", unit, size))
+            .of(Cap::new(
+                Box::leak(Box::new(Counted {
+                    name: "a_cap",
+                    unit,
+                })),
+                size,
+            ))
             .ran_out(spent)
     }
 

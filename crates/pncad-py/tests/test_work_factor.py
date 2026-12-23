@@ -1,0 +1,107 @@
+"""`evaluate(work_factor=)` and `EvaluationError.capped`: a node that ran
+out of allowed work says so on one attribute, and a script that reads
+nothing else raises the factor and asks again. The Python side of
+`crates/editor-core/tests/a_capped_node_is_asked_again.rs`, whose
+document this is: a shelled loft between a square and the same square
+turned by 0.8, its walls saddles whose offset has to be fitted. A wall's
+fit gets to 6.2e-9 m within the sample cap and to 2.5e-9 m within twice
+it, against the default tolerance of 1e-9 m, still falling.
+"""
+
+import math
+import unittest
+
+from pncad import (
+    Doc,
+    EvaluationError,
+    Formula,
+    Node,
+    Open,
+    ReachedCap,
+    Start,
+    StationMove,
+    evaluate,
+    m,
+)
+
+
+def square(half, turn=0.0):
+    c, s = math.cos(turn), math.sin(turn)
+    corners = [(-half, -half), (half, -half), (half, half), (-half, half)]
+    at = [((c * x - s * y) * m, (s * x + c * y) * m) for x, y in corners]
+    path = Open.at(at[0])
+    for corner in at[1:]:
+        path = path.line_to(corner)
+    return path.line_to(Start)
+
+
+def shelled(half, turn, thickness):
+    """The loft of a square to itself turned, `half` high, shelled."""
+    doc = Doc()
+    first = doc.insert(Node.profile(square(half)))
+    second = doc.insert(Node.profile(square(half, turn)))
+    up = [StationMove.slide("z", Formula.length_in(half, m))]
+    loft = doc.insert(Node.loft(first, [(second, up)], Formula.count(1)))
+    return doc, doc.insert(Node.shell(loft, Formula.length_in(thickness, m), []))
+
+
+def ask(doc, node, most):
+    """What a script does: ask again with twice the factor for as long as
+    the refusal says that a cap was reached, up to `most`. The refusals
+    it met."""
+    run, factor, met = None, 1, []
+    while True:
+        run = evaluate(doc, prior=run, work_factor=factor)
+        try:
+            run.value(node)
+            return met
+        except EvaluationError as refused:
+            met.append(refused)
+            if refused.capped is None or factor >= most:
+                return met
+        factor *= 2
+
+
+class TestWorkFactor(unittest.TestCase):
+    def test_a_script_retries_on_capped_alone(self):
+        # Broken by a `work_factor=` that does not reach the shell (the
+        # second refusal is at a factor of 1), or a refusal that loses
+        # its cap (there is no second).
+        doc, shell = shelled(0.5, 0.8, 0.025)
+        met = ask(doc, shell, most=2)
+        caps = [refused.capped for refused in met]
+        self.assertEqual(len(caps), 2)
+        for cap, factor in zip(caps, [1, 2]):
+            self.assertIsInstance(cap, ReachedCap)
+            self.assertEqual(
+                (cap.cap, cap.unit, cap.allowed, cap.work_factor),
+                ("offset_fit_sample_cap", "samples", 2304 * factor, factor),
+            )
+            self.assertTrue(0 < cap.spent <= cap.allowed)
+        self.assertGreater(caps[1].spent, caps[0].spent)
+        self.assertIn(
+            "Recourse: allow more work, with a work factor above 1",
+            str(met[0]),
+        )
+
+    def test_a_refusal_that_more_work_cannot_answer_is_not_asked_again(self):
+        # Broken by a `capped` that is set wherever a shell refuses.
+        doc = Doc()
+        box = doc.insert(
+            Node.extrude(doc.insert(Node.profile(square(0.5))), Formula.length_in(1.0, m))
+        )
+        shell = doc.insert(Node.shell(box, Formula.length_in(2.0, m), []))
+        (refused,) = ask(doc, shell, most=64)
+        self.assertIsNone(refused.capped)
+
+    def test_a_factor_is_a_whole_number_of_at_least_one(self):
+        with self.assertRaises(ValueError):
+            evaluate(Doc(), work_factor=0)
+        with self.assertRaises(OverflowError):
+            evaluate(Doc(), work_factor=-1)
+        with self.assertRaises(TypeError):
+            evaluate(Doc(), work_factor=1.5)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2177,9 +2177,15 @@ mod tests {
     fn a_cap_reached_ranks_first_and_ends_on_more_work() {
         use super::{Ending, Refusal};
         use crate::descent::Descent;
-        use crate::work::{Cap, WorkAllowance};
+        use crate::work::{Cap, Counted, WorkAllowance};
         let out = WorkAllowance::ONE
-            .of(Cap::new("a_cap", "steps", 8))
+            .of(Cap::new(
+                &Counted {
+                    name: "a_cap",
+                    unit: "steps",
+                },
+                8,
+            ))
             .ran_out(8);
         let capped = Descent::after(None, 1.0, ())
             .capped(out)

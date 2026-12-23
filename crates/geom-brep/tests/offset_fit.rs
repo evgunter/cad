@@ -38,6 +38,7 @@ use geom_brep::recourse::Refused;
 use geom_core::Bounds;
 use geom_core::MarginDiag;
 use geom_core::Point3;
+use geom_core::WorkAllowance;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{max_bound, min_bound};
 use geom_core::spline::KnotVector;
@@ -1395,5 +1396,105 @@ fn a_round_whose_bound_rose_takes_the_both_directions_step() {
             );
         }
         other => panic!("expected the bumpy patch to refine to the cap: {other:?}"),
+    }
+}
+
+// ---------------------------------------------------------------------
+// The allowed work
+// ---------------------------------------------------------------------
+
+/// Every cap times `factor`.
+fn times(factor: u32) -> WorkAllowance {
+    WorkAllowance::times(core::num::NonZeroU32::new(factor).unwrap())
+}
+
+/// A bilinear saddle a metre high and two wide, its top edge tilted by
+/// `tilt`, standing `at` metres out along `x`.
+fn saddle(tilt: f64, at: f64) -> NurbsSurface<f64> {
+    let corners = [
+        (1.0, -1.0, 0.0),
+        (1.0 + tilt, -1.0, 1.0),
+        (1.0, 1.0, 0.0),
+        (1.0 - tilt, 1.0, 1.0),
+    ];
+    let control = corners.map(|(x, y, z)| Point3::new(at + x, y, z));
+    NurbsSurface::new(kv1(), kv1(), control.to_vec(), vec![1.0; 4]).unwrap()
+}
+
+/// **A fit out of allowed work answers for a script that reads nothing
+/// but the cap**: at a factor of 1 the saddle's fit stops within the
+/// sample cap at 1.73e-9 m against 1e-9 m, still falling, and doubling
+/// the factor while the refusal says a cap was reached gets the fit.
+///
+/// Mutants: a factor that multiplies no cap never leaves the loop; a
+/// refusal that says no cap leaves it unanswered.
+#[test]
+fn a_retry_on_the_reached_cap_alone_gets_the_fit() {
+    let base = saddle(0.6, 0.0);
+    let mut factor = 1;
+    let fit = loop {
+        match fit_offset_at(&base, 0.05, 1e-9, band(), times(factor)) {
+            Err(e) if e.capped().is_some() && factor < 8 => {
+                let out = e.capped().unwrap().ran_out();
+                assert_eq!(out.cap(), OFFSET_FIT_SAMPLE_CAP);
+                assert_eq!(out.factor().map(|f| f.get()), Some(factor));
+                factor *= 2;
+            }
+            other => break other,
+        }
+    };
+    let (_, cert) = fit.unwrap();
+    assert_eq!(factor, 2);
+    assert!(cert.hull_sup <= 1e-9, "{:e}", cert.hull_sup);
+}
+
+/// **A fit no factor brings to an answer ends as a stall.** Two million
+/// metres out the certificate's arithmetic floors the bound at about
+/// 1.6e-9 m, so 1e-15 m is out of reach. The bound still falls where the
+/// cap stops a factor of 1, which is a cap reached; allowed four times
+/// the work the loop meets the floor, stops of itself, and says no cap.
+///
+/// Mutant: a wall that speaks over the stall says a cap at 4 too.
+#[test]
+fn a_fit_with_no_answer_is_capped_and_then_stalls() {
+    let base = saddle(0.2, 2e6);
+    let refused = |factor| fit_offset_at(&base, 0.05, 1e-15, band(), times(factor)).unwrap_err();
+    let first = refused(1);
+    assert!(
+        matches!(first, OffsetFitError::WallReached { .. }) && first.capped().is_some(),
+        "{first:?}"
+    );
+    let last = refused(4);
+    assert!(
+        matches!(last, OffsetFitError::RefinementStalled { .. }) && last.capped().is_none(),
+        "{last:?}"
+    );
+}
+
+/// **A factor decides whether there is an answer, never which**: each
+/// fit a factor of 1 answers is the same at 2 and 8, its net, its knots
+/// and its certificate, bit for bit.
+///
+/// Mutant: a factor read anywhere but in the two caps (the seed, the
+/// marking, the step) moves a net.
+#[test]
+fn a_larger_factor_moves_no_fit() {
+    let rows: [(&str, NurbsSurface<f64>, f64, f64); 5] = [
+        ("the bumpy patch", bumpy_patch(), 0.05, 1e-5),
+        ("the bumpy patch, inward", bumpy_patch(), -0.05, 1e-5),
+        ("a quarter cylinder", quarter_cylinder(1.0, 1.0), 0.1, 1e-6),
+        ("a sphere band", sphere_band(1.0, -0.4, 0.5), 0.1, 1e-5),
+        ("a saddle", saddle(0.2, 0.0), 0.05, 1e-8),
+    ];
+    for (name, base, d, tolerance) in rows {
+        // `{:?}` prints the shortest decimal that reads back as the same
+        // bits, so equal text is equal bits.
+        let fit = |factor| {
+            let answer = fit_offset_at(&base, d, tolerance, band(), times(factor));
+            format!("{:?}", answer.unwrap_or_else(|e| panic!("{name}: {e:?}")))
+        };
+        let at_1 = fit(1);
+        assert_eq!(at_1, fit(2), "{name}");
+        assert_eq!(at_1, fit(8), "{name}");
     }
 }

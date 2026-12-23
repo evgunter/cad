@@ -13,22 +13,22 @@
 //! not the whole object, so its two idle rounds are weaker evidence
 //! that refinement has stopped paying than the other loops' are. The
 //! quadrature lanes in `geom-brep`'s `props::quad` take the cumulative
-//! budget ([`Counter`]) as their budget stop. None of those lanes takes the stall
-//! today: each splits a round's width into the
-//! part a later round removes and the part none does, so refinement
-//! stopping paying is a reading of the round itself
-//! (`props::quad::Run`'s floor). The stall stays the backstop the
-//! measure door's R2 names, for a lane that cannot split the two. Not
-//! every such loop reads this home: `geom-brep`'s
-//! `ssi::refine::refine_by_certificate` compares each round with the
-//! previous one and is bounded by the march's step wall. Nor does `topo::clearance`'s reading of a part's distance to a
-//! face beside what two faces share (`part_distance::STALL_CUTS`): it
-//! keeps a bracket of two ends, not one bound, and its round cuts one
-//! pair of a frontier, so a round that moves neither end is the common
-//! case while pairs tied at the least low are worked through. Its stall
-//! counts cuts whose halves do not rise off their pair's low (by a share
-//! of it, where it is below zero), at a patience measured in cuts rather
-//! than this module's [`PATIENCE`].
+//! budget ([`Counter`]) as their budget stop. None of those lanes takes
+//! the stall today: each splits a round's width into the part a later
+//! round removes and the part none does, so refinement stopping paying
+//! is a reading of the round itself (`props::quad::Run`'s floor). The
+//! stall stays the backstop the measure door's R2 names, for a lane
+//! that cannot split the two. Not every such loop reads this home:
+//! `geom-brep`'s `ssi::refine::refine_by_certificate` compares each
+//! round with the previous one and is bounded by the march's step wall.
+//! Nor does `topo::clearance`'s reading of a part's distance to a face
+//! beside what two faces share (`part_distance::STALL_CUTS`): it keeps
+//! a bracket of two ends, not one bound, and its round cuts one pair of
+//! a frontier, so a round that moves neither end is the common case
+//! while pairs tied at the least low are worked through. Its stall
+//! counts cuts whose halves do not rise off their pair's low (by a
+//! share of it, where it is below zero), at a patience measured in cuts
+//! rather than this module's [`PATIENCE`].
 //!
 //! - **Paying** is measured against the LOWEST certified bound any
 //!   round reached ([`Descent`]): a round that does not lower it is
@@ -57,7 +57,7 @@
 
 #[cfg(doc)]
 use crate::work::Counter;
-use crate::work::RanOut;
+use crate::work::{Cap, RanOut, WorkAllowance};
 use core::num::NonZeroU32;
 
 /// How many idle rounds in a row stop a loop: it stops on the second,
@@ -184,27 +184,34 @@ impl<T> Descent<T> {
 /// carries its [`RanOut`] and has no way to this type:
 ///
 /// ```compile_fail,E0451
-/// use geom_core::work::{Cap, WorkAllowance};
+/// use geom_core::work::{Cap, Counted, WorkAllowance};
 /// let allowed = WorkAllowance::ONE;
-/// let out = allowed.of(Cap::new("walk", "pieces", 8)).ran_out(8);
-/// let claimed = geom_core::descent::Capped { out, factor: allowed.factor() };
+/// let out = allowed.of(Cap::new(&Counted { name: "walk", unit: "pieces" }, 8)).ran_out(8);
+/// let claimed = geom_core::descent::Capped { cap: out.cap(), factor: allowed.factor(), spent: 8 };
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Capped {
-    out: RanOut,
+    cap: Cap,
     factor: NonZeroU32,
+    spent: usize,
 }
 
 impl Capped {
     /// `out`, where the call's factor reaches its cap.
     fn of(out: RanOut) -> Option<Self> {
-        out.factor().map(|factor| Self { out, factor })
+        out.factor().map(|factor| Self {
+            cap: out.cap(),
+            factor,
+            spent: out.spent(),
+        })
     }
 
     /// What ran out.
     #[must_use]
     pub const fn ran_out(self) -> RanOut {
-        self.out
+        WorkAllowance::times(self.factor)
+            .of(self.cap)
+            .ran_out(self.spent)
     }
 
     /// The factor in force when it ran out.
@@ -242,7 +249,7 @@ pub enum Stop<W> {
 #[allow(clippy::panic)]
 mod tests {
     use super::{Descent, PATIENCE, Stop};
-    use crate::work::{Allowed, Cap, WorkAllowance};
+    use crate::work::{Allowed, Cap, Counted, WorkAllowance};
 
     fn run(bounds: &[f64]) -> (Vec<usize>, Descent<usize>) {
         let mut d = None;
@@ -298,7 +305,13 @@ mod tests {
     /// before any round, and never for a cap no factor reaches.
     #[test]
     fn a_cap_is_claimed_only_while_the_bound_still_falls() {
-        const CAP: Cap = Cap::new("a_cap", "steps", 8);
+        const CAP: Cap = Cap::new(
+            &Counted {
+                name: "a_cap",
+                unit: "steps",
+            },
+            8,
+        );
         let out = WorkAllowance::ONE.of(CAP).ran_out(6);
         let claims = |bounds: &[f64]| run(bounds).1.capped(out).is_some();
         assert!(claims(&[1.0]) && claims(&[1.0, 0.5]));

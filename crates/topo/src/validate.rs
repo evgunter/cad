@@ -21303,7 +21303,7 @@ mod review_census_display_keys {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod offset_fit_door_rows {
     use geom_brep::OffsetFitLane;
-    use geom_core::{Band, Tol};
+    use geom_core::{Band, Point3, Tol, WorkAllowance};
 
     use super::{PlusVCheck, ValidationError, tier3_local_checks_marked};
     use crate::entity::FaceKey;
@@ -21316,8 +21316,17 @@ mod offset_fit_door_rows {
     fn check1<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
         door: Option<impl geom_brep::OffsetFitLaneOf<T>>,
     ) -> (Vec<ValidationError>, FaceKey) {
+        check1_of(approx_faced_body::<T>(), door)
+    }
+
+    /// [`check1`] on a body the caller made.
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: a test helper at its door's
+    // bound
+    fn check1_of<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
+        (body, face): (crate::Body<T>, FaceKey),
+        door: Option<impl geom_brep::OffsetFitLaneOf<T>>,
+    ) -> (Vec<ValidationError>, FaceKey) {
         let tol = Tol::witness();
-        let (body, face) = approx_faced_body::<T>();
         let mut marks = slotmap::SecondaryMap::new();
         let (errors, _) = tier3_local_checks_marked(
             &body,
@@ -21363,6 +21372,58 @@ mod offset_fit_door_rows {
                 .iter()
                 .any(|e| matches!(e, ValidationError::ApproxCertification { .. })),
             "the surface was minted at this tolerance, so its re-derivation must hold: {errors:?}"
+        );
+    }
+
+    /// **A face fitted at a larger work factor is certified at rest with
+    /// none.** The saddle's fit is refused at a factor of 1, its cap
+    /// reached at 1.73 ε, and answers at 2. The face then holds a
+    /// certificate decided at another tolerance, so check 1 derives its
+    /// own, on the stored fit: one measurement and no search, so no cap is near it
+    /// and the door has no allowance to take. The base is drawn at the
+    /// size that puts it there whatever ε the run is at, since the bound
+    /// scales with the model.
+    ///
+    /// Mutant: a `recertify` that fits the description again, at
+    /// [`WorkAllowance::ONE`], and refuses as the fit does.
+    #[test]
+    fn a_face_fitted_at_a_larger_factor_is_certified_with_none() {
+        let tol = Tol::witness();
+        let k = tol.eps() / 1e-9;
+        let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let corners = [
+            (1.0, -1.0, 0.0),
+            (1.6, -1.0, 1.0),
+            (1.0, 1.0, 0.0),
+            (0.4, 1.0, 1.0),
+        ]
+        .map(|(x, y, z)| Point3::new(k * x, k * y, k * z));
+        let base = std::sync::Arc::new(
+            geom::NurbsSurface::new(kv.clone(), kv, corners.to_vec(), vec![1.0; 4]).unwrap(),
+        );
+        let door = OffsetFitLane::<f64>::fit();
+        let fitted = |factor| {
+            let factor = core::num::NonZeroU32::new(factor).unwrap();
+            let allowance = WorkAllowance::times(factor);
+            door.fit_spec(base.clone(), 0.05 * k, tol, allowance)
+        };
+        assert!(fitted(1).is_err_and(|e| e.capped().is_some()));
+        let spec = fitted(2).expect("twice the cap is enough");
+        let at = geom::OffsetClassification {
+            tolerance: 2.0 * tol.eps(),
+            band: Band::linear(tol).unwrap(),
+        };
+        let slot = crate::SurfaceSlot::forged_for_tests(spec, |description, fit, window| {
+            geom_brep::certify_offset_over_at(description, fit, window, at.tolerance, at.band)
+                .map(|held| (held, at))
+        })
+        .expect("the fit certifies at twice the target it was fitted to");
+        let (errors, _) = check1_of(crate::fixtures::seed_faced(slot), Some(door));
+        assert!(
+            !errors
+                .iter()
+                .any(|e| matches!(e, ValidationError::ApproxCertification { .. })),
+            "{errors:?}"
         );
     }
 
@@ -21593,6 +21654,7 @@ mod offset_fit_door_rows {
     #[test]
     fn a_refinement_refusal_ends_in_its_routed_sentence() {
         use geom_brep::{BestBound, OffsetFitError};
+        use geom_core::work::{Cap, Counted};
         let best = BestBound {
             bound: 1.5e-9,
             grid: (4, 5),
@@ -21604,7 +21666,13 @@ mod offset_fit_door_rows {
         let says = |error| finding(error).render(geom_brep::recourse::Reading::AtRest);
         let out = |unit, size, spent| {
             geom_core::WorkAllowance::ONE
-                .of(geom_core::work::Cap::new("a_cap", unit, size))
+                .of(Cap::new(
+                    Box::leak(Box::new(Counted {
+                        name: "a_cap",
+                        unit,
+                    })),
+                    size,
+                ))
                 .ran_out(spent)
         };
         let capped = |unit, size, spent| {

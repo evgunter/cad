@@ -7,7 +7,7 @@
 
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::work::{Allowed, Cap, Counter};
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Decide, Margin, Sign};
 
 use crate::props::bracket::{hi_or_refuse, lo_or_refuse, mid};
@@ -423,8 +423,10 @@ impl<'c> Run<'c> {
         Self {
             window,
             work: Counter::new(Allowed::fixed(Cap::new(
-                "quadrature_work",
-                "weighted cell evaluations",
+                &Counted {
+                    name: "quadrature_work",
+                    unit: "weighted cell evaluations",
+                },
                 window.budget,
             ))),
             cost,

@@ -54,21 +54,11 @@ impl WorkAllowance {
         self.factor
     }
 
-    /// **`cap` under this allowance.** The product saturates at the
-    /// counter's own integer, so a factor past it allows all the work
-    /// that can be counted and never less than a smaller one.
+    /// **`cap` under this allowance** ([`Allowed::limit`]).
     #[must_use]
     pub const fn of(self, cap: Cap) -> Allowed {
-        // A target whose `usize` holds no `u32` saturates here too.
-        #[allow(clippy::cast_possible_truncation)]
-        let factor = if self.factor.get() as u64 > usize::MAX as u64 {
-            usize::MAX
-        } else {
-            self.factor.get() as usize
-        };
         Allowed {
             cap,
-            limit: cap.size.saturating_mul(factor),
             factor: Some(self.factor),
         }
     }
@@ -84,28 +74,37 @@ impl Default for WorkAllowance {
 /// question, sized for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cap {
-    name: &'static str,
-    unit: &'static str,
+    of: &'static Counted,
     size: usize,
 }
 
+/// **What a cap counts.** Apart from its size so that a cap is two words,
+/// since a refusal carries it by value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Counted {
+    /// The cap's name: what a script reads to say which was reached.
+    pub name: &'static str,
+    /// The unit, a plural, as a refusal says it.
+    pub unit: &'static str,
+}
+
 impl Cap {
-    /// The cap `name`, `size` of `unit` (a plural, as a refusal says it).
+    /// `size` of what `of` counts.
     #[must_use]
-    pub const fn new(name: &'static str, unit: &'static str, size: usize) -> Self {
-        Self { name, unit, size }
+    pub const fn new(of: &'static Counted, size: usize) -> Self {
+        Self { of, size }
     }
 
     /// Its name: what a script reads to say which cap was reached.
     #[must_use]
     pub const fn name(self) -> &'static str {
-        self.name
+        self.of.name
     }
 
     /// What it counts.
     #[must_use]
     pub const fn unit(self) -> &'static str {
-        self.unit
+        self.of.unit
     }
 
     /// Its size at a factor of 1.
@@ -121,27 +120,32 @@ impl Cap {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Allowed {
     cap: Cap,
-    limit: usize,
     factor: Option<NonZeroU32>,
 }
 
 impl Allowed {
     /// `cap` as stated, whatever the call allows: a budget its caller
     /// states itself, or a bound whose spending picks a construction,
-    /// which is part of that construction.
+    /// which is part of that construction. Or a question that no call
+    /// hands an allowance yet.
     #[must_use]
     pub const fn fixed(cap: Cap) -> Self {
-        Self {
-            cap,
-            limit: cap.size,
-            factor: None,
-        }
+        Self { cap, factor: None }
     }
 
-    /// The most it allows, in the cap's unit.
+    /// The most it allows, in the cap's unit. The product saturates at
+    /// the counter's own integer, so a factor past it allows all the
+    /// work that can be counted and never less than a smaller one.
     #[must_use]
     pub const fn limit(self) -> usize {
-        self.limit
+        let factor = match self.factor {
+            None => 1,
+            // A target whose `usize` holds no `u32` saturates here too.
+            Some(factor) if factor.get() as u64 > usize::MAX as u64 => usize::MAX,
+            #[allow(clippy::cast_possible_truncation)]
+            Some(factor) => factor.get() as usize,
+        };
+        self.cap.size.saturating_mul(factor)
     }
 
     /// The token of this cap run dry, with `spent` of it used.
@@ -172,7 +176,7 @@ impl Counter {
     /// Whether a round costing `cost` fits in what is left.
     #[must_use]
     pub const fn admits(&self, cost: usize) -> bool {
-        self.spent.saturating_add(cost) <= self.allowed.limit
+        self.spent.saturating_add(cost) <= self.allowed.limit()
     }
 
     /// Spends `cost`.
@@ -214,7 +218,7 @@ impl RanOut {
     /// What was allowed, the factor applied.
     #[must_use]
     pub const fn allowed(self) -> usize {
-        self.allowed.limit
+        self.allowed.limit()
     }
 
     /// What was spent.
@@ -231,11 +235,18 @@ impl RanOut {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
-    use super::{Allowed, Cap, Counter, WorkAllowance};
+    use super::{Allowed, Cap, Counted, Counter, WorkAllowance};
     use core::num::NonZeroU32;
 
-    const CAP: Cap = Cap::new("a_cap", "steps", 10);
+    const CAP: Cap = Cap::new(
+        &Counted {
+            name: "a_cap",
+            unit: "steps",
+        },
+        10,
+    );
 
     fn times(factor: u32) -> WorkAllowance {
         WorkAllowance::times(NonZeroU32::new(factor).expect("a factor of at least 1"))
@@ -256,7 +267,13 @@ mod tests {
     /// counter's integer allows all of it, never less than a smaller one.
     #[test]
     fn a_factor_past_the_counters_integer_saturates() {
-        let huge = Cap::new("huge", "steps", usize::MAX / 2);
+        let huge = Cap::new(
+            &Counted {
+                name: "huge",
+                unit: "steps",
+            },
+            usize::MAX / 2,
+        );
         assert_eq!(times(3).of(huge).limit(), usize::MAX);
         assert_eq!(times(u32::MAX).of(huge).limit(), usize::MAX);
         let mut work = Counter::new(times(3).of(huge));

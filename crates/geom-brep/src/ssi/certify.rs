@@ -139,7 +139,7 @@ use geom_core::descent::{Descent, Stop};
 use geom_core::spline::algebra::{dehomogenize, domain_grid_points, range_grid_points};
 use geom_core::spline::compose::{CurveCertData, tensor};
 use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
-use geom_core::work::{Allowed, Cap, Counter};
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{
     Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Indeterminate, Interval,
     Margin, Real, Sign, Vec3,
@@ -1198,8 +1198,10 @@ pub(crate) fn subdivide<P, E>(
     let mut cuts: Vec<f64> = Vec::new();
     let mut descent: Option<Descent<Hull<P>>> = None;
     let mut work = Counter::new(Allowed::fixed(Cap::new(
-        "ssi_hull_work",
-        "parameter-span hulls",
+        &Counted {
+            name: "ssi_hull_work",
+            unit: "parameter-span hulls",
+        },
         SSI_HULL_WORK,
     )));
     loop {
@@ -2031,8 +2033,10 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
         let ordinary = cubes.trim(ordinary.to_vec(), |l| l.raw, radius);
         let mut links: Vec<Read<T>> = ordinary.into_iter().map(read).collect();
         let mut work = Counter::new(Allowed::fixed(Cap::new(
-            "cover_work",
-            "boxes halved",
+            &Counted {
+                name: "cover_work",
+                unit: "boxes halved",
+            },
             COVER_FLOOR.max(COVER_PER_BOX.saturating_mul(links.len())),
         )));
         let mut descent: Option<Descent<()>> = None;

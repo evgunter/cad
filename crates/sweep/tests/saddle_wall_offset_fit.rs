@@ -89,3 +89,54 @@ fn a_saddle_wall_fits_at_the_runs_eps_or_stops_at_the_cap() {
         }
     }
 }
+
+/// Every cap times `factor`.
+fn times(factor: u32) -> geom_core::WorkAllowance {
+    geom_core::WorkAllowance::times(core::num::NonZeroU32::new(factor).expect("at least 1"))
+}
+
+/// **A fit out of allowed work answers at a larger factor, and one that
+/// answers never moves.** The saddle wall at `d = 0.05` reaches
+/// [`SADDLE_WALL_CAP_REACH`] on its last grid within the sample cap, so a
+/// tolerance of half that is a cap reached at a factor of 1, whatever ε
+/// the run is at, and is met at 2. A tolerance of twice it is met within
+/// the cap, and at 1, 2 and 8 it is met by the same fit and certificate,
+/// bit for bit. So does the box's bumped cap, moved: the whole body that
+/// the door builds is the same.
+///
+/// Mutants: a factor that multiplies no cap refuses at 2; one that
+/// reaches the seed or the marking moves the fit.
+#[test]
+fn a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit() {
+    let walls = nurbs_walls(&twisted_loft(0.3));
+    let (_, wall) = &walls[0];
+    let fit =
+        |tolerance: f64, factor: u32| fit_offset_at(wall, 0.05, tolerance, band(), times(factor));
+    let past_the_cap = SADDLE_WALL_CAP_REACH / 2.0;
+    match fit(past_the_cap, 1) {
+        Err(e @ OffsetFitError::WallReached { .. }) => {
+            let capped = e.capped().expect("a cap reached");
+            assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
+        }
+        other => panic!("the cap stops it at a factor of 1: {other:?}"),
+    }
+    let (_, cert) = fit(past_the_cap, 2).expect("twice the cap is enough");
+    assert!(cert.hull_sup <= past_the_cap, "{:e}", cert.hull_sup);
+
+    let within = SADDLE_WALL_CAP_REACH * 2.0;
+    let bits = |factor| format!("{:?}", fit(within, factor).expect("within the cap"));
+    let at_1 = bits(1);
+    assert_eq!(at_1, bits(2));
+    assert_eq!(at_1, bits(8));
+
+    let moved = |factor| {
+        let (mut body, cap) = crate::common::approx::box_with_bumped_cap(0.01);
+        let d = 0.005;
+        topo::replace_face_offset(&mut body, cap, d, Tol::witness(), times(factor))
+            .unwrap_or_else(|e| panic!("the bumped cap moves by {d:e}: {e:?}"));
+        format!("{body:?}")
+    };
+    let at_1 = moved(1);
+    assert_eq!(at_1, moved(2));
+    assert_eq!(at_1, moved(8));
+}
