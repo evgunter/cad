@@ -10343,6 +10343,15 @@ fn present_plane<'a>(
     // A sector one of whose corners refuses is not dropped: the face is
     // refused with it.
     //
+    // **A slit the pair shares, ending at `vtx`**, is on no walk. Where the
+    // loops make one visit it is read as two: from the edge the visit
+    // arrives on to the slit, and from the slit to the edge it leaves on,
+    // the slit's two uses. Going round from the leaving edge to the slit
+    // and on from the slit to the arriving one passes every heading of the
+    // visit's sector whichever way the slit points, so the two hold the
+    // face's part of the cell and where the slit lies is not asked. At
+    // more visits than one it is not read.
+    //
     // The visits are read off the loops' walks, never off the edges'
     // angles, so sectors that overlap or share a ray are each held whole.
     // A face with no walk, or a vertex its loops do not pass on two edges
@@ -10367,6 +10376,15 @@ fn present_plane<'a>(
             })
             .map(|(&step, &next)| (step, next))
             .collect();
+        // A shared slit ending here cuts the one visit in two.
+        let slit = edges.iter().find(|&&i| on_no_loop(b, i));
+        let visits = match (visits.as_slice(), slit) {
+            (&[(arrive, leave)], Some(&i)) => {
+                let along_slit = b.edges.get(i).is_some_and(|r| r.ends[0] == vtx);
+                vec![(arrive, (i, along_slit)), ((i, !along_slit), leave)]
+            }
+            _ => visits,
+        };
         // Every use of an edge the cell holds, each made by one visit.
         let held: BTreeSet<(usize, bool)> = visits.iter().flat_map(|&(i, j)| [i, j]).collect();
         let uses: Vec<(usize, bool)> = edges
@@ -10623,8 +10641,8 @@ fn present_plane<'a>(
     // of the face tied into one name, or a slit the pair shares. Alone in
     // the cell it is read as two sides, one a use: each presentation holds
     // the face's part on its side of the edge's line, so the two hold the
-    // face's part of the cell. At a vertex it is read by the visits its
-    // loops make there, and a slit, on no loop, by none.
+    // face's part of the cell. At a vertex it is read by the visits the
+    // loops make there, a slit by the visit it cuts.
     if edges.iter().any(|&e| b.edges.get(e).is_some_and(two_way)) {
         return match (edges.as_slice(), piece.local.vertices.as_slice()) {
             (&[e], []) => {
@@ -31243,7 +31261,7 @@ mod presentation_rows {
         r.uses.push(back);
         f.1.vertices.insert(vertex(key + 100), far);
         f.1.edges.push(r);
-        f
+        (f.0, f.1.with_runs().with_vertex_runs(&[vertex(1)]))
     }
 
     /// **A slit the pair does not share is left out of its face**, at a
@@ -31254,9 +31272,11 @@ mod presentation_rows {
     /// cell about the slit alone the face is the cell.
     ///
     /// A slit the pair shares is not left out: about its end the face is
-    /// `Structural`, since no loop's visit reads it there. Nor is a rim
-    /// with two uses that is no slit. Red if either is dropped, or an
-    /// unshared slit refuses its face.
+    /// its two parts either side of the slit, which is a zero side of
+    /// each. A wall standing on the slit's ray and sharing it is
+    /// certified, and a face lying on the floor beside it is not. A rim
+    /// with two uses that is no slit is `Structural`. Red if a shared slit is dropped
+    /// or its side is no zero, or an unshared slit refuses its face.
     #[test]
     fn a_slit_the_pair_does_not_share_is_left_out() {
         let spelled = |read: Result<Presentation<'_>, Unpresented>| {
@@ -31288,15 +31308,43 @@ mod presentation_rows {
             let without = read(&bare, &rims, &[]);
             assert!(without.is_ok(), "{what}: the bare corner: {without:?}");
             assert_eq!(read(&slit, &all, &[]), without, "{what}: as without it");
-            for (near, f) in [(&[2][..], &slit), (&[], &two_uses)] {
-                let got = read(f, &all, near);
-                assert_eq!(
-                    got,
-                    Err(Unpresented::Structural(Stuck::at(vertex(1)))),
-                    "{what}: shared {near:?}"
-                );
+            assert_eq!(
+                read(&two_uses, &all, &[]),
+                Err(Unpresented::Structural(Stuck::at(vertex(1)))),
+                "{what}: two uses and no slit"
+            );
+            let shared = present_plane(
+                &cell_of(&slit, &all, about, about),
+                &[2],
+                &[vertex(1)],
+                band(),
+            )
+            .unwrap_or_else(|e| panic!("{what}: the shared slit's end: {e:?}"));
+            let on_slit = shared
+                .pieces()
+                .iter()
+                .filter(|q| q.zero.along(edge(9)))
+                .count();
+            assert_eq!(on_slit, 2, "{what}: the slit is a side of each part");
+            for deg in [0.25 * at_slit, 0.75 * at_slit, 0.5 * (at_slit + to)] {
+                let t = f64::to_radians(deg);
+                let p = (0.3 * t.cos(), 0.3 * t.sin());
+                assert!(in_some_piece(&shared, p), "{what}: {deg}° is in a part");
             }
             let blades = both_rims_and_vertex_1();
+            // The wall on the slit's ray `h`, up to `to` from it.
+            let h = heading(at_slit);
+            let wall = |to: [f64; 3]| sector_at_vertex_1(cross(h, PZ), h, to, (9, 20));
+            assert!(
+                certifies_pinched(&slit, &wall(PZ), &blades, &[(2, 1)]),
+                "{what}: a wall on the shared slit"
+            );
+            let on = heading(0.4 * at_slit);
+            let over = sector_at_vertex_1(PZ, on, h, (20, 9));
+            assert!(
+                !certifies_pinched(&slit, &over, &blades, &[(2, 0)]),
+                "{what}: a face lying on the floor, sharing the slit"
+            );
             for deg in [at_slit, 0.5 * at_slit, 0.5 * (at_slit + to)] {
                 for tilt in [30.0, 5.0] {
                     assert!(
