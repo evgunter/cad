@@ -257,8 +257,8 @@ fn held_field(
     }
     // The unit the field showed, as the slot row's door reads it
     // (`DocSession`'s `set_slot`): written, else the working notation's.
-    let (slot, unit) = (
-        row.slot,
+    let (dimension, unit) = (
+        row.dimension,
         props::rendering_unit(row.dimension, row.unit, notation),
     );
     let key = crate::widgets::slot_field_key(node, row.slot);
@@ -312,7 +312,7 @@ fn held_field(
             HeldAct::Hold(value) => *held = value,
             // A typed lone `0` is written as a literal here, not the
             // constant: work/ux/a-template-zero-is-written-as-a-typed-literal.md.
-            HeldAct::Number(value) => match props::typed_formula(slot, value, unit) {
+            HeldAct::Number(value) => match props::typed_literal(dimension, value, unit) {
                 Ok(literal) => typed = Some(HeldEntry::Literal(literal)),
                 Err(error) => notices.push(frame::refusal_message_untargeted(
                     &crate::session::Refusal::Dimension(error),

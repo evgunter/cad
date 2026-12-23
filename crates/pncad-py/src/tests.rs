@@ -201,7 +201,7 @@ fn var_kind_tags_are_stable() {
 
 /// What an operand slot admits is a kind's own word, or the one word
 /// of its own: the placers' `placeable`, a measure's `measured`, a
-/// clearance seat's `cleared`.
+/// clearance seat's `cleared`, a value claim's bound's `number`.
 #[test]
 fn slot_kind_tags_are_stable() {
     use pncad::document::{SlotKind, VarKind};
@@ -218,6 +218,7 @@ fn slot_kind_tags_are_stable() {
         "measured"
     );
     assert_eq!(crate::errors::slot_kind_tag(SlotKind::Cleared), "cleared");
+    assert_eq!(crate::errors::slot_kind_tag(SlotKind::Number), "number");
 }
 
 /// What a pose definition's read admits, as Python spells it: the
@@ -2777,7 +2778,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             measured: Dimension::Length,
             bound: Dimension::Angle,
         },
-        &["node", "expected", "found"],
+        &["node", "slot", "expected", "found"],
     );
 
     // `expected`/`found` are the slot's kind and the offered DIMENSION,
@@ -5989,10 +5990,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "slot_kind_tag",
-        literals: 3,
+        literals: 4,
         held_by: &[Holder::Test {
             name: "slot_kind_tags_are_stable",
-            holds: "its own three words, and a kind's word as `var_kind_tag`'s",
+            holds: "its own four words, and a kind's word as `var_kind_tag`'s",
         }],
     },
     MintingItem {

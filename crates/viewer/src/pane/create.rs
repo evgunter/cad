@@ -79,11 +79,33 @@ pub(crate) fn part_selector_rows(ui: &mut egui::Ui, theme: &Theme, instance: &mu
 /// claim is inserted bounded at least contact, or as a finding's lead
 /// says (`AssertionTool::relation`), and how it bounds is then the
 /// assertion's own shape row, its bounds its slot rows.
-pub(crate) fn assertion_claim_rows(ui: &mut egui::Ui, drafts: &mut Drafts) {
+///
+/// Each choice says on hover what it measures
+/// ([`AssertionMeasure::meaning`]), and one that cannot read what
+/// `tool` holds is greyed, its reason first on the same hover
+/// ([`crate::combine::AssertionTool::unread`]).
+pub(crate) fn assertion_claim_rows(
+    ui: &mut egui::Ui,
+    drafts: &mut Drafts,
+    tool: &crate::combine::AssertionTool,
+) {
     ui.horizontal(|ui| {
         ui.label("measure");
         for choice in AssertionMeasure::ALL {
-            ui.radio_value(&mut drafts.assertion_measure, choice, choice.label());
+            let unread = tool.unread(choice);
+            let radio = ui.add_enabled(
+                unread.is_none(),
+                egui::RadioButton::new(drafts.assertion_measure == choice, choice.label()),
+            );
+            let radio = match unread {
+                Some(reason) => {
+                    radio.on_disabled_hover_text(format!("{reason}\n{}", choice.meaning()))
+                }
+                None => radio.on_hover_text(choice.meaning()),
+            };
+            if radio.clicked() {
+                drafts.assertion_measure = choice;
+            }
         }
     });
 }
@@ -1741,13 +1763,13 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
-        assertion_claim_rows(ui, self.drafts);
+        assertion_claim_rows(ui, self.drafts, &tool);
         let measure = self.drafts.assertion_measure;
         super::hold::block(ui, "assertion inserted", |ui| {
             crate::widgets::message_toned(
                 ui,
                 format!(
-                    "inserted {} {}; its bound shape and its bound are then rows of the requirement",
+                    "inserted {} {}; both are then rows of the requirement",
                     crate::combine::shape_label(tool.relation().into()),
                     match measure {
                         AssertionMeasure::Solids => "1",
@@ -4147,7 +4169,9 @@ mod tests {
     #[test]
     fn the_assertion_form_offers_no_bound_shape_and_inserts_at_least() {
         let mut drafts = crate::drafts::Drafts::default();
-        let painted = painted_text(|ui| assertion_claim_rows(ui, &mut drafts));
+        let painted = painted_text(|ui| {
+            assertion_claim_rows(ui, &mut drafts, &crate::combine::AssertionTool::new());
+        });
         for (_, label) in crate::combine::BOUND_SHAPES {
             assert!(!painted.contains(label), "{label:?} offered: {painted}");
         }
