@@ -129,6 +129,29 @@ is drawn. The folder is read again on open, save, **Add part…**,
 **Rescan**, **Re-evaluate**, an insert and an accept, and wherever an
 evaluation finds a file that disagrees.
 
+**Unsaved work is not lost without asking.** Whatever takes the document
+away (**Open…**, **New…**, the part chooser's **Open**, **Reopen** after
+a refused save, and closing the window or a browser's tab) goes ahead
+where nothing would be lost. Where something would, it asks first, in a
+window that names each loss. Cancel, Escape and the × leave everything as
+it was. A file that does not open is refused with no question.
+
+- **On the desktop a change counts as kept only if opening the file now
+  would bring it back**, by Undo or Redo alone. So the disk is looked at
+  each time, since another window can have written there. What cannot be
+  read keeps nothing.
+- **Yes asks again** where something has come to be lost that the
+  question did not name.
+- **The question says how to keep the changes** only by a control that
+  works now.
+- Text typed into any field counts. Not counted: an undo that was not
+  redone, the picks of a tool that has made nothing, and how things are
+  displayed.
+- A browser words the question about its tab itself, and asks it only
+  once someone has clicked or typed in the page. *Not yet*: Quit from
+  the macOS menu is believed to close without asking
+  (`work/ux/quit-on-a-mac-may-close-the-window-without-asking.md`).
+
 ## Troubleshooting
 
 **Open… and Save As… need a file chooser.** On Linux that is the XDG
@@ -278,16 +301,6 @@ does this is one value, `ViewerApp::page`.
   disk goes through. One that is damaged is refused, and the open
   document stands.
 
-**Work is not lost without asking.** `loss::losses` says what would be
-lost if the document went away, and everything that asks reads it:
-**Open…** in a window that names each loss, and closing or reloading the
-tab, where a browser asks only once someone has clicked or typed in the
-page. Text typed into any field counts. Not counted: an undo that was
-not redone, the picks of a tool that has made nothing, and how things
-are displayed. *Not yet* asked: **New…**, and on the desktop **Open…**,
-the part chooser's **Open** and **Reopen** after a refused save
-(`work/ux/an-open-or-a-new-document-replaces-unsaved-work-without-asking.md`).
-
 ### What serving it exposes
 
 `serve-wasm.sh` serves with **no password, to everyone on your
@@ -369,6 +382,7 @@ changes the rule above.
 | `session` | the session driver: owns `DocSession`, dispatches `SessionOp` |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
+| `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
 | `app::page` | the file controls of a build that runs in a page |
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
@@ -731,7 +745,7 @@ for the same reason.
 answers it, `widgets::message` with `widgets::message_link` and
 `widgets::message_toned`: at the region's width, down to a floor that
 the widest number fits, and never inside a number. `app.rs`,
-`app/page.rs`, `pane/create.rs`, `pane/profile.rs`,
+`app/leave.rs`, `pane/create.rs`, `pane/profile.rs`,
 `pane/properties.rs`, `pane/status.rs` and `pane/view.rs` call it, and a
 test holds that list. A kernel sentence is drawn by `widgets::sentence`,
 which makes each node in it a link. The toolbar does not wrap: controls
