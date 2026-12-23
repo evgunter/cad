@@ -2,11 +2,13 @@
 id: the-corrupt-input-job-builds-topo-twice-at-release-to-run-a-few-tests
 kind: issue
 title: The corrupt input job builds topo twice at full release to run a few unit tests, a tenth of pull-request runner time
-status: review
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
 branch: vigil/corrupt-input-opt0
+closed: 2026-12-23
+pr: 10182
 ---
 
 `ci.yml`'s `corrupt input (release profile)` job runs `cargo test --release -p
@@ -60,3 +62,14 @@ rows at the full release profile.
 The next 90 seconds are the library that the harness waits for and does not
 use. Taking them means editing a manifest in the runner's checkout, so that
 stays with `a-crates-unit-test-harness-waits-for-its-own-library`.
+
+## Closed (PR 10182)
+
+Hosted (run 51422244657, the new cache key still empty): the job took 3.8
+minutes, 2.9 of them building, against 13.8 at the median over 29 jobs since
+10:00Z that day. 49 tests passed.
+
+The PR edits `large_torn_body_terminates_quickly`, which cost 0.51 s in the
+fast set, over the 0.25 s an edited row may cost. Its struts now go up in one
+surgery scope, so a debug build checks the whole body once and not 500 times:
+0.10 s, the same body and the same assertion.

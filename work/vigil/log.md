@@ -81,3 +81,5 @@ document holds a datum, P3 M (a node kind no corpus row reads).
 
 - **Rows:** nothing new at P0, P1 or unbanded; the five in review wait on the nightly. CIW is `active`, with nothing for this session. GREEN has an orchestrator again and holds the main reds.
 - **Taken as the day's test improvement:** `the-corrupt-input-job-builds-topo-twice-at-release-to-run-a-few-tests` (P2). On a pull request the job builds at opt-level 0: 991 to 317 seconds on one box, the same 49 tests. Letter **S**. The orchestrator's own work, so outside the reviewer experiment. Tier **single review, FULL**: the change is ten lines, but it changes the profile that a pull request is tested at.
+  Review (PR 10182): approve with fixes, all taken; five doc comments denied the nightly's copy, which is now the only optimized one. Hosted, 13.8 to 3.8 minutes.
+- **For CIW and GREEN:** `.config/nextest.toml` lists `a_box_answers_as_its_members_or_escalates` twice on main, which reds the slow-set check of every PR that runs a test job. PR 10190 (CIW) mends it.
