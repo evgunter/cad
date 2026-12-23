@@ -1470,3 +1470,41 @@ fn a_certificate_minted_for_another_span_is_certified_again() {
         "over another span the image is certified again"
     );
 }
+
+// ---- PR 9843's review ----
+
+/// **Two walls crossing square along rows a gap apart**: each wall's row
+/// stands half of `gap` off the carrier, within ε of it, so each wall's
+/// image certifies. What the certificate reads, by the gap.
+fn square_at(gap: f64) -> Result<EdgeCurve<f64>, CertifyError> {
+    let p = |x, y, z| Point3::new(x, y, z);
+    let h = 0.5 * gap;
+    let floor = bilinear([
+        p(0.0, 0.0, h),
+        p(1.0, 0.0, h),
+        p(0.0, 1.0, h),
+        p(1.0, 1.0, h),
+    ]);
+    let upright = bilinear([
+        p(0.0, 0.0, -h),
+        p(0.0, 0.0, 1.0),
+        p(0.0, 1.0, -h),
+        p(0.0, 1.0, 1.0),
+    ]);
+    let pair = Pair::of(floor, upright);
+    let carrier = Curve3::line(p(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_y());
+    let image = || Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+    pair.certify(shared(&pair, [image(), image()]), &carrier, (0.0, 1.0))
+}
+
+/// **A square crossing certifies whatever its rows' gap within the walls'
+/// own ε**: which means reads it is not the edge's question. Red at PR
+/// 9843's head from `gap = ε` up, where `contact_rows_one` is undecided.
+#[test]
+fn a_square_crossing_certifies_at_every_gap_its_walls_admit() {
+    let read: Vec<_> = [0.0, 0.5, 0.99, 1.01, 1.5, 1.9]
+        .map(|k| (k, square_at(k * eps()).map(|_| ())))
+        .into();
+    println!("{read:#?}");
+    assert!(read.iter().all(|(_, r)| r.is_ok()), "{read:#?}");
+}

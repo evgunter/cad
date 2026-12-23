@@ -60,12 +60,16 @@ pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
 mod carrier_net;
 pub mod carrier_pose;
 pub mod carrier_resolution;
+#[cfg(test)]
+mod cells_attack;
 pub mod certify;
 pub mod chart_image;
 pub mod chart_singularity;
 pub mod conic_bend;
 pub(crate) mod conic_distance;
 pub mod contact;
+#[cfg(test)]
+mod contact_attack;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;

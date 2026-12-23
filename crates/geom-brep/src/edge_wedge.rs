@@ -2802,6 +2802,37 @@ mod tests {
         assert!(crease(creased).is_some(), "{creased:?}");
     }
 
+    /// **A square crease between two spline walls reads as one whatever
+    /// its rows' gap within the band's top** (PR 9843's review): the turn
+    /// bound carries it whether the rows are one or two. Red at that PR's
+    /// head for a gap in band, where the edge is left unread.
+    #[test]
+    fn a_square_crease_reads_at_every_gap_of_its_rows() {
+        let e = band().zero();
+        let edge = line(0.0, 1.0);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let image = || SideImage::of_edge(crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0)));
+        let read = [0.0, 0.5, 1.5, 5.0, 20.0].map(|k| {
+            let z = k * e;
+            let floor = ruled_patch([[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]]);
+            let wall = ruled_patch([[0.0, z], [0.0, z + 0.5], [0.0, z + 1.0]]);
+            let walk = WedgeWalk::along_edge(
+                face(&floor, crate::FaceSense::ALONG),
+                face(&wall, crate::FaceSense::ALONG),
+                &edge,
+                0.0,
+                1.0,
+            )
+            .on_charts(Some(image()), Some(image()))
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+            (k, edge_wedge_over(&walk, reach, band()))
+        });
+        println!("{read:?}");
+        for (k, got) in read {
+            assert!(crease(got).is_some(), "gap {k} bands: {got:?}");
+        }
+    }
+
     /// **A spline wall's row on a plane reads its class over the whole
     /// row.** The half `z = y²`, `y ∈ [0, 1]`, starts at its row `v = 0`
     /// along the x axis tangent to the plane `z = 0`: the plane's one
