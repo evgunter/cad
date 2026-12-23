@@ -1975,3 +1975,12 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - **the tour's frames** (P2, E; two rows): letter E, no review lane, read by the orchestrator.
   - **`a-foot-on-a-spline-at-a-dual-bounds-the-carriers-speed-afresh`** (P2, E), to 9957's lane, which knows the code: letter E, no review lane, read by the orchestrator.
 - **Busy mode** is on again, so the new pull requests stay drafts and are verified locally.
+
+## 2026-12-23 09:16Z — the mean-width census is in; a second design fork
+
+- **Mean widths:** the lane's census found every site that the row names but one, and seven more. It stopped on a case that fits neither way out, a run that goes out on one edge and back on another in the same place. That case is a part of a wider one: a loop whose two sides lie within ε of each other has no direction that the geometry determines, and an operation refuses it today only because of the mean width. Read by its sign alone, it would be answered, and the boolean's door would not object.
+  - **So the unit is split by one test:** has a question about a distance already refused a sliver before the sign is read? Where one has (a profile, a chart region, a measurement), the lane builds now, a PR of its own, letter H. Where none has (the windings read while an operation builds, and tier 3's check 6), a design fork decides first: `briefs/designer-a-loops-direction.md`, three designers, drawn on `analysis/design-fork/scalar-a-loops-direction`.
+  - **Two rows split off:** a volume against a user's bound, held as `(bound − V)/A`, where two ratified clauses pull apart (it goes to designers, then to Ev); and the mesher's `chart_frame`.
+- **PR 9799:** the re-read of its fixes is APPROVE-WITH-FIXES. The certificate that the unit rests on had no row, so two rows land before the merge. The orchestrator has read the whole change.
+- **The reached cap:** the first of two designers has reported.
+- **The dual's value view** runs as a lane on the orchestrator's machine, since the account is at its limit of running sessions and 9957's lane did not wake.
