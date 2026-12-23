@@ -8149,6 +8149,90 @@ mod tests {
         );
     }
 
+    /// **A line that is kept certifies where the chord would** (a review
+    /// row, never-merge as it stands). `line_holds` reads a line at its two
+    /// ends, and not at all against a spline. Two edges a metre long, each
+    /// line inside the slack at its ends: one `0.3ε` past vertices `0.9ε`
+    /// off a flat spline wall; one `0.4ε` inside a chord that runs askew
+    /// along a cylinder, whose own middle is `0.7ε` inside the wall. Each
+    /// chord certifies. Red where the draft keeps a line its certificate
+    /// refuses.
+    #[test]
+    fn a_kept_line_certifies_where_its_chord_does() {
+        let eps = band().zero();
+        let plane = |origin, n: Vec3<f64>, u: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(origin, n.normalize(), u.normalize()),
+        };
+        let spline = {
+            let k = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let at = |x, z| Point3::new(x, 0.0, z);
+            let net = vec![at(-2.0, -1.0), at(-2.0, 1.0), at(2.0, -1.0), at(2.0, 1.0)];
+            Surface::Nurbs(std::sync::Arc::new(
+                geom::NurbsSurface::new(k.clone(), k, net, vec![1.0; 4]).unwrap(),
+            ))
+        };
+        let on_spline = (
+            "spline",
+            (
+                Point3::new(0.0, 0.9 * eps, 0.0),
+                Point3::new(1.0, 0.9 * eps, 0.0),
+            ),
+            Vec3::new(0.0, 0.3 * eps, 0.0),
+            [
+                spline,
+                plane(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ],
+        );
+        let askew = {
+            // Half the turn whose chord stands `0.7ε` inside a unit wall.
+            let half = (2.0 * 0.7 * eps).sqrt();
+            let at = |x: f64, a: f64| Point3::new(x, a.sin(), -a.cos());
+            let (p, q) = (at(0.0, -half), at(1.0, half));
+            let wall = Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
+                radius: geom::Radius::fixture(1.0, Tol::witness()),
+            };
+            let cut = plane(p, (q - p).cross(Vec3::unit_z()), q - p);
+            (
+                "cylinder",
+                (p, q),
+                Vec3::new(0.0, 0.0, 0.4 * eps),
+                [wall, cut],
+            )
+        };
+        let mut refused = Vec::new();
+        for (label, ends, lift, walls) in [on_spline, askew] {
+            let (keys, lookup) = table(walls.to_vec());
+            let certify = |spec| {
+                EdgeCurve::certify(
+                    spec,
+                    ends.0,
+                    ends.1,
+                    &lookup,
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                    band(),
+                    NurbsLane::certified(),
+                )
+            };
+            let held = certify(EdgeCurveSpec::line_between(ends.0 + lift, ends.1 + lift)).unwrap();
+            let drafted = |existing| {
+                let draft = IntersectionDraft::of(existing, ends, [&walls[0], &walls[1]], band());
+                match draft.into_intersection(SurfacePair::new(keys[0], keys[1])) {
+                    DraftedIntersection::Chord(spec) => spec,
+                    DraftedIntersection::Kept(description) => EdgeCurveSpec {
+                        description,
+                        ..held.restated_spec()
+                    },
+                }
+            };
+            certify(drafted(None)).unwrap_or_else(|e| panic!("{label}, the chord: {e:?}"));
+            if let Err(e) = certify(drafted(Some(&held))) {
+                refused.push((label, e));
+            }
+        }
+        assert!(refused.is_empty(), "{refused:?}");
+    }
+
     /// **The box is asked before the span, whatever the span**: an edge
     /// the box shows past it is refused as past it however its span
     /// stands. A line 2 km out over a reversed span, and the chord of a
