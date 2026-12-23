@@ -2311,11 +2311,14 @@ mod join_door {
         assert!(body.join_edges(band, tol).unwrap().is_empty(), "idempotent");
     }
 
+    /// An edge's length and its line's direction.
+    type Straight = (f64, Vec3<f64>);
+
     /// A brick's edge along x, ten metres long, split at `at` along x with
     /// the new vertex `off` out of the edge's line, each piece the chord of
     /// its own ends: the body, the split vertex, and the two pieces, each
     /// with its length and direction.
-    fn bent_at(at: f64, off: f64) -> (Body<f64>, crate::VertexKey, Vec<(f64, Vec3<f64>)>) {
+    fn bent_at(at: f64, off: f64) -> (Body<f64>, crate::VertexKey, Vec<Straight>) {
         let tol = Tol::witness();
         let mut body = brick::<f64>((0.0, 10.0), (0.0, 1.0), (0.0, 1.0), tol);
         let on_axis = |p: geom_core::Point3<f64>| p.y.abs() < 1e-6 && p.z.abs() < 1e-6;
@@ -2325,7 +2328,7 @@ mod join_door {
                 let c = body.get_curve_geom(d.curve)?.certified()?;
                 let (t0, t1) = c.params();
                 let (p, q) = (c.carrier().eval(t0), c.carrier().eval(t1));
-                (on_axis(p) && on_axis(q)).then(|| (e, if p.x < q.x { t0 + at } else { t1 - at }))
+                (on_axis(p) && on_axis(q)).then_some((e, if p.x < q.x { t0 + at } else { t1 - at }))
             })
             .unwrap();
         let made = body.split_edge(e, t, tol).unwrap();
