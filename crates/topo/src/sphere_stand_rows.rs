@@ -51,8 +51,9 @@ fn at(lat: f64, t: f64) -> Vec3<f64> {
     n * lat.sin() + (e * t.cos() + f * t.sin()) * lat.cos()
 }
 
-/// The cap on the sphere of radius `1 + moved`, its rim the unit sphere's.
-fn cap(moved: f64, spline: bool) -> SphereFaceRegion<f64> {
+/// The cap on the sphere of radius `size + moved`, its rim on the sphere of
+/// radius `size`.
+fn cap(size: f64, moved: f64, spline: bool) -> SphereFaceRegion<f64> {
     let [n, e, _] = axes();
     let surface = geom::Surface::Sphere {
         frame: geom::Frame::new(
@@ -60,11 +61,11 @@ fn cap(moved: f64, spline: bool) -> SphereFaceRegion<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(1.0 + moved, geom_core::Tol::witness()),
+        radius: geom::Radius::fixture(size + moved, geom_core::Tol::witness()),
     };
-    let rim = (1.0 - LEVEL * LEVEL).sqrt();
+    let rim = size * (1.0 - LEVEL * LEVEL).sqrt();
     let circle = Curve3::circle(
-        Point3::origin() + n * LEVEL,
+        Point3::origin() + n * (size * LEVEL),
         n,
         geom_core::Size::fixture(rim),
         e,
@@ -124,10 +125,10 @@ type Aimed = (Point3<f64>, Point3<f64>, bool, bool);
 
 /// The paths whose second leg is of the angular radius `psi`, their
 /// corners 1.5 to 200 bands from the rim on either side.
-fn paths(moved: f64, psi: f64, band: Band) -> Vec<Aimed> {
+fn paths(size: f64, moved: f64, psi: f64, band: Band) -> Vec<Aimed> {
     let mut out = Vec::new();
     let lat = LEVEL.asin();
-    let on_face = |p: Vec3<f64>| Point3::origin() + p * (1.0 + moved);
+    let on_face = |p: Vec3<f64>| Point3::origin() + p * (size + moved);
     for t in [0.4, 2.9, 4.0] {
         for past in [1.0, -1.0] {
             // A right angle from the query the rim runs out of reach
@@ -146,7 +147,7 @@ fn paths(moved: f64, psi: f64, band: Band) -> Vec<Aimed> {
                         let gap = |s: f64| {
                             corner(at(lat, s)).dot(axes()[0]).asin()
                                 - lat
-                                - sign * eta * band.escalate()
+                                - sign * eta * band.escalate() / size
                         };
                         let n = 720;
                         let s = |i: i32| f64::from(i) * TAU / f64::from(n) + 1e-3;
@@ -222,8 +223,8 @@ fn no_wrong_side(spline: bool) {
         ] {
             for psi in RADII {
                 for moved in [0.0, 0.9 * eps, -0.9 * eps] {
-                    let region = cap(moved, spline);
-                    let paths = paths(moved, psi, band);
+                    let region = cap(1.0, moved, spline);
+                    let paths = paths(1.0, moved, psi, band);
                     assert!(paths.len() >= 24, "{} paths at {psi}", paths.len());
                     let some: Vec<_> = paths.iter().copied().step_by(4).collect();
                     let lifted = enclosed(&region);

@@ -1131,7 +1131,8 @@ impl<T: Decide> SurfaceCurve<T> {
     ///   holds ([`Self::left`]);
     /// - on a torus or a spindle sheet, past `|run| = |rise|`, the cone of
     ///   the normals themselves, whose apex stays within `ρ` of the
-    ///   parallel however large the torus; but where its two nappes stand
+    ///   parallel, where the sphere passes the session box a crossing is
+    ///   posed in on a torus of some tens of metres already; but where its two nappes stand
     ///   within [`NAPPES`] of the band of each other at the parallel, by an
     ///   equator, its own plane, `m·|rise|` from both, which is `m` times at
     ///   most a few bands over `ρ`. Between that plane and a cone whose
