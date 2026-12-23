@@ -98,7 +98,7 @@ fn control(rng: &mut Rng, n: usize, fat: f64) -> Vec<(f64, f64)> {
 /// ([`image_pieces`]), so a piece spans several knots. The curve is
 /// sampled on each piece's own range into an inscribed polyline, which
 /// crosses no line more often than the arc does, closed by its chord, and
-/// wound about points of its box, by counting ([`winds`]).
+/// wound about points of its box and between its own, by counting ([`winds`]).
 ///
 /// The factor is never past `⌈legs/2⌉`, the piece's control legs, and the
 /// degree is no such cap: some piece over several spans winds a point
@@ -106,12 +106,13 @@ fn control(rng: &mut Rng, n: usize, fat: f64) -> Vec<(f64, f64)> {
 ///
 /// Red against the factor `1` for every piece, against `⌊R/2⌋` where the
 /// piece has a chord, and against an advance of no certified sign
-/// counted as none.
+/// counted as none (which `the_winding_factor_is_attained` holds on a
+/// fixed piece at every seed).
 #[test]
 fn no_piece_winds_a_point_more_than_its_factor() {
     let mut rng = test_utils::fuzz::start("trim_lune_winding");
     let mut past_the_degree = 0usize;
-    for case in 0..test_utils::fuzz::scaled(400) {
+    for case in 0..test_utils::fuzz::scaled(1000) {
         let p = 1 + rng.below(5);
         let mut knots = vec![0.0; p + 1];
         let mut interior: Vec<f64> = Vec::new();
@@ -172,12 +173,20 @@ fn no_piece_winds_a_point_more_than_its_factor() {
                 "case {case}: {legs} legs, a factor of {factor}; {}",
                 test_utils::fuzz::replay()
             );
-            for _ in 0..40 {
-                // Padded, so a flat arc's box has room off the arc.
-                let at = (
-                    rng.range(lo.0 - 0.01, hi.0 + 0.01),
-                    rng.range(lo.1 - 0.01, hi.1 + 0.01),
-                );
+            for draw in 0..40 {
+                let at = if draw % 2 == 0 {
+                    // Padded, so a flat arc's box has room off the arc.
+                    (
+                        rng.range(lo.0 - 0.01, hi.0 + 0.01),
+                        rng.range(lo.1 - 0.01, hi.1 + 0.01),
+                    )
+                } else {
+                    // Between two of the arc's points, where a stretch
+                    // the box dwarfs winds, and moved off the arc itself.
+                    let (a, b) = (arc[rng.below(arc.len())], arc[rng.below(arc.len())]);
+                    let mut off = || 0.1 * fat.max(1e-6) * rng.range(-1.0, 1.0);
+                    (0.5 * (a.0 + b.0) + off(), 0.5 * (a.1 + b.1) + off())
+                };
                 let wound = winds(&arc, at).abs();
                 past_the_degree += usize::from(wound > p.div_ceil(2) as i32);
                 assert!(
