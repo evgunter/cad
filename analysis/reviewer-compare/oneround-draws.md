@@ -7,6 +7,7 @@ Protocol `a1a39cc344`. Even is Opus, odd is Fable. Each unit's letter and tier w
 | 2026-12-22 23:30Z | the main reds | 9825 | M, single, FULL | 242 | Opus |
 | 2026-12-23 00:54Z | the spline tube check | 9842 | M, single, FULL | 77 | Fable |
 | 2026-12-23 05:41Z | the dual's role | 9907 | M, single, FULL | 128 | Opus |
+| 2026-12-23 09:49Z | the gathered tie (LEVER's) | 10017 | M, single, FULL | 94 | Opus |
 
 Finishing as drawn before this protocol, no row: PRs 9767, 9607, 9599, 9580, 9031.
 
