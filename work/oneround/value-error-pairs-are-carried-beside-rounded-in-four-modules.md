@@ -95,3 +95,9 @@ The four modules' value/error pairs are `Rounded` readings, and their room and m
 - `site-rounding-charges-owed-a-re-posing` (P2) gained `geom_brep::curve_face::pose`: `conic_quadric`'s circle × sphere frame-defect charge and `lane`'s first-harmonic extremes.
 
 The run of record (45088390543 on `6862af6efe`) is red in `test (kernel)` on three lines that are not the unit's: a slow-set fuzz that reds on main with the same seed (`work/cpair/a-touch-window-fuzz-seed-contradicts-the-dense-distance-at-1e-12.md`) and two time-bar lines on tests the unit does not edit (`work/ciw/a-fast-set-test-two-percent-under-the-one-second-bar-reds-prs-that-do-not-touch-it.md`). The merged head `305c357963` adds a last merge of main (one conflict, the gate's count file, set by the gate's recount) and a two-line test fix; no hosted run covers it, and it merged on the lane's local gates, clippy and the two test selections. The row is `docs/model-compare-log/rows/PR-7221.md`.
+
+## 2026-12-23 (SECTARMS): `pair_section::gap`
+
+Its `Reading` carries no error, so it is out of this row, with
+`GAP_BISECTIONS` and the borrowed `toward_zero`; its bounds over a cell are
+`piece::Taylor`'s.

@@ -6,7 +6,7 @@
 //!
 //! Each line is tangent to the fillets at its ends, so validation reads
 //! one candidate per adjacent line×arc pair, the arc centre's foot on
-//! the line, against the line's span (`line_span`). Along an exact axis
+//! the line, against the line's span (`profile::Gate::LineSpan`). Along an exact axis
 //! the line's length and the foot's height are the same rational form,
 //! so the margin at the shared end is zero over the box.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -52,7 +52,7 @@ fn rect<T: ArcCarrierScalar>(w: T, r: T, t: Tol) -> Result<ConstructedLoop<T>, P
 
 /// Red under: a line×arc pair's shared end read through a form that
 /// does not cancel over the box (the `f64` quarter angle in place of
-/// the exact axis refuses `line_span` at `±8.1e-4` for `h = 0.01`).
+/// the exact axis refuses `profile::Gate::LineSpan` at `±8.1e-4` for `h = 0.01`).
 #[test]
 fn a_filleted_rectangle_along_its_axes_validates_over_a_box() {
     let tol = Tol::witness();
