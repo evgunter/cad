@@ -1,0 +1,12 @@
+# ORACLE: Open CASCADE through cadquery-ocp 8.0.1.1 (PyPI),
+# `STEPControl_Reader`, run 2026-12-23 on the committed file, whose
+# provenance comment both readers skip. Volume is
+# `BRepGProp::VolumeProperties`, in mm3; `BRepCheck_Analyzer` reads the
+# shape valid. The same run reproduces
+# `cq_red_cube_blue_cylinder.step.expect`'s FreeCAD counts and volume.
+ORACLE_SOLIDS=1
+ORACLE_SHELLS=1
+ORACLE_FACES=42
+ORACLE_EDGES=120
+ORACLE_VERTICES=80
+ORACLE_VOLUME_MM3=7061.1553017856795

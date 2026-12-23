@@ -1961,7 +1961,8 @@ is written.
   the parameters held fixed.
 
 *Not yet in Python:* the certified stackup (`docs/ERROR-DESIGN.md`, E4
-to E6 and E10).
+to E6 and E10;
+`work/bind/certified-analysis-half-compiles-into-the-wheel-unbound.md`).
 
 ## 4. The rest of the documentation
 
