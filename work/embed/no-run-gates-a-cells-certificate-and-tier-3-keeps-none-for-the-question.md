@@ -112,3 +112,11 @@ Review tier: dual, letter H (the certificate's proof obligation changes; a misse
 ## P0 since 2026-12-23: the at-rest gate waits on it
 
 EMBEDGATE measured that five of the six slow tests its landing census could not finish need this unit (`a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run`, the tables). A blocker takes the band of what waits on it, so this row and the rest ask that it waits on are P0. The order stays: without the rest ask, an edge that comes back into the band would be certified. A lane brings PRs 8537 and 8634 up to main meanwhile, so that they land soon after it.
+
+## 2026-12-23: brought up to main, and what it lets the gate ask
+
+PRs 8537 and 8634 hold main `e0bf0052da`. The gate's bodies with a face
+bounded by one closed spline edge read `Embedded` with both in, as
+`a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` tables.
+Its ball against a cone face waits on `embedgate/cone-spline-region` as
+well, and gates neither PR.
