@@ -28,10 +28,15 @@ reached through public doors:
 Red scene: `FROM=6436 TO=6437` of
 `fuzz_ops_along_one_line::lumps_against_flush_slabs` (`crates/topo/tests/`).
 
+A smaller one: `FROM=10091 TO=10092` of `slit_slabs_against_slit_slabs`
+there. A slab less a wedge under the line over `x ∈ [0, 0.5]`, united with
+a wedge over it on the same span, against a slab standing on the first and
+less a wedge over `x ∈ [1, 1.5]`: both unions refuse so.
+
 ## Owed
 
 Which fact says what side such a run's sliver is on: whether the reduction
 holds it and drops it, or never records it. Then the join orders the run by
 that record, or the operation refuses before the join, in words that are
-not a kernel bug's. The scene is a fuzz's, so the least one that shows it
+not a kernel bug's. The scenes are a fuzz's, so the least one that shows it
 comes first.

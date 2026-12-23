@@ -3,27 +3,27 @@
 //! goes back along its own chord by a record (a tie, a glued slit), and the
 //! runs that need one come from edges meeting along a line: a slit in a
 //! face, two lumps touching along an edge, spans that end inside each
-//! other. Four families put such bodies against each other, a seed a scene,
+//! other. Five families put such bodies against each other, a seed a scene,
 //! six ops a scene, one line an op: its result's volume, whether tier 3′
 //! passes and its cell counts, or its refusal.
 //!
 //! - `slit_slabs_against_touching_lumps`: a slab less up to three wedges
 //!   under the line in its top, against two or three lumps touching along
-//!   that line. Seeds 5001 to 5147 and 6001 to 6140 were compared at
-//!   `05d1cfe405c` and `002fc531f97` (PR 10104's review): 1722 ops, 26 of
-//!   them built at the first and refused `JoinDesync` at the second.
-//!   Seeds there that hold each kind of run: the operand's own two slit
-//!   edges on the run, 5112, 6017, 6061; one place on two point keys, 5022,
-//!   5078, 6043; two collinear edges and one chord back, 5086.
+//!   that line. Seeds that hold each kind of run: the operand's own two
+//!   slit edges on the run, 5112, 6017, 6061; one place on two point keys,
+//!   5022, 5078, 6043; two collinear edges and one chord back, 5086, 5333,
+//!   5564.
+//! - `slit_slabs_against_slit_slabs`: a slab under the line's plane, less a
+//!   wedge or two and perhaps with a lump on the line, against one over it
+//!   less a wedge or two.
 //! - `lumps_against_flush_slabs`: wedges and pyramids along the line,
 //!   united and subtracted, against a slab with a face through it at any of
-//!   eight turns. Fewer of its runs fold back. It was not compared between
-//!   the two trees.
-//!
+//!   eight turns. Fewer of its runs fold back. Seed 6436 holds a folded run
+//!   with no tie and no slit, as 10091 of the slabs' does.
 //! - `slits_against_ends_and_crossings`: a slab with one slit or two end to
 //!   end along the line, against lumps that touch along it and end inside
 //!   the slit, inside each half of it or past it, or whose edges lie in the
-//!   slab's top square across it. Seeds 7001 to 7300 hold 1800 ops.
+//!   slab's top square across it.
 //! - `lumps_along_a_drums_ruling`: a cylinder against two lumps touching
 //!   along a ruling of its wall. Its runs on the wall are closed by a
 //!   carried chord.
