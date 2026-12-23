@@ -328,9 +328,9 @@ fn a_part_over_a_slot_clears_and_one_over_a_tongue_refuses() {
 
 /// **A lap of a closed carrier, across the chart's period and a seam.** On
 /// the drum of radius 1 and height 1, whose wall is whole but for its two
-/// rims and has a seam: a whole circle on the wall's own cylinder two bands
-/// over the top rim clears, and one half a band off the wall's middle
-/// refuses. On a sheet of the cylinder from `u = 0.25` to `1`: the arc the
+/// rims and has a seam: an arc on the wall's own cylinder two bands over the
+/// top rim, across the seam's line, clears, and a whole circle half a band
+/// off the wall's middle refuses. On a sheet of the cylinder from `u = 0.25` to `1`: the arc the
 /// long way round, from two bands past the one side to two bands short of
 /// the other, clears; the short way half a band off refuses.
 ///
@@ -342,6 +342,10 @@ fn a_lap_of_the_carrier_is_placed_as_one_run() {
     let b = band().escalate();
     let z = Vec3::new(0.0, 0.0, 1.0);
     let x = Vec3::new(1.0, 0.0, 0.0);
+    // A piece beside a curved trim it runs along clears it where its own
+    // bulge is under the distance between them, so its length goes as that
+    // distance's root: a stretch of thirty such lengths.
+    let short = 15.0 * b.sqrt();
     let ring = |h: f64, r: f64, span: (f64, f64)| Part::Arc(p(0.0, 0.0, h), z, x, r, span);
     let drum = fixtures::seamed_drum::<f64>(1.0, 1.0, tol());
     let wall = drum
@@ -359,8 +363,8 @@ fn a_lap_of_the_carrier_is_placed_as_one_run() {
         wall,
         &[
             (
-                "over the rim",
-                ring(1.0 + 2.0 * b, 1.0, (0.3, 0.3 + TAU)),
+                "over the rim, across the seam",
+                ring(1.0 + 2.0 * b, 1.0, (-short, short)),
                 2.0 * b,
                 Want::Clear,
             ),
@@ -404,8 +408,8 @@ fn a_lap_of_the_carrier_is_placed_as_one_run() {
 
 /// **A cone and a sphere, whose charts have a singular point.**
 /// - The cone of half angle 20° from the origin up to `z = 1`, its apex in
-///   the face: a circle on its own carrier two bands past the rim clears,
-///   one half a band off its middle refuses, and a point on the axis `1.2`
+///   the face: an arc on its own carrier two bands past the rim clears, a
+///   circle half a band off its middle refuses, and a point on the axis `1.2`
 ///   bands over the apex, `1.2 sin 20°` of a band from the cone all round,
 ///   is handed on: the carrier within the band of it holds the apex.
 /// - The unit sphere's cap below `z = -1/2`: an arc over the north pole,
@@ -424,13 +428,14 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
     let (cone, cap) = fixtures::cone_cap(alpha, 1.0, tol());
     // The cone's circle at slant `t` from the apex, moved `off` along the
     // outward normal.
-    let circle = |t: f64, off: f64| {
+    let circle = |t: f64, off: f64, span: (f64, f64)| {
         let (r, h) = (
             t * alpha.sin() + off * alpha.cos(),
             t * alpha.cos() - off * alpha.sin(),
         );
-        Part::Arc(p(0.0, 0.0, h), z, x, r, (0.3, 0.3 + TAU))
+        Part::Arc(p(0.0, 0.0, h), z, x, r, span)
     };
+    let short = (0.3, 0.3 + 30.0 * b.sqrt());
     let slant = 1.0 / alpha.cos();
     let mut wrong = every_row(
         &cone,
@@ -438,13 +443,13 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
         &[
             (
                 "past the cone's rim",
-                circle(slant + 2.0 * b, 0.0),
+                circle(slant + 2.0 * b, 0.0, short),
                 2.0 * b,
                 Want::Clear,
             ),
             (
                 "off the cone's middle",
-                circle(0.5 * slant, 0.5 * b),
+                circle(0.5 * slant, 0.5 * b, (0.3, 0.3 + TAU)),
                 0.5 * b,
                 Want::InBand,
             ),

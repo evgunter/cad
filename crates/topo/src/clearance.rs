@@ -290,9 +290,10 @@ enum RegionAsk {
     /// A set of the carrier read about a piece, and the station of the
     /// face's chart that places it ([`crate::cell_region::Near`]).
     Near(Box<crate::cell_region::Near>, (f64, f64)),
-    /// Whether that set, holding a point this far from its piece, lies on
-    /// one side of the trim ([`crate::cell_region::near_is_free`]).
-    Free(Box<crate::cell_region::Near>, f64),
+    /// Whether that set, holding a point this far from its piece, whose
+    /// every stop is this far from the piece, lies on one side of the trim
+    /// ([`crate::cell_region::near_is_free`]).
+    Free(Box<crate::cell_region::Near>, (f64, f64)),
     /// Which side of the trim a station of the face's chart lies on, held
     /// in such a set ([`crate::cell_region::side_of_station`]).
     Side((f64, f64)),
@@ -366,12 +367,17 @@ impl Regions<'_> {
         }
     }
 
-    /// Whether the set `near` of the face `of`'s carrier, with a point
-    /// `holding` from its piece, lies on one side of the trim
-    /// ([`RegionMemo::free`]).
-    fn free(&mut self, of: &FaceRead<'_>, near: crate::cell_region::Near, holding: f64) -> bool {
+    /// Whether the set `near` of the face `of`'s carrier lies on one side of
+    /// the trim, `reach` how far a point it is to hold stands from its
+    /// piece, and how far every stop does ([`RegionMemo::free`]).
+    fn free(
+        &mut self,
+        of: &FaceRead<'_>,
+        near: crate::cell_region::Near,
+        reach: (f64, f64),
+    ) -> bool {
         matches!(
-            (self.read)(of, RegionAsk::Free(Box::new(near), holding)),
+            (self.read)(of, RegionAsk::Free(Box::new(near), reach)),
             RegionAnswer::Free(true)
         )
     }
@@ -432,8 +438,8 @@ macro_rules! asks_of_at {
                         RegionAsk::Station(uv) => {
                             RegionAnswer::Station(memo.station(of.side_b, 0, w, uv))
                         }
-                        RegionAsk::Free(near, holding) => {
-                            RegionAnswer::Free(memo.free(of.side_b, 0, w, &near, holding))
+                        RegionAsk::Free(near, reach) => {
+                            RegionAnswer::Free(memo.free(of.side_b, 0, w, &near, reach))
                         }
                         RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(of.side_b, 0, w, uv)),
                         RegionAsk::Near(near, uv) => {
@@ -535,8 +541,8 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
         match ask {
             RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell)),
             RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, w, uv)),
-            RegionAsk::Free(near, holding) => {
-                RegionAnswer::Free(memo.free(of.side_b, 0, w, &near, holding))
+            RegionAsk::Free(near, reach) => {
+                RegionAnswer::Free(memo.free(of.side_b, 0, w, &near, reach))
             }
             RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(of.side_b, 0, w, uv)),
             RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, w, &near, uv)),
@@ -619,8 +625,8 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
     let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
         RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, &w, cell)),
         RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, &w, uv)),
-        RegionAsk::Free(near, holding) => {
-            RegionAnswer::Free(memo.free(of.side_b, 0, &w, &near, holding))
+        RegionAsk::Free(near, reach) => {
+            RegionAnswer::Free(memo.free(of.side_b, 0, &w, &near, reach))
         }
         RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(of.side_b, 0, &w, uv)),
         RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, &w, &near, uv)),
@@ -3009,8 +3015,8 @@ impl Sweep {
                             RegionAsk::Station(uv) => {
                                 RegionAnswer::Station(memo.station(of.side_b, index, w, uv))
                             }
-                            RegionAsk::Free(near, holding) => {
-                                RegionAnswer::Free(memo.free(of.side_b, index, w, &near, holding))
+                            RegionAsk::Free(near, reach) => {
+                                RegionAnswer::Free(memo.free(of.side_b, index, w, &near, reach))
                             }
                             RegionAsk::Side(uv) => {
                                 RegionAnswer::Cell(memo.side(of.side_b, index, w, uv))
@@ -5688,7 +5694,7 @@ impl RegionMemo {
         index: usize,
         w: &Window<'_, T>,
         near: &crate::cell_region::Near,
-        holding: f64,
+        reach: (f64, f64),
     ) -> bool {
         if w.placed.is_some() {
             return false;
@@ -5700,7 +5706,7 @@ impl RegionMemo {
                     .lifted
                     .entry((side_b, index))
                     .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
-                crate::cell_region::near_is_free((&w.surface, boundary), near, holding, self.band)
+                crate::cell_region::near_is_free((&w.surface, boundary), near, reach, self.band)
             }
         }
     }

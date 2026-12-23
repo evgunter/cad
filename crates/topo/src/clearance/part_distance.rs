@@ -342,7 +342,8 @@ fn point_on(
 /// **How many pieces of a part [`by_feet`] reads**: each is one carrier
 /// floor and, near the carrier, one or two sets cleared of the face's
 /// stops.
-const FEET_PIECES: u32 = 4096;
+const FEET_PIECES: u32 = 1024;
+thread_local! { static LAST: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
 
 /// How many of a run's stations [`by_feet`] places before it leaves the
 /// run unread, the longest pieces' first.
@@ -417,6 +418,7 @@ fn by_feet(
         let next = stack.pop();
         if let Some(t) = next {
             read += 1;
+            LAST.with(|l| l.set(read));
             if read > FEET_PIECES {
                 return None;
             }
@@ -426,7 +428,7 @@ fn by_feet(
                 // reads it whole: a fallback, never a refusal ahead of a later reading that could
                 // answer
                 match one_side_at_the_band(&s, w.surface, band)
-                    .then(|| feet_of(&s, w, region, band))
+                    .then(|| feet_of(&s, w, trim_low, region, band))
                 {
                     Some(Some(uv)) => run.push(Placed { t, uv }),
                     _ => stack.extend(halves(t)?),
@@ -532,6 +534,7 @@ fn near_piece(s: &Stretch<'_>) -> crate::cell_region::NearPiece {
 fn feet_of(
     s: &Stretch<'_>,
     w: &FaceRead<'_>,
+    trim_low: f64,
     region: &mut Regions<'_>,
     band: Band,
 ) -> Option<Option<(f64, f64)>> {
@@ -558,9 +561,9 @@ fn feet_of(
             hi(separation(from, &w.surface.point_jet(u, v).point))
         })
     };
-    let mut free = |piece: NearPiece, from: &Point3<Interval>| {
+    let mut free = |piece: NearPiece, from: &Point3<Interval>, apart: f64| {
         piece_farthest_from_carrier(w.surface, &piece)
-            .is_some_and(|within| region.free(w, Near { piece, within }, held(from)))
+            .is_some_and(|within| region.free(w, Near { piece, within }, (held(from), apart)))
     };
     let first = match s.straight_ends() {
         Some(ends) if is_plane(w.surface) => {
@@ -568,7 +571,11 @@ fn feet_of(
         }
         _ => Some((near_piece(s), s.mid)),
     };
-    if first.is_some_and(|(piece, from)| free(piece, &from)) {
+    // The part's own distance to the trim is one from a piece of it, and
+    // not from its projection or its feet.
+    let of_the_part = !(is_plane(w.surface) && s.straight_ends().is_some());
+    let apart = if of_the_part { trim_low } else { 0.0 };
+    if first.is_some_and(|(piece, from)| free(piece, &from, apart)) {
         return Some(uv);
     }
     // A cone has two forms, one a line. The box is of the feet on one of
@@ -583,7 +590,7 @@ fn feet_of(
     if !nearest_all_along {
         return None;
     }
-    free(NearPiece::Point(foot(s.enc)?), &middle_foot).then_some(uv)
+    free(NearPiece::Point(foot(s.enc)?), &middle_foot, 0.0).then_some(uv)
 }
 
 /// **Which side of the trim a run lies on**: the first of its stations the
@@ -1137,7 +1144,7 @@ pub(super) fn read_to_face(
                 {
                     use std::io::Write as _;
                     let line = format!(
-                        "FEETDIFF {} {c} {:?} old={} new={} old_us={} new_us={} past={} {}\n",
+                        "FEETDIFF {} {c} {:?} old={} new={} old_us={} new_us={} past={} read={} {}\n",
                         if n(&feet) == n(&old) { "same" } else { "DIFF" },
                         w.surface.kind(),
                         n(&old),
@@ -1145,6 +1152,7 @@ pub(super) fn read_to_face(
                         t_old.as_micros(),
                         t_new.as_micros(),
                         past_the_band(trim_low, band),
+                        LAST.with(|l| l.replace(0)),
                         std::thread::current().name().unwrap_or("?")
                     );
                     let mut f = std::fs::OpenOptions::new()
@@ -2795,7 +2803,7 @@ mod rows {
             }
             // The trim is far off, so a set about a piece near the carrier
             // is clear of it.
-            RegionAsk::Free(near, holding) => RegionAnswer::Free(
+            RegionAsk::Free(near, (holding, _)) => RegionAnswer::Free(
                 super::piece_farthest_from_carrier(of.surface, &near.piece)
                     .is_some_and(|off| off <= near.within)
                     && crate::cell_region::one_disc_radius(of.surface)
@@ -3131,8 +3139,8 @@ mod rows {
             RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, &w, cell)),
             RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, &w, uv)),
             RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, &w, &near, uv)),
-            RegionAsk::Free(near, holding) => {
-                RegionAnswer::Free(memo.free(of.side_b, 0, &w, &near, holding))
+            RegionAsk::Free(near, reach) => {
+                RegionAnswer::Free(memo.free(of.side_b, 0, &w, &near, reach))
             }
             RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(of.side_b, 0, &w, uv)),
             RegionAsk::Part(cell, enc, band) => {

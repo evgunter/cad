@@ -907,7 +907,7 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h)) else {
         return CellRegion::Undecided;
     };
-    if !near_is_free((surface, boundary), near, off.1, band) {
+    if !near_is_free((surface, boundary), near, (off.1, 0.0), band) {
         return CellRegion::Undecided;
     }
     witness(body, face, (stored, boundary), uv, band)
@@ -920,13 +920,17 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// error. Which side is not said: a point of the set, placed, says it
 /// ([`side_of_station`]).
 ///
+/// `apart` is a distance from the piece to every stop from below that the
+/// caller already holds, zero where it holds none: a stop it clears is not
+/// read again.
+///
 /// `false` where the piece is not shown within `near.within` of the
 /// carrier, where the carrier is not shown cut in one piece at that reach
 /// ([`cuts_in_one_piece`]), and where a stop does not clear.
 pub(crate) fn near_is_free(
     (surface, boundary): (&Surface<Interval>, &[BoundaryStop]),
     near: &Near,
-    holding: f64,
+    (holding, apart): (f64, f64),
     band: Band,
 ) -> bool {
     use geom_brep::{NearRun, RunPart};
@@ -938,7 +942,11 @@ pub(crate) fn near_is_free(
         return false;
     }
     let reach = Interval::from_bounds(within, within);
+    let apart = Interval::from_bounds(apart, apart);
     let clear = |target: RunPart<'_, Interval>, error: StopError| {
+        if stop_clear(CELL_REGION_NEAR, apart, reach, error, band) {
+            return true;
+        }
         let Some(mut run) = NearRun::of(near.piece.run_from(), &[target]) else {
             return false;
         };
@@ -946,7 +954,13 @@ pub(crate) fn near_is_free(
             if stop_clear(CELL_REGION_NEAR, run.low(), reach, error, band) {
                 return true;
             }
-            if run.cuts() >= NEAR_CUTS || !run.step() {
+            // A point of the stop found within the set's reach of the piece
+            // is in the set, and no cut parts them.
+            let met = run
+                .high()
+                .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
+                .is_some_and(|(_, h)| h <= within);
+            if met || run.cuts() >= NEAR_CUTS || !run.step() {
                 return false;
             }
         }
