@@ -1,11 +1,10 @@
 //! **How many channels of a curve's net this thread has cut to a range by
 //! [`SpanLocate::restrict_windows`](super::SpanLocate::restrict_windows)**
 //! (test support): at `Interval`, whose door is
-//! [`Span::restrict_windows`](super::Span::restrict_windows) and which
-//! `compose`'s decomposition enters too, and at every scalar that takes
-//! the trait's own recurrence, `f64` among them. Each channel costs a
-//! pyramid, so a reader that must not take one twice is pinned by the
-//! count and not by a clock.
+//! `Span::bernstein_rows`, which `compose`'s decomposition enters too,
+//! and at every scalar that takes the trait's own recurrence, `f64` among
+//! them. Each channel costs a pyramid, so a reader that must not take one
+//! twice is pinned by the count and not by a clock.
 //!
 //! It is not every restriction: a caller of `SpanRow::restrict` or
 //! `CoeffWindow::restrict` itself (`geom`'s

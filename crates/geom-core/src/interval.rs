@@ -1444,7 +1444,7 @@ impl crate::spline::SpanLocate for Interval {
         if held.len() != span.structure().len() {
             return core::array::from_fn(|_| vec![Self::from_f64(f64::NAN); span.degree() + 1]);
         }
-        span.restrict_windows(windows, ends)
+        span.bernstein_rows(windows, ends)
     }
 
     fn point_value(self) -> Option<f64> {

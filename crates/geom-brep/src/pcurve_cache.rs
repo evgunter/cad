@@ -4359,7 +4359,7 @@ fn spans_of(
         parts,
         cuts,
     } = *input;
-    use geom_core::spline::compose::{CurveCertData, HomogeneousSpans};
+    use geom_core::spline::compose::ComposedCurve;
     use projected::SpanHull;
     let refuse = |why| PcurveCertifyError::ImageMismatch {
         image: PcurveKind::Projected,
@@ -4370,34 +4370,32 @@ fn spans_of(
     // span cut into equal parts, and at `cuts`: the Bernstein hull over a
     // part is tighter than over the whole span (its excess falls as the
     // part's square). The parts are cut in the composite's own ring
-    // (`CurveCertData::with_breaks`), not by refining the net through an
+    // (`ComposedCurve::cut`), not by refining the net through an
     // `f64` plan, which would re-round its controls and weights into a
     // neighbouring curve's. Each part reads the smaller of its own bound
     // and its span's, both bounds on `|f|` over the part; its floors are
     // read off its own controls. A part is restricted once: its controls,
     // the composite and the whole span's schedule read the same rows
-    // (`HomogeneousSpans`), and a span read in one part is its own.
+    // (`ComposedSpans`), and a span read in one part is its own.
     let all_certified = twin_net
         .control()
         .iter()
         .all(|c| c.x.is_certified() && c.y.is_certified() && c.z.is_certified());
     let coords = twin_net.certified_coords();
-    let data = CurveCertData::new(knots, weights, &coords)
-        .map_err(|_| refuse("the re-derived net's certification data is malformed"))?;
-    let composed = |_| refuse("the canonical composite refused the re-derived net");
-    let whole_rows = HomogeneousSpans::of(&data).map_err(composed)?;
-    let whole = whole_rows.composite(form);
+    let curve = ComposedCurve::new(knots, weights, &coords, form)
+        .map_err(|_| refuse("the canonical composite refused the re-derived net"))?;
+    let whole = curve.spans();
     let (whole_breaks, whole_sup, whole_f) = (
-        whole.num.breaks().to_vec(),
-        whole.span_sup_bounds(),
-        whole.span_bounds(),
+        whole.form().num.breaks(),
+        whole.form().span_sup_bounds(),
+        whole.form().span_bounds(),
     );
     let runs: Vec<f64> = knots.breakpoints().collect();
     let mut all_cuts: Vec<f64> = runs
         .windows(2)
         .enumerate()
         .flat_map(|(i, w)| {
-            let per_span = parts.of(twin_net, form, (w[0], w[1]), || whole_rows.controls(i));
+            let per_span = parts.of(twin_net, form, (w[0], w[1]), || whole.controls(i));
             (1..per_span).map(move |j| {
                 #[allow(clippy::cast_precision_loss)]
                 let f = j as f64 / per_span as f64;
@@ -4408,17 +4406,11 @@ fn spans_of(
         .collect();
     all_cuts.sort_by(f64::total_cmp);
     all_cuts.dedup();
-    let cut = if all_cuts.is_empty() {
-        None
-    } else {
-        let data = data.clone().with_breaks(&all_cuts);
-        Some(whole_rows.cut(&whole, &data, form).map_err(composed)?)
-    };
-    let (rows, composite) = cut
-        .as_ref()
-        .map_or((&whole_rows, &whole), |(rows, composite)| (rows, composite));
+    let cut = (!all_cuts.is_empty()).then(|| curve.cut(&all_cuts));
+    let read = cut.as_ref().unwrap_or(whole);
+    let composite = read.form();
     let (breaks, part_sup, part_f, values) = (
-        composite.num.breaks().to_vec(),
+        composite.num.breaks(),
         composite.span_sup_bounds(),
         composite.span_bounds(),
         composite.break_values(),
@@ -4431,24 +4423,9 @@ fn spans_of(
         .enumerate()
         .map(|(j, part)| {
             let range = (breaks[j], breaks[j + 1]);
-            let held = holding_span(&whole_breaks, range);
+            let held = holding_span(whole_breaks, range);
             let whole = held.map_or(f64::NAN, |i| whole_sup[i]);
-            // The breaks are a knot vector's, so a part's ends are
-            // ordered numbers; a pair that is not names no part, and its
-            // hull is the uncertified one.
-            if geom_core::spline::ParamRange::new(range.0, range.1).is_none() {
-                return SpanHull {
-                    range,
-                    f_sup: f64::NAN,
-                    rho_lo: f64::NAN,
-                    rho_hi: f64::NAN,
-                    z: (f64::NAN, f64::NAN),
-                    meters: f64::NAN,
-                    floors: (0.0, 0.0),
-                    signed: (f64::NAN, f64::NAN),
-                };
-            }
-            let controls = rows.controls(j);
+            let controls = read.controls(j);
             let (rho, far, z) = projected::part_reach(&controls);
             let ok = all_certified || !uncertified(twin_net, range);
             let f_sup = if ok { part.min(whole) } else { f64::NAN };

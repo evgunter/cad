@@ -2,18 +2,20 @@
 //! ([`ProjectedImage::sweep_box`]): against the hull of every part of
 //! every piece, written out here, and against the image's own points.
 //!
-//! The nets run a turn and three quarters and less round a cylinder and a
-//! torus, their second channel rising and falling, so its extremes lie in
-//! pieces between the ends and in neither end piece.
+//! The nets are chosen for where their extremes lie, since the end pieces
+//! are read in parts whatever the box asks: the second channel of each
+//! rises and falls, and one net's azimuth goes out both ways and back, so
+//! every side of its box is in a piece between the ends.
 
 use core::f64::consts::TAU;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::{KnotVector, ParamRange, restrictions};
-use geom_core::{Band, Decide, Interval, Point3, Real, SpanLocate, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Real, Vec3};
 
-use super::{ChartWindow, ProjectedImage, SWEEP_CUTS, SWEEP_GRADE, project};
+use super::super::{Pcurve, PcurveCertifyError};
+use super::{ChartWindow, FramedCarrier, ProjectedImage, Side, project, run_projected_checks};
 
 const SPANS: usize = 60;
 
@@ -56,24 +58,37 @@ fn net(at: impl Fn(f64) -> Point3<f64>) -> Curve3<f64> {
     ))
 }
 
-/// Per chart, a net on it through `turns`, its second channel a wave of
-/// two crests.
+/// A wave of two crests over `s ∈ [0, 1]`.
+fn wave(s: f64) -> f64 {
+    (2.0 * TAU * s + 0.4).sin()
+}
+
+/// A net round the cylinder through azimuth `turns(s)`, its height
+/// [`wave`]'s.
+fn round(turns: impl Fn(f64) -> f64) -> Curve3<f64> {
+    net(|s| {
+        let a = TAU * turns(s);
+        Point3::new(a.cos(), a.sin(), 0.3 * wave(s))
+    })
+}
+
+/// A net that sweeps `turns`, half of it out one way and half the other,
+/// and ends where it began.
+fn out_and_back(turns: f64) -> Curve3<f64> {
+    round(|s| 0.5 * turns * (TAU * s).sin())
+}
+
+/// Per chart, nets on it with their second channel a [`wave`].
 fn cases() -> Vec<(&'static str, Surface<f64>, Curve3<f64>)> {
-    let wave = |s: f64| (2.0 * TAU * s + 0.4).sin();
-    let round = move |turns: f64| {
-        net(move |s| {
-            let a = TAU * turns * s;
-            Point3::new(a.cos(), a.sin(), 0.3 * wave(s))
-        })
-    };
-    let ring = net(move |s| {
+    let ring = net(|s| {
         let (a, b) = (0.8 * TAU * s, 0.9 * wave(s));
         let rho = 2.0 + 0.5 * b.cos();
         Point3::new(rho * a.cos(), rho * a.sin(), 0.5 * b.sin())
     });
     vec![
-        ("cylinder", cylinder(), round(0.8)),
-        ("cylinder, past a turn", cylinder(), round(1.75)),
+        ("cylinder", cylinder(), round(|s| 0.8 * s)),
+        ("cylinder, past a turn", cylinder(), round(|s| 1.75 * s)),
+        ("cylinder, out and back", cylinder(), out_and_back(1.3)),
         ("torus", torus(), ring),
     ]
 }
@@ -87,60 +102,62 @@ fn every_part<T: Decide>(
     ends: (f64, f64),
 ) -> ChartWindow<T> {
     let knots = image.breaks.knots();
-    let pieces = image.pieces();
-    let mut windows = Vec::new();
-    for k in 0..pieces {
-        let (a, b) = (knots[k + 1], knots[k + 2]);
-        #[allow(clippy::cast_precision_loss)]
-        let step = (b - a) / SWEEP_CUTS as f64;
-        let grade = |j: u8| step * 0.5f64.powi(i32::from(j));
-        let mut cuts = vec![a];
-        if k == 0 {
-            cuts.extend((1..=SWEEP_GRADE).rev().map(|j| a + grade(j)));
-        }
-        #[allow(clippy::cast_precision_loss)]
-        cuts.extend((1..SWEEP_CUTS).map(|c| a + step * c as f64));
-        if k + 1 == pieces {
-            cuts.extend((1..=SWEEP_GRADE).map(|j| b - grade(j)));
-        }
-        cuts.push(b);
-        cuts.dedup();
-        for w in cuts.windows(2) {
-            if w[1] <= ends.0 || w[0] > ends.1 {
-                continue;
-            }
+    let cuts = image.sweep_cuts();
+    let windows: Vec<_> = cuts
+        .windows(2)
+        .filter(|w| ends.0 < w[1] && w[0] <= ends.1)
+        .map(|w| {
+            let k = (0..image.pieces())
+                .find(|&k| w[1] <= knots[k + 2])
+                .expect("a part lies in a piece");
             let part = ParamRange::new(w[0], w[1]).expect("ordered cuts");
-            windows.push(image.window(k, &image.frame_box_on(k, part, t0, t1)));
-        }
-    }
+            image.window(k, &image.frame_box_on(k, part, t0, t1))
+        })
+        .collect();
     image.placed_hull(windows[0], windows[1..].iter().copied())
 }
 
-/// The four sides outward, each its bracket's ends.
-fn sides<T: SpanLocate>(w: &ChartWindow<T>) -> [(f64, f64); 4] {
-    super::outward(w).expect("a window of numbers")
+/// `image`'s swept box over `ends` against every part's hull: no side past
+/// it, and each side's least and most within rounding of its, or lost to
+/// poison where it is. Answers the box, and how many channels each cut.
+fn is_every_parts_hull<T: Decide>(
+    image: &ProjectedImage<T>,
+    at: fn(f64) -> T,
+    ends: (f64, f64),
+    what: &str,
+) -> (ChartWindow<T>, (u64, u64)) {
+    let (t0, t1) = (at(ends.0), at(ends.1));
+    let (taken, swept) = restrictions::taken_by(|| image.sweep_box(t0, t1));
+    let (all_taken, all) = restrictions::taken_by(|| every_part(image, (t0, t1), ends));
+    for side in Side::ALL {
+        let (got, want) = (side.reach(&swept), side.reach(&all));
+        let (Some(g), Some(w)) = (got, want) else {
+            assert_eq!(got, want, "{what}: {side:?} is lost on one alone");
+            continue;
+        };
+        assert!(g.1 <= w.1, "{what}: {side:?} is past every part's");
+        assert!(
+            (g.0 - w.0).abs() <= 1e-12 && (g.1 - w.1).abs() <= 1e-12,
+            "{what}: {side:?} reads {g:?}, every part {w:?}"
+        );
+    }
+    (swept, (taken, all_taken))
 }
 
-fn holds_at<T: Decide>(at: fn(f64) -> T) {
-    let band = Band::new(1e-9, 1e-8).expect("a band");
+/// The rows of [`the_swept_box_is_every_parts_hull_from_a_few_of_them`] at
+/// one scalar. A point is inside end for end, its least within the box's
+/// least and its most within its most, up to `slack`: none at `Interval`,
+/// and at `f64` a rounding, since the point and the box are rounded apart.
+fn holds_at<T: Decide>(at: fn(f64) -> T, slack: f64) {
     for (name, surface, carrier) in cases() {
         let (c, s) = (
             carrier.fixture_at(geom_core::lift::Stated(at)),
             surface.fixture_at(geom_core::lift::Stated(&at)),
         );
-        let image = project(&c, None, &s, band).expect("the net projects");
+        let image = project(&c, None, &s, band()).expect("the net projects");
         for ends in [(0.0, 1.0), (0.137, 0.91), (0.31, 0.33)] {
-            let (t0, t1) = (at(ends.0), at(ends.1));
-            let (taken, swept) = restrictions::taken_by(|| image.sweep_box(t0, t1));
-            let (all_taken, all) = restrictions::taken_by(|| every_part(&image, (t0, t1), ends));
             let what = format!("{name} on {ends:?}");
-            for (side, (got, want)) in sides(&swept).iter().zip(sides(&all)).enumerate() {
-                assert!(got.1 <= want.1, "{what}: side {side} is past every part's");
-                assert!(
-                    (got.1 - want.1).abs() <= 1e-12,
-                    "{what}: side {side} reads {got:?}, every part {want:?}"
-                );
-            }
+            let (swept, (taken, all_taken)) = is_every_parts_hull(&image, at, ends, &what);
             for i in 0..=400 {
                 let t = ends.0 + (ends.1 - ends.0) * f64::from(i) / 400.0;
                 let uv = image.eval(at(t));
@@ -150,8 +167,13 @@ fn holds_at<T: Decide>(at: fn(f64) -> T) {
                     v_min: uv.y,
                     v_max: uv.y,
                 };
-                for (side, (p, held)) in sides(&point).iter().zip(sides(&swept)).enumerate() {
-                    assert!(p.0 <= held.1 + 1e-12, "{what} at {t}: side {side}");
+                for side in Side::ALL {
+                    let read = |w| side.reach(w).expect("a number");
+                    let (p, held) = (read(&point), read(&swept));
+                    assert!(
+                        p.0 <= held.0 + slack && p.1 <= held.1 + slack,
+                        "{what} at {t}: {side:?} holds {held:?}, the point {p:?}"
+                    );
                 }
             }
             if ends.1 - ends.0 > 0.5 {
@@ -164,14 +186,101 @@ fn holds_at<T: Decide>(at: fn(f64) -> T) {
     }
 }
 
+fn band() -> Band {
+    Band::new(1e-9, 1e-8).expect("a band")
+}
+
 /// **The swept box is every part's hull, from fewer than half of the
 /// parts**, at `f64` and at `Interval`: no side past the hull of all of
 /// them, none short of it past rounding, every point of the image inside.
 /// Red under a box that reads every piece in parts (the count), and under
-/// one that reads the end pieces alone (the second channel's crests lie
-/// between them).
+/// one that passes over the pieces between the ends on any side.
 #[test]
 fn the_swept_box_is_every_parts_hull_from_a_few_of_them() {
-    holds_at::<f64>(|x| x);
-    holds_at::<Interval>(Interval::from_f64);
+    holds_at::<f64>(|x| x, 1e-12);
+    holds_at::<Interval>(Interval::from_f64, 0.0);
+}
+
+/// **A net that goes out past a turn and comes back is refused as past a
+/// turn**, by check 2 itself, though its ends are at one azimuth; the same
+/// net short of a turn is not. Red under a box that reads the azimuth off
+/// the end pieces, which certifies the first.
+#[test]
+fn a_net_out_past_a_turn_and_back_exceeds_the_azimuth_period() {
+    fn exceeds<T: Decide>(at: fn(f64) -> T, turns: f64) -> bool {
+        let c = out_and_back(turns).fixture_at(geom_core::lift::Stated(at));
+        let s = cylinder().fixture_at(geom_core::lift::Stated(&at));
+        let image = project(&c, None, &s, band()).expect("the net projects");
+        let image = Pcurve::Projected(Box::new(image));
+        let lane = None::<geom_core::NoLane>;
+        let checked = run_projected_checks(&image, at(0.0), at(1.0), &c, &s, band(), lane);
+        matches!(checked, Err(PcurveCertifyError::AzimuthPeriodExceeded))
+    }
+    assert!(exceeds::<f64>(|x| x, 1.3), "1.3 turns at f64");
+    assert!(
+        exceeds::<Interval>(Interval::from_f64, 1.3),
+        "1.3 turns at Interval"
+    );
+    assert!(!exceeds::<f64>(|x| x, 0.9), "0.9 turns at f64");
+    assert!(
+        !exceeds::<Interval>(Interval::from_f64, 0.9),
+        "0.9 turns at Interval"
+    );
+}
+
+/// **A width or a refusal hides no piece from the box**, at `Interval`, on
+/// the out-and-back net with its height's controls replaced: each side is
+/// still every part's, its least as well as its most. The heights are
+/// replaced in the image, where a walk to another scalar can put them:
+/// `project` itself refuses a net with a refused number.
+///
+/// | the heights | red under |
+/// |---|---|
+/// | an end's wide, a crest inside its width | a piece passed over at the hull's most |
+/// | the ends' points, a crest's wide about them | a piece passed over at its own least |
+/// | an end's refused | a hull poisoned on one side read as done on all |
+/// | a middle one's refused | a piece with no bracket dropped |
+#[test]
+fn no_width_or_refusal_hides_a_piece_from_the_swept_box() {
+    let point = Interval::from_f64;
+    let (wide, refused) = (Interval::from_bounds(-0.2, 0.2), point(f64::NAN));
+    // The heights are zero but at the controls named.
+    let mid = SPANS / 2;
+    let crest = mid - 3..=mid + 3;
+    let cases = [
+        (
+            "a crest inside an end's width",
+            vec![(0..=0, wide), (crest.clone(), point(0.1))],
+        ),
+        ("a wide crest", vec![(crest, wide)]),
+        ("a refused end", vec![(0..=0, refused)]),
+        ("a refused middle", vec![(mid..=mid, refused)]),
+    ];
+    let carrier = out_and_back(1.3).fixture_at(geom_core::lift::Stated(point));
+    let surface = cylinder().fixture_at(geom_core::lift::Stated(&point));
+    let mut image = project(&carrier, None, &surface, band()).expect("the net projects");
+    let FramedCarrier::Net(net) = image.carrier.clone() else {
+        unreachable!("a net's image")
+    };
+    for (what, heights) in cases {
+        let height = |i: usize| {
+            let at = heights.iter().find(|(at, _)| at.contains(&i));
+            at.map_or(point(0.0), |&(_, height)| height)
+        };
+        let controls = net.control().iter().enumerate();
+        let controls = controls.map(|(i, c)| Point3::new(c.x, c.y, height(i)));
+        let net = NurbsCurve3::new(
+            net.knot_values().clone(),
+            controls.collect(),
+            net.weights().to_vec(),
+        );
+        image.carrier = FramedCarrier::Net(Arc::new(net.expect("a net")));
+        let (swept, _) = is_every_parts_hull(&image, point, (0.0, 1.0), what);
+        let (lost, u) = (Side::VMax.reach(&swept).is_none(), Side::UMax.reach(&swept));
+        assert_eq!(lost, what.contains("refused"), "{what}: the height");
+        assert!(
+            u.is_some_and(|u| u.0 > 0.6 * TAU),
+            "{what}: the azimuth {u:?}"
+        );
+    }
 }

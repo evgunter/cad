@@ -385,6 +385,44 @@ fn a_chord_of_short_spans_reads_one_part_a_span() {
     );
 }
 
+/// **A net is read in the parts that each of its spans needs, and not
+/// that another does**: six spans round the cylinder, each longer than the
+/// last, and the same six the other way, read by `spans_of` in the parts
+/// that [`Parts::of`] gives each on its own controls. Red under a reading
+/// that schedules every span off one span's controls.
+#[test]
+fn a_net_is_read_in_the_parts_each_span_needs() {
+    let mut controls: Vec<_> = (0..9)
+        .map(|i| {
+            let a = 0.04 * f64::from(i).powi(2);
+            Point3::new(a.cos(), a.sin(), 0.0)
+        })
+        .collect();
+    let mut counts = Vec::new();
+    for _ in 0..2 {
+        let (carrier, surface) = (spline(&controls), cylinder());
+        let want = by_turn(&carrier, &surface);
+        let (net, twin, _) = twin_net(&carrier, &surface);
+        let hulls =
+            twin_span_hulls(&net, &twin, projected::Locus::Carrier, Parts::ByTurn, &[]).unwrap();
+        let got: Vec<usize> = net
+            .knots_f64_interim()
+            .breakpoints()
+            .collect::<Vec<_>>()
+            .windows(2)
+            .map(|w| {
+                let inside = |h: &&projected::SpanHull| w[0] <= h.range.0 && h.range.1 <= w[1];
+                hulls.iter().filter(inside).count()
+            })
+            .collect();
+        assert_eq!(got, want, "the parts of each span");
+        counts.push((want[0], want[want.len() - 1]));
+        controls.reverse();
+    }
+    let (short, long) = (1, projected::INCIDENCE_CUTS);
+    assert_eq!(counts, [(short, long), (long, short)], "the net's two ends");
+}
+
 /// **Each part is restricted once, for its schedule, its composite and
 /// its floors.** Forty spans read in one part each cut forty windows of
 /// the four homogeneous channels; a span read in eight parts, whose
@@ -420,7 +458,7 @@ fn a_part_is_restricted_once_for_all_that_reads_it() {
 fn a_parts_controls_are_the_nets_restricted_to_it() {
     use geom_core::Interval;
     use geom_core::spline::ParamRange;
-    use geom_core::spline::compose::{CurveCertData, HomogeneousSpans};
+    use geom_core::spline::compose::ComposedCurve;
     let (net, _, _) = twin_net(&chord(6), &cylinder());
     let inner: Vec<f64> = (1..6).map(|i| f64::from(i) / 6.0).collect();
     let knots = [0.0; 4]
@@ -438,10 +476,9 @@ fn a_parts_controls_are_the_nets_restricted_to_it() {
                 .unwrap();
         let coords = net.certified_coords();
         let cuts = [0.05, 0.3, 0.4, 0.9];
-        let data = CurveCertData::new(&knots, &weights, &coords)
+        let rows = ComposedCurve::new(&knots, &weights, &coords, &CanonicalSurface::Plane)
             .unwrap()
-            .with_breaks(&cuts);
-        let rows = HomogeneousSpans::of(&data).unwrap();
+            .cut(&cuts);
         let mut breaks: Vec<f64> = inner
             .iter()
             .copied()

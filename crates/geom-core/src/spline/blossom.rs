@@ -504,9 +504,33 @@ fn span_restrict(
     Ok(row)
 }
 
-/// [`span_restrict`] of `N` rows of one span at one pair of ends. A
-/// level's ratio reads the span's knots and the end and nothing of the
-/// row, so it is formed once for all of them: each row is the one
+/// **The ratios of a recurrence's levels at one end**, entry `j` of level
+/// `r` for `1 ≤ r ≤ j ≤ p`: they read the knots and the end and nothing of
+/// the row, so they are formed once for every row restricted there.
+pub(super) struct LevelRatios<T> {
+    degree: usize,
+    table: Vec<T>,
+}
+
+impl<T: Copy> LevelRatios<T> {
+    /// The table of `ratio(j, r)`.
+    pub(super) fn of(degree: usize, ratio: impl Fn(usize, usize) -> T) -> Self {
+        let mut table = Vec::with_capacity(degree * (degree + 1) / 2);
+        for r in 1..=degree {
+            table.extend((r..=degree).map(|j| ratio(j, r)));
+        }
+        Self { degree, table }
+    }
+
+    /// Entry `j`'s ratio at level `r`.
+    pub(super) fn at(&self, j: usize, r: usize) -> T {
+        // Level `s` has `p + 1 − s` entries.
+        self.table[(r - 1) * (2 * self.degree + 2 - r) / 2 + j - r]
+    }
+}
+
+/// [`span_restrict`] of `N` rows of one span at one pair of ends, on one
+/// table of ratios an end ([`LevelRatios`]): each row is the one
 /// [`span_restrict`] of it alone gives, bit for bit.
 fn span_restrict_rows<const N: usize>(
     span: Span<'_>,
@@ -521,24 +545,13 @@ fn span_restrict_rows<const N: usize>(
     if rows.iter().all(|row| kept(row)) {
         return Ok(rows.map(<[Interval]>::to_vec));
     }
-    // Entry `j` of level `r` at `(r − 1)·(p + 1) + j`; a level writes the
-    // entries `j ≥ r` alone.
-    let ratios = |u: Interval| -> Vec<Interval> {
-        let mut table = Vec::with_capacity(p * (p + 1));
-        for r in 1..=p {
-            for j in 0..=p {
-                table.push(if j < r { u } else { ratio(j, r, u) });
-            }
-        }
-        table
-    };
+    let ratios = |u: Interval| LevelRatios::of(p, |j, r| ratio(j, r, u));
     let (at_a, at_b) = (ratios(a), ratios(b));
-    let at = |j: usize, r: usize| (r - 1) * (p + 1) + j;
     Ok(rows.map(|row| {
         if kept(row) {
             row.to_vec()
         } else {
-            pyramid(row, |j, r| at_a[at(j, r)], |j, r| at_b[at(j, r)])
+            pyramid(row, |j, r| at_a.at(j, r), |j, r| at_b.at(j, r))
         }
     }))
 }
@@ -646,8 +659,7 @@ impl Span<'_> {
     /// levels' ratios formed once for all of them. A window that is not
     /// `p + 1` long, or an end outside the span, answers `p + 1`
     /// refusals.
-    #[must_use]
-    pub fn restrict_windows<const N: usize>(
+    pub(crate) fn bernstein_rows<const N: usize>(
         self,
         windows: [&[Interval]; N],
         (a, b): (f64, f64),
@@ -898,7 +910,7 @@ mod tests {
                     .map(|r| r.iter().map(|&c| Interval::point(c)).collect::<Vec<_>>());
                 lifted[1][p / 2] = Interval::refused();
                 let (a, b) = (Interval::point(ends.0), Interval::point(ends.1));
-                let together = span.restrict_windows(lifted.each_ref().map(Vec::as_slice), ends);
+                let together = span.bernstein_rows(lifted.each_ref().map(Vec::as_slice), ends);
                 for (row, got) in lifted.iter().zip(&together) {
                     // A whole Bézier span's row is its own restriction.
                     let own = p == 1 && ends == (0.45, 1.1) && row.iter().all(|c| c.is_certified());
@@ -922,6 +934,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **A window of the wrong length refuses its own channel and no
+    /// other**, at the recurrence's door and at the certification scalar's:
+    /// a short, a long and an empty window beside a whole one, which is
+    /// restricted as it is alone. Red under one wrong window refusing them
+    /// all.
+    #[test]
+    fn a_window_of_the_wrong_length_refuses_its_own_channel_alone() {
+        fn at<T: SpanLocate>(lift: fn(f64) -> T) {
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+            let held: Vec<T> = kv.knots().iter().copied().map(lift).collect();
+            let row = [0.3, -0.2, 0.9, 0.4].map(lift);
+            let (span, ends) = (kv.span_at(0.1).unwrap(), (0.1, 0.4));
+            let held_ends = (lift(ends.0), lift(ends.1));
+            let cut = |w: [&[T]; 4]| T::restrict_windows(w, span, &held, ends, held_ends);
+            let read = |x: &Vec<T>| x.iter().map(|c| c.structure_bracket()).collect::<Vec<_>>();
+            let whole = &row[..3];
+            let alone = cut([whole; 4]);
+            assert!(
+                read(&alone[0]).iter().all(Option::is_some),
+                "a whole window"
+            );
+            let beside = cut([&row[..2], whole, &row, &[]]);
+            assert_eq!(read(&beside[1]), read(&alone[0]), "beside wrong ones");
+            for wrong in [0, 2, 3] {
+                assert_eq!(read(&beside[wrong]), [None; 3], "window {wrong}");
+            }
+        }
+        at::<f64>(|x| x);
+        at::<Interval>(Interval::point);
     }
 
     /// **Every scalar refuses an end outside the span.** The piece's

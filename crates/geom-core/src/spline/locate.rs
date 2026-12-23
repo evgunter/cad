@@ -50,6 +50,7 @@
 //! same style rule as [`crate::Bounds`] — it is a `Real` subtrait, so
 //! the ring operations come with it).
 
+use super::blossom::LevelRatios;
 use super::knots::{KnotVector, Span};
 use crate::real::Real;
 
@@ -188,43 +189,33 @@ pub trait SpanLocate: sealed::Sealed + Real {
         // Indexing justified: `p ≤ index ≤ last_span() = len − p − 2`.
         let (lo, hi) = (knots[span.index()], knots[span.index() + 1]);
         let inside = |x: f64| lo <= x && x <= hi;
-        let read = held.len() == knots.len() && inside(ends.0) && inside(ends.1);
+        let poison = |window: &[Self]| {
+            let poison = window
+                .first()
+                .map_or_else(|| Self::from_f64(f64::NAN), |&c| poison_from(c));
+            vec![poison; p + 1]
+        };
+        if held.len() != knots.len() || !inside(ends.0) || !inside(ends.1) {
+            return windows.map(poison);
+        }
         let first = span.first_control();
-        // Entry `i` of level `r` at `(r − 1)·p + i − 1`; a level writes
-        // the entries `i ≥ r` alone.
-        let at = |r: usize, i: usize| (r - 1) * p + i - 1;
-        let ratios = |u: Self| -> Vec<Self> {
-            let mut table = Vec::with_capacity(p.pow(2));
-            for r in 1..=p {
-                for i in 1..=p {
-                    table.push(if i < r {
-                        u
-                    } else {
-                        // `first + i + p + 1 − r ≤ index + p`, inside the vector.
-                        let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
-                        (u - lo) / (hi - lo)
-                    });
-                }
-            }
-            table
+        let ratios = |u: Self| {
+            LevelRatios::of(p, |i, r| {
+                // `first + i + p + 1 − r ≤ index + p`, inside the vector.
+                let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
+                (u - lo) / (hi - lo)
+            })
         };
-        let (at_a, at_b) = if read {
-            (ratios(held_ends.0), ratios(held_ends.1))
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        let level = |d: &mut [Self], r: usize, alphas: &[Self]| {
+        let (at_a, at_b) = (ratios(held_ends.0), ratios(held_ends.1));
+        let level = |d: &mut [Self], r: usize, ratios: &LevelRatios<Self>| {
             for i in (r..=p).rev() {
-                let alpha = alphas[at(r, i)];
+                let alpha = ratios.at(i, r);
                 d[i] = d[i - 1] * (Self::one() - alpha) + d[i] * alpha;
             }
         };
         windows.map(|window| {
-            if window.len() != p + 1 || !read {
-                let poison = window
-                    .first()
-                    .map_or_else(|| Self::from_f64(f64::NAN), |&c| poison_from(c));
-                return vec![poison; p + 1];
+            if window.len() != p + 1 {
+                return poison(window);
             }
             // Coefficient `k` is the `a` levels up to `p − k`, then `b`'s.
             let mut from_a = window.to_vec();
