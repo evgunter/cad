@@ -270,8 +270,8 @@ a projection as a hull only where its chord's length was not decided
 above zero, and as a line otherwise. Twelve of the pyramid's apex heads
 then spent `RUN_CUTS` on the last stretch before their leave. Traced
 there: a piece's feet's chord is about `1.4e-15` long at most and its low
-end reads `1e-24` to `5e-23`, so its line's direction is known no better
-than to a factor of `1e8` and the piece is undecided; its halves' low
+end reads far under that (`1e-24` to `1e-21`), so its line's direction is
+known to nothing useful and the piece is undecided; its halves' low
 ends read zero, so they are hulls and pass. The head advances one such
 half at a time. Reading no hull at all does not stall: the halves fail
 too, and the head stops at the floor. `plane_feet` now reads the hull
