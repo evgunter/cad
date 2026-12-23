@@ -418,11 +418,14 @@ cases! {
         planar_flank_membership(false, true);
     flanks_against_a_short_arm: "Coincidence(FlankSense)", -D, FLANK_SITE, Valued =>
         planar_flank_membership(true, false);
-    neighbours_bent_at_the_band: "Neighbours(Parallel)", D, GATE_SITE, Valued =>
+    neighbours_bent_at_the_band: "CoplanarNeighbours", D, GATE_SITE, Valued =>
         bent_neighbours(D);
     // A disc bent about a diameter: its one edge is a closed circle,
-    // whose chord is 0, so the angle reads over the pair's reach.
-    neighbours_bent_across_a_circle: "Neighbours(Parallel)", D, GATE_SITE, Valued =>
+    // whose chord is 0, so the angle reads over the pair's reach. Bent
+    // in band, either pair holds no point past the band and its claims
+    // do not prove one plane: the gate refuses it as coplanar
+    // neighbours, as it does an offset in band.
+    neighbours_bent_across_a_circle: "CoplanarNeighbours", D, GATE_SITE, Valued =>
         bent_disc(D);
     // A split top's half lifted off its plane by an offset in band,
     // either way: the plane ladder's offset is a magnitude, so both
@@ -947,8 +950,8 @@ fn the_in_band_wedge_is_in_band_at_the_glue_door() {
         )
     };
     let glue_margin = match read(2e-9, design_band()) {
-        Ok(Err(geom_brep::CarrierEqError::Escalated { diag, .. })) => {
-            geom_core::test_support::upper(diag.margin)
+        Ok(Err(refusal @ geom_brep::CarrierEqError::Undecided { .. })) => {
+            geom_core::test_support::upper(refusal.reported().margin)
         }
         other => panic!("in band at 2e-9: {other:?}"),
     };
@@ -1549,9 +1552,10 @@ fn planar_flank_membership_at(against: bool, rest: bool, arm: f64) -> Result<(),
 }
 
 /// A unit prism's top split on its diagonal, one half bent about it by
-/// an angle whose sine over the pair's reach is `margin`: the operand's
-/// maximal-faces gate, which reads the pair over the ball enclosing both
-/// halves, the top's, of radius half its diagonal.
+/// an angle whose sine over half the diagonal is `margin`: the operand's
+/// maximal-faces gate, which reads each half's points against the
+/// other's plane, the farthest the corners off the diagonal, half its
+/// length from it.
 fn bent_neighbours(margin: f64) -> Result<(), BooleanError> {
     let body = super::tests::top_split_redescribed(|p0, along, diagonal| {
         let theta = margin / (diagonal / 2.0);
@@ -1573,10 +1577,10 @@ fn lifted_neighbours(offset: f64) -> Result<(), BooleanError> {
 }
 
 /// A brick's top with a disc of radius ½ planted in it, the disc bent
-/// about its diameter along `x` by an angle whose sine over the pair's
-/// reach is `margin`: the operand's maximal-faces gate, which reads the
-/// pair over the ball enclosing both faces, the 2 × 2 top's, of radius
-/// half its diagonal, √2.
+/// about its diameter along `x` by an angle whose sine is `margin`: the
+/// operand's maximal-faces gate, which reads each face's points against
+/// the other's plane, the farthest the top's corners, 1 from that
+/// diameter.
 fn bent_disc(margin: f64) -> Result<(), BooleanError> {
     let tol = Tol::witness();
     let square = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
@@ -1590,7 +1594,10 @@ fn bent_disc(margin: f64) -> Result<(), BooleanError> {
     let disc = crate::test_support_fixtures::plant_disc_face(&mut body, first, center, 0.5, tol);
     let up = Vec3::new(0.0, 0.0, 1.0);
     let along = Vec3::new(1.0, 0.0, 0.0);
-    let theta = (margin / std::f64::consts::SQRT_2).asin();
+    // The top's corners stand 1 from the diameter the disc is bent
+    // about, the farthest point either face knows from the other's
+    // plane: the claims' margin.
+    let theta = margin.asin();
     // Lifts RechartStrandsDescriptions: the bent disc is the gate's input; its circle is not the row.
     body.set_face_surface_unvouched_for_tests(
         disc.face,

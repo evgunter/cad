@@ -6365,6 +6365,8 @@ impl ValidationError {
                 | Merge::Op { .. }
                 | Merge::OneRecordUncertified { .. }
                 | Merge::PairExtentUnread { .. }
+                | Merge::PairInsideUnknown { .. }
+                | Merge::PairInsideDisagrees { .. }
                 | Merge::MergedFaceRoleAmbiguous { .. }
                 | Merge::Band { .. }
                 | Merge::Pcurve { .. }
@@ -9248,9 +9250,7 @@ pub(crate) fn tier3_local_checks_marked<
             continue; // unreachable on tier-1 input
         };
         let wrap = curve.description().is_wrap();
-        if let Some(class) = crate::EdgeClass::of(verdict) {
-            facts.keep_class(edge_key, class);
-        }
+        facts.keep_wedge(edge_key, verdict);
         let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
         errors.extend(finding);
         if mark == ContactMark::Tangent

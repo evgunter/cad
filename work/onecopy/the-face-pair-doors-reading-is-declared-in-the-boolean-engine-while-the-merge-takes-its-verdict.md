@@ -40,6 +40,10 @@ fields private.
 
 ## Done when
 
-`merge_faces.rs`'s `names-boolean` pin falls back below 23, with no new
-`pub(crate)` in the engine, and the `compile_fail` doctests on
-`SameCarrier` still hold.
+`merge_faces.rs`'s `names-boolean` pin falls back below 23, and no
+`// engine-leaves` marker citing this row is left in `census.rs` (PR
+9767 cited 15 of the census's sites to it, raising its pin from 184,
+for the census's door reading: `door_one`, the `Two` re-read through
+`carrier_pair_faces_parted`, `FacesParted`, `UnpartedReading` and
+`PairUnread`). No new `pub(crate)` in the engine, and the
+`compile_fail` doctests on `SameCarrier` still hold.

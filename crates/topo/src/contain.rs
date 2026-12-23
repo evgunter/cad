@@ -942,21 +942,87 @@ pub(crate) fn face_placement_charted<T: geom_brep::ScalarLanes>(
     band: Band,
     on_plane: &'static str,
 ) -> Result<(CurvedPlacement, Option<(f64, f64)>), PlacementError> {
+    face_placement_passed(body, face, q, band, on_plane).map(|read| (read.at, read.foot))
+}
+
+/// Which pass of [`face_placement`] placed a point.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum PlacementPass {
+    /// A plane face: decided on the plane (the margin that decided it,
+    /// under the caller's name), then by the plane's containment. A
+    /// point decided off the plane is placed `OffCarrier` here too.
+    Plane(MarginDiag),
+    /// A curved face, by the boundary pass that runs first.
+    CurvedBoundary,
+    /// A curved face, by its interior placement.
+    CurvedInterior,
+}
+
+/// [`face_placement`] as it was read: the placement, a spline face's
+/// in-trim chart point ([`face_placement_charted`]), and the pass that
+/// placed it ([`PlacementPass`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PlacementRead {
+    /// Where the point lies against the face.
+    pub(crate) at: CurvedPlacement,
+    /// A spline face's `In` chart point; `None` for every other.
+    pub(crate) foot: Option<(f64, f64)>,
+    /// The pass that placed it.
+    pub(crate) pass: PlacementPass,
+}
+
+/// [`face_placement`], saying which pass placed the point
+/// ([`PlacementRead`]): the one function behind it.
+///
+/// # Errors
+///
+/// As [`face_placement`].
+pub(crate) fn face_placement_passed<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+    on_plane: &'static str,
+) -> Result<PlacementRead, PlacementError> {
     if let Ok(&geom::Surface::Plane { frame, .. }) = body.proven_face(face).surface() {
         let (origin, normal) = (frame.origin(), frame.axis());
-        match decide(
+        let decided = geom_core::k_stats::decide_reported(
             on_plane,
             Margin::of(geom::plane_offset(origin, normal, q)),
             band,
-        ) {
-            Ok(Sign::Zero) => {}
-            Ok(Sign::Positive | Sign::Negative) => return Ok((CurvedPlacement::OffCarrier, None)),
-            Err(diag) => return Err(PlacementError::OnPlane(diag)),
+        )
+        .map_err(PlacementError::OnPlane)?;
+        let pass = PlacementPass::Plane(decided.margin);
+        if decided.sign != Sign::Zero {
+            return Ok(PlacementRead {
+                at: CurvedPlacement::OffCarrier,
+                foot: None,
+                pass,
+            });
         }
+        let (at, _) = contfp_decided(body, face, normal, q, band).map_err(PlacementError::Door)?;
+        return Ok(PlacementRead {
+            at: CurvedPlacement::Trim(Some(at)),
+            foot: None,
+            pass,
+        });
     }
-    placement_unheld(body, face, q, band)
-        .map(|(at, _, foot)| (at, foot.map(|f| f.uv)))
-        .map_err(PlacementError::Door)
+    if let Some((v, _)) =
+        curved_boundary_containment(body, face, q, band).map_err(PlacementError::Door)?
+    {
+        return Ok(PlacementRead {
+            at: CurvedPlacement::Trim(Some(v)),
+            foot: None,
+            pass: PlacementPass::CurvedBoundary,
+        });
+    }
+    let (at, foot) =
+        curved_interior_placement(body, face, q, band, None).map_err(PlacementError::Door)?;
+    Ok(PlacementRead {
+        at,
+        foot: foot.map(|f| f.uv),
+        pass: PlacementPass::CurvedInterior,
+    })
 }
 
 /// **Where a point the caller holds on `face`'s carrier lies against
@@ -1029,6 +1095,11 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
         _ => curved_face_placement_decided(body, face, q, band),
     }
 }
+
+/// The predicate a candidate inside a plane face is decided on the
+/// face's plane under (`face_reach`'s inside points, read by
+/// [`face_placement_passed`]).
+pub(crate) const CARRIER_PAIR_INSIDE_POINT: &str = "carrier_pair_inside_point";
 
 /// Why [`face_placement`] placed nothing.
 #[derive(Clone, Debug)]

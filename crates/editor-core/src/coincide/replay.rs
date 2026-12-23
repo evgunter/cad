@@ -2,7 +2,7 @@
 //! read of the document ([`reads_of`]) replayed in the `Sym` lane with
 //! every continuous variable a symbol of its own
 //! ([`crate::analysis::var_env_symbolic`]), profile geometry elaborated
-//! in that lane ([`crate::ProfileLane`]), and each row read twice off
+//! in that lane ([`crate::eval::ProfileLane`]), and each row read twice off
 //! the replay.
 //!
 //! - **The carrier-pair verdict** ([`Rung::CarrierVerdict`]): for a row
@@ -95,7 +95,7 @@ const BUDGET: SymBudget = SymBudget {
 /// discharge), on `base`, the caller's environment — which binds every
 /// variable a symbol or varies a box; its profile geometry is
 /// elaborated in the lane, as every evaluation's is
-/// ([`crate::ProfileLane`]). Every
+/// ([`crate::eval::ProfileLane`]). Every
 /// reader of a replay opens it here — the door (`symbols`), its census,
 /// and the re-valuation instrument (`editor-core/tests/revalue_corpus.rs`,
 /// its own degenerate boxes) — so the instrument reads exactly what
@@ -541,7 +541,7 @@ fn pair_arm(
 
 /// A traced face's axis, where it is on a cylinder, carried into the
 /// sketch's coordinates; `None` on any other carrier.
-fn axis_in_sketch(face: &crate::TracedFace<Lane>) -> Option<geom_core::Vec3<Lane>> {
+fn axis_in_sketch(face: &crate::trace::TracedFace<Lane>) -> Option<geom_core::Vec3<Lane>> {
     match &face.surface {
         Ok(geom::Surface::Cylinder { frame, .. }) => {
             Some(face.body_to_sketch.transform_vec(frame.axis()))
@@ -621,7 +621,7 @@ enum CarrierFail {
 }
 
 /// Why [`one_cylinder`] did not establish a component.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Unestablished {
     /// Its Zero is not discharged, or its datum is not Zero.
     Undischarged(deferred::Undischarged),
@@ -683,7 +683,9 @@ fn carrier_verdict(
         return Some(Err(CarrierFail::Frame));
     };
     let over_ball = || match topo::boolean::seated_planes_over_ball((a_in, fa), (b_in, fb), band) {
-        Ok(Some(Ok(geom_brep::CarrierVerdict::One { relation, margin }))) if relation == wanted => {
+        Ok(Some(Ok(geom_brep::CarrierVerdict::Holds { relation, margin })))
+            if relation == wanted =>
+        {
             Some(margin)
         }
         _ => None,

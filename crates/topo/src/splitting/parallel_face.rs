@@ -449,6 +449,9 @@ pub(super) fn face_alignment<T: Decide>(
                 return Ok(FaceAlignment::Clear(clear));
             }
             Err(AllRefused::InBand(diag)) => diag,
+            Err(AllRefused::Disjoint(_)) => unreachable!(
+                "all_points_as reads the cover's own range alone, with no tilt to miss it"
+            ),
             Err(AllRefused::NoRegion | AllRefused::NoBound) => unreachable!(
                 "a face's region holds its cover, and a plane's stand-off has a range over any \
                  cover"

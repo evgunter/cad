@@ -2472,17 +2472,21 @@ enum PairContact<T: Real> {
 /// ([`crate::boolean::carrier_pair_relation`], over both faces).
 enum OneCarrier {
     /// One carrier, the two faces' materials on one side of it where
-    /// `aligned`, on its two sides otherwise. A coincidence the ladder
-    /// left undecided inside the band reads here by the orientation it
-    /// decided first; one spanning past the band is [`Self::Unread`].
+    /// `aligned`, on its two sides otherwise. A coincidence the face-pair
+    /// door left undecided inside the band reads here by the orientation
+    /// it decided: no point of either face read past the band, so nothing
+    /// shows two carriers. That holds of a pair tilted in band, and of an
+    /// unread one (its boundary read inside the band, no point inside
+    /// either face known). One whose reading spans past the band is
+    /// [`Self::Unread`].
     Same {
         /// The two faces face the same way.
         aligned: bool,
     },
     /// Definitely two carriers.
     Distinct,
-    /// No reading: the ladder's escalation where there is one, or a pair
-    /// the ladder has no description or extent for (`None`).
+    /// No reading: the face-pair door's refusal where there is one, or a
+    /// pair the door has no description or extent for (`None`).
     Unread(Option<Indeterminate>),
 }
 
@@ -2496,7 +2500,7 @@ fn one_carrier<T: geom_brep::ScalarLanes>(
     use geom_brep::{CarrierEqError, CarrierRelation, CoincidenceMeasure};
     match crate::boolean::carrier_pair_relation(body, fx, body, fy, band) {
         Ok(Err(CarrierEqError::Undecided {
-            coincidence: CoincidenceMeasure::Undecided(diag),
+            coincidence: CoincidenceMeasure::Undecided(diag) | CoincidenceMeasure::Unread(diag),
             ..
         })) if !diag.edge_reach().inside() => OneCarrier::Unread(Some(diag)),
         Ok(
@@ -8085,8 +8089,8 @@ pub(crate) fn area_unread_samples(a: FaceKey, b: FaceKey) -> Vec<(&'static str, 
 /// reading, `boolean::carrier_pair::carrier_pair_decided`), as the
 /// census's face-pair readers take it: one carrier decided, which way
 /// the senses lie and the margin that decided it; a reading Door 1
-/// could not decide; or neither (two carriers, or a pair Door 1 has no
-/// datum to read).
+/// could not decide; two carriers of one kind; or neither (two kinds,
+/// or a pair Door 1 has no datum to read).
 enum DoorOne {
     /// One carrier, a margin decided Zero.
     One {
@@ -8097,7 +8101,11 @@ enum DoorOne {
     },
     /// Door 1's refusal of the coincidence or the relation.
     Undecided(geom_brep::CarrierEqError),
-    /// Two carriers, or no reading.
+    /// Two carriers of one kind: a point of one face decided past the
+    /// band from the other's carrier, which may lie outside the area the
+    /// two share ([`crate::boolean::carrier_pair_faces_parted`]).
+    Two,
+    /// Two kinds of carrier, or no reading.
     Neither,
 }
 
@@ -8108,15 +8116,20 @@ fn door_one<T: geom_brep::ScalarLanes>(
     fb: FaceKey,
     band: Band,
 ) -> DoorOne {
-    match crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
-        .map(|reading| reading.map(|verdict| verdict.one()))
-    {
-        Ok(Ok(Some(one))) => DoorOne::One {
+    // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+    use crate::boolean::PairVerdict;
+    // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+    match crate::boolean::carrier_pair_decided(body, fa, body, fb, band) {
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+        Ok(Ok(PairVerdict::One(one))) => DoorOne::One {
             aligned: one.aligned(),
             margin: one.margin(),
         },
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+        Ok(Ok(PairVerdict::Two(_))) => DoorOne::Two,
         Ok(Err(err)) => DoorOne::Undecided(err),
-        Ok(Ok(None)) | Err(_) => DoorOne::Neither,
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+        Ok(Ok(PairVerdict::TwoKinds)) | Err(_) => DoorOne::Neither,
     }
 }
 
@@ -8172,6 +8185,14 @@ fn door_one<T: geom_brep::ScalarLanes>(
 ///   one ([`Undecidable::MayOverlap`]). A Door 1 that escalated, or read
 ///   a datum it could not, reads no orientation, so the pair may hide
 ///   an overlap.
+/// - **Two carriers**: Door 1's two carriers answer for the area the
+///   faces share only where each face holds a point decided past the
+///   band from the other's carrier
+///   ([`crate::boolean::carrier_pair_faces_parted`]); the shared area is
+///   part of each face. Where one face holds none, nothing shows two
+///   carriers over it, and the pair is read as in band on that face's own
+///   reading ([`undecided_carriers`]). Where each does, the pair is not
+///   this arm's (below).
 ///
 /// Aligned faces on cylinders and spheres, which this arm's region door
 /// does not read, are the curved aligned arm's
@@ -8211,7 +8232,31 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             }
             let (aligned, margin) = match door_one(body, fa.key, fb.key, band) {
                 DoorOne::One { aligned, margin } => (aligned, margin),
-                DoorOne::Undecided(err) => {
+                door @ (DoorOne::Undecided(_) | DoorOne::Two) => {
+                    // Two carriers answer for the area the faces share only
+                    // where each face holds a point past the band; where
+                    // one holds none, its own reading is the pair's.
+                    let reading = match door {
+                        DoorOne::Undecided(err) => UndecidedReading::Refused(err),
+                        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+                        _ => match crate::boolean::carrier_pair_faces_parted(
+                            body, fa.key, body, fb.key, band,
+                        ) {
+                            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+                            Ok(crate::boolean::FacesParted::Unparted {
+                                relation: Ok(relation),
+                                reading,
+                            }) => UndecidedReading::Unparted { relation, reading },
+                            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+                            Ok(crate::boolean::FacesParted::Unparted {
+                                relation: Err(refusal),
+                                ..
+                            }) => UndecidedReading::Refused(refusal),
+                            // discard: not-a-search — the door already read this pair to its `Two`, and this re-reads the same faces; a pair it cannot re-read stays the sweeps', as `door_one`'s own refusal does.
+                            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+                            Ok(crate::boolean::FacesParted::Each) | Err(_) => continue,
+                        },
+                    };
                     let unread = |reason, read| UnreadPair {
                         a: fa.key,
                         b: fb.key,
@@ -8225,7 +8270,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                             lane.declared_overlap(body, x.key, body, y.key, premise, band)
                         },
                         (fa, fb),
-                        err,
+                        reading,
                         band,
                     ) {
                         UndecidedCarriers::Overlap(margin) => found.same_side.push(FoundPair {
@@ -8443,6 +8488,12 @@ enum UndecidedCarriers {
 /// A pair whose Door 1 reading spans past the band's edge (a box wider
 /// than the band, or a straddle) is read as [`UnreadOf::Spread`], so its
 /// finding names the span rather than the tolerance.
+///
+/// A pair Door 1 decided two carriers of, where one face holds no point
+/// past the band from the other's carrier
+/// ([`crate::boolean::FacesParted::Unparted`]), is read here the same way
+/// on that face's own reading: nothing shows two carriers over the area
+/// the faces share, which is part of that face.
 fn undecided_carriers<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -8452,7 +8503,7 @@ fn undecided_carriers<T: geom_brep::ScalarLanes>(
         crate::chart_region::CarrierPremise,
     ) -> Result<crate::chart_region::ChartOverlap, ChartRegionError>,
     (fa, fb): (&FaceGeo<T>, &FaceGeo<T>),
-    door_one: geom_brep::CarrierEqError,
+    door_one: UndecidedReading,
     band: Band,
 ) -> UndecidedCarriers {
     use geom_brep::{CarrierEqError, CarrierRelation, CoincidenceMeasure};
@@ -8466,15 +8517,29 @@ fn undecided_carriers<T: geom_brep::ScalarLanes>(
             UnreadOf::Carrier
         }
     };
-    let CarrierEqError::Undecided {
-        coincidence: CoincidenceMeasure::Undecided(diag),
-        relation,
-    } = door_one
-    else {
-        return unread(Undecidable::MayOverlap, of(&door_one.reported()));
+    // The relation, the margin an overlap is found at, how a finding
+    // names the reading, and whether the reading lies inside the band.
+    let (relation, margin, read_of, inside) = match door_one {
+        UndecidedReading::Refused(CarrierEqError::Undecided {
+            coincidence: CoincidenceMeasure::Undecided(diag),
+            relation,
+        })
+        | UndecidedReading::Unparted {
+            relation,
+            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+            reading: crate::boolean::UnpartedReading::InBand(diag),
+        } => (relation, diag.margin, of(&diag), diag.edge_reach().inside()),
+        UndecidedReading::Unparted {
+            relation,
+            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+            reading: crate::boolean::UnpartedReading::Zero(margin),
+        } => (relation, margin, UnreadOf::Carrier, true),
+        UndecidedReading::Refused(other) => {
+            return unread(Undecidable::MayOverlap, of(&other.reported()));
+        }
     };
     match relation {
-        CarrierRelation::SameOpposite => match opposed_sink(body, geo, (fa, fb), &diag, band) {
+        CarrierRelation::SameOpposite => match opposed_sink(body, geo, (fa, fb), inside, band) {
             Sink::Shallow => unread(Undecidable::ThinInBand, UnreadOf::Carrier),
             Sink::Past => unread(Undecidable::MayOverlap, UnreadOf::Sunk),
             Sink::Spread => unread(Undecidable::MayOverlap, UnreadOf::Spread),
@@ -8482,13 +8547,31 @@ fn undecided_carriers<T: geom_brep::ScalarLanes>(
         CarrierRelation::SameOriented => {
             let premise = crate::chart_region::CarrierPremise::InBand;
             match same_side_overlap(body, geo, read, fa, fb, premise, band) {
-                Ok(true) => UndecidedCarriers::Overlap(diag.margin),
+                Ok(true) => UndecidedCarriers::Overlap(margin),
                 Ok(false) => unread(Undecidable::ThinInBand, UnreadOf::Carrier),
-                Err(_) => unread(aligned_unread(geo, fa, fb, band), of(&diag)),
+                Err(_) => unread(aligned_unread(geo, fa, fb, band), read_of),
             }
         }
         CarrierRelation::Distinct => unread(Undecidable::MayOverlap, UnreadOf::Carrier),
     }
+}
+
+/// **What [`undecided_carriers`] reads a pair on**: Door 1's refusal, or
+/// the own reading of the one face of a two-carrier pair that holds no
+/// point past the band from the other's carrier.
+enum UndecidedReading {
+    /// Door 1's refusal of the coincidence or the relation.
+    Refused(geom_brep::CarrierEqError),
+    /// A face with no point past the band: its reading, and the two
+    /// carriers' decided orientation.
+    // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+    Unparted {
+        /// The two carriers' orientation.
+        relation: geom_brep::CarrierRelation,
+        /// The face's own reading over its region.
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+        reading: crate::boolean::UnpartedReading,
+    },
 }
 
 /// How deep an opposed pair may sink one face into the other's solid
@@ -8526,13 +8609,14 @@ const OPPOSED_SINK_CORNER: &str = "pm_census_opposed_sink_corner";
 /// deeper than the band ([`Sink::Shallow`]); or undecided spanning past
 /// it ([`Sink::Spread`]). Where no face answers, the pair is shallow if
 /// some face reported so, and otherwise the first face's cause. Two
-/// faces with a curved edge, whose corners do not bound them, read Door
-/// 1's own coincidence reading on the same edge instead.
+/// faces with a curved edge, whose corners do not bound them, read
+/// whether Door 1's own coincidence reading lies inside the band
+/// (`door_one_inside`) instead.
 fn opposed_sink<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     (fa, fb): (&FaceGeo<T>, &FaceGeo<T>),
-    door_one: &Indeterminate,
+    door_one_inside: bool,
     band: Band,
 ) -> Sink {
     use geom_core::k_stats::{AttemptEnd, Ended};
@@ -8551,7 +8635,7 @@ fn opposed_sink<T: geom_brep::ScalarLanes>(
         .filter_map(|(x, y)| deepest(x, y))
         .collect();
     if faces.is_empty() {
-        return if door_one.edge_reach().inside() {
+        return if door_one_inside {
             Sink::Shallow
         } else {
             Sink::Spread
@@ -13306,10 +13390,12 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         confirm_patch(body, (a, b), (band, region), reading, errors);
         return;
     }
-    // A carrier the ladder calls one, or one within the band, is a
-    // patch, which the patch door reads (and refuses in band). A
-    // coincidence read over a span past the band is no patch: its
-    // escalation is the finding.
+    // A carrier the face-pair door calls one, or one within the band, is
+    // a patch, which the patch door reads: it refuses one in band
+    // (escalated, quoting the reading), and one unread, no point inside
+    // either face known (not certifiable, unread). A coincidence read
+    // over a span past the band is no patch: its escalation is the
+    // finding.
     match crate::boolean::carrier_pair_relation(body, a, body, b, band) {
         Ok(Err(geom_brep::CarrierEqError::Undecided {
             coincidence: geom_brep::CoincidenceMeasure::Undecided(diag),
@@ -13334,6 +13420,22 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
                 cause: CensusUnsupportedCause::ContactLane(
                     crate::contact::ContactRefusal::NotCertifiable {
                         what: "a face of the face-face record has no extent to read",
+                        reach: crate::contact::ContactReach::Unread,
+                    },
+                ),
+            });
+            return;
+        }
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+        Err(crate::boolean::PairUnread::InsideDisagrees { .. }) => {
+            errors.push(ValidationError::CensusUnsupported {
+                subject: CensusSubject::FacePair(a, b),
+                cause: CensusUnsupportedCause::ContactLane(
+                    crate::contact::ContactRefusal::NotCertifiable {
+                        what: "a point placed inside a face of the face-face record stands past \
+                               the band off the face's own cover: two readings of the face \
+                               disagree (its sense against its loops, or its boundary off its own \
+                               carrier)",
                         reach: crate::contact::ContactReach::Unread,
                     },
                 ),
@@ -26926,5 +27028,187 @@ mod edges_meet_rows {
                 "the boolean's door spells no lane: {lane}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod in_band_readers {
+    //! **The census's three readers of the face-pair door, on a pair
+    //! tilted in band and on an unread one** (the door's input to them
+    //! moved: a pair tilted in band arrived escalated and arrives
+    //! undecided, its orientation decided). The tilted pair is two
+    //! half-turn cylinder walls of length 1 in one body, the second's
+    //! axis turned `14·ε` about `y`, each sheet sided by its loop; the
+    //! unread pair is the kissing-cylinder pillow, whose zero-area faces
+    //! hold no point inside (`tier3_tests`' `kissing_cylinder_pillow`).
+    use super::*;
+    use crate::entity::FaceKey;
+    use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed, set_sheet_sense};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The two walls, the second turned `k·ε`.
+    fn walls(k: f64) -> (Body<f64>, FaceKey, FaceKey) {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let half = (-0.5, 0.5);
+        let (w1, _) = cyl_wall_sheet_keyed(
+            &mut body,
+            CylFrame::canonical(1.0),
+            CylKey::Bare,
+            half,
+            half,
+            tol,
+        );
+        let theta = k * band().zero();
+        let (w2, _) = cyl_wall_sheet_keyed(
+            &mut body,
+            CylFrame::tilted(1.0, theta),
+            CylKey::Bare,
+            half,
+            half,
+            tol,
+        );
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        set_sheet_sense(&mut body, w1, geom_brep::FaceSense::ALONG, tol);
+        set_sheet_sense(&mut body, w2, !geom_brep::FaceSense::ALONG, tol);
+        (body, w1, w2)
+    }
+
+    /// The pillow in band: radius 1 against `1/(1 − 24·ε)`.
+    fn pillow() -> (Body<f64>, FaceKey, FaceKey) {
+        let eps = band().zero();
+        let (body, [a, b], _) = crate::tier3_tests::kissing_cylinder_pillow_body(
+            Tol::witness(),
+            1.0 / (1.0 - 24.0 * eps),
+        );
+        (body, a, b)
+    }
+
+    /// The census of `body` with one face–face record on `(a, b)`.
+    fn census_with_record(body: &Body<f64>, a: FaceKey, b: FaceKey) -> Vec<ValidationError> {
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        let records: ContactRecords = [crate::Cited::new(
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+            crate::Contact::of(crate::Cell::Face(a), crate::Cell::Face(b)).unwrap(),
+            crate::Cites::decided(0),
+        )]
+        .into_iter()
+        .collect();
+        census_and_certify(
+            body,
+            &records,
+            band(),
+            Tol::witness(),
+            Some(RegionLane::certified()),
+        )
+    }
+
+    fn word(one: OneCarrier) -> String {
+        match one {
+            OneCarrier::Same { aligned } => format!("Same {{ aligned: {aligned} }}"),
+            OneCarrier::Distinct => "Distinct".into(),
+            OneCarrier::Unread(diag) => format!("Unread({})", diag.is_some()),
+        }
+    }
+
+    /// **`one_carrier` reads a pair in band, or unread, by its decided
+    /// orientation, and a pair two carriers apart as two.** Right for its
+    /// readers: no point of either face was read past the band, so
+    /// nothing shows two carriers, and its callers (the confirmed pairs'
+    /// contact, the crossing backing) reach it only for a pair the census
+    /// confirmed or a planar one. Red where an in-band pair reads as
+    /// unread or as two carriers, which turns a confirmed patch's area
+    /// contact into none.
+    #[test]
+    fn one_carrier_reads_in_band_and_unread_pairs_by_their_orientation() {
+        let (body, a, b) = walls(14.0);
+        assert_eq!(
+            word(one_carrier(&body, a, b, band())),
+            "Same { aligned: false }"
+        );
+        let (body, a, b) = walls(30.0);
+        assert_eq!(word(one_carrier(&body, a, b, band())), "Distinct");
+        let (body, a, b) = pillow();
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+        let read = crate::boolean::carrier_pair_relation(&body, a, &body, b, band());
+        assert!(
+            matches!(
+                read,
+                Ok(Err(geom_brep::CarrierEqError::Undecided {
+                    coincidence: geom_brep::CoincidenceMeasure::Unread(_),
+                    ..
+                }))
+            ),
+            "the pillow's faces hold no point inside: {read:?}"
+        );
+        assert_eq!(
+            word(one_carrier(&body, a, b, band())),
+            "Same { aligned: false }"
+        );
+    }
+
+    /// **The face-pair arm escalates a recorded pair tilted in band,
+    /// quoting the door's reading.** Two curved faces the door leaves in
+    /// band, a point inside each known, go to the patch doors
+    /// (`confirm_patch`), whose `Rest` door escalates on the door's own
+    /// reading (`carrier_pair_every_point`): neither stale nor
+    /// contradicted. Right: a tolerance that reads the tilt decides it.
+    #[test]
+    fn a_recorded_pair_tilted_in_band_escalates_on_the_doors_reading() {
+        let (body, a, b) = walls(14.0);
+        let errors = census_with_record(&body, a, b);
+        assert!(
+            errors.iter().any(|e| matches!(
+                e,
+                ValidationError::CensusEscalated {
+                    cause: Indeterminate {
+                        predicate: Some("carrier_pair_every_point"),
+                        ..
+                    }
+                }
+            )),
+            "{errors:?}"
+        );
+        assert!(
+            !errors.iter().any(|e| matches!(
+                e,
+                ValidationError::StaleContactDeclaration { .. }
+                    | ValidationError::ContactContradicted { .. }
+            )),
+            "{errors:?}"
+        );
+    }
+
+    /// **The face-pair arm refuses a recorded unread pair as not
+    /// certifiable, unread: no escalation.** The pillow's two faces, in
+    /// band along their chord and holding no point inside, go to the
+    /// patch doors, whose `Rest` door says what it found (no point
+    /// inside either face) and refuses: the census carries it as the
+    /// pair's unsupported finding. Right: no tolerance moves a face
+    /// with no point inside, so an escalation would ask for a run that
+    /// decides nothing.
+    #[test]
+    fn a_recorded_unread_pair_is_not_certifiable_and_no_escalation() {
+        let (body, a, b) = pillow();
+        let errors = census_with_record(&body, a, b);
+        assert!(
+            errors.iter().any(|e| matches!(
+                e,
+                ValidationError::CensusUnsupported {
+                    subject: CensusSubject::FacePair(..),
+                    cause: CensusUnsupportedCause::ContactLane(
+                        crate::contact::ContactRefusal::NotCertifiable {
+                            what,
+                            reach: crate::contact::ContactReach::Unread,
+                        }
+                    ),
+                } if what.starts_with("no point is known inside either face of the pair")
+            )),
+            "{errors:?}"
+        );
     }
 }

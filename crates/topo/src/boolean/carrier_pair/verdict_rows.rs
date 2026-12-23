@@ -38,13 +38,13 @@ fn verdict_of(a: &Body<f64>, fa: FaceKey, b: &Body<f64>, fb: FaceKey) -> SameCar
 
 /// **The key check.** The door's verdict on the lower's top and the
 /// upper's bottom holds the two records and the two faces it was read
-/// over, and the region read is the ball of the two faces; it is a use
+/// over, and each face's claim over its own region; it is a use
 /// on those two faces, in the order read, and on nothing else: not on
 /// another face of the first seat's body, nor of the second's alone, not
 /// with its seats swapped, and not on the same face once it wears another
 /// record, even one whose description is the same plane. Red where the
-/// check ignores the record or the second seat, or the verdict holds
-/// another region than the one read.
+/// check ignores the record or the second seat, or a claim held is over
+/// another region than its own face's.
 #[test]
 fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
     let (mut lower, top, upper, bottom) = stacked();
@@ -64,15 +64,17 @@ fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
         [vec![top], vec![bottom]],
         "the verdict holds the two faces read over"
     );
-    let ball = crate::boolean::carrier_pair::pair_extent(&lower, top, &upper, bottom, band())
-        .unwrap()
-        .reach;
-    let region = verdict.region();
-    assert!(
-        region.center().equals_exactly(ball.center())
-            && region.radius().to_bits() == ball.radius().to_bits(),
-        "the region held is the ball of the two faces read over: {region:?} against {ball:?}"
-    );
+    let held = verdict.claims();
+    for (claims, body, face) in [(held[0], &lower, top), (held[1], &upper, bottom)] {
+        assert_eq!(claims.len(), 1, "{face:?}: one claim, its own face's");
+        let known = claims[0].reach().known();
+        for vertex in crate::face_reach::face_witnesses(body, face).unwrap() {
+            assert!(
+                known.iter().any(|k| k.point().equals_exactly(vertex)),
+                "{face:?}: the claim is over the face's own region, which knows {vertex:?}"
+            );
+        }
+    }
     assert!(!verdict.aligned(), "the two faces rest on each other");
     let used = verdict.used_on((&lower, top), (&upper, bottom));
     assert!(
@@ -389,7 +391,7 @@ fn every_one_the_door_reads_holds_every_sampled_face_point_in_band() {
                     near += 1;
                 }
             }
-            Ok(Ok(PairVerdict::Apart(_))) => {
+            Ok(Ok(PairVerdict::Two(_))) => {
                 apart += 1;
                 if sup <= e {
                     apart_in_band += 1;
@@ -477,16 +479,18 @@ fn a_disc_rim_off_the_other_plane_is_not_one_at_the_door() {
 }
 
 /// **The glue's moved faces, off the decided pair, as the door reads
-/// them**: a small cube's bottom (`fb`, at `z = c`, `c = −0.65ε`) on a
-/// small cube's top (`fa`, tilted `θ` about an axis through the pair, so
-/// the two carriers part by `θ·w`, `w` the distance along `u` from the
-/// pair), and, moved with `fb`, a face of a drum about the origin, where
-/// `w ≈ 5.66`, so the carriers part by `1.3ε` there. Opposed, so the
-/// gap's sign `s` is `−1`.
+/// them**: a small cube's bottom (`fb`, at `z = 0`) on a small cube's
+/// top (`fa`, tilted `θ` about an axis through the pair, so the two
+/// carriers part by `θ·w`, `w` the distance along `u` from the pair),
+/// and, moved with `fb`, a face of a drum about the origin, where
+/// `w ≈ 5.66`, so the carriers part by `1.3ε` there. The drum's bottom
+/// cap lies on `fb`'s plane, as a face the glue moves with `fb` does
+/// (it wears `fb`'s record); its wall does not, and stands for a moved
+/// face off the decided face's carrier. Opposed.
 fn glued_beside_a_drum() -> (Body<f64>, FaceKey, Body<f64>, FaceKey, FaceKey, FaceKey) {
     use crate::test_support_fixtures::{FaceGeometry, cube_into, prism_ops, seamless_drum};
     let e = band().zero();
-    let c = -0.65 * e;
+    let c = 0.0;
     let (px, py) = (4.0, 4.0);
     let theta = 1.3 * e / (px * core::f64::consts::SQRT_2);
     let w = |x: f64, y: f64| -((x - px) + (y - py)) / core::f64::consts::SQRT_2;
@@ -543,12 +547,11 @@ fn glue_read(
 }
 
 /// **A face the glue moves is read where it lies.** The drum's planar
-/// bottom cap moves with `fb`: the carriers part by `1.3ε` under it, so
-/// the door does not read the pair One, though over `fa` and `fb` alone
-/// they part by `0.03ε`. The cap stands `0.65ε` above `fb`'s plane, so a
-/// gap whose second normal is left unturned (`s = +1` on the opposed
-/// pair) reads `2c + 1.3ε ≈ 0` there. Mutants: the moved faces left
-/// unread, and the opposed pair's normal left unturned, each read One.
+/// bottom cap moves with `fb`, on `fb`'s plane: `fa`'s carrier stands
+/// `1.3ε` off it, so no claim of every point of the cap on `fa`'s
+/// carrier is proved, none of its points stands past the band, and the
+/// door reads the pair in band, though over `fa` and `fb` alone they
+/// part by `0.03ε`. Mutant: the moved faces left unread reads One.
 #[test]
 fn a_moved_planar_face_off_the_pair_is_read_with_its_gap() {
     let (a, fa, b, fb, cap, _) = glued_beside_a_drum();
@@ -565,15 +568,321 @@ fn a_moved_planar_face_off_the_pair_is_read_with_its_gap() {
     );
 }
 
-/// **A curved face the glue moves is read over its cover.** The drum's
-/// wall moves with `fb`: the carriers part by `1.3ε` across it, so the
-/// door does not read the pair One. Mutants: the moved faces left
-/// unread, and a curved moved face read as no gap, each read One.
+/// **A curved face the glue moves is read where it lies.** The drum's
+/// wall moves with `fb`, off `fa`'s plane by up to the drum's height:
+/// a known point of the wall stands past the band, so the door reads
+/// two carriers, holding that point. Mutant: the moved faces left
+/// unread reads One.
 #[test]
 fn a_moved_curved_face_off_the_pair_is_read_over_its_cover() {
     let (a, fa, b, fb, _, wall) = glued_beside_a_drum();
     match glue_read((&a, fa), (&b, fb), wall) {
-        Ok(Err(geom_brep::CarrierEqError::Undecided { .. })) => {}
-        other => panic!("the wall moves where the carriers part by 1.3ε: {other:?}"),
+        Ok(Ok(PairVerdict::Two(parted))) => assert!(
+            parted.point().point().z > 0.5,
+            "the point is the wall's, up its height: {parted:?}"
+        ),
+        other => panic!("the wall stands off fa's plane: {other:?}"),
     }
+}
+
+/// **A plane face with area knows a point inside it, and only there.**
+/// The brick's top `[0, 2]²` at `z = 1` has points the placement door
+/// decides in among its candidates, each on its plane and inside its
+/// boundary, minted as [`geom_brep::Placed::PlaneTrim`]. The mint
+/// ([`crate::face_reach::mints_inside`]) refuses a point on the plane
+/// outside the boundary, one on the boundary, and one off the plane.
+#[test]
+fn a_plane_face_with_area_knows_a_point_inside_it_and_only_there() {
+    let lower = brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol());
+    let top = face_facing(&lower, 1.0);
+    let inside = crate::face_reach::inside_points_of(&lower, top, band());
+    assert!(!inside.is_empty(), "the top's middle is inside it");
+    for &(q, how) in &inside {
+        assert_eq!(how, geom_brep::Placed::PlaneTrim);
+        assert!(
+            (q.z - 1.0).abs() < 1e-12 && (0.0..2.0).contains(&q.x) && (0.0..2.0).contains(&q.y),
+            "{q:?}"
+        );
+    }
+    let mint = |q| crate::face_reach::mints_inside(&lower, top, q, band());
+    assert!(mint(Point3::new(1.0, 1.0, 1.0)).is_some(), "the middle");
+    assert!(
+        mint(Point3::new(3.0, 1.0, 1.0)).is_none(),
+        "on the plane, outside"
+    );
+    assert!(
+        mint(Point3::new(2.0, 1.0, 1.0)).is_none(),
+        "on the boundary"
+    );
+    assert!(mint(Point3::new(1.0, 1.0, 1.5)).is_none(), "off the plane");
+}
+
+/// **Faces at the band's edges are answered or refused, never a panic**:
+/// a guard, not a pin. Where a face is decided past the band at every
+/// point and no point of it is read past the band, the door refuses in
+/// band quoting a point's own reading, since the bound over the cover and
+/// the readings at points are two computations whose roundings may fall
+/// on different sides of the edge. No known pair reaches that refusal,
+/// so no row pins it; this one holds that nothing near the edges panics.
+/// - Planes: the lower brick's top `[0, 2]²` at `z = 1` and an upper
+///   brick's bottom `K·ε` above it, the gap stepped a few ulps either
+///   side, at both scalars. For planes the range over the cover and the
+///   readings at the corners are one computation, so they cannot part.
+/// - Cylinders: a half-turn wall of radius 1 and a wall of radius
+///   `1 + dr`, its axis moved `dx` and tilted `th`, each of `dr`, `dx`,
+///   `th` over `0`, `±ε`, `±K·ε` and one ulp either side of each, at two
+///   lengths, both orders.
+#[test]
+fn two_parallel_faces_at_the_escalation_edge_are_answered_or_refused_never_a_panic() {
+    fn at<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(gap: f64) -> String {
+        let lower = brick::<T>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol());
+        let upper = brick::<T>((0.0, 2.0), (0.0, 2.0), (1.0 + gap, 2.0), tol());
+        // The keys as an f64 twin built the same way finds them.
+        let (top, bottom) = (
+            face_facing(
+                &brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol()),
+                1.0,
+            ),
+            face_facing(
+                &brick::<f64>((0.0, 2.0), (0.0, 2.0), (1.0 + gap, 2.0), tol()),
+                -1.0,
+            ),
+        );
+        match carrier_pair_decided(&lower, top, &upper, bottom, band()) {
+            Ok(Ok(PairVerdict::Two(_))) => "Two".into(),
+            Ok(Ok(other)) => format!("{other:?}").chars().take(12).collect(),
+            Ok(Err(geom_brep::CarrierEqError::Undecided { .. })) => "in band".into(),
+            other => panic!("parallel faces {gap:e} apart: {other:?}"),
+        }
+    }
+    let edge = band().escalate();
+    let mut seen = Vec::new();
+    for step in -6_i32..=6 {
+        // The gap as the bodies store it: 1 + gap rounds, so step the
+        // stored top, not the gap.
+        let mut z = 1.0 + edge;
+        for _ in 0..step.unsigned_abs() {
+            z = if step > 0 { z.next_up() } else { z.next_down() };
+        }
+        let gap = z - 1.0;
+        seen.push((
+            step,
+            at::<f64>(gap),
+            at::<geom_core::interval::Interval>(gap),
+        ));
+    }
+    assert!(
+        seen.iter().any(|(_, f, i)| f == "Two" || i == "Two"),
+        "past the edge the faces are two carriers: {seen:?}"
+    );
+    // Cylinders at every edge of the band, in each of the three
+    // displacements at once.
+    let (e, k) = (band().zero(), band().escalate());
+    let ulp = |x: f64, n: i32| {
+        let mut y = x;
+        for _ in 0..n.unsigned_abs() {
+            y = if n > 0 { y.next_up() } else { y.next_down() };
+        }
+        y
+    };
+    let mut steps = vec![0.0];
+    for edge in [e, k] {
+        for n in [0, 1, -1] {
+            steps.push(ulp(edge, n));
+            steps.push(-ulp(edge, n));
+        }
+    }
+    let mut outcomes = std::collections::BTreeMap::<&str, usize>::new();
+    for (half, len) in [(core::f64::consts::FRAC_PI_2, 0.5), (1.0, 5.0)] {
+        let mut a = Body::<f64>::new();
+        let fa = crate::test_support_fixtures::cyl_wall_sheet(
+            &mut a,
+            crate::test_support_fixtures::CylFrame::canonical(1.0),
+            (-half, half),
+            (-len, len),
+            tol(),
+        );
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut a,
+            fa,
+            geom_brep::FaceSense::ALONG,
+            tol(),
+        );
+        for &dr in &steps {
+            for &dx in &steps {
+                for &th in &steps {
+                    let mut frame = crate::test_support_fixtures::CylFrame::tilted(1.0 + dr, th);
+                    frame.origin = Point3::new(dx, 0.0, 0.0);
+                    let mut b = Body::<f64>::new();
+                    let fb = crate::test_support_fixtures::cyl_wall_sheet(
+                        &mut b,
+                        frame,
+                        (-half, half),
+                        (-len, len),
+                        tol(),
+                    );
+                    crate::test_support_fixtures::set_sheet_sense(
+                        &mut b,
+                        fb,
+                        !geom_brep::FaceSense::ALONG,
+                        tol(),
+                    );
+                    for (x, fx, y, fy) in [(&a, fa, &b, fb), (&b, fb, &a, fa)] {
+                        let outcome = match carrier_pair_decided(x, fx, y, fy, band()) {
+                            Ok(Ok(PairVerdict::One(_))) => "one",
+                            Ok(Ok(PairVerdict::Two(_))) => "two",
+                            Ok(Ok(PairVerdict::TwoKinds)) => "two kinds",
+                            Ok(Err(_)) => "in band",
+                            Err(_) => "unread",
+                        };
+                        *outcomes.entry(outcome).or_default() += 1;
+                    }
+                }
+            }
+        }
+    }
+    eprintln!("the cylinders at the band's edges, ε = {e:e}: {outcomes:?}");
+    assert!(
+        outcomes.contains_key("one") && outcomes.contains_key("two"),
+        "the cylinders reach both ends of the band: {outcomes:?}"
+    );
+}
+
+/// Two coaxial walls of radius 1 over `|u| ≤ span/2`, `|z| ≤ 0.5`, each
+/// sided by its loop, the first wall's carrier then swapped to radius
+/// `1 − delta`, so its boundary stands `delta` off its own carrier.
+fn off_carrier_walls<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+    delta: f64,
+    span: f64,
+) -> (Body<T>, FaceKey, Body<T>, FaceKey) {
+    use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed, set_sheet_sense};
+    let us = (-span / 2.0, span / 2.0);
+    let mut a = Body::<T>::new();
+    let (fa, _) = cyl_wall_sheet_keyed(
+        &mut a,
+        CylFrame::canonical(1.0),
+        CylKey::Bare,
+        us,
+        (-0.5, 0.5),
+        tol(),
+    );
+    let sense = a.get_face(fa).unwrap().sense;
+    if delta != 0.0 {
+        a.set_face_surface_unvouched_for_tests(
+            fa,
+            crate::construction::FaceSurface::New {
+                surface: CylFrame::canonical(1.0 - delta).surface(tol()),
+                sense,
+            },
+        )
+        .unwrap();
+    }
+    let _ = crate::pcurves::mint_pcurves(&mut a, tol());
+    set_sheet_sense(&mut a, fa, geom_brep::FaceSense::ALONG, tol());
+    let mut b = Body::<T>::new();
+    let (fb, _) = cyl_wall_sheet_keyed(
+        &mut b,
+        CylFrame::canonical(1.0),
+        CylKey::Bare,
+        us,
+        (-0.5, 0.5),
+        tol(),
+    );
+    let _ = crate::pcurves::mint_pcurves(&mut b, tol());
+    set_sheet_sense(&mut b, fb, !geom_brep::FaceSense::ALONG, tol());
+    (a, fa, b, fb)
+}
+
+/// **A wall whose boundary stands off its own carrier reads one carrier
+/// within the band, is refused as disagreeing between the band and its
+/// escalation, and reads two carriers past that**, at both scalars and
+/// at every span from `1e-4` to 1. Two coaxial walls, the first's
+/// carrier moved `δ` in from its boundary: up to `0.99ε` the face is on
+/// its carrier as far as the band can tell, and its carrier is the
+/// other's; from `1.01ε` to `9.99ε` the placement door decides a point
+/// inside the face that its cover does not hold, which is the second
+/// cause [`crate::boolean::PairUnread::InsideDisagrees`] names; from
+/// `10.01ε` the boundary itself stands off the other's carrier past the
+/// escalation.
+#[test]
+fn a_wall_standing_off_its_carrier_is_one_then_disagrees_then_two() {
+    fn word<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+        delta: f64,
+        span: f64,
+    ) -> &'static str {
+        let (a, fa, b, fb) = off_carrier_walls::<T>(delta, span);
+        match carrier_pair_decided(&a, fa, &b, fb, band()) {
+            Ok(Ok(PairVerdict::One(_))) => "one",
+            Ok(Ok(PairVerdict::Two(_))) => "two",
+            Err(crate::boolean::PairUnread::InsideDisagrees { gap, .. })
+                if matches!(*gap, crate::boolean::InsideGap::Past { .. }) =>
+            {
+                "disagrees"
+            }
+            other => panic!("δ = {delta:e}, span {span:e}: {other:?}"),
+        }
+    }
+    let eps = band().zero();
+    for span in [1e-4, 1e-3, 0.1, 1.0] {
+        for k in [0.0, 0.5, 0.99, 1.01, 1.5, 3.0, 9.0, 9.99, 10.01, 11.0, 20.0] {
+            let want = if k < 1.0 {
+                "one"
+            } else if k < 10.0 {
+                "disagrees"
+            } else {
+                "two"
+            };
+            let (f, i) = (
+                word::<f64>(k * eps, span),
+                word::<geom_core::interval::Interval>(k * eps, span),
+            );
+            assert_eq!(
+                (f, i),
+                (want, want),
+                "δ = {k}ε, span {span:e}: f64 {f}, Interval {i}"
+            );
+        }
+    }
+}
+
+/// **"Unread" is said of the face whose reading is quoted, not of the
+/// pair**: a face that holds a point inside it, against a strip too thin
+/// to hold any, tilted in band. The lower brick's top `[0, 2]²` at
+/// `z = 1`, and the bottom of a strip `[0, 2] × [1, 1 + 15ε]` whose far
+/// end stands `3ε` above it (its short edges build only past `K·ε`, and
+/// the placement door places a point inside it from about `30ε` wide). Read strip first, the quoted reading is the
+/// strip's, which holds no point inside, so the pair is unread; read the
+/// other way, the quoted reading is the square's, which holds one, so
+/// the pair is undecided in band. Red where a point inside either face
+/// counts for the quoted one.
+#[test]
+fn unread_is_said_of_the_quoted_face_not_of_the_pair() {
+    let e = band().zero();
+    let lower = brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol());
+    let top = face_facing(&lower, 1.0);
+    let width = 15.0 * e;
+    let strip = crate::test_support_fixtures::mapped_cube::<f64>(
+        |x, y, z| Point3::new(2.0 * x, 1.0 + width * y, 1.0 + 1.5 * e * 2.0 * x + z),
+        tol(),
+    );
+    let bottom = face_facing(&strip, -1.0);
+    let word = |read| match read {
+        Ok(Err(geom_brep::CarrierEqError::Undecided {
+            coincidence: geom_brep::CoincidenceMeasure::Unread(_),
+            ..
+        })) => "unread",
+        Ok(Err(geom_brep::CarrierEqError::Undecided {
+            coincidence: geom_brep::CoincidenceMeasure::Undecided(_),
+            ..
+        })) => "undecided",
+        other => panic!("the square and the strip: {other:?}"),
+    };
+    assert_eq!(
+        (
+            word(carrier_pair_decided(&strip, bottom, &lower, top, band())),
+            word(carrier_pair_decided(&lower, top, &strip, bottom, band())),
+        ),
+        ("unread", "undecided"),
+        "the strip quoted, then the square"
+    );
 }

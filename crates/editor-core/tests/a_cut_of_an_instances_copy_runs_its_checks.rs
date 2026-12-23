@@ -147,7 +147,7 @@ fn census_rows_between_copies(
             "the bolt's foot on the plate's top, decided at rest: {f:?}"
         );
         assert_eq!(
-            (residual.replay, quieting.is_none()),
+            (residual.replay.clone(), quieting.is_none()),
             (Unreplayed::ThroughAPart, true),
             "the row's cells are the part's pieces: left through the part, offering no \
              assertion: {f:?}"
