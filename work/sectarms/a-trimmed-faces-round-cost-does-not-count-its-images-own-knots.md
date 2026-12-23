@@ -100,3 +100,23 @@ stand in `composite_piece` and `column_integrals`, evaluating the wall
 by de Boor at each piece. This is the open "each question re-derives
 the face's setup and its first round", seen on a tour scene.
 
+## Ev's answer (2026-12-23, PR 9813)
+
+Yes to both questions ("1. sure 2. sounds good!"): no budget refuses a
+first reading, and the kernel's constant pays only for refining past it;
+a measurement's cost never follows how finely a trim curve was fitted.
+The rule is `[tolerance.measure]` in `docs/DESIGN.md`.
+
+The build, after the trim-pad change of PR 9765 lands:
+
+- `TRIM_IMAGE_SPANS` is deleted, and the first reading's work is not
+  charged to the question's budget;
+- an image is cut at the round's uniform cuts only, a cut close to a
+  knot moved onto it, never at the image's own knots;
+- a piece not certified one-way takes the sliver factor ⌈R/2⌉, `R` the
+  runs in which its control points move one way along the chord;
+- a row measures a rational chart under a dense trim image, which the
+  designers' prototypes did not;
+- it closes this row,
+  `work/quad/a-faces-round-zero-is-not-priced-before-it-runs.md` and
+  `work/quad/the-trimmed-lanes-image-pieces-are-laid-per-image-not-per-span.md`.
