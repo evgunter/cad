@@ -41,10 +41,10 @@ fn reading(m: &sweep::blend::ClassifiedMargin) -> f64 {
         .expect("a definite reading")
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "mass properties",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
     )
     .volume
@@ -292,7 +292,7 @@ fn rims_carve(
         assert_eq!(e.len(), 1, "{what}: the rim at vertex {vertex} is one edge");
         edges.extend(e);
     }
-    let v0 = volume(body);
+    let v0 = volume(&**body);
     let out = fillet_edges(
         &sweep::test_support::at_rest(&body.body, tol()),
         &edges,
@@ -1131,7 +1131,7 @@ fn the_squared_washers_thirteen_edges_carve_at_the_closed_form() {
     edges.extend(edges_where(&body, on_square));
     assert_eq!(edges.len(), 13);
     let r = 0.2;
-    let v0 = volume(&body);
+    let v0 = volume(&*body);
     let want0 = 4.2 * 4.2 * 1.0 - PI;
     assert!((v0 - want0).abs() < 1e-9, "fixture {v0} vs {want0}");
     let out = fillet_edges(

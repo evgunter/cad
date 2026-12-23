@@ -310,12 +310,8 @@ fn sf2b_bellied_pot_sealed_and_opened() {
         Ok(topo::Shelled { body: p, .. }) => println!(
             "[pot] SEALED hollows: {} shells, props {:?}",
             p.shells().count(),
-            topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(&p), tol),
-                tol,
-                topo::test_support::pinned_resolution(tol),
-            )
-            .map(|x| (x.enclosure.volume, x.enclosure.surface_area))
+            topo::mass_properties(&p, tol, topo::test_support::pinned_resolution(tol),)
+                .map(|x| (x.enclosure.volume, x.enclosure.surface_area))
         ),
         Err(e) => println!("[pot] SEALED REFUSED: {e:?}"),
     }
@@ -338,12 +334,8 @@ fn sf2b_bellied_pot_sealed_and_opened() {
         Ok(topo::Shelled { body: p, .. }) => println!(
             "[pot] OPENED: {} shells, props {:?}",
             p.shells().count(),
-            topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(&p), tol),
-                tol,
-                topo::test_support::pinned_resolution(tol),
-            )
-            .map(|x| (x.enclosure.volume, x.enclosure.surface_area))
+            topo::mass_properties(&p, tol, topo::test_support::pinned_resolution(tol),)
+                .map(|x| (x.enclosure.volume, x.enclosure.surface_area))
         ),
         Err(e) => println!("[pot] OPENED REFUSED: {e:?}"),
     }

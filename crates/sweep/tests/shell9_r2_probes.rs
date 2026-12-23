@@ -67,7 +67,7 @@ fn pcurve_findings(body: &Body<f64>) -> Vec<String> {
 
 /// Volume, tier 3, shell classification and a watertight mesh, from the
 /// public doors only.
-fn consume(label: &str, body: &Body<f64>, want_volume: f64, want_shells: usize) {
+fn consume(label: &str, body: &topo::AtRestBody<f64>, want_volume: f64, want_shells: usize) {
     assert_eq!(
         topo::validate_geometric(body, tol()),
         Ok(()),
@@ -78,12 +78,8 @@ fn consume(label: &str, body: &Body<f64>, want_volume: f64, want_shells: usize) 
         "{label}: pcurve findings {:?}",
         pcurve_findings(body)
     );
-    let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .expect("props");
+    let props = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("props");
     assert!(
         (props.enclosure.volume - want_volume).abs() <= 1e-9 + props.enclosure.volume_pad,
         "{label}: volume {} (pad {}), want {want_volume}",
@@ -91,12 +87,7 @@ fn consume(label: &str, body: &Body<f64>, want_volume: f64, want_shells: usize) 
         props.enclosure.volume_pad
     );
     let shells: Vec<_> = body.shells().map(|(k, _)| k).collect();
-    let roles = topo::classify_shells_of(
-        &topo::test_support::finished("the body", body.clone(), tol()),
-        &shells,
-        tol(),
-    )
-    .expect("classify");
+    let roles = topo::classify_shells_of(body, &shells, tol()).expect("classify");
     let outers = roles
         .iter()
         .filter(|r| r.role == topo::ShellRole::Outer)
@@ -109,12 +100,7 @@ fn consume(label: &str, body: &Body<f64>, want_volume: f64, want_shells: usize) 
         body.pcurves().count()
     );
     assert_eq!(shells.len(), want_shells, "{label}: shell count");
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-3,
-        tol(),
-    )
-    .expect("tessellates");
+    let mesh = mesh::tessellate(body, 1e-3, tol()).expect("tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
 }
 
@@ -130,12 +116,7 @@ fn r2_e2e_sphere_zone_vase_hollowed_then_opened() {
         geom_core::WorkAllowance::ONE,
     )
     .expect("shells");
-    let sealed_vol = topo::test_support::pinned_volume(
-        "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&sealed.body), tol()),
-        tol(),
-    )
-    .volume;
+    let sealed_vol = topo::test_support::pinned_volume("props", &sealed.body, tol()).volume;
     consume("sphere-zone vase sealed", &sealed.body, sealed_vol, 2);
     let caps = cap_at_y(&v, h);
     assert!(!caps.is_empty(), "a top cap");
@@ -148,12 +129,7 @@ fn r2_e2e_sphere_zone_vase_hollowed_then_opened() {
         geom_core::WorkAllowance::ONE,
     )
     .expect("opens");
-    let opened_vol = topo::test_support::pinned_volume(
-        "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&opened.body), tol()),
-        tol(),
-    )
-    .volume;
+    let opened_vol = topo::test_support::pinned_volume("props", &opened.body, tol()).volume;
     consume(
         "sphere-zone vase opened",
         &opened.body,
@@ -180,12 +156,7 @@ fn r2_e2e_box_beside_vessel_hollowed_and_opened() {
         geom_core::WorkAllowance::ONE,
     )
     .expect("shells the pair");
-    let sealed_vol = topo::test_support::pinned_volume(
-        "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&sealed.body), tol()),
-        tol(),
-    )
-    .volume;
+    let sealed_vol = topo::test_support::pinned_volume("props", &sealed.body, tol()).volume;
     consume(
         "box beside vessel sealed",
         &sealed.body,
@@ -204,12 +175,7 @@ fn r2_e2e_box_beside_vessel_hollowed_and_opened() {
         geom_core::WorkAllowance::ONE,
     )
     .expect("opens the pair");
-    let opened_vol = topo::test_support::pinned_volume(
-        "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&opened.body), tol()),
-        tol(),
-    )
-    .volume;
+    let opened_vol = topo::test_support::pinned_volume("props", &opened.body, tol()).volume;
     consume(
         "box beside vessel opened",
         &opened.body,

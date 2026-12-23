@@ -65,11 +65,7 @@ fn p2_the_torus_at_a_thickness_approaching_its_minor_radius() {
         ) {
             Ok(out) => {
                 let props = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&out.body),
-                        tol(),
-                    ),
+                    &out.body,
                     tol(),
                     topo::test_support::pinned_resolution(tol()),
                 )
@@ -143,11 +139,7 @@ fn p3b_a_band_scale_major_radius_through_the_revolve_door() {
         match topo::shell(&operand, minor * 0.1, tol(), geom_core::WorkAllowance::ONE) {
             Ok(out) => {
                 let props = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&out.body),
-                        tol(),
-                    ),
+                    &out.body,
                     tol(),
                     topo::test_support::pinned_resolution(tol()),
                 );
@@ -195,11 +187,7 @@ fn p3_the_seam_decide_at_small_major_radii() {
         ) {
             Ok(out) => {
                 let props = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&out.body),
-                        tol(),
-                    ),
+                    &out.body,
                     tol(),
                     topo::test_support::pinned_resolution(tol()),
                 )
@@ -429,7 +417,7 @@ fn e2e_a_consumer_shells_classifies_measures_and_tessellates_tori() {
     .expect("the hollow torus shells");
     assert_eq!(topo::validate_geometric(&hs.body, tol()), Ok(()));
     let hp = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hs.body), tol()),
+        &hs.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -497,7 +485,8 @@ fn e2e_a_consumer_shells_classifies_measures_and_tessellates_tori() {
 // merge-base comparison.
 // ---------------------------------------------------------------------
 
-fn dump(what: &str, body: &Body<f64>) {
+fn dump(what: &str, body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) {
+    let body = &finished("the measured body", body.clone(), tol());
     let mut vs: Vec<String> = body
         .vertices()
         .map(|(k, _)| {
@@ -514,11 +503,7 @@ fn dump(what: &str, body: &Body<f64>) {
         })
         .collect();
     es.sort();
-    let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    );
+    let props = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()));
     println!(
         "[r2dump] {what} | V {} E {} F {} S {} | vol {:?}",
         body.vertices().count(),

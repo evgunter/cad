@@ -393,11 +393,7 @@ fn interval_the_klein_elbow_hollows_to_its_measured_volume() {
     ) {
         Ok(hollow) => {
             let props = topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(&hollow.body),
-                    tol,
-                ),
+                &hollow.body,
                 tol,
                 topo::test_support::pinned_resolution(tol),
             )

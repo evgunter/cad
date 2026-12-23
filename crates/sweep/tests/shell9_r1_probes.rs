@@ -262,7 +262,7 @@ fn zone(rho: f64, c: f64, a: f64, b: f64) -> f64 {
     PI * (rho * rho * (b - a) - ((b - c).powi(3) - (a - c).powi(3)) / 3.0)
 }
 
-fn check_result(what: &str, body: &Body<f64>, want: f64, tol_abs: f64) {
+fn check_result(what: &str, body: &topo::AtRestBody<f64>, want: f64, tol_abs: f64) {
     assert_eq!(
         topo::validate_geometric(body, tol()),
         Ok(()),
@@ -294,12 +294,7 @@ fn check_result(what: &str, body: &Body<f64>, want: f64, tol_abs: f64) {
         "{what}: volume {} vs {want}",
         props.enclosure.volume
     );
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-3,
-        tol(),
-    )
-    .expect("tessellates");
+    let mesh = mesh::tessellate(body, 1e-3, tol()).expect("tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
 }
 
