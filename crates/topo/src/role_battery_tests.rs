@@ -8,9 +8,9 @@
 //! the axes, a void anchored far from its faces, shells inside shells,
 //! thin drums, each also inside out.
 //!
-//! At a dual, whose lane holds no values, the role is read off the
-//! walk's sums against their stated rounding bound (`rounding_bound`):
-//! the rows below pin that arm too.
+//! At a dual, whose lane holds no values, the role is its base's read on
+//! the body copied out (`AtRestPolicy::roles_at_base`): the rows below pin
+//! that too.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -19,7 +19,7 @@ use geom_core::{Band, Decide, Dual64, Point3, Tol};
 use crate::body::Body;
 use crate::props::{
     AtRestPolicy, Budget, FaceWalk, MassPropsError, QuadLane, Settle, ShellClassifyError,
-    ShellRole, SignCertificate, SignLimit, shell_volume_role,
+    ShellRole, SignCertificate, shell_volume_role,
 };
 use crate::test_support_fixtures::{brick, seamless_drum, turned_brick};
 use crate::tier3_tests::far_anchored_slab;
@@ -249,9 +249,8 @@ fn door_reads(tol: Tol) -> Vec<(String, String, String)> {
 }
 
 /// **The structural and certified volume reads agree, shell by shell,
-/// at every certifying scalar, none is left to the dual's limit
-/// (`SignLimit::Scalar`), and each role either reads is the one the body
-/// was built with; and the doors whole agree at `f64`.** Every line
+/// at every certifying scalar, and each role either reads is the one the
+/// body was built with; and the doors whole agree at `f64`.** Every line
 /// is printed (`--no-capture`) before the rows are compared, so one run
 /// is the whole table.
 #[test]
@@ -270,17 +269,6 @@ fn the_structural_and_certified_role_reads_agree_on_the_battery() {
                 wrong.push(format!("{scalar} {name} shell {shell}: {s} vs {c}"));
             }
             for (door, got) in [("structural", &structural), ("certified", &certified)] {
-                // A certifying scalar reads its sign through its own lane,
-                // so no read of it is the dual's limit.
-                if let Err(ShellClassifyError::SignUnresolved {
-                    limit: SignLimit::Scalar,
-                    ..
-                }) = got
-                {
-                    wrong.push(format!(
-                        "{scalar} {name} shell {shell}: {door} reads uncertified"
-                    ));
-                }
                 if let Ok(role) = got {
                     read += 1;
                     if *role != built {
@@ -423,11 +411,9 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
 }
 
 /// **A dual's structural door reads a needle as its base does**: no
-/// aimed ray reads the needle and its sums at the dual do not decide its
-/// sign, so its role is read at the base on the body copied out
-/// ([`crate::props::AtRestPolicy::roles_at_base`]), and the needle
-/// validates at both scalars. Red with the dual's base reading gone: the
-/// dual refuses `VolumeSignUnresolved { Scalar }`.
+/// aimed ray reads the needle, so its role is read at the base on the
+/// body copied out ([`crate::props::AtRestPolicy::roles_at_base`]), and
+/// the needle validates at both scalars.
 #[test]
 fn a_duals_structural_door_reads_a_needle_as_its_base() {
     let tol = Tol::witness();
@@ -449,9 +435,8 @@ fn a_duals_structural_door_reads_a_needle_as_its_base() {
     );
 }
 
-/// **The far-anchored slab's role at a dual is its base's**: the stated
-/// bound is levered from the face, not from the record's far origin
-/// (`[geom-brep.face-anchored.bound]`).
+/// **The far-anchored slab's role at a dual is its base's**, however far
+/// its records' origins stand.
 #[test]
 fn a_dual_reads_the_far_anchored_slab() {
     let tol = Tol::witness();
@@ -552,9 +537,8 @@ fn the_certificate_is_open_where_the_sum_decides() {
 /// **A dual's volume role is its base's on every shell of the battery**,
 /// upright and inside out: where no ray reads a shell, the dual's read of
 /// its volume's sign is `f64`'s through the certified lane, role or
-/// refusal. Red with the dual's base reading gone (ε 1e-9: 18 shells
-/// refuse `SignUnresolved(Scalar)`; 1e-12: 12), and with the base read
-/// in another band than the members' (8 shells at every ε).
+/// refusal. Red with the base read in another band than the members' (8
+/// shells at every ε).
 #[test]
 fn a_duals_volume_roles_are_its_bases_on_the_battery() {
     let tol = Tol::witness();

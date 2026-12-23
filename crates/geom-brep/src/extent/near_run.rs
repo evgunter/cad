@@ -397,11 +397,11 @@ fn held_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> (T, T) {
     ) else {
         return (t0, t1);
     };
-    let turns = ((a - lo) / period).floor();
-    if turns == 0.0 || !turns.is_finite() {
-        return (t0, t1);
-    }
-    let shift = turns * period;
+    let period = geom_core::period::Period::new(period);
+    let shift = match period.turn_from(a, lo) {
+        None | Some(0) => return (t0, t1),
+        Some(turns) => period.times(turns),
+    };
     // from_f64: owed(the-near-runs-cutter-lifts-its-f64-parameters-to-the-runs-scalar) — the cut's ends, shifted by whole turns at f64
     (T::from_f64(a - shift), T::from_f64(b - shift))
 }

@@ -3948,7 +3948,7 @@ impl<T: Real> Drawing<T> {
 /// arc in it was verified at its construction, at this scalar (D1) —
 /// each by the mode's one conversion that built it, which registers the
 /// endpoint identities its algebra proves and decides the rest inline
-/// (a `Center` arc's `path_arc_center_equidistant`, a fillet's offset
+/// (a `Center` arc's `Gate::PathArcCenterEquidistant`, a fillet's offset
 /// tangency or exact fit) — and the joints its constructors made
 /// tangent ([`Self::constructed_joints`]).
 ///
