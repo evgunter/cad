@@ -261,8 +261,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("walk_slot_d", &UNIT_TEST),
     ("rh_straddle", &UNIT_TEST),
     ("t", &UNIT_TEST),
-    // `offset_axial`'s unit row does the same for a spiric's frame.
-    ("spiric_frame", &UNIT_TEST),
 ];
 
 /// The carriers that hand a name to a funnel from somewhere other than
@@ -593,6 +591,12 @@ const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its caller
                                 its callers call it (a declared carrier, or a `decide*` spelling); \
                                 keyed by its `fn` until the census keys a closure by its binding \
                                 (`work/onecopy/the-census-keys-no-closure-forwarder-by-its-binding.md`)";
+
+/// The site names its decision by a variant of one of `geom`'s closed
+/// enums, no string this census reads. Its words are given by an
+/// exhaustive match (`geom_brep::carrier_pose::decision_words`), so it needs
+/// no door here.
+const CLOSED_NAME: &str = "a decision `geom` names by a closed enum's variant";
 
 const SAME_NAMED_SINE: &str = "the revolved notch rows' fixture `sine()`, which shares the declared \
                                `sine` carrier's token and takes no name";
@@ -1169,7 +1173,15 @@ const INDIRECT: &[(&str, &str)] = &[
     ("torus_region.rs: aimed: apex.place - end.place", NOT_FIRST),
     ("injective.rs: enclosure_sign_as: row", FORWARDS),
     ("one_record.rs: read_as: name", FORWARDS),
+    (
+        "offset_axial.rs: a_moved_rims_frame_escalation_is_the_edges_escalation: geom::SpiricFrame::Basis",
+        CLOSED_NAME,
+    ),
     ("order_two.rs: depth_within: site", FORWARDS),
+    (
+        "solid_contain/curved_edges.rs: passes: geom::CarrierRead::Clear",
+        CLOSED_NAME,
+    ),
     ("region.rs: spread: (radius * s).abs()", LOCAL_DECIDE),
     ("region.rs: spread: at", CARRIER_CALL),
     ("region.rs: spread: radius", LOCAL_DECIDE),
