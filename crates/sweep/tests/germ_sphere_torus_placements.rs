@@ -421,3 +421,26 @@ fn a_sphere_and_a_revolved_rod_sharing_two_halves_of_their_section_are_embedded(
     let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
     a_loop_cut_in_two_is_embedded(&ball0, &rod, SurfaceKind::Cylinder);
 }
+
+/// Probe only: ball ∪ donut and donut ∪ ball about `(1, 1, 0)`, asked the
+/// at-rest question (`cylinder_sphere_frame::rw_ask`, `RW_ASK=0` or `1`).
+#[test]
+fn rw_ball_and_donut_turned() {
+    let tol = Tol::witness();
+    let about = placed(
+        &donut(),
+        Vec3::new(1.0, 1.0, 0.0),
+        0.9,
+        Vec3::new(0.05, 0.1, 0.02),
+    );
+    let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+    let (a, b) = (ball0, about);
+    let unions = [
+        ("ball ∪ donut", topo::union(&a, &b, tol)),
+        ("donut ∪ ball", topo::union(&b, &a, tol)),
+    ];
+    for (label, got) in unions {
+        let got = got.expect("the union builds");
+        crate::cylinder_sphere_frame::rw_ask(label, &got.body().expect("a body").body);
+    }
+}
