@@ -53,7 +53,7 @@ The second part of the departure unit's cut (`a-sector-bound-is-a-departure-reco
   |---|---|---|---|---|
   | a 1 m chord `r` under the tangent plane of a convex ball of radius 1 m | Out, by half a metre | Out to `k = 7`, then In | Out to `k = 3`, then In | In throughout |
   | a hollow ball, the chord `r` above | In | In to `k = 7`, then Out | In to `k = 3`, then Out | Out throughout |
-  | an arc of radius 1 m on a plane face, its tangent rising by `r`, bending under | In, by 45 mm | refused to `k = 7`, then Out | refused to `k = 3`, then Out | Out throughout |
+  | an arc of radius 1 m on a plane face, its tangent rising by `r`, bending under | In, by 45 mm | refused to `k = 7`, then Out | refused to `k = 3`, then Out | in band at `k = 0`, then Out |
 
   - The ball rows repeat at ε 1e-6 and at 1 mm size. That PR charges `g` where the charge was `2g`, so it widens the wrong window by `g` (`k = 4..7`); with the vertices at one point, and past either window, the side was already false.
   - **No Boolean tried reaches it**: a pyramid with such an edge on a quarter cylinder's corner, radius 1 m, 0.1 m, 30 mm, 10 mm and 1 mm, the vertices together and `g` apart, refuses `CurvedPierceUnsupported` first in every op.
