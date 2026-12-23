@@ -603,3 +603,8 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **R1:** a wall whose normal vanishes along the row is classed from rounding noise. On straight rows main gives the same wrong answer; on arc rows main refuses and the PR reads a class. The fix covers both.
   - **R2:** a carrier's end span, short in the parameter and long in space, is dropped, so a turning contact reads as a crease. The PR takes the rule from BOXFINISH's PR 10049 by merging that branch, so whichever lands first carries it.
   - **Held:** the first round's flat-wall and build-time findings are fixed, and every listed means but one has a test that goes red without it.
+- 2026-12-23: PR 10178 (`embedsmooth/contact-asks-the-tier-once`, stacked on PR 9707) is built and in dual review, both reviewers on Opus.
+  - **What was dear:** the touch, asked of the symbolic tier once for each first-cut piece only to mark a Zero as proven. It was not halvings, and in the contradiction instrument it was not the crossings the row named.
+  - **What it does:** a bound over a stretch is decided on its number, and the instrument counts those margins without walking them.
+  - **Open:** the `lanes` row finishes on a hosted runner but is red, perhaps on main's known stretch-halving red. Probe 51413736242 tells.
+  - **To delete by hand:** the branch `embedsmooth/contact-asks-the-tier-once-on-main-probe`.
