@@ -1620,11 +1620,8 @@ pub(crate) fn step_rows_ui(
                         return handle;
                     }
                 };
-                let combo = egui::ComboBox::from_id_salt((salt, "verb", index))
-                    .selected_text(
-                        verb.map_or(PICK_A_VERB, |verb| sketch::step_phrase(verb, state)),
-                    )
-                    .width(VERB_WIDTH)
+                let shown = verb.map_or(PICK_A_VERB, |verb| sketch::step_phrase(verb, state));
+                let combo = crate::widgets::combo(ui, (salt, "verb", index), shown, VERB_WIDTH)
                     // Every verb in view at once, as far as the window
                     // allows: a list scrolled past half its verbs hides the
                     // ones a person is choosing between.

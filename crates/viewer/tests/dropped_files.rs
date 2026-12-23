@@ -120,36 +120,54 @@ fn a_drop_that_opens_nothing_says_why() {
     }
 }
 
-/// **While a file is held over the window the picture says what a drop
-/// does**, inside the picture at any width, and nothing else moves.
+/// The words on screen and where each stands, but for the hover's own.
+fn all_but(driver: &Driver, says: &str) -> Vec<(String, eframe::egui::Rect)> {
+    (driver.screen().iter())
+        .filter(|run| says.is_empty() || !run.text.contains(says))
+        .map(|run| (run.text.clone(), run.allocated))
+        .collect()
+}
+
+/// **While something is held over the window the picture says what a drop
+/// does**, inside the picture at any width, and nothing else moves. A page
+/// is told neither a name nor how many files there are, so it says neither.
 ///
-/// *Breaks if* the words are missing, stay, or are laid out past the
-/// picture's edge.
+/// *Breaks if* the words are missing, stay, are laid out past the picture's
+/// edge or move what is under them, or a page counts what is held.
 #[test]
 fn a_held_file_is_told_what_a_drop_does() {
-    let mut driver = started("dropped-held", false);
     let file = Path::new("/parts/Bracket for the left hand rear suspension plate.pncad");
-    for width in [360.0, 1280.0] {
-        driver.resize(eframe::egui::vec2(width, 800.0));
-        driver.settle().expect("settles");
-        let rest = driver.dump();
-        for (held, says) in [
-            (vec![Some(file)], "Drop to open Bracket for"),
-            (vec![None], "Drop to open this file"),
-            (vec![Some(file), None], "drop one file"),
-        ] {
-            driver.hold_files(&held).expect("settles");
-            let said = (driver.screen().iter())
-                .find(|run| run.text.contains(says))
-                .unwrap_or_else(|| panic!("{width} {says}: {}", driver.dump()));
-            let picture = driver.viewport().expect("a picture");
-            assert!(
-                picture.contains_rect(said.allocated) && said.clip.contains_rect(said.allocated),
-                "{width} {says}: {:?} in {picture:?}",
-                said.allocated
-            );
+    let desktop = [
+        (vec![Some(file)], "Drop to open Bracket for"),
+        (vec![None], "Drop to open this file"),
+        (vec![Some(file), None], "drop one file"),
+    ];
+    let page = [
+        (vec![None], "Drop a document here to open it"),
+        (vec![None, None], "Drop a document here to open it"),
+    ];
+    for (in_page, cases) in [(false, desktop.to_vec()), (true, page.to_vec())] {
+        let mut driver = started("dropped-held", in_page);
+        for width in [360.0, 1280.0] {
+            driver.resize(eframe::egui::vec2(width, 800.0));
+            driver.settle().expect("settles");
+            let rest = all_but(&driver, "");
+            for (held, says) in &cases {
+                driver.hold_files(held).expect("settles");
+                let said = (driver.screen().iter())
+                    .find(|run| run.text.contains(says))
+                    .unwrap_or_else(|| panic!("{width} {says}: {}", driver.dump()));
+                let picture = driver.viewport().expect("a picture");
+                assert!(
+                    picture.contains_rect(said.allocated)
+                        && said.clip.contains_rect(said.allocated),
+                    "{width} {says}: {:?} in {picture:?}",
+                    said.allocated
+                );
+                assert_eq!(all_but(&driver, says), rest, "{width} {says}: held");
+            }
+            driver.hold_files(&[]).expect("settles");
+            assert_eq!(all_but(&driver, ""), rest, "{width}: taken away");
         }
-        driver.hold_files(&[]).expect("settles");
-        assert_eq!(driver.dump(), rest, "{width}: taken away");
     }
 }

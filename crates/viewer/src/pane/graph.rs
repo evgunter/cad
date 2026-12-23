@@ -598,6 +598,9 @@ pub(crate) fn draw_graph(
     let refit = asked || toggled || (*only_around && (changed || arrived));
     let (canvas, response) =
         ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+    let named =
+        || egui::WidgetInfo::labeled(egui::WidgetType::Other, true, crate::app::GRAPH_TAB_TITLE);
+    response.widget_info(named);
     let selected = selection.node();
     let position = |id: RecipeNodeId| graph.boxes().iter().position(|held| held.id() == id);
     let laid_at = |id: RecipeNodeId| position(id).and_then(|at| layout.boxes.get(at)).copied();

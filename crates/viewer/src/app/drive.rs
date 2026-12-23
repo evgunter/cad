@@ -174,6 +174,9 @@ struct Painted {
     viewport: Option<egui::Rect>,
     shapes: Vec<egui::epaint::ClippedShape>,
     textures: egui::TexturesDelta,
+    /// What a screen reader is told of each widget; empty until
+    /// [`Driver::controls`] asks for it.
+    told: Vec<(egui::accesskit::NodeId, egui::accesskit::Node)>,
 }
 
 impl Painted {
@@ -183,6 +186,7 @@ impl Painted {
             viewport: None,
             shapes: Vec::new(),
             textures: egui::TexturesDelta::default(),
+            told: Vec::new(),
         }
     }
 }
@@ -210,6 +214,25 @@ impl Textures {
             self.0.remove(&id);
         }
     }
+}
+
+/// **One thing a press acts on, as the last frame drew it**
+/// ([`Driver::controls`]): the frame egui takes a press in, with its
+/// arrow, its box or its padding, and not its words alone.
+#[derive(Clone, Debug)]
+pub struct Control {
+    /// What it says of itself to a screen reader; empty where it says
+    /// nothing.
+    pub name: String,
+    /// What it is to a screen reader; `Unknown` where it does not say.
+    pub role: egui::accesskit::Role,
+    /// Whether it is the one chosen, where it is one of several to choose
+    /// between and can be pressed.
+    pub chosen: Option<bool>,
+    /// Its whole frame, as it was laid out.
+    pub rect: egui::Rect,
+    /// The part of [`Self::rect`] that what it is drawn in shows.
+    pub shown: egui::Rect,
 }
 
 /// **A picture of the window**: `size` pixels, row-major from the top
@@ -349,11 +372,13 @@ fn painted(
         textures.clear();
         panic!("a tag painted outside any hover (GUI-DESIGN G4): {spelled:#?}");
     }
+    let nodes = output.platform_output.accesskit_update;
     Painted {
         landed,
         viewport,
         shapes: output.shapes,
         textures,
+        told: nodes.map_or_else(Vec::new, |update| update.nodes),
     }
 }
 
@@ -943,6 +968,39 @@ impl Driver {
         &self.last.landed
     }
 
+    /// **Everything a press or a drag acts on**, in every layer, as one
+    /// more frame draws it: what egui itself would press there, so a
+    /// control is here for being drawn, and none has to be listed.
+    pub fn controls(&mut self) -> Vec<Control> {
+        self.ctx.enable_accesskit();
+        self.step(Vec::new());
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, self.window);
+        let told: std::collections::HashMap<_, _> = (self.last.told.iter())
+            .map(|(id, node)| (*id, node))
+            .collect();
+        self.ctx.viewport(|viewport| {
+            // The pass that painted the frame, as `widgets::under` reads it.
+            let drawn = &viewport.prev_pass.widgets;
+            (drawn.layers().flat_map(|(_, widgets)| widgets))
+                .filter(|widget| widget.sense.interactive())
+                .map(|widget| {
+                    let node = told.get(&widget.id.accesskit_id());
+                    let words = node.and_then(|node| node.label().or_else(|| node.value()));
+                    let toggled = node.and_then(|node| node.toggled());
+                    Control {
+                        chosen: toggled
+                            .filter(|_| widget.enabled)
+                            .map(|now| now == egui::accesskit::Toggled::True),
+                        name: words.unwrap_or_default().to_owned(),
+                        role: node.map_or(egui::accesskit::Role::Unknown, |node| node.role()),
+                        rect: widget.rect,
+                        shown: widget.interact_rect.intersect(window),
+                    }
+                })
+                .collect()
+        })
+    }
+
     /// Where the viewport pane was drawn in the last frame.
     #[must_use]
     pub fn viewport(&self) -> Option<egui::Rect> {
@@ -1477,6 +1535,18 @@ impl Driver {
     pub fn open(&mut self, path: &Path) -> Result<(), DriveError> {
         self.app
             .perform_batch(vec![SessionOp::Open(path.to_path_buf())]);
+        self.settle()
+    }
+
+    /// **Select `node`**, as a press on its box does wherever the graph
+    /// has scrolled to, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn select(&mut self, node: pncad::document::RecipeNodeId) -> Result<(), DriveError> {
+        let picked = crate::session::Selection::Node(node);
+        self.app.perform_batch(vec![SessionOp::Select(picked)]);
         self.settle()
     }
 

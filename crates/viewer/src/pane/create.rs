@@ -2224,20 +2224,19 @@ impl ViewerBehavior<'_> {
         // Close first on its line, so the discard arriving beside it
         // moves no control.
         let goes = self.leaving_loses(Way::Close);
-        let (close, discard) = ui
-            .horizontal(|ui| {
-                let button = ui.button(crate::widgets::CLOSE);
-                let close = match goes {
-                    Some(goes) => button.on_hover_text(goes),
-                    None => button,
-                }
-                .clicked();
-                let loses = edited.closing_loses().is_some()
-                    || self.drafts.placement_text_loses().is_some();
-                let discard = crate::pane::profile::discard_control(ui, loses);
-                (close, discard)
-            })
-            .inner;
+        let (close, discard) = crate::widgets::row(ui, |ui| {
+            let button = ui.button(crate::widgets::CLOSE);
+            let close = match goes {
+                Some(goes) => button.on_hover_text(goes),
+                None => button,
+            }
+            .clicked();
+            let loses =
+                edited.closing_loses().is_some() || self.drafts.placement_text_loses().is_some();
+            let discard = crate::pane::profile::discard_control(ui, loses);
+            (close, discard)
+        })
+        .inner;
         if discard {
             edited.discard(self.session.committed_doc());
             self.drafts.placement_fields = PlacementFields::default();
@@ -4214,7 +4213,7 @@ pub(crate) const AFTER_A_LATER_EDIT: &str = "If the body changes later";
 /// **What a later edit does to a tool's stored picks**, `note`, folded:
 /// the last thing in the tool's form, so opening it moves nothing.
 fn after_a_later_edit(ui: &mut egui::Ui, note: &str) {
-    egui::CollapsingHeader::new(AFTER_A_LATER_EDIT)
+    crate::widgets::fold(ui, AFTER_A_LATER_EDIT)
         // Each tool's its own, so opening one leaves the other shut.
         .id_salt(note)
         .show(ui, |ui| crate::widgets::message(ui, note));

@@ -801,8 +801,14 @@ pub struct ViewerApp {
     theme: Theme,
     tree: Tree<Pane>,
     /// Whether the user has resized a tile themselves. From the first
-    /// drag the layout is theirs and nothing here sizes it again.
+    /// drag the panes' heights are theirs and nothing here sizes them
+    /// again.
     split_dragged: bool,
+    /// Whether the tile they resized was the side panel, by the divider
+    /// between it and the picture ([`side_shares`]). Until then its width
+    /// is the window's to say ([`fit_side_panel`]), whichever of the
+    /// dividers inside it has been dragged.
+    side_dragged: bool,
     drafts: Drafts,
     /// Whether each profile panel was DRAWN last frame — the latch
     /// that decides whether its preview is computed and drawn at all.
@@ -1524,6 +1530,7 @@ impl ViewerApp {
             theme,
             tree: initial_layout(),
             split_dragged: false,
+            side_dragged: false,
             drafts: Drafts::default(),
             pending_fit: true,
             // Whatever the preferences file had to say, in the one
@@ -3847,6 +3854,7 @@ impl eframe::App for ViewerApp {
                     delta_request: &mut delta_request,
                     variables_wanted: &mut variables_wanted,
                     split_dragged: &mut split_dragged,
+                    in_page: self.page.is_some(),
                 };
                 // Everything that can be made, on one line under the
                 // toolbar and over every pane. It never wraps: a window
@@ -3863,11 +3871,15 @@ impl eframe::App for ViewerApp {
                     self.tree
                         .make_active(|_, tile| matches!(tile, Tile::Pane(Pane::Properties)));
                 }
-                if !(self.split_dragged || *behavior.split_dragged) {
+                if !self.side_dragged {
                     let floor = crate::widgets::message_floor(ui);
                     fit_side_panel(&mut self.tree, ui.available_width(), floor);
                 }
+                // A resize does not say which divider it was; the shares
+                // it left do.
+                let fitted = side_shares(&self.tree);
                 self.tree.ui(&mut behavior, ui);
+                self.side_dragged |= *behavior.split_dragged && fitted != side_shares(&self.tree);
             });
         ops.append(&mut toolbar_ops);
         self.checks_window(ui.ctx(), below_toolbar, &requirements, &mut ops);
@@ -4148,6 +4160,8 @@ pub(crate) struct ViewerBehavior<'a> {
     pub(crate) variables_wanted: &'a mut Option<f32>,
     /// Set when the user resized a tile themselves.
     pub(crate) split_dragged: &'a mut bool,
+    /// Whether the app is a browser's page, whose files are handed over.
+    in_page: bool,
 }
 
 impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
@@ -4200,7 +4214,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         if *pane == Pane::Viewport {
             let picture = ui.max_rect();
             self.viewport_ui(ui);
-            dropped::held_over(ui.ctx(), picture);
+            dropped::held_over(ui.ctx(), picture, self.in_page);
             return UiResponse::None;
         }
         // So is the graph: it pans and zooms its own canvas.
@@ -4456,23 +4470,44 @@ fn side_share(width: f32, floor: f32) -> f32 {
 /// `width` points of it, while the panel stands beside the picture as
 /// [`initial_layout`] has it. `floor` is the least a sentence is laid out
 /// in ([`crate::widgets::message_floor`]). The caller owns the check that
-/// the user has not taken a divider over.
+/// the user has not taken the divider between them over.
 fn fit_side_panel(tree: &mut Tree<Pane>, width: f32, floor: f32) {
-    let tiles = &mut tree.tiles;
-    let Some(viewport) = tiles.find_pane(&Pane::Viewport) else {
-        return;
-    };
-    let Some(row) = tiles.parent_of(viewport) else {
-        return;
-    };
-    if let Some(Tile::Container(egui_tiles::Container::Linear(linear))) = tiles.get_mut(row)
-        && linear.dir == egui_tiles::LinearDir::Horizontal
-        && let [first, side] = linear.children[..]
-        && first == viewport
+    if let Some((row, viewport, side)) = beside_the_picture(tree)
+        && let Some(Tile::Container(egui_tiles::Container::Linear(linear))) =
+            tree.tiles.get_mut(row)
     {
         let share = side_share(width, floor);
         linear.shares.set_share(viewport, 1.0 - share);
         linear.shares.set_share(side, share);
+    }
+}
+
+/// The row the picture and the side panel stand in, and the two of them,
+/// while they stand beside each other as [`initial_layout`] has them.
+fn beside_the_picture(tree: &Tree<Pane>) -> Option<(TileId, TileId, TileId)> {
+    let viewport = tree.tiles.find_pane(&Pane::Viewport)?;
+    let row = tree.tiles.parent_of(viewport)?;
+    match tree.tiles.get(row)? {
+        Tile::Container(egui_tiles::Container::Linear(linear))
+            if linear.dir == egui_tiles::LinearDir::Horizontal =>
+        {
+            match linear.children[..] {
+                [first, side] if first == viewport => Some((row, viewport, side)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The shares of the picture and of the side panel beside it.
+fn side_shares(tree: &Tree<Pane>) -> Option<(f32, f32)> {
+    let (row, viewport, side) = beside_the_picture(tree)?;
+    match tree.tiles.get(row)? {
+        Tile::Container(egui_tiles::Container::Linear(linear)) => {
+            Some((linear.shares[viewport], linear.shares[side]))
+        }
+        _ => None,
     }
 }
 

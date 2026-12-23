@@ -268,7 +268,7 @@ impl ViewerBehavior<'_> {
         if copies.len() > COPIES_LISTED {
             // The fold's own row is held with what it folds.
             super::hold::block(ui, "copies fold", |ui| {
-                egui::CollapsingHeader::new(format!("{} copies", copies.len()))
+                crate::widgets::fold(ui, format!("{} copies", copies.len()))
                     .id_salt("copies stand")
                     .show(ui, listed);
             });
@@ -415,7 +415,7 @@ impl ViewerBehavior<'_> {
             }
             let named: Vec<String> = seen.into_iter().map(|(_, said)| said).collect();
             let heading = format!("{} ({})", direction.fold(), named.join(", "));
-            egui::CollapsingHeader::new(heading)
+            crate::widgets::fold(ui, heading)
                 .id_salt(("relations", direction.fold()))
                 .default_open(false)
                 .show(ui, |ui| {
@@ -444,7 +444,7 @@ impl ViewerBehavior<'_> {
         if self.session.body_toggle_refusal(node).is_some() {
             return;
         }
-        egui::CollapsingHeader::new(DISPLAY)
+        crate::widgets::fold(ui, DISPLAY)
             .id_salt("display")
             .default_open(false)
             .show(ui, |ui| self.display_ui(ui, node));
@@ -592,7 +592,7 @@ impl ViewerBehavior<'_> {
         if let Some(text) = self.drafts.reenter(&at) {
             self.ops.push(SessionOp::SetVariableText { var, text });
         }
-        let row = ui.horizontal(|ui| {
+        let row = crate::widgets::row(ui, |ui| {
             let room = left_after(ui, &[]) - pickers.width(ui);
             let field = value_field_ops(
                 ui,
@@ -698,10 +698,10 @@ impl ViewerBehavior<'_> {
     /// ([`Refusal::kind_fixed`], VARIABLES VR3: a new dimension is a
     /// new variable).
     fn dimension_picker_ui(&self, ui: &mut egui::Ui, var: VarId, dimension: Dimension) {
-        egui::ComboBox::from_id_salt(("variable_dimension", var.full().to_string()))
-            .selected_text(dimension.to_string())
-            .width(UNIT_PICKER_WIDTH)
-            .show_ui(ui, |ui| {
+        let salt = ("variable_dimension", var.full().to_string());
+        crate::widgets::combo(ui, salt, &dimension.to_string(), UNIT_PICKER_WIDTH).show_ui(
+            ui,
+            |ui| {
                 for offered in Dimension::ALL {
                     let refused = Refusal::kind_fixed(self.session.committed_doc(), var, offered);
                     let option = ui
@@ -713,7 +713,8 @@ impl ViewerBehavior<'_> {
                         option.on_disabled_hover_text(crate::shown(&refused));
                     }
                 }
-            });
+            },
+        );
     }
 
     /// **A named source's row** (VARIABLES VR4): `bracket = B`, and its
@@ -726,7 +727,7 @@ impl ViewerBehavior<'_> {
             .session
             .repoint_button(row.var, self.session.selection().node());
         let plural = if row.copies == 1 { "y" } else { "ies" };
-        ui.horizontal(|ui| {
+        crate::widgets::row(ui, |ui| {
             if crate::widgets::message_link(
                 ui,
                 format!(
@@ -1565,7 +1566,7 @@ impl ViewerBehavior<'_> {
     ) {
         match group {
             SlotGroup::Scalar(row) => {
-                ui.horizontal(|ui| {
+                crate::widgets::row(ui, |ui| {
                     ui.label(row.label.as_str());
                     // The field is all the row holds besides its doors
                     // and its words, so an expression has the rest.
@@ -1603,7 +1604,7 @@ impl ViewerBehavior<'_> {
                     .zip(Axis3::ALL)
                     .map(|(row, axis)| (row, axis.label()))
                     .collect();
-                ui.horizontal(|ui| {
+                crate::widgets::row(ui, |ui| {
                     ui.label(family.label());
                     let mut fields = Vec::new();
                     for (axis, row) in Axis3::ALL.iter().zip(rows.iter()) {
@@ -2951,18 +2952,7 @@ fn left_after(ui: &egui::Ui, after: &[String]) -> f32 {
         .iter()
         .map(|text| spacing + text_width(ui, text, egui::TextStyle::Body))
         .sum();
-    ui.available_width() - words
-}
-
-/// **The width a picker showing `label` takes on its row**, the
-/// spacing before it included: a combo at `UNIT_PICKER_WIDTH`, or
-/// wider where its label and its arrow need more.
-fn combo_width(ui: &egui::Ui, label: &str) -> f32 {
-    let spacing = ui.spacing();
-    let label = text_width(ui, label, egui::TextStyle::Button);
-    let inner = (label + spacing.icon_spacing + spacing.icon_width)
-        .max(UNIT_PICKER_WIDTH - 2.0 * spacing.button_padding.x);
-    spacing.item_spacing.x + inner + 2.0 * spacing.button_padding.x
+    ui.available_size_before_wrap().x - words
 }
 
 /// **The pickers a variable's row draws after its field**
@@ -2981,10 +2971,15 @@ impl RowPickers {
     /// The width the pickers take on their row: what they show is
     /// what they are measured by.
     fn width(self, ui: &egui::Ui) -> f32 {
+        // The spacing before each picker included.
+        let picker = |label: &str| {
+            let width = crate::widgets::combo_width(ui, label, UNIT_PICKER_WIDTH);
+            ui.spacing().item_spacing.x + width
+        };
         let dimension = self
             .dimension
-            .map_or(0.0, |dimension| combo_width(ui, &dimension.to_string()));
-        let unit = self.unit.map_or(0.0, |unit| combo_width(ui, unit.symbol()));
+            .map_or(0.0, |dimension| picker(&dimension.to_string()));
+        let unit = self.unit.map_or(0.0, |unit| picker(unit.symbol()));
         let doors = if self.range {
             crate::widgets::doors_width(ui)
         } else {
@@ -3560,7 +3555,7 @@ fn free_move_probe(
     // a drag in flight on a field whose id moved is never told it ended.
     let key = egui::Id::new(("free-move probe row", node));
     ui.scope_builder(egui::UiBuilder::new().id(key), |ui| {
-        ui.horizontal(|ui| {
+        crate::widgets::row(ui, |ui| {
             vec3_row_ops(ui, field, (&mut written, over), gesture, typed, ops);
         });
     });

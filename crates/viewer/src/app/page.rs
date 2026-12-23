@@ -229,12 +229,14 @@ mod browser {
     use eframe::wasm_bindgen::{JsCast as _, JsValue};
     use web_sys::js_sys;
 
-    use crate::page::{HandedFile, PageAnswer, PageFault, PageFiles, Reading};
+    use crate::page::{HandedFile, PageAnswer, PageFault, PageFiles, Reading, Turns};
 
     /// The answers that have arrived, and the wake that has them read.
     #[derive(Clone)]
     struct Inbox {
         arrived: Rc<RefCell<VecDeque<PageAnswer>>>,
+        /// Which file was handed over last.
+        turns: Turns,
         ctx: egui::Context,
     }
 
@@ -315,10 +317,15 @@ mod browser {
         }
     }
 
-    /// Put what `file` reads as into the inbox.
+    /// Put what `file` reads as into the inbox, where no other has been
+    /// handed over while it was read ([`Turns`]).
     fn read(file: impl Future<Output = HandedFile> + 'static, inbox: Inbox) {
+        let turn = inbox.turns.next();
         wasm_bindgen_futures::spawn_local(async move {
-            inbox.put(PageAnswer::Chosen(file.await));
+            let file = file.await;
+            if turn.is_last() {
+                inbox.put(PageAnswer::Chosen(file));
+            }
         });
     }
 
@@ -347,6 +354,7 @@ mod browser {
                 asks,
                 inbox: Inbox {
                     arrived: Rc::default(),
+                    turns: Turns::default(),
                     ctx,
                 },
                 chooser: RefCell::default(),

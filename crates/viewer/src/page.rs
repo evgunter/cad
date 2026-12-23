@@ -20,8 +20,10 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use core::cell::Cell;
 use core::future::Future;
 use core::pin::Pin;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// **The largest file a page reads**, in bytes. A document is text of
@@ -103,6 +105,40 @@ pub enum PageAnswer {
 
 /// A dropped file on its way in.
 pub type Reading = Pin<Box<dyn Future<Output = HandedFile>>>;
+
+/// **The turns of the files handed over**: a browser reads each in its
+/// own time, a small one before a larger one handed over first, and the
+/// one handed over last is the one that opens.
+#[derive(Clone, Debug, Default)]
+pub struct Turns(Rc<Cell<u64>>);
+
+/// One file's turn.
+#[derive(Debug)]
+pub struct Turn {
+    turns: Turns,
+    number: u64,
+}
+
+impl Turns {
+    /// The turn of a file handed over now, which ends every earlier one's.
+    #[must_use]
+    pub fn next(&self) -> Turn {
+        let number = self.0.get() + 1;
+        self.0.set(number);
+        Turn {
+            turns: self.clone(),
+            number,
+        }
+    }
+}
+
+impl Turn {
+    /// Whether no other file has been handed over since this one was.
+    #[must_use]
+    pub fn is_last(&self) -> bool {
+        self.turns.0.get() == self.number
+    }
+}
 
 /// **The file acts a page has, and its leaving** (the module docs).
 pub trait PageFiles {
@@ -270,7 +306,18 @@ impl PageFiles for RecordedPage {
 
 #[cfg(test)]
 mod tests {
-    use super::{HandedFile, LARGEST_FILE};
+    use super::{HandedFile, LARGEST_FILE, Turns};
+
+    /// *Breaks if* a file read slowly opens over one handed over after it.
+    #[test]
+    fn the_file_handed_over_last_is_the_one_that_opens() {
+        let turns = Turns::default();
+        let slow = turns.next();
+        assert!(slow.is_last(), "nothing came after it");
+        let quick = turns.next();
+        assert!(quick.is_last());
+        assert!(!slow.is_last(), "read last, and handed over first");
+    }
 
     #[test]
     fn a_file_is_refused_past_the_bound_and_not_at_it() {

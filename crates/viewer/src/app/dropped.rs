@@ -74,17 +74,20 @@ fn name_of(file: &dyn egui::DroppedFile) -> String {
     said_name(file.path())
 }
 
-/// The last part of `path`, as text.
-fn said_name(path: &std::path::Path) -> String {
+/// **What a file is called**: the last part of its `path`, as text.
+pub(super) fn said_name(path: &std::path::Path) -> String {
     let name = path.file_name().unwrap_or(path.as_os_str());
     name.to_string_lossy().into_owned()
 }
 
-/// What a drop of `held` would do, while the files are over the window;
-/// `None` where none is. A page is told no name before the drop.
-fn would(held: &[egui::HoveredFile]) -> Option<String> {
+/// What a drop of `held` would do, while something is over the window;
+/// `None` where nothing is. A page is told no name before the drop, and a
+/// browser counts what is held in its own way (a piece of text is two), so
+/// over a page neither is said.
+fn would(held: &[egui::HoveredFile], in_page: bool) -> Option<String> {
     match held {
         [] => None,
+        _ if in_page => Some("Drop a document here to open it".to_owned()),
         [file] => Some(match &file.path {
             Some(path) => format!("Drop to open {}", said_name(path)),
             None => "Drop to open this file".to_owned(),
@@ -95,8 +98,8 @@ fn would(held: &[egui::HoveredFile]) -> Option<String> {
 
 /// **What a drop does, over the `picture`** while a file is held over the
 /// window. Painted alone, so it takes no pointer and moves nothing.
-pub(super) fn held_over(ctx: &egui::Context, picture: egui::Rect) {
-    let Some(words) = ctx.input(|input| would(&input.raw.hovered_files)) else {
+pub(super) fn held_over(ctx: &egui::Context, picture: egui::Rect, in_page: bool) {
+    let Some(words) = ctx.input(|input| would(&input.raw.hovered_files, in_page)) else {
         return;
     };
     let style = ctx.global_style();

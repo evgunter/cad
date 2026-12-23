@@ -293,6 +293,8 @@ mod review_gui4_r2;
 mod review_m10_1_r1;
 #[path = "review_named_press.rs"]
 mod review_named_press;
+#[path = "review_narrow_window.rs"]
+mod review_narrow_window;
 #[path = "review_recheck_6300.rs"]
 mod review_recheck_6300;
 #[path = "review_subtract_tool_seat.rs"]
@@ -303,8 +305,6 @@ mod rv_matehead_probes;
 mod save_and_fork_doors;
 #[path = "saved_layout.rs"]
 mod saved_layout;
-#[path = "review_narrow_window.rs"]
-mod review_narrow_window;
 #[path = "scene_build.rs"]
 mod scene_build;
 #[path = "screen_view.rs"]

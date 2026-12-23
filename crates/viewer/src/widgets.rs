@@ -15,13 +15,17 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are thirty-five — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are forty-two — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
 //! which lays a sentence out without drawing it; [`message_floor`] and
 //! [`widest_number`], which measure the width it is laid out at, with
 //! `overrun` and [`column_left`], which measure what its column leaves it;
+//! `rest_of_the_line`, `left_of_the_line` and `goes_past`, which say what
+//! a row has left and what does not fit there, with `button_width`,
+//! [`combo_width`] and `field_room`, which measure what is asked of it;
+//! [`fold`], which lays a fold's heading out and leaves it to be shown;
 //! [`number_text`], [`number_field`] and [`count_field`], which render
 //! and build rather than draw;
 //! [`unit_choices`], which reads the unit table for a chooser;
@@ -627,6 +631,41 @@ pub(crate) fn row<R>(
     ui.allocate_ui_with_layout(room, layout, add)
 }
 
+/// **What is left of `ui`'s line where a thing drawn next could start a
+/// line instead**: `None` in a row that does not wrap, and for the first
+/// thing on its line, which has nowhere better to go.
+///
+/// No more than is on screen: a pane narrower than the line it lays out
+/// (a side panel at the window's edge) clips it.
+fn left_of_the_line(ui: &egui::Ui) -> Option<f32> {
+    let wraps = ui.layout().is_horizontal() && ui.layout().main_wrap();
+    (wraps && ui.cursor().left() > ui.max_rect().left() + 0.5).then(|| rest_of_the_line(ui))
+}
+
+/// Whether a thing `width` points wide, its natural width, goes past what
+/// is `left` of its line ([`left_of_the_line`]): the half point is the
+/// rounding between a width measured and one drawn.
+fn goes_past(left: Option<f32>, width: f32) -> bool {
+    left.is_some_and(|left| width > left + 0.5)
+}
+
+/// **Where a thing goes in a wrapping row, by its natural width**: beside
+/// the last where it fits there, and on a line of its own where it does
+/// not. The one place that decides it.
+///
+/// egui moves a label or a button by itself. What it does not move is a
+/// thing drawn in a region of its own, which it lays out in whatever is
+/// left of the line: a picker ([`combo`]), a number ([`NumberField`]), a
+/// value's `…` ([`doors_menu`]), a button that breaks its words
+/// ([`whole_button`]) and one that waits for the pointer ([`losing`]).
+/// Each asks here before it is drawn, with the width it would have on a
+/// line of any length, never the width it was drawn at.
+pub(crate) fn place(ui: &mut egui::Ui, width: f32) {
+    if goes_past(left_of_the_line(ui), width) {
+        ui.end_row();
+    }
+}
+
 /// **The narrowest width a [`message`] is laid out at**: the widest
 /// number [`crate::readout`] tells ([`widest_number`]) and
 /// one space after it, in the font a message resolves to.
@@ -798,6 +837,7 @@ pub(crate) fn number_field<Num: Held>(
         range,
         prefix: String::new(),
         rendered,
+        spells: Box::new(move |value| over.text(value)),
         room: None,
         said: None,
         live: true,
@@ -818,6 +858,56 @@ pub(crate) fn number_field<Num: Held>(
 /// text is clipped at the field's edge, marked with `…`, and said whole
 /// on hover ([`NumberField`]).
 pub(crate) const FIELD_GLYPHS: usize = 12;
+
+/// **Where a number stands in its row while a hand is on it**: where it
+/// stood as the hand came, for as long as it is typed in or dragged.
+///
+/// An open field shows its text without the name ahead of it, and a
+/// dragged one a number of another length, so a field drawn as wide as
+/// what it shows would let the next one in the row come under the pointer
+/// resting on it, and a second press would then be on that one. An open
+/// field is therefore no smaller than it was, and keeps its line; a
+/// longer text widens it, up to its room.
+#[derive(Clone, Copy)]
+struct Seat {
+    field: egui::Id,
+    size: egui::Vec2,
+    starts_a_line: bool,
+}
+
+impl Seat {
+    /// **Take the seat kept `at` a place in its row**, for a field whose
+    /// natural width is `width`: the one held where a hand is on it, and
+    /// where it fits ([`place`]) otherwise.
+    fn take(ui: &mut egui::Ui, at: egui::Id, width: f32) -> (Option<Self>, bool) {
+        let held = ui.data(|data| data.get_temp::<Self>(at)).filter(|held| {
+            ui.memory(|memory| memory.has_focus(held.field))
+                || ui.ctx().is_being_dragged(held.field)
+        });
+        let left = left_of_the_line(ui);
+        let moves = held.map_or_else(|| goes_past(left, width), |held| held.starts_a_line);
+        if moves && left.is_some() {
+            ui.end_row();
+        }
+        (held, moves)
+    }
+
+    /// Keep the seat of the field `drawn`, for the next pass to
+    /// [`Self::take`].
+    fn keep(
+        ui: &egui::Ui,
+        at: egui::Id,
+        (held, moves): (Option<Self>, bool),
+        drawn: &egui::Response,
+    ) {
+        let seat = Self {
+            field: drawn.id,
+            size: held.map_or(drawn.rect.size(), |held| held.size),
+            starts_a_line: moves,
+        };
+        ui.data_mut(|data| data.insert_temp(at, seat));
+    }
+}
 
 /// **A numeric field: [`number_field`]'s `egui::DragValue`, drawn no
 /// wider than [`FIELD_GLYPHS`] allow.**
@@ -845,6 +935,9 @@ pub(crate) struct NumberField<'a> {
     range: (f64, f64),
     prefix: String,
     rendered: std::rc::Rc<core::cell::RefCell<String>>,
+    /// How the field spells a number, for where it goes in its row
+    /// before it is drawn.
+    spells: Box<dyn Fn(f64) -> String + 'a>,
     /// The room the field is drawn in, where it is not the one its
     /// prefix asks for ([`Self::room`]).
     room: Option<f32>,
@@ -1046,6 +1139,9 @@ impl<'a> NumberField<'a> {
         formatter: impl 'a + Fn(f64, core::ops::RangeInclusive<usize>) -> String,
     ) -> Self {
         let rendered = std::rc::Rc::clone(&self.rendered);
+        let formatter = std::rc::Rc::new(formatter);
+        let spells = std::rc::Rc::clone(&formatter);
+        self.spells = Box::new(move |value| spells(value, 0..=0));
         self.drag = self.drag.custom_formatter(move |value, range| {
             let text = formatter(value, range);
             rendered.replace(text.clone());
@@ -1114,14 +1210,22 @@ impl egui::Widget for NumberField<'_> {
         let Self {
             mut drag,
             scrubbed: (value, writing, landing),
-            range: (least, most),
+            range: (lowest, highest),
             prefix,
             rendered,
+            spells,
             room,
             said,
             live,
         } = self;
         let room = room.unwrap_or_else(|| NumberField::room(ui, &prefix));
+        let natural = button_width(ui, &format!("{prefix}{}", spells(value.0)));
+        let natural = natural.max(ui.spacing().interact_size.x).min(room);
+        let at = ui.next_auto_id().with("seat");
+        let seat = Seat::take(ui, at, natural);
+        // What egui draws the field in at the least, open or not.
+        let least = seat.0.map_or(egui::Vec2::ZERO, |held| held.size);
+        let room = room.max(least.x);
         let origin = ui.cursor().min;
         let height = ui.spacing().interact_size.y;
         let bounds = egui::Rect::from_min_size(origin, egui::vec2(room, height));
@@ -1134,12 +1238,14 @@ impl egui::Widget for NumberField<'_> {
             ui.clip_rect()
                 .intersect(bounds.expand2(egui::vec2(0.0, 1.0e4))),
         );
+        let width = &mut child.spacing_mut().interact_size.x;
+        *width = width.max(least.x);
         // The id the field is about to take.
         let id = child.next_auto_id();
         if let Some((held, fine)) = Scrubbing::on(ui.ctx(), id, (value, writing)) {
             drag = drag.speed(held.scrub.per_point);
             let lands = held.scrub.landed(held.travel, fine);
-            landing.set(Some(lands.max(least).min(most)));
+            landing.set(Some(lands.max(lowest).min(highest)));
         }
         let mut response = Self::landing_at_a_press(ui.ctx(), id, || child.add(drag));
         if response.has_focus() {
@@ -1158,11 +1264,16 @@ impl egui::Widget for NumberField<'_> {
         }
         let laid = response.rect;
         let clipped = laid.width() > room;
-        let rect =
-            egui::Rect::from_min_size(laid.min, egui::vec2(laid.width().min(room), laid.height()));
+        // An open field's box is a point lower than a closed one's.
+        let height = laid.height().max(least.y);
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(laid.left(), laid.center().y - height / 2.0),
+            egui::vec2(laid.width().min(room), height),
+        );
         ui.advance_cursor_after_rect(rect);
         response.rect = rect;
         response.interact_rect = response.interact_rect.intersect(rect);
+        Seat::keep(ui, at, seat, &response);
         if clipped && !response.has_focus() {
             let visuals = ui.style().interact(&response);
             let font = egui::TextStyle::Button.resolve(ui.style());
@@ -1713,37 +1824,30 @@ impl FieldHead {
     }
 }
 
-/// **The room `kind` gives a field saying `said` over `value`**, here
-/// on `ui`'s line — for [`FieldRoom::Wrapping`], after moving to the
-/// next line where the whole equation does not fit what is left of
-/// this one (`egui::Ui::end_row`). The field is drawn from the cursor
-/// ([`NumberField`]), so the line has to be chosen before it is.
-fn field_room(ui: &mut egui::Ui, said: &props::Equation<'_>, value: &str, kind: FieldRoom) -> f32 {
-    let number = NumberField::room(ui, &format!("{} ", FieldHead::literal(said)));
-    match kind {
-        FieldRoom::Number => number,
-        FieldRoom::Left(left) => number.max(left),
-        FieldRoom::Wrapping => {
-            let whole = FieldHead::width(
-                ui,
-                &said.head().unwrap_or_else(|| FieldHead::literal(said)),
-                value,
-            );
-            // What is left of the line from the cursor, and no more
-            // than is on screen: a pane narrower than the line it lays
-            // out (a side panel at the window's edge) clips it.
-            let left = |ui: &egui::Ui| {
-                ui.available_size_before_wrap()
-                    .x
-                    .min(ui.clip_rect().right() - ui.cursor().min.x)
-            };
-            let at_start = ui.cursor().min.x <= ui.max_rect().left() + 0.5;
-            if whole > left(ui) && !at_start {
-                ui.end_row();
-            }
-            left(ui)
-        }
-    }
+/// **The room `kind` gives a field saying `said` over `value`**, and the
+/// width it has where nothing bounds it but that room, by which it is
+/// placed in its row before it is drawn.
+fn field_room(
+    ui: &egui::Ui,
+    said: &props::Equation<'_>,
+    value: &str,
+    kind: FieldRoom,
+) -> (Option<f32>, f32) {
+    let head = said.head().unwrap_or_else(|| FieldHead::literal(said));
+    let whole = FieldHead::width(ui, &head, value);
+    let number = || NumberField::room(ui, &format!("{} ", FieldHead::literal(said)));
+    let room = match kind {
+        FieldRoom::Number => number(),
+        FieldRoom::Left(left) => number().max(left),
+        FieldRoom::Wrapping => return (None, whole),
+    };
+    (Some(room), whole.min(room))
+}
+
+/// What is left of `ui`'s line, on screen.
+fn rest_of_the_line(ui: &egui::Ui) -> f32 {
+    let shown = ui.clip_rect().right() - ui.cursor().min.x;
+    ui.available_size_before_wrap().x.min(shown)
 }
 
 /// The key a slot's value field is drawn under ([`value_field_ops`]).
@@ -1886,7 +1990,9 @@ pub(crate) fn value_field_ops<Op>(
                 expression: expression.as_deref(),
                 value: props::no_reading(unit),
             };
-            let room = field_room(ui, &said, &said.value, kind);
+            let (room, whole) = field_room(ui, &said, &said.value, kind);
+            place(ui, whole);
+            let room = room.unwrap_or_else(|| rest_of_the_line(ui));
             let (head, shortened) = FieldHead::fit(ui, &said, &said.value, room).head;
             let response = ui.weak(format!("{head} {}", said.value));
             if shortened {
@@ -1928,7 +2034,12 @@ pub(crate) fn value_field_ops<Op>(
     // What the field will draw in the value's place: its fixed text,
     // or its number as the formatter spells it.
     let value = fixed.clone().unwrap_or_else(|| spelled(over.text(number)));
-    let room = field_room(ui, &said, &value, kind);
+    let (room, whole) = field_room(ui, &said, &value, kind);
+    // Its seat in the row is taken here: the field itself is drawn in a
+    // region of its own, where it is first on its line.
+    let at = ui.next_auto_id().with("value seat");
+    let seat = Seat::take(ui, at, whole);
+    let room = room.unwrap_or_else(|| rest_of_the_line(ui));
     let FieldHead {
         head: (head, shortened),
         room,
@@ -1979,6 +2090,7 @@ pub(crate) fn value_field_ops<Op>(
             )
         })
         .inner;
+    Seat::keep(ui, at, seat, &widget);
     // The drag half only. A typed value is dispatched below, by the
     // match that knows which door the text takes — [`drag_ops`]'s
     // typed arm would emit the number door's operation before that
@@ -2492,14 +2604,11 @@ pub(crate) fn target_fields(
 ) {
     let mut kind = target.kind();
     let before = kind;
-    egui::ComboBox::from_id_salt(("path_target", salt))
-        .selected_text(target_kind_label(kind))
-        .width(152.0)
-        .show_ui(ui, |ui| {
-            for &option in TargetKind::ALL {
-                offer(ui, admitted, &mut kind, option, target_kind_label(option));
-            }
-        });
+    combo(ui, ("path_target", salt), target_kind_label(kind), 152.0).show_ui(ui, |ui| {
+        for &option in TargetKind::ALL {
+            offer(ui, admitted, &mut kind, option, target_kind_label(option));
+        }
+    });
     if kind != before {
         *target = sketch::fresh_target(kind);
     }
@@ -2553,30 +2662,26 @@ fn offer<V: Copy + PartialEq>(
 
 /// Which side of travel an arc's centre sits on.
 pub(crate) fn side_picker(ui: &mut egui::Ui, salt: &str, side: &mut ArcSide) {
-    egui::ComboBox::from_id_salt(("arc_side", salt))
-        .selected_text(match side {
-            ArcSide::Left => "left",
-            ArcSide::Right => "right",
-        })
-        .width(64.0)
-        .show_ui(ui, |ui| {
-            ui.selectable_value(side, ArcSide::Left, "left");
-            ui.selectable_value(side, ArcSide::Right, "right");
-        });
+    let shown = match side {
+        ArcSide::Left => "left",
+        ArcSide::Right => "right",
+    };
+    combo(ui, ("arc_side", salt), shown, 64.0).show_ui(ui, |ui| {
+        ui.selectable_value(side, ArcSide::Left, "left");
+        ui.selectable_value(side, ArcSide::Right, "right");
+    });
 }
 
 /// Which way round an arc about a named centre travels.
 pub(crate) fn winding_picker(ui: &mut egui::Ui, salt: &str, winding: &mut ArcSweep) {
-    egui::ComboBox::from_id_salt(("arc_winding", salt))
-        .selected_text(match winding {
-            ArcSweep::Ccw => "ccw",
-            ArcSweep::Cw => "cw",
-        })
-        .width(64.0)
-        .show_ui(ui, |ui| {
-            ui.selectable_value(winding, ArcSweep::Ccw, "ccw");
-            ui.selectable_value(winding, ArcSweep::Cw, "cw");
-        });
+    let shown = match winding {
+        ArcSweep::Ccw => "ccw",
+        ArcSweep::Cw => "cw",
+    };
+    combo(ui, ("arc_winding", salt), shown, 64.0).show_ui(ui, |ui| {
+        ui.selectable_value(winding, ArcSweep::Ccw, "ccw");
+        ui.selectable_value(winding, ArcSweep::Cw, "cw");
+    });
 }
 
 /// **One arc leg's spec**: which of the kernel's modes, then that
@@ -2622,20 +2727,17 @@ pub(crate) fn arc_fields(
     });
     let mut mode = spec.mode();
     let before = mode;
-    egui::ComboBox::from_id_salt(("arc_mode", salt))
-        .selected_text(arc_mode_label(mode))
-        .width(88.0)
-        .show_ui(ui, |ui| {
-            for &option in ArcMode::ALL {
-                offer(
-                    ui,
-                    modes.as_ref(),
-                    &mut mode,
-                    option,
-                    arc_mode_label(option),
-                );
-            }
-        });
+    combo(ui, ("arc_mode", salt), arc_mode_label(mode), 88.0).show_ui(ui, |ui| {
+        for &option in ArcMode::ALL {
+            offer(
+                ui,
+                modes.as_ref(),
+                &mut mode,
+                option,
+                arc_mode_label(option),
+            );
+        }
+    });
     if mode != before {
         *spec = match at {
             Some((_, forms)) => sketch::fresh_arc_in(mode, forms),
@@ -2920,6 +3022,55 @@ pub(crate) fn angle_picker(ui: &mut egui::Ui, salt: &str, chosen: &mut AngleUnit
     }
 }
 
+/// How wide a button saying `label` on one line is.
+fn button_width(ui: &egui::Ui, label: &str) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text = ui.fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER)
+            .size()
+            .x
+    });
+    text + 2.0 * ui.spacing().button_padding.x
+}
+
+/// **How wide a picker showing `label` is drawn**, its arrow and its
+/// padding with it: `least` points, or more where they need it.
+pub(crate) fn combo_width(ui: &egui::Ui, label: &str, least: f32) -> f32 {
+    let arrow = ui.spacing().icon_spacing + ui.spacing().icon_width;
+    (button_width(ui, label) + arrow).max(least)
+}
+
+/// **A picker**: a combo box showing `label`, at least `least` points
+/// wide. Every picker in the chrome is made here, and drawn at once after:
+/// egui draws one in a region of its own, so where it goes in its row is
+/// decided first ([`place`]).
+pub(crate) fn combo(
+    ui: &mut egui::Ui,
+    salt: impl core::hash::Hash + core::fmt::Debug,
+    label: &str,
+    least: f32,
+) -> egui::ComboBox {
+    let width = combo_width(ui, label, least);
+    place(ui, width);
+    egui::ComboBox::from_id_salt(salt)
+        .selected_text(label)
+        .width(least)
+}
+
+/// **A fold under `heading`**, its words whole: a heading longer than a
+/// line of the pane goes on to the next, which egui's own does not.
+pub(crate) fn fold(ui: &egui::Ui, heading: impl Into<egui::WidgetText>) -> egui::CollapsingHeader {
+    let width = column_left(ui).width() - ui.spacing().indent - ui.spacing().button_padding.x;
+    let galley = heading.into().into_galley(
+        ui,
+        Some(egui::TextWrapMode::Wrap),
+        width.max(0.0),
+        egui::TextStyle::Button,
+    );
+    egui::CollapsingHeader::new(galley)
+}
+
 /// **How wide a written-unit combo is drawn**, in points.
 ///
 /// Wide enough for the longest symbol the table carries (`pi rad`)
@@ -2961,19 +3112,16 @@ pub(crate) fn pick_unit(
         return None;
     }
     let mut picked = None;
-    egui::ComboBox::from_id_salt((prefix, salt))
-        .selected_text(shown.symbol())
-        .width(UNIT_PICKER_WIDTH)
-        .show_ui(ui, |ui| {
-            for option in options {
-                if ui
-                    .selectable_label(shown == option, option.symbol())
-                    .clicked()
-                {
-                    picked = Some(option);
-                }
+    combo(ui, (prefix, salt), shown.symbol(), UNIT_PICKER_WIDTH).show_ui(ui, |ui| {
+        for option in options {
+            if ui
+                .selectable_label(shown == option, option.symbol())
+                .clicked()
+            {
+                picked = Some(option);
             }
-        });
+        }
+    });
     picked
 }
 
@@ -3056,6 +3204,7 @@ pub(crate) fn doors_menu(
     field: Option<&egui::Response>,
     doors: &ValueDoors,
 ) -> Option<DoorPicked> {
+    place(ui, button_width(ui, DOORS));
     let Some(hover) = doors_hover(doors) else {
         // Nothing to open: the `…` keeps its place in the column,
         // disabled, saying so.
@@ -3083,19 +3232,16 @@ pub(crate) fn doors_menu(
 /// past — so a row's doors stand in one column at the pane's edge, and
 /// none is cut off by it.
 ///
-/// **Where the row has already run past that edge**, a pane narrower
-/// than the row's own label and field, they are laid left to right
-/// after what the row holds, past the edge for the pane's scroll to
-/// reach, never over it. Which it is, is decided by where the row
-/// stands before `add` draws anything — by the pane's width and the
-/// row's own controls — never by what `add` draws: a state arriving in
-/// it moves none of its doors.
+/// **Where the row has no room left for a `…`**, a pane narrower than the
+/// row's own label and field, they stand at that same edge on the next
+/// line ([`place`]). Which it is, is decided by where the row stands
+/// before `add` draws anything — by the pane's width and the row's own
+/// controls — never by what `add` draws: a state arriving in it moves
+/// none of its doors.
 pub(crate) fn at_the_right_edge<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    place(ui, doors_width(ui));
     let right = ui.clip_rect().right() - ui.spacing().item_spacing.x;
     let room = right - ui.cursor().min.x;
-    if room < doors_width(ui) {
-        return ui.horizontal(add).inner;
-    }
     ui.allocate_ui_with_layout(
         egui::vec2(room, ui.spacing().interact_size.y),
         egui::Layout::right_to_left(egui::Align::Center),
@@ -3117,14 +3263,7 @@ pub(crate) fn doors_context(field: &egui::Response, doors: &ValueDoors) -> Optio
 /// **The width a [`doors_menu`]'s `…` takes on its row**, the spacing
 /// before it included.
 pub(crate) fn doors_width(ui: &egui::Ui) -> f32 {
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let text = ui.fonts_mut(|fonts| {
-        fonts
-            .layout_no_wrap(DOORS.to_owned(), font, egui::Color32::PLACEHOLDER)
-            .size()
-            .x
-    });
-    ui.spacing().item_spacing.x + text + 2.0 * ui.spacing().button_padding.x
+    ui.spacing().item_spacing.x + button_width(ui, DOORS)
 }
 
 /// What a `…` with no door to offer says on hover.
@@ -3268,9 +3407,10 @@ pub(crate) const WAITS_FOR_THE_POINTER: &str =
 ///   it. Why is said on its hover, and at the pointer from the first press
 ///   ([`WAITS_FOR_THE_POINTER`]). The keyboard's presses still reach it.
 ///
-/// In a line that wraps it starts a new one where it does not fit. It is
-/// drawn in a region of its own, which egui does not wrap, so its width is
-/// kept from the pass before, and the first pass is drawn again.
+/// In a line that wraps it starts a new one where it does not fit
+/// ([`place`]). Its natural width is what `add` answers, so it is kept
+/// from the pass before, and the first pass is drawn again where that
+/// puts it elsewhere.
 pub(crate) fn losing(
     ui: &mut egui::Ui,
     what: &'static str,
@@ -3279,23 +3419,19 @@ pub(crate) fn losing(
 ) -> bool {
     let id = egui::Id::new(("a control that loses something", what)).with(of);
     let wide = id.with("wide");
-    // First on its line it is as far left as a new line would put it.
-    let wraps = ui.layout().is_horizontal()
-        && ui.layout().main_wrap()
-        && ui.cursor().left() > ui.max_rect().left();
-    let left = ui.available_size_before_wrap().x;
-    let fits = |ui: &egui::Ui| {
-        let held = ui.data(|data| data.get_temp::<f32>(wide));
-        !wraps || held.is_none_or(|wide| wide <= left)
-    };
-    let fitted = fits(ui);
-    if !fitted {
+    let left = left_of_the_line(ui);
+    let held = ui.data(|data| data.get_temp::<f32>(wide));
+    let moved = held.is_some_and(|wide| goes_past(left, wide));
+    if moved {
         ui.end_row();
     }
     ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
         let button = add(ui);
-        ui.data_mut(|data| data.insert_temp(wide, button.rect.width()));
-        if fits(ui) != fitted {
+        // Its width on a line of any length: what is left of this one may
+        // have broken its words.
+        let natural = (button.intrinsic_size()).map_or(button.rect.width(), |size| size.x);
+        ui.data_mut(|data| data.insert_temp(wide, natural));
+        if goes_past(left, natural) != moved {
             ui.ctx()
                 .request_discard("a control starts a line of its own");
         }
@@ -3466,6 +3602,13 @@ mod roster_tests {
             "type_over",
             "doors_context",
             "doors_width",
+            "rest_of_the_line",
+            "left_of_the_line",
+            "goes_past",
+            "button_width",
+            "combo_width",
+            "field_room",
+            "fold",
             "doors_hover",
             "open_door",
             "hold_working_notation",
@@ -7223,7 +7366,7 @@ fn working_notation(ui: &egui::Ui) -> crate::props::Notation {
 /// **A row whose words stay inside the region, whatever its `lead`
 /// takes**: `lead`'s controls, tops aligned, then `said` (a
 /// [`message`] or a [`sentence`]) beside them while it has half the row
-/// there, and on a line of its own, at the whole width, where it has not.
+/// there, and its floor ([`message_floor`]), and on a line of its own, at the whole width, where it has not.
 /// A sentence beside controls is laid out in what they leave it, and
 /// never under its floor, so without the second line a long control pushes
 /// it past the edge.
@@ -7236,7 +7379,8 @@ pub(crate) fn led<R>(
     let beside = egui::Layout::left_to_right(egui::Align::TOP).with_main_wrap(true);
     ui.allocate_ui_with_layout(row, beside, |ui| {
         lead(ui);
-        if ui.available_size_before_wrap().x < row.x / 2.0 {
+        let left = ui.available_size_before_wrap().x;
+        if left < row.x / 2.0 || left < message_floor(ui) {
             ui.end_row();
         }
         said(ui)
@@ -7248,14 +7392,8 @@ pub(crate) fn led<R>(
 /// left of the row starts a row of its own, and wraps where it is wider
 /// than a row.
 pub(crate) fn whole_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let wide = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER);
-    let room = ui.available_size_before_wrap().x - 2.0 * ui.spacing().button_padding.x;
-    if wide.size().x > room && ui.layout().is_horizontal() && ui.layout().main_wrap() {
-        ui.end_row();
-    }
+    let wide = button_width(ui, label);
+    place(ui, wide);
     ui.add(egui::Button::new(label).wrap())
 }
 
