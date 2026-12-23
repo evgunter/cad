@@ -38,4 +38,6 @@ Valid bodies are refused for it, which is why this is P1: the clear blades of `c
 - **Still refused, by the question's own reading:** the dips at 0.3 ε and 3 ε there, and the 0.7 ε and 0.3 ε bumps (`a_blade_that_hugs_the_floor_and_then_clears_it…`), each at the pair budget or the depth floor.
 - **An edge lying on the floor** has no side, and refuses `TangencyUnread` as before.
 
-**Left:** an edge along a curved face. The question reads the side against a plane separator alone, so its pair is refused as before.
+- **A real body it frees:** `a_minted_vertex_on_a_curved_face::a_difference_leaving_a_cusp_beside_a_tangent_box_builds` (census V-TANGENT, red at the three ε), whose planes are tangent to a cylinder at a vertex inside its corner.
+
+**On a curved face** the side is read off a cylinder, a sphere and a ring torus, where `ψ`, tier 3's residual and the chart's normal have one sign (`the_side_a_faces_sense_names_is_the_side_of_its_carrier`). **A cone's is not read:** tier 3's residual is the double cone's and `ψ` one nappe's, and inside the other nappe they are opposite. Its pair is refused as before.
