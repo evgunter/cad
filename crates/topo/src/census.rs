@@ -6044,7 +6044,7 @@ pub(crate) fn line_overlap<T: Decide>(body: &Body<T>, a: EdgeKey, b: EdgeKey, ba
 
 /// **Whether `edge` lies on `surface` over its whole span**, by the
 /// curve × surface reading a point-touch record is confirmed by
-/// ([`geom_brep::curve_face::cross`]); `false` where it does not read.
+/// ([`geom_brep::curve_face::cross()`]); `false` where it does not read.
 /// Beside [`curved_overlap`]: the coincidence tier 3 tells from an edge that
 /// only hugs a face (`crate::edge_in_corner`).
 pub(crate) fn edge_lies_on<T: geom_brep::ScalarLanes>(
