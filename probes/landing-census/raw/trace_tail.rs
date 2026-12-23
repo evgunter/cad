@@ -15,6 +15,7 @@ fn structural_at(line: u32, at: Stuck) -> Unpresented {
 pub(crate) type ExitKey = (FaceKey, FaceKey, &'static str, (&'static str, u32), (&'static str, u32));
 pub(crate) static EXITS: std::sync::Mutex<std::collections::BTreeMap<ExitKey, (u64, [f64; 8], [usize; 4])>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
+static NOTED: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
 fn exit_note(
     site: &'static str,
     x: &Piece<'_>,
@@ -29,11 +30,16 @@ fn exit_note(
         Err(Unpresented::Local(Some(_))) => "LocalAxis",
     };
     let (a, b) = read.map_or(("ok", "ok"), |(a, b)| (word(a), word(b)));
-    if let (Some((px, py)), true) = (read, site.starts_with("stuck")) {
+    if let Some((px, py)) = read {
         for (me, it, p, q) in [(x, y, px, py), (y, x, py, px)] {
-            if let Err(Unpresented::Structural(Stuck::Vertices(vs))) = p {
-                for &v in vs {
-                    corner_note(me, it, v, word(q));
+            let (vs, how) = match p {
+                Err(Unpresented::Structural(Stuck::Vertices(vs))) => (vs.clone(), "structural"),
+                Err(Unpresented::Local(_)) if me.local.vertices.len() == 1 && me.u.1 - me.u.0 < 1e-4 => (me.local.vertices.to_vec(), "local-deep"),
+                _ => continue,
+            };
+            for v in vs {
+                if NOTED.lock().is_ok_and(|mut n| n.insert(format!("{:?}{:?}{v:?}{site}{how}", me.face, it.face))) {
+                    corner_note(me, it, v, &format!("{} {site} {how}@{}", word(q), LAST_XY.get().0.max(LAST_XY.get().1)));
                 }
             }
         }

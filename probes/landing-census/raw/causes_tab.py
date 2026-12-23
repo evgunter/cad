@@ -54,6 +54,19 @@ SAY={
 'SEAM-ON-WALL':'a cylinder and a plane at a vertex of a seam on the wall','PINNED':'a loft\'s pinned joint at its collapsed side','BOX-DOC':'a round hole over a document box',
 'TIPS':'editor-core tangency unions; not traced','UNREAD-REFUSAL':'not known: the test does not print its refusal','SINGLE':'not one cause: tests whose exit matches no group'}
 LANE={'LEMON':'accepted into the merge as red; row a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1)','V-TANGENT':'carry lane, diagnosis','ARC-RETURN':'embedgate/arc-return lane (files the row)','RUNCUTS':'embedgate/arc-return lane, after ARC-RETURN','TIE-curve':'line-and-arc lane, next','JUNCTION':'PR 9827 (EMBED), aimed at it','V-THROUGH':'implementer lane, embedgate/pinned-two-face-pair','PINNED':'embedgate/pinned-two-face-pair','SPINDLE-RIM':'gate lane','TIE-tangent':'line-and-arc lane','LUNES':'EMBEDWALK','BALL-WALL':'runaway lane','TORUS-FITTED':'runaway lane is filing the row'}
+VT={1:('an edge leaving outside the other face\'s corner is asked for a tie','embedgate/a-tangency-outside-the-other-faces-corner-is-asked-for-a-tie'),
+2:('no tie is kept across a shared point key','embedgate/a-solid-whose-only-ties-are-shared-point-keys-gets-no-sides-reading-at-the-gate'),
+3:('two faces of one plane touching at a point',None),4:('the stuck check refuses before the tied-vertex proof is asked',None),
+5:('a face stuck at a corner of two shared arcs is refused at the root','embedchart/a-face-whose-both-shared-run-the-carrier-signs-is-still-typed-stuck-by-unsigned-against'),
+6:('the tied-vertex proof does not read a rim run on through two arcs',None),7:('a corner with a curved edge is read through a straight-sided stand-in',None),
+8:('no fact is kept for an edge leaving inside the other face\'s corner','in flight: embedgate/edge-in-a-corner'),9:('two faces overlapping in one tangent plane',None),
+10:('two walls in one tangent plane, each holding half the ruling they touch along',None),11:('two rims crossing in one plane, the walls leaving it on opposite sides',None),
+12:('two faces of one cylinder at a corner of 270 and 90 degrees',None),13:('the split floor is a share of the larger face\'s area',None),
+14:('a curved face\'s horn beside a shared edge','embedcorner/a-horn-on-a-curved-faces-chart-is-read-by-no-corner')}
+HUB='embedgate/fourteen-bodies-refused-where-two-faces-meet-at-one-vertex (P1, on embedgate/tangent-at-a-vertex)'
+def vt(c):
+    n=[int(x) for x in c[3:].split('+')]
+    return '; '.join(f'{i}: {VT[i][0]}' for i in n), HUB+''.join(f'; {i}: {VT[i][1]}' for i in n if VT[i][1])
 def st(row):
     if not row: return 'none'
     for ref in (('HEAD','origin/embedgate/merge-main','origin/main') if row.split('/')[1].startswith(('a-plane-horn-of-two','a-hole-cut')) else ('origin/main','HEAD'))+('origin/embedgate/merge-main','origin/embedgate/gate'):
@@ -74,9 +87,12 @@ S['sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row']='
 SHAPE={
 'JUNCTION-A':('a_curved_mate_with','a_tilted_rod_through','the_reorder_leg','the_fenced_poses','a_turn_a_microradian','every_reachable_crossing','a_rod_through_a_drum','every_op_on_a_cone_wall','the_unit_ball_and','a_rim_crossing_builds','in_two_loops','a_rod_off_the_axis','a_radial_hole','the_door_names_the_flipped_face','a_flipped_curved_face_of_the_transversal_union','a_transversal_pose_builds','a_loops_cut_beside','the_unions_ask_refuses','the_filed_turn_builds'),
 'V-THROUGH':('a_crescents_bodies_read_right','ellipse_rims_tangent_inside'),
+'VT 1':('a_plane_tangent_to_a_two_arc_holes',),'VT 1+2+3':('a_boolean_tangent_to_a_two_arc',),'VT 1+14':('a_tilted_dipping_round',),'VT 8':('a_difference_leaving_a_cusp_beside',),
+'VT 7+8':('review_4781_kiss',),'VT 7+8+9+10':('rims_crossing_on_tangent','no_body_at_the_crossing_rims'),'VT 4+7':('ellipse_rims_tangent_outside',),'VT 5+6':('two_slanted_rims_tangent','the_bodies_at_the_slanted'),
+'VT 11':('the_tangent_site_keeps',),'VT 12':('a_half_rods_rim',),'VT 13':('the_contact_recourse_is',),'CLEARED':('every_corner_patch_encodes',),'SINGLE':('a_box_along_an_inflection',),
 '_none':(),
 'JUNCTION-B':('a_rod_inside_the_tubes','a_plane_nearly_through','a_rod_across_the_tube','a_plane_at_45','a_general_pose_builds','the_spline_edge_placement','two_donuts_in','a_drum_against','a_ball_against_a_donut_carries','a_torus_operand_passes'),
-'JUNCTION-C':('a_split_through_a_hole_walls','a_plane_tangent_to_a_holes','a_boolean_tangent_to_a_holes'),
+'JUNCTION-C':('a_split_through_a_hole_walls','a_plane_tangent_to_a_holes','a_boolean_tangent_to_a_holes','a_far_stated_planes'),
 'CONE-APEX':('two_cones_through_one_apex_cross',),
 'CAP-CORNER':('a_trace_between_two_edges_in_one',),
 'JUNCTION-FREED':('a_rod_across_the_outer_equator',)}
@@ -87,7 +103,8 @@ m.ROW['JUNCTION-FREED']=('',None); m.ROW['CAP-CORNER']=('','embedcorner/a-plane-
 m.ROW['THIN-BORE']=('','embedwalk/a-bore-under-one-and-a-tenth-bands-spends-the-pair-budget')
 SAY['THIN-BORE']='a torus bore about one band wide: its cells are halved until the budget'
 m.ROW['STALL']=('','embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts')
-SAY.update({'STALL':'nothing new: main ends a distance reading after 256 idle cuts, so the search gives up','JUNCTION-A':'a curved face\'s corner where a shared spline edge runs straight on into one the pair does not share (unread face: cylinder 9, sphere 9, torus 2, cone 1)',
+m.ROW['CLEARED']=('',None)
+SAY.update({'CLEARED':'nothing: passes on the merged gate','STALL':'nothing new: main ends a distance reading after 256 idle cuts, so the search gives up','JUNCTION-A':'a curved face\'s corner where a shared spline edge runs straight on into one the pair does not share (unread face: cylinder 9, sphere 9, torus 2, cone 1)',
 'JUNCTION-B':'a torus face\'s corner between its own circle, shared, and an unshared section spline, at a decided angle',
 'JUNCTION-C':'a cap and a hole\'s wall that each pass one vertex twice, where the cut touches the rim',
 'JUNCTION-FREED':'nothing: passes with PR 9827','CAP-CORNER':'a plane cap\'s corner between two ellipse arcs that leave a vertex in one direction, at a vertex two caps share alone',
@@ -116,8 +133,9 @@ if __name__=='__main__':
     o=open('/home/user/cad/probes/landing-census/causes.tsv','w')
     o.write('cause\ttests\told gate: refused\told gate: no verdict\tmerged gate 85793e605a: rerun so far\trefused\tpass\tno verdict\ttraced to an exit\twhat the kernel cannot read\towning row\tin flight\ttests seen refusing a second way\ttheir second refusals\n')
     for c,v in sorted(C.items(),key=lambda z:-len(z[1])):
+        if c.startswith('VT '): SAY[c],vr=vt(c); m.ROW[c]=('',None); LANE.setdefault(c,'embedgate/tangent-at-a-vertex lane')
         a=[S.get(r[3]) for r,_ in v]; n=sum(nov(r) for r,_ in v)
-        L=[c,len(v),len(v)-n,n,sum(x is not None for x in a),a.count('FAIL'),a.count('PASS'),a.count('TIMEOUT'),sum(b=='exit' for _,b in v),SAY.get(c,'?'),st(m.ROW[c][1]),LANE.get(c,'none')]
+        L=[c,len(v),len(v)-n,n,sum(x is not None for x in a),a.count('FAIL'),a.count('PASS'),a.count('TIMEOUT'),sum(b=='exit' for _,b in v),SAY.get(c,'?'),(vr if c.startswith('VT ') else st(m.ROW[c][1])),LANE.get(c,'none')]
         z=[(r[3].split('::')[-1],second(r[3])) for r,_ in v]; z=[x for x in z if x[1]]; L+=[len(z),'; '.join(f'{a}: {b}' for a,b in z)]
         o.write('\t'.join(map(str,L))+'\n'); print(*L[:9],'|',L[10][:90],'|',L[11],'| second',L[12])
     o.close(); print(len(C),sum(map(len,C.values())))

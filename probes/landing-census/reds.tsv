@@ -75,8 +75,8 @@ b	BALL-WALL	slow set	sweep::all germ_sphere_no_crossings::a_ball_against_a_cone_
 b	BALL-WALL	slow set	sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in	default	51164647401	Budget/Decisions		
 b	BALL-WALL	slow set	sweep::all germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds	default	51164647401	Departure at Edge		
 b	BALL-WALL	slow set	sweep::all germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body	default	51164647401	runaway: still running at 5880 s		passes on main in 495 s
-b	BAND-CUT	slow set	sweep::all band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval	default	local	Departure	Plane Cylinder Circle	
-b	BAND-CUT	slow set	sweep::all band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval	default	local	Departure	Plane Cylinder Circle	
+b	BAND-CUT	slow set	sweep::all band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval	default	local	Departure	Plane Cylinder Circle	passes on the merged gate 85793e605a
+b	BAND-CUT	slow set	sweep::all band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval	default	local	Departure	Plane Cylinder Circle	passes on the merged gate 85793e605a
 b	BOX-DOC	slow set	editor-core::all witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named	default	p_f2	text only		
 b	COLLAPSED	other job	mesh trimmed::collapsed_rows::a_collapsed_side_walls_samples_stay_under_their_certificates	default (budget feature)	mesh budget meter, PR 9757 job 157665448311 and PR 9790 job 158131709802	Budget/Pairs		
 b	COLLAPSED	slow set	mesh trimmed::collapsed_rows::every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal	default	51164656613	Budget/Pairs	Nurbs Nurbs	
@@ -86,10 +86,10 @@ b	CONE-APEX	slow set	sweep::all a_cone_apex_meets_a_vertex::a_box_cornered_at_th
 b	CONE-APEX	slow set	sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	default	edge-in-a-corner lane, gate plus its branch with the new reading off	Departure at Vertex		never reached by the tip probes; reported by that lane 2026-12-23; causes.tsv has its traced cause where the census logged one
 b	CONE-APEX	slow set	sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings	default	local	Departure at Vertex	Cone Cone; Cone Cone Line	
 b	CONE-APEX	slow set	sweep::all a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	default	local	Departure at Edge	Cone Plane Line	
-b	CONE-APEX	slow set	sweep::all a_plane_near_a_needle_cones_apex::a_needle_cone_cut_off_its_apex_lands_its_closed_forms	default	local	Budget/Pairs	Cone Plane	
-b	CONE-APEX	slow set	sweep::all the_walk_cuts_where_its_cells_read::a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut	default	local	Budget/Pairs	Cone Plane	
+b	CONE-APEX	slow set	sweep::all a_plane_near_a_needle_cones_apex::a_needle_cone_cut_off_its_apex_lands_its_closed_forms	default	local	Budget/Pairs	Cone Plane	passes on the merged gate 85793e605a
+b	CONE-APEX	slow set	sweep::all the_walk_cuts_where_its_cells_read::a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut	default	local	Budget/Pairs	Cone Plane	passes on the merged gate 85793e605a
 b	FILLET-TURN	kernel job	sweep::all band_turn_overrun_fillet::a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own	1e-12	PR 9757 kernel job	Departure	Plane Cylinder Ellipse	
-b	FILLET-TURN	slow set	sweep::all a_split_through_a_wrap_edges_vertex::the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor	default	local	Departure at Edge	Cylinder Plane Ellipse	
+b	FILLET-TURN	slow set	sweep::all a_split_through_a_wrap_edges_vertex::the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor	default	local	Departure at Edge	Cylinder Plane Ellipse	passes on the merged gate 85793e605a
 b	FILLET-TURN	slow set	sweep::all band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form	default	local	Departure at Edge	Cylinder Plane Ellipse; Plane Cylinder Ellipse	
 b	FILLET-TURN	slow set	sweep::all band_turn_overrun_fillet_model::a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_at_interval_and_one_past_its_trim_is_clear	default	local	Departure at Edge	Plane Cylinder Circle	
 b	FILLET-TURN	slow set	sweep::all blend_recourse_followability::the_turn_recourse_builds_at_each_end_it_names	default	local	Departure at Edge	Plane Cylinder Ellipse	
@@ -110,7 +110,7 @@ b	HOLLOW-CONE	slow set	sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola:
 b	HOLLOW-CONE	slow set	sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola	default	local	Budget/Pairs	Plane Cone	
 b	HORN	kernel job	step-import::all a_smooth_join_imports_by_the_must_carry_rule::thin_tangent_joins_round_trip	1e-6	PR 9757 kernel job	Departure at Edge	Plane Plane Line	
 b	IN-BAND-OFF-EDGE	kernel job	sweep::all a_tangent_joint_on_near_concentric_carriers::a_cusp_whose_walls_part_definitely_builds_legal	default/1e-6/1e-12	PR 9757 kernel job	Budget/Pairs		
-b	IN-BAND-OFF-EDGE	slow set	sweep::all self_intersection_proves_injectivity::a_flat_cone_on_its_base_is_never_told_it_crosses	default	(probe-c)	Budget/Pairs	Cone Plane	
+b	IN-BAND-OFF-EDGE	slow set	sweep::all self_intersection_proves_injectivity::a_flat_cone_on_its_base_is_never_told_it_crosses	default	(probe-c)	Budget/Pairs	Cone Plane	passes on the merged gate 85793e605a
 b	JUNCTION	slow set	sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep	default	local	Departure at Edge	Sphere Cylinder Nurbs	
 b	JUNCTION	slow set	sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loops_cut_beside_a_first_pass_section_builds	default	edge-in-a-corner lane, gate plus its branch with the new reading off	Departure at Edge		never reached by the tip probes; reported by that lane 2026-12-23; causes.tsv has its traced cause where the census logged one
 b	JUNCTION	slow set	sweep::all a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume	default	51164641930	EmbeddingUncertified	Cylinder Cylinder Nurbs	
@@ -144,7 +144,7 @@ b	JUNCTION	slow set	sweep::all verbs_germarms2::the_fenced_poses_keep_their_own_
 b	KISS-VOID	slow set	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes	default	local	Budget/Pairs	Cylinder Cylinder	
 b	KISS-VOID	slow set	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose	default	local	Budget/Pairs	Cylinder Cylinder	
 b	KISS-VOID	slow set	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_turned	default	local	Budget/Pairs	Cylinder Cylinder	
-b	LUNE-ELLIPSE	slow set	sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses	default	local	Departure at Edge	Cylinder Cylinder Ellipse	
+b	LUNE-ELLIPSE	slow set	sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses	default	local	Departure at Edge	Cylinder Cylinder Ellipse	passes on the merged gate 85793e605a
 b	LUNE-ELLIPSE	slow set	sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it	default	local	no verdict in 600 s		refusal not reached; green on main
 b	LUNE-ELLIPSE	slow set	sweep::all bisector_nodes::a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it	default	local	Departure at Edge	Cylinder Cylinder Ellipse	
 b	LUNES	kernel job	sweep::all seam_siblings_flipped_together::a_chain_of_three_siblings_reads_one_side	default/1e-6/1e-12	PR 9757 kernel job	Budget/Pairs		
@@ -210,7 +210,7 @@ b	SINGLE	slow set	mesh::all reach_probes::ringed_curved_faces_that_still_refuse_
 b	SINGLE	slow set	sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling	default	local	EmbeddingUncertified	Cylinder Plane	
 b	SINGLE	slow set	sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair	default	edge-in-a-corner lane, gate plus its branch with the new reading off	Uncertified		never reached by the tip probes; reported by that lane 2026-12-23; causes.tsv has its traced cause where the census logged one
 b	SINGLE	slow set	sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_trimmed_ball_crossing_the_cut_face_is_read_by_its_radical_plane	default	local	Departure at Edge	Sphere Sphere Circle	
-b	SINGLE	slow set	sweep::all a_reflex_corner_on_a_cells_side::the_notched_half_donut_is_embedded_at_f64	default	PR 9689 slow job 156425260544 (0144d487a7)			never reached by the tip probes; dropped from this table by mistake until 2026-12-23
+b	SINGLE	slow set	sweep::all a_reflex_corner_on_a_cells_side::the_notched_half_donut_is_embedded_at_f64	default	PR 9689 slow job 156425260544 (0144d487a7)			never reached by the tip probes; dropped from this table by mistake until 2026-12-23; passes on the merged gate 85793e605a
 b	SINGLE	slow set	sweep::all band_closed_mixed_chain_shapes::rounded_outlines_at_their_limits_chamfer_whole	default	local	Budget/Decisions	Plane Cylinder	
 b	SINGLE	slow set	sweep::all reach_split_gate_azimuth::every_cut_clear_of_a_partial_turn_sphere_face_splits	default	51201660450	Departure		
 b	SINGLE	slow set	sweep::all review_cleave_wrongarc::planes_through_a_seam_cap_corner_chord_inside_each_wall_face	default	51201660450	Uncertified at Vertex	Plane Plane	
@@ -234,7 +234,7 @@ b	SPLINE-CUSP	slow set	editor-core::all m10_2_measure::a_cusp_loft_document_gath
 b	SPLINE-CUSP	slow set	sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged	default	local	SecondOrder at Edge	Nurbs Nurbs Nurbs	
 b	SPLINE-CUSP	slow set	sweep::all a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged	default	local	Budget/Pairs	Nurbs Nurbs	
 b	SPLINE-CUSP	slow set	sweep::all band_subdivided_side_walls::lofted_continuation_walls_carry_one_key_per_segment	default	local	no verdict in 600 s		refusal not reached; green on main
-b	SPLINE-CUSP	slow set	sweep::all m6_loft_body::the_cut_loft_builds_and_takes_the_cutters_part	default	51164647401	Budget/Pairs		
+b	SPLINE-CUSP	slow set	sweep::all m6_loft_body::the_cut_loft_builds_and_takes_the_cutters_part	default	51164647401	Budget/Pairs		passes on the merged gate 85793e605a
 b	STALL	kernel job	sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row	1e-6	PR 9757 kernel job	Budget/Pairs	Plane Spindle	on the merged gate red at the default eps too, Budget/WitnessCells(4096), from PR 9669: embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1), accepted into the merge as red
 b	STALL	other job	demo-tour::all loft_junctions::tests::the_coils_junctions_are_shared_rows_of_their_class	default (merged gate)	PR 9894 demos job 158300828346	BandGap		main's stall stop (PR 9669): the orchestrator confirmed two of the three coils by switching it off; the third is placed by its refusal only
 b	STALL	other job	demo-tour::all projectbox::tests::the_coils_volume_gap_converges_at_least_at_second_order	default (merged gate)	PR 9894 demos job 158300828346	BandGap		main's stall stop (PR 9669): the orchestrator confirmed two of the three coils by switching it off; the third is placed by its refusal only
@@ -338,7 +338,7 @@ b	V-TANGENT	kernel job	sweep::all an_arc_tangent_at_a_boolean_vertex::a_tilted_d
 b	V-TANGENT	slow set	sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_inside_build_every_op	default	edge-in-a-corner lane, gate plus its branch with the new reading off	Uncertified		never reached by the tip probes; reported by that lane 2026-12-23; causes.tsv has its traced cause where the census logged one
 b	V-TANGENT	slow set	sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_outside_build_every_op	default	local	EmbeddingUncertified	Cylinder Cylinder	
 b	V-TANGENT	slow set	sweep::all contact_edge_must_carry::the_contact_recourse_is_followable_at_each_site_kind	default	local	Departure	Plane Sphere	
-b	V-TANGENT	slow set	sweep::all corner_patch_chart_poles::every_corner_patch_encodes_its_side_and_holds_no_pole_off_a_vertex	default	local	Departure at Vertex	Plane Sphere	
+b	V-TANGENT	slow set	sweep::all corner_patch_chart_poles::every_corner_patch_encodes_its_side_and_holds_no_pole_off_a_vertex	default	local	Departure at Vertex	Plane Sphere	passes on the merged gate 85793e605a
 b	V-TANGENT	slow set	sweep::all rest_zip_admission::the_tangent_site_keeps_building_pure_contacts	default	51201660450	Uncertified at Vertex	Cylinder Cylinder	
 b	V-TANGENT	slow set	sweep::all review_4781_r1_probes::review_4781_kiss_with_overlap	default	51201660450	Departure at Vertex	Plane Plane	
 b	V-TANGENT	slow set	sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses	default	(probe-c)	Departure at Vertex	Cylinder Cylinder	
@@ -404,7 +404,7 @@ d		slow set	editor-core::all a_cut_through_a_conventional_vertex_reads_its_edge:
 d		slow set	editor-core::all a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair	default	51186290472, 51201667754	runner lost at about 630 s		killed with three others when the runner died; settled by running it alone
 d		slow set	editor-core::all a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal	default	51186290472, 51201667754	runner lost at about 630 s		killed with three others when the runner died; settled by running it alone
 d		slow set	editor-core::all e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers	default	51186290472, 51201667754	runner lost at about 630 s		killed with three others when the runner died; settled by running it alone
-d		slow set	sweep::all a_carried_face_pair_hides_no_crossing::a_crossing_of_a_carried_face_with_a_new_one_refuses	default	local	text only		a gate-only test refused MixedDihedral by tier 3 before the gate; settled by main's MixedDihedral change
+d		slow set	sweep::all a_carried_face_pair_hides_no_crossing::a_crossing_of_a_carried_face_with_a_new_one_refuses	default	local	text only		a gate-only test refused MixedDihedral by tier 3 before the gate; settled by main's MixedDihedral change; passes on the merged gate 85793e605a
 d		slow set	sweep::all a_closed_conic_in_the_partners_face::a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends	default	local	EmbeddingUncertified	Cylinder Cylinder Line	refused exactly as the nested kiss is (Cylinder/Cylinder across a line, no separator); settled by reading its crescent, void or material
 d		slow set	sweep::all rest_zip_admission::the_reflex_site_off_the_pins_poses_never_ships_the_overlap_twice	default	51201656878	BoundaryMeetsItself		the gate reads BoundaryMeetsItself with a witness; settled by locating the witness on the body main ships
 d		slow set	sweep::all review_4831_probes::p10_the_sliver_family	default	51201656878	text only		refused where the row pins a build near the nested kiss; the finding was not read

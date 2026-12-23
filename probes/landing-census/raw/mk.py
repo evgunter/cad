@@ -84,6 +84,11 @@ for r in rows:
         r[1]='STALL'; r[8]='on the merged gate red at the default eps too, Budget/WitnessCells(4096), from PR 9669: embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1), accepted into the merge as red'
 for l in ('a_cut_through_a_conventional_vertex_reads_its_edge::a_cut_through_the_circles_vertex_names_as_one_a_hair_beside_it','a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair','a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal','e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers'):
     rows.append(['d','','slow set','editor-core::all '+l,'default','51186290472, 51201667754','runner lost at about 630 s','','killed with three others when the runner died; settled by running it alone'])
+MG={}
+for p in ('sm.jsonl','su.jsonl'):
+    for l in open(p): x=json.loads(l); MG[x[0]]=x[1]
+for r in rows:
+    if r[0] in 'bd' and MG.get(r[3])=='PASS' and 'default' in r[4]: r[8]=(r[8]+'; ' if r[8] else '')+'passes on the merged gate 85793e605a'
 if __name__=='__main__':
     print(collections.Counter((r[2],r[0]) for r in rows),len(rows))
     C=collections.Counter(r[1] for r in rows if r[0]=='b')
