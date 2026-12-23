@@ -3487,11 +3487,14 @@ impl eframe::App for ViewerApp {
     /// longer there ([`crate::pane::hold::judge`]). The last reads the
     /// pointer's events alone and the others the Escape key's, so only the
     /// order of those matters: the repeats go before the question looks.
+    /// Then, over what is left, where the keyboard goes on from a field
+    /// Enter or Escape left ([`crate::widgets::tabbing`]).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::widgets::escape::between_frames(ctx);
         crate::widgets::escape::drop_repeats(ctx, raw_input);
         self.escape_the_question(ctx, raw_input);
         crate::pane::hold::judge(ctx, raw_input);
+        crate::widgets::tabbing::between_frames(ctx, raw_input);
     }
 
     /// Runs before each [`Self::ui`], and alone while the window is

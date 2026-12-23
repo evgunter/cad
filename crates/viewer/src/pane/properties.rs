@@ -1300,7 +1300,7 @@ impl ViewerBehavior<'_> {
                     // and its words, so an expression has the rest.
                     let mut after = Vec::new();
                     if row.structural {
-                        after.push("structural".to_owned());
+                        after.push(WHOLE_NUMBER.to_owned());
                     }
                     // A range state's cell is budgeted while a reading
                     // stands for the field, so the field gives it room
@@ -1319,7 +1319,7 @@ impl ViewerBehavior<'_> {
                         ui.horizontal(|ui| self.range_state_ui(ui, node, row, ""));
                         ui.horizontal(|ui| self.offer_doors(ui, node, &[(row, "")]));
                         if row.structural {
-                            ui.weak("structural");
+                            ui.weak(WHOLE_NUMBER);
                         }
                     });
                 });
@@ -2165,6 +2165,9 @@ impl ViewerBehavior<'_> {
         }
     }
 }
+
+/// What the row of a count says beside its field: what it takes.
+const WHOLE_NUMBER: &str = "whole number";
 
 /// **An assertion's bound shape row**: the shapes its claim can take
 /// ([`crate::combine::shape_choices`]), the one it has chosen. Answers

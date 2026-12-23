@@ -43,7 +43,8 @@
 //! under; and [`text_in_the_field`], which answers what is typed in the
 //! focused value field and nowhere else, with `untaken_slot`, which names
 //! where that text is kept.
-//! Every read of Escape is [`escape`]'s.
+//! Every read of Escape is [`escape`]'s, and where the keyboard goes on
+//! from a field it left is [`tabbing`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
 //! `DragValue` to session operations, and the whole reason a dragged
@@ -53,6 +54,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 pub(crate) mod escape;
+pub(crate) mod tabbing;
 
 use eframe::egui;
 use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};

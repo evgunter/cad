@@ -417,6 +417,7 @@ changes the rule above.
 | `pane::viewport` | the viewport pane |
 | `widgets` | the helpers over `egui::Ui` that the panes share |
 | `widgets::escape` | every read of the Escape key |
+| `widgets::tabbing` | where the keyboard goes on from a field that Enter or Escape left |
 | `gpu` | the wgpu viewport renderer |
 
 `session` is a driver and also the parent of the vocabularies below, so
@@ -769,6 +770,15 @@ for the same reason.
 none.** A button that takes itself away lets go of it, and one that
 arrives, or comes to stand in another's place, does not get it: a change
 of selection leaves it on no button of what is selected now.
+
+**A field is another case: the keyboard goes on from it.** Enter on a
+value field that Tab has just reached opens it, its text selected, and
+the Enter that lands a value leaves the keyboard on nothing, where the
+window's own keys are heard. Tab then goes on from that field, and
+Shift+Tab back from it, until the pointer is pressed. `widgets::tabbing`
+is the one place, for every text field in the window. The size that a
+node is inserted at has the keyboard at once, whether or not the node
+built (`Drafts::creation_landed`).
 
 **Where a MESSAGE wraps** is a question about its region. So one home
 answers it, `widgets::message` with `widgets::message_link` and

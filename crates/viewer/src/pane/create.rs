@@ -700,6 +700,8 @@ pub(crate) fn picks_line_ui(
 /// taken out of `edits` and answered, the field's commit. A field never
 /// typed in commits nothing. Its text is `width` wide. Answers with the
 /// commit whether the caret entered the field, by a click, a drag or Tab.
+/// It holds a value, so a key that reaches it selects its text
+/// ([`crate::widgets::tabbing::holds_a_value`]).
 fn buffered_field<K: PartialEq>(
     ui: &mut egui::Ui,
     edits: &mut Vec<Buffered<K>>,
@@ -717,6 +719,7 @@ fn buffered_field<K: PartialEq>(
         None => shown.clone(),
     };
     let field = ui.add(egui::TextEdit::singleline(&mut text).desired_width(width));
+    crate::widgets::tabbing::holds_a_value(&field);
     let field = match hover {
         Some(hover) => field.on_hover_text(hover),
         None => field,
