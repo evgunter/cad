@@ -508,8 +508,8 @@ pub(crate) mod metric {
     }
 
     impl<T> From<Reading<T>> for ConeReading<T> {
-        fn from(rd: Reading<T>) -> Self {
-            Self::Every(rd)
+        fn from(rd: Reading<T>) -> ConeReading<T> {
+            ConeReading::Every(rd)
         }
     }
 
@@ -7117,7 +7117,7 @@ mod tests {
     /// `1.6·zero` under the same plane through the point, past the
     /// escalation threshold: read about the point alone it decides
     /// `Out`, a reading a band-sized move flips. Over the corner's own
-    /// distance ([`Cone::reading`]) it reads nothing; `2.6·zero` under the
+    /// distance ([`ConeReading::ByApexes`]) it reads nothing; `2.6·zero` under the
     /// point it decides `Out`, where over twice the distance it would
     /// not.
     #[test]

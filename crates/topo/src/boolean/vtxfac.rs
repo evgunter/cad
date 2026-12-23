@@ -5159,7 +5159,7 @@ mod tests {
         let dir = (mid + n * rise).normalize();
         let down = (mid * rise - n).normalize();
         let size = geom_core::Size::fixture(1.0);
-        let arc = geom::Curve3::circle(o + down, down.cross(dir), size, -down);
+        let arc = geom::Curve3::circle(o + down, dir.cross(down), size, -down);
         assert!(
             (arc.deriv(0.0) - dir).norm() < 1e-12,
             "it leaves along `dir`"
@@ -5543,7 +5543,7 @@ mod tests {
 
     /// **A gathered cone decides an edge's side where its far end's true
     /// side clears the band, and that side**, charged the distance between
-    /// the vertex and the partner once ([`crate::link::Cone::reading`]).
+    /// the vertex and the partner once ([`crate::link::metric::ConeReading`]).
     /// The negative octant's corner stands `d` off the vertex (1e-8 or
     /// 3e-8) along `x` or along `z`, on the vertex's keys: behind
     /// its face through that axis or in front of it. The vertex's edge, a

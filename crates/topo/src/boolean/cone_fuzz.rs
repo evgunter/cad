@@ -2521,7 +2521,7 @@ fn check_touched(what: &str, band: Band, rng: &mut Rng, family: &mut Family) -> 
 /// band**: `cone`, its corner at `at`, read for each probe edge from the
 /// origin against the exact reading of the cone at `at`, and by probes
 /// at heights of a few bands over its faces' planes there. An `On` may
-/// read the tie wider than the band ([`Cone::reading`]).
+/// read the distance between the two wider than the band.
 fn check_offset(
     what: &str,
     cone: &[Sector],
