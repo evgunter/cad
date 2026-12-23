@@ -14,9 +14,10 @@
 //! `ok`.
 //!
 //! No cell refuses at the extrude at 1e-9: a frame's own rounding is
-//! zero at an enclosure scalar (its axes are unit and square by type), so
-//! the `l = 50, b = 1e-4` cells, whose wall radius is `6.25e4` m, spend
-//! none of the pcurve certificate's envelope on `u_ref·u_ref − 1`.
+//! zero at an enclosure scalar, whose frame encloses the rotation it
+//! holds, so the `l = 50, b = 1e-4` cells, whose wall radius is
+//! `6.25e4` m, spend none of the pcurve certificate's envelope on
+//! `u_ref·u_ref − 1`.
 //!
 //! At 1e-12 the `off = 600, l = 0.1, b = 1e-4` cell passes validation:
 //! the arc and its neighbour's crossing is their shared vertex, which
