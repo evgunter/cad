@@ -580,7 +580,10 @@ mod driven {
         let mut d = boss_on_a_plate("review-keyboard-next");
         for (from, button) in [
             ("Extrude 2", "Delete"),
-            ("Extrude 2", "Add to the product"),
+            (
+                "Extrude 2",
+                "Place Extrude 2 into the world and add to the product",
+            ),
             ("Profile 2", "Extrude"),
             ("Profile 2", "Remove loop"),
             ("Profile 2", "Add circle loop"),
