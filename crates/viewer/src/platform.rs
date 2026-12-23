@@ -103,6 +103,27 @@ impl ChooserBackend {
     }
 }
 
+/// Whether this build has folders for a document and its parts to sit
+/// in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Folders {
+    /// A filesystem.
+    OnDisk,
+    /// None: the browser build, whose files are handed over
+    /// ([`crate::page`]).
+    None,
+}
+
+/// This build's [`Folders`].
+#[must_use]
+pub const fn folders() -> Folders {
+    if cfg!(target_family = "wasm") {
+        Folders::None
+    } else {
+        Folders::OnDisk
+    }
+}
+
 /// The directory this project keeps user files in.
 const PREFS_DIR: &str = "pncad";
 /// The preferences file's name inside it.
@@ -146,13 +167,10 @@ pub fn chooser_backend_of(zenity: Zenity, bus: SessionBus) -> ChooserBackend {
 /// once; everything downstream reads the stored value.
 pub fn chooser_backend() -> ChooserBackend {
     if cfg!(target_family = "wasm") {
-        // The browser build links no `rfd` at all (its wasm backend
-        // offers only the async dialog; see `viewer`'s Cargo.toml),
-        // so this is the CONFIDENT arm in the strongest possible
-        // sense: there is not merely no backend, there is no dialog
-        // code. Saying `Absent` is what disables Open…/Save… with
-        // their reason showing, which is #1097's whole lesson — a
-        // door that cannot open must not answer a click with silence.
+        // The browser build links no `rfd` (its wasm backend offers
+        // only the async dialog; see `viewer`'s Cargo.toml). Its Open…
+        // and Save As… go through the page ([`crate::page`]), which
+        // the toolbar asks ahead of this verdict.
         ChooserBackend::Absent
     } else if cfg!(target_os = "linux") {
         chooser_backend_of(zenity_on_path(), session_bus_hinted())
