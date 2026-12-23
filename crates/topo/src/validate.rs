@@ -13118,7 +13118,11 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 } else {
                     carry.asked(&faces)
                 };
-                solid_embedding_finding(&geometric, faces, asked, band)
+                // A crossing and a refusal alike refuse the body, so the
+                // question only checks it.
+                geom_core::scope::checking(|| {
+                    solid_embedding_finding(&geometric, faces, asked, band)
+                })
             })
             .collect();
         if findings.is_empty() {
