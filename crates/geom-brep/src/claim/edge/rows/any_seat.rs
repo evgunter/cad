@@ -98,6 +98,64 @@ fn a_cut_past_the_zero_down_a_cone_is_not_together_with_its_rim() {
     );
 }
 
+/// The polynomial curve with these coefficients, a row for each power from
+/// the constant up, over `[0, 1]`.
+fn polynomial<const N: usize>(powers: [[f64; 3]; N]) -> Edge {
+    let choose = |n: usize, k: usize| (0..k).fold(1.0, |f, i| f * (n - i) as f64 / (i + 1) as f64);
+    let control = |j: usize| {
+        let mut at = [0.0; 3];
+        for (k, row) in powers.iter().enumerate().take(j + 1) {
+            let share = choose(j, k) / choose(N - 1, k);
+            for (sum, term) in at.iter_mut().zip(row) {
+                *sum += share * term;
+            }
+        }
+        Point3::new(at[0], at[1], at[2])
+    };
+    net(
+        [vec![0.0; N], vec![1.0; N]].concat(),
+        (0..N).map(control).collect(),
+    )
+}
+
+/// **What stands off a side's other way does so from the edge**: a curve
+/// down the same cone runs under the rim by a depth of height, `√2` times
+/// that along the cone, and then climbs past the band.
+#[test]
+fn a_curve_under_a_cones_rim_first_is_not_above_it() {
+    let (up, out) = (Vec3::unit_z(), Vec3::unit_x());
+    let rim = edge(
+        Curve3::circle(Point3::origin(), up, Size::fixture(1.0), out),
+        1.0,
+    );
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), -up, out),
+        half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
+    };
+    // `(1 − h, 0.03·t)` in radius and azimuth, at the height
+    // `h = c·t⁴·(t − 0.6)`, lowest at 0.48.
+    let read_under = |deep: f64| {
+        let c = deep * ZERO / (0.48f64.powi(4) * 0.12);
+        let l = 0.03f64;
+        let curve = polynomial([
+            [1.0, 0.0, 0.0],
+            [0.0, l, 0.0],
+            [-l.powi(2) / 2.0, 0.0, 0.0],
+            [0.0, -l.powi(3) / 6.0, 0.0],
+            [l.powi(4) / 24.0 + 0.6 * c, 0.0, -0.6 * c],
+            [-c, l.powi(5) / 120.0, c],
+        ]);
+        read_on(&cone, (out + up).normalize(), &curve, &rim)
+    };
+    let shallow = read_under(0.6);
+    assert!(
+        matches!(&shallow, Ok(EdgeSide::Clear(c)) if c.side() == NonzeroSign::Positive),
+        "{shallow:?}"
+    );
+    let deep = read_under(0.9);
+    assert!(matches!(deep, Err(EdgeSideRefusal::InBand(_))), "{deep:?}");
+}
+
 /// **The wall is square to the face at the point alone**: on the saddle
 /// `z = kxy` a curve leaves the x axis up the face, while the wall `y = 0`
 /// reads only its `y`.
@@ -231,21 +289,15 @@ fn a_face_that_turns_past_the_wall_reads_no_false_side() {
 fn a_wall_the_face_has_turned_past_is_refused() {
     // `v = c·x⁵`: y = c·(x⁵/2 − x⁶), z = c·x⁶.
     let c = 57.6 * ZERO;
-    let choose = |n: u32, k: u32| (0..k).fold(1.0, |f, i| f * f64::from(n - i) / f64::from(i + 1));
-    let share = |j: u32, power: u32| {
-        if j < power {
-            0.0
-        } else {
-            choose(j, power) / choose(6, power)
-        }
-    };
-    let points = (0..=6)
-        .map(|j| {
-            let (fifth, sixth) = (c * share(j, 5), c * share(j, 6));
-            Point3::new(share(j, 1), fifth / 2.0 - sixth, sixth)
-        })
-        .collect();
-    let curve = net([vec![0.0; 7], vec![1.0; 7]].concat(), points);
+    let curve = polynomial([
+        [0.0; 3],
+        [1.0, 0.0, 0.0],
+        [0.0; 3],
+        [0.0; 3],
+        [0.0; 3],
+        [0.0, c / 2.0, 0.0],
+        [0.0, -c, c],
+    ]);
     let twisted = ruled([
         Point3::origin(),
         Point3::new(0.0, 0.5, 0.0),

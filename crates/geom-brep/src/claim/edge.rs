@@ -72,7 +72,7 @@ use geom_core::{
 use super::{AllOnSideOrZero, SomeNonzero, at_least};
 use crate::curve_face::carrier_distance::{
     Departed, DepartureRefusal, bend_over, departed, distance, half_length, most_off_both,
-    most_the_other_way, off_the_other_way, piece_curl, reach, signed_range, speeds_over, walls,
+    off_the_other_way, piece_curl, reach, signed_range, speeds_over, walls,
 };
 use crate::curve_pair::{Span, SpanEnd};
 use crate::extent::Reach;
@@ -791,13 +791,16 @@ fn against_wall<T: crate::ScalarLanes>(
         return Err(Unread::Wall.into());
     };
     let (near, far) = on.outward();
-    let from_edge = |run| most_off_both([&values, &across], &on.carrier, run, band);
+    let from_edge = |run, side| most_off_both([&values, &across], &on.carrier, run, side, band);
     // The whole part beside the edge first: the crossings are read against
     // the whole carrier, and refuse where it leaves the wall past the part.
-    let all = from_edge(on.params);
+    let all = from_edge(on.params, None);
     if let Ok(most) = all
         && at_least(band.zero_width().at(), most)
     {
+        // The part is cut where a station of it is past the other's end, and
+        // this shows it goes no further between two. No pose is known that
+        // shows it: the edge would turn back within the band's zero.
         read.beside_to(far, None)?;
         let found = together(most, band)?;
         return Ok(Walked::Read { upto, found });
@@ -823,13 +826,11 @@ fn against_wall<T: crate::ScalarLanes>(
     let off = |t| distance(&values, on.carrier.eval(t)).map(|(off, _, _)| off);
     // The stretch from `start` stands on one side throughout, so any point
     // of it past the band is known: the first, halving, the wall is square
-    // up to. Where it is not square up to `start` it is up to none.
+    // up to. `start` may be past the band itself, so the halvings are
+    // counted.
     let past = |t| off(t).is_some_and(|off| at_least(off.abs(), band.escalate_width().at()));
     let mut halvings = 0;
     while let Err(why) = read.beside_to(at, Some(sided)) {
-        if halvings == 0 {
-            read.beside_to(start, Some(sided))?;
-        }
         at = geom::mid_param(start, at);
         halvings += 1;
         if halvings > HALVINGS || !past(at) {
@@ -844,14 +845,13 @@ fn against_wall<T: crate::ScalarLanes>(
         Sign::Negative => NonzeroSign::Negative,
         Sign::Zero => return Err(Unread::Budget.into()),
     };
-    // What stands off the wall the other way before the stretch.
+    // What stands off the edge the other way before the stretch.
     if !start.same_value(near) {
         let run = ascending((near, start));
-        let off = most_the_other_way(&values, &on.carrier, run, above, band)
-            .map_err(|_| Unread::Budget)?;
-        if !at_least(T::Value::zero(), off) {
-            one_sided(from_edge(run).map_err(|_| Unread::Budget)?, band)?;
-        }
+        one_sided(
+            from_edge(run, Some(above)).map_err(|_| Unread::Budget)?,
+            band,
+        )?;
     }
     Ok(Walked::Read {
         upto,

@@ -936,7 +936,7 @@ pub(crate) fn one_sided_run<T: Decide<Value = T>>(
 /// # Errors
 ///
 /// [`DepartureRefusal`], as [`one_sided_run`]'s where nothing was read.
-pub(crate) fn most_the_other_way<T: Decide<Value = T>>(
+fn most_the_other_way<T: Decide<Value = T>>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     run: (T, T),
@@ -949,7 +949,8 @@ pub(crate) fn most_the_other_way<T: Decide<Value = T>>(
 }
 
 /// The most the run stands off the curve two surfaces square to each other
-/// meet in ([`walls`]), read as [`most_the_other_way`] reads.
+/// meet in ([`walls`]), read as [`most_the_other_way`] reads: of the points
+/// that stand off the first the other way of `side`, where one is given.
 ///
 /// # Errors
 ///
@@ -958,10 +959,18 @@ pub(crate) fn most_off_both<T: Decide<Value = T>>(
     walls: [&geom::Surface<T>; 2],
     carrier: &geom::Curve3<T>,
     run: (T, T),
+    side: Option<NonzeroSign>,
     band: Band,
 ) -> Result<T, DepartureRefusal> {
-    most_over(walls, carrier, run, band, |ranges| {
-        let [a, b] = ranges.map(|(lo, hi)| lo.abs().max(hi.abs()));
+    most_over(walls, carrier, run, band, |[own, across]| {
+        let a = match side {
+            Some(side) => -off_the_other_way(side, own),
+            None => own.0.abs().max(own.1.abs()),
+        };
+        if side.is_some() && at_least(T::zero(), a) {
+            return T::zero();
+        }
+        let b = across.0.abs().max(across.1.abs());
         (a.powi(2) + b.powi(2)).sqrt()
     })
 }
