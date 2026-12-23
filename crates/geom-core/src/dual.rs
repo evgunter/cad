@@ -832,15 +832,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         self.value
     }
 
-    /// Mapped: a dual is the one scalar that is not its own value
+    /// Projected: a dual is the one scalar that is not its own value
     /// channel, so its view is a copy.
     fn view<F: crate::value_view::OverScalar>(
         x: &F::At<Self>,
     ) -> crate::value_view::ValueView<'_, F::At<T>> {
-        crate::value_view::ValueView::Stripped(F::map(
-            x,
-            crate::lift::Tangentless(|d: Self| d.value),
-        ))
+        crate::value_view::ValueView::Stripped(F::projected::<Self>(x))
     }
 
     /// **Nothing**: a dual never certifies (DL1), so a dual body
@@ -887,6 +884,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     fn from_computed(x: f64) -> Self {
         // from_computed: scalar — Dual's impl forwards to its base scalar's
         Self::still(T::from_computed(x))
+    }
+
+    /// `T`'s place with a ZERO tangent: a place is one number for the
+    /// whole run, so it moves with nothing.
+    fn from_place(x: f64) -> Self {
+        Self::still(T::from_place(x))
     }
 
     /// The value channel's: a sentence tells no tangent.
@@ -1386,6 +1389,17 @@ where
     }
 }
 
+/// **A dual's value part is not asked** by the read door
+/// (`crate::sym::LaneBox`): a decision of `Sym<Dual<_>>` reads its value
+/// and the identity test. So `Sym<Dual<Interval>>` over a box decides a
+/// margin its value leaves undecided without the door, where
+/// `Sym<Interval>` would read the margin's expression.
+impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
+    fn over_a_box(self) -> Option<crate::Interval> {
+        None
+    }
+}
+
 /// **The bracket is the value channel; the tangent is not in it.**
 ///
 /// A dual has [`Bounds`] and never certifies (DUAL-DESIGN DL1: "A Dual
@@ -1454,10 +1468,10 @@ where
 ///
 /// # On the spelling
 ///
-/// `Self: Real` (the supertrait, which for a dual means
+/// `Self: SpanLocate` (the supertrait, which for a dual means
 /// `T: KinkJacobian`) plus a **sole** `Bounds` on the base scalar, rather
 /// than the file's usual `T: X + KinkJacobian`. It says the obligation
-/// directly: a dual brackets iff it is a `Real` over a bracket-carrying
+/// directly: a dual brackets iff it is a kernel scalar over a bracket-carrying
 /// scalar.
 ///
 /// It is **not** thereby "satisfied by construction": in the equivalent
@@ -1470,9 +1484,13 @@ where
 // directly; the gate's KNOWN GAP 2 sanctions this exact spelling
 impl<T, D> Bounds for Dual<T, D>
 where
-    Self: Real,
+    Self: crate::spline::SpanLocate,
     T: Bounds,
 {
+    fn ends(self) -> Option<crate::Ends> {
+        self.value.ends()
+    }
+
     fn lo(self) -> f64 {
         self.value.lo()
     }
@@ -1538,6 +1556,20 @@ mod tests {
         let c = t.clip_to(0.5, 1.0);
         assert_eq!((Bounds::lo(c.value), Bounds::hi(c.value)), (0.5, 0.8));
         assert_eq!((Bounds::lo(c.deriv), Bounds::hi(c.deriv)), (1.0, 1.0));
+    }
+    /// **A place at a dual moves with nothing**: `from_place`'s tangent is
+    /// zero in every slot and its value is the number, at a dual over
+    /// `f64` and over `Interval` (`pcurve_cache::spline_incidence`'s cut
+    /// point is stepped under `T: Decide`, which a dual meets). Red where
+    /// a place is seeded or carries any tangent.
+    #[test]
+    fn a_place_at_a_dual_has_a_zero_tangent() {
+        use crate::{Bounds, Interval};
+        let p = <Dual<f64, f64> as Real>::from_place(0.5);
+        assert_eq!((p.value, p.deriv), (0.5, 0.0));
+        let p = <Dual<Interval, Interval> as Real>::from_place(0.5);
+        assert_eq!((Bounds::lo(p.value), Bounds::hi(p.value)), (0.5, 0.5));
+        assert_eq!((Bounds::lo(p.deriv), Bounds::hi(p.deriv)), (0.0, 0.0));
     }
     use crate::predicate::{MarginDiag, Sign};
 

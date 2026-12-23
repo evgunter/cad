@@ -1721,50 +1721,53 @@ fn far_cylinder(through: Point3<f64>, d: Vec3<f64>, radius: f64, far: f64) -> Su
 /// **Case A: a pin's offset is read near the torus, not at its stored
 /// origin.** A pin of radius `0.2` whose axis passes `x = 2.7 − 8e-8`
 /// at the torus's midplane — so `ρ_min = 2.5 − 8e-8`, just inside the
-/// outer equator: one null loop, the scrape — tilted `1.9e-10` rad
-/// (decided `Zero` at the pair's lever) with its origin 1 km along the
-/// axis, where the axis has drifted `1.9e-7` further out. Read at the
-/// origin, the offset puts `ρ_min` beyond the tube and the pair would
-/// clear W0 with a true loop in it. Where the band takes in the `8e-8`
-/// (ε = 1e-6), the pin touches the outer equator, and the row asks the
-/// touch at the nearest ruling read at the pivot, not `1.9e-7` out at
-/// the origin; at that ε the touch reads at the equator itself, so the
-/// row is pinned red there.
+/// outer equator: one null loop, the scrape — tilted `5e-11` rad
+/// (decided `Zero` at the pair's lever down to the default ε) with its
+/// origin 3.8 km along the axis, where the axis has drifted `1.9e-7`
+/// further out. Read at the origin, the offset puts `ρ_min` beyond the
+/// tube and the pair would clear W0 with a true loop in it.
+///
+/// Where the band takes in both offsets (ε = 1e-6) the pin touches the
+/// outer equator, and the touch is the actual pose's deepest point (module
+/// docs, "A touch"): the torus point nearest the pin's axis as it stands
+/// there, `(R + r cos t, 0, −r sin t)` for the tilt `t`. A reading off the
+/// parallel pose's pivot drops the tilt's `r·t` around the tube; one off
+/// the pin's nearest ruling stands `8e-8` inside. The pose refuses where
+/// the `8e-8` stands in the sliver (R-tan, ε = 1e-8), and below the
+/// default ε, where the tilt is no longer `Zero` and the pose is the
+/// march's (R-march); at the default ε it is read.
 #[test]
 fn a_far_origin_does_not_move_a_pins_offset() {
-    // Pinned red at ε 1e-6: the touch is read at the outer equator
-    // (`x = 2.5`), 8e-8 from the pivot's reading against the row's 1e-9;
-    // which point a touch inside the band reports is the open row
-    // (`work/orbit/a-far-origin-pins-touch-inside-the-band-reports-the-equator-not-the-pivot.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the far-origin pin's touch at ε 1e-6",
-        &[
-            "the touch is read off the pivot",
-            "ct_critical_gap",
-            "x: 2.5, y: 0.0, z: -9.50",
-        ],
-        || {
-            let tilt = 1.9e-10;
-            let pin = far_cylinder(p(2.7 - 8e-8, 0.0, 0.0), v(tilt, 0.0, 1.0), 0.2, 1000.0);
-            let s = classify(&donut(), &pin);
-            match &s {
-                Section::Components { parts, .. } => {
-                    assert!(!parts.is_empty(), "a true scrape loop cleared as apart")
-                }
-                Section::Tangent(_)
-                | Section::Unordered(_)
-                | Section::Intractable
-                | Section::NoLane(_)
-                | Section::Unmarched => {}
-                Section::Touch(t) => assert!(
-                    (t.at - p(2.5 - 8e-8, 0.0, 0.0)).norm() < 1e-9,
-                    "the touch is read off the pivot: {t:?}"
-                ),
-            }
-        },
-    );
+    let eps = Tol::witness().eps();
+    let tilt = 5e-11;
+    let pin = far_cylinder(p(2.7 - 8e-8, 0.0, 0.0), v(tilt, 0.0, 1.0), 0.2, 3800.0);
+    let s = classify(&donut(), &pin);
+    match &s {
+        Section::Components { parts, .. } => {
+            assert!(!parts.is_empty(), "a true scrape loop cleared as apart")
+        }
+        Section::Touch(t) => {
+            let deepest = p(2.0 + 0.5 * tilt.cos(), 0.0, -0.5 * tilt.sin());
+            assert!(
+                (t.at - deepest).norm() < 1e-12,
+                "the touch is not the deepest point {deepest:?}: {t:?}"
+            );
+        }
+        Section::Tangent(_)
+        | Section::Unordered(_)
+        | Section::Intractable
+        | Section::NoLane(_)
+        | Section::Unmarched => {
+            assert!(
+                !test_utils::kernel_limit::at_row(eps, &[geom_core::tolerance::DEFAULT_EPS]),
+                "the parallel reading refused at the default ε: {s:?}"
+            );
+            test_utils::vacuity::stood_down(
+                "the pose refuses off the default ε",
+                "the pin's offset read at the pivot",
+            );
+        }
+    }
 }
 
 /// **Case B: a wall's coaxiality is read near the torus.** A wall of

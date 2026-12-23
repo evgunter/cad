@@ -63,6 +63,8 @@ mod wire;
 mod a_blend_refusal_names_its_edge;
 #[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
 mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
+#[path = "a_boxed_lofts_copies_census_as_at_the_nominal.rs"]
+mod a_boxed_lofts_copies_census_as_at_the_nominal;
 #[path = "a_bridges_minted_edges_meeting_is_quiet.rs"]
 mod a_bridges_minted_edges_meeting_is_quiet;
 #[path = "a_buried_body_violates_a_clearance_interval.rs"]
@@ -73,6 +75,10 @@ mod a_census_row_is_among_the_values_coincidences;
 mod a_check_carries_the_assertion_that_quiets_it;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
+#[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]
+mod a_driven_leaf_holds_its_members_wall_normals;
+#[path = "a_dual_builds_gate_refuses_where_its_record_does.rs"]
+mod a_dual_builds_gate_refuses_where_its_record_does;
 #[path = "a_dual_corpus_copies_out_to_its_plain_build.rs"]
 mod a_dual_corpus_copies_out_to_its_plain_build;
 #[path = "a_dual_is_bound_to_its_build_of_record.rs"]
@@ -95,10 +101,16 @@ mod a_path_node;
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
+#[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
+mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs"]
 mod a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
+#[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
+mod a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval;
+#[path = "a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval.rs"]
+mod a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval;
 #[path = "aligned_overlap_quiets.rs"]
 mod aligned_overlap_quiets;
 #[path = "asm1_identity_pins.rs"]
@@ -209,6 +221,10 @@ mod docm6_seam_declarations;
 mod docm8_flat_merged;
 #[path = "docm9_range.rs"]
 mod docm9_range;
+#[path = "door_reads.rs"]
+mod door_reads;
+#[path = "door_reads_review.rs"]
+mod door_reads_review;
 #[path = "door_step_order.rs"]
 mod door_step_order;
 #[path = "draw_on_datum_doors.rs"]
@@ -317,10 +333,14 @@ mod gap_reads_a_cell_against_a_round_face;
 mod gap_reads_vertex_and_edge_cells;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "one_mate_implies_another.rs"]
+mod one_mate_implies_another;
 #[path = "placement_values_direction.rs"]
 mod placement_values_direction;
 #[path = "reach_slab_cut_sector_side.rs"]
 mod reach_slab_cut_sector_side;
+#[path = "read_door_cost_interval.rs"]
+mod read_door_cost_interval;
 #[path = "recourse_roster.rs"]
 mod recourse_roster;
 #[path = "refactor_pose_definitions.rs"]
@@ -347,8 +367,14 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
+#[path = "review_9816.rs"]
+mod review_9816;
+#[path = "review_9816_delta.rs"]
+mod review_9816_delta;
 #[path = "review_gather_taker_census.rs"]
 mod review_gather_taker_census;
+#[path = "review_replay_switch_rows.rs"]
+mod review_replay_switch_rows;
 #[path = "rv_dm7_probes.rs"]
 mod rv_dm7_probes;
 #[path = "set_drawn_on_doors.rs"]
@@ -359,6 +385,8 @@ mod takeover_door;
 mod the_comparison_reads_its_checks_before_the_branch_parts;
 #[path = "the_lanes_record_alike_at_the_nominal_interval.rs"]
 mod the_lanes_record_alike_at_the_nominal_interval;
+#[path = "two_caps_flush_on_one_plane.rs"]
+mod two_caps_flush_on_one_plane;
 
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;
@@ -474,6 +502,8 @@ mod onehome_switch_parity_interval;
 #[path = "rv_payloadrefs_probes.rs"]
 mod rv_payloadrefs_probes;
 
+#[path = "a_loft_refusal_asks_for_what_the_loop_can_take.rs"]
+mod a_loft_refusal_asks_for_what_the_loop_can_take;
 #[path = "expr_nesting_bound.rs"]
 mod expr_nesting_bound;
 #[path = "m10_4_r2_probes_interval.rs"]
@@ -880,6 +910,8 @@ mod a_cut_through_a_conventional_vertex_reads_its_edge;
 mod a_datum_is_a_placed_frame;
 #[path = "a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band.rs"]
 mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
+#[path = "a_faces_loop_reads_each_joint_off_the_body.rs"]
+mod a_faces_loop_reads_each_joint_off_the_body;
 #[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
 mod a_fillets_spine_token_reads_alike_at_every_scalar;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
@@ -898,6 +930,8 @@ mod a_stated_bound_is_a_size_that_builds;
 mod a_subtract_cuts_by_every_tool;
 #[path = "a_subtract_of_tools_meeting_on_a_rim.rs"]
 mod a_subtract_of_tools_meeting_on_a_rim;
+#[path = "a_tilted_cut_read_on_a_later_aim_certifies_whole.rs"]
+mod a_tilted_cut_read_on_a_later_aim_certifies_whole;
 #[path = "a_zero_budget_is_the_rules_off_baseline.rs"]
 mod a_zero_budget_is_the_rules_off_baseline;
 #[path = "datum_carriage.rs"]

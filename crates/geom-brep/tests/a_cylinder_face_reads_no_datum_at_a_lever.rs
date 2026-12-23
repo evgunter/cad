@@ -23,7 +23,7 @@ use geom_brep::FaceSense;
 use geom_brep::props::{
     LoopEdge, curved_face_loops, face_anchor, loop_vector_area, state_vertex_points,
 };
-use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 
 /// **The band the strips are read in: the default ε's, pinned to the
 /// records' scale rather than to the run's ε.** A placed strip stands
@@ -763,16 +763,11 @@ fn interval_read(
     loops: &[Vec<LoopEdge<f64>>],
     band: Band,
 ) -> geom_brep::props::FaceContribution<Interval> {
-    let isurf = surface.map_scalar(geom_core::lift::Embed);
+    let isurf = surface.fixture_at(geom_core::lift::Embed);
     let ilift = |edges: &Vec<LoopEdge<f64>>| -> Vec<LoopEdge<Interval>> {
         edges
             .iter()
-            .map(|e| {
-                e.lifted(
-                    e.carrier.map_scalar(geom_core::lift::Embed),
-                    Interval::from_f64,
-                )
-            })
+            .map(geom_core::scalar_map::Reads::read_brackets)
             .collect()
     };
     let iloops: Vec<Vec<LoopEdge<Interval>>> = loops.iter().map(ilift).collect();

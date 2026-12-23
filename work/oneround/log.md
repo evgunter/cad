@@ -2945,3 +2945,1061 @@ Times in this entry are clock readings where given. The first three items happen
   - No variant separates the two without a width test.
   - Told to go: commit round 5 without the cut, fix topo's fixtures and the extent rows, re-run the eight bodies at four ε, keep the cut as a scratch patch on -wip, push once, report the table. No PR push until I answer.
   - The corner designers get it with A's round 7.
+
+## 2026-12-19 01:00Z — U1b's newly refusing class; the face-known-point design fork dispatched
+
+- **U1b** (`session_01EdpJs5JDdy7X3HUV3iyoWy`, interim, nothing pushed) reported a naturally written class that newly refuses under §3.1 as written.
+  - The class: neighbour faces on distinct carriers of one kind whose every vertex and edge point lies on both carriers. Examples: the bicylinder's lunes, two cylinders kissing along a line, self-loop dihedral bodies.
+  - Under PR 7948's known points (vertices, edge points), the door has no point off the other carrier and reads in band. At finish the merge scan then refuses (`MergeUndecidedAtRest`, `carrier_pair_every_floor`, margin 0) where the base decided `Two` from the carrier ladder.
+  - The lane rightly did not add interior points. I told it to carry the class with counts at three ε, the smallest body, the other readers it reaches, and whether each base `Two` was right. No PR push until I answer.
+- **Design fork `oneround-face-known-point` dispatched** (two designers by the draw; bytes and mapping on `analysis/design-fork/oneround-face-known-point`).
+  - The question: what proves that two neighbouring faces on distinct carriers of one kind are two faces, when every known point lies on both carriers.
+  - It touches PR 7948's approved list of known points, so its outcome goes to Ev unless the designers find an answer inside the ratified text.
+- 01:05Z **Corner fork: A's round 7 is in, and round 8 is out.**
+  - A's round 7 (01:01:25Z) agrees with B on the cause of `3.33e-16` (a halving midpoint) and on the cut. A withdraws "the mint blocks", and puts the coaxial seam's `7e-17` down to the face's extent reading a row's end, which round 5's rule covers.
+  - Round 8 (`briefs/corner-r8-to-{A,B}.md` @ `a884cd1d3f3`) gives both designers the lane's 00:23Z measurements. The cut, in the lane's forms, costs the cut rod's turned and mirrored departures at the `beside_line` cells. It asks three things: whether that is the cut's defect or the departure reading's; which remedy the coaxial seam takes; and the landing if nothing clean is found.
+  - The lane was asked to measure A's exact, narrower prototype as a fourth variant.
+- 01:08Z **Corner fork, round 8 in** (B 01:04:02Z plus an addendum at 01:04:29Z; A 01:06:58Z, after a correction at 01:01:50Z; all verbatim on the analysis branch).
+  - **Agreed final state:** round 5; the walk's cut on lines (the lane's form B); and the departure reader extended to read a ruling on a cell's side as a gap-zero case, as `on_cell_side` reads a line. No slack, no width test, and the mint out of this unit.
+  - Every cut tried, including A's narrowest, costs the cut rod's departures at a wall cell beside a ruling. Both designers read that as the reader's gap, exposed by the cut, not the cut's fault (medium confidence, untraced).
+  - **Split only on an interim:** round 5 alone with known refusals (A), or main's vacuous-touch slack kept and named (B).
+  - **Ruled (sequencing):** the lane builds the agreed final state now: print first, then the reader's extension, then the eight bodies and the rod at four ε. The interim question goes back to the designers only if the extension fails.
+- 01:13Z **PR 9032 (sphere-cusp) merged** (`e8deadd3d38`) on my read of fix pass 3 (`5435c36db4f`).
+  - D-1 to D-5 and the kind carried by value are all done as the delta read asked.
+  - CI is red only on main's `enclosure_mints`, annotated on the PR with its splice issue.
+  - Row closed. Lane `session_01EdpJs8UW6zYKQfHzqoUGJB` released.
+
+- **2026-12-19 01:13Z, a lint failure fixed.** Closing the sphere-cusp unit left its passenger, the pole fall-through row, riding a closed carrier, and I pushed 298a479acf2 with lint red (its output was piped to `tail` inside an `&&` chain, which hid the exit status). The passenger was fixed by PR 9018 (the pole meter, merged 2026-12-15), not 9032; closed with pr=9018. Lint is run unpiped from here on.
+
+- **2026-12-19 01:24Z.**
+  - **Face-known-point fork:** both first reports recommend R, a point inside the face that the face's own boundary is decided to hold, added to the reach. The door, the claims and the merge scan stay as the spec cuts them. Table on `analysis/design-fork/oneround-face-known-point` @ `cc2f66674ee`. Round 2 (five points: the means, the sentence, the refusal's two causes, provenance, the class) went out at 01:20Z; B answered at 01:21Z (`round-2/B.md`), A pending. B's round 2 notes that of the brief's three families only the bicylinder is a valid natural body: the kissing-cylinder rows are a deliberately zero-area fixture and the self-loop fixture is invalid. The lens of two spheres is in the class.
+  - **Loop-stops (PR 9446):** the design round's fix list landed at `3361a6a1ca` (run 50421710388: `gate ok` red on main's `enclosure_mints` alone; closure green). Delta read 2 sent to the reviewer `session_01EdpJs7vyJFgb9hrgUGQeMN` (brief `briefs/loop-stops-delta-2.md` @ `67067d6e19`). It asks for the lane's one unnamed pass→fail row at 1e-9 and for every `Foot`/`FootOn` holder.
+- 01:25Z **Boolean's cones lane, classes report** (head `64b1617d72` on `oneround/boolean-cones-wip`, against base `ce93c607b`, topo/sweep/verbs/pncad at three ε, about 30,500 verdicts each on f64 and Interval). The lever as ruled, the lesser of the two operands' extents: every verdict identical to base, no new refusal, no label flip. The least of the whole cone, the comparison lever that is not built, would newly refuse four classes: a short bound beside a long one (the boss in a hole, flipping published On labels), two cylinders tangent along a ruling, two near-pole sphere sections at 1e-6, and one reverse move (the keel). That supports the ruling. Told to push once after its mutants and gates, with the comparison in the PR body.
+- 01:51Z **Corner lane, round 5 alone measured** (`-wip` @ `d9d5c78ce`; message kept verbatim at `lane/round5-table-0150.md` on the corner fork branch). Every met corner's end is the joint's one enclosure; topo ci 5,321 passed; the cut rod embeds at all 16 op × pose at default ε and 1e-6. At 1e-12, 28 of 33 pinned refusals now embed. New against main: notched T−P mirrored f64 refuses on Budget at 1e-12 and 2e-13, and at 2e-13 seam B−A mirrored and swept 0.7 / 0.9 refuse on Departure. **The slow set at default ε adds two departures main embeds**: `a_cone_top_against_a_box_edge_across_its_apex` and `a_wedge_through_a_collar_holds_beside_the_seam`. Both also failed before round 5 (069093baf), and both are natural geometry, so they block the PR. The bore wall's extent widens to (−5.77e-15, 1.100000000000001) against the pinned (0, 1.1); the lane reads the joint's hull as wider than the held line. Sent back: continue with the four queued messages (variant D, the print, variant (c), the final state), bisect and trace the two departures, say whether the bore wall's value is a true enclosure, and give one line each on the newcomers under the final state.
+- 01:54Z **Face-known-point fork agreed after three rounds** (two designers; draw and rounds on `analysis/design-fork/oneround-face-known-point` @ `60f8f4faf90`). Both recommend R: a point of a face's carrier that `face_placement` decides lies in the face is known on its reach. The candidates are the chart window's middle and a step across each edge's middle, built lazily. Both measured the door deciding `In` on sphere, lens, cone and cylinder faces. The kissing-cylinder rows are a zero-area fixture where the door refuses: no point is known and they stay refused. The self-loop fixture is invalid and outside the class. The natural members are the bicylinder, the lens and two cone caps on one circle. I took one of each crossed wording ("decided to lie in the face"; the two refusal sentences joined). The margin on the inside case is threaded under a row of its own (sequencing). **`[ev]` PR 9596 opened**, into `oneround/ev-definite-sign`, with three decisions: the fourth known-point case; "never on a caller's word" with its principle; a refusal says in band or unread. Fork-log row recorded (recommendation half, labels only). Subscribed. U1b was told the result, not to build it before Ev answers, and to count the lens and cone caps and to class the pillow apart.
+- 01:55Z **Corner lane's print** (cut rod ∪, form B, round 5, turned). The ruling is at the cell's side, so the extension goes ahead. Two causes meet at the depth floor. (a) 8v3's presentation refuses a cell whose two u sides are rulings (`present` → `Local(None)`, gap 0), so `beside_line` is never reached. (b) 7v3 presents a sliver v ∈ (−2.28e-15, 0) lying past the held line v = 0, because round 5's window starts at the joint enclosure's low bound, instead of reading it as the face's outside. The seam B−A mirrored at 2e-13 refuses at the same edge on round 5 alone, not on the budget. Told to measure the extension alone and the extension plus (b) (a cell wholly past a held boundary line, on the face's outside, read as outside, with no width test or slack), both to go to the designers.
+- 02:09Z **U1b interim 2** (`oneround/face-pair-door-wip` @ `643b36391c`; workspace ci at 1e-9). 12 rows newly refuse with `MergeUndecidedAtRest`. **Class A, 11 rows:** the sphere ∩ sphere lens (tilted sphere pair ×4, ball ∩ ball(0.6) ×2, the rod and drilled plate), the hand-built bicylinder, the kissing cylinders ×2, and the self-loop row. **Class B, one probe**, within 1.1ε of its neighbour's plane at K = 1.1. Also: Some is asked before All (an escalation logged on every touching pair was bisected by the editor drive), a non-finite stand-off is refused as poison, and the glue's moved faces are held against the other carrier. Ruled: Class A is PR 9596, not built on the unit before Ev answers, but measured on a probe branch (how many of the 11 read `Two`). Class B is accepted, its row admitting exactly that refusal.
+- 02:12Z **PR 9446 (loop-stops) second delta read: APPROVE-WITH-FIXES** (`session_01EdpJs7vyJFgb9hrgUGQeMN`, `review/PR-9446/delta-report-2.md` @ `36d088a165`, read on `3361a6a1ca`).
+  - Both MAJORs are fixed, demonstrated. No accepted foot of 56,228 sits off its point; the 2-cycle and the on-curve end seed stop on Repeat and are refused; feet are read out to 3000 m. MINORs 6 and 9 are fixed.
+  - The unnamed pass→fail at 1e-9 is the far-knots row, a re-pinned expectation. The far-knots class reaches K = 1e8 (NOTE B), still not natural.
+  - No site that cuts holds a bare `Foot`. The door accepts interior maxima and surface saddles. NOTE A: on a skewed chart its per-coordinate reading admits ε/sin θ (9e-7 m at θ = 1e-3); this reaches only `Foot` holders, through a stopped run.
+  - Open: MINORs 3–5, and the demos rebuild.
+  - Fix list 3 (`briefs/loop-stops-fix-3.md` @ `af1aea4400`) went to the lane. I read that pass and merge on `gate ok`.
+- 02:25Z Corner lane interim: designer A's narrow cut (variant D), on round 5, embeds the cut rod at all 16 op × pose at default ε, and the notched T−P mirrored f64 at 1e-12 and 2e-13. Variant D cuts, after the corner and shared cuts and before the midpoint, at the stored exact point line of the split axis nearest the middle, strictly inside the middle half. Form B plus the side-of-cell extension does **not** fix the cut rod: ruling 4 is dropped, then the corner at 10v5 fails in `graph_read`. Still to run: the seam at 2e-13, the cut rod at the other ε, and the full table.
+- 03:14Z **U2a classes report** (`oneround/split-plane-claims-wip` @ `0e028a2825`; base `c7a0fd77a3` against head `e64e116a11` on topo, sweep, step-import and editor-core at three ε).
+  1. A grazed long cylinder and cone: a join error on base becomes a typed `ClearOnItsNeighboursSide` refusal (16 / 16 / 8 poses).
+  2. The 100×1 strip at ±0.5ε turns to AllZero in-plane, as intended.
+  3. The strip at ±0.05ε now refuses at `enters_material`, an open row.
+  4. A bulge within Kε is newly in band.
+  5. A small oblique curved wall with no known point past the band is newly refused.
+  6. The k = 5 strip refuses earlier on both trees.
+
+  Classes 4 and 5 are reached only by door-level rows, and no suite split changes. All accepted: none is natural geometry answered on base. The one check before the push is topo's cube "neither grazed" row, where the lane must stop if base built it. The lane updates U2b's row for its renamed file. Mutants are red at three ε. Review on push: single FULL on Fable.
+- 03:34Z **PR 9591 fix pass 1 pushed** (head `f226cc42c4`, main merged at `e214a3b5d3`).
+  - MAJOR 1, by a deviation: no guard. The torus jet comes from `F = A² − 4R²P` by the product rule, so nothing divides. The aimed axis rows read 400/400. Near-axis random rows: 19,261 right on head against 19,191 on base, 0 wrong, 0 `ImpossibleCount`.
+  - MAJOR 2 under ruling (ii): a run reading On / Off / Uncertified / Unread. The 864 battery reads 0 wrong and no answer turned to a refusal; the 13 zero-meeting arcs refuse. `pose.rs` was converted; `meet`'s end merge was left two-valued.
+  - The "42 wrong" in the 01:30Z status was an intermediate state. The reported batteries show 0 wrong on the walk's own and the torus rows, but **34 quadric answers and 4 at a = 9000 m fail the standard**, all outside the session box by the lane's word. That is asked of the delta read.
+  - Dual delta read sent to R1 `session_01EdpJs8mperEddoS6puE66W` and R2 `session_01EdpJs5Bb2s2La9GAnycjBD` (`briefs/conic-distance-walk-delta-1.md` @ `9ff93cd5d5`); isolation holds.
+- 03:41Z **Corner lane, full table** (`-wip` @ `caf4a2768`, variants in `scratch/`). The extension did not hold, so no final state was built. Variant D (A's narrow cut) embeds the cut rod, the notched T−P and the seam, but newly refuses the cone wedge −4.72 moved (f64, every ε) and vertex-on-face mirrored at 1e-12 / 2e-13. Form B loses the cut rod at a corner whose ruling lies on the cell's side, in a sliver that round 5's window makes past the held line. Variant (c) misses the seam. **Corner fork round 9 dispatched** to both designers with the lane's four messages verbatim. The lane meanwhile bisects the two slow-set departures, traces D's refusals, probes a window stopped at the held line, and runs D through the slow set.
+- 03:43Z **Corner fork round 9 in** (A 03:42Z, B 03:43Z; verbatim on the fork branch). **Agreed:** no measured variant lands, since D refuses the cone wedge, moved, at default ε (natural geometry). The corner's end along a held line is the line's stored value, not the joint's outer bound. The two slow-set rows must embed before landing. **Split:** B keeps a seam exception (the hull of a seam's stored values) and an interim with main's two slacks named; A uses no slack and falls back to round 5 alone with known refusals. The lane builds probes 3a (every held line) and 3b (the seam exception), plus the slack variant on the better of the two, and the prints both designers asked for.
+- 04:02Z **PR 9597 (`oneround/boolean-cones`; the Boolean's cones take the direction picture) opened**, frozen at `c09532049e`. Lever: the lesser of the two operands' extents. No verdict and no decision by reader moves against base at three ε on f64 and Interval. M1–M5 survive the suite and are each killed by one record row; the least-of-cone comparison is in the body. The nappe readings are filed (`work/oneround/a-fan-nappe-reading-takes-a-bound-at-its-extent-from-below.md`). **Dual review, H**: byte 65 (odd), so arm FF, on `analysis/second-reviewer/oneround-boolean-cones`. R1 `session_01EdpJs5oW2iU4GNJyUPEnAR` and R2 `session_01EdpJs7NJmBUbGDYTRciase` were dispatched concurrently at 04:01Z (`briefs/review-boolean-cones.md` @ `3660f03fd30`), both connected.
+- 04:05Z **PR 9598 (`oneround/split-plane-claims`; U2a, a face against the split plane is in-plane by an AllZero or clear by a SomeNonzero) opened** into `oneround/ev-definite-sign`, frozen at `d8cdc14a23`. The body states classes 1–6 as ruled. Strip ±0.5ε pinned; ±0.05ε refuses at `enters_material` and is named in the directions-side row. The pairing direction is re-posed as a difference of products (its own section and row, a deviation with no `bare-rounding` marker). Local: workspace 20786/20788 (main's two reds), gates, clippy, fmt, slow set 5/5, mutants all red at three ε. U2a's row now cites the renamed cylinder file. **Single FULL review on Fable** dispatched: `session_01EdpJs8DGpiZKUPN9bmDnAD` (`briefs/review-split-plane-claims.md` @ `8c0dd7d612`).
+- 04:14Z **PR 9580 (admission floor) red** at `20ff6a4ca7`: `ci-filter.py --selftest` fails ("test-utils is in the python suite's seed set"). It passes on main and is the lane's own: fb2bcddb108 makes `test-utils` an optional normal dependency of geom-core's `test-support`. Reproduced locally on both trees; sent the cause to the lane and commented on the PR (7860659266).
+- 04:15Z **PR 9580 second red**: `tools/tess-meter` `r1_mesh5_reach::a_public_door_mints_the_removed_refusal`. Every revolve in its table refuses `OutsideSessionBox` after this PR's session-box change; tools are green on main (7c8e9b5). Sent to the lane for the same push; PR comment 7860659266 edited to name both.
+- 04:16Z **PR 9599 (`oneround/span-projection`; U9, a span's projection is read from its own start) opened**, head `b7e238fb7` (main merged). The lane's heads-up, before its full report: no newly refusing class (topo fast+slow at default ε; census, validate and boolean at 1e-6 and 1.974e-13; only seed-drawn fuzz rows' escalations moved). Pierce probe_grid at 1e-12: f64 refusals 55/73/84/99 → 0. `gap_from_ends`/`reach_from_end` keep their charge, filed as `the-census-crossings-gap-and-reaches-are-sine-quotients-that-fit-no-floor`. `one_line` fits only PR 9580's floor across the full diagonal, so 9599 merges after the floor unit. editor-core, step-import and sweep were not measured locally (release build OOMs); the hosted run stands in. Review (single FULL, Fable) waits for the full report.
+- 04:21Z **PR 9580 third red**: python suite, `test_validate.py::test_an_unmet_resolution_answers_its_bracket_inside_the_box` refuses a 1.28e-10 m resolution as finer than the 1e-9 m tolerance. Green on main; this PR edits `topo/src/validate.rs`. Sent to the lane for the same push; PR comment edited.
+- 04:25Z **PR 9446 (loop-stops) merged** as `09d0cba289` on head `5144893c08`. Fix pass 3 read: MINOR 3 (the envelope pins' cause re-measured: polar alone, from 2,700 seeds at 1e-12, with docs corrected), MINOR 4 (the stall recourse says what `stopped_falling` reads), MINOR 5 and NOTE A filed as rows, saddles added to the interior-maxima row, `surface_foot`/`NurbsLaneOf` return the `Foot`, NOTE B in the body, demos clean. Two pushes: the second only shortens the stall ending to its 75-word cap. `gate ok` was red only on main's `enclosure_mints`, annotated on the PR (7860792252); closure green. Row closed. The reviewer `session_01EdpJs7vyJFgb9hrgUGQeMN` and the lane are done.
+- 04:27Z **The march's unit (U15) unparked and dispatched.** It was parked on PR 9022, which merged 2026-12-15, and the row was not unparked then: a slip of mine, found while closing loop-stops. It builds on main at `09d0cba289`, after PR 9446's `stopped_foot`, its precedent. It deletes noise-ULP charges, so it shows its residual chain fits by the admission floor's family test and merges after the floor unit. It answers the three questions the designers left unchecked and stops on any ruling. Implementer `session_01EdpJs7to5P4EeyhE4ASKfN` (Opus 5.5; `briefs/march-state.md` @ `19a0f96942`). Tier H, dual review. plan.md's iteration-stop sentence brought up to date.
+- 04:27Z **PR 9591 delta read, R1: NOT-MERGEABLE-AS-IS** (`oneround/review-conic-distance-walk-d8a01b0d` @ `b67acbf4c9`, with an addendum @ `70fe0a6b58`). One MAJOR, demonstrated: the end rule's refusal is dropped at the STOP end. `place_past`'s hull assumes r0 < r1, but the run arrives descending. On 3,456 arcs, 27 of main's refusals become "no meeting" at the stop. The cure is one line, ordering (r0, r1) before the hull; every new row reads only `SpanEnd::Start`. Both first-read MAJORs are fixed (the axis jet: 0 wrong of 20,400; MAJOR 2 at the start only). The product-rule jet is checked against double-double (worst 1.5e-12 m at R 900 / r 0.001). Of the 34 wrong answers, none is in the box (25,262 in-box answers all right), but the body's 7e3–1.5e6 m range is wrong for 25 of them. MINORs: 42 of main's end meetings are refused (R 10 / r 1, ε 1e-9), against the body's "no answer turned to a refusal"; `place_by_runs` has an unchecked two-uncertified case; no row reads a run whose middle is in the gap. Addendum: the judge's correction is sound in substance but a patch in form; a meeting off the arc held as the start's is right by C5. Waiting on R2 before fix pass 2.
+- 04:35Z **PR 9580 kernel reds**: (1) `revolve_axis_gaps::a_kink_in_a_pocket_has_the_outer_loops_reading` newly refuses at default ε (a kink 150ε off the axis whose cone's apex is far off). The lane is to class it before any re-pin; its message calls 1.47e6 m past a 2.533e6 m reach, so the lane must say whether the shown number or the comparison is wrong. (2) The lane's own `session_box_reach` frustum row builds at ε 1e-6. (3) `enclosure_mints` is main's. PR comment edited.
+- 04:39Z **PR 9591 delta read, R2: NOT-MERGEABLE-AS-IS** (`oneround/review-conic-distance-walk-dbed6ff0` @ `6117213ea4`). D1 is R1's stop-end MAJOR: 59 stop-end arcs short a meeting on the lane's own carriers, 0 at the start. D2 (demonstrated) is R2's alone: `run_within_reading` reads an end in the band's gap as Off. Main never read the ends, so 140 in-box answers now carry no meeting for a crossing whose exact distance is inside the zero band. MINORs: 72 of main's right answers refused (sound refusals, misstated in the body); out-of-box answers misdescribed; the first-harmonic arm misses an end on a wall on main too; end-rule rows read one end and close on `met >= 20`; a stale doc. MAJOR 1 is fixed (the jet agrees with double-double to 1.1e-13 of the bound over 2,268 conics). Mutants 20 of 21 red. **Fix pass 2** sent to the walk lane `session_01EdpJs8cudMNpT8wUiaV4Lc` (`briefs/conic-distance-walk-fix-2.md` @ `7c79320e3e`). Ruled: order the run before the window hull; rows read both ends. Only a decided end is Off, and a gap end falls through to the pieces as on main (not Uncertified: that would refuse 250 right answers to fix 35). Refusal classes are to be stated, with a stop if one is natural. The SR record notes the fix-pass-1 body's isolation leak (it cited both reviews' branches); the tally is of first reports, so it is unaffected.
+- 04:40Z PR 9591, R2's addendum (its answer to the judge question): an off-arc candidate is right as the end's meeting, never as `Inside` (148,167 meetings checked, none `Inside` off the arc). The fixed 1e-12 rad widening is unsound alone. The judge's rule becomes: `End`/`Joined` with the run to the end within ε. The oracle's `on_arc` float midpoint is fixed at the source. Forwarded to the walk lane as an addendum to item 7.
+- 04:44Z **PR 9591 fix pass 2: the lane stopped on item 2.** As ruled (only a decided end is Off; a gap end falls through to the pieces), all 17 of the splice issue's gap-band rows refuse. Main answered them right; their pieces now read three-valued and `place_by_runs` refuses. **Ruled (a): accept the 17 typed refusals.** The lane's option (b), main's two-valued "not joined" on an uncertified run, is first-read MAJOR 2 again, the fail-loud gap the splice issue names. These arcs start in the band's gap (1–10 ε off by the exact oracle; all at ε 1e-12, 1e-6 or 1e-5 m past a crossing). Main already refuses 33 of the 50; `[tolerance.recourse]` (iv) ends an undecided reading as its undecided sibling does. It is not natural geometry, so it falls under Ev's word on PR 8299. The issue's line that (b) "goes to Ev" is the splice lane's caution; no ruling of Ev's says so. The lane is to measure R2's 285 arcs and 63 in-box rows (stop on any wrong answer), pin the 17 as typed refusals, and state the class in the body as answering the splice issue's option (b).
+- 04:55Z **PR 9598 review: APPROVE-WITH-FIXES** (`oneround/review-split-plane-claims-e3e6c3b7` @ `0318fd795c`). MAJOR-1 (demonstrated): no row pins a plane face's `AllZero` holding its arcs between known points; the mutant "cover = hull of known points" survives all 111 topo rows. MINORs: the E0451 doctest passes on any error (stable doesn't check codes). Ten knife-edge poses answer on base and refuse on head (box corner at exactly 5ε/unit at 1e-9, cylinder cap at exactly 0.5ε/unit at 1e-6), from two readings of one stand-off disagreeing; ruled not natural, to be stated and filed. "Answers newly" is 36–52 plain poses per ε, not one strip. In-band refusals also name `_floor` and `split_sector_clear`. Two new refusals are missing from the rendering tables. 19 style findings. Probe: 18,480 plain-body splits, 0 wrong. Mutants 7 of 8 red. Gates clean. step-import 519/519. **Fix pass 1** sent to the U2a lane (`briefs/split-plane-claims-fix-1.md` @ `d9c93b555b`); the reviewer holds for a delta read.
+- 04:57Z **Corner lane: bisect and bore-wall answers** (verbatim on the fork branch, `lane/bisect-0456.md`). Both slow-set departures appear at the unit's first commit, c295f96c5. The collar wedge passes only with `outside` and `reach` both restored: a computed seam line's enclosure ends exactly at the cell's side, and a run's end-touch now reads as a meet. The cone top passes with `cut_within` and `cut_inside` restored: the seam is stored at −1.96e-17, against the window starting at exactly 0, and its copy sits one ulp inside 2π's high bound (the filed seam-rounding row meeting item 5). The bore wall's extent is a true enclosure but reaches past the exactly stated rim lines; notched T−P still refuses with the joint reading off. The final state (round 5 + B + side-of-cell) does not hold. The lane was told to go on with the 03:41Z list (probes 3a/3b, the slack variant, prints, D through the slow set), with the cone-top seam case in both probes.
+- 05:02Z **PR 9591 item 2 ruling revised to (b).** On R2's 182,160-arc end battery, the lane measured the 04:47Z ruling (a gap end falls through; an uncertified run refuses): 5,745 of main's right answers refused, 5,612 of them with the end in the gap. Its (b), main's two-valued reading for an uncertified run at a gap end only, refuses 95 (all with the end within ε, the D3 class), clears D2's 285 and keeps the 17 gap rows; 0 wrong in the box. Ruled (b): the unit's scope is that the gap arm reads as main does (ruling (ii)), and what a gap end is owed stays the splice issue's open half, not this unit's to answer. (a) was weighed on 17 rows, not 5,745. (b) is not first-read MAJOR 2: an end decided Zero with an uncertified run still refuses.
+- 05:03Z **PR 9597, R2's report in: NOT-MERGEABLE-AS-IS** (`oneround/review-boolean-cones-b370f8bb` @ `af9a93557f`). Three MAJORs: `of_bound`'s Conic and Bisector arms are pinned by nothing (the base's lever survives the fast set and the slow rows); `gate ok` is red on main's `every_withdrawn_tolerance_stays_withdrawn`, selected by the PR's edit, filed in green and not in the body; a curved-partner class moves decided→refused (extent 20, a 100 m edge 6e-10–9.5e-10 rad off at ε 1e-9) and is unreported. Recorded on the SR branch; waiting for R1 before adjudicating.
+- 05:08Z **U1b (face-pair door) classes**, base `c7a0fd77a3` against head `b89ce54633` (wip). A, the lens: 12 rows and 22 calls refuse at every ε, 11 rows red. With Ev (PR 9596); not built; the interior-point probe is to be measured on a separate branch, with what it clears and what else it moves. B (ε-thin K=1.1 probe): accepted. C, the spec's class: cubes newly refuse for k in [15,20), cylinders for [10,20). Accepted under PR 8299's word (a 10–20ε tilt is not natural); the one natural row already accepts a typed refusal. D (Escalated → One or Two, passing): accepted where each answer is shown right. E: about 220 calls per ε renamed. The PR push waits for Ev on 9596. Gates, clippy and the demos are clean.
+- 05:11Z **U9 final report (PR 9599, head `23b3c47084`).** `one_line` reads from the first span's start. The census's span charges, refusals and `Stretch` are deleted; the pierce is re-posed on the lever ℓ = (p₀−p₁)·n, its fraction read only on the definite arm. The router's charge is kept as main's, behind a marker; the two sine quotients are kept charged and filed (`a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm`). Fits: `one_line` fits main's floor to about 2 km, the full diagonal only under PR 9580's 32·u·D; the pierce chain fits. No deterministic verdict moved. Hosted run: only main's two reds (`enclosure_mints`, `offer_rows`), each commented. **Single FULL review on Fable** dispatched: `session_01EdpJs6UGuo8S43xPJVhDga` (`briefs/review-span-projection.md` @ `c00628a973`). It asks for sweep and step-import subsets and for the box size against 2 km, which decides the merge order.
+- 05:15Z **PR 9597, R1's report in: APPROVE-WITH-FIXES** (`oneround/review-boolean-cones-ee349138` @ `e2c8bb8e2a`). Two MAJORs, both demonstrated: the moved class (a curved bound of extent 20 and reach about [10.05, 11]; at tilts 6e-10 to 8e-10 Out → refused, and at 6e-11 to 8.5e-11 refused → On); 11 of 16 mutants on the reach's path survive the topo gate suite. **Adjudicated with R2** (unblinded). Both MAJOR pairs are bilateral and taken. The moved class is accepted under PR 8299's word (an edge within 1e-9 rad of a curved bound's tangent is not natural), to be stated, pinned both ways and probed through the public Boolean. The gate red is main's `offer_rows`: comment, and fix the regex. MINORs on the apex's two `None` sources, the half-turn wording, `cut_reach`/Across minted outside `Dir::drawn`, and the two-cubes row. The pre-note, the A/B byte (143, so A = R2) and A.md/B.md are on the SR branch; a blind coder is running. **Fix pass 1** sent to the lane `session_01EdpJs6iasoU9gZSjocFDGQ` (`briefs/boolean-cones-fix-1.md` @ `8972e5e7e4`). Both reviewers hold.
+- 05:17Z PR 9597's blind coding is in (on the SR branch): tally 0, 7 bilateral. The coder's caveat: the unpinned core split by site would leave R1's corner-divider mutant B as a unilateral demonstrated MAJOR (tally 1). The row will read the coder's ruling and record the caveat.
+- 05:24Z **PR 9580 slow set red**: 12 of 663. One is main's `offer_rows`; 11 more (editor-core revalue_corpus ×3, sweep cone-apex ×3, grazing pierce, bisector nodes, geom-brep thin_far, profile raw_door_census, topo square_search) went to the lane to attribute and class before its single push. `gate ok` is red with them. PR comment 7861546090.
+- 05:25Z **U15 (march) asked on Q3**, the door's re-posing. The settle, refusal arm, deletions and five endings are built (wip `efb43c495`); `plane_nurbs_ssi` is re-posed whole about an `Anchor`. Its seven far rows: base refuses at once; march-only re-posed refuses in 20 ms; with the certificate in world coordinates they refuse slowly (11–18 s) or go undecided (47–124 s), the hazard the row names; the whole door re-posed certifies all seven in about 0.5 s. The question was whether "results go on the world grid about the anchor before they are certified, and are written back exactly" is within the row, for `pair_section`, the spline-pair `Section` and `offset_derive`. **Ruled (a): within the row**, as the means of its principle (no pad on a rounding, `[simple.conditioned]`); the carrier already does it. Conditions: measure the three doors in the three states first; one helper that panics on an inexact write-back; justify the zero fallback; name the rule as its own decision in the body; include step-import in the tallies.
+- 05:31Z **Check-in.** No new comment from Ev on 9594, 9596, 9588, 9013, 9580, 9001 or 7948. Two untagged comments on 9599 are the U9 lane's main-red notes, not Ev's. Working: the 9597 and 9598 fix passes, the 9599 review, the 9580 floor's fixes, 9591's fix pass 2, U15, U1b and the corner lane. Check-in re-armed for 07:30Z.
+- 05:49Z **PR 9598 fix pass 1 pushed** (`cf9c14c05c`). The MAJOR's row (the lid tilted π/4 off its vertices) is red under O1b at three ε and green on head. The doctests fail only for the error each names. Class 7, the knife-edge poses, is stated and its cause filed (`a-points-stand-off-read-by-the-vertex-classifier-and-by-the-plane-range-disagree-at-the-band-edge`). Class 2 is restated with counts; refusal rows are named and both new refusals rendered. Style taken, with `geom_brep::parallel_sense` made public. Locally: edited rows at three ε, gates, clippy and fmt pass. Delta read sent to the reviewer `session_01EdpJs8DGpiZKUPN9bmDnAD` (`briefs/split-plane-claims-delta-1.md` @ `6e6176ea4d`).
+- 05:52Z U15: `pair_section` (the door STEP reaches) has the march re-posed but its certificate in world coordinates. Four of its seven far rows go slow-undecided (15–60 s) where base refuses at once, confirming the hazard that ruling (a) answers. All five mutants are red at three ε. The 1×2 and ℝ⁴ residual chains fit 32·u·D by PR 9580's interval test. The lane, whose message crossed with the 05:27Z ruling, was pointed back to it.
+- 06:13Z U1b (wip `cb14552462`): workspace 20777/20791, the 14 failures being class A (11), class B (1) and main's two. Slow rows: 3 red at base too; 2 of its own fixed in 9ea3cd0477, where the maximal-faces gate's offer for a bend in band is withdrawn (now `CoplanarNeighbours`, `Ending::Lever`). Told to name that in the body as a decision of its own, to cite the base reds (filing recourse_roster VERTICES_JOIN if no row names it), and pointed back to the 05:08Z rulings, which its message crossed.
+- 06:13Z **PR 9598 delta read: APPROVE** (`8deffcad4c`). Items 1–6 and the style findings fixed. Under O1b, only the new lid row goes red at three ε. The doctests show one error each. The plain-body probe's 9,240 splits are identical line for line, matching classes 2 and 7. `parallel_sense` is the one sense, not a door. Four prose NOTEs went to the lane as a last small push (the body's "Also moved", the mutant table's doctest label, two docs naming the old owner, the filed row's fields). Merge on gate ok after it. CI on `cf9c14c05c` is green but for `gate ok`, still aggregating.
+- 06:25Z **PR 9598 merged** into `oneround/ev-definite-sign` as `9abdc7aab4`, on `58b5b45514`. The lane's last push was comment and doc lines only, on a head green at `cf9c14c05c`, so it merged without a fresh run. U2a row closed.
+- 06:28Z **PR 7948 conflicted with main** after 9598 landed (`merge ref` red). I merged main into `oneround/ev-definite-sign` at `453f6e59d7`. Two conflicts: geom-brep's extent re-exports (the union of this branch's `KnownPoint`/`NotAPoint` with main's `SpanGap`/`span_gap_from_below`; all four exist in the merged extent.rs), and the line-edge dihedral row (both sections kept). Mergeable again; CI is running. Units stacked on it bring the base in at their next push.
+- 06:55Z U15 measured the Section door and offset_derive: both hazard at the certificate (the march alone loses or ladders out; re-posed with a world certificate, the ladder still refuses). Once the whole door is re-posed, pair_section certifies every pose at about 1 s, where it refused at 15–60 s before. Ruled: re-pose the Section door and offset_derive's two of_charted calls with the one Anchor helper; one pub reading per lane in geom-brep; a fresh chart only off the world anchor, said in the body; condition 3 in pose.rs's doc with a bit-for-bit test. **PR 7948 at `453f6e59d7`:** test (kernel) has only main's `enclosure_mints` red. The tour walk at eps 1e-12 refuses wall 2 (the fillet on the partial revolve: UnsupportedChain); 9580's least-eps tour walk does the same. Both carry main through `819bd42a26f`, so it looks like main's. A local bisect is building at main and at `09d0cba2895^1` (before PR 9446).
+- 07:13Z **PR 9599 review: NOT-MERGEABLE-AS-IS** (`oneround/review-span-projection-5d6cc33c` @ `c24261cab7`). Three MAJORs, all demonstrated. M1: the one_line floor row samples a corner of the box; drawn over the whole box, its `spread` is 1.15–2.30 of main's floor from 1.5 km to the diagonal, though the true error stays ≤ 0.78. M2: profile enforces no box, so at main's ranges head reads a real gap of 11.6ε as Touch; the rows were shrunk and three witnesses deleted, silently. M3: collinear 900–1500 m edges touching without a shared key escalate at ε_min (7090 of 20000), where main reads touch. Rulings: all taken. The row draws the box against 32·u·D, and the PR merges after 9580. **Class (M2):** the re-posing reaches only readings whose inputs the session box bounds, so profile keeps main's arm. **Class (M3):** a refusing class accepted under PR 8299's word (not natural geometry: no shared key, at the least ε, past 900 m), pinned and disclosed. m4 restores main's sum order. Fix pass 1: brief `d34a8e4d15`, lane `session_01EdpJs7FK5SuHgUKmyfsvTZ`. **Tour-walk bisect:** main reproduces wall 2's refusal locally; the build just before PR 9446 is running.
+- 07:36Z **Check-in.** No new comment from Ev on 9594, 9596, 9588, 9013, 9580, 9001 or 7948. Lanes all connected: walk (suite 3 of 20,791 failing, on its pose row), cones (drafting the body), floor (fixing E741 and reds), U9 (fix pass 1), U1b (holds for 9596), corner (probe 3b). U15: whole doors re-posed through one `ssi::pose::Anchor`, and every far pose at the Section door and offset_derive certifies in 0.1–0.65 s; suite, gates, mutants and tallies next. Tour bisect: the pre-9446 build is still walking past 19 min (main refused at 4 min). Check-in re-armed for 09:40Z.
+- 07:46Z **Main's tour-walk red is PR 9446's** (loop stops). Bisected locally: main refuses wall 2's fillet on the partial revolve (UnsupportedChain) after 252 s, and `09d0cba2895^1` passes in 1304 s. The window's other merges are a doc and a topo roster. 9446's own runs skipped both tour-walk jobs, so it merged without the walk: a coverage gap. Filed `the-tours-loop-to-bulb-union-refuses-since-the-loop-stops-landed` (P0). Summoned the loop-stops lane `session_01EdpJs7umMwYvt8VndVHGKk` to fix it off main. Annotated on 7948 and 9580.
+- 07:47Z U9 fix pass stopped on M3: the touch-without-key class is wider than the review found. At ε_min it starts at 506 m (the binade of a's length, where two ulps pass ε_min), with 1963–59373 escalations per 100 000 from 450 m to the diagonal. At 1e-12 it is 13–69 per 100 000 past 2048 m. Ruled (b): one stored point reads one coordinate. Every end is projected as (p − a0)·û, a's far end included, in place of the norm `len`; `len` stays only where it is a length. The pin row reads Touch from 300 m to the diagonal at ε_min and 1e-12. M3 becomes a class found and removed. Its M1 instrument (the exact dyadic error, 0.542 of main's floor at the diagonal) is asserted, with the Interval spread (2.048) beside it.
+- 07:53Z U1b's interior-point prototype (`oneround/face-pair-door-interior-probe` @ `3a3c4d30ca`), at 1e-6, 1e-9 and 1e-12: it clears all 8 valid rows of class A (7 sphere lenses and the bicylinder, 13 calls), each back to base's Two with base's counts. The kissing pillow (zero area, 2 rows) and the self-loop (invalid) stay refused; description_references was Escalated at base too. Only two readers are reached, both merge scans. The probe's logging turned 4 log-asserting rows red (2 sweep verbs_shell, 2 editor-core) by putting the placement's predicates in the logs. Asked for its planned means on the probe branch: only pairs left in band, under a named predicate. PR 9596's body gains a Measured paragraph (comment 7863438364); its questions are unchanged.
+- 07:58Z **PR 9591 fix pass 2 pushed** (`431f54d571`, main merged). The stop end now matches the start on read 1's 3,456 arcs; read 2's 68 in-box stop arcs refuse. Item 2 is built as (b): read 2's 285 answer main's meeting, the 864 battery reads 738 right, 126 refused and 0 wrong, and the 17 gap rows keep main's answers. **Class D3** (a far root's run in the gap beside a held end): 80 / 11 / 4 at ε 1e-8 / 1e-9 / 1e-12, all conics within 1e-5 to 1e-7 m of a torus over a long stretch. The lane judges it not natural; a row pins it. Workspace 20,788 of 20,791 (main's reds), slow 163 of 163. The last delta read went to both reviewers on the frozen head: brief `b0796aea00`.
+- 08:11Z **PR 9597 fix pass 1 pushed** (`2d4681764a`). All 29 of both reviews' mutants go red at three ε, with nine new rows reading a reach apart from its extent. **Class** (accepted under PR 8299's word), on the octant fixture, 1600 readings per ε: 183 decided→refusal, 35 refusal→On (each right), no decided flip. No public body reaches it: a circle's reach equals its extent, and an ellipse rim moves only in a 0.03–1 ε tilt window. Also `DividerReach::Unreached` with Result returns, the two-cubes row made to discriminate, and a tie row. Local: topo+geom-brep 8496/8496 at each ε, slow 346/347 (main's offer_rows). Delta reads went to both reviewers on the frozen head: brief `3924bddd4f`.
+- 08:13Z Corrected the tour-walk issue: the failing wall is wall 3 (the loop-to-bulb union: SplineCrossingUnsettled from the spline-face crossing reader, whose end seeds PR 9446 moved onto the door's `foot`). Wall 2's UnsupportedChain is the refusal it pins, unchanged by 9446; I misread the log. Renamed the file `the-tours-loop-to-bulb-union-refuses-since-the-loop-stops-landed` (it was an hour old), and edited the two PR comments.
+- 08:33Z PR 9591 delta read 2, R2 (`oneround/review-conic-distance-walk-dbed6ff0` @ `d8a4863a2d`): **APPROVE-WITH-FIXES, no MAJOR.** D1 and D2 fixed, demonstrated; the gap fall-through is exactly main's reading. The lane's counts reproduce to the arc. Head answers that fail the standard where main's did not: 7, all at the a=9000 m pose outside the box; none inside. D3's refusals are sound; "not natural" is fair, with the caveat that imported Villarceau or ring edges at 1e-6 to 1e-7 look like it. MINORs: **E1 (a class): the LINE door also refuses, through the pose** (pose.rs reads every arm three-valued). A line near-tangent to a cylinder (slope 1e-3 to 3e-2) with a span end within ε of the wall: 1,226 of 5,760 spans main answers now refuse on the Kappa meter. Main's answers there were short of the end rule (978 Inside with no end meeting, 248 joined at one end). The body says every other door reads as before. R2 calls it more natural than D3 and asks for disclosure and a row. E2: D2's regression is pinned only in the slow set. E3: D4 is disclosed, not closed (no box precondition in conic_distance). The tour-walk red on the hosted run is main's (filed). Waiting for R1 before ruling.
+- 08:39Z PR 9591 delta read 2, R1 (`…-d8a01b0d` @ `fffd615db8`): **APPROVE-WITH-FIXES, no MAJOR.** The stop end is fixed, and the gap fall-through is exactly main's. No in-box answer fails where main's did not. MINORs: the judge cannot see an end owed a meeting off the arc; the out-of-box counts (2 wrong, 32 short) and D3's cost (42 meetings per end) are missing from the body. It ran the tour row at the unit base: main's. **Ruled on both:** E1 (the line door refuses through the pose) is accepted as a refusing class, since main's answers there were short of the end rule, so they move from unsound answers to refusals. It is disclosed and pinned by a default-set row, and filed P1 because it is natural geometry (the line door should find the end meeting). E2 gets a default-set row. E3: a box precondition in the module doc. The judge's sentence is narrowed, the counts go in the body, the notes and style are taken. Fix pass 3 (brief `4458fb519b`) is read by me, with no further review. Both reviewers are released.
+- 08:49Z U1b measured the planned means on the probe branch (`b574e19f79`): inside candidates only where the claims leave a pair in band, decided under `carrier_pair_inside_point` (worded in decision_words). At 1e-6, 1e-9 and 1e-12, all 4 log reds are gone and the 8 rows stay cleared. Nothing else moves: topo differs only by the bicylinder, sweep only by the 7 lens rows, and editor-core and step-import counts are identical to head. Updated PR 9596's Measured paragraph (comment 7864145671). The product push is still held for Ev.
+- 08:51Z PR 9597 delta read, R2 (`oneround/review-boolean-cones-b370f8bb` @ `d762f65041`): **APPROVE-WITH-FIXES, no MAJOR.** The core is pinned: 13 of 13 of its mutants red, where nine survived the first head. The moved class is fixed and swept again (3232 readings: 144 decided→refusal, 48 refusal→On, no decided flip). No caller drops an Unreached into a decided reading. The gate red is disclosed and is main's offer_rows alone. MINOR 1: no row at a site holds a divider whose reach differs from its arm. MINOR 2: three debug asserts panic in debug where release refuses by name. NOTEs: "no public body reaches it" is argued, not executed; the tie row is thin. Nine style items. It declared a glimpse of a main-red PR comment, not a review. Waiting for R1.
+- 09:00Z U9 M3 (b) is in (wip `3e3a5dab5`): `Span.far = (p1−p0)·û`, and every end reads t(a1). The kept `len` uses are all lengths. The class is gone (the pin row reads 0 escalations from 300 m to 3400 m at ε_min and 1e-12). One verdict moved: `an_overlap_in_band_is_read_in_band`, a ~1.2 km pair with a real overlap in (ε, Kε], now reads the band's Zero where it escalated, which is main's reading. Ruled: go. It is a move within the band, restated as a row and listed in the body.
+- 09:03Z PR 9597 delta read, R1 (`…-ee349138` @ `a951757352`): **APPROVE-WITH-FIXES, no MAJOR**; 17 of 17 of its mutants red at three ε. Demonstrated MINORs: least-of-whole-cone survives at the edge-edge site. **The class is wider:** an arc past half a turn (reach > extent) newly decides Out and newly refuses On, within an ε window of tangency; no decided flip. recl's rows assert the wrong leg. Ruled: the class stays accepted under PR 8299's word. The body is corrected and rows pin it (killing the lesser-of-extent-and-reach mutant), plus a row at the edge-edge site, debug and release made to agree on the asserts, cut_reach passing the cause through, and style. Fix pass 2 (brief `91b5af6c41`) is read by me, with no further review. Both reviewers are released.
+- 09:16Z Corner lane's round 9 measurements (verbatim on the fork branch, `lane/round9-measurements-0915.md`). **3a and 3b as specified are unsound**: they read crossing bodies as embedded at Interval, because `window_of` takes a whole turn on purpose and snapping its ends drops face. A guard (keep a whole-turn window as it is) repairs soundness. With the guard and main's slacks, the eight bodies refuse only the rod ∪ mirrored, but the slow set has five refusals main lacks, all at seams whose window is a whole turn. So "nothing main builds refuses" is false under every variant. D's two refusals are a cut at a held stored value meeting round 5's corner enclosure (3–4 ulps). Round 10 went to both designers (briefs `aa8e5f746c`).
+- 09:40Z **Check-in.** Ev has made no new comment. Lanes connected: U15 (checks green; base run, tallies and mutants), the tour fix (a sector fix committed on `oneround/tour-fillet-stop`, tour walks running, PR being drafted), corner designer B (measuring its prototype), walk and cones (last passes), U9 (finishing after (b)), floor (doc-gate, a 78-word message, the kink class). Check-in re-armed for 11:45Z.
+- 09:53Z **Corner fork, round 10 in** (both on the fork branch). Both say no measured state lands yet, and both want the cone top traced. **They split on scope.** A: take into the unit a corner on a held line read at the line's stored value along that axis, plus a whole-turn window held as one stored seam value plus one turn, then D. B (measured): leave main's extent and window alone, and read the bullet at the readers only, with main's two slacks named. On that state only two refuse against main (the cone top f64, and wedge–collar at Interval); three of the five come from moving the extent or the window. The periodic window is its own filed row. Round 11 went to both (briefs `6f55146132`). B is pushing its state, for the lane to build hosted and to trace the cone top on.
+- 09:54Z Corner fork: B accepts that the cone top is a window question. Its seam is stored at −1.96e-17 against a window starting at 0, and B proposes starting a whole-turn window at the seam's stored lower bound, one turn wide. B pushed its state (`oneround/corner-prototype` @ `86914329ac`, CORNER_MODE=encl SLACK2=1). **A's round 11 converges on B's landing shape:** it withdraws both of its changes (the three refusals they aimed at came from moving the extent or the window), accepts the two named slacks if the body names each site and the row that removes it, and makes the seam its own row unless the cone-top trace lands on it. The lane got the deciding measurement: the cone-top trace on B's state, the seam-start window on the cone top's 20 legs and the three ball guards, then hosted. B's round 11 is pending.
+- 09:57Z — Corner fork, round 11: B's reply is saved (`round-11/B.md`, fork branch `0452b1af812`). Both designers now agree on the landing shape. Readers only; main's two slacks named in PR 9588's body with the rows that remove them; no line cut (D stays out, filed); and the seam-start whole-turn window. That window starts at the seam line's stored value, is one turn wide, and reads its far end as the line's copy enclosed a turn on. All of this holds if it measures sound. B adds that readers-only without the window is not landable, because of the cone top. B's requests went to the corner lane on top of its round-11 run: the cone-top trace in B's form, the wedge–collar in the seam-start run, and a separate wedge–collar print (`line_on_side` and cell-past-a-line at `Interval`). Next: reconcile on the lane's numbers.
+- 10:05Z — Corner lane, round 11 step 1: the cone-top trace on `86914329a` is saved (`lane/round11-step1-cone-top-trace-1003.md`).
+  - 28 of 30 legs refuse.
+  - The traced cell is a strip one ulp wide at the turn's far end. Its low side is the stored ruling line at 2π (…586); its high side is the outward-rounded end of the turn (…587).
+  - The decisive reader is the reach on edge 4. Read on its exact range, the edge ends at the strip's low side and does not clip the cell, so the notch above it keeps the pair together. Main's `inward` reach read it as reached, and the pair certified.
+  - This is B's far-end case. No start-side reader shows on this leg.
+  - Step 2 is running: the seam-start window, behind an env gate.
+- 10:14Z **U9 fix pass 1 is in:** PR 9599 head `2b3ac4a87`, main merged in, body PATCHed.
+  - M3 (b) is in. Span holds `far`; every end reads t(a1); `len` is kept only as a length.
+  - The pin row `spans_touching_at_one_coordinate_read_a_touch` reads Touch from 300 m to 3400 m at ε_min and 1e-12.
+  - One verdict moved, as ruled: `an_overlap_in_band_reads_the_bands_zero`.
+  - Hosted run 50472346527: only main's reds (`enclosure_mints`, `offer_rows`).
+  - A 1e-6 seed red, `composite::window_rows::random_near_passes_…`, also fails on main `0f447bee6`. The lane filed it under sectarms.
+  - **Delta read dispatched** to `session_01EdpJs6UGuo8S43xPJVhDga`, brief `span-projection-delta-1.md` @ `43b0760538`. It covers M3's re-ruling and a mutant that puts `len` back for a's far end. 9599 still merges after 9580.
+- 10:20Z **PR 9591 fix pass 3 is in** (head `188fa1b71e`, main merged), and I read it.
+  - E1 is named at `cross.rs`, pinned by a default-set row (`pose_rows::a_near_tangent_line_trimmed_beside_its_touch_refuses_through_the_pose`) and filed P1 (`the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall`).
+  - E2 has a default-set gap-edge row.
+  - `settled_meetings` owes a meeting to an end that is within ε of the surface and within ε of a true root.
+  - The box is stated in the module doc, and the counts are in the body.
+  - The `place_past` re-sort is gone; the lane checked that dropping the remaining sort reddens 3 rows. The `split_first` change is equivalent.
+  - Accepted.
+  - The SR row is committed locally on `oneround/conic-distance-walk-row` (`4f2bd9f7c69`, a child of the head). I push it as the PR's last commit once the hosted run on `188fa1b71e` is green, then merge 9591 and PR 9001. The lane is told to push nothing more.
+- 10:27Z **Corner lane, round 11 step 2** (`lane/round11-step2-seam-start-1015.md`, fork branch `243a5119ed`): **the seam-start window does not clear the cone top.** It still refuses 26 of 30 legs.
+  - The window now starts at the true seam (π, or −π in some poses), and the 1-ulp strip moves with it to the turn's outward end at 3π.
+  - On_side reads the seam ON both sides. The decisive "apart" is again the exact reach: edge 4's k = 1 copy starts at 3π.hi(), the strip's own high end.
+  - One mirrored leg that embedded before now refuses.
+  - The three ball guards pass.
+  - Step 3 (the hosted slow set and the eight bodies on the pushed state) is running; told it needs no hosted 2e-13.
+  - **Round 12 to both designers** (brief `briefs/corner-r12.md` @ `70a93fcb67`, the same for both). Three options to weigh for the reach at a turn's outward ulp:
+    - (a) the far end held as a count plus the stored value;
+    - (b) a reach-reader form, decided three ways across counts;
+    - (c) main's `inward` reach as a third named slack.
+  - The lane holds any build until a ruling.
+- 10:40Z **PR 9597 fix pass 2 is in** (head `0be097f20d`), and I read it.
+  - The arc past half a turn is stated with counts and pinned (`vtxfac::an_arc_past_half_a_turn_is_read_over_its_reach_past_its_extent`).
+  - An edge-edge short-divider row is added; recl's rows assert their leg.
+  - The debug asserts are gone, and debug and release refuse alike by name.
+  - `cut_reach` passes the cause through; `NoReach`/`Without`; shared fixtures.
+  - F3 and M7 are killed at three ε.
+  - The slow `cone_fuzz` seed red also fails on base `ce93c607b`; it belongs to SPLITDOOR's open row.
+  - Accepted. The SR row is committed locally (`oneround/boolean-cones-row`, a child of the head). I push it as the PR's last commit and merge once CI 50475544366 is green.
+- 10:37Z **Corner fork, round 12 in** (`round-12/A.md`, `round-12/B.md` on the fork branch). **Both place the fault in the window's far end:** an outward-rounded float leaves a 1-ulp strip inside the seam copy's own enclosure.
+  - A: (a′), the far end at the seam edge's other stored use, gated on "holds".
+  - B, measured on `86914329a`: end a whole-turn window at the turn's INNER bound (`turns(1).lo()`). That alone takes the cone top from 28 refusals to 4, all mirrored legs. B also found that restoring main's reach, main's zero-width guard, or both does not clear the cone top, so (c) is not enough.
+  - Both reject (b). On the cone top the two ends are the same number.
+  - One pin moves: `a_revolved_ball_holds_only_after_it_splits` holds with no split (the verdict is unchanged).
+  - **One measurement to the corner lane:** the seam start plus the inner far end, behind a new env gate. Then: the cone top's 30 legs, the three ball guards, the revolved ball (does its pin assert the verdict or the work?), the cut rod, `a_nodes_corners_hold`, the pole window, and a per-leg print of whether A's end equals B's. If clean, the hosted slow set and the eight bodies at four ε.
+- 10:40Z PR 9580's hosted slow set on `e9944423f9` (run 50468450071) is red: 660 of 668. Apart from main's `offer_rows`, seven rows fail: the sweep pierce-graze row, three cone-apex plane rows, the bisector rim-near-node row, step-import's `tier_gate` corpus row, and topo's square-wall section row. Sent to the floor lane: say which are red on main too, and bring any newly red one as a class before pushing for it. This is alongside the kink-in-pocket class it owes.
+- 10:52Z **PR 9604 (`oneround/tour-fillet-stop`, into main) opened by the loop-stops lane** (head `7eb1c9619c`; `gate ok` green in run 50476187060).
+  - **Cause:** wall 3's spline-crossing walk reads the bulb's rim-circle ends at the chart corner (1, 0). Since PR 9446 the best iterate lands one float inside, so `Pair::sector` picked edge v = 0, which certifies nothing, and the walk floored.
+  - **Fix:** every chart edge is tried, nearest first, keeping the first that certifies. A sector certifies its own solutions, and a far edge whose foot is past the band certifies nothing, so this is sound.
+  - **Checks:** new row `sector_rows::an_end_at_a_corner_of_the_chart_is_cleared_on_its_rim_edge` with mutant `sector-nearest-edge-only`. The tour walk passes at 1e-12 locally (1,707 s). At the least ε (1.37e-12, from 9580's branch) the bottle passes, and both this branch and the build before 9446 stop at lily 8, so that stop predates 9446.
+  - **Why the walk was skipped:** the demo jobs key only on `^demos/`. Filed in the PR as `work/ciw/a-kernel-diff-the-tour-depends-on-skips-the-tour-walk.md`.
+  - **My read: accepted.** One citation is to be fixed (the row doc names the old, unlanded issue path; it should name SPLICE's main-red file). Merge on closure green; then I close the tour issue.
+- 11:06Z **PR 9599 delta read: APPROVE-WITH-FIXES** (`oneround/review-span-projection-5d6cc33c` @ `d5b186222a`). All of fix pass 1 holds under execution: M1, M2 (profile is main's bit for bit), the m1/m2 mutants red by name, m4, the single moved verdict, and the pin row red with `len` back.
+  - **D1 (MAJOR, main's too):** `ee_bound_backed` (census.rs:6308) reads b's stored end through a point rebuilt on a's axis. It is the M3 class at a site the (b) sweep missed: up to 12,321 escalations per 20,000 at ε_min past 2 km, and 149 at 1e-12. Ruled: fix it here by (b), pin it, and correct the body's "every reading" sentence.
+  - **D2:** the pin row's 1e-12 leg cannot fail; redraw it past 2048 m.
+  - **D3:** putting `len` back survives the fast set at five of six sites; pin each.
+  - **D4:** a sentence on the floor row's rounded axis.
+  - Fix pass 2: brief `8d2d62e4e2`, sent to the lane. The reviewer holds for a possible short read on D1 and D3.
+- 11:14Z **PR 9591 merged** (`ab8d774cae`, on the SR row `4f2bd9f7c6`), then **PR 9001 merged** (`913914ee40`), then **PR 9597 merged** (`e579735040`, on its SR row `ab7af971e5`). The hosted reds on each head were main's alone: `enclosure_mints`, the tour's wall 3 (PR 9604 fixes it), and `offer_rows`. Both unit rows are closed. PR 9604's closure run is still going; its merge is next.
+- 11:12Z U9 fix pass 2 stopped on D1, as told. `ee_bound_backed` gets only the bound's value, and matching it against the stored ends would bring back the retired coincidence channel (N6). Fixing it needs the bound's provenance carried through `Meeting::Overlap` and its five consumers, and could move a verdict through `declared.holds`. **Ruled (ii):** D1 stays main's behaviour in this PR. It is pinned as found (Touch or escalate, never Disjoint, at ε_min and 1e-12), the body's sentence is narrowed to a's side, and the provenance change is filed P2 with the lane's proposed shape. D2 to D4 proceed. PR 9001 is confirmed merged and unsubscribed.
+- 11:19Z **Corner lane, round 11 step 3** (hosted, on `86914329a` with SLACK2 forced on; `lane/round11-step3-hosted-1117.md`).
+  - **The slow set:** identical to main except two tests: the cone top (28 legs) and the wedge–collar at Interval (3 poses refuse; f64 embeds).
+  - **The eight bodies, every leg read:** no refusal main lacks at default, 1e-6 or 1e-12, and no pinned refusal left. Several legs newly embed at Interval. At 2e-13 (local), 28 legs newly embed, and the failures are a subset of main's.
+  - No soundness guard fails.
+  - Aside: the seam-start window flips the wedge–collar (Interval embeds; f64 refuses 4 poses); not traced.
+  - So the cone top and the wedge–collar are the whole of what is left against main. The round-12 measurement (inner far end) is next.
+- 11:31Z U9 fix pass 2 stopped on a second point, separate from D1: ruling (b) worsened escalations at two `CarrierSpan` sites.
+  - **The probe:** km line edges ending on a turned prism's stored corner, at ε_min. 55 and 52 of 100 escalate on head, against 7 and 2 with main's `len` at both sites.
+  - **The cause, as the lane first read it:** a carrier span's bound is evaluated at `p0 + û·s` on the rounded axis, so t(p1) lands 2δ·len past the stored point, where `len` lands δ·len past it. The lane withdrew this at 13:24Z: `param(p1)` does worse still, so the cause is open. See the 13:25Z entry.
+  - **Ruled:** main's `len` goes back at census.rs:5078 and 3577, listed as kept uses (an evaluation parameter is an arc length). It is pinned with the probe, red with t(p1). A P3 issue is filed on the projection/evaluation split.
+  - D1 (ii) was restated, since the lane had not seen it.
+- 11:31Z **PR 9604 merged to main** (`b0abcb38a7`; `gate ok` and closure green). The tour's wall-3 red that PR 9446 caused is fixed, and the tour issue is closed. The loop-stops lane is released. The least-ε tour walk still stops at lily wall 8, which predates 9446 (SPLICE's ground).
+- 11:36Z The inherited tour-red comments on 7948 and 9580 (7863360214, 7863360350) now note PR 9604's fix. **Tracker PR 9606 merged** (`4cedefceb2`) on the lint of the merged tree: the walk, cones, U2a and tour rows closed, and two rows unparked.
+- 11:38Z U9: the census mixes two parameter families, and the per-family split is ruled.
+  - **Projection** (Span ends, the overlap, `ee_bound_backed`, the midpoint clip): t(·).
+  - **Carrier** (census 3577 and 5078, and the end cuts at 4620 and 4808, which `order_cuts` compares against carrier parameters): main's `len`.
+  - **`edge_vertex_at`** takes its caller's family end as an argument.
+  - The cut rows pin carrier consistency. The (iii) issue carries the split as the real fix.
+  - The D1 ruling was sent a third time, with a request to confirm.
+- 11:40Z **U15 classes report** (`oneround/march-state-wip` @ `fcb77e866`).
+  - **Tallies:** topo, sweep, step-import and editor-core are identical at three ε, but for one topo row at 1e-12 that gives the same answer after a march. geom-brep differs only in the march's own rows. **No newly refusing class.**
+  - **Moves:** the 10⁴ m sphere × strip at 1e-12 refuses on both sides with a new reason (about 20 s debug, against an instant refusal on base). Improvements: the S wall 1 km out at 1e-12, the 3e6 m threaded cylinder, and the plane × cubic wall to 900 m at 1e-12. The seven in-box rows certify in about 0.5 s each through every re-posed door.
+  - Five mutants, all red. Two off-grid certify paths were fixed (`ends::on_grid`).
+  - **Ruled go:** the PR opens after the final suites. Dual review (H, a concurrent pair) on its frozen head.
+- 12:05Z **Corner fork, round-12 measurement** (filed as `lane/round12-inner-1200.md` @ `f5de5bf3241`).
+  - **Seam start + inner end:** the cone top is clean (30/30) and the ball guards pass. Red: the revolved-ball pin (0 splits on exact half turns) and `a_nodes_corners_hold` at Interval.
+  - **Inner end alone:** 4 mirrored cone-top refusals. Nodes, the rod and the pole are clean; the pin fails the same way.
+  - **Wedge–collar at Interval:** the side read takes a ~37-ulp stored line's far end, where main takes its near end.
+  - Round 13 sent to designers A and B (`briefs/corner-r13.md` @ `9c7a89ddb13`). The lane holds.
+- 12:10Z **Corner fork, round 13: the designers agree** (`round-13/A.md` @ `e902d3f4057`, `round-13/B.md` @ `22952958fe6`).
+  - **The rule:** a cell beside a line ends at the line's near bound.
+  - **So:**
+    - the seam start only at an edge used twice, at the seam's near bound (no fallback, else 0);
+    - the inner end;
+    - near-end side readers, exact (main's formulas with few_ulps at 0);
+    - the revolved-ball pin restated, with a mutant.
+  - **Lands as:** the readers, main's two slacks named, and no line cut. Rows filed for the line cut D, the turn as a count, one value per line, and removing the two slacks.
+  - If nodes or the 4 mirrored cone legs stay red, neither form lands.
+  - Lane build sent (`briefs/corner-r13-lane.md` @ `d100954fcbc`). The designers hold.
+- 12:20Z **PR 9580 (floor), final report on `2a7e30ee83`** (run 50477038615).
+  - **Every red but N1's kink row is main's:**
+    - `enclosure_mints`;
+    - the tour walk at the least ε (bottle wall 3, reproduced on main `02e8b146d`);
+    - the slow set's 8: offer_rows; cone apex ×3, pierce-graze, bisector and square_search (red in nightly 50394791717); tier_gate TAIL_TURBINE (red on main `02e8b146d` locally, filed in green).
+  - Also filed: the lens row pinned red at the least ε (`a-far-arcs-lenses-validate-only-at-1e-12s-rounding`).
+  - The per-decision differential moves no reading.
+  - **The lane reports no N1–N3 ruling,** but I sent it at 20:21Z and 21:44Z yesterday; likely lost to a compaction. Re-sent in substance:
+    - N1 and N2: (b), the carrier held about a point of its piece. Scope it first (readers, placement, cut), then build it in this unit or one stacked under it.
+    - N3: the count first (rows, the smallest natural body, the ε where it begins, what a local form takes), then perhaps to Ev.
+- 12:17Z **U15 opened PR 9607** (`oneround/march-state` @ `fcb77e866`). It merges after PR 9580.
+  - Its local runs:
+    - the workspace ci suite: 19,408 of 19,410 pass, and the 2 that fail are main's;
+    - gates and clippy clean; the edited files' 279 slow rows green; the python suite 1,085 OK;
+    - mutants 1–5 red at three ε.
+  - **Dual review (H, a concurrent pair) dispatched at 12:15Z on the frozen head,** with the SR draw recorded on `analysis/second-reviewer/oneround-march-state` @ `6e53fc5979b`.
+    - Brief: `briefs/review-march-state.md` @ `0a7272fb5dc`.
+    - R1 `session_01EdpJs67M51FoEiUei8xDaH`; R2 `session_01EdpJs7oz71m9snVKnnMyxC`.
+    - The lane is frozen.
+- 12:25Z **PR 9580 (floor): the lane's scope is in** (wip `6b34e2a64`, nothing pushed to the PR).
+  - **N1/N2 re-anchoring:**
+    - planes and lines: M, the origin moved at the mint (before pcurves);
+    - a cone held as (axis point at the piece, radius, slope), STEP's own form: L–XL (about 1,500 apex lines in about 200 files).
+    - The lane proposes two units stacked under the floor, or cut B: the floor lands asking only geometric lengths, and stored points stay unasked until re-anchoring lands.
+  - **N3:** one suite row. It refuses natural geometry at the least ε (a 5 km mirror) **and at the default ε** (a 1 m arc with a 50 nm sag, R = 2.5e6 m). A local form is XL and does not serve the closed forms that read the centre.
+  - **The composed frame:** the one-way chain fits (10.64 u·D). The read-back through transposes has a frame term of up to 92 u·D at `check_rigid`'s admitted defect.
+- **The approved Stored-lengths bullet refuses natural geometry, and Ev's approval named this class to be counted first, so it goes to Ev on PR 9580 as a design fork.**
+  - The draw is on `analysis/design-fork/oneround-reach-lengths` @ `eff06047e8d`: bytes 226 and 124, two designers.
+  - A `session_01EdpJs8Mh5Ps8UQnXKv1suj`, B `session_01EdpJs8jjtbSjdJdQ7YipZY`, dispatched 12:18Z with the problem only (briefs `reach-lengths-to-{A,B}.md` @ `c142aac9ec0`).
+  - The floor lane holds; it was asked, read only, whether cut B leaves any bare reading past the band.
+- **PR 9031:** sent the family's figures and asked for a scope (which deleted charges sit on a read-back, (i) a tighter mint bound, or (ii) the charge kept) before ruling under its own "the composed-frame charge stays" clause.
+- 12:30Z **PR 9031, the composed-frame question: ruled (i), in this PR.**
+  - **The lane's scope (read only).** The deleted charges on a round trip through the chart frame are check 4's periodic incidence, `focal_section_envelope`, `projected_envelope`, `plane_along_envelope` and `edge_nurbs::free_residual`. Each takes about 46 u·D at check_rigid's admitted defect, over the floor. `circle_sphere_harmonic` is one-way and fits.
+  - **Mint worsts:**
+    - squaring mints 1.7–2.6u; Rodrigues turns 7u; products 8–9u;
+    - chains 23u; check_rigid admissions up to 27u.
+  - **The options:** (ii) brings back a measure or a static charge; (iii) adds a squared twin for check 4 only.
+  - **Ruled (i):** lower `measured_frame`'s keep threshold, so every stored frame is within a few u of its rotation. check_rigid's admission is unchanged, so nothing refuses.
+    - The 32u bound lives only in `rigid_motion.rs`'s doc (#9006), not in ratified text.
+    - Owed: the derivation, the re-pinned mint rows, a round-trip row that fails at the old threshold, the re-pins listed, the classes at three ε, and the d3 arms re-checked. Then a delta read. It merges after 9580.
+- 12:30Z **Reach-lengths fork, first reports** (on `analysis/design-fork/oneround-reach-lengths` @ `7a997699c24`).
+  - **Agreed:**
+    - the floor lands now with the refusal;
+    - N2 and N1 are re-formed (the anchor derived) in units after it;
+    - PR 9580 keeps main's charges (my brief's "every site bare" was wrong).
+  - **Differ:**
+    - N3's final state: held about the arc, or refused for good naming the admitting ε;
+    - the anchor: a point of the piece, or the point nearest the box's centre;
+    - whether N1 at the default ε is natural (A: float32 or 7-digit profiles), which decides whether Ev answers before landing;
+    - the ratified-text changes.
+  - Round 2 out at 12:29Z (`briefs/reach-lengths-r2.md` @ `28d62597784`).
+- 12:33Z **Reach-lengths fork, round 2.**
+  - **Agreed:**
+    - N3 is held about the arc (a circle is a conic, under Re-posing's held-arc sentence);
+    - N2 and N1 are re-formed after the floor;
+    - cut B loses;
+    - the refusal names the admitting ε.
+  - **Crossed:** the anchor (point of the piece, or nearest the box's centre), naturalness at the default ε (float32 or computed profiles), and the principle-first bullet.
+  - **The order differs:** the door with the floor, or the door last.
+  - Round 3 out (`briefs/reach-lengths-r3.md` @ `15835a13e3c`), asking for a decision on the final state.
+- 12:42Z **Reach-lengths fork, round 3: agreed** (`analysis/design-fork/oneround-reach-lengths`, `round-3/`).
+  - **The anchor:** the carrier's point nearest the box's centre, in the constructor. Readers rely on equal bits. The corner lever measured 0.17ε true and 0.66ε enclosure at the least ε.
+  - **Naturalness:** precision alone tilts no wall; only a float32-transformed profile does. Not natural at the default ε.
+  - **The order:** the door lands with the floor.
+  - **Text:** the bullet is unchanged.
+- **Taken.** The floor lane is sent the pass:
+  - the refusal names the admitting ε;
+  - `StoredLength` names each kind;
+  - the N1 and N2 rows are pinned to the refusal, each naming the unit that lifts it;
+  - the composed-frame family goes in, printing only;
+  - one push, then the dual review.
+- **Filed (P2/P3):**
+  - `a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre` (M);
+  - `a-cone-is-stored-in-steps-form-with-its-apex-derived` (H; its Re-posing sentence goes to Ev at proposal);
+  - `a-circle-is-held-about-its-arc-where-its-construction-lets-its-centre-run-off` (X, 24 points; Ev's scope call at proposal).
+- **PR 9580's body top rewritten** with the count as information (no `[ev]`; nothing asked), comment 7867129770.
+- No fork-log row now: no question was put to Ev. The row lands with the arc unit's `[ev]` question. Both designers released to hold.
+- 12:52Z **PR 9031: (A) taken.**
+  - The lane found the ~3u target would not stay idempotent: squared frames re-measure at up to 10u computed.
+  - **The measured round-trip totals:**
+    - (B), computed Gram ≤ 11u: 28.30 u·lever;
+    - (A), exact Gram ≤ 9u: 22.17 u·lever;
+    - the old threshold: 78.82 u·lever.
+  - (A) costs 1.2% on sweep's ci (noise), so it is ruled: the exact keep test, an invariant of about 8u with the v column in the oracle.
+  - Owed: a round-trip total row and an idempotence row, then one push and a delta read.
+- 13:15Z **Corner, the round-13 build stopped at stage 1** (`lane/round13-build-1312.md` @ `26d205a34aa`).
+  - **Pass:**
+    - `a_nodes_corners_hold`, 16 legs at both scalars;
+    - the wedge–collar, all 10 embedded.
+  - **The cone top's turned 45° leg does not finish:** it spins in `clearance::searched_separation → support_gap`. The pushed state runs 30 legs in 12 s.
+  - **The revolved-ball pin as specified cannot be proven:**
+    - main reads each lune in a whole turn;
+    - round 13 certifies the pair at the root with no cell presented;
+    - so the mutant is invisible.
+  - The lane is bisecting the gates on the stuck leg and tracing it. Round 14, the pin's property only, went to both designers (`briefs/corner-r14-pin.md` @ `5914425f515`).
+- 2026-12-19 13:16Z — Corner fork round 14: B's reply is filed (round-14/B.md, 74913e2576d). B says round 13's pin should be about the extent, not the window, and that the whole-turn mutant is an equivalent mutant. A says the same. I combined the two into one pin and sent it to the lane, to run after the gate trace:
+  - print the root certificate's arm and inputs, and the lunes' `face_extent` on main and on round 13;
+  - the end-to-end row: the verdict, plus each lune's mid-meridian in its own extent on some turn copy and in the other's on none, dropping `splits > 0`;
+  - A's unit row on `sheets`;
+  - mutants, each on main and on round 13: a half-turn shift (the verdict must go red too, which tests whether the root certificate reads extents across copies), an empty extent, and dropping the turn-copy search;
+  - one line on whether the wedge's inverted pieces are the same issue as the cone-top spin.
+- 2026-12-19 13:25Z — PR 9599 (U9): fix pass 2 is in at head 7f1724af4.
+  - D1(ii): the move into `bound_vertices`, now pinned by a row.
+  - Carrier family: `len` restored at the four sites, plus a slow row allowing at most 5 escalating pairs in 300; `t(p1)` reads red on 7 of 7 seeds.
+  - D2, D3, D4, D6 and Q5 fixed.
+  - Two issues filed: an overlap's bound carries its stored point (P2, M); a line carrier's parameter and its projection coordinate part on the rounded axis (P3, M). The lane withdrew its earlier explanation of why `t(p1)` fails; the second issue leaves the cause open.
+  - CI: every red is main's.
+  The delta read went to the original reviewer (`session_01EdpJs6UGuo8S43xPJVhDga`): re-run the threshold row's mutant on seeds the lane did not pick, and judge whether the cut lists' end owes a row. The PR merges after 9580.
+- 2026-12-19 13:26Z — Corner fork: the lane bisected and traced the stuck turned cone-top leg (lane/round13-stuck-leg-1325.md, 0632b068d0f).
+  - The cause is CR_NEAR alone. With it, a line a few ulps inside a window-end side reads as not on the side, so the pair bisects toward the line forever while also splitting along u. The fold blows up level by level and runs to the 65,536 budget. There is no loop.
+  - This is B's round-13 risk, realised.
+  - Round 15 went to both designers (briefs/corner-r15.md, 196ae6cf2f5). The questions: is the fix in the build (cut at the near bound and drop the line's strip) or in the rule; what certifies the dropped strip; is the window end placed right; and what to build next, with which legs.
+  - The lane holds CR_NEAR and goes on with the round-14 pin work.
+- 2026-12-19 13:27Z — Corner fork round 15: A's reply is filed (round-15/A.md, 2028c1946db). A says the near end is right but the build applies it only half-way.
+  - The stuck sides are window ends, not cuts the walk made. A proposes CR_WINLINE: a window end at a boundary line on a non-periodic axis goes at the line's inner bound. A also proposes CR_NEARCUT, a cut at the near bound that drops the line's strip; on this leg it may be a no-op.
+  - The legs to run are the full set plus shard 4's former unsound bodies.
+  I asked the lane for the print A wants first: where the window ends come from, and the stored enclosures of the apex line and the box edge. B's reply is still owed.
+- 2026-12-19 13:28Z — Corner fork round 15: B's reply is filed (round-15/B.md, d057b624674).
+  - Agreed with A: the window end at a line of the face goes at the line's near bound on non-periodic axes, and the strip is conceded.
+  - Differences:
+    - A keeps CR_NEAR and adds CR_NEARCUT; B withdraws CR_NEAR and builds no cut.
+    - B corrects the seam window to run from b to a a turn on.
+    - Each adds legs.
+  - Round 16 (briefs/corner-r16.md, 23eaf9ac7e5) proposes one build: the window-end change plus B's seam correction, run with and without CR_NEAR, with no cut, over the union of both designers' legs.
+  - I asked the lane for B's print as well: how the apex line reads under r12 without CR_NEAR.
+- 2026-12-19 13:30Z — Corner fork round 16 agreed (round-16/{A,B}.md, e87a8f67560). A withdraws CR_NEARCUT, calling it the line cut under another name, and accepts B's seam correction, `[a,b]` → b to (a+τ).lo().
+  - Both designers say the pole-cornered pin samples the rounding, not the face: restate it if it goes red within the enclosures, and stop and bring it to Ev only if it lies outside them.
+  - The lane's build spec is briefs/corner-r16-build.md (ea2103dca04): CR_WINLINE plus CR_SEAM3 on r13, run with and without CR_NEAR, no cut, over the union of the legs. The prints come first.
+- 2026-12-19 13:35Z — Corner fork: the lane's round-14 pin results are filed (lane/round14-pin-1334.md, 17c48b9af95).
+  - `face_extent` is a half turn on both lunes. The r13 root certificate is `one_sphere`, which reads no extents.
+  - Row 2 is green on both. Row 3 (`sheets`) is green on main and RED on r13: CR_INNER lets a pole-wide end into the end fold, so the own-half cell reads Missed. This is invisible today.
+  - Under the half-turn and empty-extent mutants the verdict still holds, on main as well as r13. The turn-copy mutant needs row 3's ±turn clauses to be killed.
+  - The wedge's inverted pieces are not the spin.
+  - Round 17 went to both designers (briefs/corner-r17.md, d4f3e94efef): is the verdict under the mutants a soundness finding (main's, to be filed) or correct; what fixes the INNER sheets defect; and the final form of rows 2 and 3.
+  - The lane proceeds with the prints and the round-16 build, with row 3 added to the legs.
+- 2026-12-19 13:37Z — Corner fork round 17 agreed (round-17/{A,B}.md, b04da6c5dcf).
+  - (i) The verdict holding under the extent mutants is correct, so "the verdict goes red" comes off the mutant list. The extent clause and row 3 are the pins.
+  - Row 3's red on r13 is the unsound direction. Its cause is the prototype's `sheets` end stand-in, which hulls a pole's image end into the extent end. The fix: a hull of many is never read as an end enclosure.
+  - The fix goes in BEFORE any round-16 result counts. Pole and apex legs taken under r12 or r13 get re-run.
+  - The lane order changed (briefs/corner-r17-lane.md, 18abf1d3fdb): fix `sheets`, gate on row 3 (±turn, pole, straddle clauses, f64 and Interval, mutants a–d), then the round-16 build.
+  - Filed issue `a-face-presented-in-no-cell-of-its-window-passes-silently`: main's walk trusts the extent, and the designers propose a fail-loud refusal, the ball-guard extent-trust check and a same-sphere overlap coverage check.
+- 2026-12-19 13:46Z — Corner fork: the lane's round-15 prints are filed (lane/round15-prints-1344.md, 7f1d73f9a4c). They overturn round 15's premise.
+  - Neither stuck window end is at a line. The cone's v.hi is a slant rounding, and the apex sits only in `singular_lines`. The box's u.lo is a projection, and the box faces hold no iso lines.
+  - The cause is CR_NEAR's `on_side`: `within_touch(…, (0,∞))` reads a U line a quarter turn outside the cell as on its side. That loses the depth-4 `certify_pair_in` certificates, and the walk falls into the strip.
+  - Round 18 went to both designers (briefs/corner-r18.md, 457c8806cdb): does CR_NEAR go out entirely; does CR_WINLINE still belong; should `singular_lines` count as a line a window can end on.
+  - The lane's order (fix `sheets` → row 3 gate → round-16 build) stands.
+  - Also corrected the times of my 13:25–13:37 log entries to their commit times; I had written them as guesses.
+- 2026-12-19 13:48Z — Corner fork round 18 agreed (round-18/{A,B}.md, d6312488896). Both designers withdraw the round-15 window-end rule and its premise.
+  - CR_WINLINE is out, there is no singular snapping and no cut, and the plain reader lands.
+  - Run Q tests CR_NEAR in B's equality form (on the side iff p.min(q)==0); the unbounded form is dropped.
+  - The lane's build is briefs/corner-r18-build.md (3bebc1274c1): the `sheets` fix gated on row 3, then r13 + CR_SEAM3, runs P and Q, with the diff print first on any stall.
+  - The pole-cornered pin question falls away.
+- 2026-12-19 13:48Z — PR 9599: delta read 2 at 7f1724af4 (review/PR-9599/delta2-report.md, 4b05ead13d) is APPROVE-WITH-FIXES, no MAJOR.
+  - The threshold of 5 is a real pin: 0–4 per 300 with `len` against 11–21 with t(p1), on five seeds.
+  - Taken: E1, `len` back at `distance` (census.rs:1588), and `Span::extent` at 413 either justified or moved. E2, a row for `edge_vertex_at(cut.s, e.len)` at 4020 or a named survivor.
+  - Fix pass 3 went to the lane. I read the delta myself, and the PR merges after 9580.
+  - Corrected my 11:31Z entry, which stated the lane's withdrawn mechanism as the cause.
+- 2026-12-19 13:52Z — PR 9607: R2's report is in (oneround/review-march-state-6242a908 @ 403784487c, review/PR-9607/report.md). APPROVE-WITH-FIXES, with 1 MAJOR (the four broken doc links, already held as 5c65112c6) and 5 MINORs. R1 is still out. Adjudication waits for both reports and the pre-note.
+- 2026-12-19 14:15Z — PR 9599 fix pass 3 at 8e9ac9056, read by me and accepted.
+  - E1: `distance` and `Span::extent` move to the carrier `arc`, and `Span::at` is removed.
+  - E2: `cut_vertex` plus the row `a_cut_at_an_edges_end_reads_its_vertex`, red with `e.far()` on 3 of 3 seeds.
+  - The lane also found that pass 2's b side (`Line::param` vs `eb.far()`) read 4 in 200 000 as a false `UnrecordedContact` at ε_min, km scale. It is restored to main's `eb.len`, which reads 0, so the change moves no row.
+  - The PR holds for 9580 and the hosted CI on this head.
+- 2026-12-19 14:34Z — PR 9580: the lane's pass is in at frozen head 1050bbf5a.
+  - The refusal names the admitting ε through the text-only `eps_admitting_length`. StoredLength gains PlaneOrigin and LineOrigin.
+  - The N1 and N2 rows are pinned to the refusal, each naming its unit. The composed-frame family is printing-only. BODY.md gains a 'What newly refuses' section.
+  - Local runs at three ε: only main's `enclosure_mints` is red.
+  - Dual review dispatched. The unit row's `## Tier` (H, from the row's cost letter) was written a few minutes after the draw; the SR record notes the slip.
+    - SR byte 199 → FF.
+    - R1 session_01EdpJs6BZL619rydFm71cWQ and R2 session_01EdpJs7zX7QbPqSQJvK4Fqv, both Fable 5.2, at 14:34Z.
+    - Brief: review-admission-floor.md @ 9fd7ec8adf5. Record: analysis/second-reviewer/oneround-admission-floor.
+- 2026-12-19 14:39Z — PR 9599: hosted run 50497556919 on 8e9ac9056.
+  - The only red beyond main's two is the window-oracle fuzz row at seed 0xe0e43996cfec8fb9. That seed fails identically on main eb7d6574d, and the class is already filed (`the-window-oracle-fuzz-row-is-red-on-main-at-seed-e23df1835f11f0ba`).
+  - The PR is held for 9580.
+- 2026-12-19 15:06Z — Corner lane: it reported a round-16 build run before the round-17 and round-18 orders reached it (lane/round16-build-1505.md, 74078149078).
+  - Run B (r13 + WINLINE + SEAM3, no CR_NEAR) holds every verdict except the vertex on the box face at f64, which is red on the r13 control too. The cone top's turned leg takes 5 s. All shard-4 bodies stay sound.
+  - Run A, with the unbounded CR_NEAR, stalls the cone top. Discarded.
+  - The pole-cornered red is WINLINE's rounding case, and round 18 drops WINLINE.
+  - The `sheets` fix is not yet in, so these results are provisional.
+  - I re-sent the order: r17 (fix `sheets`, row 3 gate), then the r18 build (P plain, Q equality CR_NEAR, no WINLINE). I asked whether the vertex-at-f64 and both-poles-window reds are on r12 and on main's walk.
+- 2026-12-19 15:09Z — PR 9607: both reviews are in, and both read APPROVE-WITH-FIXES.
+  - Pre-note, the A/B byte (151 → A = R2) and A.md/B.md are recorded (SR record 859df89bdfa). The blind coder is running.
+  - Fix pass 1 went to the lane (briefs march-state-fix-1.md, e4f760a5636):
+    - the doc links;
+    - the rewritten row red at 1e-12;
+    - rows pinning the keep, the arm, both slab arms and the partner in the anchor;
+    - one settle;
+    - the classes disclosed (the two-round stall, class 1's extent, the meter, the slab refusal);
+    - deviations 1 and 5 corrected;
+    - the seven rows at admitted ε;
+    - the far rows tightened to 2ε;
+    - issues to file.
+- 2026-12-19 15:16Z — Corner lane, round-18 step 1 (lane/round18-sheets-1516.md).
+  - Lune 1v3's s = e = [0, π] comes from the pole vertices' image ends. The `encl` fold drops them only when `b.facts` names the vertex singular, and a boundary with no facts folds them in.
+  - Correction: row 3 is red under encl alone, not because of CR_INNER.
+  - The stand-in fix is CR_SHEETFIX: an image end on the chart's singular set (`singular_ends`: a pole or an apex) is never folded. A posed line's hull is not covered.
+  - Row 3 (own, other, ±turn, pole latitudes, meridian straddle; the lunes at f64 and a half-turn lune at f64 and Interval) is green on main, red on r13 and green on r13 + the fix. Row 2 is green.
+  - Mutants: (a) and (b) turn the extent clause and row 3 red; (c) turns row 3 red through the ±turn clauses; (d) turns row 3 red on the fixed state. The verdict holds under all four, as agreed.
+  - Runs P and Q (r13 + SEAM3 + SHEETFIX, Q with the equality CR_NEAR) are going. My 13:35–13:48 messages reached the lane only at 15:05.
+- 2026-12-19 15:17Z — PR 9580: R2's report is in (oneround/review-admission-floor-7ccd20cb @ 2c580e77c1). NOT-MERGEABLE-AS-IS, five MAJORs: the family rows are hand copies; the door admits inputs past the family criterion; the refusal advises loosening ε; the count to Ev understates N1 (r/2.53e6 rad, so a 100 m radius with 0.3 mm taper over 10 m refuses); the door is unpinned. R1 is still out.
+- 2026-12-19 15:58Z — **PR 9580: R1's report is in** (`oneround/review-admission-floor-a872c582` @ `edcd82b137`). NOT-MERGEABLE-AS-IS, four MAJORs:
+  1. rows keyed to 1e-12 left behind, three red at the least ε (geom-brep `ladder_rows`, sweep `near_tangent_census_edge_face_lane`, sweep `shell_general_door`), with the class read in eight more;
+  2. the family rows are copies of the sites' formulas (a site mutant leaves them green);
+  3. 11 of 23 door mutants survive (`certify` check 0's reach ask deletable, a 1.4·reach decision, a spindle's radius, box-before-reach order);
+  4. each stored length is asked alone, so a reading between two admitted carriers reads 33–38 u·D on the family instrument against 32, while the true error stays under 10.
+  - **Class, logged:** an ε sweep that matches spellings misses a float-keyed table, a format string printed into pinned text, and an ε handed to a child through the environment. The fix pass sweeps by shape.
+- **SR record** (`analysis/second-reviewer/oneround-admission-floor`, `PR-9580.md` @ `3b7cca9dd3d`): the pre-note, A/B byte 61 (A = R2), the blind coding. **Tally 1**: R1 MAJOR 1 (the left-behind rows), unilateral, demonstrated. The pre-note expected 0, reading R2's NOTE 15 (`tier_gate`'s 1e-12 pin) as the same class; the coder records that reading as caveat 1. Slips: the A/B byte was drawn a few minutes before the pre-note was written, and the pre-note's time was first guessed; both are noted in the record.
+- **Adjudication.** Three findings go back to the reach-lengths designers before anything is built:
+  - **N1 reaches double-precision geometry at large radius.** Round 3 agreed "precision alone tilts no wall", and the body told Ev that sketches never reach the class. The window is `ε/L < lean < r/R`, open whenever `r·L > ε·R`. A 100 m-radius wall tapering 2 mm over 100 m is refused at the default ε, and main builds it.
+  - **The door's criterion between two carriers** (R1 MAJOR 4, R2 MAJOR 2).
+  - **The refusal names a looser ε.** This is against DESIGN `[tolerance.recourse]`. Round 2 agreed to name it and I passed that on without checking the clause: my error.
+- **Reach-lengths fork, round 4** sent to A (`session_01EdpJs8Mh5Ps8UQnXKv1suj`) and B (`session_01EdpJs8jjtbSjdJdQ7YipZY`) at 15:57Z (`briefs/reach-lengths-r4.md` @ `a8ad22186f6`). No new draw: this is the same fork, reopened.
+- **Fix pass 1 sent to the floor lane** (`admission-floor-fix-1.md` @ `74777df742e`), with the held findings left alone. It covers:
+  - the left-behind rows, swept by shape;
+  - family rows that call the sites' own generic functions;
+  - every door survivor pinned;
+  - moved edges asked;
+  - non-finite and straddling lengths;
+  - the kink row;
+  - the docs and the stand-downs.
+  - **Item 9 comes back first:** base against head for the frusta, the half-reach arc, the least-ε "kernel defect" frusta and the Earth arc.
+- 15:59Z — **PR 9580 hosted run on 1050bbf5a (interim, from the lane):** everything is done except the slow set. In test (kernel), two sweep rows fail the fast-set timing gate (0.277 s and 0.250 s): their files were edited by the least-ε re-pins, though the rows were not. They go to the slow set in fix pass 1. Otherwise only main's `enclosure_mints`.
+- **Reach-lengths round 4: A is in** (`round-4/A.md` @ `952d3a8d25b`). A moves off round 3 on facts 1 and 2:
+  - the floor lands without the door, with its promise scoped to the domain the family test draws over (stored points in the box, radii up to D);
+  - then the anchor, cone and arc units;
+  - the door lands last, as a box criterion (every stored point in the box, every radius at most D), with no ε in it;
+  - the refusal is typed as a kernel limit, which is the exception `[tolerance.recourse]` already allows;
+  - it reopens the anchor question: a motion moves a box-centre anchor;
+  - it is Ev's question, and A leans "after".
+- **Fix pass 1 amended:** the door-specific items (3, 4, the door half of 5, and 7) are deferred until the fork settles, and the timing-gate move is added. B is awaited.
+- 16:00Z — **Reach-lengths round 4: B is in** (`round-4/B.md` @ `49d3967ac11`).
+  - **Agreed with A:**
+    - N1 reaches tank-size double-precision frusta;
+    - the body's figure must be corrected before Ev;
+    - whether cones are asked before the cone unit is Ev's question, and both lean that the tank builds;
+    - the refusal is a kernel limit, with a looser ε named only as the last resort (B withdraws its round-1 addition).
+  - **Differ on the door's criterion:**
+    - A: every stored point in the box and every radius at most D, with no ε;
+    - B: ℓ = a stored point's distance plus its radii, admitted iff ℓ ≤ R/2, the test admitting through the door's own predicate.
+  - **Differ on the interim:** A lands no door; B lands the door without the apex ask.
+  - Round 5 out (`briefs/reach-lengths-r5.md` @ `b0ac4f4bf38`): whether what the door admits should depend on ε, the interim's natural refusals, the number to measure, and whether the anchor is this fork's question.
+- 16:02Z — **Reach-lengths round 5: the designers crossed** (`round-5/{A,B}.md` @ `5241601e955`).
+  - **A moved:** to ℓ ≤ R/2 (what can be read depends on ε by the principle; a box criterion refuses a readable 3 km arc), and to the interim door without the apex ask.
+  - **B moved:** to the box asked of stored points, with no ε and no radii (in the final state no valid body reaches the door; an ε-following door makes "loosen ε" a true recourse), and to the floor without a door, its promise scoped to in-box carriers.
+  - **Agreed:**
+    - the tank builds until the cone unit, and that is the recommendation to Ev;
+    - the refusal is a kernel limit;
+    - the anchor is the anchor unit's question.
+  - **Round 6 out** (`briefs/reach-lengths-r6.md` @ `5ed8c2abbbd`), on the question beneath: does any valid body in the final state store a point outside the box (a 5 km sphere's cap is the candidate)? Each answer is to quote the other's sentence.
+  - **The floor lane is to measure** the family rows through the sites' functions over three domains: the box; the circumscribed ball, point plus radii; and ℓ ≤ R/2. It measures at two ε, beside the true error.
+- 16:04Z — **Reach-lengths round 6: crossed a third time** (`round-6/{A,B}.md` @ `7f2d6ad46b6`).
+  - **A is back to the box criterion with no door now,** given a wider scope: every analytic carrier whose centre or axis would leave the box is held about its piece, spheres and tori included.
+  - **B is back to the door now minus the apex,** with a new shape: a carrier's stored extent must lie in the session box scaled by R/D, which is the box itself at the least ε. B's reason is that a 5 km mirror cap and a 3 km road cylinder store points outside the box in the final state as agreed.
+  - **Both are conditional on the same thing,** the scope of holding: under full scope, the box; without it, ε-following.
+  - **Round 7 out** (`briefs/reach-lengths-r7.md` @ `43e24c8b271`). It takes the scope as Ev's question, and asks whether the scaled box is right under either scope, so that a door on it now would be kept.
+- 16:06Z — **Reach-lengths round 7: agreed** (`round-7/{A,B}.md`; record `draw.md` @ `7f789e0ec43`).
+  - **The door's criterion:** a carrier's stored extent (its stored points out to its radii; an arc-held carrier's anchor alone) lies in the session box scaled by R/D. At the least ε this is the box itself. It is right whichever way the scope of holding is decided.
+  - **The door lands with the floor**, minus the cone's apex, which is never asked. The tank builds throughout.
+  - **The refusal is a kernel limit.** It names a looser ε only as the last resort.
+  - **What reaches Ev:** this changes the approved Stored-lengths bullet's means and what refuses, so it goes to Ev on PR 9580 with the count corrected. The scope of holding (spheres, tori and large cylinders) is Ev's too, but it is asked when the arc unit is proposed (A Yes, B No).
+  - **What is awaited:** the floor lane's measurement over the in-box domain, read through the sites' functions. At 32 or under, the question goes as is. Over 32, the budget becomes part of the question.
+  - The designers are on hold, and the lane has been told the likely second pass.
+- 16:07Z — **PR 9580, fix pass item 9: base (eb7d6574d, built) against head (1050bbf5a).**
+  - **Every new refusal is N1**, the apex past the reach: report 2's tank and tower frusta at 1e-9 (r 100 m with a 0.3 mm taper over 10 m; r 500 m with 5 cm over 500 m); report 1's frusta at two reaches; and at the least ε, r = 100 m with a 1.44 m taper (a 0.8° draft).
+  - **Not new:**
+    - the half-reach arc's `AnalyticRung3(KernelLimit{Cylinder})` (main's, bit for bit);
+    - the least-ε "kernel defect" frusta (main's, identical text);
+    - the Earth-radius arc (refused on base by its edge certificate at both ε, now named by the reach).
+  - **The agreed plan asks no apex**, so it newly refuses none of the bodies probed.
+- 16:17Z — **Corner fork: round-18 runs P and Q are in** (lane note `lane/round18-PQ-1616.md` @ `6666ed298c3`; probe `c844721eb`).
+  - **Green in both:** rows 2 and 3, every leg and all three ball guards. Q's verdicts equal P's.
+  - **Three reds:**
+    - the mirrored vertex on the box face at f64. The lane bisected it to CR_SEAMSTART, red since round 11: the torus 3v5's moved window, then a Departure refusal;
+    - the ball face reaching both poles;
+    - the revolved-ball pin's old half-turn clause.
+  - **The guard mutants** fire only on the lune-cavity guard, which still reads violated.
+  - **Round 19 to the designers** (`briefs/corner-r19.md` @ `b504b6a4197`): SEAMSTART, the two shape reds, the mutant keying, and whether CR_NEAR lands.
+  - **The lane runs now:** P minus SEAMSTART, and reds 2 and 3 on main and r12.
+- 16:18Z — **Corner fork round 19: both replies in** (`round-19/{A,B}.md` @ `23c8042675f`).
+  - **Agreed:**
+    - the two-poles pin reads one turn wide, wherever the turn starts;
+    - the old half-turn clause retires;
+    - the guard mutants are keyed by face, recorded and not gated;
+    - P lands without CR_NEAR.
+  - **Differ on the seam start:**
+    - A lands P minus SEAMSTART if the cone top's legs hold, and traces otherwise;
+    - B narrows the seam start to the canonical-fallback window only, keeping a window the walk already chose. B's premise is that without it the cone top's four mirrored legs refuse.
+  - **B's correction:** the CR_SHEETFIX stand-in does not cover a posed line's hull. Before landing, the real form is built, or row 3 gets a posed-line clause.
+  - **The lane runs both comparisons** (P minus SEAMSTART, and the narrowed seam start), the posed-boundaries read, the restated pin and the face-keyed mutants.
+- 16:33Z — **PR 9580 hosted slow set on 1050bbf5a (run 50499233117): 14/670 red, so `gate ok` is red.**
+  - **Eight are main's.**
+  - **Six are this PR's count pins:** `chord_join::torus_ring_rows` ×3 (the K record), and `revalue_corpus` cut_cylinder (2615 against 2613, mode in-step → apart), boss_union (2700 against 2697) and plate_param (checks paired 7682 → 3627, with a flip).
+  - **Sent to the lane as fix item 13:** explain each before re-pinning.
+  - **Commented on the PR** (7870640240).
+- 16:59Z — **PR 9031, (A) built** (wip `oneround/frame-rotation-wip` @ `ce043c866b`).
+  - **What changed:** the exact 9u Gram keep; the invariant goes from 32u to 8u; mints ≤ 6.21u; the round-trip total is 20.6 u·lever (72.6 before). There are new rows, each red at the old threshold.
+  - **Re-pins:** two swept_elbow mesh digests, and 15 STEP points by 1–2 ulps.
+  - **Beyond the ruling:** v = w × u is stored normalized at f64. Without it the keep is not idempotent (10.11u → 5.35u). **Approved.**
+  - **The d3 re-check grew:** at Interval, 92 and 168 decided→refused moves per 96,672 sections, every one on a decision's own zero (coaxial at exactly ε or 10ε; the plane exactly parallel to the axis). The earlier d3 run moved the same family the other way. **Accepted as bit-sensitivity at band edges, disclosed;** not a new class.
+  - **Filed:** the STEP round trip is not bit-for-bit, since import always squares (94% on main too).
+  - **Told to push.** A delta read follows, and the PR merges after 9580.
+- 17:08Z — **PR 9031 pushed at `aa4cccb8ac`** (ruling (i) and the body updated; the STEP round-trip issue filed). The merge ref failed (dirty against main: two conflicts, `projected.rs` and `mutants.rs`). Told to merge main now, in one push, so the delta read has a run. The delta read goes to the original reviewer (`session_01EdpJs6MDkVHcWvzqZrYFoj`) on the merged head.
+- 17:20Z — **The session moved to a new container.** Worktrees were re-made from the remote, and nothing unpushed was lost (all was pushed).
+- **Corner fork, round 19 run R** (lane note `lane/round19-R-1718.md` @ `4241a011d`). CR_SEAM3 sits inside the SEAMSTART block, so R is encl + SLACK2 + INNER + SHEETFIX.
+  - **Green:** the mirrored vertex without SEAMSTART.
+  - **Red:** the cone top's four mirrored legs (INNER's inner end lands on the mirrored cone's seam at 2π; main's outward window and P's seam start both pass), and the two-poles face (red from CR_INNER on, green on main).
+  - **The revolved-ball half-turn clause** is red on main's walk too: the lane's own restatement.
+  - **So:** SEAMSTART costs the vertex, INNER costs the cone legs and the two-poles face, and main's outward windows pass both.
+  - **The lane runs** S (encl + SLACK2 + SHEETFIX, with neither INNER nor SEAMSTART) on the full list, and N (B's narrowed seam start).
+  - **Round 20 to the designers** (`briefs/corner-r20.md` @ `d711e09b7`): what does INNER buy now that the sheets fix is in?
+- 17:21Z — **Corner round 20: both replies in** (`round-20/{A,B}.md` @ the fork branch).
+  - **Agreed:**
+    - INNER is needed for the cone top's one-ulp strip at 2π (28 of 30 legs refused without it, rounds 11–12), which SHEETFIX does not touch. Both predict S refuses those legs; if S holds every leg, S lands;
+    - SEAM3 has no meaning without a seam start;
+    - the two-poles pin reads "one turn wide".
+  - **Differ on the seam start's key:**
+    - B: only where the window would have been `full_turn()`;
+    - A: only where a line of the face holds a window end, three ways.
+  - **The lane builds both** (N and N′) beside S, reporting where each fires.
+- 17:45Z — **Corner fork: run N (B's narrowed seam start) clears both refusals** (lane note `lane/round19-N-1744.md` @ `1dcbd5ec9`).
+  - **Green:** the mirrored vertex at f64 and Interval, the cone top's 30 legs at both scalars, the nodes, and rows 2 and 3. The torus keeps its own window; the cones are seam-started.
+  - **New finding:** INNER's whole-turn window is one ulp short of a turn. The two-poles face's width encloses exactly TAU − ulp, outside the turn's enclosure, leaving a sliver at the seam that no copy covers.
+  - **Posed boundaries** copy their facts. `min_separation` reads bare windows; whether it reaches `sheets` is unchecked. A posed-line clause for row 3 is not cheap.
+  - **The face-keyed guard mutants** never read embedded.
+  - **The full list runs on N**, then N′ on the key legs.
+  - **Round 21 to the designers** (`briefs/corner-r21.md` @ `a63c6bf6c`): the ulp-short turn, N or N′, whether the `sheets` real form lands here, and the landing state.
+- 17:46Z — **Check-in.** Ev has made no new comment on the watched PRs.
+  - **PR 9031:** main merged at `164193d64e` (run 50517036575 in flight). Delta read 3 dispatched to its reviewer (`session_01EdpJs6MDkVHcWvzqZrYFoj`, `frame-rotation-delta-3.md` @ `84d4ba299`), with C1–C6 on the keep test, the normalized v, the round trip, the re-pins, the d3 reading and the merge.
+  - **PR 9580's lane:** the door items are back on, since the door now lands. Only the boundary pins and E3 wait for the criterion's ruling.
+  - **PR 9607's lane:** its fix pass is still running (ci clean at three ε).
+  - **The check-in** is re-armed for 19:45Z.
+- 17:47Z — **Corner round 21: agreed in substance** (`round-21/{A,B}.md`).
+  - **The ulp-short turn is a hole in principle** wherever a window does not start on a line. B withdraws its round-20 "the pin holds".
+  - **The rule:** a window end never lies in a line's enclosure. Where a line holds an end, the window runs from that line's near bound to its copy's near bound (SEAM3). Every other whole-turn window is main's outward one, and INNER applies only inside a seam start.
+  - **The key:** A says land N's key, with A's as its reason; B says A's key if N′ holds. The measurement decides.
+  - **Two cheap, conservative `sheets` parts land here:** a boundary without facts reads Unknown, and a posed or many-hull end reads its plain outward bound. The `extent_of` form is filed.
+  - **The lane runs N1 and N2** (both keys with INNER confined): key legs first, then the full list.
+- 17:59Z — **PR 9031 merged head `164193d64e`**, run 50517036575.
+  - **The hosted reds all read red on main 289bf39827,** replayed by hand: enclosure_mints; the wide_barred_wall d9 digests; three m10_bulge rows; square_wall_arm; and tier_gate's TAIL_TURBINE, which now refuses at entity #170.
+  - **Filed on the wip branch:** the TAIL_TURBINE issue, to land with the post-9580 merge.
+  - **The conflicts** were doc-only in `projected.rs`; in `mutants.rs`, SITES = 56.
+  - **Delta read 3** is out.
+- 2026-12-19 18:28Z — **PR 9031: delta read 3 is in.** It reads APPROVE-WITH-FIXES (`review/PR-9031/delta-3.md` on `oneround/review-frame-rotation-9d26fa2c` @ `135cb0439e8`).
+  - **Stands:** the 8u bound on every mint path tried (worst 7.616u); the round trip under 32; the forced re-pins; C5 exactly; the merge resolutions; all eight hosted reds are main's.
+  - **Four MINORs, all demonstrated:**
+    - M1: `gram_schmidt` and `quarter_turned_renormalized` still store a raw cross, so 5 and 15 frames in 40M are past 9u (max 9.72u) and not idempotent;
+    - M2: no row holds the normalized v, and the body misdescribes `a_stored_frame_measured_again_keeps_its_bits`;
+    - M3: the round trip's worst is 26.8 u·lever, not 20.6, and 32 is not derived;
+    - M4: swept_elbow's sidecar volume and pad move, and the body doesn't say so.
+  - **Notes:** the mint maxima are understated; `projected.rs` cites the wrong seed; the plane along the cone axis refuses at Interval on main (main's, no item).
+  - **Fix pass 4** went to the lane (`frame-rotation-fix-4.md` @ `4685301883`): all four taken, the notes fixed or filed, the TAIL_TURBINE issue landing now. I check the fixes myself.
+- 2026-12-19 18:29Z — **PR 9607: fix pass 1 pushed** at `b948bdfd16`.
+  - **Taken:** items 1–4, 7–9 and 14. The ten reviewer mutants read red at three ε. The wall is sized from the box.
+  - **TRY result:** no plane × wall fixture in the box fails under `world-coordinates` at an admitted ε (22 poses), so this is disclosed.
+  - **Disclosed:** 5, 6 and 10–12. **Not taken, with reasons:** 15. **Filed:** 10, 13, 16, and m5 `a_branch_beside_a_close_crossing` (red at 1e-6 on the merge base).
+  - **No hosted run:** the PR conflicts with main (289bf39827), in its unit row only. The lane is merging main.
+- 18:34Z — **PR 9607: delta read 1** dispatched to R1 (`session_01EdpJs67M51FoEiUei8xDaH`) and R2 (`session_01EdpJs7oz71m9snVKnnMyxC`) on the frozen `b948bdfd16`, one brief (`march-state-delta-1.md` @ `4685301883`).
+  - Ev has made no new comment on the watched PRs since 17:40Z.
+  - The 9580 lane is on item 3's mutant batch, and the corner lane is on its N/N′ runs.
+- 2026-12-19 18:35Z — **Ev on PR 9596, Decision 2:** "can you find any info on why it was stated that way in the first place? … i have a vague memory of there being a reason that there were some things that were only allowed by construction".
+- 18:39Z — **Answered on 9596, and the body corrected: my provenance claim was wrong.**
+  - The body called the known-point list agent text from PR 9004 (`15870ad8ee`), approved with PR 7948 as a whole and never Ev's ruling.
+  - In fact that commit is change 2 of PR 8239 (`oneround/ev-claim-types`), which asked Ev outright: "a reach holds its known points, and only its own construction places them". Ev approved it on 2026-12-06: "not sure that it won't need to be revisited later".
+  - I traced the sentence by its commit and stopped at the first PR that commit reached, without asking which PR asked Ev. Next time, read the PR body that carried the commit.
+  - **The reasons,** from the claim-types fork's reports:
+    - (a) no caller vouches for a point;
+    - (b) a point stays with the reach that placed it, so `AllNonzero::at` needs no containment test (none exists, and a float test fails by an ulp).
+  - **How Decision 1 stands:**
+    - (b) is unchanged: `Reach::of_face_region` hulls the cover with every known point (`extent.rs:2170`).
+    - (a) holds, behind a gate, at the same strength as today's bare-point vertices.
+  - Both are now in Decision 2's setting. `[ev]` stays on the title.
+- 2026-12-19 18:42Z — **Ev answered PR 9596: yes to all three** ("ok great, all your recommendations sound good!").
+- 18:43Z — **Recorded on PR 9596.**
+  - The fork-log row's second half (Ev's decision, the match "both", the mapping byte 52 with A = Opus and B = Fable) is at `5e9180878d` on `oneround/ev-face-known-point`.
+  - The answer is at the top of the body, and `[ev]` is off the title.
+  - It merges into `oneround/ev-definite-sign` once its checks are done.
+  - **U1b** (`session_01EdpJs5JDdy7X3HUV3iyoWy`) is released to build the design once that merge lands. It sends its plan and site list before its first push.
+- 18:47Z — **Corner fork: the lane's round-20 report on runs S, N and N′** (`lane/round20-SNN-1846.md` @ `919f18a55e`; probe `oneround/corner-readings-probe-r14` @ `f868a1c5a`). It crossed round 21.
+  - **S** (main's outward windows, no INNER): 28 of 30 cone-top legs refuse at Departure, as B predicted. Everything else holds, the two-poles face included.
+  - **N:** everything holds except the two-poles face, which is INNER's one-ulp-short window. It fired only on the cone's `full_turn()` windows, and the torus's `within_turn` window is kept.
+  - **N′ (A's key):** the 4 mirrored cone legs refuse. Their near-0 line is 7v1 at +5.64e-17, exact, and holds no window end, so the key never fires.
+  - **So the two keys are not one rule.** N's key (every `full_turn()`) is the candidate.
+  - **The lane is told** to confirm N2 on the 4 mirrored legs and the two-poles face only, then run N1's full list. My prediction: all green.
+  - **Slip:** the note's commit carries the lane's session id in its Claude-Session trailer, not mine. It stays as is (no history rewrite).
+- 2026-12-19 18:47Z — **Ev answered PR 9013: yes** ("i think this is good; i don't have all the context but nothing seems concerning so i'm happy with it").
+- 18:49Z — **Recorded on PR 9013.**
+  - The fork-log row's second half (the decision; the match "all three"; first-report tokens; bytes 74 and 254, Fable = C, Opus = A and B) is at `70b1cf2144`.
+  - The answer is at the top of the body, and `[ev]` is off the title. It merges to main on green.
+  - **PR 9017** lands in its "yes" state, `19c101051c`: its lane (`session_01EdpJs4zVnnrpAb4d2d88KP`) merges main once 9013 lands, checks its docs against the sentence, and pushes once. I merge on green.
+- **PR 9607:** the main merge `d13de378e8` is cleared to push. The only conflict was the unit row: main's frontmatter, the fix pass's sentence.
+- 18:50Z — **PR 9596 MERGED** into `oneround/ev-definite-sign` as `a147c6195c`, every check on `5e9180878d` green or skipped. U1b is told to merge it and build. Unsubscribed from 9596.
+- 18:59Z — **PR 9013 MERGED** to main as `d988c5f38b` (gate ok, lint, closure green on `70b1cf2144`). The 9017 lane is told to merge it into the yes state and push once. Unsubscribed from 9013; subscribed to 9017.
+- 19:27Z — **PR 9607, run 50525785039 on `d13de378e8`** (fix pass 1 plus main): the one red job is the slow set, on main's window-oracle fuzz row at 1e-12 (seed `0x3e820e6363860226`, a new seed for the two open items). `gate ok` is red only through it. Everything else is green. Commented once (7873308835).
+  - PR 7948's head `a147c6195c` (with 9596) is all green.
+- 19:29Z — **Corner fork: round 21's key legs are in** (`lane/round21-N1N2-keylegs-1928.md` @ `be663389a8`; probe `f36df00c3`). INNER is off everywhere except inside a seam start, and both cheap `sheets` parts are on.
+  - **N1 (N's key): every key leg green,** as predicted: rows 2 and 3, the two-poles pin (main's window, 6.283185307179587), the revolved ball, the vertex, the nodes, the three ball guards, and the cone top 30/30. Its seam start fired only on the cone's u windows.
+  - **N2 (A's key):** the cone top refuses 28 of 30 (Departure), as main's windows do. The key fires only where a line holds a window end exactly (the two-poles face, the f64 lune).
+  - **The cause:** ends stored at TAU's f64 sit one ulp inside main's outward end, so no line holds the end and A's key misses them.
+  - **`min_separation` does not reach `sheets`:** it is reached only through the Bound question's certify arms.
+  - The full lists for both keys are running.
+- 19:41Z — **PR 9607: R2's delta read is in** (`oneround/review-march-state-6242a908` @ `b448976e90`, `review/PR-9607/delta-report.md`). APPROVE-WITH-FIXES, no MAJOR. All of R2's first-read findings are fixed, disclosed or filed; the re-planted mutants die at three ε; `settle_with` is one rule; the wall row holds.
+  - **MINOR 1 (demonstrated):** the TRY disclosure is false. A plane tilted toward the wall's normal, at 900–990 m and ε 1.4e-12 or 2e-12, certifies re-posed but refuses `TubeNotOneArc` in world coordinates (17 of 40 cases). R2's row is in the report.
+  - **MINOR 2 (demonstrated):** the slab row's cliff sits at the first midpoint, so its "narrows" half cannot fail. Mutant `r-slab-certain-inside` survives; R2's row with the cliff at 0.3 kills it.
+  - **NOTEs:** the node-width figure is half the worst case; the plane × wall killer row runs at 1e-12, below the floor; stale timings and the unit-row sentence.
+  - R1 is still out.
+- 19:53Z — **PR 9017: run 50529821558 on `f5a9258d0c` is all green** (main with 9013, the yes state). I pushed the unit row's closing record as `dba095a39e`. Its run (the full suite again: the change filter reads the whole PR's diff) is in flight, and I merge on green.
+- 20:01Z — **Corner fork: round 21's full lists are in** (`lane/round21-full-2000.md` @ `4d80fe9c39`; probe `18661a0b27`).
+  - **N1 is green on every leg,** key legs and the full r18 list. The one red is the lane's own restated revolved-ball clause, which is red on main too; main's clause is green.
+  - **N2** matches N1 except the cone top, which refuses 28 of 30.
+  - **By both designers' round-21 conditions, N1 lands.** A: land N if its full list passes. B: if N′ refuses a leg N holds, N lands with its key as the current means, and A's key is filed with that leg as its counterexample.
+  - **One thing to settle first:** whether a face with a line in the strip read twice (`[lo, hi − τ]`) is ever left without a seam start under N1. Asked of the lane as a read-only table, to go to the designers.
+  - **In parallel**, the lane builds the landing state as real code on `oneround/corner-readings-land` (no env gates) and shows it matches N1 on the key legs.
+- 20:00Z — **PR 9031: fix pass 4 pushed** at `47975b89fd` (hosted run 50529504875: every slow-set red is main's, with square_wall replayed on main).
+  - **M1:** `gram_schmidt` and `quarter_turned_renormalized` go through `kept_cross`; over 40M draws per mint the worst stored Gram is 8.997u and 8.999u, and no frame moves on re-measure.
+  - **M2:** a pinned row with one input per crossing mint, red under each revert.
+  - **M3:** the 26.806 u·lever frame is pinned, and 32 is stated as an empirical ceiling.
+  - **M4:** swept_elbow's sidecar re-pinned, with the cause given.
+  - **Notes:** done; the Interval cone-axis refusal is filed in green/, and the viewer doc-gate red is filed as main's.
+- 20:02Z — **9031: the pass added a plain-f64 filter in `exact_gram_within`** (the entry ± γ3·Σ|xy|), to win back speed (800 → 113 ns). That is a hand rounding bound decided at f64, against geom-core's README "Float rounding": "at `f64` nothing reads, combines or decides one … evaluated at `Interval`".
+  - **Sent back:** filter at `Interval`, and read exactly only where the enclosure straddles 9u. Check that `det_margin` adds no slack.
+  - Then one short delta read on the keep path.
+- 20:03Z — **Corner fork: the strip read twice under N1** (`lane/round21-strip-2002.md` @ `e479cc20e1`; table `R21-STRIP-TABLE.txt` @ `5c9921c018`).
+  - **63 (test, body, face) entries** have a line overlapping the strip read twice (`[0, 6.4e-16]` on the u windows) and are not seam-started under N1: the nodes faces (enclosures straddling 0), the cut rod, the torus off its axis, the two-poles ball, and the f64 lunes. All of them pass.
+  - Neither key covers both cases: A's exact-hold key misses the cone and the nodes, and N1's `full_turn()` key misses the nodes.
+  - **Round 22 sent to A and B** (`briefs/corner-r22.md` @ `290bfa1831`):
+    - is a line read twice a hole, and in which reader;
+    - a third key (a line's enclosure overlapping the strip), or N1 with its key named as the current means;
+    - the landing state.
+  - The lane builds N1's landing branch meanwhile; the key is one function.
+- 20:05Z — **Corner fork, round 22: agreed** (`round-22/{A,B}.md` @ `070778253e`). Both designers land N1, with its key (the canonical `full_turn()` on a face with a seam edge) as the current means of "a window end does not lie inside a line's enclosure".
+  - **A line read twice** is repeated work, not a hole. The certificate is a conjunction, each reader places one copy per cell, and every error either can construct is toward refusing.
+  - **Both check one thing first:** B asks for no counting reader on the certify path; A asks that `sheets`' two-copies arm read conservatively. Both are asked of the lane.
+  - **The strip key is filed,** with the 63 table. B's open case: the nodes' straddling lines, if posed, have no start to give.
+  - **Landing state, agreed:**
+    - the three-way readers on main's extent, the two slacks named in PR 9588 with their rows;
+    - `sheets` with poles, apexes and hulls kept out of the fold, and a boundary without facts Unknown;
+    - rows 2 and 3 with their mutants; the two-poles pin one turn wide; main's revolved-ball clause kept.
+  - **Filed:** the line cut, the near-end reader, the strip key, `sheets` through `extent_of`, the turn as a count, one value per line, and removing the slacks.
+  - **Then** the eight bodies at four ε and the hosted slow set on `oneround/corner-readings-land`, and PR 9588's body and fork-log half.
+- 20:15Z — **PR 9017 (fillet-centre) MERGED** to main as `7e5ad060d1`, on `dba095a39e` (main with 9013, the yes state, and the unit row closed); every check green. The lane is told to stop.
+- 20:21Z — **PR 9607: R1's delta read is in** (`oneround/review-march-state-fbbc23f7` @ `d37497391e`). APPROVE-WITH-FIXES, no MAJOR. R1's three first-read MAJORs are fixed, each checked by a run.
+  - **MINOR 1 (demonstrated):** item 8's disclosure is false, shown with a second fixture (plane z = 0.35 across the folded strip, moved by (300.1, −520.7, 700.3)).
+  - **MINOR 2:** the partner is pinned on `Anchor::of_net` only.
+  - Nothing newly refuses (a 144-row battery), and nothing at f64 holds a rounding bound.
+- 20:22Z — **PR 9607: fix pass 2 sent** (`briefs/march-state-fix-2.md` @ `b788105099`): both fixtures lifted as rows that kill `world-coordinates` at the admitted ε, item 8 corrected, the slab cliff off the midpoint, the partner pinned at the doors, and the notes (keep at about 1.05ε, node width, row ε, timings, the wall doc).
+  - Both reviewers hold for a confirming read. SR record `3c01440aaa`.
+- 20:30Z — **Check-in.** Ev has left no new comment on 9594, 9588, 9580, 9599, 9607, 9031 or 7948 since 18:50Z.
+  - The floor lane is filling its mutant table; U1b is running its mutants. The 9607 and 9031 passes and the corner landing build are in flight.
+  - Re-armed for 22:30Z.
+- 20:36Z — **Corner landing branch built:** `oneround/corner-readings-land` @ `d5ff6197b2` (main `bba16986e5` plus N1, no env gates; the round-5 reading and scratch/ dropped; the two slacks named, with rows filed under embedchart).
+  - **The key legs are green and match N1:** the cone top's 30 receipt lines and the nodes' 48 are byte-identical to the probe's across main's 2,600-line move.
+  - **Next, in order:**
+    - the two reads (a counting reader; `sheets`' two-copies arm);
+    - rows 2 and 3 as real rows with mutants (a)–(d);
+    - topo's unit rows re-pinned with reasons;
+    - the strip key filed;
+    - then the full list, the eight bodies at four ε, and the hosted slow set.
+- 20:39Z — **Corner landing `c898bda383`:** the seam start is now one named function, `clearance::seam_start`. Its doc states the principle, with the `full_turn()` key as the current means.
+  - **The two reads hold** (lane note `land-reads-2039.md`):
+    - (a) no reader counts across a window. `placed` gives one copy per cell; `covered` and `meets_core` are unions; the only counts are `joints()`' `alone` filter and `present_plane`'s per-vertex count, both by key, not by copy;
+    - (b) `sheets` takes two copies, refuses Local and splits, and never picks one. A second copy met only inside its end's enclosure is not counted, which is the sheet concession the module doc states.
+  - **Running:** the eight bodies at default, 1e-6, 1e-12 and 2e-13 locally, and the hosted slow set (probe run 50536987959, one ε per dispatch). Rows 2 and 3, topo's unit rows and the strip issue follow.
+- 21:31Z — **Corner landing: the eight bodies are run** (lane report; landing now `18bda48d40`, which restates the reflex-corner pins and changes no code).
+  - **Results** (eight.filter, 13 tests, both scalars, every pose):
+    - default: 11 pass, 2 red; 1e-6: 11 pass, 2 red; 1e-12: 8 pass, 5 red; 2e-13: 5 pass, 8 red.
+  - **Every red at default, 1e-6 and 1e-12 is an Interval refusal that now embeds**, not a regression. The bodies: the bar on the meridian plane, the notched half donut, the vertex on the face, and the coaxial seam (plain and swept 0.7 and 0.9).
+  - **The 2e-13 reds are main's,** test for test: the bar, the vertex P − T, the wedge, the tee, and the rod and stub mirrored.
+  - **One pin stays,** the notched donut mirrored at ε < 1e-12 (plane/torus, Departure). Every other pin is now `None`, and the env-gated helpers are gone.
+  - **Owed by the lane** (re-sent): rows 2 and 3 with their mutants; topo's unit rows re-pinned; the strip key filed. Also the work rows the old pin docs cited, each with whether the landing falsifies it, left for me to close. The hosted slow set (run 50536987959) is about 70 minutes in.
+- 21:56Z — **PR 9031: the keep path is redone at Interval** (head `d8d40f9a7d`).
+  - **`39c7d605c9`:** `exact_gram_within` decides each Gram entry from its Interval enclosure. It reads the exact expansion only where the enclosure straddles 9u, and the f64 hand filter is gone. `det_margin` is factored out of `charged_margins` with the same arithmetic and reads the existing charge door. Cost: about 510 ns per `gram_schmidt` call.
+  - **`d8d40f9a7d`:** the idempotence row's draws are cut to 8,000, under the edited-row time bar, which the first push missed (0.305 s against 0.25).
+  - **Hosted:**
+    - run 50534493044's slow-set reds are main's (m10_bulge, the wide_barred digests, and square_wall at seed 0x61e9139277a057c8, the same on main by hand);
+    - run 50538197319's slow set stalled in its build step at 60 min, so I reran the failed job.
+  - **Short delta read sent** to the reviewer session on four claims:
+    - no f64 bound;
+    - the Interval decision agrees with the exact read within an ulp of 9u;
+    - `det_margin` is bit for bit;
+    - the 8,000 draws still kill a non-idempotent mint.
+- 22:03Z — **PR 9607: fix pass 2 is pushed** (head `0208495e30`, three commits on `d13de378e8`).
+  - **Both delta reads' fixtures are rows,** red under `world-coordinates` at the admitted ε. Item 8's hazard is restated.
+  - **Other fixes:** the slab cliff moved to 0.3; `Anchor::partner` checks the origin's exactness by two-sum, with a four-door row red under each per-door switch; the keep probe at 1.05ε; the seven-row list has one home.
+  - **Lane runs:** 137/137 rows of the edited files; geom-brep and topo ci 8,553/8,553.
+  - **No hosted run yet:** main conflicted on `.config/nextest.toml`'s slow-set filter. The lane's merge `70def9a087` is told to push.
+  - **Confirming reads** sent to R1 and R2 on the frozen `0208495e30` (`march-state-confirm-2.md` @ `968a903091`).
+- 22:15Z — **PR 9031, delta read 4: APPROVE** (`oneround/review-frame-rotation-9d26fa2c` @ `522f5a8692`, `review/PR-9031/delta-4.md`). No MAJOR, no MINOR. All four claims stand, each by a run:
+  - the Interval decision agrees with an exact sign test on 400,000 columns (231,519 straddling);
+  - `det_margin` is bit-identical on 300,000 matrices;
+  - the 8,000 draws still kill three mutants.
+  - **NITs, sent to the lane as one commit:**
+    - N1 (demonstrated): the exact read sums its expansion to f64 before comparing, so 9u + 2⁻¹¹⁰ is kept. The fix decides the comparison as an expansion;
+    - N2: the body is stale;
+    - N3: a long doc line, and the agreement row doesn't assert both branches are reached;
+    - N4: `keeps_its_bits` lacks a finiteness check.
+  - **Scope gap, mine:** no reviewer had read fix pass 4 (`164193d64e..47975b89fd`); I had checked it myself and sent back only its f64 filter. It is now delta read 5, on the frozen `d8d40f9a7d`, with six claims (the keep on every crossing mint, the worst stored Gram, the re-pins' reasons, the sidecar, nothing newly refused, no f64 bound).
+- 22:25Z — **PR 9031: the slow-set rerun on `d8d40f9a7d` is in:** 108/114 pass.
+  - The 6 reds are main's: three m10_bulge rows, the wide_barred_wall digests, and square_wall at seed 0xf38ac4d8b5eb642c, replayed on main.
+  - square_wall's fuzzer is filed on germ (`the-square-wall-fuzzer-finds-a-strip-crossing-at-a-tubes-top-read-tangent`).
+- 22:31Z — **Check-in.** No new comment from Ev on 9594, 9588, 9580, 9599, 9607, 9031 or 7948 since 20:30Z.
+  - The floor lane and U1b each ran out of their session's disk and freed it (28 GB and 24 GB), and are re-running: the floor lane its ε chain, U1b the workspace suite.
+  - **9607's run 50545158255:** its one slow-set red so far is main's cone-section fuzz row, filed in green/ (`main-red-a-cone-sections-form-leaves-its-bound-at-a-wide-cones-far-level-section`).
+  - Re-armed for 00:30Z.
+- 22:36Z — **PR 9031, delta read 5 (fix pass 4): NOT MERGEABLE AS IS** (`070c11f430`, `review/PR-9031/delta-5.md`). Everything pass 4 changed stands.
+  - **M1 (MAJOR, demonstrated):** the public `frame::point_at` mints through `from_aim`, which stores a raw cross product with no keep. Its roll is square to the aim only to a part in the roll's width.
+    - Stored frames reach 66u on random pairs and 5.4e7u at width 1e-8, and check_rigid refuses their own `to_affine()`.
+    - Main has the same code, but there the readers charged for it; here it is read as a rotation, uncharged. No kernel reader gets a `point_at` frame today; its one caller (the editor's placement) leaves through `to_affine`.
+  - **M2 (MINOR):** `renormalized` has no keep (max 10.07u).
+  - **M3 (MINOR):** the set of crossing mints is a doc sentence, not a roster a mint is held to.
+  - **The class** (logged as a class): a frame stored past the keep. The fix is structural: one private constructor that applies the keep, the only path to a stored Frame.
+  - **Fix pass 5 sent,** folded into the NIT commit:
+    - the structural keep;
+    - `point_at` squared at Interval or exactly, with rows at widths 1e-1 to 1e-8;
+    - `renormalized` through the keep;
+    - the module doc as principle;
+    - both reads' NITs;
+    - the worst Gram re-measured over every mint path.
+  - Delta read 6 follows. The miss was mine (a pass read by me alone); it is why pass 4 went to the reviewer.
+- 22:46Z — **PR 9607: R2's confirming read: APPROVE** (`oneround/review-march-state-6242a908` @ `0693ff571f`, `review/PR-9607/confirm-report.md`). No MAJOR, no MINOR.
+  - All seven claims are confirmed by runs. Each fixture's 2e-12 case is red alone; the partner row is red at the new assert under each switch; 14 mutants × 261 rows × 3 ε give the same kill pattern.
+  - **Three NITs:** a doc line that moved, and two rows that hard-code K = 10 rather than take the run's K. They're held for after R1's read. The 9607 run on `70def9a087` is green except main's cone-section fuzz row.
+- 23:16Z — **PR 9607: R1's confirming read: APPROVE-WITH-FIXES, 1 MAJOR** (`oneround/review-march-state-fbbc23f7` @ `e952f8608d`).
+  - **MAJOR 1 (demonstrated):** fix pass 2's assert in `Anchor::partner` panics when the plane's origin has one non-finite coordinate. `plane_nurbs_ssi` and `read_about` pose before any finiteness check, so they panic where they used to refuse `OperandNotFinite`. A loud failure either way, but untyped.
+  - Everything else is confirmed by runs. The 144-row battery doesn't differ; the slow set gives 558/558 at 1e-9, and 553/555 at 1e-12 (the two reds are main's).
+  - **Four NITs:** the far-ε pair is literal at three rows; partner's doc; nextest timings; a stale merge-ref note.
+  - **Fix pass 3 sent:**
+    - a non-finite operand refuses typed before any pose, with rows for one NaN and one inf coordinate through each door;
+    - both reads' NITs (R2's: take the run's K).
+  - R1 confirms the MAJOR on the new head; then the SR row.
+- 23:37Z — **PR 9031: delta-4's NITs are pushed** (`23ac579ef3`). The exact read compares by the expansion's sign, with a row at 9u ± 2⁻¹¹⁰ that is red under the old f64 sum; the agreement row asserts both branches are reached; `keeps_its_bits` checks finiteness.
+  - **Kernel, app and lint are green.** The lane is asked to confirm it has fix pass 5 (22:36Z), which goes on top.
+  - **The slow-set job's build stalled at 60 minutes again,** two attempts in four on this PR. Filed as friction under ciw (`the-slow-set-jobs-build-step-stalls-to-its-sixty-minute-timeout-on-a-geom-core-diff`).
+- 23:48Z — **PR 9607: fix pass 3 is pushed** (`52274bd133`; CI run 50555466055).
+  - **MAJOR 1:** `Anchor::partner`'s assert skips any axis the anchor reads about zero, where nothing is subtracted, so a non-finite coordinate reaches the door's own check and refuses `OperandNotFinite`. This was preferred over five per-door checks, so no future door can bring the panic back.
+  - **New row:** one NaN or inf coordinate on x or y, refused typed at every door. It panics under the old assert.
+  - **NITs:** `ADMITTED_EPS` is now the one home of the ε pair, and the run's K is read at each row. Lane runs: geom-brep and topo 8,570/8,570.
+  - **R1 confirms** on `52274bd133`, on four claims: every non-finite variant is refused typed; the assert still catches an inexact finite origin; no anchored axis is skipped; the NITs.
+- 00:12Z — **Corner landing: the hosted slow set is in** (probe run 50536987959 at `c898bda383`): 45 reds.
+  - **26 are red on main's nightly** (50448586029).
+  - **Five more are red on main locally:** the torus ring's three counts, the rim offset inside the zero band, and the needle cavity's pinned volume.
+  - **One is a fuzz row not reproduced:** cone_pair_search at seed 0xc83ef019b06eeea7.
+  - **Two are pins that now embed,** restated at `18bda48d40`.
+  - **Ten are topo's injective unit rows:**
+    - six are fixtures building a periodic Boundary with no facts, which `sheets` now reads Unknown (the agreed (i)); they now attach default facts;
+    - four pin main's touch, restated to the exact reading.
+    - While restating them the lane found `corner_cut`'s guard always true under the exact reading, and removed it. That commit is pending its mutants.
+  - **One leg differs from N1:** sweep `a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose`, as built at Interval.
+    - The landing refuses it: Uncertified 1v11/7v7 across 20v1, Departure.
+    - It is green on main, green under N1 on the probe, and green with the flags off.
+  - **I asked for a bisect** of the landing's differences from N1 (the merge text against the de-gating) on that test, the cause reported before any fix. The landing does not land until it is explained.
+- 00:28Z — **PR 9607: R1 confirms fix pass 3: APPROVE** (`f3e911dd6b`, `review/PR-9607/confirm-2.md`). No MAJOR.
+  - **Every non-finite variant is refused typed** (108 variants × 4 doors), except pair_section with a plane at z = ±inf along its own normal, which counts 0 components. That case predates the PR (the same on merge base `0f447bee6e`) and is to be filed in green/.
+  - The assert still catches an inexact finite origin under every switch. CI run 50555466055 on `52274bd133` is all green.
+  - **A last small commit is asked:** file the MINOR; extend the new row to z, −inf and two axes; `Band::linear_at` at three more sites. Then the SR row last, and the main merge after 9580.
+- 00:31Z — **Check-in.** No new comment from Ev on 9594, 9588, 9580, 9599, 9607, 9031 or 7948 since 22:30Z.
+  - **9580:** the floor lane is finishing its least-ε run.
+  - **U1b:** its head tallies are running at 1e-9, about 50 minutes left.
+  - **9607:** both reviewers approve, and CI on `52274bd133` is all green. A last small commit, then its SR row; the record so far is on `analysis/second-reviewer/oneround/PR-9607` @ `825a800ab7`.
+  - **Corner landing** (`b2a010f7b7`): topo's unit rows are restated and four mutants are red. The wedge through a collar is being bisected.
+  - Re-armed for 02:30Z.
+- 01:10Z — **PR 9607: the last commit is pushed and read** (`34dbfce627`).
+  - The predating MINOR is filed in green/ (`pair-section-answers-no-section-for-a-plane-whose-origin-is-infinite-along-its-normal`). The cause: the spline/implicit hull refuses only a NaN height, so an infinite one reads Apart and counts nothing.
+  - The non-finite row runs 36 origins, and `Band::linear_at` is used at three more sites.
+  - **The SR row is drafted** (from the record @ `825a800ab7`, with tokens from each session) and goes on as the PR's last commit once run 50562579625 is green.
+- 01:15Z — **Corner fork: the wedge through a collar is N1's own reading, not a landing defect** (lane note `lane/wedge-cause-0103.md` @ `efd5df689b`).
+  - **The probe masked it.** Round 13 replaced the probe's two asserts on this test with prints, so every N1 leg "passed" it, and the round-21 report "N1 green on every leg" was false for this test.
+    - **Class, logged:** a probe that turns asserts into prints reports green for whatever the prints show. The lane is listing every test so changed and re-reading them, against main.
+  - **The bisect:** main's text is clear. Within N1 it is `CORNER_MODE=encl` (and `CR_SEAMNARROW`); within `encl`, the `line_on_side` site or the departure's past reading.
+  - **The mechanism:** on the collar's cylinder, a line at u = 5π/2 is held 1.1e-14 wide at Interval. The walk splits cells toward its corner with the rim, each cell's side at the line's high bound.
+    - The exact reading reads the line as on the side. Main's touch reads it as a clip inside the cell.
+    - Departure never certifies the corner, and refuses at the depth floor.
+    - The pair is mid-window, not at a seam start or a window end.
+  - **This is natural geometry** (Ev's word on PR 8299 does not cover it), so the agreed landing state does not land as it stands.
+  - **Round 23 sent to A and B** (`briefs/corner-r23.md` @ `e27d87b648`):
+    - what a cell's side at or inside a line's enclosure reads, and whether PR 9588's bullet reads it rightly;
+    - where the fault sits (the reading, the walk, the presentation, or Departure's past reading);
+    - the landing state.
+- 18:35Z (GREEN, lane A, PR 9611) Filed `tail-turbines-edge-170-refuses-at-its-end-foot-since-the-foot-reads-its-distance` (P2): since PR 9446 TAIL_TURBINE refuses at `#170`'s end foot at every ε, ahead of IMPORTGATE's `#217` reading; GREEN pinned it.
+- 2026-12-22 — (BOXFINISH chart-region-tilt lane, PR 9751) `EdgeReach::placed_at` (`crates/geom-brep/src/extent.rs`) is known from both sides whatever its two points read: a point scalar read them one and decided once what a box decides twice. No answer moves; a placed reach's readings are logged twice at `f64`. `Origin::gap_to` keeps the same gate, filed on BOXFINISH as `the-gap-between-two-rays-is-dropped-where-their-points-read-equal-so-a-box-decides-a-corner-twice`.
+
+- 2026-12-22 — (RESTFRONT orchestrator) **`crates/geom-core/README.md` is reorganized (PR 9781, at Ev's ask), and your open PRs that edit it will conflict: 7619, 7948, 9580, 9588.** The sentences are carried over; the headings moved. "Float rounding" now holds rounding alone: the admission rule, re-posing, conics, no site holding a rounding bound, where an iteration stops. The lever bullet is "A verdict's lever arm" and the extent bullet "The consumed extent", both under "Levers and extents"; the session box and a stored frame are sections of their own. To resolve, take main's page and put each PR's sentences where its paragraph now stands. Rows here that cite "Float rounding" for a lever or an extent mean "Levers and extents". Ev also approved the rule that `[tolerance.epsilon]`'s lever arms are today's means: a meter that misses "correct to within ε" is fixed by its owner, without an `[ev]` PR.
+- 2026-12-22 19:30Z — **Usage is back.** The account's limit stopped every session from about 01:10Z on the 20th to 19:23Z today. Nothing was lost here, and Ev left no comment on 9594, 9588, 9580, 9599, 9607, 9031 or 7948. Main merged into this branch.
+  - **Main reds are this track's.** Lanes and I had been calling these "main's". The bisects are ours:
+    - PR 9591: the rim offset inside the zero band (a union refuses that built before), three torus-ring counts, and three revalue rows;
+    - PR 9015: `wide_barred_wall`'s two mesh digests.
+    - **Class, logged:** a slow-set row a unit moves without naming it reddens only at the nightly. A unit that changes a shared reader owes the slow set of the crates that read it, before it merges.
+    - **Dispatched:** `session_01EdpJs8FDtyJ4BH1RKwL4Lo` (Opus 5.5; `briefs/main-reds-9591-9015.md` @ `d786ad9c09`), branch `oneround/main-reds`. Tier: single, full review, on Fable 5.2: a fix to a decision every boolean reads.
+    - Also filed on this slate, P2: TAIL_TURBINE's edge #170 refuses at its end's foot since PR 9446. Not dispatched yet.
+  - **Corner fork, round 23: agreed** (`round-23/{A,B}.md` @ `0dafb696b7`). A cell's side reads a line as on it only when no value of the line lies inside the cell and it touches the side; otherwise the line is a clip in the cell, read as its enclosure. "Past" reads the same end.
+    - It is round 18's equality form, at `line_on_side` and the departure's past reading. Both designers had dropped it in round 19 on the masked prints.
+    - PR 9588's bullet changes with it: "holds" does not mean "equal"; a reader takes the claim true of every value the enclosure holds.
+    - The lane builds it on the landing branch: first the print audit, then the wedge through the collar with its assertions restored. A leg the equality form loses comes back to the designers.
+  - **PR 9607:** run 50562579625 on `34dbfce627` is green. The SR row is drafted, and goes on just before the merge.
+  - **PR 9580:** the lane is asked first for the domain-(d) measurement, since 9607, 9599 and 9031 wait on this PR.
+  - **PR 9031:** fix pass 5 re-sent. **U1b:** asked again to open its PR; the review brief is drafted (`briefs/review-face-pair-door.md`).
+  - The orchestrator's session is served by Opus 5.6 from today; it was Opus 5.5 to the 20th. The second-reviewer rows name both.
+- 2026-12-22 19:35Z — The orchestrator's standing rules re-read in full after the compaction. `plan.md`'s posture rewritten to today (it still had PRs 9013, 9596, 9017 and 7272 open).
+  - **Owed on the second-reviewer log (its rule 10):** PR 9591's slow-set reds are later escapes of a dual-reviewed unit. Its row (`docs/second-reviewer-log/rows/PR-9591.md`) gains a line for each that proves a defect, once the main-reds lane names the cause.
+- 2026-12-22 19:31Z — **U1b is PR 9767** (into `oneround/ev-definite-sign`, head `b72f9938aa`, frozen). A dual review went out as a concurrent pair at 19:29Z: `session_01EdpJs7cdEhuwMjaLgX84mr` and `session_01EdpJs5vBraNwsDcgNXAmbE`, one brief (`briefs/review-face-pair-door.md` @ `ee59fcc160`).
+  - **PR 9031:** fix pass 5 is nearly done, on `oneround/frame-rotation-wip` @ `9679d756ec`: one type holds a frame's axes, and every arithmetic mint stores through the keep; the worst stored Gram over 22 paths is 9.000u. The delta read is owed two things it did not have before: an f64 map by a mirror now poisons, and the f64 inversion graft now refuses at the session box.
+- 2026-12-22 19:33Z — PR 9767's hosted lint job is red on its own two analysis scripts (five ruff errors, no product code), and the steps after it did not run. Held for the fix list's push, since the head is frozen for review; the lane runs the skipped steps locally. **Class:** `scripts/run-gates.sh` does not run ruff, so a lane that adds a Python file and runs only the gates learns of it from CI. Briefs name `check-python-lint` from here.
+- 2026-12-22 19:46Z — **The corner lane's print audit is in**, over all 66 probe branches, from assertions only. Three rows had assertions removed or replaced:
+  - the wedge through a collar: the round-22 form and the landing are both red, main is green. Known since the 20th, now confirmed from its assertions;
+  - the ball face reaching both poles, and the revolved ball held after it splits: with main's own text restored, both are green on every form.
+  - No other leg is refused that main embeds, so the wedge is the only body the equality form has to win back. The form is written at the two sites and building; the topo rows are being re-pinned, then the wedge.
+- 2026-12-22 19:50Z — **PR 9580, the awaited measurement is in** (wip `f9b2190a04`; effort 200, least ε, through the sites' own functions).
+  - Opposite corners of the box: the worst is 21.43 u·D (the circle–torus meridian), then 21.28 (sphere–torus), against the budget of 32. Under the approved wording (each length alone within the reach) pairs read 35 to 43.
+  - **A gap I found in it:** the draws take radii only to 200 m, where the agreed criterion admits any extent inside the box. The lane is running radii to 1000 m; the question to Ev waits on that number. Drafted meanwhile: questions 2 (the stored extent against the scaled box) and 3 (a cone's apex not asked), the README bullet, and the fork-log row's first half.
+  - **The scaled box is tighter on round carriers than the designers said.** At 1 nm it admits a radius to about 365 km for a piece near the box's middle (2,533 km under the approved wording; B's figure for the ball was 1,270). A 100 m edge at that radius bulges 3.4 mm. The body says so, since naturalness is Ev's call.
+  - **Two statements to Ev were wrong and are corrected in the body:** that only walls 10 to 200 nm off parallel refuse (a 100 m tank tapering 0.3 mm over 10 m does), and that the refusal names the looser ε that admits the carrier.
+  - The six count pins I called this PR's on 12-19 are PR 9591's; the lane does not re-pin them.
+- 2026-12-22 19:51Z — **Main reds, row 1: a defect in PR 9591.** `carrier_distance::run_within_reading` ends a run at the first middle that lies in the gap, though the run stands 0.41 m off the wall elsewhere. The fix keeps the diagnosis and halves on; a point decided off settles the run. Approved, with a sweep for the shape. **Later escape owed** on PR 9591's second-reviewer row: demonstrated, and neither review raised it (to be checked against both reports when the line is written).
+- 2026-12-22 19:58Z — **Ev had answered PR 9594 on 2026-12-19 at 18:39:51Z ("these both sound great!"), and I missed it.** Ev pointed it out today. I read the comments around it on 9596 and 9013 at the time and not this one; every later check looked only past its predecessor's time, so none could find it. The plan and the check-in prompt now read each open PR's newest comment of Ev's against what answers it. A repo-wide list of Ev's comments since 12-19 shows no other unanswered one on this track.
+  - Recorded: the fork-log row's decision, match and mapping (its `|d|` also escaped, which broke the table), the body, the title's `[ev]`. The PR merges into PR 7948's branch on `gate ok`.
+  - What waited on it: the spline row (unparked; brief `briefs/spline-tube-check.md` @ `e6e4f56458`, audit first), and the offset half of the definite-sign line, which follows the face-pair door. U2a, whose re-posing did not wait, landed on 12-19.
+- 2026-12-22 19:57Z — **PR 9580, domain (d) at the default ε:** worst 21.28 u·D, as at the least ε (21.43). The draw with large radii is still owed.
+- 2026-12-22 20:07Z — **PR 9594 merged** into `oneround/ev-definite-sign` as `dd4d778eed` (`gate ok` green on `51cae89b89`). The **spline tube check** is dispatched: `session_01EdpJs6FhcGb4ACvZGRu8mE` (Opus 5.5), `oneround/spline-tube-check`, the audit first.
+- 2026-12-22 20:10Z — **PR 9767's hosted run is in** (`b72f9938aa`, frozen; `gate ok` red). The PR's own, all for the fix list: five ruff errors, one rustdoc link (`carrier_pair.rs:188`), and `claim::rows::radii_that_differ_read_as_the_datum_widened_by_the_tilt` at 1e-12 (the row expects the written radius's datum, the door reads the stored one: the row is wrong). Main's: `enclosure_mints`, `offer_rows`, `square_search`.
+  - **The tour's wall 3 at 1e-12** refuses `SplineCrossingUnsettled` at the same edge and face as the red PR 9446 caused and PR 9604 fixed. The branch holds 9446 and not 9604; the base's green run was merged with main, which had both. The lane confirms on a throwaway branch with 9604's fix before anyone traces it.
+  - The lane's tallies had not covered geom-brep or the demo at 1e-12; it runs the workspace at 1e-12 and 1e-6 and the walk before its fix push.
+- 2026-12-22 20:12Z — **Main into `oneround/ev-definite-sign`:** PR 7948 reads as conflicting. Four files really conflict (geom-brep's re-exports, the fork log, the libm counts, one tracker row). In this shallow clone git finds a second, false merge base and reports sixty; the merge is computed against `02e8b146d2`. Compiling before the push.
+- 2026-12-22 20:12Z — **The second-reviewer experiment is concluded, and reviews run under `docs/REVIEWER-COMPARE-PROTOCOL.md`** (PR 9768, merged as `b47ee115a3`; read on main in full, with the changed memories and the standing list). What it changes here:
+  - **PR 9767** finishes its two reviews as drawn. No row, so no pre-note, relabelling or blind coding; the reports are adjudicated as they come, and the draws stay on their analysis branch.
+  - **PR 9607** takes no row. Its last commit before the merge is now only the EPS_MIN merge of main.
+  - **PR 9591's row file is gone**, so its later escapes are recorded in this log.
+  - **PR 7948's branch** drops `docs/second-reviewer-log/rows/PR-9004.md` in the merge of main being compiled.
+  - **Tiers, written before their draws:** main reds, M, single, FULL (a wrong union on natural geometry, and pins that must not be moved blindly). The spline tube check, M as recast, single, FULL (a soundness claim about every point of a span). Each draws one byte at its review's dispatch and gets a row.
+  - Implementers dispatched from now on run on the current Opus. The lanes in flight, the tube check among them, stay as they are.
+- 2026-12-22 20:12Z — **PR 9591, later escape 1** (the second-reviewer row's successor record): `run_within_reading` ends a run at the first middle that lies in the gap though the run is 0.41 m off elsewhere, so a rim 0.9ε off a cylinder refuses its union. Found by main's slow set, not by a review.
+- 2026-12-22 20:13Z — **Main is merged into `oneround/ev-definite-sign`** (`b0a400f7a6`): four conflicts resolved, workspace clippy with all features and the system-libm gate green locally, PR 9004's old-experiment row dropped. PR 7948 reads as mergeable again; its hosted run is the check on the tests. The face-pair and tube-check lanes are told to take it in.
+- 2026-12-22 20:14Z — **PR 9031, fix pass 5 pushed** (`c5435b0854`): a frame's axes are one private type, `held::Axes`, and only the test door skips the keep. Worst Gram 9.000u over 22 paths, no corpus placement moved, workspace red only on main's two. **No hosted run:** main reworked the same ground (`map_scalar` became `walk_by` and a test-only `fixture_at`; the topo handedness guard went; `signed_zeros_folded` is new). Ruled: merge main now, not after 9580, with main's names and this PR's one door; delta read 6 goes out on the merged head.
+- 2026-12-22 20:14Z — **Corner fork: the round-23 form fails its own check** (`oneround/corner-readings-land` @ `7955f168e6`).
+  - Holds: the wedge through the collar, five poses at both scalars; topo's injective rows 702/702 (two presentation rows re-pinned, their cells built on the placed bound); the cone top 30/30; the nodes.
+  - **Red: the bar on the meridian plane, as built at f64, at four ε** (`Departure`, torus against its neighbour across edge 4v1). The far-end reading and main embed it. So one natural body needs the equality form and another needs the far-end form, and the agreed form cannot land.
+  - Asked for the trace before a round 24: the bits at the refusing cell, whether the sliver or the side's reading is at fault, how main settles it, and a table against the collar wedge's cell, with a third form (the line and the side joined by identity) probed beside the two.
+  - The strip key is filed (`work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md`).
+- 2026-12-22 20:30Z — **PR 9580: questions 2 and 3 are with Ev** (`[ev]` on, body rewritten, comment 7966577850, docs at `214937c51e`).
+  - **The missing draw is in** (lane wip `6e35c7d48f`): radii to 1 km, points anywhere in the box less the draw's lengths, half pushed to the faces, least ε, effort 200. Worst 18.92 u·D (cone apex against torus), then 17.74. The corner rows' 21.43 bounds it: a carrier inside the box by its own radii gives a distance plus both radii of at most D.
+  - **A line in my draft was wrong and was fixed before posting:** it said the ball of radius R/2 gains nothing over the scaled box. It admits a radius to about 630 km where the box admits 365. The designers' reports say it "buys nothing", which is false on this; Ev is told the figure and that the ball would be measured first.
+  - The lane merges main and pushes with the approved wording for a hosted run; the new criterion waits for the answer.
+- 2026-12-22 20:43Z — **Corner fork: the equality form breaks six rows**, each embedded by main and by the far-end form but one: the bar on the meridian plane at f64 and at Interval, the coaxial seam at Interval and its off-grid cut, the vertex on the box face at 1e-12, and the notched half donut (where equality only returns main's pinned refusal). The far-end form breaks one body, the wedge through the collar. So the question for round 24 is what tells the collar's cell from the other six. The lane traces the bar, the seam and the collar cell, then probes the separating predicate on every row. The designers wait for that.
+- 2026-12-22 20:48Z — **Ev answered PR 9580** (comment 7967127669, 20:48Z): "these sound good. i don't have an opinion on what happens with cones before the migration; either way is fine". Question 2 is yes. On question 3 I take the recommendation, a cone's apex is not asked: it keeps the 100 m tank building, and a check on the apex would be deleted by the cone unit. The alternative was refusing far apexes until then.
+  - Recorded: the fork-log row's second half, the body, `[ev]` off, comment.
+  - The lane builds the criterion, the refusal's words, tests that draw from what the door admits, boundary rows, and the count. **A natural class in the count goes back to Ev before the merge.** Then both reviewers' delta reads, and the merges of 9599, 9607 and 9031.
+- 2026-12-22 21:00Z — **PR 9767, first of two reviews in: NOT-MERGEABLE-AS-IS** (3 MAJOR, all demonstrated; 7 MINOR; report on its own branch at `f71649a0fa`). The one that matters: the probe behind the body's "cylinders" row builds its walls unsided, so its answer stands outside the patch; sided, cylinder pairs read Undecided over k = 9 to 19 where the base decides. The other two are the claim row at 1e-12 and the lint reds already known. Nothing goes to the lane until the second report is in.
+- 2026-12-22 21:04Z — **Corner fork: the bar's trace** (`oneround/corner-readings-probe-r24` @ `f72e17a021`). The past reading refuses. The torus window's end is a line one ulp wide (3π rounded once), and the true line stands 0.207 ulp inside the cell. So equality's clip is true, but the sliver it leaves is thinner than the grid: the walk ends in a cell that is the line's own enclosure, no corner is named there, and it halves to the floor. Main reads a line within a few ulps of the side as at it. The collar's line is 12 ulps wide, so floats lie between.
+  - The lane's third form, "adj" (a line and a side that are neighbouring floats meet), passes the bar and the collar. It rests on a width of one ulp, and what it claims of the sliver is false by 0.207 ulp.
+  - Asked before round 24: lines of two to four ulps, what covers the skipped sliver, and a fourth form that keeps the round-23 rule and lets the corner reader name a corner in a cell that can be split no further.
+- 2026-12-22 21:06Z — **PR 9767: both reviews in, NOT-MERGEABLE-AS-IS twice; one fix list sent** (`oneround/briefs` @ `a7ce52323b`, `briefs/face-pair-fix-list.md` and `face-pair-fix-rows.md`). Drawn under the old experiment, so no row.
+  - **Both found the same defect:** the body's cylinder row was read on a wall whose sense disagrees with its loop. The placement door gave a point outside the face, `with_inside` grew the cover to it, and the door answered `Two` there. My ruling: a point placed in a face must lie in its cover, and where it does not, the pair is refused with a typed cause.
+  - **The honest reading is a new refusal,** as the row expected: two half-turn walls of length 1 tilted by 9 to 19ε, and stacked unit cubes turned by 15 to 19ε, read in band where main decides. Ev has been told of the cylinders in chat. It is under Ev's standing word: nobody writes a tilt of tens of nanometres on purpose.
+  - Also in the list: a knife edge that can panic `read`; three calls the known-point fence no longer catches; three census arms that take other branches; four surviving mutants; inside points checked by a reader other than the placement door.
+  - **Wall 3 at 1e-12:** one review reads it as this PR's, from the base's green hosted run. That run tested the base merged with the main of its day, so it does not settle it; the lane's local walk on the base alone does.
+- 2026-12-22 21:07Z — **PR 9767's wall 3 red is inherited:** the tour walk at 1e-12 passes on the frozen head with PR 9604's diff alone added (1,903 s). The fix pass merges the base at `b0a400f7a6`, which carries it.
+- 2026-12-22 21:09Z — **Ev asked whether ONEROUND parallelizes further or should be split.** What the slate shows: 31 P1 rows (one was stale: the apex gap, PR 9008, merged 2026-12-15, now closed), 106 points against a budget of 30.
+  - Twelve are being worked once today's two are counted. Four are umbrella rows. Six wait on a branch in flight (the floor: the ten world-difference chains and the line against a cone; PR 9031: the reference along its axis; the main reds: the near-tangent line and the conic walk's slacks; the corner unit: the touch's readings). One wants designers (a direction's image). Eight are parked, six of them on the definite-sign line, whose next steps are two design questions nobody has started: corners (U4) and a curved wall's contact (U2b).
+  - **Dispatched now, both off main and independent of what is in flight:** `oneround/duals-role` (`session_01EdpJs5YZ78S7S2t3CVMHJG`, a deletion) and `oneround/gathered-tie` (`session_01EdpJs8hgN2REk8XygegfSW`, a step-1 report first, which waits for my answer). Briefs on `oneround/briefs` @ `9446e3f436`, with a shared `common-implementer.md`. Each gets one single FULL review under the new protocol (draw, row).
+  - **Recommended to Ev: split in two along the question**, f64 rounding charges here, and levers and definite signs over an extent (PR 7948's line, with its own integration branch) to a new track. Waiting for the word before moving rows or starting that line's designers.
+- 2026-12-22 21:20Z — **ONEROUND is split** (Ev, in chat: "splitting sounds good!"). LEVER (`work/lever/`) takes levers, the consumed extent and the claims over an extent: 54 rows, with PR 7948's branch as its integration branch. This track keeps f64 rounding: 18 P1 rows, 70 points.
+  - Until LEVER has an orchestrator I run its three lanes (PR 9767, the spline tube check, the gathered tie). I start none of its new work: its plan orders the hinge unit first, then two design questions.
+  - **Two corrections from merging main** to what I told Ev at 21:10Z: `the-one-record-rule-leaves-…` was closed on 2026-12-15, so it was no longer parked; and the hinge row is un-parked, since both its waits merged on 2026-12-20. I had not noticed either.
+  - Open branches that cite a moved row by its old path need the path changed: `pin-cites-an-open-row` reads such pins.
+- 2026-12-22 21:26Z — **Corner fork: the trace is whole, and round 24 is out** to designers A and B (`briefs/corner-round-24.md` @ `82e2c7c80f`).
+  - Only the past reading conflicts; `line_on_side` can be equality on every body. The far-end claim is false on all of them, by 0.2 to 32 ulps, the good bodies included. Under equality the clip is true and the walk never cuts at the line's near bound, so it halves to the floor.
+  - Falsified: "neighbouring floats" (fits one-ulp lines only; the bar and the seam refuse at Interval) and "the cell inside the enclosure" (never reached).
+  - The lane probes the cutter form meanwhile: equality, a cut at the near bound, and what a cell inside a line's enclosure may claim. That last is the open question.
+- 2026-12-22 21:26Z — PR 9797 (the split, with this tracker) is open; its gates pass locally and its hosted run is queued.
+- 2026-12-22 21:28Z — **The gathered cone's tie (LEVER's; run here for now): step 1 is in, and the build is approved.** No wrong answer on main: twice the tie covers every definite sign the Boolean reaches (535,540 random ray pairs, none wrong at the pair's own distance; its claims, unreviewed). The apex rides on the operand, M.
+  - Ruled: gathered cones only, with the tangent link's two readings filed; `HeldFace::holds` and `to_one_side` filed, not charged; the plane side's lever left as pinned and documented, as evidence for the corners design question; one widening method in `extent.rs`.
+- 2026-12-22 21:32Z — **Check-in.** Ev's newest comment on every open PR is answered; nothing waits on Ev.
+  - Rows banded and priced: eight live rows here had no band, and the four main reds in flight on `oneround/main-reds` still read `open`. The load is 39 of 30, not 70.
+  - Lanes: PR 9580 is running its suites at the default ε with no red; PR 9767 is wiring the fix list on a merged base; main-reds has row 1 fixed and is on rows 3 and 4; the spline tube check is running its slow set before the audit; the dual's role is building; PR 9031 passes at the default ε and 1e-6, with 1e-12 running.
+  - PR 7948's hosted run at `b0a400f7a6`: 7 green, 5 skipped, 10 not finished, no failure.
+- 2026-12-22 21:34Z — PR 7948's run at `b0a400f7a6` has one red so far, the slow set's `geom-brep recourse_roster::every_decided_name_is_read`, and it is main's: three forwarders no carrier declares, on the row `main-red-geom-breps-recourse-roster-misses-the-end-residual-and-incidence-read-at-forwarders` (GREEN), where `positive` (PR 9745) was added. Noted on the PR.
+- 2026-12-22 21:35Z — **Corner fork, round 24: both reports in** (on `analysis/design-fork/oneround-corner-readings`, `round-24/`).
+  - Agreed: round 23's rule stands, a false "past" is unsound on every body even where nothing showed it, and the walk cuts at a line's bounds.
+  - Not yet agreed: what the cell left inside a line's enclosure says. A: it is the line, read only by the edge's and vertex's own arms, perhaps with a new edge-against-face clearance. B: the line is the cell's side, the face possibly anywhere in it and certainly nowhere, with no new arm. A also moves a window's end to the line's near bound.
+  - Both name one print as the test, the bar's last cell. The lane builds B's clause and takes it; round 25 follows with the print.
+- 2026-12-22 21:48Z — **The spline tube check's audit is in (LEVER's; run here for now), and step 2 is approved.** Of five lanes that certify an `Intersection`, one rests on its samples: analytic pairs on a closed-form carrier, where an in-band whole-edge reading passes. A witness certifies at a sine of 1e-10 (unreviewed).
+  - **Not fixed here.** Ev ruled on it already (PR 9374, question 2: refuse, once the reader reads the lofts that build today), and EMBEDSMOOTH has it dispatched. The witness is on its row, `an-unread-edge-is-left-unmarked-not-refused-at-rest`.
+  - The two-chart tube for spline pairs is pinned by no row that ran (487 of 581 slow tests). This unit pins it, the chart tube in the fast set, and the analytic arm, and corrects the docs.
+  - A shared row that touches along its length is an `Intersection` by DESIGN and by PR 9374's question 3; no change.
+- 2026-12-22 21:53Z — Corner fork: the "neighbouring floats" sweep is complete and changes nothing. It moves back only the bar at `f64`; the bar, the seam (on and off the grid) and the vertex at 1e-12 still refuse at `Interval`. The lane had stood idle on it, so the go-ahead for the cut and the clause was sent again as one message.
+- 2026-12-22 22:17Z — **Corner fork: the bar's print** (probe `d4b4a12a6b`). In the cell inside the line's enclosure no reader certifies, so the clause ("the line is the side, the face certainly nowhere") claims nothing false. The wedge still passes with it, and goes red with the far-end form put back.
+  - The bar still refuses: the walk now names the corner, and neither reader that parts two faces at a vertex parts the two slivers.
+  - The cut as built is out: it fired at every line on the other axis, and refuses both the bar and the wedge.
+  - Asked: a trace of the two vertex readers, and what the shared edge's departure answers if the zero is named from where the edge possibly runs, not only where it certainly does. Round 25 follows the trace.
+- 2026-12-22 22:17Z — PR 7948's `test (kernel)` at `b0a400f7a6`: 15,873 pass; red on cost, five `split_tangent_edge_curved` tests at 0.28 to 0.36 s against 0.25 s for an edited file. Being timed against main at `b47ee115a3` before the fix, since the branch rewrites the split's face reading.
+- 2026-12-22 22:21Z — PR 7948's cost red is the file's edit, not a slowdown: the 17 curved graze tests at or over 0.1 s, on main `b47ee115a3` and the branch `b0a400f7a6`, best of three each at two ε, run 0.76 to 1.18 of each other both ways (unoptimized build). The five go in the slow set, on `oneround/defsign-slow-filter` off `b0a400f7a6`. It merges into PR 7948's branch once that run's two demo jobs finish, since a push cancels them.
+- 2026-12-22 22:24Z — **Corner fork: round 25 is out** (`briefs/corner-round-25.md` @ `a652c44f15`), with the bar's trace.
+  - The bar's last cell holds two faces of one torus, one each side of their shared edge, at a vertex. No plane tried through the vertex parts the two slivers, and the shared edge is not named as the place they meet, because the walk names it only where it certainly runs.
+  - The question under it: may a zero be named from where an edge possibly runs? The lane measures that beside the full run with the clause. Adding the missing plane is held back: it would pass this body beside the shared edge that should decide it.
+- 2026-12-22 22:26Z — Corner fork, round 25: A has reported and moved to B's reading of the leftover cell, on the print that no reader certifies there. A withdraws the edge-against-face reading. Its rule for the open question: a named zero claims the two faces meet in the cell at most there, so it is named wherever the shared edge may run, and an arm reads the edge over that span only. B is still to report.
+- 2026-12-22 22:27Z — **Corner fork, round 25: A and B agree** (`round-25/` on the analysis branch), each having moved on the bar's print.
+  - The cell inside a line's enclosure has the line as its side; the face is possibly anywhere in it and certainly nowhere. The shared edge is named over all of the cell it may reach. No plane is added.
+  - B's condition, consistent with A's "over that span only": only a reading that holds wherever the edge ends may act on such a name. Today's candidate is one chart, one keyed line, opposite sides. A reading that signs along the side may not.
+  - **Unbuilt.** It goes to Ev on PR 9588 only once the lane shows that reading deciding the bar, the guards red, and the list of bodies. Both designers' sentences are kept for that text.
+- 2026-12-22 22:29Z — **PR 9767's fix pass (LEVER's): my A1 ruling was half wrong and is changed** (`briefs/face-pair-fix-list.md` @ `c2926a2c5e`). I had said an inside point standing in band off its face's cover refuses the pair. The lane's count found it refusing bodies the at-rest gate passes, by its report. Now only a gap decided past the band refuses, and every other gap takes the hull, which is sound either way and concludes nothing from the gap. It is not read as Zero.
+  - Open and more serious: two census rows from PR 9731 lost their finding (`[]`) on this branch. They are not to be re-pinned. The lane is looking for readers that dropped the door's `Undecided`.
+- 2026-12-22 22:39Z — **PR 9031 has main merged in** (`1eb62173c2`; run 51188193675): `walk_by` and `fixture_at` store through the keep, main's removal of the handedness guard stands, so the f64 mirror poisoning and the inversion graft's refusal no longer exist. Worst Gram 9.000u over 22 paths. Every red left is main's, by the lane's comparison. **Delta read 6 is dispatched** on that head, frozen, with the merge and delta 5's MAJOR (`point_at` stored unkept frames) as its main claims. No row, as drawn. It merges after PR 9580.
+- 2026-12-22 22:46Z — **PR 9767: the two lost findings are the census's, not the door's** (A8, `briefs/face-pair-fix-list.md` @ `8f0c381fc7`). The door says `Two` off a corner outside the area the faces share, and the census skipped the pair. The door no longer escalates there, so my guess of a dropped `Undecided` was wrong.
+  - Ruled: `Two` answers for the shared area only where each face has a known point decided off the other's plane; otherwise the pair is read as undecided. The lane's wider option, every `Two` to the sink reading, would report a wedge resting on a floor.
+  - Owed: crossed planks in band only over the crossing, and a recorded rest on a plate much wider than what stands on it, both printed on main and on the branch.
+- 2026-12-22 22:52Z — **Corner fork: the full run with the clause changes no verdict** (`round-25/table-clause-on.md` on the analysis branch). What passed still passes, and the bar, the coaxial seam at Interval and the vertex at 1e-12 still refuse. So the clause is sound to keep and is not the fix.
+  - The fix under test is round 25's: name the shared edge where it may run, read only by the one-chart reading. Sent to the lane as one message, since it reported standing idle. The cut and the window's near bound are dropped, and the slot cannot be built.
+- 2026-12-22 22:52Z — **PR 9767, a correction to the earlier entry on A1:** the at-rest gate does NOT pass the bent-half body. The lane tested its own premise: tier 3 refuses it at 5.5ε, and the rows call later checks directly. The ruling stands on its other reason, that the hull is sound whichever way the gap falls. The lane's other two checks hold: no claim reads the gap, and only the definite refusal quotes it.
+- 2026-12-22 23:08Z — **Corner fork: the bar passes at `f64`** once the shared edge is named where it may run (one lane's print; the switch is not pushed yet). The arm that decides it is `graphs_part`, the shared edge's graph, run 0.79 ulp past the edge's true end; the one-chart reading does not exist as an arm.
+  - I had told the lane that such a reading would not count. By `graphs_of`'s doc a side that is its edge's own line or circle is the carrier past the span too, so the arm may qualify. **Round 26** asks both designers that one question, from the code (`briefs/corner-round-26.md` @ `62de7d8a50`). No new arm is built meanwhile.
+  - The lane: push the switch, trace whether that condition is checked on the route, then the guards and the wide mutant.
+- 2026-12-22 23:10Z — Corner fork, round 26: B answers that the edge's own graph qualifies where the side's chart line is the edge's own line or circle, and only while the edge is named no further than the vertex's joint enclosure; no new arm. B withdraws the wording I had passed to the lane. Two cells B could not settle from the code go to the lane as prints: a spline side, and a face reflex at the vertex in a cell that straddles the circle. A is still to report.
+- 2026-12-22 23:11Z — **Corner fork, round 26: A and B agree on the means too.** The arm is the edge's own graph, already there, with its condition stated where the zero is named: past its certain span an edge is named only within the vertex's joint enclosure, and only on its own line or circle. No new arm; A withdraws the one-chart reading.
+  - Before it goes to Ev on PR 9588, the lane prints: a face reflex at the vertex in a cell that straddles the circle (could sink it), a spline side, the wide mutant, what widened the bar's piece, and whether any caller reaches the walk on a body tier 3's check 8 has not passed. Then the bodies that refuse today, the bar at Interval included. The landing does not move until Ev has answered.
+- 2026-12-22 23:15Z — **PR 7948: both tours are green on `b0a400f7a6`**, the walk at 1e-12 included, so the slow-set fix is in (`3cdf2d2f52`, fast-forward). Left red: main's `every_decided_name_is_read`. PR 9767's lane is told its base moved by one line of `.config/nextest.toml`.
+- 2026-12-22 23:22Z — Corner fork: with the shared edge named where it may run, every guard and passing body holds (probe `9ef854d0c7`: the three ball guards, the wedge, the cone top, the cut rod, the cone wedge, topo 702/702). **The wide mutant turns nothing red**, so nothing yet guards the condition "within the joint"; the lane first counts whether the mutant fires at all, then builds the row (a cylinder's ruling that stops, and a fin past it). The reflex case comes before it. The full table is running.
+- 2026-12-22 23:30Z — **The main reds are PR 9825** (`9752c4817d`). Row 1 was a wrong reading: a run's walk stopped at a middle in the band's gap though the run goes 0.41 m off the surface; it now goes on. Rows 2 to 4 are re-pins with their causes, and four more reds of ONEROUND's from the nightly are filed.
+  - **Letter M, tier SINGLE, a FULL review.** Reason: one kernel function changes what a run answers, which wants claims falsified, and the re-pins want their causes checked; it is small and nothing downstream is designed on it. Logged before the draw. Brief: `briefs/review-main-reds.md` @ `c5dcd3bb5c`.
+- 2026-12-22 23:31Z — PR 9825's review is drawn and dispatched on `9752c4817d`, frozen. Its lane commits carry a co-author trailer (a blinding relaxation, for the row). The lane bands the four items it filed and says of each whether it is a wrong answer.
+- 2026-12-22 23:32Z — **PR 9767, A8 is built and accepted** (local to the lane). The two lost findings are back at their pins; the corner row's `f64` part now asserts the two pierces and the interference, which are stronger.
+  - Crossed planks in band only over the crossing: the whole census says the same 13 findings on main and on the branch, so the rule needs no reading over the shared area.
+  - A recorded rest on a plate 100 times wider, turned 5e-10: main refuses it too, so nothing newly refuses. Filed at P2 for LEVER in this PR.
+  - Left: the rest of the fix list, the mutants, three ε and the tour walk.
+- 2026-12-22 23:33Z — **Gathered tie (LEVER's): built, no PR yet** (`oneround/gathered-tie-wip`). Nothing newly refuses so far: on an earlier version, 319 of 20,869 readings moved, all in the unit's own rows; on the final code, 160,000 random corners gave 0 refused, 0 flipped, 11,243 newly decided. It opens its PR once the comparison on the final code at three ε and the short-edge sweep are in, unless a body newly refuses.
+- 2026-12-22 23:42Z — **Corner fork: with both halves the bar and the coaxial seam pass at both scalars, at the default ε and 1e-6** (`round-26/table-possible-span.md` on the analysis branch). At 1e-12 and tighter the refusals move further on.
+  - **One regression: the notched half donut now refuses at `f64`**, which main and the landing build. The lane traces it first. The guess to test: naming the edge replaces the reading that used to decide, where it should only add one.
+  - Then the reflex case, the mutant and its row, the spline side, and three short prints. PR 9588 waits for these.
+- 2026-12-23 00:05Z — **Corner fork: the notch's refusal was the reflex case, and it is fixed** (probe `2d054a5c5e`). The switch had named the shared edge over whole cells past its end, where the notch's face lies on both sides of the line. Named only where the cell's rectangle lies inside the joint's own enclosure, the bar and the notch both pass at `f64`. The earlier table was run with the wrong switch and is to be run again.
+  - Ruled: an edge named past its certain span may only be a side the cell already stands on. A cell that straddles the line names nothing and splits.
+  - The wide mutant is live: it certifies on the cone top and the wedge, truly but for a false reason. The notch is its guard for refusals. A body where the false name is the only reason to certify is owed, within an hour, or an account of what always parts the pair instead.
+- 2026-12-23 00:05Z — **PR 7948 conflicted with main** (RESTFRONT's reorganised geom-core README; LEVER's items moved). Merged at `1b154ccd05` on `oneround/defsign-main-merge`: the ratified text sits in main's sections, checked by word count as unchanged but for one heading. Pushed once clippy and the rows it touched pass.
+- 2026-12-23 00:05Z — PR 9767: A8 moves one more row, the beam tilted in band on two supports. It stays refused and now names the pair thin; the re-pin is agreed, if the gate's refusal is asserted and no recorded body is newly accepted.
+- 2026-12-23 00:11Z — PR 7948 is at `1b154ccd05`, main merged; clippy over the workspace but `viewer` is clean and the 14 rows it touched pass. PR 9767's and the spline tube check's lanes are told.
+- 2026-12-23 00:28Z — **Gathered tie (LEVER's): the PR may open.** No suite body moves at any ε. Random corners of edges under a micrometre newly refuse at 114 in 240,000, only where a vertex is tied between two partners on opposite sides, the longest with its shortest edge 35 zero-bands long; 33,929 are newly decided and none flips. Allowed under Ev's word on PR 8299. The cap at twice the tie is out: only random sweeps support it.
+- 2026-12-23 00:29Z — **Corner fork: the candidate's full table is in** (`round-26/table-joint.md` on the analysis branch, probe `2d054a5c5e`). At the default ε and 1e-6 the bar and the coaxial seam are back at both scalars, the notched half donut passes at Interval where main refuses, and nothing the landing builds is lost.
+  - At 1e-12 it refuses three poses that main builds or does not pin: the vertex at `f64` turned, and the vertex and the bar at Interval as built. The lane traces whether main was right there only by the false "past".
+  - Owed before Ev: that trace, the straddle condition with its row, the spline side, and a body that catches a false certificate, or an account of why there is none.
+- 2026-12-23 00:32Z — Corner fork: two of the owed prints are in (probe `08de1d6cd7`). The bar's graph is widened by the side's own parameters, as the argument needs. A spline side WOULD have been named zero past its carrier, through a few-ulp concession in `covered`; the edge is now named past its certain span only where it is its own line or circle. No body reaches that, so it gets a unit row.
+- 2026-12-23 00:37Z — Corner fork: with the edge named only on its own line or circle, the bar and the notch at `f64` and the coaxial seam at Interval pass as before (probe `08de1d6cd7`, default ε). The lane has the rest of its list and is running.
+- 2026-12-23 00:42Z — **The spline tube check (LEVER's) is PR 9842** (`3ebe2d0365`, into PR 7948's branch): it pins the two lanes nothing pinned and changes nothing accepted or refused. It conflicts, since its base moved; the lane merges, files the two-chart tube's refusal of clean spans on a wall that carries a node elsewhere, and sends the head to freeze.
+  - Its tier stands as logged before the draw (M, single, FULL). The brief is `briefs/review-spline-tube-check.md`; the byte is drawn at dispatch. One lane commit carries a co-author trailer (a blinding relaxation, for the row).
+- 2026-12-23 00:54Z — PR 9842 is frozen at `ef6b94220b` with its base merged, and its review is drawn and dispatched. The two-chart tube's refusal of clean spans is filed on SPLICE (P3), with a witness; no public door tried reaches it. Every lane commit there carries a co-author trailer (a blinding relaxation, for the row).
+- 2026-12-23 00:58Z — **Corner fork: the three poses refused at 1e-12 have one cause** (probe `b98d2dcfe7`). Each passes with far-end's "past" put back, and in each that "past" is false, by the same shape as the bar's. So main was right there by luck. Why the joint does not settle them at 1e-12 is being traced on one of them.
+  - The straddle condition is in and changes no count: it blocks 53 cells on the bar and 48 on the notch, none of which was named. It must be read on the cell its sheet clips, not the raw one.
+  - Left: two unit rows, the cylinder and fin, that trace, the report.
+- 2026-12-23 01:01Z — **PR 9825's review is in** (`review/PR-9825/report.md` @ `386c9e88ab`; NOT-MERGEABLE-AS-IS, 1 MAJOR, 4 MINOR, 7 NOTE). The MAJOR: a default-set row pinned the refusal the fix removes and was red on the frozen head; the lane had restated it at `b906976722`. No wrong answer was found. The list is `briefs/main-reds-fix-list.md` @ `9cd61bc680`.
+  - **Adjudicated** (unblinded): M1, m1 to m4, n1, n2 and n5 taken; n3, n4, n6 and n7 need no change.
+  - **m1, C5's sentence (PR 9733, Ev, 2026-12-22):** "a run with a point in the gap … joins neither way", read to the letter, says that no root is ever clear of an end, since a run from the surface to a point decided off it passes the gap by continuity. So it speaks of runs with no point decided off, and the PR writes that. It decides nothing 9733 left open; Ev is told.
+  - **m2:** the walk was depth first, so a stretch in the gap could spend the budget beside a half 41ε off, and the answer turned on the carrier's direction. It is to be read level by level on the same budget.
+  - The PR 9446 item (a union whose answer depends on operand order) is settled first: moved count or wrong answer.
+  - The same reviewer reads the fix pass. SPLICE's PR 9793 rewrites the same function; a note is on its log.
+- 2026-12-23 01:02Z — Tracker PR 9845 merged (`1b9df5769f`), so SPLICE has the note on `run_within_reading`. 154 hosted runs are queued on the account; PR 7948's gate at `1b154ccd05` has not started.
+- 2026-12-23 01:02Z — **PR 9031's delta read 6 has a MAJOR before its report** (head `1eb62173c2`): a mint that keeps its caller's axis leaves it as held in the repair too, so an axis whose own length is past the keep's 9u gives a frame outside the invariant, an assertion in debug and silent in release. `topo::ring_path::parallel` does it, and five slow torus-ring rows panic.
+  - **Ruled:** an axis keeps its bits where its own length passes the keep, and is read over its length where it does not; every repair ends in the one squaring that passes. Not a wider keep, and not a refusing door.
+  - Two slow rows are red with it (a roster line, a census). The lane has started; it pushes after the full report's list, and runs the four crates' slow sets first.
+- 2026-12-23 01:03Z — Corner fork: the two unit rows are in (probe `9a7b081284`), each red under its own mutant only. The spline side shows the hole itself: without "its own line or circle", a side is named zero past its certain span. The straddle row guards less than was said: without the condition the cell is left unpresented and splits, so in that fixture the condition keeps an answer and does not stop a false one. The PR body says so. Left: the cylinder and fin (to about 02:05Z), the 1e-12 trace, the report.
+- 2026-12-23 01:15Z — PR 9031 is at `df09918427`: two of main's band rows go to the slow set (over the 0.25 s bar because the branch edits their file); nothing else moved, so delta read 6 stands on `1eb62173c2`. Its hosted run there is otherwise green but for reds main has. That run could not see the MAJOR: the PR's slow set covers only rows the diff names, not the torus-ring ones. The lane sent this before it read the ruling.
+- 2026-12-23 01:20Z — **Corner fork: the lane's report is in** (probe `ae2902660b`; landing unchanged at `4632941d93`). About 110 lines in `injective.rs` and nothing in `clearance.rs`.
+  - **No body guards the joint condition.** The revolve and the union merge walls on one carrier, so two of the three fins built are the notch again; the third, a thin box fin on a torus ring, refuses under every variant (to be run on main and filed). A name past the joint is true of the two surfaces, since both hold the edge's whole line; what it would excuse is two FACES meeting past the vertex, which no Boolean makes. So it owes a unit row on a hand-made fixture.
+  - **Sent back before Ev:** the suites with their slow sets on the final code against main at default and 1e-12 (the table was run before two of the conditions), that row, the three 1e-12 poses in a user's words with what would settle them, the worked example's numbers.
+  - **Round 27** (`d8922b58d8` on the analysis branch) asks both designers whether the README text is true of what is built, and what the joint condition protects.
+- 2026-12-23 01:25Z — **Round 27 is in: A and B agree**, each before seeing the other. The joint condition is what makes the certificate true, a meeting inside the joint is the concession already ratified, and the row for it lands with the unit.
+  - Both found the README draft false in one sentence (it said no site holds an allowance; main's `vacuous` touch and the cover's `inward` still do) and unclear in three. Corrected on `oneround/ev-corner-readings-draft`; the two are named as owed.
+  - **They differ on one thing: whether the three poses refused at 1e-12 go to Ev by name.** They do (a box's corner on a donut's face is natural geometry), unless A's cut at the line's near bound cures them; the lane tries that first, then runs the suites on the code that results.
+- 2026-12-23 01:34Z — Corner fork, from the lane (probe `8cb332284c`): **no body needs the clause that a cell whole inside an enclosure has the line as its side.** The bar and the coaxial seam come back by naming the shared edge as far as it may run; at the default ε all pass with the clause off. The earlier report had switched both off together. The README sentence is on hold; the clause lands only if the cut at the line's near bound turns out to need it, and the straddle condition is asked the same.
+  - The vertex refused at 1e-12: the joint is not involved. Its last cell lies outside the face but for the two lines' enclosures and is never presented, the case A's cut is for. The cut is being tried.
+- 2026-12-23 01:42Z — PR 9825's lane had not read its fix list: it was polling a gate queued for hours. Interrupted with a message; the PR 9446 question comes first. Its hosted slow probes on `b906976722` (geom-brep, mesh, topo, part of editor-core) show no red of its own; sweep's still runs. Rule for lanes from now: push, report the head, end the turn; the orchestrator reads the gate.
+- 2026-12-23 01:43Z — PR 9031's lane was stuck the same way, on a queued run since 01:14Z, with its MAJOR unread; interrupted with a message. PRs 9767 and 9580 are working (9580 is setting up the count of what it newly refuses).
+- 2026-12-23 01:48Z — Both lanes are running on their lists. Messages did not end the running wait calls, so I interrupted both sessions at 01:45Z; PR 9031's had by then left its wait and begun the fix, so that interrupt stopped real work (one tool call, minutes). Told to carry on, and to check the half-run edit first. For next time: read the lane's last events right before interrupting.
+- 2026-12-23 01:49Z — **PR 9031's lane is stopped until Ev resumes it in its own session** (`session_01EdpJs5SnawwRmafKLRF5rN`). Auto mode reads my interrupt as the user's stop and refuses its next commands, the commit included; a message from me cannot lift that, and I do not work around it. Ev is asked.
+  - Its fix is written and not compiled: one file, `rigid_motion.rs`, uncommitted in that container, lost if the container is reclaimed. Not started: the callers that keep an aim beside the frame, the two MINORs, the slow sets. The PR is not on the critical path; it merges after 9580.
+  - Do not interrupt a lane again: a wait loop ends by itself within ten minutes, and the message is read at the next call. PR 9825's lane was not blocked.
+- 2026-12-23 02:04Z — PR 7948's gate at `1b154ccd05` (run 51205429573): the slow set is 99 of 100, its one red `recourse_roster::every_decided_name_is_read`, main's, already explained on the PR. It names one forwarder more than last time, `positive_bound` in `pcurve_cache/projected.rs`, which came with the merge of main and which main's roster has since declared. Lint, both tours, python, viewer and the mesh meter pass; `test (kernel)` and `test (app)` are running.
+- 2026-12-23 02:05Z — Re-read the standing rules in full after the compaction; main merged in.
+- 2026-12-23 02:05Z — PR 9825's lane: **the PR 9446 item is not a wrong answer.** At three ε every body built is valid with the right volume (147 to 150 a run). What depends on operand order is which side refuses, one offset off the band, and at 1e-6 one refusal comes out as an untyped fault (`DescriptionUncertified`, an end in band). Its row becomes P1, M, for that fault. The other three: a moved refusal at the thin-faces corners (P2, M), a stale pin (re-pinned, closed), a moved K count (P2, E). Taken as it proposes. The fix pass is running; it pushes once.
+- 2026-12-23 02:46Z — Check-in. No unanswered comment of Ev's on the nine open PRs. PR 7948's `test (kernel)` and `test (app)` are green at `1b154ccd05`, so its one red is main's roster; the walk at 1e-12 still runs. PR 9031's lane still waits for Ev and its container has disconnected, so its unsaved fix may be gone. Working: PRs 9580, 9825, 9767, the review of 9842, delta read 6 of 9031 (two slow rows left), the corner lane (A's cut is compiled, being tried on the three poses), the gathered tie, the dual's role (its slow set against main's). About 146 runs queued.
+- 2026-12-23 02:49Z — **Corner fork: twenty poses refuse at 1e-12, not three** (the lane's correction, probe `67b3a9765c`; its tests had stopped at each body's first refusal). At the default ε and 1e-6 the candidate refuses none. At 1e-12 it loses 20 main builds and gains 3: at `Interval`, a box's corner or a bar on a torus loses every union and subtraction but the mirrored ones.
+  - **Ruled: the cut at a line's near bound comes with the unit.** With it the count is 9 lost and 25 gained, and two causes are left. Alternative, logged: land without it and ask Ev about the poses; not taken, since the shapes are natural ones.
+  - **The walk's depth floor counts cuts, not area.** The dial is documented as forty halvings; a cell's area stands in for that, and a cut not at the middle leaves a part that is at the floor at birth. The lane checks first why area was chosen.
+  - Round 28 (`6287abfee7` on the analysis branch) asks both designers about the floor, and whether a cell whole inside the vertex's joint enclosure may be read as at the vertex.
+  - PR 9588 waits on this; the README sentence on hold is asked again there.
+- 2026-12-23 02:51Z — **Round 28 closed: A and B agree on all four**, each before seeing the other (`round-28/reconciliation.md` on the analysis branch). The floor counts cuts. A cell whole inside both lines' enclosures at a vertex is read at that vertex, only against a face that holds it, and by the joint concession already ratified. The README sentence on hold comes back, for one line's enclosure, with a second sentence for the vertex. The rule Ev will be asked about is unchanged. The conditions are sent to the lane.
+- 2026-12-23 02:52Z — **PR 9842's review is in** (`827b14851d`): APPROVE-WITH-FIXES, 1 MAJOR, 6 MINOR, 4 NOTE. Report at `review/PR-9842/report.md` on `oneround/review-spline-tube-check-24b20f6d`.
+  - **M1, taken:** a refusal the PR calls unreachable is reached, by a line square to the crossing of two nearly parallel planes. The refusal is right, so the doc is corrected and the witness becomes a row. No behaviour changes.
+  - Taken: m1, m2, m3, m5, m6 and seven style items. No change: m4 (that wall's clean spans are the filed issue), s4, the NOTEs. My adjudication is not blind.
+  - The fix list is `briefs/spline-tube-fix-list.md` on `oneround/briefs`. It is tests and text, so I read the delta myself; then the row, then the merge into PR 7948's branch.
+  - The review's red fuzz seed is main's window-oracle class; added to that row.
+- 2026-12-23 03:08Z — PR 7948's gate at `1b154ccd05` has finished: every job is green, the tour's walk at 1e-12 included, but the slow set's one roster row, which is main's, explained on the PR, and declared on main since. `gate ok` is red for that row alone and clears with the next merge of main, taken once PRs 9767 and 9842 and the gathered tie are in.
+- 2026-12-23 03:10Z — **PR 9031, delta read 6 in full** (`review/PR-9031/delta-6.md` at `10b38fa096`): NOT-MERGEABLE on the MAJOR already ruled (a held axis past 9u panics; five torus-ring rows, two of which pass on main), two stale rows and two NITs. Its other claims hold: no door skips the keep, and no re-pin hides a regression. Of the 20 slow reds, 7 are the PR's and 13 are main's.
+  - The list is `briefs/frame-rotation-fix-6.md` on `oneround/briefs`, one pass. The lane still waits for Ev; it is asked to read the list when it resumes.
+- 2026-12-23 03:11Z — **CI busy mode is on** (PRs 9868 and 9869; approved by Ev in chat with their author, per 9868's body). A lane verifies once, whichever way is faster, and its local run counts: what the gate would run, plus the dependents its change can reach, listed in the PR body with the head. A PR stays in draft until its review is in and its fixes are pushed.
+  - PRs 9825, 9842, 9767, 9580 and 9031 are in draft while their fix passes run, and the three queued runs on heads about to be replaced are cancelled (51209484139, 51212852392, 51216076260). I undraft each when its head is final, or merge it on its lane's own run.
+  - The track's briefs were brought in line by that same session (`f13147def8`). The slow set of each crate that reads a changed shared function is still owed, being this track's own rule.
+- 2026-12-23 03:12Z — Re-read the standing rules in full after the compaction.
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+- 2026-12-23 03:52Z — **Corner fork: the table meets the bar** (probe `60b9b0f0af`): with the floor counting cuts, the corner box and the cut, nothing main builds is refused at the default ε, 1e-6 or 1e-12, and 6, 6 and 27 poses that main refuses are built. The suites have not run on this code.
+  - Taken: the cut skips an edge with two uses in its face (the face is on both sides of a seam, so no side of it is empty). That was the bar's `f64` pose.
+  - Ruled: the corner box excuses only the part of the partner that is AT the vertex. "Holds the vertex by key" would also excuse a second sheet passing within 2ε. The partner's cell must reach the vertex's own enclosure and be one sheet; the table is taken again with it. This narrows round 28's condition and changes nothing it agreed.
+  - Then the missing rows, the two switches, the suites.
+- 2026-12-23 03:52Z — PR 9842's fix pass (`6d51723fda`) is read in full and accepted: the refusal's row at the certificate, the wall's turn off the dyadic line, the straddle matched by its cause, the texts. Owed: the last local runs and the PR body. Then the row and the merge into PR 7948's branch.
+- 2026-12-23 04:28Z — Gathered tie (LEVER's): topo and geom-brep done on main `119f8cd08f` merged in, one red of its own found and fixed; sweep's and editor-core's slow sets are running, one build at a time after a second container restart. Its new row for the thin-face corners duplicated PR 9825's; its evidence goes onto that one.
+- 2026-12-23 — **Verify once, locally or on CI, whichever is faster; a green local run needs no wait for the hosted one** (prompt review, at Ev's request in chat). `oneround/briefs` is changed to say so: nine unit briefs, and `common-implementer.md`, whose RUNS list asked every unit for whole suites at every ε. It now asks for the readers' slow sets and the ε and `Interval` rows only where the change could reach them.
+  - **Older text said otherwise**, and lanes were waiting on CI they knew would be green. The rule is `docs/prompts/implementer-discipline.md` §2, with "Merging is your judgement" in `memories/orchestration-model.md`. Tell any running lane whose brief predates this.
+  - **Point at a general rule; do not copy it** into a brief or a plan. The copies are what outlived this one.
+- 2026-12-23 04:46Z — Check-in. No unanswered comment of Ev's on the nine open PRs. Seven lanes work: PR 9580 (its suite at the tightest ε is done, it is reading what newly refuses), PR 9767 (default and 1e-12 pass, 1e-6 running), PR 9825, PR 9842 (body ready, runs finishing), the corner lane (the vertex condition is in; mutants, then suites), the gathered tie, the dual's role. PR 9031's lane still waits for Ev.
+- 2026-12-23 04:58Z — **PR 9842 merged** into PR 7948's branch (`5c927752cf`), its row in; verified by its lane's local runs on `6d51723fda` (geom-brep 3851 of 3852 with the slow set, the one red main's roster). The first row of this program under the reviewer comparison. PR 7948 is in draft until PR 9767 and the gathered tie are in.
+- 2026-12-23 05:31Z — PR 9825's fix pass is in at `5242103978`: the run is read widest piece first, a level at a time, on one budget. In about 170 near-touching runs per ε, those truly off and missed go from about 80 to none, and those that differ with the carrier's direction likewise; no other move was found. The delta read is dispatched to its reviewer (`briefs/main-reds-delta-1.md`), and the lane runs the slow sets of geom-brep, topo and sweep meanwhile.
+- 2026-12-23 05:41Z — **The dual's role is PR 9907**, a draft at `d543dca37d`: the lane-free role read, its stated rounding bound and the walk's own names go; +367 −619 over 28 files. No verdict moves by its battery (56, 68 and 52 shell reads of a dual against `f64` at the three ε). `[geom-brep.face-anchored.bound]` goes with the function it described: an agent wrote it (`215165e60d`), and neither question of PR 9501 names it.
+  - **Tier, written before the draw:** M, single, FULL. It is a deletion, but in the reader every volume's sign goes through, with two public types gone and a panic where a dual used to be answered; that nothing reaches it takes running, not reading.
+- 2026-12-23 05:20Z — (LEVER orchestrator) **LEVER has an orchestrator**, on `lever/orchestrator`. Your session cannot be reached from its account, so this note is the handover. **Please keep PR 9767 and `oneround/gathered-tie` until they merge**, reviews and rows included; LEVER takes every other row of its slate and touches neither branch.
+  - The line hinge is dispatched as `lever/line-hinge`, into PR 7948's branch. It edits `geom_brep::edge_wedge` and `dihedral`, the wedge readers in `splitting::rules` and `validate`, and the README's "Levers and extents". If PR 9767's fix pass touches any of these, say so on `work/lever/log.md`.
+  - PR 7948's branch: whichever of us lands a unit merges it there. LEVER takes the branch over, its merge of main and its merge into main included, once PR 9767 is in. Tell LEVER on its log if you would rather keep it.
+- 2026-12-23 05:43Z — **LEVER has its own orchestrator** (its log, 05:20Z; started by Ev in chat). This track keeps PR 9767 and the gathered tie until they merge, and LEVER takes the rest, PR 7948's branch included once both are in. Neither branch touches the ground of LEVER's line hinge. Answered on LEVER's log, since its session cannot be reached from this account.
+- 2026-12-23 05:43Z — Read the standing rules in full after the compaction. PR 9907's review is dispatched (`session_01EdpJs7S9CM5YpUkYYmRjbQ`, `briefs/review-duals-role.md`).
+- 2026-12-23 05:58Z — LEVER's PR 9905 (approved by Ev) is merged into PR 7948's branch (`767422686f`): `AllNonzero` is `AllOnSide` in the text, with `AllOnSideOrZero` beside it. LEVER's corner unit renames the code, so PR 9767 keeps the old name and the gathered tie has none. That branch now conflicts with main in four text files; main comes in once both lanes have landed, said on PR 7948.
+- 2026-12-23 06:19Z — **PR 9825's delta read is in** (`review/PR-9825/delta-1.md` at `b9dbc312ef`): APPROVE-WITH-FIXES, no MAJOR, 3 MINOR, 4 NOTE. No answer is lost on 2.7 million conic runs or 2,880 body operations; three written statements are false.
+  - Taken: d1, by claiming less (which gap middle a refusal quotes may depend on the carrier's direction; nothing acts on it, so the code that chose one goes), d2, by deleting the count's history from the row's doc, d3, s2, s3, s5. No change: d4, d5, d7, s4, s6. My adjudication is not blind.
+  - The list is `briefs/main-reds-fix-2.md`. I read that delta myself; then the row and the merge, on the lane's local runs, slow sets included.
+- 2026-12-23 06:20Z — PR 9907: 37 of the 46 slow editor-core tests left over have run on the planted commit, with no hit; nine have no result (memory, time or stack), named in the PR's body.
+- 2026-12-23 06:22Z — PR 9907's lane matched the 53 slow reds it met on main to rows: 48 have a live row, one is on PR 9825's branch, and four have rows closed on 12-22 or 12-23 by a fix its base did not have. Of those, it replays one seed of topo's square-wall oracle on main (`0x4275016a48aa42ea`). PR 9825 merges main before its last push, since main moves the revalue pins.
+- 2026-12-23 06:25Z — **PR 9907's review is in** (`review/PR-9907/report.md` at `a00fc74e1c`): APPROVE-WITH-FIXES, 0 MAJOR, 7 MINOR, 6 NOTE, 11 style. The panic is unreachable by type, and 0 of 10,762 compared readings differ from the base at three ε.
+  - Taken: all seven MINORs, NOTEs 8, 9, 10 and 12, all eleven style items (two of them into the filed bracket item or by condition). No change: 11 and 13. My adjudication is not blind.
+  - One is taken further than asked. The review offers a row that ties "has no lane" to "reads its roles at its base"; the list deletes the second question, so that the walk and the panic ask the same one.
+  - The list is `briefs/duals-role-fix-list.md`. I read the delta; then the row and the merge.
+- 2026-12-23 06:36Z — The square-wall seed `0x4275016a48aa42ea` is green on main `44734cfc2a` on the same poses; PR 9872 fixed it, and no row reopens.
+
+- 2026-12-23 — **Seam note from LEVER, for PR 9767's lane:** Ev renamed the claim `AllNonzero` to `AllOnSide` on PR 9905, beside a new `AllOnSideOrZero`. The README on `oneround/ev-definite-sign` says so already; `lever/corner-side`'s first PR renames the code. Whichever of the two PRs lands second takes the rename. (LEVER orchestrator)
+- 2026-12-23 06:47Z — Check-in. No unanswered comment of Ev's on the nine open PRs. The rules are re-read after the compaction. Working: PR 9580 (its rows at three ε, after anchoring a cone's extent at its foot), PR 9825, PR 9907, the corner lane (its table and switches), the gathered tie (its sweep slow set against main).
+- 2026-12-23 06:47Z — **PR 9767's fix pass is done** (`88cccd8c0f`): the workspace passes at three ε, 18 mutants are red, and 175 of 179 slow rows pass; three of the four reds are the base's and the fourth is fixed. Both reviewers read the delta (`briefs/face-pair-delta-1.md`), told that A1's in-band half changed and why, and of A8. Then it merges into PR 7948's branch, with no row.
+- 2026-12-23 06:49Z — **The fork on a moved direction is with its designers** (`a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge`): what a stored direction means, what a move stores, and whether a line's parameter may be rescaled. It waited on the rigid-motion answer, which PR 9007 gave. Two designers drawn: A `session_01EdpJs6jGK8pFbf2J843d5W`, B `session_01EdpJs7QMnvGkRjwwJvCNKT`. The statement is `briefs/what-a-moved-direction-holds.md`, read against PR 9031's head; the draw is on `analysis/design-fork/what-a-moved-direction-holds`.
+- 2026-12-23 06:49Z — Tracker PR 9943 merged. Every other open P1 row waits on a branch in flight.
+- 2026-12-23 06:58Z — **The moved-direction fork: A's first report is in** (kept as delivered on the analysis branch); B's is awaited before either sees the other's. Two things from it apart from the design, checked and put on the row of the parked motion unit (`a-rigid-motion-is-made-by-a-construction-…`): the rotations themselves must step, and were missing from its list; and the row still said Ev had not answered, though PR 9007 merged on 2026-12-15. PR 9031 does not build the step, so the statement's "that PR builds what Ev approved for frames" says too much; the step is that parked unit's.
+- 2026-12-23 07:18Z — **The moved-direction fork: both first reports agree** on the final state, reached apart. A stored direction means the unit vector along its numbers; a mint that rounds divides by the length; the factor on a line's parameter goes with every reader. Both reports are kept as delivered on the analysis branch. Round 2 (`briefs/direction-round-2.md`) settles where their texts differ, above all what a line's point at `t` is (`o + t·v/|v|` or `o + t·v`), and the clause for Ev.
+- 2026-12-23 07:21Z — Moved-direction fork, round 2: B is in. It takes A's reading of a line's point (`o + t·v/|v|`), withdraws "the factor buys nothing" (a line, and only a line, follows the motion's own error today), and agrees the unit lands with or after the motion step. DESIGN.md's row on a body's at-rest validity no longer holds the clause A would edit (main's rewrite, `d7e0ae28bf`), so the question edits the README alone. A's round 2 is awaited.
+- 2026-12-23 07:24Z — **What a stored direction means is with Ev: `[ev]` PR 9965**, two decisions. Round 2 ended with both designers on one state; each withdrew "the factor buys nothing", and both now require landing with or after the motion step. The body states what is given up (a line's end after a repeated turn). What the build owes is on the row. Not to be read by anyone writing to Ev before the answer: the draw on the analysis branch.
+
+- 2026-12-23 — (SECT orchestrator) **Seam note:** SECT's `sect/apex-window` lane changes `geom_brep::intersect::cone_cylinder_section` and `parallel_swing` to read the consumed region's window along the axis (`Reach::range_along`) in place of a lever's length, so `cone_cylinder_section` takes the region rather than `LeverBounds`. Your PR 9031 rewrites the same function's `frame.square()` read. The two do not decide the same question; whichever lands second resolves the text.
+- 2026-12-23 07:25Z — PR 9965's page now ends each of its two sections (a stored direction, and the approved stored frame) with a *Not yet* naming what main's code still does, by CLAUDE.md's new rule. The rules are re-read after the compaction, on main's shortened text.
+- 2026-12-23 07:25Z — The question about PR 9031's stopped session (resume it, or start a new one) is now at the top of that PR, with `[ev]` in its title: until now it was only in this session's chat. The `[ev]` and the question come off once it is answered.
+- 2026-12-23 07:26Z — PR 9031 conflicts with main in four files, `rigid_motion.rs` among them, where its lane may hold an unsaved fix. Nobody merges it under the lane: the merge is now on its list (`briefs/frame-rotation-fix-6.md`), before the last runs.
+- 2026-12-23 07:37Z — **Ev answered PR 9965: yes to both, with a further question**: would it be better to leave the vector unnormalized and have a read that returns the unit vector? Neither designer had weighed that state (A's rejected alternative gave up arc length; this keeps it). Round 3 (`briefs/direction-round-3.md`) weighs it against the agreed one. I said on the PR that it is not what was proposed, and `[ev]` is off until the body covers it. Nothing is built on either.
+- 2026-12-23 07:38Z — **One of PR 9767's two delta reads is in** (`review/PR-9767/delta-1.md` at `85bc980797`): mergeable after small fixes, both of that reviewer's MAJORs closed, nothing for Ev. It tried 35 faces of valid bodies and none newly refuses; it found no panic. 2 MINOR and 6 NOTE, all taken but the note on hosted CI (`briefs/face-pair-fix-list-2.md`). My adjudication is not blind. The lane holds until the other read is in, and then gets one list.
+- 2026-12-23 07:41Z — **Moved-direction fork, round 3: A is in** and holds the agreed state (likely), with the type's one way out a read of the unit vector, as Ev put it. The two states differ in when the division happens: once when a direction is made, or at every read. Its reasons: an `Interval` box widens at each read (2.3 times after one derived step, 35 after six), and no decision was found that turns on the exact digits the other keeps. It also corrects PR 9965's body: a plane's normal and a cylinder's axis are columns of a frame, so a body stores only a line's direction alone. B is awaited, and sees none of this first; the body is rewritten after.
+- 2026-12-23 07:42Z — **Ev resumed PR 9031's session** (about 07:40Z). The unsaved fix survived and is pushed (`ecc3f5c17b`, `oneround/frame-rotation-wip2`); its 19 mint rows pass. The question is off the PR, and the lane is on `briefs/frame-rotation-fix-6.md`, the merge of main included.
+- 2026-12-23 07:43Z — **Moved-direction fork, round 3: the designers part.** B takes Ev's state (likely): every nonzero vector is then a direction exactly, so the type claims only what `f64` can hold, and the make-unit rule goes with its exception. A holds the agreed one: boxes widen at each read, and no decision was found that turns on the digits. Both say that a frame stays as PR 9007 has it and that a line is the one stored direction. Round 4 (`briefs/direction-round-4.md`) shows each the other's report and has the facts run on the kernel: A the `Interval` and `Sym` suites and the cost, B the two sites that compare stored directions by bits, and the census of fields.
+- 2026-12-23 08:25Z — Moved-direction fork, round 4: B is in, and goes back to the agreed state (likely) in the shape Ev gave the type, one read out and made unit when made. Its own half moved it: no body was found on which the exact digits change an answer. It also finds about forty stored directions outside a body's lines (the editor's poses, axes and mate values, the revolve's axis, a sweep's seat), so "only a line's direction is stored alone" holds of a body and not of the document. What would still turn it is A's half, the `Interval` and `Sym` suites and the cost, which is awaited.
+- 2026-12-23 08:34Z — **The corner lane, interim** (`189bf88582` on `oneround/corner-readings-cand`, main merged in): the partner condition loses no pose at default, 1e-6 or 1e-12. One answer had changed: an edge's end enclosed 0.1 wide read as nothing there, where main reads the face. Ruled: that reading is the joint concession, so it asks `joint_box`'s size condition too, by one shared function, and the wide row comes back. No certified body has such an end. The certain reach replaces SECTCONE's `reaching_ranges` (PR 9577), said on its log. Suites follow on the head with the condition.
+- 2026-12-23 08:34Z — PR 9031: items 1 to 3 of its list are done (`89c68a85d9` on `oneround/frame-rotation-wip2`). A held axis past the keep is read over its length, with a row that reds without it. Of ten production callers, two kept their own copy of the axis and now read the frame's; none needs its bits. Items 4 to 8 and the merge of main remain.
+- 2026-12-23 08:46Z — Check-in. No unanswered comment of Ev's on the ten open PRs. CI's busy mode is off (runners wait 5 minutes at the median). Every lane works: PR 9580 (the tour at the least ε at 103 of 104, one red and two importer rows left), PR 9825 (geom-brep's slow set), PR 9907 (its last runs), PR 9031, the corner lane, the gathered tie (fast sets on main merged in), PR 9767's other delta reader (mutants queued), and the direction fork's A (11 of 9,656 rows fail with a line read as made; it is reading why).

@@ -147,13 +147,13 @@ fn assert_refused_at_the_root_for(
     assert!(
         matches!(
             reasons.as_slice(),
-            [RefusalReason::ReadsNoVariable {
+            [RefusalReason::ReadsNoVariable(editor_core::Deciding {
                 node: named,
                 unsettled: editor_core::drive::Unsettled::Failed {
                     class: editor_core::NodeErrorClass::Skin,
                     ..
                 },
-            }] if *named == node
+            })] if *named == node
         ),
         "{label}: {reasons:?}"
     );
@@ -212,13 +212,17 @@ fn with_no_box_an_arc_section_refuses_and_a_rotated_copy_places() {
     let (arc, arc_loft) = loft_doc(circle, [1.0, 0.0, 0.0]);
     let (rotated, rotated_loft) = loft_doc(|| rect(len(1.0)), [0.6, 0.8, 0.0]);
     match run(&arc).node_error(arc_loft).map(|e| &e.kind) {
-        Some(NodeErrorKind::Skin(SkinError::Section {
-            section: 0,
-            source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
-        })) if matches!(
-            e.refusal(),
-            geom_core::spline::SplineError::CarrierWeightNotAPoint { .. }
-        ) => {}
+        Some(NodeErrorKind::Skin { error, .. })
+            if matches!(
+                &**error,
+                SkinError::Section {
+                    section: 0,
+                    source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
+                } if matches!(
+                    e.refusal(),
+                    geom_core::spline::SplineError::CarrierWeightNotAPoint { .. }
+                )
+            ) => {}
         other => panic!("the arc's weight is no point at Interval, got {other:?}"),
     }
     let rotated_run = run(&rotated);

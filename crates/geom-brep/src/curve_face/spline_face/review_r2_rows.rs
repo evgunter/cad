@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface};
-use geom_core::interval::certification::Certification;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Point3, Tol};
 
@@ -306,9 +306,7 @@ fn review_r2_the_sheets_boxes_enclose_the_carrier_and_its_derivative() {
     let carrier = Curve3::Nurbs(std::sync::Arc::new(curve.clone()));
     let sheet = super::sheet(&carrier).unwrap();
     let boxes = NurbsBoxes::new(&sheet);
-    let icarrier = Curve3::Nurbs(std::sync::Arc::new(
-        curve.map_scalar(geom_core::Interval::point),
-    ));
+    let icarrier = Curve3::Nurbs(std::sync::Arc::new(curve.included::<geom_core::Interval>()));
     let isheet = super::sheet(&icarrier).unwrap();
     let iboxes = NurbsBoxes::new(&isheet);
     let windows = [

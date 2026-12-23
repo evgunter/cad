@@ -38,7 +38,7 @@ fn band() -> geom_core::Band {
 /// A carrier of `kind` (an ellipse held at its centre, one held on its
 /// arc, a spiric oval, a rational spline, a periodic loop) and a span
 /// on it, or `None` where the draw builds no carrier.
-fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
+pub(super) fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
     let p = |r: &mut Rng, s: f64| Point3::new(r.range(-s, s), r.range(-s, s), r.range(-s, s));
     let v = |r: &mut Rng| Vec3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
     let scale = [1e-3, 1.0, 50.0][r.below(3)];
@@ -183,7 +183,7 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
         // At `Interval`, one station as a point and as two boxes, on a
         // third of the trials.
         if trial % 3 == 0 {
-            let lifted = c.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+            let lifted = c.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let ispan = (Interval::from_f64(span.0), Interval::from_f64(span.1));
             let at = stations[trial % stations.len()];
             for pad in [0.0, 1e-9, 0.3 * far] {

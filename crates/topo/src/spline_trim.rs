@@ -2,12 +2,15 @@
 //! every loop's chain of rational Bézier pieces, each ring moved into its
 //! outer loop's cover by the ring rule, a query read against it by ray
 //! parity ([`crate::chain_parity`]), and the chart's Bézier cells that
-//! meter the reading. Three doors read it: the containment door's spline
+//! meter the reading. Four doors read it: the containment door's spline
 //! arm ([`crate::spline_region`]), which places its feet and cells by
 //! [`Trim::place`] and walks the cells for the carrier; the ray test
-//! (`solid_contain`'s spline face geometry), which crosses the trim; and
-//! the ring door ([`crate::Body::face_lift`]), which reads a spline
-//! face's ring decks through [`ring_decks`].
+//! (`solid_contain`'s spline face geometry), which crosses the trim; the
+//! ring door ([`crate::Body::face_lift`]), which reads a spline face's
+//! ring decks through [`ring_decks`]; and check 6's spline reading
+//! ([`chart_side`]), which reads the side the loops' chains encode,
+//! metered to a lower bound on the region's metric mean width over tiles
+//! of the loops' window ([`Tiling`]).
 //!
 //! # The trim, in the chart
 //!
@@ -19,8 +22,9 @@
 //! chart-space gap at a joint closed by a segment. A ring that lifts to
 //! no row (a lone vertex, or placeholders alone) is a point, bounds no
 //! area and is left out; an outer loop that lifts to none is not read. A
-//! loop that winds a
-//! closed channel bounds no chart polygon and is not read. Each loop's
+//! loop that winds a closed channel bounds no chart polygon and the trim
+//! is not read; check 6 reads such a face's side by the strip form
+//! instead ([`chart_side`]). Each loop's
 //! lift starts on one of its own rows, so on a closed channel a ring is
 //! first moved the one whole number of periods that places it in its
 //! outer loop's region, decided, or the trim is not read. A query (a
@@ -75,7 +79,9 @@
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
 use geom_core::spline::{Knots, SpanLocate};
-use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, Point3, Sign, Vec3};
+use geom_core::{
+    Band, Bounds, Decide, Indeterminate, InfSpeed, Interval, Margin, Point3, Real, Sign, Vec3,
+};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
@@ -134,6 +140,15 @@ impl Rect {
             v: (self.v.0 + dv, self.v.1 + dv),
         }
     }
+}
+
+/// Where [`Patch::split`] cuts a cell: its halving, a constant the type
+/// says, or a ratio of the cell's own differences, a place the cut
+/// chose.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Cut {
+    Half,
+    At(f64),
 }
 
 /// **One Bézier cell of a chart**: its parameter rectangle and its
@@ -209,11 +224,11 @@ impl<T: Decide<Value = T>> Patch<T> {
         (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt()
     }
 
-    /// The cell split at the fraction `s` of its `u` range (`along_u`)
-    /// or its `v` range, by de Casteljau on each row: `s` in `(0, 1)`, a
-    /// halving's `½` or a ratio of the cell's own differences
-    /// ([`Patch::restricted`]), so every step is a convex blend.
-    pub(crate) fn split(&self, along_u: bool, s: f64) -> (Self, Self) {
+    /// The cell split at `cut` of its `u` range (`along_u`) or its `v`
+    /// range, by de Casteljau on each row: a halving's `½`, or a ratio
+    /// of the cell's own differences in `(0, 1)` ([`Patch::restricted`]),
+    /// so every step is a convex blend.
+    pub(crate) fn split(&self, along_u: bool, cut: Cut) -> (Self, Self) {
         let (n, m) = if along_u {
             (self.pu, self.pv)
         } else {
@@ -221,11 +236,12 @@ impl<T: Decide<Value = T>> Patch<T> {
         };
         let mut left = self.clone();
         let mut right = self.clone();
-        // The split point is a place: the step to the scalar is this
-        // evaluator's own.
-        // from_computed: place-step — Patch::split's cut point, a place stepped inside the module's
-        //   own evaluator
-        let st = T::from_computed(s);
+        // A halving's `½` is a constant, as its twin `Cell::split_at`'s
+        // `Fraction::Half` is; a ratio is a place, stepped here.
+        let (s, st) = match cut {
+            Cut::Half => (0.5, T::from_f64(0.5)),
+            Cut::At(s) => (s, T::from_place(s)),
+        };
         for k in 0..=m {
             let mut row: Vec<Control<T, 4>> = (0..=n)
                 .map(|i| {
@@ -270,8 +286,8 @@ impl<T: Decide<Value = T>> Patch<T> {
 
     /// The four quarters, `((u-lo v-lo, u-lo v-hi), (u-hi v-lo, u-hi v-hi))`.
     pub(crate) fn quartered(&self) -> ((Self, Self), (Self, Self)) {
-        let (a, b) = self.split(true, 0.5);
-        (a.split(false, 0.5), b.split(false, 0.5))
+        let (a, b) = self.split(true, Cut::Half);
+        (a.split(false, Cut::Half), b.split(false, Cut::Half))
     }
 
     /// The cell restricted to `rect`, a rectangle inside its own.
@@ -284,11 +300,11 @@ impl<T: Decide<Value = T>> Patch<T> {
                 (cell.rect.v, rect.v)
             };
             if w0 > r0 {
-                cell = cell.split(along_u, (w0 - r0) / (r1 - r0)).1;
+                cell = cell.split(along_u, Cut::At((w0 - r0) / (r1 - r0))).1;
             }
             let (r0, r1) = if along_u { cell.rect.u } else { cell.rect.v };
             if w1 < r1 {
-                cell = cell.split(along_u, (w1 - r0) / (r1 - r0)).0;
+                cell = cell.split(along_u, Cut::At((w1 - r0) / (r1 - r0))).0;
             }
         }
         cell
@@ -353,8 +369,8 @@ fn refined<T: Decide<Value = T>, const N: usize>(
     }
     let unread =
         |row: Vec<Control<T, N>>| (row.iter().all(|h| !h[N - 1].is_poison())).then_some(row);
-    // from_computed: place-step — refined's inserted cut point where no knot holds it, a place
-    //   stepped inside the module's own evaluator
+    // from_computed: found — refined's inserted cut point where no knot holds it: a span end
+    //   that may be an admitted crossing, cut at and never held
     let computed = |v: f64| T::from_computed(v);
     if let Some(row) =
         geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, blend).ok()?
@@ -499,10 +515,18 @@ fn mutant(site: &str) -> bool {
 }
 
 /// Every site [`mutant`] answers for: a piece's box of its nodes'
-/// middles, not their enclosures, and a halving's step spelled in
-/// another order.
+/// middles, not their enclosures, a halving's step spelled in another
+/// order, a fit's boundary read at the unpadded band, a loop's fit
+/// dropped from its chain, and a fit's ring in a fit's trim charged one
+/// of the two.
 #[cfg(test)]
-const MUTANTS: [&str; 2] = ["spline-trim-node-middle", "spline-trim-step-reordered"];
+const MUTANTS: [&str; 5] = [
+    "spline-trim-node-middle",
+    "spline-trim-step-reordered",
+    "spline-trim-fit-unpadded",
+    "spline-trim-chain-fit-dropped",
+    "spline-trim-ring-fits-as-one",
+];
 
 /// The interior knots of `knots` to insert so each reaches multiplicity
 /// `p`, the breaks of a Bézier decomposition; `None` past `p` or at a
@@ -658,6 +682,36 @@ pub(crate) struct Trim<S> {
     periods: [Option<S>; 2],
     /// The piece visits one query's reading may make.
     piece_visits: usize,
+    /// What every reading is charged where a piece is a fit's
+    /// ([`geom_brep::Pcurve::Fitted`]): the boundary it stands for is
+    /// within the fit's envelope of it, which its check decided within the
+    /// band's zero threshold, so every reading of the trim, a ring's place
+    /// in the cover included, is read at the band padded by that threshold
+    /// ([`geom_brep::FitAllowance::clearance_band`]) and is the side every
+    /// admitted fit gives (DL5.2, DL5.3). Set from the chains alone
+    /// ([`Chain`]).
+    allowance: Option<geom_brep::FitAllowance>,
+}
+
+/// **A loop's chain in a trim's chart** ([`TrimChart::chain`]): its
+/// pieces, and the allowance a fit among its rows charges every reading
+/// of a trim it bounds: the one place a trim learns it holds a fit.
+pub(crate) struct Chain<S> {
+    /// The pieces, in the loop's walk, about the trim's origin.
+    pieces: Vec<Piece<S>>,
+    /// [`geom_brep::FitAllowance::of_image`] of a fit among its rows.
+    allowance: Option<geom_brep::FitAllowance>,
+}
+
+#[cfg(test)]
+impl<S> Chain<S> {
+    /// A chain of stated pieces, no fit among them.
+    pub(crate) fn stated(pieces: Vec<Piece<S>>) -> Self {
+        Self {
+            pieces,
+            allowance: None,
+        }
+    }
 }
 
 /// **The chart a trim is read in**: its periods, its knot domain and
@@ -669,7 +723,12 @@ struct TrimChart<T> {
     domain: Rect,
     /// The domain's start, the knots `(u₀, v₀)`.
     start: [T; 2],
+    /// The band the trim is read at, which a fit's allowance is of.
+    band: Band,
 }
+
+/// A loop's chain and the deck it winds by ([`TrimChart::chain_wound`]).
+type WoundChain<S> = (Vec<Piece<S>>, Deck);
 
 impl<T: Decide> TrimChart<T> {
     /// The chart of `surface`, a spline `chart`; [`SplineTrimGap::Periods`]
@@ -715,6 +774,7 @@ impl<T: Decide> TrimChart<T> {
             periods,
             domain,
             start: [u0, v0],
+            band,
         })
     }
 
@@ -728,17 +788,65 @@ impl<T: Decide> TrimChart<T> {
     /// winds; a row is moved by a period on a channel the chart is not
     /// decided closed in, or onto the twin sheet; or an image has no
     /// piece reading.
-    fn chain(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Vec<Piece<T::Value>>, SplineTrimGap> {
+    fn chain(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Chain<T::Value>, SplineTrimGap> {
+        if !self.winding(body, lift)?.is_zero() {
+            return Err(SplineTrimGap::NoClosedLift);
+        }
+        // A fit among the rows charges every reading of the trim this
+        // loop is part of, read off the arm, here alone.
+        let allowance = lift
+            .iter()
+            .find_map(|row| geom_brep::FitAllowance::of_image(row.image.stored_form(), self.band));
+        #[cfg(test)]
+        let allowance = allowance.filter(|_| !mutant("spline-trim-chain-fit-dropped"));
+        self.chain_wound(body, lift)
+            .map(|(pieces, _)| Chain { pieces, allowance })
+    }
+
+    /// How far `lift`'s loop winds: its joint elements composed once
+    /// around. A skipped placeholder's joints are the identity
+    /// (`Lift::read_past_placeholders`), so the members' elements wind
+    /// as the whole loop's.
+    ///
+    /// # Errors
+    ///
+    /// [`SplineTrimGap::NoClosedLift`]: the lift is empty or lacks a
+    /// joint element.
+    fn winding(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Winding, SplineTrimGap> {
         if lift.is_empty() {
             return Err(SplineTrimGap::NoClosedLift);
         }
-        // A skipped placeholder's joints are the identity
-        // (`Lift::read_past_placeholders`), so the members' elements
-        // wind as the whole loop's.
         let elements: Option<Vec<_>> = lift.iter().map(|r| body.joint(r.half_edge)).collect();
-        if !Winding::of(elements.ok_or(SplineTrimGap::NoClosedLift)?).is_zero() {
+        Ok(Winding::of(elements.ok_or(SplineTrimGap::NoClosedLift)?))
+    }
+
+    /// **A loop's chain, closed or winding**: [`TrimChart::chain`]'s, and
+    /// the deck the loop winds by, its chain closed onto its start moved
+    /// by that deck, so a loop that winds a closed channel runs exactly
+    /// whole periods along it.
+    ///
+    /// # Errors
+    ///
+    /// [`TrimChart::chain`]'s, but a loop that winds a channel the chart
+    /// is decided closed in reads; one through the twin sheet, or along a
+    /// channel with no period, is [`SplineTrimGap::NoClosedLift`].
+    fn chain_wound(
+        &self,
+        body: &Body<T>,
+        lift: &Lift<T>,
+    ) -> Result<WoundChain<T::Value>, SplineTrimGap> {
+        let deck = self.winding(body, lift)?.deck;
+        let period = |k: usize, n: i32| -> Result<T::Value, SplineTrimGap> {
+            if n == 0 {
+                return Ok(T::Value::zero());
+            }
+            let p = self.periods[k].ok_or(SplineTrimGap::NoClosedLift)?;
+            Ok(T::without_tangent(p) * T::Value::integer(n))
+        };
+        if deck.twin {
             return Err(SplineTrimGap::NoClosedLift);
         }
+        let shift = [period(0, deck.u)?, period(1, deck.v)?];
         let mut chain: Vec<Piece<T::Value>> = Vec::new();
         for (i, row) in lift.iter().enumerate() {
             if (row.lift.u != 0 && self.periods[0].is_none())
@@ -756,8 +864,17 @@ impl<T: Decide> TrimChart<T> {
             } else {
                 [exit, entry]
             };
-            let mut run = image_pieces(&row.pcurve, row.params(), ends, self.start)
+            let mut run = image_pieces(row.image.stored_form(), row.params(), ends, self.start)
                 .ok_or(SplineTrimGap::NoPieces)?;
+            // A fit read beside its deck element (DL5.3): the stored fit's
+            // pieces moved by the translation the element names, whole
+            // periods of channels the chart is decided closed in (refused
+            // above otherwise), at the scalar, as a ring's are
+            // ([`Piece::shifted`]).
+            if let Some((_, by)) = row.image.beside() {
+                let d = [T::without_tangent(by.x), T::without_tangent(by.y)];
+                run = run.iter().map(|p| p.shifted(d)).collect();
+            }
             if !walks_forward(body, row.half_edge) {
                 run = run.into_iter().rev().map(Piece::reversed).collect();
             }
@@ -768,19 +885,28 @@ impl<T: Decide> TrimChart<T> {
             chain.extend(run);
         }
         let start = chain.first().ok_or(SplineTrimGap::NoPieces)?.first();
+        let start = if deck == Deck::IDENTITY {
+            start
+        } else {
+            Piece::segment(start, start).shifted(shift).first()
+        };
         close_gap(&mut chain, start);
-        Ok(chain)
+        Ok((chain, deck))
     }
 
-    /// The trim the chain `pieces`, cut in this chart about its start,
-    /// bounds ([`Trim::from_pieces`]), held about that same start.
-    fn trim(&self, pieces: Vec<Piece<T::Value>>, piece_visits: usize) -> Option<Trim<T::Value>> {
-        Trim::from_pieces(
-            pieces,
-            self.domain,
-            self.start.map(T::without_tangent),
-            self.periods.map(|p| p.map(T::without_tangent)),
-            piece_visits,
+    /// The trim the chain `chain`, cut in this chart about its start,
+    /// bounds ([`Trim::from_pieces`]), held about that same start, and
+    /// charged by a fit among its rows ([`Chain`]).
+    fn trim(&self, chain: Chain<T::Value>, piece_visits: usize) -> Option<Trim<T::Value>> {
+        Some(
+            Trim::from_pieces(
+                chain.pieces,
+                self.domain,
+                self.start.map(T::without_tangent),
+                self.periods.map(|p| p.map(T::without_tangent)),
+                piece_visits,
+            )?
+            .charged(chain.allowance),
         )
     }
 }
@@ -833,14 +959,1059 @@ pub(crate) fn ring_decks<T: Decide>(
         .iter()
         .map(|&(ring, lift)| {
             let chain = sheet.chain(body, lift).map_err(unread(Some(ring)))?;
-            let Some(first) = chain.first() else {
+            let Some(first) = chain.pieces.first() else {
                 unreachable!("a chain read is not empty")
             };
-            trim.ring_shift(&cells, first.ends().0, band)
+            trim.ring_shift(&cells, (first.ends().0, chain.allowance), band)
                 .map(|shift| shift.deck)
                 .map_err(|miss| miss.of(ring))
         })
         .collect()
+}
+
+/// Why [`chart_side`] reads no side off a face's loops: the list
+/// `ValidationError::CurvedSenseInverted`'s exemptions cite.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ChartSideUnread {
+    /// The face is not on a spline chart.
+    NotSpline,
+    /// A loop's stored rows do not lift ([`Lift::read`]): a row unstored,
+    /// or a joint element missing.
+    Unlifted,
+    /// The chart or a loop's chain is not read ([`TrimChart::of`],
+    /// [`TrimChart::chain_wound`]): the face is pending (`Placeholder`);
+    /// the chart is decided closed in a channel it states no period for,
+    /// or another (`Periods`); the outer loop lifts to no row, the loops'
+    /// windings do not sum to zero, or they wind both channels, through
+    /// the twin sheet, or one channel of a chart closed in both
+    /// (`NoClosedLift`); a row is moved by a period the chart does not
+    /// decide closed, or onto the twin sheet (`Moved`); an image is of a
+    /// kind the trim reads no pieces of (`NoPieces`); a node's weight is
+    /// not shown positive, or a coordinate has no finite bracket
+    /// (`NoBox`); the chart's Bézier cells do not cut, so no tile is read
+    /// over them (`NoCells`).
+    Chain(SplineTrimGap),
+    /// The loops' metric width has no bound ([`Tiling`],
+    /// [`chart_winding_by`]): the window overlaps no cell with area; a cell
+    /// or a quarter of one is not a surface; a tile's speeds have no
+    /// finite upper bound; no tile reads a positive area element by the
+    /// finest rung; or a piece of boundary reaches past the domain on a
+    /// channel the chart is not closed in, where no tile is.
+    NoLever,
+    /// **Any `NoLever` cause, or a suspected fold, where the quartering
+    /// stopped at [`TILE_READS`]** rather than at the finest rung's depth:
+    /// no tile reads a positive element, a piece of boundary has no speed
+    /// bound (a box past an open channel's domain among them), or a pair
+    /// of tiles reads a fold that may rest on a tile the budget left
+    /// whole. The reading ran out of its budget. This is the one home of
+    /// which of `NoLever`, `Spent` and `Fold` an unread margin is named;
+    /// [`chart_winding_by`] and `ValidationError::CurvedSenseInverted`
+    /// point here.
+    Spent,
+    /// Two tiles that share an edge read `S_u × S_v` against itself where
+    /// the element vanishes ([`Tiling::folds`]), with the budget left: the
+    /// chart folds over the window, so its orientation is not one over the
+    /// region, nor the chart area's sign the face's side
+    /// ([`chart_winding_by`]).
+    Fold,
+    /// The bound on the region's metric mean width is decided `Zero`: in
+    /// band, so the traversal encodes no side the gate holds a bit
+    /// against. The region itself may be wider; only its bound is in
+    /// band.
+    Thin,
+    /// The metered area's enclosure is still in band at the finest cut
+    /// the ladder reaches (its last rung, or the last under
+    /// [`AREA_PIECES`]), so the decision escalates.
+    Undecided,
+}
+
+/// **One rung of the chart ladder** ([`chart_winding_by`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Rung {
+    /// How many times each curved piece is halved: its own count, not the
+    /// planar ladder's pieces per edge, since a rung doubles every curved
+    /// piece of every loop at once.
+    halvings: usize,
+    /// How many times a tile may have been quartered ([`Tiling`]).
+    depth: usize,
+}
+
+/// The chart ladder's rungs, coarse to fine, the chains as stored and
+/// the cells as cut first.
+const CHART_RUNGS: [Rung; 7] = [
+    Rung {
+        halvings: 0,
+        depth: 0,
+    },
+    Rung {
+        halvings: 2,
+        depth: 1,
+    },
+    Rung {
+        halvings: 4,
+        depth: 2,
+    },
+    Rung {
+        halvings: 7,
+        depth: 3,
+    },
+    Rung {
+        halvings: 10,
+        depth: 4,
+    },
+    Rung {
+        halvings: 12,
+        depth: 5,
+    },
+    Rung {
+        halvings: 13,
+        depth: 6,
+    },
+];
+
+/// **The curved pieces one face's reading may cut its chains into**, in
+/// all. Straight pieces are never cut and cost nothing. Where a rung
+/// would cut past it, the reading stops at the finest cut reached and
+/// that cut's enclosure answers that rung and every finer one: its side
+/// where it decides, `Undecided` (exempt) only where it is still in
+/// band.
+const AREA_PIECES: usize = 1 << 12;
+
+/// **The side of a spline face its loops' traversal encodes**: the sign
+/// of their signed area in the face's chart, Green's `½∮(u dv − v du)`
+/// over every loop's chain ([`TrimChart::chain`]), metered to a lower
+/// bound on the region's mean width in metres and decided as the planar
+/// arm's winding is
+/// ([`crate::loop_winding::winding_refined`], `bool_ring_run_winding`):
+/// a `Zero` there is a region thinner than the band, exempt. A loop that
+/// runs counterclockwise in `(u, v)` has its interior on the left about
+/// the chart normal `S_u × S_v`, so `Positive` claims the face's outward
+/// normal is the chart normal: the orientation the spline flux lanes
+/// take (`quad_lane`'s rectangle `Turn`, the trimmed lane's chord
+/// polygon), which read it uncertified and refuse a ring.
+///
+/// Where every loop closes the area is Green's form. Where loops wind a
+/// closed channel (a seamless tube's rims) they bound no chart polygon;
+/// where their windings sum to zero along one channel of a chart open
+/// across it, the area is the strip form ([`AreaForm::Strip`]), the form
+/// a cylinder face's side is read by. Any other winding is exempt
+/// ([`strip_channel`]).
+///
+/// `band` decides two things: whether the chart is closed in a channel
+/// ([`TrimChart::of`]), and the side, held against it as that width,
+/// read over the tiles of the chains' window ([`Tiling`]).
+///
+/// # Errors
+///
+/// [`ChartSideUnread`], each variant its cause.
+pub(crate) fn chart_side<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Result<Sign, ChartSideUnread> {
+    let view = body.proven_face(face);
+    let surface = view
+        .surface()
+        .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Placeholder))?;
+    let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
+    let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
+    let (mut pieces, mut decks) = (Vec::new(), Vec::new());
+    for (lk, _, role) in view.loops() {
+        let lift = Lift::read(body, lk).map_err(|_| ChartSideUnread::Unlifted)?;
+        // A ring with no row is a point and bounds no area.
+        if lift.is_empty() && !role.is_outer() {
+            continue;
+        }
+        let (chain, deck) = sheet
+            .chain_wound(body, &lift)
+            .map_err(ChartSideUnread::Chain)?;
+        pieces.extend(chain);
+        decks.push(deck);
+    }
+    let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))
+        .map_err(ChartSideUnread::Chain)?;
+    // The window the chains reach, in the chart's own coordinates (the
+    // pieces are held about its start, moved back outward), and its
+    // tiles, read in the chart's cover.
+    let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
+    let reach = Trim::<T::Value>::reach_of(&pieces).ok_or(gap)?;
+    let [ou, ov] = sheet.start;
+    let origin = [
+        ou.structure_bracket().ok_or(gap)?,
+        ov.structure_bracket().ok_or(gap)?,
+    ];
+    let window = moved_out(reach, origin);
+    let cells =
+        bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
+    let periods = sheet.periods.map(|p| p.map(T::value_channel));
+    let tiling = Tiling::of(&cells, window, periods)?.held_about(origin);
+    // The strip form's anchor: the middle of the levels the chains reach.
+    let form = match strip {
+        None => AreaForm::Green,
+        Some(along) => AreaForm::Strip {
+            along,
+            anchor: match along {
+                Channel::U => geom_core::mid_param(reach.v.0, reach.v.1),
+                Channel::V => geom_core::mid_param(reach.u.0, reach.u.1),
+            },
+        },
+    };
+    chart_winding_by(pieces, tiling, band, form)
+}
+
+/// A chart channel ([`AreaForm::Strip`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Channel {
+    U,
+    V,
+}
+
+/// **How a face's chains are summed to their area** ([`chart_winding_by`]).
+#[derive(Clone, Copy, Debug)]
+enum AreaForm {
+    /// Every loop closes in the chart: Green's `½∮(u dv − v du)`, each
+    /// chord's term its ends' cross product.
+    Green,
+    /// Some loop winds the closed channel `along`, and the loops' windings
+    /// sum to zero: the strip form ([`geom_brep::props::strip_area`]),
+    /// `−∮ v du` along `u` and `∮ u dv` along `v`, each chord a run at its
+    /// ends' mean level, about `anchor` (in the pieces' held coordinates).
+    /// On a closed loop the strip form is Green's area. On a winding chain
+    /// closed onto its start moved by its whole periods it is the same
+    /// from any start, and over chains whose advances sum to zero it is
+    /// the same about any anchor, both exactly in the reals. The moved
+    /// start rounds, by up to half an ulp of `u`, so the advances sum to
+    /// that and the anchor biases the area by about that times the
+    /// window's half-height. Why no guard is owed: at `Interval` the moved
+    /// start is an enclosure, so the bias lies inside the area's own
+    /// enclosure; at `f64` the module reads its values as exact
+    /// (DESIGN `[simple.conditioned]`), and a half-ulp of a stored
+    /// coordinate is the rounding the run's admission rule
+    /// (`geom_core::tolerance::admissible`) holds under ε.
+    Strip { along: Channel, anchor: f64 },
+}
+
+/// The channel a face's loops wind, each loop's winding one of `decks`,
+/// on a chart decided closed in each channel `closed` says: `None` where
+/// every loop closes.
+///
+/// # Errors
+///
+/// [`SplineTrimGap::NoClosedLift`]: the windings do not sum to zero, so
+/// the loops bound no region of the chart; the loops wind both channels;
+/// or the chart is closed across the channel they wind as well, where
+/// each loop's lift starts on its own sheet of that channel and which of
+/// the two regions between them they bound is not read off their levels.
+fn strip_channel(decks: &[Deck], closed: [bool; 2]) -> Result<Option<Channel>, SplineTrimGap> {
+    let (u, v) = decks.iter().fold((0_i64, 0_i64), |(u, v), d| {
+        (u + i64::from(d.u), v + i64::from(d.v))
+    });
+    let (along_u, along_v) = (
+        decks.iter().any(|d| d.u != 0),
+        decks.iter().any(|d| d.v != 0),
+    );
+    match (along_u, along_v) {
+        _ if u != 0 || v != 0 => Err(SplineTrimGap::NoClosedLift),
+        (false, false) => Ok(None),
+        (true, false) if !closed[1] => Ok(Some(Channel::U)),
+        (false, true) if !closed[0] => Ok(Some(Channel::V)),
+        _ => Err(SplineTrimGap::NoClosedLift),
+    }
+}
+
+/// **`r` moved by `origin`, rounded outward**: added (`Toward::Chart`, held
+/// coordinates to the chart's) or taken away (`Toward::Held`, the chart's to
+/// held), each end by the origin bracket's end that moves it furthest. The
+/// one home of the step: the window and the tiles' places in the cover
+/// ([`moved_out`]), and the domain and the tiles as the chains are held
+/// ([`held_out`]). An unbounded end (a row's stated tile) stays unbounded.
+fn shifted_out(r: Rect, origin: [(f64, f64); 2], by: Toward) -> Rect {
+    let at = |(a, b): (f64, f64), (o0, o1): (f64, f64)| {
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let end = |x: f64, o: f64, low: bool| {
+            if !x.is_finite() {
+                return x;
+            }
+            let moved = match by {
+                Toward::Chart => point(x) + point(o),
+                Toward::Held => point(x) - point(o),
+            };
+            if low { moved.lo() } else { moved.hi() }
+        };
+        match by {
+            Toward::Chart => (end(a, o0, true), end(b, o1, false)),
+            Toward::Held => (end(a, o1, true), end(b, o0, false)),
+        }
+    };
+    Rect {
+        u: at(r.u, origin[0]),
+        v: at(r.v, origin[1]),
+    }
+}
+
+/// Which way [`shifted_out`] moves a rectangle.
+#[derive(Clone, Copy)]
+enum Toward {
+    /// Held coordinates to the chart's: the origin added.
+    Chart,
+    /// The chart's to held coordinates: the origin taken away.
+    Held,
+}
+
+/// `r`, a chart rectangle, as the chains are held about `origin`
+/// ([`shifted_out`]).
+fn held_out(r: Rect, origin: [(f64, f64); 2]) -> Rect {
+    shifted_out(r, origin, Toward::Held)
+}
+
+/// `held`, a box held about `origin`, in the chart's coordinates
+/// ([`shifted_out`]).
+fn moved_out(held: Rect, origin: [(f64, f64); 2]) -> Rect {
+    shifted_out(held, origin, Toward::Chart)
+}
+
+/// **The quarter reads one face's reading may make**, past its first
+/// tiling: a work bound on the quartering alone, so the first tiling stays
+/// linear in the cells the window meets. Where a quartering would pass
+/// it, no tile is quartered again; a reading that then has no floor or no
+/// speed bound is `Spent`.
+const TILE_READS: usize = 64;
+
+/// A chart rectangle's area, enclosed.
+fn rect_area(r: Rect) -> Interval {
+    let side = |(a, b): (f64, f64)| Interval::from_bounds(b, b) - Interval::from_bounds(a, a);
+    side(r.u) * side(r.v)
+}
+
+/// Whether `a` and `b` meet, edges included.
+fn touches(a: Rect, b: Rect) -> bool {
+    a.u.0 <= b.u.1 && b.u.0 <= a.u.1 && a.v.0 <= b.v.1 && b.v.0 <= a.v.1
+}
+
+/// Whether `a` and `b` share a stretch of edge, not a corner alone.
+fn borders(a: Rect, b: Rect) -> bool {
+    let run = |(a0, a1): (f64, f64), (b0, b1): (f64, f64)| a0.max(b0) < a1.min(b1);
+    #[allow(clippy::float_cmp)] // two tiles' sides, each a cut of the same cell's
+    let meet = |(a0, a1): (f64, f64), (b0, b1): (f64, f64)| a1 == b0 || b1 == a0;
+    (run(a.u, b.u) && meet(a.v, b.v)) || (run(a.v, b.v) && meet(a.u, b.u))
+}
+
+/// **One tile of the chains' window** ([`Tiling`]): where it lies in the
+/// chart's cover, its chart area, a lower bound on the chart's area
+/// element `|S_u × S_v|` over it (zero where none is shown positive),
+/// upper bounds on `|S_u|` and `|S_v|` over it, how many times it was
+/// quartered, and the direction of `S_u × S_v` at its middle on the value
+/// channel (`None` where it is zero or has no value).
+#[derive(Clone, Copy, Debug)]
+struct Tile {
+    rect: Rect,
+    area: Interval,
+    element: f64,
+    sup: [f64; 2],
+    depth: usize,
+    normal: Option<[f64; 3]>,
+}
+
+impl Tile {
+    /// A stated tile over `rect`, for a row that states its terms.
+    #[cfg(test)]
+    fn over(rect: Rect, area: f64, element: f64, sup: [f64; 2]) -> Self {
+        Self {
+            rect,
+            area: Interval::from_bounds(area, area),
+            element,
+            sup,
+            depth: 0,
+            normal: None,
+        }
+    }
+
+    /// [`Self::over`] a rectangle every chain meets.
+    #[cfg(test)]
+    fn anywhere(area: f64, element: f64, sup: [f64; 2]) -> Self {
+        let all = (f64::NEG_INFINITY, f64::INFINITY);
+        Self::over(Rect { u: all, v: all }, area, element, sup)
+    }
+}
+
+/// A tile, and the cell it was read off, a whole number of periods from
+/// its place in the cover (`None` for a row's stated tile).
+struct Leaf<T: Decide<Value = T>> {
+    tile: Tile,
+    /// The tile's rect as the chains are held ([`held_out`]), set when the
+    /// tiling is held ([`Tiling::held_about`]) and on each quarter after.
+    held: Rect,
+    cell: Option<(Patch<T>, (f64, f64))>,
+}
+
+/// **The chains' window cut into tiles**, each read for its area element
+/// and its speeds ([`geom_brep::chart_stretch_inf`]). The window is read
+/// in the chart's cover: on a channel the chart is closed in, each part
+/// of it is tiled by the cell it wraps onto a whole number of periods
+/// away (as [`Trim::copies`] reads a query's copies); on a channel it is
+/// not, the part past the domain is no tile's (`uncovered`), and a piece
+/// of boundary there has no speed bound. A tile is quartered where it
+/// costs the margin ([`chart_winding_by`]), under [`TILE_READS`].
+struct Tiling<T: Decide<Value = T>> {
+    /// The knot domain, and the period of each channel the chart is
+    /// decided closed in.
+    domain: Rect,
+    periods: [Option<f64>; 2],
+    /// Where the chains are held: the chart coordinates of their origin,
+    /// bracketed.
+    origin: [(f64, f64); 2],
+    /// The domain as the chains are held ([`held_out`]): a chain's
+    /// coordinate on the domain's end is held by the same step, so it is
+    /// inside at `f64` as at `Interval`; the tiles are matched held the
+    /// same way.
+    held_domain: Rect,
+    /// An upper bound on the window's area past the domain on a channel
+    /// the chart is not closed in.
+    uncovered: f64,
+    leaves: Vec<Leaf<T>>,
+    /// The quarter reads made, against [`TILE_READS`], and whether a
+    /// quartering was refused for want of them.
+    spent: usize,
+    exhausted: bool,
+}
+
+impl<T: Decide<Value = T>> Tiling<T> {
+    /// The window `window` of the chart cut into `cells`, closed with
+    /// period `periods[k]` along each channel `k` that has one.
+    ///
+    /// # Errors
+    ///
+    /// `NoLever` where the window overlaps no cell with area, a cell is
+    /// not a surface, or a speed has no finite upper bound.
+    fn of(
+        cells: &[Patch<T>],
+        window: Rect,
+        periods: [Option<f64>; 2],
+    ) -> Result<Self, ChartSideUnread> {
+        let no = ChartSideUnread::NoLever;
+        let domain = cells
+            .iter()
+            .map(|c| c.rect)
+            .reduce(|a, b| Rect {
+                u: (a.u.0.min(b.u.0), a.u.1.max(b.u.1)),
+                v: (a.v.0.min(b.v.0), a.v.1.max(b.v.1)),
+            })
+            .ok_or(no)?;
+        let periods = periods.map(|p| p.filter(|p| p.is_finite() && *p > 0.0));
+        // The shifts a cell is read at: every whole number of periods
+        // that brings it into the window on a closed channel, as many as
+        // a query's copies ([`COPIES`]).
+        let shifts = |k: usize, (w0, w1): (f64, f64), (d0, d1): (f64, f64)| -> Vec<f64> {
+            let Some(p) = periods[k] else {
+                return vec![0.0];
+            };
+            let (lo, hi) = (((w0 - d1) / p).floor(), ((w1 - d0) / p).ceil());
+            let mut out = Vec::new();
+            let mut n = lo;
+            while n <= hi && out.len() <= COPIES {
+                out.push(n * p);
+                n += 1.0;
+            }
+            out
+        };
+        let (su, sv) = (shifts(0, window.u, domain.u), shifts(1, window.v, domain.v));
+        let mut tiling = Self {
+            domain,
+            periods,
+            origin: [(0.0, 0.0); 2],
+            held_domain: domain,
+            uncovered: 0.0,
+            leaves: Vec::new(),
+            spent: 0,
+            exhausted: false,
+        };
+        for cell in cells {
+            for &du in &su {
+                for &dv in &sv {
+                    let Some(part) = cell.rect.shifted(du, dv).overlap(window) else {
+                        continue;
+                    };
+                    let own = Rect {
+                        u: (
+                            (part.u.0 - du).max(cell.rect.u.0),
+                            (part.u.1 - du).min(cell.rect.u.1),
+                        ),
+                        v: (
+                            (part.v.0 - dv).max(cell.rect.v.0),
+                            (part.v.1 - dv).min(cell.rect.v.1),
+                        ),
+                    };
+                    if own.u.0 >= own.u.1 || own.v.0 >= own.v.1 {
+                        continue;
+                    }
+                    let leaf = Self::read(cell.restricted(own), (du, dv), 0).ok_or(no)?;
+                    tiling.leaves.push(leaf);
+                }
+            }
+        }
+        if tiling.leaves.is_empty() {
+            return Err(no);
+        }
+        // What of the window lies past the domain on an open channel.
+        let open = |k: usize, (w0, w1): (f64, f64), (d0, d1): (f64, f64)| {
+            if periods[k].is_some() {
+                (w0, w1)
+            } else {
+                (w0.max(d0), w1.min(d1).max(w0.max(d0)))
+            }
+        };
+        let inside = Rect {
+            u: open(0, window.u, domain.u),
+            v: open(1, window.v, domain.v),
+        };
+        tiling.uncovered = (rect_area(window) - rect_area(inside)).hi().max(0.0);
+        Ok(tiling)
+    }
+
+    /// The tiling held about `origin`: the chains it meters are read at
+    /// `origin` plus their own coordinates.
+    fn held_about(mut self, origin: [(f64, f64); 2]) -> Self {
+        for leaf in &mut self.leaves {
+            leaf.held = held_out(leaf.tile.rect, origin);
+        }
+        Self {
+            origin,
+            held_domain: held_out(self.domain, origin),
+            ..self
+        }
+    }
+
+    /// The leaf `cell` makes, a whole number of periods `shift` from its
+    /// place in the cover; `None` where it is not a surface or a speed
+    /// has no finite upper bound.
+    fn read(cell: Patch<T>, shift: (f64, f64), depth: usize) -> Option<Leaf<T>> {
+        let surface = cell.surface()?;
+        let inf = geom_brep::chart_stretch_inf(&surface);
+        let element = inf
+            .area_inf
+            .structure_bracket()
+            .map_or(0.0, |(lo, _)| if lo > 0.0 { lo } else { 0.0 });
+        let sup = |x: T| {
+            let (_, hi) = x.structure_bracket()?;
+            hi.is_finite().then_some(hi)
+        };
+        let sup = [sup(inf.sup_u)?, sup(inf.sup_v)?];
+        let r = cell.rect;
+        let tile = Tile {
+            // Its place in the cover, rounded outward: a box that meets
+            // it in the reals is read as meeting it.
+            rect: moved_out(r, [(shift.0, shift.0), (shift.1, shift.1)]),
+            area: rect_area(r),
+            element,
+            sup,
+            depth,
+            normal: middle_normal(&surface, r),
+        };
+        Some(Leaf {
+            held: tile.rect,
+            tile,
+            cell: Some((cell, shift)),
+        })
+    }
+
+    /// A tiling of stated tiles, none to quarter, over a domain that holds
+    /// any chain.
+    #[cfg(test)]
+    fn of_tiles(tiles: Vec<Tile>) -> Self {
+        let all = (f64::NEG_INFINITY, f64::INFINITY);
+        Self {
+            domain: Rect { u: all, v: all },
+            periods: [None, None],
+            origin: [(0.0, 0.0); 2],
+            held_domain: Rect { u: all, v: all },
+            uncovered: 0.0,
+            leaves: tiles
+                .into_iter()
+                .map(|tile| Leaf {
+                    held: tile.rect,
+                    tile,
+                    cell: None,
+                })
+                .collect(),
+            spent: 0,
+            exhausted: false,
+        }
+    }
+
+    /// One tile of a chart whose unit is a metre either way, its element
+    /// one, over `window`.
+    #[cfg(test)]
+    fn isometric(window: Rect) -> Self {
+        Self::of_tiles(vec![Tile::over(
+            window,
+            rect_area(window).hi(),
+            1.0,
+            [1.0, 1.0],
+        )])
+    }
+
+    /// `cell` read as one tile of its own.
+    #[cfg(test)]
+    fn read_tile(cell: Patch<T>) -> Option<Tile> {
+        Self::read(cell, (0.0, 0.0), 0).map(|leaf| leaf.tile)
+    }
+
+    /// The tiles whose element is shown positive.
+    #[cfg(test)]
+    fn read_tiles(&self) -> Vec<Tile> {
+        self.tiles().filter(|t| t.element > 0.0).collect()
+    }
+
+    /// The tiles whose element is not.
+    #[cfg(test)]
+    fn unread_tiles(&self) -> Vec<Tile> {
+        self.tiles().filter(|t| t.element <= 0.0).collect()
+    }
+
+    fn tiles(&self) -> impl Iterator<Item = Tile> + '_ {
+        self.leaves.iter().map(|l| l.tile)
+    }
+
+    /// For each element `t` a tile reads, an upper bound on the area of
+    /// the window outside the tiles that read `t` or more: the layer-cake
+    /// floors ([`chart_winding_by`]).
+    fn floors(&self) -> Vec<(f64, f64)> {
+        let mut tiles: Vec<Tile> = self.tiles().collect();
+        tiles.sort_by(|a, b| a.element.total_cmp(&b.element));
+        let (mut floors, mut below) = (
+            Vec::new(),
+            Interval::from_bounds(self.uncovered, self.uncovered),
+        );
+        for (k, tile) in tiles.iter().enumerate() {
+            let fresh = k == 0 || tiles[k - 1].element < tile.element;
+            if fresh && tile.element > 0.0 {
+                floors.push((tile.element, below.hi()));
+            }
+            below = below + tile.area;
+        }
+        floors
+    }
+
+    /// **The speeds a piece whose control box is `held` runs at**: the
+    /// greatest `|S_u|` and `|S_v|` over the tiles the box meets, and the
+    /// leaves that read them. `None` where the box reaches past the
+    /// domain on an open channel, where no tile is: read as the chains
+    /// are held, against the domain held by the same step.
+    fn speeds_over(&self, held: Rect) -> Option<([f64; 2], [usize; 2])> {
+        let d = self.held_domain;
+        for (k, (lo, hi), (d0, d1)) in [(0, held.u, d.u), (1, held.v, d.v)] {
+            if self.periods[k].is_none() && (lo < d0 || hi > d1) {
+                return None;
+            }
+        }
+        // The tiles are held as the domain is, by the one step: a box the
+        // domain holds meets the tiles that cover that part of it.
+        let (mut sup, mut from) = ([0.0_f64; 2], [usize::MAX; 2]);
+        for (i, leaf) in self.leaves.iter().enumerate() {
+            if touches(leaf.held, held) {
+                for k in 0..2 {
+                    if from[k] == usize::MAX || leaf.tile.sup[k] > sup[k] {
+                        (sup[k], from[k]) = (leaf.tile.sup[k], i);
+                    }
+                }
+            }
+        }
+        (from[0] != usize::MAX).then_some((sup, from))
+    }
+
+    /// **Whether the chart is seen to fold over the window**: two tiles
+    /// that share a stretch of edge, `S_u × S_v` pointing against itself
+    /// at their middles, one of them reading no positive element. Across a
+    /// fold the chart's orientation turns where its element vanishes, and
+    /// beside one, as the tiles are quartered, the two sides read so. A
+    /// chart whose element only reaches zero (a collapsed side, a corner)
+    /// shows no such pair, nor does a crease that turns the sheet back on
+    /// itself, where the element on both sides stays shown positive.
+    fn folds(&self) -> bool {
+        !self.fold_pairs().is_empty()
+    }
+
+    /// Whether a tile with no element is left that the last rung may
+    /// quarter, within [`TILE_READS`].
+    fn unresolved(&self) -> bool {
+        let deepest = CHART_RUNGS.last().map_or(0, |r| r.depth);
+        self.spent + 4 <= TILE_READS
+            && self
+                .leaves
+                .iter()
+                .any(|l| l.tile.element <= 0.0 && l.cell.is_some() && l.tile.depth < deepest)
+    }
+
+    /// The leaves of every pair [`Self::folds`] reads.
+    fn fold_pairs(&self) -> Vec<usize> {
+        let tiles: Vec<Tile> = self.tiles().collect();
+        let mut out = Vec::new();
+        for (i, a) in tiles.iter().enumerate() {
+            for (j, b) in tiles.iter().enumerate().skip(i + 1) {
+                if let (Some(m), Some(n)) = (a.normal, b.normal)
+                    && borders(a.rect, b.rect)
+                    && a.element.min(b.element) <= 0.0
+                    && m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < 0.0
+                {
+                    out.extend([i, j]);
+                }
+            }
+        }
+        out
+    }
+
+    /// **Quarter the leaves `costly` names** that are under `depth` and
+    /// hold a cell, as many as [`TILE_READS`] leaves room for, in the
+    /// order given. A quarter keeps its parent's bounds where its own are
+    /// looser: it lies in its parent. Where a quarter does not read, the
+    /// tiling is emptied, and reads nothing from there on.
+    fn quarter(&mut self, costly: &[usize], depth: usize) {
+        let mut chosen: Vec<usize> = Vec::new();
+        for &i in costly {
+            let leaf = &self.leaves[i];
+            if leaf.tile.depth < depth && leaf.cell.is_some() && !chosen.contains(&i) {
+                if self.spent + 4 * (chosen.len() + 1) <= TILE_READS {
+                    chosen.push(i);
+                } else {
+                    self.exhausted = true;
+                }
+            }
+        }
+        chosen.sort_unstable_by(|a, b| b.cmp(a));
+        let mut fresh = Vec::new();
+        for i in chosen {
+            let leaf = self.leaves.swap_remove(i);
+            let Some((cell, shift)) = leaf.cell else {
+                unreachable!("a chosen leaf holds a cell")
+            };
+            let ((a, b), (c, d)) = cell.quartered();
+            for q in [a, b, c, d] {
+                self.spent += 1;
+                let Some(mut l) = Self::read(q, shift, leaf.tile.depth + 1) else {
+                    // A quarter that does not read leaves no bound on its
+                    // speeds: the tiling reads nothing from here on.
+                    self.leaves.clear();
+                    return;
+                };
+                l.held = held_out(l.tile.rect, self.origin);
+                let (child, parent) = (&mut l.tile, leaf.tile);
+                child.element = child.element.max(parent.element);
+                child.sup = [0, 1].map(|k| child.sup[k].min(parent.sup[k]));
+                fresh.push(l);
+            }
+        }
+        self.leaves.extend(fresh);
+    }
+}
+
+/// The direction of `S_u × S_v` at the middle of `r` on the value
+/// channel, where it has a length.
+fn middle_normal<T: Decide<Value = T>>(surface: &Surface<T>, r: Rect) -> Option<[f64; 3]> {
+    let Surface::Nurbs(net) = surface else {
+        return None;
+    };
+    let (cu, cv) = r.centre();
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — middle_normal:
+    //   a tile's middle, f64 structure
+    let jet = net.ders(T::from_computed(cu), T::from_computed(cv));
+    let (a, b) = (jet.du, jet.dv);
+    let n = [
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x,
+    ]
+    .map(T::value_channel);
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    (len.is_finite() && len > 0.0).then(|| n.map(|x| x / len))
+}
+
+/// A piece's terms ([`chart_winding_by`]), its nodes read out of homogeneous
+/// form: its chord's ends; for a curved piece a bound on its
+/// lune's magnitude; and bounds on how far it runs along `u` and along
+/// `v`, the integrals of `|u'|` and `|v'|`. `None` where a weight is
+/// not shown positive or a coordinate has no finite bracket. A piece holds
+/// two nodes or more: `Piece::segment` makes two, and `bezier_pieces`
+/// refuses an image of degree zero, so a Bézier piece holds its degree
+/// plus one.
+fn area_terms(piece: &Piece<Interval>) -> Option<AreaTerms> {
+    let point = |[x, y, w]: Node<Interval>| -> Option<[Interval; 2]> {
+        if !w.structure_positive() {
+            return None;
+        }
+        let held = |c: Interval| {
+            let (lo, hi) = (c / w).structure_bracket()?;
+            (lo.is_finite() && hi.is_finite()).then_some(c / w)
+        };
+        Some([held(x)?, held(y)?])
+    };
+    let points = piece
+        .net
+        .iter()
+        .map(|&h| point(h))
+        .collect::<Option<Vec<_>>>()?;
+    let [first, .., last] = points.as_slice() else {
+        unreachable!("a piece holds two nodes or more (this fn's doc)")
+    };
+    let ends = (*first, *last);
+    let step =
+        |[pu, pv]: [Interval; 2], [qu, qv]: [Interval; 2]| [(qu - pu).abs(), (qv - pv).abs()];
+    let degree = u32::try_from(points.len() - 1).ok()?;
+    if degree < 2 {
+        return Some(AreaTerms {
+            ends,
+            lune: None,
+            runs: step(*first, *last),
+        });
+    }
+    // The lune between curve and chord lies in the control box, and a
+    // point's winding about it is at most `⌈n/2⌉`: a degree-`n` piece
+    // meets a line at most `n` times and its chord once.
+    let lune = rect_area(piece.bbox()?) * Interval::integer(degree.div_ceil(2));
+    // Its runs: the derivative of a rational Bézier piece of degree `n`
+    // with positive weights is a combination of its control legs whose
+    // coefficients sum to at most `n·(w_max/w_min)²` (Floater 1992), a
+    // polynomial piece's to `n`, so each channel's speed is at most that
+    // times the channel's longest leg.
+    let mut longest = [Interval::zero(); 2];
+    for pair in points.windows(2) {
+        let leg = step(pair[0], pair[1]);
+        for k in 0..2 {
+            longest[k] = Interval::from_bounds(0.0, longest[k].hi().max(leg[k].hi()));
+        }
+    }
+    let (mut w_min, mut w_max) = (f64::INFINITY, 0.0_f64);
+    for h in &piece.net {
+        let (lo, hi) = h[2].structure_bracket()?;
+        (w_min, w_max) = (w_min.min(lo), w_max.max(hi));
+    }
+    let ratio = Interval::from_bounds(w_max, w_max) / Interval::from_bounds(w_min, w_min);
+    let runs = longest.map(|leg| Interval::integer(degree) * ratio.powi(2) * leg);
+    Some(AreaTerms {
+        ends,
+        lune: Some(lune),
+        runs,
+    })
+}
+
+/// A piece's terms ([`area_terms`]).
+struct AreaTerms {
+    /// Its first and last nodes, out of homogeneous form: its chord.
+    ends: ([Interval; 2], [Interval; 2]),
+    /// For a curved piece, a bound on its lune's magnitude.
+    lune: Option<Interval>,
+    /// Bounds on how far it runs along `u` and along `v`.
+    runs: [Interval; 2],
+}
+
+/// **The side the chains `pieces` bound** ([`chart_side`]): their
+/// signed area `A` in the chart by `form` (Green's, or the strip form of
+/// chains that wind one closed channel: [`AreaForm`]), metered to a lower bound on the region's
+/// mean width in metres `2·A_m/P_m` over `tiling`, and decided by the
+/// planar winding's ladder ([`crate::loop_winding::winding_refined`]).
+/// At each rung ([`CHART_RUNGS`]) the curved pieces are halved and the
+/// tiles that cost the last rung's margin quartered once, under the
+/// rung's depth and [`TILE_READS`]; short of the last rung only a side
+/// decides, since a coarse tiling's `Zero` may be its bound's alone. The nodes are lifted to [`Interval`] as their
+/// scalar brackets them and halved there.
+///
+/// **The area.** The region lies in the window. Where the loops wind it
+/// once (an honest face's), its metric area `A_m` is at least the chart
+/// area each tile holds of it times that tile's element. For any element
+/// `t` a tile reads, the tiles that read `t` or more hold at least
+/// `|A| − B_t` of it, `B_t` the area of the rest of the window (the other
+/// tiles, and what no tile covers), so `A_m ≥ t·(|A| − B_t)` (the layer
+/// cake). Its signed form is `t·(A ± B_t)`, whose sign where decided is
+/// `A`'s whatever the winding. Each rung takes the `t` whose floor is
+/// largest.
+///
+/// **The length.** Each piece lies in its control box, and the box in
+/// the tiles it meets ([`Tiling::speeds_over`]: the window is tiled in
+/// the chart's cover, so a box past a closed channel's domain meets the
+/// cells it wraps onto). Along it `|S_u·u' + S_v·v'| ≤ |S_u|·|u'| +
+/// |S_v|·|v'|`, so its metric length is at most those tiles' greatest
+/// `|S_u|` and `|S_v|` times its runs `∫|u'|` and `∫|v'|` ([`area_terms`]).
+/// A box past the domain on an open channel meets no tile and has no speed
+/// bound: the rung reads no side (`NoLever`, or `Spent` where the budget
+/// ran out first: [`ChartSideUnread::Spent`]).
+///
+/// **What is quartered.** The tiles that cost a rung's margin: those
+/// whose element is not shown positive, those the chosen floor holds back
+/// (an element under `t`), and those that set a piece's speed. A quarter
+/// keeps its parent's bounds where its own are looser, so quartering
+/// only tightens.
+///
+/// **A fold.** Where two tiles that share an edge read `S_u × S_v`
+/// against itself at their middles ([`Tiling::folds`]), the chart's
+/// orientation turns over the window, so `A`'s sign need not be the
+/// face's side: the reading is `Fold`, or `Spent` where the budget ran
+/// out first. A fold the tiles do not resolve
+/// (one inside a tile the budget leaves whole) is not seen, and the
+/// region reads as if the chart kept its orientation; BOXFINISH's
+/// `a-fold-the-tiles-do-not-resolve-reads-a-side` holds that residue.
+fn chart_winding_by<S: Decide<Value = S>>(
+    pieces: Vec<Piece<S>>,
+    mut tiling: Tiling<S>,
+    band: Band,
+    form: AreaForm,
+) -> Result<Sign, ChartSideUnread> {
+    let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
+    let lift = |c: S| {
+        c.structure_bracket()
+            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
+    };
+    let lifted = pieces
+        .iter()
+        .map(|p| {
+            p.net
+                .iter()
+                .map(|h| Some([lift(h[0])?, lift(h[1])?, lift(h[2])?]))
+                .collect::<Option<Vec<_>>>()
+                .map(|net| Piece { net })
+        })
+        .collect::<Option<Vec<Piece<Interval>>>>()
+        .ok_or(gap)?;
+    // The control box holds a piece only where every weight is
+    // positive: read on the pieces as given, before a cut blends a
+    // weight away.
+    if lifted.iter().any(|p| area_terms(p).is_none()) {
+        return Err(gap);
+    }
+    // The cut the ladder last asked for, and the pieces at it.
+    let mut cut: Vec<Piece<Interval>> = lifted;
+    let mut cut_at = 0;
+    let curved = cut.iter().filter(|p| p.net.len() > 2).count();
+    // What the last rung's margin was costed by: its floor's element and
+    // the leaves that set a piece's speed.
+    let mut costly: Option<(f64, Vec<usize>)> = None;
+    let margin = |rung: Rung| -> Result<Margin<Interval>, ChartSideUnread> {
+        // A rung is cut whole or not at all: one past the cap leaves the
+        // finest rung reached to answer it.
+        let fits = u32::try_from(rung.halvings)
+            .ok()
+            .and_then(|r| curved.checked_shl(r))
+            .is_some_and(|n| n <= AREA_PIECES);
+        while fits && cut_at < rung.halvings {
+            cut = cut
+                .drain(..)
+                .flat_map(|p| {
+                    if p.net.len() > 2 {
+                        let (a, b) = p.halves();
+                        vec![a, b]
+                    } else {
+                        vec![p]
+                    }
+                })
+                .collect();
+            cut_at += 1;
+        }
+        let (mut area, mut lunes) = (Interval::zero(), Interval::zero());
+        let mut terms = Vec::with_capacity(cut.len());
+        let mut strips = Vec::new();
+        let half = Interval::from_f64(0.5);
+        for p in &cut {
+            let AreaTerms { ends, lune, runs } = area_terms(p).ok_or(gap)?;
+            let ([au, av], [bu, bv]) = ends;
+            match form {
+                AreaForm::Green => area = area + (au * bv - bu * av) * half,
+                AreaForm::Strip {
+                    along: Channel::U, ..
+                } => strips.push(((av + bv) * half, bu - au)),
+                AreaForm::Strip {
+                    along: Channel::V, ..
+                } => strips.push(((au + bu) * half, bv - av)),
+            }
+            if let Some(lune) = lune {
+                lunes = lunes + lune;
+            }
+            terms.push((p.bbox().ok_or(gap)?, runs));
+        }
+        if let AreaForm::Strip { along, anchor } = form {
+            // from_f64: concrete — the anchor is an f64 level the chains
+            // reach, exact as an interval; the sum leans on it only by the
+            // rounding of a wound chain's moved start (`AreaForm::Strip`).
+            let strip = geom_brep::props::strip_area(strips, Interval::from_f64(anchor));
+            area = match along {
+                Channel::U => strip,
+                Channel::V => -strip,
+            };
+        }
+        // Each lune lies within `±` its bound, so their sum within `±` the
+        // bounds' sum.
+        let reach = lunes.hi();
+        let area = area + Interval::from_bounds(-reach, reach);
+        // The least `|A|` the enclosure allows, which picks the floor.
+        let least = area.lo().max(-area.hi()).max(0.0);
+        let up = |x: f64| Interval::from_bounds(x, x);
+        // The tiles that cost the last rung's margin, quartered once: the
+        // ones that read no element first, then the ones its floor held
+        // back, then the ones that set a piece's speed.
+        if let Some((t, fast)) = costly.take() {
+            let mut order: Vec<usize> = (0..tiling.leaves.len())
+                .filter(|&i| tiling.leaves[i].tile.element <= 0.0)
+                .collect();
+            // A pair that reads a fold next: tiles of a chart that only
+            // turns fast read nearer each other cut finer.
+            order.extend(tiling.fold_pairs());
+            order.extend((0..tiling.leaves.len()).filter(|&i| {
+                let e = tiling.leaves[i].tile.element;
+                e > 0.0 && e < t
+            }));
+            order.extend(fast);
+            tiling.quarter(&order, rung.depth);
+        }
+        let floors = tiling.floors();
+        let chosen = floors
+            .iter()
+            .copied()
+            .max_by(|a, b| (a.0 * (least - a.1)).total_cmp(&(b.0 * (least - b.1))));
+        // The length, each piece at the speeds of the tiles it meets, and
+        // the leaves that set them.
+        let mut length = Interval::zero();
+        let mut fast = Vec::new();
+        let mut bounded = true;
+        for &(held, [ru, rv]) in &terms {
+            let Some(([su, sv], from)) = tiling.speeds_over(held) else {
+                bounded = false;
+                break;
+            };
+            length = length + up(su) * up(ru.hi()) + up(sv) * up(rv.hi());
+            fast.extend(from);
+        }
+        costly = Some((chosen.map_or(f64::INFINITY, |(t, _)| t), fast));
+        if tiling.folds() {
+            // A pair read while the budget ran out may rest on a tile the
+            // budget left whole: that is the budget's end, not a fold.
+            return Err(if tiling.exhausted {
+                ChartSideUnread::Spent
+            } else {
+                ChartSideUnread::Fold
+            });
+        }
+        let (Some((t, below)), true) = (chosen, bounded) else {
+            return Err(if tiling.exhausted {
+                ChartSideUnread::Spent
+            } else {
+                ChartSideUnread::NoLever
+            });
+        };
+        // A tile with no element that a finer rung may yet quarter may
+        // hide a fold: short of the last rung, no side is read past it.
+        if Some(&rung) != CHART_RUNGS.last() && tiling.unresolved() {
+            return Err(ChartSideUnread::Undecided);
+        }
+        let area = area + Interval::from_bounds(-below, below);
+        Ok(Margin::over_lever(
+            area * Interval::from_f64(2.0) * up(t),
+            up(length.hi()),
+        ))
+    };
+    match crate::loop_winding::winding_refined(&CHART_RUNGS, margin, band, false)? {
+        Ok(decided) => match decided.sign {
+            Sign::Zero => Err(ChartSideUnread::Thin),
+            side => Ok(side),
+        },
+        Err(_) => Err(ChartSideUnread::Undecided),
+    }
 }
 
 impl<S: Decide<Value = S>> Trim<S> {
@@ -872,12 +2043,13 @@ impl<S: Decide<Value = S>> Trim<S> {
         }
         let mut chains = chains.into_iter();
         let outer = sheet.trim(chains.next()?, piece_visits)?;
-        let rings: Vec<Vec<Piece<S>>> = chains.collect();
-        outer.with_rings(cells, rings, band)
+        outer.with_rings(cells, chains.collect(), band)
     }
 
-    /// The trim the chain `pieces`, cut about `origin`, bounds, with no
-    /// ring, on the knot `domain`.
+    /// The trim the stated chain `pieces`, cut about `origin`, bounds, with
+    /// no ring and no fit among them, on the knot `domain`: a trim read
+    /// from a body's loops is built from their chains
+    /// ([`TrimChart::trim`]), which carry a fit's allowance.
     pub(crate) fn from_pieces(
         pieces: Vec<Piece<S>>,
         domain: Rect,
@@ -894,7 +2066,33 @@ impl<S: Decide<Value = S>> Trim<S> {
             origin,
             periods,
             piece_visits,
+            allowance: None,
         })
+    }
+
+    /// This trim charged also by `allowance` (a fit's, [`Chain`]). One
+    /// allowance whatever fits bound the trim: a query is read clear of
+    /// each piece by itself, and a piece is one image's, so one fit alone
+    /// moves any one of those readings. Every allowance here is of the
+    /// one band the trim is read at, so any stands for all.
+    fn charged(self, allowance: Option<geom_brep::FitAllowance>) -> Self {
+        Self {
+            allowance: self.allowance.or(allowance),
+            ..self
+        }
+    }
+
+    /// What every reading of this trim is charged for a fit among its
+    /// chains ([`Trim::allowance`]).
+    #[cfg(test)]
+    pub(crate) fn allowance_for_tests(&self) -> Option<geom_brep::FitAllowance> {
+        self.allowance
+    }
+
+    /// This trim as one a fit bounds, read at `band` ([`Trim::allowance`]).
+    #[cfg(test)]
+    pub(crate) fn fitted_for_tests(self, band: Band) -> Self {
+        self.charged(Some(geom_brep::FitAllowance::of(band)))
     }
 
     /// The origin as the `f64` place a query is moved by.
@@ -927,12 +2125,17 @@ impl<S: Decide<Value = S>> Trim<S> {
     pub(crate) fn with_rings(
         self,
         cells: &[Patch<S>],
-        rings: Vec<Vec<Piece<S>>>,
+        rings: Vec<Chain<S>>,
         band: Band,
     ) -> Option<Self> {
         let mut pieces = self.pieces.clone();
+        let mut allowance = self.allowance;
         for ring in rings {
-            let shift = self.ring_shift(cells, ring.first()?.ends().0, band).ok()?;
+            let start = ring.pieces.first()?.ends().0;
+            let shift = self.ring_shift(cells, (start, ring.allowance), band).ok()?;
+            // One, not their sum: a query is read clear of each piece by
+            // itself ([`Self::charged`]).
+            allowance = allowance.or(ring.allowance);
             // The deck's whole periods at the scalar: at `f64` the product
             // `k·p` the ring rule placed the candidate by (`Shift::offset`).
             let whole = |k: i32, p: Option<S>| p.map_or(S::zero(), |p| S::integer(k) * p);
@@ -940,12 +2143,13 @@ impl<S: Decide<Value = S>> Trim<S> {
                 whole(shift.deck.u, self.periods[0]),
                 whole(shift.deck.v, self.periods[1]),
             ];
-            pieces.extend(ring.iter().map(|p| p.shifted(d)));
+            pieces.extend(ring.pieces.iter().map(|p| p.shifted(d)));
         }
         let reach = Self::reach_of(&pieces)?;
         Some(Self {
             pieces,
             reach,
+            allowance,
             ..self
         })
     }
@@ -953,20 +2157,31 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// **The ring rule over this trim** ([`crate::pcurves::place_ring`]):
     /// the one shift that puts a ring whose chain, held about this trim's
     /// origin, starts at `at` in this trim's region, each candidate read in
-    /// the cover by [`Self::place_in_cover`].
+    /// the cover by [`Self::place_in_cover`]. A fit on the ring (`ring`,
+    /// its chain's [`Chain`] allowance) moves where it starts by its
+    /// allowance, and a fit on the trim moves the boundary it is read
+    /// against by its own, so the cover is read charged by both
+    /// ([`geom_brep::FitAllowance::together`]).
     pub(crate) fn ring_shift(
         &self,
         cells: &[Patch<S>],
-        [u, v]: [f64; 2],
+        ([u, v], ring): ([f64; 2], Option<geom_brep::FitAllowance>),
         band: Band,
     ) -> Result<Shift, RingMiss> {
+        let allowance = geom_brep::FitAllowance::together([self.allowance, ring]);
+        #[cfg(test)]
+        let allowance = if mutant("spline-trim-ring-fits-as-one") {
+            self.allowance.or(ring)
+        } else {
+            allowance
+        };
         crate::pcurves::place_ring(
             self.period_values(),
             [self.reach.u, self.reach.v],
             [u, v],
             |shift| {
                 let [du, dv] = shift.offset;
-                self.place_in_cover(cells, Rect::point(u + du, v + dv), band)
+                self.place_in_cover(cells, Rect::point(u + du, v + dv), (band, allowance))
             },
         )
     }
@@ -979,19 +2194,38 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// coordinates, and is read about the trim's origin.
     pub(crate) fn place(&self, cells: &[Patch<S>], q: Rect, band: Band) -> Side {
         let [ou, ov] = self.origin_value();
-        self.read_window(cells, q.shifted(-ou, -ov), band, true)
+        self.read_window(cells, q.shifted(-ou, -ov), (band, self.allowance), true)
     }
 
     /// [`Self::place`] of `q`, about the origin, alone, in the cover, with
     /// no copy.
-    fn place_in_cover(&self, cells: &[Patch<S>], q: Rect, band: Band) -> Side {
+    fn place_in_cover(
+        &self,
+        cells: &[Patch<S>],
+        q: Rect,
+        band: (Band, Option<geom_brep::FitAllowance>),
+    ) -> Side {
         self.read_window(cells, q, band, false)
     }
 
     /// The window round `q` (about the origin) its reading is metered
     /// over: its arms, read off the cells at the window's place in the
     /// chart, then its way out, then the copies (`copies`) or `q` alone.
-    fn read_window(&self, cells: &[Patch<S>], at: Rect, band: Band, copies: bool) -> Side {
+    /// Every reading is the band charged by a fit's `allowance`
+    /// ([`Trim::allowance`]).
+    fn read_window(
+        &self,
+        cells: &[Patch<S>],
+        at: Rect,
+        (band, allowance): (Band, Option<geom_brep::FitAllowance>),
+        copies: bool,
+    ) -> Side {
+        let band = match allowance {
+            #[cfg(test)]
+            Some(_) if mutant("spline-trim-fit-unpadded") => band,
+            Some(a) => a.clearance_band(band),
+            None => band,
+        };
         // The window is the chart's, read at the query's copy in the
         // domain; the parity is the cover's, read at the query itself.
         let q = self.principal(at);
@@ -1224,7 +2458,10 @@ pub(crate) fn image_pieces<T: Decide>(
             };
             Some(vec![Piece::segment(end(a), end(b))])
         }
-        Pcurve::Fitted(image) | Pcurve::General(image) => {
+        // A stated net as stated, a fit read through the net its door
+        // admitted (`Pcurve::net`), a reading held in no `Admits`.
+        Pcurve::Fitted(_) | Pcurve::General(_) => {
+            let image = pcurve.net()?;
             let mut run = bezier_pieces(
                 &image.value_view(),
                 t0.value_channel(),
@@ -1342,6 +2579,10 @@ fn window_arms<T: Decide<Value = T>>(
 }
 
 #[cfg(test)]
+#[path = "spline_trim_area_rows.rs"]
+mod area_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod refine_rows {
     use core::num::NonZeroUsize;
@@ -1413,7 +2654,7 @@ mod refine_rows {
                 if agrees(&knots, &at_f64, add, &format!("{label}: {what}, f64")) {
                     answered += 1;
                 }
-                let lifted = knots.lift(Interval::from_f64);
+                let lifted = knots.fixture_at(Interval::from_f64);
                 let at_interval: Vec<Control<Interval, 3>> = row
                     .iter()
                     .map(|c| c.map(|x| Interval::from_bounds(x, x + 1e-12)))
@@ -1429,3 +2670,189 @@ mod refine_rows {
         assert!(answered > 0, "the search refined no row");
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod chart_side_rows {
+    use geom_core::{Interval, Sign};
+
+    use super::{ChartSideUnread, Node, Piece};
+    use geom_core::Decide;
+
+    /// [`super::chart_winding_by`] on a chart whose unit is a metre, at the
+    /// witness band.
+    fn signed_area_sign<S: Decide<Value = S>>(
+        chain: Vec<Piece<S>>,
+    ) -> Result<Sign, ChartSideUnread> {
+        // A chain with no box reads none before the tiles are asked.
+        let window = super::Trim::reach_of(&chain).unwrap_or(super::Rect::point(0.0, 0.0));
+        super::chart_winding_by(
+            chain,
+            super::Tiling::isometric(window),
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            super::AreaForm::Green,
+        )
+    }
+
+    type P = [f64; 2];
+
+    fn node(p: P, w: f64) -> Node<f64> {
+        [p[0] * w, p[1] * w, w]
+    }
+
+    fn seg(a: P, b: P) -> Piece<f64> {
+        Piece::segment(node(a, 1.0), node(b, 1.0))
+    }
+
+    /// The rational quadratic from `a` to `b` with the middle control
+    /// point `c` at weight `w`.
+    fn conic(a: P, c: P, b: P, w: f64) -> Piece<f64> {
+        Piece {
+            net: vec![node(a, 1.0), node(c, w), node(b, 1.0)],
+        }
+    }
+
+    /// The chain run the other way.
+    fn reversed(chain: &[Piece<f64>]) -> Vec<Piece<f64>> {
+        chain.iter().rev().cloned().map(Piece::reversed).collect()
+    }
+
+    /// The same chain with every node an enclosure a hair wide.
+    fn widened(chain: &[Piece<f64>]) -> Vec<Piece<Interval>> {
+        chain
+            .iter()
+            .map(|p| Piece {
+                net: p
+                    .net
+                    .iter()
+                    .map(|h| h.map(|x| Interval::from_bounds(x - 1e-12, x + 1e-12)))
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// The unit circle about `(cx, cy)`, counterclockwise, as four
+    /// rational quadratic quarter arcs.
+    fn disc(cx: f64, cy: f64, r: f64) -> Vec<Piece<f64>> {
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let at = |x: f64, y: f64| [cx + r * x, cy + r * y];
+        vec![
+            conic(at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0), w),
+            conic(at(0.0, 1.0), at(-1.0, 1.0), at(-1.0, 0.0), w),
+            conic(at(-1.0, 0.0), at(-1.0, -1.0), at(0.0, -1.0), w),
+            conic(at(0.0, -1.0), at(1.0, -1.0), at(1.0, 0.0), w),
+        ]
+    }
+
+    /// **A chain's side is its signed area's sign, counterclockwise
+    /// positive, at both scalars**: a square of segments, and a disc of
+    /// four rational quarter arcs whose lune bounds (four unit boxes)
+    /// outweigh its chord polygon (the inscribed square, area 2) until
+    /// the arcs are halved.
+    ///
+    /// *Breaks if* the convention is turned round, or a curved chain is
+    /// answered off its first enclosure rather than halved.
+    #[test]
+    fn a_counterclockwise_chain_reads_positive_and_its_reverse_negative() {
+        let square = vec![
+            seg([0.0, 0.0], [1.0, 0.0]),
+            seg([1.0, 0.0], [1.0, 1.0]),
+            seg([1.0, 1.0], [0.0, 1.0]),
+            seg([0.0, 1.0], [0.0, 0.0]),
+        ];
+        for (name, chain) in [("square", square), ("disc", disc(0.25, -0.5, 1.0))] {
+            assert_eq!(
+                signed_area_sign(chain.clone()),
+                Ok(Sign::Positive),
+                "{name}, f64"
+            );
+            assert_eq!(
+                signed_area_sign(reversed(&chain)),
+                Ok(Sign::Negative),
+                "{name} reversed, f64"
+            );
+            assert_eq!(
+                signed_area_sign(widened(&chain)),
+                Ok(Sign::Positive),
+                "{name}, Interval"
+            );
+            assert_eq!(
+                signed_area_sign(widened(&reversed(&chain))),
+                Ok(Sign::Negative),
+                "{name} reversed, Interval"
+            );
+        }
+    }
+
+    /// **The lune is read, not only the chords.** A chain whose chord
+    /// polygon is a clockwise sliver (area `−0.05`) and whose one curved
+    /// piece bulges `2/3` of area the other way: the chain is
+    /// counterclockwise (area `+0.617`), and its reverse clockwise.
+    ///
+    /// *Breaks if* the sign is read off the chord polygon with no lune
+    /// term, which answers `Negative` on the first enclosure.
+    #[test]
+    fn a_chain_whose_chords_wind_against_its_area_reads_its_area() {
+        let chain = vec![
+            conic([0.0, 0.0], [2.0, 0.5], [0.0, 1.0], 1.0),
+            seg([0.0, 1.0], [0.1, 0.5]),
+            seg([0.1, 0.5], [0.0, 0.0]),
+        ];
+        assert_eq!(signed_area_sign(chain.clone()), Ok(Sign::Positive));
+        assert_eq!(signed_area_sign(reversed(&chain)), Ok(Sign::Negative));
+        assert_eq!(signed_area_sign(widened(&chain)), Ok(Sign::Positive));
+    }
+
+    /// **A hole is subtracted once.** A counterclockwise disc of area
+    /// `4π` with a clockwise disc of area `π·1.9²` inside it (net
+    /// `+0.39π`) reads the outer chain's side, and the same two chains
+    /// both reversed read the other.
+    ///
+    /// *Breaks if* a ring's chain enters the sum twice (the net turns
+    /// negative).
+    #[test]
+    fn a_ring_enters_the_area_once_with_its_own_winding() {
+        let mut face = disc(0.0, 0.0, 2.0);
+        face.extend(reversed(&disc(0.0, 0.0, 1.9)));
+        assert_eq!(signed_area_sign(face.clone()), Ok(Sign::Positive));
+        assert_eq!(signed_area_sign(widened(&face)), Ok(Sign::Positive));
+        // The same two chains with the outer one reversed too is the
+        // inverted face.
+        let mut inverted = reversed(&disc(0.0, 0.0, 2.0));
+        inverted.extend(disc(0.0, 0.0, 1.9));
+        assert_eq!(signed_area_sign(inverted), Ok(Sign::Negative));
+    }
+
+    /// **What reads no side says why, and is never a sign**: a chain
+    /// that bounds no area is thinner than the band where it is straight
+    /// (out and back, or collinear), and undecided where it is curved (an
+    /// arc and its reverse, halved to the finest cut). A weight not shown
+    /// positive is `area_rows`' row.
+    ///
+    /// *Breaks if* an enclosure holding zero is answered as a sign.
+    #[test]
+    fn a_chain_bounding_no_area_reads_no_side() {
+        let back = vec![seg([0.0, 0.0], [1.0, 0.5]), seg([1.0, 0.5], [0.0, 0.0])];
+        assert_eq!(signed_area_sign(back), Err(ChartSideUnread::Thin));
+        let arc = conic([0.0, 0.0], [1.0, 1.0], [2.0, 0.0], 0.75);
+        let there_and_back = vec![arc.clone(), arc.clone().reversed()];
+        assert_eq!(
+            signed_area_sign(there_and_back),
+            Err(ChartSideUnread::Undecided)
+        );
+        let collinear = vec![
+            seg([0.0, 0.0], [1.0, 1.0]),
+            seg([1.0, 1.0], [2.0, 2.0]),
+            seg([2.0, 2.0], [0.0, 0.0]),
+        ];
+        assert_eq!(signed_area_sign(collinear), Err(ChartSideUnread::Thin));
+    }
+}
+
+#[cfg(test)]
+#[path = "spline_trim_review_rows.rs"]
+mod review_rows;
+
+#[cfg(test)]
+#[path = "spline_trim_csl4_rows.rs"]
+mod csl4_rows;

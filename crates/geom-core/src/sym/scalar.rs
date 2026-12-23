@@ -32,20 +32,20 @@ use crate::spline::SpanLocate;
 ///
 /// Each [`Real`] operation numbers its node by the function `T`'s own
 /// run calls, so a `Sym<T>` run's numbers are a `T` run's bit for bit.
-/// Only [`crate::Decide::sign_within`] behaves differently, and only in
-/// the one direction E12 sanctions: a margin whose expression is
-/// identically zero answers `Zero` without consulting the enclosure.
+/// Only [`crate::Decide::sign_within`] behaves differently: a margin
+/// whose expression is identically zero answers `Zero` without
+/// consulting the enclosure, and over a box a margin the value leaves
+/// undecided, or reads as invalid, is read on the value's enclosure met
+/// with its expression's (the read door, [`super::read`]; E12).
 ///
 /// The fields are private to this module, so a node is paired only with
 /// the number [`number`] makes for it, an input's, or one of the named
 /// exceptions here, each with its reason: [`Sym::meeting`]
 /// (`meet_readings`), the limb identity of `free_identity` (this module's
-/// `Decide` impl), the change-of-scalar lift ([`Sym::lifted`], which
-/// takes only a sealed [`crate::lift::Lift`], and [`Sym::tangentless`]),
-/// and the enclosure hull ([`Sym::hull`], numbered by
-/// [`SpanLocate::enclosure_hull`], which re-valuation declines). The
-/// crate-visible `lift::Tangentless` makes a `Lift` of any closure, so a
-/// module of this crate can still map a number through [`Sym::lifted`].
+/// `Decide` impl), the change of scalar to the value part
+/// ([`Sym::tangentless`]), and the enclosure hull ([`Sym::hull`],
+/// numbered by [`SpanLocate::enclosure_hull`], which re-valuation
+/// declines).
 /// What an input's number is, is its caller's: [`Sym::param`] binds one
 /// symbol at whatever value each call is handed
 /// (`work/sym/a-parameter-symbol-can-be-bound-at-two-values-in-one-run.md`),
@@ -127,13 +127,15 @@ fn pair<T: Real>(entry: Pair, x: &[T]) -> [T; 2] {
 /// **The one valuation**: the number a node of `op` and `payload` makes
 /// from its operands' numbers `x` (a [`SymOp::Reading`]'s operands are
 /// its group's, [`operands`]). `None` for an input, whose number comes
-/// from outside (a parameter, an opaque value, the free variable), for
-/// a hull, whose number is a function of its operands' enclosures and
-/// not of their reals ([`Sym::hull`]), and for a group, which is no
-/// number.
+/// from outside (a parameter, an opaque value, a place, the free
+/// variable), for a hull, whose number is a function of its operands'
+/// enclosures and not of their reals ([`Sym::hull`]), and for a group,
+/// which is no number.
 pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
     Some(match op {
-        SymOp::Param | SymOp::Opaque | SymOp::Free | SymOp::Hull | SymOp::Group => return None,
+        SymOp::Param | SymOp::Opaque | SymOp::Place | SymOp::Free | SymOp::Hull | SymOp::Group => {
+            return None;
+        }
         // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — none of the four: a Lit
         //   node's own f64, the constant the node stands for, entered at T by the one valuation
         //   (EX2), which numbers the build (Sym's from_f64, through Sym::literal) and the point
@@ -301,6 +303,22 @@ impl<T: Copy> Sym<T> {
     pub fn value(self) -> T {
         self.value
     }
+
+    /// **The number, for the symbolic module's own arithmetic**: every
+    /// operation makes its number from its operands' ([`number`]), and
+    /// every trait the scalar implements (`Real`, `Bounds`, `SpanLocate`,
+    /// `Decide`) reads it, so `sym` reads it everywhere. It is
+    /// [`Sym::value`] under a module-private name because the lint that
+    /// holds `Sym::value` outside the module (`clippy.toml`, a class and a
+    /// reason at each use) would otherwise stand on every line of the
+    /// scalar's own arithmetic. What that leaves unguarded inside `sym` is
+    /// a sign taken from the number by hand; the read door's gate
+    /// (`scripts/gates/read-door.sh`) states it as its blind spot, and
+    /// holds every `sign_within` in the module to a class marked at its
+    /// site.
+    pub(super) fn own_number(self) -> T {
+        self.value
+    }
 }
 
 impl<T> Sym<T> {
@@ -308,6 +326,22 @@ impl<T> Sym<T> {
     #[must_use]
     pub fn node(self) -> SymId {
         self.node
+    }
+
+    /// **A place** ([`crate::Real::from_place`]): `value` is the place
+    /// `x` at the lane scalar, and the node carries `x` and a name of its
+    /// own, minted as [`Self::opaque`] mints one, so two places are two
+    /// unknowns to the normal form whatever their numbers.
+    #[must_use]
+    pub(super) fn place(value: T, x: f64) -> Self {
+        let (scope, ordinal) = mint::take();
+        let node = SymNode::place(scope, ordinal, x);
+        #[cfg(feature = "sym-profile-testing")]
+        super::profile::record_place(node.place_indet());
+        Self {
+            value,
+            node: intern(node),
+        }
     }
 
     /// A value carrying NO tracked expression: **its own fresh
@@ -352,6 +386,16 @@ impl<T> Sym<T> {
     /// [`Self::param_over`].
     #[must_use]
     pub fn param(symbol: super::ParamSymbol, value: T) -> Self {
+        // A value minted with no bracket encloses its real at `value`:
+        // a bracket recorded for `symbol` later is a move (`sym::read`).
+        super::SESSION.with(|s| {
+            if let Some(sess) = s.borrow_mut().as_mut() {
+                let p = super::indet_param(symbol.0);
+                if !sess.params.contains_key(&p) {
+                    sess.reads.minted_bare(p);
+                }
+            }
+        });
         Self {
             value,
             node: intern(SymNode {
@@ -371,16 +415,6 @@ impl<T> Sym<T> {
                 payload: 0,
                 kids: [SymId::UNRECORDED; 3],
             }),
-        }
-    }
-
-    /// **Named exception: the change-of-scalar lift** (a view's map): the
-    /// same node, its number carried to `U` by the sealed lift `f`. The
-    /// node is read at `U` by `f`, not by [`number`].
-    pub(super) fn lifted<U>(self, f: &impl crate::lift::Lift<T, U>) -> Sym<U> {
-        Sym {
-            value: f.of(self.value),
-            node: self.node,
         }
     }
 }
@@ -647,15 +681,24 @@ impl<T: Real> Sym<T> {
 /// **Where the value reads no definite sign at an exact witness, the
 /// margin is read at one point of the box before the tier is asked**
 /// ([`point`](super::point)): an enclosure there that excludes 0 proves it no identity
-/// over the box, the tier is asked nothing, and the numeric reading is
-/// the answer (ERROR-DESIGN E12). A reading that holds 0, or declines,
-/// leaves the ask as it was.
+/// over the box, and the identity test is asked nothing. The read door
+/// below still reads such a margin over a box, its normal form included
+/// (a non-identity, whose sign is to be had); where it is shut or
+/// leaves the margin unsettled, the numeric reading is the answer
+/// (ERROR-DESIGN E12). A reading that holds 0, or declines, leaves the
+/// ask as it was.
+///
+/// **Where the value leaves the margin undecided or reads it invalid,
+/// over a box, the read door reads it** ([`read`](super::read); its lane's
+/// side is [`LaneBox`](super::LaneBox)): on the value's enclosure met
+/// with its expression's, after the identity test and never in place of
+/// a definite sign or an in-band `Zero` of the value.
 ///
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
         #[cfg(feature = "sym-revalue-testing")]
-        let noted = super::revalue::note(self.node(), self.value());
+        let noted = super::revalue::note(self.node(), self.own_number());
         let decided = self.decide_sign(band);
         #[cfg(feature = "sym-revalue-testing")]
         super::revalue::settle(noted, &decided);

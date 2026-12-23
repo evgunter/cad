@@ -84,8 +84,8 @@ fn cone_at(phi: f64, sigma: f64, h: f64) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) 
 fn lift(carrier: &Curve3<f64>, surface: &Surface<f64>) -> (Curve3<Interval>, Surface<Interval>) {
     let f = Interval::from_f64;
     (
-        carrier.map_scalar(geom_core::lift::Stated(f)),
-        surface.map_scalar(geom_core::lift::Stated(&f)),
+        carrier.fixture_at(geom_core::lift::Stated(f)),
+        surface.fixture_at(geom_core::lift::Stated(&f)),
     )
 }
 
@@ -128,7 +128,7 @@ fn reading(carrier: &Curve3<f64>, span: (f64, f64), ruling: Ruling<f64>) -> (f64
     let point = |p: Point3<f64>| Point3::new(f(p.x), f(p.y), f(p.z));
     let line_i = geom::Line {
         origin: point(line.origin),
-        dir: line.dir.map_scalar(f),
+        dir: line.dir.fixture_at(f),
     };
     let ruling_i = match ruling {
         Ruling::Axis(axis) => Ruling::Axis(lift3(axis)),

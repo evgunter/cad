@@ -78,7 +78,8 @@ use geom_core::{Band, Bounds, Decide};
 use super::PropsError;
 use super::bracket::{AbsEnclosure, pt};
 use super::quad::{
-    Accept, EDGE_INIT_PIECES, FaceCutBounds, LaneRun, RVec3, RoundWindow, Run, face_extent,
+    Accept, AreaRounds, EDGE_INIT_PIECES, FaceCutBounds, LaneRun, RVec3, RoundWindow, Run,
+    face_extent,
 };
 use super::taylor::{Jet, W_SPIRIC, composite, node, trig_of, trig_range, w_rational};
 
@@ -550,9 +551,14 @@ fn rounds<T: Decide>(
     let mut pieces = EDGE_INIT_PIECES << round;
     loop {
         let (bounds, removable) = face_bounds(face, cap, pieces)?;
-        let (stop, accepted) = run.ask(round, bounds, removable, accept, || {
-            face_extent::<T>(bounds.area, face.perimeter, band)
-        })?;
+        let (stop, accepted) = run.ask(
+            round,
+            bounds,
+            removable,
+            AreaRounds::Narrows,
+            accept,
+            || face_extent::<T>(bounds.area, face.perimeter, band),
+        )?;
         if let Some(out) = run.ringed(round, stop, accepted, bounds, || Ok(()))? {
             return Ok(out);
         }
@@ -1051,9 +1057,8 @@ mod tests {
     /// with `ρ − |d| = δ + 2r·cos²(t/2)`, `δ = R − r − |d|` from the
     /// exact two-sum of `R − r`.
     pub(super) fn walked((big, r, d): (f64, f64, f64), (t0, t1): (f64, f64), n: u32) -> f64 {
-        let s = big - r;
-        let b = s - big;
-        let delta = (s - d.abs()) + ((big - (s - b)) + (-r - b));
+        let (s, e) = geom_core::exact::two_sum(big, -r);
+        let delta = (s - d.abs()) + e;
         let rho = |t: f64| big + r * t.cos();
         let f = |t: f64| {
             let c = (t / 2.0).cos();

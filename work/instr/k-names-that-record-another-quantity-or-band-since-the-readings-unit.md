@@ -36,3 +36,5 @@ Filed by `oneround/readings-not-levers` (PR 7442) from its review's finding n4. 
 ## Done when
 
 The nightly k-lint rows have run on a main that holds PR 7442 and their baseline is re-derived by the K-REPORT runbook where they fire, or it is shown that none of the eight moves a count.
+
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `bool_join_arc_ahead`, `bool_join_arc_travel` and `bool_join_arc_clear` are gone with `join::travel` and `off_conic_slack`, so their rows above have no site.

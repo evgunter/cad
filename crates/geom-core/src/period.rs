@@ -67,6 +67,7 @@
 //! ```
 
 use crate::NonzeroSign;
+use crate::decision::Names;
 use crate::k_stats::{decide, decide_nonzero_reported, decide_reported, straddle};
 use crate::predicate::{
     Band, Decide, Decided, Indeterminate, InfSpeed, Margin, MarginDiag, Sign, SupSpeed,
@@ -348,9 +349,9 @@ impl<T: Decide> Period<T> {
     ///
     /// [`WalkStop`]: a mark undecided, or the gap on a mark, each with
     /// the branches astride it.
-    pub fn decide(
+    pub fn decide<N: Names>(
         self,
-        name: &'static str,
+        name: N,
         gap: T,
         meter: impl Fn(T) -> Margin<T>,
         band: Band,
@@ -363,7 +364,7 @@ impl<T: Decide> Period<T> {
         let unnamed = || WalkStop {
             miss: BranchMiss::Undecided(
                 match decide(name, Margin::of(T::from_f64(f64::NAN)), band) {
-                    Err(cause) => cause,
+                    Err(cause) => N::erase(cause),
                     Ok(sign) => unreachable!("an unreadable margin classified {sign:?}"),
                 },
             ),
@@ -384,7 +385,8 @@ impl<T: Decide> Period<T> {
             } else {
                 T::integer(-i) + (T::zero() - half)
             };
-            let sign = decide_reported(name, meter(gap - at * self.length()), band);
+            let sign =
+                decide_reported(name, meter(gap - at * self.length()), band).map_err(N::erase);
             let cleared = matches!(
                 (&sign, up),
                 (
@@ -527,9 +529,18 @@ impl<T: Decide> Period<T> {
     /// [`Period::times`] of the one count to each. `None` where `near`
     /// reads NaN.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
+    )]
     pub fn near_turns(self, t: T, reference: T) -> Option<i32> {
         crate::k_stats::unlogged("F31", || {
-            match self.decide("period_near_mark", reference - t, Margin::of, Band::least()) {
+            match self.decide(
+                PeriodRow::NearMark,
+                reference - t,
+                Margin::of,
+                Band::least(),
+            ) {
                 Ok(k) => Some(k),
                 Err(WalkStop { astride, .. }) => astride.map(|[_, upper]| upper),
             }
@@ -593,7 +604,7 @@ impl<T: Decide> Period<T> {
         use crate::k_stats::{Pick, choose};
         let n = self.near(to, from);
         let (ahead, behind) = (n - from, n + self.length() - from);
-        match choose("period_run_behind", Margin::of(n - from), "F31") {
+        match choose(PeriodRow::RunBehind, Margin::of(n - from), "F31") {
             Pick::Positive => ahead,
             Pick::Negative => behind,
             // A point on `from` runs nothing. An enclosure astride it holds
@@ -619,7 +630,7 @@ impl<T: Decide> Period<T> {
         let n = self.near(t, a);
         let lift = match (
             closed,
-            choose("period_window_end", Margin::of(n - a), "F31"),
+            choose(PeriodRow::WindowEnd, Margin::of(n - a), "F31"),
         ) {
             (Closed::Upper, Pick::Positive) | (Closed::Lower, Pick::Positive | Pick::Tie) => false,
             (Closed::Upper, Pick::Negative | Pick::Tie) | (Closed::Lower, Pick::Negative) => true,
@@ -635,7 +646,7 @@ impl<T: Decide> Period<T> {
             Closed::Lower
                 if lifted.point_value().is_some()
                     && choose(
-                        "period_window_open_end",
+                        PeriodRow::WindowOpenEnd,
                         Margin::of(lifted - open_end),
                         "F31",
                     ) != Pick::Negative =>
@@ -671,6 +682,10 @@ impl<T: Decide> Period<T> {
     /// # Errors
     ///
     /// Any other [`TurnUndecided`].
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a turn is not over: an undecided turn not over at its sup supersedes the reading, else the turn's run is spliced"
+    )]
     pub fn not_over<R: TurnRate<T>>(
         self,
         rows: TurnRows<R::Straddle>,
@@ -785,8 +800,8 @@ impl<T: Decide> Extent<T> {
     ///
     /// [`NotForward`] for a span in the band, within the zero band, or
     /// reversed.
-    pub fn forward(
-        name: &'static str,
+    pub fn forward<N: Names>(
+        name: N,
         t0: T,
         t1: T,
         rate: InfSpeed<T>,
@@ -810,7 +825,7 @@ impl<T: Decide> Extent<T> {
                 sign: Sign::Negative,
                 margin,
             }) => Err(NotForward::Reversed(margin)),
-            Err(cause) => Err(NotForward::Undecided(cause)),
+            Err(cause) => Err(NotForward::Undecided(N::erase(cause))),
         }
     }
 
@@ -833,7 +848,7 @@ impl<T: Decide> Extent<T> {
     ///
     /// [`Extent::forward`]'s, where neither reading settles it.
     pub fn forward_by_arc(
-        (name, chord_name, sense_name): (&'static str, &'static str, &'static str),
+        (name, chord_name, sense_name): (impl Names, impl Names, impl Names),
         t0: T,
         t1: T,
         (inf, sup): (InfSpeed<T>, SupSpeed<T>),
@@ -878,13 +893,14 @@ impl<T: Decide> Extent<T> {
     /// # Errors
     ///
     /// [`decide_nonzero_reported`]'s: in the band, or definitely zero.
-    pub fn decide_signed(
-        name: &'static str,
+    pub fn decide_signed<N: Names>(
+        name: N,
         net: T,
         rate: InfSpeed<T>,
         band: Band,
     ) -> Result<(NonzeroSign, Self), Indeterminate> {
-        let (sign, _) = decide_nonzero_reported(name, Margin::metered(net, rate), band)?;
+        let (sign, _) =
+            decide_nonzero_reported(name, Margin::metered(net, rate), band).map_err(N::erase)?;
         Ok(match sign {
             NonzeroSign::Positive => (sign, Self(net)),
             NonzeroSign::Negative => (sign, Self(-net)),
@@ -946,6 +962,22 @@ impl Turn {
         match self {
             Self::Short(m) | Self::Whole(m) | Self::Over(m) => m,
         }
+    }
+}
+
+crate::decisions! {
+    /// **What a period decides of its own** (all at the least band, under
+    /// ledger row F31): which copy of a parameter is nearest, and which
+    /// side of a window's ends a copy lies.
+    pub enum PeriodRow {
+        /// [`Period::near_turns`]'s mark walk.
+        NearMark,
+        /// [`Period::run_from`]'s choice of the run ahead or behind.
+        RunBehind,
+        /// Which side of a window's start a copy lies.
+        WindowEnd,
+        /// Whether a lifted copy lands on a window's excluded end.
+        WindowOpenEnd,
     }
 }
 

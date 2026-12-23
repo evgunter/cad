@@ -202,13 +202,13 @@ impl<T> core::fmt::Debug for AnchorPlace<T> {
 }
 
 /// **The step from the anchor's place to the scalar**, private to the
-/// slide's door. At `Interval` the point `[x, x]`; at `Sym` its own
-/// unknown, so nothing re-values a reading at a place chosen at the
-/// nominal values (`geom::places`).
+/// slide's door. The place is chosen (the middle of the anchor's
+/// bracket). At `Interval` the point `[x, x]`; at `Sym` a place node
+/// ([`Real::from_place`]): its point to a read over the box that chose
+/// it, and to the identity test and a re-valuation an unknown, so
+/// nothing re-values a reading at a place chosen at the nominal values.
 fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
-    // from_computed: place-step — geom_brep::extent::anchor_step, the step of the slide's own
-    //   place (surface_anchored_at)
-    T::from_computed(x)
+    T::from_place(x)
 }
 
 /// **`surface` with each datum its kind forgets re-anchored at `at`**
@@ -223,9 +223,12 @@ fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
 /// point of the same axis, so the carrier is the same set whichever
 /// place of `at`'s enclosure anchors it, and `at`'s width would only
 /// widen the anchored datum by its lever along the orbit. The place is
-/// chosen and used here and nowhere else (`geom_core`'s README, DL5.2's
-/// place row). With no door (a point scalar, a scalar that carries a
-/// tangent), the anchor is `at` itself.
+/// chosen here, and leaves only inside the anchored datum, which carries
+/// it (`geom_core`'s README, DL5.2's place row): a reader of that datum
+/// as a point reads the place (the cylinder face's flux does,
+/// `work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`).
+/// With no door (a point scalar, a scalar that carries a tangent), the
+/// anchor is `at` itself.
 #[must_use]
 pub fn surface_anchored_at<T: Real>(
     surface: &geom::Surface<T>,
@@ -264,7 +267,7 @@ pub fn surface_anchored_at<T: Real>(
 
 /// A closed ball `|x − center| ≤ radius` enclosing a consumed region
 /// (module docs).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct ExtentBall<T: Real> {
     center: Point3<T>,
     radius: T,
@@ -276,16 +279,6 @@ impl<T: Real> ExtentBall<T> {
     #[must_use]
     fn new(center: Point3<T>, radius: T) -> Self {
         Self { center, radius }
-    }
-
-    /// This ball on the value channel ([`Real::without_tangent`] of its
-    /// centre and radius), for a reading that decides there.
-    #[must_use]
-    pub fn without_tangent(self) -> ExtentBall<T::Value> {
-        ExtentBall {
-            center: self.center.map(Real::without_tangent),
-            radius: self.radius.without_tangent(),
-        }
     }
 
     /// **A ball no geometry is named for**: `radius` about `center`, a
@@ -711,10 +704,10 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
 /// which make their read points from the one lever handed in
 /// ([`crate::certify`]'s residual × NURBS lane and its tube,
 /// `edge_nurbs`, and `topo`'s `replace_face::corner_arm` into the
-/// spline section lane: `work/oneround/spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter.md`),
+/// spline section lane: `work/lever/spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter.md`),
 /// and [`crate::conic_bend`]'s departure, whose bound packs a direction
 /// with its lever
-/// (`work/oneround/sector-bounds-pack-a-direction-and-its-lever-into-one-vector.md`).
+/// (`work/lever/sector-bounds-pack-a-direction-and-its-lever-into-one-vector.md`).
 ///
 /// A reading of a whole-edge datum that acts on its Zero and only
 /// refuses on a definite sign levers at [`edge_extent_sup`]: an arm
@@ -1065,7 +1058,7 @@ pub fn box_reach<T: Real>((lo, hi): (Point3<T>, Point3<T>)) -> T {
 /// in-band reading Positive, so neither bound alone answers for it.
 /// Where they disagree the reading is the bounds' straddle of the band
 /// (`geom_core::k_stats::straddle`), refused as an in-band reading is.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum LeverBounds<T> {
     /// The length itself: one reading answers for it.
     Exact(Lever<T>),
@@ -1079,19 +1072,6 @@ pub enum LeverBounds<T> {
 }
 
 impl<T: Real> LeverBounds<T> {
-    /// These bounds on the value channel
-    /// ([`geom_core::Real::without_tangent`] of each).
-    #[must_use]
-    pub fn without_tangent(self) -> LeverBounds<T::Value> {
-        match self {
-            Self::Exact(x) => LeverBounds::Exact(x.without_tangent()),
-            Self::Between { below, above } => LeverBounds::Between {
-                below: below.without_tangent(),
-                above: above.without_tangent(),
-            },
-        }
-    }
-
     /// The bound at `side`.
     pub fn at(self, side: LeverSide) -> Lever<T> {
         match side {
@@ -1183,7 +1163,7 @@ impl<T: Real> EdgeReach<T> {
     /// reach placed at their point ([`crate::sector_shape::CornerArm`] and
     /// the wedge doors) and do not come through here; a reader that builds
     /// one here instead is a seam, and names itself as one
-    /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
+    /// (`work/lever/the-bound-side-reading-takes-the-departure-record.md`).
     #[must_use]
     pub fn outside_the_arm(self) -> LeverBounds<T> {
         self.bounds
@@ -1203,7 +1183,10 @@ impl<T: Real> EdgeReach<T> {
     /// it against a ray out of `at` is off by up to `g` at every length:
     /// the [`PlacedReach`] keeps both points, and every decision between
     /// it and another side carries the gap between their rays' origins
-    /// ([`SideLength`]). For a direction leaving one point read against a
+    /// ([`SideLength`]). A placed reach is known from both sides whatever
+    /// the two points read: a point scalar that reads them one would
+    /// decide once what an enclosure decides at both bounds. For a
+    /// direction leaving one point read against a
     /// corner at another (two bodies' coincident vertices, a census point
     /// beside an edge's foot).
     #[must_use]
@@ -1211,13 +1194,9 @@ impl<T: Real> EdgeReach<T> {
         let moved = points_lever_from(at, [self.from]).length();
         let (below, above) = (self.bounds.below(), self.bounds.above());
         PlacedReach {
-            bounds: if same_point(self.from, at) {
-                self.bounds
-            } else {
-                LeverBounds::Between {
-                    below: Lever::of_consumed_extent((below.length() - moved).max(T::zero())),
-                    above: Lever::of_consumed_extent(above.length() + moved),
-                }
+            bounds: LeverBounds::Between {
+                below: Lever::of_consumed_extent((below.length() - moved).max(T::zero())),
+                above: Lever::of_consumed_extent(above.length() + moved),
             },
             mint: self.from,
             at,
@@ -1493,7 +1472,7 @@ impl<T: SpanLocate> EdgeReach<T> {
     /// caller's: a turn out of `vertex` along the edge's tangent stands
     /// off by the turn times this length only where the edge runs
     /// straight out of `vertex`, a line edge leaving it
-    /// (`crates/geom-core/README.md`, "Float rounding").
+    /// (`crates/geom-core/README.md`, "Levers and extents").
     #[must_use]
     pub fn of_edge(
         carrier: &Curve3<T>,
@@ -1631,25 +1610,14 @@ impl<T: Real> Bounded for Spread<T> {
 /// positive weights' reaches from below and the negative ones' from
 /// above, least (`least`, its bound from above) the other way round.
 /// Exact where every reach is.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Spread<T> {
     most: T,
     least: T,
     exact: bool,
 }
 
-impl<T: Real> Spread<T> {
-    /// This sum on the value channel
-    /// ([`geom_core::Real::without_tangent`] of each bound).
-    #[must_use]
-    pub fn without_tangent(self) -> Spread<T::Value> {
-        Spread {
-            most: self.most.without_tangent(),
-            least: self.least.without_tangent(),
-            exact: self.exact,
-        }
-    }
-}
+impl<T: Real> Spread<T> {}
 
 impl<T: geom_core::Decide> Spread<T> {
     /// One ray of weight 1 reaching `reach`.
@@ -2314,7 +2282,7 @@ impl<T: Real> Reach<T> {
     /// **The pivot on the line `axis` the reach is read at**: the origin
     /// of the tilt bound its lever meters, not a claim about the region,
     /// so any point of the axis is sound provided the datum and its
-    /// lever are read at it (`geom-core`'s README, "Float rounding").
+    /// lever are read at it (`geom-core`'s README, "Levers and extents").
     ///
     /// - [`Self::Face`]: the foot of its own `at`, which its measures are
     ///   read from.
@@ -2520,6 +2488,11 @@ impl<T: SpanLocate> BoundaryStations<T> {
     }
 }
 
+mod near_run;
+#[cfg(any(test, feature = "test-support"))]
+pub use near_run::with_near_run_start;
+pub use near_run::{NearRun, RunFrom, RunPart};
+
 /// **The line a closed planar curve with a centre winds once about**:
 /// through the centre of a circle, an ellipse or a spiric oval, square
 /// to its plane; `None` for any other carrier.
@@ -2618,12 +2591,17 @@ pub fn span_pieced<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> (Vec<(T,
 
 /// `span` halved [`LOCUS_HALVINGS`] times: the pieces' spans, in order.
 fn span_cuts<T: Real>(span: (T, T)) -> Vec<(T, T)> {
+    halved(span, LOCUS_HALVINGS, geom::mid_param)
+}
+
+/// `span` in `2^halvings` pieces, each cut at `middle` of its ends.
+fn halved<T: Real>(span: (T, T), halvings: u32, middle: impl Fn(T, T) -> T) -> Vec<(T, T)> {
     let mut spans = vec![span];
-    for _ in 0..LOCUS_HALVINGS {
+    for _ in 0..halvings {
         spans = spans
             .into_iter()
             .flat_map(|(t0, t1)| {
-                let mid = geom::mid_param(t0, t1);
+                let mid = middle(t0, t1);
                 [(t0, mid), (mid, t1)]
             })
             .collect();
@@ -4046,7 +4024,7 @@ mod tests {
             // At `Interval`, one boxed station a carrier (the reference
             // costs milliseconds a station there), and a point station
             // more on the ellipses held at their centres.
-            let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+            let lifted = carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let span = (Interval::from_f64(span.0), Interval::from_f64(span.1));
             let pads: &[f64] = if index < 3 { &[1e-3, 0.0] } else { &[1e-3] };
             for (k, &pad) in pads.iter().enumerate() {
@@ -4100,7 +4078,7 @@ mod tests {
                 .iter()
                 .map(|(c, (t0, t1))| {
                     (
-                        c.map_scalar(geom_core::lift::Stated(Interval::from_f64)),
+                        c.fixture_at(geom_core::lift::Stated(Interval::from_f64)),
                         (Interval::from_f64(*t0), Interval::from_f64(*t1)),
                     )
                 })
@@ -4273,7 +4251,7 @@ mod tests {
             let run = BoundaryStations(vec![at])
                 .run_from_edge(&carrier, span)
                 .length();
-            let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+            let lifted = carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let boxed = BoundaryStations(vec![Point3::new(
                 Interval::from_f64(at.x),
                 Interval::from_f64(at.y),
@@ -4406,7 +4384,7 @@ mod tests {
             .iter()
             .map(|(c, (t0, t1))| {
                 (
-                    c.map_scalar(geom_core::lift::Stated(Interval::from_f64)),
+                    c.fixture_at(geom_core::lift::Stated(Interval::from_f64)),
                     (Interval::from_f64(*t0), Interval::from_f64(*t1)),
                 )
             })
@@ -4586,7 +4564,7 @@ mod anchor_rows {
     /// against the anchor taken as the origin with no foot (the set).
     #[test]
     fn a_face_anchor_is_read_at_a_point_and_keeps_the_carrier() {
-        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
         let at = wide(0.9, -0.7, 150.0);
         let axis = Vec3::new(0.3, -0.2, 1.0);
         let stored = Surface::Cylinder {
@@ -4731,7 +4709,7 @@ mod anchor_rows {
     /// The cylinder and the plane the rows below slide, lifted: stored
     /// 200 m down a tilted axis.
     fn stored_pair() -> (Surface<Interval>, Surface<Interval>) {
-        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
         let axis = Vec3::new(0.3, -0.2, 1.0);
         let u = Vec3::new(1.0, 0.0, -0.3);
         (
@@ -4971,12 +4949,46 @@ mod anchor_rows {
         assert_eq!(through, without);
     }
 
+    /// **`anchor_step`, the slide's step, enters a place, which the read
+    /// door reads at its number** (the step alone, not the slide). `(x + s) − x − 0.25` over `x ∈ [0, 1]`, `s` the step
+    /// at `0.5`: the value reads `x` twice and straddles; the door reads
+    /// `s` as `0.5` and decides `0.25` positive. Red where `anchor_step`
+    /// enters its number as an opaque unknown (`from_computed`), which
+    /// the door declines, as on the anchor's junction before the place
+    /// node kind.
+    #[test]
+    fn anchor_step_enters_a_place_the_door_reads() {
+        use geom_core::{Band, Decide, ParamSymbol, Real, Sign, Sym, Tol};
+        type S = Sym<Interval>;
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let band = Band::linear(Tol::witness()).expect("a linear band");
+        let (out, _) = geom_core::sym::with_session(budget, || {
+            let x = S::param_over(
+                ParamSymbol::new(1),
+                Interval::from_bounds(0.0, 1.0),
+                0.0,
+                1.0,
+            );
+            let m = (x + anchor_step::<S>(0.5)) - x - S::from_f64(0.25);
+            (
+                m.value().sign_within(band).is_err(),
+                m.sign_within(band).map(|d| d.sign),
+            )
+        });
+        assert!(out.0, "the value alone leaves it undecided");
+        assert_eq!(out.1, Ok(Sign::Positive), "the door reads the place");
+    }
+
     /// **At `Sym<Interval>` nothing re-values a reading through the slid
     /// point**: a cylinder whose axis point and anchor are parameters,
     /// the anchor 2e-9 wide. Slid with no door, every coordinate of the
     /// slid point re-values at other values of the parameters
     /// (`geom_core::sym::revalue::revalue`); slid through the door, none
-    /// does, because each reaches the place's own unknown. Red against
+    /// does, because each reaches a place, which re-values to nothing
+    /// ([`Real::from_place`]). Red against
     /// the place stepped back as a literal, which re-values to the foot
     /// of the place the first values chose.
     #[test]

@@ -19,7 +19,7 @@
 
 use crate::common::approx::band;
 use geom::NurbsCurve3;
-use geom_brep::SketchSegment;
+use geom_brep::{SketchLine, SketchSegment};
 use geom_core::{Affine3, Point2, Point3, Vec3};
 use sweep::skin::{SegmentError, SkinError, make_compatible, segment_curve, skin, skin_parameters};
 use sweep::test_support::bulge_arc;
@@ -39,19 +39,16 @@ fn sections() -> Vec<Vec<NurbsCurve3<f64>>> {
         let place = Affine3::translation(Vec3::new(0.0, 0.0, z));
         let p = |x: f64, y: f64| Point2::new(x * s, y * s);
         let segs = [
-            SketchSegment::Line {
-                a: p(0.0, 0.0),
-                b: p(2.0, 0.0),
-            },
+            SketchSegment::Line(
+                SketchLine::through(p(0.0, 0.0), p(2.0, 0.0)).expect("two distinct points"),
+            ),
             bulge_arc(p(2.0, 0.0), p(2.0, 1.0), 0.25),
-            SketchSegment::Line {
-                a: p(2.0, 1.0),
-                b: p(0.0, 1.0),
-            },
-            SketchSegment::Line {
-                a: p(0.0, 1.0),
-                b: p(0.0, 0.0),
-            },
+            SketchSegment::Line(
+                SketchLine::through(p(2.0, 1.0), p(0.0, 1.0)).expect("two distinct points"),
+            ),
+            SketchSegment::Line(
+                SketchLine::through(p(0.0, 1.0), p(0.0, 0.0)).expect("two distinct points"),
+            ),
         ];
         segs.iter()
             .map(|s| {
@@ -268,16 +265,16 @@ fn a_v_degree_the_sections_cannot_carry_refuses_typed() {
 fn incompatible_sections_refuse_at_the_skin_door() {
     // Straight from `segment_curve`, no compatibility pass: a line
     // (degree 1) and an arc (degree 2) cannot skin.
-    let line = segment_curve(SketchSegment::Line {
-        a: Point2::new(0.0, 0.0),
-        b: Point2::new(1.0, 0.0),
-    })
+    let line = segment_curve(SketchSegment::Line(
+        SketchLine::through(Point2::new(0.0, 0.0), Point2::new(1.0, 0.0))
+            .expect("two distinct points"),
+    ))
     .expect("line");
     let arc =
         segment_curve(bulge_arc(Point2::new(0.0, 1.0), Point2::new(1.0, 1.0), 0.3)).expect("arc");
     assert!(matches!(
         skin(&[line.clone(), arc.clone()], 1),
-        Err(SkinError::SectionShapeMismatch { section: 1, .. })
+        Err(SkinError::NotCompatible { section: 1, .. })
     ));
     // And the compatibility pass is exactly the repair.
     let compat = make_compatible(&[line, arc]).expect("compatible");
@@ -298,16 +295,17 @@ fn coincident_sections_refuse_as_a_stepless_parameterization() {
     }
 }
 
+/// A line whose stride has no length refuses at the converter with the
+/// shared recourse, and a line through one point twice refuses at its
+/// maker with the same recourse.
 #[test]
 fn a_degenerate_segment_refuses_with_the_shared_recourse() {
-    let seg = SketchSegment::Line {
-        a: Point2::new(1.0, 1.0),
-        b: Point2::new(1.0, 1.0),
-    };
+    let p = Point2::new(1.0, 1.0);
+    let seg = SketchSegment::Line(SketchLine::along(p, geom_core::UnitVec2::exact_x(), 0.0));
     match segment_curve(seg) {
         Err(
             e @ SegmentError::Degenerate {
-                what: "zero-length chord",
+                what: "line length not decided positive",
             },
         ) => {
             let msg = e.to_string();
@@ -319,6 +317,17 @@ fn a_degenerate_segment_refuses_with_the_shared_recourse() {
         }
         other => panic!("expected a degenerate segment, got {}", describe(&other)),
     }
+    let refused = SketchLine::through(p, p)
+        .map(|_| ())
+        .expect_err("one point twice");
+    assert_eq!(
+        refused
+            .to_string()
+            .matches(geom_core::COINCIDENCE_RECOURSE)
+            .count(),
+        1,
+        "{refused}"
+    );
 }
 
 fn describe<T: core::fmt::Debug, E: core::fmt::Debug>(r: &Result<T, E>) -> String {

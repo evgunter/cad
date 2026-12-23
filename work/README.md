@@ -233,6 +233,13 @@ the board. The bands (Ev, in chat, 2026-09-20):
   whose payoff is CI going red less often or the suite costing less;
   prose, citation and naming hygiene.
 
+**By default, a gap that a design page discloses is at least P1** (Ev,
+PR 9960). Where a page marks a rule *Not yet* (`CLAUDE.md`, "Working
+style"), the design makes a promise that the kernel does not keep, and
+everyone who relies on the rule has to know the exception. The default
+gives way where nobody is known to need it yet, or where its effect was
+measured and is small, and the row says which.
+
 **A band says what to do, never when.** Dispatch order weighs the band
 together with `cost` and `design`: a cheap P4 with the fix written in
 its body is often taken ahead of a P1 that needs a ruling first. That
@@ -483,7 +490,7 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
 - **No plan or log outside `work/`.** `docs/*-PLAN.md` and
   `docs/*-LOG.md` are lint errors. The exemptions are the experiment
   logs `docs/DUAL-REVIEW-LOG.md`, `docs/DESIGN-FORK-LOG.md` and
-  `docs/SECOND-REVIEWER-LOG.md`
+  `docs/REVIEWER-COMPARE-LOG.md`
   (`memories/experiments.md`); each leaves
   `docs/` when its experiment concludes.
 - **A spec lives only as long as its unit.** `docs/<ID>-SPEC.md` binds

@@ -6,6 +6,7 @@ status: open
 opened: 2026-11-21
 priority: P1
 cost: M
+parent: a-face-reaches-a-box-wall-by-its-support
 ---
 
 Found by the r2 review of PR 7225 (MAJOR 1), measured by that PR's lane. The class was widened on both reviewers' second delta reads (r1 MINOR 1, r2 E1).

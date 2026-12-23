@@ -31,8 +31,26 @@ jobs:
   closure:
     name: closure tests (outside the gate)
     runs-on: ubuntu-latest
-    if: github.event.pull_request.draft != true
+    # The quoted word is the busy-mode switch, `normal` or `busy`: set it with
+    # `scripts/ci-busy.py on|off`, whose header says what the mode does.
+    if: github.event.pull_request.draft != true && 'normal' != 'busy'
     timeout-minutes: 120
+    # At most ten of these hold or wait for a runner at once, across every
+    # PR, so the runs no merge waits for queue behind each other and not in
+    # front of the gates. A run shown as pending is waiting for its slot, read
+    # off the run number's last digit as in probe.yml. `queue: max` keeps up
+    # to 100 waiting on each slot; without it a slot keeps one and cancels the
+    # others, a merged PR's run among them. `report` takes no slot.
+    concurrency:
+      group: >-
+        ${{ format('closure-slot-{0}',
+        endsWith(github.run_number, '1') && '1' || endsWith(github.run_number, '2') && '2' ||
+        endsWith(github.run_number, '3') && '3' || endsWith(github.run_number, '4') && '4' ||
+        endsWith(github.run_number, '5') && '5' || endsWith(github.run_number, '6') && '6' ||
+        endsWith(github.run_number, '7') && '7' || endsWith(github.run_number, '8') && '8' ||
+        endsWith(github.run_number, '9') && '9' || '0') }}
+      queue: max
+      cancel-in-progress: false
     permissions:
       contents: read
     outputs:

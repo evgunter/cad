@@ -1226,8 +1226,8 @@ struct JoinedEnd<T> {
 /// **The one site a meeting's reach is made** ([`Reached`]), on the read
 /// carrier over its span `(t0, t1)`. A meeting its place stands for is
 /// that place's ([`crate::curve_face::Place::reach`]): a searched
-/// crossing's bracket length, none for a root in closed form or an end
-/// proved the root. An end a run joins roots to ([`JoinedEnd`]) may stand
+/// crossing's bracket length, the arc of an end the ring composite reads
+/// as the meeting, none for a root in closed form. An end a run joins roots to ([`JoinedEnd`]) may stand
 /// anywhere on the run: its reach is an upper bound on the carrier's
 /// length over the run ([`geom::carrier_speed::length_hi`], read off the
 /// carrier's own speed, so a body placed by an enclosure does not widen
@@ -1706,7 +1706,7 @@ mod tests {
                 && axis.dot(seam).abs() < 1e-15,
             "a parallel off the apex is the cone's circle there, its seam toward its start: {c:?}"
         );
-        let lifted = cone.map_scalar(geom_core::lift::Embed);
+        let lifted = cone.fixture_at(geom_core::lift::Embed);
         let straddle = Point2::new(
             geom_core::Interval::from_f64(0.3),
             geom_core::Interval::from_bounds(-1e-12, 1e-12),

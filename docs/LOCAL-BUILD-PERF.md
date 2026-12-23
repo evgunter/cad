@@ -193,6 +193,26 @@ prefixes. Use:
 cargo test -p step-import --test all <suite>::      # e.g. wild::
 ```
 
+### One build of each library, whatever the scope (2026-12-23)
+
+Cargo unifies features over the selected packages, dev-dependencies
+included, and hashes a crate with its whole dependency graph. The members'
+dev-dependencies each named a different subset of the testing features, so
+the 16 per-crate test scopes had 9 geom-core builds and 7 topo builds
+between them, none of them the one `--workspace` makes (counted with
+`--unit-graph`, no compile). Going from topo's tests to sweep's rebuilt the
+kernel, and one edit was compiled once per scope used after it.
+
+Now there is one build of each. `crates/dev-externals/Cargo.toml` says how,
+and `scripts/check-gate-features.py --members` holds it in the lint job.
+`cargo check -p sweep --tests` straight after topo's: 92 s to 50 s on a
+4-vCPU cloud container. What is left is sweep and the crates topo's tests do
+not use.
+
+`check`, `clippy` and `test` still do not share builds of workspace members,
+and neither does `--lib` with `--tests`, because `--lib` takes no
+dev-dependencies. In an edit loop, stay with one of each.
+
 ## 4. Operational traps found along the way
 
 * **Killing a slot-wrapped build does NOT free the mutex.** Children

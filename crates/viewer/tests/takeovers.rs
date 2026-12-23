@@ -169,12 +169,14 @@ fn takeovers(
             "boss combined onto the top",
             SessionOp::AddBoolean {
                 spec: viewer::session::BooleanSpec::Union(vec![block.into(), boss.into()]),
+                relates: Vec::new(),
             },
         ),
         (
             "union",
             SessionOp::AddBoolean {
                 spec: viewer::session::BooleanSpec::Union(vec![block.into(), block.into()]),
+                relates: Vec::new(),
             },
         ),
         ("split", split_at_half_height(session, block)),
@@ -1239,11 +1241,11 @@ fn a_split_of_the_body_the_product_reads_re_points_the_slot() {
     );
 }
 
-/// **A split of a body a `⊔` reads re-points the operand**: a `⊔` in
-/// the block's space reading the block, its world copy drawn, then the
-/// block split. The operand reads `above ⊔ below`, the copy is the one
-/// body drawn and stands where it stood. Goes red if the operand is
-/// handed the split rather than the `⊔`, or not re-pointed.
+/// **A split of a body a `⊔` reads lists both halves in its place**: a
+/// `⊔` in the block's space reading the block, its world copy drawn, then
+/// the block split. The list reads `above` and `below`, the copy is the
+/// one body drawn and stands where it stood. Goes red if a `⊔` is written
+/// inside the `⊔`, or the operand is not re-pointed.
 #[test]
 fn a_split_of_a_body_a_union_operand_reads_re_points_the_operand() {
     let tol = Tol::witness();
@@ -1271,10 +1273,12 @@ fn a_split_of_a_body_a_union_operand_reads_re_points_the_operand() {
     let Some(Node::Assemble { members }) = doc.node(assemble) else {
         panic!("the `⊔` stays")
     };
-    let [(_, operand)] = members.rows()[..] else {
-        panic!("one operand: {members:?}")
-    };
-    assert_reads_the_halves(doc, operand.read, split, "the operand");
+    let read: Vec<_> = members.reads().map(|read| read.read).collect();
+    assert_eq!(
+        read,
+        doc.outputs(split),
+        "both halves, in the block's place"
+    );
     assert_eq!(
         viewer::world::drawn_nodes(doc, &session.run_standing()),
         [copy],
@@ -1327,6 +1331,7 @@ fn a_combine_with_its_own_earlier_half_keeps_the_mate() {
         &mut session,
         SessionOp::AddBoolean {
             spec: viewer::session::BooleanSpec::Union(vec![block.into(), above.into()]),
+            relates: Vec::new(),
         },
     );
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

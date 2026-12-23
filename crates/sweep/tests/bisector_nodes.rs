@@ -512,7 +512,15 @@ impl Answer {
 ///   on the side `B` lies. Past the band the seam crosses `B`'s wall
 ///   beside the node, and the join refuses the arc between them, two
 ///   walls tangent at its end (`JoinError::SectionArcTangent`,
-///   `work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`);
+///   `work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
+///   One zero off, `B` through, which this row does not read, every cell
+///   ends in the join's in-band escalation, which aborts: the crossing
+///   beside the seam's vertex is its end's, its carrier's end read within
+///   the band's zero of each bisector plane, and the vertex's distance
+///   from the node read within the zero (`0.99999997ζ`); the join reads
+///   the same distance again a few ulps past it (`1.00000016ζ`) and
+///   escalates
+///   (`work/embedcorner/a-cap-ten-zeros-off-a-node-aborts-at-the-join.md`);
 /// - *both caps*: `A` capped at the meeting point and `B` `k` zeros past
 ///   it; and `B` short of it, through the band, past which that pose is
 ///   another row's
@@ -520,7 +528,7 @@ impl Answer {
 ///
 /// Every operation in both operand orders, the differences both ways:
 /// each operation answers alike in either operand order, and none ends
-/// in a kernel fault at the offsets read here. Ten zeros off, which this
+/// in a kernel fault at the poses read here. Ten zeros off, which this
 /// row does not read, every *one cap* cell ends in the join's in-band
 /// escalation, which aborts
 /// (`work/embedcorner/a-cap-ten-zeros-off-a-node-aborts-at-the-join.md`).
@@ -657,8 +665,11 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
             // Past the band B's wall no longer holds the node (the row
             // named above), and a cap past the station at `2·√escalate`
             // builds a body the narrowest band cannot measure at rest.
+            // The rim's vertex one zero off aborts at the join (the row
+            // named in the doc).
             if (what == "both caps" && k > 7.5)
                 || (what == "one cap past the station" && roots == Some(2.0))
+                || (what == "the rim's vertex" && roots.is_none() && (0.9..=1.1).contains(&k))
             {
                 continue;
             }

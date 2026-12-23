@@ -12,6 +12,7 @@
 //! of a channel that keeps one, which is what reads an image as monotone.
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 
 use geom::Quarter;
@@ -312,6 +313,7 @@ fn projected<T: Real>(
         v_off: T::from_f64(-0.5),
         v_sign: T::from_f64(-1.0),
         pole: None,
+        apex: Default::default(),
     }))
 }
 
@@ -340,6 +342,7 @@ fn projected_on<T: Real>(
         v_off: T::from_f64(-0.5),
         v_sign: T::from_f64(-1.0),
         pole: None,
+        apex: Default::default(),
     }))
 }
 
@@ -466,7 +469,7 @@ fn a_projected_nets_rate_box_refuses_a_span_past_its_domain() {
     for ((name, chart, _), (_, wide_chart, _)) in charts::<f64>().into_iter().zip(charts()) {
         for (net_name, net) in [("cubic", cubic()), ("hyperbola", hyperbola())] {
             let (d0, d1) = net.domain();
-            let wide_net = Arc::new(net.map_scalar(Interval::from_f64));
+            let wide_net = Arc::new(net.included::<geom_core::Interval>());
             let image = projected(chart, FramedCarrier::Net(net), d0, d1);
             let wide = projected(wide_chart, FramedCarrier::Net(wide_net), d0, d1);
             let mid = 0.5 * (d0 + d1);
@@ -534,9 +537,9 @@ fn a_64th_of_a_hyperbolas_span_decides_its_azimuth_on_a_cone() {
 }
 
 /// **A general image's rate box holds its chords**, polynomial and
-/// rational, and a fitted image on the same net reads the same box.
+/// rational, and a stated net read again reads the same box.
 #[test]
-fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_reads_it_too() {
+fn a_general_images_rate_box_holds_its_chords_and_a_stated_one_reads_it_again() {
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
     let pts = vec![
         Point2::new(0.0, 0.0),
@@ -568,9 +571,10 @@ fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_reads_it_too() {
                     .map(|w| [w.u_min, w.u_max, w.v_min, w.v_max])
             };
             assert_eq!(
-                read(&Pcurve::Fitted(Arc::clone(&net))),
+                // A stated net: a fit is made only by the fitted lane's door.
+                read(&Pcurve::General(Arc::clone(&net))),
                 read(&image),
-                "{what}: a fitted image's rate box over ({lo}, {hi}) is its net's"
+                "{what}: a stated net's rate box over ({lo}, {hi}) is its net's"
             );
         }
     }
@@ -602,7 +606,7 @@ fn a_net_image_read_at_a_point_holds_its_derivative_there() {
     ];
     let net = Arc::new(geom::NurbsCurve2::new(kv, pts, vec![1.0, 2.0, 1.0, 0.5, 1.0]).unwrap());
     let image = Pcurve::General(Arc::clone(&net));
-    let wide = Pcurve::General(Arc::new(net.map_scalar(Interval::from_f64)));
+    let wide = Pcurve::General(Arc::new(net.included::<geom_core::Interval>()));
     let slope = |a: f64, b: f64| {
         let (p, q) = (net.eval_at(a), net.eval_at(b));
         [(q.x - p.x) / (b - a), (q.y - p.y) / (b - a)]
@@ -755,7 +759,7 @@ fn a_projected_rate_box_turns_with_each_pieces_branch() {
     }
     for weights in [[1.0, 0.05, 1.0, 1.0], [1.0, 1.0, 20.0, 1.0]] {
         let net = turning_net(&weights);
-        let wide_net = Arc::new(net.map_scalar(Interval::from_f64));
+        let wide_net = Arc::new(net.included::<geom_core::Interval>());
         for ((name, chart, angles), (_, wide_chart, _)) in charts_about::<f64>(0.5)
             .into_iter()
             .zip(charts_about(0.5))
@@ -1202,8 +1206,9 @@ fn a_second_rate_box_is_read_for_the_closed_forms_alone() {
             "projected",
             projected(ProjectedChart::Plane, FramedCarrier::Net(net), d0, d1),
         ),
-        ("general", Pcurve::General(Arc::clone(&flat))),
-        ("fitted", Pcurve::Fitted(flat)),
+        // A fit reads the same arm; it is made only by its lane's door
+        // (`fitted_arm_rows`).
+        ("general", Pcurve::General(flat)),
     ] {
         assert_eq!(
             image.second_rate_box(0.2, 0.4).unwrap_err(),
@@ -1262,7 +1267,7 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
         "projected net".to_owned(),
         projected(
             ProjectedChart::Plane,
-            FramedCarrier::Net(Arc::new(net.map_scalar(Interval::from_f64))),
+            FramedCarrier::Net(Arc::new(net.included::<geom_core::Interval>())),
             d0,
             d1,
         ),
@@ -1281,7 +1286,7 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
                 vec![1.0; 3],
             )
             .unwrap()
-            .map_scalar(Interval::from_f64),
+            .included::<geom_core::Interval>(),
         )),
         (0.0, 1.0),
     ));

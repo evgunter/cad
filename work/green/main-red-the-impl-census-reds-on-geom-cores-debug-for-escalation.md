@@ -2,10 +2,11 @@
 id: main-red-the-impl-census-reds-on-geom-cores-debug-for-escalation
 kind: issue
 title: main red: hand_written_impl_census reds on geom-core's Debug for Escalation, which reads its fields by name
-status: open
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: E
+closed: 2026-12-19
 ---
 
 

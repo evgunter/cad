@@ -10,11 +10,12 @@
 //! it.
 
 use geom_core::{Dual, Interval, Sym};
-use topo::{AtRestBody, Placed, Replay};
+use topo::{AtRestBody, OverBase, Placed};
 
 use crate::verb::{Blend, Boolean, Extrude, Split};
 
 type P<F> = Placed<'static, F>;
+type DualFinished = OverBase<Dual<f64>, AtRestBody<f64>>;
 
 #[used]
 static ANCHORS: [&dyn Sync; 20] = [
@@ -22,8 +23,8 @@ static ANCHORS: [&dyn Sync; 20] = [
         as fn(&Boolean, P<AtRestBody<Sym<f64>>>, P<AtRestBody<Sym<f64>>>, _, _) -> _),
     &(Boolean::run_pair::<AtRestBody<Sym<Interval>>>
         as fn(&Boolean, P<AtRestBody<Sym<Interval>>>, P<AtRestBody<Sym<Interval>>>, _, _) -> _),
-    &(Boolean::run_pair::<Replay<Dual<f64>>>
-        as fn(&Boolean, P<Replay<Dual<f64>>>, P<Replay<Dual<f64>>>, _, _) -> _),
+    &(Boolean::run_pair::<DualFinished>
+        as fn(&Boolean, P<DualFinished>, P<DualFinished>, _, _) -> _),
     &(Boolean::run_pair::<AtRestBody<Interval>>
         as fn(&Boolean, P<AtRestBody<Interval>>, P<AtRestBody<Interval>>, _, _) -> _),
     &(Boolean::run_pair::<AtRestBody<f64>>
