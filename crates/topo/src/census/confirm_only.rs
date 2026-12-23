@@ -336,6 +336,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::PinchCornerEscalated { .. }
         | ValidationError::TiedVertexUnread { .. }
         | ValidationError::EdgeAlongFaceUnread { .. }
+        | ValidationError::TiedFacesUnparted { .. }
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
         | ValidationError::ShellRoleUndecided { .. }

@@ -931,12 +931,17 @@ fn cavity_refusal_said(
              does not read how the two part there"
                 .into()
         }
+        R::ReadingsDisagree { .. } => {
+            "two walls are read apart along an edge they share and tangent at its end, so \
+             neither reading says which side of one the other is on there"
+                .into()
+        }
         R::CollapsedChart { .. } => {
             "a wall's chart collapses a side to a point the certificate does not read there".into()
         }
         R::TurnContradicted { .. } => {
-            "two walls leave an edge they share the other way than the validity check read \
-             there"
+            "two walls leave an edge or a vertex they share the other way than the validity \
+             check read there"
                 .into()
         }
         R::EmptyScope { .. } => "the cavity has no face".into(),
@@ -972,6 +977,7 @@ fn cavity_refusal_ending(
         | R::Uncertified { .. }
         | R::OpensWithinBand { .. }
         | R::TangencyUnread { .. }
+        | R::ReadingsDisagree { .. }
         | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
         // The cavity asks the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.

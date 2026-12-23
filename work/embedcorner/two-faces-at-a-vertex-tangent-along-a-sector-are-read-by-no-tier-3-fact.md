@@ -2,10 +2,12 @@
 id: two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact
 kind: issue
 title: Two faces at a vertex whose corners overlap in one tangent plane are the body's tangency, and nothing reads them
-status: open
+status: closed
 opened: 2026-12-13
 priority: P3
 cost: M
+branch: embedgate/tied-faces
+closed: 2026-12-23
 ---
 
 ## What
@@ -50,3 +52,11 @@ cylinders (PR 9909, Ev). Its unit,
 `tier-3-keeps-no-tie-at-a-lens-node`, builds one reading over the sector
 that covers this row too. What stays open here is a body that reaches it
 with no shared edge.
+
+## Closed (EMBEDGATE, 2026-12-23)
+
+The same reading covers it: with no edge shared, both rims of the sector are
+decided, and the form between them (`crates/topo/src/tied_faces.rs`). A
+witness: a rod's wall split at a node by its seam, whose far half shares the
+node alone with the other rod's wall
+(`sweep::all rim_star_nodes::a_wall_split_at_the_node_holds_beside_the_other_wall`).

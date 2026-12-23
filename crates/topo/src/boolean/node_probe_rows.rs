@@ -133,7 +133,9 @@ fn bicylinder(flip: bool) -> Body<f64> {
 /// the closed form `16r³/3`. Minted the other way round it is the same
 /// complex inside out, which the gate refuses at each of its four lunes:
 /// each one's loops, read through the rotational lane, say the material
-/// is on the side its bit does not.
+/// is on the side its bit does not. Read so, each lune's corner at a node
+/// is the rest of the plane about it, so the corners overlap there, and
+/// tier 3 reads the walls as crossing over them too.
 #[test]
 fn the_bicylinder_built_by_hand_is_a_finished_body() {
     let tol = Tol::witness();
@@ -151,9 +153,13 @@ fn the_bicylinder_built_by_hand_is_a_finished_body() {
     let errs = crate::finish(crate::Built::of(bicylinder(false)), tol).expect_err("inside out");
     let inverted: std::collections::BTreeSet<_> = errs
         .iter()
-        .map(|e| match e {
-            crate::ValidationError::CurvedSenseInverted { face } => Ok(*face),
-            other => Err(format!("{other:?}")),
+        .filter_map(|e| match e {
+            crate::ValidationError::CurvedSenseInverted { face } => Some(Ok(*face)),
+            crate::ValidationError::TiedFacesUnparted {
+                cause: crate::TiedFacesRefused::Cross,
+                ..
+            } => None,
+            other => Some(Err(format!("{other:?}"))),
         })
         .collect::<Result<_, _>>()
         .unwrap_or_else(|e| panic!("inside out, every refusal names a lune: {e}"));

@@ -78,7 +78,9 @@ fn face_pairs(r: &topo::BooleanBody<f64>) -> Vec<(SurfaceKind, SurfaceKind)> {
 /// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`):
 /// with the inner disc run past both caps the carry refuses the walls'
 /// face–face record, and with the caps coplanar the result gate
-/// refuses the record's pair as missing its cusp edges.
+/// refuses the walls at both vertices the line runs through: their corners
+/// share a sector there, and inside it the two stay within the band of each
+/// other along the line (tier 3, before the gate asks for the cusp edges).
 #[test]
 fn a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent() {
     use core::f64::consts::PI;
@@ -133,11 +135,22 @@ fn a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent() {
             Err(topo::BooleanError::ResultInvalid { findings })
                 if matches!(
                     findings.as_slice(),
-                    [topo::ValidationError::CuspEdgesMissing { .. }]
+                    [
+                        topo::ValidationError::TiedFacesUnparted {
+                            vertex: v,
+                            faces: f,
+                            cause: topo::TiedFacesRefused::Narrow,
+                        },
+                        topo::ValidationError::TiedFacesUnparted {
+                            vertex: w,
+                            faces: g,
+                            cause: topo::TiedFacesRefused::Narrow,
+                        },
+                    ] if v != w && f == g
                 )
         ),
-        "A ∖ B: the result gate refuses the walls' material crescent as its missing cusp \
-         edges, got {:?}",
+        "A ∖ B: tier 3 refuses the walls' material crescent at both vertices of its line, \
+         got {:?}",
         got.map(|_| ())
     );
 }

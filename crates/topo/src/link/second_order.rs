@@ -914,11 +914,6 @@ fn kind<T: Decide>(
         crate::bound_side::FaceBend::at(&face.surface, face.sense, link.cone.sectors[k].apex)
     };
     let (first, then) = (bend(i), bend(j));
-    // The second sheet past the first along `m`, per arc length squared,
-    // along `u` (a quadratic form: `u` need not be a unit).
-    let rise = |u: Vec3<T>| -> Result<T, TouchUnread> {
-        Ok(then.section(u, m).ok_or(unread)? - first.section(u, m).ok_or(unread)?)
-    };
     // The gap `r` makes along `m` one order down, its sign at both bounds
     // of the arm with the two planes' parting along the unit `u` (its
     // distance off each, whichever sector's rays it was read from)
@@ -934,8 +929,9 @@ fn kind<T: Decide>(
     let [u0, u1] = ends.map(|(q, _)| q.unit().get());
     let mut sigma: Option<Sign> = None;
     let (mut pinched, mut straight) = (false, true);
-    for (u, close) in [(u0, ends[0].1), (u1, ends[1].1)] {
-        let b = rise(u)?;
+    // The second sheet past the first along `m`.
+    let form = crate::bound_side::WedgeForm::over(first, then, m, [u0, u1]).ok_or(unread)?;
+    for ((u, b), (_, close)) in [u0, u1].into_iter().zip(form.rims).zip(ends) {
         match close {
             Close::Pinch { .. } | Close::Lying => {
                 pinched = true;
@@ -963,15 +959,7 @@ fn kind<T: Decide>(
     // form is `b₀(1 − t)² + b₂t²` there, of one sign.
     let flat = !pinched || (straight && developable(link, i) && developable(link, j));
     let mid = (u0 + u1).normalize();
-    // `b₁` as the separation it makes at the middle: the middle direction
-    // `(u₀ + u₁)/2` is `√((1 + cos φ)/2)` long, so a polar value `b₁` is a
-    // gap of `b₁/(1 + cos φ)` along the unit middle (a lens's whole gap
-    // there, its `b₀` and `b₂` zero), and that bounds the dip it can make
-    // anywhere along `W`. Read raw, it overstates a wedge under a quarter
-    // turn by up to twice.
-    let polar =
-        (rise(u0 + u1)? - rise(u0)? - rise(u1)?) * T::from_f64(0.5) / (T::one() + u0.dot(u1));
-    let sigma = match (gap(polar, Some(mid)), sigma) {
+    let sigma = match (gap(form.mixed, Some(mid)), sigma) {
         (Ok(Sign::Zero), Some(g)) if flat => g,
         (Ok(g @ (Sign::Positive | Sign::Negative)), None) => g,
         (Ok(g), Some(e)) if g == e => g,

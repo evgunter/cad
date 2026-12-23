@@ -2217,6 +2217,138 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
     }
 }
 
+/// One tied pair as [`tied_faces_at`] states it: the faces, each corner's
+/// half-edges, the way the second stands past the first, and the shared
+/// creases among the rims.
+type TiedPairStated = (
+    [crate::FaceKey; 2],
+    [[crate::HalfEdgeKey; 2]; 2],
+    Vec3<f64>,
+    Vec<crate::EdgeKey>,
+);
+
+/// A vertex's tied faces with the order of each pair taken out: the lesser
+/// face first.
+fn tied_faces_at(facts: &crate::Tier3Facts<f64>, vertex: crate::VertexKey) -> Vec<TiedPairStated> {
+    facts
+        .tied_faces(vertex)
+        .iter()
+        .map(|t| {
+            let ([a, b], [ca, cb]) = (t.faces(), t.sides());
+            let toward = match t.side() {
+                geom_core::Sign::Positive => t.normal(),
+                geom_core::Sign::Negative => -t.normal(),
+                geom_core::Sign::Zero => panic!("no pair is kept on no side"),
+            };
+            let mut creases: Vec<crate::EdgeKey> = t
+                .rims()
+                .into_iter()
+                .filter_map(|r| match r {
+                    crate::SectorRim::Crease(e) => Some(e),
+                    crate::SectorRim::Zero | crate::SectorRim::Decided => None,
+                })
+                .collect();
+            creases.sort_unstable();
+            if a < b {
+                ([a, b], [ca, cb], toward, creases)
+            } else {
+                ([b, a], [cb, ca], -toward, creases)
+            }
+        })
+        .collect()
+}
+
+/// **Row: tier 3 keeps the two walls of a lens tied at its nodes, and
+/// nowhere else, and the fact goes with the body.** The top piece of
+/// `A ∖ B`: at each node its wall and its lune share a sector between two
+/// arcs that close there, the material between them, so the second stands
+/// behind the first, off along the node's radius toward the axis from the
+/// wall. As built, mirrored, turned, and gathered beside its moved mirror
+/// image, each node keeps one pair, what tier 3 derives on that body. Red
+/// if the pair is not kept, if a crease's side is read turned over, if two
+/// faces with no sector between them are kept, or if a graft, the gathering
+/// of two, a turn or a mirror drops the pair or leaves a part of it behind.
+#[test]
+fn tier_3_keeps_a_lens_s_walls_tied_at_its_nodes_and_the_fact_goes_with_the_body() {
+    use crate::FinishedBody as _;
+    let tol = Tol::witness();
+    let lens = crate::node_lens::node_lens(1.0, 0.7, 0.0);
+    let built = lens.geometric();
+    for (vertex, _) in lens.vertices() {
+        let p = crate::readback::vertex_point(&lens, vertex).unwrap();
+        let node = (p.x.abs() - 1.0).abs() < 1e-9 && p.z.abs() < 1e-9;
+        let tied = built.facts().tied_faces(vertex);
+        assert_eq!(tied.len(), usize::from(node), "{p:?}: {tied:?}");
+        for t in tied {
+            assert_eq!(t.side(), geom_core::Sign::Negative, "{p:?}: a sliver");
+            assert!(
+                t.rims()
+                    .iter()
+                    .all(|r| matches!(r, crate::SectorRim::Crease(_))),
+                "{p:?}: {t:?}"
+            );
+        }
+    }
+    let turn = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_z(), 0.3)
+        .unwrap()
+        .translated(Vec3::new(10.0, 0.5, 0.2))
+        .unwrap();
+    let mirror =
+        crate::Reflection::across(Point3::new(5.0, 0.0, 0.0), Vec3::unit_x(), tol).unwrap();
+    let mirrored = lens.mirrored(&mirror, tol).expect("the mirror image");
+    let turned = lens
+        .moved_by(&crate::Isometry::Proper(turn), tol)
+        .expect("the turned piece");
+    let mut both = crate::Assembled::<f64>::new();
+    both.graft_finished(&lens, None, tol).expect("the piece");
+    both.graft_finished(&mirrored, Some(turn), tol)
+        .expect("its mirror image, moved");
+    let both = crate::finish_assembled(both, tol)
+        .expect("the two finish")
+        .body;
+    for (what, body, pieces) in [
+        ("as built", &lens, 1),
+        ("mirrored", &mirrored, 1),
+        ("turned", &turned, 1),
+        ("gathered", &both, 2),
+    ] {
+        let derived = crate::geometric(body, tol).expect("the body passes tier 3");
+        let kept = body.geometric();
+        let mut nodes = 0;
+        for (vertex, _) in body.vertices() {
+            for t in kept.facts().tied_faces(vertex) {
+                let of = |he| body.get_half_edge(he).unwrap().edge;
+                assert_eq!(t.edges(), t.sides().map(|c| c.map(of)), "{what}");
+                // The rims run counterclockwise about the first's normal.
+                let away = t.rims().map(|rim| {
+                    let crate::SectorRim::Crease(e) = rim else {
+                        panic!("{what}: a lens's rims are creases: {t:?}");
+                    };
+                    let plus = body.get_edge(e).unwrap().he_plus;
+                    let plus = body.get_half_edge(plus).unwrap().start == vertex;
+                    let curve = body.edge(e).unwrap().certified().unwrap();
+                    curve.walk_tangents(plus).0
+                });
+                assert!(
+                    t.normal().dot(away[0].cross(away[1])) > 0.0,
+                    "{what}: the rims' order"
+                );
+            }
+            let (kept, derived) = (
+                tied_faces_at(kept.facts(), vertex),
+                tied_faces_at(derived.facts(), vertex),
+            );
+            assert_eq!(kept.len(), derived.len(), "{what}, {vertex:?}");
+            nodes += kept.len();
+            for (k, d) in kept.iter().zip(&derived) {
+                assert_eq!((k.0, k.1, &k.3), (d.0, d.1, &d.3), "{what}, {vertex:?}");
+                assert!((k.2 - d.2).norm() < 1e-9, "{what}: {:?}, {:?}", k.2, d.2);
+            }
+        }
+        assert_eq!(nodes, 2 * pieces, "{what}: a pair at each node");
+    }
+}
+
 /// **Row: a horn whose arcs curve alike within the band refuses typed,
 /// naming its vertex.** The cusp prism with its outer arc's radius
 /// `1/(1 − κ)`, `κ = 1e-2`, and its inner arc cut short where the arcs'

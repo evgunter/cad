@@ -368,6 +368,95 @@ impl<T: geom_core::Real> FaceBend<T> {
     }
 }
 
+/// **How fast the second of two faces tangent at a point rises past the
+/// first** along `d` in their tangent plane, toward the unit normal `m`: the
+/// difference of their normal sections' accelerations, per arc length squared
+/// for a unit `d`, and a quadratic form in it. `None` beside a spline face.
+pub(crate) fn parting_rise<T: Decide>(
+    first: FaceBend<T>,
+    then: FaceBend<T>,
+    m: Vec3<T>,
+    d: Vec3<T>,
+) -> Option<T> {
+    Some(then.section(d, m)? - first.section(d, m)?)
+}
+
+/// **The relative curvature of two faces over a wedge of their tangent
+/// plane** ([`parting_rise`]), as the quadratic form it is there: along
+/// `(1 − t)u₀ + t·u₁`, `b₀(1 − t)² + 2b₁t(1 − t) + b₂t²`. The one form a
+/// lens of the link ([`crate::link`]) and tier 3's tied faces
+/// ([`crate::tied_faces`]) read a side by; each decides it on its own names
+/// and levers.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WedgeForm<T: geom_core::Real> {
+    /// `b₀` and `b₂`: the relative curvatures along the wedge's two unit
+    /// rays.
+    pub(crate) rims: [T; 2],
+    /// `b₁` as the separation it makes at the middle: the middle direction
+    /// `(u₀ + u₁)/2` is `√((1 + cos φ)/2)` long, so a polar value `b₁` is a
+    /// gap of `b₁/(1 + cos φ)` along the unit middle (a lens's whole gap
+    /// there, its `b₀` and `b₂` zero), and that bounds the dip it can make
+    /// anywhere along the wedge. Read raw, it overstates a wedge under a
+    /// quarter turn by up to twice.
+    pub(crate) mixed: T,
+    /// `cos φ`, `φ` the wedge's angle.
+    cos: T,
+}
+
+impl<T: Decide> WedgeForm<T> {
+    /// The form of `then` past `first` toward `m` over the wedge between the
+    /// unit rays `u0` and `u1`, under half a turn apart. `None` beside a
+    /// spline face.
+    pub(crate) fn over(
+        first: FaceBend<T>,
+        then: FaceBend<T>,
+        m: Vec3<T>,
+        [u0, u1]: [Vec3<T>; 2],
+    ) -> Option<Self> {
+        let rise = |u| parting_rise(first, then, m, u);
+        let rims = [rise(u0)?, rise(u1)?];
+        let cos = u0.dot(u1);
+        let polar = (rise(u0 + u1)? - rims[0] - rims[1]) * T::from_f64(0.5);
+        Some(Self {
+            rims,
+            mixed: polar / (T::one() + cos),
+            cos,
+        })
+    }
+
+    /// **A bound of the form over the wedge, from `side`'s side**: with the
+    /// lesser rim value `m` toward `side` and `φ` the wedge's angle, the form
+    /// is no less than `m − (m·cos φ − b₁)/(1 + cos φ)` along any unit
+    /// direction of the wedge, and no less than `m` where `b₁ ≥ m·cos φ`, as it is of a form that bends
+    /// alike every way. A bound: a decided one gives the side, and one that
+    /// is not says nothing.
+    pub(crate) fn floor(&self, side: geom_core::Sign) -> T {
+        let toward = |x: T| {
+            if side == geom_core::Sign::Negative {
+                -x
+            } else {
+                x
+            }
+        };
+        let least = toward(self.rims[0]).min(toward(self.rims[1]));
+        let dip = (least * self.cos / (T::one() + self.cos) - toward(self.mixed)).max(T::zero());
+        toward(least - dip)
+    }
+
+    /// **The form's extreme inside the wedge**, where the mixed value stands
+    /// against both rims': its value along the unit direction it turns at,
+    /// `(b₂ − b₁)u₀ + (b₀ − b₁)u₁`, where it is `b₀b₂ − b₁²` over that
+    /// direction's own scale. It has the rims' sign where the form is of one
+    /// sign over the wedge and the other where it is not.
+    pub(crate) fn least(&self) -> T {
+        let [b0, b2] = self.rims;
+        let b1 = self.mixed * (T::one() + self.cos);
+        let (x, y) = (b2 - b1, b0 - b1);
+        let length2 = x.powi(2) + y.powi(2) + x * y * self.cos * T::integer(2_u32);
+        (b0 * x.powi(2) + b1 * x * y * T::integer(2_u32) + b2 * y.powi(2)) / length2
+    }
+}
+
 #[cfg(test)]
 impl FaceBend<f64> {
     /// A sphere of `radius` whose implicit gradient at the vertex is the

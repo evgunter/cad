@@ -708,8 +708,8 @@ refuses, and so does a record that is held on its citation
 (`SelfContactUnread`).
 
 **Everything is decided at the one band, and nothing that tier 3 decided
-is decided again.** An edge's class, a tied vertex, a pole: the question
-reads them from the verdict.
+is decided again.** An edge's class, a tied vertex, two faces tied at
+one, a pole: the question reads them from the verdict.
 
 **Faces that share nothing** are more than K·ε apart.
 
@@ -778,6 +778,17 @@ it.
   face's corner, and where two faces' corners overlap in one plane. Tier
   3 decided that they part. The question reads how deep they could still
   cross. If tier 3 has no such fact, it refuses.
+- **Two faces whose corners overlap in one plane** stand on one side of
+  each other over the sector they share, or cross there. Tier 3 reads
+  which, as the sign of one quadratic form, their relative curvature. A
+  crease that both share and that closes at the vertex is where the form
+  is zero, and its class gives the side beside it. Tier 3 refuses only
+  what it reads as wrong: a form of two signs, or one within ε with no
+  crease to give the side. A reading that does not answer keeps no fact.
+  The question proves a side of its own and holds it to the one kept;
+  another is a contradiction. *Not yet*: a corner of a spline face, which
+  keeps no fact
+  (`work/embedcorner/two-faces-tangent-at-a-vertex-one-a-spline-keep-no-tier-3-fact.md`).
 - **The proof's**: a cell happens to be tangent to a separator that the
   proof chose, as where two edges of a face meet in a straight line. The
   body is fine either way. So the proof reads the cell another way, as

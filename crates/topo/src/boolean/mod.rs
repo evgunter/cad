@@ -716,6 +716,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_ruled_region_spline_leaf"
         | "bool_ruled_region_frame"
         | "bool_ruled_region_nappe"
+        | "bool_ruled_region_spline_nappe"
         | "bool_ruled_region_component"
         | "bool_ruled_region_at"
         | "bool_ruled_region_end"
