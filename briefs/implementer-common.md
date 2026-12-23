@@ -64,16 +64,23 @@ your prompt) says what to build. This file says how.
   meets theirs. A textual conflict with them is routine: merge, resolve,
   carry on.
 - **Verification.** Verify once, locally or on CI, whichever is faster
-  (`docs/prompts/implementer-discipline.md` §2). Three checks outside a touched crate's own set have gone red on main after a
-  merge of this program, so run each where it applies:
-  a new or moved reading of `Foot::seed`: `geom`'s slow census
-  (`cargo nextest run -p geom --lib --ignore-default-filter -E 'test(a_foots_seed_is_read_only_where)'`);
-  a new or changed refusal payload: `scripts/run-gates.sh`, which holds the
-  payload-rung sweep;
-  a decision that a Boolean, a tier or a certificate now asks, or asks more or
-  fewer times: `editor-core`'s parity rows
-  (`the_lanes_record_alike_at_the_nominal_interval`, slow set), at least
-  `boss_union`, `crossing_slots`, `die_pips`, `plate_param`, `kiss_carry`. List a local run and
+  (`docs/prompts/implementer-discipline.md` §2). Four checks outside a
+  touched crate's own set have gone red on main after a merge of this
+  program, so run each where it applies:
+  - a new or moved reading of `Foot::seed`: `geom`'s slow census
+    (`cargo nextest run -p geom --lib --ignore-default-filter -E 'test(a_foots_seed_is_read_only_where)'`);
+  - a new or changed refusal payload: `scripts/run-gates.sh`, which holds
+    the payload-rung sweep;
+  - a decision that a Boolean, a tier or a certificate now asks, or asks
+    more or fewer times, two sets of `editor-core`'s slow set, with
+    `RUST_MIN_STACK=8388608` as CI sets it: the parity rows
+    (`the_lanes_record_alike_at_the_nominal_interval`, at least
+    `boss_union`, `crossing_slots`, `die_pips`, `plate_param`,
+    `kiss_carry`), and the rows that drive a Boolean over a box
+    (`a_tilted_cut_is_read_through_the_door_interval`).
+
+  A search's probe that goes through `k_stats::decide` stands on the node
+  as a question of the body, over a box too (ERROR-DESIGN E6). List a local run and
   its head in the PR body; if you leave it to CI, wait for `gate ok` on
   your final head. A red that is main's own (reproduced on main's tree,
   or named by an open `work/` row) is not yours: name it and its row. If
