@@ -4243,4 +4243,58 @@ mod held_line {
             "{refusal:?}"
         );
     }
+
+    /// **A smooth edge's line is not asked whether it holds**: a chord across
+    /// a brick's top, both faces on one plane, whose line stands 0.45 to
+    /// 0.501 zeros from its vertices in that plane. It is described by where
+    /// it rests, on the carrier it has, whichever line a crossing would take.
+    /// Red where the line is picked before the crossing is read.
+    #[test]
+    fn a_smooth_edge_is_described_without_asking_its_line() {
+        let zero = band().zero();
+        let plain = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+        let mut body = brick::<Interval>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+        let top = plain
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                let mut ends = plain
+                    .proven_face(f)
+                    .edges()
+                    .into_iter()
+                    .flat_map(|e| e.ends);
+                ends.all(|v| at(&plain, v).z > 0.5)
+            })
+            .unwrap();
+        let halves: Vec<_> = plain
+            .proven_face(top)
+            .edges()
+            .into_iter()
+            .map(|e| e.half)
+            .collect();
+        let start = |h| body.get_half_edge(h).unwrap().start;
+        let (p, q) = (at(&body, start(halves[0])), at(&body, start(halves[2])));
+        let (line, len) = geom::Line::chord(p, q);
+        let across = line.dir.get().cross(Vec3::unit_z());
+        let off = Interval::from_bounds(0.45 * zero, 0.501 * zero);
+        let cap = body.get_face(top).unwrap().surface;
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::chart(cap),
+            carrier: geom::Curve3::Line(geom::Line {
+                origin: line.origin + across * off,
+                dir: line.dir,
+            }),
+            param_start: Interval::from_bounds(0.0, 0.0),
+            param_end: len,
+        };
+        let site = crate::euler::MefSite::Chords {
+            he1: halves[0],
+            he2: halves[2],
+        };
+        let made = body
+            .mef(site, spec, crate::euler::FaceSurface::Inherit, tol())
+            .unwrap();
+        let got = redescribe(&mut body, [made.edge]);
+        assert!(got.is_ok(), "{got:?}");
+    }
 }

@@ -3952,9 +3952,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
-        let draft =
-            geom_brep::IntersectionDraft::of(existing.as_ref(), (p0, p1), [surf1, surf2], band)
-                .map_err(|diag| DescribeRefusal::off_face(edge, diag))?;
+        let draft = geom_brep::EdgeDraft::of(existing.as_ref(), (p0, p1));
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(
             body,
@@ -3982,6 +3980,9 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             }
         })? {
             geom_brep::DihedralClass::Transverse => {
+                let draft = draft
+                    .crossing([surf1, surf2], band)
+                    .map_err(|diag| DescribeRefusal::off_face(edge, diag))?;
                 let carrier = draft.span().0.kind();
                 let drafted = crate::pcurves::seam_intersection(
                     body,
