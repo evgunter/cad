@@ -4108,3 +4108,19 @@ viewer run since 12-17. Briefs are on `ux/briefs`.
   this program's reds in it are the display budget row and rustdoc over the
   viewer's app half, now seven links and one dead method. Both are with the
   lanes above. Its other reds are the kernel's.
+
+**09:10Z. 9987 lands: the display budget table reads what the mesher answers
+now.** GREEN's row, taken by `ux/mate-implies-tight`. The nightly and every
+viewer PR had been red on it since 12-16. The cause is PR 9335, whose rule Ev
+approved, and the new answers are right. What it costs a die (up to 1.27
+times the triangles) is filed on TESSLANE. The lane ran the file's 12 tests;
+after that only comments changed, so I did not wait for the queued gate.
+
+- **Merged since the last entry**: 9991, which puts 21 of 9816's tests in the
+  slow set. One read over 1 s and could have turned any PR's gate red. Its
+  lane timed them after the merge, since its first timing read a wrong path.
+- **In review**: 9981, 9989, 9994 (the P1) and 9997. 9989's reviewer found a
+  fault on main that deletes a body: a second press on the product door that
+  lands on the frame which first draws the line above it is heard by
+  **Delete**. It is with 9997, which had found the cause: egui names a widget
+  by how many came before it.
