@@ -16,7 +16,7 @@ use super::net::{
     refused_vec, rv_add, widen,
 };
 use super::run::{
-    Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent, refinable,
+    Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
 };
 use crate::props::PropsError;
 use crate::props::bracket::{lo_or_refuse, mid, pt};
@@ -273,7 +273,7 @@ const INNER_INIT_PIECES: usize = 2;
 /// Cells per axis of the trimmed lane's AREA rule: up each column in
 /// `v`, and in `u` under each chord at most: its share of them across the
 /// trim region's `u` reach first, and the whole count under every chord
-/// where that share's area does not settle ([`area_settles`],
+/// where that share's area does not settle ([`area_settled`],
 /// [`chord_area_cuts`], [`chord_u_pieces`]).
 ///
 /// The rule under each chord is the rectangle lane's own cell rule
@@ -286,31 +286,29 @@ const INNER_INIT_PIECES: usize = 2;
 /// (it escalates the straddle).
 const CHORD_AREA_CELLS: usize = 64;
 
-/// **Whether an area reading settles the decision it serves**, so the
-/// face holds it and no finer read is wanted ([`HeldArea`]). The area is
-/// read for two things:
+/// **The share's area is enough**: `area`, the face's enclosure read at
+/// each chord's share of the `u` cells ([`chord_u_pieces`] at scale 1),
+/// is the answer the whole count's would be used for. The area is read
+/// for two things, and the share settles only where it gives both:
 ///
 /// - the extent gate's own decision ([`face_extent`], asked here at the
-///   lane's scalar, exactly as the accepting caller asks it). A reading
-///   the gate passes settles; one it refuses or escalates for good (an
-///   upper bound in the band, a sliver, a refused enclosure) settles too,
-///   since a finer sound enclosure of the same area answers the same; a
-///   straddle does not;
+///   lane's scalar, exactly as the accepting caller asks it): the share
+///   settles only where the gate accepts its enclosure, so a face the
+///   gate accepts at the whole count, as the layout of 64 cells a chord
+///   always read it, is never refused for the share;
 /// - the convergence meter's lever, the area's middle
 ///   ([`mean_boundary_displacement`](super::run::mean_boundary_displacement)):
-///   a reading the gate passes settles only where `hi ≤ 3·lo`, so its
-///   middle is within a factor 2 of the true area (`lo ≤ A ≤ hi`), and the
-///   meter reads the resolution within that factor.
+///   the share settles only where `hi ≤ 3·lo`, so its middle is within a
+///   factor 2 of the true area (`lo ≤ A ≤ hi`), and the meter reads the
+///   resolution within that factor. The whole count makes no such
+///   promise of its own; the factor bounds what the share may move it.
 ///
-/// PR 9425's review: a (2, 1) rational chart with weights 1 : 7 : 1 along
-/// `u` read `[−0.099, 1.347]` at the share, which the gate does not pass,
-/// and `[0.217, 0.722]` at 64 a chord.
-fn area_settles<T: Decide>(area: Interval, perimeter: f64, band: Band) -> bool {
-    match face_extent::<T>(area, perimeter, band) {
-        Ok(()) => area.hi() <= 3.0 * area.lo(),
-        Err(PropsError::Escalated { cause, .. }) => !refinable(&cause),
-        Err(_) => true,
-    }
+/// A share that misses either is read again at the whole count, and that
+/// reading is the level's ([`climb_area`]). PR 9425's review: a (2, 1) rational
+/// chart with weights 1 : 7 : 1 along `u` read `[−0.099, 1.347]` at the
+/// share, which the gate refuses, and `[0.217, 0.722]` at 64 a chord.
+fn area_settled<T: Decide>(area: Interval, perimeter: f64, band: Band) -> bool {
+    area.hi() <= 3.0 * area.lo() && face_extent::<T>(area, perimeter, band).is_ok()
 }
 
 /// A chart-space point bracket (`(u, v)`).
@@ -686,9 +684,8 @@ struct TrimCell {
     /// The chart-space radius of the wider of the two endpoint
     /// brackets — the vertex pad's lever.
     slack: f64,
-    /// Whether the cell is an iso edge's one exact chord, which no
-    /// refinement level splits: the area rule reads its cells the same
-    /// at every level ([`climb_area`]).
+    /// Whether the cell is an iso edge's one exact chord, which no level
+    /// of the area splits ([`climb_area`]).
     iso: bool,
 }
 
@@ -2349,7 +2346,7 @@ fn chord_area_cuts(lo: f64, hi: f64, knots: &[f64], pieces: usize) -> Vec<f64> {
 /// across a trim region `reach` wide at `scale`: `scale` times its
 /// share, rounded up, at least one and at most the whole count. The lane
 /// reads at scale 1, and at `∞` (the whole count under every chord) where
-/// that does not settle ([`area_settles`]). A reach that is not a positive number,
+/// that does not settle ([`area_settled`]). A reach that is not a positive number,
 /// or a share that is not a number, gives the chord the whole count.
 fn chord_u_pieces(width: f64, reach: f64, scale: f64) -> usize {
     if reach.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
@@ -2409,11 +2406,9 @@ fn chord_u_pieces(width: f64, reach: f64, scale: f64) -> usize {
 /// `CHORD_AREA_CELLS·k`; at `∞` it reads `CHORD_AREA_CELLS²·n`.
 /// It answers the cells it read, which the lane charges to the face's
 /// entry at [`w_trimmed_area`] each, whether every chord took the
-/// whole count (a larger scale reads the same cells), and the width the
-/// iso edges' chords contribute ([`TrimCell::iso`]), which no finer
-/// polygon re-reads, and the half-width of the `General` chords' `u`
-/// pads and trapezoid mismatches, the first-order part a finer polygon
-/// halves.
+/// whole count (a larger scale reads the same cells), and the half-width
+/// of the `General` chords' `u` pads and trapezoid mismatches, which a
+/// polygon of twice the pieces halves or better.
 #[allow(clippy::too_many_arguments)]
 fn chord_polygon_area<'g>(
     cell_reading: &dyn Fn(ParamRange, ParamRange) -> (Interval, f64, f64),
@@ -2422,7 +2417,7 @@ fn chord_polygon_area<'g>(
     kv_v: &KnotVector,
     cells: &[TrimCell],
     scale: f64,
-) -> (Interval, usize, bool, f64, f64) {
+) -> (Interval, usize, bool, f64) {
     let ku: Vec<f64> = kv_u.breakpoints().collect();
     let kvb: Vec<f64> = kv_v.breakpoints().collect();
     let v0 = kvb[0];
@@ -2435,7 +2430,6 @@ fn chord_polygon_area<'g>(
     let mut total = Interval::zero();
     let mut read = 0usize;
     let mut whole = true;
-    let mut iso_width = 0.0f64;
     let mut halved = 0.0f64;
     for c in cells {
         let ((ua, va), (ub, vb)) = (c.a, c.b);
@@ -2445,10 +2439,10 @@ fn chord_polygon_area<'g>(
         // `spanning`, not `min`/`max`: those drop a NaN end and would
         // mint the chord's window from the other end alone.
         let Some(span_u) = ParamRange::spanning(ua, ub) else {
-            return (Interval::refused(), read, whole, f64::NAN, f64::NAN);
+            return (Interval::refused(), read, whole, f64::NAN);
         };
         let Some(rise) = ParamRange::spanning(va, vb) else {
-            return (Interval::refused(), read, whole, f64::NAN, f64::NAN);
+            return (Interval::refused(), read, whole, f64::NAN);
         };
         let slope = (vb - va) / (ub - ua);
         // `ℓ` is affine, so over a cut inside the chord's own `u` range it
@@ -2459,6 +2453,7 @@ fn chord_polygon_area<'g>(
         // there refuses.
         let ell = |u: f64| (va + (u - ua) * slope).clamp(rise.start(), rise.end());
         let mut chord = Interval::zero();
+        let mut u_pads = 0.0f64;
         let pieces_u = chord_u_pieces(span_u.end() - span_u.start(), reach_u, scale);
         whole &= pieces_u == CHORD_AREA_CELLS;
         for w in chord_area_cuts(span_u.start(), span_u.end(), &ku, pieces_u).windows(2) {
@@ -2467,13 +2462,13 @@ fn chord_polygon_area<'g>(
             // not (an infinite end cuts to NaN) names no region, and the
             // area refuses.
             let Some(sub) = ParamRange::new(p, q) else {
-                return (Interval::refused(), read, whole, f64::NAN, f64::NAN);
+                return (Interval::refused(), read, whole, f64::NAN);
             };
             let hu = q - p;
             let um = geom::mid_param(p, q);
             let top = ell(um);
             let Some(column) = ParamRange::spanning(v0, top) else {
-                return (Interval::refused(), read, whole, f64::NAN, f64::NAN);
+                return (Interval::refused(), read, whole, f64::NAN);
             };
             // The COLUMN under this sub-chord's midpoint, cell by cell
             // — and each cell's pad is the rectangle lane's own,
@@ -2489,7 +2484,7 @@ fn chord_polygon_area<'g>(
             {
                 let (c0, c1) = (wc[0], wc[1]);
                 let Some(cell_v) = ParamRange::new(c0, c1) else {
-                    return (Interval::refused(), read, whole, f64::NAN, f64::NAN);
+                    return (Interval::refused(), read, whole, f64::NAN);
                 };
                 let hv = c1 - c0;
                 let vm = geom::mid_param(c0, c1);
@@ -2498,9 +2493,7 @@ fn chord_polygon_area<'g>(
                 let mean = widen(g_at(vm), 0.5 * hu * cell_gu + 0.5 * hv * cell_gv)
                     .clamped_to(lo_or_refuse(cell_g), certified_hi(cell_g));
                 col = col + (pt(c1) - pt(c0)) * mean;
-                if !c.iso {
-                    halved += 0.5 * hu * cell_gu * hv * hu;
-                }
+                u_pads += 0.5 * hu * cell_gu * hv * hu;
             }
             if top < v0 {
                 col = -col;
@@ -2513,22 +2506,22 @@ fn chord_polygon_area<'g>(
             // the constant term of `g` integrating to zero against
             // `∫(u − u_m) du`.
             let Some(band) = ParamRange::spanning(ell(p), ell(q)) else {
-                return (Interval::refused(), read, whole, f64::NAN, f64::NAN);
+                return (Interval::refused(), read, whole, f64::NAN);
             };
             let (band_g, _, _) = cell_reading(sub, band);
             read += 1;
             let mismatch = 0.125 * slope.abs() * hu.powi(2) * band_g.width();
-            if !c.iso {
-                halved += mismatch;
-            }
+            u_pads += mismatch;
             chord = chord + widen((pt(q) - pt(p)) * col, mismatch);
         }
-        if c.iso {
-            iso_width += chord.width();
+        if !c.iso {
+            // Summed before each cell's clamp to its own hull, so the
+            // pads can pass what the chord reads.
+            halved += u_pads.min(0.5 * chord.width());
         }
         total = total + if ub > ua { chord } else { -chord };
     }
-    (-total, read, whole, iso_width, halved)
+    (-total, read, whole, halved)
 }
 
 /// The chart box every global hull below is taken over: the hull of
@@ -2911,6 +2904,8 @@ struct Polygon {
     lune_g: f64,
     /// `Σ w²·|ℓ′|` over the exact rule's midpoint crossing cuts.
     sliver: f64,
+    /// The `General` chords' part of `sliver`.
+    arc_sliver: f64,
     /// The shoelace's signed area, whose sign is the winding.
     winding: f64,
 }
@@ -2959,7 +2954,8 @@ impl Polygon {
             .zip(&edge_len)
             .map(|(c, l)| l * c.env.mag())
             .sum();
-        let (mut lune_f, mut lune_g, mut vertex_pad, mut sliver) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        let (mut lune_f, mut lune_g, mut vertex_pad) = (0.0f64, 0.0f64, 0.0f64);
+        let (mut sliver, mut arc_sliver) = (0.0f64, 0.0f64);
         for c in &cells {
             let chord_len = ((c.b.0 - c.a.0).powi(2) + (c.b.1 - c.a.1).powi(2)).sqrt();
             // The chord polygon's vertices are the endpoint brackets'
@@ -2971,6 +2967,9 @@ impl Polygon {
                 Chord::of(c).and_then(|chord| chord.cuts(ubreaks, vbreaks, 1, crossing))
             {
                 sliver += cut.sliver;
+                if !c.iso {
+                    arc_sliver += cut.sliver;
+                }
             }
             let Some((bu, bv)) = c.hull else {
                 continue;
@@ -2993,6 +2992,7 @@ impl Polygon {
             lune_f,
             lune_g,
             sliver,
+            arc_sliver,
             winding,
         })
     }
@@ -3014,30 +3014,21 @@ struct AreaRule<'a> {
 impl AreaRule<'_> {
     /// **One reading of the face's area on `poly`**: at each chord's
     /// share of the `u` cells, then at the whole count where the share
-    /// does not settle ([`area_settles`]), each read charged
-    /// ([`Run::charge_entry`]). Returns the area, what a finer polygon
-    /// can remove of it ([`Removable`]), and the work spent. The
-    /// upper bound is the whole half-width less the iso edges' chords' rule
-    /// cells ([`TrimCell::iso`]): a level never splits an iso chord, and
-    /// its `v` cells are [`CHORD_AREA_CELLS`] at every level. Its `u`
-    /// cells are too wherever the bound is read: the bound only matters
-    /// on a reading that did not settle, and that reading is the whole
-    /// count's (or a share that already gave every chord the whole
-    /// count), never a share whose cells move with the polygon's reach.
-    /// Every other part (the
-    /// `General` chords' cells, lunes, slivers, vertex connectors,
-    /// closure gaps, the boundary's envelope) is counted as removable,
-    /// whether or not a level removes it.
+    /// does not settle ([`area_settled`]), each read charged
+    /// ([`Run::charge_entry`]). Returns the area, the part of its
+    /// half-width a level halves (the `General` chords' `u` pads and
+    /// mismatches, their lunes and their crossing slivers), and the
+    /// work spent.
     fn read<T: Decide>(
         &self,
         run: &mut Run<'_>,
         poly: &Polygon,
         band: Band,
-    ) -> (Interval, Removable, usize) {
+    ) -> (Interval, f64, usize) {
         let mut scale = 1.0;
         let mut spent = 0usize;
         loop {
-            let (raw, read, whole, iso_width, halved) = match self.chart {
+            let (raw, read, whole, u_pads) = match self.chart {
                 Chart::Polynomial(c) => {
                     let (su, sv) = (c.su.as_ref(), c.sv.as_ref());
                     let (suu, suv, svv) = (c.suu.as_ref(), c.suv.as_ref(), c.svv.as_ref());
@@ -3072,78 +3063,92 @@ impl AreaRule<'_> {
                     + poly.gap_u * self.col_g * self.v_reach
                     + poly.boundary_defect,
             );
-            if whole || scale.is_infinite() || area_settles::<T>(area, poly.perimeter, band) {
-                // Everything but the iso chords' cells, shaved by a few
-                // ulps so the sum's rounding never makes it an under-bound.
-                let fixed = iso_width * (1.0 - 64.0 * f64::EPSILON);
-                let all_but_iso = (0.5 * (area.width() - fixed)).max(0.0);
-                // The `u` pads are summed before the cell's clamp to its
-                // own hull, so their sum can pass what the cells read.
-                let removable = Removable {
-                    all_but_iso,
-                    halved: (halved + poly.lune_g + poly.sliver * self.sup_g).min(all_but_iso),
-                };
-                return (area, removable, spent);
+            if whole || scale.is_infinite() || area_settled::<T>(area, poly.perimeter, band) {
+                let halved = u_pads + poly.lune_g + poly.arc_sliver * self.sup_g;
+                return (area, halved, spent);
             }
             scale = f64::INFINITY;
         }
     }
 }
 
-/// **What a finer polygon can take off a reading's half-width**, two
-/// ways ([`climb_area`] reads each on its own arm).
-#[derive(Clone, Copy, Debug)]
-struct Removable {
-    /// An upper bound: everything but the iso chords' rule cells.
-    all_but_iso: f64,
-    /// The part a level halves: the `General` chords' `u` pads and
-    /// trapezoid mismatches, their lunes and their crossing slivers, at
-    /// most [`Removable::all_but_iso`]. Not an upper bound: the `General` chords' `v` pads read hulls over
-    /// their `u` cells, which narrow when a level splits those.
-    halved: f64,
+/// **Whether `area` is narrow enough for the one decision it serves**,
+/// the convergence meter's lever: `hi ≤ 3·lo` puts its middle within a
+/// factor 2 of the true area ([`area_settled`]). A refused enclosure is
+/// not.
+fn lever_met(area: Interval) -> bool {
+    certified_hi(area) <= 3.0 * lo_or_refuse(area)
 }
 
-/// **The most a finer polygon can narrow `area` to**: the enclosure
-/// with `by_polygon` (the half-width the polygon pays, its lunes and
-/// crossing slivers) taken off each side, met at the middle where that
-/// is all of it. A level reads the same rule cells and the same closure
-/// and vertex pads, so no level reads narrower than this.
-fn without(area: Interval, by_polygon: f64) -> Interval {
-    let (lo, hi) = (area.lo() + by_polygon, area.hi() - by_polygon);
-    if lo <= hi {
-        Interval::from_bounds(lo, hi)
-    } else {
-        Interval::point(0.5 * (area.lo() + area.hi()))
-    }
+/// **Whether `area` could meet the lever with `halved`, the half-width a
+/// level halves, taken off.** The two readings hold one true area but not
+/// one middle: the part taken off can come wholly off the low end, which
+/// is where it helps `hi ≤ 3·lo` most, so the best reading left is
+/// `[lo + 2·halved, hi]`. Taking it off both ends alike would decline a
+/// level that raises the low end alone.
+fn lever_in_reach(area: Interval, halved: f64) -> bool {
+    certified_hi(area) <= 3.0 * (lo_or_refuse(area) + 2.0 * halved)
+}
+
+/// **What building the polygon of `cells` costs**, in the question's unit
+/// ([`super::run::KERNEL_QUESTION_WORK`]): [`bezier_blocks`] inserts an
+/// image's cuts one at a time, each rewriting the net so far, so an
+/// image of `n` blocks costs `n²`, and an iso chord one.
+fn polygon_build_work(cells: &[TrimCell]) -> usize {
+    cells
+        .chunk_by(|a, b| a.edge == b.edge)
+        .map(|image| image.len().saturating_mul(image.len()))
+        .fold(0, usize::saturating_add)
+}
+
+/// The pieces an image is cut into at `level` of the area, where that is
+/// a count.
+fn level_pieces(level: usize) -> Option<usize> {
+    let doublings = u32::try_from(level).ok()?;
+    (doublings < IMAGE_INIT_PIECES.leading_zeros()).then(|| IMAGE_INIT_PIECES << doublings)
 }
 
 /// **The face's area, refined against the decision it serves**
-/// ([`area_settles`]) and then held ([`HeldArea`]).
+/// ([`lever_met`]) and then held ([`HeldArea`]).
+///
+/// **The decision is the convergence meter's.** A walk reads a face's
+/// area through its middle, the lever its flux width is metered over
+/// ([`mean_boundary_displacement`](super::run::mean_boundary_displacement)),
+/// and accepts no round, so it never asks the extent gate
+/// (`work/quad/no-walk-asks-the-face-extent-gate.md`). Where a caller
+/// does accept one, the gate reads the area as held
+/// ([`AreaRounds::Held`]).
 ///
 /// A face that holds a settled area reads nothing. Otherwise the call
 /// reads the level after the one held (level 0 where none is), each
-/// level the polygon at `IMAGE_INIT_PIECES · 2^level` pieces an image,
-/// the rounds' own lever: the entering round's polygon where the two
-/// agree. It climbs only while the reading does not settle and a finer
-/// polygon could settle it ([`without`]), asked two ways:
+/// level the polygon at [`level_pieces`] pieces an image, the rounds' own
+/// lever: the entering round's polygon where the two agree. It goes on
+/// to the next level where all of these hold:
 ///
-/// - where the extent gate refuses the reading, on the upper bound of
-///   what a level removes ([`Removable::all_but_iso`]): declining a
-///   level there ends in the gate's refusal of the face, so a level is
-///   declined only where none could pass it;
-/// - where the gate passes and only the meter lever's `hi ≤ 3·lo` misses,
-///   on the part a level halves ([`Removable::halved`]): declining a
-///   level there costs only width, since the caller is answered the
-///   reading as it stands, a sound enclosure that carries its own width.
-///   A close case can decline a level that would have settled.
+/// - the lever is not met;
+/// - it is in reach of the part a level halves ([`lever_in_reach`]). The
+///   rest (the iso chords' cells, the `v` cells, the vertex connectors,
+///   the closure gaps, the envelope) stands at about its width at every
+///   level, and where it alone misses the lever no level is taken. A
+///   level can narrow it a little (a hull is read over a smaller cell),
+///   so a close case can decline a level that would have met the lever.
+///   That costs width and never soundness: the caller is answered the
+///   reading as it stands, which carries its own width;
+/// - the next level's piece count is one, and the call's budget admits
+///   that level's estimate, twice this one's reads and four times its
+///   polygon's build.
 ///
-/// A reading declined either way is held as settled, so no later window
-/// climbs it again: "settled" then means a level cannot improve it for
-/// its decision, not that the decision passed. It also stops where the call's
-/// budget does not admit twice the level's work, the next level's
-/// estimate; the first level read runs whatever it costs, as a call's
-/// first round does. What a resuming caller spends on it next
-/// ([`Run::hold`]) is nothing once it settles, and that estimate before.
+/// A reading the lever ends is held as settled, so no later window
+/// climbs it again: "settled" says no level is worth taking, not that
+/// the lever is met. One the budget ends goes on in a later window.
+///
+/// **Every level charges the call** ([`Run::charge_entry`]): its reads,
+/// and the build of a polygon the round did not already have
+/// ([`polygon_build_work`]), which grows with the level whatever the
+/// chords are, so the budget ends every climb. The first level read runs
+/// whatever it costs, as a call's first round does. What a resuming
+/// caller spends on it next ([`Run::hold`]) is nothing once it settles,
+/// and that estimate before.
 fn climb_area<T: Decide>(
     run: &mut Run<'_>,
     rule: &AreaRule<'_>,
@@ -3157,45 +3162,38 @@ fn climb_area<T: Decide>(
         return Ok(face);
     }
     let mut level = held.map_or(0, |face| face.level + 1);
+    let mut m = IMAGE_INIT_PIECES << level;
     loop {
-        let m = u32::try_from(level)
-            .ok()
-            .and_then(|level| 1usize.checked_shl(level))
-            .and_then(|scale| scale.checked_mul(IMAGE_INIT_PIECES));
         let owned;
-        let poly = match m {
-            Some(m) if m == entering_m => entering,
-            Some(m) => {
-                owned = polygon(m)?;
-                &owned
-            }
-            None => unreachable!("the budget ends the climb before its piece count overflows"),
-        };
-        let (area, removable, spent) = rule.read::<T>(run, poly, band);
-        let decided = area_settles::<T>(area, poly.perimeter, band);
-        // The gate arm (the extent gate refuses this reading) declines a
-        // level only on the upper bound, since declining there refuses
-        // the face; the meter arm (the gate passes, `hi > 3·lo`) on the
-        // part a level halves, since declining there costs only width.
-        let by_polygon = if face_extent::<T>(area, poly.perimeter, band).is_ok() {
-            removable.halved
+        let poly = if m == entering_m {
+            entering
         } else {
-            removable.all_but_iso
+            owned = polygon(m)?;
+            run.charge_entry(polygon_build_work(&owned.cells));
+            &owned
         };
-        let settled =
-            decided || !area_settles::<T>(without(area, by_polygon), poly.perimeter, band);
+        let (area, halved, spent) = rule.read::<T>(run, poly, band);
+        let finer =
+            level_pieces(level + 1).filter(|_| !lever_met(area) && lever_in_reach(area, halved));
         let face = HeldArea {
             area,
             perimeter: poly.perimeter,
             level,
-            settled,
+            settled: finer.is_none(),
         };
-        let next = spent.saturating_mul(2);
-        if settled || !run.admits(next) {
-            run.hold(face, if settled { 0 } else { next });
+        let Some(pieces) = finer else {
+            run.hold(face, 0);
+            return Ok(face);
+        };
+        let next = spent
+            .saturating_mul(2)
+            .saturating_add(polygon_build_work(&poly.cells).saturating_mul(4));
+        if !run.admits(next) {
+            run.hold(face, next);
             return Ok(face);
         }
         level += 1;
+        m = pieces;
     }
 }
 
@@ -3523,7 +3521,13 @@ mod tests {
                 })
                 .sum();
             let (share, whole, _) = at(held.level);
-            let spent = |last: usize| round_0 + (below + last) * w;
+            // Level 0 is round 0's own polygon; each later one is built.
+            let built: usize = (1..=held.level)
+                .map(|level| {
+                    polygon_build_work(&trim_cells(&chords, IMAGE_INIT_PIECES << level).unwrap())
+                })
+                .sum();
+            let spent = |last: usize| round_0 + built + (below + last) * w;
             assert!(
                 out.spent == spent(share) || out.spent == spent(share + whole),
                 "{label}: the call spent {} against round 0's {round_0}, {below} cells below \
@@ -4338,6 +4342,15 @@ mod tests {
                                 ordinary face, got {e:?}"
                     )
                 });
+                // Every level re-reads the area at twice the last one's
+                // work or more; none pays on these faces, the (3, 2) and
+                // (3, 3) `second` ones among them, whose lever misses.
+                let held = out.held.expect("the trimmed lane holds its area");
+                assert_eq!(
+                    (held.level, held.settled),
+                    (0, true),
+                    "Q8 ({pu},{pv}) {label}: {held:?}"
+                );
                 let b = bounds_of(&out);
                 assert!(
                     b.area.lo() > 0.0,
@@ -5684,7 +5697,11 @@ mod tests {
     ///   advance and no piece holding it is certified one-way;
     /// - two interior image knots `4e-16` apart;
     /// - an image span `1e-7` of its domain long;
-    /// - a face `10 µm` on a side.
+    /// - a face sized from the run's band: its mean width, area over
+    ///   boundary (`0.156·s`), is twice the band's upper edge;
+    /// - a face `10 µm` on a side, `1.56 µm` in mean width: where the
+    ///   band holds that width (ε `1e-6`) the extent gate escalates it,
+    ///   the size refusal the gate exists for, and elsewhere it certifies.
     #[test]
     fn a_straight_image_certifies_whatever_its_parametrisation_or_size() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -5700,7 +5717,9 @@ mod tests {
             knots.extend([1.0; 4]);
             knots
         };
-        let rows: [(&str, f64, Vec<f64>, Vec<f64>); 4] = [
+        // Area over boundary of the unit row's trapezoid.
+        let mean_width = 0.5 / (2.0 + 1.04f64.sqrt());
+        let rows: [(&str, f64, Vec<f64>, Vec<f64>); 5] = [
             ("from rest", 0.027, clamped(&[]), vec![0.0, 0.0, 0.5, 1.0]),
             (
                 "knots 4e-16 apart",
@@ -5713,6 +5732,12 @@ mod tests {
                 0.027,
                 clamped(&[0.3, 0.3 + 1e-7]),
                 greville(&clamped(&[0.3, 0.3 + 1e-7])),
+            ),
+            (
+                "a face twice the band wide",
+                2.0 * band.escalate() / mean_width,
+                clamped(&[0.25, 0.5, 0.75]),
+                greville(&clamped(&[0.25, 0.5, 0.75])),
             ),
             (
                 "a 10 µm face",
@@ -5759,14 +5784,248 @@ mod tests {
                 None,
                 &mut to_target(eps),
             );
+            if s * mean_width < band.escalate() {
+                assert!(
+                    matches!(
+                        &out,
+                        Err(PropsError::Escalated {
+                            check: crate::props::PropsCheck::Extent,
+                            ..
+                        })
+                    ),
+                    "{label}: a mean width of {} m in the band {band:?}: {out:?}",
+                    s * mean_width
+                );
+                continue;
+            }
             let b = met(out).unwrap_or_else(|e| panic!("{label}: {e:?}"));
             encloses(b.area, 0.5 * s * s, &format!("{label} area"));
             encloses(b.flux, 0.25 * s * s, &format!("{label} flux"));
         }
     }
 
-    /// **The area is the face's, not the window's.** On the (2, 2)
-    /// `1 : 40 : 1` rational face, whose area climbs past round 0's
+    /// The flat unit chart `S = (u, v, ½)`.
+    fn flat_unit() -> (KnotVector, Vec<RVec3>) {
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = (0..2)
+            .flat_map(|i| (0..2).map(move |j| [pt(f64::from(i)), pt(f64::from(j)), pt(0.5)]))
+            .collect();
+        (kv, control)
+    }
+
+    /// A straight cubic image from `a` to `b`.
+    fn straight_cubic(a: (f64, f64), b: (f64, f64), env: f64) -> TrimChord {
+        let at = |t: f64| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+        general(&[a, at(1.0 / 3.0), at(2.0 / 3.0), b], env)
+    }
+
+    /// `chord` with an envelope of half-width `env`.
+    fn enveloped(chord: TrimChord, env: f64) -> TrimChord {
+        TrimChord {
+            env: pt(env),
+            ..chord
+        }
+    }
+
+    /// `chords` on [`flat_unit`] as a walk reads them: no round accepted.
+    fn walked(chords: &[TrimChord], window: RoundWindow, held: Option<HeldArea>) -> LaneRun {
+        let (kv, control) = flat_unit();
+        let net = patch(&kv, &kv, &control, &[1.0; 4]);
+        let band = Band::linear(Tol::witness()).unwrap();
+        trimmed_patch_face_rounds::<f64>(&net, chords, band, window, held, &mut |_, _| Ok(false))
+            .unwrap_or_else(|e| panic!("a closed walk on a flat chart reads: {e:?}"))
+    }
+
+    /// **An area no level narrows is read once.** Four faces of the flat
+    /// unit chart whose area misses the meter's lever on width that a
+    /// finer polygon leaves alone (an envelope, iso chords), each read as
+    /// a walk reads it. Each holds level 0's area, settled, for no more
+    /// work than one reading took before the area had levels:
+    ///
+    /// - a loop of vertical iso chords, no `u` extent;
+    /// - the same with one edge a straight vertical cubic image;
+    /// - a face `1e-4` wide with a vertical image;
+    /// - the same with that image slanted by `1e-5`.
+    #[test]
+    fn an_area_no_level_narrows_is_read_once() {
+        let w = 1e-4;
+        let vertical = |edge: TrimChord| {
+            vec![
+                iso((0.0, 0.0), (0.0, 0.5)),
+                iso((0.0, 0.5), (0.0, 1.0)),
+                edge,
+            ]
+        };
+        let thin = |top: f64| {
+            vec![
+                enveloped(iso((0.0, 0.0), (w, 0.0)), w),
+                straight_cubic((w, 0.0), (top, 1.0), w),
+                enveloped(iso((top, 1.0), (0.0, 1.0)), w),
+                enveloped(iso((0.0, 1.0), (0.0, 0.0)), w),
+            ]
+        };
+        let faces = [
+            (
+                "iso only",
+                vertical(enveloped(iso((0.0, 1.0), (0.0, 0.0)), 1e-3)),
+                0.0,
+                1_560,
+            ),
+            (
+                "a vertical image, no extent",
+                vertical(straight_cubic((0.0, 1.0), (0.0, 0.0), 1e-3)),
+                0.0,
+                5_200,
+            ),
+            ("a vertical image", thin(w), w, 73_304),
+            ("a slanted image", thin(1.1 * w), 1.05 * w, 681_608),
+        ];
+        for (label, chords, area, ceiling) in faces {
+            let run = walked(
+                &chords,
+                RoundWindow {
+                    first: 0,
+                    last: 0,
+                    budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                },
+                None,
+            );
+            encloses(run.bounds.area, area, label);
+            let held = run.held.expect("the trimmed lane holds its area");
+            assert_eq!((held.level, held.settled), (0, true), "{label}: {held:?}");
+            assert!(run.spent <= ceiling, "{label}: spent {}", run.spent);
+        }
+    }
+
+    /// **Every call ends within its budget, whatever the face.** Thin and
+    /// ordinary faces of the flat unit chart, their widths, envelopes and
+    /// slants drawn over many decades from a fixed seed, their far edge an
+    /// iso chord, a straight cubic image or a bowed one. Each is read at
+    /// a budget of nothing, whose one round and one level are the least a
+    /// call reads, and then resumed over a budget: a call spends at most
+    /// the more of the two, the area it answers holds the face's own, and
+    /// once an area is settled a resumed call reads none.
+    #[test]
+    fn every_call_ends_within_its_budget() {
+        const BUDGET: usize = 500_000;
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut draw = |lo: f64, hi: f64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            #[allow(clippy::cast_precision_loss)]
+            let unit = (state >> 11) as f64 / (1u64 << 53) as f64;
+            lo + (hi - lo) * unit
+        };
+        for case in 0..24 {
+            let w = 10f64.powf(draw(-9.0, -0.3));
+            let env = 10f64.powf(draw(-9.0, -1.0));
+            let slant = [0.0, 10f64.powf(draw(-9.0, 0.0))][case % 2];
+            let top = w * (1.0 + slant * 0.5);
+            let bow = 0.4 * draw(0.0, 1.0);
+            // The far edge, and the area between it and `u = 0`.
+            let (far, area) = match case % 3 {
+                0 => (enveloped(iso((w, 0.0), (w, 1.0)), env), w),
+                1 => (straight_cubic((w, 0.0), (top, 1.0), env), 0.5 * (w + top)),
+                _ => {
+                    let mid = 0.5 * (w + top) + bow * w;
+                    (
+                        general(&[(w, 0.0), (mid, 0.5), (top, 1.0)], env),
+                        (w + mid + top) / 3.0,
+                    )
+                }
+            };
+            let end = if case % 3 == 0 { w } else { top };
+            let chords = vec![
+                enveloped(iso((0.0, 0.0), (w, 0.0)), env),
+                far,
+                enveloped(iso((end, 1.0), (0.0, 1.0)), env),
+                enveloped(iso((0.0, 1.0), (0.0, 0.0)), env),
+            ];
+            let label = format!("case {case}: w {w:e}, env {env:e}, top {top:e}, bow {bow}");
+            let window = |first: usize, budget: usize| RoundWindow {
+                first,
+                last: first,
+                budget,
+            };
+            let least = walked(&chords, window(0, 0), None).spent;
+            let mut held = None;
+            for round in 0..3 {
+                let run = walked(&chords, window(round, BUDGET), held);
+                encloses(run.bounds.area, area, &label);
+                let floor = walked(&chords, window(round, 0), held).spent;
+                assert!(
+                    run.spent <= BUDGET.max(floor),
+                    "{label}: round {round} spent {} of {BUDGET}, at least {floor} (level 0: \
+                     {least}), holding {held:?}",
+                    run.spent
+                );
+                let now = run.held.expect("the trimmed lane holds its area");
+                if let Some(before) = held.filter(|before: &HeldArea| before.settled) {
+                    assert_eq!(now.level, before.level, "{label}");
+                }
+                held = Some(now);
+            }
+        }
+        // A rational chart whose area climbs, at budgets that end the
+        // climb at each level it reaches.
+        let chart = curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 7.0, 1.0][i]);
+        let (ku, kvv, control) = net_of(&chart);
+        let net = patch(&ku, &kvv, &control, &chart.weights);
+        let chords = vec![
+            iso((0.0, 0.3), (1.0, 0.3)),
+            iso((1.0, 0.3), (1.0, 0.8)),
+            general(&[(1.0, 0.8), (0.5, 0.95), (0.0, 0.85)], 0.0),
+            iso((0.0, 0.85), (0.0, 0.3)),
+        ];
+        let read = |budget: usize| {
+            trimmed_patch_face_rounds::<f64>(
+                &net,
+                &chords,
+                Band::linear(Tol::witness()).unwrap(),
+                RoundWindow {
+                    first: 0,
+                    last: 0,
+                    budget,
+                },
+                None,
+                &mut |_, _| Ok(false),
+            )
+            .unwrap()
+        };
+        let least = read(0).spent;
+        let levels: Vec<usize> = [1usize << 20, 1 << 22, 1 << 23]
+            .into_iter()
+            .map(|budget| {
+                let run = read(budget);
+                assert!(
+                    run.spent <= budget.max(least),
+                    "spent {} of {budget}, at least {least}",
+                    run.spent
+                );
+                run.held.expect("the trimmed lane holds its area").level
+            })
+            .collect();
+        assert_eq!(levels, [0, 1, 2], "a larger budget climbs further");
+    }
+
+    /// **A level can raise the low end alone.** `[1, 5]` misses the lever
+    /// `hi ≤ 3·lo`. With a half-width of 0.4 taken off, a finer reading can
+    /// be `[1.8, 5]`, which meets it, so a level is worth taking; taken
+    /// off both ends alike it would read `[1.4, 4.6]`, which does not.
+    #[test]
+    fn a_level_is_worth_taking_where_it_could_raise_the_low_end_alone() {
+        let area = Interval::from_bounds(1.0, 5.0);
+        assert!(!lever_met(area));
+        assert!(!lever_met(Interval::from_bounds(1.4, 4.6)));
+        assert!(lever_met(Interval::from_bounds(1.8, 5.0)));
+        assert!(lever_in_reach(area, 0.4));
+        assert!(!lever_in_reach(area, 0.3));
+        assert!(!lever_met(Interval::refused()) && !lever_in_reach(Interval::refused(), 1.0));
+    }
+
+    /// **The area is the face's, not the window's.** On the (2, 1)
+    /// `1 : 7 : 1` rational face, whose area climbs past round 0's
     /// polygon to settle, a call over the whole schedule and a one-round
     /// window at round 3 read the same area to the bit, and a window
     /// handed the schedule's held area reads it again and spends nothing
@@ -5775,14 +6034,14 @@ mod tests {
     /// schedule's too.
     #[test]
     fn the_area_is_the_faces_not_the_windows() {
-        let chart = curved_rational((2, 2), (&[], &[0.4]), &|i, _| [1.0, 40.0, 1.0][i]);
+        let chart = curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 7.0, 1.0][i]);
         let (ku, kvv, control) = net_of(&chart);
         let net = patch(&ku, &kvv, &control, &chart.weights);
         let chords = vec![
-            iso((0.0, 0.0), (1.0, 0.0)),
-            iso((1.0, 0.0), (1.0, 0.8)),
+            iso((0.0, 0.3), (1.0, 0.3)),
+            iso((1.0, 0.3), (1.0, 0.8)),
             general(&[(1.0, 0.8), (0.5, 0.95), (0.0, 0.85)], 0.0),
-            iso((0.0, 0.85), (0.0, 0.0)),
+            iso((0.0, 0.85), (0.0, 0.3)),
         ];
         let band = Band::linear(Tol::witness()).unwrap();
         let call = |window: RoundWindow, held: Option<HeldArea>| {
@@ -5802,7 +6061,10 @@ mod tests {
             None,
         );
         let held = schedule.held.expect("the trimmed lane holds its area");
-        assert!(held.settled, "the schedule's area settles: {held:?}");
+        assert!(
+            held.settled && held.level > 0,
+            "the schedule's area climbs, and settles: {held:?}"
+        );
         let window = RoundWindow::at(3).within(budget);
         let fresh = call(window, None);
         let resumed = call(window, Some(held));
@@ -6246,10 +6508,11 @@ mod tests {
     /// area hold the module's Gauss–Legendre reference ([`reference::region`],
     /// read at two subdivisions, their drift added to the slack). No run
     /// refuses. The `1 : 10⁻⁶ : 1` chart's descending and near-the-top
-    /// runs, which refused as not monotone while that predicate stood,
-    /// now enclose the reference and end at the lane's floor after round
-    /// 0, their area read once and held. Every other run reads all
-    /// five rounds.
+    /// runs, which the lane refused while a trim piece had to be shown
+    /// monotone over its chord, enclose the reference and end at the
+    /// lane's floor after round 0: each later round reads wider, so round
+    /// 0 is their narrowest answer. Every other run reads all five
+    /// rounds.
     #[test]
     fn the_rational_arm_holds_the_reference_across_charts_and_regions() {
         let charts: [(&str, reference::Chart); 5] = [
@@ -6358,25 +6621,28 @@ mod tests {
         }
         assert!(escapes.is_empty(), "{escapes:#?}");
         assert!(refused.is_empty(), "the runs that refuse: {refused:?}");
-        // The 1 : 10⁻⁶ : 1 chart's descending and near-the-top regions end
-        // at the lane's floor after round 0, which holds the reference:
-        // the part of round 0's flux width a later round removes is under
-        // the floor's share. Their area is read at level 0 and held, since
-        // no finer polygon could settle it.
-        let walled: Vec<&str> = short
+        // The 1 : 10⁻⁶ : 1 chart's descending and near-the-top regions, two
+        // runs the lane used to refuse, so no earlier width stands beside
+        // these. Round 0 reads flux widths of 4843 and 3412, against
+        // fluxes of 0.225 and 0.141, nearly all of it width no round
+        // removes (the rule's remainder is 0.12 and 0.27 of it), so the
+        // lane stops at its floor. It holds round 0 because later rounds
+        // are wider: read alone, rounds 1 to 4 widen to 67708 and 58171
+        // (`work/quad/a-rational-chart-whose-weight-falls-to-a-millionth-encloses-its-flux-thousands-wide.md`).
+        let floored: Vec<&str> = short
             .iter()
             .filter(|(_, read, end)| *read >= 1 && *end == Some(LaneEnd::Floor))
             .map(|(label, ..)| label.as_str())
             .collect();
         assert_eq!(
-            walled,
+            floored,
             [
                 "(2,2) 1:1e-6:1 / descending",
                 "(2,2) 1:1e-6:1 / near the top"
             ],
             "every other run reads rounds 0–4: {short:?}"
         );
-        assert_eq!(walled.len(), short.len(), "{short:?}");
+        assert_eq!(floored.len(), short.len(), "{short:?}");
     }
 
     /// **The rational arm's flux narrows at third order.** On
@@ -6810,7 +7076,9 @@ mod tests {
     /// sphere's pole). Each round's flux and area hold the module's
     /// Gauss–Legendre reference ([`reference::region`], read at two
     /// subdivisions, their drift added to the slack). A run that refuses
-    /// refuses typed, and which runs refuse is pinned.
+    /// refuses typed, and which runs refuse is pinned. So is each run's
+    /// area work, by the level it holds: every face but one reads its
+    /// area once.
     #[test]
     fn the_composite_inner_arm_holds_the_reference_across_charts_and_regions() {
         let near = [1.0, 1.0, 1.0f64.next_up()];
@@ -6846,6 +7114,7 @@ mod tests {
         ];
         let mut escapes = Vec::new();
         let mut refused = Vec::new();
+        let mut climbed = Vec::new();
         for (cn, chart) in &charts {
             let (ku, kvv, control) = net_of(chart);
             let net = patch(&ku, &kvv, &control, &chart.weights);
@@ -6902,7 +7171,12 @@ mod tests {
                 );
                 let label = format!("{cn} / {rn}");
                 match run {
-                    Ok(_) => {}
+                    Ok(run) => {
+                        let held = run.held.expect("the trimmed lane holds its area");
+                        if held.level > 0 || !held.settled {
+                            climbed.push((label.clone(), held));
+                        }
+                    }
                     Err(PropsError::QuadratureUnsupported { what }) => {
                         refused.push((label.clone(), what));
                     }
@@ -6925,6 +7199,17 @@ mod tests {
         assert!(escapes.is_empty(), "{escapes:#?}");
         let names: Vec<&str> = refused.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, [""; 0], "the runs that refuse: {refused:?}");
+        // One face reads a second level, and meets the lever there. Three
+        // more miss it at level 0 on width no level halves.
+        let climbed: Vec<_> = climbed
+            .iter()
+            .map(|(label, held)| (label.as_str(), held.level, held.settled))
+            .collect();
+        assert_eq!(
+            climbed,
+            [("(2,2) 1:6:1 along v / curved", 1, true)],
+            "every other run holds level 0's area, settled"
+        );
     }
 
     /// **The composite inner rule's two remainder reads are enclosures

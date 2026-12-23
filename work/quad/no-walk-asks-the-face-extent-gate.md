@@ -55,3 +55,15 @@ extent where it stops (at its kept round, through the lane), or whether
 tier 3 owns the question and the gate should leave the measurement path.
 
 Signed: (QUAD lane, `quad/widest-first`)
+
+**2026-12-23, the trimmed lane's area is refined for the meter alone
+(`sectarms/trim-piece-degree-pad`).** That lane now holds a face's area
+across reads and refines it only against the decision it serves
+(`props::quad::trimmed` `climb_area`), which is the meter's lever,
+`hi ≤ 3·lo`, since no production read accepts a round and so none
+reaches the gate. A production question that asks the extent gate of a
+trimmed face needs a climb of its own for it: the held area can miss the
+gate where a finer polygon would pass it, and `AreaRounds::Held` answers
+that straddle with `Escalated { check: Extent }` as it stands. Such a
+climb is bounded by what a level can take off the low end: the whole
+width it removes, not half of it.
