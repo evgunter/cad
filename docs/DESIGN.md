@@ -323,9 +323,7 @@ edge's or a pcurve row's certificate, a moved body's verdict (an
 isometry changes only where it lies in the session box). The finish also
 completes the body's pcurve rows, so no producer mints rows to close a
 body; it derives a missing row and refuses a stale one, never replacing
-it. *Not yet at the box scalars* (`Interval`, `Sym`), where a sweep's or
-a `⊔`'s result is finished by the operation that consumes it
-(`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`).
+it.
 
 ### One reading per question `[one-way.readings]`
 
