@@ -145,6 +145,10 @@ its state on the row (`= t`, `5..20 mm`).
   until something else lands or Escape puts back the document's value.
   If the document comes to accept it, the line under the field says that
   it is not entered yet, and Enter enters it.
+- **A count is a whole number.** One typed with a fraction is refused, and
+  never cut to the whole number under it. `2.0` is `2`. *Not yet* in a
+  form's own count, as which copy of a pattern to read
+  ([its row](../../work/ux/a-count-in-a-form-cuts-its-fraction.md)).
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.
@@ -1063,6 +1067,15 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   Its bound opens at contact, `0` (a count of solids at `1`), with the
   keyboard in its field: what it must be is the person's to say, and a
   value measured off the part would be a requirement that nobody typed.
+  A gap or a distance is offered on two faces as the measure itself would
+  answer (`DocSession::pair_reads`): greyed in its own words where it
+  would refuse them, and waited for, not greyed, while the picture is
+  behind on a pick. A gap that is negative because the two faces look
+  away from each other says so, and that a distance says how far apart
+  they are, in the tool and beside the number.
+- **Each choice in a tool says on hover what a person would use it for**,
+  in one sentence. *Not yet* in the profile editor's arc menus
+  ([their row](../../work/ux/the-profile-editors-arc-menus-say-nothing-of-their-choices.md)).
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.
@@ -1222,13 +1235,27 @@ takes is drawn too**, since no part of a body is an axis, and a lit wall
 does not say what it gives. That drawing is solid for what a seat holds,
 and dashed for what a click would give.
 
+**The plane that a split or a mirror takes is drawn the same way, across
+the body that it is taken for** and a little past it, wherever the plane
+is, since the body is what it cuts or reflects. It is read as the commit
+reads it, off the document that the picture is of, so it goes with the
+body through a drag. A body that is drawn as its copies has it on each
+of them. It is not drawn where a face has no plane, or where the plane
+is in another space than the body. It is drawn about a pattern, though
+the commit refuses one, since it shows where the plane lies.
+
+**An arrowhead stands at the tip of a normal, as at the end of an axis**:
+the two sides of a plane are named by the way that it points.
+
 **A profile is drawn on the frame that it is drawn on**, its edit
 preview too. A revolve's axis is drawn while the revolve or its profile
 is selected, and cannot be picked.
 
 **The viewport carries its bearings.** The picture is fitted to what is
 drawn, so a small part and a large one look alike. So a triad shows the
-axes, and a bar shows a round length at the target's depth.
+axes, and a bar shows a round length at the target's depth. No callout
+is drawn over either, unless the window is so small that no callout
+would be drawn at all: a failure is worth more than the scale.
 
 **A space that is not the world is captioned where the picture can be
 misread**: "in the space of Extrude 1, not in the world", under its

@@ -716,6 +716,10 @@ BOUND_AS = {
     # outcome up in place, answering its `Measured`.
     "measure": "Doc.measure",
     "MeasureOutcome": "Doc.measure",
+    # A measure of two entities asked with no node of its own: Python
+    # writes the measure and reads its output, and the number is the
+    # same one, since the two ask the kernel by one door.
+    "entity_measure": ("Doc.measure", "Evaluation.reading"),
     # A measured value outside an assertion is read through
     # `Evaluation.reading`, which raises the refusal rather than
     # answering it.
