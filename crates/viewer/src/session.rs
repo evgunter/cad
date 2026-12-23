@@ -3128,31 +3128,15 @@ impl DocSession {
             SessionOp::DrawFree { node } => {
                 self.commit_written(DocEdit::SetDrawnOn { node, on: None })
             }
-            SessionOp::Repick { node, slot, pick } => match self.repicked(slot, pick) {
-                Ok(read) if slot == OperandSlot::Frame => self.commit_written(
-                    crate::combine::draw_on_write(self.committed_doc(), node, read.read),
-                ),
-                Ok(read) => {
-                    let set = crate::combine::repick_write(node, slot, read.read);
-                    if read.at.is_empty() {
-                        self.commit_written(set)
-                    } else {
-                        // A member's indices are the seat's own Count
-                        // slots, which the read's write keeps: each is
-                        // written beside it, in the one step.
-                        let indices = read.at.into_iter().enumerate().map(|(k, expr)| {
-                            DocEdit::SetStructuralParam {
-                                node,
-                                slot: SlotId::Index { seat: slot, k },
-                                expr,
-                                fresh: Vec::new(),
-                            }
-                        });
-                        self.commit_action(core::iter::once(set).chain(indices).collect())
-                    }
+            // The node changed is what the person is at, whatever they
+            // picked for it.
+            SessionOp::Repick { node, slot, pick } => {
+                let mut outcome = self.repick(node, slot, pick);
+                if outcome.refusal.is_none() {
+                    outcome.selects = Some(Selection::Node(node));
                 }
-                Err(refusal) => OpOutcome::refused(refusal),
-            },
+                outcome
+            }
             SessionOp::SetLabel { node, label } => {
                 self.commit_written(DocEdit::SetLabel { node, label })
             }
@@ -5052,6 +5036,35 @@ impl DocSession {
                 )))
             }
             ToolPlane::Read(read) => Ok(read.clone()),
+        }
+    }
+
+    /// **The re-pick's write** ([`SessionOp::Repick`]).
+    fn repick(&mut self, node: RecipeNodeId, slot: OperandSlot, pick: Repicked) -> OpOutcome {
+        match self.repicked(slot, pick) {
+            Ok(read) if slot == OperandSlot::Frame => self.commit_written(
+                crate::combine::draw_on_write(self.committed_doc(), node, read.read),
+            ),
+            Ok(read) => {
+                let set = crate::combine::repick_write(node, slot, read.read);
+                if read.at.is_empty() {
+                    self.commit_written(set)
+                } else {
+                    // A member's indices are the seat's own Count
+                    // slots, which the read's write keeps: each is
+                    // written beside it, in the one step.
+                    let indices = read.at.into_iter().enumerate().map(|(k, expr)| {
+                        DocEdit::SetStructuralParam {
+                            node,
+                            slot: SlotId::Index { seat: slot, k },
+                            expr,
+                            fresh: Vec::new(),
+                        }
+                    });
+                    self.commit_action(core::iter::once(set).chain(indices).collect())
+                }
+            }
+            Err(refusal) => OpOutcome::refused(refusal),
         }
     }
 

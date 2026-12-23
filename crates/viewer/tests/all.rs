@@ -168,6 +168,8 @@ mod one_mate;
 mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
+#[path = "re_pick_holds_its_read.rs"]
+mod re_pick_holds_its_read;
 #[path = "review_9783.rs"]
 mod review_9783;
 #[path = "review_9783_delta.rs"]

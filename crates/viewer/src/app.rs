@@ -1698,10 +1698,20 @@ impl ViewerApp {
             self.step_edited,
         );
         self.step_note = note;
+        let view = self.session.display_view().placing(placing.clone());
+        // A list of faces a tool holds, however long, is lit in the
+        // selection's place: the held lane carries its first few alone
+        // (`marks::HELD_FACES`).
+        let focus = match self.tools.faces().map(crate::shelltool::ShellTool::picks) {
+            None | Some([]) => focus,
+            Some(held) => held
+                .iter()
+                .filter_map(|face| marks::drawn_patch(index, &view, face))
+                .collect(),
+        };
         // Where each failure stands, lit on the parts carrying the
         // bodies it reads: a function of the landed pair, which the index
         // draws, taken once for the frame.
-        let view = self.session.display_view().placing(placing.clone());
         self.site = self
             .session
             .landed_pair()
@@ -17797,7 +17807,7 @@ mod properties_pane_tests {
         driven.quiet();
 
         let (drawn, landed) = renamed_behind(&mut driven, &open, placement());
-        for prefix in ["1 edges picked on ", "held edges:"] {
+        for prefix in ["1 edge picked on ", "held edges:"] {
             let line = drawn
                 .iter()
                 .map(|(run, _)| run)

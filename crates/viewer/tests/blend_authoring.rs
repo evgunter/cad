@@ -89,7 +89,7 @@ fn load_all(tools: &mut Tools, session: &DocSession, target: DrawnBody) -> Optio
     let index = plate_index(session);
     let (doc, eval) = session.landed_pair().expect("the inline seam landed");
     tools
-        .blend_mut()
+        .edges_mut()
         .expect("the blend tool is open")
         .load_all_edges(target, doc, eval, &index)
 }
@@ -1327,7 +1327,7 @@ fn the_strand_check_is_not_asked_without_an_answer() {
     // extrude failed.
     let standing = NodeStanding::Failed { node: target };
     let refused = tools
-        .blend_mut()
+        .edges_mut()
         .expect("the blend tool is open")
         .load_all_edges(
             whole(&session, target),
@@ -1401,7 +1401,7 @@ fn an_emptied_set_releases_its_target() {
     assert_eq!(blend(&tools).count(), 1);
 
     // `clear` is the same state by the panel's own door.
-    tools.blend_mut().expect("open").clear();
+    tools.edges_mut().expect("open").clear();
     assert_eq!(blend(&tools).target(), None);
     assert_eq!(blend(&tools).count(), 0);
 }

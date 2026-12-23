@@ -1507,12 +1507,13 @@ mod composed {
             };
         };
         // One tool is open at a time, so the mirror's or the split's
-        // plane and the assertion tool's face seats share these two
-        // slots.
+        // plane, the re-pick tool's one face and the assertion tool's
+        // face seats share these two slots.
         let plane = tools
             .mirror()
             .and_then(crate::combine::MirrorTool::face)
-            .or_else(|| tools.split().and_then(crate::combine::SplitTool::face));
+            .or_else(|| tools.split().and_then(crate::combine::SplitTool::face))
+            .or_else(|| tools.repick().and_then(crate::combine::RepickTool::face));
         let [a, b] = match (plane, tools.assertion()) {
             (Some(plane), _) => [Some(plane), None],
             (None, Some(tool)) => [tool.face(0), tool.face(1)],
@@ -1522,17 +1523,25 @@ mod composed {
         let pairs = editor
             .and_then(|editor| Some(editor.pairs(editor.lit_row()?)))
             .unwrap_or_default();
+        let mut faces = [
+            tools
+                .on_face()
+                .filter(|_| create_drawn)
+                .and_then(crate::onface::OnFaceTool::face)
+                .map(crate::nodes::HeldPick::face),
+            a,
+            b,
+        ];
+        // A tool that holds a list of faces holds nothing else: its first
+        // take every slot, and the scene's focus lights the whole list.
+        if let Some(list) = tools.faces() {
+            for (slot, face) in faces.iter_mut().zip(list.picks()) {
+                *slot = Some(face);
+            }
+        }
         let held = marks::Held {
-            faces: [
-                tools
-                    .on_face()
-                    .filter(|_| create_drawn)
-                    .and_then(crate::onface::OnFaceTool::face)
-                    .map(crate::nodes::HeldPick::face),
-                a,
-                b,
-            ],
-            edges: tools.blend().and_then(crate::blend::BlendTool::held_edges),
+            faces,
+            edges: tools.edges().and_then(crate::blend::BlendTool::held_edges),
             pairs: &pairs,
             candidates,
         };

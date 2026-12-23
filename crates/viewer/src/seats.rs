@@ -388,6 +388,9 @@ pub enum SeatError {
         /// Which one.
         seat: Seat,
     },
+    /// The re-pick tool holds what its slot already reads, so its commit
+    /// would write nothing.
+    AsRead,
 }
 
 impl core::fmt::Display for SeatError {
@@ -409,6 +412,9 @@ impl core::fmt::Display for SeatError {
                     "the {} is a split: choose its above or below half",
                     seat.name()
                 );
+            }
+            Self::AsRead => {
+                return f.write_str("this is what it reads already: change what is picked");
             }
         };
         unpicked_yet(f, unpicked, how)

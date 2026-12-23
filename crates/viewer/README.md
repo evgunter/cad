@@ -962,6 +962,18 @@ a placement has its own editor. At a profile it is called **Draw on**.
 It holds its pick as the tool that made the node did, and commits one
 edit.
 
+**It opens on what the slot reads now**, held as if each part had been
+picked there, so a person changes the picks and does not make them all
+again. The picture lights what is held, as the inserting tool does; a
+second click on an entity lets it go; and a set has the inserting tool's
+own controls, a blend's `Select all edges` among them
+(`Tools::edges`). Until something changes there is nothing to commit, and
+closing loses nothing. It opens with nothing held where no pick writes
+what is read: a selection of every member of a family, or a pose that
+was moved off its face. **After the commit the changed node is
+selected**, since that is what the person is at, and not the last thing
+picked for it.
+
 **While it is open, the picture stands before its node.** A fillet takes
 over the body that it reads. So at the document's end every face that
 can be clicked is the node's own result, and picking one would make a
