@@ -693,3 +693,90 @@ fn every_shape_drawn_is_decided_on_both_sides_over_real_width() {
     assert_eq!(read(1.5 + 2.0 * TAU, 1.5 - TAU), Ok((-2, 1)));
     assert_eq!(read(4.5, 1.5), Err("none"));
 }
+
+/// **A wall over a box is read by its box's outer ends**: the wall
+/// `u = h(1 − h) − (h − h·h)` stands at `0` at every member, and its own
+/// bracket over `h ∈ [0, 1]` is `[−1, 2]`. Its clearance from a query at
+/// `0.1` is decided at `Sym` through the expression, past a bracket that
+/// holds the query; at its middle, or at its lower end's upper bound, the
+/// wall lies across it. Red where a piece's box is read by its inner ends.
+#[test]
+fn a_wall_decided_through_its_expression_is_read_by_its_outer_ends() {
+    fn read<T: Decide>(h: T) -> Side {
+        let x = T::from_f64;
+        let chart = plane::<T>();
+        let still = |c: T| Channel::Free {
+            c,
+            a: x(0.0),
+            b: x(0.0),
+            l: x(0.0),
+        };
+        let along = |c: f64, l: f64| Channel::Free {
+            c: x(c),
+            a: x(0.0),
+            b: x(0.0),
+            l: x(l),
+        };
+        let wall = h * (T::one() - h) - (h - h * h);
+        let unit = (x(0.0), x(1.0));
+        let lift = lift_of(&[
+            (
+                Pcurve::Harmonic {
+                    u: along(0.0, 4.0),
+                    v: still(x(0.0)),
+                },
+                unit,
+                true,
+            ),
+            (
+                Pcurve::Harmonic {
+                    u: still(x(4.0)),
+                    v: along(0.0, 1.0),
+                },
+                unit,
+                true,
+            ),
+            (
+                Pcurve::Harmonic {
+                    u: along(4.0, -4.0),
+                    v: still(x(1.0)),
+                },
+                unit,
+                true,
+            ),
+            (
+                Pcurve::Harmonic {
+                    u: still(wall),
+                    v: along(1.0, -1.0),
+                },
+                unit,
+                true,
+            ),
+        ]);
+        Outer::of(&lift, &chart, None).side(at_point(x(0.1), x(0.5)), band())
+    }
+    fn at_point<T: Real>(u: T, v: T) -> Point2<T> {
+        Point2::new(u, v)
+    }
+    for h in [0.0, 0.25, 0.5, 1.0] {
+        assert!(matches!(read(h), Side::In), "h = {h}");
+    }
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let side = with_session(budget, || {
+        let symbol = ParamSymbol::new(test_utils::symbol_id("h"));
+        read(Sym::param_over(
+            symbol,
+            Interval::from_bounds(0.0, 1.0),
+            0.0,
+            1.0,
+        ))
+    })
+    .0;
+    assert!(
+        !matches!(side, Side::Out),
+        "inside at every member: {side:?}"
+    );
+}

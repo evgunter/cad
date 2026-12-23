@@ -2759,6 +2759,13 @@ impl PlacedInstance {
             .map(|a| super::place::Frame(d::Frame::from_affine(a)))
     }
 
+    /// The input tolerance this solid was read at, in metres: the call's
+    /// `eps_in`, or the uncertainty the solid's own part declares.
+    #[getter]
+    fn eps_in(&self) -> f64 {
+        self.0.eps_in
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "PlacedInstance(index={}, solid={}, component={})",
@@ -2804,6 +2811,8 @@ pub(crate) struct ImportReport {
     certified: topo::AtRestBody<f64>,
     /// The import's input tolerance in metres: the file's declared
     /// uncertainty, which is a separate quantity from the kernel's ε.
+    /// Where an assembly's parts declare several, the coarsest; each
+    /// row of `instances` has its own.
     #[pyo3(get)]
     eps_in: f64,
     normalizations: Vec<StructureNormalization>,
