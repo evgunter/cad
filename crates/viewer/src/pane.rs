@@ -16,6 +16,7 @@
 /// pane.
 pub(crate) const INDENT_STEP: f32 = 12.0;
 
+pub mod captions;
 pub mod create;
 pub mod graph;
 pub(crate) mod hold;

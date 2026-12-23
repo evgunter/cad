@@ -542,7 +542,10 @@ mod missed_pick_bounds {
         // Beside the plate's central hole, on its material.
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
-        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
+        assert!(
+            dump.contains("member 1: the copy of "),
+            "the premise: {dump}"
+        );
         assert!(!dump.contains("no pick taken"), "the pick retired the line");
         assert_eq!(
             driver.viewport(),
@@ -587,7 +590,10 @@ mod missed_pick_bounds {
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
         // A pick on the plate's copy seats the copy (Ev, PR 6353).
-        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
+        assert!(
+            dump.contains("member 1: the copy of "),
+            "the premise: {dump}"
+        );
         assert!(!dump.contains("no pick taken"), "{dump}");
     }
 }
@@ -649,7 +655,7 @@ mod inspector_surfaces {
             "the premise: the pick placed it, and the placement is selected"
         );
         let dump = d.dump();
-        assert!(dump.contains("editing the placement"), "{dump}");
+        assert!(dump.contains("editing the copy of Revolve 1."), "{dump}");
         assert!(!dump.contains(&tag), "tag {tag} in plain view: {dump}");
     }
 
@@ -1340,7 +1346,8 @@ mod document_name_and_checks_window {
         );
     }
 
-    /// **Escape closes every floating window** (`app::Floating`).
+    /// **Escape closes every floating window** (`app::Floating`), the
+    /// question first and alone.
     #[test]
     fn escape_closes_every_floating_window() {
         use viewer::app::Floating;
@@ -1356,8 +1363,14 @@ mod document_name_and_checks_window {
         driver.settle().expect("settles");
         driver
             .click("New profile", 0)
-            .expect("an edit no file holds, for a chosen file to ask about");
+            .expect("an edit the folder keeps");
         driver.settle().expect("settles");
+        // Past a fork, which opening the file again does not reach, so
+        // that a chosen file asks.
+        for step in ["Undo", "Add", "New ring tube"] {
+            driver.click(step, 0).expect("clicked");
+            driver.settle().expect("settles");
+        }
         for window in Floating::ALL {
             match window {
                 Floating::Checks => open_checks(&mut driver),
@@ -1369,7 +1382,7 @@ mod document_name_and_checks_window {
                     driver.settle().expect("settles");
                     driver.click("Add part…", 0).expect("the chooser opens");
                 }
-                Floating::OpenFile => driver.in_page().chosen("other.pncad", text.as_bytes()),
+                Floating::Leave => driver.in_page().chosen("other.pncad", text.as_bytes()),
             }
             driver.settle().expect("settles");
         }
@@ -1386,17 +1399,21 @@ mod document_name_and_checks_window {
             .iter()
             .map(|window| painted(&driver, window.title()))
             .collect();
-        driver
-            .key(egui::Key::Escape, egui::Modifiers::NONE)
-            .expect("Escape");
-        driver.settle().expect("settles");
-        for (window, open) in Floating::ALL.iter().zip(closed) {
-            assert_eq!(
-                painted(&driver, window.title()),
-                open - 1,
-                "{window:?} closed: {}",
-                driver.dump()
-            );
+        // The question first, and nothing with it; then the rest.
+        for left in [true, false] {
+            driver
+                .key(egui::Key::Escape, egui::Modifiers::NONE)
+                .expect("Escape");
+            driver.settle().expect("settles");
+            for (window, open) in Floating::ALL.iter().zip(&closed) {
+                let stays = left && *window != Floating::Leave;
+                assert_eq!(
+                    painted(&driver, window.title()),
+                    open - usize::from(!stays),
+                    "{window:?}: {}",
+                    driver.dump()
+                );
+            }
         }
     }
 
@@ -1786,7 +1803,11 @@ mod one_reader {
         assert!(d.shows(BOOLEAN), "the tool opened: {}", d.dump());
         assert!(!d.shows(FORM), "and closed the form: {}", d.dump());
         pick_the_face(&mut d);
-        assert!(d.dump().contains("member 1: Place"), "{}", d.dump());
+        assert!(
+            d.dump().contains("member 1: the copy of Extrude"),
+            "{}",
+            d.dump()
+        );
 
         click(&mut d, "Add");
         click(&mut d, "New profile on a face…");

@@ -901,11 +901,7 @@ pub fn carried_through(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<Vec
 /// source does not, so it is a pattern's family and its values are the
 /// pattern's rule.
 pub fn repeats(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
-    let Some(Node::Place { source, .. }) = doc.node(placement) else {
-        return false;
-    };
-    let own = doc.node_reach(placement);
-    !own.is_none() && own != doc.var_reach(source.read)
+    doc.repeats_source(placement)
 }
 
 /// **What `node` is built on**: everything it reads as a body, at any
@@ -1716,7 +1712,7 @@ pub fn drawn_space(
         [Some(space)] => Ok(*space),
         [None] | [] => Err(DrawnSpaceFault::NoSpace),
         _ => Err(DrawnSpaceFault::InSpaces(InSpaces {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
             spaces: spaces
                 .iter()
                 .flatten()
@@ -1742,7 +1738,7 @@ pub enum DrawnSpaceFault {
 #[derive(Debug, Clone, PartialEq)]
 pub struct InSpaces {
     /// The node, as the document held it.
-    pub node: pncad::document::SpokenNode,
+    pub node: crate::tree::Named,
     /// The spaces it is drawn in, in id order, as the document held
     /// them.
     pub spaces: Vec<pncad::document::SpokenSpace>,
@@ -1782,7 +1778,7 @@ impl core::fmt::Display for InSpaces {
             f,
             "{node} is drawn through copies in {spaces}, so it stands in no one space: pick \
              the copy you mean",
-            node = crate::tree::spelled(&self.node)
+            node = self.node
         )
     }
 }

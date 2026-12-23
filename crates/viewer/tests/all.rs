@@ -146,6 +146,10 @@ mod instance_authoring;
 mod landing_gathers;
 #[path = "lands_unplaced.rs"]
 mod lands_unplaced;
+#[path = "leaving.rs"]
+mod leaving;
+#[path = "leaving_review.rs"]
+mod leaving_review;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
@@ -307,3 +311,7 @@ mod whole_rim_pick;
 test_utils::every_suite_file_is_aggregated!();
 #[path = "source_readers.rs"]
 mod source_readers;
+#[path = "spaces.rs"]
+mod spaces;
+#[path = "spaces_review.rs"]
+mod spaces_review;

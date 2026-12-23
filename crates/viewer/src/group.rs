@@ -339,13 +339,13 @@ impl Group {
     }
 
     /// Which placements a press changes, by name: the one it re-points
-    /// onto the group's `⊔` (" in place of Place 3"), or, where the world
+    /// onto the group's `⊔` (" in place of the copy of Plate"), or, where the world
     /// holds the group more than once, every copy of it, which joining
-    /// the group changes together (", in Place 3 and Place 4").
+    /// the group changes together (", in copy 1 of … and copy 2 of …").
     pub fn placements_changed(&self, doc: &Doc<ProfileProgram>) -> String {
         match &self.in_world {
             InWorld::OfOneMember(at) => {
-                format!(" in place of {}", crate::tree::spelled(&doc.spoken(*at)))
+                format!(" in place of {}", crate::tree::name_of(doc, *at))
             }
             InWorld::Copies { all, .. } => in_each(doc, all),
             InWorld::Nowhere => String::new(),
@@ -381,7 +381,7 @@ pub fn named(doc: &Doc<ProfileProgram>, bodies: &[VarId]) -> String {
     let by = Speaker::of(doc);
     let said: Vec<String> = bodies
         .iter()
-        .map(|&body| crate::tree::said(&pncad::document::sentence!(by.read(body))))
+        .map(|&body| crate::tree::said_in(doc, &pncad::document::sentence!(by.read(body))))
         .collect();
     match said.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),

@@ -573,6 +573,7 @@ mod tests {
                 RecipeNodeId::new(0, test_utils::refusal::tagged(7)),
                 Some("Mate"),
             ),
+            name: "Mate".to_owned(),
             which: None,
             placements: Vec::new(),
             status: RowStatus::Failed {
@@ -583,7 +584,7 @@ mod tests {
                 carried: Vec::new(),
                 site: Vec::new(),
             },
-            repair_at,
+            repair_at: repair_at.map(Into::into),
             readout: None,
             offers: Vec::new(),
             standing: None,
@@ -737,7 +738,7 @@ mod tests {
     fn a_failures_link_to_the_node_to_repair_follows_to_it() {
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let row = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
-        let link = tree::link_wording(&spoken(placer, Some("Extrude")));
+        let link = tree::link_wording(&spoken(placer, Some("Extrude")).into());
         assert_eq!(link, "see Extrude", "the node by its kind (GUI-DESIGN G4)");
         assert_eq!(clicking(&row, &link), Some(Selection::Node(placer)));
         assert_eq!(
@@ -1169,7 +1170,7 @@ mod tests {
     #[test]
     fn a_poisoned_nodes_pointer_follows_to_the_node_it_names() {
         let through = RecipeNodeId::new(0, test_utils::refusal::tagged(7));
-        let pointer = tree::downstream_wording(&spoken(through, Some("Fillet")));
+        let pointer = tree::downstream_wording("Fillet");
         let row = TreeRow {
             status: RowStatus::Poisoned {
                 through,
@@ -1494,6 +1495,7 @@ mod tests {
                 RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
                 Some("Split"),
             ),
+            name: "Split".to_owned(),
             which: None,
             placements: Vec::new(),
             status: RowStatus::Ok,
@@ -1911,6 +1913,7 @@ mod tests {
                 RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
                 Some("Instance"),
             ),
+            name: "InstantiatePart".to_owned(),
             which: Some(crate::test_support::PART_FILE.to_owned()),
             placements: Vec::new(),
             status: RowStatus::Ok,
@@ -2055,7 +2058,7 @@ mod tests {
             )],
             ..placer_refused_row(Some(repair.clone()))
         };
-        let link = tree::link_wording(&repair);
+        let link = tree::link_wording(&repair.into());
         let words = [
             FAILURE,
             carried[0].0,

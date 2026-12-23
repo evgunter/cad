@@ -118,6 +118,7 @@ pub mod seats;
 pub mod session;
 pub mod shelltool;
 pub mod sketch;
+pub mod spaces;
 pub mod theme;
 pub mod tools;
 pub mod tree;

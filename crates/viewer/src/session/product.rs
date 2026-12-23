@@ -623,7 +623,7 @@ impl Bench {
 
     /// `refusal`, in the document's words.
     fn words(&self, refusal: &Refusal) -> String {
-        crate::tree::said(&refusal.said(Speaker::of(&self.doc), None))
+        crate::tree::said_in(&self.doc, &refusal.said(Speaker::of(&self.doc), None))
     }
 
     /// Whether `op` lands on the document, and answers `answers`.

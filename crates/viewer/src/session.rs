@@ -105,9 +105,9 @@ pub use author::{
 };
 pub use delete::DeleteAffordance;
 pub use op::{
-    AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FreeMoveName, GestureName, Kept,
-    OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp, ToolPlane, Unnamed,
-    ValueGestureName,
+    AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
+    GestureName, Kept, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp,
+    ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -591,6 +591,11 @@ pub struct DocSession {
     /// the folder ([`Self::store`]), which leaves the session's
     /// document as it was.
     read_head: Option<ContentPin>,
+    /// **The version the file holds**, as it was last looked at
+    /// ([`Self::look_at_the_file`]), read or written: [`Self::read_head`]
+    /// until another writer saves the document. `None` where no version
+    /// of the document can be read there.
+    file_head: Option<ContentPin>,
     /// **The version last handed to the browser as a download**
     /// ([`DocSession::handed_over`]).
     handed: Option<ContentPin>,
@@ -628,8 +633,10 @@ pub struct DocSession {
     /// ([`DocSession::repoint_button`]), each source row and "copy of" row
     /// asking under its own source and selected body: each asks the same
     /// check as an offer's row, so once per document change.
-    repoints:
-        crate::generation::RunMemo<(VarId, Option<RecipeNodeId>), crate::frame::RepointButton>,
+    repoints: crate::generation::RunMemo<
+        (VarId, Option<RecipeNodeId>),
+        Option<crate::frame::RepointButton>,
+    >,
     /// **The door's judgement of the placement editor's last bundle**
     /// ([`DocSession::bundle_judgement`]), kept per generation and op:
     /// the panel, the picture and the op's own landing ask it of one
@@ -1342,7 +1349,7 @@ impl OutOfBudget {
     pub fn said(&self, doc: &Doc<ProfileProgram>) -> String {
         format!(
             "ran out of the member budget at {} ({} of {} listing steps held before it); {}",
-            crate::tree::spelled(&doc.spoken(self.at)),
+            crate::tree::name_of(doc, self.at),
             self.held,
             self.budget,
             pncad::document::RAISE_THE_MEMBER_BUDGET
@@ -1427,6 +1434,7 @@ impl DocSession {
             store: Arc::new(parts::StoreRead::unbacked(folders)),
             folders,
             read_head: None,
+            file_head: None,
             handed: None,
             notation: Notation::DEFAULT,
             offers: crate::generation::RunMemo::default(),
@@ -2173,7 +2181,7 @@ impl DocSession {
         &self,
         source: VarId,
         onto: Option<RecipeNodeId>,
-    ) -> crate::frame::RepointButton {
+    ) -> Option<crate::frame::RepointButton> {
         self.repoints.get_or(self.moment(), &(source, onto), || {
             crate::frame::repoint_button(self.committed_doc(), source, onto, self.tol)
         })
@@ -4138,6 +4146,7 @@ impl DocSession {
                 self.history = history;
                 self.backing = Backing::File(path.to_path_buf());
                 self.read_head = Some(self.committed_pin());
+                self.file_head = self.read_head;
                 self.clear_for_new_document();
                 self.reread_store(None);
                 let layout = self.restore_layout(path);
@@ -4150,6 +4159,15 @@ impl DocSession {
             }
             Err(error) => OpOutcome::refused(Refusal::Io(Box::new(error))),
         }
+    }
+
+    /// **Whether the file at `path` would open** ([`docio::reads`]).
+    ///
+    /// # Errors
+    ///
+    /// The refusal **Open…** answers with.
+    pub fn reads(&self, path: &Path) -> Result<(), Refusal> {
+        docio::reads(path, self.tol).map_err(|error| Refusal::Io(Box::new(error)))
     }
 
     /// **The document in a file a browser handed over**
@@ -4190,6 +4208,7 @@ impl DocSession {
         self.history = history;
         self.backing = backing;
         self.read_head = Some(self.committed_pin());
+        self.file_head = self.read_head;
         self.clear_for_new_document();
         self.request_eval();
         OpOutcome {
@@ -4217,9 +4236,35 @@ impl DocSession {
         self.handed = Some(self.committed_pin());
     }
 
-    /// **Who holds the committed document as it stands**: the version
-    /// last read from or written to a file, the version last handed to
-    /// the browser, nobody.
+    /// **Look at the file and its folder's history as they are on disk
+    /// now**, which [`Self::kept`] answers by: another writer, or another
+    /// window on the same file, can have saved or edited since. Taken
+    /// before what the answer decides, never while a pane draws.
+    pub fn look_at_the_file(&mut self) {
+        if let Backing::File(path) = &self.backing {
+            self.file_head = docio::version_at(path, self.history.id(), self.tol);
+            self.history.look(self.file_head);
+        }
+    }
+
+    /// **What the file holds, against what this session last read or
+    /// wrote there** ([`Self::look_at_the_file`]): what a save at it
+    /// meets. `None` for a document with no file.
+    #[must_use]
+    pub fn file_stands(&self) -> Option<FileStands> {
+        let path = self.path()?;
+        Some(match self.file_head {
+            None => FileStands::Unread,
+            now if now == self.read_head => FileStands::AsRead,
+            Some(_) => FileStands::Moved(HeadChoice::new(path.to_path_buf())),
+        })
+    }
+
+    /// **Who holds the committed document as it stands**: the file, that
+    /// file's folder, where opening the file again would bring it back,
+    /// the version last handed to the browser, nobody. Of the file and
+    /// the folder as they were last looked at
+    /// ([`Self::look_at_the_file`]).
     ///
     /// The committed document alone: work undone and not redone is not
     /// counted, though **Redo** reaches it and replacing the document
@@ -4227,8 +4272,13 @@ impl DocSession {
     #[must_use]
     pub fn kept(&self) -> Kept {
         let now = self.committed_pin();
-        if self.read_head == Some(now) {
-            return Kept::File;
+        if let Some(head) = self.file_head {
+            if head == now {
+                return Kept::File;
+            }
+            if self.history.reopen_reaches(head) {
+                return Kept::Folder;
+            }
         }
         if self.read_head.is_none() && self.history.current() == self.history.root() {
             return Kept::Untouched;
@@ -4240,8 +4290,8 @@ impl DocSession {
         }
     }
 
-    /// **Whether the committed document holds changes no file does**
-    /// ([`Self::kept`]).
+    /// **Whether the committed document holds changes that go with this
+    /// session** ([`Self::kept`]).
     #[must_use]
     pub fn unsaved(&self) -> bool {
         self.kept() == Kept::Nowhere
@@ -4378,6 +4428,7 @@ impl DocSession {
                     self.history.rehomed(rehome);
                 }
                 self.read_head = Some(self.committed_pin());
+                self.file_head = self.read_head;
                 self.bind_file(path);
                 self.reread_store(None);
                 OpOutcome {
@@ -4386,6 +4437,8 @@ impl DocSession {
                 }
             }
             Err(error) => {
+                // What refused it may be the file, changed since.
+                self.look_at_the_file();
                 OpOutcome::refused(save_refusal(error, source, &held, act, path, self.tol))
             }
         }
@@ -4416,6 +4469,7 @@ impl DocSession {
                     self.history.rehomed(rehome);
                 }
                 self.read_head = Some(self.committed_pin());
+                self.file_head = self.read_head;
                 // Every state's document changed under its id.
                 self.forget_priced_delete();
                 // The landed run is of the old identity, so a run is
@@ -4484,6 +4538,7 @@ impl DocSession {
         self.resolver = None;
         self.store = Arc::new(parts::StoreRead::unbacked(self.folders));
         self.read_head = None;
+        self.file_head = None;
         self.clear_for_new_document();
         self.request_eval();
         OpOutcome::default()
@@ -6524,7 +6579,7 @@ impl DocSession {
         let Some(base) = held_placement(doc, placement) else {
             return OpOutcome::refused(Refusal::Draft(Box::new(
                 crate::placement::PlacementError::NotAPlacement {
-                    node: doc.spoken(placement),
+                    node: crate::tree::Named::of(doc, placement),
                 },
             )));
         };
@@ -8995,6 +9050,7 @@ impl core::fmt::Debug for DocSession {
             resolver,
             store,
             read_head,
+            file_head,
             handed,
             folders,
             notation,
@@ -9032,6 +9088,7 @@ impl core::fmt::Debug for DocSession {
             )
             .field("store", &format_args!("{}", store.summary()))
             .field("read_head", read_head)
+            .field("file_head", file_head)
             .field("handed", handed)
             .field("folders", folders)
             .field("derived", derived)
