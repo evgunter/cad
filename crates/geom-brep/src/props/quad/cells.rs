@@ -667,4 +667,20 @@ mod tests {
             ]
         );
     }
+
+    /// **A cell's locator lies in `[lo, hi)`, and its reach covers the cell
+    /// from there**, on cells one float wide, where a rounded middle can be
+    /// the cell's end, and on wide ones.
+    #[test]
+    fn a_cells_reach_covers_it_from_its_locator() {
+        let mut rounded_up = 0;
+        for (lo, hi) in adjacent_pairs().chain([(0.25, 0.5), (0.1, 0.7), (-1.0, 3.0)]) {
+            let (at, reach) = (cell_locator(lo, hi), cell_reach(lo, hi));
+            rounded_up += usize::from(geom::mid_param(lo, hi) == hi);
+            assert!(lo <= at && at < hi, "[{lo}, {hi}]: located at {at}");
+            let far = (at - lo).max(hi - at);
+            assert!(far <= reach.next_up(), "[{lo}, {hi}]: {reach} from {at}");
+        }
+        assert!(rounded_up > 0, "no middle rounds up to its end");
+    }
 }

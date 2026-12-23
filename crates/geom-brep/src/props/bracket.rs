@@ -87,3 +87,18 @@ impl AbsEnclosure for Interval {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **A bracket that does not certify has no ends to read**, whatever
+    /// numbers it holds: `sqrt([-1, 4])` holds `[0, 2]`.
+    #[test]
+    fn an_uncertified_bracket_has_no_ends() {
+        let refused = Interval::from_bounds(-1.0, 4.0).sqrt();
+        assert!(!refused.is_certified() && refused.lo() == 0.0 && refused.hi() >= 2.0);
+        assert_eq!(ends(refused), None);
+        assert_eq!(ends(Interval::from_bounds(0.0, 2.0)), Some((0.0, 2.0)));
+    }
+}
