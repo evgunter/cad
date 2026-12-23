@@ -516,16 +516,39 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
     // A constant weight makes the chart net its own polynomial form, so
     // each axis refines as a channel in the certification ring.
     //
-    // **One insertion at a time, on what is left of the image.** The cuts
-    // go in ascending, and a cut at full multiplicity ends the net to its
-    // left: that is a piece, which no later cut moves, so it is taken off
-    // and the next cut is inserted into the rest. An insertion moves only
-    // the control points of its own span, so the numbers are those of one
-    // refinement at every cut, and a piece costs its own insertions and
-    // the image's knots still ahead of it, whatever the pieces behind it.
-    let mut knots = kv.clone();
-    let mut cu: Vec<Interval> = img.control.iter().map(|q| q.0).collect();
-    let mut cv: Vec<Interval> = img.control.iter().map(|q| q.1).collect();
+    // **One insertion at a time, on the knots it reads.** The cuts go in
+    // ascending, and a cut at full multiplicity ends the net to its left:
+    // that is a piece, which no later cut moves, so it is taken off. An
+    // insertion reads no knot past the `p`th after its cut and moves only
+    // the control points of its own span, so it runs on the net up to that
+    // knot, clamped there by repeating it, and the image's later knots and
+    // points join when a cut comes to them. The numbers are those of one
+    // refinement of the whole net at every cut, and a piece costs its own
+    // insertions and its own knots, whatever stands behind it or ahead.
+    let stored = kv.knots();
+    let mut knots: Vec<f64> = Vec::new();
+    let (mut cu, mut cv): (Vec<Interval>, Vec<Interval>) = (Vec::new(), Vec::new());
+    let mut joined = (0, 0);
+    let mut join = |knots: &mut Vec<f64>, cu: &mut Vec<_>, cv: &mut Vec<_>, to: usize| {
+        if to > joined.0 {
+            knots.extend_from_slice(&stored[joined.0..to]);
+            joined.0 = to;
+        }
+        // Repeated here, the last knot stands `p + 1` times, and the net
+        // up to it has a point for every knot but those.
+        let last = knots.last().copied();
+        let times = knots.iter().rev().take_while(|k| Some(**k) == last).count();
+        let repeats = (p + 1).saturating_sub(times);
+        let points = (knots.len() + repeats).saturating_sub(p + 1);
+        for q in &img.control
+            [joined.1..(joined.1 + points.saturating_sub(cu.len())).min(img.control.len())]
+        {
+            cu.push(q.0);
+            cv.push(q.1);
+            joined.1 += 1;
+        }
+        repeats
+    };
     let piece = |cu: &[Interval], cv: &[Interval]| {
         let points: Vec<RPt2> = cu.iter().copied().zip(cv.iter().copied()).collect();
         (points.len() > p)
@@ -534,17 +557,23 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
     };
     let mut pieces = Vec::with_capacity(cuts.len() + 1);
     for cut in &cuts {
-        let mult = kv.multiplicity_of(*cut).map_or(0, |(m, _)| m);
+        let after = stored.partition_point(|k| k <= cut);
+        let mult = after - stored.partition_point(|k| k < cut);
+        let to = (after + p).min(stored.len());
+        let repeats = join(&mut knots, &mut cu, &mut cv, to);
+        let mut window = knots.clone();
+        window.extend(core::iter::repeat_n(stored[to - 1], repeats));
+        let mut net = KnotVector::clamped(window, p).map_err(|_| PieceRefusal::Malformed)?;
         for _ in mult..p {
-            let one = RingRefinement::new(&knots, core::slice::from_ref(cut))
+            let one = RingRefinement::new(&net, core::slice::from_ref(cut))
                 .map_err(|_| PieceRefusal::Malformed)?;
             cu = one.refine(&cu);
             cv = one.refine(&cv);
-            knots = one.knots().clone();
+            net = one.knots().clone();
         }
         // The control point at a cut of multiplicity `degree` stands one
         // before the cut's first knot.
-        let at = knots
+        let at = net
             .knots()
             .partition_point(|k| k < cut)
             .checked_sub(1)
@@ -553,10 +582,10 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
         pieces.push(piece(&cu[..=at], &cv[..=at])?);
         cu.drain(..at);
         cv.drain(..at);
-        let mut rest = vec![*cut; p + 1];
-        rest.extend(knots.knots().iter().copied().filter(|k| k > cut));
-        knots = KnotVector::clamped(rest, p).map_err(|_| PieceRefusal::Malformed)?;
+        knots.drain(..knots.partition_point(|k| k <= cut));
+        knots.splice(..0, core::iter::repeat_n(*cut, p + 1));
     }
+    join(&mut knots, &mut cu, &mut cv, stored.len());
     pieces.push(piece(&cu, &cv)?);
     Ok(pieces)
 }
@@ -3459,9 +3488,9 @@ fn lever_in_reach(area: Interval, halved: f64) -> bool {
 /// **What building the polygon of `cells` costs**, in the question's unit
 /// ([`super::run::KERNEL_QUESTION_WORK`]): a cell of the area's weight for
 /// each piece, whose insertions ([`image_pieces`]) and chart hulls
-/// ([`Polygon::at`]) are its own. The knots the image is stored on, copied
-/// at each insertion ahead of them, are not charged (`docs/DESIGN.md`
-/// `[tolerance.measure]`): they are a fixed count, so the charge still
+/// ([`Polygon::at`]) are its own. The knots the image is stored on are not
+/// charged (`docs/DESIGN.md` `[tolerance.measure]`): a build reads each of
+/// them a fixed number of times, whatever its pieces, so the charge
 /// outgrows them as a climb goes on, and the budget ends it.
 fn polygon_build_work(cells: &[TrimCell], weight: usize) -> usize {
     cells.len().saturating_mul(weight)
@@ -6235,63 +6264,89 @@ mod tests {
         assert_eq!(fat.lune_winding(), 2.0, "legs of no certified sign");
     }
 
-    /// **An image's pieces are those of one refinement at every cut**,
-    /// whatever its knot count: the extraction inserts a point at a time
-    /// and keeps no plan, so its memory is the net's and not the net's
-    /// times its insertions, and its numbers are the one refinement's
-    /// bit for bit (the same insertions in the same order). A cubic
-    /// image of 48 spans, uneven, against the refinement spelled at
-    /// once.
+    /// **An image's pieces are those of one refinement at every cut**, bit
+    /// for bit: the extraction inserts a point at a time into the knots the
+    /// insertion reads, the same insertions in the same order. Against the
+    /// refinement spelled at once, on a cubic image of 48 uneven spans and
+    /// on random ones of degree 1 to 5 with up to 60 knots of any
+    /// multiplicity, in 1 to 64 pieces, some cuts on knots.
     ///
-    /// The memory is not asserted: an image of the 2518 controls a
-    /// carrier's image holds at ε = 1e-12 took gigabytes through the one
-    /// refinement.
+    /// Red against clamping an insertion's knots one short of those it
+    /// reads.
     #[test]
     fn an_images_pieces_are_one_refinements_whatever_the_knot_count() {
+        let agree = |kv: KnotVector, m: usize, label: &str| {
+            let (n, p) = (kv.control_count(), kv.degree());
+            let control: Vec<RPt2> = (0..n)
+                .map(|i| {
+                    let t = i as f64 / (n - 1) as f64;
+                    (pt(t + 0.01 * (7.0 * t).sin()), pt(0.3 * (5.0 * t).cos()))
+                })
+                .collect();
+            let img = TrimPiece::new(kv.clone(), control.clone(), vec![1.0; n]).unwrap();
+            let pieces = image_pieces(&img, m).unwrap();
+            let add: Vec<f64> = image_cuts(&kv, m)
+                .iter()
+                .flat_map(|b| {
+                    let have = kv.multiplicity_of(*b).map_or(0, |(m, _)| m);
+                    core::iter::repeat_n(*b, p - have)
+                })
+                .collect();
+            let once = RingRefinement::new(&kv, &add).unwrap();
+            let cu: Vec<Interval> = control.iter().map(|q| q.0).collect();
+            let cv: Vec<Interval> = control.iter().map(|q| q.1).collect();
+            let want: Vec<RPt2> = once.refine(&cu).into_iter().zip(once.refine(&cv)).collect();
+            assert_eq!(pieces.len(), m, "{label}");
+            let bits = |q: &RPt2| [q.0.lo(), q.0.hi(), q.1.lo(), q.1.hi()].map(f64::to_bits);
+            let mut start = 0;
+            for (k, piece) in pieces.iter().enumerate() {
+                for (j, got) in piece.iter().enumerate() {
+                    let w = &want[start + j];
+                    assert_eq!(bits(got), bits(w), "{label}, piece {k} point {j}");
+                }
+                // Consecutive pieces share their end.
+                start += piece.len() - 1;
+            }
+            assert_eq!(
+                start + 1,
+                want.len(),
+                "{label}: the pieces are the whole net"
+            );
+        };
         let spans = 48usize;
         let mut knots = vec![0.0; 4];
         knots.extend((1..spans).map(|i| (i as f64 / spans as f64).powf(1.3)));
         knots.extend([1.0; 4]);
-        let kv = KnotVector::clamped(knots, 3).unwrap();
-        let n = kv.control_count();
-        let control: Vec<RPt2> = (0..n)
-            .map(|i| {
-                let t = i as f64 / (n - 1) as f64;
-                (pt(t + 0.01 * (7.0 * t).sin()), pt(0.3 * (5.0 * t).cos()))
-            })
-            .collect();
-        let img = TrimPiece::new(kv.clone(), control.clone(), vec![1.0; n]).unwrap();
-        let m = 8;
-        let pieces = image_pieces(&img, m).unwrap();
-        let cuts = image_cuts(&kv, m);
-        let add: Vec<f64> = cuts
-            .iter()
-            .flat_map(|b| {
-                let have = kv.multiplicity_of(*b).map_or(0, |(m, _)| m);
-                core::iter::repeat_n(*b, 3 - have)
-            })
-            .collect();
-        let once = RingRefinement::new(&kv, &add).unwrap();
-        let cu: Vec<Interval> = control.iter().map(|q| q.0).collect();
-        let cv: Vec<Interval> = control.iter().map(|q| q.1).collect();
-        let want: Vec<RPt2> = once.refine(&cu).into_iter().zip(once.refine(&cv)).collect();
-        assert_eq!(pieces.len(), m);
-        let mut start = 0;
-        for (k, piece) in pieces.iter().enumerate() {
-            for (j, got) in piece.iter().enumerate() {
-                let w = want[start + j];
-                assert!(
-                    got.0.lo() == w.0.lo()
-                        && got.0.hi() == w.0.hi()
-                        && got.1.lo() == w.1.lo()
-                        && got.1.hi() == w.1.hi(),
-                    "piece {k} point {j}: {got:?} against {w:?}"
-                );
+        agree(KnotVector::clamped(knots, 3).unwrap(), 8, "48 spans");
+
+        let mut rng = test_utils::fuzz::start("trim_image_pieces");
+        for case in 0..test_utils::fuzz::scaled(300) {
+            let (p, m) = (1 + rng.below(5), 1 + rng.below(64));
+            let mut interior: Vec<f64> = Vec::new();
+            for _ in 0..rng.below(61) {
+                let at = if rng.below(3) == 0 {
+                    // On a cut, or so near that the cut moves onto it.
+                    let on = (1 + rng.below(63)) as f64 / 64.0;
+                    if rng.below(2) == 0 { on } else { on.next_up() }
+                } else {
+                    rng.range(0.001, 0.999)
+                };
+                interior.extend(vec![at; 1 + rng.below(p)]);
             }
-            // Consecutive pieces share their end.
-            start += piece.len() - 1;
+            interior.sort_by(f64::total_cmp);
+            let mut knots = vec![0.0; p + 1];
+            for k in interior {
+                if knots.iter().filter(|x| **x == k).count() < p {
+                    knots.push(k);
+                }
+            }
+            knots.extend(vec![1.0; p + 1]);
+            let label = format!(
+                "case {case}, degree {p}, {m} pieces, {knots:?}, {}",
+                test_utils::fuzz::replay()
+            );
+            agree(KnotVector::clamped(knots, p).unwrap(), m, &label);
         }
-        assert_eq!(start + 1, want.len(), "the pieces are the whole net");
     }
 
     /// A cut is a DOMAIN `m`th, moved onto the nearest knot within
