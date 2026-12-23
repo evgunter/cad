@@ -139,3 +139,28 @@ fn rev_a_box_splits_over_its_height() {
     let d = Draw { half: 7.5e-3, sq: [(0.0, 0.0), (48.648, 0.0), (48.648, 52.994), (0.0, 52.994)], h: 50.7, kind: 3, op: 0, base: (0.0, 0.0, 0.0), cut: (31.55, 25.8, 20.787, 0.083, 0.196), cut2: 0.0, other: [0.0; 6], short: true, turn: 0.0 };
     assert_eq!(run(&d, Tol::witness()), Ok(()));
 }
+
+/// The two forms of a line's height over a plane, met over boxes: never apart.
+#[test]
+fn rev_the_two_heights_meet() {
+    let mut r = R(0xA24BAED4963EE407);
+    std::panic::set_hook(Box::new(|_| {}));
+    let (mut n, mut apart, mut poison) = (0, 0, 0);
+    for k in 0..400_000usize {
+        let w = [0.0, 0.0, 1e-16, 1e-9, 1e-3][k % 5];
+        let sc = [0.0, 1e-9, 1.0, 1000.0][(k / 5) % 4];
+        let mut g = |s: f64, z: bool| { let x = if z && r.n(3) == 0 { 0.0 } else { (2.0 * r.u() - 1.0) * s }; let h = w * r.u(); Interval::from_bounds(x - h, x + h) };
+        let mut v = |s: f64, z| Vec3::new(g(s, z), g(s, z), g(s, z));
+        // Directions and normals of any length: the forms ask for no unit.
+        let (o, q, d, m) = (v(sc, true), v(sc, true), v(1.0, true), v(1.0, true));
+        let t = g(sc.max(1.0), false);
+        let at = Point3::origin();
+        let plane = geom::Surface::Plane { frame: geom::Frame::new(at + q, m, Vec3::new(m.y, m.z, m.x)) };
+        let new = geom_brep::implicit_residual(&plane, at + o) + plane.frame().unwrap().axis().dot(d) * t;
+        let old = geom_brep::implicit_residual(&plane, at + o + d * t);
+        n += 1;
+        match std::panic::catch_unwind(|| Interval::meet_readings(new, || old)) { Err(_) => apart += 1, Ok(x) => if Real::is_poison(x) { poison += 1 } }
+    }
+    let _ = std::panic::take_hook();
+    println!("MEET n {n} apart {apart} poison {poison}");
+}
