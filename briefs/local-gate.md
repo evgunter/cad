@@ -1,5 +1,11 @@
 # The gate, run by the lane (2026-12-22, while the hosted queue is hours long)
 
+**CI has been in busy mode since 02:36Z on 2026-12-23** (`python3 scripts/ci-busy.py status` on a current main). What that changes, by `docs/prompts/implementer-discipline.md` section 2 and `memories/orchestration-model.md` ("Busy mode"):
+
+- **A change is verified once, whichever way is faster, and a local run counts.** For our PRs that is the run below.
+- **Open your PR as a draft and leave it a draft.** A push to a draft queues no gate. I take it out of draft when I merge it.
+- **`closure` runs nothing**, so your run also takes the tests of the dependents your change could reach: for `editor-core`, that is `pncad`, `viewer` with the app and `pncad-py`, and the demos' clippy where a public signature changed.
+
 `memories/orchestration-model.md` ("Merging is your judgement") allows a reviewed PR to merge when its jobs sit in an hours-long queue, once its lane has run on that head what the gate would have, listed in the PR body. So:
 
 1. **Merge `origin/main` first,** then commit. The gate's result is about one head, so run it on the head you will hand over.
