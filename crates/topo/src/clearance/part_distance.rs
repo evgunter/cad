@@ -517,7 +517,10 @@ fn foot_station(
 ) -> Option<(f64, f64)> {
     let foot = surface.chart_point(p, band).ok()?;
     let v = place_mid(foot.uv.y);
-    let Some(frame) = surface.frame().filter(|_| is_sphere(surface)) else {
+    let Some(frame) = surface
+        .frame()
+        .filter(|_| is_sphere(surface) && !crate::cell_region::mutant("A3"))
+    else {
         return (!foot.singular).then(|| (place_mid(foot.uv.x), v));
     };
     let (x, y, _) = frame.local(p);
@@ -1699,7 +1702,13 @@ pub(crate) fn piece_off_plane(
 ) -> Option<Interval> {
     use crate::cell_region::NearPiece;
     let n = normal.get();
-    let off = |s: Stretch<'_>| Some(s.mean((s.mid - origin).dot(n), s.rate()?.dot(n)).abs());
+    let m3 = crate::cell_region::mutant("M3");
+    let off = |s: Stretch<'_>| {
+        if m3 {
+            return Some((s.mid - origin).dot(n).abs());
+        }
+        Some(s.mean((s.mid - origin).dot(n), s.rate()?.dot(n)).abs())
+    };
     match piece {
         NearPiece::Point(p) => off(Stretch::point(*p)),
         NearPiece::Span(arc) => {

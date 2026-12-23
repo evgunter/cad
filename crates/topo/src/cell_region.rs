@@ -311,7 +311,14 @@ fn placement_band<T: geom_core::Real>(
     boundary: &[BoundaryStop],
     band: Band,
 ) -> Band {
-    if placed_at_the_band(surface) {
+    if placed_at_the_band(surface)
+        || (cfg!(test)
+            && std::env::var("PROBE_OLD_BAND").is_ok()
+            && matches!(
+                surface,
+                Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Torus { .. }
+            ))
+    {
         return band;
     }
     let mut worst = 0.0_f64;
@@ -341,7 +348,7 @@ fn placed_at_the_band<T: geom_core::Real>(surface: &Surface<T>) -> bool {
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => false,
-        Surface::Spindle { .. } => true,
+        Surface::Spindle { .. } => !mutant("A9"),
         Surface::Nurbs(_) | Surface::Approx(_) => {
             !geom_brep::chart_singularity::singular_points(surface).is_empty()
         }
@@ -674,7 +681,7 @@ fn stop_clear(
         StopError::Band => clear_at_band(row, floor, reach, band),
         StopError::Certified(miss) => {
             geom_core::CertifiedEnclosure::certified_bracket(floor - reach)
-                .is_some_and(|(lo, _)| lo > miss)
+                .is_some_and(|(lo, _)| lo > miss * if mutant("M5") { 0.5 } else { 1.0 })
         }
     }
 }
@@ -792,13 +799,33 @@ fn cuts_in_one_piece(
     band: Band,
 ) -> bool {
     if surface.kind() != geom::SurfaceKind::Cone {
+        if mutant("A7") {
+            return true;
+        }
         return one_disc_radius(surface).is_some_and(|quarter| within < quarter);
     }
+    let within = if mutant("A8") { 0.0 } else { within };
     let radius = Interval::from_bounds(within, within);
     surface
         .frame()
         .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
-        .is_some_and(|height| clear_at_band(CELL_REGION_SINGULAR, height, radius, band))
+        .is_some_and(|height| {
+            let bracket = geom_core::CertifiedEnclosure::certified_bracket(height);
+            if mutant("M1") {
+                return bracket.is_some_and(|(_, hi)| {
+                    clear_at_band(
+                        CELL_REGION_SINGULAR,
+                        Interval::from_bounds(hi, hi),
+                        radius,
+                        band,
+                    )
+                });
+            }
+            if mutant("M2") {
+                return bracket.is_some_and(|(lo, _)| lo > within);
+            }
+            clear_at_band(CELL_REGION_SINGULAR, height, radius, band)
+        })
 }
 
 /// **Where a set of a face's carrier read about a piece lies** ([`Near`]):
@@ -831,7 +858,17 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> CellRegion {
     use geom_brep::{NearRun, RunFrom, RunPart};
-    if piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
+    if mutant("A1")
+        && matches!(
+            surface,
+            Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Torus { .. }
+        )
+    {
+        return CellRegion::Undecided;
+    }
+    if !mutant("A6")
+        && piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within)
+    {
         return CellRegion::Undecided;
     }
     let from = match &near.piece {
@@ -848,11 +885,20 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
         return CellRegion::Undecided;
     };
     let within = near.within.max(off);
-    if !cuts_in_one_piece(surface, &near.piece, within, band) {
+    let cut_within = if mutant("M4") { near.within } else { within };
+    if !cuts_in_one_piece(surface, &near.piece, cut_within, band) {
         return CellRegion::Undecided;
     }
     let reach = Interval::from_bounds(within, within);
+    let zero = Interval::from_bounds(0.0, 0.0);
+    let a5 = mutant("A5");
+    let m6 = mutant("M6");
     let clear = |target: RunPart<'_, Interval>, error: StopError| {
+        let reach = if a5 || (m6 && matches!(target, RunPart::Vertex(_))) {
+            zero
+        } else {
+            reach
+        };
         let Some(mut run) = NearRun::of(from, &[target]) else {
             return false;
         };
@@ -865,7 +911,23 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
             }
         }
     };
-    let boundary_free = boundary.iter().all(|stop| match stop {
+    let arcs: Vec<usize> = boundary
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s, BoundaryStop::Arc(..)))
+        .map(|(i, _)| i)
+        .collect();
+    let dropped = if mutant("A4a") {
+        arcs.first().copied()
+    } else if mutant("A4b") {
+        arcs.last().copied()
+    } else if mutant("A4c") {
+        arcs.get(1).copied()
+    } else {
+        None
+    };
+    let boundary_free = boundary.iter().enumerate().all(|(i, stop)| match stop {
+        _ if Some(i) == dropped => true,
         BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
         BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
         BoundaryStop::Unreadable => false,
@@ -1707,4 +1769,9 @@ mod margin_rows {
             );
         }
     }
+}
+
+/// Reviewer probe: a mutant switched on by `PROBE_MUTANT`.
+pub(crate) fn mutant(name: &str) -> bool {
+    cfg!(test) && std::env::var("PROBE_MUTANT").as_deref() == Ok(name)
 }

@@ -896,3 +896,492 @@ fn no_sampled_point_of_a_placed_set_lies_across_the_trim() {
         );
     }
 }
+
+/// Reviewer probes of PR 9896 (not rows of the unit).
+mod review_probes {
+    use super::*;
+    use crate::cell_region::cell_region;
+
+    fn region(
+        (body, face): (&Body<f64>, FaceKey),
+        edge: &Leaving,
+        len: f64,
+        within: f64,
+        uv: (f64, f64),
+    ) -> CellRegion {
+        placed((body, face), edge, len, within, uv)
+    }
+
+    /// Feet of `p` on the double cone (both generator lines of its
+    /// meridian plane), as points.
+    fn cone_feet(patch: &Patch, a: f64, p: Point3<f64>) -> Vec<Point3<f64>> {
+        let [x, y, h] = patch.pose.local(p);
+        let rho = x.hypot(y);
+        let (cu, su) = if rho > 0.0 {
+            (x / rho, y / rho)
+        } else {
+            (1.0, 0.0)
+        };
+        let (s, c) = a.sin_cos();
+        let mut out = Vec::new();
+        // the meridian plane's two lines through the apex: direction (±s, c) in (rho signed, h)
+        for sg in [1.0, -1.0] {
+            let t = rho * sg * s + h * c;
+            out.push(patch.pose.at([sg * t * s * cu, sg * t * s * su, t * c]));
+        }
+        out
+    }
+
+    #[test]
+    fn probe_cone_sampled() {
+        let mut rng = test_utils::fuzz::start("review_cone_sampled");
+        let mut wrong = Vec::new();
+        for a in [0.05, 0.3, 0.5, 1.0, 1.45, 1.55] {
+            for v in [(0.5, 1.5), (0.0, 1.5), (1e-6, 1e-3)] {
+                for pose in [Pose::as_built(), Pose::turned()] {
+                    let patch = Patch {
+                        kind: Kind::Cone(a),
+                        pose,
+                        u: (0.25, 1.25),
+                        v,
+                    };
+                    let (body, faces) = patch.body::<f64>();
+                    let mut counts = [0usize; 4];
+                    for k in 0..test_utils::fuzz::scaled(150) {
+                        let vmax = v.1;
+                        let sv = match rng.below(4) {
+                            0 => rng.log_uniform(1e-9, vmax),
+                            1 => -rng.log_uniform(1e-9, vmax),
+                            _ => rng.range(-0.3 * vmax, 1.3 * vmax),
+                        };
+                        let su = rng.range(-0.3, 1.8);
+                        let (p0, [_, _, n]) = patch.jet(su, sv);
+                        let off = if rng.below(2) == 0 {
+                            0.0
+                        } else {
+                            rng.log_uniform(1e-10, 0.5 * vmax)
+                                * if rng.below(2) == 0 { -1.0 } else { 1.0 }
+                        };
+                        let d = Vec3::new(
+                            rng.range(-1.0, 1.0),
+                            rng.range(-1.0, 1.0),
+                            rng.range(-1.0, 1.0),
+                        );
+                        if d.norm() < 0.1 {
+                            continue;
+                        }
+                        let edge = Leaving {
+                            p: p0 + n * off,
+                            t: d * (1.0 / d.norm()),
+                            c: None,
+                        };
+                        let len = rng.log_uniform(1e-9, vmax);
+                        let (curve, per) = edge.curve();
+                        let at = |x: f64| Interval::from_bounds(x, x);
+                        let piece = NearPiece::Span(Box::new((curve, (at(0.0), at(len * per)))));
+                        let surface =
+                            geom_core::scalar_map::Reads::read_brackets(&patch.surface::<f64>());
+                        let Some(farthest) = piece_farthest_from_carrier(&surface, &piece) else {
+                            counts[3] += 1;
+                            continue;
+                        };
+                        let within = farthest * rng.log_uniform(1.0, 20.0)
+                            + if rng.below(3) == 0 {
+                                rng.log_uniform(1e-9, vmax)
+                            } else {
+                                0.0
+                            };
+                        // station: a foot of the piece's middle
+                        let mid = edge.at(0.5 * len);
+                        let feet = cone_feet(&patch, a, mid);
+                        let foot = feet[rng.below(2)];
+                        let uv = patch.chart(foot);
+                        let got = region((&body, faces[0]), &edge, len, within, uv);
+                        let want_in = match got {
+                            CellRegion::Undecided => continue,
+                            CellRegion::Inside => {
+                                counts[0] += 1;
+                                true
+                            }
+                            CellRegion::Outside => {
+                                counts[1] += 1;
+                                false
+                            }
+                        };
+                        for _ in 0..80 {
+                            let c = edge.at(rng.range(0.0, len));
+                            let d = Vec3::new(
+                                rng.range(-1.0, 1.0),
+                                rng.range(-1.0, 1.0),
+                                rng.range(-1.0, 1.0),
+                            );
+                            for y in cone_feet(&patch, a, c + d * within) {
+                                if (y - c).norm() > within || patch.off(y) > 1e-12 {
+                                    continue;
+                                }
+                                counts[2] += 1;
+                                if patch.holds(y) != want_in {
+                                    wrong.push(format!("a {a} v {v:?} piece {k}: {got:?} {edge:?} len {len:e} within {within:e} uv {uv:?}: {y:?} chart {:?}", patch.chart(y)));
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    println!(
+                        "CONE\ta {a}\tv {v:?}\tinside {}\toutside {}\tpoints {}\tnofar {}",
+                        counts[0], counts[1], counts[2], counts[3]
+                    );
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} wrong: {:#?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(5)]
+        );
+    }
+
+    #[test]
+    fn probe_cone_belt() {
+        let (cone, tip) = crate::test_support_fixtures::cone_cap(0.5, 1.0, tol());
+        let nappe = Patch {
+            kind: Kind::Cone(0.5),
+            u: (-PI, PI),
+            v: (0.0, 1.0 / 0.5_f64.cos()),
+            ..SPHERE
+        };
+        for (x, h0, len, within, sh) in [
+            (0.0, 0.3, 0.1, 0.25, 0.35),
+            (0.01, 0.3, 0.1, 0.25, 0.35),
+            (0.01, 0.3, 0.1, 0.2, 0.35),
+            (0.01, 0.6, 0.1, 0.5, 0.65),
+            (0.01, 0.3, 0.1, 0.29, 0.35),
+            (0.01, 0.3, 0.1, 0.31, 0.35),
+            (0.01, -0.4, 0.1, 0.25, -0.35),
+            (0.02, 0.35, 1e-4, 0.25, 0.35),
+            (0.02, 0.35, 1e-4, 0.3, 0.35),
+            (0.02, 0.35, 1e-4, 0.36, 0.35),
+            (0.02, 0.8, 1e-4, 0.5, 0.8),
+            (0.02, 0.35, 1e-4, 0.17, 0.35),
+        ] {
+            let edge = Leaving {
+                p: Point3::new(x, 0.0, h0),
+                t: Vec3::unit_z(),
+                c: None,
+            };
+            let uv = (0.3, sh / 0.5_f64.cos());
+            let got = region((&cone, tip), &edge, len, within, uv);
+            {
+                let (curve, per) = edge.curve();
+                let at = |x: f64| Interval::from_bounds(x, x);
+                let piece = NearPiece::Span(Box::new((curve, (at(0.0), at(len * per)))));
+                let stored = cone.face(tip).unwrap().surface().unwrap();
+                let surface = geom_core::scalar_map::Reads::read_brackets(stored);
+                println!(
+                    "  farthest {:?} station {:?}",
+                    piece_farthest_from_carrier(&surface, &piece),
+                    surface.eval_at(uv.0, uv.1)
+                );
+            }
+            // belt? the ball about the middle holds the antipodal azimuth's point at its height
+            let hm = h0 + 0.5 * len;
+            let anti = Point3::new(-hm * 0.5_f64.tan(), 0.0, hm);
+            let belt = (anti - edge.at(0.5 * len)).norm() < within;
+            println!("BELT\tx {x}\th0 {h0}\tlen {len}\twithin {within}\tbelt {belt}\t{got:?}");
+            if got != CellRegion::Undecided {
+                let mut rng = test_utils::fuzz::start("review_belt");
+                let (mut n, mut bad, mut far) = (0, 0, 0);
+                for _ in 0..4000 {
+                    let c = edge.at(rng.range(0.0, len));
+                    let d = Vec3::new(
+                        rng.range(-1.0, 1.0),
+                        rng.range(-1.0, 1.0),
+                        rng.range(-1.0, 1.0),
+                    );
+                    for y in cone_feet(&nappe, 0.5, c + d * within) {
+                        if (y - c).norm() > within {
+                            continue;
+                        }
+                        n += 1;
+                        if y.x < -0.1 {
+                            far += 1;
+                        }
+                        if nappe.holds(y) != (got == CellRegion::Inside) {
+                            bad += 1;
+                        }
+                    }
+                }
+                println!("  sampled {n} far-side {far} bad {bad}");
+                assert_eq!(bad, 0);
+            }
+            let _ = &nappe;
+        }
+    }
+
+    #[test]
+    fn probe_cells_at_the_trim() {
+        let eps = band().zero();
+        let old = std::env::var("PROBE_OLD_BAND").is_ok();
+        let polar = Patch {
+            v: (0.5, FRAC_PI_2),
+            ..SPHERE
+        };
+        let inner = Patch {
+            v: (PI - 0.5, PI + 0.5),
+            kind: Kind::Torus(0.3, 0.2),
+            ..SPHERE
+        };
+        let mut patches = vec![
+            ("sphere", SPHERE),
+            ("polar", polar),
+            ("torus", TORUS),
+            ("inner", inner),
+        ];
+        for a in [0.05, 0.5, 1.5, 1.57] {
+            patches.push((
+                "cone",
+                Patch {
+                    kind: Kind::Cone(a),
+                    ..CONE
+                },
+            ));
+            patches.push((
+                "tipped",
+                Patch {
+                    kind: Kind::Cone(a),
+                    v: (0.0, 1.5),
+                    ..CONE
+                },
+            ));
+        }
+        let mut wrong = Vec::new();
+        for (name, patch) in patches {
+            for pose in [Pose::as_built(), Pose::turned()] {
+                let patch = posed(patch, pose);
+                let (body, faces) = patch.body::<f64>();
+                let ((u0, u1), (v0, v1)) = (patch.u, patch.v);
+                let (um, vm) = (0.5 * (u0 + u1), 0.5 * (v0 + v1));
+                let mut tally = std::collections::BTreeMap::<(String, i64), [usize; 3]>::new();
+                for (side, base, du, dv) in [
+                    ("u0", (u0, vm), 1.0, 0.0),
+                    ("u1", (u1, vm), -1.0, 0.0),
+                    ("v0", (um, v0), 0.0, 1.0),
+                    ("v1", (um, v1), 0.0, -1.0),
+                    ("u0 low", (u0, v0 + 0.01 * (v1 - v0)), 1.0, 0.0),
+                    ("v1 hi", (u1 - 0.01, v1), 0.0, -1.0),
+                ] {
+                    let p = patch.jet(base.0, base.1).0;
+                    let per_u = (patch.jet(base.0 + 1e-6, base.1).0 - p).norm() / 1e-6;
+                    let per_v = (patch.jet(base.0, base.1 + 1e-6).0 - p).norm() / 1e-6;
+                    if (du != 0.0 && per_u < 1e-3) || (dv != 0.0 && per_v < 1e-3) {
+                        continue;
+                    }
+                    for k in [0.3, 0.8, 1.2, 2.0, 5.0, 9.0, 12.0, 30.0, 1e3] {
+                        for sign in [1.0, -1.0] {
+                            let d = sign * k * eps;
+                            let c = (base.0 + du * d / per_u, base.1 + dv * d / per_v);
+                            if matches!(patch.kind, Kind::Cone(_)) && c.1 <= 0.0 {
+                                continue;
+                            }
+                            if matches!(patch.kind, Kind::Sphere(_)) && c.1 >= FRAC_PI_2 {
+                                continue;
+                            }
+                            let w = 1e-13;
+                            for (fi, face) in faces.iter().enumerate() {
+                                if fi == 1 && matches!(patch.kind, Kind::Cone(_)) {
+                                    continue;
+                                }
+                                let got = cell_region(
+                                    &body,
+                                    *face,
+                                    (c.0 - w, c.0 + w),
+                                    (c.1 - w, c.1 + w),
+                                    band(),
+                                );
+                                let truth = (sign > 0.0) == (fi == 0);
+                                let slot = tally
+                                    .entry((format!("{side}"), (k * 10.0) as i64))
+                                    .or_default();
+                                match got {
+                                    CellRegion::Undecided => slot[2] += 1,
+                                    CellRegion::Inside => {
+                                        slot[0] += 1;
+                                        if !truth {
+                                            wrong.push(format!("{name} {patch:?} {side} k {k} sign {sign} face {fi}: Inside"));
+                                        }
+                                    }
+                                    CellRegion::Outside => {
+                                        slot[1] += 1;
+                                        if truth {
+                                            wrong.push(format!("{name} {patch:?} {side} k {k} sign {sign} face {fi}: Outside"));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                let line: Vec<String> = tally
+                    .iter()
+                    .map(|((s, k), t)| format!("{s}@{}:{}{}{}", *k as f64 / 10.0, t[0], t[1], t[2]))
+                    .collect();
+                println!(
+                    "CELLS old={old}\t{name}\t{:?}\t{}",
+                    patch.kind,
+                    line.join(" ")
+                );
+            }
+        }
+        // singular cells
+        let (cap, pole_face) = crate::test_support_fixtures::sphere_cap(0.5, tol());
+        for (what, u, v) in [
+            ("pole cell", (0.1, 0.2), (-FRAC_PI_2, -FRAC_PI_2 + 1e-3)),
+            ("pole tiny", (0.1, 0.2), (-FRAC_PI_2, -FRAC_PI_2 + 1e-12)),
+            (
+                "pole whole turn",
+                (0.0, TAU),
+                (-FRAC_PI_2, -FRAC_PI_2 + 1e-3),
+            ),
+            ("seam 0", (-0.01, 0.01), (-1.0, -0.99)),
+            ("seam pi", (PI - 0.01, PI + 0.01), (-1.0, -0.99)),
+            ("seam tau", (TAU - 0.01, TAU + 0.01), (-1.0, -0.99)),
+            (
+                "rim in 2e-9",
+                (0.3, 0.3 + 1e-13),
+                (0.5_f64.asin() - 2.3e-9 - 1e-13, 0.5_f64.asin() - 2.3e-9),
+            ),
+            (
+                "rim out 2e-9",
+                (0.3, 0.3 + 1e-13),
+                (0.5_f64.asin() + 2.3e-9, 0.5_f64.asin() + 2.3e-9 + 1e-13),
+            ),
+        ] {
+            println!(
+                "SING old={old}\tsphere cap\t{what}\t{:?}",
+                cell_region(&cap, pole_face, u, v, band())
+            );
+        }
+        for a in [0.5_f64, 1.5, 1.57, 1.5707] {
+            let z = 0.01;
+            let (cone, tip) = crate::test_support_fixtures::cone_cap(a, z, tol());
+            let rim = z / a.cos();
+            for s in [
+                3e-9,
+                1.5e-8,
+                1e-7,
+                1e-6,
+                1e-4,
+                0.5 * rim,
+                rim - 2.5e-9,
+                rim + 2.5e-9,
+                rim - 2.5e-8,
+                rim + 2.5e-8,
+            ] {
+                for sg in [1.0, -1.0] {
+                    let v = if sg > 0.0 {
+                        (s, s + 1e-13)
+                    } else {
+                        (-s - 1e-13, -s)
+                    };
+                    let got = cell_region(&cone, tip, (0.3, 0.3 + 1e-13), v, band());
+                    let truth = sg > 0.0 && s < rim;
+                    let bad = matches!(
+                        (got, truth),
+                        (CellRegion::Inside, false) | (CellRegion::Outside, true)
+                    );
+                    println!(
+                        "SING old={old}\tcone cap a {a}\tslant {:e} h {:e}\t{got:?}{}",
+                        sg * s,
+                        sg * s * a.cos(),
+                        if bad { " WRONG" } else { "" }
+                    );
+                    if bad {
+                        wrong.push(format!("cone cap a {a} slant {}: {got:?}", sg * s));
+                    }
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} wrong: {:#?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(8)]
+        );
+    }
+
+    /// Directed: sets on a cone cap (apex inside the face, no trim near it)
+    /// that hold points of the mirror nappe must not be placed.
+    #[test]
+    fn probe_cone_sets_across_the_apex() {
+        let (cone, tip) = crate::test_support_fixtures::cone_cap(0.5, 1.0, tol());
+        let nappe = Patch {
+            kind: Kind::Cone(0.5),
+            u: (-PI, PI),
+            v: (0.0, 1.0 / 0.5_f64.cos()),
+            ..SPHERE
+        };
+        let mut bad = Vec::new();
+        // a generator through the apex: from slant -0.01 to 0.03, station at its middle (slant 0.01)
+        let (p, [_, dv, _]) = nappe.jet(0.3, 0.01);
+        let through = Leaving {
+            p: p - dv * 0.02,
+            t: dv,
+            c: None,
+        };
+        for within in [1e-3, 1e-4, 5e-3] {
+            let got = region((&cone, tip), &through, 0.04, within, (0.3, 0.01));
+            println!("APEX\tgenerator through the apex\twithin {within}\t{got:?}");
+            if got != CellRegion::Undecided {
+                bad.push(format!("through {within} {got:?}"));
+            }
+        }
+        // the same generator kept on one nappe: slant 0.005..0.03
+        let kept = Leaving {
+            p: p - dv * 0.005,
+            t: dv,
+            c: None,
+        };
+        println!(
+            "APEX\tgenerator on one nappe\t{:?}",
+            region((&cone, tip), &kept, 0.025, 1e-3, (0.3, 0.01))
+        );
+        // a short piece 2e-3 up the nappe, its station far up it: the set read is as wide as the station is far
+        let near = Leaving {
+            p: nappe.jet(0.3, 2e-3).0,
+            t: dv,
+            c: None,
+        };
+        for sv in [2.2e-3, 0.01, 0.05, 0.3] {
+            let got = region((&cone, tip), &near, 1e-4, 1e-3, (0.3, sv));
+            println!("APEX\tshort piece at 2e-3, station at slant {sv}\t{got:?}");
+            if sv > 5e-3 && got != CellRegion::Undecided {
+                bad.push(format!("station {sv} {got:?}"));
+            }
+        }
+        // a chord below the apex plane to above it, near the axis, short
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    /// The apex row's table: a line leaving the apex of the tipped patch over its middle.
+    #[test]
+    fn probe_apex_row_table() {
+        let tipped = Patch {
+            u: (-1.4, 1.4),
+            v: (0.0, 1.5),
+            ..CONE
+        };
+        let (body, [face, _]) = tipped.body::<f64>();
+        for sine in [0.1, 0.5, 0.8] {
+            let edge = tipped.leaving((0.0, 0.0), FRAC_PI_2, sine, None);
+            let (curve, per) = edge.curve();
+            let head = head_on(&body, face, &curve, (0.0, 0.05 * per), band()).unwrap();
+            let got = head.reached / per;
+            println!(
+                "APEXROW\tsine {sine}\thead ends {got:e}\toff there {:e}\t{:?}",
+                tipped.off(edge.at(got)),
+                head.stop
+            );
+        }
+    }
+}
