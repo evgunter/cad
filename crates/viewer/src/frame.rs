@@ -3043,6 +3043,13 @@ pub fn placement_offers(
                     crate::tree::name_of(doc, copy),
                     if of.pattern { "pattern" } else { "copy" }
                 )
+            } else if let Some(of) = crate::tree::named_as_copy(doc, node).filter(|_| copy == node)
+            {
+                format!(
+                    "{}: a feature on it belongs to this {} alone",
+                    crate::tree::name_of(doc, node),
+                    if of.pattern { "pattern" } else { "copy" }
+                )
             } else if copy == node {
                 format!(
                     "a placed copy of {}: a feature on it belongs to this copy alone",

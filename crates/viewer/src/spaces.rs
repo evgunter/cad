@@ -81,7 +81,8 @@ impl Stands {
     /// **Where the selected body stands and what stands there with it**:
     /// `in the world`; `in its own space, not in the world`; or `in the
     /// space of Extrude 1, not in the world, with Extrude 2`. What the
-    /// space is named by is not listed again. The world's others are not
+    /// space is said by is not listed again; a space with a name of its
+    /// own says nothing of its owner, which is listed. The world's others are not
     /// listed: every product body is there.
     #[must_use]
     pub fn line(
@@ -102,7 +103,9 @@ impl Stands {
             self.within()
         };
         let mut others = self.others(doc, toggles, node);
-        others.retain(|&other| Some(other) != owner);
+        if doc.var_name(self.space).is_none() {
+            others.retain(|&other| Some(other) != owner);
+        }
         let by = Speaker::of(doc);
         let mut listed: Vec<Sentence> = others
             .iter()

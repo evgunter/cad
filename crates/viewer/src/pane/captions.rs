@@ -149,12 +149,13 @@ impl Taken {
             && !self.legs.iter().any(|&leg| crosses(clear, leg))
     }
 
-    /// Whether the nearest body above `at`, over its own width, stands
-    /// in `space`: a person reads a caption as the body's it is under.
-    /// One of another space as near is as likely to be read, so it is
-    /// not enough to be level with it.
+    /// **Whether a caption at `at` reads as naming a body of `space`**:
+    /// one stands over its width, and no other space's body over that
+    /// width reaches down to within the caption's own height of it, or
+    /// lower. A person reads a caption as the body's it is under, and
+    /// between two nearly level either may be read.
     fn under(&self, at: egui::Rect, space: VarId) -> bool {
-        let nearest = |own: bool| {
+        let lowest = |own: bool| {
             self.faces
                 .iter()
                 .filter(|(of, face)| {
@@ -166,7 +167,7 @@ impl Taken {
                 .map(|(_, face)| face.bottom())
                 .reduce(f32::max)
         };
-        nearest(true).is_some_and(|own| nearest(false).is_none_or(|other| own > other))
+        lowest(true).is_some_and(|own| lowest(false).is_none_or(|other| other < own - at.height()))
     }
 }
 
@@ -195,8 +196,8 @@ fn crosses(held: egui::Rect, [from, to]: [egui::Pos2; 2]) -> bool {
 /// **Where each caption stands**: under the box of what it captions,
 /// centred on it and slid inside `rect`; where that would run into a
 /// caption placed before it, under that one. `None`, and not drawn,
-/// where the place is outside `rect` or not a gap clear of `taken`, or a
-/// body of another space is the one it would be read as naming
+/// where the place is outside `rect` or not a gap clear of `taken`, or
+/// where it would not be read as naming a body of its own space
 /// ([`Taken::under`]): there is no second place to jump to.
 fn place(
     rect: egui::Rect,
@@ -375,13 +376,15 @@ mod tests {
         assert_eq!(place(view(), &[(SIZE, SPACE, low)], &boxes(&[low])), [None]);
     }
 
-    /// **A caption is not drawn under another space's body**: the ones it
-    /// captions stand at either side of one in the world, which is what
-    /// it would be read as naming, level with them or lower. With that
-    /// one a little higher and one of its own as low over its width, or
-    /// none of another space there, it is drawn. Reds if the body it
-    /// stands under is not asked for its space, or is asked beyond the
-    /// caption's own width.
+    /// **A caption is not drawn where it would read as another space's
+    /// body's.** Its own stand at either side of one in the world. With
+    /// that one lower, level, or higher by less than the caption is
+    /// tall, it is not drawn, so a point either way changes nothing; with
+    /// it clearly higher, or aside, it is. Nor is it drawn where none of
+    /// its own is over its width.
+    ///
+    /// Reds if the nearest body alone decides it, or a body aside of the
+    /// caption counts.
     #[test]
     fn a_caption_is_not_drawn_under_a_body_of_another_space() {
         let sides = [
@@ -389,24 +392,46 @@ mod tests {
             body(440.0, 150.0, 60.0, 60.0),
         ];
         let about = sides[0].union(sides[1]);
-        let drawn = |middle: Rect| {
+        let drawn = |size: Vec2, other: Rect| {
             let mut taken = boxes(&sides);
-            taken.faces.push((Some(VarId::WORLD), middle));
-            place(view(), &[(SIZE, SPACE, about)], &taken)[0].is_some()
+            taken.faces.push((Some(VarId::WORLD), other));
+            place(view(), &[(size, SPACE, about)], &taken)[0].is_some()
         };
         // The caption runs from 340 to 460, under all three.
         let middle = |down: f32| body(370.0, 150.0 + down, 60.0, 60.0);
-        assert!(!drawn(middle(0.0)), "level with its own");
-        assert!(!drawn(middle(5.0)), "lower, and in its place");
-        assert!(drawn(middle(-5.0)), "higher than its own beside it");
-        // Its own both stand clear of its width.
-        let narrow = |middle: Rect| {
-            let mut taken = boxes(&sides);
-            taken.faces.push((Some(VarId::WORLD), middle));
-            place(view(), &[(vec2(60.0, 14.0), SPACE, about)], &taken)[0].is_some()
-        };
-        assert!(!narrow(middle(-5.0)), "nothing of its own is over it");
-        assert!(drawn(body(600.0, 150.0, 60.0, 60.0)), "the other is aside");
+        for down in [5.0, 1.0, 0.0, -1.0, 1.0 - SIZE.y] {
+            assert!(!drawn(SIZE, middle(down)), "{down} lower than its own");
+        }
+        assert!(drawn(SIZE, middle(-1.0 - SIZE.y)), "clearly higher");
+        assert!(drawn(SIZE, body(600.0, 150.0, 60.0, 60.0)), "aside");
+        let narrow = vec2(60.0, 14.0);
+        assert!(!drawn(narrow, middle(-40.0)), "none of its own is over it");
+    }
+
+    /// **A caption moved down under an earlier one is judged where it
+    /// ends**: a body in the world stands between where it starts and
+    /// where it ends, so it ends under that body and is not drawn. Reds
+    /// if the place it starts from is the one judged.
+    #[test]
+    fn a_caption_under_another_is_judged_where_it_ends() {
+        const EARLIER: VarId = VarId(pncad::document::MintId::new(1, 8));
+        let (own, beside) = (
+            body(300.0, 150.0, 100.0, 60.0),
+            body(410.0, 150.0, 100.0, 60.0),
+        );
+        let wanted = [(SIZE, EARLIER, beside), (SIZE, SPACE, own)];
+        let mut taken = boxes(&[own]);
+        taken.faces.push((Some(EARLIER), beside));
+        let placed = place(view(), &wanted, &taken);
+        let (first, second) = (
+            placed[0].expect("there is room"),
+            placed[1].expect("there is room under it"),
+        );
+        assert_eq!(second.top(), first.bottom() + GAP);
+        let between = body(300.0, own.bottom() + GAP + 2.0, 30.0, 4.0);
+        assert!(between.bottom() + GAP < second.top());
+        taken.faces.push((Some(VarId::WORLD), between));
+        assert_eq!(place(view(), &wanted, &taken), [Some(first), None]);
     }
 
     /// A part running off every edge leaves no caption rather than one
