@@ -578,13 +578,18 @@ impl ImagePiece {
     /// holds at most `⌊(R + 1)/2⌋ = ⌈R/2⌉`.
     ///
     /// - **One-way** (`R = 1`): the lune winds a point at most once.
-    /// - **One polynomial span of degree `p`**: `R ≤ p`, one run a leg at
-    ///   most, so the factor is at most `⌈p/2⌉`.
+    /// - **Never past the legs**: a run holds a leg at least, so `R` is at
+    ///   most the piece's control legs, whatever the unsigned ones add. A
+    ///   piece inside one span has `p` of them and a factor of at most
+    ///   `⌈p/2⌉`. A piece over several spans has more, and can wind a
+    ///   point more than `⌈p/2⌉` times: its legs cap it, not its degree.
     /// - **No chord** (its length is zero): the argument holds for lines
     ///   across any fixed direction, so `u` stands in for the chord's.
     ///   Where the ends are one exact point the arc is closed by itself,
     ///   no chord crosses, and the factor is `⌊R/2⌋`. Two brackets with
-    ///   one middle do not show that, and keep the chord's crossing.
+    ///   one middle do not show that: the arc's own ends can stand apart
+    ///   inside them, the segment joining them crosses once more, and the
+    ///   factor stays `⌈R/2⌉`.
     ///
     /// The direction is an `f64` pair near the chord's own; the argument
     /// asks only that it is one fixed direction.
@@ -611,7 +616,7 @@ impl ImagePiece {
 /// along the direction `(du, dv)`**: the runs of the legs whose advance
 /// has a certified sign, and two more for each leg whose advance has none
 /// (whichever way it goes, it splits one run into three at most), never
-/// more than the legs.
+/// more than the legs, since a run holds one at least.
 fn one_way_runs(points: &[RPt2], (du, dv): (f64, f64)) -> usize {
     let (mut runs, mut unsigned) = (0usize, 0usize);
     let mut last = None;
@@ -5450,6 +5455,9 @@ mod tests {
     /// - A square walked once from the middle of its lower side, three
     ///   runs: once, and `⌈3/2⌉ = 2` where its ends are brackets with one
     ///   middle, which no longer show it closed.
+    /// - Two of four legs crossing the chord's middle so steeply that
+    ///   their brackets hold no sign of their advance: twice, where a
+    ///   factor that skips such a leg reads one run and says once.
     #[test]
     fn the_winding_factor_is_attained() {
         let at = (0.5, 0.5);
@@ -5488,6 +5496,20 @@ mod tests {
         let mut fat = piece_of(&once);
         fat.0[0].0 = widen(pt(0.4), 1e-9);
         assert_eq!(fat.lune_winding(), 2.0, "ends not shown to be one point");
+
+        let steep = [
+            (0.0, -0.3),
+            (0.51, 0.7),
+            (0.49, -0.1),
+            (0.505, 1.2),
+            (1.0, -0.3),
+        ];
+        assert_eq!(winds(&steep, at).abs(), 2, "the steep legs' witness");
+        let mut fat = piece_of(&steep);
+        for point in &mut fat.0[1..4] {
+            point.0 = widen(point.0, 0.02);
+        }
+        assert_eq!(fat.lune_winding(), 2.0, "legs of no certified sign");
     }
 
     /// **An image's pieces are those of one refinement at every cut**,

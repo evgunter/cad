@@ -58,12 +58,14 @@ fn point_at(knots: &[f64], p: usize, control: &[(f64, f64)], t: f64) -> (f64, f6
     d[p]
 }
 
-/// Control points of one of four kinds: anywhere in the unit square; on
+/// Control points of one of five kinds: anywhere in the unit square; on
 /// a coarse lattice, so legs of no advance and repeated points are
-/// common; back and forth along a line, so the runs are many; and round
-/// a centre, so the arc winds.
-fn control(rng: &mut Rng, n: usize) -> Vec<(f64, f64)> {
-    let kind = rng.below(4);
+/// common; back and forth along a line, so the runs are many; round a
+/// centre, so the arc winds; and up and down across the middle of the
+/// segment joining the ends, no leg advancing more than `fat`, the
+/// brackets' width, so their signs are not certified.
+fn control(rng: &mut Rng, n: usize, fat: f64) -> Vec<(f64, f64)> {
+    let kind = rng.below(5);
     let turn = rng.range(0.5, 2.5) * if rng.unit() < 0.5 { 1.0 } else { -1.0 };
     let mut points: Vec<(f64, f64)> = (0..n)
         .map(|i| match kind {
@@ -73,6 +75,9 @@ fn control(rng: &mut Rng, n: usize) -> Vec<(f64, f64)> {
                 let along = rng.unit();
                 (along, 0.4 * along + 0.1 * rng.unit())
             }
+            3 if i == 0 => (0.0, 0.0),
+            3 if i == n - 1 => (1.0, 0.0),
+            3 => (0.5 + 0.5 * fat * rng.range(-1.0, 1.0), rng.unit()),
             _ => {
                 let angle = turn * i as f64;
                 let r = rng.range(0.3, 0.6);
@@ -95,12 +100,17 @@ fn control(rng: &mut Rng, n: usize) -> Vec<(f64, f64)> {
 /// crosses no line more often than the arc does, closed by its chord, and
 /// wound about points of its box, by counting ([`winds`]).
 ///
+/// The factor is never past `⌈legs/2⌉`, the piece's control legs, and the
+/// degree is no such cap: some piece over several spans winds a point
+/// more than `⌈p/2⌉` times.
+///
 /// Red against the factor `1` for every piece, against `⌊R/2⌋` where the
 /// piece has a chord, and against an advance of no certified sign
 /// counted as none.
 #[test]
 fn no_piece_winds_a_point_more_than_its_factor() {
     let mut rng = test_utils::fuzz::start("trim_lune_winding");
+    let mut past_the_degree = 0usize;
     for case in 0..test_utils::fuzz::scaled(400) {
         let p = 1 + rng.below(5);
         let mut knots = vec![0.0; p + 1];
@@ -119,12 +129,12 @@ fn no_piece_winds_a_point_more_than_its_factor() {
         knots.extend(core::iter::repeat_n(1.0, p + 1));
         let kv = KnotVector::clamped(knots.clone(), p).unwrap();
         let n = kv.control_count();
-        let truth = control(&mut rng, n);
         let fat = if rng.below(2) == 0 {
             0.0
         } else {
             rng.log_uniform(1e-12, 1e-2)
         };
+        let truth = control(&mut rng, n, fat);
         let bracketed: Vec<RPt2> = truth
             .iter()
             .map(|q| {
@@ -156,6 +166,12 @@ fn no_piece_winds_a_point_more_than_its_factor() {
                 },
             );
             let factor = piece.lune_winding();
+            let legs = piece.len() - 1;
+            assert!(
+                factor <= legs.div_ceil(2) as f64,
+                "case {case}: {legs} legs, a factor of {factor}; {}",
+                test_utils::fuzz::replay()
+            );
             for _ in 0..40 {
                 // Padded, so a flat arc's box has room off the arc.
                 let at = (
@@ -163,6 +179,7 @@ fn no_piece_winds_a_point_more_than_its_factor() {
                     rng.range(lo.1 - 0.01, hi.1 + 0.01),
                 );
                 let wound = winds(&arc, at).abs();
+                past_the_degree += usize::from(wound > p.div_ceil(2) as i32);
                 assert!(
                     f64::from(wound) <= factor,
                     "case {case}: degree {p}, piece {range:?} of {m}: wound {wound} times about \
@@ -172,4 +189,9 @@ fn no_piece_winds_a_point_more_than_its_factor() {
             }
         }
     }
+    assert!(
+        past_the_degree > 0,
+        "some piece over several spans winds past ⌈p/2⌉; {}",
+        test_utils::fuzz::replay()
+    );
 }

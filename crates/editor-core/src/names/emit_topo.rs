@@ -6875,9 +6875,7 @@ mod wavy_loft {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use crate::edit::DocEdit;
-    use crate::eval::{
-        BooleanValue, CancelToken, EvalOptions, NodeErrorKind, ValuePayload, evaluate,
-    };
+    use crate::eval::{BooleanValue, CancelToken, EvalOptions, ValuePayload, evaluate};
     use crate::ident::DocumentId;
     use crate::names::emit::{edge_ends, ent, vertex_point};
     use crate::names::role::{RoleSeg, Sense};
