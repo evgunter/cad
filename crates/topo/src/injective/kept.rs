@@ -112,8 +112,8 @@ impl KeptCells {
 enum Kept {
     Unpresented(Unpresented),
     Vacuous,
-    Of(KeptPiece),
-    Pair(KeptPiece, KeptPiece),
+    Of(Box<KeptPiece>),
+    Pair(Box<KeptPiece>, Box<KeptPiece>),
     Sectors(Vec<KeptPiece>),
 }
 
@@ -169,8 +169,8 @@ impl Kept {
         Some(match got {
             Err(why) => Self::Unpresented(why.clone()),
             Ok(Presentation::Vacuous) => Self::Vacuous,
-            Ok(Presentation::Of(p)) => Self::Of(piece(p)?),
-            Ok(Presentation::Pair(p, q)) => Self::Pair(piece(p)?, piece(q)?),
+            Ok(Presentation::Of(p)) => Self::Of(Box::new(piece(p)?)),
+            Ok(Presentation::Pair(p, q)) => Self::Pair(Box::new(piece(p)?), Box::new(piece(q)?)),
             Ok(Presentation::Sectors(ps)) => {
                 Self::Sectors(ps.iter().map(piece).collect::<Option<_>>()?)
             }
