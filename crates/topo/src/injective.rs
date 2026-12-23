@@ -57569,6 +57569,14 @@ mod presentation_rows {
     /// edge 2's possible end and run a quarter past it; the face goes on
     /// across `v = ½` there. Red where the cell need not lie whole inside
     /// the end's enclosure.
+    ///
+    /// The name past the end is what the condition stops, and no false
+    /// certificate is known to come of it: the side is read as running
+    /// open past its edge ([`Zero::Past`]), which no arm signs. A body
+    /// needs the condition for that reason. On the notched half donut an
+    /// edge's possible end enters a cell `1.5e-6` wide by two ulps; named
+    /// there, the edge puts an open side on a cell that holds none of it
+    /// certainly, and the pair refuses.
     #[test]
     fn a_cell_past_the_joint_names_nothing() {
         for hi in [0.5 - 1e-14, 0.5 - 5e-15] {
