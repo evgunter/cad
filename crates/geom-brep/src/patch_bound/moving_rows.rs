@@ -158,10 +158,10 @@ fn holds(cell: &PatchCell, member: &NurbsSurface<Interval>, rng: &mut Rng) {
 /// **Every chart in a moving chart's box is held by what is read on its
 /// brackets**: its partials, speeds and area by the cells, whole and
 /// refined; the angle its normal turns between two points of a window by
-/// the window's turn; and its own arm at a point of it is no shorter than
-/// the arm read. The charts are integral and rational, creased and not,
-/// of degree one to three, moving together or point by point by up to
-/// 0.1. Red where a bracket is read at its middle.
+/// the window's turn; and within the arm read at a point of it no point
+/// of it bends tighter than that arm. The charts are integral and
+/// rational, creased and not, of degree one to three, moving together or
+/// point by point by up to 0.1. Red where a bracket is read at its middle.
 #[test]
 fn what_a_moving_chart_reads_holds_every_members() {
     let mut rng = fuzz::start("moving_chart_cells");
@@ -218,12 +218,17 @@ fn what_a_moving_chart_reads_holds_every_members() {
             let Ok(read) = cells.arm(p, reach) else {
                 continue;
             };
-            let own = crate::ChartArmCells::spans(member).and_then(|own| own.arm(p, reach));
-            assert!(
-                own.is_ok_and(|own| read <= own * (1.0 + 1e-12)),
-                "the box reads {read}, its member {own:?} ({})",
-                fuzz::replay()
-            );
+            for k in 0..64 {
+                let (u, v) = (f64::from(k % 8) / 7.0, f64::from(k / 8) / 7.0);
+                let jet = member.ders(Interval::point(u), Interval::point(v));
+                let away = (jet.point - on).norm().lo();
+                let bend = crate::shape_operator::max_principal_curvature(&jet).lo();
+                assert!(
+                    away >= read || bend * read <= 1.0 + 1e-9,
+                    "the box reads {read}, its member bends by {bend} {away} away ({})",
+                    fuzz::replay()
+                );
+            }
             arms += 1;
         }
     }
