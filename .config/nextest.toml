@@ -1604,11 +1604,11 @@ failure-output = "immediate-final"
 # Expected green: the lune asked at a small budget, and the two crossings
 # of a disc and the needle's sheet, one beside the rim they share and one
 # between two solids (local, CI's build settings, default ε):
-#   TIME1   sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below (red, at its first lune)
-#   TIME2   sweep::all the_football_revolves::a_horns_cusp_revolved_part_way_is_its_lune (red, at its first lune)
-#   TIME3   sweep::all the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded
-#   TIME4   sweep::all the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses
-#   TIME5   sweep::all the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded
+#  178 s    sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below (red, at its first lune)
+#  181 s    sweep::all the_football_revolves::a_horns_cusp_revolved_part_way_is_its_lune (red, at its first lune)
+#    9.0 s  sweep::all the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded
+#    7.7 s  sweep::all the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses
+#    4.8 s  sweep::all the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses))) |

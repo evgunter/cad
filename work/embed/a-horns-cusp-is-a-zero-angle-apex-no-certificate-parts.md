@@ -109,6 +109,9 @@ the rim refused it at once. The two rows run long until the cusp is read
 | `a_horns_cusp_turns_on_the_faces_side_from_above_and_below` (stops at its first lune) | 319 s | 284 s | 289 s |
 | `a_horns_cusp_revolved_part_way_is_its_lune` | 336 s | 291 s | 293 s |
 
+Taken again at the default ε, each alone, on the same box later that day:
+178 s and 181 s. The box's load moves these by about two.
+
 Measured at the cusp, on the lune from above with the rim read (a probe
 on `first_order`'s stuck exits):
 
