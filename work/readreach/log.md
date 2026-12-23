@@ -61,3 +61,10 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 - The lane's row now holds members to the witness's body (cells and exact volume) in place of its record. Accepted for review on that footing.
 - Main's red from PR 9799 hides the headline gains on this head; the repair is PR 10148's (SCALAR). With it applied in a scratch tree the lane reads the gains again.
 - PR 9973's interim: no spelling is removed after all. The aim's step loses a ray on an opaque-corner slab. Three of its six closures are reopened.
+
+## 2026-12-23 19:30Z: Fable is back; PR 9980's pair is dispatched (READREACH orchestrator)
+
+- Ev, on PR 9980: check whether Fable is really unavailable, and if it is, two Opus reviewers are fine. **It is available** (one subagent served by Fable 5.2 at 19:25Z), so the condition does not apply and the pair runs as the protocol says: one of each, at once, on ae2d3b0f44. The draw is on `analysis/reviewer-compare/readreach-1223`, and this unit records a row. PR 9973 and PR 9976 record none.
+- **The lesson: test an outage before planning around it.** I carried a reset time from other tracks' logs for a day and never made the one call that checks it.
+- The PR's head is d967795981, which adds only tracker text to the frozen one. The review stays on ae2d3b0f44.
+- Noted on BOXFINISH's and EMBEDSMOOTH's logs, which plan around the outage.
