@@ -4208,8 +4208,8 @@ class DocEdit:
         keep: list[dict[AuthoredStep, StepId]],
     ) -> DocEdit:
         """Replace a live profile's PROGRAM whole — its loops, their
-        verbs, order and count, arc modes and targets — validated
-        once, as one edit. The plane is not carried and does not move.
+        verbs, order and count, arc modes and targets — as one
+        edit. The plane is not carried and does not move.
 
         `outline` is the description `Node.profile` takes — one closed
         loop, or `[outer, hole, hole]` — read through the same door.
