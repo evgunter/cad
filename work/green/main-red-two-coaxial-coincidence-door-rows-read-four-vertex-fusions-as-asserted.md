@@ -41,3 +41,12 @@ Seen so in main's nightly 50585610945 (main at `3cee88e99a`,
 `coincide/door-names-its-residual` merged with main at `35d1fd1d9a`.
 `a_bushing_stacked_on_its_own_axis_glues_its_walls` is as described:
 four of its eight `OnCarrier VertexFusion` rows read `Assert`.
+
+## Evidence (2026-12-22, from PR 9525)
+
+The move is older than 2026-12-19: both rows are red in main's nightly
+49725999592 (2026-12-16), in every eps lane, and on probe run 50032980160
+at main `34b8e0033d` (2026-12-17). With the green reading above, the merge
+that moved them landed between 2026-12-13 and 2026-12-16.
+`a_bushing_stacked_on_its_own_axis_glues_its_walls` is still red in main's
+nightly 50980679397 (main at `3787c9bca9`, 2026-12-22).
