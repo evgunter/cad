@@ -2294,3 +2294,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 10173's review** (61 minutes): approve with fixes. The door for a claim on a bound answers as `[verdicts.bound]` says at every scalar, every cell of its sign table is pinned, and no definite answer of PR 10161 moved. What it found: a claim is one record in the log and two at the recorder, the shape report and the symbolic scalar's counts, so the K sweep counts a refusal for a claim that held.
 - **Ruled**: one claim is one decision at every instrument. How is the author's to choose, with a band that has one side as the orchestrator's lean. The cue in `eval/wire.rs` becomes the verifier's own reading in place of a second copy of its margin; the PR no longer calls it a fix, since both spellings are undecided on the same enclosures.
 - It lands after PR 10161 (CLEAR's), which it contains.
+
+## 2026-12-23 23:28Z: PR 10159, two rulings on what a volume claim costs
+
+- **The tolerance told is within an eighth of δ of the least** (the brief said a sixteenth). On the lofted rod the verdict takes 1.4 s, the verdict and the number 4.6 s at an eighth and 8.7 s at a sixteenth.
+- **The change of a spline face at a pole is repaired in the PR.** On an imported dome it takes 8.7 s of a claim's 9.0 s, on every claim; the brief had said to leave a cost like it. A part that touches a pole is to be cut along its longer extent and not along its normal's turn, and the pole's share is to be coarser. If that does not bring it under the rest of the walk, it is filed.
+- PR 10173's author starts its fix pass on `733b25eb836`, main with PR 9946 merged.
