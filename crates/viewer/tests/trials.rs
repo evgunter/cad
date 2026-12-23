@@ -1,0 +1,238 @@
+//! **What a press would do is tried off the frame**
+//! (`viewer::evalseam::TrialService`): the panes read the last answer
+//! while the next is on its way, and ask nothing they already know.
+
+#![allow(clippy::expect_used)]
+#![allow(clippy::panic)]
+
+use std::sync::{Arc, Mutex};
+
+use pncad::document::{Doc, Node, RecipeNodeId, SlotId};
+use pncad::geom_core::Tol;
+use viewer::evalseam::{InlineTrier, ThreadTrier, TrialDone, TrialRequest, TrialService};
+use viewer::generation::Waits;
+use viewer::recourse::{Failure, Question, offers};
+use viewer::session::{DocSession, SessionOp};
+use viewer::test_support::{CLEARANCE_SIDE as SIDE, inserted, len, rectangle};
+
+/// What a [`Watched`] seam was asked, a job to an entry, and whether its
+/// answers are held back.
+#[derive(Default)]
+struct Log {
+    jobs: Vec<Vec<Question>>,
+    held: bool,
+}
+
+/// The inline seam, its jobs written down. It finishes a job it is told
+/// to hold only when released, and past a cancel, as a worker that did
+/// not look at its token in time would.
+struct Watched {
+    inner: InlineTrier,
+    log: Arc<Mutex<Log>>,
+}
+
+impl TrialService for Watched {
+    fn submit(&mut self, request: TrialRequest) {
+        let mut log = self.log.lock().expect("one thread");
+        log.jobs.push(request.questions.clone());
+        self.inner.submit(request);
+    }
+
+    fn cancel(&mut self) {}
+
+    fn poll(&mut self) -> Option<TrialDone> {
+        if self.log.lock().expect("one thread").held {
+            return None;
+        }
+        self.inner.poll()
+    }
+
+    fn busy(&self) -> bool {
+        self.inner.busy()
+    }
+}
+
+/// Two extruded blocks apart, neither in the product, landed on a watched
+/// seam.
+fn blocks() -> (DocSession, [RecipeNodeId; 2], Arc<Mutex<Log>>) {
+    let tol = Tol::witness();
+    let mut doc = Doc::empty_derived("trials", tol);
+    let mut bodies = Vec::new();
+    for x in [0.0, 3.0 * SIDE] {
+        let (with, profile) = inserted(&doc, rectangle([x, 0.0], SIDE, SIDE), tol);
+        let (with, block) = inserted(
+            &with,
+            Node::Extrude {
+                profile: pncad::document::Operand::Node(profile),
+                distance: len(0.01),
+            },
+            tol,
+        );
+        bodies.push(block);
+        doc = with;
+    }
+    let log = Arc::new(Mutex::new(Log::default()));
+    let mut session = DocSession::inline(doc, tol).with_trials(Box::new(Watched {
+        inner: InlineTrier::new(),
+        log: Arc::clone(&log),
+    }));
+    session.pump();
+    (session, [bodies[0], bodies[1]], log)
+}
+
+fn asked(log: &Mutex<Log>) -> Vec<Vec<Question>> {
+    core::mem::take(&mut log.lock().expect("one thread").jobs)
+}
+
+fn hold(log: &Mutex<Log>, held: bool) {
+    log.lock().expect("one thread").held = held;
+}
+
+fn drag(session: &mut DocSession, node: RecipeNodeId, to: f64) {
+    let slot = SlotId::Distance;
+    for op in [
+        SessionOp::BeginGesture { node, slot },
+        SessionOp::PreviewGesture {
+            node,
+            slot,
+            value: to,
+        },
+    ] {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    }
+    session.pump();
+}
+
+/// What every finding's offers draw, as the Checks window asks them.
+fn draw_checks(session: &DocSession) {
+    let current = session.current().expect("landed");
+    for ran in current.findings() {
+        offers(Failure::Run(ran));
+    }
+}
+
+/// **A body first asked about is greyed as being checked, and the frame
+/// that asked tried nothing**; the pump after it does, and each body's
+/// answer is kept beside the others'.
+///
+/// Red if reading the control tries the act, or if one body's answer
+/// drops another's.
+#[test]
+fn a_first_answer_is_waited_for_and_every_bodys_is_kept() {
+    let (mut session, [near, far], log) = blocks();
+    let first = session.product_act(near, None);
+    assert_eq!(first.waits, Some(Waits::Trial));
+    let drawn = first.answer.expect("a body");
+    assert_eq!(drawn.label, viewer::recourse::ADD_TO_THE_PRODUCT);
+    assert!(session.trying() && asked(&log).is_empty());
+    for body in [near, far] {
+        let act = session.tried_out(|session| session.product_act(body, None));
+        assert_eq!(act.waits, None);
+        assert_eq!(act.answer.expect("a body").held, None);
+    }
+    let door = |body| vec![Question::Door((body, None))];
+    assert_eq!(asked(&log), [door(near), door(far)]);
+    for body in [near, far, near] {
+        assert_eq!(session.product_act(body, None).waits, None);
+    }
+    session.pump();
+    assert!(!session.trying() && asked(&log).is_empty());
+}
+
+/// **Nothing is asked during a gesture**: every control draws its last
+/// answer, greyed, and the act is tried once the gesture is over.
+///
+/// Red if a preview's frame asks.
+#[test]
+fn a_gesture_asks_nothing() {
+    let (mut session, [near, _], log) = blocks();
+    let before = session.tried_out(|session| session.product_act(near, None));
+    asked(&log);
+    drag(&mut session, near, 0.02);
+    for _ in 0..3 {
+        let during = session.product_act(near, None);
+        assert_eq!(during.waits, Some(Waits::Run));
+        assert_eq!(during.answer, before.answer);
+        assert!(!session.trying());
+        session.pump();
+    }
+    assert_eq!(asked(&log), Vec::<Vec<Question>>::new());
+    let done = session.perform(SessionOp::CommitGesture {
+        node: near,
+        slot: SlotId::Distance,
+    });
+    assert!(done.refusal.is_none(), "{:?}", done.refusal);
+    session.pump();
+    let after = session.tried_out(|session| session.product_act(near, None));
+    assert_eq!((after.waits, after.answer), (None, before.answer));
+}
+
+/// **What is selected is answered before what the findings offer**, and a
+/// body selected while they are being tried is answered next.
+///
+/// Red if the questions are taken in the order they were asked.
+#[test]
+fn the_selected_body_is_answered_before_the_findings() {
+    let (mut session, [near, far], log) = blocks();
+    draw_checks(&session);
+    session.product_act(near, None);
+    session.pump();
+    let jobs = asked(&log);
+    assert_eq!(jobs, [vec![Question::Door((near, None))]]);
+    session.pump();
+    let jobs = asked(&log);
+    assert!(
+        matches!(&jobs[..], [findings] if !findings.is_empty()),
+        "then the findings': {jobs:?}"
+    );
+    draw_checks(&session);
+    session.own_space_held(far);
+    session.pump();
+    let jobs = asked(&log);
+    assert_eq!(jobs, [vec![Question::OwnSpace(far)]]);
+}
+
+/// **An answer that arrives after its document is gone is dropped**: the
+/// control stays greyed on the last one until its own is in.
+///
+/// Red if an answer is kept under the moment it arrives in.
+#[test]
+fn an_answer_to_an_earlier_document_is_dropped() {
+    let (mut session, [near, _], log) = blocks();
+    hold(&log, true);
+    session.product_act(near, None);
+    session.pump();
+    let add = session.perform(SessionOp::AddToProduct {
+        node: near,
+        body: None,
+    });
+    assert!(add.refusal.is_none(), "{:?}", add.refusal);
+    session.pump();
+    assert_eq!(session.product_act(near, None).waits, Some(Waits::Trial));
+    hold(&log, false);
+    session.pump();
+    let now = session.tried_out(|session| session.product_act(near, None));
+    let held = now.answer.expect("a body").held;
+    assert!(held.is_some(), "it is in the product already");
+}
+
+/// **A worker's answers are the inline seam's.**
+#[test]
+fn a_worker_answers_as_the_inline_seam_does() {
+    let (mut inline, bodies, _) = blocks();
+    let doc = inline.committed_doc().clone();
+    let mut threaded = DocSession::inline(doc, Tol::witness())
+        .with_trials(Box::new(ThreadTrier::spawn().expect("a thread")));
+    threaded.pump();
+    for body in bodies {
+        let ask = |session: &DocSession| {
+            draw_checks(session);
+            (
+                session.product_act(body, None),
+                session.own_space_held(body),
+            )
+        };
+        assert_eq!(inline.tried_out(ask), threaded.tried_out(ask));
+    }
+}
