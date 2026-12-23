@@ -70,7 +70,15 @@ pub fn document() -> CorpusDoc {
     // opposed, centred on the box's axis and TURNED about the face's
     // outward normal (a non-zero spin), so the corpus rows walk the
     // rotation rather than the identity.
-    let cap = |node, end| Operand::select(node, vec![fname(node, RoleSeg::Cap(end))]);
+    let cap = |node, end| {
+        Operand::select(
+            node,
+            vec![fname(
+                node,
+                editor_core::test_support::cap_role(&r.doc, node, end),
+            )],
+        )
+    };
     let placed = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
         crate::fixture::body_read(&r.doc, boss.into()),
     )));

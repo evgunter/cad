@@ -31,7 +31,7 @@ fn name() -> SpokenName {
         StableName {
             kind: EntityKind::Face,
             node: n(3),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
         },
         s(3, "Extrude"),
     )

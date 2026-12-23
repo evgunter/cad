@@ -409,8 +409,20 @@ fn slab(half: f64) -> (ProfileDoc, VarId) {
         distance: param("depth", Dimension::Length),
     });
     let refs = vec![
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::Start))),
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::End))),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(&r.doc, block, CapEnd::Start),
+            ),
+        ),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(&r.doc, block, CapEnd::End),
+            ),
+        ),
     ];
     let measured = r.measure(&[MeasurePrimitive::Distance { a: 0, b: 1 }], &refs);
     (r.doc, measured.outputs[0])

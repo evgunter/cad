@@ -26,12 +26,17 @@ fn copy_of(doc: &Doc<ProfileProgram>, block: RecipeNodeId) -> RecipeNodeId {
         .expect("the block's copy")
 }
 
-fn cap(block: RecipeNodeId, on: RecipeNodeId, end: CapEnd) -> FaceSelection {
+fn cap(
+    doc: &editor_core::ProfileDoc,
+    block: RecipeNodeId,
+    on: RecipeNodeId,
+    end: CapEnd,
+) -> FaceSelection {
     FaceSelection {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![editor_core::test_support::cap_role(doc, block, end)],
         },
         node: on,
         body: 0,
@@ -91,7 +96,10 @@ fn rested_on_datum(label: &str, gap: f64) -> (DocSession, RecipeNodeId, RecipeNo
     let copy = copy_of(doc, block);
     let mut tool = crate::common::graph_picked(doc, copy).expect("opens");
     tool.add_mate(VarKind::Plane);
-    assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
+    assert!(
+        tool.pick(doc, cap(&doc, block, copy, CapEnd::Start))
+            .is_none()
+    );
     tool.pick_datum(doc, datum);
     tool.set_offset(0, Some(viewer::test_support::len(gap)));
     commit(&mut session, &tool, "the rest");
@@ -141,7 +149,10 @@ fn a_datum_offset_off_a_bottom_cap_stands_below_and_follows_edits() {
     let copy = copy_of(doc, block);
     let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
-    assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
+    assert!(
+        tool.pick(doc, cap(&doc, block, copy, CapEnd::Start))
+            .is_none()
+    );
     tool.set_offset(0, Some(viewer::test_support::len(0.005)));
     commit(&mut session, &tool, "below");
     let (o, z) = datum_frame(&session, datum);
@@ -154,7 +165,10 @@ fn a_datum_offset_off_a_bottom_cap_stands_below_and_follows_edits() {
     let doc = session.doc();
     tool.add_mate(VarKind::Plane);
     tool.strike(0, true);
-    assert!(tool.pick(doc, cap(block, copy, CapEnd::End)).is_none());
+    assert!(
+        tool.pick(doc, cap(&doc, block, copy, CapEnd::End))
+            .is_none()
+    );
     tool.set_offset(1, Some(viewer::test_support::len(0.005)));
     commit(&mut session, &tool, "on top");
     let depth = viewer::test_support::BOSS_BLOCK[2];
@@ -282,7 +296,7 @@ fn a_datum_in_the_blocks_space_picks_the_copys_face() {
     let copy = copy_of(doc, block);
     let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
-    let event = tool.pick(doc, cap(block, copy, CapEnd::End));
+    let event = tool.pick(doc, cap(&doc, block, copy, CapEnd::End));
     let (doc, ev) = session.landed_pair().expect("landed");
     let proposal = tool.proposal(doc, ev, tol);
     match proposal {
@@ -310,12 +324,18 @@ fn a_copy_rested_on_a_datum_built_on_it_is_refused() {
     let copy = copy_of(doc, block);
     let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
-    assert!(tool.pick(doc, cap(block, copy, CapEnd::End)).is_none());
+    assert!(
+        tool.pick(doc, cap(&doc, block, copy, CapEnd::End))
+            .is_none()
+    );
     commit(&mut session, &tool, "the datum on the copy");
     let doc = session.doc();
     let mut tool = crate::common::graph_picked(doc, copy).expect("opens");
     tool.add_mate(VarKind::Plane);
-    assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
+    assert!(
+        tool.pick(doc, cap(&doc, block, copy, CapEnd::Start))
+            .is_none()
+    );
     tool.pick_datum(doc, datum);
     let (doc, ev) = session.landed_pair().expect("landed");
     match tool.proposal(doc, ev, tol) {
@@ -369,7 +389,7 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
     tool.choose_kind(0, VarKind::Plane, None);
     let states = session.history().len();
     assert!(
-        tool.pick(session.doc(), cap(block, copy, CapEnd::End))
+        tool.pick(session.doc(), cap(&doc, block, copy, CapEnd::End))
             .is_none()
     );
     commit(&mut session, &tool, "the plane");
@@ -458,7 +478,10 @@ fn a_datum_flush_on_a_cap_through_its_spaces_origin_lands_at_each_sense() {
         let copy = copy_of(doc, block);
         let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
         tool.add_mate(VarKind::Plane);
-        assert!(tool.pick(doc, cap(block, copy, CapEnd::Start)).is_none());
+        assert!(
+            tool.pick(doc, cap(&doc, block, copy, CapEnd::Start))
+                .is_none()
+        );
         tool.set_sense(0, flip);
         session.pump();
         let (doc, ev) = session.landed_pair().expect("landed");
@@ -494,7 +517,10 @@ fn a_datum_offset_off_a_top_cap_follows_the_block() {
     let copy = copy_of(doc, block);
     let mut tool = PlacementEditor::edit(doc, datum).expect("opens");
     tool.add_mate(VarKind::Plane);
-    assert!(tool.pick(doc, cap(block, copy, CapEnd::End)).is_none());
+    assert!(
+        tool.pick(doc, cap(&doc, block, copy, CapEnd::End))
+            .is_none()
+    );
     tool.set_offset(0, Some(viewer::test_support::len(0.005)));
     commit(&mut session, &tool, "on top");
     let depth = viewer::test_support::BOSS_BLOCK[2];

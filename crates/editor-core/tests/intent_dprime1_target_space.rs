@@ -162,11 +162,11 @@ fn an_empty_bundle_and_a_plane_mate_with_one_value_refuse_unpinned() {
     let mate = fixture::opposed(
         fixture::plane(fixture::head(fixture::fname(
             a,
-            RoleSeg::Cap(CapEnd::Start),
+            editor_core::test_support::cap_role(&doc, a, CapEnd::Start),
         ))),
         fixture::plane(fixture::head_at(
             target,
-            fixture::fname(b, RoleSeg::Cap(CapEnd::End)),
+            fixture::fname(b, editor_core::test_support::cap_role(&doc, b, CapEnd::End)),
         )),
     );
     let one_value = editor_core::Placed {
@@ -314,11 +314,11 @@ fn a_bundle_names_its_mate_in_any_order_and_a_rewrite_keeps_its_ids() {
     let (doc, under) = fixture::place(doc, a);
     let (doc, target) = fixture::place(doc, b);
     // The target's top, read in its world copy.
-    let top = fixture::fname(b, RoleSeg::Cap(CapEnd::End));
+    let top = fixture::fname(b, editor_core::test_support::cap_role(&doc, b, CapEnd::End));
     let mate = fixture::opposed(
         fixture::plane(fixture::head(fixture::fname(
             a,
-            RoleSeg::Cap(CapEnd::Start),
+            editor_core::test_support::cap_role(&doc, a, CapEnd::Start),
         ))),
         fixture::plane(fixture::head_at(target, top)),
     );

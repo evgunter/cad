@@ -277,8 +277,20 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
     let refs = vec![
         SitedRef::new(block, fname(block, wall(&r.doc, block, 3))),
         SitedRef::new(block, fname(block, wall(&r.doc, block, 1))),
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::Start))),
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::End))),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(&r.doc, block, CapEnd::Start),
+            ),
+        ),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(&r.doc, block, CapEnd::End),
+            ),
+        ),
     ];
     let measured = r.measure(
         &[
@@ -401,8 +413,20 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
     // `b` joins `a`'s space where it stands.
     let b_at = r.against(a, b, &editor_core::Frame::IDENTITY);
     let refs = vec![
-        SitedRef::new(a, fname(a, RoleSeg::Cap(CapEnd::End))),
-        SitedRef::new(b_at, fname(b, RoleSeg::Cap(CapEnd::End))),
+        SitedRef::new(
+            a,
+            fname(
+                a,
+                editor_core::test_support::cap_role(&r.doc, a, CapEnd::End),
+            ),
+        ),
+        SitedRef::new(
+            b_at,
+            fname(
+                b,
+                editor_core::test_support::cap_role(&r.doc, b, CapEnd::End),
+            ),
+        ),
     ];
     let angle = r
         .measure(&[MeasurePrimitive::Angle { a: 0, b: 1 }], &refs)

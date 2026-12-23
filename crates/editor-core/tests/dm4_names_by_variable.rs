@@ -68,7 +68,12 @@ fn step_split(at: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 /// `doc` with the distance between `ext`'s two caps measured, and the
 /// measure's output: a live read that holds a scalar, not a body.
 fn measured(doc: &ProfileDoc, ext: RecipeNodeId) -> (ProfileDoc, editor_core::VarId) {
-    let cap = |end| editor_core::SitedRef::new(ext, fixture::fname(ext, RoleSeg::Cap(end)));
+    let cap = |end| {
+        editor_core::SitedRef::new(
+            ext,
+            fixture::fname(ext, editor_core::test_support::cap_role(doc, ext, end)),
+        )
+    };
     let (doc, m) = fixture::measure_node(
         doc,
         editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
@@ -556,7 +561,11 @@ fn a_repoint_that_takes_a_keys_name_out_of_reach_strands_it() {
         &doc,
         t,
         EntityKind::Face,
-        vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+        vec![editor_core::test_support::cap_role(
+            &doc,
+            t,
+            editor_core::CapEnd::End,
+        )],
     );
     let (doc, _) = fixture::step(
         doc.clone(),
@@ -625,7 +634,11 @@ fn cube_and_copy() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, StableName) {
         &doc,
         moved,
         EntityKind::Face,
-        vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+        vec![editor_core::test_support::cap_role(
+            &doc,
+            moved,
+            editor_core::CapEnd::End,
+        )],
     );
     (doc, cube, moved, cap)
 }
@@ -738,7 +751,10 @@ fn a_read_that_holds_no_body_is_refused_and_a_gone_node_handle_says_so() {
         );
     }
     // The cube's own cap, which the cube minted and the copy did not.
-    let own_cap = fixture::fname(cube, RoleSeg::Cap(editor_core::CapEnd::End));
+    let own_cap = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, editor_core::CapEnd::End),
+    );
     let (gone, _) = fixture::step(doc.clone(), DocEdit::DeleteNode { id: moved });
     assert_eq!(
         editor_core::stranded_at(&gone, moved, &own_cap),

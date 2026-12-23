@@ -204,7 +204,6 @@ mod over_a_box_of_no_width {
         };
         pv.validated
             .loops()
-            .iter()
             .flat_map(|l| l.vertices().iter().flat_map(|q| [q.x, q.y]))
             .map(|v: Interval| (v.lo().to_bits(), v.hi().to_bits()))
             .collect()

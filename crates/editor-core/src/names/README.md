@@ -175,6 +175,21 @@ would rename everything after an insertion.
   since nothing is there. A run is not a `Merged`, but N3's covers and
   offers read both as sets of constituents, so a selection made before a
   station was inserted is offered the run's wall.
+- **The caps of a region.** A profile holds one region or several
+  (`crates/profile/README.md`, V3), and each sweeps a cap at each end.
+  `Cap(end, region)` and `RevolveCap(end, region)` hold the region, by
+  the id and the member of the step that opens its outer loop
+  (`RegionRef`). A tube's section is one region, `Section`. A cap holds
+  its region even where the profile has only one, because NS3 lets no
+  name read how many siblings there are. So:
+  - Drawing another region, or a hole or an island in this one, renames
+    no cap. Nor does writing the loops in another order, or a value edit
+    that moves a region past another.
+  - The cap goes when what names it goes. If another step comes to open
+    the loop, because the first was replaced or one was inserted before
+    it, the cap is named by the new step. If a new loop is drawn round
+    the region, its loop bounds a hole and the cap is the new loop's. The
+    old name resolves `Vanished` each time, and nothing else takes it.
 - **Loft walls.** A wall holds a (section id, locator) pair for each
   section it spans, and so do the seams between walls. The ids tell
   apart two walls drawn by the same steps, and leave every section's

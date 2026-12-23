@@ -2789,7 +2789,6 @@ fn drawing(
     let loops = profile
         .validated
         .loops()
-        .iter()
         .map(|lp| {
             let arcs = lp.segments().iter().map(|s| match s.kind {
                 pncad::profile::SegmentKind::Line { .. } => None,

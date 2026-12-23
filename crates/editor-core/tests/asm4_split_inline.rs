@@ -2270,10 +2270,11 @@ fn inline_at_a_pose_carries_a_copy_seated_on_a_construction() {
             body,
         ))),
     );
+    let read = part.clone();
     let cap = |node, end| StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(&read, node, end)],
     };
     // The copy's bottom seated on the anchor's top, two along x.
     let (part, _) = crate::p2_split::seat_at(

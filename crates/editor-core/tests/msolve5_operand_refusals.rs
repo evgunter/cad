@@ -224,7 +224,7 @@ fn a_name_the_copy_does_not_carry_refuses_at_its_placement() {
     let nowhere = StableName {
         kind: EntityKind::Face,
         node: NO_SUCH_PART_NODE,
-        path: vec![RoleSeg::Cap(CapEnd::Start)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
     };
     let base_top = fixture::head_at(s.base, in_part(s.base, s.base_body, CapEnd::End));
     let (doc, mate) = seat(s.doc, s.top, base_top, fixture::head_at(s.top, nowhere));

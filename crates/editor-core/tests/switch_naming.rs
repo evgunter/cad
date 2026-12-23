@@ -121,7 +121,7 @@ fn a_parameter_edit_that_moves_the_lex_min_corner_renumbers_nothing() {
         let ValuePayload::Profile(pv) = &ev.value(doc.ids()[0]).expect("profile").payload else {
             panic!("profile payload");
         };
-        let vs = pv.validated.loops()[0].vertices();
+        let vs = pv.validated.regions()[0].outer().vertices();
         (0..vs.len())
             .min_by(|&i, &j| {
                 let (p, q) = (vs[i], vs[j]);
@@ -162,7 +162,7 @@ fn a_parameter_edit_that_moves_the_lex_min_corner_renumbers_nothing() {
         let ValuePayload::Profile(pv) = &ev.value(doc.ids()[0]).expect("profile").payload else {
             panic!("profile payload");
         };
-        let start = pv.validated.loops()[0].vertices()[0];
+        let start = pv.validated.regions()[0].outer().vertices()[0];
         assert_eq!(start.x.to_bits(), 1.0_f64.to_bits());
         assert_eq!(start.y.to_bits(), 0.0_f64.to_bits());
     }
@@ -284,7 +284,7 @@ fn program_vertex_zero_is_the_authored_entry() {
             panic!("profile payload");
         };
         let anchor = pv.naming.loops[0];
-        let verts = pv.validated.loops()[0].vertices();
+        let verts = pv.validated.regions()[0].outer().vertices();
         let canonical_of_program_zero = (0..anchor.len)
             .find(|&k| anchor.vertex(k) == 0)
             .expect("program vertex 0 exists");
@@ -359,7 +359,7 @@ fn hole_circle_anchor_recovers_reversal() {
     let program = profile::circle(geom_core::Point2::new(2.0, 2.0), 0.5, Tol::witness())
         .expect("circle lowers")
         .loop_;
-    let verts = pv.validated.loops()[1].vertices();
+    let verts = pv.validated.regions()[0].holes()[0].vertices();
     let n = a.len;
     for c in 0..n {
         let p_seg = a.segment(c) as usize;
@@ -373,7 +373,7 @@ fn hole_circle_anchor_recovers_reversal() {
             program.vertices()[p_end].x.to_bits(),
             "canonical seg {c} starts at program vertex {p_end}"
         );
-        let canonical = pv.validated.loops()[1].segments()[c as usize];
+        let canonical = pv.validated.regions()[0].holes()[0].segments()[c as usize];
         let (profile::SegmentKind::Arc { arc, .. }, profile::Segment::Arc(stored)) =
             (canonical.kind, program.segments()[p_seg].segment())
         else {

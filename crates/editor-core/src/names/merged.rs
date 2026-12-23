@@ -360,7 +360,10 @@ mod tests {
     }
 
     fn cap(node: u64) -> StableName {
-        face(node, vec![RoleSeg::Cap(CapEnd::End)])
+        face(
+            node,
+            vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
+        )
     }
 
     fn from_a(node: u64, inner: StableName) -> StableName {

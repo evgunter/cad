@@ -15,7 +15,7 @@ use topo::{Body, EdgeKey, FaceKey, VertexKey};
 
 use super::emit::{NamingError, Rim, RimShare, edge_ends, ent, name1, rim_between};
 use super::role::{
-    CapEnd, EntityKind, MeridianEnd, PieceRun, ProfileEdgeRef, ProfileVertexRef, RoleSeg,
+    CapEnd, EntityKind, MeridianEnd, PieceRun, ProfileEdgeRef, ProfileVertexRef, RegionRef, RoleSeg,
 };
 use super::table::{EntityKey, NameTable};
 use crate::eval::ProfilePieces;
@@ -81,6 +81,15 @@ fn edge_at(pieces: &ProfilePieces, l: usize, k: usize) -> ProfileEdgeRef {
     match pieces.edge(l, k) {
         Some(piece) => piece,
         None => no_piece(l, &[k]),
+    }
+}
+
+/// The region canonical loop `l` bounds from outside.
+#[track_caller]
+fn region_at(pieces: &ProfilePieces, l: usize) -> RegionRef {
+    match pieces.region(l) {
+        Some(region) => region,
+        None => no_piece(l, &[]),
     }
 }
 
@@ -222,11 +231,14 @@ pub(crate) fn name_extrude<T: topo::AtRestPolicy + Decide>(
         name1(EntityKind::Body, node, RoleSeg::OutputBody),
         ent(0, EntityKey::Body),
     )?;
-    for (end, face) in [(CapEnd::End, built.top), (CapEnd::Start, built.bottom)] {
-        t.insert(
-            name1(EntityKind::Face, node, RoleSeg::Cap(end)),
-            ent(0, EntityKey::Face(face)),
-        )?;
+    for r in &built.regions {
+        for (end, face) in [(CapEnd::End, r.top), (CapEnd::Start, r.bottom)] {
+            let region = region_at(pieces, r.loops.outer);
+            t.insert(
+                name1(EntityKind::Face, node, RoleSeg::Cap(end, region)),
+                ent(0, EntityKey::Face(face)),
+            )?;
+        }
     }
     for (l, walls) in built.walls.iter().enumerate() {
         // A wall's segments are canonical; the vertex the sweep starts
@@ -331,14 +343,14 @@ pub(crate) fn name_path_sweep<T: topo::AtRestPolicy + Decide>(
         name1(EntityKind::Body, node, RoleSeg::OutputBody),
         ent(0, EntityKey::Body),
     )?;
-    for (end, face) in [
-        (CapEnd::End, built.end_cap),
-        (CapEnd::Start, built.start_cap),
-    ] {
-        t.insert(
-            name1(EntityKind::Face, node, RoleSeg::Cap(end)),
-            ent(0, EntityKey::Face(face)),
-        )?;
+    for r in &built.regions {
+        for (end, face) in [(CapEnd::End, r.end_cap), (CapEnd::Start, r.start_cap)] {
+            let region = region_at(pieces, r.loops.outer);
+            t.insert(
+                name1(EntityKind::Face, node, RoleSeg::Cap(end, region)),
+                ent(0, EntityKey::Face(face)),
+            )?;
+        }
     }
     // Where a strut meets a rim or the next slab's strut.
     let meet = |strut: EdgeKey, other: EdgeKey| {
@@ -538,7 +550,11 @@ fn name_loft_topology<T: Decide>(
     )?;
     for (end, face) in [(CapEnd::End, end_cap), (CapEnd::Start, start_cap)] {
         t.insert(
-            name1(EntityKind::Face, node, RoleSeg::Cap(end)),
+            name1(
+                EntityKind::Face,
+                node,
+                RoleSeg::Cap(end, region_at(swept.end(end), 0)),
+            ),
             ent(0, EntityKey::Face(face)),
         )?;
     }
@@ -840,19 +856,21 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
 
     match &built.kind {
         sweep::RevolvedKind::Partial {
-            start_cap,
-            end_cap,
+            caps,
             start_meridians,
             end_meridians,
             ..
         } => {
-            // A half turn's caps are one face, its axis edges inside it
+            // A region's half-turn caps are one face where it meets the axis, its axis edges inside it
             // and a meridian joined across a pole one edge in both
             // chains (`sweep::RevolvedKind::Partial`): each is named once,
             // by its start role.
-            insert_face(&mut t, RoleSeg::RevolveCap(MeridianEnd::Start), *start_cap)?;
-            if end_cap != start_cap {
-                insert_face(&mut t, RoleSeg::RevolveCap(MeridianEnd::End), *end_cap)?;
+            for (r, cap) in built.regions.iter().zip(caps) {
+                let role = |end| RoleSeg::RevolveCap(end, region_at(pieces, r.loops.outer));
+                insert_face(&mut t, role(MeridianEnd::Start), cap.start)?;
+                if cap.end != cap.start {
+                    insert_face(&mut t, role(MeridianEnd::End), cap.end)?;
+                }
             }
             let walls = built.walls();
             for (l, (ss, es)) in start_meridians.iter().zip(end_meridians).enumerate() {

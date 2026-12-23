@@ -717,7 +717,11 @@ fn an_outline_shown_through_a_copy_is_toggled_where_it_is_drawn() {
         name: StableName {
             kind: EntityKind::Face,
             node: cube,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                cube,
+                CapEnd::End,
+            )],
         },
         node: cube,
         body: 0,
@@ -850,7 +854,11 @@ fn drawn_on_a_box(
                 name: StableName {
                     kind: EntityKind::Face,
                     node: cube,
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        cube,
+                        CapEnd::End,
+                    )],
                 },
                 node: cube,
                 body: 0,

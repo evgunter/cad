@@ -633,9 +633,10 @@ fn a_seat_as_a_cuts_tool_is_read_as_its_material() {
             .collect::<Vec<_>>()
     };
     assert!(
-        of_piece(plate)
-            .iter()
-            .any(|path| matches!(path.as_slice(), [RoleSeg::Cap(editor_core::CapEnd::End)])),
+        of_piece(plate).iter().any(|path| matches!(
+            path.as_slice(),
+            [RoleSeg::Cap(editor_core::CapEnd::End, ..)]
+        )),
         "the floor is the plate's top, named through the seat: {:?}",
         of_piece(plate)
     );

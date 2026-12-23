@@ -166,7 +166,7 @@ fn loops_of(ev: &Evaluation<f64>, profile: RecipeNodeId) -> usize {
         .unwrap_or_else(|| panic!("the profile is one value: {:?}", ev.stand(profile)))
         .payload
     {
-        ValuePayload::Profile(p) => p.validated.loops().len(),
+        ValuePayload::Profile(p) => p.validated.loops().count(),
         other => panic!("a profile, got {}", other.kind_name()),
     }
 }
@@ -387,7 +387,7 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
         let ValuePayload::Profile(v) = &value.payload else {
             panic!("a bolt member is a profile")
         };
-        let bolt = v.validated.loops()[0].vertices();
+        let bolt = v.validated.regions()[0].outer().vertices();
         let k = f64::from(at[0]);
         let angle = k * std::f64::consts::TAU / 6.0;
         let c = (BOLT_CIRCLE * angle.cos(), BOLT_CIRCLE * angle.sin());

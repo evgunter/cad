@@ -97,6 +97,7 @@ pub fn document() -> CorpusDoc {
     let split = r.insert(Node::Split {
         target: cube.into(),
         tool: start_cap_at(
+            &r.doc,
             cube,
             Formula::named(VarName::from_static(CUT), Dimension::Length),
         ),

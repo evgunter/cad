@@ -1581,7 +1581,7 @@ fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return Err(NoAxis::NoValue);
     };
-    crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
+    crate::sketch::span(profile.validated.loops().flat_map(|lp| {
         let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
         let arcs = lp.segments().iter().filter_map(|s| match s.kind {
             pncad::profile::SegmentKind::Line { .. } => None,
@@ -4368,7 +4368,11 @@ mod tests {
             name: StableName {
                 kind: EntityKind::Face,
                 node: extrude,
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    &doc,
+                    extrude,
+                    CapEnd::End,
+                )],
             },
             node: drawn,
             body: 0,
@@ -5215,7 +5219,11 @@ mod sketch_face_said {
             name: StableName {
                 kind: EntityKind::Face,
                 node: block,
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    &doc,
+                    block,
+                    CapEnd::End,
+                )],
             },
             node: block,
             body: 0,
@@ -5376,7 +5384,7 @@ mod tools_respeak {
             name: StableName {
                 kind: EntityKind::Face,
                 node,
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
             },
             node,
             body: 0,
@@ -5444,7 +5452,11 @@ mod tools_respeak {
                 name: StableName {
                     kind: EntityKind::Edge,
                     node: block,
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        block,
+                        CapEnd::End,
+                    )],
                 },
                 node: block,
                 body: 0,
@@ -5481,7 +5493,11 @@ mod tools_respeak {
             node: copy,
             ..face(boss)
         };
-        let picks = [Selection::Face(on_copy), Selection::Face(face(block))].map(SessionOp::Select);
+        let picks = [
+            Selection::Face(on_copy),
+            Selection::Face(face(session.committed_doc(), block)),
+        ]
+        .map(SessionOp::Select);
         let declined = tools.feed(
             session.doc(),
             Err(crate::pickcache::NotIndexed::Absent),

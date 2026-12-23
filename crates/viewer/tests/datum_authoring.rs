@@ -40,7 +40,11 @@ fn a_new_plane_is_a_datum_its_editor_mates_flush_on_a_picked_face() {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                block,
+                CapEnd::End,
+            )],
         },
         node: block,
         body: 0,
@@ -265,7 +269,11 @@ fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::Start,
+            )],
         },
         node: copy,
         body: 0,
@@ -370,7 +378,11 @@ fn a_datum_offset_from_a_face_stands_off_it_along_its_normal() {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                block,
+                CapEnd::End,
+            )],
         },
         node: block,
         body: 0,
@@ -428,7 +440,11 @@ fn the_datum_doors_row_takes_every_pick_across_its_landings() {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                block,
+                end,
+            )],
         },
         node: block,
         body: 0,
@@ -493,7 +509,11 @@ fn a_datum_side_stands_through_reconcile_and_reads_landed() {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::Start,
+            )],
         },
         node: copy,
         body: 0,
@@ -563,7 +583,11 @@ fn an_empty_profile_on_a_datums_frame_evaluates() {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                block,
+                CapEnd::End,
+            )],
         },
         node: block,
         body: 0,
@@ -635,7 +659,11 @@ fn a_plane_made_on_a_face_is_seated_in_the_step_that_makes_it() {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::End,
+            )],
         },
         node: block,
         body: 0,

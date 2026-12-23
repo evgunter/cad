@@ -240,11 +240,7 @@ pub(crate) fn loops_reach_from<T: Decide>(
     use geom::cover::{Cover, ParamWindow};
     let lift = |p: geom_core::Point2<T>| Point3::new(p.x, p.y, T::zero());
     let mut reach: Option<T> = None;
-    for s in validated
-        .loops()
-        .iter()
-        .flat_map(profile::ValidatedLoop::segments)
-    {
+    for s in validated.loops().flat_map(profile::ValidatedLoop::segments) {
         let cover = match s.kind {
             profile::SegmentKind::Arc {
                 arc,

@@ -115,7 +115,10 @@ fn a_datum_flush_on_a_face_follows_the_face() {
     let own = doc.output(datum, 0).expect("a datum defines its frame");
     let cap = Operand::select(
         Operand::output(block, 0),
-        vec![fixture::fname(block, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            block,
+            editor_core::test_support::cap_role(&doc, block, CapEnd::End),
+        )],
     );
     let mate = editor_core::Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
@@ -155,7 +158,10 @@ fn a_copy_rests_on_a_datums_xy_plane() {
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
     let start = Operand::select(
         Operand::output(block, 0),
-        vec![fixture::fname(block, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            block,
+            editor_core::test_support::cap_role(&doc, block, CapEnd::Start),
+        )],
     );
     let mate = fixture::opposed(
         fixture::plane(start),
@@ -202,7 +208,10 @@ fn a_datums_mate_reads_its_own_xy_z_or_origin() {
     let own = doc.output(datum, 0).expect("a datum defines its frame");
     let cap = Operand::select(
         Operand::output(block, 0),
-        vec![fixture::fname(block, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            block,
+            editor_core::test_support::cap_role(&doc, block, CapEnd::End),
+        )],
     );
     let own_plane = || RoleRead::through(Operand::Var(own), PoseRole::Xy);
     let flipped_own = Operand::Pose(Box::new(editor_core::pose::PoseDef::Flip {

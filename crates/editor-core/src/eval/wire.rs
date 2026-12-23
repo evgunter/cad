@@ -6419,7 +6419,11 @@ fn as_written<T: Decide>(
             let (form, number) = value.forms[loop_index];
             sweep::LoopOutline {
                 section,
-                vertices: value.validated.loops()[loop_index].vertices().len(),
+                vertices: value
+                    .validated
+                    .loops()
+                    .nth(loop_index)
+                    .map_or(0, |lp| lp.vertices().len()),
                 form,
                 number,
             }
@@ -6717,7 +6721,11 @@ mod union_row_tests {
 
     /// Member `m`'s entity of `kind`, a cap role at `end`.
     fn member(m: u64, kind: EntityKind, end: CapEnd) -> StableName {
-        name(kind, RecipeNodeId::new(0, m), vec![RoleSeg::Cap(end)])
+        name(
+            kind,
+            RecipeNodeId::new(0, m),
+            vec![RoleSeg::Cap(end, crate::RegionRef::Section)],
+        )
     }
 
     /// **A fold row is the member cells that meet** (DM4, "A row names
@@ -6887,7 +6895,7 @@ mod union_row_tests {
             name: name(
                 kind,
                 RecipeNodeId::new(0, m),
-                vec![RoleSeg::Cap(CapEnd::Start)],
+                vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
             ),
         };
         let at = |margin: f64, pair: [u32; 2]| {

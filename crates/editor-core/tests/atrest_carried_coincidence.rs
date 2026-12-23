@@ -89,8 +89,20 @@ fn stacked_copies(label: &str) -> (ProfileDoc, SitedRef, SitedRef) {
     let (doc, small) = block(doc, (-0.3, 0.3), (-0.3, 0.3), 0.5);
     let (doc, p) = crate::fixture::place(doc, big);
     let (doc, q) = crate::fixture::in_world(doc, small, &Frame::translation([0.0, 0.0, 1.0]));
-    let top = SitedRef::new(p, fname(big, RoleSeg::Cap(CapEnd::End)));
-    let bottom = SitedRef::new(q, fname(small, RoleSeg::Cap(CapEnd::Start)));
+    let top = SitedRef::new(
+        p,
+        fname(
+            big,
+            editor_core::test_support::cap_role(&doc, big, CapEnd::End),
+        ),
+    );
+    let bottom = SitedRef::new(
+        q,
+        fname(
+            small,
+            editor_core::test_support::cap_role(&doc, small, CapEnd::Start),
+        ),
+    );
     (crate::fixture::assemble_world_copies(doc), top, bottom)
 }
 

@@ -173,7 +173,6 @@ fn directors_under(
         };
         pv.validated
             .loops()
-            .iter()
             .flat_map(|l| l.segments())
             .filter_map(|seg| match seg.kind {
                 profile::SegmentKind::Line { stride } => {

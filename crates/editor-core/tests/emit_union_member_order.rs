@@ -176,13 +176,25 @@ fn a_unions_seam_chain_is_named_by_its_ends() {
         std::collections::BTreeMap::new();
     for swap in [false, true] {
         let (doc, ev, u, [(slab, slab_read), (rib, rib_read)]) = union_of(slab_rib, swap);
-        let top = member_face(u, slab_read, fname(slab, RoleSeg::Cap(CapEnd::End)));
+        let top = member_face(
+            u,
+            slab_read,
+            fname(
+                slab,
+                editor_core::test_support::cap_role(&doc, slab, CapEnd::End),
+            ),
+        );
         let body = body_of(&ev, u);
         for cap in [CapEnd::End, CapEnd::Start] {
             let rib_cap = member_face(
                 u,
                 rib_read,
-                own_name(&doc, rib, EntityKind::Face, vec![RoleSeg::Cap(cap)]),
+                own_name(
+                    &doc,
+                    rib,
+                    EntityKind::Face,
+                    vec![editor_core::test_support::cap_role(&doc, rib, cap)],
+                ),
             );
             let (a, b) = if top <= rib_cap {
                 (top.clone(), rib_cap)
@@ -510,7 +522,11 @@ fn glued_rim_names(lift: f64) -> GluedRim {
     let (doc, m) = crate::fixture::glued_rim(lift)(doc);
     let [a, b, c] = [m[0], m[1], m[2]];
     let faces = [
-        member_face_of(&doc, a, RoleSeg::Cap(CapEnd::End)),
+        member_face_of(
+            &doc,
+            a,
+            editor_core::test_support::cap_role(&doc, a, CapEnd::End),
+        ),
         member_face_of(
             &doc,
             b,

@@ -17,11 +17,11 @@ use viewer::session::{BooleanSpec, DocSession, SessionOp};
 
 type D = Doc<ProfileProgram>;
 
-fn cap(body: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, body, end)],
     }
 }
 
@@ -43,6 +43,7 @@ fn new_session(tag: &str) -> DocSession {
 }
 
 fn rest_op(
+    doc: &editor_core::ProfileDoc,
     copy: RecipeNodeId,
     of: RecipeNodeId,
     on: RecipeNodeId,
@@ -51,8 +52,8 @@ fn rest_op(
     SessionOp::AddMate {
         placement: copy,
         mate: Box::new(crate::fixture::rest(
-            Operand::select(Operand::Node(of), vec![cap(of, CapEnd::Start)]),
-            Operand::select(Operand::Node(on), vec![cap(root, CapEnd::End)]),
+            Operand::select(Operand::Node(of), vec![cap(doc, of, CapEnd::Start)]),
+            Operand::select(Operand::Node(on), vec![cap(doc, root, CapEnd::End)]),
         )),
         values: Vec::new(),
     }
@@ -70,7 +71,10 @@ fn rest_in(
         common::into_space(session, copy, home);
         session.pump();
     }
-    common::commit_mate(session, rest_op(copy, of, on, root));
+    common::commit_mate(
+        session,
+        rest_op(session.committed_doc(), copy, of, on, root),
+    );
 }
 
 fn plate_and_bolt(tag: &str) -> (DocSession, RecipeNodeId, RecipeNodeId) {
@@ -668,7 +672,10 @@ fn strangers(session: &mut DocSession, plate: RecipeNodeId) -> [RecipeNodeId; 2]
     let top = placed(session, base, "top");
     common::into_space(session, top, home);
     session.pump();
-    common::commit_mate(session, rest_op(top, base, on, base));
+    common::commit_mate(
+        session,
+        rest_op(session.committed_doc(), top, base, on, base),
+    );
     [on, top]
 }
 

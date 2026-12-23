@@ -223,7 +223,8 @@ fn vertex_bits(doc: &ProfileDoc) -> Vec<(u64, u64)> {
     let ValuePayload::Profile(pv) = &v.payload else {
         panic!("a profile payload")
     };
-    pv.validated.loops()[0]
+    pv.validated.regions()[0]
+        .outer()
         .vertices()
         .iter()
         .map(|vx| (vx.x.to_bits(), vx.y.to_bits()))

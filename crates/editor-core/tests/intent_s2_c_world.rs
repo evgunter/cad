@@ -207,11 +207,11 @@ fn ev(doc: &ProfileDoc) -> editor_core::Evaluation<f64> {
 }
 
 /// A cap of `node`, as its own table names it.
-fn cap(node: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, node: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, node, end)],
     }
 }
 
@@ -227,8 +227,8 @@ fn a_measured_and_asserted_block_placed_is_the_product() {
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
         vec![
-            SitedRef::new(b, cap(b, CapEnd::Start)),
-            SitedRef::new(b, cap(b, CapEnd::End)),
+            SitedRef::new(b, cap(&doc, b, CapEnd::Start)),
+            SitedRef::new(b, cap(&doc, b, CapEnd::End)),
         ],
     );
     let (doc, _) = insert(
@@ -272,7 +272,7 @@ fn a_failing_measure_and_its_assertion_gate_no_placement() {
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
         vec![
-            SitedRef::new(b, cap(b, CapEnd::Start)),
+            SitedRef::new(b, cap(&doc, b, CapEnd::Start)),
             SitedRef::new(b, vanished),
         ],
     );
@@ -389,7 +389,7 @@ fn two_identity_placements_of_one_body_are_two_copies() {
     assert_eq!(body.solids().count(), 2, "two solids");
     // The product's `⊔` keys each copy's names by the copy.
     for placement in [p, q] {
-        let copy = crate::fixture::product_name(&doc, &run, (placement, cap(a, CapEnd::End)));
+        let copy = crate::fixture::product_name(&doc, &run, (placement, cap(&doc, a, CapEnd::End)));
         assert!(
             matches!(
                 names.lookup(&copy),
@@ -1028,8 +1028,8 @@ fn a_measure_observes_a_world_copy() {
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
         vec![
-            SitedRef::new(p, cap(a, CapEnd::End)),
-            SitedRef::new(q, cap(b, CapEnd::End)),
+            SitedRef::new(p, cap(&doc, a, CapEnd::End)),
+            SitedRef::new(q, cap(&doc, b, CapEnd::End)),
         ],
     );
     let out = crate::fixture::output(&doc, measure);

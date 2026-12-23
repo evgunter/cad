@@ -36,7 +36,9 @@
 
 use profile::ValidatedProfile;
 
-use crate::names::{PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, SectionCircle, to_u32};
+use crate::names::{
+    PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, RegionRef, SectionCircle, to_u32,
+};
 use crate::node::StepId;
 
 /// One canonical loop's anchor: how canonical indices map back to the
@@ -107,8 +109,8 @@ pub struct ProfileNaming {
     pub loops: Vec<LoopAnchor>,
 }
 
-/// **A canonical position** — canonical loop `loop_index` (0 the outer
-/// loop, then the holes in description order) and segment `segment`
+/// **A canonical position** — canonical loop `loop_index` (region by
+/// region, each outer loop and then its holes) and segment `segment`
 /// counted along its canonical traversal from the loop's authored
 /// start. The order the emitters, the loft's correspondence and the
 /// viewer's per-segment marks iterate (V3, DM8); a position, never a
@@ -135,6 +137,9 @@ pub struct ProfilePieces {
     /// Per canonical loop: whether its canonical traversal runs
     /// opposite to authored order ([`LoopAnchor::reversed`]).
     pub reversed: Vec<bool>,
+    /// Per canonical loop, the region it bounds where it bounds one from
+    /// outside: what that region's caps are named by.
+    pub regions: Vec<RegionRef>,
 }
 
 impl ProfilePieces {
@@ -164,6 +169,7 @@ impl ProfilePieces {
     ) -> Self {
         let mut edges = Vec::with_capacity(naming.loops.len());
         let mut vertices = Vec::with_capacity(naming.loops.len());
+        let mut regions = Vec::with_capacity(naming.loops.len());
         let reversed = naming.loops.iter().map(|a| a.reversed).collect();
         for anchor in &naming.loops {
             let kernel = anchor.kernel_loop;
@@ -193,21 +199,28 @@ impl ProfilePieces {
                     anchor.len
                 )
             }
-            let mut refs = Vec::with_capacity(pieces.len());
-            for p in pieces {
-                let written_step = at.written_step(p.step);
+            let minted = |kernel_step: usize| {
+                let written_step = at.written_step(kernel_step);
                 let Some(&step) = steps.get(written_step as usize) else {
                     unreachable!(
-                        "kernel step {} of kernel loop {kernel} draws written step \
+                        "kernel step {kernel_step} of kernel loop {kernel} draws written step \
                          {written_step} of loop {}, which has only {} minted step ids: there \
                          is one id per written step",
-                        p.step,
                         at.loop_(),
                         steps.len()
                     )
                 };
+                step
+            };
+            // The loop's first step opens it, whatever piece it draws.
+            regions.push(RegionRef::Drawn {
+                step: minted(0),
+                member: at.member_of_step(0).clone(),
+            });
+            let mut refs = Vec::with_capacity(pieces.len());
+            for p in pieces {
                 refs.push(ProfileEdgeRef::Piece {
-                    step,
+                    step: minted(p.step),
                     role: p.role,
                     member: at.member_of_step(p.step).clone(),
                 });
@@ -228,6 +241,7 @@ impl ProfilePieces {
             edges,
             vertices,
             reversed,
+            regions,
         }
     }
 
@@ -274,6 +288,7 @@ impl ProfilePieces {
         }
         Self {
             reversed: vec![false; edges.len()],
+            regions: vec![RegionRef::Section; edges.len()],
             edges,
             vertices,
         }
@@ -314,6 +329,12 @@ impl ProfilePieces {
                 })
                 .collect(),
             reversed: vec![false; counts.len()],
+            regions: (0..counts.len())
+                .map(|l| RegionRef::Drawn {
+                    step: step(l, 0),
+                    member: Vec::new(),
+                })
+                .collect(),
         }
     }
 
@@ -340,6 +361,12 @@ impl ProfilePieces {
                 .map(|&k| self.edge(l, k))
                 .collect::<Option<Vec<_>>>()?,
         )
+    }
+
+    /// The region canonical loop `l` bounds from outside.
+    #[must_use]
+    pub fn region(&self, l: usize) -> Option<RegionRef> {
+        self.regions.get(l).cloned()
     }
 
     /// The locator of canonical vertex `v` of canonical loop `l`.
@@ -582,8 +609,8 @@ pub(crate) struct ProfilePre {
 }
 
 /// **The anchor validation applied**, read off its own record: the
-/// canonical loop order is the outer loop and then the holes in program
-/// order, each loop reversed exactly where the record says
+/// canonical loop order is region by region, each outer loop and then
+/// its holes in program order, each loop reversed exactly where the record says
 /// canonicalization reversed it, and its length the canonical chain's
 /// segment count (a reversal keeps the count and the authored vertex 0),
 /// so the anchor is the reindexing itself rather than a match against
@@ -593,44 +620,25 @@ pub(crate) struct ProfilePre {
 ///
 /// # Errors
 ///
-/// How many loops the record calls outer, where that is not exactly
-/// one: such a record orders no loops, and no validation records one
-/// ([`validated_naming`] says why).
+/// The first loop whose recorded containers do not nest: such a record
+/// orders no loops, and no validation records one ([`validated_naming`]
+/// says why).
 pub(crate) fn derive_naming(
     canonical: &profile::CanonicalStructure,
 ) -> Result<ProfileNaming, usize> {
-    if canonical.loops.is_empty() {
-        return Ok(ProfileNaming { loops: Vec::new() });
-    }
-    let outers = canonical
-        .loops
-        .iter()
-        .filter(|l| l.role == profile::LoopRole::Outer)
-        .count();
-    if outers != 1 {
-        return Err(outers);
-    }
-    // Canonical loop order is the profile's own map
-    // (`CanonicalStructure::canonical_loop`): with one outer loop it is
-    // a permutation of the input loops, so sorting by it is the order.
-    let mut anchored: Vec<(usize, LoopAnchor)> = canonical
-        .loops
-        .iter()
-        .enumerate()
-        .filter_map(|(i, rec)| {
-            Some((
-                canonical.canonical_loop(i)?,
+    Ok(ProfileNaming {
+        loops: canonical
+            .canonical_order()?
+            .into_iter()
+            .map(|i| {
+                let rec = &canonical.loops[i];
                 LoopAnchor {
                     kernel_loop: crate::program::program_index(i),
                     reversed: rec.reversed,
                     len: crate::program::program_index(rec.segments.len()),
-                },
-            ))
-        })
-        .collect();
-    anchored.sort_by_key(|&(at, _)| at);
-    Ok(ProfileNaming {
-        loops: anchored.into_iter().map(|(_, a)| a).collect(),
+                }
+            })
+            .collect(),
     })
 }
 
@@ -640,17 +648,15 @@ pub(crate) fn derive_naming(
 /// # Panics
 ///
 /// Where [`derive_naming`] refuses, which only a kernel bug reaches:
-/// validation refuses a profile with several outer loops
-/// (`ProfileError::MultipleOuterLoops`) before it records anything, and
-/// records one role per loop.
+/// validation refuses containments that nest no profile
+/// (`ProfileError::NestingContradicted`) before it records anything.
 #[track_caller]
 pub(crate) fn validated_naming(canonical: &profile::CanonicalStructure) -> ProfileNaming {
     match derive_naming(canonical) {
         Ok(naming) => naming,
-        Err(outers) => unreachable!(
-            "a validation recorded {outers} outer loops over {} loops, though it refuses \
-             several before recording",
-            canonical.loops.len()
+        Err(loop_index) => unreachable!(
+            "a validation recorded loop {loop_index} inside loops that do not nest, though it \
+             refuses that before recording"
         ),
     }
 }

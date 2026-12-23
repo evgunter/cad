@@ -5618,10 +5618,10 @@ mod tests {
         let naming = topo::BooleanNaming {
             a_keys: topo::OperandKeys::Direct,
             b_keys: topo::OperandKeys::Absent,
-            merge_groups: vec![(built.top, vec![lateral, lateral])],
+            merge_groups: vec![(built.regions[0].top, vec![lateral, lateral])],
             ..topo::BooleanNaming::default()
         };
-        let result = absorbed_into(&built.body, built.top, lateral);
+        let result = absorbed_into(&built.body, built.regions[0].top, lateral);
         let empty = NameTable::new();
         let bool_node = RecipeNodeId::new(0, 9);
         let a = OperandCtx {
@@ -5663,7 +5663,7 @@ mod tests {
         assert_eq!(cs.len(), 2, "constituents must dedup");
         assert!(cs.windows(2).all(|w| w[0] < w[1]), "constituents sorted");
         match entry {
-            Entry::Unique(r) => assert_eq!(r.key, EntityKey::Face(built.top)),
+            Entry::Unique(r) => assert_eq!(r.key, EntityKey::Face(built.regions[0].top)),
             other => panic!("merged entry not unique: {other:?}"),
         }
         // Both constituents retired into the merge (N3).
@@ -5766,7 +5766,11 @@ mod tests {
                 .body
                 .faces()
                 .map(|(f, _)| {
-                    let held = if f == built.top { lateral } else { f };
+                    let held = if f == built.regions[0].top {
+                        lateral
+                    } else {
+                        f
+                    };
                     (f, topo::Held::Faces(BTreeSet::from([(0, held)])))
                 })
                 .collect(),
@@ -6030,13 +6034,13 @@ mod tests {
             a_keys: topo::OperandKeys::Direct,
             b_keys: topo::OperandKeys::Absent,
             face_fragments_a: topo::FaceDivisions::from_rows([
-                (built.top, built.bottom),
+                (built.regions[0].top, built.regions[0].bottom),
                 (laterals[1], laterals[0]),
             ])
             .unwrap(),
             merge_groups: vec![
-                (built.top, vec![laterals[0]]),
-                (built.bottom, vec![laterals[1]]),
+                (built.regions[0].top, vec![laterals[0]]),
+                (built.regions[0].bottom, vec![laterals[1]]),
             ],
             ..topo::BooleanNaming::default()
         };
@@ -6092,7 +6096,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let caps = [built.top, built.bottom];
+        let caps = [built.regions[0].top, built.regions[0].bottom];
         let is_cap = |e: &Entry| matches!(e, Entry::Unique(r) if matches!(r.key, EntityKey::Face(f) if caps.contains(&f)));
         let tied_name = own
             .iter()
@@ -6115,7 +6119,10 @@ mod tests {
         let naming = topo::BooleanNaming {
             a_keys: topo::OperandKeys::Direct,
             b_keys: topo::OperandKeys::Absent,
-            merge_groups: vec![(built.top, vec![]), (built.bottom, vec![])],
+            merge_groups: vec![
+                (built.regions[0].top, vec![]),
+                (built.regions[0].bottom, vec![]),
+            ],
             ..topo::BooleanNaming::default()
         };
         let empty = NameTable::new();
@@ -6197,7 +6204,7 @@ mod tests {
         let mut inner_set = vec![laterals[1].0.clone(), laterals[2].0.clone()];
         inner_set.sort();
         // The operand's table, its top cap named as a merged face.
-        let top = ent(0, EntityKey::Face(built.top));
+        let top = ent(0, EntityKey::Face(built.regions[0].top));
         let top_name = ext_table.name_of(&top).unwrap().clone();
         let mut a_table = NameTable::new();
         for (n, e) in ext_table.iter() {
@@ -6218,10 +6225,10 @@ mod tests {
         let naming = topo::BooleanNaming {
             a_keys: topo::OperandKeys::Direct,
             b_keys: topo::OperandKeys::Absent,
-            merge_groups: vec![(built.top, vec![absorbed])],
+            merge_groups: vec![(built.regions[0].top, vec![absorbed])],
             ..topo::BooleanNaming::default()
         };
-        let result = absorbed_into(&built.body, built.top, absorbed);
+        let result = absorbed_into(&built.body, built.regions[0].top, absorbed);
         let empty = NameTable::new();
         let bool_node = RecipeNodeId::new(0, 9);
         let a = OperandCtx {
@@ -6266,7 +6273,7 @@ mod tests {
         want.sort();
         let row = name1(EntityKind::Face, bool_node, RoleSeg::Merged(want));
         match t.lookup(&row) {
-            Some(Entry::Unique(r)) => assert_eq!(r.key, EntityKey::Face(built.top)),
+            Some(Entry::Unique(r)) => assert_eq!(r.key, EntityKey::Face(built.regions[0].top)),
             other => panic!("the flat merged row is not published: {other:?}"),
         }
         // And no row carries the operand's merged name inside a merge.
@@ -6327,7 +6334,7 @@ mod tests {
             RoleSeg::Merged(vec![laterals[1].0.clone(), laterals[2].0.clone()]),
         );
         let nested = name1(EntityKind::Face, ext_node, RoleSeg::Merged(vec![inner]));
-        let top = ent(0, EntityKey::Face(built.top));
+        let top = ent(0, EntityKey::Face(built.regions[0].top));
         let top_name = ext_table.name_of(&top).unwrap().clone();
         let mut a_table = NameTable::new();
         for (n, e) in ext_table.iter() {
@@ -6344,7 +6351,7 @@ mod tests {
         let naming = topo::BooleanNaming {
             a_keys: topo::OperandKeys::Direct,
             b_keys: topo::OperandKeys::Absent,
-            merge_groups: vec![(built.top, vec![absorbed])],
+            merge_groups: vec![(built.regions[0].top, vec![absorbed])],
             ..topo::BooleanNaming::default()
         };
         let empty = NameTable::new();
@@ -6396,7 +6403,8 @@ mod tests {
                 *built.side_faces()[0]
                     .iter()
                     .find(|&&l| {
-                        let Rim::One(rim) = rim_between(&built.body, built.top, l) else {
+                        let Rim::One(rim) = rim_between(&built.body, built.regions[0].top, l)
+                        else {
                             panic!("the top meets each lateral along one rim")
                         };
                         let (v0, v1) = edge_ends(&built.body, rim);
@@ -6489,7 +6497,7 @@ mod tests {
     #[test]
     fn a_chord_between_two_merged_faces_is_the_rim_it_lies_within() {
         let cube = CubeOperand::new();
-        let (top, bottom) = (cube.built.top, cube.built.bottom);
+        let (top, bottom) = (cube.built.regions[0].top, cube.built.regions[0].bottom);
         let want = cube.rim(top, cube.front);
         for got in every_order(
             &cube,
@@ -6513,7 +6521,7 @@ mod tests {
     #[test]
     fn a_chord_within_no_rim_of_two_merged_faces_is_no_rims_in_every_order() {
         let cube = CubeOperand::new();
-        let (top, bottom) = (cube.built.top, cube.built.bottom);
+        let (top, bottom) = (cube.built.regions[0].top, cube.built.regions[0].bottom);
         let interior = [[0.2, 0.5, 1.0], [0.6, 0.5, 1.0]];
         for (faces, what) in [
             (
@@ -6536,7 +6544,7 @@ mod tests {
     #[should_panic(expected = "lies within a rim of each operand")]
     fn a_chord_within_a_rim_of_each_operand_is_a_kernel_bug() {
         let cube = CubeOperand::new();
-        let top = cube.built.top;
+        let top = cube.built.regions[0].top;
         let _ = every_order(
             &cube,
             [[0.2, 0.0, 1.0], [0.6, 0.0, 1.0]],
@@ -6550,7 +6558,7 @@ mod tests {
     #[test]
     fn a_chord_between_two_merged_faces_may_lie_within_the_b_operands_rim() {
         let cube = CubeOperand::new();
-        let top = cube.built.top;
+        let top = cube.built.regions[0].top;
         let want = cube.rim(top, cube.front);
         for got in every_order(
             &cube,

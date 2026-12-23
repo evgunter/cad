@@ -202,7 +202,13 @@ fn measured_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileD
         editor_core::MeasurePrimitive::Angle { a: 0, b: 1 },
         vec![
             editor_core::SitedRef::new(at, face),
-            editor_core::SitedRef::new(at, fname(at, RoleSeg::Cap(CapEnd::Start))),
+            editor_core::SitedRef::new(
+                at,
+                fname(
+                    at,
+                    editor_core::test_support::cap_role(&doc, at, CapEnd::Start),
+                ),
+            ),
         ],
     )
 }
@@ -3321,7 +3327,7 @@ fn the_empty_region_and_its_extrude(
     assert!(
         matches!(
             ev.value(profile).map(|v| &v.payload),
-            Some(editor_core::ValuePayload::Profile(p)) if p.validated.loops().is_empty()
+            Some(editor_core::ValuePayload::Profile(p)) if p.validated.regions().is_empty()
         ),
         "{what}: the profile evaluates to no loops: {:?}",
         ev.node_error(profile)

@@ -199,7 +199,7 @@ pub use names::{
     EntityKind, EntityNamed, FaceName, GeomPred, InterrogateError, JoinShape, KindMismatch,
     LeafRole, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError,
     NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef,
-    RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape,
+    RegionRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape,
     SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense,
     ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape, WayShape,
     all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners,

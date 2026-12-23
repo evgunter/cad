@@ -228,7 +228,7 @@ mod tests {
         StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, node),
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![RoleSeg::Cap(end, crate::RegionRef::Section)],
         }
     }
 

@@ -841,12 +841,16 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
 }
 
 /// B's top cap, picked on B itself.
-fn top_of(body: RecipeNodeId) -> viewer::session::FaceSelection {
+fn top_of(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> viewer::session::FaceSelection {
     viewer::session::FaceSelection {
         name: pncad::prelude::StableName {
             kind: pncad::prelude::EntityKind::Face,
             node: body,
-            path: vec![RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                body,
+                pncad::prelude::CapEnd::End,
+            )],
         },
         node: body,
         body: 0,
@@ -880,7 +884,7 @@ fn a_mirror_whose_plane_is_on_b_offers_nothing_for_bracket() {
     session.pump();
     let out = session.perform(SessionOp::AddMirror {
         body: post.into(),
-        plane: viewer::session::ToolPlane::Face(top_of(body)),
+        plane: viewer::session::ToolPlane::Face(top_of(session.committed_doc(), body)),
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();

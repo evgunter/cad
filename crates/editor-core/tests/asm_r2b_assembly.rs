@@ -96,15 +96,27 @@ struct Seat {
 /// `seat = 1.0` puts `b`'s bottom exactly on `a`'s top (the unit cube
 /// is z ∈ [0,1]); any other height is a standoff, a plane constructed
 /// off `a`'s cap, which places `b` and declares nothing.
-fn rest_mate(body: RecipeNodeId, a: RecipeNodeId, b: RecipeNodeId, seat: f64) -> Seat {
-    rest_mate_at(body, a, b, [0.0, 0.0, seat])
+fn rest_mate(
+    doc: &editor_core::ProfileDoc,
+    body: RecipeNodeId,
+    a: RecipeNodeId,
+    b: RecipeNodeId,
+    seat: f64,
+) -> Seat {
+    rest_mate_at(doc, body, a, b, [0.0, 0.0, seat])
 }
 
 /// [`rest_mate`] with `b`'s origin placed anywhere over `a`'s, not just
 /// up its axis — what a laterally offset seat needs (#1063's declined
 /// and stale configurations both live off the axis): `origin`'s x and
 /// y are the in-plane slides, its z the seat.
-fn rest_mate_at(body: RecipeNodeId, a: RecipeNodeId, b: RecipeNodeId, origin: [f64; 3]) -> Seat {
+fn rest_mate_at(
+    doc: &editor_core::ProfileDoc,
+    body: RecipeNodeId,
+    a: RecipeNodeId,
+    b: RecipeNodeId,
+    origin: [f64; 3],
+) -> Seat {
     let top = fixture::plane(fixture::head_at(a, in_part(a, body, CapEnd::End)));
     let top = if origin[2] == 1.0 {
         top
@@ -173,7 +185,7 @@ fn stacked_as(
     let mut store = PartStore::default();
     let (doc_ref, body) = store.insert_part(cube_part(&format!("{label}-part")), Tol::witness());
     let (doc, ids) = seated_pair(label, doc_ref, &store);
-    let mut seating = rest_mate_at(body, ids[0], ids[1], origin);
+    let mut seating = rest_mate_at(&doc, body, ids[0], ids[1], origin);
     edit(&mut seating.mate);
     let (doc, mate) = seat(doc, ids[1], seating);
     (doc, ids, mate, store, body)
@@ -630,7 +642,7 @@ fn remainder_with_a_neighbour(
 ) -> (ProfileDoc, FaceName) {
     let (doc, ids) = seated_pair(label, doc_ref, store);
     let neighbour = ids[0];
-    let (doc, _) = seat(doc, ids[1], rest_mate(body, neighbour, ids[1], 1.0));
+    let (doc, _) = seat(doc, ids[1], rest_mate(&doc, body, neighbour, ids[1], 1.0));
     // A remainder name, spelled on the live neighbour: an instance's
     // copy carries its part's names, in the part's id space.
     let outer = FaceName::new(fixture::resolver::in_world(neighbour, CapEnd::End))
@@ -814,7 +826,7 @@ fn row5_e_a_pin_move_that_moves_the_contact_face_carries_the_seat_with_it() {
     let doc = standing_on_its_bottom(doc, base, body);
     let (doc, seated) = insert(doc, fixture::mated_instance(doc_ref));
     let ids = [base, seated];
-    let (doc, _) = seat(doc, ids[1], rest_mate(body, ids[0], ids[1], 1.0));
+    let (doc, _) = seat(doc, ids[1], rest_mate(&doc, body, ids[0], ids[1], 1.0));
 
     // Pre-move: the seat assembles.
     let ev = run(&doc, &with_resolver(store.clone()));
@@ -1025,10 +1037,10 @@ fn a_mate_reference_that_names_nothing_refuses_typed() {
             name: StableName {
                 kind: EntityKind::Face,
                 node: RecipeNodeId::new(0, tagged(99)),
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
             },
         };
-        let mut seating = rest_mate(body, ids[0], ids[1], 1.0);
+        let mut seating = rest_mate(&doc, body, ids[0], ids[1], 1.0);
         seating.mate = fixture::rest(
             fixture::head_at(ids[1], in_part(ids[1], body, CapEnd::Start)),
             fixture::head(nothing),
@@ -1079,14 +1091,14 @@ fn the_crossing_refusal_is_a_named_node_error() {
             FaceName::new(StableName {
                 kind: EntityKind::Face,
                 node: RecipeNodeId::new(0, tagged(2)),
-                path: vec![RoleSeg::Cap(CapEnd::Start)],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
             })
             .expect("a crossing's references are face names"),
         ),
         name: Box::new(StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, tagged(3)),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
         }),
     };
     let msg = e.to_string();

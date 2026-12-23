@@ -64,10 +64,23 @@ fn face_in(instance: RecipeNodeId, body: RecipeNodeId, seg: RoleSeg) -> PartName
 
 /// `b`'s bottom resting on `a`'s top: the rest a stack starts from,
 /// leaving `b` free in the plane.
-fn rest_on(body: RecipeNodeId, a: RecipeNodeId, b: RecipeNodeId) -> editor_core::Mate<Formula> {
+fn rest_on(
+    doc: &editor_core::ProfileDoc,
+    body: RecipeNodeId,
+    a: RecipeNodeId,
+    b: RecipeNodeId,
+) -> editor_core::Mate<Formula> {
     fixture::rest(
-        fixture::head(face_in(b, body, RoleSeg::Cap(CapEnd::Start))),
-        fixture::head(face_in(a, body, RoleSeg::Cap(CapEnd::End))),
+        fixture::head(face_in(
+            b,
+            body,
+            editor_core::test_support::cap_role(doc, body, CapEnd::Start),
+        )),
+        fixture::head(face_in(
+            a,
+            body,
+            editor_core::test_support::cap_role(doc, body, CapEnd::End),
+        )),
     )
 }
 
@@ -80,7 +93,7 @@ fn stack(
     a: RecipeNodeId,
     b: RecipeNodeId,
 ) -> (ProfileDoc, MateRef) {
-    let (doc, minted) = fixture::write_bundle(doc, b, zeroed(rest_on(body, a, b)));
+    let (doc, minted) = fixture::write_bundle(doc, b, zeroed(rest_on(&doc, body, a, b)));
     (doc, minted[0])
 }
 
@@ -155,7 +168,10 @@ fn two_placements_of_one_body_are_two_copies() {
     let ev = run(&doc, &EvalOptions::default());
     assert_eq!(product_solids(&doc, &ev), 2);
     let product = editor_core::product_recorded(&doc, &ev, Tol::witness()).expect("it gathers");
-    let cap = fixture::fname(body, RoleSeg::Cap(CapEnd::End));
+    let cap = fixture::fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+    );
     // The product's `⊔` keys each copy's names by the copy.
     for placement in [first, second] {
         let copied = fixture::product_name(&doc, &ev, (placement, cap.clone()));
@@ -236,7 +252,10 @@ fn a_copy_pinned_against_a_body_of_another_space_is_in_that_space() {
     );
     let l = l.expect("the placement mints");
     let space = doc.output(space, 0).expect("a new space defines its space");
-    let cap = fixture::fname(a, RoleSeg::Cap(CapEnd::Start));
+    let cap = fixture::fname(
+        a,
+        editor_core::test_support::cap_role(&doc, a, CapEnd::Start),
+    );
     let placed_cap = cap;
     // A copy's bottom on a face, square to its target's coordinates
     // under `orient`: the plane mate and a zero value on each freedom it
@@ -249,7 +268,7 @@ fn a_copy_pinned_against_a_body_of_another_space_is_in_that_space() {
         let mut mate = fixture::same(
             fixture::plane(fixture::head(fixture::fname(
                 body,
-                RoleSeg::Cap(CapEnd::Start),
+                editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
             ))),
             fixture::plane(target),
         );
@@ -344,7 +363,7 @@ fn a_place_copy_resting_on_the_world_asks_no_lever() {
     let rest = editor_core::Mate {
         on: fixture::plane(fixture::head(fixture::fname(
             body,
-            RoleSeg::Cap(CapEnd::Start),
+            editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
         )))
         .into(),
         to: top.into(),
@@ -388,7 +407,7 @@ fn an_under_pinned_bundle_refuses_at_the_door() {
         placement: b,
         constraints: vec![editor_core::Constraint::of_mate(
             editor_core::ConstraintId::placeholder(1),
-            rest_on(body, a, b),
+            rest_on(&doc, body, a, b),
         )],
         fresh: Vec::new(),
     };
@@ -461,12 +480,20 @@ fn an_instance_reads_its_own_copy_on_the_copy_side_alone() {
         constraints: zeroed(mate),
         fresh: Vec::new(),
     };
-    let admitted = editor_core::apply(&doc, &whole(rest_on(body, a, b)), Tol::witness());
+    let admitted = editor_core::apply(&doc, &whole(rest_on(&doc, body, a, b)), Tol::witness());
     assert!(admitted.is_ok(), "{admitted:?}");
     // `b`'s own top as the target.
     let own = fixture::rest(
-        fixture::head(face_in(b, body, RoleSeg::Cap(CapEnd::Start))),
-        fixture::head(face_in(b, body, RoleSeg::Cap(CapEnd::End))),
+        fixture::head(face_in(
+            b,
+            body,
+            editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+        )),
+        fixture::head(face_in(
+            b,
+            body,
+            editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+        )),
     );
     match editor_core::apply(&doc, &whole(own), Tol::witness()) {
         Err(EditError::WouldCycle { at }) => assert_eq!(at.id(), b),
@@ -488,7 +515,7 @@ fn a_mate_beyond_the_pin_refuses_at_the_door() {
     let (doc, a) = fixture::insert_pinned(doc, crate::fixture::mated_instance(doc_ref), &o);
     let (doc, b) = insert(doc, mated_instance(doc_ref));
     let (doc, rest) = stack(doc, body, a, b);
-    match fixture::door_refusal(&doc, rest_on(body, a, b)) {
+    match fixture::door_refusal(&doc, rest_on(&doc, body, a, b)) {
         MateFault::Overconstrained {
             placement,
             constraints,
@@ -526,11 +553,11 @@ fn the_solve_names_every_redundant_constraint() {
     let o = with_resolver(store);
     let (doc, a) = fixture::insert_pinned(doc, crate::fixture::mated_instance(doc_ref), &o);
     let (doc, b) = insert(doc, mated_instance(doc_ref));
-    let (doc, first) = fixture::constrain_at(doc, b, rest_on(body, a, b));
+    let (doc, first) = fixture::constrain_at(doc, b, rest_on(&doc, body, a, b));
     let (doc, second) = editor_core::test_support::beside_past_the_bundle_rule(
         &doc,
         b,
-        rest_on(body, a, b),
+        rest_on(&doc, body, a, b),
         Tol::witness(),
     );
     let ev = run(&doc, &o);
@@ -575,7 +602,11 @@ fn a_bundle_of_two_targets_refuses() {
     };
     let normal = |at| {
         editor_core::pose::RoleRead::through(
-            fixture::plane(fixture::head(face_in(at, body, RoleSeg::Cap(CapEnd::End)))),
+            fixture::plane(fixture::head(face_in(
+                at,
+                body,
+                editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+            ))),
             editor_core::pose::PoseRole::Normal,
         )
     };
@@ -632,7 +663,11 @@ fn a_slide_beside_a_ball_refuses_as_having_no_chart() {
     };
     let normal = |at| {
         editor_core::pose::RoleRead::through(
-            fixture::plane(fixture::head(face_in(at, body, RoleSeg::Cap(CapEnd::End)))),
+            fixture::plane(fixture::head(face_in(
+                at,
+                body,
+                editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+            ))),
             editor_core::pose::PoseRole::Normal,
         )
     };
@@ -694,7 +729,7 @@ fn a_mate_on_a_copy_pinned_by_values_takes_the_freedoms_it_fixes() {
     let (doc, b) = insert(doc, crate::fixture::mated_instance(doc_ref));
     let doc = fixture::pin(doc, b, &Frame::translation([0.0, 0.0, 1.0]), &o);
     let before = fixture::solve(&doc, &o, Tol::witness()).placement(&doc, b);
-    let (doc, rest) = fixture::at_the_door(&doc, rest_on(body, a, b))
+    let (doc, rest) = fixture::at_the_door(&doc, rest_on(&doc, body, a, b))
         .unwrap_or_else(|(_, fault)| panic!("the rest is admitted: {fault}"));
     let bundle = fixture::bundle(&doc, b);
     assert_eq!(bundle[0].id, rest.id, "the rest leads the bundle");
@@ -727,7 +762,7 @@ fn a_constraint_off_its_copy_refuses() {
     let (doc, a) = fixture::insert_pinned(doc, crate::fixture::mated_instance(doc_ref), &o);
     let (doc, b) = insert(doc, mated_instance(doc_ref));
     let (doc, c) = insert(doc, mated_instance(doc_ref));
-    match at_the_door_of(&doc, c, rest_on(body, a, b)) {
+    match at_the_door_of(&doc, c, rest_on(&doc, body, a, b)) {
         Err((at, MateFault::NotOnTheCopy { mate })) => {
             assert_eq!((at, mate.placement), (c, c));
         }
@@ -958,7 +993,10 @@ fn a_place_of_an_assemble_picks_its_pieces() {
 fn a_carried_pose_moves_with_its_copy() {
     let (doc, body) = block("s3b-carried");
     let (doc, placement) = place_by_values(doc, body, &Frame::translation([3.0, 0.0, 2.0]));
-    let top = fixture::fname(body, RoleSeg::Cap(CapEnd::End));
+    let top = fixture::fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+    );
     let plane = |carried: bool| {
         let face = Operand::Pose(Box::new(PoseDef::Plane {
             face: Operand::select(Operand::output(body, 0), vec![top.clone()]),

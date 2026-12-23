@@ -9902,6 +9902,14 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             role(h, *r);
         }
     };
+    let region = |h: &mut SegFeed<'a>, r: &crate::names::RegionRef| match r {
+        crate::names::RegionRef::Drawn { step, member: at } => {
+            member(h, at);
+            h.write_tag(1);
+            h.write_id(step.0);
+        }
+        crate::names::RegionRef::Section => h.write_tag(2),
+    };
     // A run of pieces: one piece feeds as that piece, so a one-piece
     // run digests as the bare locator did; several feed under a tag no
     // locator starts with, then the count and the pieces.
@@ -9954,8 +9962,9 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
     h.write_tag(seg_content_tag(SegTag::of(seg)));
     match seg {
         RoleSeg::OutputBody => {}
-        RoleSeg::Cap(c) => {
+        RoleSeg::Cap(c, r) => {
             h.write_tag(cap(*c));
+            region(h, r);
         }
         RoleSeg::Lateral(r) => {
             run(h, r);
@@ -10010,8 +10019,9 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_tag(mer(*m));
             pv(h, v);
         }
-        RoleSeg::RevolveCap(m) => {
+        RoleSeg::RevolveCap(m, r) => {
             h.write_tag(mer(*m));
+            region(h, r);
         }
         RoleSeg::Pole(v) => {
             pv(h, v);
@@ -10770,7 +10780,7 @@ mod name_feed_tests {
         StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, node),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
         }
     }
 

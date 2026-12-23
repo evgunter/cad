@@ -527,7 +527,7 @@ fn a_measure_box_shows_the_landed_value_until_the_next_run_lands() {
             StableName {
                 kind: EntityKind::Face,
                 node: extrude,
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(&doc, extrude, end)],
             },
         )
     };
@@ -636,7 +636,7 @@ fn a_nodes_row_read_alone_is_its_row_in_the_list() {
             StableName {
                 kind: EntityKind::Face,
                 node: extrude,
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(&doc, extrude, end)],
             },
         )
     };

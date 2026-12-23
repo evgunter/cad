@@ -83,8 +83,14 @@ fn p1_shrunk_supports_wrap_exactly_the_targets_face_names() {
     let got: BTreeSet<_> = inner.iter().cloned().collect();
     assert_eq!(got.len(), 6, "each support wraps a distinct upstream face");
     let expected: BTreeSet<StableName> = [
-        fixture::fname(cube, RoleSeg::Cap(CapEnd::Start)),
-        fixture::fname(cube, RoleSeg::Cap(CapEnd::End)),
+        fixture::fname(
+            cube,
+            editor_core::test_support::cap_role(&doc, cube, CapEnd::Start),
+        ),
+        fixture::fname(
+            cube,
+            editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+        ),
         fixture::fname(cube, fixture::wall(&doc, cube, 0)),
         fixture::fname(cube, fixture::wall(&doc, cube, 1)),
         fixture::fname(cube, fixture::wall(&doc, cube, 2)),

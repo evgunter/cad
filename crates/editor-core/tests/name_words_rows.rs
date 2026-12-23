@@ -81,7 +81,7 @@ fn end_cap() -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: EXTRUDE,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     }
 }
 
@@ -226,11 +226,13 @@ fn random_rich(rng: &mut fuzz::Rng, depth: u32, pool: usize) -> StableName {
             1 => StableName {
                 kind: EntityKind::Face,
                 node: EXTRUDE,
-                path: vec![RoleSeg::Cap(if rng.below(2) == 0 {
-                    CapEnd::Start
-                } else {
-                    CapEnd::End
-                })],
+                path: vec![editor_core::test_support::synthetic_cap(
+                    if rng.below(2) == 0 {
+                        CapEnd::Start
+                    } else {
+                        CapEnd::End
+                    },
+                )],
             },
             _ => StableName {
                 kind: EntityKind::Edge,
@@ -379,7 +381,7 @@ fn a_list_ending_in_a_list_or_a_join_reads_one_way() {
     let cap = StableName {
         kind: EntityKind::Face,
         node: EXTRUDE,
-        path: vec![RoleSeg::Cap(CapEnd::Start)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
     };
     let nested = bordering(
         cap.clone(),
@@ -416,7 +418,7 @@ fn a_join_beneath_a_wrap_reads_apart_from_one_above_it() {
     let cap = StableName {
         kind: EntityKind::Face,
         node: EXTRUDE,
-        path: vec![RoleSeg::Cap(CapEnd::Start)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
     };
     let through_b = |name: StableName| StableName {
         kind: name.kind,
@@ -679,7 +681,10 @@ fn failure_of(r: &Recorder, node: RecipeNodeId) -> String {
 fn a_resolve_row_names_the_slot_that_failed() {
     let mut r = Recorder::new();
     let (block, split) = block_and_split(&mut r);
-    let cap = fixture::fname(block, RoleSeg::Cap(CapEnd::End));
+    let cap = fixture::fname(
+        block,
+        editor_core::test_support::cap_role(&r.doc, block, CapEnd::End),
+    );
     let measured = r.measure(
         &[MeasurePrimitive::Distance { a: 0, b: 1 }],
         &[
@@ -807,7 +812,10 @@ fn a_resolve_row_names_a_payload_slot_above_zero() {
         open: editor_core::Operand::select(
             block,
             vec![
-                fixture::fname(block, RoleSeg::Cap(CapEnd::End)),
+                fixture::fname(
+                    block,
+                    editor_core::test_support::cap_role(&r.doc, block, CapEnd::End),
+                ),
                 unheld(&r, block, EntityKind::Face),
             ],
         ),

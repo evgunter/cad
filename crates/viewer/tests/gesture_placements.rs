@@ -151,12 +151,12 @@ fn lateral_edges(session: &DocSession, node: RecipeNodeId) -> Vec<StableName> {
 }
 
 /// `body`'s top cap, picked on the drawn `on`.
-fn top(body: RecipeNodeId, on: RecipeNodeId) -> FaceSelection {
+fn top(doc: &editor_core::ProfileDoc, body: RecipeNodeId, on: RecipeNodeId) -> FaceSelection {
     FaceSelection {
         name: StableName {
             kind: EntityKind::Face,
             node: body,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(doc, body, CapEnd::End)],
         },
         node: on,
         body: 0,
@@ -229,7 +229,7 @@ fn gestures_on(
         (
             "draw on face",
             SessionOp::DrawOnFace {
-                face: top(body, copy),
+                face: top(session.committed_doc(), body, copy),
                 traced: Vec::new(),
                 chains: vec![common::rectangle_chain([0.0, 0.0], 0.004, 0.004)],
             },
@@ -1584,11 +1584,11 @@ fn face_carrying(session: &DocSession, on: RecipeNodeId, target: &StableName) ->
         .unwrap_or_else(|| panic!("{on:?} carries face {target:?}"))
 }
 
-fn top_name(body: RecipeNodeId) -> StableName {
+fn top_name(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(doc, body, CapEnd::End)],
     }
 }
 
@@ -1633,7 +1633,7 @@ fn mixed_chain(
         },
     );
     session.pump();
-    let face = face_carrying(session, k, &top_name(body));
+    let face = face_carrying(session, k, &top_name(session.committed_doc(), body));
     let (_, boss) = common::drawn_boss(
         session,
         FaceSelection {
@@ -1943,7 +1943,11 @@ fn the_offer_leaves_out_a_placement_read_through_a_mate() {
     let bottom = StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(CapEnd::Start)],
+        path: vec![editor_core::test_support::cap_role(
+            session.committed_doc(),
+            body,
+            CapEnd::Start,
+        )],
     };
     common::commit_mate(
         &mut session,
@@ -1951,7 +1955,10 @@ fn the_offer_leaves_out_a_placement_read_through_a_mate() {
             placement: c1,
             mate: Box::new(crate::fixture::rest(
                 Operand::select(Operand::Node(body), vec![bottom]),
-                Operand::select(Operand::Node(c2), vec![top_name(body)]),
+                Operand::select(
+                    Operand::Node(c2),
+                    vec![top_name(session.committed_doc(), body)],
+                ),
             )),
             values: Vec::new(),
         },

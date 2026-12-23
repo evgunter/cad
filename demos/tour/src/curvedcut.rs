@@ -1,9 +1,9 @@
 //! The tilted cut — the tour's curved-surface stop.
 //!
 //! A cylinder whose top cap is engraved with the word CUT — three
-//! glyphs of lines and circular arcs, each extruded as a tool and
-//! subtracted as a blind pocket — then split by a plane tilted [`PHI`]
-//! through its mid-height. The section edges carry an exact
+//! glyphs of lines and circular arcs in one profile, extruded as one
+//! tool and subtracted once, three blind pockets — then split by a
+//! plane tilted [`PHI`] through its mid-height. The section edges carry an exact
 //! `Curve3::Ellipse` (a = r/cos φ, b = r) described as the wall×plane
 //! `Intersection`, with a rounding-scale certificate residual because
 //! the carrier is zero-residual by construction (D4 ¶2), not fitted.
@@ -12,7 +12,7 @@
 //! lane, and the module is generic over [`Scalar`] so the K-probe
 //! sweep rebuilds it at the recording scalar (`crate::probe`).
 //!
-//! **Oracle.** Each pocket removes exactly its glyph's planar area ×
+//! **Oracle.** The word removes exactly its glyphs' planar area ×
 //! [`DEPTH`], the area closed-form because a glyph is lines and arcs;
 //! the upper half's certified bracket contains πr²H/2 less the three
 //! pockets, the lower half's πr²H/2.
@@ -171,11 +171,15 @@ fn glyph_t<S: Scalar>(tol: Tol) -> Glyph<S> {
     }
 }
 
-/// A glyph's tool: its outline on `plane`, which lies [`DEPTH`] inside
+/// A lettering's tool: its glyphs' outlines on `plane`, which lies [`DEPTH`] inside
 /// the face being engraved, extruded 2·[`DEPTH`] along the plane's
 /// normal so the tool straddles that face.
-fn tool<S: Scalar>(plane: SketchPlane<S>, outline: ConstructedLoop<S>, tol: Tol) -> AtRestBody<S> {
-    let profile = validated(plane, vec![outline], tol).expect("a glyph validates");
+fn tool<S: Scalar>(
+    plane: SketchPlane<S>,
+    outlines: Vec<ConstructedLoop<S>>,
+    tol: Tol,
+) -> AtRestBody<S> {
+    let profile = validated(plane, outlines, tol).expect("the lettering validates");
     let body = extrude(
         &profile,
         Extrusion::Distance {
@@ -184,9 +188,9 @@ fn tool<S: Scalar>(plane: SketchPlane<S>, outline: ConstructedLoop<S>, tol: Tol)
         },
         tol,
     )
-    .expect("extrude a glyph")
+    .expect("extrude the lettering")
     .body;
-    finished("a glyph's tool", body, tol)
+    finished("the lettering's tool", body, tol)
 }
 
 /// The xy sketch plane at height `z`.
@@ -196,9 +200,10 @@ fn level<S: Scalar>(z: f64) -> SketchPlane<S> {
 
 /// The scene's bodies.
 pub struct Cut<S: Scalar> {
-    /// The cylinder, then the cylinder after each glyph's pocket, in
-    /// [`lettering`] order.
-    pub stages: Vec<AtRestBody<S>>,
+    /// The cylinder before the engraving.
+    pub bare: AtRestBody<S>,
+    /// The cylinder with the word engraved in its cap.
+    pub engraved: AtRestBody<S>,
     /// The half on the section normal's side: it carries the
     /// engraved cap.
     pub above: Body<S>,
@@ -230,24 +235,18 @@ pub fn build<S: Scalar>(tol: Tol) -> Cut<S> {
     )
     .expect("extrude cylinder")
     .body;
-    let mut stages = vec![finished("the cylinder", cylinder, tol)];
-    for g in lettering::<S>(tol) {
-        let last = stages.last().expect("the cylinder is the first stage");
-        let pocketed = match try_subtract(last, &tool(level(H - DEPTH), g.outline, tol), tol) {
-            Ok(BooleanResult::Body(b)) => b.body,
-            other => panic!(
-                "engraving the {} into the cap: {:?}",
-                g.name,
-                other.map(|_| ())
-            ),
-        };
-        stages.push(pocketed);
-    }
-    let (above, below) = tilted_cut(stages.last().expect("three pockets were cut"), tol);
+    let bare = finished("the cylinder", cylinder, tol);
+    let word = lettering::<S>(tol).map(|g| g.outline).into();
+    let engraved = match try_subtract(&bare, &tool(level(H - DEPTH), word, tol), tol) {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("engraving the word into the cap: {:?}", other.map(|_| ())),
+    };
+    let (above, below) = tilted_cut(&engraved, tol);
     Cut {
+        bare,
+        engraved,
         above,
         below,
-        stages,
     }
 }
 
@@ -304,10 +303,10 @@ fn section_narration(label: &str, body: &Body<f64>, exact: f64, tol: Tol) -> Str
     )
 }
 
-/// The pockets against their closed forms: what each subtraction
-/// removed from the closed-form cylinder volume is its glyph's area ×
-/// [`DEPTH`]. Returns the pockets' closed-form total and the narration.
-fn pocket_narration(stages: &[AtRestBody<f64>], tol: Tol) -> (f64, String) {
+/// The pockets against their closed form: what the subtraction removed
+/// from the closed-form cylinder volume is the glyphs' area × [`DEPTH`].
+/// Returns the pockets' closed-form total and the narration.
+fn pocket_narration(cut: &Cut<f64>, tol: Tol) -> (f64, String) {
     let volume = |b: &Body<f64>| {
         let m =
             pncad::topo::mass_properties(&crate::booleans::at_rest(b, tol), tol, crate::printed())
@@ -319,32 +318,27 @@ fn pocket_narration(stages: &[AtRestBody<f64>], tol: Tol) -> (f64, String) {
         m.enclosure.volume
     };
     let glyphs = lettering::<f64>(tol);
-    assert_eq!(
-        stages.len(),
-        glyphs.len() + 1,
-        "one stage per glyph after the bare cylinder"
+    let total = glyphs.iter().map(|g| g.area * DEPTH).sum::<f64>();
+    let removed = volume(&cut.bare) - volume(&cut.engraved);
+    let err = (removed - total).abs();
+    // Both volumes are closed forms near 7.85 m^3: their difference is
+    // good to a few ulps of that, about 1e-15.
+    assert!(
+        err < 1e-14,
+        "the word removed {removed} m^3, not its area x depth {total} m^3"
     );
-    let mut total = 0.0;
-    let mut lines = Vec::new();
-    for (g, pair) in glyphs.iter().zip(stages.windows(2)) {
-        let removed = volume(&pair[0]) - volume(&pair[1]);
-        let exact = g.area * DEPTH;
-        let err = (removed - exact).abs();
-        // Both volumes are closed forms near 7.85 m^3: their difference
-        // is good to a few ulps of that, about 1e-15.
-        assert!(
-            err < 1e-14,
-            "the {} pocket removed {removed} m^3, not its area x depth {exact} m^3",
-            g.name
-        );
-        lines.push(format!(
-            "{}: area {:.9} m^2 x {DEPTH} m = {exact:.9} m^3, removed {removed:.9} \
-             (|diff| {err:.1e})",
-            g.name, g.area
-        ));
-        total += exact;
-    }
-    (total, lines.join("; "))
+    let areas = glyphs
+        .iter()
+        .map(|g| format!("{} {:.9} m^2", g.name, g.area))
+        .collect::<Vec<_>>()
+        .join(", ");
+    (
+        total,
+        format!(
+            "areas {areas}, x {DEPTH} m = {total:.9} m^3, removed {removed:.9} \
+             (|diff| {err:.1e})"
+        ),
+    )
 }
 
 /// The lettering where it was wanted, built every run and held to the
@@ -373,7 +367,7 @@ fn walls(cut: &Cut<f64>, tol: Tol) {
     // (`work/cleavetail/tilted-cut-scene-can-engrave-after-the-cut.md`).
     let engrave = |at: &str, half: &AtRestBody<f64>, plane: SketchPlane<f64>, glyph: Glyph<f64>| {
         let removed = glyph.area * DEPTH;
-        let engraved = try_subtract(half, &tool(plane, glyph.outline, tol), tol)
+        let engraved = try_subtract(half, &tool(plane, vec![glyph.outline], tol), tol)
             .ok()
             .and_then(|r| r.body().map(|b| b.body.clone()))
             .unwrap_or_else(|| panic!("the {} engraves {at}", glyph.name));
@@ -404,7 +398,7 @@ fn walls(cut: &Cut<f64>, tol: Tol) {
         section(),
         glyph_u::<f64>(tol),
     );
-    let (bare_above, _) = tilted_cut(&cut.stages[0], tol);
+    let (bare_above, _) = tilted_cut(&cut.bare, tol);
     let bare_above = &finished("the bare upper half", bare_above, tol);
     engrave(
         "the upper half's round cap, after the cut",
@@ -419,7 +413,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let cut = build::<f64>(tol);
     walls(&cut, tol);
     let half = PI * R * R * H / 2.0;
-    let (pockets, narration_pockets) = pocket_narration(&cut.stages, tol);
+    let (pockets, narration_pockets) = pocket_narration(&cut, tol);
     let narration_above = section_narration("tiltedcut_above", &cut.above, half - pockets, tol);
     let narration_below = section_narration("tiltedcut_below", &cut.below, half, tol);
     let Cut { above, below, .. } = cut;
@@ -427,11 +421,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         name: "tiltedcut",
         caption: "tilted cut (engraved cap, exact ellipse section)".to_string(),
         montage: true,
-        story: "a cylinder with CUT engraved in its cap, cut at an angle: each pocket \
-                is its glyph's area times its depth, the section edges carry an EXACT \
+        story: "a cylinder with CUT engraved in its cap, cut at an angle: the pockets \
+                are the glyphs' area times their depth, the section edges carry an EXACT \
                 ellipse, and each half's volume is a certified quadrature enclosure",
-        ops: "extrude(disc); per glyph: extrude(lines + arcs) -> subtract (blind \
-              pocket); topo::split(tilted plane); exact Curve3::Ellipse section \
+        ops: "extrude(disc); extrude(one profile of three glyphs, lines + arcs) -> \
+              subtract (three blind pockets); topo::split(tilted plane); exact Curve3::Ellipse section \
               carriers; pcurve trim loops + certified quadrature",
         // The glyphs' inner arcs (radius 0.1 to 0.15) want 2e-3, and
         // both halves take it so they render alike: one body's delta
@@ -441,7 +435,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         note: Some(format!(
             "cutting a cylinder at an angle produces an ellipse, and this kernel \
              stores one: exact semi-axes, zero residual by construction. The cap \
-             is engraved first, three blind pockets whose volumes are closed-form; \
+             is engraved first, one word subtracted once, its volume closed-form; \
              the cut halves are measured by certified volume enclosures and drawn \
              as watertight trimmed walls.\n   \
              [pockets] {narration_pockets}\n   \

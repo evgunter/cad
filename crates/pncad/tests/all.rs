@@ -3245,25 +3245,28 @@ fn ws_doc_and_body(label: &str) -> (pncad::document::ProfileDoc, String, PartBod
     let (doc, copy) = place(doc, body);
     let doc = product_is(doc, &[copy]);
     let text = pncad::document::save(&doc, Tol::witness()).expect("the document saves");
-    (doc, text, PartBody { body })
+    let region = editor_core::test_support::swept_region(&doc, body, pncad::select::CapEnd::End);
+    (doc, text, PartBody { body, region })
 }
 
 /// A part's one body, whose one world copy is its product.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct PartBody {
     /// The extrude that is the body — the node a part-local name of
     /// its faces is minted by.
     body: pncad::document::RecipeNodeId,
+    /// The one region it extrudes, which its caps are named over.
+    region: pncad::select::RegionRef,
 }
 
 impl PartBody {
     /// The body's `cap` face, part-local — and the part's product's
     /// too: a copy carries its source's names as they are.
-    fn cap(self, cap: pncad::select::CapEnd) -> pncad::prelude::StableName {
+    fn cap(&self, cap: pncad::select::CapEnd) -> pncad::prelude::StableName {
         pncad::prelude::StableName {
             kind: pncad::select::EntityKind::Face,
             node: self.body,
-            path: vec![pncad::select::RoleSeg::Cap(cap)],
+            path: vec![pncad::select::RoleSeg::Cap(cap, self.region.clone())],
         }
     }
 }
@@ -8487,7 +8490,11 @@ mod the_hollowed_box_through_the_facade {
         let top = StableName {
             kind: EntityKind::Face,
             node: blank,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                &doc,
+                blank,
+                CapEnd::End,
+            )],
         };
         let (doc, cup) = super::insert(doc, Node::shell(blank, super::len(0.125), vec![top]));
         (doc, cup)
@@ -8844,13 +8851,13 @@ fn moving_the_only_world_placement_moves_no_body_bit_and_moves_the_step_bytes() 
     let cap = |end| pncad::prelude::StableName {
         kind: pncad::select::EntityKind::Face,
         node: body,
-        path: vec![pncad::select::RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(&doc, body, end)],
     };
     let (doc, measure) = insert(
         doc,
         Node::measure(&MeasurePrimitive::Distance {
-            a: SitedRef::new(placement, cap(pncad::select::CapEnd::Start)),
-            b: SitedRef::new(placement, cap(pncad::select::CapEnd::End)),
+            a: SitedRef::new(placement, cap(&doc, pncad::select::CapEnd::Start)),
+            b: SitedRef::new(placement, cap(&doc, pncad::select::CapEnd::End)),
         }),
     );
     let mut moved = pncad::document::stand();
@@ -9029,14 +9036,18 @@ mod pattern_presets_are_recognised_as_themselves {
     }
 
     /// An axis read off the box's end cap.
-    fn cap_axis(body: RecipeNodeId) -> Operand {
+    fn cap_axis(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> Operand {
         Operand::Pose(Box::new(pncad::document::pose::PoseDef::Axis {
             of: Operand::Select {
                 body: Box::new(Operand::Node(body).into()),
                 names: vec![pncad::prelude::StableName {
                     kind: pncad::select::EntityKind::Face,
                     node: body,
-                    path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        doc,
+                        body,
+                        pncad::select::CapEnd::End,
+                    )],
                 }],
             },
         }))
@@ -9070,7 +9081,7 @@ mod pattern_presets_are_recognised_as_themselves {
     fn a_row_along_a_read_direction_is_recognised_as_a_row() {
         let (doc, body, space) = with_index("k");
         let k = VarName::from_static("k");
-        let read = pncad::document::pose::RoleRead::plain(cap_axis(body));
+        let read = pncad::document::pose::RoleRead::plain(cap_axis(&doc, body));
         let row = pncad::pattern::linear_pattern(
             &k,
             BodyRead::plain(Operand::Node(body)),
@@ -9141,8 +9152,8 @@ mod pattern_presets_are_recognised_as_themselves {
         // Stood up the axis, as a raised ring is: the slide is a
         // constant, and the ring reads back as one.
         let axis = RingAxis::Mated {
-            on: cap_axis(body),
-            to: cap_axis(body),
+            on: cap_axis(&doc, body),
+            to: cap_axis(&doc, body),
             slide: super::len(0.5),
         };
         let ring = pncad::pattern::circular_pattern(
@@ -9191,7 +9202,7 @@ mod pattern_presets_are_recognised_as_themselves {
             Formula::count(4),
             BodyRead::plain(Operand::Node(body)),
             Operand::Var(doc.node_space(body).expect("the box stands in a space")),
-            RingAxis::About(pncad::document::pose::RoleRead::plain(cap_axis(body))),
+            RingAxis::About(pncad::document::pose::RoleRead::plain(cap_axis(&doc, body))),
         )
         .expect("a count");
         let (doc, about) = super::insert(doc, about);

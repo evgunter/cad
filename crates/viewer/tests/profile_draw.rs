@@ -489,7 +489,11 @@ fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
         name: StableName {
             kind: EntityKind::Face,
             node: cube,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                cube,
+                CapEnd::End,
+            )],
         },
         node: cube,
         body: 0,
@@ -684,7 +688,11 @@ fn failed_on_a_face(tol: Tol) -> (viewer::session::DocSession, RecipeNodeId, Rec
         name: StableName {
             kind: EntityKind::Face,
             node: cube,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                cube,
+                CapEnd::End,
+            )],
         },
         node: cube,
         body: 0,

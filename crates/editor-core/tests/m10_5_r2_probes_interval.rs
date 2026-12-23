@@ -290,8 +290,11 @@ fn wall_name(
     fixture::fname(node, fixture::wall(doc, node, seg))
 }
 
-fn cap_name(node: RecipeNodeId) -> editor_core::StableName {
-    fixture::fname(node, RoleSeg::Cap(CapEnd::Start))
+fn cap_name(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> editor_core::StableName {
+    fixture::fname(
+        node,
+        editor_core::test_support::cap_role(doc, node, CapEnd::Start),
+    )
 }
 
 fn named(at: RecipeNodeId, names: Vec<editor_core::StableName>) -> Selection {
@@ -743,7 +746,7 @@ fn self_intersection_ends_at_its_first_refusal() {
 #[test]
 fn a_violation_witness_cannot_land_where_the_face_is_not() {
     let (doc, ell, block_node) = ell_with_a_block_in_the_notch();
-    let cap = named(ell, vec![cap_name(ell)]);
+    let cap = named(ell, vec![cap_name(&doc, ell)]);
     let block = Selection::body_of(block_node);
     let report = clearance_at_dials(
         &doc,

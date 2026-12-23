@@ -213,7 +213,11 @@ fn crossing_slots_recipe_document_evaluates_and_resolves() {
         s1,
         RoleSeg::From {
             read: fixture::out(&doc, b1),
-            of: fname(b1_block, RoleSeg::Cap(CapEnd::Start)).into(),
+            of: fname(
+                b1_block,
+                editor_core::test_support::cap_role(&doc, b1_block, CapEnd::Start),
+            )
+            .into(),
         },
     );
     let (doc, _, b2) = block_at(doc, slab, (-1.0, 4.0), (1.0, 2.0), 0.5, 1.0);

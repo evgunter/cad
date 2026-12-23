@@ -1175,8 +1175,9 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
 
 /// **The partition a program's structure draws at generic values**
 /// (REFERENCES.md DM7): its pieces, the walls a sweep builds over its
-/// runs (`names/README.md`, N1 "Swept walls over a run"), and the
-/// corners between them, where the sweep's struts and vertices are.
+/// runs (`names/README.md`, N1 "Swept walls over a run"), the corners
+/// between them, where the sweep's struts and vertices are, and the
+/// steps that open its loops, which its caps are named by.
 /// It is read off the program's shape ([`profile::ChainShape`]) and no
 /// value: a run is a maximal chain of pieces each of which continues
 /// the one before by construction, spelled in drawing order, and a
@@ -1189,6 +1190,10 @@ pub struct ProfilePartition {
     pieces: std::collections::BTreeSet<crate::ProfileEdgeRef>,
     walls: std::collections::BTreeSet<crate::PieceRun>,
     corners: std::collections::BTreeSet<crate::ProfileVertexRef>,
+    /// The step that opens each loop. Which loops bound a region from
+    /// outside is their values' to say, so a cap over a loop drawn inside
+    /// another is held here and resolves `Vanished` at evaluation.
+    openings: std::collections::BTreeSet<StepId>,
     /// The steps of each block ([`LoopProgram::Each`]), with the index
     /// it repeats over: their pieces are held once, spelled with no
     /// member, and stand for the piece of every member.
@@ -1230,6 +1235,9 @@ impl ProfilePartition {
             crate::names::Referent::Piece(piece) => self.pieces.contains(piece),
             crate::names::Referent::Wall(run) => self.walls.contains(run),
             crate::names::Referent::Corner(vertex) => self.corners.contains(vertex),
+            crate::names::Referent::Region(region) => region
+                .step()
+                .is_some_and(|step| self.openings.contains(&step)),
         }
     }
 
@@ -1239,14 +1247,17 @@ impl ProfilePartition {
     /// step is drawn under (a member on a step drawn once, a block's
     /// step under another index or none).
     fn written(&self, referent: &crate::names::Referent) -> Option<crate::names::Referent> {
+        let fits = |step: StepId, member: &crate::names::MemberAt| match (
+            self.blocks.get(&step),
+            member.as_slice(),
+        ) {
+            (None, []) => true,
+            (Some(&index), &[(k, _)]) => k == index,
+            _ => false,
+        };
         let bare = |piece: crate::ProfileEdgeRef| match piece {
             crate::ProfileEdgeRef::Piece { step, role, member } => {
-                let fits = match (self.blocks.get(&step), member.as_slice()) {
-                    (None, []) => true,
-                    (Some(&index), &[(k, _)]) => k == index,
-                    _ => false,
-                };
-                fits.then_some(crate::ProfileEdgeRef::Piece {
+                fits(step, &member).then_some(crate::ProfileEdgeRef::Piece {
                     step,
                     role,
                     member: Vec::new(),
@@ -1275,6 +1286,17 @@ impl ProfilePartition {
             }
             crate::names::Referent::Corner(vertex) => {
                 crate::names::Referent::Corner(bare(vertex.piece())?.start())
+            }
+            crate::names::Referent::Region(region) => {
+                crate::names::Referent::Region(match region {
+                    crate::RegionRef::Drawn { step, member } => {
+                        fits(*step, member).then_some(crate::RegionRef::Drawn {
+                            step: *step,
+                            member: Vec::new(),
+                        })?
+                    }
+                    crate::RegionRef::Section => crate::RegionRef::Section,
+                })
             }
         })
     }
@@ -1820,12 +1842,12 @@ pub enum StepSegmentsError {
         /// How many the record, or its map, describes on the same side.
         recorded: usize,
     },
-    /// The structure record does not call exactly one loop outer, so
-    /// it orders no canonical loops and nothing says which refs the
-    /// walls were named with.
+    /// The structure record's containments nest no profile, so it orders
+    /// no canonical loops and nothing says which refs the walls were
+    /// named with.
     LoopOrder {
-        /// How many loops the record calls outer.
-        outer_loops: usize,
+        /// The first loop whose containers do not nest.
+        loop_index: usize,
     },
     /// The record credits a segment to a radius argument the step it
     /// names does not hold — a `CarrierRadius` on a step whose spec
@@ -1917,14 +1939,14 @@ impl core::fmt::Display for StepSegmentsError {
                 ),
                 loop_, authored, recorded
             ),
-            Self::LoopOrder { outer_loops } => write!(
+            Self::LoopOrder { loop_index } => write!(
                 f,
                 concat!(
-                    "the structure record calls {} loops outer where a profile has ",
-                    "exactly one, so it orders no loops and nothing says which refs ",
-                    "its entities were named with"
+                    "the structure record puts loop {} inside loops that do not nest, ",
+                    "so it orders no loops and nothing says which refs its entities ",
+                    "were named with"
                 ),
-                outer_loops
+                loop_index
             ),
             // `StepArg::label()` already says the word "radius" where
             // the role has one ("radius", "carrier radius", "arrival
@@ -3335,7 +3357,7 @@ impl ProfileProgram {
         // The shape check is `CheckedRecords::new`'s.
         let checked = CheckedRecords::new(program, at, replay, canonical.segments.len())?;
         let naming = crate::eval::derive_naming(&structure.canonical)
-            .map_err(|outer_loops| StepSegmentsError::LoopOrder { outer_loops })?;
+            .map_err(|loop_index| StepSegmentsError::LoopOrder { loop_index })?;
         let Some((canonical_loop, anchor)) = naming
             .loops
             .iter()
@@ -3646,6 +3668,7 @@ impl ProfileProgram {
             partition.add_loop(&drawn);
         }
         for (lp, ids) in self.loops.iter().zip(&self.ids) {
+            partition.openings.extend(ids.first());
             if let Some((&index, _)) = lp.block() {
                 partition
                     .blocks

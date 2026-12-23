@@ -179,7 +179,11 @@ where
     let docd = ProfileDoc::empty_derived("pr4", Tol::witness());
     let (docd, _) = block(docd, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (docd, db) = block(docd, (2.0, 3.0), (0.0, 1.0), 1.0);
-    let cap_b = minted(EntityKind::Face, db, RoleSeg::Cap(CapEnd::End));
+    let cap_b = minted(
+        EntityKind::Face,
+        db,
+        editor_core::test_support::cap_role(&doc, db, CapEnd::End),
+    );
     let (docd, _) = step(docd, DocEdit::DeleteNode { id: db });
     let evd = run::<T>(&docd, None);
     out.push((

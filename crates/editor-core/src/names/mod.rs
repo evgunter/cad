@@ -84,8 +84,9 @@ pub use nest::NameTextError;
 pub(crate) use nest::{read_door, write_door};
 pub use role::{
     CapEnd, EntityKind, FaceName, MemberAt, MeridianEnd, NameRef, NotAFaceName, PieceRole,
-    PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RolePath, RoleSeg, RunLine,
-    SectionCircle, Sense, SplitHalf, StableName, band, band_rim, carried, meridian_vertex,
+    PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RegionRef, RimSupport, RolePath,
+    RoleSeg, RunLine, SectionCircle, Sense, SplitHalf, StableName, band, band_rim, carried,
+    meridian_vertex,
 };
 pub(crate) use role::{Carry, Referent, SegRewrite, inert_seg, locator_seg};
 pub(crate) use role::{FOLD_A, FOLD_B, read_edge};

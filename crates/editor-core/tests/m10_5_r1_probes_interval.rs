@@ -322,12 +322,18 @@ fn an_l_shaped_face_holds_where_it_has_no_material() {
     let top = Selection {
         at: plate,
         body: 0,
-        faces: FaceScope::Named(vec![fixture::fname(plate, RoleSeg::Cap(CapEnd::End))]),
+        faces: FaceScope::Named(vec![fixture::fname(
+            plate,
+            editor_core::test_support::cap_role(&doc, plate, CapEnd::End),
+        )]),
     };
     let bottom = Selection {
         at: floated,
         body: 0,
-        faces: FaceScope::Named(vec![fixture::fname(block, RoleSeg::Cap(CapEnd::Start))]),
+        faces: FaceScope::Named(vec![fixture::fname(
+            block,
+            editor_core::test_support::cap_role(&doc, block, CapEnd::Start),
+        )]),
     };
     let leaf = box_of(&doc, "lift");
     let sound = clearance(&doc, &leaf, &top, &bottom, 0.45, Tol::witness());

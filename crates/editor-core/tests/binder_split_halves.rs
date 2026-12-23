@@ -368,7 +368,10 @@ fn a_mirror_of_one_members_upper_half_across_its_lower_halfs_cap_is_the_upper_ha
     let at0 = || vec![Formula::count(0)];
     let plane = fixture::plane(Operand::select(
         BodyRead::indexed(below, at0()),
-        vec![fixture::fname(the_box, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            the_box,
+            editor_core::test_support::cap_role(&doc, the_box, CapEnd::Start),
+        )],
     ));
     let (doc, mirror) = insert(
         doc,
@@ -397,7 +400,10 @@ fn a_split_of_one_members_upper_half_by_its_lower_halfs_cap_is_the_upper_half() 
     let at0 = || vec![Formula::count(0)];
     let plane = fixture::plane(Operand::select(
         BodyRead::indexed(below, at0()),
-        vec![fixture::fname(the_box, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            the_box,
+            editor_core::test_support::cap_role(&doc, the_box, CapEnd::Start),
+        )],
     ));
     let (doc, split) = insert(
         doc,
@@ -474,7 +480,10 @@ fn a_datum_mated_to_two_members_of_one_family_of_splits_evaluates() {
     let meet = Operand::Pose(Box::new(editor_core::pose::PoseDef::Meet {
         a: RoleRead::plain(face_of(
             0,
-            fixture::fname(the_box, RoleSeg::Cap(CapEnd::End)),
+            fixture::fname(
+                the_box,
+                editor_core::test_support::cap_role(&doc, the_box, CapEnd::End),
+            ),
         )),
         b: RoleRead::plain(face_of(1, wall)),
     }));

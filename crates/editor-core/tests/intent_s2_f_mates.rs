@@ -41,6 +41,7 @@ fn cube_part(label: &str) -> (ProfileDoc, RecipeNodeId) {
 /// A rest of `on`'s bottom on `to`'s top, each face read at the node it
 /// names: `on` the copy it places.
 fn seat(
+    doc: &editor_core::ProfileDoc,
     body: RecipeNodeId,
     (on_at, on): (RecipeNodeId, RecipeNodeId),
     (to_at, to): (RecipeNodeId, RecipeNodeId),
@@ -109,7 +110,7 @@ fn a_mate_couples_its_two_instances_through_its_reads() {
     let (doc, _) = fixture::into_new_space(doc, b);
     let of = component_of;
     assert_ne!(of(&doc, a), of(&doc, b), "unmated instances are free");
-    let (doc, mate) = fixture::constrain(doc, seat(body, (b, b), (a, a)));
+    let (doc, mate) = fixture::constrain(doc, seat(&doc, body, (b, b), (a, a)));
     assert_eq!(mate.placement, b, "the mate places the second instance");
     assert_eq!(of(&doc, a), of(&doc, b), "the mate couples them");
     assert!(
@@ -155,7 +156,7 @@ fn a_cut_severing_a_mates_read_refuses_as_a_severed_read() {
     let (doc, b) = insert(doc, fixture::mated_instance(doc_ref));
     // The mate places `a` onto `b`, which stands in a space of its own.
     let (doc, _) = fixture::into_new_space(doc, b);
-    let (doc, mate) = fixture::constrain(doc, seat(body, (a, a), (b, b)));
+    let (doc, mate) = fixture::constrain(doc, seat(&doc, body, (a, a), (b, b)));
     let err = editor_core::split(
         &doc,
         &[b].into_iter().collect(),
@@ -190,7 +191,7 @@ fn a_cut_severing_a_mates_read_refuses_as_a_severed_read() {
 #[test]
 fn a_mate_between_placed_instances_seats_their_copies() {
     let (doc, [a, b], store, body) = pair("f-mint");
-    let (doc, _) = seated(doc, seat(body, (b, b), (a, a)));
+    let (doc, _) = seated(doc, seat(&doc, body, (b, b), (a, a)));
     let ev = run(&doc, &with_resolver(store));
     let product = product_recorded(&doc, &ev, Tol::witness()).expect("the pair gathers");
     assert_eq!(
@@ -217,7 +218,7 @@ fn a_mate_on_unplaced_operands_states_nothing_of_the_world() {
     let (doc, a) = insert(doc, fixture::mated_instance(doc_ref));
     let (doc, b) = insert(doc, fixture::mated_instance(doc_ref));
     let (doc, _) = fixture::into_new_space(doc, a);
-    let (doc, mate) = seated(doc, seat(body, (b, b), (a, a)));
+    let (doc, mate) = seated(doc, seat(&doc, body, (b, b), (a, a)));
     let (doc, fused) = insert(
         doc,
         Node::Union {
@@ -295,7 +296,7 @@ fn a_mates_on_side_is_read_in_its_own_placements_copy_alone() {
     let (doc, mate) = fixture::mated(
         doc,
         p,
-        seat(body, (b, b), (a, a)),
+        seat(&doc, body, (b, b), (a, a)),
         &[
             (Coord::slide(TargetAxis::X), len(-5.0)),
             (
@@ -362,7 +363,7 @@ fn ghost_side(doc: ProfileDoc, mate: MateRef, instance: RecipeNodeId) -> Profile
     let ghost = editor_core::StableName {
         kind: editor_core::EntityKind::Face,
         node: RecipeNodeId::new(0, test_utils::refusal::tagged(77)),
-        path: vec![editor_core::RoleSeg::Cap(CapEnd::Start)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
     };
     step(
         doc,
@@ -385,7 +386,7 @@ fn ghost_side(doc: ProfileDoc, mate: MateRef, instance: RecipeNodeId) -> Profile
 #[test]
 fn a_mate_whose_side_no_longer_resolves_refuses_and_the_gate_says_so() {
     let (doc, [a, b], store, body) = pair("f-vanish");
-    let (doc, mate) = seated(doc, seat(body, (b, b), (a, a)));
+    let (doc, mate) = seated(doc, seat(&doc, body, (b, b), (a, a)));
     let opts = with_resolver(store);
     assert!(
         run(&doc, &opts).node_error(mate.placement).is_none(),
@@ -450,7 +451,7 @@ fn lifted_cube_measured(label: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
     let (doc, x) = cube(doc, 0.0);
     let (doc, y) = cube(doc, 3.0);
     let (doc, t) = fixture::xform(doc, x, [0.0, 0.0, 5.0], [0.0, 0.0, 1.0], 0.0);
-    let x_end = fixture::fname(x, editor_core::RoleSeg::Cap(CapEnd::End));
+    let x_end = fixture::fname(x, editor_core::test_support::cap_role(&doc, x, CapEnd::End));
     let (doc, px) = fixture::place(doc, x);
     let (doc, _) = fixture::place(doc, y);
     let (doc, _) = fixture::measure_node(
@@ -460,7 +461,10 @@ fn lifted_cube_measured(label: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
             editor_core::SitedRef::new(x, x_end),
             editor_core::SitedRef::new(
                 x,
-                fixture::fname(x, editor_core::RoleSeg::Cap(CapEnd::Start)),
+                fixture::fname(
+                    x,
+                    editor_core::test_support::cap_role(&doc, x, CapEnd::Start),
+                ),
             ),
         ],
     );

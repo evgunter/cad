@@ -669,7 +669,7 @@ mod census {
         Box::new(StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, 7),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
         })
     }
 

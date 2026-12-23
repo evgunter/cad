@@ -67,12 +67,19 @@ fn scene(exchanged: bool) -> CorpusDoc {
         profile: floor_p.into(),
         distance: len(FLOOR_H),
     });
-    let top = || Operand::select(floor, vec![fname(floor, RoleSeg::Cap(CapEnd::End))]);
+    let end = editor_core::test_support::cap_role(&r.doc, floor, CapEnd::End);
+    let top = || Operand::select(floor, vec![fname(floor, end.clone())]);
 
     let mut copies = Vec::new();
     for at in [0.0, 1.0] {
         let block = cube(&mut r);
-        let base = Operand::select(block, vec![fname(block, RoleSeg::Cap(CapEnd::Start))]);
+        let base = Operand::select(
+            block,
+            vec![fname(
+                block,
+                editor_core::test_support::cap_role(&r.doc, block, CapEnd::Start),
+            )],
+        );
         let placed = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
             crate::fixture::body_read(&r.doc, block.into()),
         )));

@@ -548,8 +548,8 @@ fn a_junction_path_pattern_matches_its_lines_in_either_order() {
         a: face(a).into(),
         b: face(b).into(),
     };
-    let end = || RoleSeg::Cap(CapEnd::End);
-    let start = || RoleSeg::Cap(CapEnd::Start);
+    let end = || editor_core::test_support::synthetic_cap(CapEnd::End);
+    let start = || editor_core::test_support::synthetic_cap(CapEnd::Start);
     let junction = StableName {
         kind: EntityKind::Vertex,
         node,

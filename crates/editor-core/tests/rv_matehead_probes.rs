@@ -26,7 +26,7 @@ fn face_name(node: RecipeNodeId, cap: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(cap)],
+        path: vec![editor_core::test_support::synthetic_cap(cap)],
     }
 }
 

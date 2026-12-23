@@ -697,7 +697,11 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         name: pncad::prelude::StableName {
             kind: pncad::prelude::EntityKind::Face,
             node: cube,
-            path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                cube,
+                pncad::prelude::CapEnd::End,
+            )],
         },
         node: cube,
         body: 0,

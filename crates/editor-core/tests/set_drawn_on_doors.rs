@@ -140,7 +140,10 @@ fn free_to_datum_and_back_is_the_document_it_was() {
     let r = rich();
     let top = Operand::select(
         editor_core::BodyRead::plain(Operand::from(r.block_copy)),
-        vec![fixture::fname(r.block, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            r.block,
+            editor_core::test_support::cap_role(&r.doc, r.block, CapEnd::End),
+        )],
     );
     let (doc, _datum, frame) = datum_on(r.doc, top);
     let applied = editor_core::apply(
@@ -194,7 +197,10 @@ fn a_datum_reading_the_profile_through_a_chain_cycles() {
     let r = rich();
     let boss_top = Operand::select(
         editor_core::BodyRead::plain(Operand::from(r.boss_copy)),
-        vec![fixture::fname(r.boss, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            r.boss,
+            editor_core::test_support::cap_role(&r.doc, r.boss, CapEnd::End),
+        )],
     );
     let (doc, _a, a_frame) = datum_on(r.doc, boss_top);
     let (doc, b, b_frame) = bare_datum(doc, VarId::WORLD);

@@ -76,7 +76,10 @@ fn datum_on(
     let own = doc.output(datum, 0).expect("a datum defines its frame");
     let cap = Operand::select(
         editor_core::BodyRead::plain(Operand::from(copy)),
-        vec![fixture::fname(body, RoleSeg::Cap(end))],
+        vec![fixture::fname(
+            body,
+            editor_core::test_support::cap_role(&doc, body, end),
+        )],
     );
     let mate = Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
@@ -154,7 +157,10 @@ fn cube_on(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileDoc, Re
     );
     let start = Operand::select(
         Operand::from(source),
-        vec![fixture::fname(source, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            source,
+            editor_core::test_support::cap_role(&doc, source, CapEnd::Start),
+        )],
     );
     let mate = Mate {
         on: fixture::plane(start).into(),
@@ -272,7 +278,10 @@ fn a_boss_on_a_near_pole_datum_is_decided_over_its_own_points() {
     let (doc, body, copy) = tilted_block(tilt, height);
     let cap = Operand::select(
         editor_core::BodyRead::plain(Operand::from(copy)),
-        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            body,
+            editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+        )],
     );
     let (direct, placed) = cube_on_oriented(doc, fixture::plane(cap).into(), 500.0, backwards());
     let ev = eval(&direct);
@@ -313,7 +322,10 @@ fn cube_on_oriented(
     );
     let start = Operand::select(
         Operand::from(source),
-        vec![fixture::fname(source, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            source,
+            editor_core::test_support::cap_role(&doc, source, CapEnd::Start),
+        )],
     );
     let mate = Mate {
         on: fixture::plane(start).into(),
@@ -565,7 +577,10 @@ fn a_boss_on_a_flush_datum_agrees_with_the_same_boss_on_the_faces_chart() {
             let (doc, _, on_datum) = boss_on(doc, datum, side);
             let cap = Operand::select(
                 editor_core::BodyRead::plain(Operand::from(copy)),
-                vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+                vec![fixture::fname(
+                    body,
+                    editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+                )],
             );
             let chart = Operand::Pose(Box::new(PoseDef::FaceChart {
                 face: cap,
@@ -699,7 +714,10 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
         let own = doc.output(datum, 0).expect("a datum defines its frame");
         let cap = Operand::select(
             editor_core::BodyRead::plain(Operand::from(copy)),
-            vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+            vec![fixture::fname(
+                body,
+                editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+            )],
         );
         let mate = Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
@@ -907,7 +925,10 @@ fn a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face() {
         let (doc, body, copy) = tilted_block(tilt, height);
         let cap = Operand::select(
             editor_core::BodyRead::plain(Operand::from(copy)),
-            vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+            vec![fixture::fname(
+                body,
+                editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+            )],
         );
         let (direct, placed) = cube_on_oriented(doc, fixture::plane(cap).into(), side, backwards());
         let ev = eval(&direct);
@@ -1277,7 +1298,10 @@ fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result
     let frame = doc.output(e, 0).expect("a datum defines its frame");
     let cap = fixture::plane(Operand::select(
         editor_core::BodyRead::plain(Operand::from(copy)),
-        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            body,
+            editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+        )],
     ));
     let (doc, node, mate) = match placing {
         Placing::Datum => {
@@ -1308,7 +1332,10 @@ fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result
                 Onto::Cap => {
                     let start = Operand::select(
                         Operand::from(body),
-                        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::Start))],
+                        vec![fixture::fname(
+                            body,
+                            editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+                        )],
                     );
                     Mate {
                         on: fixture::plane(start).into(),
@@ -1643,7 +1670,10 @@ fn a_turn_past_the_rounding_reach_refuses_as_its_lever_naming_no_orientation() {
         let own = doc.output(datum, 0).expect("a datum defines its frame");
         let cap = Operand::select(
             editor_core::BodyRead::plain(Operand::from(copy)),
-            vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+            vec![fixture::fname(
+                body,
+                editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+            )],
         );
         let mate = Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),

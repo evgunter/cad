@@ -75,11 +75,11 @@ fn world_face(part: ProfileDoc, root: RecipeNodeId, face: &StableName) -> (Profi
     (part, face.clone())
 }
 
-fn cap(body: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, body, end)],
     }
 }
 
@@ -172,7 +172,7 @@ fn stood_on_its_base(doc: ProfileDoc, instance: RecipeNodeId, _body: RecipeNodeI
 /// through the name door — the oracle every resolution is held to.
 fn cap_pose(post: &ProfileDoc, body: RecipeNodeId, end: CapEnd) -> topo::readback::Pose<f64> {
     let ev = run(post, &EvalOptions::default());
-    face_frame(&ev, body, &cap(body, end)).expect("the cap has a pose")
+    face_frame(&ev, body, &cap(post, body, end)).expect("the cap has a pose")
 }
 
 /// Whether `frame` is the identity turn moved to `at`, to rounding:
@@ -550,7 +550,7 @@ fn a_vanished_name_refuses_where_its_reader_evaluates_never_at_the_door_or_load(
     let bogus = StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, tagged(99)),
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     };
     let (doc, other) = insert(
         s.doc.clone(),

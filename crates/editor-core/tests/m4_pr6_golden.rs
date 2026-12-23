@@ -275,7 +275,12 @@ fn golden() -> ProfileDoc {
     // the bulged extrude's caps, which is its depth: the golden must
     // evaluate GREEN. The other primitives' wire forms are pinned by
     // round-trip in `m10_2_measure_wire.rs`.
-    let cap = |end| editor_core::SitedRef::new(bulged, fixture::fname(bulged, RoleSeg::Cap(end)));
+    let cap = |end| {
+        editor_core::SitedRef::new(
+            bulged,
+            fixture::fname(bulged, editor_core::test_support::cap_role(d, bulged, end)),
+        )
+    };
     let (measured_doc, measured) = fixture::measure(
         doc,
         &[editor_core::MeasurePrimitive::Distance { a: 0, b: 1 }],
@@ -384,7 +389,11 @@ fn golden() -> ProfileDoc {
                 vec![StableName {
                     kind: EntityKind::Face,
                     node: block,
-                    path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        d,
+                        block,
+                        editor_core::CapEnd::End,
+                    )],
                 }],
             )),
             fresh: Vec::new(),

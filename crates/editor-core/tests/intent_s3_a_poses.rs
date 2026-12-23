@@ -135,7 +135,7 @@ fn near(a: f64, b: f64, what: &str) {
 fn a_face_reads_as_its_plane_with_the_outward_normal() {
     for (end, z, nz) in [(CapEnd::End, 2.0, 1.0), (CapEnd::Start, 0.0, -1.0)] {
         let (doc, cyl) = cylinder();
-        let cap = fixture::fname(cyl, RoleSeg::Cap(end));
+        let cap = fixture::fname(cyl, editor_core::test_support::cap_role(&doc, cyl, end));
         let (doc, plane) = split_by(
             doc,
             cyl,
@@ -451,12 +451,15 @@ fn a_pose_moved_by_a_measured_length_is_observed() {
         &doc,
         editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
         vec![
-            fixture::cap_ref(cube, CapEnd::Start),
-            fixture::cap_ref(cube, CapEnd::End),
+            fixture::cap_ref(&doc, cube, CapEnd::Start),
+            fixture::cap_ref(&doc, cube, CapEnd::End),
         ],
     );
     let out = fixture::output(&doc, measure);
-    let cap = fixture::fname(cube, RoleSeg::Cap(CapEnd::End));
+    let cap = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+    );
     let refused = fixture::insert_refused(
         &doc,
         Node::Split {
@@ -781,7 +784,10 @@ fn a_pose_whose_scalar_becomes_observed_refuses_the_redefinition() {
             def: editor_core::VarDecl::Free(FreeVar::continuous(Dimension::Length, -0.25)),
         },
     );
-    let cap = fixture::fname(cube, RoleSeg::Cap(CapEnd::End));
+    let cap = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+    );
     let (doc, _split) = split_by(
         doc,
         cube,
@@ -796,8 +802,8 @@ fn a_pose_whose_scalar_becomes_observed_refuses_the_redefinition() {
         &doc,
         editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
         vec![
-            fixture::cap_ref(cube, CapEnd::Start),
-            fixture::cap_ref(cube, CapEnd::End),
+            fixture::cap_ref(&doc, cube, CapEnd::Start),
+            fixture::cap_ref(&doc, cube, CapEnd::End),
         ],
     );
     let out = fixture::output(&doc, measure);
@@ -829,7 +835,10 @@ fn a_pose_whose_scalar_becomes_observed_refuses_the_redefinition() {
 /// and that split's tool variable.
 fn flipped_standoff() -> (ProfileDoc, VarId) {
     let (doc, cube) = unit_box();
-    let cap = fixture::fname(cube, RoleSeg::Cap(CapEnd::End));
+    let cap = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+    );
     let (doc, tool) = split_by(
         doc,
         cube,
@@ -852,7 +861,10 @@ fn flipped_standoff() -> (ProfileDoc, VarId) {
 #[test]
 fn the_door_normalises_a_flip_of_a_flip() {
     let (doc, cube) = unit_box();
-    let cap = fixture::fname(cube, RoleSeg::Cap(CapEnd::End));
+    let cap = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+    );
     let plane = || {
         pose(PoseDef::Plane {
             face: select(cube, cap.clone()),

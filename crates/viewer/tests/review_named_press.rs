@@ -230,7 +230,11 @@ fn grow(session: &mut DocSession, rng: &mut Rng, log: &mut Vec<String>) {
             let cap = |node, end| StableName {
                 kind: EntityKind::Face,
                 node,
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    node,
+                    end,
+                )],
             };
             let Some(src) = doc.copied_read(on) else {
                 return;
@@ -906,7 +910,11 @@ fn held_copy_as(
     let cap = |end| StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            session.committed_doc(),
+            body,
+            end,
+        )],
     };
     common::commit_mate(
         session,

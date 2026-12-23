@@ -1159,10 +1159,10 @@ impl Doc {
     }
 
     /// **The piece every canonical segment of the profile at `profile`
-    /// is**, one list per canonical loop (0 the outer loop, then the
-    /// holes in description order), one piece per canonical segment in
-    /// the loop's canonical traversal from its authored start — under
-    /// the document's current parameter values.
+    /// is**, one list per canonical loop (each region's outer loop, then
+    /// its holes, regions and holes in description order), one piece per
+    /// canonical segment in the loop's canonical traversal from its
+    /// authored start — under the document's current parameter values.
     ///
     /// The positional reading, for a caller that holds no handle;
     /// `Doc.piece` spells a piece from the handle its authoring call

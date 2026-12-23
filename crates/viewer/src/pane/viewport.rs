@@ -6167,7 +6167,11 @@ mod tests {
                 name: StableName {
                     kind: EntityKind::Face,
                     node: cube,
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        cube,
+                        CapEnd::End,
+                    )],
                 },
                 node: cube,
                 body: 0,

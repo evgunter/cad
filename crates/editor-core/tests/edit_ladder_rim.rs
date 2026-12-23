@@ -331,7 +331,10 @@ fn host_support(doc: &ProfileDoc, block: RecipeNodeId, fillet: RecipeNodeId) -> 
         fillet,
         RoleSeg::From {
             read: fixture::out(doc, block),
-            of: NameRef::new(fixture::fname(block, RoleSeg::Cap(CapEnd::End))),
+            of: NameRef::new(fixture::fname(
+                block,
+                editor_core::test_support::cap_role(doc, block, CapEnd::End),
+            )),
         },
     )
 }

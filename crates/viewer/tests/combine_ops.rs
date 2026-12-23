@@ -1792,7 +1792,7 @@ fn the_pattern_door_declares_an_index_of_its_count() {
         input: body.into(),
         count: 4,
         rule: PatternRuleSpec::Circular {
-            axis: viewer::PatternDirection::Face(end_cap(body)),
+            axis: viewer::PatternDirection::Face(end_cap(session.committed_doc(), body)),
             step: ang(1.0),
         },
     });
@@ -1808,12 +1808,31 @@ fn the_pattern_door_declares_an_index_of_its_count() {
 
 /// The end cap of the extrude `body`, as a viewport pick on it selects
 /// it.
-fn end_cap(body: RecipeNodeId) -> viewer::session::FaceSelection {
+fn end_cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> viewer::session::FaceSelection {
     viewer::session::FaceSelection {
         name: pncad::prelude::StableName {
             kind: pncad::prelude::EntityKind::Face,
             node: body,
-            path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                body,
+                pncad::select::CapEnd::End,
+            )],
+        },
+        node: body,
+        body: 0,
+    }
+}
+
+/// The end cap of a `body` no document here holds.
+fn unminted_end_cap(body: RecipeNodeId) -> viewer::session::FaceSelection {
+    viewer::session::FaceSelection {
+        name: pncad::prelude::StableName {
+            kind: pncad::prelude::EntityKind::Face,
+            node: body,
+            path: vec![editor_core::test_support::synthetic_cap(
+                pncad::select::CapEnd::End,
+            )],
         },
         node: body,
         body: 0,
@@ -2855,7 +2874,7 @@ fn a_refusal_at_any_body_seated_door_leaves_no_history_state() {
             input: body.into(),
             count: 2,
             rule: PatternRuleSpec::Circular {
-                axis: viewer::PatternDirection::Face(end_cap(body)),
+                axis: viewer::PatternDirection::Face(end_cap(&doc, body)),
                 step: ang(1.0),
             },
         },
@@ -2871,7 +2890,7 @@ fn a_refusal_at_any_body_seated_door_leaves_no_history_state() {
             input: body.into(),
             count: 2,
             rule: PatternRuleSpec::Circular {
-                axis: viewer::PatternDirection::Face(end_cap(body)),
+                axis: viewer::PatternDirection::Face(end_cap(&doc, body)),
                 step: ang(1.0),
             },
         },
@@ -3046,7 +3065,7 @@ fn each_combining_tool_holds_its_picks_and_survives_a_vanished_one() {
             role: viewer::seats::PlaneRole::Split
         })
     ));
-    split.pick_plane(session.committed_doc(), end_cap(a));
+    split.pick_plane(session.committed_doc(), end_cap(session.committed_doc(), a));
     assert!(matches!(
         split.op(),
         Ok(SessionOp::AddSplit {
@@ -3321,7 +3340,11 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                     name: pncad::prelude::StableName {
                         kind: pncad::prelude::EntityKind::Face,
                         node: body,
-                        path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                        path: vec![editor_core::test_support::cap_role(
+                            session.committed_doc(),
+                            body,
+                            pncad::select::CapEnd::End,
+                        )],
                     },
                     node: body,
                     body: 0,
@@ -3460,7 +3483,7 @@ fn a_pick_both_seats_admit_and_a_pick_neither_does_follow_the_plain_rule() {
     let profile = common::rectangle_in(&mut session, 0.01, 0.01);
     let doc = session.committed_doc();
     let mut split = SplitTool::new();
-    split.pick_plane(doc, end_cap(a));
+    split.pick_plane(doc, end_cap(&doc, a));
     split.pick(doc, profile);
     assert_eq!(
         split.body(),
@@ -3680,7 +3703,10 @@ fn a_tool_closes_on_its_own_committed_edit() {
             ToolKind::Split,
             SessionOp::AddSplit {
                 target: (RecipeNodeId::new(0, tagged(1))).into(),
-                plane: viewer::session::ToolPlane::Face(end_cap(RecipeNodeId::new(0, tagged(1)))),
+                plane: viewer::session::ToolPlane::Face(unminted_end_cap(RecipeNodeId::new(
+                    0,
+                    tagged(1),
+                ))),
             },
         ),
         (
@@ -3697,7 +3723,7 @@ fn a_tool_closes_on_its_own_committed_edit() {
         (
             ToolKind::ProfileOnFace,
             SessionOp::DrawOnFace {
-                face: end_cap(RecipeNodeId::new(0, tagged(1))),
+                face: unminted_end_cap(RecipeNodeId::new(0, tagged(1))),
                 traced: Vec::new(),
                 chains: Vec::new(),
             },
@@ -3715,9 +3741,9 @@ fn a_tool_closes_on_its_own_committed_edit() {
             SessionOp::Repick {
                 node: repick.node(),
                 slot: repick.slot(),
-                pick: viewer::session::Repicked::Plane(viewer::session::ToolPlane::Face(end_cap(
-                    RecipeNodeId::new(0, tagged(1)),
-                ))),
+                pick: viewer::session::Repicked::Plane(viewer::session::ToolPlane::Face(
+                    unminted_end_cap(RecipeNodeId::new(0, tagged(1))),
+                )),
             },
         ),
     ];

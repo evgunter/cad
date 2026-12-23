@@ -13,12 +13,17 @@ use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, FaceSelection, Selection, SessionOp};
 use viewer::tools::{ToolKind, Tools};
 
-fn cap(node: RecipeNodeId, body: RecipeNodeId, end: CapEnd) -> FaceSelection {
+fn cap(
+    doc: &editor_core::ProfileDoc,
+    node: RecipeNodeId,
+    body: RecipeNodeId,
+    end: CapEnd,
+) -> FaceSelection {
     FaceSelection {
         name: StableName {
             kind: EntityKind::Face,
             node: body,
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![editor_core::test_support::cap_role(doc, body, end)],
         },
         node,
         body: 0,
@@ -42,8 +47,11 @@ fn mated_datum(tol: Tol, by: Option<f64>) -> (DocSession, RecipeNodeId, RecipeNo
     let mut tool = PlacementEditor::edit(session.doc(), datum).expect("the editor opens");
     tool.add_mate(VarKind::Plane);
     assert!(
-        tool.pick(session.doc(), cap(block, block, CapEnd::End))
-            .is_none()
+        tool.pick(
+            session.doc(),
+            cap(session.committed_doc(), block, block, CapEnd::End)
+        )
+        .is_none()
     );
     if let Some(by) = by {
         tool.set_offset(0, Some(viewer::test_support::len(by)));
@@ -175,7 +183,10 @@ fn b_a_datum_in_another_space_is_off_target() {
     assert_eq!(doc.node_space(copy), Some(VarId::WORLD), "premise");
     let mut tool = crate::common::graph_picked(doc, copy).expect("opens on the copy");
     tool.add_mate(VarKind::Plane);
-    assert!(tool.pick(doc, cap(copy, block, CapEnd::Start)).is_none());
+    assert!(
+        tool.pick(doc, cap(&doc, copy, block, CapEnd::Start))
+            .is_none()
+    );
     tool.pick_datum(doc, datum);
     let (doc, ev) = session.landed_pair().expect("landed");
     let off = tool.off_target(doc, ev);

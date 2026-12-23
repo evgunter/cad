@@ -122,7 +122,7 @@ pub fn selection(
     let cap_top = StableName {
         kind: EntityKind::Face,
         node: cube,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(doc, cube, CapEnd::End)],
     };
     // The ball's band face as the pip's placement copies it: the
     // ball's own name, which a copy carries as it is.

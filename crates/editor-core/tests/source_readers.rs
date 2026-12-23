@@ -73,11 +73,11 @@ fn evaluated(doc: &ProfileDoc) -> editor_core::Evaluation<f64> {
     )
 }
 
-fn top(b: editor_core::RecipeNodeId) -> StableName {
+fn top(doc: &editor_core::ProfileDoc, b: editor_core::RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(doc, b, CapEnd::End)],
     }
 }
 
@@ -148,7 +148,7 @@ fn a_cycle_through_a_selection_of_the_source_is_refused() {
         doc,
         Node::Shell {
             thickness: len(0.1),
-            open: Operand::select(name("a"), vec![top(b)]),
+            open: Operand::select(name("a"), vec![top(&doc, b)]),
         },
     );
     assert_eq!(doc.upstream(shell), vec![b], "the shell reads a's body");
@@ -205,7 +205,7 @@ fn a_member_selection_of_a_family_source_redefined_onto_a_body() {
             thickness: len(0.1),
             open: Operand::select(
                 BodyRead::indexed(name("S"), vec![Formula::count(0)]),
-                vec![top(b)],
+                vec![top(&doc, b)],
             ),
         },
     );
@@ -426,7 +426,10 @@ fn a_member_placements_on_side_in_its_member_source() {
             editor_core::stand().bundle(),
         ),
     );
-    let bottom = fname(b, RoleSeg::Cap(CapEnd::Start));
+    let bottom = fname(
+        b,
+        editor_core::test_support::cap_role(&doc, b, CapEnd::Start),
+    );
     let on = Operand::select(name("u"), vec![bottom]);
     let placed_by = squared(&doc, opposed(plane(on), ground), &[]);
     let written = doc
@@ -459,7 +462,7 @@ fn a_selection_of_a_source_orders_after_the_sources_body() {
         doc,
         Node::Shell {
             thickness: len(0.1),
-            open: Operand::select(name("a"), vec![top(b)]),
+            open: Operand::select(name("a"), vec![top(&doc, b)]),
         },
     );
     let (doc, c) = insert(doc, placed(Operand::Node(b)));
@@ -562,7 +565,7 @@ fn a_member_selection_through_a_chain() {
             thickness: len(0.1),
             open: Operand::select(
                 BodyRead::indexed(name("T"), vec![Formula::count(0)]),
-                vec![top(b)],
+                vec![top(&doc, b)],
             ),
         },
     );
@@ -631,7 +634,7 @@ fn the_redefinition_door_cost_scales() {
                 d,
                 Node::Shell {
                     thickness: len(0.1),
-                    open: Operand::select(name(nm), vec![top(b)]),
+                    open: Operand::select(name(nm), vec![top(&doc, b)]),
                 },
             );
             doc = d;

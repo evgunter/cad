@@ -346,8 +346,10 @@ impl SegTag {
 /// support must be classified here or the compile breaks.
 fn side_of(seg: &RoleSeg) -> Option<Side> {
     match seg {
-        RoleSeg::Cap(e) | RoleSeg::RimEdge(e, _) | RoleSeg::CapVertex(e, _) => Some(Side::Cap(*e)),
-        RoleSeg::Meridian(m, _) | RoleSeg::MeridianVertex(m, _) | RoleSeg::RevolveCap(m) => {
+        RoleSeg::Cap(e, _) | RoleSeg::RimEdge(e, _) | RoleSeg::CapVertex(e, _) => {
+            Some(Side::Cap(*e))
+        }
+        RoleSeg::Meridian(m, _) | RoleSeg::MeridianVertex(m, _) | RoleSeg::RevolveCap(m, _) => {
             Some(Side::Meridian(*m))
         }
         RoleSeg::BandTrim { support, .. } => Some(Side::Rim(*support)),

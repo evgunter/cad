@@ -208,7 +208,11 @@ fn row4_appearance_edit_moves_pin() {
     let cap = StableName {
         kind: EntityKind::Face,
         node: extrude,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            extrude,
+            CapEnd::End,
+        )],
     };
     let read = crate::fixture::painted_in(&doc, &cap);
     let (painted, _) = step(

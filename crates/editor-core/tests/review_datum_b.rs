@@ -175,7 +175,10 @@ fn review_b_a_mates_far_side_reads_a_datums_zx_and_refuses_its_axis() {
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
     let start = Operand::select(
         Operand::output(block, 0),
-        vec![fixture::fname(block, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            block,
+            editor_core::test_support::cap_role(&doc, block, CapEnd::Start),
+        )],
     );
     let wrong = editor_core::Mate {
         on: fixture::plane(start.clone()).into(),
@@ -253,7 +256,10 @@ fn review_b_a_datum_saves_and_loads_equal() {
     let (doc, datum, frame) = datum_at(doc, space, TargetAxis::X, 20.0);
     let cap = Operand::select(
         Operand::output(block, 0),
-        vec![fixture::fname(block, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            block,
+            editor_core::test_support::cap_role(&doc, block, CapEnd::End),
+        )],
     );
     let mate = editor_core::Mate {
         on: RoleRead::through(Operand::Var(frame), PoseRole::Xy),
@@ -463,7 +469,10 @@ fn stacked(through_a_datum: bool) -> (ProfileDoc, RecipeNodeId) {
     let cap = |of: RecipeNodeId, end| {
         Operand::select(
             Operand::output(of, 0),
-            vec![fixture::fname(block, RoleSeg::Cap(end))],
+            vec![fixture::fname(
+                block,
+                editor_core::test_support::cap_role(&doc, block, end),
+            )],
         )
     };
     let start = cap(block, CapEnd::Start);

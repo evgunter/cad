@@ -41,10 +41,10 @@ fn insert(node: AuthoredNode) -> DocEdit<ProfileProgram> {
 
 /// The plane of `body`'s end cap slid along its normal by `by`: a mate's
 /// pose whose one number is a formula.
-fn moved(body: RecipeNodeId, by: Formula) -> editor_core::Operand {
+fn moved(doc: &editor_core::ProfileDoc, body: RecipeNodeId, by: Formula) -> editor_core::Operand {
     let cap = crate::fixture::plane(crate::fixture::head(crate::fixture::fname(
         body,
-        RoleSeg::Cap(CapEnd::End),
+        editor_core::test_support::cap_role(doc, body, CapEnd::End),
     )));
     editor_core::Operand::Pose(Box::new(editor_core::pose::PoseDef::Slide {
         pose: editor_core::pose::RoleRead::plain(cap.clone()),
@@ -55,14 +55,14 @@ fn moved(body: RecipeNodeId, by: Formula) -> editor_core::Operand {
 
 /// A mate of the plane of `body`'s start cap with its end cap's plane
 /// slid by `0.3` ([`moved`]).
-fn on_the_world(body: RecipeNodeId) -> editor_core::Mate<Formula> {
+fn on_the_world(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> editor_core::Mate<Formula> {
     editor_core::Mate {
         on: crate::fixture::plane(crate::fixture::head(crate::fixture::fname(
             body,
-            RoleSeg::Cap(CapEnd::Start),
+            editor_core::test_support::cap_role(doc, body, CapEnd::Start),
         )))
         .into(),
-        to: moved(body, len(0.3)).into(),
+        to: moved(doc, body, len(0.3)).into(),
         sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     }
 }
@@ -271,7 +271,7 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
             target: editor_core::Operand::Var(editor_core::VarId::WORLD),
             constraints: vec![editor_core::Constraint {
                 id: editor_core::ConstraintId(editor_core::MintId::new(0, 0)),
-                kind: editor_core::ConstraintKind::Mate(on_the_world(b)),
+                kind: editor_core::ConstraintKind::Mate(on_the_world(doc, b)),
             }],
         },
         Node::Place {
@@ -280,7 +280,7 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
             constraints: vec![
                 editor_core::Constraint {
                     id: editor_core::ConstraintId(editor_core::MintId::new(0, 0)),
-                    kind: editor_core::ConstraintKind::Mate(on_the_world(b)),
+                    kind: editor_core::ConstraintKind::Mate(on_the_world(doc, b)),
                 },
                 editor_core::Constraint {
                     id: editor_core::ConstraintId(editor_core::MintId::new(0, 1)),
@@ -418,8 +418,13 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
             &DocEdit::AddConstraint {
                 placement: target,
                 mate: Box::new(editor_core::Mate {
-                    to: moved(b, form.formula(editor_core::Dimension::Length)).into(),
-                    ..on_the_world(b)
+                    to: moved(
+                        &instance.doc,
+                        b,
+                        form.formula(editor_core::Dimension::Length),
+                    )
+                    .into(),
+                    ..on_the_world(&instance.doc, b)
                 }),
                 fresh: Vec::new(),
             },

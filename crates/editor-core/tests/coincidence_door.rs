@@ -119,12 +119,19 @@ fn a_glued_rest_and_its_corners_are_unproven_rows_named_by_their_operands() {
     let doc = ProfileDoc::empty_derived("coincide-declared-rest", Tol::witness());
     let (doc, base) = block(doc, (0.0, 2.0), (0.0, 2.0), 1.0);
     let (doc, plate) = block_on(doc, base, (0.5, 1.5), (0.5, 1.5), 1.0, 0.5);
-    let top = fname(base, RoleSeg::Cap(CapEnd::End));
+    let top = fname(
+        base,
+        editor_core::test_support::cap_role(&doc, base, CapEnd::End),
+    );
     let bottom = own_name(
         &doc,
         plate,
         EntityKind::Face,
-        vec![RoleSeg::Cap(CapEnd::Start)],
+        vec![editor_core::test_support::cap_role(
+            &doc,
+            plate,
+            CapEnd::Start,
+        )],
     );
     let (doc, union) = insert(
         doc,

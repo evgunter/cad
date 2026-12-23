@@ -17,7 +17,7 @@ use crate::expr::Unlowered;
 use crate::expr::{Dimension, DimensionError, Expr, ExprPath};
 use crate::formula::{Formula, FreshFault, LowerFault, NameFault, SlotRoot};
 use crate::meta::{MetaValue, MetaVersionError};
-use crate::names::{EntityKind, ProfileEdgeRef};
+use crate::names::EntityKind;
 use crate::node::{
     AssertionBoundFault, Node, RecipeNodeId, SlotDimension, SlotDimensionFault, SlotId, StableName,
     StepId,
@@ -6333,6 +6333,8 @@ pub enum Took {
     /// The pieces the name names were kept and drawn, and the corner it
     /// names became a station inside a run.
     Corner,
+    /// The step the name names was kept, and another step opens its loop.
+    Region,
     /// A read was re-pointed, and the node that minted the name is no
     /// longer upstream of the node that carries it.
     Reach,
@@ -6372,6 +6374,9 @@ impl Took {
                         "kept the pieces it names but continued one into the other at the \
                          corner it names",
                     ),
+                    Took::Region => {
+                        f.write_str("kept the step it names but opened its loop with another")
+                    }
                     Took::Reach => say!(
                         f,
                         "re-pointed a read past ",
@@ -6759,17 +6764,14 @@ impl Reshaped {
     /// construction (N1, "Undrawn pieces vanish rather than alias") or
     /// a `circle_split` count dropped, is [`Took::Piece`]; a run it
     /// joined or broke with every piece still drawn, [`Took::Run`]; a
-    /// corner it made a station inside a run, [`Took::Corner`]. `None`
+    /// corner it made a station inside a run, [`Took::Corner`]; a step
+    /// that opened its loop and no longer does, [`Took::Region`]. `None`
     /// where it took nothing: what the name denotes is still drawn,
     /// or never was in the old partition.
     fn took(&self, name: &StableName) -> Option<Took> {
         name.referents()
             .into_iter()
-            .filter(|r| {
-                r.pieces()
-                    .iter()
-                    .all(|p| p.step().is_some_and(|s| self.kept.contains(&s)))
-            })
+            .filter(|r| r.steps().iter().all(|s| self.kept.contains(s)))
             .filter(|r| self.before.denotes(r) && !self.after.denotes(r))
             .map(|r| {
                 if r.pieces().iter().any(|p| {
@@ -6780,6 +6782,8 @@ impl Reshaped {
                     Took::Piece
                 } else if matches!(r, crate::names::Referent::Wall(_)) {
                     Took::Run
+                } else if matches!(r, crate::names::Referent::Region(_)) {
+                    Took::Region
                 } else {
                     Took::Corner
                 }
@@ -6790,7 +6794,7 @@ impl Reshaped {
 
 /// **The partitions a `SetProgram` from `old` to `new` compares**
 /// ([`Reshaped`]), `None` where no name in `doc` spells a piece of a
-/// step it keeps ([`StableName::step_pieces`]), so nothing kept can be
+/// step it keeps ([`StableName::profile_steps`]), so nothing kept can be
 /// taken.
 fn reshaped<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
@@ -6810,8 +6814,8 @@ fn reshaped<P: crate::program::ProfilePayload>(
         .collect();
     let named = doc
         .name_carriers()
-        .flat_map(|c| c.name().step_pieces())
-        .any(|p| p.step().is_some_and(|s| kept.contains(&s)));
+        .flat_map(|c| c.name().profile_steps())
+        .any(|s| kept.contains(&s));
     if !named {
         return Ok(None);
     }
@@ -6855,9 +6859,9 @@ fn stranded_steps<P: crate::program::ProfilePayload>(
         }
         let took = if carrier
             .name()
-            .step_pieces()
+            .profile_steps()
             .iter()
-            .any(|p| p.step().is_some_and(|s| dropped.contains(&s)))
+            .any(|s| dropped.contains(s))
         {
             Took::Step
         } else if let Some(took) = reshaped.and_then(|r| r.took(carrier.name())) {
@@ -7005,7 +7009,8 @@ pub struct Applied<P> {
 /// - A [`Maintenance::StrandedAppearance`] survives when the store
 ///   still holds its key.
 /// - A strand of what a reshaping took from kept steps
-///   ([`Took::Piece`], [`Took::Run`], [`Took::Corner`]) survives only
+///   ([`Took::Piece`], [`Took::Run`], [`Took::Corner`],
+///   [`Took::Region`]) survives only
 ///   where the start document's structure draws what the name denotes
 ///   and the end document's does not: a later reshaping that draws it
 ///   again takes the strand back, and a name that denoted something
@@ -7054,7 +7059,7 @@ impl MaintenanceNet {
                 Maintenance::Strand { took, name, .. }
                 | Maintenance::StrandedSelection { took, name, .. }
                 | Maintenance::StrandedAppearance { took, name, .. }
-                    if matches!(took, Took::Piece | Took::Run | Took::Corner)
+                    if matches!(took, Took::Piece | Took::Run | Took::Corner | Took::Region)
                         && (drawn(end, name.name()) || !drawn(start, name.name())) =>
                 {
                     false
@@ -7104,12 +7109,12 @@ fn drawn<P: crate::program::ProfilePayload>(doc: &Doc<P>, name: &StableName) -> 
                 let Node::Profile(program) = node else {
                     return false;
                 };
-                let holds = |piece: &ProfileEdgeRef| {
+                let holds = |step: &StepId| {
                     program
                         .step_ids()
-                        .is_some_and(|ids| ids.iter().flatten().any(|id| Some(*id) == piece.step()))
+                        .is_some_and(|ids| ids.iter().flatten().any(|id| id == step))
                 };
-                referent.pieces().iter().all(holds)
+                referent.steps().iter().all(holds)
                     && program
                         .partition()
                         .is_ok_and(|partition| partition.denotes(referent))

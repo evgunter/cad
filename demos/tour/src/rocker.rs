@@ -444,7 +444,10 @@ fn eye_pick_narration(vp: &ValidatedProfile<f64>) -> String {
     // arc whose radius equals R_EYE", which would find the wrong arc
     // the moment two blends shared a radius, and nothing at all if
     // the stored radius drifted an ulp.
-    let eye_loop = &vp.loops()[PlateLoop::Eye.index()];
+    let eye_loop = vp
+        .loops()
+        .nth(PlateLoop::Eye.index())
+        .expect("the eye slot is one of the plate's loops");
     let blends = eye_loop.blend_arcs();
     let [blend] = blends.as_slice() else {
         panic!(

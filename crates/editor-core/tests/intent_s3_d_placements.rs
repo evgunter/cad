@@ -87,12 +87,12 @@ fn placed(
 
 /// The box's start cap, read as a plane: it looks down its own `−z`,
 /// so a mate rests it on the world's `xy` opposed.
-fn start_cap(box_: RecipeNodeId) -> Operand {
+fn start_cap(doc: &editor_core::ProfileDoc, box_: RecipeNodeId) -> Operand {
     fixture::plane(Operand::select(
         box_,
         vec![fixture::fname(
             box_,
-            editor_core::RoleSeg::Cap(editor_core::CapEnd::Start),
+            editor_core::test_support::cap_role(doc, box_, editor_core::CapEnd::Start),
         )],
     ))
 }
@@ -416,9 +416,12 @@ fn the_door_admits_a_bundle_with_no_mate_only_whole() {
     // the world: a plane fixes the tilts and the lift, so the chain's
     // tilt and the slide along z go, and the in-plane slides and the
     // first spin about z stay, now on the plane's chart.
-    let top = fixture::fname(b, editor_core::RoleSeg::Cap(editor_core::CapEnd::End));
+    let top = fixture::fname(
+        b,
+        editor_core::test_support::cap_role(&doc, b, editor_core::CapEnd::End),
+    );
     let mate = Mate {
-        on: start_cap(b).into(),
+        on: start_cap(&doc, b).into(),
         to: fixture::plane(Operand::select(Operand::output(base, 0), vec![top])).into(),
         sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
@@ -534,7 +537,7 @@ fn a_boolean_copy_stands_over_its_bodys_reach() {
         doc,
         Node::Split {
             target: b.into(),
-            tool: fixture::start_cap_at(b, len(0.5)),
+            tool: fixture::start_cap_at(&doc, b, len(0.5)),
         },
     );
     let half = |side: editor_core::SplitHalf| {
@@ -584,7 +587,10 @@ fn a_construction_is_in_its_own_space() {
 fn a_sketch_on_a_face_stands_on_the_face_it_names() {
     let doc = ProfileDoc::empty_derived("d", Tol::witness());
     let (doc, b) = unit_box(doc);
-    let top = fixture::fname(b, editor_core::RoleSeg::Cap(editor_core::CapEnd::End));
+    let top = fixture::fname(
+        b,
+        editor_core::test_support::cap_role(&doc, b, editor_core::CapEnd::End),
+    );
     let drawn = editor_core::draw_on_face(
         &doc,
         Operand::from(b).into(),
@@ -826,7 +832,7 @@ fn a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes(
         .doc;
 
     let mate = |to: Operand| Mate {
-        on: start_cap(b).into(),
+        on: start_cap(&doc, b).into(),
         to: to.into(),
         sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
@@ -1078,7 +1084,12 @@ fn a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run() {
     // A mated spin.
     let mut values = slides();
     values.push((Coord::SPIN, quarter()));
-    let (before, p) = placed(level.clone(), b, mate(start_cap(b), flat.clone()), values);
+    let (before, p) = placed(
+        level.clone(),
+        b,
+        mate(start_cap(doc, b), flat.clone()),
+        values,
+    );
     let slot = value_slot(&before, p, Coord::SPIN);
     let after = retyped(&before, p, slot, typed_quarter());
     cases.push(("a mated spin", before, after, p));
@@ -1089,7 +1100,7 @@ fn a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run() {
     values.push((Coord::SPIN, zero(editor_core::Dimension::Angle)));
     let (stood, upended_top, upended) =
         fixture::floor(doc.clone(), vec![(Coord::Spin(Some(X)), quarter())]);
-    let (before, p) = placed(stood, b, mate(start_cap(b), upended_top), values);
+    let (before, p) = placed(stood, b, mate(start_cap(doc, b), upended_top), values);
     let slot = value_slot(&before, upended, Coord::Spin(Some(X)));
     let after = retyped(&before, upended, slot, typed_quarter());
     cases.push(("a spun target's spin", before, after, p));
@@ -1109,7 +1120,7 @@ fn a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run() {
     };
     let spun = |by: Formula| {
         Operand::Pose(Box::new(PoseDef::Spin {
-            pose: editor_core::pose::RoleRead::plain(start_cap(b)),
+            pose: editor_core::pose::RoleRead::plain(start_cap(doc, b)),
             about: editor_core::pose::RoleRead::plain(edge()),
             by,
         }))

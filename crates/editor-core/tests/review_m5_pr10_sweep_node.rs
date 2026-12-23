@@ -126,7 +126,7 @@ fn review_a_point_path_is_refused_by_kind() {
         block,
         vec![fixture::fname(
             block,
-            editor_core::RoleSeg::Cap(editor_core::CapEnd::Start),
+            editor_core::test_support::cap_role(&doc, block, editor_core::CapEnd::Start),
         )],
     ));
     let refusal = crate::fixture::insert_refused(

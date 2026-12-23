@@ -451,7 +451,10 @@ fn an_asserted_mid_chain_body_stays_used() {
     let (doc, host) = block(doc, 4.0);
     let (doc, mid) = block(doc, 8.0);
     let (doc, placement) = fixture::stood_in(doc, mid, host);
-    let caps = [cap_ref(mid, CapEnd::Start), cap_ref(mid, CapEnd::End)];
+    let caps = [
+        cap_ref(&doc, mid, CapEnd::Start),
+        cap_ref(&doc, mid, CapEnd::End),
+    ];
     let (doc, measure) = fixture::measure_node(
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
@@ -604,7 +607,7 @@ fn failed_placement_world(id: &str) -> (ProfileDoc, EvalOptions) {
     let nowhere = StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, 99),
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(&doc, path:, CapEnd::End)],
     };
     let mate = fixture::rest(
         fixture::head_at(

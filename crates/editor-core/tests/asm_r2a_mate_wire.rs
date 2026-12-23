@@ -51,7 +51,7 @@ fn a_mate_bearing_document_round_trips() {
         name: StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, 1),
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
         },
     };
     let add = |doc: &ProfileDoc, placement, mate| {

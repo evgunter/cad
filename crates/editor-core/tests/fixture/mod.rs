@@ -216,7 +216,10 @@ pub fn floor(
             moved.bundle(),
         ),
     );
-    let top = fname(slab, RoleSeg::Cap(editor_core::CapEnd::End));
+    let top = fname(
+        slab,
+        editor_core::test_support::cap_role(&doc, slab, editor_core::CapEnd::End),
+    );
     let plane = plane(editor_core::Operand::select(
         editor_core::Operand::output(outer, 0),
         vec![top],
@@ -229,6 +232,7 @@ pub fn floor(
 /// split's tool at a height the document can drive (`by` a named
 /// variable).
 pub fn start_cap_at(
+    doc: &editor_core::ProfileDoc,
     extrude: RecipeNodeId,
     by: Formula,
 ) -> editor_core::pose::RoleRead<editor_core::Operand> {
@@ -237,7 +241,10 @@ pub fn start_cap_at(
         editor_core::Operand::Pose(Box::new(PoseDef::Flip {
             pose: RoleRead::plain(plane(editor_core::Operand::select(
                 extrude,
-                vec![fname(extrude, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(
+                    extrude,
+                    editor_core::test_support::cap_role(doc, extrude, CapEnd::Start),
+                )],
             ))),
         }))
     };
@@ -2527,10 +2534,11 @@ impl Recorder {
         });
         // The copy slid `param` along the cube's own x: a plane mate of
         // its start cap to the cube's, the slide a value.
+        let start = editor_core::test_support::cap_role(&self.doc, cube, CapEnd::Start);
         let cap = || {
             plane(editor_core::Operand::select(
                 cube,
-                vec![fname(cube, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(cube, start.clone())],
             ))
         };
         let copy = self.insert(stood(editor_core::BodyRead::plain(
@@ -3301,8 +3309,15 @@ pub fn fname(node: RecipeNodeId, seg: RoleSeg) -> StableName {
 }
 
 /// An extrude's cap, read at the extrude (authoring shorthand).
-pub fn cap_ref(node: RecipeNodeId, end: editor_core::CapEnd) -> editor_core::SitedRef {
-    editor_core::SitedRef::new(node, fname(node, editor_core::RoleSeg::Cap(end)))
+pub fn cap_ref(
+    doc: &editor_core::ProfileDoc,
+    node: RecipeNodeId,
+    end: editor_core::CapEnd,
+) -> editor_core::SitedRef {
+    editor_core::SitedRef::new(
+        node,
+        fname(node, editor_core::test_support::cap_role(doc, node, end)),
+    )
 }
 
 /// One vertex name at a node (authoring shorthand).
@@ -3866,8 +3881,8 @@ pub fn flush_segs(doc: &editor_core::ProfileDoc, ext: RecipeNodeId) -> [RoleSeg;
     [
         wall(doc, ext, 0),
         wall(doc, ext, 2),
-        RoleSeg::Cap(CapEnd::Start),
-        RoleSeg::Cap(CapEnd::End),
+        editor_core::test_support::cap_role(doc, ext, CapEnd::Start),
+        editor_core::test_support::cap_role(doc, ext, CapEnd::End),
     ]
 }
 
@@ -4079,7 +4094,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::SubArcJoint(_)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)
-        | RoleSeg::Cap(_)
+        | RoleSeg::Cap(..)
         | RoleSeg::Lateral(_)
         | RoleSeg::RimEdge(..)
         | RoleSeg::LateralEdge(_)
@@ -4088,7 +4103,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::BandRim(_)
         | RoleSeg::Meridian(..)
         | RoleSeg::MeridianVertex(..)
-        | RoleSeg::RevolveCap(_)
+        | RoleSeg::RevolveCap(..)
         | RoleSeg::Pole(_)
         | RoleSeg::AxisEdge(_)
         | RoleSeg::SplitBody

@@ -59,12 +59,12 @@ fn cup_names(doc: &ProfileDoc, blank: RecipeNodeId, shell: RecipeNodeId) -> [Sta
         shelled(
             shell,
             EntityKind::Face,
-            RoleSeg::Rim(cup::top(blank).into()),
+            RoleSeg::Rim(cup::top(doc, blank).into()),
         ),
         shelled(
             shell,
             EntityKind::Face,
-            RoleSeg::Inner(cup::bottom(blank).into()),
+            RoleSeg::Inner(cup::bottom(doc, blank).into()),
         ),
         editor_core::carried(
             shell,
@@ -220,7 +220,8 @@ fn the_rim_inner_and_outer_names_resolve() {
     }
     // The designated face's own name is gone: what a selector says for
     // the mouth is `Rim(top)`, never `From(top)`.
-    let carried_top = editor_core::carried(shell, fixture::out(&d.doc, blank), cup::top(blank));
+    let carried_top =
+        editor_core::carried(shell, fixture::out(&d.doc, blank), cup::top(&d.doc, blank));
     assert!(
         table.lookup(&carried_top).is_none(),
         "the opened face's own name must vanish"
@@ -426,7 +427,7 @@ fn a_planar_void_designation_opens_and_its_rim_is_named_for_it() {
     let ceiling = shelled(
         sealed,
         EntityKind::Face,
-        RoleSeg::Inner(cup::top(blank).into()),
+        RoleSeg::Inner(cup::top(&doc, blank).into()),
     );
     let (doc, opened) = fixture::insert(
         doc,
@@ -526,7 +527,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     // number — at f64 the fold is the identity, so the value comes
     // back bit for bit.
     let (doc, n) =
-        cup_with(|blank| Node::shell(blank, fixture::len(-0.125), vec![cup::top(blank)]));
+        cup_with(|blank| Node::shell(blank, fixture::len(-0.125), vec![cup::top(&doc, blank)]));
     let e = refusal(&doc, n);
     match &e {
         NodeErrorKind::Shell(inner) => match **inner {

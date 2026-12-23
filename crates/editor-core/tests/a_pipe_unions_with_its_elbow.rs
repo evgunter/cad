@@ -149,7 +149,7 @@ fn join_drawn(
     let cap = StableName {
         kind: EntityKind::Face,
         node: pipe,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(&doc, pipe, end)],
     };
     let drawn = editor_core::draw_on_face(
         &doc,

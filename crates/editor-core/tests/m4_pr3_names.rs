@@ -75,8 +75,12 @@ fn extrude_names_every_boundary_entity_with_the_d2_roles() {
     );
     for end in [CapEnd::End, CapEnd::Start] {
         assert!(
-            t.lookup(&minted(EntityKind::Face, ext, RoleSeg::Cap(end)))
-                .is_some()
+            t.lookup(&minted(
+                EntityKind::Face,
+                ext,
+                editor_core::test_support::cap_role(&doc, ext, end)
+            ))
+            .is_some()
         );
     }
     // Per canonical segment: lateral, both rims; per vertex: strut,
@@ -545,7 +549,13 @@ fn split_names_sections_fragments_and_crossings() {
     // Caps pass through UNCHANGED (names still minted at the extrude;
     // the split contributes no segment): the end cap lives in the
     // above half, the start cap below, each absent from the other.
-    let cap = |side, end| half(side).lookup(&minted(EntityKind::Face, ext, RoleSeg::Cap(end)));
+    let cap = |side, end| {
+        half(side).lookup(&minted(
+            EntityKind::Face,
+            ext,
+            editor_core::test_support::cap_role(&doc, ext, end),
+        ))
+    };
     match (
         cap(SplitHalf::Above, CapEnd::End),
         cap(SplitHalf::Below, CapEnd::Start),
@@ -667,7 +677,11 @@ fn a_placement_wraps_names_once_and_a_family_wraps_members() {
     // Family: every member's entry wrapped by its index value, body = i.
     let tp = table(&ev, pat);
     assert_eq!(tp.len(), 27 * 3);
-    let master_end = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
+    let master_end = minted(
+        EntityKind::Face,
+        ext,
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End),
+    );
     for i in 0..3u32 {
         let wrapped = minted(
             EntityKind::Face,
@@ -695,8 +709,22 @@ fn authored_face_names_resolve_in_the_named_nodes_tables() {
     );
     let (doc, b) = cube(doc, 0.5, 1.0);
     let pair = (
-        SitedRef::new(a, minted(EntityKind::Face, a, RoleSeg::Cap(CapEnd::End))),
-        SitedRef::new(b, minted(EntityKind::Face, b, RoleSeg::Cap(CapEnd::Start))),
+        SitedRef::new(
+            a,
+            minted(
+                EntityKind::Face,
+                a,
+                editor_core::test_support::cap_role(&doc, a, CapEnd::End),
+            ),
+        ),
+        SitedRef::new(
+            b,
+            minted(
+                EntityKind::Face,
+                b,
+                editor_core::test_support::cap_role(&doc, b, CapEnd::Start),
+            ),
+        ),
     );
     let ev = run(&doc);
     for r in [&pair.0, &pair.1] {

@@ -65,7 +65,7 @@ fn failed_placement_world(id: &str) -> (ProfileDoc, editor_core::EvalOptions, Re
     let nowhere = StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, 99),
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     };
     let mate = fixture::rest(
         fixture::head_at(

@@ -136,8 +136,13 @@ fn at_rest() -> Vec<(editor_core::Coord<editor_core::Operand>, Formula)> {
 
 /// The plane of `body`'s `end` cap, read at `site` (the body itself, or
 /// a placement of it, whose copy carries the cap's name as it is).
-fn cap_plane(site: RecipeNodeId, body: RecipeNodeId, end: CapEnd) -> editor_core::Operand {
-    let name = fixture::fname(body, RoleSeg::Cap(end));
+fn cap_plane(
+    doc: &editor_core::ProfileDoc,
+    site: RecipeNodeId,
+    body: RecipeNodeId,
+    end: CapEnd,
+) -> editor_core::Operand {
+    let name = fixture::fname(body, editor_core::test_support::cap_role(doc, body, end));
     fixture::plane(editor_core::Operand::select(site, vec![name]))
 }
 
@@ -156,7 +161,7 @@ fn seated_as(
     r.constrain(
         placement,
         editor_core::Mate {
-            on: cap_plane(body, body, CapEnd::Start).into(),
+            on: cap_plane(&r.doc, body, body, CapEnd::Start).into(),
             to: to.into(),
             sensed: Some(sensed),
         },
@@ -186,9 +191,9 @@ fn upended(sense: editor_core::MateSense) -> editor_core::Sensed {
 
 /// `body`'s start-cap plane slid `by` up its own z, still facing down
 /// it: the plane a copy of `body` rests on, opposed, to stand `by` up.
-fn raised(body: RecipeNodeId, by: Formula) -> editor_core::Operand {
+fn raised(doc: &editor_core::ProfileDoc, body: RecipeNodeId, by: Formula) -> editor_core::Operand {
     use editor_core::pose::{PoseDef, PoseRole, RoleRead};
-    let start = || cap_plane(body, body, CapEnd::Start);
+    let start = || cap_plane(doc, body, body, CapEnd::Start);
     editor_core::Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::plain(start()),
         along: RoleRead::through(start(), PoseRole::Normal),
@@ -198,7 +203,7 @@ fn raised(body: RecipeNodeId, by: Formula) -> editor_core::Operand {
 
 /// [`seated_as`] on [`raised`], opposed and upended.
 fn seated_raised(r: &mut Recorder, body: RecipeNodeId, by: Formula) -> RecipeNodeId {
-    let to = raised(body, by);
+    let to = raised(&r.doc, body, by);
     seated_as(r, body, to, upended(editor_core::MateSense::Opposed))
 }
 
@@ -226,7 +231,7 @@ pub(crate) fn boss_on_widened_box(half: f64) -> (ProfileDoc, RecipeNodeId, Recip
         profile: boss_p.into(),
         distance: len(0.25),
     });
-    let placed = seated(&mut r, boss, cap_plane(cube, cube, CapEnd::End));
+    let placed = seated(&mut r, boss, cap_plane(&r.doc, cube, cube, CapEnd::End));
     (r.doc, boss_p, placed)
 }
 
@@ -279,7 +284,7 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
     seated_as(
         &mut r,
         boss,
-        cap_plane(lifted, cube, CapEnd::End),
+        cap_plane(&r.doc, lifted, cube, CapEnd::End),
         editor_core::Sensed::new(editor_core::MateSense::Same),
     );
     r.doc

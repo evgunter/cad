@@ -40,12 +40,16 @@ fn boxed_pattern(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId) {
 }
 
 /// The end cap of the extrude `body`, as a viewport pick on it selects it.
-fn end_cap(body: RecipeNodeId) -> viewer::session::FaceSelection {
+fn end_cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> viewer::session::FaceSelection {
     viewer::session::FaceSelection {
         name: pncad::prelude::StableName {
             kind: pncad::prelude::EntityKind::Face,
             node: body,
-            path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                body,
+                pncad::select::CapEnd::End,
+            )],
         },
         node: body,
         body: 0,
@@ -192,7 +196,7 @@ fn a_pattern_at_the_mirrors_body_seat_reads_one_mirror_per_member() {
     let (mut session, body, pattern) = boxed_pattern(tol);
     let doc = session.committed_doc();
     let mut mirror = viewer::combine::MirrorTool::new();
-    mirror.pick_plane(doc, end_cap(body));
+    mirror.pick_plane(doc, end_cap(&doc, body));
     mirror.pick(doc, pattern);
     let op = mirror.op().expect("the body and the plane are held");
     let each = refused_offering_each(&mut session, op);
@@ -382,7 +386,7 @@ fn a_family_read_by_its_name_offers_each_member() {
         .doc;
     let mut session = common::inline_without_door(doc, tol);
     session.pump();
-    let plane = viewer::session::ToolPlane::Face(end_cap(body));
+    let plane = viewer::session::ToolPlane::Face(end_cap(session.committed_doc(), body));
     let each = refused_offering_each(
         &mut session,
         SessionOp::AddMirror {

@@ -398,7 +398,7 @@ mod tests {
                 of: StableName {
                     kind: EntityKind::Vertex,
                     node: RecipeNodeId::new(0, 1),
-                    path: vec![RoleSeg::Cap(CapEnd::Start)],
+                    path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
                 }
                 .into(),
             }],

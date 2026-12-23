@@ -59,17 +59,21 @@ fn two_named_nodes(doc: &ProfileDoc) -> (ProfileDoc, [RecipeNodeId; 2]) {
 fn two_named_faces(doc: &ProfileDoc) -> (ProfileDoc, [SitedRef; 2]) {
     let (doc, [a, b]) = two_named_nodes(doc);
     let (doc, copy) = crate::fixture::stood_in(doc, b, a);
-    let at_copy = SitedRef::new(copy, name(b).name);
-    (doc, [name(a), at_copy])
+    let at_copy = SitedRef::new(copy, name(&doc, b).name);
+    (doc, [name(&doc, a), at_copy])
 }
 
-fn name(node: RecipeNodeId) -> SitedRef {
+fn name(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> SitedRef {
     // Read at the minting node: these fixtures are about the WIRE, and
     // none of them places geometry.
     crate::fixture::sited_ref(StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            editor_core::CapEnd::End,
+        )],
     })
 }
 

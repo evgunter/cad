@@ -299,17 +299,26 @@ fn part(label: &str) -> (ProfileDoc, RecipeNodeId) {
 /// start cap of the part's `body`, as `in_part(.., body, CapEnd::Start)`
 /// spells it — so a crossing built here names the same face on both
 /// sides of the seam.
-fn part_face(body: RecipeNodeId) -> StableName {
+fn part_face(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(editor_core::CapEnd::Start)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            body,
+            editor_core::CapEnd::Start,
+        )],
     }
 }
 
 /// `placed`'s start cap resting on `on`'s, both instances of the part
 /// whose body is `body`: the mate `placed`'s bundle holds.
-fn mate(body: RecipeNodeId, on: RecipeNodeId, placed: RecipeNodeId) -> Mate<Formula> {
+fn mate(
+    doc: &editor_core::ProfileDoc,
+    body: RecipeNodeId,
+    on: RecipeNodeId,
+    placed: RecipeNodeId,
+) -> Mate<Formula> {
     fixture::rest(
         fixture::head_at(placed, in_part(placed, body, CapEnd::Start)),
         fixture::head_at(on, in_part(on, body, CapEnd::Start)),
@@ -325,7 +334,7 @@ fn mate(body: RecipeNodeId, on: RecipeNodeId, placed: RecipeNodeId) -> Mate<Form
 /// `on` then `to`.
 fn saved_mate(label: &str) -> (String, MateRef, [editor_core::VarId; 2]) {
     let (doc, [pinned, mated], body) = a_pinned_and_a_mated_instance(label);
-    let (doc, id) = fixture::constrain_at(doc, mated, mate(body, pinned, mated));
+    let (doc, id) = fixture::constrain_at(doc, mated, mate(&doc, body, pinned, mated));
     let text = save(&doc, Tol::witness()).expect("the fixture saves");
     load(&text, Tol::witness()).expect("a face-to-face mate round trips");
     let written = fixture::constraint(&doc, id);
@@ -443,7 +452,7 @@ fn saved_crossing(label: &str) -> (String, RecipeNodeId) {
             // An `outer` is a remainder name: spelled on a node this
             // document holds.
             outer: face(crate::fixture::resolver::in_world(ids[0], CapEnd::Start)),
-            inner: face(part_face(body)),
+            inner: face(part_face(&doc, body)),
         }],
     };
     let (doc, id) = insert(
@@ -569,7 +578,9 @@ fn a_crossings_references_are_bare_names_on_the_wire() {
     let reference = |node: u64| StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, node),
-        path: vec![RoleSeg::Cap(editor_core::CapEnd::Start)],
+        path: vec![editor_core::test_support::synthetic_cap(
+            editor_core::CapEnd::Start,
+        )],
     };
     let crossing = InterfaceCrossing::Mate {
         outer: face(reference(3)),

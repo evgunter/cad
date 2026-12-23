@@ -326,7 +326,7 @@ fn the_downstream_reference_survives_an_upstream_bump() {
         StableName {
             kind: EntityKind::Face,
             node: cube,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(&doc, cube, CapEnd::End)],
         },
     );
     let before = table_of(&eval(&doc), blank);

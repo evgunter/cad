@@ -32,7 +32,7 @@ fn doc_with_a_crossing() -> ProfileDoc {
         FaceName::new(StableName {
             kind: EntityKind::Face,
             node,
-            path: vec![RoleSeg::Cap(cap)],
+            path: vec![editor_core::test_support::synthetic_cap(cap)],
         })
         .expect("a crossing's references are face names")
     };
@@ -243,7 +243,15 @@ fn a_records_outer_is_held_to_the_log_at_its_host_levels() {
                 )],
             )
             .into(),
-            b: face(RecipeNodeId::new(0, 99999), vec![RoleSeg::Cap(CapEnd::End)]).into(),
+            b: face(
+                RecipeNodeId::new(0, 99999),
+                vec![editor_core::test_support::cap_role(
+                    &doc,
+                    RecipeNodeId::new(0, 99999),
+                    CapEnd::End,
+                )],
+            )
+            .into(),
         }],
     );
     let (text, instance) = saved_crossing();

@@ -145,10 +145,14 @@ fn pose_chain_document(levels: usize, slides: usize) -> Recorder {
     use editor_core::pose::{PoseDef, PoseRole, RoleRead};
     use editor_core::{Mate, Operand};
     let (mut r, extrude) = extrude_document(len(0.5));
+    let doc = r.doc.clone();
     let cap = |end| {
         fixture::plane(Operand::select(
             extrude,
-            vec![fixture::fname(extrude, editor_core::RoleSeg::Cap(end))],
+            vec![fixture::fname(
+                extrude,
+                editor_core::test_support::cap_role(&doc, extrude, end),
+            )],
         ))
     };
     let top = cap(editor_core::CapEnd::End);

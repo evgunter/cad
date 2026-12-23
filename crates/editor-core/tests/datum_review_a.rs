@@ -62,10 +62,13 @@ fn corners(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<[f64; 3]> {
     out
 }
 
-fn cap(block: RecipeNodeId, end: CapEnd) -> Operand {
+fn cap(doc: &editor_core::ProfileDoc, block: RecipeNodeId, end: CapEnd) -> Operand {
     Operand::select(
         Operand::output(block, 0),
-        vec![fixture::fname(block, RoleSeg::Cap(end))],
+        vec![fixture::fname(
+            block,
+            editor_core::test_support::cap_role(doc, block, end),
+        )],
     )
 }
 
@@ -140,7 +143,7 @@ fn review_a_flush_datum_slides_on_the_target_axes() {
     let own = doc.output(datum, 0).unwrap();
     let mate = editor_core::Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
-        to: fixture::plane(cap(block, CapEnd::End)).into(),
+        to: fixture::plane(cap(&doc, block, CapEnd::End)).into(),
         sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let (doc, _) = fixture::mated(
@@ -187,7 +190,7 @@ fn review_a_near_sides_other_than_the_datums_own_refuse() {
     let (doc, b) = datum_at(doc, space, [0.0; 3]);
     let a_own = doc.output(a, 0).unwrap();
     let b_own = doc.output(b, 0).unwrap();
-    let to = || -> RoleRead<Operand> { fixture::plane(cap(block, CapEnd::End)).into() };
+    let to = || -> RoleRead<Operand> { fixture::plane(cap(&doc, block, CapEnd::End)).into() };
     let try_on = |on: RoleRead<Operand>| {
         let mate = editor_core::Mate {
             on,
@@ -204,7 +207,7 @@ fn review_a_near_sides_other_than_the_datums_own_refuse() {
         ),
         (
             "a face of a body",
-            fixture::plane(cap(block, CapEnd::Start)).into(),
+            fixture::plane(cap(&doc, block, CapEnd::Start)).into(),
         ),
         (
             "its own yz",
@@ -285,7 +288,7 @@ fn review_a_a_far_side_through_a_role_its_variable_lacks() {
     for role in [PoseRole::Xy, PoseRole::Yz] {
         let mate = editor_core::Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
-            to: RoleRead::through(fixture::plane(cap(block, CapEnd::End)), role),
+            to: RoleRead::through(fixture::plane(cap(&doc, block, CapEnd::End)), role),
             sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
         };
         let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
@@ -297,7 +300,10 @@ fn review_a_a_far_side_through_a_role_its_variable_lacks() {
     // plane read through Origin.
     let mate = editor_core::Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Origin),
-        to: RoleRead::through(fixture::plane(cap(block, CapEnd::End)), PoseRole::Origin),
+        to: RoleRead::through(
+            fixture::plane(cap(&doc, block, CapEnd::End)),
+            PoseRole::Origin,
+        ),
         sensed: None,
     };
     let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
@@ -334,7 +340,7 @@ fn review_a_the_rest_on_a_datum_row_reads_points_the_mate_does_not_move() {
     let (doc, datum) = datum_at(doc, VarId::WORLD, [0.0, 0.0, 5.0]);
     let own = doc.output(datum, 0).unwrap();
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
-    let start = cap(block, CapEnd::Start);
+    let start = cap(&doc, block, CapEnd::Start);
     let mate = editor_core::Mate {
         on: fixture::plane(start).into(),
         to: RoleRead::through(Operand::Var(own), PoseRole::Xy),

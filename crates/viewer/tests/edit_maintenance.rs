@@ -983,7 +983,11 @@ fn the_delete_button_counts_a_name_an_instances_record_holds() {
     let outer = StableName {
         kind: EntityKind::Face,
         node: target,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            target,
+            CapEnd::End,
+        )],
     };
     let face = |name: StableName| FaceName::new(name).expect("a face name");
     let crossing = |cap| InterfaceCrossing::Mate {

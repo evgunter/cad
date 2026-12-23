@@ -119,7 +119,7 @@ fn set_param_on_a_program_slot_moves_geometry() {
     let ValuePayload::Profile(pv) = &v.payload else {
         panic!("profile payload");
     };
-    let x = pv.validated.loops()[0].vertices()[0].x;
+    let x = pv.validated.regions()[0].outer().vertices()[0].x;
     assert_eq!(
         x.to_bits(),
         0.75_f64.to_bits(),
@@ -760,11 +760,11 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                     fixture::same(
                         fixture::axis(fixture::head(fixture::fname(
                             nid(2),
-                            RoleSeg::Cap(CapEnd::End),
+                            editor_core::test_support::synthetic_cap(CapEnd::End),
                         ))),
                         fixture::axis(fixture::head(fixture::fname(
                             nid(1),
-                            RoleSeg::Cap(CapEnd::Start),
+                            editor_core::test_support::synthetic_cap(CapEnd::Start),
                         ))),
                     ),
                 ),

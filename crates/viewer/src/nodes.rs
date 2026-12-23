@@ -3049,7 +3049,7 @@ mod picked_name {
         let cap = |end| StableName {
             kind: EntityKind::Face,
             node: boss,
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![editor_core::test_support::cap_role(&doc, boss, end)],
         };
         // A copy carries its body's names, so the boss's cap is read
         // through the copy's output.
@@ -3123,7 +3123,7 @@ mod picked_name {
             name: StableName {
                 kind: EntityKind::Face,
                 node: boss,
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(&doc, boss, CapEnd::End)],
             },
             node,
             body: 0,

@@ -286,7 +286,11 @@ fn a_two_index_read_picks_its_member() {
     let cube_cap = editor_core::StableName {
         kind: editor_core::EntityKind::Face,
         node: cube,
-        path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            cube,
+            editor_core::CapEnd::End,
+        )],
     };
     for &(i, j, p) in &reads {
         let k = flat(i as usize, j as usize);

@@ -414,7 +414,7 @@ fn saved_with_a_bundle(label: &str) -> (ProfileDoc, String) {
             StableName {
                 kind: EntityKind::Face,
                 node: RecipeNodeId::new(0, 1),
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(&doc, path:, end)],
             },
         )
     };

@@ -108,11 +108,11 @@ fn label(session: &mut DocSession, node: RecipeNodeId, text: &str) {
     );
     session.pump();
 }
-fn cap(body: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, body, end)],
     }
 }
 fn face(node: RecipeNodeId, name: StableName) -> FaceSelection {
@@ -252,7 +252,12 @@ fn the_second_offer_lands_on_ordinary_bodies() {
                 node: to.0,
                 body: to.1,
             };
-            picks(&s, &mut tools, face(placed, cap(small, CapEnd::End)), pick);
+            picks(
+                &s,
+                &mut tools,
+                face(placed, cap(&doc, small, CapEnd::End)),
+                pick,
+            );
             Some((relating(&s, &tools).here?, tools))
         });
         let (here, mut tools) = found.unwrap_or_else(|| panic!("{kind}: the second offer"));
@@ -344,8 +349,8 @@ fn into_a_space_that_breaks_the_group_is_said_and_is_no_press() {
     picks(
         &s,
         &mut tools,
-        face(member, cap(small, CapEnd::End)),
-        face(post_placed, cap(post, CapEnd::End)),
+        face(member, cap(s.doc(), small, CapEnd::End)),
+        face(post_placed, cap(s.doc(), post, CapEnd::End)),
     );
     let offers = relating(&s, &tools);
     assert!(!offers.into.contains_key(&VarId::WORLD), "{offers:?}");
@@ -398,8 +403,8 @@ fn into_is_not_offered_where_the_mate_stays_held() {
         picks(
             &s,
             &mut tools,
-            face(placed, cap(small, end)),
-            face(wide, cap(wide, end)),
+            face(placed, cap(s.doc(), small, end)),
+            face(wide, cap(s.doc(), wide, end)),
         );
     }
     let space = s.committed_doc().node_space(wide).expect("a space");
@@ -485,7 +490,7 @@ fn a_datum_on_the_group_is_no_far_side_of_its_member() {
     editor.add_mate(VarKind::Plane);
     assert!(
         editor
-            .pick(s.doc(), face(member, cap(small, CapEnd::End)))
+            .pick(s.doc(), face(member, cap(s.doc(), small, CapEnd::End)))
             .is_none()
     );
     let said = editor.pick_node(s.committed_doc(), datum);
@@ -528,8 +533,8 @@ fn what_a_held_pick_costs() {
         picks(
             &s,
             &mut t,
-            face(p, cap(small, CapEnd::End)),
-            face(wide, cap(wide, CapEnd::End)),
+            face(p, cap(s.doc(), small, CapEnd::End)),
+            face(wide, cap(s.doc(), wide, CapEnd::End)),
         );
         let door = std::time::Instant::now();
         assert!(offered(&s, t.placement_mut().expect("open")).is_none());
@@ -576,7 +581,7 @@ fn a_copy_left_out_leaves_no_unplaced_body_behind() {
     picks(
         &s,
         &mut tools,
-        face(lid_placed, cap(lid, CapEnd::Start)),
+        face(lid_placed, cap(&doc, lid, CapEnd::Start)),
         face(placed, on_member),
     );
     assert_eq!(
@@ -613,8 +618,8 @@ fn an_offer_waits_for_the_run_and_the_landing() {
     picks(
         &s,
         &mut tools,
-        face(placed, cap(small, CapEnd::End)),
-        face(wide, cap(wide, CapEnd::End)),
+        face(placed, cap(s.doc(), small, CapEnd::End)),
+        face(wide, cap(s.doc(), wide, CapEnd::End)),
     );
     let answered = relating(&s, &tools);
     let here = answered.here.clone().expect("the second offer");
@@ -704,8 +709,8 @@ fn into_is_no_press_where_it_breaks_the_product() {
     picks(
         &s,
         &mut tools,
-        face(placed, cap(small, CapEnd::End)),
-        face(wide, cap(wide, CapEnd::End)),
+        face(placed, cap(s.doc(), small, CapEnd::End)),
+        face(wide, cap(s.doc(), wide, CapEnd::End)),
     );
     let space = s.committed_doc().node_space(wide).expect("a space");
     let offers = relating(&s, &tools);

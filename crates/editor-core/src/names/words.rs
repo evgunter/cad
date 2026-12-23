@@ -83,7 +83,8 @@ use crate::names::NameTable;
 use crate::names::attribute::{CarriedAs, SegOrigin, origin};
 use crate::names::role::{
     CapEnd, EntityKind, MeridianEnd, NameRef, PieceRun, ProfileEdgeRef, ProfileVertexRef,
-    Qualifier, RimSupport, RoleSeg, SectionCircle, Sense, StableName, fragment_tail_start,
+    Qualifier, RegionRef, RimSupport, RoleSeg, SectionCircle, Sense, StableName,
+    fragment_tail_start,
 };
 use crate::node::RecipeNodeId;
 use crate::spoken::Carry;
@@ -857,6 +858,45 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
     }
 }
 
+/// Which region of `feature`'s profile a cap is, after the cap's own
+/// words: ` over loop 1`, the loop that bounds it as the profile pane
+/// numbers it, with the profile as [`piece`] says it. Nothing where the
+/// profile is one written loop drawn once, or a kernel-built section,
+/// which is one region.
+fn over_region(r: &RegionRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
+    let RegionRef::Drawn { step, member } = r else {
+        return Sentence::from("");
+    };
+    let at = by.step(*step);
+    if member.is_empty() && at.is_some_and(crate::spoken::StepAt::in_the_sole_loop) {
+        return Sentence::from("");
+    }
+    let lp = match at {
+        Some(at) => {
+            let own = feature == at.profile() || by.sole_profile(feature) == Some(at.profile());
+            let lp = Sentence::from(format!("loop {}", at.loop_()));
+            if own {
+                lp
+            } else {
+                sentence!(lp, " in ", by.node(at.profile()))
+            }
+        }
+        None => sentence!(
+            "the loop ",
+            Sentence::from(crate::ByTag::Step(*step)),
+            " opens"
+        ),
+    };
+    if member.is_empty() {
+        sentence!(" over ", lp)
+    } else {
+        sentence!(
+            format_args!(" over member {}'s ", member_values(member)),
+            lp
+        )
+    }
+}
+
 fn run(r: &PieceRun, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
     pieces(r.pieces().iter().map(|e| piece(e, feature, by)))
 }
@@ -1003,7 +1043,10 @@ fn role<'n, 's>(
     let one = |s: Sentence| vec![text(s)];
     match seg {
         RoleSeg::OutputBody => one(Sentence::from("the output body")),
-        RoleSeg::Cap(e) => one(Sentence::from(format!("the {} cap", cap(*e)))),
+        RoleSeg::Cap(e, r) => one(sentence!(
+            format_args!("the {} cap", cap(*e)),
+            over_region(r, f, by)
+        )),
         RoleSeg::Lateral(r) => one(sentence!("the side wall over ", run(r, f, by))),
         RoleSeg::RimEdge(c, r) => one(sentence!(
             format_args!("the {} rim edge over ", cap(*c)),
@@ -1064,7 +1107,10 @@ fn role<'n, 's>(
             format_args!("the {} meridian vertex over ", meridian(*m)),
             vertex(v, f, by)
         )),
-        RoleSeg::RevolveCap(m) => one(Sentence::from(format!("the {} wedge cap", meridian(*m)))),
+        RoleSeg::RevolveCap(m, r) => one(sentence!(
+            format_args!("the {} wedge cap", meridian(*m)),
+            over_region(r, f, by)
+        )),
         RoleSeg::Pole(v) => one(sentence!("the pole over ", vertex(v, f, by))),
         RoleSeg::AxisEdge(r) => one(sentence!("the axis edge over ", run(r, f, by))),
         RoleSeg::Seam { a, b } => vec![
@@ -1247,7 +1293,11 @@ mod tests {
     }
 
     fn cap(end: CapEnd) -> StableName {
-        name(EntityKind::Face, EXTRUDE, vec![RoleSeg::Cap(end)])
+        name(
+            EntityKind::Face,
+            EXTRUDE,
+            vec![RoleSeg::Cap(end, crate::RegionRef::Section)],
+        )
     }
 
     fn wall(step: u64) -> StableName {
@@ -1761,7 +1811,10 @@ mod tests {
             name(
                 EntityKind::Face,
                 OP,
-                vec![RoleSeg::Fragment(q), RoleSeg::Cap(CapEnd::End)],
+                vec![
+                    RoleSeg::Fragment(q),
+                    RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section),
+                ],
             )
         };
         let (first, second) = (

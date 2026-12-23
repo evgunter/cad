@@ -80,7 +80,10 @@ fn resting(rest: Rest, lift: f64) -> (ProfileDoc, SitedRef, SitedRef) {
         Rest::Edge => ename(prism, RoleSeg::LateralEdge(apex)),
         Rest::Vertex => vname(prism, RoleSeg::CapVertex(CapEnd::End, apex)),
     };
-    let top = fname(block, RoleSeg::Cap(CapEnd::End));
+    let top = fname(
+        block,
+        editor_core::test_support::cap_role(&doc, block, CapEnd::End),
+    );
     (doc, SitedRef::new(p, top), SitedRef::new(q, cell))
 }
 

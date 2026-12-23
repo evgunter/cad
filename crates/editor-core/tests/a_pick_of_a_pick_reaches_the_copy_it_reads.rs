@@ -208,11 +208,17 @@ fn a_selection_of_a_pick_is_read_again_when_its_piece_moves() {
                     Operand::pick(Operand::Node(copy), vec![pair]),
                     vec![bolt_out],
                 ),
-                vec![fname(bolt, RoleSeg::Cap(CapEnd::End))],
+                vec![fname(
+                    bolt,
+                    editor_core::test_support::cap_role(&doc, bolt, CapEnd::End),
+                )],
             ),
             Operand::select(
                 Operand::Node(lid),
-                vec![fname(lid_block, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(
+                    lid_block,
+                    editor_core::test_support::cap_role(&doc, lid_block, CapEnd::Start),
+                )],
             ),
         ],
     );

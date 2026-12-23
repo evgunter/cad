@@ -359,7 +359,11 @@ fn a_selection_naming_a_face_refuses_on_kind_at_the_insert() {
     let face = StableName {
         kind: EntityKind::Face,
         node: body(&doc),
-        path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            body(&doc),
+            editor_core::CapEnd::End,
+        )],
     };
     let err = fixture::insert_refused(&doc, Node::fillet(body(&doc), len(0.125), vec![face]));
     assert!(

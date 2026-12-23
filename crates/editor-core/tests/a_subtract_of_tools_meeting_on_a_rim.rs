@@ -79,7 +79,7 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
     let cap = StableName {
         kind: EntityKind::Face,
         node: rod,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(&doc, rod, CapEnd::End)],
     };
     let drawn = editor_core::draw_on_face(
         &doc,

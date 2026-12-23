@@ -2142,7 +2142,10 @@ mod display_tests {
         let name = StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, test_utils::refusal::tagged(7)),
-            path: vec![RoleSeg::Cap(super::super::role::CapEnd::End)],
+            path: vec![RoleSeg::Cap(
+                super::super::role::CapEnd::End,
+                crate::RegionRef::Section,
+            )],
         };
         // Locators the rows below sample by value, so a refusal that
         // renders a constant where its subject belongs fails here.
@@ -2396,7 +2399,10 @@ mod display_tests {
                 NamingError::EntityNamed {
                     name: Box::new(name.clone()),
                     held: Box::new(StableName {
-                        path: vec![RoleSeg::Cap(super::super::role::CapEnd::Start)],
+                        path: vec![RoleSeg::Cap(
+                            super::super::role::CapEnd::Start,
+                            crate::RegionRef::Section,
+                        )],
                         ..name.clone()
                     }),
                 },
@@ -2667,7 +2673,7 @@ mod display_tests {
         let cube = super::walk_tests::cube();
 
         let wall = cube.side_faces()[0][0];
-        let Rim::One(rim) = rim_between(&cube.body, cube.top, wall) else {
+        let Rim::One(rim) = rim_between(&cube.body, cube.regions[0].top, wall) else {
             panic!("a cap and a wall of a box share exactly one rim");
         };
         assert!(
@@ -2676,7 +2682,7 @@ mod display_tests {
              because the walk finds nothing at all"
         );
 
-        match rim_between(&cube.body, cube.top, cube.bottom) {
+        match rim_between(&cube.body, cube.regions[0].top, cube.regions[0].bottom) {
             Rim::NotOne(RimShare::NotAdjacent) => {}
             Rim::One(_) => panic!("opposite caps of a box share no rim"),
             Rim::NotOne(other) => panic!("wanted NotAdjacent, got {other:?}"),
@@ -2796,7 +2802,7 @@ mod walk_tests {
 
     fn rim1() -> Rim1 {
         let cube = cube();
-        let (top, wall) = (cube.top, cube.side_faces()[0][0]);
+        let (top, wall) = (cube.regions[0].top, cube.side_faces()[0][0]);
         let body = &cube.body;
         let (he, mate) = face_half_edges(body, top)
             .into_iter()

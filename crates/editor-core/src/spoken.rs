@@ -815,17 +815,15 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
             let Some(Node::Profile(payload)) = self.node(*node) else {
                 return None;
             };
-            payload
-                .step_ids()?
-                .iter()
-                .enumerate()
-                .find_map(|(loop_, ids)| {
-                    ids.iter().position(|step| *step == id).map(|row| StepAt {
-                        profile: *node,
-                        loop_,
-                        row,
-                    })
+            let written = payload.step_ids()?;
+            written.iter().enumerate().find_map(|(loop_, ids)| {
+                ids.iter().position(|step| *step == id).map(|row| StepAt {
+                    profile: *node,
+                    loop_,
+                    row,
+                    sole: written.len() == 1,
                 })
+            })
         })
     }
 
@@ -895,9 +893,21 @@ pub(crate) struct StepAt {
     profile: RecipeNodeId,
     loop_: usize,
     row: usize,
+    /// The profile is one written loop.
+    sole: bool,
 }
 
 impl StepAt {
+    /// The step's loop.
+    pub(crate) fn loop_(self) -> usize {
+        self.loop_
+    }
+
+    /// Whether the step's loop is the one its profile is written as.
+    pub(crate) fn in_the_sole_loop(self) -> bool {
+        self.sole
+    }
+
     /// The profile node whose program draws the step.
     pub(crate) fn profile(self) -> RecipeNodeId {
         self.profile

@@ -945,7 +945,9 @@ fn project_narrows_a_tie_by_the_flush_rule() {
     };
     let (inside, outside) = (
         name(vec![RoleSeg::SectionFace]),
-        name(vec![RoleSeg::Cap(editor_core::CapEnd::End)]),
+        name(vec![editor_core::test_support::synthetic_cap(
+            editor_core::CapEnd::End,
+        )]),
     );
 
     let mut t = NameTable::new();

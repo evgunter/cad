@@ -12,11 +12,11 @@ use viewer::session::{DocSession, SessionOp};
 
 const BOLT: [f64; 3] = [0.005, 0.005, 0.02];
 
-fn cap(body: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, body, end)],
     }
 }
 
@@ -63,8 +63,14 @@ fn rest_in(
         SessionOp::AddMate {
             placement: copy,
             mate: Box::new(crate::fixture::rest(
-                Operand::select(Operand::Node(of), vec![cap(of, CapEnd::Start)]),
-                Operand::select(Operand::Node(on), vec![cap(root, CapEnd::End)]),
+                Operand::select(
+                    Operand::Node(of),
+                    vec![cap(session.committed_doc(), of, CapEnd::Start)],
+                ),
+                Operand::select(
+                    Operand::Node(on),
+                    vec![cap(session.committed_doc(), root, CapEnd::End)],
+                ),
             )),
             values: Vec::new(),
         },
@@ -383,7 +389,10 @@ fn bodies_mated_to_one_datum_are_not_a_group() {
         common::into_space(&mut session, copy, home);
         session.pump();
         let on = Operand::Pose(Box::new(PoseDef::Plane {
-            face: Operand::select(Operand::Node(bolt), vec![cap(bolt, CapEnd::Start)]),
+            face: Operand::select(
+                Operand::Node(bolt),
+                vec![cap(session.committed_doc(), bolt, CapEnd::Start)],
+            ),
         }));
         let mate = crate::fixture::sensed(
             RoleRead::plain(on),

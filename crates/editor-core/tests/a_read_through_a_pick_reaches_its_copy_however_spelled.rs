@@ -95,10 +95,19 @@ fn gap_from(doc: ProfileDoc, bolt: RecipeNodeId, body: Operand) -> (ProfileDoc, 
         &doc,
         MeasurePrimitive::Gap { outer: 0, inner: 1 },
         vec![
-            Operand::select(body, vec![fname(bolt, RoleSeg::Cap(CapEnd::End))]),
+            Operand::select(
+                body,
+                vec![fname(
+                    bolt,
+                    editor_core::test_support::cap_role(&doc, bolt, CapEnd::End),
+                )],
+            ),
             Operand::select(
                 Operand::Node(lid),
-                vec![fname(lid_block, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(
+                    lid_block,
+                    editor_core::test_support::cap_role(&doc, lid_block, CapEnd::Start),
+                )],
             ),
         ],
     )

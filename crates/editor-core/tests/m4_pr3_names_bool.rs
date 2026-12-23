@@ -102,7 +102,12 @@ fn union_names_operand_descent_seams_and_rim_pieces_by_their_ends() {
             u,
             RoleSeg::From {
                 read: out(&doc, a),
-                of: minted(EntityKind::Face, a, RoleSeg::Cap(CapEnd::End)).into(),
+                of: minted(
+                    EntityKind::Face,
+                    a,
+                    editor_core::test_support::cap_role(&doc, a, CapEnd::End),
+                )
+                .into(),
             },
         ),
         minted(
@@ -110,7 +115,12 @@ fn union_names_operand_descent_seams_and_rim_pieces_by_their_ends() {
             u,
             RoleSeg::From {
                 read: out(&doc, pb),
-                of: minted(EntityKind::Face, b, RoleSeg::Cap(CapEnd::End)).into(),
+                of: minted(
+                    EntityKind::Face,
+                    b,
+                    editor_core::test_support::cap_role(&doc, b, CapEnd::End),
+                )
+                .into(),
             },
         ),
     ];
@@ -246,7 +256,11 @@ fn slot_subtract_names_cap_fragments_by_the_walls_they_border() {
     );
     let ev = run(&doc);
     let t = table(&ev, sub);
-    let end = minted(EntityKind::Face, a, RoleSeg::Cap(CapEnd::End));
+    let end = minted(
+        EntityKind::Face,
+        a,
+        editor_core::test_support::cap_role(&doc, a, CapEnd::End),
+    );
     let a_read = out(&doc, a);
     // Exactly two pieces of A's end cap, `Borders`-qualified, with
     // DISTINCT wall sets (each Unique — no tie: each borders its own

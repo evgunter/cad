@@ -477,7 +477,7 @@ fn a_split_that_stops_dividing_a_face_leaves_a_group_of_one() {
     );
     let ev1 = run(&doc, None);
     // The plane turned level at z = 0.5: it divides no cap.
-    let level = crate::fixture::start_cap_at(ext, crate::fixture::len(0.5));
+    let level = crate::fixture::start_cap_at(&doc, ext, crate::fixture::len(0.5));
     let (doc2, _) = step(
         doc.clone(),
         DocEdit::SetParam {
@@ -503,10 +503,11 @@ fn a_split_that_stops_dividing_a_face_leaves_a_group_of_one() {
         let Some(RoleSeg::SplitFragment { parent, .. }) = n.path.first() else {
             unreachable!("picked by that head");
         };
-        let now = if parent
-            .path
-            .contains(&RoleSeg::Cap(editor_core::CapEnd::End))
-        {
+        let now = if parent.path.contains(&editor_core::test_support::cap_role(
+            &doc,
+            parent.node,
+            editor_core::CapEnd::End,
+        )) {
             top += 1;
             1
         } else {
@@ -1075,7 +1076,7 @@ fn from_plate(n: &StableName, plate: RecipeNodeId, seg: &RoleSeg) -> bool {
     matches!(n.path.first(), Some(RoleSeg::From { of: p, .. }) if p.node == plate && p.path == [seg.clone()])
 }
 
-const TOP: RoleSeg = RoleSeg::Cap(editor_core::CapEnd::End);
+const TOP: RoleSeg = RoleSeg::Cap(editor_core::CapEnd::End, ..);
 
 /// The plate's top rim edge over profile segment `segment`.
 fn rim(doc: &ProfileDoc, plate: RecipeNodeId, segment: u32) -> RoleSeg {

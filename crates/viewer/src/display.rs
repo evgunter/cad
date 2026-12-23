@@ -1295,7 +1295,7 @@ fn outline_reach_points(
             else {
                 return Err(BoxRefusal::OutlineUnread);
             };
-            (profile.validated.loops().iter())
+            (profile.validated.loops())
                 .flat_map(|lp| lp.segments())
                 .filter_map(|segment| match segment.kind {
                     pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),

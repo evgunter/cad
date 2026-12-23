@@ -1102,10 +1102,11 @@ fn measure_of_translation(r: &mut Recorder, param: &str) -> RecipeNodeId {
         profile: profile.into(),
         distance: len(1.0),
     });
+    let start = editor_core::test_support::cap_role(&r.doc, cube, CapEnd::Start);
     let cap = || {
         crate::fixture::plane(editor_core::Operand::select(
             cube,
-            vec![crate::fixture::fname(cube, RoleSeg::Cap(CapEnd::Start))],
+            vec![crate::fixture::fname(cube, start.clone())],
         ))
     };
     let copy = r.insert(crate::fixture::stood(cube));

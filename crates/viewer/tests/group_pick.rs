@@ -337,7 +337,7 @@ fn held_from_the_world(
     editor.placed(session.committed_doc(), placed);
     for (node, body) in [(placed, small), (wide, wide)] {
         let face = FaceSelection {
-            name: top_of(body),
+            name: top_of(session.committed_doc(), body),
             node,
             body: 0,
         };
@@ -352,11 +352,15 @@ fn held_from_the_world(
 }
 
 /// The end cap of the box `body` extrudes.
-fn top_of(body: RecipeNodeId) -> pncad::prelude::StableName {
+fn top_of(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> pncad::prelude::StableName {
     pncad::prelude::StableName {
         kind: pncad::prelude::EntityKind::Face,
         node: body,
-        path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            body,
+            pncad::prelude::CapEnd::End,
+        )],
     }
 }
 
@@ -441,6 +445,7 @@ fn each_offer_names_what_the_document_it_makes_leaves_behind() {
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     };
     let (mut session, tools, placed, wide) = held_from_the_world(
+        session.committed_doc(),
         "group-pick-leaves",
         |session, wide| {
             let space = session.committed_doc().node_space(wide).expect("a space");
@@ -517,7 +522,7 @@ fn into_names_the_reader_it_would_strand() {
     session.pump();
     let small = viewer::world::original_of(session.committed_doc(), placed);
     let face = |node: RecipeNodeId, body: RecipeNodeId| FaceSelection {
-        name: top_of(body),
+        name: top_of(session.committed_doc(), body),
         node,
         body: 0,
     };
@@ -592,7 +597,7 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
     let mut on_copy = tools.placement().expect("open").clone();
     on_copy.focus(0);
     let face = FaceSelection {
-        name: top_of(wide),
+        name: top_of(&doc, wide),
         node: copy,
         body: 0,
     };
@@ -603,7 +608,7 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
 
     // A mate already written against a body in the world.
     let (mut session, mut tools, placed, _) =
-        held_from_the_world("group-pick-written", |_, _| {}, tol);
+        held_from_the_world(&doc, "group-pick-written", |_, _| {}, tol);
     let here = relating(&session, &tools).here.expect("the second offer");
     tools.placement_mut().expect("open").land(here.op.clone());
     assert!(session.perform(here.op.clone()).refusal.is_none());
@@ -616,7 +621,7 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
     let side = |body: RecipeNodeId| {
         pncad::select::all_faces(session.evaluation().expect("landed"), body)
             .into_iter()
-            .find(|name| !matches!(name.path[..], [pncad::prelude::RoleSeg::Cap(_)]))
+            .find(|name| !matches!(name.path[..], [pncad::prelude::RoleSeg::Cap(..)]))
             .expect("a wall")
     };
     for (node, body) in [(placed, small), (other, other)] {

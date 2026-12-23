@@ -1858,7 +1858,7 @@ pub(super) mod tests {
             };
             vec![
                 R::OutputBody,
-                R::Cap(CapEnd::Start),
+                R::Cap(CapEnd::Start, crate::RegionRef::Section),
                 R::Lateral(e().into()),
                 R::RimEdge(CapEnd::End, e2().into()),
                 R::LateralEdge(v()),
@@ -1884,7 +1884,13 @@ pub(super) mod tests {
                 R::RimEdge(CapEnd::Start, PieceRun::new(vec![e2(), e()]).unwrap()),
                 R::AxisEdge(PieceRun::new(vec![e(), e2()]).unwrap()),
                 R::MeridianVertex(MeridianEnd::End, v()),
-                R::RevolveCap(MeridianEnd::End),
+                R::RevolveCap(
+                    MeridianEnd::End,
+                    crate::RegionRef::Drawn {
+                        step,
+                        member: Vec::new(),
+                    },
+                ),
                 R::Pole(v()),
                 R::AxisEdge(e2().into()),
                 R::From {
@@ -2006,7 +2012,13 @@ pub(super) mod tests {
                 node: RecipeNodeId::new(0, node),
                 path,
             };
-            let leaf = |node: u64| named(EntityKind::Face, node, vec![RoleSeg::Cap(CapEnd::End)]);
+            let leaf = |node: u64| {
+                named(
+                    EntityKind::Face,
+                    node,
+                    vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
+                )
+            };
             let (x, y) = (leaf(1), leaf(2));
             let mut out = vec![x.clone(), y.clone()];
             for seg in every_segment!(&x, &y) {
@@ -2088,7 +2100,11 @@ pub(super) mod tests {
     }
 
     fn leaf(node: u64) -> StableName {
-        named(EntityKind::Face, node, vec![RoleSeg::Cap(CapEnd::End)])
+        named(
+            EntityKind::Face,
+            node,
+            vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
+        )
     }
 
     fn named(kind: EntityKind, node: u64, path: Vec<RoleSeg>) -> StableName {

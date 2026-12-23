@@ -233,7 +233,7 @@ fn rested(
         },
     );
     let placed = Placed {
-        mates: vec![fixture::same(bottom(block), bottom(wedge))],
+        mates: vec![fixture::same(bottom(&doc, block), bottom(&doc, wedge))],
         values: values(&doc, wedge),
     };
     let space = fixture::space(&doc, wedge);
@@ -255,10 +255,10 @@ fn rested(
 }
 
 /// An extrude's bottom cap, read as its plane.
-fn bottom(body: RecipeNodeId) -> Operand {
+fn bottom(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> Operand {
     fixture::plane(fixture::head(fixture::fname(
         body,
-        editor_core::RoleSeg::Cap(editor_core::CapEnd::Start),
+        editor_core::test_support::cap_role(doc, body, editor_core::CapEnd::Start),
     )))
 }
 
@@ -266,7 +266,7 @@ fn bottom(body: RecipeNodeId) -> Operand {
 /// edge along `x`, out of the floor's plane for any tilt but zero.
 fn slant_tilted(doc: &ProfileDoc, wedge: RecipeNodeId, tilt: f64) -> RoleRead<Operand> {
     let edge = Operand::Pose(Box::new(PoseDef::Meet {
-        a: RoleRead::plain(bottom(wedge)),
+        a: RoleRead::plain(bottom(doc, wedge)),
         b: RoleRead::plain(plane(doc, wedge, [0.0, 1.0, 0.0])),
     }));
     RoleRead::plain(Operand::Pose(Box::new(PoseDef::Spin {
@@ -342,10 +342,10 @@ fn the_mated_slide_refuses_beside_a_rest() {
     );
     let top = fixture::plane(fixture::head(fixture::fname(
         wedge,
-        editor_core::RoleSeg::Cap(editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(&doc, wedge, editor_core::CapEnd::End),
     )));
     let bundle = Placed {
-        mates: vec![fixture::opposed(bottom(wedge), top)],
+        mates: vec![fixture::opposed(bottom(&doc, wedge), top)],
         values: vec![
             (Coord::SLIDE, len(0.1)),
             (Coord::slide(TargetAxis::X), len(0.0)),

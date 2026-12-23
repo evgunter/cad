@@ -82,7 +82,11 @@ impl Scene {
             StableName {
                 kind: EntityKind::Face,
                 node: self.bodies[body],
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    self.session.committed_doc(),
+                    self.bodies[body],
+                    end,
+                )],
             },
         )
     }
@@ -93,7 +97,7 @@ impl Scene {
         let name = pncad::select::all_faces(ev, self.bodies[body])
             .into_iter()
             .find(|name| {
-                !matches!(name.path[..], [RoleSeg::Cap(_)])
+                !matches!(name.path[..], [RoleSeg::Cap(..)])
                     && pncad::select::face_carrier_kind(ev, self.bodies[body], name)
                         .is_ok_and(|kind| kind == pncad::geom::SurfaceKind::Plane)
             })
@@ -726,7 +730,11 @@ fn a_holes_seam_is_the_corner_taken_and_not_the_blocks() {
         let cap = StableName {
             kind: EntityKind::Face,
             node,
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![editor_core::test_support::cap_role(
+                scene.session.committed_doc(),
+                node,
+                end,
+            )],
         };
         let round = pncad::select::boundary_corners(ev, var, &[], &cap).expect("reads");
         let said = format!("{side:?}");
@@ -872,7 +880,7 @@ fn a_change_the_history_would_refuse_is_not_offered() {
                 let Some((member, own)) = pncad::select::member_entity(ev, row, name) else {
                     return false;
                 };
-                member == [MEMBER] && matches!(own.path[..], [RoleSeg::Cap(CapEnd::End)])
+                member == [MEMBER] && matches!(own.path[..], [RoleSeg::Cap(CapEnd::End, ..)])
             })
             .expect("the member's top");
         FaceSelection {
@@ -1535,7 +1543,11 @@ fn rv_a_mirrored_copy_is_offered_the_frame() {
         name: StableName {
             kind: EntityKind::Face,
             node: bodies[RIGHT],
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                bodies[RIGHT],
+                CapEnd::End,
+            )],
         },
         node: bodies[RIGHT],
         body: 0,

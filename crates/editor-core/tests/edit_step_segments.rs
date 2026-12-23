@@ -133,7 +133,7 @@ fn records(doc: &editor_core::ProfileDoc, program: &ProfileProgram) -> Records {
         .map(|lp| {
             let mut want: Vec<_> = lp.vertices().iter().map(|&v| bits(v)).collect();
             want.sort_unstable();
-            let found = validated.loops().iter().position(|cl| {
+            let found = validated.loops().position(|cl| {
                 let mut got: Vec<_> = cl.vertices().iter().map(|&v| bits(v)).collect();
                 got.sort_unstable();
                 got == want
@@ -1687,12 +1687,13 @@ fn a_record_and_map_of_another_program_refuse_together() {
 /// **A structure record that orders no loops refuses typed.**
 ///
 /// The anchor the door answers through is read off the record's own
-/// canonicalization, which orders the loops outer first. A record that
-/// calls no loop outer, or two, orders none; it is the caller's record,
+/// canonicalization, which orders each hole after the loop just outside
+/// it. A record that calls a loop a hole with no loop outside it orders
+/// none; it is the caller's record,
 /// not the evaluation's, so the door answers the caller rather than
 /// panicking.
 #[test]
-fn a_record_without_exactly_one_outer_loop_refuses() {
+fn a_record_whose_hole_has_no_loop_outside_it_refuses() {
     let (doc, profile, _) = prism(
         "step-segments-loop-order",
         vec![(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)],
@@ -1704,14 +1705,14 @@ fn a_record_without_exactly_one_outer_loop_refuses() {
     ev.value(profile).expect("evaluates");
     let r = records(&doc, program);
     let mut no_outer = r.structure.clone();
-    no_outer.canonical.loops[0].role = profile::LoopRole::Hole;
+    no_outer.canonical.loops[0].inside = vec![0];
     assert_eq!(
         program.profile_edges_of(&no_outer, &r.written, 0, 0),
-        Err(StepSegmentsError::LoopOrder { outer_loops: 0 })
+        Err(StepSegmentsError::LoopOrder { loop_index: 0 })
     );
     assert_eq!(
         program.segment_radii(&no_outer, &r.written, 0),
-        Err(StepSegmentsError::LoopOrder { outer_loops: 0 })
+        Err(StepSegmentsError::LoopOrder { loop_index: 0 })
     );
 }
 
