@@ -74,8 +74,8 @@
 //! candidates ([`Stored`], [`Candidates`]), at every scalar: a reader that
 //! decides where the crossing stands decides for every candidate
 //! (`geom-core` README, DL5.2), within the reach, or as a face's trim does,
-//! of the span's part about the crossing, which holds them all
-//! ([`Stored::near`], [`Stored::until`]).
+//! of the span's stretch about the crossing, which holds them all
+//! ([`Stored::until`]).
 //!
 //! - a side that is not built refuses, typed
 //!   ([`StoreRefusal::NotBuilt`]): a line against a spline chart at a
@@ -363,23 +363,6 @@ impl<T: Decide> Stored<T> {
     /// The parameter.
     pub const fn at(&self) -> T {
         self.t
-    }
-
-    /// **The part of `span` a feature of `surface` one with this crossing
-    /// is met on**, for a reader choosing which features to read: every
-    /// point of the span joined to the crossing within twice the band's
-    /// escalation of the surface, and possibly more
-    /// ([`super::stretch::near_surface`]). So a feature the span meets
-    /// nowhere on it is not one with the crossing. One it does meet there
-    /// may not be either: the span may have left the surface and come back
-    /// between ([`Self::until`]).
-    ///
-    /// It is read from the stored parameter alone. Every other candidate's
-    /// point the door's check admits is on the surface, on the one run the
-    /// search closed on, so this part holds it.
-    #[must_use]
-    pub fn near(&self, span: &Span<'_, T>, surface: &Surface<T>, band: Band) -> (T, T) {
-        super::stretch::near_surface(span, surface, self.t, band)
     }
 
     /// **Whether the span stays on `surface` from this crossing to its

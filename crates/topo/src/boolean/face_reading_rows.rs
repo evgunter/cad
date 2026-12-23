@@ -1883,31 +1883,20 @@ fn an_edge_the_search_finds_over_an_undecided_stretch_is_not_passed_over() {
 }
 
 /// **A crossing is not read as a boundary meeting its curve reaches only
-/// by leaving the band of the surface** (review of PR 9799). A line dips
-/// through the wall: it enters at `A`, some 0.2 mm inside the face, and
-/// leaves at `B` on the bottom rim, 0.47 mm along. Between them it stands
-/// 2.1 escalations inside the wall, decided off it, so `A` and the rim are
-/// not one meeting, and `A` reads `In` at its own point.
-///
-/// The line's slope along the wall is chosen so the doubling probes of
-/// `curve_face::Stored::near` from `A` land at 0.7 and 1.4 of the half
-/// chord, either side of the part of the dip past twice the escalation:
-/// they step over it, the run holds `B`, and the reading takes the rim's
-/// meeting at `B` for `A`. With the probe at 0.3 of the half chord the
-/// same body reads `In`.
+/// by leaving the band of the surface.** A line dips through the wall: it
+/// enters at `A`, some 0.1 mm inside the face, and leaves at `B` on the
+/// bottom rim, 0.3 mm along. Between them it stands 2.1 escalations inside
+/// the wall, decided off it, so `A` and the rim are not one meeting, and `A`
+/// reads `In` at its own point. The pass meets the rim at `B`, so only the
+/// way there tells the two apart.
 #[test]
-fn a_crossing_is_not_read_as_a_meeting_past_a_dip_the_probes_step_over() {
+fn a_crossing_is_not_read_as_a_meeting_past_a_dip() {
     use crate::boolean::reduce::Placed;
     let esc = band().escalate();
     let h = 2.1 * esc;
     let c = (1.0 - (1.0 - h) * (1.0 - h)).sqrt();
-    for tune in [0.3, 0.7] {
-        let mut d = 0.25 * esc;
-        while d < tune * c {
-            d *= 2.0;
-        }
-        let cos = tune * c / d;
-        let dir = Vec3::new(0.0, cos, -(1.0 - cos * cos).sqrt());
+    for cos in [0.9, 0.6] {
+        let dir = Vec3::new(0.0, cos, -f64::sqrt(1.0 - cos * cos));
         let b = Point3::new(1.0 - h, c, 0.0);
         let a = b - dir * (2.0 * c / cos);
         let carrier = Curve3::Line(geom::Line {
@@ -1928,20 +1917,58 @@ fn a_crossing_is_not_read_as_a_meeting_past_a_dip_the_probes_step_over() {
             band(),
         );
         let Ok(FaceCrossings::Met { meetings, .. }) = read else {
-            panic!("probe at {tune} of the half chord: the dip is read");
+            panic!("cosine {cos}: the dip is read");
         };
         let Some(FaceMeeting::Inside { p, placed, .. }) = meetings.first() else {
-            panic!("probe at {tune} of the half chord: a crossing inside the span");
+            panic!("cosine {cos}: a crossing inside the span");
         };
         assert!(
             matches!(placed, Placed::At(FaceContainment::In, _)) && (*p - a).norm() <= esc,
-            "probe at {tune} of the half chord: the first crossing is A, inside the face, \
-             {:e} m above the rim; read at height {:e}, {:e} m from A",
+            "cosine {cos}: the first crossing is A, inside the face, {:e} m above the rim; \
+             read at height {:e}, {:e} m from A",
             a.z,
             p.z,
             (*p - a).norm()
         );
     }
+}
+
+/// **A crossing that stands clear of the trim over a box leaves nothing
+/// undecided.** A line crosses the unit wall square, at a place that moves
+/// by 2 cm over the box and stays 40 cm inside the face at every member. No
+/// member's side turns on how far the line runs before it has left the
+/// wall, so a leaf over the box has nothing to refuse. Red where the
+/// reading searches for that place on the record: some probe stands off
+/// the wall at one member and not at another.
+#[test]
+fn a_crossing_clear_of_the_trim_over_a_box_leaves_nothing_undecided() {
+    use geom_core::{Interval, Real};
+    let mut y = Body::<Interval>::new();
+    let face = cyl_wall_sheet(
+        &mut y,
+        CylFrame::canonical(1.0),
+        (-0.5, 0.5),
+        (0.0, 1.0),
+        tol(),
+    );
+    set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol());
+    let carrier = Curve3::Line(geom::Line {
+        origin: Point3::new(
+            Interval::from_bounds(0.49, 0.51),
+            Interval::zero(),
+            Interval::from_f64(0.5),
+        ),
+        dir: geom::stated_direction(Vec3::unit_x()).fixture_at(geom_core::lift::Embed),
+    });
+    let run = (Interval::zero(), Interval::one());
+    let bracket = geom_core::k_stats::Bracket::open();
+    let side = one_side((&y, face), &carrier, run, |_| ());
+    let undecided = bracket.finish().escalations;
+    assert_eq!(side, "in");
+    assert!(
+        undecided.is_empty(),
+        "nothing is left undecided: {undecided:?}"
+    );
 }
 
 /// How the one crossing of `carrier` over `run` reads against `face` of `y`,
