@@ -89,6 +89,60 @@ impl<T: Real> ParamWindow<T> {
     }
 }
 
+/// **How much of a channel that closes on itself a cover holds**: the
+/// whole of it, or a window. A conic's parameter and a torus's two
+/// angles are such channels, and a [`Cover`] states each by this type.
+///
+/// The whole channel holds every crest of every direction, so its
+/// support reads no angle: that of a conic held at its centre is
+/// `c·e + √(p² + q²)`, never below the centre's. *Not yet* over a box on
+/// an ellipse held on its arc, whose support is its anchor's height plus
+/// the crest's offset from it, two readings of one tilt
+/// (`work/boxfinish/a-whole-ellipse-held-on-its-arc-loses-its-supports-lower-bound-over-a-box.md`).
+///
+/// The window `[0, τ]` states the same region by
+/// its ends, and whether it reaches all the way round is then a
+/// comparison with `π` that an enclosure cannot settle; where a
+/// direction's crest stands at the window's seam, its support is the
+/// hull of the crest's and the seam's. So a reader that has the whole
+/// channel says [`CoverSpan::Whole`].
+#[derive(Clone, Copy, Debug)]
+pub enum CoverSpan<T> {
+    /// The whole channel, whatever its seam.
+    Whole,
+    /// The window between two parameters, in either order.
+    Window(ParamWindow<T>),
+}
+
+impl<T> From<ParamWindow<T>> for CoverSpan<T> {
+    fn from(window: ParamWindow<T>) -> Self {
+        Self::Window(window)
+    }
+}
+
+impl<T: Real> CoverSpan<T> {
+    fn finite(self) -> bool {
+        match self {
+            Self::Whole => true,
+            Self::Window(window) => window.finite(),
+        }
+    }
+
+    /// The span as a harmonic's extent reads it.
+    pub(crate) fn arc_window(self) -> ArcWindow<T> {
+        ArcWindow::of(self)
+    }
+
+    /// The span's two ends: the whole channel's are `0` and `τ`, one turn
+    /// from a seam it does not depend on.
+    pub(crate) fn ends(self) -> (T, T) {
+        match self {
+            Self::Whole => (T::zero(), T::tau()),
+            Self::Window(ParamWindow { lo, hi }) => (lo, hi),
+        }
+    }
+}
+
 /// **The axes a box is read in** ([`Cover::box_in`]): the world's axes,
 /// or three rows. Coordinate `i` of the box is the cover's support along
 /// `±` row `i`, so with orthonormal rows the box is the cover's box in
@@ -392,7 +446,7 @@ struct Arc<T: Real> {
     frame: Frame<T>,
     semi_u: T,
     semi_v: T,
-    window: ParamWindow<T>,
+    span: CoverSpan<T>,
 }
 
 /// An ellipse's arc over a window, stated by the ellipse and read through
@@ -400,7 +454,7 @@ struct Arc<T: Real> {
 #[derive(Clone, Copy, Debug)]
 struct HeldArc<T: Real> {
     ellipse: Ellipse<T>,
-    window: ParamWindow<T>,
+    span: CoverSpan<T>,
 }
 
 /// **An arc's mean circle as a site reads it** ([`Arc::circle_about`]):
@@ -474,9 +528,7 @@ impl<T: Real> NearSide<'_, T> {
         let [lo, hi] = window.ends_sin_cos();
         let ends = self.circle.end_at(lo).min(self.circle.end_at(hi));
         let (x, y) = self.azimuth;
-        let near = window
-            .crest_outside(x, y)
-            .select_le_zero(self.in_azimuth, ends);
+        let near = window.at_crest(x, y, self.in_azimuth, ends);
         (near - self.circle.dev).max(self.floor)
     }
 }
@@ -509,8 +561,8 @@ struct Patch<T: Real> {
     tube: Tube<T>,
     major: T,
     minor: T,
-    u: Option<ParamWindow<T>>,
-    v: ParamWindow<T>,
+    u: CoverSpan<T>,
+    v: CoverSpan<T>,
 }
 
 /// The whole tube: its radii are magnitudes, taken once in
@@ -736,31 +788,45 @@ impl<T: Real> Cover<T> {
     }
 
     /// The conic arc `origin + semi_u·cos t·u_ref + semi_v·sin t·v_ref`
-    /// over `window`: a circle's or an ellipse's on its [`Frame`]. Any
+    /// over `span`: a circle's or an ellipse's on its [`Frame`]. Any
     /// frame and either sign. `None` for a datum that is not a finite
     /// number.
     ///
-    /// The arc over `window` meets the whole conic's (`[0, τ]`): both
+    /// The arc over a window meets the whole conic's: both
     /// hold every point of the arc, and they round their reads apart
     /// (the window's ends and crests against the whole turn's), so the
     /// window's piece alone can read a far distance or a support an ulp
     /// past the whole conic's. The meet reads the lesser of each, so no
     /// reader of a cover built here reads past its whole conic. An arc
     /// read through its points ([`Self::arc_of`]) is not met so.
-    pub fn arc(frame: &Frame<T>, (semi_u, semi_v): (T, T), window: ParamWindow<T>) -> Option<Self> {
-        let piece = |window| {
+    pub fn arc(
+        frame: &Frame<T>,
+        (semi_u, semi_v): (T, T),
+        span: impl Into<CoverSpan<T>>,
+    ) -> Option<Self> {
+        Self::arc_on(frame, (semi_u, semi_v), span.into())
+    }
+
+    /// [`Self::arc`], for the arcs a cover here is made of.
+    fn arc_on(frame: &Frame<T>, (semi_u, semi_v): (T, T), span: CoverSpan<T>) -> Option<Self> {
+        let piece = |span| {
             Self::piece(Piece::Arc(Arc {
                 frame: *frame,
                 semi_u,
                 semi_v,
-                window,
+                span,
             }))
         };
-        (finite_frame(frame) && finite(&[semi_u, semi_v]) && window.finite())
-            .then(|| piece(window).meet(piece(ParamWindow::new(T::zero(), T::tau()))))
+        (finite_frame(frame) && finite(&[semi_u, semi_v]) && span.finite()).then(|| {
+            let whole = piece(CoverSpan::Whole);
+            match span {
+                CoverSpan::Whole => whole,
+                CoverSpan::Window(_) => piece(span).meet(whole),
+            }
+        })
     }
 
-    /// **The arc of `ellipse` over `window`, read through its points**
+    /// **The arc of `ellipse` over `span`, read through its points**
     /// ([`Conic::cover_over`] hands an ellipse held on its arc here). The
     /// support is the ellipse's own extent ([`Conic::extent_along`]); the
     /// ball and the distances are read off its points and chords
@@ -773,15 +839,15 @@ impl<T: Real> Cover<T> {
     /// is not met with its whole conic's: a reader can read past the
     /// whole conic's extreme by that much. `None` for a datum that is
     /// not a finite number.
-    pub(crate) fn arc_of(ellipse: Ellipse<T>, window: ParamWindow<T>) -> Option<Self> {
+    pub(crate) fn arc_of(ellipse: Ellipse<T>, span: CoverSpan<T>) -> Option<Self> {
         let (semi_u, semi_v) = ellipse.semi_axes();
-        let stored = ellipse.point_at(window.lo) - Point3::origin();
+        let stored = ellipse.point_at(span.ends().0) - Point3::origin();
         (finite_vec(stored)
             && finite_vec(ellipse.axis())
             && finite_vec(ellipse.plane_basis().0)
             && finite(&[semi_u, semi_v])
-            && window.finite())
-        .then(|| Self::piece(Piece::HeldArc(HeldArc { ellipse, window })))
+            && span.finite())
+        .then(|| Self::piece(Piece::HeldArc(HeldArc { ellipse, span })))
     }
 
     /// **A cylinder's or a cone's chart rectangle**: the points
@@ -798,16 +864,7 @@ impl<T: Real> Cover<T> {
     pub fn ruled(frame: &Frame<T>, ends: [(T, T); 2], u: ParamWindow<T>) -> Option<Self> {
         let arc = |(height, radius): (T, T)| {
             let frame = frame.translated(frame.axis() * height);
-            let piece = |window| {
-                Self::piece(Piece::Arc(Arc {
-                    frame,
-                    semi_u: radius,
-                    semi_v: radius,
-                    window,
-                }))
-            };
-            (finite_frame(&frame) && finite(&[radius]) && u.finite())
-                .then(|| piece(u).meet(piece(ParamWindow::new(T::zero(), T::tau()))))
+            Self::arc_on(&frame, (radius, radius), u.into())
         };
         Some(arc(ends[0])?.hull(arc(ends[1])?).convex())
     }
@@ -829,11 +886,7 @@ impl<T: Real> Cover<T> {
             axis,
             axis.get().orthonormal_basis().0,
         ));
-        Self::arc(
-            &frame,
-            (core.radius, core.radius),
-            ParamWindow::new(T::zero(), T::tau()),
-        )
+        Self::arc(&frame, (core.radius, core.radius), CoverSpan::Whole)
     }
 
     /// The axial slab: the solid cylinder of radius `|radius|` about the
@@ -951,8 +1004,8 @@ impl<T: Real> Cover<T> {
         })
     }
 
-    /// **A torus's chart rectangle `u × v`**, or its latitude zone where
-    /// `u` is `None` (every azimuth): the points
+    /// **A torus's chart rectangle `u × v`**, its latitude zone where
+    /// `u` is the whole channel: the points
     /// `center + R·ρ(u) + r·(cos v·ρ(u) + sin v·axis)`,
     /// `ρ(u) = cos u·u_ref + sin u·(axis × u_ref)`, for any frame and
     /// either sign of `r`. A sphere's is `major = 0` with `v` its
@@ -973,11 +1026,12 @@ impl<T: Real> Cover<T> {
     pub fn patch(
         frame: &Frame<T>,
         (major, minor): (T, T),
-        u: Option<ParamWindow<T>>,
-        v: ParamWindow<T>,
+        u: impl Into<CoverSpan<T>>,
+        v: impl Into<CoverSpan<T>>,
     ) -> Option<Self> {
+        let (u, v) = (u.into(), v.into());
         let tube = Tube::new(frame, major, minor)?;
-        (u.is_none_or(ParamWindow::finite) && v.finite()).then(|| {
+        (u.finite() && v.finite()).then(|| {
             Self::piece(Piece::Patch(Patch {
                 tube,
                 major,
@@ -1162,7 +1216,7 @@ pub struct Pieced<T: Real>(Pieces<T>);
 #[derive(Clone, Debug)]
 enum Pieces<T: Real> {
     /// One conic's arcs on its frame, each as [`Cover::arc`] covers it:
-    /// the arc over the whole turn with that turn's window, `None` for
+    /// the whole conic's arc with the whole turn's window, `None` for
     /// a datum that is not a finite number, and each piece's window,
     /// `None` for an end that is not.
     Arcs {
@@ -1265,15 +1319,14 @@ impl<T: Real> Pieced<T> {
         (semi_u, semi_v): (T, T),
         windows: &[ParamWindow<T>],
     ) -> Self {
-        let whole = ParamWindow::new(T::zero(), T::tau());
         let turn = (finite_frame(frame) && finite(&[semi_u, semi_v])).then(|| {
             let arc = Arc {
                 frame: *frame,
                 semi_u,
                 semi_v,
-                window: whole,
+                span: CoverSpan::Whole,
             };
-            (arc, ArcWindow::new(whole.lo, whole.hi))
+            (arc, CoverSpan::Whole.arc_window())
         });
         let windows = windows
             .iter()
@@ -1695,7 +1748,7 @@ impl<T: Real> Tube<T> {
             frame: self.frame,
             semi_u: self.major,
             semi_v: self.major,
-            window: ParamWindow::new(T::zero(), T::tau()),
+            span: CoverSpan::Whole,
         }
     }
 
@@ -1729,14 +1782,8 @@ impl<T: Real> Patch<T> {
     fn support(&self, e: Vec3<T>) -> T {
         let t = &self.tube;
         let (p, q, a) = t.components(e);
-        let (g0, g1) = match self.u {
-            Some(u) => ArcWindow::new(u.lo, u.hi).extent(T::zero(), p, q),
-            None => {
-                let m = (p.powi(2) + q.powi(2)).sqrt();
-                (-m, m)
-            }
-        };
-        let v = ArcWindow::new(self.v.lo, self.v.hi);
+        let (g0, g1) = self.u.arc_window().extent(T::zero(), p, q);
+        let v = self.v.arc_window();
         let at = |g: T| self.major * g + v.extent(T::zero(), self.minor * g, self.minor * a).1;
         vec_of(t.frame.origin()).dot(e) + at(g0).max(at(g1))
     }
@@ -1820,10 +1867,7 @@ impl<T: Real> Frustum<T> {
 
 impl<T: Real> Arc<T> {
     fn support(&self, e: Vec3<T>) -> T {
-        Self::support_over(
-            &ArcWindow::new(self.window.lo, self.window.hi),
-            self.harmonic_along(e),
-        )
+        Self::support_over(&self.span.arc_window(), self.harmonic_along(e))
     }
 
     /// The conic along `e`, whatever the window: `c`, `p` and `q` of
@@ -1938,8 +1982,7 @@ impl<T: Real> Arc<T> {
     /// floor is also the conic's gauge ([`EllipseGauge`]), which reads
     /// there within `σ/σ_max` of the distance.
     fn near(&self, c: &Circle<T>) -> T {
-        c.near_side()
-            .over(&ArcWindow::new(self.window.lo, self.window.hi))
+        c.near_side().over(&self.span.arc_window())
     }
 
     /// **The farthest distance from the site, as a distance**: the lesser
@@ -1962,14 +2005,15 @@ impl<T: Real> Arc<T> {
     ///   piece's bulge.
     fn far(&self, c: &Circle<T>, site: &Site<T>) -> T {
         let crest = (c.h.powi(2) + (c.off_axis + c.rho.abs()).powi(2)).sqrt();
-        let (lo, hi) = (self.window.lo, self.window.hi);
+        let (lo, hi) = self.span.ends();
         let ends = c.end(lo).max(c.end(hi));
         let (x, y) = c.azimuth();
-        let circle = ends.max(
-            ArcWindow::new(lo, hi)
-                .crest_outside(T::zero() - x, T::zero() - y)
-                .select_le_zero(crest, T::zero()),
-        ) + c.dev;
+        let circle = ends.max(self.span.arc_window().at_crest(
+            T::zero() - x,
+            T::zero() - y,
+            crest,
+            T::zero(),
+        )) + c.dev;
         let turn = T::tau();
         let quarter = ((hi - lo).max(T::zero() - turn).min(turn)) * T::from_f64(0.25);
         let shift = bulge_factor(quarter);
@@ -2024,14 +2068,14 @@ fn bulge_factor<T: Real>(quarter: T) -> T {
 
 impl<T: Real> HeldArc<T> {
     fn support(&self, e: Vec3<T>) -> T {
-        let window = ArcWindow::new(self.window.lo, self.window.hi);
+        let window = self.span.arc_window();
         self.ellipse.extent_along(&window, Point3::origin(), e).1
     }
 
     /// The window capped at one turn either way and cut into four: a
     /// piece's signed width, and each piece's start.
     fn pieces(&self) -> (T, [T; 4]) {
-        let (lo, hi) = (self.window.lo, self.window.hi);
+        let (lo, hi) = self.span.ends();
         let turn = T::tau();
         let quarter = ((hi - lo).max(T::zero() - turn).min(turn)) * T::from_f64(0.25);
         let half = quarter + quarter;
@@ -2077,8 +2121,8 @@ impl<T: Real> HeldArc<T> {
 
     /// The ellipse's gauge, read from the window's middle.
     fn gauge(&self) -> EllipseGauge<T> {
-        self.ellipse
-            .gauge_at(crate::mid_param(self.window.lo, self.window.hi))
+        let (lo, hi) = self.span.ends();
+        self.ellipse.gauge_at(crate::mid_param(lo, hi))
     }
 
     /// Each of the four pieces' chord, end to end, and its bulge
@@ -2104,7 +2148,7 @@ impl<T: Real> HeldArc<T> {
     /// half a turn either way the chord is the diameter.
     fn ball(&self) -> Ball<T> {
         let half = T::from_f64(0.5);
-        let (lo, hi) = (self.window.lo, self.window.hi);
+        let (lo, hi) = self.span.ends();
         let reach = ((hi - lo) * half).abs().min(T::pi());
         let chord = T::from_f64(2.0) * (reach * half).sin();
         (

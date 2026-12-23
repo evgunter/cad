@@ -43,6 +43,7 @@
 use bvh::Aabb;
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
+use crate::cover::{CoverSpan, ParamWindow};
 use crate::curves::nurbs::NurbsCurve3;
 use crate::curves::{Conic, Curve3};
 
@@ -62,10 +63,11 @@ fn lift<T: Bounds>(x: T) -> Interval {
 /// Along any direction a conic arc's coordinate is a harmonic of its
 /// parameter, `c + p·cos t + q·sin t`, with `p = semi_u·(û·n)` and
 /// `q = semi_v·(v̂·n)`. Its crests `c ± A`, `A = √(p² + q²)`, stand
-/// where `cos(t − t*) = ±1`. A span of half-width `h ≥ π` holds every
-/// crest, which the window decides from `h` alone; a shorter span
-/// holds a crest iff its cosine against the span's middle `m` is at
-/// least `cos h` ([`ArcWindow::crest_outside`]). So each extreme is a
+/// where `cos(t − t*) = ±1`. The whole turn ([`CoverSpan::Whole`]) holds
+/// every crest, and asks nothing. A span given by its ends holds every
+/// crest at half-width `h ≥ π`, which the window decides from `h`
+/// alone, and a shorter one holds a crest iff its cosine against the
+/// span's middle `m` is at least `cos h`. So each extreme is a
 /// crest where the span holds it, and an end's reading where it does
 /// not — between its two crests the harmonic is monotone.
 ///
@@ -83,18 +85,25 @@ fn lift<T: Bounds>(x: T) -> Interval {
 /// every operation.
 #[derive(Clone, Copy, Debug)]
 pub struct ArcWindow<T: Real> {
+    /// What asks whether a crest is in the span; `None` for the whole
+    /// turn, which holds each.
+    crests: Option<CrestTest<T>>,
+    ends: [(T, T); 2],
+    span: (T, T),
+}
+
+/// A span's middle `m` and half-width `h`, as its crest test reads them.
+#[derive(Clone, Copy, Debug)]
+struct CrestTest<T: Real> {
     cos_m: T,
     sin_m: T,
     cos_h: T,
     /// `π − h`: at most zero iff the span covers a full turn.
     turn_left: T,
-    ends: [(T, T); 2],
-    span: (T, T),
 }
 
-impl<T: Real> ArcWindow<T> {
-    /// The window of the span `[t0, t1]`, in either orientation.
-    pub fn new(t0: T, t1: T) -> Self {
+impl<T: Real> CrestTest<T> {
+    fn of(t0: T, t1: T) -> Self {
         let half = T::from_f64(0.5);
         let (sin_m, cos_m) = ((t0 + t1) * half).sin_cos();
         let h = ((t1 - t0) * half).abs();
@@ -103,12 +112,32 @@ impl<T: Real> ArcWindow<T> {
             sin_m,
             cos_h: h.min(T::pi()).cos(),
             turn_left: T::pi() - h,
+        }
+    }
+}
+
+impl<T: Real> ArcWindow<T> {
+    /// The window of the span `[t0, t1]`, in either orientation.
+    pub fn new(t0: T, t1: T) -> Self {
+        Self::of(ParamWindow::new(t0, t1).into())
+    }
+
+    /// **The window `span` states**: the whole turn holds every crest by
+    /// being the whole turn, so no angle is compared with `π`.
+    pub fn of(span: CoverSpan<T>) -> Self {
+        let (t0, t1) = span.ends();
+        Self {
+            crests: match span {
+                CoverSpan::Whole => None,
+                CoverSpan::Window(_) => Some(CrestTest::of(t0, t1)),
+            },
             ends: [t0.sin_cos(), t1.sin_cos()],
             span: (t0, t1),
         }
     }
 
-    /// The span's two ends, as given.
+    /// The span's two ends, as given; the whole turn's are
+    /// [`CoverSpan::ends`]'.
     pub fn span(&self) -> (T, T) {
         self.span
     }
@@ -118,20 +147,24 @@ impl<T: Real> ArcWindow<T> {
         self.ends
     }
 
-    /// **Whether the crest of `p·cos t + q·sin t` lies in the span**, as
-    /// a reading at most zero iff it does: the lesser of `π − h`, at most
+    /// **`held` where the span holds the crest of `p·cos t + q·sin t`,
+    /// `beside` where it does not**: `held` on the whole turn, and
+    /// elsewhere by a reading at most zero iff the crest is in the span,
+    /// the lesser of `π − h`, at most
     /// zero where the span covers a full turn, and
     /// `A·cos h − (p·cos m + q·sin m)`, at most zero where a span short of
     /// a turn holds the crest. Short of a turn the first is positive, so
     /// the second decides. The lesser asks no question of the scalar, so
-    /// a closed span, whose `π − h` an enclosure straddles, still reads
-    /// its crest as held wherever the crest stands clear of its seam. The
-    /// trough is the crest of `(−p, −q)`. Read it with
-    /// [`Real::select_le_zero`]: an enclosure that cannot tell takes both
-    /// arms.
-    pub fn crest_outside(&self, p: T, q: T) -> T {
-        let tilt = (p.powi(2) + q.powi(2)).sqrt() * self.cos_h - (p * self.cos_m + q * self.sin_m);
-        self.turn_left.min(tilt)
+    /// a span given by its ends a turn apart, whose `π − h` an enclosure
+    /// straddles, still reads its crest as held wherever the crest stands
+    /// clear of its seam. The trough is the crest of `(−p, −q)`. An
+    /// enclosure that cannot tell takes both ([`Real::select_le_zero`]).
+    pub fn at_crest(&self, p: T, q: T, held: T, beside: T) -> T {
+        let Some(test) = &self.crests else {
+            return held;
+        };
+        let tilt = (p.powi(2) + q.powi(2)).sqrt() * test.cos_h - (p * test.cos_m + q * test.sin_m);
+        test.turn_left.min(tilt).select_le_zero(held, beside)
     }
 
     /// The `(lo, hi)` of `c + p·cos t + q·sin t` over the span.
@@ -140,8 +173,8 @@ impl<T: Real> ArcWindow<T> {
         let [(s0, c0), (s1, c1)] = self.ends;
         let (r0, r1) = (p * c0 + q * s0, p * c1 + q * s1);
         let (end_lo, end_hi) = (r0.min(r1), r0.max(r1));
-        let hi = self.crest_outside(p, q).select_le_zero(crest, end_hi);
-        let lo = self.crest_outside(-p, -q).select_le_zero(-crest, end_lo);
+        let hi = self.at_crest(p, q, crest, end_hi);
+        let lo = self.at_crest(-p, -q, -crest, end_lo);
         (c + end_lo.min(lo), c + end_hi.max(hi))
     }
 }
