@@ -861,15 +861,22 @@ pub(crate) fn spun_in_place<T: SolveScalar>(
 // ---- Whether a copy holds a mate, and a subgroup is in another ----
 
 /// **Whether every verdict is yes**: one plainly no answers whatever the
-/// others read; `None` where none is and one could not be told.
-pub(crate) fn every(verdicts: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
+/// others read, and else the first that could not be told is handed on.
+///
+/// # Errors
+///
+/// [`Indeterminate`] when no verdict is no and one lands in the band.
+pub(crate) fn every(
+    verdicts: impl IntoIterator<Item = Result<bool, Indeterminate>>,
+) -> Result<bool, Indeterminate> {
     verdicts
         .into_iter()
-        .fold(Some(true), |so_far, next| match (so_far, next) {
-            (Some(false), _) | (_, Some(false)) => Some(false),
-            (Some(true), Some(true)) => Some(true),
-            _ => None,
+        .reduce(|so_far, next| match (so_far, next) {
+            (Ok(false), _) | (_, Ok(false)) => Ok(false),
+            (Ok(true), next) => next,
+            (undecided, _) => undecided,
         })
+        .unwrap_or(Ok(true))
 }
 
 /// **Whether a copy standing at `at` has its pose `on` at `to`**: the
@@ -878,20 +885,24 @@ pub(crate) fn every(verdicts: impl IntoIterator<Item = Option<bool>>) -> Option<
 /// them ([`super::solve::mate_coset`]): each frame rounds, and over the
 /// session box a direction's last bits are a length the band sees.
 ///
-/// `None` where the band cannot tell, or the two are of different kinds.
+/// Two poses of different kinds never are one.
+///
+/// # Errors
+///
+/// [`Indeterminate`] when the verdict lands in the band.
 pub(crate) fn stands_on(
     on: &PoseValue<f64>,
     to: &PoseValue<f64>,
     at: geom_core::RigidMotion<f64>,
     band: Band,
     arm: Arm,
-) -> Option<bool> {
+) -> Result<bool, Indeterminate> {
     let along = |d: UnitVec3<f64>, e: UnitVec3<f64>| {
         let turned = at.turn(d);
-        let one_line = directions_parallel(turned, e, band, arm).ok()?;
-        Some(one_line && turned.get().dot(e.get()) > 0.0)
+        let one_line = directions_parallel(turned, e, band, arm)?;
+        Ok(one_line && turned.get().dot(e.get()) > 0.0)
     };
-    let zero = |margin| Some(decide(super::MATE_POINT_HELD, margin, band).ok()? == Sign::Zero);
+    let zero = |margin| Ok(decide(super::MATE_POINT_HELD, margin, band)? == Sign::Zero);
     let off = |p: Point3<f64>, q: Point3<f64>| at.transform_point(p) - q;
     match (on, to) {
         (PoseValue::Point { position: p }, PoseValue::Point { position: q }) => {
@@ -924,24 +935,33 @@ pub(crate) fn stands_on(
             along(f.w(), g.w()),
             zero(Margin::norm3(off(f.origin(), g.origin()))),
         ]),
-        _ => None,
+        _ => Ok(false),
     }
 }
 
 impl Subgroup<f64> {
     /// **Whether every motion of `other` is in this subgroup**: each
     /// turn generating it is ([`turn_line`]), and its slides are
-    /// ([`slides_along`], [`slides_across`]). `None` where none is out
-    /// and a verdict lands in the band ([`every`]).
-    pub(crate) fn includes(&self, other: &Self, band: Band, arm: Arm) -> Option<bool> {
-        let turned = |p, d| match turn_line(*self, d, band, arm).ok()? {
-            None => Some(false),
-            Some(None) => Some(true),
-            Some(Some(q)) => spun_in_place(q, p, d, band).ok(),
+    /// ([`slides_along`], [`slides_across`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Indeterminate`] when none is out and a verdict lands in the band
+    /// ([`every`]).
+    pub(crate) fn includes(
+        &self,
+        other: &Self,
+        band: Band,
+        arm: Arm,
+    ) -> Result<bool, Indeterminate> {
+        let turned = |p, d| match turn_line(*self, d, band, arm)? {
+            None => Ok(false),
+            Some(None) => Ok(true),
+            Some(Some(q)) => spun_in_place(q, p, d, band),
         };
         let ball = |p| every(TargetAxis::ALL.map(|d| turned(p, d.unit())));
-        let along = |d| slides_along(*self, d, band, arm).ok();
-        let across = |n| slides_across(*self, n, band, arm).ok();
+        let along = |d| slides_along(*self, d, band, arm);
+        let across = |n| slides_across(*self, n, band, arm);
         let anywhere = || every(TargetAxis::ALL.map(|d| along(d.unit())));
         let o = Point3::origin();
         match *other {
@@ -956,7 +976,7 @@ impl Subgroup<f64> {
             Self::Parallel { direction } => every([turned(o, direction), anywhere()]),
             Self::Translation => anywhere(),
             Self::PlaneTranslation { normal } => across(normal),
-            Self::Trivial => Some(true),
+            Self::Trivial => Ok(true),
         }
     }
 }

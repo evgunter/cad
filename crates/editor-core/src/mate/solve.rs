@@ -648,7 +648,7 @@ pub fn mate_holds(
 ) -> Option<bool> {
     let at = geom_core::RigidMotion::check_rigid(at).ok()?;
     let arm = Arm::over_the_session_box(1.0).ok()?;
-    stands_on(on, to, at, band, arm)
+    stands_on(on, to, at, band, arm).ok()
 }
 
 /// **Whether every pose the mate `kept` allows holds the mate `other`**,
@@ -669,6 +669,7 @@ pub fn mate_implies(
         to.symmetry().includes(&kept.subgroup, band, arm),
         stands_on(on, to, kept.representative, band, arm),
     ])
+    .ok()
 }
 
 /// **One constraint's equations, as the bundle rule reads them**
