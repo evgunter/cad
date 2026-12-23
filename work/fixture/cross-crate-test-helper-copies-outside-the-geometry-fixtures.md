@@ -86,7 +86,7 @@ covered", which was wrong, and this section is what that claim should have
 been. The existing rows are **geometry-fixture** rows and cover the fixture
 names only:
 
-- `work/ciw/tests-common-body-fixtures-triplicated.md` — `ball`, `donut`,
+- `work/vigil/tests-common-body-fixtures-triplicated.md` — `ball`, `donut`,
   `l_prism`, `cone`, `washer`, `holed_prism` across the three `tests/common/`
   trees. It DOES name `axis_y ×2` and `validated ×2` at its line 47, and
   defers them as *"three-line vocabulary … worth deciding explicitly rather
