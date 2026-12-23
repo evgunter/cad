@@ -128,7 +128,7 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     let middle = carrier.eval(m);
     let arm = cells
         .arm_outward(
-            [middle.x, middle.y, middle.z].map(ends),
+            [middle.x, middle.y, middle.z].map(|x| crate::certify::certified_hull(ends(x))),
             ends(far).1,
             ends(reach.length()),
         )
@@ -225,7 +225,7 @@ mod tests {
 
     use geom::Curve3;
     use geom_core::scalar_map::Included as _;
-    use geom_core::{Lever, Point3, Vec3};
+    use geom_core::{Interval, Lever, Point3, Vec3};
 
     fn read(
         chart: &geom::NurbsSurface<f64>,
@@ -303,10 +303,11 @@ mod tests {
     #[test]
     fn an_arm_read_from_brackets_is_no_longer_than_any_members() {
         let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
-        let point = |x: f64| (x, x);
+        let hull = |(lo, hi)| Interval::from_bounds(lo, hi);
+        let point = |x: f64| hull((x, x));
         for (x, reach) in [((0.0, 0.2), (0.5, 2.0)), ((8.0, 9.6), (3.0, 3.0))] {
             let arm = cells
-                .arm_outward([x, point(0.0), point(0.0)], 0.0, reach)
+                .arm_outward([hull(x), point(0.0), point(0.0)], 0.0, reach)
                 .expect("the cells bound an arm");
             assert!(arm > 0.0, "a positive bound: {arm}");
             for (i, j) in (0..=8).flat_map(|i| (0..=8).map(move |j| (i, j))) {
@@ -333,7 +334,11 @@ mod tests {
         let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
         for (x, slack, reach) in [(0.1, 0.0, 0.7), (9.3, 0.1, 3.0), (9.7, 0.0, 0.2)] {
             assert_eq!(
-                cells.arm_outward([(x, x), (0.3, 0.3), (0.0, 0.0)], slack, (reach, reach)),
+                cells.arm_outward(
+                    [x, 0.3, 0.0].map(|c| Interval::from_bounds(c, c)),
+                    slack,
+                    (reach, reach)
+                ),
                 cells.arm_within(Point3::new(x, 0.3, 0.0), slack, reach),
                 "x = {x}"
             );
@@ -347,7 +352,7 @@ mod tests {
     /// reach, or the point, is read only as one number: no arm at all.
     #[test]
     fn a_reach_one_rounding_wide_reads_the_arm_f64_reads() {
-        use geom_core::{Bounds, Interval, Real};
+        use geom_core::{Bounds, Real};
         fn over<T: geom_core::Decide>(lane: impl crate::NurbsLaneOf<T>) -> [T; 2] {
             let c = T::from_f64;
             let chart = dented().fixture_at(c);
@@ -378,5 +383,106 @@ mod tests {
                 "{what}: {boxed:?} against f64's {at_f64}"
             );
         }
+    }
+
+    /// **A wide box keeps the slack it is handed, and its whole diagonal.**
+    /// The dent bends the chart near `x = 10`; each box ends short of it,
+    /// so what the box's reading leaves out is what its nearest member
+    /// sees. Red where a wide box drops the slack handed in, and where its
+    /// half-diagonal is read as its longest half-side.
+    #[test]
+    fn a_wide_box_keeps_its_slack_and_its_diagonal() {
+        let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
+        let hull = |(lo, hi)| Interval::from_bounds(lo, hi);
+        let point = (0.0, 0.0);
+        for (what, p, slack) in [
+            ("the slack handed in", [(8.0, 9.6), point, point], 0.2),
+            ("the diagonal", [(8.0, 9.6), (0.0, 1.6), point], 0.0),
+        ] {
+            let arm = cells
+                .arm_outward(p.map(hull), slack, (3.0, 3.0))
+                .expect("an arm");
+            let near = cells
+                .arm_within(Point3::new(9.6, 0.0, 0.0), slack, 3.0)
+                .expect("a member's arm");
+            assert!(arm <= near, "{what}: {arm} is longer than {near}");
+        }
+    }
+
+    /// **An edge's wide end is read at its farthest.** Red where the
+    /// carrier's length to its farther end is read at its bracket's lower
+    /// end.
+    #[test]
+    fn an_edges_wide_end_is_read_at_its_farthest() {
+        let edge = Curve3::line(
+            Point3::new(9.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        );
+        let i = |x: f64| Interval::from_bounds(x, x);
+        let boxed = super::chart_arm_over(
+            crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Interval>::certified()),
+            &dented().fixture_at(i),
+            &edge.fixture_at(geom_core::lift::Embed),
+            (i(0.0), Interval::from_bounds(0.1, 0.7)),
+            Lever::curvature_radius(i(3.0)),
+        )
+        .expect("an arm")
+        .length();
+        let member = super::chart_arm_over(
+            crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<f64>::certified()),
+            &dented(),
+            &edge,
+            (0.0, 0.7),
+            Lever::curvature_radius(3.0),
+        )
+        .expect("a member's arm")
+        .length();
+        assert!(
+            geom_core::Bounds::hi(boxed) <= member,
+            "{boxed:?} is longer than the member's {member}"
+        );
+    }
+
+    /// **A poisoned question is refused as one, on any chart, before the
+    /// chart is bounded**: the lane's own door, on a chart its patch bound
+    /// refuses (an integral crease). Red where the door bounds the chart
+    /// first, which answers `PatchBound` to a point that is no number. A
+    /// reversed reach and a negative slack are refused at the cells' door,
+    /// on a wide box as on a point.
+    #[test]
+    fn a_poisoned_question_is_refused_before_the_chart() {
+        use crate::ChartArmRefusal::{PatchBound, Poisoned};
+        let creased = {
+            let ku = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1);
+            let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1);
+            let control = [(0.0, 0.0), (0.5, 0.5), (1.0, 0.0)]
+                .iter()
+                .flat_map(|&(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+                .collect();
+            geom::NurbsSurface::new(ku.unwrap(), kv.unwrap(), control, vec![1.0; 6]).unwrap()
+        };
+        let lane = crate::NurbsLane::<f64>::certified();
+        let at = |x: f64, reach: f64| lane.chart_arm(&creased, Point3::new(x, 0.0, 0.0), reach);
+        assert_eq!(at(0.0, 1.0), Err(PatchBound), "the chart's own refusal");
+        for (x, reach) in [(f64::NAN, 1.0), (f64::INFINITY, 1.0), (0.0, f64::NAN)] {
+            assert_eq!(at(x, reach), Err(Poisoned), "x = {x}, reach {reach}");
+        }
+        let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
+        let zero = Interval::from_bounds(0.0, 0.0);
+        for x in [zero, Interval::from_bounds(0.0, 0.2)] {
+            let p = [x, zero, zero];
+            for (what, slack, reach) in [
+                ("a reversed reach", 0.0, (2.0, 1.0)),
+                ("a negative slack", -0.1, (1.0, 1.0)),
+            ] {
+                assert_eq!(
+                    cells.arm_outward(p, slack, reach),
+                    Err(Poisoned),
+                    "{what}, {x:?}"
+                );
+            }
+        }
+        let anywhere = cells.arm_outward([zero; 3], 0.0, (0.5, f64::INFINITY));
+        assert_eq!(anywhere, Ok(0.5), "a reach with no upper end");
     }
 }

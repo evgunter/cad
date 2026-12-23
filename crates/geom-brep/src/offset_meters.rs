@@ -798,18 +798,33 @@ pub(crate) fn patch_curvature(cells: &[PatchCell]) -> (f64, f64) {
 ///
 /// The bound is a lower end only ([`crate::classify_seam`] brackets the
 /// arm between it and the reach), so its slack can cost an escalation and
-/// never decide a class. `p` and `reach` are each the brackets a caller's
-/// scalar holds them in, read outward ([`ChartArmCells::arm_outward`]).
+/// never decide a class. `p` and `reach` are each what a caller's scalar
+/// holds them in, read outward ([`ChartArmCells::arm_outward`]).
 ///
 /// # Errors
 ///
 /// [`ChartArmRefusal`], where no bound is read, naming why.
 pub(crate) fn chart_arm(
     net: &geom::surfaces::NurbsSurface<Interval>,
-    p: [(f64, f64); 3],
+    p: [Interval; 3],
     reach: (f64, f64),
 ) -> Result<f64, ChartArmRefusal> {
+    // Asked before the chart is bounded: a poisoned question is refused as
+    // one on any chart.
+    if arm_question_is_poison(&p, 0.0, reach) {
+        return Err(ChartArmRefusal::Poisoned);
+    }
     ChartArmCells::of(net)?.arm_outward(p, 0.0, reach)
+}
+
+/// Whether an arm's question names no point, slack or reach: a box that
+/// does not certify or is not bounded, a slack that is no finite length, a
+/// reach with an end that is NaN or whose ends are reversed. A reach with
+/// no upper end (`∞`) is a question, the whole chart's.
+fn arm_question_is_poison(p: &[Interval; 3], slack: f64, (near, far): (f64, f64)) -> bool {
+    let bounded = |x: &Interval| x.is_certified() && x.lo().is_finite() && x.hi().is_finite();
+    let ordered = near <= far;
+    !(p.iter().all(bounded) && slack.is_finite() && slack >= 0.0 && ordered)
 }
 
 /// **A chart's cells as [`chart_arm`] reads them, built once**, so the
@@ -892,44 +907,60 @@ impl ChartArmCells {
     /// the arm at every point within `slack` of any point of the box `p`,
     /// over every reach in `reach`'s bracket.
     ///
+    /// **An arm is read only where every member's is**: a crease within the
+    /// slack and the reach's upper end refuses, as it does for a member
+    /// that long, so no box answers a question one of its members is
+    /// refused.
+    ///
     /// The box is read at its middle, the farthest any point of it lies
-    /// from there added to the slack, rounded up. The reach is read at its
-    /// lower end: a radius that holds within a shorter reach holds within a
-    /// longer one, and what only the longer one takes in (a crease, a cell
-    /// with no bound) lies past the radius answered. A bracket of one
-    /// number is read as that number, so at a point scalar this is
-    /// [`Self::arm_within`] itself.
+    /// from there added to the slack, rounded up. The cells are walked to
+    /// the reach's upper end, and the radius read there is cut at its lower
+    /// one: the walk to a reach is the walk to a longer one cut at it, the
+    /// cells past the reach holding no radius below it. An upper end of `∞`
+    /// takes in the whole chart, so a rational chart with a crease anywhere
+    /// refuses. A bracket of one number is read as that number, so at a
+    /// point scalar this is [`Self::arm_within`] itself.
+    ///
+    /// `reach` is its bracket's two ends and not an `Interval`: a reach may
+    /// be `∞` at a point scalar, which no interval holds as a point.
     ///
     /// # Errors
     ///
-    /// As [`Self::arm_within`], at the point and reach read; a box that is
-    /// poison or not finite is [`ChartArmRefusal::Poisoned`].
+    /// As [`Self::arm_within`], over the slack and reach walked, and
+    /// [`ChartArmRefusal::Poisoned`] where the box, the slack or the reach
+    /// is poison: a box that does not certify or is not bounded, a slack
+    /// that is no finite length, a reach with a NaN end or its ends
+    /// reversed.
     pub fn arm_outward(
         &self,
-        p: [(f64, f64); 3],
+        p: [Interval; 3],
         slack: f64,
         reach: (f64, f64),
     ) -> Result<f64, ChartArmRefusal> {
-        if p.iter()
-            .any(|&(lo, hi)| !(lo.is_finite() && hi.is_finite()))
-        {
+        if arm_question_is_poison(&p, slack, reach) {
             return Err(ChartArmRefusal::Poisoned);
         }
         // Between the two ends whatever the halves round to.
-        let middle = p.map(|(lo, hi)| geom_core::mid_param(lo, hi).clamp(lo, hi));
-        let slack = if p.iter().all(|(lo, hi)| lo == hi) {
+        let middle = p.map(|x| geom_core::mid_param(x.lo(), x.hi()).clamp(x.lo(), x.hi()));
+        let slack = if p.iter().all(|x| x.lo() == x.hi()) {
             slack
         } else {
             let point = |x: f64| Interval::from_bounds(x, x);
             let square = middle
                 .iter()
                 .zip(&p)
-                .map(|(&m, &(lo, hi))| (Interval::from_bounds(lo, hi) - point(m)).powi(2))
+                .map(|(&m, &x)| (x - point(m)).powi(2))
                 .fold(point(0.0), |sum, d| sum + d);
             certified_hi(point(slack) + point(certified_hi(square)).sqrt())
         };
         let [x, y, z] = middle;
-        self.arm_within(geom_core::Point3::new(x, y, z), slack, reach.0)
+        let walked = self.arm_within(geom_core::Point3::new(x, y, z), slack, reach.1)?;
+        let arm = walked.min(reach.0);
+        if arm > 0.0 {
+            Ok(arm)
+        } else {
+            Err(ChartArmRefusal::Unbounded)
+        }
     }
 
     /// **[`chart_arm`] at once for every point within `slack` of `p`**:
@@ -997,13 +1028,14 @@ pub enum ChartArmRefusal {
     /// past its ceiling.
     PatchBound,
     /// A rational chart's C⁰ crease bounds a cell within the reach of the
-    /// point: no curvature is read across it.
+    /// point, at its longest where it is known to a bracket: no curvature is
+    /// read across it.
     CreaseWithinReach,
     /// A cell containing the point has no bounded curvature (a pole, a
     /// normal not bounded from zero).
     Unbounded,
-    /// The point or the reach is poisoned, or wider than a point at the
-    /// scalar.
+    /// The point, the slack or the reach is poison: not a number, not
+    /// bounded, or a value the scalar does not certify.
     Poisoned,
 }
 
@@ -1838,7 +1870,7 @@ mod tests {
                 assert!(read <= turn, "a {a}, {resolution:?}: {read} past {turn}");
             }
         }
-        let at = [(0.5, 0.5), (0.5, 0.5), (0.0, 0.0)];
+        let at = [0.5, 0.5, 0.0].map(Interval::point);
         let arm = ChartArmCells::spans(&moving)
             .and_then(|cells| cells.arm_outward(at, 0.0, (20.0, 20.0)))
             .expect("the moving trough has an arm");
