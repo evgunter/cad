@@ -2713,7 +2713,7 @@ pub struct FittedCarrier<T: Real> {
     /// How the march ended it: closed on itself, or cut by the domain.
     pub end: BranchEnd,
     /// The three-limb certificate.
-    pub certificate: SsiCertificate<T>,
+    pub certificate: SsiCertificate,
     /// A point of it (`carrier(mid)`).
     pub witness: Point3<T>,
     /// How it winds about each operand, in the order the section was
@@ -2806,7 +2806,16 @@ pub struct SsiLane<T: geom_core::Certifies> {
     whole: fn(&SplineImplicitPose<T>, Band) -> Result<PairSection<T>, SectionError>,
     /// Two spline walls' section, read whole ([`spline_pair`]).
     spline_pair: fn(SplinePairPose<T>, Band) -> Result<PairSection<T>, SectionError>,
+    /// How far a tube's boxes reach along a direction.
+    extents_along: ExtentsAlong<T>,
 }
+
+/// [`SsiLaneOf::extents_along`]'s body.
+type ExtentsAlong<T> = fn((Point3<T>, Vec3<T>), &[TubeBox]) -> Vec<(f64, f64)>;
+
+/// A box of a marched tube by its least and greatest corners
+/// ([`TubeRun`]).
+pub type TubeBox = ([f64; 3], [f64; 3]);
 
 /// What one march of a pose answers: its fitted branches.
 type Marched<T> = Result<Vec<FittedCarrier<T>>, CarryError>;
@@ -2820,8 +2829,34 @@ impl SsiLane<f64> {
             spline: spline_implicit::section,
             whole: spline_implicit::whole,
             spline_pair: spline_pair::section,
+            extents_along,
         }
     }
+}
+
+/// Each box's extent along `along` from `from`: certified bounds on
+/// `along·(q − from)` over the box's points `q`, NaN where they do not
+/// certify.
+fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> Vec<(f64, f64)> {
+    use geom_core::Interval;
+    boxes
+        .iter()
+        .map(|&(lo, hi)| {
+            let axes = [
+                (along.x, from.x, lo[0], hi[0]),
+                (along.y, from.y, lo[1], hi[1]),
+                (along.z, from.z, lo[2], hi[2]),
+            ];
+            let extent = axes.into_iter().fold(
+                Interval::from_bounds(0.0, 0.0),
+                |sum, (along, from, lo, hi)| {
+                    let side = Interval::from_bounds(lo, hi) - Interval::from_certified(from);
+                    sum + Interval::from_certified(along) * side
+                },
+            );
+            crate::certify::certified_ends(extent)
+        })
+        .collect()
 }
 
 /// **An [`SsiLane`] as a pass that runs at every scalar holds it**: the
@@ -2848,6 +2883,13 @@ impl SsiLane<f64> {
 ///         unimplemented!()
 ///     }
 ///     fn spline_pair(self, _p: SplinePairPose<f64>, _b: Band) -> Result<PairSection<f64>, SectionError> {
+///         unimplemented!()
+///     }
+///     fn extents_along(
+///         self,
+///         _along: (geom_core::Point3<f64>, geom_core::Vec3<f64>),
+///         _boxes: &[geom_brep::TubeBox],
+///     ) -> Vec<(f64, f64)> {
 ///         unimplemented!()
 ///     }
 /// }
@@ -2894,6 +2936,13 @@ pub trait SsiLaneOf<T: Real>:
         pose: SplinePairPose<T>,
         band: Band,
     ) -> Result<PairSection<T>, SectionError>;
+
+    /// **How far each box of a tube the march found reaches** along the
+    /// direction `along.1` from the point `along.0`: certified bounds on
+    /// `along.1·(q − along.0)` over the box's points `q`, to decide
+    /// against ([`geom_core::Margin::bound`]); NaN where they do not
+    /// certify.
+    fn extents_along(self, along: (Point3<T>, Vec3<T>), boxes: &[TubeBox]) -> Vec<(f64, f64)>;
 }
 
 impl<T: geom_core::Certifies> SsiLaneOf<T> for SsiLane<T> {
@@ -2928,6 +2977,10 @@ impl<T: geom_core::Certifies> SsiLaneOf<T> for SsiLane<T> {
     ) -> Result<PairSection<T>, SectionError> {
         (self.spline_pair)(pose, band)
     }
+
+    fn extents_along(self, along: (Point3<T>, Vec3<T>), boxes: &[TubeBox]) -> Vec<(f64, f64)> {
+        (self.extents_along)(along, boxes)
+    }
 }
 
 impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
@@ -2960,6 +3013,10 @@ impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
         _pose: SplinePairPose<T>,
         _band: Band,
     ) -> Result<PairSection<T>, SectionError> {
+        match self {}
+    }
+
+    fn extents_along(self, _along: (Point3<T>, Vec3<T>), _boxes: &[TubeBox]) -> Vec<(f64, f64)> {
         match self {}
     }
 }
@@ -3125,7 +3182,7 @@ fn same_node_ends(listed: ComponentShape, marched: ComponentShape) -> bool {
 fn carried_node_ends(
     (carrier, span): (&Curve3<f64>, (f64, f64)),
     pair: (&Surface<f64>, &Surface<f64>),
-    certificate: &SsiCertificate<f64>,
+    certificate: &SsiCertificate,
     (tips, nodes): ([crate::ssi::BranchTip; 2], &[SectionNode<f64>]),
     (lever, band): (geom_core::Lever<geom_core::Interval>, Band),
 ) -> Result<NodeEnds, CarryError> {
@@ -3221,8 +3278,8 @@ fn narrow_asked(
     (carrier, span): (&Curve3<f64>, (f64, f64)),
     pair: (&Surface<f64>, &Surface<f64>),
     (domain, band): (&SsiDomain, Band),
-    certificate: SsiCertificate<f64>,
-) -> Result<SsiCertificate<f64>, CarryError> {
+    certificate: SsiCertificate,
+) -> Result<SsiCertificate, CarryError> {
     let crate::ssi::SsiTube::Spatial { radius, nodes, .. } = certificate.tube else {
         return Err(CarryError::Desync(
             "an ℝ³ march's certificate proved no spatial tube",
@@ -3289,7 +3346,7 @@ impl Tube {
     fn of(
         (carrier, span, closed): (&Curve3<f64>, (f64, f64), bool),
         pair: (&Surface<f64>, &Surface<f64>),
-        certificate: &SsiCertificate<f64>,
+        certificate: &SsiCertificate,
         at: f64,
     ) -> Result<Self, CarryError> {
         use crate::ssi::certify::counted_chain;
@@ -3394,9 +3451,8 @@ fn pad_and_reach(
     if pieces.is_empty() {
         return Err(unread(LoopTubeRefusal::Empty));
     }
-    // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — pad_and_reach: a
-    //   parameter of an f64 carrier read at Interval to read a tube bound
-    let lift = <geom_core::Interval as Real>::from_computed;
+    // from_f64: concrete — a parameter of an f64 carrier, held exactly
+    let lift = geom_core::Interval::from_f64;
     let lifted = geom_core::scalar_map::Included::included::<geom_core::Interval>(carrier);
     let each = pieces.iter().map(|piece| {
         let (lo, hi) = piece.span;
@@ -3824,7 +3880,7 @@ pub struct CarriedComponent<T: Real> {
     /// The certificate of the fitted carrier: the general rung's, or the
     /// spline × implicit whole reading's ([`ClassCarrier::Fitted`]);
     /// `None` for a closed form.
-    pub certificate: Option<SsiCertificate<T>>,
+    pub certificate: Option<SsiCertificate>,
     /// Whether it winds about each surface's carrier, in the order the
     /// section was asked of: a closed form's as classified, a fitted
     /// loop's turns about each surface's axis and core read over its
@@ -4140,6 +4196,7 @@ impl<T: Decide> CarriedComponent<T> {
         };
         match foot.on_carrier(padded) {
             Ok(OnCarrier::On { t, reach, .. }) => {
+                let t = t.recorded();
                 Ok(self.within_span(t, reach, band)?.map(|t| (t, reach)))
             }
             Ok(OnCarrier::Off) => Ok(None),
@@ -6504,7 +6561,7 @@ mod wiring {
                 );
                 let (lo, hi) = br.span;
                 let mid = 0.5 * (lo + hi);
-                let of = |certificate: &super::SsiCertificate<f64>| {
+                let of = |certificate: &super::SsiCertificate| {
                     Tube::of((&br.carrier, br.span, true), pair, certificate, mid)
                 };
                 let tube = of(&br.certificate).expect("the tube");
