@@ -71,11 +71,13 @@ keys all read, and a test holds this copy to it.
   as a click on the button does. So what is typed is entered before the
   save, and text that is refused stays, with its reason.
 - **What a person did is done in the order they did it**, even when one
-  slow frame brings all of it: a key is done before what comes after it
-  is read. So a click that comes with a key waits for it. If the thing
-  under the pointer is another one by then, the click is dropped, and the
-  status line says so. The repeats of held keys that piled up in a slow
-  frame are one.
+  slow frame brings all of it: a key is done, and the window drawn with
+  it done, before what comes after it is read. So a click that comes with
+  a key waits for it. If the thing under the pointer is another one by
+  then, the click is dropped, and the status line says so. A press on the
+  picture that can only move the camera is not dropped for a changed
+  document. The repeats of held keys that piled up in a slow frame are
+  one, also where the mouse moved among them.
 - **Text typed in a field and not in the document goes with what the
   field was of**, and the status line says so: by an Undo or a Redo, by
   the button or by the key, and by a Delete.
