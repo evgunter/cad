@@ -121,6 +121,23 @@ vocabulary! {
     pub const ALL;
 }
 
+impl BlendKindChoice {
+    /// **What the blend does to an edge and what a person would use it
+    /// for**, in one sentence: its hover in the form's row.
+    pub fn meaning(self) -> &'static str {
+        match self {
+            Self::Fillet => {
+                "Rounds the edge to a radius: for an edge that is handled, or an inside \
+                 corner that carries load."
+            }
+            Self::Chamfer => {
+                "Cuts the edge off flat, the same distance back on both faces: for a \
+                 lead-in, or an edge that must not be sharp."
+            }
+        }
+    }
+}
+
 /// **The size a blend is inserted at**: a quarter
 /// ([`crate::sketch::SCALED_SHARE`]) of the shortest edge
 /// of the body it blends (`shortest`, metres), written in `unit` at one

@@ -356,8 +356,9 @@ pub(super) fn turn_about<T: Real>(axis: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
 /// `(a_p × b_p)·axis = (a × b)·axis`, true for any axis since every cross
 /// term the parts along it add is square to it, so it reads no part.
 ///
-/// A point scalar reads the projected spellings alone, so its bits are
-/// the ones it read before the meet.
+/// A point scalar reads the projected spellings alone. The meet is kept
+/// for a far wall at a fine band, at the values
+/// [`Real::meet_readings`] names.
 pub(super) fn turn_arms<T: Real>(axis: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> (T, T) {
     let (a_p, b_p) = (a - axis * a.dot(axis), b - axis * b.dot(axis));
     let dot = T::meet_readings(a_p.dot(b_p), || a.dot(b) - a.dot(axis) * b.dot(axis));

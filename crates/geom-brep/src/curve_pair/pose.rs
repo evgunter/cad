@@ -2737,7 +2737,9 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
 /// it stands: both ends are one real whichever extreme is chosen nearer.
 ///
 /// **At an enclosure the belly is one real read two ways**, and the
-/// result is their meet ([`geom_core::Real::meet_readings`]). A frame at
+/// result is their meet ([`geom_core::Real::meet_readings`], which says
+/// for what values), kept for a conic held by a point of its arc, whose
+/// belly alone there is orders wider. A frame at
 /// an enclosure scalar holds a rotation: one lifted from `f64`
 /// (`RigidMotion`'s walk) encloses the polar factor of
 /// its stored axes, and so does `RigidMotion::squared` (through
