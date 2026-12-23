@@ -300,11 +300,10 @@ fn pipped_node(a: &mut Author, cube: RecipeNodeId, tol: Tol) -> RecipeNodeId {
         Node::Revolve {
             profile: ball_p.into(),
             // The pole axis: the meridian's own +y through (0, 0).
-            axis_through: [
+            axis: pncad::document::Pose2Def::moved(pncad::document::SketchAxis::X, [
                 Formula::zero(Dimension::Length),
                 Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            ], Formula::turn_over(4).expect("a quarter turn")).into(),
             // A full turn, in the degrees this document is written in.
             angle: ang(360.0),
         },

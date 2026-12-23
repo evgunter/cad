@@ -223,11 +223,10 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
             // (0, 0), a quarter turn from its x. Two lengths and an
             // angle in the sketch's coordinates, with no way to write
             // one that leaves its plane.
-            axis_through: [
+            axis: pncad::document::Pose2Def::moved(pncad::document::SketchAxis::X, [
                 Formula::zero(Dimension::Length),
                 Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            ], Formula::turn_over(4).expect("a quarter turn")).into(),
             // A full turn, written as one: the half-turn row is a
             // NOTATION carried as a unit, so the recipe says `2 pi rad`
             // where it would otherwise say `6.283185307179586 rad`.
