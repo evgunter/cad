@@ -8,6 +8,7 @@ priority: P0
 refs: [3870]
 cost: X
 points: 16
+design: true
 ---
 
 
@@ -569,3 +570,15 @@ on throwaway branches holding the probe
 (`heldrecords/arr-q5-{head,base}`). The slot changes nothing the census
 reads: this is the cross-solid backstop this row is about, not a
 near-coincidence the union records nothing for.
+
+## 2026-12-23 — what this row is now (REACHHOLD orchestrator)
+
+The two certify-apart rows this one split off are off the tracker, so
+the touching half is all that is left here, and it stays on this id
+rather than being cut into a new one: every consumer cites this id, and
+two rows of HELDRECORDS and this track's door census are parked on it.
+The question the row waits on is a design one, weighed by two designers
+before a lane builds: which reader decides, for two faces of two
+solids that meet, one or both curved, that they meet only where the
+body says they do, and what it reads to decide it. A measurement of which pairs still
+refuse on today's main runs beside it.
