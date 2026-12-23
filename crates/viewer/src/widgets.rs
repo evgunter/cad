@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are twenty-five — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are twenty-six — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -30,7 +30,8 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory; [`type_over`], which opens a value field to be typed over, and
+//! memory, and [`clicked_away`], which lets a button that goes give the
+//! focus up; [`type_over`], which opens a value field to be typed over, and
 //! `select_all`, which selects its text;
 //! [`open_door`], which leaves word in it for a door field;
 //! [`doors_context`], which hangs a menu on a field's `Response`;
@@ -551,7 +552,34 @@ pub(crate) fn number_text(value: f64) -> String {
     props::FieldNumber::bare(value).text(value)
 }
 
-/// **Every numeric field in the chrome**, dragged at `speed` per pixel.
+/// **A number a field can hold**, and the one of its kind a field's
+/// `f64` lands as.
+pub(crate) trait Held: egui::emath::Numeric {
+    fn holding(number: f64) -> Self;
+}
+
+impl Held for f64 {
+    fn holding(number: f64) -> Self {
+        number
+    }
+}
+
+/// A whole-number field's `f64` is whole and within the type's range
+/// already ([`number_field`]).
+macro_rules! held_whole {
+    ($($whole:ty),*) => {$(
+        impl Held for $whole {
+            fn holding(number: f64) -> Self {
+                number as $whole
+            }
+        }
+    )*};
+}
+held_whole!(i64, u32, usize);
+
+/// **Every numeric field in the chrome**, written as `writing` says: an
+/// arrow key moves it by the writing's tick, and a drag by a share of
+/// the value it starts from ([`props::Scrub`]).
 ///
 /// One constructor rather than an `egui::DragValue::new` at each site,
 /// because the text is one decision about all of them rather than a
@@ -604,9 +632,9 @@ pub(crate) fn number_text(value: f64) -> String {
 /// `number_formatter` and no parser. There is no such site:
 /// `roster_tests::no_numeric_field_bypasses_the_door` refuses one
 /// anywhere in the crate outside this file.
-pub(crate) fn number_field<Num: egui::emath::Numeric>(
+pub(crate) fn number_field<Num: Held>(
     value: &mut Num,
-    speed: f64,
+    writing: FieldWriting,
     over: props::FieldNumber,
 ) -> NumberField<'_> {
     // The text this frame's field rendered, taken from the formatter
@@ -615,22 +643,37 @@ pub(crate) fn number_field<Num: egui::emath::Numeric>(
     // second call here could disagree with the one the field used.
     let rendered = std::rc::Rc::new(core::cell::RefCell::new(String::new()));
     let parsed = std::rc::Rc::clone(&rendered);
-    let drag = egui::DragValue::new(value)
-        .speed(speed)
-        .custom_parser(move |text| {
-            if props::echoed(text, &parsed.borrow()) {
-                return None;
-            }
-            match props::field_edit(text) {
-                props::FieldEdit::Number(number) => Some(number),
-                // Not a number at all: the field keeps the value it
-                // holds, which is what `egui`'s own parser does with a
-                // text it cannot read.
-                props::FieldEdit::Expression(_) | props::FieldEdit::Empty => None,
-            }
-        });
+    let started = value.to_f64();
+    // Where a drag's number lands, while one is on this field.
+    let landing: Landing = std::rc::Rc::default();
+    let lands = std::rc::Rc::clone(&landing);
+    let mut drag = egui::DragValue::from_get_set(move |moved| {
+        if let Some(moved) = moved {
+            *value = Num::holding(lands.get().unwrap_or(moved));
+        }
+        value.to_f64()
+    });
+    let mut range = (f64::NEG_INFINITY, f64::INFINITY);
+    if Num::INTEGRAL {
+        drag = drag.max_decimals(0).range(Num::MIN..=Num::MAX);
+        range = (Num::MIN.to_f64(), Num::MAX.to_f64());
+    }
+    let drag = drag.speed(writing.tick).custom_parser(move |text| {
+        if props::echoed(text, &parsed.borrow()) {
+            return None;
+        }
+        match props::field_edit(text) {
+            props::FieldEdit::Number(number) => Some(number),
+            // Not a number at all: the field keeps the value it
+            // holds, which is what `egui`'s own parser does with a
+            // text it cannot read.
+            props::FieldEdit::Expression(_) | props::FieldEdit::Empty => None,
+        }
+    });
     NumberField {
         drag,
+        scrubbed: ((started, over), writing, landing),
+        range,
         prefix: String::new(),
         rendered,
         room: None,
@@ -673,6 +716,11 @@ pub(crate) const FIELD_GLYPHS: usize = 12;
 /// text the hover says.
 pub(crate) struct NumberField<'a> {
     drag: egui::DragValue<'a>,
+    /// The number the field opened on and the value it is over, how it
+    /// is written, and where the field's setter reads the drag on it.
+    scrubbed: ((f64, props::FieldNumber), FieldWriting, Landing),
+    /// The least and the most the field takes.
+    range: (f64, f64),
     prefix: String,
     rendered: std::rc::Rc<core::cell::RefCell<String>>,
     /// The room the field is drawn in, where it is not the one its
@@ -685,6 +733,112 @@ pub(crate) struct NumberField<'a> {
     /// Whether the field's value takes a number as it is typed, which is
     /// egui's own way ([`Self::update_while_editing`]).
     live: bool,
+}
+
+/// The number the drag on a field has it at ([`props::Scrub::landed`]),
+/// set as the field is drawn and read by its setter in place of egui's
+/// own; `None` where no drag is on it.
+type Landing = std::rc::Rc<core::cell::Cell<Option<f64>>>;
+
+/// **The drag on a value field, as it started**: the pointer drags one
+/// field at a time.
+#[derive(Clone, Copy)]
+pub(crate) struct Scrubbing {
+    field: egui::Id,
+    scrub: props::Scrub,
+    /// The value the field was over when it started.
+    began: props::FieldNumber,
+    /// What the drag has added so far, in the field's unit, and where the
+    /// pointer was when it had.
+    travel: f64,
+    at: egui::Pos2,
+}
+
+impl Scrubbing {
+    /// Where the drag is kept.
+    fn slot() -> egui::Id {
+        egui::Id::new("the_field_dragged")
+    }
+
+    /// Where [`Self::over_picture`] keeps the picture.
+    fn picture() -> egui::Id {
+        egui::Id::new("what_the_picture_shows")
+    }
+
+    /// **Tell the frame's fields what the picture shows**: the bodies
+    /// drawn, and how far it reaches in metres from its middle to its
+    /// edge, which is all there is to read where none is. A drag of a
+    /// length from zero is scaled to it ([`Self::shown`]).
+    pub(crate) fn over_picture(
+        ctx: &egui::Context,
+        scene: &std::sync::Arc<crate::scene::SceneMesh>,
+        reach: f64,
+    ) {
+        let picture = (std::sync::Arc::clone(scene), reach);
+        ctx.data_mut(|data| data.insert_temp(Self::picture(), picture));
+    }
+
+    /// **The size of what the picture shows**, metres: the longest side
+    /// of the bodies drawn, else how far it reaches. Measured as a drag
+    /// starts, since it walks every corner drawn.
+    fn shown(ctx: &egui::Context) -> Option<f64> {
+        let (scene, reach) = ctx.data(|data| {
+            data.get_temp::<(std::sync::Arc<crate::scene::SceneMesh>, f64)>(Self::picture())
+        })?;
+        Some(scene.longest_side().unwrap_or(reach))
+    }
+
+    /// **The drag on the field `id`**, with the pointer where it is now,
+    /// and whether it is a fine one (Shift held); `None` where none is on
+    /// it. The first pass of a drag reads it off the number the field
+    /// holds then, and the value it is over.
+    fn on(
+        ctx: &egui::Context,
+        id: egui::Id,
+        ((value, over), writing): ((f64, props::FieldNumber), FieldWriting),
+    ) -> Option<(Self, bool)> {
+        let held = ctx
+            .data(|data| data.get_temp::<Self>(Self::slot()))
+            .filter(|held| held.field == id);
+        if !ctx.is_being_dragged(id) {
+            if held.is_some() {
+                ctx.data_mut(|data| data.remove::<Self>(Self::slot()));
+            }
+            return None;
+        }
+        let (at, delta, fine) = ctx.input(|input| {
+            (
+                input.pointer.interact_pos(),
+                input.pointer.delta(),
+                input.modifiers.shift_only(),
+            )
+        });
+        let mut held = held.unwrap_or_else(|| Self {
+            field: id,
+            scrub: props::Scrub::of(value, writing.dimension, writing.unit, Self::shown(ctx)),
+            began: over,
+            travel: 0.0,
+            at: at.unwrap_or_default() - delta,
+        });
+        // Measured from where the pointer was last read, so a frame drawn
+        // in two passes counts its motion once.
+        if let Some(at) = at {
+            let moved = at - held.at;
+            held.travel += held.scrub.travel(f64::from(moved.x - moved.y), fine);
+            held.at = at;
+        }
+        ctx.data_mut(|data| data.insert_temp(Self::slot(), held));
+        Some((held, fine))
+    }
+
+    /// **The value the number `number` of the field `id` stands for**, the
+    /// field being over `over`: the value the drag on it began on, to its
+    /// last bit, where the drag is back there.
+    fn stands_for(ctx: &egui::Context, id: egui::Id, over: props::FieldNumber, number: f64) -> f64 {
+        ctx.data(|data| data.get_temp::<Self>(Self::slot()))
+            .filter(|held| held.field == id && held.began.shown().to_bits() == number.to_bits())
+            .map_or_else(|| over.canonical_of(number), |held| held.began.canonical())
+    }
 }
 
 /// **The text a value field's open edit holds and nothing took**, under
@@ -744,6 +898,7 @@ impl<'a> NumberField<'a> {
         mut self,
         range: core::ops::RangeInclusive<Num>,
     ) -> Self {
+        self.range = (range.start().to_f64(), range.end().to_f64());
         self.drag = self.drag.range(range);
         self
     }
@@ -784,6 +939,29 @@ impl<'a> NumberField<'a> {
         self
     }
 
+    /// **`draw`, the field `id`, letting go of the keyboard at a press
+    /// outside it** rather than at the click that press may become: the
+    /// typed text lands as the button goes down, so what the release
+    /// presses is worked out from the document that has it, and a control
+    /// the new number greys does nothing. A press on the field itself
+    /// keeps its edit.
+    fn landing_at_a_press(
+        ctx: &egui::Context,
+        id: egui::Id,
+        draw: impl FnOnce() -> egui::Response,
+    ) -> egui::Response {
+        if !ctx.memory(|memory| memory.has_focus(id)) {
+            return draw();
+        }
+        let press = egui::SurrenderFocusOn::Presses;
+        let before = ctx.options_mut(|options| {
+            core::mem::replace(&mut options.input_options.surrender_focus_on, press)
+        });
+        let response = draw();
+        ctx.options_mut(|options| options.input_options.surrender_focus_on = before);
+        response
+    }
+
     /// The room a field with `prefix` has in `ui`: the prefix, then
     /// [`FIELD_GLYPHS`] of the widest glyph a number is spelled in,
     /// inside the button's padding; never under egui's own minimum.
@@ -812,7 +990,9 @@ impl<'a> NumberField<'a> {
 impl egui::Widget for NumberField<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let Self {
-            drag,
+            mut drag,
+            scrubbed: (value, writing, landing),
+            range: (least, most),
             prefix,
             rendered,
             room,
@@ -832,7 +1012,14 @@ impl egui::Widget for NumberField<'_> {
             ui.clip_rect()
                 .intersect(bounds.expand2(egui::vec2(0.0, 1.0e4))),
         );
-        let mut response = child.add(drag);
+        // The id the field is about to take.
+        let id = child.next_auto_id();
+        if let Some((held, fine)) = Scrubbing::on(ui.ctx(), id, (value, writing)) {
+            drag = drag.speed(held.scrub.per_point);
+            let lands = held.scrub.landed(held.travel, fine);
+            landing.set(Some(lands.max(least).min(most)));
+        }
+        let mut response = Self::landing_at_a_press(ui.ctx(), id, || child.add(drag));
         if response.has_focus() {
             let id = response.id;
             ui.data_mut(|data| {
@@ -1197,7 +1384,7 @@ pub(crate) struct FieldVocabulary<Number, Text> {
 ///
 /// Facts about one field rather than arguments, because they are one
 /// answer: what the field is written in decides both the number it
-/// displays and the tick it scrubs at, and the dimension decides what
+/// displays and how it is dragged, and the dimension decides what
 /// a number read out of it becomes.
 #[derive(Clone, Debug)]
 pub(crate) struct FieldShowing {
@@ -1235,6 +1422,18 @@ pub(crate) struct FieldShowing {
     /// unit rather than a picker beside it: the symbol of `writing`'s
     /// unit. Not said over a fixed `text`, which spells its own.
     pub(crate) unit: Option<&'static str>,
+}
+
+/// **Whether `button`, which goes with what its press removes, was
+/// clicked**: it lets go of the keyboard as it goes, or the next row's
+/// button, drawn in its place, would have it, and the next Enter would
+/// remove a row nobody aimed at.
+pub(crate) fn clicked_away(button: &egui::Response) -> bool {
+    let clicked = button.clicked();
+    if clicked {
+        button.surrender_focus();
+    }
+    clicked
 }
 
 /// **Let go of the focused field's keyboard edit, unwritten** — what a
@@ -1396,7 +1595,7 @@ pub(crate) fn slot_field_key(node: RecipeNodeId, slot: pncad::document::SlotId) 
 /// spelled once.
 ///
 /// `writing` is how the field is written (`crate::forms::FieldWriting`
-/// — the notation it shows and authors in, and the tick it scrubs at),
+/// — the notation it shows and authors in, and how it is dragged),
 /// `showing` is the number it holds IN that notation, `fixed` is a
 /// text it shows instead of a number, and `source` is the text a
 /// keyboard edit opens on where that is not what the field shows (a
@@ -1572,7 +1771,7 @@ pub(crate) fn value_field_ops<Op>(
         head: (head, shortened),
         room,
     } = FieldHead::fit(ui, &said, &value, room);
-    let mut field = number_field(&mut number, writing.tick, over)
+    let mut field = number_field(&mut number, writing, over)
         .in_room(room)
         .prefix(format!("{head} "));
     if said.expression.is_some() {
@@ -1623,7 +1822,8 @@ pub(crate) fn value_field_ops<Op>(
     // typed arm would emit the number door's operation before that
     // match ran and for every text the widget marked changed,
     // including the echo this field is built to swallow.
-    drag_gesture_ops(&widget, over.canonical_of(number), gesture, ops);
+    let value = Scrubbing::stands_for(ui.ctx(), widget.id, over, number);
+    drag_gesture_ops(&widget, value, gesture, ops);
     let id = widget.id;
     // Every edit opens one way ([`type_over`]), whether the person's
     // click or key gave the focus this frame or the chrome did before
@@ -1811,9 +2011,9 @@ pub(crate) fn vec3_row_ops(
 ) {
     let [x, y, z] = components;
     let [ox, oy, oz] = over;
-    let row = ui.add(number_field(x, writing.tick, ox))
-        | ui.add(number_field(y, writing.tick, oy))
-        | ui.add(number_field(z, writing.tick, oz));
+    let row = ui.add(number_field(x, writing, ox))
+        | ui.add(number_field(y, writing, oy))
+        | ui.add(number_field(z, writing, oz));
     drag_ops(&row, *components, gesture, typed, ops);
 }
 
@@ -1890,7 +2090,7 @@ pub(crate) fn named_field(
             return None;
         }
     };
-    let mut field = number_field(&mut written, writing.tick, over);
+    let mut field = number_field(&mut written, writing, over);
     if !name.is_empty() {
         field = field.prefix(format!("{name} "));
     }
@@ -1899,17 +2099,17 @@ pub(crate) fn named_field(
     // otherwise round-trip its value through a divide and a multiply
     // every frame, which is a drift nobody asked for.
     if response.changed() {
-        *canonical = over.canonical_of(written);
+        *canonical = Scrubbing::stands_for(ui.ctx(), response.id, over, written);
     }
     Some(response)
 }
 
 /// **A whole-number field** — an index, an instance, a subdivision
-/// count — at a count's tick ([`props::drag_tick`]), so a form's
-/// count steps the way the panel's does.
-pub(crate) fn count_field<Num: egui::emath::Numeric>(value: &mut Num) -> NumberField<'_> {
+/// count — that steps and drags the way the panel's counts do.
+pub(crate) fn count_field<Num: Held>(value: &mut Num) -> NumberField<'_> {
     let over = props::FieldNumber::bare(value.to_f64());
-    number_field(value, props::drag_tick(Some(Dimension::Count)), over)
+    let writing = FieldWriting::of(Dimension::Count, None, props::Notation::CANONICAL);
+    number_field(value, writing, over)
 }
 
 /// **What a step row's fields draw for each argument** — the seam
@@ -1920,6 +2120,8 @@ pub(crate) fn count_field<Num: egui::emath::Numeric>(value: &mut Num) -> NumberF
 /// (`pane::profile`'s `HeldArgs`), or, for a row made this frame, a
 /// number in the editor's notation ([`WrittenIn`]).
 pub(crate) trait ArgDoors {
+    /// The units a number placed in a row is round in.
+    fn notation(&self) -> props::Notation;
     /// Argument `arg` of row `row`, named `name` in its field, its
     /// number `value` held canonical. Answers the field's id, where a
     /// field was drawn (a marker can stand in its place).
@@ -1985,6 +2187,10 @@ const DOOR_OPENED: &str = "door_opened";
 pub(crate) struct WrittenIn(pub(crate) props::Notation);
 
 impl ArgDoors for WrittenIn {
+    fn notation(&self) -> props::Notation {
+        self.0
+    }
+
     fn field(
         &mut self,
         ui: &mut egui::Ui,
@@ -2270,6 +2476,10 @@ struct FirstField<'a> {
 }
 
 impl ArgDoors for FirstField<'_> {
+    fn notation(&self) -> props::Notation {
+        self.doors.notation()
+    }
+
     fn field(
         &mut self,
         ui: &mut egui::Ui,
@@ -2804,6 +3014,24 @@ pub(crate) fn gated_button(
     }
 }
 
+/// **Draw a control that loses something under an id of its own**:
+/// `what` it is and `of` what, which no other control has. egui gives a
+/// click to an id, and names a control that has none by its place among
+/// its neighbours, so one that took the place of a button pressed a
+/// moment ago would hear a press aimed at that button. A delete, a
+/// removal and a discard never do.
+///
+/// Not for a line that wraps, which it would not wrap with.
+pub(crate) fn losing<R>(
+    ui: &mut egui::Ui,
+    what: &'static str,
+    of: impl std::hash::Hash + core::fmt::Debug,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let id = egui::Id::new(("a control that loses something", what)).with(of);
+    ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
+}
+
 /// The delete button: a renderer for [`DocSession::delete_affordance`]
 /// and [`DocSession::delete_refusal`] and nothing else, so the places a
 /// delete is reachable from (a node selection, and a face or edge
@@ -2825,17 +3053,19 @@ pub(crate) fn delete_button(
     let refusal = session
         .delete_refusal(node)
         .map(|refusal| crate::shown(&*refusal));
-    gated_button(
-        ui,
-        egui::Button::new(label),
-        refusal.as_deref(),
-        affordance.hover.as_deref(),
-    )
+    losing(ui, "delete", (node, drawn), |ui| {
+        gated_button(
+            ui,
+            egui::Button::new(label),
+            refusal.as_deref(),
+            affordance.hover.as_deref(),
+        )
+    })
 }
 
 /// **Where a [`delete_button`] is drawn**, which decides whether it
 /// names its node.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum DeleteDrawn {
     /// Under the node's own name and its status: `Delete` and its
     /// cost.
@@ -2928,6 +3158,7 @@ mod roster_tests {
             "drag_ops",
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
+            "clicked_away",
             "select_all",
             "type_over",
             "doors_context",
@@ -3644,7 +3875,11 @@ mod tests {
                         // `a_drag_on_another_field_cannot_steer_the_open_one`).
                         for (axis, component) in mm.iter_mut().enumerate() {
                             let over = crate::props::FieldNumber::bare(*component);
-                            let widget = ui.add(number_field(component, 0.5, over));
+                            let widget = ui.add(number_field(
+                                component,
+                                crate::forms::FieldWriting::millimetres(),
+                                over,
+                            ));
                             let slot = SlotId::Origin(Axis3::ALL[axis]);
                             drag_gesture_ops(
                                 &widget,
@@ -4343,7 +4578,12 @@ mod field_tests {
                 *rect = match built {
                     Built::Door => {
                         let over = crate::props::FieldNumber::bare(*value);
-                        ui.add(number_field(value, 0.5, over)).rect
+                        ui.add(number_field(
+                            value,
+                            crate::forms::FieldWriting::millimetres(),
+                            over,
+                        ))
+                        .rect
                     }
                     Built::Bare => ui.add(egui::DragValue::new(value).speed(0.5)).rect,
                     Built::Named => {
@@ -4439,6 +4679,42 @@ mod field_tests {
                  {} — the text it showed was not the value it held",
                 field.value
             );
+        }
+    }
+
+    /// **A drag moves a field by a share of the value it started on, and
+    /// lands on round numbers of the unit**: a hundred points right
+    /// double it whatever its size, ten add a tenth of it, and back to where it started is the
+    /// value it had. Red at a fixed rate, where 3 would read 53.
+    #[test]
+    fn a_drag_moves_a_field_by_a_share_of_its_value() {
+        for (start, ten, hundred) in [
+            (3.0, 3.3, 6.0),
+            (80.0, 88.0, 160.0),
+            (0.3, 0.33, 0.6),
+            (-80.0, -72.0, 0.0),
+            (2000.0, 2200.0, 4000.0),
+        ] {
+            for (points, want) in [(10.0, ten), (100.0, hundred), (0.0, start)] {
+                let mut field = Field::new(start);
+                field.frame(Vec::new());
+                let at = field.rect.center();
+                field.frame(vec![
+                    egui::Event::PointerMoved(at),
+                    egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]);
+                // Past the distance that tells a drag from a click, which
+                // the first move that is one carries whole.
+                for by in [50.0, points] {
+                    field.frame(vec![egui::Event::PointerMoved(at + egui::vec2(by, 0.0))]);
+                }
+                assert_eq!(field.value, want, "{start} dragged {points} points");
+            }
         }
     }
 
@@ -6177,8 +6453,8 @@ mod count_site_tests {
     fn assert_steps_by_one(site: &str, (keyboard, dragged): (i64, i64)) {
         assert_eq!(keyboard, 1, "{site}: one arrow key is one more");
         assert!(
-            (10..=30).contains(&dragged),
-            "{site}: a twenty-point drag moves the count about twenty, not two: {dragged}"
+            (1..=3).contains(&dragged),
+            "{site}: a twenty-point drag moves a small count about two, not twenty: {dragged}"
         );
     }
 
