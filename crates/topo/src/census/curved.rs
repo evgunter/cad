@@ -621,8 +621,13 @@ pub(super) fn meet_unlogged<T: geom::StoresFoot>(
     meet_unlogged_past(a, b, None, band).0
 }
 
+/// The ends two spans in one plane share, each on the one and on the
+/// other, and the plane's normal.
+type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
+
 /// [`meet_unlogged`], with whether a refusal stands: it does unless the
-/// two spans stand apart past the ends `ends` they share, everywhere
+/// two spans, in the plane of the normal beside `ends`, stand apart past
+/// the ends `ends` they share, everywhere
 /// where they share none ([`geom_brep::curve_pair::apart_past_ends`],
 /// not asked where `ends` is `None`). Its escalations are on the log only
 /// where it does: a reader whose corner arm reads a shared end (tier 3's
@@ -635,7 +640,7 @@ pub(super) fn meet_unlogged<T: geom::StoresFoot>(
 pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    ends: Option<&[(SpanEnd, SpanEnd)]>,
+    ends: Option<SharedEnds<'_, T>>,
     band: Band,
 ) -> (Result<Meetings<T>, MeetRefusal<T>>, bool) {
     use geom_brep::curve_pair::apart_past_ends;
@@ -643,8 +648,8 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
         "F54",
         || {
             let met = geom_brep::curve_pair::meet(a, b, band);
-            let unread =
-                met.is_err() && !ends.is_some_and(|ends| apart_past_ends(a, b, ends, band));
+            let unread = met.is_err()
+                && !ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
             (met, unread)
         },
         |&(_, unread)| unread,

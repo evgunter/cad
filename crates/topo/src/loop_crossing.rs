@@ -321,8 +321,12 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             return None;
         }
         let ends = a.shared_ends(b);
-        let (met, unread) =
-            crate::census::meet_unlogged_past(&a.span, &b.span, Some(&ends), self.band);
+        let (met, unread) = crate::census::meet_unlogged_past(
+            &a.span,
+            &b.span,
+            Some((&ends, self.normal)),
+            self.band,
+        );
         if let (true, Err(refusal)) = (unread, &met) {
             let cells = [Cell::Edge(a.edge), Cell::Edge(b.edge)];
             let named = format_args!("loop edges {:?} and {:?}", a.edge, b.edge);

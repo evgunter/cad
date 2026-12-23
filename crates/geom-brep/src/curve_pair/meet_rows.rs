@@ -3642,14 +3642,21 @@ fn a_segment_across_both_branches_of_an_ellipse_is_never_read_as_one_meeting() {
 fn two_spans_stand_apart_past_a_shared_end() {
     use super::SpanEnd::{Start, Stop};
     use super::apart_past_ends;
+    let normal = Vec3::new(0.0, 0.0, 1.0);
     let ellipse = |y: f64, a: f64, b: f64| flat_ellipse([0.0, y], [1.0, 0.0], a, b);
     let circle = |y: f64, r: f64| circle([0.0, y, 0.0], [0.0, 0.0, 1.0], r);
     let read = |a: &Carried, b: &Carried| {
         let (a, b) = (Span::new(&a.0, a.1), Span::new(&b.0, b.1));
         assert!(meet(&a, &b, band()).is_err(), "in band somewhere");
-        assert!(!apart_past_ends(&a, &b, &[], band()), "no end named");
-        let past = apart_past_ends(&a, &b, &[(Start, Start)], band());
-        assert_eq!(past, apart_past_ends(&b, &a, &[(Start, Start)], band()));
+        assert!(
+            !apart_past_ends(&a, &b, &[], normal, band()),
+            "no end named"
+        );
+        let past = apart_past_ends(&a, &b, &[(Start, Start)], normal, band());
+        assert_eq!(
+            past,
+            apart_past_ends(&b, &a, &[(Start, Start)], normal, band())
+        );
         past
     };
 
@@ -3683,8 +3690,29 @@ fn two_spans_stand_apart_past_a_shared_end() {
             Span::new(&round.0, round.1),
             Span::new(&chord, (0.0, (q - p).norm())),
         );
-        apart_past_ends(&a, &b, &[(Start, Start), (Stop, Stop)], band())
+        apart_past_ends(&a, &b, &[(Start, Start), (Stop, Stop)], normal, band())
     };
     assert!(lune(1e-3), "a lune wider than the band");
     assert!(!lune(1e-4), "one in band throughout");
+
+    // The `x` axis from the origin, and a circle that leaves it there,
+    // rises `deep` over it and crosses back before the cut. No share of
+    // that stretch is two escalations off either way.
+    let lobe = |deep: f64| {
+        let x = (2.0 * deep).sqrt();
+        let round = circle(deep - 1.0, 1.0);
+        let round = (Curve3::clone(&round), (PI / 2.0 + x - 0.5, PI / 2.0 + x));
+        let p = round.0.eval(round.1.1);
+        let axis = line([p.x, p.y, 0.0], [1.0, 0.0, 0.0]);
+        let (a, b) = (Span::new(&round.0, round.1), Span::new(&axis, (0.0, 0.5)));
+        let past = apart_past_ends(&a, &b, &[(Stop, Start)], normal, band());
+        assert_eq!(
+            past,
+            apart_past_ends(&b, &a, &[(Start, Stop)], normal, band())
+        );
+        past
+    };
+    let e = band().escalate();
+    assert!(lobe(0.3 * e), "a crossing back less than the band deep");
+    assert!(!lobe(1.7 * e), "one past the band, seen by no cut");
 }

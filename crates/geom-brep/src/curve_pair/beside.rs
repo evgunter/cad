@@ -17,6 +17,16 @@
 //! apart. So how far the end's stretch runs is read off the two carriers,
 //! and no length is chosen for it. The second escalation at a cut is what
 //! a piece beside it has to spare, so the walk ends there.
+//!
+//! **Nothing crosses inside the end's stretch.** The shares are nine
+//! points of it, and a cut asks for two escalations, so they alone would
+//! not show an edge that crosses the other, leaves the band and comes back
+//! before the cut. So the stretch is the end's only where the first span
+//! is shown to keep to one side of the second all along it, never past it
+//! by the escalation on the other ([`keeps_a_side`]). The two leave it at
+//! the cut, two escalations off, on that side. What it still allows is a
+//! pass over the second span less than the escalation deep, and a return
+//! into the band on the side it left on, neither a crossing by the band.
 
 use geom_core::bisect::{Step, bisect, reach};
 use geom_core::k_stats::{Ended, read_in_turn};
@@ -30,11 +40,13 @@ use crate::half_angle::SPLITS;
 /// beside the ends they share** (module docs), `ends` naming each shared
 /// end on `a` and on `b`. `false` where that is not shown: a stretch in
 /// band away from every shared end, one that runs from one shared end to
-/// another, or a walk past its budget.
+/// another, one whose side is not kept, or a walk past its budget. The
+/// spans lie in one plane, of normal `normal`.
 pub fn apart_past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     ends: &[(SpanEnd, SpanEnd)],
+    normal: Vec3<T>,
     band: Band,
 ) -> bool {
     let e = band.escalate_width().at::<T>();
@@ -52,8 +64,14 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
             (Some(t), [at_l, at_r]) => {
                 Step::Halve([((l, t), [at_l, false]), ((t, r), [false, at_r])])
             }
-            (None, [true, false] | [false, true]) => Step::Settled,
-            (None, [true, true] | [false, false]) => Step::Stop(()),
+            (None, [true, false] | [false, true])
+                if [normal, -normal]
+                    .into_iter()
+                    .any(|up| keeps_a_side(a, (l, r), b, up, band)) =>
+            {
+                Step::Settled
+            }
+            (None, _) => Step::Stop(()),
         }
     });
     matches!(walk, Ok(None))
@@ -114,6 +132,17 @@ impl<T: geom::StoresFoot> Piece<T> {
         }
     }
 
+    /// The least metres `self` stands over `other` along the unit `up`:
+    /// between their nearest ends, less what each falls toward the other
+    /// from its chord ([`Bend::fall`]).
+    fn over(&self, other: &Self, up: Vec3<T>) -> T {
+        let [p, q] = self.ends.map(|x| {
+            let [c, d] = other.ends.map(|y| (x - y).dot(up));
+            c.min(d)
+        });
+        p.min(q) - self.bend.fall(up) - other.bend.fall(-up)
+    }
+
     /// Whether no point of `self` is within the band of one of `other`:
     /// the balls about their middles are clear, or the two lie on either
     /// side of a slab. The slab's normal is the way between the middles
@@ -128,25 +157,14 @@ impl<T: geom::StoresFoot> Piece<T> {
             let chord = square_to.ends[1] - square_to.ends[0];
             let across = way - chord * (way.dot(chord) / chord.norm_squared());
             let normal = across.normalize();
-            let [p, q] = self.ends.map(|x| {
-                let [c, d] = other.ends.map(|y| (x - y).dot(normal));
-                c.min(d)
-            });
-            p.min(q) - self.bend.fall(normal) - other.bend.fall(-normal)
+            self.over(other, normal)
         };
         let gaps: [(_, &dyn Fn() -> T); 3] = [
             ("curve_pair_beside_balls", &balls),
             ("curve_pair_beside_slab", &|| slab(self)),
             ("curve_pair_beside_slab", &|| slab(other)),
         ];
-        let read = read_in_turn("curve_pair_beside_clear", gaps, |(name, gap)| {
-            let read = decide_positive(name, Margin::of(gap()), band);
-            Ok::<_, core::convert::Infallible>(read.map(|_| Sign::Positive).map_err(|cause| {
-                let ending = cause.into();
-                Ended { ending, report: () }
-            }))
-        });
-        matches!(read, Ok(Ok(_)))
+        any_past("curve_pair_beside_clear", gaps, band)
     }
 }
 
@@ -167,4 +185,66 @@ fn clear_of<T: geom::StoresFoot>(piece: &Piece<T>, b: &Span<'_, T>, band: Band) 
         }
     });
     matches!(walk, Ok(None))
+}
+
+/// **Whether the run `run` of `a` keeps to one side of `b`**, the one `b`
+/// has on its left about `up`: no point of it is past `b` on the other by
+/// the band's escalation, read against every part of `b` within two
+/// escalations of it. The run starts or ends on `b`, so one that reached
+/// farther past `b` would first have passed through that reach. Each piece
+/// is halved until neither it nor the part of `b` bends by more than a
+/// quarter of the escalation.
+fn keeps_a_side<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    run: (T, T),
+    b: &Span<'_, T>,
+    up: Vec3<T>,
+    band: Band,
+) -> bool {
+    let e = band.escalate_width().at::<T>();
+    let bends = |piece: &Piece<T>, up| {
+        let fall = piece.bend.fall(up).max(piece.bend.fall(-up));
+        halves(fall, e * T::from_f64(0.25))
+    };
+    let half = |(l, r): (T, T)| {
+        let m = geom::mid_param(l, r);
+        [(l, m), (m, r)]
+    };
+    let walk = bisect([(run, b.params())], |(on_a, on_b)| {
+        let (piece, part) = (Piece::new(a, on_a), Piece::new(b, on_b));
+        let left = up.cross(part.ends[1] - part.ends[0]).normalize();
+        let far = || (piece.middle - part.middle).norm() - piece.reach - part.reach - e;
+        let side = || piece.over(&part, left) + e + e;
+        let gaps: [(_, &dyn Fn() -> T); 2] = [
+            ("curve_pair_beside_far", &far),
+            ("curve_pair_beside_side", &side),
+        ];
+        if any_past("curve_pair_beside_kept", gaps, band) {
+            Step::Settled
+        } else if halves(part.reach, piece.reach) {
+            Step::Halve(half(on_b).map(|on_b| (on_a, on_b)))
+        } else if bends(&piece, left) || bends(&part, left) || halves(piece.reach, e) {
+            Step::Halve(half(on_a).map(|on_a| (on_a, on_b)))
+        } else {
+            Step::Stop(())
+        }
+    });
+    matches!(walk, Ok(None))
+}
+
+/// Whether some of `gaps` reads past the band, asked in turn as the one
+/// question `name`.
+fn any_past<T: geom::StoresFoot, const N: usize>(
+    name: &'static str,
+    gaps: [(&'static str, &dyn Fn() -> T); N],
+    band: Band,
+) -> bool {
+    let read = read_in_turn(name, gaps, |(name, gap)| {
+        let read = decide_positive(name, Margin::of(gap()), band);
+        Ok::<_, core::convert::Infallible>(read.map(|()| Sign::Positive).map_err(|cause| {
+            let ending = cause.into();
+            Ended { ending, report: () }
+        }))
+    });
+    matches!(read, Ok(Ok(_)))
 }
