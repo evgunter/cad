@@ -66,3 +66,74 @@ until this item narrows the parameter.
 **Witnesses, pinned (PR 9159).** The two rows above pin this refusal at ε
 1e-12 at `Interval` (`split_section_rings::the_anchors_interval_loss`),
 and red if the split builds there. Un-pin them when this item lands.
+
+## A third witness: the lens sliver's section edge, on the wall, its enclosure wide at 1e-12 (2026-12-22)
+
+Traced by EMBEDCORNER's lane `embedcorner/lens-1e12` for
+`work/embedcorner/main-red-the-lens-slivers-interval-row-is-red-at-1e-12-since-it-landed.md`.
+`a_sliver_whose_wall_closes_a_lens_at_one_vertex::at_interval`
+(`crates/topo/tests/a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs`)
+splits the seamless drum (radius 0.53) by a plane leaning 0.2 rad off
+its axis. At ε 1e-12, turned 0.7 rad about `(1, 2, 3)` and mirrored, the
+minted section ellipse (wall `1v3` ∩ split plane, arc-held, `ξ` held) is
+refused at `carrier_on_surface_1`: turned at sample 6, `±1.178e-12`,
+its first refused sample; mirrored at sample 0, `±1.274e-12`, its first
+sampled, though its samples run to `±2.72e-12` (sample 6), so its
+refusal starts near ε 2.7e-12. The residual is honest: every
+sample's enclosure is centred within `2e-16` of zero, and the `f64` row
+certifies its own carrier in every pose. Only the enclosure is wide. Measured in the
+turned pose:
+
+| step | width |
+|---|---|
+| plane normal, wall axis (the turn's rounding) | `1e-15`–`6e-15` |
+| `tilted_section_major`'s frame `u, v, w` (normalised over a tilt sine of 0.2) | `3e-14`–`9.8e-14` |
+| `ξ`, then the held anchor | `6.5e-13`, then `1.0e-13`–`1.3e-13` |
+| the span's ends `t₀`, `t₁` read off the anchored ellipse | `7.0e-13` |
+| sample 6's station `t₀ + (t₁ − t₀)·¾` (`t₀` read twice) | `1.75e-12` |
+| the sample point | up to `1.3e-12` |
+| its residual on the wall | `2.36e-12` (`±1.18e-12`; band zero `1e-12`) |
+
+As built, where the axis is exact, `t₀` is `2.2e-14` wide and the
+residuals reach `±2.3e-14`; a hundred units out, `t₀` is `1.12e-13`
+wide and the residuals reach `±1.14e-13`, both far inside the band. At ε ≥ 1e-9 the same two
+poses certify the edge and refuse later, at `split_ring_path_turn`
+(`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`),
+so neither builds at `Interval` at any ε.
+
+**Two narrowings measured (local, MEASUREMENT ONLY branches, never
+merged):**
+- The major direction taken from the centred-form frame
+  (`Real::square_frame(n, a × n)`, `u = −v`;
+  `embedcorner/lens-1e12-measure-frame`): the turned anchor falls to
+  `5.8e-14`, `t₀` to `3.7e-13`, the worst residual to `6.4e-13`, and the
+  turned pose reaches `split_ring_path_turn`. The mirrored pose still
+  refuses (`±1.05e-12`, sample 5): its anchor is `7e-14`, but its `t₀` is
+  `5.8e-13`, the read parameter about eight times the anchor's width.
+  That step is still the one this item names unmeasured.
+- The description's residual samples read at point stations, the `f64`
+  station entered as the point it is (as `certify::held_station` does
+  for a stated image; `embedcorner/lens-1e12-measure-point`): every
+  sampled residual is at most `4.3e-13` in both poses, and the turned pose
+  reaches `split_ring_path_turn`. The mirrored pose then refuses its
+  midpoint witness (`WitnessSurfaceResidual`, `±1.34e-12`), which reads
+  the carrier at `mid_param(t₀, t₁)` of the wide ends.
+
+Each pose's refusal ends when this item narrows the read parameter,
+or the ends' width stops reaching the residual checks. The mirrored pose
+carries a second width past the band from the same parameter, on the
+split plane `4v1`: with the wall's residuals read narrow (a MEASUREMENT
+ONLY variant in the review of PR 9811) it refuses there,
+`carrier_on_surface_2`, sample 2, `±1.02e-12`; narrowing the wall's
+check alone does not close it.
+
+**Witness, pinned (PR 9811).** That row requires this refusal, turned
+and mirrored at `Interval` at ε 1e-12 exactly, on an enclosure that
+holds zero and is no terminal sliver, and reds when either pose builds
+or refuses otherwise there (`pinned`, `requires_the_pinned_refusal` and
+`the_sections_interval_width` in the same test file); at every other ε
+it reads the shared fixture's `sliver`
+(`crates/topo/src/lens_fixture.rs`, `topo::test_support::lens`), which
+excuses `split_ring_path_turn` alone. Remove the pin when this item
+lands: those items and `enclosure` and `CONIC` go from the test file,
+and the fixture is untouched.
