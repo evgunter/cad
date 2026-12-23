@@ -634,28 +634,21 @@ fn a_point_told_is_three_figures_and_types_back_to_the_size_tried() {
     assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
-/// How many sizes the door built for a refusal, and whether the
-/// refusal is a cross-chain one: `None` for a refusal that is not the
-/// clearance screen's.
-fn searched(e: &NodeError) -> Option<(usize, bool)> {
+/// How many sizes the door built for a refusal: `None` for a refusal
+/// that is not the clearance screen's.
+fn searched(e: &NodeError) -> Option<usize> {
     match &e.kind {
         editor_core::NodeErrorKind::Blend {
-            error:
-                sweep::blend::BlendError::FaceClearanceUncertified {
-                    fit: Some(fit),
-                    cross_chain,
-                    ..
-                },
+            error: sweep::blend::BlendError::FaceClearanceUncertified { fit: Some(fit), .. },
             ..
-        } => Some((fit.tries(), *cross_chain)),
+        } => Some(fit.tries()),
         _ => None,
     }
 }
 
 /// **Claim 5, the cost of a refusal, counted**: a refusal builds at most
 /// [`sweep::blend::build::MOST_TRIES`] sizes in the requested one's
-/// place, and none where it can state no number (a cross-chain
-/// refusal, whose lever is the split). Counted, not timed: the door's
+/// place, and every clearance refusal searches. Counted, not timed: the door's
 /// own tally of what it built, on the holed corner plate and a plain
 /// one, every edge alone and every pair.
 #[test]
@@ -675,7 +668,7 @@ fn a_refusal_builds_at_most_the_stated_number_of_sizes() {
                     let Some((_, e)) = refused(&s, request, size, chamfer) else {
                         continue;
                     };
-                    let Some((tries, cross_chain)) = searched(&e) else {
+                    let Some(tries) = searched(&e) else {
                         continue;
                     };
                     searched_any += usize::from(tries > 0);
@@ -684,10 +677,10 @@ fn a_refusal_builds_at_most_the_stated_number_of_sizes() {
                             "{tag}#{i} {size} mm chamfer={chamfer}: {tries} sizes built"
                         ));
                     }
-                    if cross_chain && tries > 0 {
+                    if tries == 0 {
                         broken.push(format!(
-                            "{tag}#{i} {size} mm chamfer={chamfer}: a cross-chain refusal, \
-                             which states no size, built {tries}"
+                            "{tag}#{i} {size} mm chamfer={chamfer}: a clearance refusal looked \
+                             for no size that builds"
                         ));
                     }
                 }

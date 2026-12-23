@@ -213,13 +213,14 @@ fn p2_one_call_and_sequential_carry_the_same_face_shapes() {
 /// actually says** — FLIPPED in the fix pass from the absence pin the
 /// review filed (the reviewer measured that no refusal named the
 /// sequential recourse; the fix made a CROSS-CHAIN clearance refusal
-/// name and mean it — `FILLET3_CLEARANCE_SPLIT_RECOURSE`, executed
-/// followably in `blend_tworims`). On THIS fixture the first refusal
+/// name and mean it where the split builds —
+/// `FILLET3_CLEARANCE_SPLIT_RECOURSE`, executed followably in
+/// `blend_tworims`). On THIS fixture the first refusal
 /// up the radius scan is the spine fold, which is not splittable and
 /// must NOT name the split — one call and the sequential composition
-/// refuse identically, and the probe pins that agreement; any
-/// cross-chain clearance refusal met on the way must carry the split
-/// sentence.
+/// refuse identically, and the probe pins that agreement; a clearance
+/// refusal met on the way may carry the split sentence only where it is
+/// cross-chain.
 #[test]
 fn p3_the_boundary_refusal_names_the_split_exactly_when_it_is_splittable() {
     let (src, rims) = vase();
@@ -273,10 +274,9 @@ fn p3_the_boundary_refusal_names_the_split_exactly_when_it_is_splittable() {
     match &err.error {
         BlendError::FaceClearanceUncertified { cross_chain, .. } => {
             let text = err.render(pncad::geom_brep::recourse::Reading::Build);
-            assert_eq!(
-                *cross_chain,
-                text.to_lowercase().contains("sequential"),
-                "a clearance refusal names the split exactly when it is cross-chain: {text}"
+            assert!(
+                *cross_chain || !text.to_lowercase().contains("sequential"),
+                "only a cross-chain clearance refusal may name the split: {text}"
             );
         }
         other => {

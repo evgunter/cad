@@ -192,9 +192,14 @@ fn shown_at_the_door<T: Decide + Bounds + topo::AtRestPolicy>(
                 error,
                 certified_lo(size),
                 |order| {
-                    geom_core::k_stats::trial(&[TRIAL_APART, u64::from(order == Order::Asked)], || {
-                        one_after_another(body, meets, order, |body, meets| run(body, meets, size))
-                    })
+                    geom_core::k_stats::trial(
+                        &[TRIAL_APART, u64::from(order == Order::Asked)],
+                        || {
+                            one_after_another(body, meets, order, |body, meets| {
+                                run(body, meets, size)
+                            })
+                        },
+                    )
                 },
                 |tried| {
                     geom_core::k_stats::trial(&[TRIAL, tried.metres().to_bits()], || {
@@ -925,9 +930,11 @@ mod tests {
 
     use super::super::BlendError;
     use super::super::admit::{AdmittedOpen, CornerFaces, CornerLinks, OpenBand};
-    use super::super::chain::{Chain, ChainClosure, Link};
+    use super::super::chain::{Chain, ChainClosure, Link, Meet};
+    use super::{ThreeFigures, parts};
     use crate::test_support::{L, all_links, cube};
     use geom_brep::Convexity;
+    use topo::EdgeKey;
 
     /// An empty fan is the corruption refusal; a stale key's `None`
     /// stays one; a live fan passes through untouched.
@@ -936,6 +943,72 @@ mod tests {
         assert_eq!(super::fan_at::<u8>(Some(vec![])), None);
         assert_eq!(super::fan_at::<u8>(None), None);
         assert_eq!(super::fan_at(Some(vec![3u8, 1])), Some(vec![3, 1]));
+    }
+
+    /// **A size tried is the number it is told as**: over the decades a
+    /// blend is made in, three figures rounded down, at `f64` the double
+    /// the decimal reads as, and inside the enclosure tried at
+    /// `Interval`.
+    #[test]
+    fn a_size_tried_is_the_double_its_decimal_reads_as() {
+        for (x, decimal) in [
+            (0.024_999_99, "0.0249"),
+            (0.0215, "0.0215"),
+            (0.005_999_99, "0.00599"),
+            (0.06, "0.06"),
+            (0.7, "0.7"),
+            (1.0, "1"),
+            (0.999_9, "0.999"),
+            (1.536_9e-7, "1.53e-7"),
+            (123_456.0, "123000"),
+            (0.1 + 0.2, "0.3"),
+        ] {
+            let size = ThreeFigures::down(x).expect("a length");
+            let read: f64 = decimal.parse().expect("a decimal");
+            assert_eq!(size.metres().to_bits(), read.to_bits(), "{x} as {decimal}");
+            let ends = geom_core::Bounds::ends(size.at::<geom_core::Interval>())
+                .expect("the enclosure certifies");
+            assert!(ends.lo() <= read && read <= ends.hi(), "{x}: {ends:?}");
+        }
+        for none in [0.0, -1.0, f64::NAN, f64::INFINITY, 1e-300, 1e300] {
+            assert_eq!(ThreeFigures::down(none), None, "{none}");
+        }
+    }
+
+    /// **A request parts where its edges share no vertex, and nowhere
+    /// else**: a cube's twelve edges are one part, two that a third joins
+    /// are one however they are listed, and two opposite are two, in the
+    /// order asked.
+    #[test]
+    fn a_request_parts_only_where_no_vertex_is_shared() {
+        let body = cube::<f64>(L, Tol::witness());
+        let all: Vec<EdgeKey> = body.edges().map(|(e, _)| e).collect();
+        let meets = |edges: &[EdgeKey]| Meet::edges(edges.iter().copied());
+        assert_eq!(parts(&body, &meets(&all)).expect("parts").len(), 1);
+        let ends = |e| body.edge_vertices(e).expect("an edge's ends");
+        let shares = |a, b| {
+            let ((a0, a1), (b0, b1)) = (ends(a), ends(b));
+            a0 == b0 || a0 == b1 || a1 == b0 || a1 == b1
+        };
+        let a = all[0];
+        let far = *all
+            .iter()
+            .find(|&&e| {
+                e != a && !shares(a, e) && all.iter().any(|&j| shares(j, a) && shares(j, e))
+            })
+            .expect("an edge one away");
+        let joining = *all
+            .iter()
+            .find(|&&j| j != a && j != far && shares(j, a) && shares(j, far))
+            .expect("the edge between");
+        assert_eq!(
+            parts(&body, &meets(&[far, a])),
+            Some(vec![vec![far], vec![a]])
+        );
+        assert_eq!(
+            parts(&body, &meets(&[far, a, joining])).map(|p| p.len()),
+            Some(1)
+        );
     }
 
     /// One open chain per link, so the door has something to admit.

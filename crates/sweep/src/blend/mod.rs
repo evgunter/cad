@@ -2548,7 +2548,9 @@ impl Tell for ClearanceHeadline {
     fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let fit = &self.fit;
         match &fit.measured {
-            None => f.write_str("the material the blend removes reaches a boundary of this face")?,
+            None => {
+                f.write_str("the material the blend removes reaches a boundary of this face")?
+            }
             Some((setback_beside_room, room_kind)) => {
                 let (setback, room) = (setback_beside_room.first(), setback_beside_room.second());
                 let (setback, room) = (setback.told_in(notation), room.told_in(notation));
@@ -2572,7 +2574,10 @@ impl Tell for ClearanceHeadline {
                             )?;
                         }
                     }
-                    None => write!(f, "the {setback} setback does not fit in the {room} {words}")?,
+                    None => write!(
+                        f,
+                        "the {setback} setback does not fit in the {room} {words}"
+                    )?,
                 }
             }
         }
@@ -3302,7 +3307,7 @@ mod recourse_tests {
     /// A variant whose sentence is chosen by a payload field appears
     /// once per choice: `UnbuiltEnd` once per tag (the run-out with and
     /// without its odd edge),
-    /// `FaceClearanceUncertified` per `cross_chain`, `RingClearance` per
+    /// `FaceClearanceUncertified` per what its door found, `RingClearance` per
     /// `chain`, `BodyNotIntact` per [`Breach`], and `Escalated` once per
     /// [`BlendDecision`], from the closed set itself.
     fn seeds() -> Vec<BlendError> {
@@ -3371,9 +3376,37 @@ mod recourse_tests {
                         super::Room::BetweenEdges,
                     )),
                     share: None,
-                    search: None,
+                    search: Some(super::build::Search::stated(true, None)),
                 })),
                 cross_chain: true,
+            },
+            BlendError::FaceClearanceUncertified {
+                face: FaceKey::default(),
+                margin: decided(
+                    crate::blend::BlendDecision::FaceClearance,
+                    -1e-3,
+                    Sign::Negative,
+                ),
+                gap: MarginDiag::value(0.2),
+                fit: Some(Box::new(super::ClearanceFit {
+                    size: None,
+                    measured: Some((
+                        Told::computed(&0.25, Dimension::Length)
+                            .beside(&Told::computed(&0.2, Dimension::Length)),
+                        super::Room::BetweenEdges,
+                    )),
+                    share: None,
+                    search: Some(super::build::Search::stated(
+                        false,
+                        Some((
+                            0.05,
+                            Some(UnbuiltEnd::Seam {
+                                vertex: VertexKey::default(),
+                            }),
+                        )),
+                    )),
+                })),
+                cross_chain: false,
             },
             BlendError::FaceClearance {
                 at: EntityId::Face(FaceKey::default()),

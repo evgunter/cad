@@ -893,12 +893,13 @@ impl ClearanceScreen {
     /// tie, carrying that share. A pair with no room at all states none
     /// and binds before any that does.
     fn binding(&mut self) -> Option<BlendError> {
-        let (mut failure, share) = core::mem::take(&mut self.failed)
-            .into_iter()
-            .reduce(|held, next| {
-                // `None` sorts below every share.
-                if next.1 < held.1 { next } else { held }
-            })?;
+        let (mut failure, share) =
+            core::mem::take(&mut self.failed)
+                .into_iter()
+                .reduce(|held, next| {
+                    // `None` sorts below every share.
+                    if next.1 < held.1 { next } else { held }
+                })?;
         if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = &mut failure {
             fit.share = share;
         }
