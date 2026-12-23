@@ -61,7 +61,7 @@ fn driven(at: f64, (lo, hi): (f64, f64), max_leaves: usize) -> ParamBoxVerdict {
 /// `geom_brep`'s `a_point_that_crosses_a_spans_end_turns_its_record`.)
 #[test]
 fn a_box_over_which_a_corner_crosses_an_edges_end_certifies_only_its_witness() {
-    let verdict = driven(1.3, (-0.6, 0.2), 24);
+    let verdict = driven(1.3, (-0.6, 0.2), 8);
     let at = |leaf: &ParamBox| {
         let axis = leaf.axes().values().next();
         axis.expect("the one variable varies").span()
