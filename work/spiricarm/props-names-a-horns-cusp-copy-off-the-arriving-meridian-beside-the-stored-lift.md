@@ -2,11 +2,14 @@
 id: props-names-a-horns-cusp-copy-off-the-arriving-meridian-beside-the-stored-lift
 kind: issue
 title: props names which copy of a horn's cusp a loop passes off the arriving meridian's direction, beside the stored lift that holds it
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-23
 priority: P1
 cost: M
 refs: [the-mesh-names-a-horns-cusp-copy-off-a-chord-point-beside-the-stored-lift]
+pr: 9949
+branch: spiricarm/horn-cusp-copy-from-lift
 ---
 
 
@@ -77,3 +80,59 @@ ways to plumb that one answer, and the implementer picks between them.
 Option 3 would close the row as not a defect, and both the filing lane
 and the reviewer read the two readings as a second derivation, so it
 is not taken.
+
+## Closed (2026-12-23)
+
+Topo hands props the stored lift, and props reads the copy off it by the
+rule the joint was decided by (option 1's plumbing):
+
+- `geom_brep::props::LoopEdge` carries `lifted: Option<LiftedEnd<T>>`:
+  `v` where the face's stored lift leaves the edge, and `v` at the tip
+  of the one spur the chart image dropped after it. `topo::props`'
+  flattening states it on a spindle sheet's face (`run_edges`, through
+  `pcurves::lifted_images`; `image_with_tips` adds the spur tip). A
+  hand-built loop states it with `LoopEdge::lifted_at`, or a sheet loop
+  that passes an apex refuses `PropsError::Defect` (no fallback).
+- The copy rule has one home, `geom_brep::chart_singularity::sheet_apex_copy`
+  (`pcurve_sheet_apex_copy`): topo's `apex_side` and props'
+  `lifted_copy` both call it.
+- `sheet_apex_jumps` reads the arriving meridian's lifted `v` at the
+  junction, so `TorusPiece::rising` is gone. `sheet_tip_closure` reads
+  the dropped spur's tip `v`, so the face's side no longer picks the
+  copy there.
+- Because the tip's copy is no longer read off the side, a needle cap's
+  boundary now encodes its side (`Encoded`, matching its bit) where it
+  read `Unencoded`: `the_football_revolves`'
+  `a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it`
+  expects it now, from above and from below. Check 6 now compares a
+  needle cap's bit against that encoding, and no body reaches it with
+  the two apart: the cap's bit flipped, its stored rows no longer
+  close in its chart and the pcurve tier refuses it first
+  (`LoopNotClosed`), which the side row pins.
+- The spur's tip is read off the detection that drops the tips
+  (`surface_boundary::spurs`). Where the image dropped more than one
+  tip after an edge, or the lift names none at its one, the edge
+  carries no lift, so the tip closure refuses `Defect` (an unread
+  lift) rather than reading the loop as winding the chart. A sheet loop
+  whose walk does not close refuses `LoopEdgesError::Corrupt` in the
+  flattening, before the lift's read, which panics there.
+
+Pinned by `crates/sweep/tests/a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs`:
+the needle and the lower needle, full and part way, and the
+conical-ended football, read at `f64` and at `Interval`. Flipping the
+stored lift's copy moves every needle reading, an unread lift refuses,
+and neither touches the football's band. The bodies' volumes are the
+ones `the_football_revolves` and `a_conical_ended_football_revolves`
+already measure. Code mutants flipping the copy in each reader turn
+those rows red (the part-way lune for the jumps, the needle tip, the
+lower needle and the side row for the tip closure).
+
+Sweep (readers that pick a copy of a sheet apex): `sheet_apex_jumps`,
+`sheet_tip_closure` fixed; `pcurves::decision::apex_side` is the
+decision, now on the shared rule; the mesh's reader went in PR 8837;
+`chart_singularity::loop_holds_on_left` reads which copy a winding loop
+holds of a point off its boundary, which no lift names (a valid body
+holds no cusp inside a face); `clearance::singular_lines`,
+`Chart::poles` and validate's apex groupings list both copies and pick
+none.
+
