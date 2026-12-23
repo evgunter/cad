@@ -70,7 +70,7 @@ fn carve(name: &str, body: &Body<f64>, rims: &[Vec<EdgeKey>], r: f64) -> (f64, B
     validate_geometric(&out.body, tol())
         .unwrap_or_else(|e| panic!("{name} is tier-3 valid, got {e:?}"));
     let after = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

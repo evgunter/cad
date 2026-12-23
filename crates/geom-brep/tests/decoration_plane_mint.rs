@@ -59,7 +59,10 @@ fn reference() -> geom_core::Vec3<Interval> {
 #[test]
 fn a_certified_loop_mints_its_plane() {
     let healthy = Interval::from_bounds(1.0, 1.0).sqrt();
-    assert_eq!(healthy.certified_bracket(), Some((1.0, 1.0)));
+    assert_eq!(
+        healthy.certified_bracket().map(geom_core::Ends::pair),
+        Some((1.0, 1.0))
+    );
     newell_plane(&loop_with(healthy), reference(), band())
         .expect("a certified planar loop must mint");
 }

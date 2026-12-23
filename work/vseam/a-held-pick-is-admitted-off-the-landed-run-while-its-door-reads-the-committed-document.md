@@ -6,7 +6,7 @@ status: open
 opened: 2026-09-28
 priority: P3
 cost: E
-refs: [the-mirror-class-is-unswept-outside-the-properties-pane, a-creation-forms-held-pick-survives-a-document-swap, a-panels-gate-reads-the-previewed-document-while-its-door-reads-the-committed-one]
+refs: [a-creation-forms-held-pick-survives-a-document-swap, a-panels-gate-reads-the-previewed-document-while-its-door-reads-the-committed-one]
 ---
 
 

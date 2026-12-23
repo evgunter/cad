@@ -11,7 +11,8 @@ use geom::curves::one_foot::{HeldEnd, Settled};
 use geom::{Curve3, NurbsCurve3, StoresFoot};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::{ParamSymbol, SymCounts, with_session_retry};
-use geom_core::{Band, Bounds as _, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules};
 
 use super::{Hit, MeetFault, MeetRefusal, Meetings, Sense, Span, SpanEnd, meet};
 
