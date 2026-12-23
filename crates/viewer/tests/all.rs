@@ -142,6 +142,8 @@ mod index_memo;
 mod input_mapping;
 #[path = "instance_authoring.rs"]
 mod instance_authoring;
+#[path = "keyboard_menu.rs"]
+mod keyboard_menu;
 #[path = "landing_gathers.rs"]
 mod landing_gathers;
 #[path = "lands_unplaced.rs"]
@@ -211,6 +213,8 @@ mod part_product_carried;
 mod part_product_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
+#[path = "path_steps.rs"]
+mod path_steps;
 #[path = "pattern_member_pick.rs"]
 mod pattern_member_pick;
 #[path = "pick3_acceptance.rs"]
@@ -241,6 +245,8 @@ mod profile_edit;
 mod recipe_graph;
 #[path = "refusal_concision_edits.rs"]
 mod refusal_concision_edits;
+#[path = "review_10080.rs"]
+mod review_10080;
 #[path = "review_6302.rs"]
 mod review_6302;
 #[path = "review_9792.rs"]

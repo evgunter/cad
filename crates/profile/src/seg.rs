@@ -332,7 +332,7 @@ pub(crate) struct Classified<T: Real, S> {
 
 /// Builds and classifies segment `k` of the loop `vertices` /
 /// `segments` ([`build_seg`] with the loop's arity in hand): a loop of
-/// one vertex holding an arc is D1's full turn ([`crate::is_full_turn`]),
+/// one vertex holding an arc is D1's full turn ([`crate::validate::is_full_turn`]),
 /// read by [`full_turn`]; every other segment runs from vertex `k` to
 /// vertex `k + 1 (mod n)` through [`build_seg`] — a one-vertex LINE
 /// included, whose zero chord `vertex_separation` refuses.
@@ -360,7 +360,7 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
 ) -> Result<Seg<T>, SegIssue<T>> {
     let a = vertices[k];
     match segments[k].segment() {
-        Segment::Arc(arc) if crate::is_full_turn(segments) => match consistency {
+        Segment::Arc(arc) if crate::validate::is_full_turn(segments) => match consistency {
             Consistency::Decide => full_turn(a, arc, band, |arc| {
                 check_carrier(arc, a, a, band)?;
                 sweep_range(arc, Range::FullTurn, band)
@@ -2579,6 +2579,44 @@ fn arc_arc<T: Decide>(
     }
 }
 
+/// Whether the two segments of a two-vertex loop lie along each other:
+/// both are arcs, and the second's middle is on the first. An arc and its
+/// chord never do, and a full turn, a loop of its own, is never one of
+/// two.
+///
+/// The gap between two circles grows only away from where they are
+/// nearest, so between two shared corners it is greatest near the
+/// middle, or it runs one way from corner to corner and is within ε
+/// throughout. An arc that goes round the other way has its middle off
+/// the first. Either arc's middle would do: the two stand on one line
+/// through both centres, the chord's bisector.
+///
+/// Whatever the gap does, a definite miss is a point of one arc
+/// definitely apart from the other, so arcs within ε of each other
+/// throughout never read clear.
+///
+/// This is [`touches`] with the span read before the circle: two arcs
+/// round one disc miss by the span at once, whatever their circles read
+/// over a box.
+pub(crate) fn arcs_lie_along<T: Decide>(
+    first: &Seg<T>,
+    second: &Seg<T>,
+    band: Band,
+) -> Result<bool, Escalation> {
+    let (SegKind::Arc(host), SegKind::Arc(arc)) = (&first.kind, &second.kind) else {
+        // They part by the arc's sagitta, which `segment_straightness`
+        // holds past the band.
+        return Ok(false);
+    };
+    let ArcSpan::Chord { apex: middle, .. } = arc.span else {
+        return Ok(false);
+    };
+    let held = joint(arc_span(host, radial_foot(host, middle), band), || {
+        on_carrier(circle_side(host, middle, band))
+    })?;
+    Ok(held.is_some())
+}
+
 /// The two carriers as [`arc_arc`] and [`joint_tangency`] read them.
 /// The margins and the crossings read one [`Circles2`], so each factor
 /// the crossings take is a margin the caller decided.
@@ -2806,7 +2844,11 @@ fn end_touches<T: Decide>(
 /// Whether the point `p` touches the segment `host`: it lies on the
 /// host's carrier (`chord_side`, or `circle_side` for an arc), and the
 /// host's span holds its projection onto that carrier.
-fn touches<T: Decide>(host: &Seg<T>, p: Point2<T>, band: Band) -> Result<bool, Escalation> {
+pub(crate) fn touches<T: Decide>(
+    host: &Seg<T>,
+    p: Point2<T>,
+    band: Band,
+) -> Result<bool, Escalation> {
     touches_from(host, p, carrier_side(host, p, band), band)
 }
 
@@ -2822,18 +2864,25 @@ fn touches_from<T: Decide>(
     side: Result<Sign, Escalation>,
     band: Band,
 ) -> Result<bool, Escalation> {
-    let on = side.map(|side| match side {
-        Sign::Zero => Sign::Positive,
-        Sign::Positive | Sign::Negative => Sign::Negative,
-    });
     let held = || match &host.kind {
         SegKind::Line => line_span(host, p, band),
-        SegKind::Arc(g) => {
-            let foot = g.arc.centre + (p - g.arc.centre) * (g.arc.radius / g.arc.rim(p));
-            arc_span(g, foot, band)
-        }
+        SegKind::Arc(g) => arc_span(g, radial_foot(g, p), band),
     };
-    Ok(joint(on, held)?.is_some())
+    Ok(joint(on_carrier(side), held)?.is_some())
+}
+
+/// A carrier-side reading as [`joint`] takes it: on the carrier is held,
+/// and off it, on either side, missed.
+fn on_carrier(side: Result<Sign, Escalation>) -> Result<Sign, Escalation> {
+    side.map(|side| match side {
+        Sign::Zero => Sign::Positive,
+        Sign::Positive | Sign::Negative => Sign::Negative,
+    })
+}
+
+/// `p`'s radial projection onto an arc's circle.
+fn radial_foot<T: Decide>(g: &ArcGeom<T>, p: Point2<T>) -> Point2<T> {
+    g.arc.centre + (p - g.arc.centre) * (g.arc.radius / g.arc.rim(p))
 }
 
 /// A grazing ray: the parity question could not be answered definitely
@@ -2963,6 +3012,35 @@ mod pair_contact_tests {
             (t0.min(t1) - end).max(Interval::zero() - t0.max(t1))
         };
         [gap(a, b), gap(b, a)]
+    }
+
+    /// **Two arcs lie along each other by the second's middle**: within ε
+    /// of the first they do, in band it is undecided, and past the band or
+    /// round the other way they do not, whichever comes first.
+    #[test]
+    fn two_arcs_lie_along_each_other_by_their_middles() {
+        let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
+        let eps = band.zero();
+        let on = |gap: f64, start: f64| arc::<f64>((0.0, 0.0), 1.0 + gap * eps, start, 1.0, band);
+        let along = |gap, start| {
+            let (one, two) = (on(0.0, 0.0), on(gap, start));
+            let read = |a, b| {
+                arcs_lie_along(a, b, band).map_err(|e| e.source().predicate.unwrap_or("none"))
+            };
+            let first = read(&one, &two);
+            assert_eq!(first, read(&two, &one), "gap {gap}ε from {start}, order");
+            first
+        };
+        for (gap, want) in [
+            (0.5, Ok(true)),
+            (-0.5, Ok(true)),
+            (5.0, Err("circle_side")),
+            (-5.0, Err("circle_side")),
+            (12.0, Ok(false)),
+        ] {
+            assert_eq!(along(gap, 0.0), want, "gap {gap}ε");
+        }
+        assert_eq!(along(0.5, core::f64::consts::PI), Ok(false));
     }
 
     /// **The gap read apart is a real gap, on stored points far from the

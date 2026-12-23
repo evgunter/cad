@@ -65,11 +65,7 @@ fn union_cross_bar_names_totally() {
     );
     let ev = run(&doc);
     let v = ev.value(u);
-    assert!(
-        v.is_some(),
-        "cross-bar union failed: {:?}",
-        ev.nodes.get(&u)
-    );
+    assert!(v.is_some(), "cross-bar union failed: {:?}", ev.stand(u));
     assert!(!ev.table_at(u).expect("one table").is_empty());
 }
 
@@ -89,7 +85,7 @@ fn union_cross_bar_swapped_names_totally() {
     assert!(
         ev.value(u).is_some(),
         "swapped cross-bar union failed: {:?}",
-        ev.nodes.get(&u)
+        ev.stand(u)
     );
 }
 
@@ -110,7 +106,7 @@ fn subtract_cross_bar_names_totally() {
     assert!(
         ev.value(s).is_some(),
         "cross-bar subtract failed: {:?}",
-        ev.nodes.get(&s)
+        ev.stand(s)
     );
 }
 
@@ -131,7 +127,7 @@ fn subtract_block_from_bar_never_fails_in_naming() {
     // Two stub bodies: a typed BOOLEAN refusal (body cardinality) is
     // acceptable; failing in NAMING is not.
     if ev.value(s).is_none() {
-        let err = format!("{:?}", ev.nodes.get(&s));
+        let err = format!("{:?}", ev.stand(s));
         assert_ne!(
             ev.node_error(s).map(|e| e.kind.class()),
             Some(NodeErrorClass::Naming),
@@ -162,7 +158,7 @@ fn split_through_operand_edges_names_totally() {
     assert!(
         ev.value(sp).is_some(),
         "diagonal split failed: {:?}",
-        ev.nodes.get(&sp)
+        ev.stand(sp)
     );
     // The four passed-through corner vertices: 2 per half.
     let copies = |side| {
@@ -228,7 +224,7 @@ fn split_through_a_reflex_corner_names_its_copy_where_the_corner_stands() {
     assert!(
         ev.value(sp).is_some(),
         "reflex-corner split failed: {:?}",
-        ev.nodes.get(&sp)
+        ev.stand(sp)
     );
     let half = |side| crate::fixture::half(&ev, sp, side);
     let copies: Vec<_> = [editor_core::SplitHalf::Above, editor_core::SplitHalf::Below]
@@ -312,7 +308,7 @@ fn a_family_of_a_split_port_is_the_family_of_its_half() {
     let ev = run(&doc);
     let copies = ev
         .table_at(by_port)
-        .unwrap_or_else(|| panic!("{:?}", ev.nodes.get(&by_port)));
+        .unwrap_or_else(|| panic!("{:?}", ev.stand(by_port)));
     let rows = |side| crate::fixture::half(&ev, sp, side).len();
     let above = rows(editor_core::SplitHalf::Above);
     assert!(above > 0 && rows(editor_core::SplitHalf::Below) > 0);
@@ -385,11 +381,7 @@ fn graze_split_edge_names(
     );
     let ev = run(&doc);
     let edges = |node| -> Vec<Vec<RoleSeg>> {
-        assert!(
-            ev.value(node).is_some(),
-            "evaluates: {:?}",
-            ev.nodes.get(&node)
-        );
+        assert!(ev.value(node).is_some(), "evaluates: {:?}", ev.stand(node));
         let mut out: Vec<Vec<RoleSeg>> = crate::fixture::tables(&ev, node)
             .into_iter()
             .flat_map(|t| t.iter())
