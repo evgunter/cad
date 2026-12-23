@@ -2,10 +2,13 @@
 id: no-file-part-recourse-names-a-save-the-browser-build-lacks
 kind: issue
 title: viewer: on wasm32 a part in a document with no file states 'save it beside its parts', and the browser build has no save door
-status: deferred
+status: closed
 opened: 2026-09-29
 priority: P3
 cost: E
+closed: 2026-12-23
+pr: 9804
+branch: ux/web-files
 ---
 
 

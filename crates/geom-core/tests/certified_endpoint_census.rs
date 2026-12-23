@@ -281,6 +281,7 @@ const HOLDERS: &[&str] = &[
     "crates/mesh/src/chords.rs",
     "crates/mesh/src/nurbs_cert.rs",
     "crates/step-import/src/recognize_curve.rs",
+    "crates/topo/src/injective/one_run.rs",
     "crates/topo/src/props/quad_lane.rs",
 ];
 
@@ -494,7 +495,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          every bound they read; the 39 that do not ask are \
          `work/tesslane/the-chart-speed-bounds-endpoint-reads-are-undispositioned`",
     ),
-    ("crates/geom-brep/src/props/bracket.rs", 8, 8, ""),
+    ("crates/geom-brep/src/props/bracket.rs", 9, 9, ""),
     (
         "crates/geom-brep/src/props/quad/cells.rs",
         5,
@@ -1086,6 +1087,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          as `rate` does. \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
          `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
+    ),
+    (
+        "crates/topo/src/injective/one_run.rs",
+        2,
+        0,
+        "`reaches_under_a_turn`'s 2 are parameter reads: an edge's lifted span, which \
+         `clearance`'s `boundary_of` admits only where every lifted value certifies, its outer \
+         ends cut into pieces. The answer only types an edge unread at any depth or lets the \
+         cell be read: what is presented is held by the checks on its rectangle \
+         (`graph_read`'s `clear`, `apart` and `chart_regular`)",
     ),
     (
         "crates/topo/src/order_two.rs",

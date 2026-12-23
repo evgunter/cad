@@ -33,7 +33,7 @@ Still red, and wider: the tree reads `("crates/topo/src/injective.rs", 335, 109)
 
 ## Resolved (2026-12-07, `embedchart/endpoint-census-injective`)
 
-The 18, by function against the roster's base (58a70e904a): `gradient_norm` +8 (ask), `present_plane` +4 (the acute quadrant's `x`, `y`, asked), `at_its_pole` +4 and `on_canonical_sheet` +4 (did not ask), `PastVertex::places_line` −2 (its exact-zero step read went with the side test). Both non-asking functions now ask: `at_its_pole`'s `apart` decides only a difference that certifies (unit row `meridians_that_do_not_certify_are_not_decided_apart`, red without the ask), and `on_canonical_sheet` grants no hull where a singular latitude does not certify. Re-pinned at (335, 117), remainder unchanged at 218. Why the gate missed it is `work/ciw/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`, where this instance is recorded.
+The 18, by function against the roster's base (58a70e904a): `gradient_norm` +8 (ask), `present_plane` +4 (the acute quadrant's `x`, `y`, asked), `at_its_pole` +4 and `on_canonical_sheet` +4 (did not ask), `PastVertex::places_line` −2 (its exact-zero step read went with the side test). Both non-asking functions now ask: `at_its_pole`'s `apart` decides only a difference that certifies (unit row `meridians_that_do_not_certify_are_not_decided_apart`, red without the ask), and `on_canonical_sheet` grants no hull where a singular latitude does not certify. Re-pinned at (335, 117), remainder unchanged at 218. Why the gate missed it is `work/vigil/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`, where this instance is recorded.
 
 ## Closed (2026-12-07, PR 8716)
 

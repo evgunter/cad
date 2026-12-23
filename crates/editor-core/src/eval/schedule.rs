@@ -9,7 +9,7 @@
 //! two paths produce the same `Evaluation`.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 use crate::doc::Doc;
 use crate::node::RecipeNodeId;
@@ -27,6 +27,21 @@ pub(crate) struct Schedule {
     /// Nodes Kahn never released (in-cycle or downstream of one), in id
     /// order.
     pub unschedulable: Vec<RecipeNodeId>,
+}
+
+impl Schedule {
+    /// The schedule of `scope`'s nodes alone, each where the document's
+    /// puts it. `scope` holds every node its own read, so a level still
+    /// reads only the levels before it.
+    pub(crate) fn within(mut self, scope: &BTreeSet<RecipeNodeId>) -> Self {
+        for nodes in [&mut self.order, &mut self.unschedulable]
+            .into_iter()
+            .chain(&mut self.levels)
+        {
+            nodes.retain(|id| scope.contains(id));
+        }
+        self
+    }
 }
 
 pub(crate) fn schedule<P: crate::ProfilePayload>(doc: &Doc<P>) -> Schedule {

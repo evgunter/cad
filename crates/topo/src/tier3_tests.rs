@@ -2800,6 +2800,14 @@ fn wedge_reading_table() {
             MixedStations::End { cusp: 3, slit: 4 },
             Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
         ),
+        (
+            MixedStations::Contrary { crossing: true },
+            Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
+        ),
+        (
+            MixedStations::Contrary { crossing: false },
+            Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
+        ),
     ] {
         let (mark, finding) = read(V::Mixed(stations), true, false);
         assert_eq!(mark, M::Unmarked, "{stations:?}");
