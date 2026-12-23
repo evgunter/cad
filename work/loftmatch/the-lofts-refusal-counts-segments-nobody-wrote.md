@@ -2,11 +2,14 @@
 id: the-lofts-refusal-counts-segments-nobody-wrote
 kind: issue
 title: a loft that cannot match its sections says section 0 and section 1 have so many segments, which are names and counts the author never wrote
-status: open
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: E
 refs: [a-loft-between-a-rectangle-and-a-circle-refuses]
+closed: 2026-12-23
+pr: 9820
+branch: ux/loft-refusal
 ---
 
 

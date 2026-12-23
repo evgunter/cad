@@ -325,6 +325,7 @@ fn the_parametric_living_walk() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![base.into(), tower_up.into()]),
+            relates: Vec::new(),
         },
     );
     // The union places the moved tower into the base's space where it
@@ -403,6 +404,7 @@ fn the_parametric_living_walk() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![hull.into(), lamp_up.into()]),
+            relates: Vec::new(),
         },
     );
     drive_lift(&mut session, lamp_up, 0.08, "height * 3.0 - embed * 2.0");
