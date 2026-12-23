@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/rest-feet-run`, at the frozen head `@@HEAD@@`. Read `git diff origin/main...@@HEAD@@`. The kernel change is `by_feet` and what it calls in `crates/topo/src/clearance/part_distance.rs` (it replaces two readings, by projection and by placement, which the diff deletes), and `near_is_free`, `clears_every_stop` and `side_of_station` in `crates/topo/src/cell_region.rs`, which `near_region_lifted` now reads too.
+**PR 10051**, `embed/rest-feet-run`, at the frozen head `09db40675fec0831cbde0b40a21620f3b7a91051`. Read `git diff origin/main...09db40675fec0831cbde0b40a21620f3b7a91051`. The kernel change is `by_feet` and what it calls in `crates/topo/src/clearance/part_distance.rs` (it replaces two readings, by projection and by placement, which the diff deletes), and `near_is_free`, `clears_every_stop` and `side_of_station` in `crates/topo/src/cell_region.rs`, which `near_region_lifted` now reads too.
 
 Read the PR body; every tracker row it carries; `part_distance.rs` from its head to `split`, `read_to_face` above all; `cell_region.rs` down to its tests, `Near`'s premise and `cuts_in_one_piece` first; the point-in-face doors a station is given to; `Keyed::trim_parts` and `parts_beside` (`crates/topo/src/injective/near_run.rs`); the deleted readings, on main; and `[topology.tiers]` in `docs/DESIGN.md`.
 

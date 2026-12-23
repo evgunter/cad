@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/leg-over-edge`, at the frozen head `@@HEAD@@`. Read `git diff origin/main...@@HEAD@@`. The kernel change is in `crates/geom-brep/src/curve_pair/on_surface.rs` (`off_surface`, `round`, `stand`, `own_section`, `meet`, `place`, `Section::Circle`, `Reached`) and `crates/topo/src/region.rs` (`landings`, `Leg::placed`, `offer`).
+**PR 10052**, `embed/leg-over-edge`, at the frozen head `ce464fdff0137ff374734678440d31fd9e497770`. Read `git diff origin/main...ce464fdff0137ff374734678440d31fd9e497770`. The kernel change is in `crates/geom-brep/src/curve_pair/on_surface.rs` (`off_surface`, `round`, `stand`, `own_section`, `meet`, `place`, `Section::Circle`, `Reached`) and `crates/topo/src/region.rs` (`landings`, `Leg::placed`, `offer`).
 
 Read the PR body; every tracker row it carries; `on_surface.rs` whole; `region.rs` whole: how a leg's landings are placed, counted, compared with one another and with the leg's start and end, and a side named from the nearest; `crates/topo/src/torus_region.rs`; `decide_reaching_signed` and `Unreached` in geom-core; `placement_band` and `StopError` in `crates/topo/src/cell_region.rs`; `[topology.tiers]` in `docs/DESIGN.md`; and PR 7301, where the direction table was ratified.
 
