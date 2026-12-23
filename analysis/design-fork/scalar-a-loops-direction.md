@@ -41,3 +41,5 @@ Shown to all: the others' first reports, four facts that the orchestrator checke
 ## Round 3 (dispatched 2026-12-23 10:17Z)
 
 Shown to all: the three second reports, three passages read on main (the census's number for cells that meet, tier 3's "refuses as undecided", the dispatched planar-simplicity row), six questions, and one text drawn from the three. `briefs/fork-loops-direction/round-3.md` on `scalar/briefs`.
+
+- B's round 3: `scalar-a-loops-direction/round-3/B.md` (10:18Z). **Moved** to A and C on a pair that meets, to A on the pair's own distance, to C on check 6 (refuses), to A and C on the reader as the first unit. Adds: the slit's lookup by key exists today (`ChordJoiner.copies`), the tie's likely does (`ChordJoiner.chords`).
