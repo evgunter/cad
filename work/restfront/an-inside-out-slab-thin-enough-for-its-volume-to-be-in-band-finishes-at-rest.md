@@ -2,11 +2,11 @@
 id: an-inside-out-slab-thin-enough-for-its-volume-to-be-in-band-finishes-at-rest
 kind: issue
 title: An inside-out slab thin enough that its V/A is in band finishes at rest, so the side it bounds is the complement's
-status: open
+status: closed
 opened: 2026-10-11
 priority: P1
 cost: M
-design: true
+closed: 2026-12-21
 ---
 
 
@@ -115,3 +115,13 @@ note about other doors that take an at-rest operand no longer applies:
 no inside-out slab finishes at rest.
 
 - 2026-11-02 — moved from RESTSHELL to RESTFRONT by `git mv` when RESTSHELL merged into RESTFRONT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RESTSHELL had fallen far under it).
+
+## Closed
+
+2026-12-21: closed as the 2026-10-14 section above says. `[ev]` PR 4990
+(FLUSH) merged check 7 onto the reader of a shell's role; on main
+`crates/topo/tests/shell_role_reader.rs`
+`a_lone_slab_is_outer_and_inside_out_refuses_at_rest` and
+`crates/topo/tests/missed_ray_side.rs` `an_inside_out_slab_refuses_at_rest`
+pin the refusal. The design question was answered by that ruling.
+(RESTFRONT orchestrator)

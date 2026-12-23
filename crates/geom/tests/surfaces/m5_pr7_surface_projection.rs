@@ -139,6 +139,35 @@ fn a_wrong_sheet_seed_is_visible_in_the_distance_not_the_orthogonality() {
     assert!(bad.distance > good.distance + 0.39, "{bad:?} vs {good:?}");
 }
 
+/// **A seed a hair off its point's own parameters steps to them and
+/// stays.** A point of the bump, projected from a seed `5e-14` along the
+/// chart from its own parameters: the run stops on a zero step within a
+/// few iterations, at the point's own parameters to rounding and at its
+/// distance to rounding. The projection holds no coincidence threshold,
+/// so the seed is never taken as the foot as it stands.
+///
+/// Red against: a seed within a threshold of its point taken as the
+/// foot with no step (the foot `5e-14` off in the chart, the offset a
+/// caller that follows feet by continuation inherits), and a run that
+/// wanders off a point it starts beside.
+#[test]
+fn a_seed_a_hair_off_its_point_steps_to_its_own_parameters() {
+    let s = bump_patch();
+    let (u, v) = (0.37, 0.61);
+    let p = s.eval(u, v);
+    let run = s.project_from_seed(p, u + 5e-14, v);
+    let foot = run.best.unwrap_or_else(|| panic!("a foot: {run:?}"));
+    assert_eq!(run.stop, geom::ProjectionStop::Zero, "{run:?}");
+    assert!(run.iterations <= 3, "a few steps: {run:?}");
+    assert!(
+        (foot.u - u).abs() <= 1e-15 && (foot.v - v).abs() <= 1e-15,
+        "the foot is the point's own: off by ({:e}, {:e})",
+        foot.u - u,
+        foot.v - v
+    );
+    assert!(foot.distance <= 1e-15, "{run:?}");
+}
+
 #[test]
 fn a_domain_edge_foot_clamps_to_the_edge_with_its_honest_distance() {
     let s = bump_patch();

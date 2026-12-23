@@ -15,15 +15,14 @@
 //! `Embedded` on the first and is `Embedded` on the second.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::Body;
 use crate::clearance::{Budgets, Embedding, EngineRefusal, StrangerPart, Which};
-use crate::construction::{FaceSurface, MefSite, MevSite};
+use crate::construction::FaceSurface;
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
-use crate::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use crate::{EdgeKey, FaceKey, VertexKey};
 use geom_core::{Band, Point3, Real as _, Tol};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-type P = [f64; 3];
+use crate::polyhedron_by_euler_ops::{Faces, P, topology};
 
 use super::{SCALAR, Scalar as T};
 
@@ -36,153 +35,7 @@ fn pt(p: P) -> Point3<T> {
 }
 
 /// A polyhedron's topology with its faces by name.
-struct Built {
-    body: Body<T>,
-    faces: BTreeMap<&'static str, FaceKey>,
-    /// Its corners by name.
-    vertices: BTreeMap<&'static str, VertexKey>,
-}
-
-type Faces = [(&'static str, &'static [&'static str])];
-type Spec<'a> = dyn Fn(&str, &str) -> geom_brep::EdgeCurveSpec<T> + 'a;
-
-/// A polyhedron by Euler ops from named corners and faces (each a CCW
-/// cycle of corner names about its outward normal), every edge
-/// `spec(from, to)` and every face on the seed's placeholder; with each
-/// edge and its two corner names in the direction its spec was stated.
-/// Greedy: struts along face cycles, a face closed by `mef` once one
-/// edge of it is missing and its run is contiguous in the seed face's
-/// loop.
-fn topology(
-    corners: &[(&'static str, P)],
-    faces: &Faces,
-    spec: &Spec<'_>,
-) -> (Built, Vec<(EdgeKey, &'static str, &'static str)>) {
-    let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
-    let t = tol();
-    let nxt = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().next;
-    let start = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().start;
-    let mut made: Vec<(EdgeKey, &'static str, &'static str)> = Vec::new();
-    let mut body = Body::new();
-    let f0 = faces[0].1;
-    let seed = body
-        .mvfs(pt(pos[f0[0]]), geom_brep::FaceSense::ALONG)
-        .unwrap();
-    let big = seed.face;
-    let mut verts: BTreeMap<&'static str, VertexKey> = BTreeMap::new();
-    verts.insert(f0[0], seed.vertex);
-    let m = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            pt(pos[f0[1]]),
-            spec(f0[0], f0[1]),
-            t,
-        )
-        .unwrap();
-    made.push((m.edge, f0[0], f0[1]));
-    verts.insert(f0[1], m.vertex);
-    let mut edges: BTreeSet<(&str, &str)> = BTreeSet::new();
-    let ek = |a: &'static str, b: &'static str| if a < b { (a, b) } else { (b, a) };
-    edges.insert(ek(f0[0], f0[1]));
-    let mut closed: BTreeMap<&'static str, FaceKey> = BTreeMap::new();
-    let mut guard = 0;
-    while closed.len() < faces.len() - 1 {
-        guard += 1;
-        assert!(guard < 1000, "builder stuck: closed {:?}", closed.keys());
-        // A face with one edge missing and a contiguous run is closed.
-        let mut progressed = false;
-        for &(name, cyc) in faces {
-            if closed.contains_key(name) || !cyc.iter().all(|c| verts.contains_key(c)) {
-                continue;
-            }
-            let k = cyc.len();
-            let missing: Vec<usize> = (0..k)
-                .filter(|&i| !edges.contains(&ek(cyc[i], cyc[(i + 1) % k])))
-                .collect();
-            if missing.len() != 1 {
-                continue;
-            }
-            let r = (missing[0] + 1) % k;
-            let rot: Vec<&'static str> = (0..k).map(|i| cyc[(r + i) % k]).collect();
-            let Some(he1) = body.find_half_edge(big, verts[rot[0]], verts[rot[1]]) else {
-                continue;
-            };
-            let mut he = he1;
-            let mut ok = true;
-            for corner in &rot[..k - 1] {
-                if start(&body, he) != verts[corner] {
-                    ok = false;
-                    break;
-                }
-                he = nxt(&body, he);
-            }
-            if !ok || start(&body, he) != verts[rot[k - 1]] {
-                continue;
-            }
-            let face = body
-                .lifting_rechart_refusals_for_tests(|body| {
-                    body.mef(
-                        MefSite::Chords { he1, he2: he },
-                        spec(rot[0], rot[k - 1]),
-                        FaceSurface::Inherit,
-                        t,
-                    )
-                })
-                .unwrap();
-            made.push((face.edge, rot[0], rot[k - 1]));
-            edges.insert(ek(rot[0], rot[k - 1]));
-            closed.insert(name, face.face);
-            progressed = true;
-            break;
-        }
-        if progressed {
-            continue;
-        }
-        // Else a strut along some face: its last edge present, its next
-        // corner new.
-        'outer: for &(name, cyc) in faces {
-            if closed.contains_key(name) {
-                continue;
-            }
-            let k = cyc.len();
-            for i in 0..k {
-                let (a, b, c) = (cyc[(i + k - 1) % k], cyc[i], cyc[(i + 1) % k]);
-                if verts.contains_key(c) || !edges.contains(&ek(a, b)) {
-                    continue;
-                }
-                let Some(inb) = body.find_half_edge(big, verts[a], verts[b]) else {
-                    continue;
-                };
-                let h = nxt(&body, inb);
-                let s = body
-                    .mev(MevSite::Fan { he1: h, he2: h }, pt(pos[c]), spec(b, c), t)
-                    .unwrap();
-                made.push((s.edge, b, c));
-                verts.insert(c, s.vertex);
-                edges.insert(ek(b, c));
-                progressed = true;
-                break 'outer;
-            }
-        }
-        assert!(progressed, "no move: closed {:?}", closed.keys());
-    }
-    let last = faces
-        .iter()
-        .find(|(n, _)| !closed.contains_key(n))
-        .unwrap()
-        .0;
-    closed.insert(last, big);
-    (
-        Built {
-            body,
-            faces: closed,
-            vertices: verts,
-        },
-        made,
-    )
-}
+type Built = crate::polyhedron_by_euler_ops::Built<T>;
 
 /// **Where a plane-faced body is built**: its corners are moved before
 /// it is built, so each pose is a body stated at its own coordinates.
@@ -262,6 +115,17 @@ fn poses() -> Vec<Pose> {
 /// A plane-faced body in `pose`: straight edges, a Newell plane on
 /// every face, every edge described as its two faces' intersection.
 fn polyhedron(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built {
+    polyhedron_restated(corners, faces, pose, &|_| {})
+}
+
+/// [`polyhedron`], with `restate` run on the body once its faces are
+/// planed and before its edges are described.
+fn polyhedron_restated(
+    corners: &[(&'static str, P)],
+    faces: &Faces,
+    pose: Pose,
+    restate: &dyn Fn(&mut Built),
+) -> Built {
     let corners: Vec<(&'static str, P)> =
         corners.iter().map(|&(n, p)| (n, (pose.map)(p))).collect();
     let reversed: Vec<(&'static str, Vec<&'static str>)> = faces
@@ -283,6 +147,7 @@ fn polyhedron(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built
     let spec = |a: &str, b: &str| line(pt(pos[a]), pt(pos[b]));
     let (mut built, _) = topology(&corners, &faces, &spec);
     plane_every_face(&mut built.body, tol());
+    restate(&mut built);
     describe_as_intersections(&mut built.body, tol());
     built
 }
@@ -415,6 +280,11 @@ fn the_notch(a_width: f64, pose: Pose) -> Built {
 /// to `(1, a, a·t)`, so the narrow end meets the shared edge at one
 /// end and hangs over `P` at the other; `T` holds that tapering edge.
 fn the_taper(a_width: f64, pose: Pose) -> Built {
+    the_taper_restated(a_width, pose, &|_| {})
+}
+
+/// [`the_taper`], with `restate` run as [`polyhedron_restated`] runs it.
+fn the_taper_restated(a_width: f64, pose: Pose, restate: &dyn Fn(&mut Built)) -> Built {
     let (t, a, h) = slope(a_width);
     // T's plane through P0, S4, T1; T0 at x = 0, y = 1 on it.
     let s4 = [1.0, a, a * t];
@@ -424,7 +294,7 @@ fn the_taper(a_width: f64, pose: Pose) -> Built {
         s4[2] * t1[0] - s4[0] * t1[2],
         s4[0] * t1[1] - s4[1] * t1[0],
     ];
-    polyhedron(
+    polyhedron_restated(
         &[
             ("P0", [0.0, 0.0, 0.0]),
             ("P1", [2.0, 0.0, 0.0]),
@@ -446,6 +316,7 @@ fn the_taper(a_width: f64, pose: Pose) -> Built {
             ("back", &["P3", "T0", "T1", "S3", "S2", "P2"]),
         ],
         pose,
+        restate,
     )
 }
 
@@ -1329,4 +1200,169 @@ fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness() {
         open.is_none(),
         "the split top 0.3 open at {SCALAR}: {open:?}"
     );
+}
+
+/// **The taper's control with `P`'s chart turned**: as built, `P`'s
+/// plane restated with its seam turned `turn` radians about its normal
+/// before its edges are described.
+fn the_taper_charted(turn: f64) -> Built {
+    the_taper_restated(clear(), POSES[0], &|built: &mut Built| {
+        let p = built.faces["P"];
+        let Some(geom::Surface::Plane { frame }) =
+            built.body.face(p).unwrap().surface().ok().cloned()
+        else {
+            unreachable!("P is a plane")
+        };
+        let (c, s) = (T::from_f64(turn.cos()), T::from_f64(turn.sin()));
+        let u = frame.u_ref() * c + frame.v_ref() * s;
+        let turned = geom::Frame::new(frame.origin(), frame.axis(), u);
+        built
+            .body
+            .set_face_surface(
+                p,
+                FaceSurface::New {
+                    surface: geom::Surface::Plane { frame: turned },
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+            )
+            .unwrap();
+    })
+}
+
+/// The edge between two named corners.
+fn edge_named(built: &Built, a: &str, b: &str) -> EdgeKey {
+    let (a, b) = (built.vertices[a], built.vertices[b]);
+    built
+        .body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (s, t) = crate::query::edge_ends(&built.body, e);
+            (s, t) == (a, b) || (s, t) == (b, a)
+        })
+        .expect("an edge between the two")
+}
+
+/// **The head of `S`'s edge from `P0` to `S4` against `P`**: how far
+/// along the edge from `P0` it reached, as a length, with where it
+/// stopped and the cuts it made.
+fn tapers_head(built: &Built) -> (f64, Option<crate::clearance::Within>, u64) {
+    use crate::clearance::RestsOf as _;
+    let edge = edge_named(built, "P0", "S4");
+    let ([reads, _], cuts) = crate::clearance::head_cuts_of(|| {
+        built
+            .body
+            .rests_of([built.faces["S"], built.faces["P"]], band_of())
+            .unwrap()
+    });
+    let read = reads
+        .iter()
+        .find(|r| r.edge == edge)
+        .expect("the edge from P0 is a rest of S against P");
+    let from_p0 = crate::query::edge_ends(&built.body, edge).0 == built.vertices["P0"];
+    let (head, length) = if from_p0 {
+        (
+            read.heads[0],
+            read.heads[0].map(|h| h.reached - read.span.0),
+        )
+    } else {
+        (
+            read.heads[1],
+            read.heads[1].map(|h| read.span.1 - h.reached),
+        )
+    };
+    (length.unwrap_or(0.0), head, cuts)
+}
+
+/// The band as a [`Band`].
+fn band_of() -> Band {
+    Band::linear(tol()).unwrap()
+}
+
+/// **Where the taper's edge from `P0` leaves the head's level**: its
+/// height over `P` is its distance to `P` (its feet lie in `P`), linear
+/// along it, so the level is reached at `level · |S4| / S4.z`.
+fn tapers_leave() -> f64 {
+    let (t, a, _) = slope(clear());
+    let s4 = [1.0, a, a * t];
+    let length = (s4[0] * s4[0] + s4[1] * s4[1] + s4[2] * s4[2]).sqrt();
+    crate::clearance::head_level(band_of()) * length / s4[2]
+}
+
+/// **How far past its leave the taper's head may read, in height**: a
+/// head is a bound from above against the body as stored, so it reads past
+/// the leave of the body as stated by no more than the stored corners and
+/// `P`'s stored plane are off the stated ones, a few roundings of
+/// coordinates no greater than 3.
+const STORED: f64 = 8.0 * f64::EPSILON;
+
+/// **The cuts the taper's head may make**: it makes 314 at most at ε
+/// `1e-9` and 353 at `1e-12`, most of them halving the last piece to the
+/// floor at its leave.
+const TAPER_CUTS: u64 = 400;
+
+/// **The taper's head from `P0` reaches where its edge leaves the level,
+/// in a few cuts** (the rows below): `S`'s edge from `P0` to `S4` in the
+/// taper's control ([`the_taper`] at [`clear`]) runs a thousandth of a
+/// radian in plan from `P`'s edge `P0P1` and rises off `P`, so its feet
+/// on `P` lie in a thin sliver beside that edge, and its distance to `P`
+/// is its height ([`tapers_leave`]). Its head from `P0` is read by the
+/// vertex `P0`, then the edge `P0P1`, then the surface stratum, each
+/// piece's feet decided inside `P` by the placement, and stops at the
+/// cutter's floor. Red where the head stops short of nine tenths of the
+/// leave (the surface stratum not read in the sliver: the head stops near
+/// `1.1e-5`), reads past it by more than the body's own rounding
+/// ([`STORED`]: a point claimed within the level that is not), or makes
+/// more than [`TAPER_CUTS`] (a piece decided only about as long as a
+/// thousandth of its place: the budget, 4096, spent near `0.003`).
+fn the_head_reaches_its_leave(what: &str, built: &Built) {
+    let leave = tapers_leave();
+    let (reached, head, cuts) = tapers_head(built);
+    let what = format!("{what} at {SCALAR}, ε {}", tol().eps());
+    let past = leave * STORED / crate::clearance::head_level(band_of());
+    assert!(
+        (0.9 * leave..=leave + past).contains(&reached),
+        "{what}: the head reached {reached:e}, {:e} past its leave {leave:e}, where {past:e} is \
+         the body's rounding: {head:?}",
+        reached - leave
+    );
+    assert_eq!(
+        head.and_then(|h| h.stop),
+        Some(crate::clearance::RunStop::Floor),
+        "{what}: the head's stop"
+    );
+    assert!(cuts <= TAPER_CUTS, "{what}: the head made {cuts} cuts");
+}
+
+/// **The taper's head reaches where its edge leaves the level**, as
+/// built, and with `P`'s chart turned 45° ([`the_taper_charted`]), where
+/// a chart box about the sliver's feet is as wide as the sliver is long
+/// ([`the_head_reaches_its_leave`]).
+#[test]
+fn the_tapers_head_reaches_where_its_edge_leaves_the_level() {
+    the_head_reaches_its_leave("as built", &the_taper(clear(), POSES[0]));
+    the_head_reaches_its_leave(
+        "P's chart at 45°",
+        &the_taper_charted(core::f64::consts::FRAC_PI_4),
+    );
+}
+
+/// **The turned taper's head reaches where its edge leaves the level**
+/// ([`the_head_reaches_its_leave`]), turned about a generic axis: `P`'s
+/// edge and plane read off the axes. Stands down where [`poses`] holds
+/// the body as built alone, at ε under `1e-9`.
+#[test]
+fn the_turned_tapers_head_reaches_where_its_edge_leaves_the_level() {
+    let turned = POSES[1];
+    if !poses().iter().any(|p| p.name == turned.name) {
+        test_utils::vacuity::stood_down(
+            "the turned taper's head",
+            &format!(
+                "ε is {:e}, and `poses` turns a body only from 1e-9 up",
+                tol().eps()
+            ),
+        );
+        return;
+    }
+    the_head_reaches_its_leave(turned.name, &the_taper(clear(), turned));
 }

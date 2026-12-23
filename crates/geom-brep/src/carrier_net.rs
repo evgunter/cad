@@ -60,6 +60,7 @@
 
 use geom::Curve3;
 use geom_core::interval::Interval;
+use geom_core::scalar_map::Included;
 use geom_core::spline::{KnotVector, SpanLocate};
 use geom_core::{Bounds, CertifiedBounds, Point3, Real, Vec3};
 
@@ -635,8 +636,7 @@ impl CarrierNet {
             .map(|i| Point3::new(self.coords[0][i], self.coords[1][i], self.coords[2][i]))
             .collect();
         geom::NurbsCurve3::new(
-            geom_core::spline::Knots::from(self.knots.clone())
-                .lift(|k| Interval::from_bounds(k, k)),
+            geom_core::spline::Knots::from(self.knots.clone()).included::<Interval>(),
             control,
             self.weights
                 .iter()

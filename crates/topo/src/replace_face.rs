@@ -6805,7 +6805,7 @@ mod pose_reach_rows {
                 geom_core::spline::KnotVector::clamped(knots, 1).expect("a clamped knot vector");
             Curve3::Nurbs(std::sync::Arc::new(
                 geom::NurbsCurve3::new(
-                    geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                    geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                     control,
                     weights,
                 )
@@ -7281,7 +7281,7 @@ mod spline_corner {
     fn segment() -> NurbsCurve3<f64> {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         NurbsCurve3::new(
-            geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+            geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
             vec![Point3::new(-1.0, 0.0, 0.0), Point3::origin()],
             vec![geom_core::Real::one(); 2],
         )
@@ -7608,7 +7608,7 @@ mod spline_corner {
         let quad = |z: [f64; 3]| {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
             geom::NurbsCurve3::new(
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 vec![
                     geom_core::Point3::new(-1.0, 0.0, z[0]),
                     geom_core::Point3::new(0.0, 0.0, z[1]),
@@ -7975,7 +7975,7 @@ mod from_computed_rows {
         let found = revalued([-0.25, -0.25 + 1.0e-3], |_, x| {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let segment = NurbsCurve3::new(
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 [Point3::new(-1.0, 0.0, 0.0), Point3::origin()]
                     .map(|p| p.map(S::from_f64))
                     .to_vec(),

@@ -2,11 +2,13 @@
 id: a-part-with-no-product-is-offered-then-fails
 kind: issue
 title: Add part offers a saved document that has no product, and adding it fails 'the part has no product: the product slot reads nothing'
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
-design: true
+pr: 9272
+branch: ux/part-product
+closed: 2026-12-23
 ---
 
 
@@ -64,3 +66,40 @@ the open document from its own list, drop the ids, and call the node
 `Part 1` (or the file's name).
 
 The failing node is on DOCTAIL/TALLY ground (`crates/editor-core/src/eval/parts.rs`); what the Add part list offers and says is the viewer's (`crates/viewer/src/pane/create.rs:828`).
+
+## Design (PR 9149)
+
+Weighed by three designers in two reconciliation rounds, who
+converged. The product stays an explicit slot, and the fact that a
+document is a part is said in both windows before the act. The rule is
+the viewer README's paragraph "Whether a document is a part is said
+before it matters". In short:
+- a standing, quiet `product:` entry in the part's toolbar, beside
+  `checks:`, which the red fault badge replaces only when the product
+  is broken;
+- the chooser lists other documents by file name, greys a
+  no-product one with its reason in plain view and **Open**, and the
+  pick and the accept refuse with the same refusal;
+- the open document is not listed, and ids show on hover only;
+- the label is `pin 1`, the kind word is **Instance**, and the host's
+  recourse points at the part.
+
+Rejected: a lone body standing in for an empty product (D10); the
+first body joining the product (it writes a placement and a product
+edit the author did not make, and the rule breaks at the second
+body); the chooser setting the other document's product.
+
+Notes for the build:
+- The chooser reads each listed document's product slot (a parse,
+  no evaluation), which rewords `StoreRead`'s "a head is read only for
+  a referenced id".
+- `PartFault::PartProduct`'s carried recourse
+  (`crates/editor-core/src/eval/parts.rs`, `product_recourse` →
+  `Carried`) is wrapped as its siblings are ("open the part and …")
+  for every carried class: EmptyProduct, StrandedProduct,
+  ProductOutsideWorld and ProductInvalid.
+- `frame::badge_site`'s "the blank viewport is already the picture of
+  such a document" has been false since unplaced bodies are drawn; it
+  goes with the product line.
+- `spoken::node_kind_noun` spells `InstantiatePart` and `HollowTube`
+  as Rust identifiers.

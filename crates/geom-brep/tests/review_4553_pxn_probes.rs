@@ -115,8 +115,8 @@ fn wall<T: SpanLocate>(s: &Section) -> NurbsSurface<T> {
         }
     }
     NurbsSurface::new(
-        Knots::from(ku).lift(geom_core::Real::from_f64),
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         control,
         weights,
     )
@@ -128,7 +128,7 @@ fn section_curve(s: &Section) -> NurbsCurve3<f64> {
     let ku = KnotVector::clamped(k.clone(), *p).unwrap();
     let control = ctl.iter().map(|(x, y)| Point3::new(*x, *y, 0.0)).collect();
     NurbsCurve3::new(
-        Knots::from(ku).lift(geom_core::Real::from_f64),
+        Knots::from(ku).fixture_at(geom_core::Real::from_f64),
         control,
         w.clone(),
     )
@@ -140,7 +140,7 @@ fn ruling<T: SpanLocate>(x: f64, y: f64) -> NurbsCurve3<T> {
     let f = T::from_f64;
     let kv = KnotVector::clamped(vec![0., 0., 1., 1.], 1).unwrap();
     NurbsCurve3::new(
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         vec![
             Point3::new(f(x), f(y), f(0.0)),
             Point3::new(f(x), f(y), f(1.0)),
@@ -239,6 +239,7 @@ fn run(label: &str, s: &Section, u0s: &[f64]) -> (Vec<String>, (f64, f64)) {
                     pad_u,
                     pad_v,
                     nodes,
+                    layout,
                 } = l.tube
                 else {
                     panic!("a plane × NURBS tube is a chart tube")
@@ -248,6 +249,7 @@ fn run(label: &str, s: &Section, u0s: &[f64]) -> (Vec<String>, (f64, f64)) {
                     pad_u: pad_u.lo(),
                     pad_v: pad_v.lo(),
                     nodes,
+                    layout,
                 };
                 bad.extend(read("Interval", u0, speed_ratios(tube, sampled)));
             }

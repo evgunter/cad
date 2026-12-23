@@ -476,6 +476,25 @@ pub fn line<T: Real>(p0: Point3<T>, p1: Point3<T>) -> EdgeCurveSpec<T> {
     EdgeCurveSpec::line_between(p0, p1)
 }
 
+/// **The segment between two exact points**, enclosed: the line over
+/// their chord, and its span `(0, length)`.
+#[cfg(test)]
+pub(crate) fn exact_segment(
+    a: [f64; 3],
+    z: [f64; 3],
+) -> (
+    Curve3<geom_core::Interval>,
+    (geom_core::Interval, geom_core::Interval),
+) {
+    let p =
+        |q: [f64; 3]| Point3::new(q[0], q[1], q[2]).map(|x| geom_core::Interval::from_bounds(x, x));
+    let (line, length) = geom::Line::chord(p(a), p(z));
+    (
+        Curve3::Line(line),
+        (geom_core::Interval::from_bounds(0.0, 0.0), length),
+    )
+}
+
 /// A Newell-certified plane from an outward-CCW-ordered corner list,
 /// charted along its first edge.
 pub fn plane<T: geom_core::Decide>(corners: &[Point3<T>], tol: Tol) -> Surface<T> {
@@ -3253,6 +3272,53 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
     .unwrap();
     crate::pcurves::mint_pcurves(&mut body, geom_core::Tol::witness()).unwrap();
     (body, cube.top_face)
+}
+
+/// **Two unit cubes meeting along one vertical edge**, each cube's edge
+/// there re-carried as one degree-1 spline between its ends: the body, a
+/// shell each, and the two edges, whose carriers are copies on one net.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+pub(crate) fn two_cubes_on_one_spline_edge(tol: Tol) -> (Body<f64>, [EdgeKey; 2]) {
+    use geom::NurbsCurve3;
+    use geom_brep::CurveSelector;
+    use geom_core::spline::{KnotVector, Knots};
+    let cube = |at: (f64, f64)| brick::<f64>(at, at, (0.0, 1.0), tol);
+    let mut body = cube((0.0, 1.0));
+    crate::instance::graft_disjoint(&mut body, &cube((1.0, 2.0))).unwrap();
+    let shared: Vec<_> = body
+        .edges()
+        .filter_map(|(k, e)| {
+            let (v0, v1) = body.edge_vertices(k)?;
+            let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let (p0, p1): (Point3<f64>, Point3<f64>) = (p(v0), p(v1));
+            let on = |q: Point3<f64>| q.x == 1.0 && q.y == 1.0;
+            (on(p0) && on(p1)).then_some((k, [e.he_plus, e.he_minus], p0, p1))
+        })
+        .collect();
+    for &(key, halves, p0, p1) in &shared {
+        let [plus, minus] = halves.map(|he| {
+            let f = body.face_of_half_edge(he).unwrap();
+            body.get_face(f).unwrap().surface
+        });
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let spline = NurbsCurve3::new(Knots::from(knots), vec![p0, p1], vec![1.0; 2]).unwrap();
+        let spec = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(plus, minus),
+                selector: CurveSelector::Witness(p0.lerp(p1, 0.5)),
+            },
+            carrier: Curve3::Nurbs(std::sync::Arc::new(spline)),
+            param_start: 0.0,
+            param_end: 1.0,
+        };
+        body.set_edge_curve(key, spec, tol).unwrap();
+    }
+    let [(a, _, a0, _), (b, _, b0, _)] = shared[..] else {
+        panic!("an edge of each cube: {}", shared.len())
+    };
+    assert!(a0.z == b0.z, "both run one way, so on one net");
+    (body, [a, b])
 }
 
 #[cfg(test)]

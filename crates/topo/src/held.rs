@@ -6,9 +6,11 @@
 //! the caller does not already know it (`contain`'s
 //! `face_placement`, and the unheld placement beside it, where an
 //! `OffCarrier` is a reading). A [`Held`] point is one the caller
-//! knows: its construction put it there, or the caller decided it.
-//! Each constructor names that premise, and the placement checks it in
-//! debug builds rather than deciding it again: a probe of every
+//! knows: its construction put it there, the caller decided it, or a
+//! reading leaves it not definitely off. Each constructor names that
+//! premise, and the placement checks it where debug assertions are on
+//! (this workspace's release profile included) rather than deciding it
+//! again: a probe of every
 //! trusting site over topo, sweep and editor-core at both ε read none
 //! of about 51,000 calls off its carrier, `Interval` among them
 //! (`work/onecopy/carrier-held-points-are-trusted-not-decided.md`), so
@@ -34,8 +36,7 @@ enum Premise {
     Constructed(&'static str),
     /// The caller decided the point's margin from the carrier `Zero`.
     Decided(MarginDiag),
-    /// The caller read the margin in band and goes on to place the point,
-    /// refusing the coincidence after: it is not definitely off.
+    /// A reading of the caller's leaves the point not definitely off.
     InBand,
 }
 
@@ -43,7 +44,9 @@ impl<T: Decide> Held<T> {
     /// A point the caller's construction put on the face's carrier:
     /// `by` names that construction ("a vertex of this face", "the foot
     /// of the ball on the face's carrier"), and the call says why it
-    /// holds. Not for a point found near the face, which is not held.
+    /// holds. Not for a point found near the face, which is not held, nor
+    /// for a point of another cell that touches it
+    /// ([`Held::in_band`]).
     pub(crate) fn constructed(at: Point3<T>, by: &'static str) -> Self {
         Self {
             at,
@@ -60,12 +63,20 @@ impl<T: Decide> Held<T> {
         }
     }
 
-    /// A point whose margin from the face's carrier the caller read in
-    /// band, and places all the same: not definitely off it.
-    /// `boolean::vtxfac`'s held reading, which refuses the coincidence
-    /// after; and the census's `meets_at`, whose point lies on another
-    /// face's carrier, one with this face's within Door 1's levered
-    /// carrier-equality band.
+    /// A point not definitely off the face's carrier, by a reading that
+    /// says so of the implicit residual [`Held::check`] reads:
+    ///
+    /// - that residual itself, read in band; or
+    /// - another quantity, decided `Zero`: the gap to another cell, one
+    ///   carrier against another. At the zero edge the two part on their
+    ///   last bits or by the residual's curvature (`g² / 2r` at a gap `g`
+    ///   off a wall of radius `r`), so the residual need not read `Zero`;
+    ///   it stands a few `ε` off at most, short of the escalate edge `k·ε`
+    ///   where `k` is well above those few, as at the ratified `K = 10`.
+    ///
+    /// Not for a point whose other quantity was only read in band: at the
+    /// escalate edge the same excess carries the residual definitely off.
+    /// Such a point is placed unheld, its `OffCarrier` a reading.
     pub(crate) fn in_band(at: Point3<T>) -> Self {
         Self {
             at,
@@ -78,14 +89,15 @@ impl<T: Decide> Held<T> {
         self.at
     }
 
-    /// **The premise, checked in debug builds**: the point's implicit
-    /// residual against `surface` ([`geom_brep::implicit_residual`]),
-    /// classified at `band` outside the log (F38), places the point within
-    /// the zero band of the carrier for a constructed or decided point,
-    /// and never definitely off it for one held in band. Skipped only
-    /// where the residual is honestly unavailable: a carrier with no
-    /// implicit form, a spline or an approximated one (not
-    /// [`geom_brep::is_analytic`]), or a poison residual.
+    /// **The premise, checked where debug assertions are on**: the point's
+    /// implicit residual against `surface`
+    /// ([`geom_brep::implicit_residual`]), classified at `band` outside the
+    /// log (F38), places the point within the zero band of the carrier for
+    /// a constructed or decided point, and never definitely off it for one
+    /// held in band. Skipped only where the residual is honestly
+    /// unavailable: a carrier with no implicit form, a spline or an
+    /// approximated one (not [`geom_brep::is_analytic`]), or a poison
+    /// residual.
     ///
     /// **What each read can show.** The residual is a length, the point's
     /// offset from the carrier (linearized on a curved one), read against
@@ -125,12 +137,12 @@ impl<T: Decide> Held<T> {
     ///
     /// # Panics
     ///
-    /// In debug builds, where the premise does not hold: a construction
-    /// that no longer puts its point on the carrier, a defect.
+    /// With debug assertions on, where the premise does not hold: a
+    /// construction that no longer puts its point on the carrier, a defect.
     #[track_caller]
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, assertion (ledger row F38): a debug check of a held point's premise, which a release build does not run"
+        reason = "reader door, assertion (ledger row F38): a debug assertion on a held point's premise, no decision of the build's"
     )]
     pub(crate) fn check(self, surface: &Surface<T>, band: Band) {
         if !cfg!(debug_assertions) || !geom_brep::is_analytic(surface) {
@@ -355,5 +367,30 @@ mod tests {
     fn an_uncertified_read_holds_a_point_held_in_band() {
         let (wall, at) = uncertified_station();
         Held::in_band(at).check(&wall, band());
+    }
+
+    /// **An `f64` point past the zero band and short of the escalate edge
+    /// holds in band.** Red where the in-band premise asks for `Zero`.
+    #[test]
+    fn an_f64_point_that_reads_undecided_holds_in_band() {
+        let wall = wall::<f64>();
+        let Surface::Plane { frame, .. } = wall else {
+            unreachable!("a Newell wall is a plane")
+        };
+        let near = wall.eval_at(0.3, 0.1) + frame.axis() * 3e-12;
+        Held::in_band(near).check(&wall, band());
+    }
+
+    /// **A point definitely off its carrier fails the in-band premise.**
+    /// Green where the in-band premise passes every read.
+    #[test]
+    #[cfg_attr(debug_assertions, should_panic(expected = "(read in band) reads Ok"))]
+    fn a_point_definitely_off_its_carrier_fails_the_in_band_premise() {
+        let wall = wall::<f64>();
+        let Surface::Plane { frame, .. } = wall else {
+            unreachable!("a Newell wall is a plane")
+        };
+        let off = wall.eval_at(0.3, 0.1) + frame.axis() * 1e-10;
+        Held::in_band(off).check(&wall, band());
     }
 }

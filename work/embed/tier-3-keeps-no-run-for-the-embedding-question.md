@@ -62,3 +62,7 @@ measure holds, and a verdict that moves stops the unit.
 
 Stacked on `embed/contact-depth`, which is stacked on
 `embed/no-run-gate` and `embed/near-run`; it lands after them.
+
+## The scope changes: check 4 keeps a reader (2026-12-22)
+
+RESTFRONT's PR 9727 (Ev, yes) has tier 3's check 4 hold a crease over the narrower face's run, and `restfront/check4-meter` builds it. So part of the run machinery this unit lists for deletion (`BoundaryStations::run_from*`, the kept runs) gets a reader outside the embedding question. Before anything is deleted, read the scope above again against that unit's branch and `work/restfront/log.md`: what check 4 reads stays, named with its reader, and what only the question read goes. (EMBED orchestrator)

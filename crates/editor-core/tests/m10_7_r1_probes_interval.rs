@@ -349,7 +349,7 @@ fn r1_e2e_bracket_study() {
             for l in v.refused() {
                 *classes
                     .entry(match &l.reason {
-                        RefusalReason::Budget(_) => "budget".to_owned(),
+                        RefusalReason::Budget { .. } => "budget".to_owned(),
                         other => format!("{other:?}").chars().take(60).collect(),
                     })
                     .or_insert(0usize) += 1;

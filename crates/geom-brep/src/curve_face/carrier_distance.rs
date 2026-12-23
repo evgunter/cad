@@ -217,6 +217,46 @@ pub fn run_reading<T: Decide>(
     })
 }
 
+/// **A line's run from a root of its offset to a plane, read at its
+/// end**: `run` is `(root, end)`, the end rule's run from the root to an
+/// end's parameter ([`crate::curve_pair::Span::place_root`]). The offset
+/// is affine along the line and zero at the root, so over the run its
+/// magnitude is greatest at the end: the run is on the plane where the
+/// carrier's point at `end` is decided within the band's zero of it, off
+/// where decided past it, and uncertified in the band's gap. The root's
+/// own enclosure is never read, so a root enclosed over a long stretch of
+/// a line at a shallow tilt is joined as the exact root is.
+pub fn line_run_from_a_root<T: Decide>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    (_, end): (T, T),
+    band: Band,
+) -> RunReading {
+    end_reading(surface, carrier, end, band)
+}
+
+/// **The carrier's point at `t` read by its distance from the surface**:
+/// on within the band's zero, off past it, uncertified in its gap, and
+/// [`RunReading::Unread`] on a surface with no distance here (a cone, a
+/// spline).
+pub(super) fn end_reading<T: Decide>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    t: T,
+    band: Band,
+) -> RunReading {
+    distance(surface, carrier.eval(t)).map_or(RunReading::Unread, |(dist, ..)| end_at(dist, band))
+}
+
+/// [`end_reading`] of a point at distance `dist` from the surface.
+fn end_at<T: Decide>(dist: T, band: Band) -> RunReading {
+    match decide("curve_face_end_run_at", Margin::of(dist), band) {
+        Ok(Sign::Zero) => RunReading::On,
+        Ok(Sign::Positive | Sign::Negative) => RunReading::Off,
+        Err(diag) => RunReading::Uncertified(Some(diag)),
+    }
+}
+
 /// [`run_on`] the plane through `origin` with unit normal `normal`.
 pub fn run_on_plane<T: Decide>(
     (origin, normal): (Point3<T>, Vec3<T>),
@@ -496,10 +536,10 @@ pub fn run_within_reading<T: Decide>(
     let mut an_end_in_the_gap = false;
     for end in [run.0, run.1] {
         if let Some((dist, _)) = dist(carrier.eval(end)) {
-            match decide("curve_face_end_run_at", Margin::of(dist), band) {
-                Ok(Sign::Positive | Sign::Negative) => return RunReading::Off,
-                Ok(Sign::Zero) => {}
-                Err(_) => an_end_in_the_gap = true,
+            match end_at(dist, band) {
+                RunReading::Off => return RunReading::Off,
+                RunReading::On => {}
+                _ => an_end_in_the_gap = true,
             }
         }
     }
