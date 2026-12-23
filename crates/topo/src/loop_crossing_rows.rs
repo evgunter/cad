@@ -879,6 +879,41 @@ fn a_side_along_the_tangent_it_stands_on() {
     );
 }
 
+/// **Two sides tangent at one place are told apart one order down**, at
+/// two point keys and at one alike: the tip stands on the dome's own top
+/// vertex, its far side leaving along the dome's tangent, straight over the
+/// dome or on a tighter arc under it.
+#[test]
+fn tangent_sides_at_two_vertices_of_one_place() {
+    for (name, to, under) in [
+        ("over", (4.0, 1.0), false),
+        (
+            "under",
+            (0.5 * 0.6_f64.sin(), 0.5 + 0.5 * 0.6_f64.cos()),
+            true,
+        ),
+    ] {
+        for one in [false, true] {
+            let mut outline = tip_on_a_dome(1.0, to).to_vec();
+            outline.insert(8, (0.0, 1.0));
+            let mut arcs = vec![
+                (7, circle(0.0, 1.0, true, 1.0), (0.0, FRAC_PI_2)),
+                (8, circle(0.0, 1.0, true, 1.0), (FRAC_PI_2, PI)),
+            ];
+            if under {
+                let tight = circle(0.5, 0.5, false, -1.0);
+                arcs.push((4, tight, (FRAC_PI_2, FRAC_PI_2 + 0.6)));
+            }
+            let (mut body, v, _) = sheet(&outline, &arcs);
+            let label = format!("{name}, one key: {one}");
+            if one {
+                one_key(&mut body, [v[4], v[8]]);
+            }
+            println!("{label}: {:?}", arm(&body));
+        }
+    }
+}
+
 /// **A hole's loop is read as an outline is**: the notch as a hole in a
 /// square, once reaching the hole's far side and once through it, read on
 /// the square's ring and on the face that covers it.
