@@ -150,7 +150,9 @@ fn decide_3_no_predicate_loses_a_decision() {
                 {
                     Some(([108, 0], [108, 0]))
                 }
-                ("r2_link", p) if p == geom_brep::CertifyRead::MappedSource.key() => Some(([180, 0], [180, 0])),
+                ("r2_link", p) if p == geom_brep::CertifyRead::MappedSource.key() => {
+                    Some(([180, 0], [180, 0]))
+                }
                 // **The bracket's fillet margins**: every one of its
                 // `geom_brep::CertifyRead::MappedSource` and wall margins is a
                 // theorem with rule G and the decision read shut and with
@@ -162,7 +164,9 @@ fn decide_3_no_predicate_loses_a_decision() {
                 ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::MappedSource.key() => {
                     Some(([333, 0], [333, 0]))
                 }
-                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::OnSurface1.key() => Some(([243, 0], [243, 0])),
+                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::OnSurface1.key() => {
+                    Some(([243, 0], [243, 0]))
+                }
                 _ => None,
             };
             if let Some(expected) = pinned {
@@ -206,7 +210,9 @@ fn decide_3_which_dial_moves_the_links_split() {
         println!(
             "  {name}: total {:?}, geom_brep::CertifyRead::OnSurface2 {:?}",
             total(&t),
-            t.get(geom_brep::CertifyRead::OnSurface2.key()).copied().unwrap_or([0; 2])
+            t.get(geom_brep::CertifyRead::OnSurface2.key())
+                .copied()
+                .unwrap_or([0; 2])
         );
     }
 }

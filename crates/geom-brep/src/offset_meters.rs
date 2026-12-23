@@ -582,8 +582,10 @@ pub fn patch_regularity(cells: &[PatchCell]) -> PatchRegularity {
 pub fn offset_normal_floor(reg: &PatchRegularity, band: Band) -> Result<(), MeterError> {
     let meter = Meter::NormalFloor;
     let margin = Margin::over_lever_down(reg.floor, reg.speed_lever().get());
-    let decided = decide_reported(meter, margin, band)
-        .map_err(|source| MeterError::Escalated { meter, source: source.erased() })?;
+    let decided = decide_reported(meter, margin, band).map_err(|source| MeterError::Escalated {
+        meter,
+        source: source.erased(),
+    })?;
     match Refused::of(decided, band) {
         None => Ok(()),
         Some(verdict) => Err(MeterError::NormalFloor {
@@ -1269,8 +1271,12 @@ pub enum MeterResult {
 /// ambiguity band or is refused.
 pub fn offset_curvature_headroom(coll: &PatchCollapse, band: Band) -> Result<(), MeterError> {
     let meter = Meter::CurvatureHeadroom;
-    let decided = decide_reported(meter, Margin::of(coll.headroom), band)
-        .map_err(|source| MeterError::Escalated { meter, source: source.erased() })?;
+    let decided = decide_reported(meter, Margin::of(coll.headroom), band).map_err(|source| {
+        MeterError::Escalated {
+            meter,
+            source: source.erased(),
+        }
+    })?;
     match Refused::of(decided, band) {
         None => Ok(()),
         Some(verdict) => Err(MeterError::CurvatureHeadroom {

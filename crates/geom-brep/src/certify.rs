@@ -1004,7 +1004,8 @@ fn row_crossing_verdict<T: Decide>(
         crate::ssi::RowCrossing::Unread => f64::NAN,
     };
     let margin = Margin::bound_levered(least, extent);
-    crate::dihedral::decide_positive(SharedRowRead::Crossing, margin, band).map_err(|e| escalated(e.erased()))
+    crate::dihedral::decide_positive(SharedRowRead::Crossing, margin, band)
+        .map_err(|e| escalated(e.erased()))
 }
 
 /// **An analytic pair's contact over its whole edge** (C7): the class
@@ -2605,7 +2606,6 @@ impl<T: Copy> SpanTurn<T> {
     }
 }
 
-
 /// Check 2's winding rows: the headroom to one period, and the straddle
 /// of a bounded rate's two readings.
 const WINDING_ROWS: TurnRows<IntervalSpan, IntervalSpan> =
@@ -3580,7 +3580,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 (Closing::Joined { at_start: true }, Ok(Sign::Zero), Ok(b)) if off(b) => Ok(()),
                 (Closing::Joined { at_start: false }, Ok(a), Ok(Sign::Zero)) if off(a) => Ok(()),
                 (_, Ok(_), Ok(_)) => Err(StoreRefusal::Unbracketed(None)),
-                (_, Err(diag), _) | (_, _, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag.erased()))),
+                (_, Err(diag), _) | (_, _, Err(diag)) => {
+                    Err(StoreRefusal::Unbracketed(Some(diag.erased())))
+                }
             }
         };
         let held = found.held();
@@ -5189,7 +5191,12 @@ fn decide_residual<N: geom_core::decision::Names, T: Decide>(
     residual: Margin<T>,
     band: Band,
 ) -> Result<(), CertifyError> {
-    residual_verdict(check, sample, decide_reported(name, residual, band).map_err(N::erase)).map(drop)
+    residual_verdict(
+        check,
+        sample,
+        decide_reported(name, residual, band).map_err(N::erase),
+    )
+    .map(drop)
 }
 
 /// [`decide_residual`]'s verdict on a residual already decided: `Zero`
@@ -5598,7 +5605,8 @@ fn decide_turn<T: Decide>(
         },
     };
     let forward = |span: Margin<T>| -> Result<(), CertifyError> {
-        let decided = decide_reported(IntervalSpan::Forward, span, band).map_err(|e| span_escalated(e.erased()))?;
+        let decided = decide_reported(IntervalSpan::Forward, span, band)
+            .map_err(|e| span_escalated(e.erased()))?;
         match Refused::of(decided, band) {
             None => Ok(()),
             Some(verdict) => Err(CertifyError::IntervalNotForward { verdict }),
@@ -5638,7 +5646,11 @@ fn decide_turn<T: Decide>(
             let sup = geom::carrier_speed::speed_range(periodic).1;
             let chord = periodic.eval(t1) - periodic.eval(t0);
             let extent = Extent::forward_by_arc(
-                (IntervalSpan::Forward.key(), IntervalSpan::Chord.key(), IntervalSpan::Sense.key()),
+                (
+                    IntervalSpan::Forward.key(),
+                    IntervalSpan::Chord.key(),
+                    IntervalSpan::Sense.key(),
+                ),
                 t0,
                 t1,
                 (floor, sup),
@@ -6725,7 +6737,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         residual_verdict(
             CertCheck::TangentHull,
             NOT_A_SAMPLE,
-            touch.decide(CertifyRead::TangentGapHullSup, band).map_err(Escalation::erased),
+            touch
+                .decide(CertifyRead::TangentGapHullSup, band)
+                .map_err(Escalation::erased),
         )?;
         // Every interior sample of a tangent edge folded its arm in the
         // loop above or returned its refusal, and there is one. Each

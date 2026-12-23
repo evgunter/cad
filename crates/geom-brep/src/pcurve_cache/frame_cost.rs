@@ -3,8 +3,8 @@
 //! [`geom_core::test_support::at_the_frame_cost_band`]'s. Each row keeps
 //! its certificate at 1e-9 and 1e-6.
 
-use crate::pcurve_cache::EnvelopeRead;
 use super::PcurveCertifyError;
+use crate::pcurve_cache::EnvelopeRead;
 
 /// [`geom_core::test_support::at_the_frame_cost_band`] at the witness band.
 pub(super) fn at_the_least_band() -> bool {

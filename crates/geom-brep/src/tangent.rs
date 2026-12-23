@@ -149,7 +149,6 @@ pub struct TangentSpanBounds<T: Real> {
     pub off_axis: [Option<(geom::SurfaceKind, T)>; 2],
 }
 
-
 impl<T: geom_core::Decide> TangentSpanBounds<T> {
     /// [`Self::kappa_drift`] where it has a soundness argument: every
     /// torus or cone operand coaxial with the carrier, its `dev` decided

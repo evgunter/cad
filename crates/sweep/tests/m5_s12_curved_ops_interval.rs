@@ -268,7 +268,10 @@ mod certified {
                 panic!("the refusal must be a certification escalation, got {source:?}");
             };
             assert_eq!(check, geom_brep::CertCheck::MappedSource);
-            assert_eq!(cause.predicate, Some(geom_brep::CertifyRead::MappedSource.key()));
+            assert_eq!(
+                cause.predicate,
+                Some(geom_brep::CertifyRead::MappedSource.key())
+            );
             let geom_core::ErrorTextReading::Enclosure { lo, hi } =
                 cause.margin.diagnostic_f64_for_error_text()
             else {

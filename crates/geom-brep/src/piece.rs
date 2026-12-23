@@ -19,7 +19,6 @@ geom_core::decisions! {
 /// longer strictly between its ends.
 pub(crate) const HALVINGS: u32 = 1100;
 
-
 /// **What a bisection reads at a parameter** ([`sign_change`]): the side
 /// of the change it is proved on, a proved zero, or no side proved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

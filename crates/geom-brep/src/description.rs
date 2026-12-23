@@ -371,7 +371,10 @@ pub(crate) fn harmonic_row<T: geom_core::Decide>(
     }
     let zero = |name: RowChannel, x: T| -> Result<bool, geom_core::Indeterminate> {
         let margin = geom_core::Margin::of(x);
-        Ok(crate::dihedral::decide_reported(name, margin, band).map_err(geom_core::decision::Escalation::erased)?.sign == geom_core::Sign::Zero)
+        Ok(crate::dihedral::decide_reported(name, margin, band)
+            .map_err(geom_core::decision::Escalation::erased)?
+            .sign
+            == geom_core::Sign::Zero)
     };
     let read = |c: &Channel<T>| -> Result<Reads, geom_core::Indeterminate> {
         Ok(match *c {

@@ -160,14 +160,17 @@ pub mod tangent;
 pub mod variety;
 pub mod within_band;
 
+pub use carrier_eq::CarrierEqRead;
 pub use carrier_eq::{
     CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, CoincidenceMeasure,
     ConsumedExtent, CylinderPairData, carrier_eq,
 };
+pub use carrier_image::WallFoot;
 pub use carrier_net::CarrierEnclosureRefusal;
+pub use carrier_pose::PoseRead;
 pub use carrier_pose::{
-    CarrierPose, CarrierPoseRefusal, Directions, Nest, PlanePair,
-    PlaneRound, Posed, RoundPair, carrier_pose, directions_parallel,
+    CarrierPose, CarrierPoseRefusal, Directions, Nest, PlanePair, PlaneRound, Posed, RoundPair,
+    carrier_pose, directions_parallel,
 };
 pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
@@ -176,32 +179,40 @@ pub use certify::{
     WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row, sample_param,
     schedule_param,
 };
+pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
+pub use chart_singularity::ChartSingularityRead;
+pub use conic_bend::ConicBendRead;
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
+pub use conic_distance::ConicDistanceRead;
+pub use contact::ContactRead;
 pub use curvature_arm::{
     chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
     uniform_curvature_arm, within_carrier_bend,
 };
+pub use description::RowChannel;
 pub use description::{
     ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, SharedRow,
     Structural, authority_of,
 };
+pub use dihedral::WedgeRead;
 pub use dihedral::{
     AlignmentReading, Convexity, Corner, DIHEDRAL_ARM, DIHEDRAL_ARM_CLAUSE, DIHEDRAL_ARM_NOUN,
-    DIHEDRAL_WEDGE_ROWS, Dihedral, DihedralClass,
-    GradientAlignment, MATERIAL_PAIRING,
+    DIHEDRAL_WEDGE_ROWS, Dihedral, DihedralClass, GradientAlignment, MATERIAL_PAIRING,
     MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations, MustCarryDescription,
     MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict, PairRefusal, RestLocus,
-    SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, Tangency,
-    WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
-    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel,
-    must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
-    rest_locus, tangent_second_order,
+    SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, Tangency, WedgeEnd,
+    WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported, classify_seam,
+    folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel, must_carry_description,
+    must_carry_over_edge, must_carry_reads, reask_chart, reask_pair, rest_locus,
+    tangent_second_order,
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
     SideRole, chart_normal_at, chart_normal_beside, chart_point_normal, chart_point_normal_at,
     dihedral_side, regular_jet,
 };
+pub use dihedral_side::{SideRead, WedgeChartRead};
+pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
     CarrierDomainRefusal, HullStop, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
@@ -210,10 +221,12 @@ pub use edge_nurbs::{
     pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction,
     sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
 };
+pub use edge_wedge::WedgeWalkRead;
 pub use edge_wedge::{
     Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
     edge_wedge_over_as, rim_routing_wedge,
 };
+pub use enters::EntersRead;
 pub use enters::{
     ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,
     OutwardNormal, ParallelNormal, ParallelSense, ReferenceNormal, TiedGermsError, WallBend,
@@ -234,6 +247,7 @@ pub use extent::{
 };
 pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
+pub use half_angle::HalfAngleRead;
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
     cone_elevation, conic_cone_form, conic_cone_residual, conic_cylinder_form,
@@ -258,14 +272,17 @@ pub use intersect::{
     tilted_section_major,
 };
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
+pub use locus::LocusRead;
 pub use locus::{
     Crossed, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus, tangent_locus_kinds,
     tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange};
+pub use newell::NewellRead;
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, newell_plane};
+pub use nurbs_iso::IsoRow;
 pub use nurbs_iso::{
     IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row, reversed_column,
 };
@@ -324,18 +341,33 @@ pub use pcurve_cache::{
     read_edge_incidence_held, read_incidence, read_point_incidence, read_point_incidence_held,
     reads_singular_ends, ruling_miss, spline_net_closes,
 };
+pub use pcurve_cache::{
+    ChartClass, ChartClosure, ChartIncidence, ClosedBoundRead, EnvelopeRead, FocalSectionRead,
+    IsoImageRead, PcurveInterval, PlacementRead, ProjectedRead, SpiricImageRead, SplineChartRead,
+    VillarceauRead,
+};
+pub use piece::PieceRead;
+pub use plane_eq::PlaneEqRead;
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};
 pub use polygon_orientation::PolygonOrientation;
+pub use props::{
+    ChartLoopRead, ConeFaceRead, CylinderFaceRead, FaceRead, MeridianRead, QuadRead, RimRead,
+    SphereFaceRead, TorusFaceRead,
+};
 pub use props::{
     FaceContribution, LoopEdge, PropsError, curved_face, planar_face, require_iso_rectangle,
     require_one_chart_branch,
 };
+pub use reach::ReachRead;
 pub use reach::{
-    Acts, EverySign, Levered, Order, ReachBounds, ReachRows, ReadAbove,
-    TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
+    Acts, EverySign, Levered, Order, ReachBounds, ReachRows, ReadAbove, TangentFree,
+    ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use sector_shape::SectorRead;
+pub use session_box::SessionBoxRead;
+pub use shared_run::SharedRunRead;
 pub use shared_run::{
     AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,
     SharedRun, chord_slack, loop_ends, shared_run, shared_run_by_side,
@@ -355,36 +387,9 @@ pub use ssi::{
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
+pub use tangent::TangentRead;
 pub use tangent::{
-    TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
-    tangent_span_bounds,
+    TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet, tangent_span_bounds,
 };
+pub use within_band::WithinBandRead;
 pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
-pub use pcurve_cache::{PcurveInterval, EnvelopeRead, FocalSectionRead, SpiricImageRead, ChartClosure, IsoImageRead, PlacementRead, ChartClass, VillarceauRead, ChartIncidence, SplineChartRead, ClosedBoundRead, ProjectedRead};
-pub use certify::{SharedRowRead, IntervalSpan, StoredRootRead, CertifyRead};
-pub use description::{RowChannel};
-pub use carrier_eq::{CarrierEqRead};
-pub use edge_nurbs::{NurbsTransversality};
-pub use carrier_image::{WallFoot};
-pub use nurbs_iso::{IsoRow};
-pub use props::{ChartLoopRead, FaceRead, RimRead, MeridianRead, CylinderFaceRead, ConeFaceRead, SphereFaceRead, TorusFaceRead, QuadRead};
-pub use carrier_pose::{PoseRead};
-pub use chart_singularity::{ChartSingularityRead};
-pub use conic_bend::{ConicBendRead};
-pub use conic_distance::{ConicDistanceRead};
-pub use contact::{ContactRead};
-pub use dihedral::{WedgeRead};
-pub use dihedral_side::{SideRead, WedgeChartRead};
-pub use edge_wedge::{WedgeWalkRead};
-pub use enters::{EntersRead};
-pub use half_angle::{HalfAngleRead};
-pub use locus::{LocusRead};
-pub use newell::{NewellRead};
-pub use piece::{PieceRead};
-pub use plane_eq::{PlaneEqRead};
-pub use reach::{ReachRead};
-pub use sector_shape::{SectorRead};
-pub use session_box::{SessionBoxRead};
-pub use shared_run::{SharedRunRead};
-pub use tangent::{TangentRead};
-pub use within_band::{WithinBandRead};

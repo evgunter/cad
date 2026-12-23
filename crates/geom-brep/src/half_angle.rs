@@ -505,7 +505,6 @@ pub(crate) const SPLITS: [geom_core::Lit; 9] = [
     geom_core::lit!(0.88),
 ];
 
-
 /// **The certified real roots of a trigonometric polynomial `F(θ)` of
 /// degree `N ≤ MAX_DEGREE` over the whole turn about the arc's midpoint,
 /// by subdivision decided in the RESIDUAL's metres.** It is
@@ -1058,8 +1057,12 @@ fn subdivision<T: Decide>(
             // a graze `|F′|` is small enough that their rounding
             // moves `F`'s sign change along the arc by more than the band.
             let close = |l: T, r: T| {
-                let side =
-                    |t: T| geom_core::k_stats::prove("half_angle_bisected_side", Margin::sign_of(residual(t)));
+                let side = |t: T| {
+                    geom_core::k_stats::prove(
+                        "half_angle_bisected_side",
+                        Margin::sign_of(residual(t)),
+                    )
+                };
                 let start = match side(l) {
                     Ok(s @ (Sign::Positive | Sign::Negative)) => s,
                     _ => sl,
@@ -1155,7 +1158,10 @@ fn subdivision<T: Decide>(
                 let (lo, hi) = sign_change(
                     &|t| {
                         Side::of(
-                            geom_core::k_stats::prove("half_angle_turn_slope", Margin::sign_of(slope(t))),
+                            geom_core::k_stats::prove(
+                                "half_angle_turn_slope",
+                                Margin::sign_of(slope(t)),
+                            ),
                             Sign::Negative,
                         )
                     },

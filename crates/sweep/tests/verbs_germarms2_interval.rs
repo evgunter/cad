@@ -208,7 +208,9 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
         return;
     }
     let (source, site_predicate) = match reposed {
-        BooleanError::CrossingInsertion { source, .. } => (source, geom_brep::CertifyRead::MappedSource.key()),
+        BooleanError::CrossingInsertion { source, .. } => {
+            (source, geom_brep::CertifyRead::MappedSource.key())
+        }
         BooleanError::Join(j) => match j.error() {
             topo::JoinError::Euler(source) => (source, geom_brep::CertifyRead::EndpointStart.key()),
             _ => panic!("{what}: the only admitted escape is a certification escalation; got {r}"),

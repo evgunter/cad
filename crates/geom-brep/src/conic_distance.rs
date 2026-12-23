@@ -164,7 +164,6 @@ geom_core::decisions! {
     }
 }
 
-
 /// `√(x² + y²)`.
 fn hypot<T: geom_core::Real>(x: T, y: T) -> T {
     (x.powi(2) + y.powi(2)).sqrt()
@@ -174,7 +173,11 @@ fn hypot<T: geom_core::Real>(x: T, y: T) -> T {
 /// (`conic_distance_off_spine`).
 fn off_spine<T: Decide>(least: T) -> bool {
     matches!(
-        decide("conic_distance_off_spine", Margin::sign_of(least), Band::enclosure_sign()),
+        decide(
+            "conic_distance_off_spine",
+            Margin::sign_of(least),
+            Band::enclosure_sign()
+        ),
         Ok(Sign::Positive)
     )
 }

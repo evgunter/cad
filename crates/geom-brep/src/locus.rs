@@ -258,7 +258,6 @@ fn locus_of<T: Decide>(
     }
 }
 
-
 /// The two arms' readings, with what the pair's cross-section is read
 /// from where it has one.
 #[allow(clippy::type_complexity)]
@@ -653,7 +652,12 @@ impl<T: Decide> Section<T> {
         band: Band,
     ) -> Option<Self> {
         // `r·|a × n|`: the wall's reach across the locus, a length.
-        let across = UnitVec3::new(pc.a.get().cross(pc.n) * pc.r.get(), "tangent_locus_across", band).ok()?;
+        let across = UnitVec3::new(
+            pc.a.get().cross(pc.n) * pc.r.get(),
+            "tangent_locus_across",
+            band,
+        )
+        .ok()?;
         let tilt = frame.c.abs() * reach.lever_from(frame.o).length();
         Some(Self {
             at: across.get().dot(frame.o - Point3::origin()),
@@ -741,13 +745,16 @@ impl<T: Decide> Section<T> {
             .find_map(|(i, extent)| {
                 let (lo, hi) = extent?;
                 let s = (lo - self.at).max(self.at - hi);
-                decide_reported("tangent_locus_face_clear", Margin::of(self.clearance(i, s)), band)
-                    .ok()
-                    .filter(|decided| decided.sign == Sign::Positive)
+                decide_reported(
+                    "tangent_locus_face_clear",
+                    Margin::of(self.clearance(i, s)),
+                    band,
+                )
+                .ok()
+                .filter(|decided| decided.sign == Sign::Positive)
             })
     }
 }
-
 
 /// **Definite counter-evidence answers before an in-band parallelism.**
 /// Each closed-form tangency needs its axis row Zero AND its gap row

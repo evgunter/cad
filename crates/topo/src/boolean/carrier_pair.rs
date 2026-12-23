@@ -906,7 +906,11 @@ mod lever_rows {
                 coincidence: CoincidenceMeasure::Undecided(diag),
                 ..
             })) => {
-                assert_eq!(diag.predicate, Some(geom_brep::CarrierEqRead::CylAxisParallel.key()), "{diag:?}");
+                assert_eq!(
+                    diag.predicate,
+                    Some(geom_brep::CarrierEqRead::CylAxisParallel.key()),
+                    "{diag:?}"
+                );
                 assert_eq!(
                     diag.margin,
                     geom_core::MarginDiag::value(levered),
@@ -988,7 +992,11 @@ mod lever_rows {
                 coincidence: CoincidenceMeasure::Undecided(diag),
                 ..
             })) => {
-                assert_eq!(diag.predicate, Some(geom_brep::CarrierEqRead::CylAxisOffset.key()), "{diag:?}");
+                assert_eq!(
+                    diag.predicate,
+                    Some(geom_brep::CarrierEqRead::CylAxisOffset.key()),
+                    "{diag:?}"
+                );
                 assert_eq!(
                     diag.margin,
                     geom_core::MarginDiag::value(data.offset.value()),

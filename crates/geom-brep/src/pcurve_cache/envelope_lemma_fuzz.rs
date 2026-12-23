@@ -1042,11 +1042,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
         reach_of(&stored).min(reach_of(&derived))
     });
     let turn_in_band = matches!(
-        decide(
-            EnvelopeRead::Term,
-            Margin::of(arm_u.to_meters(PI)),
-            band()
-        ),
+        decide(EnvelopeRead::Term, Margin::of(arm_u.to_meters(PI)), band()),
         Ok(Sign::Zero)
     );
     if k != 0 && turn_in_band {

@@ -143,10 +143,6 @@ geom_core::decisions! {
     }
 }
 
-
-
-
-
 /// What the rung named `predicate` decides, in the words a flip report
 /// states; `None` for a name that is not one of the three or their
 /// straddles.

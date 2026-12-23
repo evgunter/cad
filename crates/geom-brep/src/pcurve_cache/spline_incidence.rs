@@ -107,7 +107,6 @@ geom_core::decisions! {
 #[cfg(test)]
 mod rows;
 
-
 /// How many times a kept cell is halved at most. `topo`'s spline face
 /// placement walks the same cells with its own pair (`CELL_DEPTH` 48
 /// quarterings, `CELL_VISITS` 8192): one home for both is
@@ -461,7 +460,8 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         // The least floor over the cells that cleared and over the kept
         // ones, and the least distance of a point past the zero band.
         let (mut floor, mut kept, mut foot) = (None, None, None);
-        let mut pending: Option<Indeterminate> = foot_cause.map(geom_core::decision::Escalation::erased);
+        let mut pending: Option<Indeterminate> =
+            foot_cause.map(geom_core::decision::Escalation::erased);
         let mut near = pending.is_some();
         let mut unsettled = false;
         let mut visits = 0usize;
@@ -538,7 +538,9 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 decide_reported(SplineChartRead::Hull, Margin::of(kept), band),
                 decide_reported(SplineChartRead::Foot, Margin::of(foot), band),
             ) {
-                (Ok(lower), Ok(upper)) => straddle(SplineChartRead::Straddle, lower, upper, band).erased(),
+                (Ok(lower), Ok(upper)) => {
+                    straddle(SplineChartRead::Straddle, lower, upper, band).erased()
+                }
                 (Err(cause), _) | (_, Err(cause)) => cause.erased(),
             },
             _ => unreadable(band),
@@ -621,7 +623,10 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
 /// ([`decide`] at `band`) refused, and the band would refuse it again.
 fn past_zero<T: Decide>(gap: T, band: Band) -> bool {
     matches!(
-        geom_core::k_stats::prove(SplineChartRead::Hull, Margin::of(gap - band.zero_width().at::<T>())),
+        geom_core::k_stats::prove(
+            SplineChartRead::Hull,
+            Margin::of(gap - band.zero_width().at::<T>())
+        ),
         Ok(Sign::Positive)
     )
 }

@@ -388,8 +388,10 @@ pub fn iso_boundary_row<T: Decide>(
         // span-end-gap: sup — metered at the chart's sup stretch, so a Zero is within the band in
         // arc and reads as the domain's end soundly
         let margin = Margin::metered_sup(at - end, stretch);
-        let sign = decide(IsoRow::AtDomainEnd, margin, band)
-            .map_err(|source| IsoRowError::Escalated { source: source.erased() })?;
+        let sign =
+            decide(IsoRow::AtDomainEnd, margin, band).map_err(|source| IsoRowError::Escalated {
+                source: source.erased(),
+            })?;
         Ok(sign == Sign::Zero)
     };
     let end = if is_end(h0)? {

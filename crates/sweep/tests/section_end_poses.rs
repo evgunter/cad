@@ -153,15 +153,15 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lev
             )) => {
                 let text = e.render(geom_brep::recourse::Reading::Build);
                 let pin = matches!(
-                    e,
-                    JoinError::SectionEndEscalated { ref diag, .. }
-                        if matches!(
-                            diag.decided::<geom_brep::CertifyRead>(),
- Some(
- geom_brep::CertifyRead::EndpointStart | geom_brep::CertifyRead::EndpointEnd | geom_brep::CertifyRead::OnSurface1 | geom_brep::CertifyRead::OnSurface2
-)
-                        )
-                );
+                                    e,
+                                    JoinError::SectionEndEscalated { ref diag, .. }
+                                        if matches!(
+                                            diag.decided::<geom_brep::CertifyRead>(),
+                 Some(
+                 geom_brep::CertifyRead::EndpointStart | geom_brep::CertifyRead::EndpointEnd | geom_brep::CertifyRead::OnSurface1 | geom_brep::CertifyRead::OnSurface2
+                )
+                                        )
+                                );
                 if !text.starts_with(SQUARE) || !text.ends_with(SQUARE_LEVER) || !pin {
                     wrong.push(format!("{tag}: reads otherwise: {e:?}: {text}"));
                 }

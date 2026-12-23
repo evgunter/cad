@@ -2597,7 +2597,10 @@ mod undecided_text {
             |margin| boolean_text(JoinReading::Regularity(diag("dihedral_arm", margin)));
         let chart_class = |margin| {
             boolean_text(JoinReading::ChartClass(
-                geom_brep::IsoFamilyRefusal::Undecided(diag(geom_brep::ChartClass::RadialMoving.key(), margin)),
+                geom_brep::IsoFamilyRefusal::Undecided(diag(
+                    geom_brep::ChartClass::RadialMoving.key(),
+                    margin,
+                )),
             ))
         };
         let cases = [

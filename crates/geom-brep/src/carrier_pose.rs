@@ -107,7 +107,8 @@ impl<T: Decide> PlanePair<T> {
     /// poisoned, or decided zero.
     pub fn facing(&self, band: Band) -> Result<MaterialPairing, Indeterminate> {
         let [a, b] = self.outward;
-        crate::dihedral::normals_alignment("carrier_pose_planes_facing", a, b, self.arm, band)?.pairing()
+        crate::dihedral::normals_alignment("carrier_pose_planes_facing", a, b, self.arm, band)?
+            .pairing()
     }
 }
 
@@ -198,12 +199,6 @@ pub enum CarrierPoseRefusal {
     /// A decision of the pose escalated.
     Escalated(Indeterminate),
 }
-
-
-
-
-
-
 
 /// **What each of the pose's decisions asks**, as a clause with no colon
 /// or dash of its own, for a refusal that quotes one; `None` for a name
@@ -467,7 +462,11 @@ fn plane_round<T: Decide>(
             band,
         ) {
             Ok(Sign::Zero) => {}
-            Ok(_) => return Err(CarrierPoseRefusal::NotParallel("carrier_pose_axis_along_plane")),
+            Ok(_) => {
+                return Err(CarrierPoseRefusal::NotParallel(
+                    "carrier_pose_axis_along_plane",
+                ));
+            }
             Err(source) => return Err(CarrierPoseRefusal::Escalated(source)),
         }
     }
@@ -568,7 +567,9 @@ mod tests {
         let tilted = plane(p(0.0, 0.0, 0.1), Vec3::new(tilt(), 0.0, 1.0).normalize());
         assert_eq!(
             pose(&floor, &tilted).map(|_| ()),
-            Err(CarrierPoseRefusal::NotParallel("carrier_pose_planes_parallel")),
+            Err(CarrierPoseRefusal::NotParallel(
+                "carrier_pose_planes_parallel"
+            )),
             "tilted past the band"
         );
     }
@@ -680,7 +681,9 @@ mod tests {
                 &rod(p(2.0, 0.0, 0.0), Vec3::new(tilt(), 0.0, 1.0), 0.3, true)
             )
             .map(|_| ()),
-            Err(CarrierPoseRefusal::NotParallel("carrier_pose_axes_parallel")),
+            Err(CarrierPoseRefusal::NotParallel(
+                "carrier_pose_axes_parallel"
+            )),
             "skew rods"
         );
     }
@@ -734,7 +737,9 @@ mod tests {
                 &rod(p(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, tilt()), 0.5, true)
             )
             .map(|_| ()),
-            Err(CarrierPoseRefusal::NotParallel("carrier_pose_axis_along_plane")),
+            Err(CarrierPoseRefusal::NotParallel(
+                "carrier_pose_axis_along_plane"
+            )),
             "a rod tilted off the plate"
         );
         assert_eq!(

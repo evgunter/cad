@@ -28,8 +28,6 @@ geom_core::decisions! {
     }
 }
 
-
-
 /// The box's one recourse: the box bounds the model, not the tolerance,
 /// so the geometry moves.
 pub const SESSION_BOX_RECOURSE: &str =

@@ -235,8 +235,8 @@
 //! `Decide` scalar.
 
 use crate::pcurve_cache::PcurveInterval;
-use geom_core::decision::Escalation;
 use geom_core::UnitVec3;
+use geom_core::decision::Escalation;
 use std::sync::Arc;
 
 use geom::{ChartAngle, ChartChannels, Curve3, NurbsCurve2, NurbsCurve3, Quarter, Surface};
@@ -2170,13 +2170,16 @@ fn piece_sector<T: Decide>(
     let b = image.frame_box(k, t0, t1);
     if !image
         .positivity()
-        .positive(ProjectedRead::Sector, b.x.0, band).map_err(Escalation::erased)?
+        .positive(ProjectedRead::Sector, b.x.0, band)
+        .map_err(Escalation::erased)?
     {
         return Ok(Some(SectorChannel::Azimuth));
     }
     if let ProjectedChart::Torus { major } = image.chart {
         let (tx, _) = image.tube_box(k, &b, major);
-        if !positive_as(ProjectedRead::Sector, Margin::of(tx.0), band).map_err(Escalation::erased)? {
+        if !positive_as(ProjectedRead::Sector, Margin::of(tx.0), band)
+            .map_err(Escalation::erased)?
+        {
             return Ok(Some(SectorChannel::Tube));
         }
     }
@@ -2655,11 +2658,9 @@ fn outside<T: Decide>((a, b): (T, T), edge: Option<(T, T)>, band: Band) -> bool 
         return false;
     };
     let clear = |x: T| {
-        geom_core::k_stats::detached(|| {
-            positive_as(ProjectedRead::Outside, Margin::of(x), band)
-        })
-        .0
-        .unwrap_or(false)
+        geom_core::k_stats::detached(|| positive_as(ProjectedRead::Outside, Margin::of(x), band))
+            .0
+            .unwrap_or(false)
     };
     clear(t0 - b) || clear(a - t1)
 }
@@ -3090,7 +3091,9 @@ pub(super) fn hull_sector<T: Decide>(
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
     checked(
-        reading.positive_bound::<_, T>(ProjectedRead::Sector, piece.x_lo, band).map_err(Escalation::erased),
+        reading
+            .positive_bound::<_, T>(ProjectedRead::Sector, piece.x_lo, band)
+            .map_err(Escalation::erased),
         PcurveCheck::Sector,
         k,
         sector_refused(k, SectorChannel::Azimuth),
@@ -4470,12 +4473,14 @@ fn line_off_cone_sup<T: Decide>(
         let floor = rho * cos + axial * sin;
         geom_core::k_stats::detached(|| {
             Ok::<bool, Indeterminate>(
-                !positive_as(ProjectedRead::LeverCeiling, Margin::of(ceiling), band).map_err(Escalation::erased)?
+                !positive_as(ProjectedRead::LeverCeiling, Margin::of(ceiling), band)
+                    .map_err(Escalation::erased)?
                     || positive_as(
                         ProjectedRead::LeverSpreadRatio,
                         Margin::of((ceiling - floor * T::from_f64(LEVER_SPREAD)) / ceiling),
                         band,
-                    ).map_err(Escalation::erased)?,
+                    )
+                    .map_err(Escalation::erased)?,
             )
         })
         .0

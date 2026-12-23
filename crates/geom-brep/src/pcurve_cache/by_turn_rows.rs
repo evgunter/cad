@@ -17,8 +17,8 @@
 //! and at `Sym<f64>` (the re-valuation recorder), holding the deciding
 //! reading's decisions alone.
 
-use crate::pcurve_cache::EnvelopeRead;
 use super::*;
+use crate::pcurve_cache::EnvelopeRead;
 
 /// The clamped cubic B-spline on `controls`, uniform knots.
 fn spline(controls: &[Point3<f64>]) -> Curve3<f64> {
@@ -678,7 +678,11 @@ fn check_4s_trail_holds_the_deciding_readings_verdicts_alone() {
     assert!(passed.0, "passes at the first reading");
     assert!(passed.2.is_empty(), "no escalation: {:?}", passed.2);
     assert_eq!(
-        passed.1.iter().filter(|v| v.0 == EnvelopeRead::Envelope.key()).count(),
+        passed
+            .1
+            .iter()
+            .filter(|v| v.0 == EnvelopeRead::Envelope.key())
+            .count(),
         1,
         "the passing first reading's verdict is on the trail: {:?}",
         passed.1

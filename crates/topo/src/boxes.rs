@@ -4909,7 +4909,10 @@ pub(crate) mod sphere_rect_rows {
             geom_core::Tol::witness().eps(),
             &[1e-12],
             "a_zone_axis_near_a_box_row_keeps_its_radial_share",
-            &[geom_brep::EnvelopeRead::Envelope.key(), "EnvelopeTerm(Radius)"],
+            &[
+                geom_brep::EnvelopeRead::Envelope.key(),
+                "EnvelopeTerm(Radius)",
+            ],
             || {
                 let tol = Tol::witness();
                 let band = Band::linear(tol).unwrap();

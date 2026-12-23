@@ -173,8 +173,8 @@
 //! store at all; until they land, a stored pcurve is exercised by its
 //! certification and by nothing else.
 
-pub use projected::ProjectedRead;
 pub use closed_bound::ClosedBoundRead;
+pub use projected::ProjectedRead;
 pub use spline_incidence::SplineChartRead;
 use std::sync::Arc;
 
@@ -8137,11 +8137,8 @@ fn param_rate_gate<T: Decide>(
         }
         _ => T::one(),
     };
-    geom_core::k_stats::decide_positive(
-        PcurveInterval::Meter,
-        Margin::metered(extent, rate),
-        band,
-    ).map_err(geom_core::decision::Escalation::erased)?;
+    geom_core::k_stats::decide_positive(PcurveInterval::Meter, Margin::metered(extent, rate), band)
+        .map_err(geom_core::decision::Escalation::erased)?;
     Ok(rate)
 }
 
@@ -8542,11 +8539,7 @@ impl<T: Decide> EnvelopeTerms<T> {
     fn first_over(&self, band: Band) -> Option<EnvelopeTerm> {
         EnvelopeTerm::ALL.into_iter().find(|&term| {
             !matches!(
-                decide(
-                    EnvelopeRead::Term,
-                    Margin::of(self.0[term.slot()]),
-                    band
-                ),
+                decide(EnvelopeRead::Term, Margin::of(self.0[term.slot()]), band),
                 Ok(Sign::Zero)
             )
         })
@@ -10390,9 +10383,18 @@ fn run_spiric_checks_as<T: Decide>(
             let d_center = s_center - torus_center(torus);
             let gates = [
                 (SpiricImageRead::ChartCenter.key(), Margin::norm3(d_center)),
-                (SpiricImageRead::ChartMajor.key(), Margin::of(s_major - r_major)),
-                (SpiricImageRead::ChartMinor.key(), Margin::of(s_minor - r_minor)),
-                (SpiricImageRead::ChartTilt.key(), Margin::levered(sin_tilt, arm)),
+                (
+                    SpiricImageRead::ChartMajor.key(),
+                    Margin::of(s_major - r_major),
+                ),
+                (
+                    SpiricImageRead::ChartMinor.key(),
+                    Margin::of(s_minor - r_minor),
+                ),
+                (
+                    SpiricImageRead::ChartTilt.key(),
+                    Margin::levered(sin_tilt, arm),
+                ),
             ];
             // Read as an identity ladder (`geom_core::ladder`): a gate
             // decided apart answers past an earlier in-band one.
@@ -13491,8 +13493,6 @@ pub enum IsoFamilyRefusal {
     Undecided(Indeterminate),
 }
 
-
-
 /// What the chart-class reading of [`chart_iso_family`] asks of an
 /// edge, after "whether": the one spelling of that question.
 pub const ISO_FAMILY_CLAUSE: &str = "runs along a ruling of its chart or around it";
@@ -13552,7 +13552,8 @@ pub fn chart_iso_family<T: Decide>(
         }) if matches!(
             cause.decided::<ChartClass>(),
             Some(ChartClass::RadialMoving | ChartClass::ConeRuling)
-        ) => {
+        ) =>
+        {
             return Err(IsoFamilyRefusal::Undecided(cause));
         }
         // A carrier shown none of the chart's classes where the pair has
@@ -13941,7 +13942,9 @@ fn derive_class_zero<T: Decide>(
                     };
                     match reading {
                         Ok(Sign::Zero) => {}
-                        Err(cause) => return Err(incidence::general_lane(shown, Some(cause.erased()))),
+                        Err(cause) => {
+                            return Err(incidence::general_lane(shown, Some(cause.erased())));
+                        }
                         Ok(Sign::Positive | Sign::Negative) => {
                             return Err(incidence::general_lane(shown, None));
                         }
@@ -14260,13 +14263,8 @@ fn derive_class_zero<T: Decide>(
                     // circle's radius `ρ` and this one at its height
                     // `h`, so near a pole an on-sphere circle tilted
                     // inside the first band fails the second.
-                    match class_gate(
-                        ChartClass::SphereCentered,
-                        Margin::norm3(w_r),
-                        band,
-                        zero,
-                    )
-                    .map_err(|e| incidence::undecided(shown)(e.erased()))?
+                    match class_gate(ChartClass::SphereCentered, Margin::norm3(w_r), band, zero)
+                        .map_err(|e| incidence::undecided(shown)(e.erased()))?
                     {
                         Sign::Zero => {}
                         Sign::Positive | Sign::Negative => {
@@ -14326,13 +14324,12 @@ fn derive_class_zero<T: Decide>(
                     // (placed below, once σ is known), and the constant
                     // azimuth direction d̂ read off whichever radial part
                     // is structurally nonzero.
-                    let use_a =
-                        match decide(ChartClass::SpherePoleFrame, Margin::norm3(a_r), band)
-                            .map_err(|e| incidence::undecided(shown)(e.erased()))?
-                        {
-                            Sign::Positive | Sign::Negative => true,
-                            Sign::Zero => false,
-                        };
+                    let use_a = match decide(ChartClass::SpherePoleFrame, Margin::norm3(a_r), band)
+                        .map_err(|e| incidence::undecided(shown)(e.erased()))?
+                    {
+                        Sign::Positive | Sign::Negative => true,
+                        Sign::Zero => false,
+                    };
                     let d_hat = sphere_meridian_direction(&form, axis, !use_a);
                     // σ: the polar rate at t = 0 is v′(0) = σ, and
                     // e′(0)·axis = ba, with e·axis = r·sin v ⇒
@@ -14520,13 +14517,8 @@ fn derive_class_zero<T: Decide>(
                     // centre offset `δ` leaves the torus only by
                     // `δ²/2r`, so a definite offset can sit on the
                     // chart within the band. The incidence test decides.
-                    match class_gate(
-                        ChartClass::TorusCentered,
-                        Margin::norm3(w_r),
-                        band,
-                        zero,
-                    )
-                    .map_err(|e| incidence::undecided(shown)(e.erased()))?
+                    match class_gate(ChartClass::TorusCentered, Margin::norm3(w_r), band, zero)
+                        .map_err(|e| incidence::undecided(shown)(e.erased()))?
                     {
                         Sign::Zero => {}
                         Sign::Positive | Sign::Negative => return oblique(shown),
@@ -14722,7 +14714,8 @@ fn cylinder_rim_axial<T: Decide>(
         Margin::of(harmonic_sup_scalar(a, b)),
         band,
         zero,
-    ).map_err(geom_core::decision::Escalation::erased)?;
+    )
+    .map_err(geom_core::decision::Escalation::erased)?;
     Ok(match sign {
         Sign::Positive | Sign::Negative => (a, b, Axial::Tilted),
         Sign::Zero if geom_core::is_exact_zero(a) && geom_core::is_exact_zero(b) => {
@@ -15340,10 +15333,7 @@ fn torus_oblique_circle<T: Decide>(
     .offset(c);
     let gates = [
         (VillarceauRead::Offset.key(), Margin::of(w_r.norm() - r)),
-        (
-            VillarceauRead::Equator.key(),
-            Margin::of(w.dot(axis.get())),
-        ),
+        (VillarceauRead::Equator.key(), Margin::of(w.dot(axis.get()))),
         (VillarceauRead::Plane.key(), Margin::of(n.dot(w))),
         (
             VillarceauRead::Tilt.key(),
@@ -15430,8 +15420,13 @@ fn torus_oblique_circle<T: Decide>(
     let part = |along: Vec3<T>| tangent.dot(along);
     let vl = decided_sense(VillarceauRead::TubeRate, part(axis.get()), arm, band)
         .map_err(|e| reread(e.erased()))?;
-    let sense = decided_sense(ChartClass::Orientation, part(axis.get().cross(d)), arm, band)
-        .map_err(|e| reread(e.erased()))?;
+    let sense = decided_sense(
+        ChartClass::Orientation,
+        part(axis.get().cross(d)),
+        arm,
+        band,
+    )
+    .map_err(|e| reread(e.erased()))?;
     let Some(form) = carrier_harmonic(carrier) else {
         unreachable!("carrier_harmonic: a circle has its harmonic form")
     };
@@ -16005,7 +16000,10 @@ mod incidence {
                 crate::pcurve_cache::ChartIncidence::Sphere.key(),
                 "the carrier's points are not at the sphere's radius from its centre",
             ),
-            (_, Surface::Torus { .. }) => (crate::pcurve_cache::ChartIncidence::Torus.key(), super::TORUS_OFF),
+            (_, Surface::Torus { .. }) => (
+                crate::pcurve_cache::ChartIncidence::Torus.key(),
+                super::TORUS_OFF,
+            ),
             (_, Surface::Spindle { .. }) => (
                 crate::pcurve_cache::ChartIncidence::Spindle.key(),
                 "the carrier's points are not on the spindle sheet's revolved circle (their \
@@ -16015,9 +16013,10 @@ mod incidence {
                 crate::pcurve_cache::ChartIncidence::Cylinder.key(),
                 "the carrier's points are not at the cylinder's radius from its axis",
             ),
-            (_, Surface::Plane { .. }) => {
-                (crate::pcurve_cache::ChartIncidence::Plane.key(), "the carrier's points are not on the plane")
-            }
+            (_, Surface::Plane { .. }) => (
+                crate::pcurve_cache::ChartIncidence::Plane.key(),
+                "the carrier's points are not on the plane",
+            ),
             _ => unreachable!(
                 "incident: a spline carrier on an analytic chart takes its own test \
                  (`net_sampled_incidence`)"
@@ -16402,8 +16401,9 @@ fn cone_conic_incidence<T: Decide>(
          plane meets the cone only at the apex",
     );
     match geom_core::k_stats::decide_reported(ChartClass::ConeNappe, Margin::of(z_min), band)
-        .map_err(|cause| near_apex.with_margin(OffMargin::InBand(cause.source().margin), surface, carrier))?
-    {
+        .map_err(|cause| {
+            near_apex.with_margin(OffMargin::InBand(cause.source().margin), surface, carrier)
+        })? {
         Decided {
             sign: Sign::Positive,
             ..
@@ -16425,14 +16425,7 @@ fn cone_conic_incidence<T: Decide>(
             return Err(near_apex.with_margin(OffMargin::InBand(margin), surface, carrier));
         }
     }
-    match chart_incidence(
-        ChartIncidence::Cone,
-        carrier,
-        surface,
-        turn,
-        slack,
-        band,
-    )? {
+    match chart_incidence(ChartIncidence::Cone, carrier, surface, turn, slack, band)? {
         Incidence::On => Ok(()),
         Incidence::Off(margin) => Err(OffChart(
             "the conic's points are not on the cone (its distance from the cone at a sample is \

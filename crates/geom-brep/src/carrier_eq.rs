@@ -691,7 +691,6 @@ pub fn pair_door_reading_over<T: Decide>(
 /// A margin the ladder reads, by its predicate's name.
 type Datum<T> = (&'static str, Margin<T>);
 
-
 /// The sphere's data: centre separation, radius difference.
 fn sphere_data<T: Decide>(p1: Point3<T>, r1: T, p2: Point3<T>, r2: T) -> Vec<Datum<T>> {
     vec![
@@ -805,7 +804,10 @@ fn cone_data<T: Decide>(
             CarrierEqRead::ConeAxisParallel.key(),
             Margin::levered(a1.cross(a2).norm(), arm),
         ),
-        (CarrierEqRead::ConeHalfAngle.key(), Margin::levered(t1 - t2, arm)),
+        (
+            CarrierEqRead::ConeHalfAngle.key(),
+            Margin::levered(t1 - t2, arm),
+        ),
     ]
 }
 
@@ -944,16 +946,25 @@ fn coincident_over_extent<T: Decide>(
             margin,
         }) => Ok(data.jointly(margin)),
         upper => Err(geom_core::ladder::data_beneath_sum(
-            straddle, data, upper.map_err(Escalation::erased), band,
+            straddle,
+            data,
+            upper.map_err(Escalation::erased),
+            band,
         )),
     }
 }
 
 /// [`reading`]'s rows: each kind's predicate and its straddle row.
-const PLANE_REACH: (CarrierEqRead, CarrierEqRead) = (CarrierEqRead::PlaneReach, CarrierEqRead::PlaneReachStraddle);
-const SPHERE_REACH: (CarrierEqRead, CarrierEqRead) = (CarrierEqRead::SphereReach, CarrierEqRead::SphereReachStraddle);
-const CYL_REACH: (CarrierEqRead, CarrierEqRead) = (CarrierEqRead::CylReach, CarrierEqRead::CylReachStraddle);
-const CONE_REACH: (CarrierEqRead, CarrierEqRead) = (CarrierEqRead::ConeReach, CarrierEqRead::ConeReachStraddle);
+const PLANE_REACH: (CarrierEqRead, CarrierEqRead) =
+    (CarrierEqRead::PlaneReach, CarrierEqRead::PlaneReachStraddle);
+const SPHERE_REACH: (CarrierEqRead, CarrierEqRead) = (
+    CarrierEqRead::SphereReach,
+    CarrierEqRead::SphereReachStraddle,
+);
+const CYL_REACH: (CarrierEqRead, CarrierEqRead) =
+    (CarrierEqRead::CylReach, CarrierEqRead::CylReachStraddle);
+const CONE_REACH: (CarrierEqRead, CarrierEqRead) =
+    (CarrierEqRead::ConeReach, CarrierEqRead::ConeReachStraddle);
 
 /// The displacement's upper bound between a same-kind, non-torus pair
 /// over `reach`, with its predicate's name and its straddle row's
@@ -1562,7 +1573,11 @@ mod tests {
                     ..
                 }) => {
                     assert!(diag.margin.is_invalid(), "{radius}: {diag:?}");
-                    assert_eq!(diag.predicate, Some(CarrierEqRead::SphereRadius.key()), "{radius}");
+                    assert_eq!(
+                        diag.predicate,
+                        Some(CarrierEqRead::SphereRadius.key()),
+                        "{radius}"
+                    );
                 }
                 other => panic!("a radius of {radius} is unreadable: {other:?}"),
             }

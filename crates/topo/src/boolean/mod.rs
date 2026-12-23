@@ -6981,9 +6981,7 @@ impl BooleanError {
                  station along it. Recourse: {}",
                 refusal_routes::SEAM_WEDGE.lever
             ),
-            Self::SeamUnspanned { diag }
-                if diag.predicate == Some("wedge_contact_stations") =>
-            {
+            Self::SeamUnspanned { diag } if diag.predicate == Some("wedge_contact_stations") => {
                 write!(
                     f,
                     "a seam of the result reads smooth at every point the must-carry rule \
@@ -10102,9 +10100,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
         // A witness of no length reads every pair's normals square: the
         // alignment's lever gate refused it, which is the line's length
         // and not the contact.
-        TangentVerdict::InBand(diag)
-            if diag.predicate == Some("gradient_alignment_lever") =>
-        {
+        TangentVerdict::InBand(diag) if diag.predicate == Some("gradient_alignment_lever") => {
             return Err(Refused(BooleanError::of_lever_rung(
                 refusal_routes::LeverArm::TangentLocus,
                 read,

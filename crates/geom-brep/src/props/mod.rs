@@ -144,18 +144,18 @@ pub mod spiric;
 pub(crate) mod taylor;
 mod trig;
 
-pub use quad::run::QuadRead;
-pub use curved::TorusFaceRead;
-pub use curved::SphereFaceRead;
+pub use closure::ChartLoopRead;
 pub use curved::ConeFaceRead;
 pub use curved::CylinderFaceRead;
+pub use curved::FaceRead;
 pub use curved::MeridianRead;
 pub use curved::RimRead;
-pub use curved::FaceRead;
-pub use closure::ChartLoopRead;
+pub use curved::SphereFaceRead;
+pub use curved::TorusFaceRead;
 use geom::Curve3;
 use geom_core::spline::SpanLocate;
 use geom_core::{Indeterminate, KERNEL_OR_FILE_DEFECT_ENDING, Point3, Real, SizedPass, Vec3};
+pub use quad::run::QuadRead;
 
 use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
 

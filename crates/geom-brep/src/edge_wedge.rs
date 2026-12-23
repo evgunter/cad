@@ -895,10 +895,9 @@ impl<T: Decide> WedgeWalk<'_, T> {
             Some(Ok(Contact::Crossing(raw))) if !tangency => Ok(Some(raw)),
             // A crease whose sign jumps at a knot of a face's chart is no
             // one convexity, and no turn the stations' words name.
-            Some(Ok(Contact::Crossings { .. })) => Err(span(crate::dihedral_side::unread(
-                "contact_crossing",
-                band,
-            ))),
+            Some(Ok(Contact::Crossings { .. })) => {
+                Err(span(crate::dihedral_side::unread("contact_crossing", band)))
+            }
             Some(Ok(Contact::Touching | Contact::Crossing(_))) => Err(ContactRefusal::Contrary),
         }
     }
@@ -1122,7 +1121,6 @@ impl<T: Decide> WedgeWalk<'_, T> {
         )
     }
 }
-
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
 const SPAN_HALVINGS: u8 = 6;

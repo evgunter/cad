@@ -2731,12 +2731,16 @@ fn apex_loop_sweep<T: Decide>(total: T, arm: T, band: Band) -> Result<NonzeroSig
         cause,
         check: PropsCheck::Inventory,
     };
-    let (sense, extent) = Extent::decide_signed("props_cone_apex_loop_net", total, InfSpeed::new(arm), band).map_err(
-        |cause: geom_core::Indeterminate| match cause.margin.rejected_sign() {
-            Some(Sign::Zero) => PropsError::ConeLoop { what: "props_cone_apex_loop_net" },
-            _ => escalated(cause),
-        },
-    )?;
+    let (sense, extent) =
+        Extent::decide_signed("props_cone_apex_loop_net", total, InfSpeed::new(arm), band)
+            .map_err(
+                |cause: geom_core::Indeterminate| match cause.margin.rejected_sign() {
+                    Some(Sign::Zero) => PropsError::ConeLoop {
+                        what: "props_cone_apex_loop_net",
+                    },
+                    _ => escalated(cause),
+                },
+            )?;
     let sweep = "props_cone_apex_loop_sweep";
     match Period::angle().not_over(TurnRows::exact(sweep), extent, Exact::new(arm), band) {
         Ok(true) => Ok(sense),

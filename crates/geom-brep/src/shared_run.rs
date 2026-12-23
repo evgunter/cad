@@ -61,7 +61,6 @@ geom_core::decisions! {
     }
 }
 
-
 /// **The arm a face–face touch's second order is levered at**, minted
 /// only by [`shared_run()`]: the faces run beside each other a definite
 /// length off the locus at both ends of its enclosure, or they meet only

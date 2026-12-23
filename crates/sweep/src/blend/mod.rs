@@ -3584,11 +3584,7 @@ mod recourse_tests {
                 ),
             },
             BlendError::Size {
-                refusal: BlendSizeRefusal::Band(decided(
-                    BlendDecision::Size,
-                    1e-12,
-                    Sign::Zero,
-                )),
+                refusal: BlendSizeRefusal::Band(decided(BlendDecision::Size, 1e-12, Sign::Zero)),
             },
             BlendError::ComputedSize {
                 at: EntityId::Edge(EdgeKey::default()),

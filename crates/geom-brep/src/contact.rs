@@ -88,19 +88,12 @@ geom_core::decisions! {
     }
 }
 
-
-
-
-
-
 /// A touch's rows at the reach: a touch and a crossing are two actions.
 const CONTACT_TOUCH_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
     name: "contact_touch",
     straddle: "contact_touch_straddle",
     acts: crate::EverySign,
 };
-
-
 
 /// How many times the cover halves a piece it cannot decide.
 const DEPTH: u8 = 10;
@@ -862,7 +855,11 @@ pub(crate) fn decide_cover<T: Decide>(
             })
             .reduce(T::min);
         if let (Some(least), Some(arm)) = (least, arms.crossing.get()) {
-            crate::dihedral::decide_positive("contact_crossing", Margin::levered(least, arm), band)?;
+            crate::dihedral::decide_positive(
+                "contact_crossing",
+                Margin::levered(least, arm),
+                band,
+            )?;
         }
         for (p, got) in &read {
             if let PieceRead::Closing(..) = got {
@@ -1128,8 +1125,11 @@ fn along<T: Decide>(
     // The side of the apex plane each end of the line keeps.
     let side = |k: usize| -> Result<Sign, Indeterminate> {
         let p = geom_core::Point3::new(h.x[0].0[k], h.x[1].0[k], h.x[2].0[k]);
-        let decided =
-            crate::dihedral::decide_reported("contact_ruling_apex", Margin::of((p - apex).dot(axis)), band)?;
+        let decided = crate::dihedral::decide_reported(
+            "contact_ruling_apex",
+            Margin::of((p - apex).dot(axis)),
+            band,
+        )?;
         Ok(decided.sign)
     };
     match (side(0)?, side(last)?) {

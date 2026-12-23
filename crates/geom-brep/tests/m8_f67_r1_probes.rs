@@ -256,7 +256,11 @@ fn certify_axis(carrier: Curve3<f64>, t0: f64, t1: f64) -> Result<EdgeCurve<f64>
 fn certify_poison_meter_escalates_invalid_at_the_meter() {
     match certify_axis(degenerate_net(), 0.0, 1.0) {
         Err(CertifyError::Escalated { cause, .. }) => {
-            assert_eq!(cause.predicate, Some(geom_brep::CertifyRead::NurbsSpanMeter.key()), "{cause:?}");
+            assert_eq!(
+                cause.predicate,
+                Some(geom_brep::CertifyRead::NurbsSpanMeter.key()),
+                "{cause:?}"
+            );
             assert!(cause.margin.is_invalid(), "{cause:?}");
         }
         other => panic!("a poison meter must escalate at the meter: {other:?}"),
@@ -305,7 +309,11 @@ fn iso_lane_poison_meter_escalates_invalid_end_to_end() {
             cause,
             ..
         }) => {
-            assert_eq!(cause.predicate, Some(geom_brep::PcurveInterval::Meter.key()), "{cause:?}");
+            assert_eq!(
+                cause.predicate,
+                Some(geom_brep::PcurveInterval::Meter.key()),
+                "{cause:?}"
+            );
             assert!(cause.margin.is_invalid(), "{cause:?}");
         }
         other => panic!("the iso lane must refuse a poison meter at the meter: {other:?}"),
@@ -365,7 +373,11 @@ fn fitted_lane_poison_meter_escalates_invalid_end_to_end() {
             cause,
             ..
         }) => {
-            assert_eq!(cause.predicate, Some(geom_brep::PcurveInterval::Meter.key()), "{cause:?}");
+            assert_eq!(
+                cause.predicate,
+                Some(geom_brep::PcurveInterval::Meter.key()),
+                "{cause:?}"
+            );
             assert!(cause.margin.is_invalid(), "{cause:?}");
         }
         other => panic!("the fitted lane must refuse a poison meter at the meter: {other:?}"),
@@ -444,7 +456,10 @@ fn iso_lane_gate_and_span_margins_are_reparametrization_invariant() {
                 .unwrap_or_else(|| panic!("{name} must fire"))
                 .margin
         };
-        (get(geom_brep::PcurveInterval::Meter.key()), get(geom_brep::PcurveInterval::Forward.key()))
+        (
+            get(geom_brep::PcurveInterval::Meter.key()),
+            get(geom_brep::PcurveInterval::Forward.key()),
+        )
     };
     let (gate1, fwd1) = margins(1.0);
     let (gate2, fwd2) = margins(2.0);

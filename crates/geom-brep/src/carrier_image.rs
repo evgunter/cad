@@ -514,7 +514,6 @@ pub(crate) fn wall_foot<N: geom_core::decision::Names, T: Decide>(
     }
 }
 
-
 // bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
 // bracket's middle, the f64 structure every helper of carrier_image reads; decides nothing
 fn mid<T: Decide + Bounds>(x: T) -> f64 {
@@ -1205,9 +1204,11 @@ where
         let Some(across) = across_seam(wall, Point2::new(f.u, f.v), band) else {
             continue;
         };
-        let Some(reached) =
-            wall_foot(band, WallFoot::Image)(wall.project_from_seed(read.point(at), across.x, across.y))
-        else {
+        let Some(reached) = wall_foot(band, WallFoot::Image)(wall.project_from_seed(
+            read.point(at),
+            across.x,
+            across.y,
+        )) else {
             continue;
         };
         dropped[i] = feet.iter().enumerate().any(|(j, other)| {
@@ -1263,8 +1264,12 @@ fn off_every_sheet<T>(read: &Read<'_, T>, wall: &NurbsSurface<T>, band: Band, at
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    wall.invert_within(read.point(at), band.escalate(), wall_foot(band, WallFoot::Image))
-        .is_ok_and(|found| found.feet.is_empty() && found.unsettled.is_empty())
+    wall.invert_within(
+        read.point(at),
+        band.escalate(),
+        wall_foot(band, WallFoot::Image),
+    )
+    .is_ok_and(|found| found.feet.is_empty() && found.unsettled.is_empty())
 }
 
 /// The foot path at `nodes`, by continuation from its entry, forward to

@@ -621,9 +621,6 @@ fn signed_wedge<T: Real>(
     Margin::levered(n_plus.cross(n_minus).dot(tau.normalize()), arm)
 }
 
-
-
-
 /// The wedge's rows at its reach ([`decide_at_reach`]): a corner and a
 /// tangency are two actions.
 pub const DIHEDRAL_WEDGE_ROWS: ReachRows<EverySign> = ReachRows {
@@ -632,8 +629,6 @@ pub const DIHEDRAL_WEDGE_ROWS: ReachRows<EverySign> = ReachRows {
     acts: EverySign,
 };
 
-
-
 /// The second order's rows at its reach ([`decide_at_reach`]): a
 /// determinate bend and an osculation are two actions.
 pub const TANGENT_SECOND_ORDER_ROWS: ReachRows<EverySign> = ReachRows {
@@ -641,7 +636,6 @@ pub const TANGENT_SECOND_ORDER_ROWS: ReachRows<EverySign> = ReachRows {
     straddle: "tangent_second_order_straddle",
     acts: EverySign,
 };
-
 
 impl<T: Decide> Corner<T> {
     /// **The corner's convexity** at `station`, decided as
@@ -1647,8 +1641,6 @@ impl<'f, T: Decide> WalkSpan<'f, T> {
         }
     }
 }
-
-
 
 /// The tube margin's rows at its reach ([`decide_at_reach`]): separated
 /// and not are two actions.
@@ -2658,7 +2650,6 @@ impl AlignmentReading {
         }
     }
 }
-
 
 /// **`gradient_alignment`** — [`normals_alignment`] of `s1`'s and `s2`'s
 /// implicit gradients at `p`, each turned outward by its face's

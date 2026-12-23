@@ -338,8 +338,7 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
         let link = verdict.chains[0].first();
         assert_eq!(link.convexity, want, "{what} (horn sign {sign})");
         assert_eq!(
-            link.convexity_margin.predicate,
-            "material_cusp_side",
+            link.convexity_margin.predicate, "material_cusp_side",
             "{what}"
         );
         let named = |role| {

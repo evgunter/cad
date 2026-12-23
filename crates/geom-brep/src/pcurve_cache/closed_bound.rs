@@ -665,7 +665,8 @@ pub(super) fn verdict<T: Decide>(
     band: Band,
     miss: impl Fn(T) -> T,
 ) -> Result<T, PcurveCertifyError> {
-    let refused = match geom_core::k_stats::decide(ClosedBoundRead::Bound, Margin::of(bound), band) {
+    let refused = match geom_core::k_stats::decide(ClosedBoundRead::Bound, Margin::of(bound), band)
+    {
         Ok(Sign::Zero) => return Ok(bound),
         Ok(Sign::Negative) => {
             return Err(unheld(
@@ -707,7 +708,8 @@ pub(super) fn verdict<T: Decide>(
     if let Some(Ok(Decided {
         sign: Sign::Positive,
         margin,
-    })) = largest.map(|largest| decide_reported(ClosedBoundRead::Miss, Margin::of(largest), band))
+    })) =
+        largest.map(|largest| decide_reported(ClosedBoundRead::Miss, Margin::of(largest), band))
     {
         return Err(PcurveCertifyError::MissLocated { margin });
     }

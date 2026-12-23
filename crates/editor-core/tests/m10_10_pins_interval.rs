@@ -237,13 +237,19 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
         core::array::from_fn::<u64, 2, _>(|i| a[i] + b[i])
     };
     // The split with the algebra off.
-    assert_eq!(row(&off, geom_brep::CertifyRead::MappedSource.key()), [196, 56]);
+    assert_eq!(
+        row(&off, geom_brep::CertifyRead::MappedSource.key()),
+        [196, 56]
+    );
     // Sixteen of the cylinder's are theorems of the plain form: a vertex
     // is its centre plus the stored radius along its radial, so its gap
     // from the wall has the zero polynomial for a numerator.
     assert_eq!(pair(&off, "carrier_on_surface"), [304, 56]);
     assert_eq!(pair(&off, "witness_on_surface"), [32, 8]);
-    assert_eq!(row(&off, geom_brep::EnvelopeRead::MapResidual.key()), [0, 36]);
+    assert_eq!(
+        row(&off, geom_brep::EnvelopeRead::MapResidual.key()),
+        [0, 36]
+    );
     // The algebra on.
     assert_eq!(
         row(&on, geom_brep::CertifyRead::MappedSource.key()),
@@ -438,7 +444,10 @@ fn m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box() {
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let (shapes, _, _) = replay(&doc, &ParamBox::of(&analyzed), SymRules::shipped(), tol);
     let split = crate::m10_8_harness::split(&shapes);
-    assert_eq!(split.get(geom_brep::EnvelopeRead::Envelope.key()), Some(&[16, 0]));
+    assert_eq!(
+        split.get(geom_brep::EnvelopeRead::Envelope.key()),
+        Some(&[16, 0])
+    );
     // The walk's branches are definite sign decisions read off the
     // value, deciding each loop's closure joint as it does every other.
     assert_eq!(split.get("pcurve_fidelity_branch"), None);

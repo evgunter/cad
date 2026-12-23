@@ -88,8 +88,8 @@
 //! one class of margin decides and nothing about the certificate, and
 //! a bound says that without an impl to write.
 
-use crate::pcurve_cache::IsoImageRead;
 use crate::carrier_image::WallFoot;
+use crate::pcurve_cache::IsoImageRead;
 use crate::pcurve_cache::Pcurve;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
@@ -1034,11 +1034,9 @@ impl<'a, T: Real> Partner<'a, T> {
     /// refused where poisoned.
     fn reported(self, min_sin: T, band: Band) -> Result<T, Indeterminate> {
         match self {
-            Self::Plane(_) => geom_core::k_stats::gate_measured(
-                NurbsTransversality::PlaneReported,
-                min_sin,
-                band,
-            ),
+            Self::Plane(_) => {
+                geom_core::k_stats::gate_measured(NurbsTransversality::PlaneReported, min_sin, band)
+            }
             Self::Curved(_) => geom_core::k_stats::gate_measured(
                 NurbsTransversality::CurvedReported,
                 min_sin,
@@ -1058,10 +1056,12 @@ impl<T: Decide> Partner<'_, T> {
     ) -> Result<Decided, Indeterminate> {
         match self {
             Self::Plane(_) => {
-                crate::dihedral::decide_reported(NurbsTransversality::Plane, margin, band).map_err(Escalation::erased)
+                crate::dihedral::decide_reported(NurbsTransversality::Plane, margin, band)
+                    .map_err(Escalation::erased)
             }
             Self::Curved(_) => {
-                crate::dihedral::decide_reported(NurbsTransversality::Curved, margin, band).map_err(Escalation::erased)
+                crate::dihedral::decide_reported(NurbsTransversality::Curved, margin, band)
+                    .map_err(Escalation::erased)
             }
         }
     }
@@ -2100,7 +2100,10 @@ fn feet_transversality<T: Decide>(
             }),
             None => Ok(sin_theta),
         },
-        Err(cause) => Err(FeetRefusal::Escalated { sample: i, cause: cause.erased() }),
+        Err(cause) => Err(FeetRefusal::Escalated {
+            sample: i,
+            cause: cause.erased(),
+        }),
     }
 }
 

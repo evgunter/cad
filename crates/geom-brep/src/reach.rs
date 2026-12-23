@@ -89,7 +89,6 @@ impl<T: Real> core::fmt::Debug for ReachBounds<'_, T> {
     }
 }
 
-
 impl<'r, T: Real> ReachBounds<'r, T> {
     /// A reach known exactly: a length that is not a wedge's reach (a
     /// fixture's, a caller's stated scale), read once.

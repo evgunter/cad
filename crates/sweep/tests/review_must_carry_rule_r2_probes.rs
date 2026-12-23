@@ -339,10 +339,7 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
     };
     assert_eq!(
         (source.rung(), source.diag().predicate),
-        (
-            MustCarryRung::Span,
-            Some("wedge_contact_stations")
-        ),
+        (MustCarryRung::Span, Some("wedge_contact_stations")),
         "the escalation is the whole edge's, at no station's number: {source:?}"
     );
 }

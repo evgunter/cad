@@ -199,7 +199,11 @@ fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair() {
             else {
                 panic!("the contact edge refuses on another cause: {source:?}");
             };
-            assert_eq!(cause.predicate, Some(geom_brep::EnvelopeRead::MapResidual.key()), "{cause:?}");
+            assert_eq!(
+                cause.predicate,
+                Some(geom_brep::EnvelopeRead::MapResidual.key()),
+                "{cause:?}"
+            );
             assert!(
                 e.escalations
                     .iter()
