@@ -141,14 +141,8 @@ fn a_box_answers_as_its_members_or_escalates() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let (mut answered, mut escalated, mut like) = (0, 0, 0);
-    for (mid, half) in [(0.0, eps / 16.0), (0.0, eps / 4.0), (0.3, eps / 8.0)] {
-        // Over the widest boxes the fixture's own certification refuses.
-        let boxed = std::panic::catch_unwind(|| {
-            notched(Interval::from_bounds(mid - half, mid + half), tol)
-        });
-        let Ok(boxed) = boxed else {
-            continue;
-        };
+    for (mid, half) in [(0.0, eps / 16.0), (0.3, eps / 8.0)] {
+        let boxed = notched(Interval::from_bounds(mid - half, mid + half), tol);
         let members: Vec<_> = [-1.0, -0.5, 0.0, 0.5, 1.0]
             .iter()
             .map(|t| notched(mid + t * half, tol))

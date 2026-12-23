@@ -496,7 +496,7 @@ fn holds_until_parting(
     (in_step, checks): (usize, usize),
     moved: PerRow,
     owed: &[(&str, &str)],
-    (turned, parting): (&str, &str),
+    (turned, parting): (Option<&str>, &str),
     item: &str,
 ) {
     let floor = moved.here(name);
@@ -538,7 +538,7 @@ fn holds_until_parting(
         "{name}: the apart move parts elsewhere than its owed parting ({found:?})"
     );
     let early: Vec<&str> = (found.flips.iter())
-        .filter(|(k, p, _, _)| (*k, *p) != (found.compared, turned))
+        .filter(|(k, p, _, _)| (*k, Some(*p)) != (found.compared, turned))
         .map(|(_, p, _, _)| *p)
         .collect();
     assert!(
@@ -594,7 +594,7 @@ fn revalue_plate_param_apart_to_its_parting() {
             at_1e12: 2901,
         },
         &[],
-        ("enters_material", "tangent_sector_order2_arm"),
+        (Some("enters_material"), "tangent_sector_order2_arm"),
         "work/inlane/under-the-apart-move-plate-param-parts-at-a-side-exactly-zero-at-the-nominal.md",
     );
 }
@@ -647,7 +647,7 @@ fn revalue_boss_union_apart_to_its_parting() {
         // PCERT E1c (every mint reads incidence first, PR 5889): the apart move now parts
         // at the read every mint makes first, before the radial decision.
         // No decision before it flips.
-        ("", "pcurve_cylinder_chart_incident"),
+        (None, "pcurve_cylinder_chart_incident"),
         "work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md",
     );
 }

@@ -86,10 +86,12 @@ pub(crate) enum Witness<S, K = PointInSolidError> {
     InBand(K),
 }
 
-/// A decisive point-in-solid reading: the point is off the surface.
+/// **Which side of a boundary a point off it lies**: the two-valued
+/// answer of every reader of [`crate::ray_walk::walk`] (a solid, a planar
+/// loop, a chart polygon, a face's region) and of the side reader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Strict {
-    /// Inside the material.
+    /// Inside: in the material, the loop or the face.
     In,
     /// Outside it.
     Out,
@@ -120,6 +122,17 @@ impl Strict {
             geom_core::Sign::Negative => Self::In,
             geom_core::Sign::Positive => Self::Out,
             geom_core::Sign::Zero => unreachable!(),
+        }
+    }
+}
+
+impl From<ShellRole> for Strict {
+    /// The side at infinity of a shell of this role: an `Outer` boundary
+    /// leaves infinity outside its material, a `Void` one inside.
+    fn from(role: ShellRole) -> Self {
+        match role {
+            ShellRole::Outer => Self::Out,
+            ShellRole::Void => Self::In,
         }
     }
 }

@@ -7561,10 +7561,7 @@ fn shell_role_reading<T: geom_brep::ScalarLanes>(
     {
         return Ok(ShellRole::Outer);
     }
-    let volume = || match volume()? {
-        ShellRole::Outer => Ok(Strict::Out),
-        ShellRole::Void => Ok(Strict::In),
-    };
+    let volume = || volume().map(Strict::from);
     match side_at_infinity(body, &SolidFaces::of_shell(body, shell), band, volume) {
         Ok(Ok(Strict::In)) => Ok(ShellRole::Void),
         Ok(Ok(Strict::Out)) => Ok(ShellRole::Outer),

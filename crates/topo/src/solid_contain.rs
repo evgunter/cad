@@ -2235,12 +2235,8 @@ impl SolidFaces {
     /// either way; the reader that decided it (`crate::stands::ShellRead`)
     /// hands it over.
     pub(crate) fn with_role(self, role: crate::props::ShellRole) -> Self {
-        let side = match role {
-            crate::props::ShellRole::Outer => Strict::Out,
-            crate::props::ShellRole::Void => Strict::In,
-        };
         Self {
-            at_infinity: Some(side),
+            at_infinity: Some(role.into()),
             ..self
         }
     }
@@ -5156,7 +5152,6 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
     measure: Measure,
 ) -> Result<Strict, PointInSolidError> {
-    use crate::props::ShellRole;
     let lane = match measure {
         Measure::ClosedForm => None,
         Measure::Quadrature => T::quad_lane(),
@@ -5198,12 +5193,7 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
         crate::props::RoleWalkRefusal::Poisoned(last)
         | crate::props::RoleWalkRefusal::Unread { last, .. } => unread_refusal(&last, faces[0]),
     });
-    // An `Outer` boundary leaves infinity outside its material, a `Void`
-    // one inside.
-    match role? {
-        ShellRole::Outer => Ok(Strict::Out),
-        ShellRole::Void => Ok(Strict::In),
-    }
+    role.map(Strict::from)
 }
 
 /// **A refused copy at a dual, as the probe's refusal**, `first` the

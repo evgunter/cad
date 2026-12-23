@@ -939,10 +939,8 @@ mod tests {
             );
             assert!(got.is_err(), "no ray answers: {got:?}");
             let log = bracket.finish();
-            let [only] = &log.escalations[..] else {
-                panic!("one escalation, the question's: {log:?}");
-            };
-            only.source.terminal_sliver
+            assert_eq!(log.escalations.len(), 1, "the question's own: {log:?}");
+            log.escalations[0].source.terminal_sliver
         };
         assert!(terminal(&[true]), "a sliver alone is terminal");
         assert!(!terminal(&[true, false]), "an unsettled ray after it");
