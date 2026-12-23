@@ -2525,6 +2525,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             Nappe::Opening => (v_min, T::one()),
             Nappe::Mirror => (v_max, -T::one()),
         };
+        // question-mark: not-a-search — every move's apex window is needed.
         match decide("offset_apex_window", Margin::of(v_near * sense), band)
             .map_err(|source| ReplaceFaceError::Escalated { source })?
         {

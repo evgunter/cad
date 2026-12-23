@@ -476,6 +476,7 @@ fn entered_faces<T: Decide>(
                     mut bounds,
                     mut sectors,
                 } = orbit
+                    // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .corner(body, i, tips, band)
                     .map_err(VertexRefusal::Star)?;
                 let pieces = sectors.len();
@@ -487,6 +488,7 @@ fn entered_faces<T: Decide>(
                     sectors,
                 };
                 corner
+                    // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .refine_first(pieces, &[Datum::Plane(plane.normal.get())], band)
                     .map_err(VertexRefusal::Star)?;
                 let mut cut_inside = false;

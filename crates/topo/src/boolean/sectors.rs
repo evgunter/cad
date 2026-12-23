@@ -1224,6 +1224,7 @@ pub(super) fn junction_lump<T: Decide>(
         }
         let at = other.resolve_vertex_point(vertex, crate::live::Proven);
         let off =
+            // question-mark: which — the vertex at the point names the faces that meet there.
             crate::validate::decide("junction_site_vertex", Margin::of((at - p).norm()), band)
                 .map_err(in_band)?;
         if off != Sign::Zero {

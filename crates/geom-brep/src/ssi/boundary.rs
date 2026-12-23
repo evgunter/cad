@@ -1173,6 +1173,7 @@ impl<P: Partner> Pass<'_, P> {
                 if !in_start {
                     // A root within the floor of a corner the plane is
                     // decided clear of: an ordinary crossing.
+                    // question-mark: not-a-search — every root is a branch's end, so each must cross.
                     super::section::decide_crossing(*root, self.extent, self.band)
                         .map_err(|e| e.on_side(*side))?;
                 }

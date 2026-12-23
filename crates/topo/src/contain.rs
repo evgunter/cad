@@ -759,6 +759,7 @@ fn cycles_pre_pass<T: geom::StoresFoot>(
         .map(|(v, _, p)| (v, p))
         .chain(lone.iter().map(|lone| (lone.vertex, lone.point)));
     for (v, p) in vertices {
+        // question-mark: which — the answer names which vertex holds the point.
         if let Some(margin) = one_vertex_at(q, p, band)
             .map_err(|diag| ContainError::on(LoopDecision::Boundary, diag))?
         {

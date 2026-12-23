@@ -1142,6 +1142,7 @@ pub(super) fn merge_slivers<T: Decide + crate::props::AtRestPolicy>(
         read.insert(face);
         let kept = proven(&body.half_edges, keep, EntityId::HalfEdge).edge;
         let killed = proven(&body.half_edges, kill, EntityId::HalfEdge).edge;
+        // question-mark: not-a-search — every sliver is closed or left by its own reading.
         let alone = !crate::census::line_holds_another_edge(body, [kept, killed], band)
             .map_err(super::ops::collinear_escalated)?;
         if !alone {
@@ -1153,6 +1154,7 @@ pub(super) fn merge_slivers<T: Decide + crate::props::AtRestPolicy>(
                 what: "the sliver's kef killed another face or edge",
             });
         }
+        // question-mark: not-a-search — every kept edge is described.
         super::ops::describe_edges(body, [kept], &[], band, tol)
             .map_err(super::ops::of_describe)?;
         slivers.push(Sliver { face, killed, kept });

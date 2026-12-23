@@ -2957,6 +2957,7 @@ pub(crate) fn apex_section_ruling<T: geom_brep::ScalarLanes>(
         };
         let z = apex.onto_nappe_of(dir.get(), to);
         let into = apex.turn(from, z).min(apex.turn(z, to));
+        // question-mark: not-a-search — both rulings are read: exactly one may lie inside.
         match decide("germ_apex", Margin::levered(into, arm), band)
             .map_err(ApexRulingFault::Escalated)?
         {

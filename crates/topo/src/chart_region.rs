@@ -3876,6 +3876,7 @@ fn intersection_pieces<T: Decide + Bounds>(
             }
             let edge_len = (poly[(ei + 1) % poly.len()] - poly[ei]).norm();
             let sep = Margin::metered(fj - fi, InfSpeed::new(edge_len));
+            // question-mark: not-a-search — an order needs every neighbouring pair apart.
             decide_positive("chart_region_cross_order", sep, band)
                 .map_err(ChartRegionError::Escalated)?;
         }
