@@ -39,4 +39,4 @@ the body straight out again.
 
 A second press made after "Take out of the product" is painted lands on
 that button, as it is drawn there. It takes the body out, which an undo
-puts back.
+puts back. That stays: the person presses what is drawn.

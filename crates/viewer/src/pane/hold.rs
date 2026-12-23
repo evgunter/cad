@@ -249,7 +249,10 @@ fn in_ids_of_its_own<R>(
         ui.advance_cursor_after_rect(child.min_rect());
         // What `add` ended on may be room and no widget, which no
         // spacing follows.
-        ui.add_space(bottom - ui.cursor().top());
+        let room = bottom - ui.cursor().top();
+        if room != 0.0 {
+            ui.add_space(room);
+        }
     }
     answer
 }
@@ -751,6 +754,32 @@ mod tests {
             assert_eq!(id, name, "block {n} renames the button under it");
             assert_eq!(rect, after(draw, false).1, "block {n} moves it");
         }
+    }
+
+    /// A frame around rows whose last is a block is as tall as around the
+    /// same rows with no block, as a mate row ending on its `incomplete`
+    /// line is. Red where the block hands its own spacing on as room.
+    #[test]
+    fn review_a_block_last_in_a_frame_leaves_the_frame_its_height() {
+        let height = |blocked: bool| {
+            let mut read = 0.0;
+            egui::Context::default()
+                .run_ui(egui::RawInput::default(), |ui| {
+                    let framed = egui::Frame::NONE.show(ui, |ui| {
+                        ui.label("above");
+                        if blocked {
+                            in_ids_of_its_own(ui, key(1), |ui| ui.label("last"));
+                        } else {
+                            ui.label("last");
+                        }
+                    });
+                    read = framed.response.rect.height();
+                })
+                .textures_delta
+                .clear();
+            read
+        };
+        assert_eq!(height(true), height(false));
     }
 
     /// Blocks above the pointer count, with arrivals, departures and
