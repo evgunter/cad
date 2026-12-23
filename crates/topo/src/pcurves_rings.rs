@@ -291,7 +291,7 @@ pub(crate) enum RingMiss {
 /// # Errors
 ///
 /// That escalation, always: a clearance nothing read is poison.
-pub(crate) fn unread<T: Decide>(band: Band) -> Result<Sign, Indeterminate> {
+pub(crate) fn unread<T: Decide>(band: Band) -> Result<T, Indeterminate> {
     gate_measured(RING_PLACE_UNREAD, T::from_f64(f64::NAN), band)
 }
 
