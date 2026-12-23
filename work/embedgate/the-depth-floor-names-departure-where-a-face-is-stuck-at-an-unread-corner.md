@@ -36,3 +36,15 @@ Refuse such a pair at once where one face is `Structural` at a vertex of
 the shared cell and no smaller cell changes that (the `Stuck` premise),
 naming the corner, as `stuck_together` does where both are; or carry the
 `Stuck::Vertices` corner into the refusal the floor reads.
+
+## 2026-12-23: its own condition does not reach the horn's lunes
+
+The horn's lunes revolved part way spend the pair budget at their cusp
+(`work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md`),
+one face `Structural` at a vertex and the other presented, the shape
+this row's Finding names. An early refusal ruled for it, refusing only
+where both faces are stuck at the same vertex with no reading of the
+corner, never fires there: the lune's cap is presented and not stuck
+against the sheet. That is the right outcome. A valid body refused faster
+is no gain, and the lunes need a reading at the cusp, which is the cusp
+row's.

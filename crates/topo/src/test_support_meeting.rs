@@ -1158,26 +1158,7 @@ pub fn fin_crown_body(pose: &Pose, tol: Tol) -> Body<f64> {
     let off = |q: [f64; 3]| pose.at([0, 1, 2].map(|k| MEET[k] + q[k]));
     let outer: Vec<_> = [0, 2, 3, 4].iter().map(|&k| ring[k]).collect();
     let (c0, c2) = (off(ring[0]), off(ring[2]));
-    // A face that holds both mouth corners is pinned by that 7e-7 edge,
-    // where Newell's centroid sum cancels to about 1e-11: it takes the
-    // plane through its corner at `c0`, where its two edges meet square.
-    let plane_of = |corners: &[Point3<f64>]| {
-        let at = |q| corners.iter().position(|&p| p.equals_exactly(q));
-        match (at(c0), at(c2)) {
-            (Some(k), Some(_)) => {
-                let n = corners.len();
-                let (a, b) = (corners[(k + 1) % n], corners[(k + 2) % n]);
-                let normal = (a - c0).cross(b - c0).normalize();
-                // The edge from `c0`, which lies in the plane: a reference
-                // the construction holds, not one picked off the axes.
-                let u_ref = (a - c0).normalize();
-                geom::Surface::Plane {
-                    frame: geom::Frame::new(c0, normal, u_ref),
-                }
-            }
-            _ => plane(corners, tol),
-        }
-    };
+    let plane_of = |corners: &[Point3<f64>]| plane(corners, tol);
     let mut body = crown_faces(&outer, FIN_BOTTOM, pose, tol, plane_of);
     let vertex = |body: &Body<f64>, p: Point3<f64>| {
         body.vertices()

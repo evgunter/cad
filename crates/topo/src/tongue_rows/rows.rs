@@ -336,9 +336,8 @@ const NEEDLE_POSES: [(&str, Pose, bool); 5] = [
 /// the builder at that plane (`newell_plane_residual` at `Interval`,
 /// `NotPlanar` at `f64`), and the row holds such a pose to that refusal
 /// and reads no verdict of it. Which poses build moves with ε and the
-/// scalar: at the default ε all five build at `f64` and two at
-/// `Interval`, and at `ε = 1e-12` three at `f64` and only the body as
-/// built at `Interval`
+/// scalar: at the default ε and at 1e-6 all five build at both scalars,
+/// and at `ε = 1e-12` three at both
 /// (`work/embedcorner/the-control-tongue-posed-off-its-axes-does-not-build-at-some-eps-its-newell-planes-undecided.md`).
 /// So this row reads every pose only where every pose builds; it prints
 /// the poses it read.
@@ -580,6 +579,26 @@ const fn census(read: usize, unbuilt: [usize; 4]) -> Census {
 fn the_pair_read(
     build: impl FnOnce() -> Built,
 ) -> Result<crate::clearance::EmbeddingReport, Unbuilt> {
+    the_pair_read_but(build, <[_]>::is_empty)
+}
+
+/// [`the_pair_read`] of a body tier 3 refuses for an edge that never leaves
+/// the band of a face it runs along from a vertex
+/// ([`crate::ValidationError::EdgeAlongFaceUnread`]) and for nothing else,
+/// the dip's two such edges, on the facts it kept.
+fn the_pair_read_refused_along(
+    build: impl FnOnce() -> Built,
+) -> Result<crate::clearance::EmbeddingReport, Unbuilt> {
+    the_pair_read_but(build, |findings| {
+        crate::test_support::flat_along(findings, &[[12, 26, 7], [13, 24, 7]])
+    })
+}
+
+/// [`the_pair_read`], tier 3 finding what `expected` names.
+fn the_pair_read_but(
+    build: impl FnOnce() -> Built,
+    expected: impl FnOnce(&[crate::ValidationError]) -> bool,
+) -> Result<crate::clearance::EmbeddingReport, Unbuilt> {
     let mut built = None;
     if let Some(message) =
         crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| built = Some(build())))
@@ -595,16 +614,28 @@ fn the_pair_read(
         };
     }
     let built = built.expect("a build that does not panic returns its body");
-    let geometric = match crate::geometric(&built.body, tol()) {
+    let geometric = match crate::test_support::geometric_but(&built.body, tol(), expected) {
         Ok(geometric) => geometric,
+        // An edge shorter than the band never clears a face it leaves
+        // along, so a scaffold's edges refuse against their faces too.
         Err(errors)
             if errors
                 .iter()
-                .all(|e| matches!(e, crate::ValidationError::ScaffoldAtRest { .. })) =>
+                .any(|e| matches!(e, crate::ValidationError::ScaffoldAtRest { .. }))
+                && errors.iter().all(|e| {
+                    matches!(
+                        e,
+                        crate::ValidationError::ScaffoldAtRest { .. }
+                            | crate::ValidationError::EdgeAlongFaceUnread {
+                                cause: crate::AlongRefused::Flat,
+                                ..
+                            }
+                    )
+                }) =>
         {
             return Err(Unbuilt::ScaffoldAtRest);
         }
-        Err(errors) => panic!("tier 3 passes the body or finds a scaffold: {errors:?}"),
+        Err(errors) => panic!("tier 3 finds what the row expects or a scaffold: {errors:?}"),
     };
     let pair = vec![built.faces["A"], built.faces["B"]];
     Ok(crate::clearance::embedded(
@@ -670,14 +701,16 @@ fn a_face_through_its_neighbour_past_their_edge_is_told_it_crosses() {
             ("f64", 1e-9, census(27, [0; 4])),
             ("Interval", 1e-9, census(27, [0; 4])),
             ("f64", 1e-12, census(27, [0; 4])),
-            ("Interval", 1e-12, census(21, [0, 0, 5, 1])),
+            ("Interval", 1e-12, census(27, [0; 4])),
         ],
     );
 }
 
 /// The far-corner row's settings: `(t, y0)`, then the gap in ε, then
-/// `xt`.
-const CORNER: [(f64, f64); 3] = [(1e-3, 1e-2), (0.1, 0.1), (1e-5, 0.2)];
+/// `xt`. `Tb`'s height over `A`, `t·y0`, is a fixed length: the first
+/// setting's is 20ε at the coarsest ε read (1e-6), clear of the band's
+/// edge. The last one's is 2ε there, and its body does not build.
+const CORNER: [(f64, f64); 3] = [(1e-3, 2e-2), (0.1, 0.1), (1e-5, 0.2)];
 const CORNER_GAP: [f64; 4] = [0.5, 9.0, 11.0, 50.0];
 const CORNER_XT: [f64; 2] = [1.05, 1.5];
 
@@ -757,7 +790,7 @@ fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
             ("f64", 1e-9, census(72, [0; 4])),
             ("Interval", 1e-9, census(72, [0; 4])),
             ("f64", 1e-12, census(72, [0; 4])),
-            ("Interval", 1e-12, census(56, [0, 0, 12, 4])),
+            ("Interval", 1e-12, census(72, [0; 4])),
         ],
     );
 }
@@ -832,7 +865,7 @@ fn a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses() {
             ("f64", 1e-9, census(24, [0; 4])),
             ("Interval", 1e-9, census(24, [0; 4])),
             ("f64", 1e-12, census(24, [0; 4])),
-            ("Interval", 1e-12, census(18, [0, 0, 6, 0])),
+            ("Interval", 1e-12, census(24, [0; 4])),
         ],
     );
 }
@@ -851,6 +884,9 @@ fn a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses() {
 /// sides, or if the meeting is placed at one point; it is the only row
 /// either is red on. It is not red if one side only is read inside the
 /// band (`work/embed/the-band-on-the-sides-of-a-change-of-side-is-unguarded.md`).
+/// Tier 3 refuses the body too: the two edges that run from `A`'s outline
+/// down to the dip never leave the band of `A`. The row asks the question
+/// on the facts tier 3 kept.
 /// Every setting that builds is read; the census of those that do not is
 /// pinned at each ε measured. Each setting walks the whole pair budget to
 /// say "not `Crosses`", and at ε 1e-6 no setting builds, so there it
@@ -861,7 +897,7 @@ fn a_dip_no_deeper_than_the_band_is_never_told_it_crosses() {
     let mut seen = Census::default();
     for t in [1e-3, 1e-4] {
         let d = band() / (2.0 * t);
-        let read = the_pair_read(|| the_dipped_tongue(t, y0, d, g, AS_BUILT));
+        let read = the_pair_read_refused_along(|| the_dipped_tongue(t, y0, d, g, AS_BUILT));
         seen.count(&read);
         if let Ok(got) = read {
             println!(
@@ -1050,10 +1086,7 @@ const MEASURED_EPS: [f64; 3] = [1e-6, 1e-9, 1e-12];
 /// refused at no cell the walk reaches. Red if `OpensWithinBand` fires
 /// on a pair whose cells can still be read at the shared edge's other
 /// end: it was refused there at depth 0 when the refusal read the chord
-/// at `c1` alone. At `Interval` at `ε = 1e-12` neither pose builds
-/// (each refused at `newell_plane_residual`), so on that leg the row
-/// reads no body: it holds both poses to that refusal and is no guard
-/// there. Every other leg measured reads both poses.
+/// at `c1` alone. Every leg measured reads both poses.
 #[test]
 fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
     let lean = 5.0_f64.to_radians();
@@ -1064,14 +1097,7 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
         5.0 * band(),
         [c2, c3, [0.0, 2.0]],
         true,
-        &[(
-            "Interval",
-            1e-12,
-            &[
-                ("as built", "newell_plane_residual"),
-                ("mirrored", "newell_plane_residual"),
-            ],
-        )],
+        &[],
     );
 }
 
@@ -1094,9 +1120,7 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
 /// The row reads `A`, `B` alone: the wall `c4–c0–d4` is a needle
 /// `0.03·phi` across, which `B` against it leaves `Uncertified` at the
 /// depth floor at `Interval` at `ε = 1e-12`, a reading this row is not
-/// about. On that leg the hinge mirrored does not build (refused at
-/// `carrier_on_surface`), and the row reads the hinge as built alone;
-/// every other leg measured reads both poses.
+/// about. Every leg measured reads both poses.
 #[test]
 fn a_thin_wedge_whose_hinge_ends_at_an_acute_corner_is_embedded() {
     the_hinge_is_embedded(
@@ -1104,6 +1128,6 @@ fn a_thin_wedge_whose_hinge_ends_at_an_acute_corner_is_embedded() {
         120.0 * band(),
         [[0.1022, 0.0628], [0.0242, 0.0451], [0.0054, 0.0303]],
         false,
-        &[("Interval", 1e-12, &[("mirrored", "carrier_on_surface")])],
+        &[],
     );
 }

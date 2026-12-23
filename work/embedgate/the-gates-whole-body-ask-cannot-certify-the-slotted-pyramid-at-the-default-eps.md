@@ -81,9 +81,9 @@ then reads `±1e-15`, decided zero, and the pyramid is certified.
 
 Rows: `a_corner_on_the_separator_is_zero_off_its_end_where_the_round_trip_is_not`
 and `a_corner_off_the_separator_by_ten_eps_is_not_zero`
-(`injective::presentation_rows`). The pyramid row asserts the finish
-certifies at every ε above 1e-12; at 1e-12 it is allowed to refuse (the
-walk ends at the depth floor, a separate cause:
-`work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`), and a
-refusal there is held to the uncertified finding, never told it crosses (local, CI's build
-settings: 2.8 / 50.1 / 2.4 / 0.4 s at the default, 1e-12, 1e-9, 1e-6).
+(`injective::presentation_rows`). The pyramid row asserts that the
+finish certifies at every ε. Its 1e-12 leg, where the walk reached the
+depth floor on a separate cause, is
+`work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md` (local, CI's
+build settings, before that fix: 2.8 / 50.1 / 2.4 / 0.4 s at the default,
+1e-12, 1e-9, 1e-6).

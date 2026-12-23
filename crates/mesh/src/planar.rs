@@ -391,10 +391,11 @@ impl ChartFrame {
 /// convention, why the anchor is an input point, conditioning,
 /// determinism, and why the stored axes are not consulted).
 ///
-/// The Newell cross-sum follows `geom_brep::newell_plane`'s fixed
-/// left-to-right evaluation order (D9) but translates to the walk's
-/// first point instead of the centroid (module docs: the coordinate
-/// floor argument); certification is deliberately absent —
+/// The Newell cross-sum is the cyclic sum translated to the walk's first
+/// point, in a fixed left-to-right evaluation order (D9), where
+/// `geom_brep::newell_plane` meets a Kahan-crossed fan about the first
+/// vertex with the cyclic sum about the centroid (module docs: the
+/// coordinate floor argument); certification is deliberately absent —
 /// tessellation does not re-validate (crate docs), and the in-plane
 /// axis is this lane's own extent-aligned composition, not the
 /// reference a `newell_plane` caller passes.

@@ -14,7 +14,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, CertifiedBounds, Point3, RigidMotion, Tol, UnitVec3, Vec3};
-use topo::clearance::{Budgets, CertificateArm, Embedding, EngineRefusal, SharedCell, embedded};
+use topo::clearance::{Budgets, Embedding, embedded};
 use topo::{AtRestPolicy, Body, FaceKey, FinishedBody as _, Reflection};
 
 const RADIUS: f64 = 0.53;
@@ -168,9 +168,9 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
 /// cap and against the section is embedded, as built, turned, a hundred
 /// units out and mirrored at `f64`, and as built and a hundred units out
 /// at `Interval`, where the turned and mirrored drums refuse the split
-/// itself ([`sliver`]). The cap against the section, tangent at the
-/// vertex they share alone, is refused there at once
-/// (`work/embedcorner/a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner.md`).
+/// itself ([`sliver`]). So is the cap against the section, two planes
+/// tangent at the vertex they share alone, each read on through it by its
+/// own closed edge and held to the tie between them.
 ///
 /// What it holds is the body's own: that the split builds the sliver of
 /// one vertex, two edges and three faces in every pose but the two named,
@@ -179,11 +179,6 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
 /// face is read at the vertex and the pair is parted with the crescent
 /// unread there. The reading is pinned by `injective`'s
 /// `lens_reading_rows`.
-///
-/// With the at-rest gate in the split, the split refuses the sliver as
-/// built, at both scalars: its result is not at rest, the cap against the
-/// section refused at their vertex as this row's third verdict is
-/// (`work/embedcorner/the-gated-split-of-a-sliver-refuses-on-its-cap-and-section-tangent-at-their-one-vertex.md`).
 fn reads_it_in_every_pose<T: AtRestPolicy + CertifiedBounds>(scalar: &str, interval: bool) {
     for p in every_pose::<T>(scalar) {
         let Some(body) = sliver(&p, interval) else {
@@ -196,27 +191,18 @@ fn reads_it_in_every_pose<T: AtRestPolicy + CertifiedBounds>(scalar: &str, inter
         let (&[wall], &[a, b]) = (walls.as_slice(), planes.as_slice()) else {
             panic!("{}: one wall and two planes", p.what);
         };
-        for plane in [a, b] {
-            let got = verdict(&body, [wall, plane]);
+        for (what, pair) in [
+            ("the wall against a plane", [wall, a]),
+            ("the wall against a plane", [wall, b]),
+            ("the cap against the section", [a, b]),
+        ] {
+            let got = verdict(&body, pair);
             assert!(
                 matches!(got, Embedding::Embedded),
-                "{}: the wall against a plane: {got:?}",
+                "{}: {what}: {got:?}",
                 p.what
             );
         }
-        let got = verdict(&body, [a, b]);
-        assert!(
-            matches!(
-                got,
-                Embedding::Refused(EngineRefusal::Uncertified {
-                    shared: SharedCell::Vertex(_),
-                    arm: CertificateArm::Departure,
-                    ..
-                })
-            ),
-            "{}: the cap against the section: {got:?}",
-            p.what
-        );
     }
 }
 

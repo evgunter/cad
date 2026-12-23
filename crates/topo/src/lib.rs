@@ -187,6 +187,7 @@ mod over_base_delta_rows;
 mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
+mod edge_in_corner;
 pub mod entity;
 pub mod euler;
 pub mod euler_kill;
@@ -217,9 +218,10 @@ pub(crate) mod ruled_region;
 pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
-pub(crate) mod tied_vertex;
+mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
+pub use edge_in_corner::AlongRefused;
 pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
@@ -548,6 +550,21 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<Vec<Option<bool>>> {
         crate::clearance::posed_extents_holding(body, face, point, band)
+    }
+
+    /// **The embedding question of `faces` with one face read moved off
+    /// the body** (`clearance::embedded_with_a_face_moved`): `None` where
+    /// the windows do not read or `faces` does not hold it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn embedded_with_a_face_moved(
+        of: &crate::Geometric<'_, f64>,
+        faces: Vec<crate::FaceKey>,
+        moved: (crate::FaceKey, geom_core::Vec3<f64>),
+        band: geom_core::Band,
+        budgets: crate::clearance::Budgets,
+    ) -> Option<crate::clearance::EmbeddingReport> {
+        crate::clearance::embedded_with_a_face_moved(of, faces, moved, band, budgets)
     }
 
     /// **An edge's reach from below, for a test that reads the length**:
@@ -1327,9 +1344,9 @@ pub mod test_support {
     /// ([`crate::geometric`]'s, on construction state): `body`'s battery
     /// refuses it for check 12 at exactly the edges the merge kills
     /// ([`glued_edges`]) and for nothing else, and the facts it kept are
-    /// handed back ([`crate::validate::ConstructionFacts`]). For a row
-    /// that asks the embedding question of a body split by hand across
-    /// one surface.
+    /// handed back ([`geometric_but`]). Check 12 runs last and reads no
+    /// entity's fact, so the facts are whole. For a row that asks the
+    /// embedding question of a body split by hand across one surface.
     ///
     /// # Errors
     ///
@@ -1338,7 +1355,71 @@ pub mod test_support {
         body: &Body<T>,
         tol: geom_core::Tol,
     ) -> Result<crate::Geometric<'_, T>, Vec<crate::ValidationError>> {
-        T::geometric_but_mergeable(body, tol)
+        geometric_but(body, tol, |findings| {
+            let mut at: Vec<crate::EdgeKey> = findings
+                .iter()
+                .filter_map(|e| match e {
+                    crate::ValidationError::MergeableFacesAtRest { edge, .. } => Some(*edge),
+                    _ => None,
+                })
+                .collect();
+            let mut want = glued_edges(body, tol);
+            at.sort();
+            want.sort();
+            at.len() == findings.len() && at == want
+        })
+    }
+
+    /// **Whether `findings` are exactly these edges flat along a face at a
+    /// vertex** ([`crate::AlongRefused::Flat`]), each by the slots of its
+    /// vertex, edge and face, in any order: for a row whose body tier 3
+    /// refuses for nothing else.
+    #[cfg(test)]
+    pub(crate) fn flat_along(findings: &[crate::ValidationError], at: &[[u64; 3]]) -> bool {
+        use slotmap::Key;
+        fn slot(k: impl Key) -> u64 {
+            k.data().as_ffi() & u64::from(u32::MAX)
+        }
+        let mut found: Vec<[u64; 3]> = findings
+            .iter()
+            .filter_map(|e| match e {
+                crate::ValidationError::EdgeAlongFaceUnread {
+                    vertex,
+                    edge,
+                    face,
+                    cause: crate::AlongRefused::Flat,
+                } => Some([slot(*vertex), slot(*edge), slot(*face)]),
+                _ => None,
+            })
+            .collect();
+        let mut want = at.to_vec();
+        found.sort_unstable();
+        want.sort_unstable();
+        found.len() == findings.len() && found == want
+    }
+
+    /// **Tier 3's facts on a body it refuses for `expected` findings**:
+    /// for a row that asks the embedding question of a body tier 3 refuses
+    /// at rest ([`crate::validate::ConstructionFacts`]). The facts are the
+    /// battery's as it left them: a finding that stands for a fact it could
+    /// not keep (a tie or an edge along a face not decided) leaves that fact
+    /// out, and the question answers without it. `expected` is where the row
+    /// says which findings it means, by entity and cause.
+    ///
+    /// # Errors
+    ///
+    /// The battery's findings, where they are not `expected`.
+    pub fn geometric_but<T: crate::validate::ConstructionFacts>(
+        body: &Body<T>,
+        tol: geom_core::Tol,
+        expected: impl FnOnce(&[crate::ValidationError]) -> bool,
+    ) -> Result<crate::Geometric<'_, T>, Vec<crate::ValidationError>> {
+        let (facts, findings) = T::geometric_and_findings(body, tol)?;
+        if expected(&findings) {
+            Ok(facts)
+        } else {
+            Err(findings)
+        }
     }
 
     /// **A tied solid asked as the gate asks it, whatever tier 3 finds**:
@@ -1748,7 +1829,7 @@ pub use loop_joints::{
 mod rest_facts;
 #[cfg(any(test, feature = "test-support"))]
 pub use rest_facts::KeptRun;
-pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeAlongFace, EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;

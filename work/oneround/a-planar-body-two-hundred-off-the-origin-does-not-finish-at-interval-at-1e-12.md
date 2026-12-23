@@ -54,3 +54,30 @@ The row
 `a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds`
 in that test file skips the 900-off placement at `Interval` below
 ε = 1e-9 on this row's account.
+
+## 2026-12-22: re-measured after `newell_plane`'s tighter normal (PR 9759)
+
+`geom_brep::newell_plane` now meets a Kahan-crossed fan about the first
+vertex with the cyclic sum about the centroid, and its planes' frames
+read much tighter at `Interval`. With that, the fixture no longer
+reproduces any of the three refusals above. Measured locally at
+`Interval` and `CAD_TOLERANCE_EPS=1e-12`:
+
+- the plate `void_touching_plate_at([o; 3], false, 0)` builds, finishes
+  and is told a finding (never `Embedded`) at `o` = 150, 200, 300, 500,
+  800 and 900 (`the_plate_built_far_off_the_origin_is_told_a_finding_at_interval`,
+  posed at each);
+- the 900-off placement `(900, −900, 900)` builds in
+  `a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds`,
+  so that row's skip on this row's account is removed. That row stays
+  red on the gate tip `2f3cc3c2a1` and on PR 9759 alike, in its
+  rotations (`moved is not a finished body`, `BoundaryMeetsItself`), a
+  separate cause.
+
+On the gate tip the plate 100 off is refused at 1e-12
+(`ResultInvalid { BoundaryCrossesItselfUndecided }`).
+
+The question this row asks, whether the admission argument holds per
+scalar or these predicates owe tighter forms, is not answered by this.
+Its fixture witness is gone, and the `pcurve_line_chart_incident` and
+`carrier_on_surface_2` widths were not re-read by themselves.

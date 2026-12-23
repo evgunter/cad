@@ -1,0 +1,509 @@
+//! **An edge that leaves a vertex along a face and comes back within the
+//! band of that face, far from the vertex.** The edge is the quartic
+//! `z = x²(x − 3)²/10 + dip·x²/9` in the plane `y = 0`, tangent at the
+//! origin to a face in `z = 0` and `dip` over it at `x = 3`. The face on it
+//! rises from it along `y`, so it shares the origin alone with the face in
+//! `z = 0`. No distance between faces that meet asks about the rest of an
+//! edge that meets what they share, so what answers here is the walk.
+//! A second edge never comes back: it hugs the floor for 3 m and lifts off.
+//! Two bodies hold each edge, each a hand-emitted file: a loft's segments
+//! are lines and arcs, and no arc tangent to a line comes back to it.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::{Affine3, Point3, Tol, Vec3};
+use step_import::{ImportOptions, StepImport, import_step};
+
+use crate::hand_written_solid::{Carrier, Curve, Knots, P, Solid, X, Y, Z, at_rest, minus};
+
+/// How fast the face on the edge rises along `y`.
+const RISE: f64 = 0.5;
+
+/// A spline edge from the origin to `x = 4` in the plane `y = 0`, clamped
+/// over `[0, 1]`, its interior knots each with its multiplicity and `x` linear in the
+/// parameter: the heights of its control points.
+struct Edge {
+    degree: usize,
+    interior: Vec<(f64, usize)>,
+    heights: Vec<f64>,
+}
+
+impl Edge {
+    /// The control points of the edge moved to `y` and up by the rise.
+    fn placed(&self, y: f64) -> Vec<P> {
+        let (n, up) = (self.degree, RISE * y.abs());
+        let mut knots = vec![0.0; n + 1];
+        for &(k, m) in &self.interior {
+            knots.extend(vec![k; m]);
+        }
+        knots.extend(vec![1.0; n + 1]);
+        assert_eq!(self.heights.len(), knots.len() - n - 1);
+        #[allow(clippy::cast_precision_loss)]
+        let x = |i: usize| 4.0 * knots[i + 1..=i + n].iter().sum::<f64>() / n as f64;
+        let heights = self.heights.iter().enumerate();
+        heights.map(|(i, &z)| (x(i), y, z + up)).collect()
+    }
+    fn ends(&self, y: f64) -> [P; 2] {
+        let placed = self.placed(y);
+        [placed[0], placed[placed.len() - 1]]
+    }
+    fn knots(&self) -> Knots {
+        Knots {
+            degree: self.degree,
+            interior: self.interior.clone(),
+        }
+    }
+    /// The edge as a curve of the body, moved to `y`.
+    fn curve(&self, y: f64) -> Curve {
+        Curve::Spline(self.knots(), self.placed(y))
+    }
+    /// The surface ruled between its places at `a` and `b`.
+    fn ruled(&self, a: f64, b: f64, outward: bool) -> Carrier {
+        Carrier::Ruled {
+            knots: self.knots(),
+            rows: [self.placed(a), self.placed(b)],
+            outward,
+        }
+    }
+}
+
+/// The quartic `z = x²(x − 3)²/10 + dip·x²/9`.
+fn quartic(dip: f64) -> Edge {
+    let c2 = 16.0 * (0.9 + dip / 9.0);
+    let (c3, c4) = (-38.4, 25.6);
+    Edge {
+        degree: 4,
+        interior: Vec::new(),
+        heights: vec![0.0, 0.0, c2 / 6.0, c2 / 2.0 + c3 / 4.0, c2 + c3 + c4],
+    }
+}
+
+/// The C¹ edge that leaves the origin level and bends at each of `bends` in
+/// turn between one of `breaks` and the next, the last at `x = 4`.
+fn bending(breaks: &[f64], bends: &[f64]) -> Edge {
+    assert_eq!(breaks.len(), bends.len());
+    // Each control height is the polar form of the piece its four knots are
+    // on, at those knots, a parabola's two at a time. Three equal knots leave
+    // the edge C¹ at a joint, whose own height is no control's.
+    let mut heights = Vec::new();
+    let (mut from, mut height, mut slope) = (0.0, 0.0, 0.0);
+    for (i, (&to, &bend)) in breaks.iter().zip(bends).enumerate() {
+        let step = to - from;
+        let at = |ends: usize| {
+            // `ends` of the four knots at `to`, the rest at `from`.
+            #[allow(clippy::cast_precision_loss)]
+            let (m, pairs) = (ends as f64, (ends * ends.saturating_sub(1) / 2) as f64);
+            height + slope * step * m / 4.0 + bend * step * step * pairs / 12.0
+        };
+        heights.extend((usize::from(i > 0)..4).map(at));
+        height += slope * step + bend * step * step / 2.0;
+        slope += bend * step;
+        from = to;
+    }
+    heights.push(height);
+    let last = breaks.len() - 1;
+    Edge {
+        degree: 4,
+        interior: breaks[..last].iter().map(|b| (b / 4.0, 3)).collect(),
+        heights,
+    }
+}
+
+/// The parabola through the origin and `(end, at_end)`, with
+/// `(x − end)²/10` added past `x = end`: a hug of the floor `end` long that
+/// bends one way throughout.
+fn hugging(end: f64, at_end: f64) -> Edge {
+    let bend = 2.0 * at_end / (end * end);
+    bending(&[end, 4.0], &[bend, bend + 0.2])
+}
+
+/// **A slab under a roof whose near edge is the quartic.** The slab's side
+/// in `y = 0` closes to a horn at the origin, between the quartic and the
+/// floor's edge along `x`: the two edges are tied there.
+fn horn(edge: &Edge) -> Solid<'static> {
+    let (near, far) = (edge.ends(0.0), edge.ends(2.0));
+    Solid {
+        points: vec![
+            ("o", near[0]),
+            ("a", (4.0, 0.0, 0.0)),
+            ("b", (4.0, 2.0, 0.0)),
+            ("c", (0.0, 2.0, 0.0)),
+            ("ra", near[1]),
+            ("rb", far[1]),
+            ("rc", far[0]),
+        ],
+        curves: vec![("o", "ra", edge.curve(0.0)), ("rc", "rb", edge.curve(2.0))],
+        faces: vec![
+            (vec!["o", "c", "b", "a"], Carrier::Plane(minus(Z))),
+            (vec!["o", "a", "ra"], Carrier::Plane(minus(Y))),
+            (vec!["a", "b", "rb", "ra"], Carrier::Plane(X)),
+            (vec!["b", "c", "rc", "rb"], Carrier::Plane(Y)),
+            (vec!["o", "rc", "c"], Carrier::Plane(minus(X))),
+            (vec!["o", "ra", "rb", "rc"], edge.ruled(0.0, 2.0, true)),
+        ],
+    }
+}
+
+/// **A blade over a floor, one block with a slot between them.** The
+/// blade's edge is the quartic, over the middle of the floor, and the slot
+/// closes on it at the origin. No edge of the floor leaves the origin along
+/// it, so nothing is tied there.
+fn blade(edge: &Edge) -> Solid<'static> {
+    let (low, mid, high) = (edge.ends(-2.0), edge.ends(0.0), edge.ends(2.0));
+    Solid {
+        points: vec![
+            ("a0", (-1.0, -2.0, -1.0)),
+            ("a1", (-1.0, 2.0, -1.0)),
+            ("a2", (-1.0, 2.0, 4.0)),
+            ("a3", (-1.0, -2.0, 4.0)),
+            ("b0", (4.0, -2.0, -1.0)),
+            ("b1", (4.0, 2.0, -1.0)),
+            ("b2", (4.0, 2.0, 4.0)),
+            ("b3", (4.0, -2.0, 4.0)),
+            ("c0", (4.0, -2.0, 0.0)),
+            ("c1", (4.0, 2.0, 0.0)),
+            ("d0", low[1]),
+            ("dm", mid[1]),
+            ("d1", high[1]),
+            ("e0", (0.0, -2.0, 0.0)),
+            ("e1", (0.0, 2.0, 0.0)),
+            ("g0", low[0]),
+            ("g1", high[0]),
+            ("o", mid[0]),
+        ],
+        curves: vec![
+            ("g0", "d0", edge.curve(-2.0)),
+            ("o", "dm", edge.curve(0.0)),
+            ("g1", "d1", edge.curve(2.0)),
+        ],
+        faces: vec![
+            (vec!["a0", "a3", "a2", "a1"], Carrier::Plane(minus(X))),
+            (vec!["a0", "a1", "b1", "b0"], Carrier::Plane(minus(Z))),
+            (vec!["a3", "b3", "b2", "a2"], Carrier::Plane(Z)),
+            (
+                vec!["a0", "b0", "c0", "e0", "g0", "d0", "b3", "a3"],
+                Carrier::Plane(minus(Y)),
+            ),
+            (
+                vec!["a1", "a2", "b2", "d1", "g1", "e1", "c1", "b1"],
+                Carrier::Plane(Y),
+            ),
+            (vec!["b0", "b1", "c1", "c0"], Carrier::Plane(X)),
+            (vec!["d0", "dm", "d1", "b2", "b3"], Carrier::Plane(X)),
+            (vec!["e0", "o", "g0"], Carrier::Plane(X)),
+            (vec!["o", "e1", "g1"], Carrier::Plane(X)),
+            (vec!["o", "e0", "c0", "c1", "e1"], Carrier::Plane(Z)),
+            (vec!["g0", "o", "dm", "d0"], edge.ruled(-2.0, 0.0, false)),
+            (vec!["o", "g1", "d1", "dm"], edge.ruled(0.0, 2.0, false)),
+        ],
+    }
+}
+
+/// Whether `errors` is tier 3's one refusal of an edge that leaves a vertex
+/// along a face and bends off it by a sagitta within the band.
+fn flat_along_the_face(errors: &[topo::ValidationError]) -> bool {
+    matches!(
+        errors,
+        [topo::ValidationError::EdgeAlongFaceUnread {
+            cause: topo::AlongRefused::Flat,
+            ..
+        }]
+    )
+}
+
+/// Whether `errors` is the one refusal of an edge tangent to a face inside
+/// its corner, whose side the question does not read.
+fn unread_tangency(errors: &[topo::ValidationError]) -> bool {
+    matches!(
+        errors,
+        [topo::ValidationError::EmbeddingUncertified {
+            refusal: topo::clearance::EngineRefusal::TangencyUnread { .. },
+            ..
+        }]
+    )
+}
+
+/// **A tied edge that comes back within the band of the face it left is not
+/// certified.** At 0.3 ε and at 3 ε the horn refuses the embedding question by
+/// exhausting the walk: at the depth floor, or at the pair budget. Red if it
+/// certifies: a reading that parts the two faces beside the origin does not
+/// answer for the dip.
+#[test]
+fn an_edge_back_within_the_band_of_the_face_it_left_is_not_certified() {
+    use topo::ValidationError::EmbeddingUncertified;
+    use topo::clearance::{CellBudget, CertificateArm, EngineRefusal, SharedCell};
+    let tol = Tol::witness();
+    for bands in [0.3, 3.0] {
+        let errors = at_rest(&horn(&quartic(bands * tol.eps())), tol);
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [EmbeddingUncertified {
+                    refusal: EngineRefusal::Uncertified {
+                        shared: SharedCell::Vertex(_),
+                        arm: CertificateArm::Departure,
+                        ..
+                    } | EngineRefusal::Budget {
+                        stop: CellBudget::Pairs { .. },
+                        ..
+                    },
+                    ..
+                }]
+            ),
+            "{bands} ε: the walk is exhausted: {errors:?}"
+        );
+    }
+}
+
+/// **A blade builds where its edge clears the floor it left, and not where
+/// it comes back to it** (`docs/DESIGN.md` `[topology.tiers]`). No edge of the
+/// floor is tied to the blade's, which leaves along the middle of the floor:
+/// what the question is held to at the vertex is tier 3's side of the edge
+/// off the floor, the same in every body here. With the dip at 30 ε and at
+/// 0.2 the blade is valid, as built, turned and mirrored, each image
+/// finished afresh. With it at 0.3 ε and 3 ε the side is still kept, and the
+/// question refuses for what the edge does 3 m on, not for want of a fact.
+/// Red if a clear one refuses, or if the side is taken to answer for the
+/// dip.
+#[test]
+fn a_blade_builds_where_its_edge_clears_the_floor_and_not_where_it_comes_back() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    for dip in [30.0 * eps, 0.2] {
+        let body = match import_step(
+            &blade(&quartic(dip)).step(eps),
+            &ImportOptions::default(),
+            tol,
+        ) {
+            Ok(StepImport::Solid { body, .. }) => body,
+            other => panic!("a dip of {dip:e}: {other:?}"),
+        };
+        let axis = Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
+        let at = Point3::new(0.3, -0.2, 0.1);
+        let turn = Affine3::rotation_about_axis(at, axis, 0.7);
+        let rigid = geom_core::test_support::rigid(&turn, tol);
+        let across = topo::Reflection::across(at, axis, tol).unwrap();
+        for (what, image) in [
+            ("turned", topo::transform_rigid(&body, &rigid).unwrap()),
+            ("mirrored", topo::mirror_body(&body, &across).unwrap()),
+        ] {
+            let read = topo::finish(topo::Built::of(image), tol);
+            assert!(read.is_ok(), "a dip of {dip:e}, {what}: {:?}", read.err());
+        }
+    }
+    for bands in [0.3, 3.0] {
+        let errors = at_rest(&blade(&quartic(bands * eps)), tol);
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [topo::ValidationError::EmbeddingUncertified { .. }]
+            ) && !unread_tangency(&errors),
+            "a dip of {bands} ε: {errors:?}"
+        );
+    }
+}
+
+/// **An edge that hugs the face it left is not certified, tied at the vertex
+/// or not.** The edge bends one way throughout and stands at most `1e-4` ε,
+/// and at most 0.3 ε, off the floor for 3 m, so its contact at the origin is
+/// of order two with nothing conceded, and one cell can hold all of the
+/// hug. On the horn tier 3 refuses the tie's bend; on the blade no edge is
+/// tied, and tier 3 refuses the edge's bend off the floor. Red if tier 3
+/// reads either by its sign.
+#[test]
+fn an_edge_that_hugs_the_face_it_left_is_not_certified() {
+    let tol = Tol::witness();
+    for bands in [1e-4, 0.3] {
+        let tied = at_rest(&horn(&hugging(3.0, bands * tol.eps())), tol);
+        assert!(
+            matches!(
+                tied.as_slice(),
+                [topo::ValidationError::TiedVertexUnread { .. }]
+            ),
+            "the horn, {bands} ε: {tied:?}"
+        );
+        let untied = at_rest(&blade(&hugging(3.0, bands * tol.eps())), tol);
+        assert!(
+            flat_along_the_face(&untied),
+            "the blade, {bands} ε: {untied:?}"
+        );
+    }
+}
+
+/// **The blade over a floor cut along an arc**, its curvature `1 / 10` at
+/// the origin, that leaves the origin along the blade's edge in the floor's
+/// own plane. Past the arc a trough falls away at [`FALL`]: a cylinder whose
+/// rulings run along `y` and down, so that it stands under the blade as the
+/// floor does. The blade's edge and the arc are tied at the origin.
+fn blade_beside_an_arc(edge: &Edge) -> Solid<'static> {
+    /// How fast the trough falls along `y`.
+    const FALL: f64 = 0.25;
+    let mut solid = blade(edge);
+    let root = (1.0 + FALL * FALL).sqrt();
+    let radius = 10.0 * root / FALL;
+    // How far the trough stands off its lowest ruling's plane at `x = 4`.
+    let off = (radius - (radius * radius - 16.0).sqrt()) * root;
+    solid.points.retain(|(n, _)| !["c1", "e1"].contains(n));
+    solid.points.extend([
+        ("p", (4.0, off / FALL, 0.0)),
+        ("q", (4.0, 2.0, off - 2.0 * FALL)),
+        ("m", (0.0, 2.0, -2.0 * FALL)),
+    ]);
+    let (long, up) = (radius * root / FALL, radius * root);
+    solid.curves.extend([
+        (
+            "o",
+            "p",
+            Curve::Ellipse {
+                centre: (0.0, long, 0.0),
+                axis: Z,
+                major: minus(Y),
+                radii: (long, radius),
+            },
+        ),
+        (
+            "m",
+            "q",
+            Curve::Ellipse {
+                centre: (0.0, 2.0, up - 2.0 * FALL),
+                axis: minus(Y),
+                major: minus(Z),
+                radii: (up, radius),
+            },
+        ),
+    ]);
+    solid
+        .faces
+        .retain(|(lp, _)| !(lp.contains(&"c1") || lp.contains(&"e1")));
+    solid.faces.extend([
+        (
+            vec!["a1", "a2", "b2", "d1", "g1", "m", "q", "b1"],
+            Carrier::Plane(Y),
+        ),
+        (vec!["b0", "b1", "q", "p", "c0"], Carrier::Plane(X)),
+        (vec!["o", "m", "g1"], Carrier::Plane(X)),
+        (vec!["o", "e0", "c0", "p"], Carrier::Plane(Z)),
+        (
+            vec!["o", "p", "q", "m"],
+            Carrier::Cylinder {
+                at: (0.0, radius * FALL / root, radius / root),
+                axis: (0.0, 1.0 / root, -FALL / root),
+                zero: (0.0, -FALL / root, -1.0 / root),
+                radius,
+                outward: false,
+            },
+        ),
+    ]);
+    solid
+}
+
+/// **The blade over a floor cut away along an arc** of radius 10 that leaves
+/// the origin along the blade's edge in the floor's own plane: the slab under
+/// the floor ends on the arc's upright cylinder, and past it the slot is open
+/// to below. The blade's edge and the arc are tied at the origin.
+fn blade_over_an_edge(edge: &Edge) -> Solid<'static> {
+    let mut solid = blade(edge);
+    let radius = 10.0f64;
+    let across = radius - (radius * radius - 16.0).sqrt();
+    solid
+        .points
+        .retain(|(n, _)| !["b1", "c1", "e1"].contains(n));
+    solid.points.extend([
+        ("l", (0.0, 0.0, -1.0)),
+        ("m", (0.0, 2.0, -1.0)),
+        ("p", (4.0, across, 0.0)),
+        ("q", (4.0, across, -1.0)),
+    ]);
+    let arc = |z: f64| Curve::Ellipse {
+        centre: (0.0, radius, z),
+        axis: Z,
+        major: minus(Y),
+        radii: (radius, radius),
+    };
+    solid
+        .curves
+        .extend([("o", "p", arc(0.0)), ("l", "q", arc(-1.0))]);
+    let gone = |lp: &[&str]| ["b1", "c1", "e1"].iter().any(|n| lp.contains(n));
+    solid.faces.retain(|(lp, _)| !gone(lp));
+    solid.faces.extend([
+        (
+            vec!["a0", "a1", "m", "l", "q", "b0"],
+            Carrier::Plane(minus(Z)),
+        ),
+        (vec!["a1", "a2", "b2", "d1", "g1", "m"], Carrier::Plane(Y)),
+        (vec!["b0", "q", "p", "c0"], Carrier::Plane(X)),
+        (vec!["o", "l", "m", "g1"], Carrier::Plane(X)),
+        (vec!["o", "e0", "c0", "p"], Carrier::Plane(Z)),
+        (
+            vec!["o", "p", "q", "l"],
+            Carrier::Cylinder {
+                at: (0.0, radius, 0.0),
+                axis: Z,
+                zero: minus(Y),
+                radius,
+                outward: false,
+            },
+        ),
+    ]);
+    solid
+}
+
+/// **An edge whose tie parts it from the floor's edge and not from the
+/// floor is not certified**: the blade hugs the floor for 3 m, at `1e-4` ε
+/// and at 0.3 ε, over a floor cut away along an arc
+/// ([`blade_over_an_edge`]). The tie is tier 3's and far past the band, but
+/// all of it lies in the floor's own plane, along which the floor runs under
+/// the blade. Tier 3 refuses the edge's bend off the floor before the
+/// question is asked. That the question holds no edge by such a tie is
+/// `injective`'s own row
+/// (`a_tangent_side_is_held_to_every_tie_of_its_edge`).
+///
+/// The neighbour that is certified is the blade a metre off the floor at 3 m,
+/// tied to it by such an arc, over a trough and not an open side
+/// ([`blade_beside_an_arc`]): against an upright wall the blade is tied by two
+/// edges that bend in different planes, which no separator reads. What is
+/// left of it is tier 3′'s own reading of two tied edges beside their vertex
+/// (`work/topo/census-reads-two-arcs-sharing-a-vertex-by-meets-stretches-not-their-largest-distance.md`),
+/// asked only once the embedding question has answered.
+#[test]
+fn an_edge_tied_only_within_the_faces_plane_is_not_certified() {
+    use topo::ValidationError::UnrecordedContact;
+    let tol = Tol::witness();
+    let clear = at_rest(&blade_beside_an_arc(&hugging(3.0, 1.0)), tol);
+    assert!(
+        matches!(clear.as_slice(), [UnrecordedContact { .. }]),
+        "clear of the floor: {clear:?}"
+    );
+    for bands in [1e-4, 0.3] {
+        let errors = at_rest(&blade_over_an_edge(&hugging(3.0, bands * tol.eps())), tol);
+        assert!(flat_along_the_face(&errors), "{bands} ε: {errors:?}");
+    }
+}
+
+/// **An edge that keeps rising is embedded at any height, and one that goes
+/// level within the band is not**: the horn, tied at the origin at 100 ε a
+/// metre. Its edge rises on, at 0.1 ε a metre, to 0.3 ε over the floor at 3 m,
+/// and lifts; what refuses the body is tier 3′'s reading of the two tied edges
+/// beside their vertex, asked once the embedding question has answered. Or it
+/// bends back at 0.3 ε, runs level to 3 m and lifts, and the question does not
+/// certify it. Red if a height or a length is asked of an edge that rises, or
+/// if the level run is certified.
+#[test]
+fn an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not() {
+    use topo::ValidationError::{EmbeddingUncertified, UnrecordedContact};
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let bend = 100.0 * eps;
+    let rising = bending(&[1e-3, 3.0, 4.0], &[bend, 1e-4 * eps, 0.2]);
+    let errors = at_rest(&horn(&rising), tol);
+    assert!(
+        matches!(errors.as_slice(), [UnrecordedContact { .. }]),
+        "rising: {errors:?}"
+    );
+    let turn = (0.3 * eps / bend).sqrt();
+    let level = bending(&[turn, 2.0 * turn, 3.0, 4.0], &[bend, -bend, 0.0, 0.2]);
+    let errors = at_rest(&horn(&level), tol);
+    assert!(
+        matches!(errors.as_slice(), [EmbeddingUncertified { .. }]),
+        "level: {errors:?}"
+    );
+}

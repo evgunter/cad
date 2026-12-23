@@ -93,36 +93,44 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
 /// **The coincidences tier 3 handed on that no record backs**
 /// (`[topology.tiers]` item 3): each pair of edges leaving a vertex along
 /// one carrier ([`crate::rest_facts::Coincident`]) that no edge–edge
-/// record backs (`recorded`, every recorded pair), as the census names
-/// an overlap it finds
-/// unrecorded, witnessed at the vertex. Shared bounds back nothing: two
-/// edges between the same two point keys are owed their record. A pair a
-/// record backs is the confirmation's ([`confirm_only`]), which reads its
-/// two wedges.
+/// record backs, and each edge lying on a face it leaves a vertex along
+/// ([`crate::rest_facts::EdgeOnFace`]) that no edge–face record does
+/// (`edge_edge` and `edge_face`, every recorded pair), as the census names
+/// an overlap it finds unrecorded, witnessed at the vertex. Shared bounds
+/// back nothing: two edges between the same two point keys are owed their
+/// record. A pair a record backs is the confirmation's ([`confirm_only`]),
+/// which reads its sides.
 pub(crate) fn unbacked<T: geom_core::Real>(
     body: &Body<T>,
-    coincident: &[crate::rest_facts::Coincident],
-    recorded: &[(crate::EdgeKey, crate::EdgeKey)],
+    handed: &crate::rest_facts::Coincidences,
+    edge_edge: &[(crate::EdgeKey, crate::EdgeKey)],
+    edge_face: &[(crate::EdgeKey, crate::FaceKey)],
 ) -> Vec<ValidationError> {
-    coincident
-        .iter()
-        .filter(|c| {
-            let [a, b] = c.edges;
-            !recorded
-                .iter()
-                .any(|&(x, y)| super::ordered(x, y) == [a, b])
-        })
-        .map(|c| {
-            let [a, b] = c.edges;
-            let Some(vertex) = body.get_vertex(c.vertex) else {
+    let edges = handed.edges().iter().filter_map(|c| {
+        let [a, b] = c.edges;
+        let backed = edge_edge
+            .iter()
+            .any(|&(x, y)| super::ordered(x, y) == [a, b]);
+        (!backed).then_some((c.vertex, super::CensusContact::EdgeEdgeOverlap { a, b }))
+    });
+    let on_faces = handed.on_faces().iter().filter_map(|c| {
+        let (edge, face) = (c.edge, c.face);
+        (!edge_face.contains(&(edge, face))).then_some((
+            c.vertex,
+            super::CensusContact::EdgeFaceOverlap { edge, face },
+        ))
+    });
+    edges
+        .chain(on_faces)
+        .map(|(at, contact)| {
+            let Some(vertex) = body.get_vertex(at) else {
                 unreachable!(
-                    "tier 3 handed on a coincidence at {:?}, which the body it read does not hold",
-                    c.vertex
+                    "tier 3 handed on a coincidence at {at:?}, which the body it read does not hold"
                 )
             };
             ValidationError::UnrecordedContact {
-                contact: super::CensusContact::EdgeEdgeOverlap { a, b },
-                witness: super::witness(body.point_of(c.vertex, vertex)),
+                contact,
+                witness: super::witness(body.point_of(at, vertex)),
                 margin: None,
             }
         })
@@ -327,6 +335,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::PinchCornerCrossed { .. }
         | ValidationError::PinchCornerEscalated { .. }
         | ValidationError::TiedVertexUnread { .. }
+        | ValidationError::EdgeAlongFaceUnread { .. }
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
         | ValidationError::ShellRoleUndecided { .. }

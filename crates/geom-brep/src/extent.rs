@@ -1317,8 +1317,7 @@ pub struct SideLength<T: Real> {
 
 impl<T: Real> SideLength<T> {
     /// A side stated by its length alone, its ray out of the point it is
-    /// read at: a row's side.
-    #[cfg(any(test, feature = "test-support"))]
+    /// read at: an edge's side at its own vertex.
     #[must_use]
     pub fn of_bounds(bounds: LeverBounds<T>) -> Self {
         Self {
