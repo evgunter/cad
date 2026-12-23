@@ -123,6 +123,11 @@ fn a_change_to_a_file_another_writer_saved_is_not_kept() {
     );
     assert_eq!(session.kept(), Kept::Nowhere);
     assert!(!comes_back(&session, &path));
+    // Nor is the version the session read there, which the file no
+    // longer holds.
+    session.perform(SessionOp::Undo);
+    assert_eq!(session.kept(), Kept::Nowhere);
+    session.perform(SessionOp::Redo);
     session.perform(SessionOp::Overwrite(path));
     assert_eq!(session.kept(), Kept::File);
     session.perform(edit(0.03));

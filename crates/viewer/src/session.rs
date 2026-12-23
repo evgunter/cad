@@ -4067,15 +4067,13 @@ impl DocSession {
     #[must_use]
     pub fn kept(&self) -> Kept {
         let now = self.committed_pin();
-        if self.read_head == Some(now) {
-            return Kept::File;
-        }
-        if !self.head_moved
-            && self
-                .read_head
-                .is_some_and(|head| self.history.reopen_reaches(head))
-        {
-            return Kept::Folder;
+        if let Some(head) = self.read_head.filter(|_| !self.head_moved) {
+            if head == now {
+                return Kept::File;
+            }
+            if self.history.reopen_reaches(head) {
+                return Kept::Folder;
+            }
         }
         if self.read_head.is_none() && self.history.current() == self.history.root() {
             return Kept::Untouched;
