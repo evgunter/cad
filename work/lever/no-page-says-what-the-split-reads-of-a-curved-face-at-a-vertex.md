@@ -42,3 +42,18 @@ Read in PR 7948's branch, not run:
 - `chord_join`'s `wall_section` levers a face-level pose from whichever
   vertex its caller hands it, so one face and plane can be read from
   different bases.
+
+## With Ev (2026-12-23)
+
+`[ev]` PR 9905, decisions 1 and 3, on `lever/ev-one-sided`. The two
+designers agree. For the unit that builds it:
+
+- The knife edge calls the door that check 4's meter gets
+  (`restfront/check4-meter`), as `edge_wedge` should.
+- `AllOnSide` has a second proof on a carrier that lies on one side of its
+  tangent planes: the tilt at the vertex times the cover's far distance,
+  plus the vertex's own offsets from the plane and from the carrier. It
+  serves a wall trimmed by a spline edge.
+- Count before landing, at ε 1e-6, 1e-9 and 1e-12: bodies that reach the
+  retired default, and hole and pit poses whose knife edge moves.
+- Neither traced a curved face lying in the plane through `finish.rs`.
