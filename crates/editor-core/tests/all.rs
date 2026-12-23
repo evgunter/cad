@@ -223,6 +223,8 @@ mod docm8_flat_merged;
 mod docm9_range;
 #[path = "door_reads.rs"]
 mod door_reads;
+#[path = "door_reads_review.rs"]
+mod door_reads_review;
 #[path = "door_step_order.rs"]
 mod door_step_order;
 #[path = "draw_on_datum_doors.rs"]
