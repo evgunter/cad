@@ -429,7 +429,7 @@ fn the_planar_door_asks_the_rule_of_an_image_when_both_charts_move() {
 
 /// The cube's top split along its diagonal by a quadratic spline chord
 /// in the top plane (`bow` pushes its middle control point off the
-/// diagonal), the chord described by a fitted image in the top's
+/// diagonal), the chord described by a stated net image in the top's
 /// chart: a SEAM, both its faces on the one top plane. The chord and
 /// the top's key.
 fn cube_with_a_spline_seam_on_the_top(bow: f64) -> (Body<f64>, EdgeKey, SurfaceKey) {
@@ -479,7 +479,8 @@ fn cube_with_a_spline_seam_on_the_top(bow: f64) -> (Body<f64>, EdgeKey, SurfaceK
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Chart {
             surface: top,
-            image: Some(Pcurve::Fitted(Arc::new(image))),
+            // A stated net: a fit is made only by the fitted lane's door.
+            image: Some(Pcurve::General(Arc::new(image))),
             wrap: false,
             declared: None,
         },
@@ -553,7 +554,7 @@ fn the_planar_door_keeps_a_seams_image_at_rest_and_with_its_plane_moving() {
                 "{label}: the image is in the minted top's chart: {now:?}"
             );
             assert!(
-                matches!((&was.pcurve, &now.pcurve), (Pcurve::Fitted(a), Pcurve::Fitted(b)) if format!("{a:?}") == format!("{b:?}")),
+                matches!((&was.pcurve, &now.pcurve), (Pcurve::General(a), Pcurve::General(b)) if format!("{a:?}") == format!("{b:?}")),
                 "{label}: the seam keeps its stored image: {:?}",
                 now.pcurve
             );
@@ -565,7 +566,7 @@ fn the_planar_door_keeps_a_seams_image_at_rest_and_with_its_plane_moving() {
 
 /// **An edge whose two planes both hold is asked the rule too**, while
 /// another chart of the body moves: the cube's top edge on `y = 0`,
-/// stated by hand as a fitted image in the side's chart, the bottom
+/// stated by hand as a net image in the side's chart, the bottom
 /// moved by 1/64. The door keeps an image only where the rule reads
 /// its pair under-determined; on this corner it stores the section.
 #[test]
@@ -585,7 +586,8 @@ fn the_planar_door_asks_the_rule_of_an_image_whose_planes_both_hold() {
         Point2::new(p.dot(u_ref), p.dot(v_ref))
     };
     let (t0, t1) = (spec.param_start, spec.param_end);
-    *image = Some(Pcurve::Fitted(Arc::new(
+    // A stated net: a fit is made only by the fitted lane's door.
+    *image = Some(Pcurve::General(Arc::new(
         NurbsCurve2::new(
             KnotVector::clamped(vec![t0, t0, t1, t1], 1).unwrap(),
             vec![uv(t0), uv(t1)],
@@ -594,7 +596,7 @@ fn the_planar_door_asks_the_rule_of_an_image_whose_planes_both_hold() {
         .unwrap(),
     )));
     body.set_edge_curve(edge, spec, Tol::witness())
-        .expect("the fitted image lies in the side's chart");
+        .expect("the stated net lies in the side's chart");
     let before = description_of(&body, edge).clone();
     let bottom = body
         .faces()
@@ -604,8 +606,8 @@ fn the_planar_door_asks_the_rule_of_an_image_whose_planes_both_hold() {
     let got = offset_planes_by(&mut body, |k| if k == bottom { 1.0 / 64.0 } else { 0.0 });
     assert!(got.is_ok(), "the bottom's offset: {got:?}");
     assert!(
-        matches!(before.description(), EdgeDescription::Chart(c) if matches!(c.pcurve, Pcurve::Fitted(_))),
-        "the edge was the fitted image: {before:?}"
+        matches!(before.description(), EdgeDescription::Chart(c) if matches!(c.pcurve, Pcurve::General(_))),
+        "the edge was the stated net: {before:?}"
     );
     let after = description_of(&body, edge);
     assert!(
