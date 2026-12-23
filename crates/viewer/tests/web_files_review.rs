@@ -522,7 +522,9 @@ mod driven {
         click(&mut driver, "New…");
         driver.type_text("fresh").expect("typed");
         driver.settle().expect("settles");
-        type_width(&mut driver, "35");
+        driver.click("Profile 1", 1).expect("the name's field");
+        driver.settle().expect("settles");
+        driver.type_text("lid").expect("typed");
         driver.settle().expect("settles");
         let at = driver.find("Create document", 0).expect("the button");
         driver.move_to(at);
