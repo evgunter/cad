@@ -345,8 +345,6 @@ mod placement_values_direction;
 mod reach_slab_cut_sector_side;
 #[path = "read_door_cost_interval.rs"]
 mod read_door_cost_interval;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "refactor_pose_definitions.rs"]
 mod refactor_pose_definitions;
 #[path = "refusal_concision.rs"]
@@ -1092,6 +1090,8 @@ mod split_joined_keys_tie;
 mod union_flush_fuses;
 #[path = "union_member_orders_decide_alike.rs"]
 mod union_member_orders_decide_alike;
+#[path = "value_bound_slot.rs"]
+mod value_bound_slot;
 #[path = "value_chart_sweeps.rs"]
 mod value_chart_sweeps;
 #[path = "vessel_cavity_interval.rs"]
