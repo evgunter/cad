@@ -485,7 +485,7 @@ fn refusals(
             "SelectRefusal::InBand",
             SelectRefusal::InBand {
                 name: Box::new(a.clone()),
-                predicate: "sel_plane_distance",
+                read: editor_core::SelectionRead::PlaneDistance,
                 source: band(),
             }
             .spoken(doc, tables)

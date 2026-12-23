@@ -912,10 +912,10 @@ mod tests {
     };
 
     use super::{
-        AROUND, BEHIND_GLYPH, FIND_HINT, GraphClicks, GraphView, Line, NO_MATCH, UNUSED_OPACITY,
-        arrow_shapes, cone_colour, draw_graph, label, status_glyph,
+        AROUND, FIND_HINT, GraphClicks, GraphView, Line, NO_MATCH, UNUSED_OPACITY, arrow_shapes,
+        cone_colour, draw_graph, label, status_glyph,
     };
-    use crate::graph::{ArrowClass, Cone, KIND_GLYPHS, RecipeGraph};
+    use crate::graph::{ArrowClass, Cone, RecipeGraph};
     use crate::nodes::{self, RowStatus};
     use crate::pane::headless::{Landed, landed_after, ops_after_clicking_at};
     use crate::parts::PartFiles;
@@ -991,42 +991,6 @@ mod tests {
         let hits: Vec<&Landed> = painted.iter().filter(|l| l.text == text).collect();
         assert_eq!(hits.len(), 1, "one run reads {text:?}: {painted:?}");
         hits[0].allocated.center()
-    }
-
-    /// **Every glyph the graph draws is in egui's bundled fonts**, the
-    /// rule beside `crate::app::GLYPH_HANDLE`: a glyph in none of them
-    /// is drawn as the missing-glyph box, and nothing reports it.
-    #[test]
-    fn every_glyph_the_graph_draws_is_in_the_bundled_fonts() {
-        let statuses = [
-            status_glyph(&RowStatus::Ok),
-            status_glyph(&failed()),
-            status_glyph(&RowStatus::Unevaluated),
-            status_glyph(&RowStatus::Poisoned {
-                through: RecipeNodeId::new(0, 1),
-                message: None,
-            }),
-        ]
-        .map(|glyph| glyph.expect("each wears an indicator"));
-        let glyphs: Vec<&str> = KIND_GLYPHS
-            .into_iter()
-            .chain(statuses)
-            .chain([
-                BEHIND_GLYPH,
-                crate::app::GLYPH_WORLD,
-                crate::app::GLYPH_HANDLE,
-            ])
-            .collect();
-        let mut missing = Vec::new();
-        landed_after(1, |ui| {
-            let font = egui::TextStyle::Body.resolve(ui.style());
-            missing = glyphs
-                .iter()
-                .filter(|glyph| !ui.fonts_mut(|fonts| fonts.has_glyphs(&font, glyph)))
-                .copied()
-                .collect();
-        });
-        assert!(missing.is_empty(), "no font holds {missing:?}");
     }
 
     /// **Each arrow class paints its line**: material and shape solid,

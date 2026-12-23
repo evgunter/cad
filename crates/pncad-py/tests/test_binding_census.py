@@ -2073,8 +2073,8 @@ FAMILIES: dict[str, str] = {
 #:   `surface_census.rs` is where each reason is written and decayed. A
 #:   PERFORMANCE door — "evaluate this in parallel" — would be a new
 #:   unit and a new entry, not this one.
-#: - *Recourse sentences.* `CONTACT_RECOURSE`, `SEL_PLANE_DISTANCE`
-#:   and `REGENERATE_RECOURSE` are the prose a Rust refusal cites;
+#: - *Recourse sentences.* `CONTACT_RECOURSE` and
+#:   `REGENERATE_RECOURSE` are the prose a Rust refusal cites;
 #:   Python's refusals carry theirs in the exception's message.
 #:
 #:   `UNDER_RECOURSE` left this bullet at LIB-G18b and is bound
@@ -2925,8 +2925,9 @@ NOT_BOUND = {
     "RolePath": SHAPE,
     "RoleSeg": SHAPE,
     "RunLine": SHAPE,
-    "ASSERT_BOUND": SHAPE,
-    "SEL_PLANE_DISTANCE": SHAPE,
+    # The names their readings are decided under.
+    "AssertionRead": SHAPE,
+    "SelectionRead": SHAPE,
     # A crossing's sense: a field of a `RoleSeg`, the inside of a name,
     # for `RoleSeg`'s reason.
     "Sense": SHAPE,

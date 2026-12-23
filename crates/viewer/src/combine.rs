@@ -43,8 +43,9 @@ use crate::session::{
     PatternRuleSpec, Relation, Repicked, Selection, SessionOp, ToolPlane,
 };
 use crate::vocab::vocabulary;
-use pncad::document::pose::{PoseRole, RoleRead};
-use pncad::document::{SpokenVar, VarId, VarKind};
+use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
+use pncad::document::{SpokenVar, VarDef, VarId, VarKind};
+use pncad::prelude::StableName;
 
 /// **The boolean tool**: one operation choice and the body picks it
 /// takes — any number for union and intersect, the body kept and any
@@ -249,6 +250,16 @@ impl BooleanTool {
         picks_line(self.seated(by))
     }
 
+    /// [`Self::line`] while the next click may still settle which pick is
+    /// which ([`crate::tools::Tools::click_turns`]): what is held, and no
+    /// role.
+    pub fn line_without_roles(&self, by: Speaker<'_>) -> Sentence {
+        let held = self.seated(by).into_iter().filter_map(|(_, held)| held);
+        let mut line = Sentence::from("picked: ");
+        line.append(Sentence::joined(held, " and "));
+        line
+    }
+
     /// The line's items: each pick by its role, an open seat's `None`.
     pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
         let said = |i: usize| {
@@ -264,6 +275,28 @@ impl BooleanTool {
                 .map(|i| (self.pick_called(i), said(i)))
                 .collect(),
         }
+    }
+
+    /// **What a subtraction does with its picks, as a sentence**: the
+    /// line names each body by its role, and a glance at it reads as a
+    /// confirmation, whichever way round the two are. `None` for a member
+    /// list, and until a body is held on each side.
+    pub fn cut_said(&self, by: Speaker<'_>) -> Option<Sentence> {
+        if !matches!(self.held, BooleanPicks::Cut { .. }) {
+            return None;
+        }
+        let mut seated = self.seated(by).into_iter().map(|(_, held)| held);
+        let kept = seated.next()??;
+        let removed: Vec<Sentence> = seated.flatten().collect();
+        if removed.is_empty() {
+            return None;
+        }
+        let mut said = Sentence::from("this cuts ");
+        said.append(Sentence::joined(removed, " and "));
+        said.append(" out of ".into());
+        said.append(kept);
+        said.append(", which stays".into());
+        Some(said)
     }
 
     /// Feed one node pick; `doc` routes it, and does not judge it. A
@@ -1064,7 +1097,7 @@ impl core::fmt::Display for PlaneEvent {
 /// A boolean's members are not its slots: `SetMembers` writes them,
 /// whole. A placement's seats are not either: the placement editor
 /// writes its bundle and target, and a source's body field its source.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RepickTool {
     /// The node whose read is re-picked, as the document last spoke it.
     node: SpokenNode,
@@ -1072,6 +1105,15 @@ pub struct RepickTool {
     slot: pncad::document::OperandSlot,
     /// What is held for it.
     held: Repicking,
+    /// What the slot read when the document was last looked at
+    /// ([`Self::follow`]), in the pick that writes it; `None` where no
+    /// pick does. It tells what is held because the slot reads it from
+    /// what a person picked. What the slot reads NOW is asked of the
+    /// document ([`Self::reads`]).
+    followed: Option<Repicked>,
+    /// The drawn body the slot's entities are on: what `Select all edges`
+    /// is about with none held.
+    set_on: Option<crate::nodes::DrawnBody>,
     /// The session's tolerance, which a pick's dry run of the write
     /// enters the door with ([`Self::feed`]).
     tol: Tol,
@@ -1262,8 +1304,219 @@ impl RepickTool {
             node: doc.spoken(node),
             slot,
             held: Repicking::of(slot)?,
+            followed: None,
+            set_on: None,
             tol,
         })
+    }
+
+    /// **The tool holding what its slot reads now**, as if each part of it
+    /// had been picked: what a click on **Re-pick…** opens ([`Self::aimed`]
+    /// alone draws the button). `eval` is the landed evaluation, which
+    /// says the names a family's member gives its entities.
+    ///
+    /// It holds nothing where no pick writes what the slot reads: a
+    /// selection every member of a family reads, a plane or a frame that
+    /// is a pose moved off a face.
+    pub fn reading(mut self, doc: &Doc<ProfileProgram>, eval: Option<&Evaluation<f64>>) -> Self {
+        let Some(node) = doc.node(self.node.id()) else {
+            return self;
+        };
+        let read = node
+            .operand_rows()
+            .into_iter()
+            .find_map(|(at, var)| (at == self.slot).then_some(var));
+        let Some(var) = read else {
+            return self;
+        };
+        let reader = self.node.id();
+        // The pose the slot reads in place; one read by a name is the
+        // variable it is.
+        let pose = match (doc.written_operand(var), doc.var(var).map(|var| var.def())) {
+            (Operand::Pose(_), Some(VarDef::Pose(def))) => Some(def),
+            _ => None,
+        };
+        // The one face a selection reads.
+        let face = |read: VarId| {
+            let (body, names) = crate::session::read_selection(doc, eval, reader, read)?;
+            let [name] = <[_; 1]>::try_from(names).ok()?;
+            Some(FaceSelection {
+                name,
+                node: body.node(),
+                body: body.body(),
+            })
+        };
+        match &mut self.held {
+            Repicking::Seat(seats) => match node.body_read(self.slot) {
+                Some(read) if read.is_indexed() => {
+                    if let Some(at) = drawn_member(doc, reader, var, &read.at) {
+                        seats.pick_at(doc, at.node(), Some(at.body()));
+                    }
+                }
+                _ => {
+                    if let Some(at) = crate::world::read_body(doc, var) {
+                        seats.pick_at(doc, at.node(), Some(at.body()));
+                    }
+                }
+            },
+            Repicking::Plane(plane) => {
+                let role = match node {
+                    Node::Split { tool, .. } => tool.role,
+                    Node::Mirror { plane, .. } => plane.role,
+                    _ => None,
+                };
+                match pose {
+                    Some(PoseDef::Plane { face: read }) => {
+                        if let Some(face) = face(*read) {
+                            plane.hold_face(doc, face);
+                        }
+                    }
+                    Some(_) => {}
+                    // A frame picked is read through its `xy` alone.
+                    None if matches!(role, None | Some(PoseRole::Xy)) => {
+                        // A variable of no plane's kind holds nothing.
+                        let _declined = plane.pick_defined(doc, var);
+                    }
+                    None => {}
+                }
+            }
+            Repicking::Reference {
+                face: held, body, ..
+            } => {
+                if let Some(face) = face(var) {
+                    *held = Some(HeldPick::new(doc, face));
+                } else if let Some(at) = crate::world::read_body(doc, var) {
+                    body.pick_at(doc, at.node(), Some(at.body()));
+                }
+            }
+            Repicking::Frame(held) => {
+                *held = match pose {
+                    Some(PoseDef::FaceChart { face: read, .. }) => {
+                        face(*read).map(|face| HeldFrame::Face(HeldPick::new(doc, face)))
+                    }
+                    Some(_) => None,
+                    None => match doc.defined_by(var) {
+                        Some((at, _)) if crate::tools::datum_frame(doc, at) == Some(var) => {
+                            Some(HeldFrame::Datum(doc.spoken(at), var))
+                        }
+                        _ => Some(HeldFrame::Defined(doc.spoken_var(var))),
+                    },
+                };
+            }
+            Repicking::Edges(tool) => {
+                if let Some((body, names)) = crate::session::read_selection(doc, eval, reader, var)
+                {
+                    *tool = crate::blend::BlendTool::holding(doc, body, names);
+                    self.set_on = Some(body);
+                }
+            }
+            Repicking::Faces(tool) => {
+                if let Some((body, names)) = crate::session::read_selection(doc, eval, reader, var)
+                {
+                    *tool = crate::shelltool::ShellTool::holding(doc, body, names);
+                    self.set_on = Some(body);
+                }
+            }
+        }
+        self.followed = self.pick().ok();
+        self
+    }
+
+    /// The tool as it would open on its slot now.
+    fn afresh(&self, doc: &Doc<ProfileProgram>, eval: Option<&Evaluation<f64>>) -> Option<Self> {
+        Some(Self::aimed(doc, self.node.id(), self.slot, self.tol)?.reading(doc, eval))
+    }
+
+    /// **What the slot reads in `doc`**, in the pick that writes it;
+    /// `None` where no pick does ([`Self::reading`]).
+    pub fn reads(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        eval: Option<&Evaluation<f64>>,
+    ) -> Option<Repicked> {
+        self.afresh(doc, eval)?.followed
+    }
+
+    /// **Whether what is held is what the slot reads**, as of the last
+    /// [`Self::follow`]: then closing the tool loses nothing.
+    pub(crate) fn holds_its_read(&self) -> bool {
+        match &self.followed {
+            Some(read) => self.pick().is_ok_and(|pick| same_read(&pick, read)),
+            None => Repicking::of(self.slot).as_ref() == Some(&self.held),
+        }
+    }
+
+    /// **Follow the document**, which an Undo may have moved under the
+    /// open tool: one that holds what its slot read holds what it reads
+    /// now, and one that a person has changed keeps their picks.
+    fn follow(&mut self, doc: &Doc<ProfileProgram>, eval: &Evaluation<f64>) {
+        let Some(now) = self.afresh(doc, Some(eval)) else {
+            return;
+        };
+        if now.followed == self.followed {
+            return;
+        }
+        if self.holds_its_read() {
+            *self = now;
+        } else {
+            self.followed = now.followed;
+            self.set_on = now.set_on;
+        }
+    }
+
+    /// The edges held, at a slot that reads a set of them.
+    pub fn edges(&self) -> Option<&crate::blend::BlendTool> {
+        match &self.held {
+            Repicking::Edges(tool) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// [`Self::edges`], for a tool-state operation.
+    pub(crate) fn edges_mut(&mut self) -> Option<&mut crate::blend::BlendTool> {
+        match &mut self.held {
+            Repicking::Edges(tool) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// The faces held, at a slot that reads a list of them.
+    pub fn faces(&self) -> Option<&crate::shelltool::ShellTool> {
+        match &self.held {
+            Repicking::Faces(tool) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// The one face held, at a slot that reads one thing.
+    pub fn face(&self) -> Option<&FaceSelection> {
+        match &self.held {
+            Repicking::Plane(plane) => plane.face(),
+            Repicking::Reference { face, .. } => face.as_ref().map(HeldPick::face),
+            Repicking::Frame(Some(HeldFrame::Face(held))) => Some(held.face()),
+            Repicking::Frame(_)
+            | Repicking::Seat(_)
+            | Repicking::Edges(_)
+            | Repicking::Faces(_) => None,
+        }
+    }
+
+    /// The drawn body the slot's entities are on, whatever is held.
+    pub fn set_on(&self) -> Option<crate::nodes::DrawnBody> {
+        self.set_on
+    }
+
+    /// Drop every pick of a set, answering whether the slot reads one.
+    pub(crate) fn clear(&mut self) -> bool {
+        match &mut self.held {
+            Repicking::Edges(tool) => tool.clear(),
+            Repicking::Faces(tool) => tool.clear(),
+            Repicking::Seat(_)
+            | Repicking::Plane(_)
+            | Repicking::Reference { .. }
+            | Repicking::Frame(_) => return false,
+        }
+        true
     }
 
     /// The node whose read is re-picked.
@@ -1493,7 +1746,8 @@ impl RepickTool {
     }
 
     /// **The survival step**: the node re-picked gone from `doc`, which
-    /// closes the tool ([`RepickEvent::NodeGone`]); else a held node the
+    /// closes the tool ([`RepickEvent::NodeGone`]); else what the slot
+    /// reads now taken up ([`Self::follow`]), then a held node the
     /// document no longer holds, a held face or edge the landed pair no
     /// longer resolves, each dropped and said, as the inserting tool
     /// drops it.
@@ -1509,6 +1763,10 @@ impl RepickTool {
                 node: self.node.clone(),
                 slot: self.slot,
             }];
+        }
+        // A member's entities are named by a run that answers `doc`.
+        if let Some((_, eval)) = landed {
+            self.follow(doc, eval);
         }
         match &mut self.held {
             Repicking::Seat(seats) => seats
@@ -1652,7 +1910,7 @@ impl RepickTool {
             }),
             Repicking::Edges(tool) => tool.target().map(|target| {
                 pncad::document::sentence!(
-                    format_args!("{} edges on ", tool.count()),
+                    format_args!("{} on ", crate::blend::edges_said(tool.count())),
                     Said(&target, by).sentence()
                 )
             }),
@@ -1670,9 +1928,27 @@ impl RepickTool {
     /// or a split's half unchosen ([`Seats::require_read`]), no plane
     /// ([`SeatError::NoPlane`]), no face ([`SeatError::NoFace`]), no
     /// edge ([`SeatError::NoEdges`]), no shelled body
-    /// ([`SeatError::Empty`]).
-    pub fn op(&self) -> Result<SessionOp, SeatError> {
-        let pick = match &self.held {
+    /// ([`SeatError::Empty`]); and [`SeatError::AsRead`] where what is
+    /// held is what the slot reads in `doc` ([`Self::reads`]).
+    pub fn op(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        eval: Option<&Evaluation<f64>>,
+    ) -> Result<SessionOp, SeatError> {
+        let pick = self.pick()?;
+        if (self.reads(doc, eval)).is_some_and(|read| same_read(&pick, &read)) {
+            return Err(SeatError::AsRead);
+        }
+        Ok(SessionOp::Repick {
+            node: self.node.id(),
+            slot: self.slot,
+            pick,
+        })
+    }
+
+    /// What is held, as the slot is written with it ([`Self::op`]).
+    fn pick(&self) -> Result<Repicked, SeatError> {
+        Ok(match &self.held {
             Repicking::Seat(seats) => Repicked::Read(seats.require_body_read(0)?),
             Repicking::Plane(plane) => Repicked::Plane(plane.tool_plane()?),
             Repicking::Reference { role, face, body } => Repicked::Seat(match face {
@@ -1707,13 +1983,42 @@ impl RepickTool {
                     .node(),
                 names: tool.faces(),
             },
-        };
-        Ok(SessionOp::Repick {
-            node: self.node.id(),
-            slot: self.slot,
-            pick,
         })
     }
+}
+
+/// Whether two picks write one read. A set's entities are one set in
+/// whatever order they were clicked.
+fn same_read(one: &Repicked, other: &Repicked) -> bool {
+    let set = |names: &[StableName]| -> std::collections::BTreeSet<StableName> {
+        names.iter().cloned().collect()
+    };
+    match (one, other) {
+        (
+            Repicked::Entities { target, names },
+            Repicked::Entities {
+                target: on,
+                names: others,
+            },
+        ) => target == on && set(names) == set(others),
+        _ => one == other,
+    }
+}
+
+/// The one member of the family `family` that `reader` reads at the
+/// indices `at`, as the body it is drawn as: the family's node, and its
+/// place among the members. `None` where `reader` is itself read once per
+/// member and reads a different one in each.
+pub(crate) fn drawn_member(
+    doc: &Doc<ProfileProgram>,
+    reader: RecipeNodeId,
+    family: VarId,
+    at: &[VarId],
+) -> Option<crate::nodes::DrawnBody> {
+    let (node, _) = doc.defined_by(family)?;
+    let read = crate::world::members_read(doc, reader, node, at)?;
+    let [place] = <[u32; 1]>::try_from(read).ok()?;
+    Some(crate::nodes::DrawnBody::new(node, place))
 }
 
 /// A typed event of the re-pick tool the chrome renders: a pick it
