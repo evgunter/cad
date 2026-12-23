@@ -3901,3 +3901,7 @@ Times in this entry are clock readings where given. The first three items happen
   - **m2:** the walk was depth first, so a stretch in the gap could spend the budget beside a half 41ε off, and the answer turned on the carrier's direction. It is to be read level by level on the same budget.
   - The PR 9446 item (a union whose answer depends on operand order) is settled first: moved count or wrong answer.
   - The same reviewer reads the fix pass. SPLICE's PR 9793 rewrites the same function; a note is on its log.
+- 2026-12-23 01:02Z — Tracker PR 9845 merged (`1b9df5769f`), so SPLICE has the note on `run_within_reading`. 154 hosted runs are queued on the account; PR 7948's gate at `1b154ccd05` has not started.
+- 2026-12-23 01:02Z — **PR 9031's delta read 6 has a MAJOR before its report** (head `1eb62173c2`): a mint that keeps its caller's axis leaves it as held in the repair too, so an axis whose own length is past the keep's 9u gives a frame outside the invariant, an assertion in debug and silent in release. `topo::ring_path::parallel` does it, and five slow torus-ring rows panic.
+  - **Ruled:** an axis keeps its bits where its own length passes the keep, and is read over its length where it does not; every repair ends in the one squaring that passes. Not a wider keep, and not a refusing door.
+  - Two slow rows are red with it (a roster line, a census). The lane has started; it pushes after the full report's list, and runs the four crates' slow sets first.
