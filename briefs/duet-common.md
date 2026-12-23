@@ -37,18 +37,18 @@ machine-wide slot is free; never pipe it through `head`/`tail`, write to
 a file and read it after). Five lanes share 4 vCPUs and 15 GB: a cold
 debug build of `topo`'s tests alone takes on the order of 20+ minutes
 here. So local builds are for a tight loop on one test only. **Measure
-and verify on hosted CI**: push, and use `probe.yml`
+on hosted CI**: push, and use `probe.yml`
 (`gh workflow run probe.yml --ref <branch> -f package=<pkg> [-f filter='<expr>'] [-f eps=..] [-f slow=true]`)
 for traces and witness runs on a `<branch>-measure` branch; if `gh`
 cannot dispatch it, say so in your report and fall back to the PR's own
 CI. Do not build `sweep`'s or `editor-core`'s `all` test crates locally
 (they OOM or take hours here).
 
-**Foreground rule, both halves.** Never end your turn while a build,
-test or CI wait of yours is unfinished. A job that may outlive a 600 s
-call goes `setsid`-detached with its PID recorded, and you poll it in
-the foreground. A CI wait is the same: poll the run's jobs API in a
-foreground until-loop until `gate ok` concludes.
+**Long jobs and verification.** A job that may outlive a 600 s call goes
+`setsid`-detached with its PID recorded, and you poll it. Verify once,
+locally or on CI, whichever is faster
+(`docs/prompts/implementer-discipline.md` §2); in this shared container
+that is usually CI, and then you wait for `gate ok`.
 
 **Do not** start Claude Code / Claude Code Remote sessions, arm
 monitors, or call any `mcp__hearthbot__` tool. Do not merge. Do not
@@ -87,17 +87,18 @@ fence (§6).
 `present_corner`, `present_plane`, `beside_curve`, `graph_read` or a
 separator chooses among its arms, say so in the PR body and report.
 
-**Mechanics.** Push after every coherent step. Open the PR against
-main as a draft early; mark it ready when you want the gate. Title
+**Mechanics.** Push after every coherent step. Open the PR against main
+as a draft early; mark it ready when you want the gate. Title
 `embedcorner/$L: <what it makes true>`. End the body with
-`🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
-Commit messages end with
-`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. A red also
-red on main is inherited: show it on main and carry on. Re-roll CI with
-a real commit, never an empty one. Run
+`🤖 Generated with [Claude Code](https://claude.com/claude-code)`. There
+is **no Co-Authored-By trailer in lane commits**
+(`docs/REVIEWER-COMPARE-PROTOCOL.md` rule 5); if one lands in a pushed
+commit, note it in the PR body and carry on. A red also red on main is
+inherited: show it on main and carry on. Re-roll CI with a real commit,
+never an empty one. Run
 `python3 scripts/work.py territory --base origin/main`; state couplings
-in the PR body. Do not change your row's status or the program log:
-the orchestrator does.
+in the PR body. Do not change your row's status or the program log: the
+orchestrator does.
 
 **If a genuine design question surfaces** (two defensible answers that
 change what is certified, or a change to ratified text), finish what is

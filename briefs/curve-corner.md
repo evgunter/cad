@@ -74,14 +74,13 @@ report, since the two changes are then coupled.
   Heavy cargo through `local-scripts/with-build-slot.sh` where another
   lane shares the box; never pipe a slot-wrapped command through
   `head`/`tail`.
-- Foreground rule, both halves: never end your turn while a build, test
-  or CI wait of yours is unfinished; a job over 600 s goes
-  `setsid`-detached with its PID recorded and is polled in the
-  foreground.
-- Hosted CI is the verification of record: push, mark the PR ready, poll
-  its jobs in the foreground until `gate ok` concludes. A red that is
-  already red on your base is inherited: show it red on the base's own
-  run and carry on.
+- A job over 600 s goes `setsid`-detached with its PID recorded, and you
+  poll it.
+- Verify once, locally or on CI, whichever is faster
+  (`docs/prompts/implementer-discipline.md` §2); if you leave it to CI,
+  mark the PR ready and wait for `gate ok`. A red that is already red on
+  your base is inherited: show it red on the base's own run and carry
+  on.
 - `python3 scripts/work.py territory --base origin/embedcorner/reach-preamble`;
   state the couplings in the PR body. PR title
   `embedcorner/curve-corner: <what it makes true>`; the body is the

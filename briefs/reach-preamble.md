@@ -70,13 +70,12 @@ evidence. The orchestrator weighs it.
 
 ## Mechanics
 
-- You run in your own cloud session; still follow the foreground rule
-  in full: never end your turn while a build or test of yours runs; a
-  job longer than 600 s goes `setsid`-detached with its PID recorded and
-  is polled in the foreground until it ends.
-- Hosted CI is the verification of record: push, mark the PR ready (not
-  draft), and poll its run's jobs in the foreground until `gate ok`
-  concludes. A PR against a non-main base runs the gate too.
+- You run in your own cloud session. A job over 600 s goes
+  `setsid`-detached with its PID recorded, and you poll it.
+- Verify once, locally or on CI, whichever is faster
+  (`docs/prompts/implementer-discipline.md` §2); if you leave it to CI,
+  mark the PR ready (not draft) and wait for `gate ok`. A PR against a
+  non-main base runs the gate too.
 - Run `python3 scripts/work.py territory --base origin/embed/stuck-typing`
   on your branch and state the coupling with PR 7974 and PR 7666 in the
   PR body.

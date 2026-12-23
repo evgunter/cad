@@ -36,19 +36,18 @@ list).
 
 **Mechanics.** You run alone in a cloud session. Release builds of
 `sweep`'s and `editor-core`'s `all` test crates OOM in such a container:
-use the dev profile for those, build one heavy crate at a time
-(`-j 1` if needed). Foreground rule, both halves: never end your turn
-while a build, test or CI wait of yours is unfinished; a job over 600 s
-goes `setsid`-detached with its PID recorded and is polled in the
-foreground. Hosted CI is the verification of record: push, mark the PR
-ready, poll until kernel, app and corrupt input conclude. The mesh-budget
-job does not finish on any branch (GREEN's six-hour row); do not wait on
-it. A red also red on main is inherited: show it on main and carry on.
-Re-roll CI with a real commit, never an empty one.
-`python3 scripts/work.py territory --base origin/main`; state couplings
-in the PR body. PR title `<your branch>: <what it makes true>`; end the
-body with your harness's attribution lines. Do not merge. Push after
-every coherent step.
+use the dev profile for those, build one heavy crate at a time (`-j 1`
+if needed). A job over 600 s goes `setsid`-detached with its PID
+recorded, and you poll it. Verify once, locally or on CI, whichever is
+faster (`docs/prompts/implementer-discipline.md` §2); if you leave it to
+CI, mark the PR ready and wait until kernel, app and corrupt input
+conclude. The mesh-budget job does not finish on any branch (GREEN's
+six-hour row); do not wait on it. A red also red on main is inherited:
+show it on main and carry on. Re-roll CI with a real commit, never an
+empty one. `python3 scripts/work.py territory --base origin/main`; state
+couplings in the PR body. PR title
+`<your branch>: <what it makes true>`; end the body with your harness's
+attribution lines. Do not merge. Push after every coherent step.
 
 **Report** (≤150 lines): PR and head sha; the trace; the reading and why
 it is sound; the mutant table; what moved; the sweep; rows filed; CI

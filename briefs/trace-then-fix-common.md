@@ -46,20 +46,19 @@ witnesses and on the tour walk (`demos/tour`, `embed_walk`), what
 moved. §5: the sweep, its blind spot, the hit list.
 
 **Mechanics.** You run alone in a cloud session. Release builds of
-`sweep`'s and `editor-core`'s `all` test crates were OOM-killed in such a
-container even at `-j1`: use the dev profile for those, or build only
-the test you need. Foreground rule, both halves: never end your turn
-while a build, test or CI wait of yours is unfinished; a job over 600 s
-goes `setsid`-detached with its PID recorded and is polled in the
-foreground. Hosted CI is the verification of record: push, mark the PR
-ready, poll its jobs in the foreground until `gate ok` concludes. A red
-already red on your base (the `lint` job's `bit-identity-consumer.sh`
-on `extent.rs` / `cover/tests.rs` is) is inherited: show it on the
-base's run and carry on. `python3 scripts/work.py territory --base
-origin/embedcorner/reach-preamble`; state couplings in the PR body. PR
-title `<your branch>: <what it makes true>`; end the body with your
-harness's attribution lines. Do not merge. Push after every coherent
-step.
+`sweep`'s and `editor-core`'s `all` test crates were OOM-killed in such
+a container even at `-j1`: use the dev profile for those, or build only
+the test you need. A job over 600 s goes `setsid`-detached with its PID
+recorded, and you poll it. Verify once, locally or on CI, whichever is
+faster (`docs/prompts/implementer-discipline.md` §2); if you leave it to
+CI, mark the PR ready and wait for `gate ok`. A red already red on your
+base (the `lint` job's `bit-identity-consumer.sh` on `extent.rs` /
+`cover/tests.rs` is) is inherited: show it on the base's run and carry
+on.
+`python3 scripts/work.py territory --base origin/embedcorner/reach-preamble`;
+state couplings in the PR body. PR title
+`<your branch>: <what it makes true>`; end the body with your harness's
+attribution lines. Do not merge. Push after every coherent step.
 
 **Report** (≤150 lines): PR and head sha; the trace table; the fix and
 why it is sound; the mutants; what moved; the sweep; rows filed; CI
