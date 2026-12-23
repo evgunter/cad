@@ -10,9 +10,9 @@ cost: M
 ---
 
 
-`EdgeErrors::of` (`crates/topo/src/cell_region.rs`) reads an edge's error
-only where the edge holds a locus certificate, which check 6 keeps for an
-`Intersection` of two analytic surfaces alone. Every other edge's stop is
+`EdgeErrors::of` (`crates/topo/src/cell_region.rs`) read an edge's error
+only where the edge held a locus certificate, which check 6 keeps for an
+`Intersection` of two analytic surfaces alone. Every other edge's stop was
 read at the band's top, K·ε, so a foot inside a face but within the band
 of such an edge is placed by nothing.
 
@@ -27,3 +27,16 @@ Brief: `briefs/unit-trim-error-without-locus.md` on `embed/w3-briefs`.
 
 **Review tier: dual, letter M** (EMBED orchestrator, 2026-12-23, before
 any draw): a mistake is a silent wrong verdict on a short argument.
+
+## The mend
+
+An edge with no locus certificate takes the derived arm PR 9890 built for
+a moved one (`EdgeErrors::derived`: `geom_brep::edge_operand` at
+`Interval` over the edge and the face as stored), which reads any carrier
+against any analytic face. Pcurve rows are not read: a plane face stores
+none, and the elbow's edge is on one. Spline faces stay at the band:
+`a-spline-faces-trim-gives-no-error-so-its-stops-are-read-at-the-whole-band`.
+
+**The tilted elbow still refuses.** At tilt 0.3 its first refusal (cap
+`1v1` against `3v1`) is gone, and it stops at cap `1v1` against `5v1`,
+`HeadFloor` at 1.1e-8, waiting on `embed/head-on-any-carrier`.

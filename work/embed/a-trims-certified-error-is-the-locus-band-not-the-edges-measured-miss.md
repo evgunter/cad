@@ -31,4 +31,4 @@ Carrying limb 2's measured miss in place of the locus zero is sound for a line e
 
 **Why P3.** The present reading is sound. The finer bound would only narrow the fringe that placement keeps beside a trim, from ε to the edge's own miss, which on an exact edge is rounding. Nothing measured waits on it.
 
-**Raised to P2 (2026-12-20)** by the rest-head design (`a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim`): fillet junction edges are tangent intersections, so their stops clear only at the band and a head's feet within a band of them stay undecided.
+**Raised to P2 (2026-12-20)** by the rest-head design (`a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim`): fillet junction edges are tangent intersections, whose stops cleared only at the band then. They read ε now, as every edge on an analytic face does (`a-trim-whose-edge-has-no-locus-certificate-is-read-at-the-whole-band`); a head's feet within ε of them stay undecided.
