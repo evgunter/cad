@@ -915,7 +915,7 @@ mod tests {
                         (topo::Seat::own(&b), fb),
                         band,
                     )
-                    .map(|arm| <Lane as geom_core::Bounds>::hi(arm.length()));
+                    .map(|arm| geom_core::test_support::RawEnds::hi(arm.length()));
                     let read = one_cylinder(
                         (topo::Seat::own(&a), fa),
                         (topo::Seat::own(&b), fb),

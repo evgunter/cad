@@ -26,6 +26,7 @@ use editor_core::{
     RecipeNodeId, RoleSeg, StableName, UnitSym, ValuePayload, VarDecl, VarId, VarName,
 };
 use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
 
 /// A free variable `name` at `def`.
 fn declare(doc: ProfileDoc, name: &'static str, def: FreeVar) -> ProfileDoc {

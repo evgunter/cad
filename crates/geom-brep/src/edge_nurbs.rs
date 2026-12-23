@@ -3749,6 +3749,7 @@ fn refusal(e: SsiError) -> PlaneNurbsRefusal {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use geom_core::test_support::RawEnds as _;
     use geom_core::FileCoincidence;
     use geom_core::scalar_map::Included as _;
     use geom_core::spline::KnotVector;
@@ -4200,6 +4201,7 @@ mod tests {
 
     mod interval {
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
 
         use super::*;
 
@@ -4477,6 +4479,7 @@ mod tests {
     #[test]
     fn the_tubes_piece_encloses_the_exact_restriction_at_interval() {
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         let p = 2;
         let knots = vec![0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0];
         let ctl = [

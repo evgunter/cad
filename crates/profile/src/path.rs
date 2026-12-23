@@ -7786,6 +7786,7 @@ mod tests {
     #[test]
     fn the_chord_director_encloses_a_narrow_ray_at_the_interval_scalar() {
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         let iv = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
         let cases = [
             ("an ordinary chord", iv(-1.0, -1.0), iv(-1e-12, 1e-12)),
@@ -8165,6 +8166,7 @@ mod tests {
     #[allow(clippy::print_stdout)]
     fn dump_tangent_arcs_for_the_mpmath_oracle() {
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         let tau = core::f64::consts::TAU;
         let mut turns: Vec<f64> = (0..=24)
             .map(|k| 10f64.powf(-12.0 + 0.5 * f64::from(k)))
@@ -8709,6 +8711,7 @@ mod stored_arc_landing {
     use crate::sugar::{ArcSweep, centre_split, split_half_tan_near};
     use core::f64::consts::{FRAC_PI_2, TAU};
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
 
     const CHORD: f64 = 2.7;
 

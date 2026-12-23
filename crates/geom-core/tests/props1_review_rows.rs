@@ -328,6 +328,7 @@ mod geometric_containment {
     use super::{Rng, retired_rejection};
     use geom_core::linalg::frame::mirror_across_plane;
     use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
 
     fn iv(x: f64) -> Interval {
         Interval::from_f64(x)
@@ -505,6 +506,7 @@ mod geometric_containment {
 mod wide_onto {
     use super::retired_rejection;
     use geom_core::{Bounds, Interval, Vec3};
+    use geom_core::test_support::RawEnds as _;
 
     fn fat(x: f64, r: f64) -> Interval {
         Interval::from_bounds(x - r, x + r)
@@ -582,6 +584,7 @@ mod random_containment {
     use super::Rng;
     use geom_core::linalg::frame::mirror_across_plane;
     use geom_core::{Bounds, Interval, Mat3, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
 
     fn v3<T: Real>(a: [f64; 3], f: impl Fn(f64) -> T) -> Vec3<T> {
         Vec3::new(f(a[0]), f(a[1]), f(a[2]))

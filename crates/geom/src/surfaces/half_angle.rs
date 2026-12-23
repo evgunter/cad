@@ -297,6 +297,7 @@ mod tests {
     use geom_core::k_stats::Bracket;
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated, StatedTry};
     use geom_core::{Bounds, Dual64, Interval, Real, SizeRole};
+    use geom_core::test_support::RawEnds as _;
 
     fn below(x: f64) -> f64 {
         f64::from_bits(x.to_bits() - 1)

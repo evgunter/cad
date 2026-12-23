@@ -28,6 +28,7 @@ use geom_brep::{
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Decide, Point3, Real};
+use geom_core::test_support::RawEnds as _;
 use std::sync::Arc;
 
 /// The weight net: polynomial, constant along `u` (case (a)), constant

@@ -1486,6 +1486,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
     /// one, over `window`.
     #[cfg(test)]
     fn isometric(window: Rect) -> Self {
+        use geom_core::test_support::RawEnds as _;
         Self::of_tiles(vec![Tile::over(
             window,
             rect_area(window).hi(),

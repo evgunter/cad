@@ -12,6 +12,7 @@ use crate::shared::ring::p3;
 use crate::shared::tol::band;
 use geom_brep::props::quad::nurbs_patch_face;
 use geom_core::Bounds;
+use geom_core::test_support::RawEnds as _;
 use geom_core::Tol;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;

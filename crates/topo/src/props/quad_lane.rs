@@ -2282,6 +2282,7 @@ mod tests {
         use geom_core::interval::certification::Certification as _;
         use geom_core::spline::KnotVector;
         use geom_core::{Bounds as _, Interval, Point3, Vec3};
+        use geom_core::test_support::RawEnds as _;
 
         use super::super::{cap_about, length_bound, plane_cap};
 
@@ -2589,6 +2590,7 @@ mod tests {
     #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     mod bracket_seam_tests {
         use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
+        use geom_core::test_support::RawEnds as _;
 
         use super::super::chan;
 
@@ -2601,7 +2603,7 @@ mod tests {
         #[test]
         fn the_fixture_is_a_finite_bracket_that_cannot_certify() {
             let x = trv_pos();
-            assert_eq!((Bounds::lo(x), Bounds::hi(x)), (1.0, 3.0));
+            assert_eq!((geom_core::test_support::RawEnds::lo(x), geom_core::test_support::RawEnds::hi(x)), (1.0, 3.0));
             assert!(x.certified_bracket().is_none());
         }
 
@@ -2677,6 +2679,7 @@ mod tests {
         use geom_brep::props::quad::RoundWindow;
         use geom_core::exact::{Dyadic, cross, dot, sub};
         use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
+        use geom_core::test_support::RawEnds as _;
 
         use crate::body::Body;
         use crate::entity::{FaceKey, LoopBoundary};
@@ -3023,6 +3026,7 @@ mod tests {
         use geom_brep::props::PropsError;
         use geom_brep::{ChartLine, Pcurve};
         use geom_core::{Bounds as _, Interval, Point2, Real, Vec2};
+        use geom_core::test_support::RawEnds as _;
 
         /// One side piece `p0 + pl·t` over `t ∈ [0, 1]`, traversed forward:
         /// the row through `p0` where the fixture's `pl` has no `v` part,
@@ -3696,8 +3700,8 @@ mod mid_pad_rows {
             let (mid, pad) = mid_pad(Interval::from_bounds(lo, hi));
             let rebuilt = Interval::from_bounds(mid, mid) + Interval::from_bounds(-pad, pad);
             let (r_lo, r_hi) = (
-                geom_core::Bounds::lo(rebuilt),
-                geom_core::Bounds::hi(rebuilt),
+                geom_core::test_support::RawEnds::lo(rebuilt),
+                geom_core::test_support::RawEnds::hi(rebuilt),
             );
             assert!(
                 r_lo <= lo && hi <= r_hi,

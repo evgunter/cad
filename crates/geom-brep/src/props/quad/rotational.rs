@@ -2761,6 +2761,7 @@ mod tests {
     use super::*;
     use crate::props::bracket::AbsEnclosure;
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
 
     use super::super::run::{LaneEnd, LaneStop, mean_boundary_displacement};
     use crate::props::PropsCheck;

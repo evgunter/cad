@@ -452,6 +452,7 @@ mod tests {
     };
     use crate::interval::Interval;
     use crate::real::{Bounds, Real};
+    use crate::test_support::RawEnds as _;
     use crate::spline::algebra::{self, CurvePlan, KnotAlgebraError};
     use crate::spline::{KnotVector, Knots, SpanLocate, Weights};
 

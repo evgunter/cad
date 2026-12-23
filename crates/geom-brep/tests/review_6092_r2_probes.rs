@@ -25,6 +25,7 @@ use geom_brep::props::quad::{
     FaceCutBounds, LaneRun, LaneStop, mean_boundary_displacement, nurbs_patch_face,
 };
 use geom_core::Bounds;
+use geom_core::test_support::RawEnds as _;
 use geom_core::Interval;
 use geom_core::Tol;
 use geom_core::spline::KnotVector;

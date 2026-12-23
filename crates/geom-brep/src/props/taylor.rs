@@ -503,6 +503,7 @@ pub(super) const fn w_rational(degree: usize) -> usize {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use geom_core::test_support::RawEnds as _;
     use super::*;
 
     /// **The square is the product with its value kept off zero**: the

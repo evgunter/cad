@@ -308,6 +308,7 @@ fn round_trip_non_dyadic_slack_is_one_ulp() {
 mod interval {
     use super::*;
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
 
     fn icyl(radius: Interval) -> Surface<Interval> {
         Surface::Cylinder {

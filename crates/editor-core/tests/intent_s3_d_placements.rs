@@ -11,6 +11,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use crate::fixture::{self, ang, insert, len};
 use editor_core::Dimension;
 use editor_core::pose::PoseDef;

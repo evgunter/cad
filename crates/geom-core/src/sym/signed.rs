@@ -770,6 +770,7 @@ mod instrument {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use crate::test_support::RawEnds as _;
     use super::*;
 
     fn budget() -> SymBudget {

@@ -6,6 +6,7 @@
 
 use geom_core::linalg::Vec3;
 use geom_core::{Bounds, Dual, Interval, Real, pow2};
+use geom_core::test_support::RawEnds as _;
 
 fn bits(v: Vec3<f64>) -> [u64; 3] {
     [v.x, v.y, v.z].map(f64::to_bits)

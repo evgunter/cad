@@ -25,6 +25,7 @@
 //! (`work/boxfinish/a-spheres-circle-fit-recovers-the-radius-through-a-root.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use core::cell::Cell;
 
 use geom_core::{

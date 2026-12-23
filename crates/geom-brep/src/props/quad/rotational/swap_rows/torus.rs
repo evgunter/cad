@@ -24,6 +24,7 @@
 //! out, and the spiric arm: a closed loop of a spiric, two rims and a
 //! meridian against a 2-D integral, and its junctions' closure.
 
+use geom_core::test_support::RawEnds as _;
 use super::*;
 use crate::props::spiric::{SpiricEdgeQ, WallImageQ};
 use core::f64::consts::{PI, TAU};

@@ -43,6 +43,7 @@ test_utils::roster! {
          moving with the seed",
 }
 
+use geom_core::test_support::RawEnds as _;
 use crate::fixture;
 
 use std::collections::BTreeMap;

@@ -9,6 +9,7 @@ use geom_core::sym::with_session_rules;
 use geom_core::{
     Band, Bounds, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol, Vec3,
 };
+use geom_core::test_support::RawEnds as _;
 use profile::test_support::bulge_loop;
 use profile::{ConstructedProfile, Open, Profile, SketchPlane, Start};
 use sweep::{ExtrudeSide, Extrusion, extrude};

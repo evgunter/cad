@@ -8212,8 +8212,8 @@ mod meet_rows {
             let met = <Sym<Interval> as Real>::meet_readings(x, || y);
             (
                 met.node() == x.node(),
-                Bounds::lo(met.value()),
-                Bounds::hi(met.value()),
+                crate::test_support::RawEnds::lo(met.value()),
+                crate::test_support::RawEnds::hi(met.value()),
             )
         });
         assert_eq!(

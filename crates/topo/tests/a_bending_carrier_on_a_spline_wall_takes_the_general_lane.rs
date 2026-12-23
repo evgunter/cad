@@ -20,6 +20,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, LaneGap, Pcurve, PcurveCertifyError};
 use geom_core::spline::KnotVector;

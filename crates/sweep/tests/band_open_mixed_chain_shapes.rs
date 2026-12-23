@@ -23,6 +23,7 @@ use crate::band_open_mixed_chain::{
 };
 use crate::common::interval::iv;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point3};
+use geom_core::test_support::RawEnds as _;
 use sweep::blend::{BlendError, fillet_edges};
 use sweep::test_support::{at_rest, extruded};
 use topo::{Body, EdgeKey};

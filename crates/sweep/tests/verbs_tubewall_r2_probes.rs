@@ -21,6 +21,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use core::f64::consts::PI;
 
 use geom::Surface;
@@ -798,8 +799,8 @@ mod certified {
     }
 
     fn encloses(v: Interval, pad: f64, exact: f64, what: &str) {
-        let lo = geom_core::Bounds::lo(v) - pad;
-        let hi = geom_core::Bounds::hi(v) + pad;
+        let lo = geom_core::test_support::RawEnds::lo(v) - pad;
+        let hi = geom_core::test_support::RawEnds::hi(v) + pad;
         assert!(
             lo <= exact && exact <= hi,
             "{what}: {exact} not in [{lo}, {hi}]"

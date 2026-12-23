@@ -140,6 +140,7 @@ fn r2_embed_is_both_retired_walks_bit_for_bit_at_f64() {
 #[test]
 fn r2_embed_is_both_retired_walks_at_the_interval_scalar() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
 
     let src = awkward();
     let door: ProfileLoop<Interval> = src.fixture_at(geom_core::Interval::from_f64);

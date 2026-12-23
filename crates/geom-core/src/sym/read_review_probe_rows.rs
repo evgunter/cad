@@ -5,6 +5,7 @@
 //! the real at that member, so a point enclosure DISJOINT from the
 //! door's is a member outside it, with no tolerance).
 
+use crate::test_support::RawEnds as _;
 use super::super::{ParamSymbol, Sym, SymBudget, SymRules, with_session_rules};
 use super::*;
 use crate::predicate::Sign;

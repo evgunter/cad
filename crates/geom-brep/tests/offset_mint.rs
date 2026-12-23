@@ -619,6 +619,7 @@ mod interval {
     use super::*;
     use crate::shared::interval::{ip, iv3 as iv};
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
 
     /// The mint runs at `T = Interval` and its enclosures contain the
     /// f64 mint: the stored radius encloses the rounded sum, and the

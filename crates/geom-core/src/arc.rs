@@ -558,6 +558,7 @@ impl<T: crate::SpanLocate> Arc2<T> {
 mod tests {
     use super::*;
     use crate::{Bounds, Interval};
+    use crate::test_support::RawEnds as _;
 
     fn quarter() -> Arc2<f64> {
         Arc2 {

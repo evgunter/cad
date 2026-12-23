@@ -53,6 +53,7 @@ use crate::band_open_mixed_chain::{
 };
 use geom_core::Point2;
 use geom_core::{Affine3, Bounds, CertifiedBounds, Decide, Interval, Point3, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
 use sweep::blend::{BlendError, Blended, chamfer_edges, fillet_edges};
 use sweep::test_support::{
     Unites, assert_naming_totality, prism_at, slot_on_a_post_at, stadium_on_a_post_at,

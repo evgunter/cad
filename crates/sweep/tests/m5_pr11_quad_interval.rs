@@ -7,6 +7,7 @@
 
 use geom_core::Tol;
 use geom_core::{Bounds, Interval};
+use geom_core::test_support::RawEnds as _;
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};

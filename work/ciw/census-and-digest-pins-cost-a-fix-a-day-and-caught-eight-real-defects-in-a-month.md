@@ -2,12 +2,11 @@
 id: census-and-digest-pins-cost-a-fix-a-day-and-caught-eight-real-defects-in-a-month
 kind: issue
 title: Censuses, hand-kept rosters and digest/count pins went red 81 times in a month and caught 8 real defects; restructure each to its claim, or delete it
-status: parked
+status: open
 opened: 2026-11-22
 priority: P1
 cost: H
 refs: [a-stored-data-change-runs-none-of-the-slow-rows-that-read-it, dependents-slow-sets-skip-a-kernel-pr]
-blocked_on: [an-interval-endpoint-can-be-read-without-asking-whether-it-certified]
 ---
 
 Filed by the CIW orchestrator, 2026-11-22, on Ev's question in chat:
@@ -112,6 +111,8 @@ counted against this one's 81.
 Three families are done (PRs 7494, 7496, 7501): the text censuses and refusal-text pins, the hand-kept lists, and the digest and count goldens. Each test now asserts its claim, with counts as ceilings, lists derived, and digests fed by geometry with certificate residuals read only as finite. Witness pins stay only where an open defect row needs one.
 
 What remains is `geom-core/tests/certified_endpoint_census.rs` (15 reds, 3 real). It waits on SCALAR's `an-interval-endpoint-can-be-read-without-asking-whether-it-certified` (P1, design), which makes the census unnecessary. If that design is still far off, the cheap restructure in this row (red only on an unasked, undispositioned read) can go first.
+
+**2026-12-22**: `certified_endpoint_census` is deleted (branch `certread/ends-final`): `Bounds::ends` asks at every read. The count below is what is left.
 
 Count the next month's census and pin reds against this row's 81.
 

@@ -3310,6 +3310,7 @@ impl Real for f64 {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use crate::test_support::RawEnds as _;
     use super::*;
     use proptest::prelude::*;
 
@@ -3590,13 +3591,13 @@ mod tests {
     #[test]
     fn bounds_for_f64_is_the_identity_bracket() {
         for x in [0.0, -0.0, 1.5, -1e300, f64::INFINITY, f64::NEG_INFINITY] {
-            assert_eq!(Bounds::lo(x).to_bits(), x.to_bits());
-            assert_eq!(Bounds::hi(x).to_bits(), x.to_bits());
+            assert_eq!(crate::test_support::RawEnds::lo(x).to_bits(), x.to_bits());
+            assert_eq!(crate::test_support::RawEnds::hi(x).to_bits(), x.to_bits());
         }
         // Poison surfaces: a NaN value yields a NaN bracket, which every
         // downstream certification comparison fails loudly (D4 ¶2).
-        assert!(Bounds::lo(f64::NAN).is_nan());
-        assert!(Bounds::hi(f64::NAN).is_nan());
+        assert!(crate::test_support::RawEnds::lo(f64::NAN).is_nan());
+        assert!(crate::test_support::RawEnds::hi(f64::NAN).is_nan());
     }
 
     #[test]

@@ -227,6 +227,7 @@ mod tests {
 
     use super::{ErrorBounded, PointCell, nurbs_point};
     use geom_core::Bounds as _;
+    use geom_core::test_support::RawEnds as _;
 
     /// **The double-word blocks enclose the exact results.** Sums,
     /// products and quotients of drawn `f64`s against the same

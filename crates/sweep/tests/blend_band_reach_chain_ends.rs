@@ -26,6 +26,7 @@
 
 use geom::Surface;
 use geom_core::{Band, Bounds, Interval, Point2, Point3, Tol};
+use geom_core::test_support::RawEnds as _;
 use sweep::blend::{BlendError, BlendRequest, fillet_edges};
 use sweep::test_support::band_reach;
 use topo::{Body, EdgeKey, EntityId, FaceKey, validate_geometric};

@@ -908,6 +908,7 @@ pub(super) fn rv_add(a: RVec3, b: RVec3) -> RVec3 {
 mod tests {
     use super::*;
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
 
     /// **A node straddling its span's end, whose true value lies past
     /// it, is enclosed by the extension.** On `t − 1` over `[0, 1]` (the

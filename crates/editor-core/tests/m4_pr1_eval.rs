@@ -179,6 +179,7 @@ mod interval_lane {
     use super::*;
     use geom_core::Interval;
     use geom_core::real::{Bounds, Real};
+    use geom_core::test_support::RawEnds as _;
 
     #[test]
     fn interval_instantiation_encloses_f64() {

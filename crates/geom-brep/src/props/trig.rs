@@ -165,6 +165,7 @@ mod tests {
     use super::*;
     use crate::props::bracket::mid;
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
 
     /// Whether the enclosure `enc` can hold what the certified `truth`
     /// holds: the two meet. It flags only an enclosure that misses the

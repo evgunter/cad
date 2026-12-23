@@ -12,6 +12,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Bounds, Point2, Point3, RigidMotion, Tol, UnitVec3};
+use geom_core::test_support::RawEnds as _;
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop};
 use std::sync::Arc;

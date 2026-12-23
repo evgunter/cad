@@ -4513,6 +4513,7 @@ mod tests {
     }
 
     use geom_core::{Affine3, Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
 
     /// A revolve rim at `at` over a whole turn — the placed point
     /// `at + (2, 2, 0)`, one metre off a `+z` axis through `at + (1, 2, 0)`

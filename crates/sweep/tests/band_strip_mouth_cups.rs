@@ -29,6 +29,7 @@
 use core::f64::consts::PI;
 
 use geom_core::{Bounds, Decide, Interval, Point2, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
 use sweep::blend::BlendError;
 use sweep::test_support::{brick, prism_on, sketch_from_axes};
 use topo::{AtRestPolicy, Body, EdgeKey, FaceKey};

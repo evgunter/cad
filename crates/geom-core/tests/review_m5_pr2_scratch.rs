@@ -45,6 +45,7 @@ test_utils::gated_to![
 ];
 
 use geom_core::Bounds;
+use geom_core::test_support::RawEnds as _;
 use geom_core::Interval;
 use geom_core::exact::two_sum;
 use geom_core::interval::certification::Certification;

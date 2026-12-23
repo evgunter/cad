@@ -136,6 +136,7 @@ fn probe_rimless_pole_split_anchored_at_poles() {
 #[test]
 fn probe_interval_pole_anchored_hemisphere_certifies() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let h = core::f64::consts::FRAC_PI_2;
     let edges: Vec<LoopEdge<Interval>> = vec![
         great(0.0, h, 3.0 * h, 0, 1),
@@ -162,6 +163,7 @@ fn probe_interval_pole_anchored_hemisphere_certifies() {
 #[test]
 fn probe_interval_half_cap_certifies() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let b = 0.5;
     let edges: Vec<LoopEdge<Interval>> = vec![
         rim(b, 0.0, PI, 0, 1),

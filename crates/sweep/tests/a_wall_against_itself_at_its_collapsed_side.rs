@@ -19,6 +19,7 @@
 use geom_core::{
     Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3,
 };
+use geom_core::test_support::RawEnds as _;
 use sweep::test_support::{pinned_square, rigid_places, turn_about};
 use topo::Body;
 use topo::LeafBody as _;

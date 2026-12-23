@@ -4,6 +4,7 @@
 //! the point reading, each scalar's own step, and the door's sign against
 //! members' own.
 
+use crate::test_support::RawEnds as _;
 use super::super::{ParamSymbol, Sym, SymBudget, SymRules, point, with_session_rules};
 use super::*;
 use crate::real::Expression;

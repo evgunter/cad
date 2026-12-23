@@ -16,6 +16,7 @@ use crate::common::approx::band;
 use geom::Surface;
 use geom_brep::SurfaceSide::{self, Inner, Outer};
 use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3, Real, Sign};
+use geom_core::test_support::RawEnds as _;
 use sweep::blend::BlendError;
 use sweep::blend::battery::{Convexity, ball_side, radius_headroom};
 use sweep::test_support::{corners, revolved_about_y_at};

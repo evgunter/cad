@@ -7,6 +7,7 @@
 
 use geom_core::scalar_map::{Included, MapScalar, Reads};
 use geom_core::{Bounds, CertifiedEnclosure, Dual64, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
 
 /// Signed zeros, a non-dyadic fraction, a subnormal and the largest.
 const EDGES: [f64; 6] = [0.0, -0.0, 0.1, -2.5, f64::MIN_POSITIVE / 4.0, f64::MAX];

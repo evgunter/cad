@@ -19,6 +19,7 @@ use crate::shared::tol::{band, eps};
 use geom::{Curve3, Surface};
 use geom_brep::intersect::{PlaneConeSection, plane_cone_section};
 use geom_core::{Bounds, Decide, Interval, Point3, Vec3};
+use geom_core::test_support::RawEnds as _;
 
 /// A cone frame: apex, axis, the radial direction the tangency lies
 /// along, and the seam's turn from it about the axis.

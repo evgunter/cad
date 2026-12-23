@@ -7,6 +7,7 @@ use crate::corpus;
 
 use editor_core::{CancelToken, EvalOptions, Evaluation, Node, ProfileDoc, evaluate};
 use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
 use topo::validate_closed;
 
 fn run(

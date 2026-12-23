@@ -1365,6 +1365,7 @@ mod tests {
     use super::exact_q::{Q, QInt};
     use super::*;
     use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
     use crate::spline::algebra::insert_knot_plan;
     use crate::spline::basis;
     use crate::spline::knots::{InteriorKnot, find_span_in};
@@ -1409,8 +1410,8 @@ mod tests {
             r.iter()
                 .map(|c| {
                     (
-                        Bounds::lo(*c).to_bits(),
-                        Bounds::hi(*c).to_bits(),
+                        crate::test_support::RawEnds::lo(*c).to_bits(),
+                        crate::test_support::RawEnds::hi(*c).to_bits(),
                         c.is_certified(),
                     )
                 })

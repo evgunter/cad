@@ -2741,7 +2741,7 @@ fn translate(
     pts: &[[Interval; 3]],
     hom: Option<&[[Interval; 4]]>,
 ) -> Option<([f64; 3], Option<Vec<[Interval; 4]>>)> {
-    let c = pts.first()?.map(Interval::lo);
+    let c = pts.first()?.map(certified_lo);
     let at_c = c.map(Interval::point);
     let h = hom.map(|hom| {
         hom.iter()
@@ -2766,6 +2766,7 @@ pub(crate) fn refused_box() -> Box3 {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(super) mod tests {
+    use geom_core::test_support::RawEnds as _;
     use super::*;
     use geom_core::scalar_map::Included as _;
 
@@ -5579,7 +5580,7 @@ pub(super) mod tests {
         #[test]
         fn no_crossing_may_be_rebounded_to_the_bracket_door() {
             let c = operand(-1.0);
-            let bracket = (Bounds::lo(c), Bounds::hi(c));
+            let bracket = (geom_core::test_support::RawEnds::lo(c), geom_core::test_support::RawEnds::hi(c));
             assert_eq!(bracket, (0.0, 2.0), "fixture drifted");
             assert!(c.certified_bracket().is_none(), "fixture drifted");
             for (name, cross) in crossings() {

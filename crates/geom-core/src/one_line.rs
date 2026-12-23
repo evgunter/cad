@@ -202,6 +202,7 @@ mod rows {
     #![allow(clippy::unwrap_used)]
 
     use crate::{Bounds, Interval, Point3, Real, Vec3};
+    use crate::test_support::RawEnds as _;
     use test_utils::fuzz;
 
     use super::on_one_line;

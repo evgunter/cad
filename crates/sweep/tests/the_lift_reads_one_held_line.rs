@@ -10,6 +10,7 @@
 
 use geom::Surface;
 use geom_core::{Bounds, CertifiedBounds, Decide, Point2, Point3, Tol};
+use geom_core::test_support::RawEnds as _;
 use topo::pcurves::Lift;
 use topo::{Body, FaceKey};
 

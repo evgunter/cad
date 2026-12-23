@@ -822,7 +822,7 @@ mod tests {
         )
         .unwrap();
         let mid = wide
-            .map(|x| 0.5 * (crate::real::Bounds::lo(x) + crate::real::Bounds::hi(x)))
+            .map(|x| 0.5 * (crate::test_support::RawEnds::lo(x) + crate::test_support::RawEnds::hi(x)))
             .expect("midpoints ascend");
         assert!(mid.is_point(), "point knots hold their vector");
         assert_eq!(mid.values(), &[0.0, 0.0, 0.5, 1.0, 1.0]);
@@ -888,7 +888,7 @@ mod tests {
         assert_eq!(
             point
                 .value_at(0.5)
-                .map(|k| k.map(|v| (crate::real::Bounds::lo(v), crate::real::Bounds::hi(v)))),
+                .map(|k| k.map(|v| (crate::test_support::RawEnds::lo(v), crate::test_support::RawEnds::hi(v)))),
             Ok(Some((0.5, 0.5)))
         );
         assert!(matches!(point.value_at(0.25), Ok(None)));

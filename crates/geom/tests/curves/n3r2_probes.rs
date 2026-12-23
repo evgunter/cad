@@ -11,6 +11,7 @@
 #![allow(clippy::float_cmp)]
 #![allow(clippy::approx_constant, clippy::vec_init_then_push)]
 
+use geom_core::test_support::RawEnds as _;
 use bvh::Aabb;
 use geom::Curve3;
 use geom::curves::boxes::{circle_arc_aabb, conic_arc_aabb, ellipse_arc_aabb};
@@ -181,6 +182,7 @@ fn n3r2_dual_box_contains_a_dense_sample() {
 #[test]
 fn n3r2_interval_box_dominates_every_realization_ascending() {
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
     let iv = <Interval as Real>::from_f64;
     for w in [1e-9_f64, 1e-6, 1e-3, 1e-1] {
         for &r in &[1e-3_f64, 1.0, 1e3] {
@@ -250,6 +252,7 @@ fn n3r2_interval_box_dominates_every_realization_ascending() {
 #[test]
 fn n3r2_interval_box_dominates_every_realization_descending() {
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
     let iv = <Interval as Real>::from_f64;
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u0 = Vec3::new(1.0, 0.0, 0.0);

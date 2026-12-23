@@ -20,6 +20,7 @@
 use super::*;
 use crate::interval::Interval;
 use crate::real::{Bounds, Real};
+use crate::test_support::RawEnds as _;
 use crate::sym::{Sym, SymBudget, with_session};
 use crate::test_support::fixture_lever;
 use crate::{Dual, k_stats};

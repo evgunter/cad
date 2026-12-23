@@ -687,6 +687,7 @@ mod tests {
     fn zero_angle_anchored_rotation_carries_no_anchor_width() {
         use crate::interval::Interval;
         use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
 
         let width = |e: Interval| e.hi() - e.lo();
         // Subdivision-scale and box-scale anchor enclosures: six orders
@@ -800,6 +801,7 @@ mod tests {
     fn small_angle_anchored_rotation_width_scales_with_the_angle() {
         use crate::interval::Interval;
         use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
 
         let width = |e: Interval| e.hi() - e.lo();
         let h = 1.0e-6;

@@ -428,6 +428,7 @@ pub(crate) mod tests {
     //! Neither family subsumes the other: the locus rows check the
     //! rule against the geometry, the ceiling rows check the code
     //! against the rule.
+    use geom_core::test_support::RawEnds as _;
 
     use super::*;
     use crate::cover::*;

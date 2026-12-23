@@ -1723,6 +1723,7 @@ mod tests {
     #[test]
     fn a_knot_difference_encloses_the_exact_difference_of_non_dyadic_knots() {
         use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
         let mut inexact = 0;
         for (lo, hi) in [(0.1, 0.7), (0.1, 0.3), (1e-3, 0.9), (0.3, 0.9), (0.05, 0.7)] {
             let (s, e) = two_sum(hi, -lo);

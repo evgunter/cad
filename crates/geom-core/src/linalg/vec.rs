@@ -1368,6 +1368,7 @@ mod tests {
     #[test]
     fn map_lifts_each_component_into_its_own_slot() {
         use crate::{Bounds, Dual64, Interval};
+        use crate::test_support::RawEnds as _;
         let v2 = Vec2::new(1.5, -3.0);
         let v3 = Vec3::new(-2.25, 0.1, 7.0);
         let (i2, i3) = (v2.map(Interval::from_f64), v3.map(Interval::from_f64));
@@ -1642,6 +1643,7 @@ mod tests {
     #[test]
     fn normalize_encloses_the_direction_past_either_end_at_the_interval_scalar() {
         use crate::{Bounds, Interval};
+        use crate::test_support::RawEnds as _;
         let base = Vec3::new(1.5, -1.25, 0.75);
         let want = base / base.norm();
         for e in [-1072, -600, -520, -500, 0, 499, 520, 1023] {
@@ -2218,6 +2220,7 @@ mod tests {
     fn orthonormal_basis_interval_residuals() {
         use crate::interval::Interval;
         use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
 
         let contains_zero =
             |e: Interval| -> bool { e.lo() <= 0.0 && 0.0 <= e.hi() && !e.lo().is_nan() };
@@ -2328,6 +2331,7 @@ mod tests {
     fn orthonormal_basis_is_bounded_over_z_enclosures() {
         use crate::interval::Interval;
         use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
 
         let iv = Interval::from_f64;
         let ivb = Interval::from_bounds;
@@ -2493,6 +2497,7 @@ mod tests {
     fn orthonormal_basis_encloses_the_f64_frame_over_seam_straddling_boxes() {
         use crate::interval::Interval;
         use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
 
         let mut state: u64 = 0x5f3e_a1c7_0b19_2d4f;
         let mut next = || {
@@ -2582,6 +2587,7 @@ mod tests {
     fn orthonormal_basis_at_a_vertical_plane_and_a_cap_is_exact() {
         use crate::interval::Interval;
         use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
 
         let iv = |x: f64| Interval::from_f64(x);
         let exact = |e: Interval, want: f64, which: &str, n: (f64, f64, f64)| {

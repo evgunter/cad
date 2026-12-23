@@ -692,6 +692,7 @@ mod tests {
     #[test]
     fn near_is_the_windowed_read_renamed_and_narrow_at_both_jumps() {
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         let band = Band::least();
         for k in -40i32..40 {
             let a = f64::from(k) * 0.157 + 0.01;
@@ -761,6 +762,7 @@ mod tests {
     fn an_underflowing_point_direction_reads_its_angle() {
         use core::f64::consts::PI;
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         for (y, x, want) in [
             (0.0, 1e-200, 0.0),
             (0.0, -1e-200, PI),
@@ -794,6 +796,7 @@ mod tests {
     fn separation_is_the_distance_round_the_turn_and_narrow_at_the_antipode() {
         use core::f64::consts::{PI, TAU};
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         for (theta, at, want) in [
             (0.3, 0.1, 0.2),
             (0.1, 0.3, 0.2),
@@ -867,6 +870,7 @@ mod tests {
     #[test]
     fn about_middle_reads_within_a_quarter_turn_of_the_middle_or_not_at_all() {
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         let az = |(x0, x1): (f64, f64), (y0, y1): (f64, f64)| {
             Azimuth::of(Interval::from_bounds(y0, y1), Interval::from_bounds(x0, x1))
         };

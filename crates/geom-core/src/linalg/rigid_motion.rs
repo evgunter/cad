@@ -2631,6 +2631,7 @@ mod tests {
     use super::*;
     use crate::interval::Interval;
     use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
     use crate::tolerance::Tol;
     use geom_core::scalar_map::Included as _;
 
@@ -3748,6 +3749,7 @@ mod motion_rows {
     use super::*;
     use crate::interval::Interval;
     use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
         UnitVec3::new(v, SITE, band()).unwrap()
@@ -4713,6 +4715,7 @@ mod crossing_and_turn_rows {
     #[test]
     fn near_opposed_the_turn_is_rigid_and_carries_a_onto_b_to_rounding() {
         use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
         // The crossover arm, where the two decisions refuse below one
         // chord, `√(Kε·reach/2)`: the deepest ladder, at every ε row.
         let arm = (band().escalate() * Tol::witness().rounding_reach() / 2.0).sqrt();
@@ -5437,6 +5440,7 @@ mod least_turn_spelling_probe {
     use super::*;
     use crate::interval::Interval;
     use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     fn rodrigues<T: Decide>(a: Vec3<T>, b: Vec3<T>) -> Mat3<T> {
         let c = a.dot(b);
@@ -6176,6 +6180,7 @@ mod mint_rows {
     fn at_an_enclosure_the_seam_is_squared_as_the_difference() {
         use crate::interval::Interval;
         use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
         let mut rng = fuzz::start("rigid_motion::mint_rows::enclosure_part");
         let ends =
             |v: Vec3<Interval>| [v.x, v.y, v.z].map(|c| (c.lo().to_bits(), c.hi().to_bits()));

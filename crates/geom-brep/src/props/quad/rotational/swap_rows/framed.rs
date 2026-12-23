@@ -3,6 +3,7 @@
 //! with a level offset, a chord whose azimuth and level both move, a
 //! plane section, and the rule's integrals against 40-digit truths.
 
+use geom_core::test_support::RawEnds as _;
 use super::*;
 use crate::props::rational_rim::rational_edge_q_split;
 

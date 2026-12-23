@@ -900,6 +900,7 @@ fn wall_on<T: geom_core::Real>(
 #[test]
 fn a_wall_on_a_near_flat_or_needle_cone_measures() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     for (alpha, a, k, ax) in [
         core::f64::consts::FRAC_PI_2 - 1e-6,
         core::f64::consts::FRAC_PI_2 - 1e-3,

@@ -1226,6 +1226,7 @@ impl<T: Real> Profile<T> {
 mod lowering_tests {
     use super::*;
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::interval::certification::Certification;
     use geom_core::{Dual, Dual64, DualInterval, Interval};
 

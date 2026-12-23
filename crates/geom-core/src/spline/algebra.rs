@@ -1664,6 +1664,7 @@ fn elevate_bezier_stage(kv: &KnotVector, weights: &[f64]) -> Result<CurvePlan, K
 mod tests {
     use super::*;
     use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
     use crate::spline::basis::basis_funs;
 
     /// **A weight is certainly positive when certified and above zero**

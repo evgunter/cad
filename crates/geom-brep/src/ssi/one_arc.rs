@@ -1640,6 +1640,7 @@ mod tests {
         with_side,
     };
     use geom_core::Bounds as _;
+    use geom_core::test_support::RawEnds as _;
 
     /// A biquadratic graph `z = g(x) + h(y)` over `[0, 1]²` from the
     /// Bernstein coefficients of `g` and `h`, with `(u, v) = (x, y)`.

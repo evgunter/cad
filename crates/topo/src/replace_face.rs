@@ -7390,6 +7390,7 @@ mod spline_corner {
         use crate::offset_derive::{SplineRoot, plane_spline_root};
         use geom_brep::curve_face::Candidates;
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         let (tol, band) = (Tol::witness(), band());
         let spline = std::sync::Arc::new(segment());
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::clone(&spline));
@@ -8341,6 +8342,7 @@ mod moved_radius_rows {
     use geom::{Curve3, Surface};
     use geom_brep::Nappe;
     use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
 
     use super::{Unmoved, transport_curve};
 
@@ -8607,6 +8609,7 @@ mod iso_row_span_rows {
     use geom_brep::Pcurve;
     use geom_core::spline::KnotVector;
     use geom_core::{Bounds as _, Decide, Interval, Point3, Real};
+    use geom_core::test_support::RawEnds as _;
 
     /// The bilinear patch over `[lo, hi] × [0, 1]`.
     fn patch<T: Decide>(lo: f64, hi: f64) -> Surface<T> {

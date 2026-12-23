@@ -13,6 +13,7 @@
 
 use crate::common::enclosure::box_about;
 use geom_core::{Bounds, Decide, Interval, Point2, Point3, Real, Tol};
+use geom_core::test_support::RawEnds as _;
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use topo::construction::Construct;

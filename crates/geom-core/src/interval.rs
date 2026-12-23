@@ -1866,6 +1866,7 @@ fn enclose_expansion(e: &crate::exact::Expansion, slack: f64) -> Interval {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use crate::test_support::RawEnds as _;
     use proptest::prelude::*;
 
     use super::*;
@@ -2057,13 +2058,13 @@ mod tests {
         use crate::spline::SpanLocate;
         let x = Interval::from_bounds(0.2, 0.8);
         let c = x.clip_to(0.5, 1.0);
-        assert_eq!((Bounds::lo(c), Bounds::hi(c)), (0.5, 0.8));
+        assert_eq!((crate::test_support::RawEnds::lo(c), crate::test_support::RawEnds::hi(c)), (0.5, 0.8));
         assert!(c.is_certified());
         let uncertified = Interval::from_bounds(-1.0, 4.0).sqrt();
         assert!(!uncertified.is_certified());
         assert!(!uncertified.clip_to(0.5, 1.0).is_certified());
         let missed = x.clip_to(0.9, 1.0);
-        assert_eq!((Bounds::lo(missed), Bounds::hi(missed)), (0.2, 0.8));
+        assert_eq!((crate::test_support::RawEnds::lo(missed), crate::test_support::RawEnds::hi(missed)), (0.2, 0.8));
         assert!(Real::is_poison(
             Interval::from_f64(f64::NAN).clip_to(0.0, 1.0)
         ));

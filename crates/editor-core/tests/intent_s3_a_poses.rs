@@ -29,6 +29,7 @@ use editor_core::{
 };
 use geom::SurfaceKind;
 use geom_core::{Bounds, Decide, Decided, Interval, Sign, Sym, Tol, UnitVec3};
+use geom_core::test_support::RawEnds as _;
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(

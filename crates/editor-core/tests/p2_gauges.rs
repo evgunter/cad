@@ -32,6 +32,7 @@ use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, head, head_at, insert, len, offset_of, on_frame, run, solve, step};
 use geom_core::linalg::Affine3;
 use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
 use topo::Body;
 
 // ---- substrate ----

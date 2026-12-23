@@ -28,6 +28,7 @@ test_utils::gated_to![
 
 use super::*;
 use geom_core::{Bounds, Interval, Size};
+use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz::{self, Rng};
 
 fn band() -> geom_core::Band {

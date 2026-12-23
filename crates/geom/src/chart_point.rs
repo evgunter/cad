@@ -812,6 +812,7 @@ mod tests {
     #[test]
     fn a_horns_cusp_and_its_neighbours_read_their_own_side_at_interval() {
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_f64;
         let horn = Surface::Spindle {
             frame: crate::Frame::new(

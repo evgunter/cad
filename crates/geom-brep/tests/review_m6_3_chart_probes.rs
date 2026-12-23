@@ -15,6 +15,7 @@ use crate::shared::patch::{met, patch_net, to_target};
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use core::num::NonZeroUsize;
 use geom_core::Bounds;
+use geom_core::test_support::RawEnds as _;
 use geom_core::interval::certification::Certification;
 
 use crate::shared::tol::{band, eps};

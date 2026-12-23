@@ -1105,6 +1105,7 @@ fn assert_encloses_corners(
     what: &str,
 ) {
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let samples = [nominal + lo, nominal, nominal + hi]
         .map(|v| f64_vertices_at(doc, opts, node, param.clone(), v));
     for (name, p) in vertices(ev, node) {
@@ -1154,6 +1155,7 @@ fn assert_pose_encloses_corners(
     what: &str,
 ) -> f64 {
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let poses = crate::fixture::in_session(|| {
         editor_core::mate::solve_document_at::<Boxed>(
             doc,
@@ -1589,6 +1591,7 @@ fn a2_a_wide_box_on_a_spin_is_no_rigidity_refusal() {
 #[test]
 fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let p = parts("msolve14-drift");
     let (doc, slab) = turned_slab(&p, "msolve14-drift");
     let doc = declare(doc, drift(), 0.0, Dimension::Length);
@@ -1662,6 +1665,7 @@ fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
 #[test]
 fn a_box_on_a_tilted_standoff_widens_the_map_by_the_box_alone() {
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let p = parts("msolve14-tilted-gap");
     let (doc, slab) = turned_slab(&p, "msolve14-tilted-gap");
     let doc = declare(doc, gap(), GAP, Dimension::Length);

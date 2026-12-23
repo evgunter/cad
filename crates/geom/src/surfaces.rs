@@ -2084,6 +2084,7 @@ mod tests {
 
     mod interval {
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
 
         use super::*;
 

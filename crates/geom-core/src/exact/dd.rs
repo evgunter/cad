@@ -194,6 +194,7 @@ impl core::ops::Div for Dd {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use crate::test_support::RawEnds as _;
 
     use super::Dd;
     use crate::exact::Dyadic;

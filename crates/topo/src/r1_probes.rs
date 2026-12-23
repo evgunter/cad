@@ -423,6 +423,7 @@ fn r1_the_hole_ray_certifies_exactly_four_roots() {
 #[test]
 fn r1_the_near_perpendicular_ray_keeps_its_roots() {
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
     const TRUTH: [f64; 2] = [-0.932_255_799_041_234, -0.320_660_420_293_933_6];
     let o = [0.6165109851873778, -0.4322368608327216, -1.7665919240171966];
     let d = [
@@ -504,6 +505,7 @@ fn r1_the_near_perpendicular_ray_keeps_its_roots() {
 #[test]
 fn r1_a_ray_on_the_resolvents_q_zero_surface_still_certifies_at_interval() {
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
     const ROOTS: [f64; 2] = [2.198_813_713_696_078, 4.602_155_907_842_552];
     let (o, d) = (
         [-3.747999552668488, -0.6565569277642699, -0.832630206695418],
@@ -578,6 +580,7 @@ fn resolvent_q<T: geom_core::Real>(o: [T; 3], d: [T; 3], rr: T, r: T) -> T {
 #[test]
 fn r1_the_q_zero_surface_certifies_on_both_sides() {
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
     const BASES: [([f64; 3], [f64; 3]); 5] = [
         (
             [-1.0570034110010258, -1.2591002478973186, 0.9056068382391222],

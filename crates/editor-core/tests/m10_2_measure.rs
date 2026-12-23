@@ -903,6 +903,7 @@ fn a_measure_at_a_placement_reads_the_placed_carrier() {
 #[test]
 fn a_measure_at_interval_contains_the_f64_value() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let (doc, _, assertion) = plate_with_web();
     let web = crate::fixture::assertion_value(&doc, assertion);
     let at_f64 = crate::fixture::reading(&doc, &eval(&doc), web).expect("the web reads");

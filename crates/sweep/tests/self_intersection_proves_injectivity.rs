@@ -70,6 +70,7 @@ use geom_core::k_stats::decide;
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Interval, Margin, Point2, Point3, Real, Sign, Tol,
 };
+use geom_core::test_support::RawEnds as _;
 use profile::{Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile};
 use std::collections::BTreeSet;
 use sweep::test_support::revolved_about_y_at;
@@ -6231,6 +6232,7 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
             // resolution, that brackets the `f64` body's pinned volume,
             // the enclosure itself no wider than 1e-9 of it.
             use geom_core::Bounds;
+            use geom_core::test_support::RawEnds as _;
             fn counts<T: Real>(b: &Body<T>) -> (usize, usize, usize) {
                 (b.faces().count(), b.edges().count(), b.vertices().count())
             }

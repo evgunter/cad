@@ -27,6 +27,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use core::f64::consts::PI;
 use geom::{Curve3, Surface};
 use geom_brep::Reach;

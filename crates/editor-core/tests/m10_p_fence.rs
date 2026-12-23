@@ -347,6 +347,7 @@ fn outcome_row<T: geom_core::Real>(seen: &Seen<'_, T>) -> Option<String> {
 #[test]
 fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     use std::collections::BTreeMap;
     let mut want = Vec::new();
     let mut at_f64: BTreeMap<(String, String, usize), [f64; 3]> = BTreeMap::new();
@@ -415,6 +416,7 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
 #[test]
 fn the_interval_corpus_holds_sectcones_move_unjudged() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let got = id_free_corpus_digest_at::<Interval>(
         |p| {
             p.to_array()

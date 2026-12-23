@@ -23,6 +23,7 @@ use geom::curves::boxes::{
     ellipse_arc_aabb,
 };
 use geom_core::{Bounds, Interval, Point3, Vec3};
+use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz;
 
 /// The extent of `c + p·cos t + q·sin t` over `[t0, t1]` (either

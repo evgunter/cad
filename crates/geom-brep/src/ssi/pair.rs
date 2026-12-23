@@ -914,6 +914,7 @@ mod tests {
     use geom::NurbsSurface;
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Bounds, Point3};
+    use geom_core::test_support::RawEnds as _;
 
     use super::Section;
     use crate::ssi::enclose::Box3;

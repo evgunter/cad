@@ -427,6 +427,7 @@ pub(super) fn remainder_cell_v(hu: Interval, hv: Interval) -> Interval {
 mod tests {
     use super::*;
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
 
     /// Adjacent-float pairs from bases of both mantissa parities, near
     /// knots the tests use, across binades: 2 000 pairs from each.

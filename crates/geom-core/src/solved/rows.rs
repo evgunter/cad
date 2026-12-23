@@ -8,6 +8,7 @@ use super::{
 };
 use crate::test_support::{Stated, enclosure};
 use crate::{Band, Bounds, Interval, Margin, Sign, Tol};
+use crate::test_support::RawEnds as _;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness band")

@@ -37,6 +37,7 @@ use geom_brep::offset_meters::{MeterError, OFFSET_METER_LADDER, patch_collapse, 
 use geom_brep::patch_bound::{PatchBoundError, patch_cells_refined};
 use geom_brep::recourse::Refused;
 use geom_core::Bounds;
+use geom_core::test_support::RawEnds as _;
 use geom_core::MarginDiag;
 use geom_core::Point3;
 use geom_core::interval::certification::Certification;

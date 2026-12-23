@@ -26,6 +26,7 @@ use geom::{NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EnvelopeStatement, Pcurve, PcurveCache, PcurveCertifyError};
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Decide, Point3, Real};
+use geom_core::test_support::RawEnds as _;
 use std::sync::Arc;
 
 /// A degree-2 × degree-1 polynomial chart, `u` knots at thirds, bowed

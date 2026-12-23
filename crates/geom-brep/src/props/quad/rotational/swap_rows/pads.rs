@@ -4,6 +4,7 @@
 //! the face's, and the miss grows with the lever from the point the flux
 //! is about ([`chart_term_pad`]).
 
+use geom_core::test_support::RawEnds as _;
 use super::*;
 use crate::props::quad::run::{FaceCutBounds, LaneStop};
 

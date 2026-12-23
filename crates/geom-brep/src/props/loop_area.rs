@@ -621,6 +621,7 @@ mod tests {
             (g(lo) + g(hi) + inner) * h / 3.0
         };
         use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         use geom_core::interval::certification::Certification;
         let iv = super::super::bracket::pt;
         let lane = super::super::rational_rim::rational_edge_q(

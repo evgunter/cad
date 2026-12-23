@@ -16680,6 +16680,7 @@ mod tests {
     #[test]
     fn the_harmonic_span_box_encloses_its_image_at_interval() {
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         for row in &SPAN_BOX_ROWS {
             let (pcurve, t0, t1) = harmonic_row::<Interval>(row);
             let b = pcurve.chart_box(t0, t1);
@@ -20100,6 +20101,7 @@ mod cylinder_rim_rows {
     use geom_core::interval::Interval;
     use geom_core::predicate::Band;
     use geom_core::{Bounds, Decide, Tol};
+    use geom_core::test_support::RawEnds as _;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness tolerance has a band")
@@ -20409,6 +20411,7 @@ mod row_support_rows {
     #[test]
     fn an_interval_of_another_decoration_is_not_the_same_value() {
         use geom_core::{Bounds as _, Interval, Real};
+        use geom_core::test_support::RawEnds as _;
         let clamped = Interval::from_bounds(-1.0, 4.0).sqrt();
         let plain = Interval::from_bounds(0.0, 2.0);
         assert!(plain.same_value(plain), "itself");

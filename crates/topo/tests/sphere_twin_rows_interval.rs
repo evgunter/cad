@@ -14,6 +14,7 @@ use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::spline::SpanLocate;
 use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{AtRestPolicy, Body};

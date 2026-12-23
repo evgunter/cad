@@ -86,9 +86,8 @@ impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
 }
 
 /// **A value's bracket read as an enclosure** ([`Interval::from_bounds`]
-/// over [`Bounds::ends`]): the driver's spelling, which
-/// reads the bracket without certifying it. The same ends as
-/// [`Certified`], so it keeps a size and a decided sign as that lift
+/// over its raw ends): the driver's spelling, which reads the bracket
+/// without certifying it. The same ends as [`Certified`], so it keeps a size and a decided sign as that lift
 /// does; only the decoration differs.
 #[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Copy, Debug, Default)]
@@ -102,7 +101,10 @@ impl sealed::Sealed for Bracket {}
 // the enclosure's, the driver's spelling beside `Certified`'s certified one
 impl<T: Bounds> Lift<T, Interval> for Bracket {
     fn of(&self, x: T) -> Interval {
-        Interval::from_bounds(x.lo(), x.hi())
+        Interval::from_bounds(
+            crate::test_support::RawEnds::lo(x),
+            crate::test_support::RawEnds::hi(x),
+        )
     }
 }
 
@@ -428,6 +430,7 @@ impl<T, U, F: Fn(T) -> Option<U>> TryLift<T, U> for StatedTry<F> {
 mod tests {
     use super::{Bracket, Lift, LowerEnd, TryLift};
     use crate::{Bounds, Interval, Real, Size};
+    use crate::test_support::RawEnds as _;
 
     /// **`LowerEnd` answers only where the bracket holds one side of
     /// zero**: a point is its own `f64`, a positive bracket its lower end,

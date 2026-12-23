@@ -36,6 +36,7 @@
 
 use crate::refusal::refuses_as_invalid;
 use geom_core::{Band, Bounds, Decide, Interval, MarginDiag, Point2, Real, Sign, Vec2};
+use geom_core::test_support::RawEnds as _;
 
 // ---------------------------------------------------------------- helpers
 

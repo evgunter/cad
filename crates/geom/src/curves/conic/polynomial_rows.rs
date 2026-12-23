@@ -209,6 +209,7 @@ fn the_positions_point_is_the_evaluators() {
 #[test]
 fn a_heights_bound_holds_on_an_admitted_skewed_frame() {
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
     let u = f64::EPSILON / 2.0;
     for (lean, radius) in [0.0, 8.0, 20.0, 28.0, 32.0]
         .into_iter()
@@ -297,6 +298,7 @@ fn the_whole_turn_range_charges_its_rounding_once() {
 #[test]
 fn a_heights_extent_holds_its_window_within_its_bound() {
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
     for (carrier, span) in carriers() {
         let k = carrier.conic().unwrap();
         let n = Vec3::new(0.3, 0.1, 1.0).normalize();
@@ -1478,6 +1480,7 @@ fn polynomials_about_two_phases_do_not_combine() {
 #[test]
 fn a_trough_beside_an_anchor_reads_at_its_own_size() {
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
     let s = Point3::new(0.25, -0.5, 0.125);
     let (z, x) = (Vec3::unit_z(), Vec3::unit_x());
     for a in [1.0e2, 1.0e4, 1.0e6, 1.7e6] {

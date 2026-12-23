@@ -572,6 +572,7 @@ mod translation_rows {
     use geom::{NurbsSurface, Surface};
     use geom_core::spline::KnotVector;
     use geom_core::{Bounds, Interval, Point3, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
 
     use super::read;
     use crate::ssi::enclose::JetOrder;

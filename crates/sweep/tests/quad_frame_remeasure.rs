@@ -14,6 +14,7 @@ use crate::common::{arc_section, start_frame};
 use geom_brep::props::quad::{PatchNet, RVec3, mean_boundary_displacement, nurbs_patch_face};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Interval, Point2, Point3, Real, RigidMotion, Tol, UnitVec3};
+use geom_core::test_support::RawEnds as _;
 use profile::{ProfileLoop, SketchPlane, circle, circle_split};
 use sweep::{loft_body, sweep_body};
 use topo::{Body, ValidationError};

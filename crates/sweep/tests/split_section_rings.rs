@@ -1034,6 +1034,7 @@ fn plane_section_areas_enclose_the_closed_form_at_interval() {
     use crate::common::interval::{iv, p2, p3, v3};
     use core::f64::consts::PI;
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let (phi, t) = (0.37_f64, 0.3_f64);
     let outer = profile::test_support::bulge_loop(vec![
         (p2(phi.cos(), phi.sin()), iv(1.0)),
@@ -1137,6 +1138,7 @@ fn tilted_cut_of_a_d_prism<T: geom_core::Decide + topo::AtRestPolicy>() -> (T, u
 #[test]
 fn plane_section_area_of_an_uncancelled_arc_at_f64_and_interval() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let (got, arcs, want) = tilted_cut_of_a_d_prism::<f64>();
     assert_eq!(arcs, 1, "f64: one wall arc");
     assert!(
@@ -1198,6 +1200,7 @@ fn cylinder_section<T: geom_core::Decide + topo::AtRestPolicy>(
 #[test]
 fn a_steep_cut_through_a_cylinders_caps_answers_at_f64_and_interval() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let mid = Point3::new(0.0, 0.0, 0.5);
     for t in [0.9_f64, 1.2, 1.4] {
         let x0 = 0.5 / t.tan();
@@ -1264,6 +1267,7 @@ fn a_steep_cut_through_a_cylinders_caps_answers_at_f64_and_interval() {
 #[test]
 fn a_normal_straddling_zero_in_one_component_still_cuts_at_interval() {
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
     let n = Vec3::new(
         Interval::from_bounds(-1e-18, 1e-18),
         Interval::from_f64(0.3),

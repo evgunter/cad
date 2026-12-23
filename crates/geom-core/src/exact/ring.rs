@@ -186,6 +186,7 @@ impl ExactRing for DInterval {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::cast_precision_loss)]
+    use crate::test_support::RawEnds as _;
 
     use super::*;
 

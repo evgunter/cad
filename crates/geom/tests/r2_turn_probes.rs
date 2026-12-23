@@ -14,6 +14,7 @@ use geom::Curve3;
 use geom::carrier_speed::{speed_range, turn_defect_speed_hi, turn_defect_speed_lo};
 use geom_core::period::{Bounded, Extent, Period, Turn, TurnRows};
 use geom_core::{Band, Bounds, InfSpeed, Interval, Point3, Real, SupSpeed, Vec3};
+use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz;
 
 const TAU: f64 = core::f64::consts::TAU;

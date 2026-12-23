@@ -613,6 +613,7 @@ fn seed_and_box_compose_exactly_at_dual_interval() {
 
     use editor_core::analysis::{BoxAxis, ParamBox};
     use geom_core::{Bounds, DualInterval, Interval};
+    use geom_core::test_support::RawEnds as _;
     let doc = two_param_web();
     let m = measure_node(&doc);
     let boxed = |lo: f64, hi: f64| {

@@ -640,6 +640,7 @@ pub(crate) fn walk<T: Decide>(
 mod tests {
     //! The distance, its jet and its fourth-derivative bound against a
     //! double-double Taylor series of the same function along the conic.
+    use geom_core::test_support::RawEnds as _;
 
     use super::*;
     use crate::curve_face::conic_oracle::exact::root;

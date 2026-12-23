@@ -581,6 +581,7 @@ mod tests {
     use super::*;
     use crate::props::quad::test_target::{CALIBRATING_FACE_WORK, met, patch, to_target};
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::Tol;
 
     /// The patch lane on the flat unit square at z = 1: `S = (u, v, 1)`

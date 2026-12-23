@@ -32,6 +32,7 @@ use std::f64::consts::PI;
 
 use geom::Surface;
 use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3, Sign, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
 
 use sweep::blend::arms::corner_ball;
 use sweep::blend::build::fillet_edges;

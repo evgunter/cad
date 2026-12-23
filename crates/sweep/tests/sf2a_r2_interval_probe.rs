@@ -9,6 +9,7 @@
 use crate::common::interval::p2;
 use geom::Surface;
 use geom_core::{Band, Bounds, Interval, Real, Tol};
+use geom_core::test_support::RawEnds as _;
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};

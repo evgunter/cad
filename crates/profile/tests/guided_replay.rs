@@ -343,6 +343,7 @@ fn guided_replay_consumes_the_recorded_pick_rather_than_ranking() {
 #[test]
 fn the_hairline_lens_at_interval_consumes_the_recorded_pick() {
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
 
     let program = vesica_lens(f64::EPSILON);
     let (_, structure) = replay_recording(&program, tol()).expect("the lens replays at f64");

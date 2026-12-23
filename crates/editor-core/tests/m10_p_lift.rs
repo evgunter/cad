@@ -436,6 +436,7 @@ fn the_evaluation_door_runs_the_lift_at_dual() {
 #[test]
 fn a_lofted_body_and_a_profile_evaluate_at_interval() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let run = |doc: &editor_core::ProfileDoc| {
         evaluate::<Interval>(
             doc,

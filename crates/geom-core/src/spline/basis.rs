@@ -495,14 +495,14 @@ mod tests {
         let span = k.span_at(0.5).unwrap();
         let ders = ders_basis_funs(span, t, 1);
         assert!(
-            Bounds::hi(ders[1][1]) > 1.0,
+            crate::test_support::RawEnds::hi(ders[1][1]) > 1.0,
             "N'_1 = [{}, {}] misses 1/(1 − 2⁻⁶⁰)",
-            Bounds::lo(ders[1][1]),
-            Bounds::hi(ders[1][1])
+            crate::test_support::RawEnds::lo(ders[1][1]),
+            crate::test_support::RawEnds::hi(ders[1][1])
         );
         let row = basis_funs(span, t);
         assert!(
-            Bounds::hi(row[0]) > 0.5,
+            crate::test_support::RawEnds::hi(row[0]) > 0.5,
             "N_0(0.5) misses its real value above 0.5"
         );
     }

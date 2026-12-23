@@ -3580,6 +3580,7 @@ mod fold_order_rows {
 #[cfg(test)]
 mod region_carry_tests {
     #![allow(clippy::expect_used)]
+    use geom_core::test_support::RawEnds as _;
 
     use super::*;
     use geom_core::interval::certification::Certification as _;
@@ -4521,8 +4522,8 @@ pub fn every_door(
         })?;
         let interval = rederive(body, band, tol, QuadLane::certified(), &walked.runs, true)?.volume;
         Ok(DoorOutcome::Span(Some((
-            geom_core::Bounds::lo(interval),
-            geom_core::Bounds::hi(interval),
+            geom_core::test_support::RawEnds::lo(interval),
+            geom_core::test_support::RawEnds::hi(interval),
         ))))
     })?;
     for (shell, _) in body.shells.iter() {
@@ -4572,6 +4573,7 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     tol: Tol,
 ) -> Result<Vec<ClosedFormRead>, MassPropsError> {
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let lane = QuadLane::certified();
@@ -4630,7 +4632,7 @@ pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     let volume = match rederived_round(body, certificate.band, tol, &certificate.runs, true) {
         Some(rederived) => {
             let volume = rederived?.volume;
-            (geom_core::Bounds::lo(volume), geom_core::Bounds::hi(volume))
+            (geom_core::test_support::RawEnds::lo(volume), geom_core::test_support::RawEnds::hi(volume))
         }
         None => certificate.outward_volume(),
     };
@@ -10805,6 +10807,7 @@ mod face_list_door_tests {
     fn a_plane_records_origin_slid_far_along_its_plane_moves_the_walk_within_its_bound() {
         let tol = Tol::witness();
         use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let lane = QuadLane::<f64>::certified();
         for slide in [1e3, 1e6, 1e8, 1e10, 1e12] {
             let mut body = crate::test_support_fixtures::turned_brick::<f64>(
@@ -10904,6 +10907,7 @@ mod face_list_door_tests {
     #[test]
     fn sliding_every_record_along_its_symmetry_moves_no_reading() {
         use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let lean = 1e-9;
@@ -11317,6 +11321,7 @@ mod exact_enclosure_rows {
     use super::*;
     use geom_core::exact::Dyadic;
     use geom_core::{Bounds, Tol};
+    use geom_core::test_support::RawEnds as _;
 
     use geom_core::test_support::exact as d;
 
@@ -11855,6 +11860,7 @@ mod shell_reference_rows {
         measured: Option<((Interval, Interval), Point3<Interval>)>,
     ) -> Result<(FaceContribution<Interval>, bool), PropsError> {
         use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let up = matches!(surface, Surface::Plane { frame, .. } if frame.axis().z > 0.5);
         let off = [centre.x, centre.y, centre.z]
             .iter()
@@ -11957,6 +11963,7 @@ mod shell_reference_rows {
         );
         assert_eq!(carried, 2, "two faces were carried from the origin");
         use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let volume = flux / Interval::from_f64(3.0);
         assert!(
             volume.lo() <= 6.0 && 6.0 <= volume.hi(),

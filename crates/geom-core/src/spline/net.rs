@@ -608,6 +608,7 @@ impl<const C: usize> TensorChannels<'_, C> {
 mod tests {
     use super::*;
     use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     fn pt(x: f64) -> Interval {
         Interval::point(x)

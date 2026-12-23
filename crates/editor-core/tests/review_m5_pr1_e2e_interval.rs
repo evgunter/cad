@@ -41,6 +41,7 @@ use fixture::{insert, len, on_frame};
 use geom_core::Tol;
 use geom_core::predicate::{Band, Decide, Indeterminate, MarginDiag};
 use geom_core::{Bounds, Interval, Real};
+use geom_core::test_support::RawEnds as _;
 use topo::{validate, validate_closed};
 
 #[test]

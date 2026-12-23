@@ -16,6 +16,7 @@
 use crate::common;
 
 use geom_core::{Affine3, Band, Bounds, Interval, Point3, Real, RigidMotion, Tol, UnitVec3, Vec3};
+use geom_core::test_support::RawEnds as _;
 
 fn cube() -> topo::Body<Interval> {
     common::brick::<Interval>(

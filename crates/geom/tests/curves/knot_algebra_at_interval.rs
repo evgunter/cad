@@ -15,6 +15,7 @@ use core::num::NonZeroUsize;
 use geom::NurbsCurve3;
 use geom_core::spline::{KnotAlgebraError, Knots};
 use geom_core::{Bounds, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
 
 fn m(n: usize) -> NonZeroUsize {
     NonZeroUsize::new(n).unwrap()

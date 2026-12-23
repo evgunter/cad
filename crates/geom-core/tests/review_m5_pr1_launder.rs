@@ -20,6 +20,7 @@
 use crate::refusal::assert_refused;
 use geom_core::predicate::{Band, Decide, Sign};
 use geom_core::{Bounds, Dual, Interval, Real};
+use geom_core::test_support::RawEnds as _;
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()

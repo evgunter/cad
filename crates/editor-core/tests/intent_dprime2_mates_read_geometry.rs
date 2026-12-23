@@ -478,6 +478,7 @@ fn flatten_folds_the_identity_and_refuses_the_rest_typed() {
 #[test]
 fn a_slide_value_sets_its_translation_with_no_width() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let doc = ProfileDoc::empty(DocumentId::derive("dprime2-slide-width"), Tol::witness());
     let (doc, top, _) = fixture::floor(doc, Vec::new());
     let (doc, boss) = block(doc, 1.0, 1.0, 1.0);

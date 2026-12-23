@@ -694,6 +694,7 @@ fn c5_every_checked_in_document_loads_with_no_store_and_re_saves_identically() {
 #[test]
 fn a5_at_interval_the_reach_brackets_the_f64_lanes() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let (doc, ids, opts, _) = instances(
         "msolve6-a5-interval",
         cylinder_part("msolve6-a5-interval-part", 0.3, 0.7),

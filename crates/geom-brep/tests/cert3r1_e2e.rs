@@ -62,6 +62,7 @@ mod interval_lane {
     use crate::shared::interval::iv;
     use geom_core::Real;
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
 
     fn w3(p: Point3<Interval>) -> f64 {
         let w = |e: Interval| e.hi() - e.lo();

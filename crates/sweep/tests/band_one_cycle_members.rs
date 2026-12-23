@@ -28,6 +28,7 @@
 use core::f64::consts::PI;
 
 use geom_core::{Bounds, Decide, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
 use sweep::blend::{BlendError, Convexity};
 use sweep::test_support::{assert_naming_totality, brick};
 use topo::{

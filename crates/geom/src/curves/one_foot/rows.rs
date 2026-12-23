@@ -205,6 +205,7 @@ fn the_admitted_foots_enclosure_holds_the_exact_foot() {
 #[test]
 fn a_dual_foot_is_its_bases_bit_for_bit() {
     use geom_core::{Bounds, Dual, Dual64, DualInterval};
+    use geom_core::test_support::RawEnds as _;
     let base = cubic();
     let q = Point3::new(1.40625, 0.5, 0.0);
     let want = -3.0 / (3.0 * 0.375 - 9.5625);

@@ -1443,6 +1443,7 @@ fn sweep_pair(
 mod tests {
     use geom_core::interval::certification::Certification;
     use geom_core::{Bounds, Interval, SupSpeed};
+    use geom_core::test_support::RawEnds as _;
 
     use super::{
         Box3, ExhaustLane, FloorFault, FloorKind, FloorRefusal, SSI_MAX_CELLS, SweepDuty,

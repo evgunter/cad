@@ -27,3 +27,4 @@ From PR 8965 (the census rule: a source-reading check is a gate or a clippy lint
   - Fixed on the PR by renaming the inclusion's trait (`lift::InclusionTarget`), so the crate holds one trait per name.
   - Not yet ported to a gate.
 - 2026-12-17: step-import's `recourse_roster::every_decided_name_is_read` leaves the slow set by branch `ciw/decided-step-import`: the roster is deleted, since step-import's names are its closed decision enums (PR 9460's step 2).
+- 2026-12-22: `certified_endpoint_census` leaves the slow set by branch `certread/ends-final`: the test is deleted, since `Bounds::ends` asks at every read and the one read that does not is a listed clippy door.

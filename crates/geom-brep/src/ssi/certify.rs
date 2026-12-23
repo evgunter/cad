@@ -1478,7 +1478,7 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     let metered = |(over_u, over_v): (f64, f64)| {
         let &(arm_u, arm_v) = arms.get_or_init(|| {
             let (arm_u, arm_v) = chart.stretch_sup();
-            (arm_u.get().hi(), arm_v.get().hi())
+            (certified_hi(arm_u.get()), certified_hi(arm_v.get()))
         });
         certified_hi(at_up(arm_u) * at_up(over_u) + at_up(arm_v) * at_up(over_v))
     };
@@ -4982,7 +4982,7 @@ mod tests {
         use geom_core::{Bounds, Interval};
         let q = Interval::from_bounds(1.0, 2.0) / Interval::from_bounds(0.0, 1.0);
         assert!(!q.is_certified(), "the fixture is a refusal: {q:?}");
-        assert!(Bounds::lo(q) > 0.0, "with a positive lower end: {q:?}");
+        assert!(geom_core::test_support::RawEnds::lo(q) > 0.0, "with a positive lower end: {q:?}");
         assert_eq!(zero_free_lower_bound(q), 0.0, "{q:?}");
     }
 
@@ -5095,7 +5095,7 @@ mod tests {
             origin: Point3<Interval>,
             normal: Vec3<Interval>,
         ) -> crate::ssi::residual::ImplicitForm {
-            let u_ref = if geom_core::Bounds::hi(normal.x).abs() < 0.5 {
+            let u_ref = if geom_core::test_support::RawEnds::hi(normal.x).abs() < 0.5 {
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0))
             } else {
                 Vec3::new(iv(0.0), iv(1.0), iv(0.0))
@@ -5191,7 +5191,7 @@ mod tests {
         fn a_violated_normal_cannot_certify() {
             let n = trv_pos();
             assert_eq!(
-                (geom_core::Bounds::lo(n), geom_core::Bounds::hi(n)),
+                (geom_core::test_support::RawEnds::lo(n), geom_core::test_support::RawEnds::hi(n)),
                 (1.0, 3.0),
                 "fixture drifted"
             );
@@ -5202,7 +5202,7 @@ mod tests {
             // A violation whose endpoints are one exact value.
             let point = Interval::from_bounds(-1.0, 0.0).sqrt() + iv(2.0);
             assert_eq!(
-                (geom_core::Bounds::lo(point), geom_core::Bounds::hi(point)),
+                (geom_core::test_support::RawEnds::lo(point), geom_core::test_support::RawEnds::hi(point)),
                 (2.0, 2.0),
                 "fixture drifted"
             );
@@ -5228,8 +5228,8 @@ mod tests {
                     "a domain-violated plane normal [{}, {}] was given a form: the chart \
                      tube would certify uniqueness from a plane equation clamped out of \
                      its own domain",
-                    geom_core::Bounds::lo(n),
-                    geom_core::Bounds::hi(n)
+                    geom_core::test_support::RawEnds::lo(n),
+                    geom_core::test_support::RawEnds::hi(n)
                 );
             }
         }
@@ -5300,7 +5300,7 @@ mod tests {
         #[test]
         fn a_violated_pcurve_coordinate_cannot_certify() {
             let bad = Interval::from_bounds(-1.0, 0.01).sqrt() + iv(0.1);
-            let (lo, hi) = (geom_core::Bounds::lo(bad), geom_core::Bounds::hi(bad));
+            let (lo, hi) = (geom_core::test_support::RawEnds::lo(bad), geom_core::test_support::RawEnds::hi(bad));
             assert!(
                 (0.09..0.21).contains(&lo) && (0.09..0.21).contains(&hi),
                 "fixture drifted: [{lo}, {hi}] is not a real bracket near [0.1, 0.2]"
@@ -5601,9 +5601,9 @@ mod tests {
             );
             let t = pc.deriv_at(1.0);
             assert!(
-                geom_core::Bounds::hi(t.x)
+                geom_core::test_support::RawEnds::hi(t.x)
                     .abs()
-                    .max(geom_core::Bounds::hi(t.y).abs())
+                    .max(geom_core::test_support::RawEnds::hi(t.y).abs())
                     <= 0.0,
                 "the knot reads a zero tangent"
             );
@@ -5679,6 +5679,7 @@ mod tests {
     fn the_refine_grid_box_axes_have_no_cliff_at_any_knot_offset() {
         use geom_core::spline::KnotVector;
         use geom_core::{Bounds, Point3};
+        use geom_core::test_support::RawEnds as _;
         let bend = [0.9, 0.1, 0.3];
         let unit = |d: [f64; 3]| {
             let n = d.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -5773,6 +5774,7 @@ mod tests {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
         use geom_core::{Bounds, Interval, Point3};
+        use geom_core::test_support::RawEnds as _;
 
         use crate::exact_q::{Q, refine_u};
 
@@ -5864,6 +5866,7 @@ mod tests {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
         use geom_core::{Bounds, Interval, Point3};
+        use geom_core::test_support::RawEnds as _;
 
         use crate::exact_q::{Q, refine_u};
         use crate::ssi::enclose::Box3;
@@ -5970,6 +5973,7 @@ mod tests {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
         use geom_core::{Bounds, Point3};
+        use geom_core::test_support::RawEnds as _;
         let kv =
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
         let ctl = [
@@ -7366,12 +7370,12 @@ mod tests {
         assert!(tube_margin(Interval::refused()).is_none(), "refused");
         let straddle = tube_margin(Interval::from_bounds(-1.0, 2.0));
         assert!(
-            matches!(straddle, Some(Clearance::Straddles(i)) if (Bounds::lo(i), Bounds::hi(i)) == (-1.0, 2.0)),
+            matches!(straddle, Some(Clearance::Straddles(i)) if (geom_core::test_support::RawEnds::lo(i), geom_core::test_support::RawEnds::hi(i)) == (-1.0, 2.0)),
             "straddle: {straddle:?}"
         );
         let clear = tube_margin(Interval::from_bounds(-3.0, -0.5));
         assert!(
-            matches!(clear, Some(Clearance::Clear(i)) if (Bounds::lo(i), Bounds::hi(i)) == (0.5, 3.0)),
+            matches!(clear, Some(Clearance::Clear(i)) if (geom_core::test_support::RawEnds::lo(i), geom_core::test_support::RawEnds::hi(i)) == (0.5, 3.0)),
             "clear: {clear:?}"
         );
     }
@@ -8315,7 +8319,7 @@ mod one_reader_rows {
         let (_, sup) =
             super::analytic_limbs(&at(0.0), (p(0.0), p(1.0)), &plane, band, &mut refused)
                 .unwrap_or_else(|e| panic!("the family holds the segment: {e:?}"));
-        let sup = geom_core::Bounds::hi(sup);
+        let sup = geom_core::test_support::RawEnds::hi(sup);
         assert!(
             (2.0 * turn..=20.0 * turn).contains(&sup),
             "the bound {sup:e} reads the family's spread at the far end"
@@ -8382,6 +8386,7 @@ mod least_order_rows {
 mod limb_one_rows {
     use geom::{Curve3, Surface};
     use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
 
     use super::{Refused, RefusedResidual, SsiError, SsiLimb, analytic_limbs};
     use crate::pcurve_cache::Limb2Locus;
@@ -8519,6 +8524,7 @@ mod limb_one_rows {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod node_cube_rows {
     use geom_core::{Bounds as _, Interval, Vec3};
+    use geom_core::test_support::RawEnds as _;
 
     use super::{Box3, Link, NodeCubes};
 

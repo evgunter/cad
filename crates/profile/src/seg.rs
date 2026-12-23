@@ -2927,6 +2927,7 @@ pub(crate) fn ray_crossings<T: Decide>(
 mod pair_contact_tests {
     use super::*;
     use geom_core::{Bounds, Interval, Tol};
+    use geom_core::test_support::RawEnds as _;
 
     /// What `line_arc` read: the contact count, or the predicate it
     /// escalated on.
@@ -4348,6 +4349,7 @@ mod sweep_range_tests {
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod circles_accuracy_tests {
+    use geom_core::test_support::RawEnds as _;
     use crate::dd::{off_circle, radical_foot};
     use geom_core::exact::Dd;
     use geom_core::{Circles2, Point2};
@@ -4512,6 +4514,7 @@ mod circles_accuracy_tests {
 mod clear_of_circle_tests {
     use super::*;
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
 
     fn pt<T: Real>((x, y): (f64, f64)) -> Point2<T> {
         Point2::new(T::from_f64(x), T::from_f64(y))

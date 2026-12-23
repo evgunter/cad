@@ -19,6 +19,7 @@ use geom_core::scalar_map::Included as _;
 use geom::{NurbsCurve2, NurbsCurve3};
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point2, Point3, Real};
+use geom_core::test_support::RawEnds as _;
 
 /// Two quarter circles of radius 2 in `z = 0.5`, rational quadratic,
 /// joined at `t = 0.5`.

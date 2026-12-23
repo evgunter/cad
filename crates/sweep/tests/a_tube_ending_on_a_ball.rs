@@ -20,6 +20,7 @@ use core::f64::consts::{FRAC_PI_2, PI, SQRT_2};
 use topo::LeafBody as _;
 
 use geom_core::{Affine3, Bounds, Interval, Point2, Point3, Real, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
 use profile::test_support::bulge_loop;
 use sweep::test_support::{ball_poled_z, ball_poled_z_at, brick, extruded, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};

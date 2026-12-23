@@ -18,6 +18,7 @@ use geom::NurbsSurface;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
 
 fn surface(
     (ku, pu): (Vec<f64>, usize),

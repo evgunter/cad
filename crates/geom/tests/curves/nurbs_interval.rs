@@ -18,6 +18,7 @@ use geom::NurbsCurve3;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Dual, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
 
 const SQRT2_2: f64 = core::f64::consts::FRAC_1_SQRT_2;
 

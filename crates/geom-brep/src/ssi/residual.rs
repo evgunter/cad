@@ -686,6 +686,7 @@ pub(crate) mod polar_truth {
     /// is the exact difference's.
     pub(crate) fn holds(i: Interval, x: Dd) -> bool {
         use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         (x - Dd::of(i.lo())).hi() >= 0.0 && (x - Dd::of(i.hi())).hi() <= 0.0
     }
 
@@ -720,6 +721,7 @@ pub(crate) mod polar_truth {
 mod tests {
     use geom::Surface;
     use geom_core::{Bounds, Point3, Vec3};
+    use geom_core::test_support::RawEnds as _;
 
     use super::ImplicitForm;
 

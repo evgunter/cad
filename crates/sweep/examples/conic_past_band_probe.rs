@@ -19,6 +19,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom::{Curve3, Surface};
 use geom_brep::curve_face::conic_oracle::exact::root;
 use geom_brep::intersect::{

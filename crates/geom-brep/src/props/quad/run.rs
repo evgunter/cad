@@ -921,6 +921,7 @@ pub fn mean_boundary_displacement(flux: Interval, area: Interval) -> Result<f64,
 mod tests {
     use super::*;
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
 
     use super::super::net::PatchRect;
     use super::super::test_target;

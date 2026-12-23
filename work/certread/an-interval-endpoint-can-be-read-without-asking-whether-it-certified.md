@@ -2,12 +2,13 @@
 id: an-interval-endpoint-can-be-read-without-asking-whether-it-certified
 kind: issue
 title: An interval's endpoint can be read without asking whether it certified, so every reader must remember is_certified() by hand and a census counts who forgot
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
 design: true
 refs: [ring-refusal-readers-are-spelled-by-hand-at-every-site, census-and-digest-pins-cost-a-fix-a-day-and-caught-eight-real-defects-in-a-month]
+closed: 2026-12-22
 ---
 
 Filed by the CIW orchestrator, 2026-11-22, at Ev's request in chat ("make
@@ -92,3 +93,7 @@ whose answer changes for a refused value; then remove `lo`/`hi`, list
 `unasked_ends` and delete the census together. `structure_positive`,
 `point_value` and `mate/solve.rs`'s `exactly_zero` also answer on clamped
 values and are sorted in the same work.
+
+## Closed 2026-12-22
+
+`Bounds::lo`/`hi` and `certified_endpoint_census` are gone: `Bounds::ends` answers `None` for a value that does not certify, at every scalar, and the one read that does not ask (`SpanLocate::unasked_ends`) is listed in `clippy.toml`, each production use giving its reason.

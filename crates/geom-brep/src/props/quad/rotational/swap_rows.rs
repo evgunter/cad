@@ -11,6 +11,7 @@
 //! no oracle here, since a chord bounds both with opposite traversals
 //! and a consistent error in its term cancels from their sum.
 
+use geom_core::test_support::RawEnds as _;
 use super::*;
 use crate::pcurve_cache::{PcurveCache, chart_pcurve_over};
 use crate::props::quad::test_target::{encloses, met, to_target};

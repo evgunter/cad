@@ -17,6 +17,7 @@
 
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve, SpiricImage, WallTorus};
 use geom_core::{Band, Bounds, Point3, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};
 use topo::{AtRestPolicy, Body, HalfEdgeKey};

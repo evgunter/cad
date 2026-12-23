@@ -24229,6 +24229,7 @@ mod curved_edge_edge {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod edge_pairs_as_segments {
+    use geom_core::test_support::RawEnds as _;
     use super::*;
 
     const AT_1E9: (f64, f64) = (1e-9, 1e-8);

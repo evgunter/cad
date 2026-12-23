@@ -461,6 +461,7 @@ fn the_conservative_frontier_is_stated_not_hidden() {
 #[test]
 fn the_interval_meter_brackets_the_f64_meter() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let weights = vec![1.0, 0.05, 1.0];
     let cf = NurbsCurve3::<f64>::new(
@@ -510,6 +511,7 @@ fn the_interval_meter_brackets_the_f64_meter() {
 #[test]
 fn a_carrier_on_non_dyadic_knots_meters_at_both_scalars() {
     use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     let knots = vec![0.0, 0.0, 0.0, 0.1, 0.7, 1.0, 1.0, 1.0];
     let ctl = [
         (0.0, 0.0, 0.0),
@@ -613,6 +615,7 @@ fn a_degree_two_net_the_refined_scan_read_higher_still_meters() {
     )
     .unwrap();
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
     let ci = c.included::<geom_core::Interval>();
     let (m, mi) = (c.speed_lower_bound().get(), ci.speed_lower_bound().get());
     // The least enclosure ceiling of the speed over a grid: at least the

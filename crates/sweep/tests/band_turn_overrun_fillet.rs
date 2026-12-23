@@ -49,6 +49,7 @@ use core::f64::consts::PI;
 
 use geom::Curve3;
 use geom_core::{Bounds, Interval, Point3};
+use geom_core::test_support::RawEnds as _;
 use sweep::blend::build::{Blended, fillet_edges};
 use sweep::blend::{BlendDecision, BlendError};
 use sweep::test_support::{assert_naming_totality, at_rest, realized};

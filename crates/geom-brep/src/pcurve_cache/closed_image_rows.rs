@@ -2022,6 +2022,7 @@ fn patch_holds(
     b: geom_core::Band,
 ) -> usize {
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let lifted = chart.fixture_at(geom_core::lift::Certified);
     let (ku, kv, _, coords) =
         super::patch::patch(super::patch::PatchClass::Enclosed, &lifted, (u, v), b)
@@ -2285,6 +2286,7 @@ fn enclosed_miss(
     n: u32,
 ) -> f64 {
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let s = surface.fixture_at(geom_core::lift::Certified);
     let c = carrier.fixture_at(geom_core::lift::Stated(Interval::from_certified));
     let i = lift::<Interval>(image);

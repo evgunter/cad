@@ -7,7 +7,7 @@
 
 use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_lo};
+use geom_core::interval::{Interval, certified_hi, certified_lo};
 
 /// Shorthand: a point bracket.
 pub(super) fn pt(x: f64) -> Interval {
@@ -28,8 +28,7 @@ pub(super) fn tau_bracket() -> Interval {
 /// the enclosure may not certify.
 ///
 /// Interval arithmetic carries its refusal in the decoration, so a refused
-/// bracket's endpoints are ordinary numbers and a bare `.lo()`/`.hi()`
-/// hands a consumer a plausible bound with nothing behind it. `NaN` is
+/// bracket's endpoints are ordinary numbers with nothing behind them. `NaN` is
 /// what every consumer on these paths already reads as "no bound" —
 /// the `is_finite` tests, the margin classifiers, the gauges and the
 /// knot-collapse windows all refuse on it — so this is the one door
@@ -40,7 +39,7 @@ pub(super) fn lo_or_refuse(x: Interval) -> f64 {
 
 /// [`lo_or_refuse`]'s upper twin.
 pub(super) fn hi_or_refuse(x: Interval) -> f64 {
-    if !x.is_certified() { f64::NAN } else { x.hi() }
+    certified_hi(x)
 }
 
 /// **A bracket read as an exact `f64`**: `Some` only for a point bracket

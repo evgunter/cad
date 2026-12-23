@@ -545,6 +545,7 @@ mod quadratic_rows {
 
     use super::quadratic_roots;
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
 
     /// **A wall's crossing over a box whose `b` straddles zero wider than
     /// `√disc` is bounded, and holds every point's roots.** The traced

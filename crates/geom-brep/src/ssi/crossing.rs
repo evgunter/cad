@@ -677,6 +677,7 @@ mod tests {
                 let (form, metres) = (q.value(&[b.x, b.y, b.z]), super::implicit_enclosure(s, b));
                 let sign = |v: geom_core::Interval| {
                     use geom_core::Bounds as _;
+                    use geom_core::test_support::RawEnds as _;
                     if v.lo() > 0.0 {
                         Some(1)
                     } else if v.hi() < 0.0 {

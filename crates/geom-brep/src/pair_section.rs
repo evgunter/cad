@@ -6330,6 +6330,7 @@ mod wiring {
     /// the nearest of `dense`, carrier points.
     fn farthest_sampled(boxes: &[super::winds::Piece], dense: &[geom_core::Point3<f64>]) -> f64 {
         use geom_core::{Bounds as _, Point3};
+        use geom_core::test_support::RawEnds as _;
         let mut worst = 0.0f64;
         for (bx, _, _) in boxes {
             let [x, y, z] = [bx.x, bx.y, bx.z].map(|s| [s.lo(), s.hi()]);
@@ -6368,6 +6369,7 @@ mod wiring {
     /// compared by.
     fn sides(l: &super::winds::Piece) -> ([(f64, f64); 3], (f64, f64)) {
         use geom_core::Bounds as _;
+        use geom_core::test_support::RawEnds as _;
         ([l.0.x, l.0.y, l.0.z].map(|s| (s.lo(), s.hi())), l.2)
     }
 
@@ -6390,6 +6392,7 @@ mod wiring {
         use crate::ssi::certify::counted_chain;
         use crate::ssi::{NarrowRung, SsiTube};
         use geom_core::Bounds as _;
+        use geom_core::test_support::RawEnds as _;
         for (what, (a, b)) in [
             (
                 "two rings round the wall",

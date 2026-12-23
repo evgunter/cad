@@ -25,6 +25,7 @@ mod certified {
     use core::f64::consts::PI;
 
     use geom_core::{Bounds, Interval, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
 
     use sweep::test_support::{ball_poled_y, finished};
     use topo::{AtRestBody, mass_properties};

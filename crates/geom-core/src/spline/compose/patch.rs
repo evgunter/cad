@@ -803,6 +803,7 @@ mod tests {
     use super::super::tests::{bern_mul_row_base, same_bits};
     use super::*;
     use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
     use crate::spline::KnotVector;
 
     /// A patch of bidegree `(du, dv)` with one interior break in each

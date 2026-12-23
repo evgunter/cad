@@ -421,6 +421,7 @@ fn ellipse_evaluator_differential_vs_rational_quadratic() {
 #[test]
 fn ellipse_differential_interval_lane() {
     use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
     let iv = <Interval as Real>::from_f64;
     let e = Curve3::ellipse(
         Point3::new(-0.5, 4.0, 1.25),

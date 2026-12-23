@@ -231,6 +231,7 @@ pub(crate) fn note_rounds(rounds: usize) {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
+    use geom_core::test_support::RawEnds as _;
     use super::*;
 
     thread_local! {

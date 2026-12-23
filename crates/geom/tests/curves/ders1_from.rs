@@ -11,6 +11,7 @@ use geom::{NurbsCurve3, ParamSide};
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
 
 /// Whether the enclosure `i` holds `x`.
 fn holds(i: Interval, x: f64) -> bool {

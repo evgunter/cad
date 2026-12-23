@@ -9,6 +9,7 @@
 use crate::common::bores::bored_brick;
 use crate::common::interval::{iv, p2};
 use geom_core::{Band, Bounds, Decide, Interval, Point3, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
 use topo::readback::vertex_point;
 use topo::{Body, LoopContainment, LoopKey, OffPlaneCause, PointInLoopError, point_in_loop};
 

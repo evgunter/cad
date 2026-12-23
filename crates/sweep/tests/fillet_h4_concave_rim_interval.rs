@@ -19,6 +19,7 @@ use core::f64::consts::PI;
 
 use crate::common::interval::iv;
 use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{keyed, waist_fill, waisted_rims};
 use topo::validate_geometric;

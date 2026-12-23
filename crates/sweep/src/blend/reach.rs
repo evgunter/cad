@@ -4022,6 +4022,7 @@ mod tests {
     fn a_rings_clip_stands_its_bore_off_the_axis() {
         use super::sheet_clip;
         use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let band = band();
         let loops = vec![
             vec![(1.0, 0.0, 1.0), (-1.0, 0.0, 1.0)],
@@ -4097,6 +4098,7 @@ mod tests {
     fn the_clip_reads_the_walls_span() {
         use super::sheet_clip;
         use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let band = band();
         macro_rules! clip {
             ($t:ty) => {{
@@ -4311,6 +4313,7 @@ mod tests {
         use super::sheet_clip;
         use geom_core::interval::Interval;
         use geom_core::{Bounds, Real};
+        use geom_core::test_support::RawEnds as _;
         let band = band();
         let origins = [
             Point3::new(0.0, 0.0, 0.0),
@@ -4678,6 +4681,7 @@ mod tests {
         use super::tilt;
         use geom_core::interval::Interval;
         use geom_core::{Bounds, Real};
+        use geom_core::test_support::RawEnds as _;
         let pi = core::f64::consts::PI;
         let iv = |v: Vec3<f64>| {
             Vec3::new(

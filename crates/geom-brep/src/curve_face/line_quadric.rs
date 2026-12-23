@@ -2032,6 +2032,7 @@ mod nearest_rows {
     }
     use geom_core::sym::{ParamSymbol, with_session};
     use geom_core::{Bounds, Interval, Real, Sym, SymBudget};
+    use geom_core::test_support::RawEnds as _;
 
     /// A wall of radius 1.2 mm about the `z` axis, and a ray tilted 10°
     /// off it whose start moves with one box parameter `u ∈ [−1, 1]`,
@@ -2350,6 +2351,7 @@ mod nearest_fuzz {
         (T::zero() - span, span)
     }
     use geom_core::{Bounds, Interval, Real, UnitVec3};
+    use geom_core::test_support::RawEnds as _;
     use test_utils::fuzz;
 
     /// The moved offset's own reading of the wall's `c`:

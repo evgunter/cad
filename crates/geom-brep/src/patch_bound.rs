@@ -359,6 +359,7 @@ impl Ball {
     #[cfg(test)]
     #[must_use]
     pub fn of_box(b: &[Interval; 3]) -> Self {
+        use geom_core::test_support::RawEnds as _;
         if !b.iter().all(|x| x.is_certified()) {
             return Self::refused();
         }
@@ -1268,6 +1269,7 @@ fn on_window<X>(su: Span<'_>, sv: Span<'_>, at: impl Fn(usize, usize) -> X) -> V
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
+    use geom_core::test_support::RawEnds as _;
     use super::*;
     use geom_core::scalar_map::Included as _;
     use geom_core::spline::weight_scale::pow2_scaled;

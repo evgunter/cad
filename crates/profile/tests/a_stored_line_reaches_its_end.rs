@@ -12,6 +12,7 @@ use geom_core::sym::with_session_rules;
 use geom_core::{
     Bounds, Decide, Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
 };
+use geom_core::test_support::RawEnds as _;
 use profile::{
     ConstructedLoop, ConstructedProfile, ConstructedSegment, Open, Profile, SegmentKind,
     SketchPlane, Start, ValidatedProfile, test_support::bulge_loop,

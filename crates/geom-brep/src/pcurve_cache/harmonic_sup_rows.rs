@@ -15,6 +15,7 @@
 use core::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
 
 use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
 
 use super::*;
 

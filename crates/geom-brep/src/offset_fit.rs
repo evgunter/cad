@@ -2626,6 +2626,7 @@ impl Composite {
 mod tests {
     use super::{Composite, directional_mark, e_low_witness};
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::interval::{max_bound, min_bound, norm_sup};
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol};

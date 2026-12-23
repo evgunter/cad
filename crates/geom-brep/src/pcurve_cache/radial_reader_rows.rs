@@ -21,6 +21,7 @@ use geom_core::sym::with_session;
 use geom_core::{
     Bounds, Decided, Interval, Margin, ParamSymbol, Point3, Real, Sign, Sym, SymBudget, Vec3,
 };
+use geom_core::test_support::RawEnds as _;
 
 use super::harmonic_sup_rows::band;
 use super::{Azimuth, chart_distance, chart_pcurve, ruling_direction};

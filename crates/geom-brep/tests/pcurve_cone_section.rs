@@ -14,6 +14,7 @@ use geom_brep::{
     chart_pcurve_over,
 };
 use geom_core::{Affine3, Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
 
 /// A cone off the origin about a skew axis, given with either axis
 /// sign. The two are the same locus; the cut below lies on the `+axis`

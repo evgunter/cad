@@ -7026,6 +7026,7 @@ const ARC_INTO: TestSite = TestSite::new(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use geom_core::test_support::RawEnds as _;
     use geom_core::Tol;
     use geom_core::{Point3, Vec3};
     use topo::construction::Construct;
@@ -7427,6 +7428,7 @@ mod tests {
     fn a_piece_beside_a_wedge_reads_clipped_and_a_deciding_touch_escalates() {
         use geom::Curve3;
         use geom_core::{Band, Bounds, Decide, Interval};
+        use geom_core::test_support::RawEnds as _;
 
         use super::super::BlendDecision;
         use super::{Reading, StripLevel, ring_clearance};
@@ -7779,6 +7781,7 @@ mod tests {
     fn misses_is_the_relative_bracket_read() {
         use super::past_misses;
         use geom_core::{Bounds, Interval, Real};
+        use geom_core::test_support::RawEnds as _;
         // The former predicate, the oracle every assertion below reads.
         // sole-bounds: payload — a test-side ORACLE inside `misses_is_the_relative_bracket_read`,
         // generic so the f64 and interval lanes are compared against one spelling: the former

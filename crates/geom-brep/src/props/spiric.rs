@@ -569,6 +569,7 @@ mod length_fuzz;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
+    use geom_core::test_support::RawEnds as _;
     use super::*;
     use crate::props::quad::LaneStop;
 

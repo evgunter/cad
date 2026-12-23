@@ -19,6 +19,7 @@ use geom::Quarter;
 use geom_core::interval::Interval;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Point2, Point3, Vec2, Vec3};
+use geom_core::test_support::RawEnds as _;
 
 use super::projected::{FramedCarrier, ProjectedChart, ProjectedImage};
 use super::*;

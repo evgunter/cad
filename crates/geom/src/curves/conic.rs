@@ -3261,6 +3261,7 @@ mod tests {
     fn a_re_seamed_arc_held_ellipse_reads_back_lifts_and_moves_as_itself() {
         use super::{Conic, Ellipse};
         use geom_core::{Bounds, Interval, RigidMotion};
+        use geom_core::test_support::RawEnds as _;
         let o = Point3::origin();
         let (at, n) = (Point3::new(3.5, -1.0, 2.0), Vec3::new(2.0, 2.0, 1.0));
         let toward = Vec3::new(1.0, -2.0, 2.0);
@@ -3433,6 +3434,7 @@ mod tests {
     fn a_re_seam_keeps_parameter_zero_at_the_anchor() {
         use super::{Conic, Ellipse};
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
         let o = Point3::origin();
         let (at, n) = (Point3::new(3.5, -1.0, 2.0), Vec3::new(2.0, 2.0, 1.0));
@@ -3603,6 +3605,7 @@ mod tests {
     #[test]
     fn an_enclosure_across_zero_constructs_and_its_speeds_bound_it() {
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
             .included::<geom_core::Interval>();
         let e = super::Ellipse::new(
@@ -3626,6 +3629,7 @@ mod tests {
     #[test]
     fn a_circle_radius_across_zero_constructs_and_its_speeds_bound_it() {
         use geom_core::{Bounds, Interval};
+        use geom_core::test_support::RawEnds as _;
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
             .included::<geom_core::Interval>();
         let c = super::Circle::new(

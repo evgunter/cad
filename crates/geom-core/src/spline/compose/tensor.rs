@@ -780,6 +780,7 @@ pub fn surface_curve_residual(
 mod tests {
     use super::*;
     use crate::real::Bounds as _;
+    use crate::test_support::RawEnds as _;
 
     /// The cell locator against a cell-by-cell scan of the same rule,
     /// over windows inside, on, straddling and outside the breaks.

@@ -50,6 +50,7 @@ test_utils::gated_to![
 
 use crate::exact_q::Q;
 use geom_core::Bounds;
+use geom_core::test_support::RawEnds as _;
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;

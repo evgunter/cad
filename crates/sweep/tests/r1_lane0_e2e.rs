@@ -199,7 +199,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
             matches!(
                 body.face_surface(*fk),
                 Ok(Surface::Plane { frame, .. })
-                    if Bounds::lo(frame.axis().z) > 0.5 && Bounds::lo(frame.origin().z) > 0.5
+                    if geom_core::test_support::RawEnds::lo(frame.axis().z) > 0.5 && geom_core::test_support::RawEnds::lo(frame.origin().z) > 0.5
             )
         })
         .map(|(k, _)| k)
@@ -281,7 +281,7 @@ fn the_interval_mint_refuses_through_the_public_offset_door() {
             matches!(
                 body.face_surface(*fk),
                 Ok(Surface::Plane { frame, .. })
-                    if Bounds::lo(frame.axis().z) > 0.5 && Bounds::lo(frame.origin().z) > 0.5
+                    if geom_core::test_support::RawEnds::lo(frame.axis().z) > 0.5 && geom_core::test_support::RawEnds::lo(frame.origin().z) > 0.5
             )
         })
         .map(|(k, _)| k)

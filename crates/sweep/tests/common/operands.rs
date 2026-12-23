@@ -39,6 +39,7 @@
 //!   stay beside the role readers the shell rows run over them.
 
 use geom_core::{Affine3, Bounds, Decide, Point2, Point3, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{RigidMotion, Turns, UnitVec3};
 use profile::SketchPlane;
 use profile::test_support::bulge_loop;

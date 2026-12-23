@@ -21,6 +21,7 @@ use crate::shared::arc::lowered_arc;
 use crate::shared::interval::iv;
 use geom_brep::SketchSegment;
 use geom_core::{Bounds, Interval, Point2, Real};
+use geom_core::test_support::RawEnds as _;
 
 fn p2(x: f64, y: f64) -> Point2<Interval> {
     Point2::new(iv(x), iv(y))

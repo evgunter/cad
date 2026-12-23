@@ -14,6 +14,7 @@
 use core::f64::consts::{FRAC_PI_4, TAU};
 
 use geom_core::{Bounds, Interval};
+use geom_core::test_support::RawEnds as _;
 
 use std::sync::Arc;
 

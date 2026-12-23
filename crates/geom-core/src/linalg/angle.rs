@@ -294,6 +294,7 @@ impl<T: Real> Angle<T> {
 mod tests {
     use super::{Angle, Turns, integer};
     use crate::{Bounds, Interval};
+    use crate::test_support::RawEnds as _;
 
     fn turns(num: i64, den: u64) -> Turns {
         Turns::new(num, den).expect("a nonzero denominator")

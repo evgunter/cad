@@ -1789,7 +1789,7 @@ mod tests {
         read::<geom_core::Interval>(
             "Interval",
             crate::region::fixture_turn_interval,
-            geom_core::Bounds::hi,
+            geom_core::test_support::RawEnds::hi,
         );
     }
 

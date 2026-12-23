@@ -234,6 +234,7 @@ pub fn bspline_green_integral(
 mod tests {
     use super::*;
     use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::spline::KnotVector;
 
     /// The general B-spline lane on a known integral: u = t (deg 2),

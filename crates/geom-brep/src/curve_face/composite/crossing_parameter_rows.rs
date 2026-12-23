@@ -172,7 +172,7 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     let both = |stop: f64| {
         (
             read(&net, &ground, stop, (|t| t, |r| r.metres())),
-            read(&fat, &fat_ground, stop, (Bounds::lo, |r| r.metres())),
+            read(&fat, &fat_ground, stop, (geom_core::test_support::RawEnds::lo, |r| r.metres())),
         )
     };
 
@@ -571,7 +571,7 @@ fn a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate() {
             &net.fixture_at(point),
             &ring.fixture_at(geom_core::lift::Stated(&point)),
             farthest,
-            (point, Bounds::lo),
+            (point, geom_core::test_support::RawEnds::lo),
         );
     }
 }
