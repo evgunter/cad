@@ -916,13 +916,7 @@ impl ChartArmCells {
             return Err(ChartArmRefusal::Poisoned);
         }
         // Between the two ends whatever the halves round to.
-        let middle = p.map(|(lo, hi)| {
-            if lo == hi {
-                lo
-            } else {
-                (0.5 * lo + 0.5 * hi).clamp(lo, hi)
-            }
-        });
+        let middle = p.map(|(lo, hi)| geom_core::mid_param(lo, hi).clamp(lo, hi));
         let slack = if p.iter().all(|(lo, hi)| lo == hi) {
             slack
         } else {
@@ -930,8 +924,8 @@ impl ChartArmCells {
             let square = middle
                 .iter()
                 .zip(&p)
-                .map(|(&m, &(lo, hi))| Interval::from_bounds(lo, hi) - point(m))
-                .fold(point(0.0), |sum, d| sum + d * d);
+                .map(|(&m, &(lo, hi))| (Interval::from_bounds(lo, hi) - point(m)).powi(2))
+                .fold(point(0.0), |sum, d| sum + d);
             certified_hi(point(slack) + point(certified_hi(square)).sqrt())
         };
         let [x, y, z] = middle;
