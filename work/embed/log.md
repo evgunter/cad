@@ -2335,3 +2335,33 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **The round hole's 20 asks all embed** on main since PR 9706, each under 0.3 s. Its row is closed.
 - **The moving V-notch still refuses 17 of 18**, and not mainly for the reason its row gave. At every member the pair is certified on one face's own plane. Over the family that reading loses its correlation, and the cone frame then fails as well.
 - **No design yet.** The V-notch is made up. The at-rest gate would pose 339 asks of this kind in editor-core's tests and only the round hole's were run, so the lane runs the rest first.
+
+## 2026-12-23 00:55Z — main's thin-slab red is mended; the moving corner is not a P1 (orchestrator)
+
+- **PR 9814** (the thin slab's test row) merged at 00:15Z. Its four tests pass on merged main. The refusals were right at the band's edge, and the test was wrong.
+  - The two pairs just past the band refuse because the cells read a turned straight edge as its axis-aligned box. An ordinary prism is refused for it too: `a-part-past-the-band-beside-a-plane-faces-trim-by-less-than-eps-refuses-when-turned` (P2).
+  - It is the first row of the reviewer comparison. The row gives the merge as about 00:20Z; it was 00:15Z, 3 h 31 min from dispatch.
+- **The at-rest gate's 564 asks over a moving two-line corner were run whole: 551 embed.** The other 13 embed within three halvings of the leaf, and none is a leaf the drive certifies. The moving corner's row goes to P2 with no design. Eight of the 13 are the part ask's: `the-part-ask-over-a-family-refuses-a-leaf-whose-halves-embed` (P2).
+- **The rest ask, wired, refuses valid curved bodies for four causes**:
+  1. an ellipse trim at the vertex, which is the edge stratum's unit;
+  2. a circle edge against a torus with circle trims;
+  3. curved rests that spend `RUN_CUTS`, which a new lane is tracing;
+  4. a circle against a cone.
+
+  The wiring's lane traces 2 and 4. It lands after all four.
+- **PR 9827** (the section run): the first reviewer approves with fixes and has no MAJOR. The second is still running, and nothing is acted on before it reports. Both whole solids of the ball and the donut read `Embedded` on its head.
+- **Out**: the edge stratum; PR 9827's second review; the crossing search; the rest ask's wiring; the curved rests' trace.
+
+## 2026-12-23 01:55Z — the rest ask's causes are traced; three units in review (orchestrator)
+
+- **The wired rest ask's four causes, traced.** Each gets its unit, and the wiring goes to review once all have landed under it:
+  1. *An ellipse or spline trim at the vertex*: the edge stratum. Built as **PR 9856**, dual, letter M; the first review is running.
+  2. *A circle leaving a torus over its interior* (circle trims): `near_region_lifted` stands down on a chart with a singular point. On `embed/near-region-singular-charts`, dual, letter M, because a foot placed inside when it is outside reads a rest against surface the face does not have.
+  3. *Curved rests that spend `RUN_CUTS`* are three gaps, each its own unit, dual, letter M: the rounding of a near run's chord (`embed/near-run-chord`); a moved body's trim, which carries no certified error (`embed/moved-trim-bound`, row `placement-reads-no-trim-error-…`); and cones and tori placed at the band, which is cause 2's unit.
+  4. *A circle against a cone*: expected to clear with cause 2's unit, and to be shown by it.
+- **The rests cost 1,233 s of a 1,401 s first look.** Reading a run of a rest's feet at once may be ten times cheaper. That is a unit of its own after the wiring.
+- **PR 9827** (the section run): both reviews approve with fixes and neither has a MAJOR; the one code finding is a spindle's chart. The fix pass is running. Its slow set turned nothing red: 25 rows fail, and each fails the same way on the base.
+- **PR 9857** (the crossing proof's search ends over a family), single, full, letter M; its review is running. Families that ran the process out of memory now refuse at the pair budget. A second growth, in the distance ask, is filed on that branch (P2).
+- **PR 9859** moved the endpoint census's pin for PR 9775's new read in `props/bracket.rs`. PRs 9827 and 9857 each move `injective.rs`'s by two more, so the second to merge counts again.
+- **Filed**: `green/four-sweep-slow-rows-are-red-at-f80a820d87-with-no-row`.
+- **Out**: two reviews (9856, 9857); 9827's fix pass; causes 2 and 3's units; the wiring, holding.

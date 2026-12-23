@@ -772,7 +772,7 @@ fn striking_a_point_or_a_direction_drops_nothing_silently() {
 /// **A landed frame mate stands through reconcile and its
 /// line says each seat as itself, and each side's copy apart**: the
 /// frame of `a_frame_mated_on_a_frame_coincides`, landed, loaded,
-/// reconciled, then read by `PlacementEditor::line`.
+/// reconciled, then read by `PlacementEditor::seats`.
 #[test]
 fn a_landed_frame_mate_says_each_seat_and_each_side() {
     use viewer::placement::PlacementEditor;
@@ -814,7 +814,8 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
         };
         assert!(event.is_none(), "the pick is taken: {event:?}");
     }
-    let picked = tool.line(0, pncad::document::Speaker::of(session.doc()));
+    let picked =
+        viewer::test_support::mate_line(&tool, 0, pncad::document::Speaker::of(session.doc()));
     common::into_to_space(&session, &mut tool);
     let proposal = common::proposed(&session, &tool, choice(VarKind::Frame, false))
         .expect("two frames propose");
@@ -832,7 +833,11 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
         loaded,
         "the loaded frame mate stands as written"
     );
-    let line = tool.line(0, pncad::document::Speaker::of(session.committed_doc()));
+    let line = viewer::test_support::mate_line(
+        &tool,
+        0,
+        pncad::document::Speaker::of(session.committed_doc()),
+    );
     eprintln!("frame, picked: {picked}");
     eprintln!("frame, landed: {line}");
     eprintln!("frame, written to: {:?}", tool.rows()[0].side(MateSide::To));
@@ -852,15 +857,15 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
     // post_a. (Two unlabelled copies are said alike in plain text, the
     // pick line's words as well, so the copies are told apart here by
     // what each seat holds.)
-    use viewer::placement::{MateSideDraft, SeatReads, WrittenReads};
-    let bodies = |side: MateSide| match tool.rows()[0].side(side) {
+    use viewer::placement::{MateSideDraft, SeatHold, SeatReads, WrittenReads};
+    let bodies = |side: MateSide| match tool.rows()[0].side(side).given() {
         MateSideDraft::Written {
             reads: WrittenReads::Seats(seats),
             ..
         } => seats
             .iter()
-            .map(|(_, reads)| match reads {
-                SeatReads::Entities(_, on) => on.map(|on| on.node()),
+            .map(|seat| match seat {
+                SeatHold::Written(_, SeatReads::Entities(_, on), _) => on.map(|on| on.node()),
                 other => panic!("{side:?}: a seat reads an entity: {other:?}"),
             })
             .collect::<Vec<_>>(),
@@ -877,7 +882,7 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
 
     // One seat of the loaded `to` picked again: the other stays as
     // written, and the mate still proposes.
-    use viewer::placement::{MateSeat, SeatHold};
+    use viewer::placement::MateSeat;
     tool.focus(0);
     let viewer::session::Selection::Edge(edge) = picks[2].selection() else {
         panic!("the third pick is an edge")
@@ -890,7 +895,11 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
         "the axis seat re-seated, the point seat kept as written: {to:?}"
     );
     assert_eq!(
-        tool.line(0, pncad::document::Speaker::of(session.committed_doc())),
+        viewer::test_support::mate_line(
+            &tool,
+            0,
+            pncad::document::Speaker::of(session.committed_doc())
+        ),
         picked,
         "the re-seated frame reads as before"
     );
@@ -942,7 +951,11 @@ fn a_struck_first_mate_renumbers_the_second_as_written() {
     );
     assert!(events.is_empty(), "{events:?}");
     assert_eq!(tool.rows().len(), 2, "two loaded mates");
-    let point_line = tool.line(1, pncad::document::Speaker::of(session.committed_doc()));
+    let point_line = viewer::test_support::mate_line(
+        &tool,
+        1,
+        pncad::document::Speaker::of(session.committed_doc()),
+    );
     let point_row = tool.rows()[1].clone();
     tool.strike(0, true);
     let (doc, ev) = session.landed_pair().expect("landed");
@@ -959,7 +972,11 @@ fn a_struck_first_mate_renumbers_the_second_as_written() {
         session.name_run().expect("a landed run"),
     );
     assert!(events.is_empty(), "{events:?}");
-    let line = tool.line(0, pncad::document::Speaker::of(session.committed_doc()));
+    let line = viewer::test_support::mate_line(
+        &tool,
+        0,
+        pncad::document::Speaker::of(session.committed_doc()),
+    );
     eprintln!("renumber, point before: {point_line}");
     eprintln!("renumber, mate 1 after: {line}");
     std::fs::remove_dir_all(&bench.dir).expect("removable");
@@ -980,7 +997,7 @@ fn a_struck_first_mate_renumbers_the_second_as_written() {
         point_row.side(MateSide::To),
         "mate 1's to is the point mate's"
     );
-    assert!(!tool.differs_from_base() && tool.pending().is_none());
+    assert!(tool.closing_loses().is_none() && tool.pending().is_none());
     assert_eq!(line, point_line, "mate 1 reads as the point mate read");
 }
 
