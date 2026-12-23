@@ -53,6 +53,13 @@ coordinate lines, read as a sphere's is ([`leaves_line`], no run at a reflex
 corner). The argument is at the arm. Every corner of this shape in the
 landing census is convex, 21 to 159 degrees, so none needs the run.
 
+## When it reaches the gate
+
+It lands on the embedding gate with or after PR 9880. Without that PR a
+newly certified pair is slow, since every cell derives the spline edge's
+reading again: 18.3 s against 1.0 s on the rod across's pair, the same 52
+splits.
+
 ## What the nine bodies do next
 
 Measured on `embedgate/merge-main` `eb80d42a81` with PR 9880's diff on top

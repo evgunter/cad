@@ -14529,24 +14529,14 @@ fn reading_in(
         // and its run with the line is not read.
         //
         // **A torus's line beside a projected row**, both of whose axes are
-        // periodic. The row's rate on the held axis (`v` along a parallel,
-        // `u` along a meridian) is read by its sign over each piece in `R`,
-        // so a row that turns on that axis is refused, not misread.
-        // - No other lift of the line is in `R`: hulled with the cell, `R`
-        //   spans under a turn on both axes ([`wraps`]). A copy of the edge
-        //   along its own line reaches `R` only with an end of it, a vertex
-        //   the reach refuses ([`only`]).
-        // - No other lap of the row is: [`walk_from_vertex`] scans every
-        //   copy by whole turns on both axes and refuses one that meets `R`.
-        // - No speed is bounded from below, so a parallel's falling to
-        //   `R − r` on the inner equator costs nothing: metres enter only as
-        //   upper bounds ([`on_vertex`], [`bends_onto_face`]), and `R > r`
-        //   keeps a sign in the chart the sign on the surface.
-        // - A slope decided but as small as may be is read, as on every
-        //   chart: the face is the tip between the line and the row, which
-        //   lies on the line's face side however thin, so nothing is
-        //   dropped. Whether a partner passes through the tip is the
-        //   separator's to say, over all of `R`.
+        // periodic: every other copy of the line is out of `R` by its width
+        // ([`present_line_corner`]) and every other copy of the row by the
+        // walk ([`walk_from_vertex`]). Metres enter only by upper bounds on
+        // the speeds ([`on_vertex`]), so a parallel's falling to `R − r` on
+        // the inner equator costs nothing. A row tangent to the line is not
+        // read, whichever way it leaves: order two asks the row's second
+        // rate ([`ChartCurve::second_rate`]), and a projected row has none
+        // (`geom_brep::Pcurve::second_rate_box`), so its bend is undecided.
         //
         // The other edge may be a coordinate line too: its path is the
         // segment between its ends' chart points ([`wall_paths`]), whose
@@ -14572,8 +14562,7 @@ fn reading_in(
             }
             Surface::Cone { .. } if straight || curve.is_focal() || projected => Reflex::Unread,
             Surface::Sphere { .. } if straight || projected => Reflex::Unread,
-            Surface::Torus { .. } if straight => Reflex::Unread,
-            Surface::Torus { .. } if projected => Reflex::Unread,
+            Surface::Torus { .. } if straight || projected => Reflex::Unread,
             Surface::Torus { .. } if curve.wall().is_some() && parallel(e) => Reflex::OneRun,
             Surface::Nurbs(_) if straight || curve.is_enclosed_only() => Reflex::Unread,
             _ => return None,
@@ -15829,12 +15818,14 @@ fn present_line_corner<'a>(
             Axis::V => (along, across),
         };
         // Asked of hull(`R`, cell), the one domain every edge and wall is
-        // read over below. Defence on a turn: on the moving axis a copy of
-        // the line's edge a turn on lies in `R` only where its ends do,
-        // which `R` holds on this sheet; on the held axis the hull lies
-        // within the cell and its line, and a cell meeting two copies of
-        // the face's extent is refused by [`sheets`] before any corner is
-        // read. Load-bearing at a collapse: the cell's part across the
+        // read over below. On the moving axis the turn is defence: a copy
+        // of the line's edge a turn on lies in `R` only where its ends do,
+        // which `R` holds on this sheet. On the held axis the hull lies
+        // within the cell and its line. A cell meeting two copies of the
+        // face's extent is refused by [`sheets`] before any corner is read;
+        // a cell a turn wide that is the whole extent of a face going all
+        // the way round meets one, and is refused here alone. Load-bearing
+        // at a collapse too: the cell's part across the
         // line can reach a cone's apex or a sphere's pole that `R` does
         // not.
         let (hx, hy) = hull_of((x, y), cell);
@@ -54411,47 +54402,41 @@ mod presentation_rows {
     /// **A row that leaves along the line, or returns to it in the cell,
     /// is not read** ([`leaves_line`]): tangent to the line at the vertex
     /// along the line's own ray, bending into the face (a cusp, whose
-    /// height's rate is zero at the vertex, and no straight angle); and
+    /// height's rate is zero at the vertex, and no straight angle); tangent
+    /// along the line's continuation, bending into the face (a straight
+    /// angle, whose bend no projected row reads); and
     /// leaving square to it, then turning back across the line's
     /// continuation inside the cell, where its rate changes sign. Red if a
-    /// rate holding zero is read as rising, or if only the piece at the
+    /// rate holding zero is read as rising, if a bend that is not read is
+    /// taken as onto the face, or if only the piece at the
     /// vertex is asked.
     #[test]
     fn a_toruss_row_tangent_to_the_line_or_back_across_it_is_not_read() {
         for kept in [Kept::Parallel, Kept::Meridian] {
             // The outer equator, where a parallel's chord holds `v` exactly.
-            for at in [ROW_CORNERS[0]] {
-                let on = |along: f64, up: f64| match kept {
-                    Kept::Parallel => (at.0 + along, at.1 + up),
-                    Kept::Meridian => (at.0 - up, at.1 + along),
-                };
-                for (what, b) in [
-                    (
-                        "tangent",
-                        row_corner(
-                            kept,
-                            at,
-                            (|s| on(0.1 * s, 0.1 * (s - 0.1).max(0.0).powi(2)), 24),
-                            geom_brep::FaceSense::ALONG,
-                        ),
-                    ),
-                    (
-                        "back across",
-                        row_corner(
-                            kept,
-                            at,
-                            (|s| on(-0.03 * s, 0.04 * s * (0.2 - s)), 24),
-                            geom_brep::FaceSense::ALONG,
-                        ),
-                    ),
-                ] {
-                    let got = row_cell(&b, at);
-                    assert_eq!(
-                        got.err(),
-                        Some(Unpresented::Local(None)),
-                        "{what}, {kept:?} at {at:?}"
-                    );
-                }
+            let at = ROW_CORNERS[0];
+            let on = |along: f64, up: f64| match kept {
+                Kept::Parallel => (at.0 + along, at.1 + up),
+                Kept::Meridian => (at.0 - up, at.1 + along),
+            };
+            let tangent = |way: f64| {
+                let path = move |s: f64| on(way * 0.1 * s, 0.1 * (s - 0.1).max(0.0).powi(2));
+                row_corner(kept, at, (path, 24), geom_brep::FaceSense::ALONG)
+            };
+            let back = |s: f64| on(-0.03 * s, 0.04 * s * (0.2 - s));
+            for (what, b) in [
+                ("tangent, along the line's own ray", tangent(1.0)),
+                ("tangent, along its continuation", tangent(-1.0)),
+                (
+                    "back across",
+                    row_corner(kept, at, (back, 24), geom_brep::FaceSense::ALONG),
+                ),
+            ] {
+                assert_eq!(
+                    row_cell(&b, at).err(),
+                    Some(Unpresented::Local(None)),
+                    "{what}, {kept:?} at {at:?}"
+                );
             }
         }
     }
@@ -54461,7 +54446,8 @@ mod presentation_rows {
     /// far end's copy a turn back lies beside the vertex on the line's
     /// continuation, where the face comes round it; `0.5` rad short, the
     /// copy is clear and the corner is read. Nor is a cell read that spans
-    /// a turn across the line, which holds the line's next copy too. Red if
+    /// a turn across the line, the whole extent of a face that goes all the
+    /// way round that axis, which meets one copy of it ([`sheets`]). Red if
     /// the far end is not looked for on every copy, or if a rectangle a
     /// turn wide is read.
     #[test]
@@ -54486,8 +54472,14 @@ mod presentation_rows {
                     Kept::Meridian => ((at.0 - half, at.0 + half), (at.1 - 0.03, at.1 + 0.035)),
                 };
                 let s = ring(2.0);
-                let got = on_wall(&s, &b, &corner, (&[0], &[vertex(1)]), wide);
-                assert!(got.is_err(), "{kept:?}: a cell a turn across the line");
+                let mut round = b.clone();
+                round.extent = Some([wide.0, wide.1]);
+                let got = on_wall(&s, &round, &corner, (&[0], &[vertex(1)]), wide);
+                assert_eq!(
+                    got.err(),
+                    Some(Unpresented::Local(None)),
+                    "{kept:?}: a cell a turn across the line"
+                );
                 let got = row_cell(&b, at);
                 assert!(
                     read || matches!(got, Err(Unpresented::Local(None))),
