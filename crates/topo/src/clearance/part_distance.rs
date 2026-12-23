@@ -1080,55 +1080,101 @@ fn cell_halves(cell: &Cell, w: &FaceRead<'_>) -> Option<[Cell; 2]> {
     halved(cell, w, usize::from(u.1 - u.0 < v.1 - v.0))
 }
 
+/// How far the points of a curve between its ends stand off its chord, by
+/// samples in order along it: how far it bends, whatever its speed.
+fn bend(samples: &[Point3<f64>]) -> f64 {
+    let (Some(&a), Some(&b)) = (samples.first(), samples.last()) else {
+        return 0.0;
+    };
+    let chord = b - a;
+    let long = chord.dot(chord);
+    samples
+        .iter()
+        .map(|&p| {
+            let off = p - a;
+            let along = if long > 0.0 {
+                chord * (off.dot(chord) / long)
+            } else {
+                chord
+            };
+            (off - along).norm()
+        })
+        .fold(0.0, f64::max)
+}
+
+/// **The bend to cut beside a spline face**, where one is in the way: the
+/// piece's (`None`) or the cell's across an axis (`Some`), the greatest of
+/// the three; `None` where the wider is cut instead ([`cut_of`]).
+fn bend_in_the_way(pair: &Pair, w: &FaceRead<'_>, band: Band) -> Option<Option<usize>> {
+    let (_, along) = &**pair.piece.hull.as_ref()?;
+    let gap = off_cell(w.surface, &pair.piece, pair.cell)?;
+    let (u, v) = (pair.cell.u, pair.cell.v);
+    let step = |(lo, hi): (f64, f64), k: usize| {
+        [
+            lo,
+            geom::mid_param(lo, geom::mid_param(lo, hi)),
+            geom::mid_param(lo, hi),
+            hi,
+        ][k]
+    };
+    let at = |j: usize, k: usize| w.surface.point_eval(step(u, j), step(v, k)).map(place_mid);
+    let across = |axis: usize| {
+        [0, 2, 3]
+            .map(|k| bend(&[0, 1, 2, 3].map(|j| if axis == 0 { at(j, k) } else { at(k, j) })))
+            .into_iter()
+            .fold(0.0, f64::max)
+    };
+    let (greatest, which) = [
+        (bend(along), None),
+        (across(0), Some(0)),
+        (across(1), Some(1)),
+    ]
+    .into_iter()
+    .max_by(|(a, _), (b, _)| a.total_cmp(b))?;
+    if greatest < 0.25 * (band.escalate() - gap) {
+        return None;
+    }
+    let off = |p: &Point3<f64>| {
+        // from_f64: concrete — a place the reading chose, exact f64s
+        let (u, v) = nearest_in(w.surface, pair.cell, &p.map(Interval::from_f64));
+        (*p - w.surface.point_eval(u, v).map(place_mid)).norm()
+    };
+    along
+        .iter()
+        .all(|p| off(p) > band.escalate())
+        .then_some(which)
+}
+
 /// **A pair's cut**: its two halves, the piece's or the cell's, whichever
 /// is the wider; `None` where that one does not halve.
 ///
-/// Beside a spline face a pair may want its cut elsewhere: a long piece
-/// beside a cell that bends across it is parted by thin cells, and cut by
-/// width it takes as many pieces as cells. So there each of the three cuts
-/// is tried, and one that closes a quarter of what the pair's gap lacks of
-/// the band is taken, the best of them. A cut across the bend closes about
-/// three quarters. Where none does, the trim or a slant parts the pair and
-/// not a bend, and the wider is cut. Any cut is sound.
+/// Beside a spline face a bend is cut first where one is in the way
+/// ([`bend_in_the_way`]). Two hulls overlap by no more than their contents
+/// bend, so a long piece beside a cell that bends across it is parted by
+/// thin cells, and cut by width it takes as many pieces as cells. A bend is
+/// in the way where it could make up what the gap lacks of the band and
+/// the piece stands off the cell's own points: a piece on the carrier,
+/// parted from the face by its trim alone, gains nothing from flatter
+/// cells. The bends and the feet are read at samples, and only choose the
+/// cut; any cut is sound.
 fn cut_of(
     carrier: &geom::Curve3<Interval>,
     pair: &Pair,
     w: &FaceRead<'_>,
     band: Band,
 ) -> Option<[(Piece, Cell); 2]> {
-    let pieces = || {
-        halves(pair.piece.t).map(|ts| {
-            // The earlier half first.
-            let [later, earlier] = ts.map(|t| t.map(|t| piece_of(carrier, t, w.surface)));
-            [earlier, later]
-        })
-    };
     let of_piece = || {
-        let [a, b] = pieces()?;
-        Some([(a?, pair.cell), (b?, pair.cell)])
+        let [later, earlier] = halves(pair.piece.t)?;
+        let half = |t: (f64, f64)| (piece_of(carrier, t, w.surface), pair.cell);
+        Some([half(earlier?), half(later?)])
     };
     let of_cell = |cells: [Cell; 2]| cells.map(|cell| (pair.piece.clone(), cell));
-    if let Some(own) = off_cell(w.surface, &pair.piece, pair.cell) {
-        let lacks = band.escalate() - own;
-        let worst = |halves: &[(Piece, Cell); 2]| {
-            halves
-                .iter()
-                .map(|(piece, cell)| off_cell(w.surface, piece, *cell).unwrap_or(own))
-                .fold(f64::INFINITY, f64::min)
-        };
-        let best = [
-            of_piece(),
-            halved(&pair.cell, w, 0).map(of_cell),
-            halved(&pair.cell, w, 1).map(of_cell),
-        ]
-        .into_iter()
-        .flatten()
-        .map(|halves| (worst(&halves), halves))
-        .filter(|(gap, _)| gap - own >= 0.25 * lacks)
-        .max_by(|(a, _), (b, _)| a.total_cmp(b));
-        if let Some((_, halves)) = best {
-            return Some(halves);
-        }
+    let bent = bend_in_the_way(pair, w, band).and_then(|which| match which {
+        None => of_piece(),
+        Some(axis) => halved(&pair.cell, w, axis).map(of_cell),
+    });
+    if bent.is_some() {
+        return bent;
     }
     if pair.piece.t.is_some() && width(&pair.piece.enc) >= width(&pair.cell.enc) {
         return of_piece();
