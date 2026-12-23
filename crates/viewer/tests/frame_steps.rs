@@ -96,15 +96,18 @@ fn variables(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     doc
 }
 
-/// The entries walked, for each entry `doc` holds, by a still frame, by
-/// one the pointer moves over the picture in, and by one the picture
-/// turns in.
-fn walked_per_entry(label: &str, doc: Doc<ProfileProgram>, tol: Tol) -> [f64; 3] {
+/// The frames counted, in the order [`walked_per_entry`] counts them: a
+/// still one, one the pointer moves over the picture in, one the picture
+/// turns in, and a still one with a body selected.
+const FRAMES: [&str; 4] = ["still", "hovered", "turned", "selected"];
+
+/// The entries walked by each of [`FRAMES`], for each entry `doc` holds.
+fn walked_per_entry(label: &str, doc: Doc<ProfileProgram>, tol: Tol) -> [f64; 4] {
     let held = doc.ids().len() + doc.var_ids().len();
     let prefs = common::tempdir(label).join("prefs.toml");
     let mut d = Driver::start_on(prefs, tol, Some(doc)).expect("starts");
     d.settle().expect("settles");
-    let mut frame = |events| {
+    let frame = |d: &mut Driver, events| {
         let walked = entries_walked(|| d.step(events));
         f64::from(u32::try_from(walked).expect("small"))
             / f64::from(u32::try_from(held).expect("small"))
@@ -116,11 +119,19 @@ fn walked_per_entry(label: &str, doc: Doc<ProfileProgram>, tol: Tol) -> [f64; 3]
         pressed,
         modifiers: egui::Modifiers::NONE,
     };
-    let still = frame(vec![]);
-    let hovered = frame(vec![egui::Event::PointerMoved(at)]);
-    frame(vec![middle(true)]);
-    let turned = frame(vec![egui::Event::PointerMoved(at + egui::vec2(20.0, 0.0))]);
-    [still, hovered, turned]
+    let still = frame(&mut d, vec![]);
+    let hovered = frame(&mut d, vec![egui::Event::PointerMoved(at)]);
+    frame(&mut d, vec![middle(true)]);
+    let to = at + egui::vec2(20.0, 0.0);
+    let turned = frame(&mut d, vec![egui::Event::PointerMoved(to)]);
+    d.step(vec![middle(false)]);
+    d.click("Find a node", 0).expect("focused");
+    d.type_text("Extrude").expect("typed");
+    d.key(egui::Key::Enter, egui::Modifiers::NONE)
+        .expect("entered");
+    assert!(d.shows("distance"), "a body is selected:\n{}", d.dump());
+    let selected = frame(&mut d, vec![]);
+    [still, hovered, turned, selected]
 }
 
 /// **A frame walks the document as many times at three times the size.**
@@ -130,7 +141,7 @@ fn walks_no_more_often(name: &str, shape: fn(u8, Tol) -> Doc<ProfileProgram>) {
     let tol = pncad::tolerance::witness();
     let small = walked_per_entry(&format!("frame-steps-{name}-4"), shape(4, tol), tol);
     let large = walked_per_entry(&format!("frame-steps-{name}-12"), shape(12, tol), tol);
-    for (at, frame) in ["still", "hovered", "turned"].into_iter().enumerate() {
+    for (at, frame) in FRAMES.into_iter().enumerate() {
         let (small, large) = (small[at], large[at]);
         assert!(
             large <= 1.3 * small,
