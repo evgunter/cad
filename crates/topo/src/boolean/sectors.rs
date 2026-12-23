@@ -1872,7 +1872,7 @@ fn wall_side<T: geom_brep::ScalarLanes>(
     let span = Span::new(&curve.carrier, curve.params);
     let leaves = match departure(&span, curve.from, &surface, band) {
         Ok(leaves) => leaves,
-        Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
+        Err(DepartureRefusal::InBand(diag)) => return Err(escalate(diag)),
         Err(_) => return Ok(None),
     };
     Ok(Some(match (leaves, above_is_left) {
@@ -3767,14 +3767,14 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
         |diag| BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag);
     let leaves = match departure(&span, edge.from, surface, band) {
         Ok(leaves) => leaves,
-        Err(DepartureRefusal::InBand(Some(_))) if in_band == InBandDeparture::Holds => {
+        Err(DepartureRefusal::InBand(_)) if in_band == InBandDeparture::Holds => {
             return Ok(None);
         }
-        Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
+        Err(DepartureRefusal::InBand(diag)) => return Err(escalate(diag)),
         // The crossing reading decided no meeting of the end: no stretch
         // past it is read, so there is no departure.
         Err(
-            DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::InBand(None),
+            DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::Unproved,
         ) => return Ok(None),
     };
     let at = edge.carrier.eval(match edge.from {
