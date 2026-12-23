@@ -153,17 +153,26 @@ fn the_faces_beside_a_slivers_ellipse_run_its_width() {
         tol,
     )
     .unwrap();
-    // The distance of `(x, 0, 1)` from `(cos t, sin t, (1 − cos t)/tan ψ)`.
+    // The distance of `(x, 0, 1)` from `(cos t, sin t, (1 − cos t)/tan ψ)`,
+    // scanned over the arc twice past the station and then, twice, over
+    // the steps either side of the least sample.
     let searched = |psi: f64, x: f64| {
-        let wide = (2.0 * psi.tan()).sqrt();
-        (0..=40_000)
-            .map(|k| {
-                let t = 2.0 * wide * f64::from(k) / 40_000.0;
-                let drop = 2.0 * (t / 2.0).sin().powi(2);
-                let along = 1.0 - drop / psi.tan();
-                ((1.0 - drop - x).powi(2) + t.sin().powi(2) + along.powi(2)).sqrt()
-            })
-            .fold(f64::INFINITY, f64::min)
+        let at = |t: f64| {
+            let drop = 2.0 * (t / 2.0).sin().powi(2);
+            let along = 1.0 - drop / psi.tan();
+            ((1.0 - drop - x).powi(2) + t.sin().powi(2) + along.powi(2)).sqrt()
+        };
+        let mut middle = (2.0 * psi.tan()).sqrt();
+        let mut half = middle;
+        for _ in 0..3 {
+            let sample = |k: i32| middle + half * f64::from(k) / 500.0;
+            middle = (-500..=500)
+                .map(sample)
+                .min_by(|a, b| at(*a).total_cmp(&at(*b)))
+                .unwrap();
+            half /= 500.0;
+        }
+        at(middle)
     };
     let mut seen = Exposure::new("runs beside a section ellipse");
     for (psi, phi, l, axis, angle) in POSES {
