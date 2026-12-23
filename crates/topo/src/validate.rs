@@ -13580,6 +13580,8 @@ where
         Embedding::Embedded => return None,
         Embedding::Refused(refusal) => {
             if std::env::var_os("PREFUSE").is_some() { eprintln!("REFUSED {refusal:?}"); }
+            // MEASUREMENT ONLY: `EMBPASS` logs a refusal and passes the body.
+            if std::env::var_os("EMBPASS").is_some() { eprintln!("PASSED {} faces {refusal:?}", body.faces().count()); return None; }
             return Some(ValidationError::EmbeddingUncertified {
                 width: blocking_width(body, band),
                 refusal,
