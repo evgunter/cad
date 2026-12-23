@@ -47,6 +47,9 @@ failure-output = "immediate-final"
 #   25.0 s  geom-brep pair_section::spline_implicit::node_rows::a_node_pair_carries_however_it_is_turned
 #   45 to 145 s  geom-brep pair_section::spline_implicit::rest_rows::a_leaning_rims_answer_does_not_turn (alone; beside others)
 #    0.9 s  geom-brep pair_section::spline_implicit::rest_rows::a_rim_leaning_least_at_an_end_certifies_however_it_is_held
+# A cylinder's notch, asked of 1,296 pairs with a closed-form answer, and of a tee's walls (this box, the gate's build, alone):
+#    9.1 s  topo injective::presentation_rows::cylinder_notch_rows::a_cylinders_notch_is_certified_wherever_its_partner_has_room
+#    1.1 s  sweep::all a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes
 # Three lofts built as a mismatch refusal advises (this box, dev, alone):
 #    1.6 s  sweep::all a_loft_says_what_its_sections_differ_in::the_advised_points_build_a_loft_that_does_not_twist
 # The document's side of the same: pairs of outlines lofted, refused and as advised (this box, dev, four at a time):
