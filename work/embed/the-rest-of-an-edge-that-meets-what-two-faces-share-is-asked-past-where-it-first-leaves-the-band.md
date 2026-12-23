@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-14
 priority: P1
 branch: embed/rest-ask-wired
-blocked_on: [a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier]
+blocked_on: [a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe]
 ---
 
 
@@ -125,3 +125,60 @@ The fourth group's row updates (the whole turned slab, the band-thin face) ride 
 `embed/rest-ask-wired`, stacked on PR 9718 (brief `briefs/build-rest-ask-wired.md` on `embed/w3-briefs`). The trim's group is settled by PR 9713 and the short head's by PR 9718. The ask stands down at box scalars.
 
 **Review tier: single, FULL, letter M**, logged before any draw: the ask can only add refusals, so a mistake costs a valid body and cannot admit a bad one; the reading it calls had two reviews. (EMBED orchestrator)
+
+## Wired (2026-12-22, `embed/rest-ask-wired`), held for the readings under it
+
+**Review tier: single, FULL, letter M** (EMBED orchestrator, 2026-12-22, before any draw): the ask can only add refusals, so a mistake costs a valid body and cannot admit a bad one; the reading it calls had two reviews.
+
+`part_distance::ask` asks each pair's rests after its parts and before
+the wholeness ask, which is asked only of a face with neither.
+- An edge its heads hold whole refuses as a `Sliver` naming it
+  (`StrangerPart::WholeEdge`).
+- A rest read in the band refuses as a `Sliver` naming the edge only
+  after heads that finished: a head that stopped at the cutter's floor at
+  a point past the band. After any other head it refuses as a budget
+  naming the edge and how far the head reached (`CellBudget::HeadCuts`,
+  `HeadFloor`).
+- `part_distance::RestAsk::at` decides the stand-down from the scalar
+  (`ScalarLanes::ROUNDED`), in one place: `Interval`, and `Sym` and a dual
+  over it. A point body at `Interval` stands down with the families,
+  since no width tells them apart but by a length chosen for it.
+- The census exception of `[topology.tiers]` (an edge with no rest that
+  the census reads lying in the face) is not built here: the question is
+  handed no records. A crossing the walk proves still outranks the ask.
+
+**It cannot merge as measured**: valid curved bodies refuse at `f64`.
+Measured with `embed/rest-head-edge-any-carrier` @ `7f389498c` merged in,
+opt level 1, over the 295 slow `f64` rows of the 37 `sweep::all` suites
+that ask the question. 63 rows hold a rest that does not clear, and 25
+more met the 300 s cap with their asks unfinished. Every row that pins a
+crossing stays green. Sweep's whole fast set and `topo`'s are green but
+for the lens wall, once that branch is in.
+
+The causes, all in the reading and none in the ask:
+1. **The head on a boundary edge that is no line or circle**: mended by
+   `embed/rest-head-edge-any-carrier`.
+2. **The head on a face whose chart has a singular point.**
+   `cell_region::near_region_lifted` answers `Undecided` at once there
+   (`chart_singular`: every torus, sphere, spindle and cone), so the
+   surface never decides a piece and the head stops at the vertex's reach.
+   By closed form on `the_coaxial_seam_is_embedded_at_f64`: the edge
+   leaves the torus at chord 2.2e-8 and its head stops at 1.1e-8.
+3. **The rest from below on a curved face, or for a curved edge**: the
+   head stops at the true leave, the rest truly clears, and the reading
+   spends its cuts, reaches the floor, or stalls at the band. The trim's
+   distance is read in place of the cells' for a straight part over a plane
+   alone (`part_distance::by_projection`).
+4. The circle against the cone (`…two_tipped_cones…`) is cause 3, ending
+   at the stall.
+5. **The head beside a stop with no certified error.** A stop the trim
+   gives no error for is cleared at the whole band
+   (`cell_region::StopError::Band`), so a foot within a band of it is not
+   placed inside, and a straight edge over a plane face stops short: at
+   chord 1.1e-8 of a leave at 1.6e-8
+   (`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`).
+   Row: `placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe`.
+6. **The head against a spline face**: its carrier has no signed form
+   (`farthest_from_carrier` is `None`), so only the vertex, the edges and
+   the middle decide. Seen on
+   `a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64`.
