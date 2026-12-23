@@ -125,8 +125,32 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::k_stats::{decide, decide_reported, gate_rejection, straddle};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Rounded, Sign, SizedPass, Vec3,
-    rounding_charge,
 };
+/// PROBE: 0 base, 1 raw f64 (no charge), 2 interval.
+pub static MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+pub static CELLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub fn probe_mode() -> u8 {
+    let m = MODE.load(std::sync::atomic::Ordering::Relaxed);
+    if m != 255 { return m; }
+    let m = match std::env::var("GAP_MODE").as_deref() { Ok("raw") => 1, Ok("iv") => 2, Ok("wp") => 3, _ => 0 };
+    MODE.store(m, std::sync::atomic::Ordering::Relaxed);
+    m
+}
+/// PROBE: a search coordinate as an exact point.
+fn pt<T: Real>(x: T) -> T {
+    use std::any::Any;
+    let any: &dyn Any = &x;
+    if let Some(i) = any.downcast_ref::<geom_core::Interval>() {
+        use geom_core::Bounds as _;
+        let m = 0.5 * (i.lo() + i.hi());
+        let q = geom_core::Interval::from_bounds(m, m);
+        return *(&q as &dyn Any).downcast_ref::<T>().expect("same");
+    }
+    x
+}
+fn rounding_charge<T: Real>(t: T) -> T {
+    if probe_mode() == 0 { geom_core::rounding_charge(t) } else { T::zero() }
+}
 
 use crate::piece::{Side, Taylor, sign_change};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
@@ -137,6 +161,8 @@ const GAP_START: usize = 32;
 const GAP_CELLS: usize = 1 << 14;
 /// The window sizes a turn is tried at, each half the last.
 const GAP_WINDOWS: u32 = 32;
+/// PROBE: false-position steps to a turn.
+const GAP_ROOT_STEPS: usize = 12;
 /// `D′`'s sign at a halving towards a turn, proved.
 const GAP_TURN_SLOPE: &str = "pair_gap_turn_slope";
 
@@ -245,6 +271,16 @@ struct Reading<T: Real> {
     /// The core point's distance from the partner circle's or cone's
     /// axis, less its rounding.
     kink: Option<T>,
+    /// |Pi p'|: the core's speed square to the partner's tangent.
+    pull: T,
+    /// Off a line: how far the offset stands from square to the core
+    /// whatever the foot's azimuth, and how fast that bound moves.
+    askew: Option<(T, T)>,
+    /// The value `D` takes if the core is moved to cross the axis here.
+    crossing: T,
+    /// How the foot turns with a shift across: the offset across, the
+    /// azimuthal speed (none for a line).
+    swing_by: Option<(T, T, T)>,
 }
 
 impl<T: Real> Reading<T> {
@@ -331,6 +367,10 @@ fn read<T: Real>(core: Core<T>, spine: Spine<T>, far: bool, phi: T) -> Reading<T
                 },
                 reach: d,
                 kink: None,
+                pull: { let a = line.dir.get(); a.cross(dp.cross(a)).norm() },
+                askew: None,
+                crossing: d,
+                swing_by: None,
             }
         }
         Spine::Circle {
@@ -356,6 +396,22 @@ fn read<T: Real>(core: Core<T>, spine: Spine<T>, far: bool, phi: T) -> Reading<T
             let h = w.dot(axis.get());
             let across = rho + sigma * radius;
             let d = (across.powi(2) + h.powi(2)).sqrt();
+            let (n1, n2, r1, r2) = if probe_mode() == 3 {
+                let a = axis.get();
+                let flat = |v: Vec3<T>| a.cross(v.cross(a));
+                let e = flat(w) / rho;
+                let (dq, ddq) = (flat(dp), flat(ddp));
+                let q1 = e.dot(dq);
+                let q2 = ((dq - e * q1).norm_squared()) / rho + e.dot(ddq);
+                let (h1, h2) = (dp.dot(a), ddp.dot(a));
+                (n1, n2, q1, q2)
+            } else { (n1, n2, r1, r2) };
+            let direct = |v: T, alt: T| if probe_mode() == 3 { alt } else { v };
+            let alt = {
+                let a = axis.get();
+                let (h1, h2) = (dp.dot(a), ddp.dot(a));
+                [two * (across * r1 + h * h1), two * (r1.powi(2) + across * r2 + h1.powi(2) + h * h2)]
+            };
             Reading {
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 d: Rounded {
@@ -365,16 +421,25 @@ fn read<T: Real>(core: Core<T>, spine: Spine<T>, far: bool, phi: T) -> Reading<T
                 },
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 g1: Rounded {
-                    value: n1 + two * sigma * radius * r1,
+                    value: direct(n1 + two * sigma * radius * r1, alt[0]),
                     error: e1 + two * radius * e_r1,
                 },
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 g2: Rounded {
-                    value: n2 + two * sigma * radius * r2,
+                    value: direct(n2 + two * sigma * radius * r2, alt[1]),
                     error: e2 + two * radius * e_r2,
                 },
                 reach: n.sqrt(),
                 kink: Some(rho - e_rho),
+                pull: (r1.powi(2) + dp.dot(axis.get()).powi(2)).sqrt(),
+                askew: {
+                    let a = axis.get();
+                    let across = a.cross(dp.cross(a)).norm();
+                    Some((((w.dot(dp)).abs() - radius * across) / big, big + n.sqrt() + radius))
+                },
+                crossing: (radius.powi(2) + h.powi(2)).sqrt(),
+                swing_by: { let a = axis.get(); let q = a.cross(dp.cross(a));
+                    Some((T::one(), sigma * radius, (q.norm_squared() - r1.powi(2)).max(T::zero()).sqrt())) },
             }
         }
         Spine::Cone {
@@ -425,6 +490,15 @@ fn read<T: Real>(core: Core<T>, spine: Spine<T>, far: bool, phi: T) -> Reading<T
                 },
                 reach: g.abs(),
                 kink: Some(rho - e_rho),
+                pull: big,
+                askew: {
+                    let a = axis.get();
+                    let across = a.cross(dp.cross(a)).norm();
+                    Some((sin * dp.dot(a).abs() - cos * across, big))
+                },
+                crossing: (tilt * w.dot(axis.get())).abs(),
+                swing_by: { let a = axis.get(); let q = a.cross(dp.cross(a));
+                    Some((T::zero(), cos, (q.norm_squared() - r1.powi(2)).max(T::zero()).sqrt())) },
             }
         }
     }
@@ -570,7 +644,129 @@ impl<T: Decide> Sweep<'_, T> {
         }
     }
 
+    /// PROBE: the well-posed cell. The offset's component along the core,
+    /// a length, is decided beside `D - L`, a length.
+    /// The most a unit shift of the partner turns `offset . p'` over the
+    /// cell of half-width `w` about `r` (a cone: a unit turn at lever `R`).
+    fn pull(&self, r: &Reading<T>, w: T) -> T {
+        let big = self.core.circle.radius();
+        let base = if matches!(self.spine, Spine::Cone { .. }) { T::one() } else { r.pull };
+        let (Some((own, arm, across)), Some(rho)) = (r.swing_by, r.kink) else {
+            let turn = r.d.value + big * w;
+            return ((base + big * w).min(big).powi(2) + turn.powi(2)).sqrt();
+        };
+        let reach = big * w;
+        let near = (rho - reach).max(T::from_f64(1e-300));
+        let rate = big + big.powi(2) / near;
+        let turn = (own + arm / near).abs().max((own + arm / (rho + reach)).abs());
+        let held = if matches!(self.spine, Spine::Cone { .. }) { base } else { (base + rate * w).min(big) };
+        // Turning the partner, at the core's lever, squares the offset too.
+        let lever = if matches!(self.spine, Spine::Cone { .. }) { T::zero() } else { r.d.value + reach };
+        (held.powi(2) + (turn * (across + rate * w).min(big)).powi(2) + lever.powi(2)).sqrt()
+    }
+
+    fn cell_wp(&self, far: bool, (lo, m, hi): (T, T, T), w: T) -> Cell<T> {
+        let big = self.core.circle.radius();
+        let two = T::from_f64(2.0);
+        let zero = T::zero();
+        let reach = big * w;
+        let r = read(self.core, self.spine, far, m);
+        let cone = matches!(self.spine, Spine::Cone { .. });
+        let tangent = |margin| Cell::Tangent(Gap::Tangent { margin, at: self.core.point(m) });
+        let held = |bound: T| match decide_reported(self.rows.gap(), Margin::of(bound), self.band) {
+            Ok(Decided { sign: Sign::Zero, margin }) => Some(margin),
+            _ => None,
+        };
+        // Least shift of the partner making the pair tangent over the cell:
+        // `off` along the common normal, `skew` along the core.
+        let clear = |off: T, skew: T| self.positive_as(self.rows.clear(),
+            Margin::of((off.max(zero).powi(2) + skew.max(zero).powi(2)).sqrt()));
+        // The least shift from an offset `d` long with `along` of it on the
+        // core: to `level` long and square to the core.
+        let shift = |d: T, level: T, along: T| {
+            let square = if cone { d } else { (d.powi(2) - along.powi(2)).max(zero).sqrt() };
+            (along.powi(2) + (square - level).powi(2)).sqrt()
+        };
+        // What the foot's swing about the axis adds at second order.
+        let bend = |r: &Reading<T>, along: T| r.kink.map_or(zero, |rho| along.powi(2) / rho.max(T::from_f64(1e-300)));
+        let mut off = r.apart(self.levels, reach).0;
+        if clear(off, zero) {
+            return Cell::Clear;
+        }
+        if let Some(margin) = held(r.d.value.max(self.levels[1])) {
+            return tangent(margin);
+        }
+        let mut skew = r.askew.map_or(zero, |(askew, rate)| askew - rate * w);
+        let (mut d_lo, mut d_hi) = (r.d.value - reach, r.d.value + reach);
+        let wide = w * T::from_f64(1.25);
+        if let Some(third) = self.third(r, big * wide) {
+            let (a, b) = r.spread(third, w);
+            (d_lo, d_hi) = (d_lo.max(a), d_hi.min(b));
+            let apart = |level: T| (level - d_hi).max(d_lo - level);
+            off = off.max(apart(self.levels[0]).min(apart(self.levels[1])));
+            let least = r.swing(third, wide).least_slope;
+            let pull = if cone { (r.d.value + big * wide) * self.pull(&r, wide) } else { self.pull(&r, wide) };
+            skew = skew.max(least / (two * pull));
+        }
+        let skew = skew.max(zero);
+        let square = |d: T| if cone { d } else { (d.max(zero).powi(2) - skew.powi(2)).max(zero).sqrt() };
+        let apart = |level: T| (level - square(d_hi)).max(square(d_lo) - level);
+        if clear(apart(self.levels[0]).min(apart(self.levels[1])), skew) {
+            return Cell::Clear;
+        }
+        // A turn in the cell: go to it and read `D` there.
+        let at = |phi: T| read(self.core, self.spine, far, phi);
+        let sign = |r: &Reading<T>| geom_core::k_stats::prove(GAP_TURN_SLOPE, Margin::sign_of(r.g1.value)).ok();
+        let (mut a, mut b) = (at(lo), at(hi));
+        let (mut pa, mut pb) = (lo, hi);
+        let (mut fa, mut fb) = (a.g1.value, b.g1.value);
+        if sign(&a) != sign(&b) {
+            let near = |r: &Reading<T>| self.levels.map(|l| (r.d.value - l).abs());
+            for _ in 0..GAP_ROOT_STEPS {
+                CELLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let c = pb - fb * (pb - pa) / (fb - fa);
+                let c = c.max(pa).min(pb);
+                let rc = at(c);
+                let [x, y] = near(&rc);
+                let pull = if cone { rc.d.value * self.pull(&rc, zero) } else { self.pull(&rc, zero) };
+                let along = rc.g1.value.abs() / (two * pull).max(T::from_f64(1e-300));
+                let along = rc.askew.map_or(along, |(k, _)| along.max(k));
+                let _ = (x, y);
+                if let Some(margin) = held(self.levels.map(|l| shift(rc.d.value, l, along)).into_iter().reduce(T::min).unwrap_or(zero) + bend(&rc, along)) {
+                    return Cell::Tangent(Gap::Tangent { margin, at: self.core.point(c) });
+                }
+                let half = T::from_f64(0.5);
+                if sign(&rc) == sign(&a) { (a, pa, fa) = (rc, c, rc.g1.value); fb = fb * half; }
+                else { (b, pb, fb) = (rc, c, rc.g1.value); fa = fa * half; }
+            }
+            let _ = b;
+        }
+        for level in self.levels {
+            if let Some(margin) = held((d_lo - level).abs().max((d_hi - level).abs())) {
+                let g = |phi: T| read(self.core, self.spine, far, phi).g1.value;
+                let turns = matches!((geom_core::k_stats::prove(GAP_TURN_SLOPE, Margin::sign_of(g(lo))),
+                    geom_core::k_stats::prove(GAP_TURN_SLOPE, Margin::sign_of(g(hi)))),
+                    (Ok(a), Ok(b)) if a != b);
+                let pull = if cone { r.d.value * self.pull(&r, zero) } else { self.pull(&r, zero) };
+                let along = r.g1.value.abs() / (two * pull).max(T::from_f64(1e-300));
+                let along = r.askew.map_or(along, |(k, _)| along.max(k));
+                if turns || held(shift(r.d.value, level, along) + bend(&r, along)).is_some() {
+                    return tangent(margin);
+                }
+            }
+        }
+        if let (Some((askew, _)), Some(rho)) = (r.askew, r.kink) {
+            let miss = (r.crossing - self.levels[0]).abs().min((r.crossing - self.levels[1]).abs());
+            if let Some(margin) = held((rho + miss).max(askew)) {
+                return tangent(margin);
+            }
+        }
+        Cell::Open(r)
+    }
+
     fn cell(&self, far: bool, (lo, m, hi): (T, T, T), w: T) -> Cell<T> {
+        CELLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if probe_mode() == 3 { return self.cell_wp(far, (lo, m, hi), w); }
         let big = self.core.circle.radius();
         let reach = big * w;
         let r = read(self.core, self.spine, far, m);
@@ -614,7 +810,7 @@ impl<T: Decide> Sweep<'_, T> {
         }
         // Read across the cell padded by half its width each side, so a
         // turn on a cut between two cells is inside the window of each.
-        let (lo, hi) = (lo - w, hi + w);
+        let (lo, hi) = (pt(lo - w), pt(hi + w));
         match (self.turn(far, lo), self.turn(far, hi)) {
             (Some(a), Some(b)) if a != b => self
                 .turn_window(far, (lo, hi), w)
@@ -632,7 +828,7 @@ impl<T: Decide> Sweep<'_, T> {
         let big = self.core.circle.radius();
         let two = T::from_f64(2.0);
         let slope = |phi: T| read(self.core, self.spine, far, phi).g1.value;
-        let side = |phi: T| geom_core::k_stats::prove(GAP_TURN_SLOPE, Margin::sign_of(slope(phi)));
+        let side = |phi: T| { let phi = pt(phi); geom_core::k_stats::prove(GAP_TURN_SLOPE, Margin::sign_of(slope(phi))) };
         let (a, b) = match side(lo) {
             Ok(start @ (Sign::Positive | Sign::Negative)) => {
                 sign_change(&|phi| Side::of(side(phi), start), (lo, hi))
@@ -641,12 +837,12 @@ impl<T: Decide> Sweep<'_, T> {
             // an end whose slope is not proved leaves the whole of it.
             _ => (lo, hi),
         };
-        let mid = (a + b) / two;
+            let mid = pt((a + b) / two);
         let r = read(self.core, self.spine, far, mid);
-        let mut h = w;
+        let mut h = pt(w);
         for _ in 0..GAP_WINDOWS {
             if let Some(third) = self.third(r, big * h) {
-                let (left, right) = (self.turn(far, mid - h), self.turn(far, mid + h));
+                let (left, right) = (self.turn(far, pt(mid - h)), self.turn(far, pt(mid + h)));
                 if matches!((left, right), (Some(x), Some(y)) if x != y) {
                     let (d_lo, d_hi) = r.spread(third, h);
                     for level in self.levels {
@@ -675,6 +871,7 @@ impl<T: Decide> Sweep<'_, T> {
     /// decided `Zero` stand for a critical value no reading certified, a
     /// `Zero` the gap cannot pass.
     fn floor_refusal(&self, r: Reading<T>, reach: T) -> Indeterminate {
+        if false { let w = reach / self.core.circle.radius(); let t = self.third(r, reach); eprintln!("DBG d={:?} g1={:?} g2={:?} w={w:?} third={t:?} levels={:?} spread={:?} least={:?}", r.d.value, r.g1.value, r.g2.value, self.levels, t.map(|t| r.spread(t, w)), t.map(|t| self.slope(r.swing(t, w).least_slope, r.d.magnitude()+reach))); }
         let (lower, upper) = r.apart(self.levels, reach);
         let bound = |m: T| decide_reported(self.rows.gap(), Margin::of(m), self.band);
         match (bound(lower), bound(upper)) {
@@ -702,6 +899,48 @@ impl<T: Decide> Sweep<'_, T> {
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
 pub(crate) fn critical_gap<T: Decide>(
+    core: Core<T>,
+    spine: Spine<T>,
+    radii: [T; 2],
+    rows: &GapRows,
+    band: Band,
+) -> Result<Gap<T>, Indeterminate> {
+    use std::any::Any;
+    use geom_core::Interval;
+    use geom_core::scalar_map::Included as _;
+    let t0 = std::time::Instant::now();
+    let out = if probe_mode() == 2
+        && let (Some(c), Some(s), Some(r)) = (
+            (&core as &dyn Any).downcast_ref::<Core<f64>>(),
+            (&spine as &dyn Any).downcast_ref::<Spine<f64>>(),
+            (&radii as &dyn Any).downcast_ref::<[f64; 2]>(),
+        ) {
+        let l = |l: &geom::Line<f64>| geom::Line { origin: l.origin.included::<Interval>(), dir: l.dir.included::<Interval>() };
+        let i = |x: f64| Interval::from_bounds(x, x);
+        let geom::Curve3::Circle(ci) = geom::Curve3::Circle(c.circle).included::<Interval>() else { unreachable!() };
+        let c2 = Core { circle: ci };
+        let s2 = match s {
+            Spine::Line(a) => Spine::Line(l(a)),
+            Spine::Circle { axis, radius } => Spine::Circle { axis: l(axis), radius: i(*radius) },
+            Spine::Cone { axis, cos, sin } => Spine::Cone { axis: l(axis), cos: i(*cos), sin: i(*sin) },
+        };
+        match critical_gap_at(c2, s2, r.map(i), rows, band) {
+            Ok(Gap::Transverse) => Ok(Gap::Transverse),
+            Ok(Gap::Tangent { margin, .. }) => Ok(Gap::Tangent { margin, at: core.circle.frame().origin() }),
+            Err(e) => Err(e),
+        }
+    } else {
+        critical_gap_at(core, spine, radii, rows, band)
+    };
+    if std::env::var_os("GAP_LOG").is_some() {
+        let k = match &out { Ok(Gap::Transverse) => "T".into(), Ok(Gap::Tangent { margin, .. }) => format!("Z {margin:?}"), Err(e) => format!("E {:?} {:?}", e.predicate, e.margin) };
+        eprintln!("GAPLOG {} {:?} us={} {}", T::NAME, std::mem::discriminant(&spine), t0.elapsed().as_micros(), k);
+    }
+    out
+}
+
+#[allow(clippy::disallowed_methods)]
+fn critical_gap_at<T: Decide>(
     core: Core<T>,
     spine: Spine<T>,
     [ra, rb]: [T; 2],
@@ -733,8 +972,7 @@ pub(crate) fn critical_gap<T: Decide>(
     let two = T::from_f64(2.0);
     let piece = T::tau() / T::from_f64(GAP_START as f64);
     let cells = (0..GAP_START).map(|k| {
-        let lo = piece * T::integer(k);
-        (lo, lo + piece)
+        (pt(piece * T::integer(k)), pt(piece * T::integer(k + 1)))
     });
     let mut spent = 0;
     let mut held: Option<Indeterminate> = None;
@@ -744,10 +982,38 @@ pub(crate) fn critical_gap<T: Decide>(
     // `Exhausted` cannot. The walk halves only while it has cells left, so
     // the reads that implies never bind first.
     let mut reads = Budget::implied_by_halvings(GAP_START, GAP_CELLS);
+    if probe_mode() == 3 {
+        let mut queue: std::collections::VecDeque<(T, T)> = cells.into_iter().collect();
+        while let Some((lo, hi)) = queue.pop_front() {
+            spent += 1;
+            let m = pt((lo + hi) / two);
+            let w = (hi - m).max(m - lo);
+            let mut open = None;
+            for &far in branches {
+                match sweep.cell(far, (lo, m, hi), w) {
+                    Cell::Clear => {}
+                    Cell::Tangent(gap) => return Ok(gap),
+                    Cell::Open(r) => { open.get_or_insert(r); }
+                }
+            }
+            let Some(r) = open else { continue };
+            let reach = core.circle.radius() * w;
+            if spent >= GAP_CELLS {
+                return Err(held.unwrap_or_else(|| sweep.floor_refusal(r, reach)));
+            }
+            if matches!(decide(rows.floor(), Margin::of(reach * T::from_f64(4.0)), band), Ok(Sign::Zero)) {
+                held.get_or_insert_with(|| sweep.floor_refusal(r, reach));
+                continue;
+            }
+            queue.push_back((lo, m));
+            queue.push_back((m, hi));
+        }
+        return held.map_or(Ok(Gap::Transverse), Err);
+    }
     let walked = bisect_within(cells, &mut reads, |(lo, hi)| {
         spent += 1;
-        let w = (hi - lo) / two;
-        let m = lo + w;
+        let m = pt((lo + hi) / two);
+        let w = (hi - m).max(m - lo);
         // The cell's branches, a ladder ([`climb`]) whose answer is the
         // first tangent branch, which names the gap (`Answering::First`);
         // a branch the cell leaves open is kept, and bisects the cell
@@ -800,6 +1066,10 @@ mod tests {
             g2: at(0.0, 0.0),
             reach: 1.0,
             kink: None,
+            pull: 1.0,
+            askew: None,
+            crossing: 1.0,
+            swing_by: None,
         }
     }
 
@@ -877,5 +1147,60 @@ mod tests {
         let (slope, d_hi) = reading().turning();
         assert_eq!(slope, 0.0, "a slope within its bound has no sign");
         assert!((d_hi - 1.1).abs() < 1e-15, "D at its most: {d_hi}");
+    }
+}
+
+/// PROBE entry: a pose from raw numbers. kind 0 line, 1 circle, 2 cone;
+/// `size` is the circle's radius or the cone's half-angle.
+#[allow(clippy::disallowed_methods, clippy::unwrap_used, missing_docs)]
+pub mod probe {
+    use super::*;
+    use geom_core::Tol;
+    #[derive(Clone, Copy, Debug)]
+    pub struct Pose { pub c: [f64; 3], pub a: [f64; 3], pub u: [f64; 3], pub big: f64, pub kind: u8, pub o: [f64; 3], pub d: [f64; 3], pub size: f64, pub radii: [f64; 2] }
+    fn p3(x: [f64; 3]) -> Point3<f64> { Point3::new(x[0], x[1], x[2]) }
+    fn v3(x: [f64; 3]) -> Vec3<f64> { Vec3::new(x[0], x[1], x[2]) }
+    fn build(q: &Pose) -> (Core<f64>, Spine<f64>) {
+        let frame = geom::Frame::new(p3(q.c), v3(q.a), v3(q.u));
+        let core = Core::of(&frame, geom::RingTorus::fixture(q.big, 0.5 * q.big, Tol::witness()).major());
+        let f = geom::Frame::new(p3(q.o), v3(q.d), v3(q.d).orthonormal_basis().0);
+        let axis = geom::Line { origin: p3(q.o), dir: f.axis_unit() };
+        (core, match q.kind { 0 => Spine::Line(axis), 1 => Spine::Circle { axis, radius: q.size },
+            _ => Spine::Cone { axis, cos: q.size.cos(), sin: q.size.sin() } })
+    }
+/// The pose lifted to `T` by `lift` (a coordinate, its index), and its verdict.
+    pub fn gap_at<T: Decide>(q: &Pose, eps: f64, mode: u8, lift: impl Fn(f64, usize) -> T) -> (char, f64) {
+        let l = |x: [f64; 3], k: usize| [lift(x[0], k), lift(x[1], k + 1), lift(x[2], k + 2)];
+        let pt = |x: [f64; 3], k| { let [a, b, c] = l(x, k); Point3::new(a, b, c) };
+        let vc = |x: [f64; 3], k| { let [a, b, c] = l(x, k); Vec3::new(a, b, c) };
+        // The directions stay constants; the places and sizes carry the lift.
+        let cst = |x: [f64; 3]| Vec3::new(T::from_f64(x[0]), T::from_f64(x[1]), T::from_f64(x[2]));
+        let _ = vc;
+        let frame = geom::Frame::new(pt(q.c, 0), cst(q.a), cst(q.u));
+        let big = lift(q.big, 6);
+        let core = Core::of(&frame, geom::RingTorus::fixture(big, big * T::from_f64(0.5), Tol::witness()).major());
+        let f = geom::Frame::new(pt(q.o, 3), cst(q.d), { let b = v3(q.d).orthonormal_basis().0; cst([b.x, b.y, b.z]) });
+        let axis = geom::Line { origin: pt(q.o, 3), dir: f.axis_unit() };
+        let spine = match q.kind { 0 => Spine::Line(axis), 1 => Spine::Circle { axis, radius: lift(q.size, 7) },
+            _ => { let t = T::from_f64(q.size); Spine::Cone { axis, cos: t.cos(), sin: t.sin() } } };
+        let rows = match q.kind { 0 => &crate::rows::CT_GAP, 1 => &crate::rows::TT_GAP, _ => &crate::rows::KT_GAP };
+        MODE.store(mode, std::sync::atomic::Ordering::Relaxed);
+        let t = std::time::Instant::now();
+        let out = critical_gap(core, spine, [lift(q.radii[0], 8), lift(q.radii[1], 9)], rows, Band::new(eps, 10.0 * eps).unwrap());
+        let us = t.elapsed().as_nanos() as f64 / 1e3;
+        (match out { Ok(Gap::Transverse) => 'T', Ok(Gap::Tangent { .. }) => 'Z', Err(_) => 'E' }, us)
+    }
+        pub fn read_at(q: &Pose, far: bool, phi: f64) -> [f64; 3] {
+        let (c, s) = build(q); let m = probe_mode(); MODE.store(1, std::sync::atomic::Ordering::Relaxed);
+        let r = read(c, s, far, phi); MODE.store(m, std::sync::atomic::Ordering::Relaxed); [r.d.value, r.g1.value, r.g2.value]
+    }
+    pub fn gap(q: &Pose, eps: f64, mode: u8) -> (char, f64, usize, f64) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let (c, s) = build(q); let band = Band::new(eps, 10.0 * eps).unwrap();
+        let rows = match q.kind { 0 => &crate::rows::CT_GAP, 1 => &crate::rows::TT_GAP, _ => &crate::rows::KT_GAP };
+        MODE.store(mode, Relaxed); CELLS.store(0, Relaxed); let t = std::time::Instant::now();
+        let out = critical_gap(c, s, q.radii, rows, band); let us = t.elapsed().as_nanos() as f64 / 1e3;
+        let (k, m) = match out { Ok(Gap::Transverse) => ('T', 0.0), Ok(Gap::Tangent { .. }) => ('Z', 0.0), Err(_) => ('E', 0.0) };
+        (k, us, CELLS.load(Relaxed), m)
     }
 }
