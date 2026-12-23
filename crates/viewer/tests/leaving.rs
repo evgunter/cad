@@ -121,6 +121,26 @@ fn a_change_the_folder_did_not_take_is_not_kept() {
     std::fs::remove_file(&dir).expect("removes");
 }
 
+/// **A folder that lost the history takes the next change**: the states
+/// this session never read are gone with it, and hold nothing up.
+#[test]
+fn a_folder_that_lost_the_history_keeps_the_next_change() {
+    let dir = common::tempdir("leaving-history-lost");
+    let (mut first, path, edit) = saved(&dir);
+    first.perform(edit(0.02));
+    first.perform(edit(0.03));
+    let mut session =
+        DocSession::inline(common::parametric_plate(Tol::witness()).0, Tol::witness());
+    session.perform(SessionOp::Open(path.clone()));
+    std::fs::remove_dir_all(dir.join(".pncad-store/history")).expect("removes");
+    session.look_at_the_file();
+    let outcome = session.perform(edit(0.04));
+    assert!(outcome.history.is_none(), "{:?}", outcome.history);
+    session.look_at_the_file();
+    assert_eq!(session.kept(), Kept::Folder);
+    assert!(comes_back(&session, &path));
+}
+
 /// **What the disk no longer holds is not kept**, though the session
 /// wrote it: the folder's history lost, the file lost, or another
 /// document or nothing readable in its place. Put back, it is kept again.
@@ -460,6 +480,57 @@ mod driven {
             std::fs::write(&path, &read).expect("writes");
         }
         assert_eq!(driver.session().path(), Some(path.as_path()));
+    }
+
+    /// **An Escape at a menu open beside the question closes the menu**,
+    /// and the question stands until the next one.
+    #[test]
+    fn escape_closes_a_menu_before_the_question() {
+        let mut driver = start(&common::tempdir("leaving-menu-escape"));
+        draw(&mut driver);
+        driver.close_window().expect("settles");
+        click(&mut driver, "Add");
+        shown(&driver, "New profile");
+        for menu in [true, false] {
+            driver
+                .key(egui::Key::Escape, egui::Modifiers::NONE)
+                .expect("pressed");
+            driver.settle().expect("settles");
+            assert_eq!(driver.shows("Unsaved work"), menu, "{}", driver.dump());
+            assert!(!driver.shows("New profile"), "{}", driver.dump());
+        }
+    }
+
+    /// **Another writer's save is found at New…**, with no save pressed
+    /// first, and by a Save pressed under the question, which stops
+    /// saying that Save keeps the work.
+    #[test]
+    fn another_writers_save_is_found_at_the_door_and_by_save() {
+        for under in [false, true] {
+            let dir = common::tempdir("leaving-found");
+            let (mut theirs, path, edit) = saved(&dir);
+            let mut driver = start(&dir);
+            driver.choose_to_open(path.clone()).expect("settles");
+            draw(&mut driver);
+            if under {
+                // A fork, so that the question is asked before their save.
+                click(&mut driver, "Undo");
+                click(&mut driver, "Add");
+                click(&mut driver, "New ring tube");
+                driver.close_window().expect("settles");
+                shown(&driver, "Save keeps them.");
+            }
+            theirs.perform(edit(0.05));
+            let outcome = theirs.perform(super::SessionOp::Save(path));
+            assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+            if under {
+                click(&mut driver, "Save");
+            } else {
+                create(&mut driver, "second");
+            }
+            shown(&driver, "Another writer has saved plate.pncad since");
+            assert!(!driver.dump().contains("Save keeps them."));
+        }
     }
 
     /// **An Escape held down at the question answers it alone**: its

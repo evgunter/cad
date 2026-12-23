@@ -282,6 +282,7 @@ mod driven {
         draw(&mut driver);
         driver.choose_to_open(bad).expect("settles");
         assert!(!driver.shows("Unsaved work"), "{}", driver.dump());
+        assert!(driver.dump().contains("header line"), "{}", driver.dump());
     }
 
     /// **The question stands over the document as it becomes**: undone
