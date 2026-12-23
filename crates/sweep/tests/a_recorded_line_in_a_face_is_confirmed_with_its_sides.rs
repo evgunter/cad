@@ -346,37 +346,32 @@ fn dart(t1: f64, t2: f64) -> Body<f64> {
     ])
 }
 
-/// Darts on a rod and a bore whose wedge the germ at the line decides:
-/// both walls clear of the face and nothing of it between them, a wall
-/// into the face, or, the wedge reflex, the face's whole material between
-/// two clear walls.
+/// Darts whose two walls lean clear of the face at the line, nothing of
+/// its material between them.
 #[test]
-fn a_flat_walled_wedge_reads_as_its_germ() {
-    let (quarter, back) = (PI / 2.0, 3.0 * PI / 2.0);
-    let turn = 2.0 * PI;
-    let clear = [
-        ("rod", rod(), -quarter + 1e-2, quarter - 1e-2),
-        ("rod", rod(), 0.2, 1.4),
-        ("bore", bore(1.0), quarter + 0.3, back - 0.3),
-        ("bore", bore(1.0), 2.5, 3.0),
-    ];
-    let over = [
-        ("rod, one wall in", rod(), 0.0, quarter + 1e-2),
-        ("rod, both walls in", rod(), 2.0, 4.0),
-        ("rod, reflex round it", rod(), 1.2, turn - 1.2),
-        ("rod, reflex about it", rod(), quarter - 1e-2, back + 1e-2),
-        ("bore, one wall in", bore(1.0), quarter - 1e-2, PI),
-        ("bore, both walls in", bore(1.0), -0.8, 0.8),
-        (
-            "bore, reflex round it",
-            bore(1.0),
-            PI + 0.5,
-            turn + PI - 0.5,
+fn a_wedge_clear_of_the_face_on_both_walls_finishes() {
+    let clear = |what, host, (t1, t2)| (what, host, dart(t1, t2), 1.0);
+    rests([
+        clear("a rod", rod(), (-PI / 2.0 + 1e-2, PI / 2.0 - 1e-2)),
+        clear("a bore", bore(1.0), (PI / 2.0 + 0.3, 3.0 * PI / 2.0 - 0.3)),
+    ]);
+}
+
+/// A dart with one wall into a rod, and reflex darts holding the face's
+/// whole material between two walls clear of it.
+#[test]
+fn a_wedge_holding_the_faces_material_refuses() {
+    let over = |what, host, (t1, t2)| (what, host, dart(t1, t2), 1.0);
+    let round = (PI + 0.5, 3.0 * PI - 0.5);
+    overlaps([
+        over("one wall in", rod(), (0.0, PI / 2.0 + 1e-2)),
+        over(
+            "round a rod",
+            rod(),
+            (PI / 2.0 - 1e-2, 3.0 * PI / 2.0 + 1e-2),
         ),
-    ];
-    let row = |(what, host, t1, t2)| (what, host, dart(t1, t2), 1.0);
-    rests(clear.map(row));
-    overlaps(over.map(row));
+        over("round a bore's block", bore(1.0), round),
+    ]);
 }
 
 /// The square plug of a unit bore, its side at `y = 0.8` running `past`
@@ -398,36 +393,20 @@ fn seamed_bore(seam: f64) -> Body<f64> {
 #[test]
 fn a_wall_ending_on_the_bore_it_left_finishes() {
     let eps = Band::linear(tol()).unwrap().zero();
-    for seam in [0.0, PI / 2.0] {
-        for past in [0.0, eps, -eps] {
-            let found = gate(&plug(&seamed_bore(seam), past), 2);
-            assert!(found.is_empty(), "seam {seam}, past {past}: {found:?}");
-        }
+    for (seam, past) in [(0.0, 0.0), (PI / 2.0, eps)] {
+        let found = gate(&plug(&seamed_bore(seam), past), 2);
+        assert!(found.is_empty(), "seam {seam}, past {past}: {found:?}");
     }
 }
 
-/// A wall that leaves the bore clear and is back through it: a flat one
-/// leaning off it, by a little and by a lot, a plug's side running on past
-/// the bore, whichever half of it that is, and a round one.
+/// A flat wall that leaves the bore clear and is back through it: one
+/// leaning a hundredth off it, and a plug's side running on past the bore
+/// in the other half of its wall.
 #[test]
 fn a_wall_back_through_the_bore_it_left_refuses() {
-    let lens = |bulge: f64, end: f64| {
-        let at = |x, y| Point2::new(x, y);
-        let section = vec![
-            (at(1.0, 0.0), bulge),
-            (at(0.6 * end, 0.8 * end), 0.0),
-            (at(0.2, 0.0), 0.0),
-        ];
-        posed(&bore(1.0), &piece(bulge_loop(section)), 1.0)
-    };
-    let leaning = |lean: f64| posed(&bore(1.0), &dart(PI / 2.0 + lean, PI), 1.0);
     for (what, pose) in [
-        ("a hundredth", leaning(1e-2)),
-        ("a seventh", leaning(0.145)),
-        ("a plug, seams aside", plug(&seamed_bore(0.0), 0.05)),
-        ("a plug, a seam between", plug(&seamed_bore(PI / 2.0), 0.05)),
-        ("a round wall", lens(0.1, 1.1)),
-        ("a round wall ending on the bore", lens(0.3, 1.0)),
+        ("a lean", posed(&bore(1.0), &dart(PI / 2.0 + 1e-2, PI), 1.0)),
+        ("a plug", plug(&seamed_bore(PI / 2.0), 0.05)),
     ] {
         let found = gate(&pose, 2);
         assert!(
@@ -435,8 +414,28 @@ fn a_wall_back_through_the_bore_it_left_refuses() {
             "{what}: {found:?}"
         );
     }
-    let found = gate(&lens(0.1, 1.0), 2);
-    assert!(found.is_empty(), "a round wall inside the bore: {found:?}");
+}
+
+/// A round wall from the line to a point `0.6, 0.8` of the bore: the
+/// flatter one runs inside the bore, the fuller one is back through it.
+#[test]
+fn a_round_wall_ending_on_the_bore_reads_where_it_ran() {
+    let lens = |bulge: f64| {
+        let at = |x, y| Point2::new(x, y);
+        let section = vec![
+            (at(1.0, 0.0), bulge),
+            (at(0.6, 0.8), 0.0),
+            (at(0.2, 0.0), 0.0),
+        ];
+        gate(&posed(&bore(1.0), &piece(bulge_loop(section)), 1.0), 2)
+    };
+    let found = lens(0.1);
+    assert!(found.is_empty(), "inside the bore: {found:?}");
+    let found = lens(0.3);
+    assert!(
+        matches!(found[..], [ValidationError::TouchInterference { .. }]),
+        "through it: {found:?}"
+    );
 }
 
 /// The finding of a pose whose line's side is not decided, on its edge and

@@ -5146,7 +5146,7 @@ mod runs_past_rows {
 
     /// The runs found and the refusals pushed of an edge of length one,
     /// `shares` its shared ends, unread within `blur` of its start.
-    fn past(shares: [bool; 2], blur: f64) -> (Vec<(f64, f64)>, Vec<(f64, f64)>) {
+    fn past(shares: [bool; 2], blur: f64) -> [Vec<(f64, f64)>; 2] {
         let band = Band::linear(Tol::witness()).unwrap();
         let read = |span: (f64, f64)| {
             if span.0 < blur {
@@ -5157,14 +5157,14 @@ mod runs_past_rows {
         };
         let mut errors = Vec::new();
         let runs = runs_past((1.0, shares), band, read, &mut errors);
-        (runs, errors)
+        [runs, errors]
     }
 
     #[test]
     fn a_shared_end_is_stepped_past_by_its_neighbourhood_and_no_more() {
         let wide = Band::linear(Tol::witness()).unwrap().escalate();
-        assert_eq!(past([true; 2], 0.0), (vec![(0.0, 1.0)], vec![]));
-        let (runs, errors) = past([true, false], wide);
+        assert_eq!(past([true; 2], 0.0), [vec![(0.0, 1.0)], vec![]]);
+        let [runs, errors] = past([true, false], wide);
         assert!(errors.is_empty(), "{errors:?}");
         let [(start, end)] = runs[..] else {
             panic!("one run: {runs:?}");
@@ -5177,7 +5177,7 @@ mod runs_past_rows {
     fn what_stays_unread_is_pushed_as_the_whole_edge_read_it() {
         let wide = Band::linear(Tol::witness()).unwrap().escalate();
         for (shares, blur) in [([false, true], wide), ([true; 2], 8.0 * wide)] {
-            assert_eq!(past(shares, blur), (vec![], vec![(0.0, 1.0)]));
+            assert_eq!(past(shares, blur), [vec![], vec![(0.0, 1.0)]]);
         }
     }
 }
