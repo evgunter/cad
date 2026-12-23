@@ -2075,3 +2075,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 ## 2026-12-23 12:51Z — 10086 is in review
 
 - **10086** (limb 2's bounds and the certificates' bound fields are `f64`, decided as bounds): head `7fb19a65dd0` is frozen and in review. Letter M, SINGLE, FULL, as logged at its dispatch. Its suites run on the same head meanwhile. Check 4's eight sites stay on the row, for a design question.
+
+## 2026-12-23 12:58Z — 10047 accepted; its follow-up is dispatched
+
+- **10047** (a spline face's split keeps its tangents): the lane's report is in, and 9,116 tests of `topo` and `geom-brep` pass on its head. The two run again here on its merge of today's main, which changed the Boolean's reclassification, and then it lands.
+- **`stored-beside-reads-a-huge-tangent-off-a-touch-at-a-dual-over-f64`** and **`other-arms-split-at-a-boundary-meeting-with-a-zero-tangent-at-a-dual-over-interval`** (both P1, M) are one unit, dispatched to the same lane: `scalar/a-stored-meeting-keeps-its-tangent`. Letter M, SINGLE, FULL: a wrong tangent is silent. The lane measures where the right tangent is still held, and says where it wants to keep it, before it builds.
