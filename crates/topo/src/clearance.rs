@@ -3490,7 +3490,9 @@ fn walk<T: Real, Q: Question<T>>(
         decisions_at_start: 0,
     };
     let mut deepest = 0;
+    let mut levels: Vec<usize> = Vec::new();
     while !frontier.is_empty() {
+        levels.push(frontier.len());
         // The whole-frontier budget check, the driver's own: every task
         // on it becomes at least one leaf, so when they cannot fit none
         // is started.
@@ -3499,6 +3501,7 @@ fn walk<T: Real, Q: Question<T>>(
             let stop = CellBudget::Pairs {
                 max_cell_pairs: budgets.max_cell_pairs,
             };
+            pend_dump("level", &levels, &frontier, wa, wb, &w.receipt);
             q.overflow(&mut w.receipt, frontier, stop);
             break;
         }
@@ -3515,6 +3518,7 @@ fn walk<T: Real, Q: Question<T>>(
                 let stop = CellBudget::Decisions {
                     max_decisions: budgets.max_decisions,
                 };
+                pend_dump("decisions", &levels, &held, wa, wb, &w.receipt);
                 q.overflow(&mut w.receipt, held, stop);
                 return (w.receipt, deepest);
             }
@@ -3528,6 +3532,10 @@ fn walk<T: Real, Q: Question<T>>(
             };
             deepest = deepest.max(task.pair.depth);
             if q.pair(&mut w, task, x, y).is_break() {
+                if w.receipt.refused > 0 {
+                    let held: Vec<Task> = core::iter::once(task).chain(tasks).chain(w.next.iter().copied()).collect();
+                    pend_dump("pair", &levels, &held, wa, wb, &w.receipt);
+                }
                 w.receipt.abandoned += w.left + w.next.len();
                 return (w.receipt, deepest);
             }
@@ -3539,6 +3547,46 @@ fn walk<T: Real, Q: Question<T>>(
         }
     }
     (w.receipt, deepest)
+}
+
+// MEASUREMENT ONLY: what a stopped walk still held, by face pair.
+fn pend_dump<T: Real>(
+    why: &str,
+    levels: &[usize],
+    held: &[Task],
+    wa: &[Window<'_, T>],
+    wb: &[Window<'_, T>],
+    receipt: &CellReceipt,
+) {
+    use std::io::Write as _;
+    let Some(path) = std::env::var_os("CAD_PEND_LOG") else { return };
+    let mut by: BTreeMap<(usize, usize), Vec<&Task>> = BTreeMap::new();
+    for t in held {
+        by.entry((t.i, t.j)).or_default().push(t);
+    }
+    let mut out = format!(
+        "== {} {} {why} levels={levels:?} receipt={receipt:?}\n",
+        std::env::var("NEXTEST_TEST_NAME").unwrap_or_default(),
+        core::any::type_name::<T>()
+    );
+    for ((i, j), ts) in by {
+        let (Some(x), Some(y)) = (wa.get(i), wb.get(j)) else { continue };
+        out.push_str(&format!(
+            "PAIR {:?} {:?} / {:?} {:?} held={} depth={}..{} windows u{:?} v{:?} / u{:?} v{:?}\n  A {:?}\n  B {:?}\n",
+            x.face, x.surface.kind(), y.face, y.surface.kind(), ts.len(),
+            ts.iter().map(|t| t.pair.depth).min().unwrap_or(0),
+            ts.iter().map(|t| t.pair.depth).max().unwrap_or(0),
+            x.u, x.v, y.u, y.v, x.surface, y.surface
+        ));
+        let step = (ts.len() / 60).max(1);
+        for t in ts.iter().step_by(step) {
+            let (a, b) = (&t.pair.a, &t.pair.b);
+            out.push_str(&format!("  T {:?} {:?} | {:?} {:?} d{}\n", a.u, a.v, b.u, b.v, t.pair.depth));
+        }
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = f.write_all(out.as_bytes());
+    }
 }
 
 /// **What a refusal of the lower bound does to the walk.**

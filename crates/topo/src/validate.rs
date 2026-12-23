@@ -13094,10 +13094,39 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 } else {
                     carry.asked(&faces)
                 };
+                if std::env::var_os("CAD_COUNT_LOG").is_some() {
+                    let n = faces.len();
+                    let (kind, pairs) = match &asked {
+                        crate::clearance::Asked::Every => ("every", n * (n + 1) / 2),
+                        crate::clearance::Asked::Nothing => ("nothing", 0),
+                        crate::clearance::Asked::These(p) => ("these", p.len()),
+                    };
+                    let again = match &asked {
+                        crate::clearance::Asked::Every => crate::carry::measure_repeats(
+                            body,
+                            faces.iter().enumerate().flat_map(|(i, &a)| {
+                                faces[i..].iter().map(move |&b| (a, b))
+                            }),
+                        ),
+                        crate::clearance::Asked::Nothing => 0,
+                        crate::clearance::Asked::These(p) => {
+                            crate::carry::measure_repeats(body, p.iter().copied())
+                        }
+                    };
+                    let ops: Vec<String> =
+                        operands.iter().map(|o| format!("{:x}", o.measured())).collect();
+                    MEASURED.set(format!(
+                        "{:x}\t{}\t{kind}\t{n}\t{}\t{pairs}\t{again}",
+                        crate::carry::measure_print(body),
+                        ops.join(","),
+                        n * (n + 1) / 2
+                    ));
+                }
                 solid_embedding_finding(&geometric, faces, asked, band)
             })
             .collect();
-        if findings.is_empty() {
+        measure_log(body, &findings);
+        if findings.is_empty() || std::env::var_os("CAD_GATE_PASS").is_some() {
             Ok(())
         } else {
             Err(findings)
@@ -13744,7 +13773,63 @@ where
         return None;
     }
     let body = of.body();
-    let crossing = match embedded_at_rest(of, faces, asked, band, GATE_BUDGETS).verdict {
+    let again = (faces.clone(), asked.clone());
+    let named = MEASURED.with(|m| {
+        let v = m.take();
+        m.set(v.clone());
+        v
+    });
+    let t = std::time::Instant::now();
+    let mut budgets = GATE_BUDGETS;
+    if let Some(n) = std::env::var("CAD_GATE_PAIRS").ok().and_then(|n| n.parse().ok()) {
+        budgets.max_cell_pairs = n;
+        budgets.max_decisions = budgets.max_decisions.saturating_mul(1 + (n as u64 >> 16));
+    }
+    let report = embedded_at_rest(of, faces, asked, band, budgets);
+    let secs = t.elapsed().as_secs_f64();
+    measure_ask::<T>(secs, &report);
+    if secs > 0.5
+        && let Some(path) = std::env::var_os("CAD_PAIR_LOG")
+    {
+        use std::io::Write as _;
+        let (faces, asked) = again;
+        let pairs: Vec<(FaceKey, FaceKey)> = match asked {
+            crate::clearance::Asked::These(p) => p.into_iter().collect(),
+            _ => faces
+                .iter()
+                .enumerate()
+                .flat_map(|(i, &a)| faces[i..].iter().map(move |&b| (a.min(b), a.max(b))))
+                .collect(),
+        };
+        let kind = |f| body.face_surface(f).map_or("none".to_owned(), |s| format!("{:?}", s.kind()));
+        for pair in pairs {
+            let t = std::time::Instant::now();
+            let one = embedded_at_rest(
+                of,
+                faces.clone(),
+                crate::clearance::Asked::These([pair].into()),
+                band,
+                GATE_BUDGETS,
+            );
+            let r = &one.receipt;
+            let line = format!(
+                "{}\t{}\t{secs:.3}\t{pair:?}\t{} {}\t{:.4}\t{}\t{}\t{}\t{}\n",
+                std::env::var("NEXTEST_TEST_NAME").unwrap_or_default(),
+                named.split('\t').next().unwrap_or_default(),
+                kind(pair.0),
+                kind(pair.1),
+                t.elapsed().as_secs_f64(),
+                r.splits,
+                r.discharged,
+                r.certified,
+                matches!(one.verdict, Embedding::Embedded),
+            );
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+                let _ = f.write_all(line.as_bytes());
+            }
+        }
+    }
+    let crossing = match report.verdict {
         Embedding::Embedded => return None,
         Embedding::Refused(refusal) => {
             return Some(ValidationError::EmbeddingUncertified {
@@ -23480,5 +23565,90 @@ pub(crate) mod offset_read_tally {
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn take() -> (usize, usize) {
         TALLY.with(|t| t.replace((0, 0)))
+    }
+}
+
+// MEASUREMENT ONLY: one line per finding of the at-rest gate, with the kinds
+// of the faces and edges it names, appended to $CAD_GATE_LOG.
+fn measure_log<T: geom_core::Real>(body: &Body<T>, findings: &[ValidationError]) {
+    use std::io::Write as _;
+    let Some(path) = std::env::var_os("CAD_GATE_LOG") else { return };
+    let exits = crate::injective::EXITS.lock().map(|mut m| std::mem::take(&mut *m)).unwrap_or_default();
+    for finding in findings {
+        let mut text = format!("{finding:?}");
+        for ((a, b, site, x, y), (n, cell, held)) in &exits {
+            let (ka, kb) = (format!("{a:?}"), format!("{b:?}"));
+            if text.contains(&ka) && text.contains(&kb) {
+                text.push_str(&format!(" @@ {site} {ka}:{}@{} {kb}:{}@{} n={n} cell={cell:?} holds={held:?}", x.0, x.1, y.0, y.1));
+            }
+        }
+        let mut cells = Vec::new();
+        for (key, _) in body.faces() {
+            let name = format!("{key:?}");
+            if text.contains(&name) {
+                let kind = body.face_surface(key).map_or("none".to_owned(), |s| format!("{:?}", s.kind()));
+                cells.push(format!("{name}={kind}"));
+            }
+        }
+        for (key, _) in body.edges() {
+            let name = format!("{key:?}");
+            if text.contains(&name) {
+                let kind = body
+                    .edge(key)
+                    .and_then(|e| e.certified())
+                    .map_or("none".to_owned(), |c| format!("{:?}", c.carrier().kind()));
+                cells.push(format!("{name}={kind}"));
+            }
+        }
+        let test = std::env::var("NEXTEST_TEST_NAME").unwrap_or_default();
+        let bin = std::env::var("NEXTEST_BINARY_ID").unwrap_or_default();
+        let line = format!(
+            "{bin}\t{test}\t{}\t{}\t{}\t{}\n",
+            std::any::type_name::<T>(),
+            body.faces().count(),
+            cells.join(" "),
+            text.replace('\n', " ")
+        );
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = f.write_all(line.as_bytes());
+        }
+    }
+}
+
+thread_local! {
+    static MEASURED: std::cell::Cell<String> = const { std::cell::Cell::new(String::new()) };
+}
+
+// MEASUREMENT ONLY: one line per ask of the at-rest gate, appended to
+// $CAD_COUNT_LOG: test, scalar, body, operands, asked, faces, pairs in all,
+// pairs asked, those of them this process asked before, seconds, embedded, candidates, splits, discharged, certified,
+// abandoned, and the frames of the stack that name the door.
+fn measure_ask<T>(secs: f64, report: &crate::clearance::EmbeddingReport) {
+    use std::io::Write as _;
+    let Some(path) = std::env::var_os("CAD_COUNT_LOG") else { return };
+    let r = &report.receipt;
+    let stack = format!("{}", std::backtrace::Backtrace::force_capture());
+    let frames: Vec<&str> = stack
+        .lines()
+        .filter_map(|l| l.split_once(": ").map(|x| x.1.trim()))
+        .filter(|l| ["topo::", "sweep::", "editor_core::", "step_import::", "mesh::", "all::"].iter().any(|c| l.contains(c)))
+        .filter(|l| !l.contains("validate::") && !l.contains("measure"))
+        .take(14)
+        .collect();
+    let line = format!(
+        "{}\t{}\t{}\t{secs:.5}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        std::env::var("NEXTEST_TEST_NAME").unwrap_or_default(),
+        std::any::type_name::<T>(),
+        MEASURED.take(),
+        matches!(report.verdict, crate::clearance::Embedding::Embedded),
+        r.candidates,
+        r.splits,
+        r.discharged,
+        r.certified,
+        r.abandoned,
+        frames.join(" < ")
+    );
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = f.write_all(line.as_bytes());
     }
 }

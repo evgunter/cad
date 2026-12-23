@@ -33,7 +33,7 @@
 //! of its source ([`FinishedOperand::image_of`]): its faces are compared
 //! by key and boundary keys, the shape up to isometry keeping the verdict.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use geom_core::Real;
@@ -54,6 +54,65 @@ pub struct FinishedOperand<T: Real> {
     image: bool,
 }
 
+// MEASUREMENT ONLY: a face by its surface, sense, loops, and each slot's
+// point and edge carrier, in walk order; bit for bit, by value, no key.
+fn measure_face<T: Real>(body: &Body<T>, face: FaceKey, b: &Boundary) -> u64 {
+    use core::hash::{Hash as _, Hasher as _};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    format!("{:?}", body.face_surface(face)).hash(&mut h);
+    (b.sense, &b.loops).hash(&mut h);
+    for slot in &b.slots {
+        if let Some(v) = body.get_vertex(slot.vertex) {
+            format!("{:?}", body.point_of(slot.vertex, v)).hash(&mut h);
+        }
+        if let Some(c) = slot.edge.and_then(|e| body.edge(e)).and_then(|e| e.certified()) {
+            format!("{:?}", c.carrier()).hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
+fn measure_faces<T: Real>(body: &Body<T>) -> BTreeMap<FaceKey, (u64, Boundary)> {
+    body.faces()
+        .filter_map(|(k, _)| {
+            let b = boundary_of(body, k)?;
+            Some((k, (measure_face(body, k, &b), b)))
+        })
+        .collect()
+}
+
+// MEASUREMENT ONLY: a body by its faces' prints.
+pub(crate) fn measure_print<T: Real>(body: &Body<T>) -> u64 {
+    use core::hash::{Hash as _, Hasher as _};
+    let mut prints: Vec<u64> = measure_faces(body).values().map(|f| f.0).collect();
+    prints.sort_unstable();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (core::any::type_name::<T>(), prints).hash(&mut h);
+    h.finish()
+}
+
+// MEASUREMENT ONLY: of `pairs`, how many this process has met before: the
+// two faces' prints and how their boundaries share.
+pub(crate) fn measure_repeats<T: Real>(
+    body: &Body<T>,
+    pairs: impl Iterator<Item = (FaceKey, FaceKey)>,
+) -> usize {
+    use core::hash::{Hash as _, Hasher as _};
+    static SEEN: std::sync::Mutex<BTreeSet<u64>> = std::sync::Mutex::new(BTreeSet::new());
+    let faces = measure_faces(body);
+    let mut again = 0;
+    for (a, b) in pairs {
+        let (Some(x), Some(y)) = (faces.get(&a), faces.get(&b)) else { continue };
+        let (x, y) = if x.0 <= y.0 { (x, y) } else { (y, x) };
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (core::any::type_name::<T>(), a == b, x.0, y.0, shares(&x.1.slots, &y.1.slots)).hash(&mut h);
+        if let Ok(mut seen) = SEEN.lock() {
+            again += usize::from(!seen.insert(h.finish()));
+        }
+    }
+    again
+}
+
 impl<T: Real> core::fmt::Debug for FinishedOperand<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("FinishedOperand")
@@ -64,6 +123,11 @@ impl<T: Real> core::fmt::Debug for FinishedOperand<T> {
 }
 
 impl<T: Real> FinishedOperand<T> {
+    // MEASUREMENT ONLY.
+    pub(crate) fn measured(&self) -> u64 {
+        measure_print(&self.body)
+    }
+
     /// A finished body and tier 3's facts on it.
     pub(crate) fn of(body: Arc<Body<T>>, facts: Arc<Tier3Facts<T>>) -> Self {
         Self {
