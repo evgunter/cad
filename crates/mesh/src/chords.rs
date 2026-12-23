@@ -412,16 +412,16 @@ fn rational_carrier_m_bound(
     }
     let bound =
         geom_core::scalar_map::Included::included::<geom_core::Interval>(n).accel_upper_bound();
-    if bound.is_certified() && bound.hi().is_finite() {
-        Ok(bound.hi())
-    } else {
-        Err(TessellateError::UnsupportedCurve {
+    bound
+        .ends()
+        .map(geom_core::Ends::hi)
+        .filter(|hi| hi.is_finite())
+        .ok_or(TessellateError::UnsupportedCurve {
             edge: ek,
             note: "rational B-spline carrier whose second-derivative bound does not certify: \
                    at high degree a wide weight spread lets the weight power reach zero \
                    within its rounding — outside the certified chord inventory",
         })
-    }
 }
 
 /// **The one chord rule.** Each chord's image, on each side of the edge

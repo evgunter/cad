@@ -1047,6 +1047,7 @@ fn a_boss_is_authored_on_a_picked_face() {
         &mut session,
         SessionOp::AddBoolean {
             spec: viewer::session::BooleanSpec::Union(vec![block.into(), boss.into()]),
+            relates: Vec::new(),
         },
     );
     let v = body_volume(&mut session, union, tol);

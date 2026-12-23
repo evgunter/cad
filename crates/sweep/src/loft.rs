@@ -598,15 +598,21 @@ impl fmt::Display for LoopSegment {
 struct SlabPair(usize);
 
 impl SlabPair {
-    /// The slab's far section.
-    fn far(&self) -> usize {
-        self.0 + 1
+    /// The slab's near section, as a sentence numbers it
+    /// ([`geom_core::ordinal`]).
+    fn near(&self) -> u128 {
+        geom_core::ordinal(self.0)
+    }
+
+    /// The slab's far section, as a sentence numbers it.
+    fn far(&self) -> u128 {
+        self.near() + 1
     }
 }
 
 impl fmt::Display for SlabPair {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "sections {} and {}", self.0, self.far())
+        write!(f, "sections {} and {}", self.near(), self.far())
     }
 }
 
@@ -639,20 +645,23 @@ impl LoftError {
             ),
             Self::SectionRim { section } => write!(
                 f,
-                "loft section {section}'s arc rim was not shown to have an image on the \
+                "loft section {}'s arc rim was not shown to have an image on the \
                  degree-1 wall below it, though the wall is one rational-quadratic span along \
                  it. Recourse: loft at \
-                 v-degree 2 or more, whose walls span every section, so the section is no rim"
+                 v-degree 2 or more, whose walls span every section, so the section is no rim",
+                geom_core::ordinal(*section)
             ),
             Self::SectionNotFinite { section } => write!(
                 f,
-                "section {section} holds a value that is not finite, so it has no locus to \
-                 loft. Recourse: give the section finite values"
+                "section {} holds a value that is not finite, so it has no locus to \
+                 loft. Recourse: give the section finite values",
+                geom_core::ordinal(*section)
             ),
             Self::PlacementNotFinite { section } => write!(
                 f,
-                "section {section}'s placement is not finite, so the section has no place in \
-                 space. Recourse: give the placement finite values"
+                "section {}'s placement is not finite, so the section has no place in \
+                 space. Recourse: give the placement finite values",
+                geom_core::ordinal(*section)
             ),
             Self::ReversedStacking { slab } => write!(
                 f,
@@ -660,7 +669,8 @@ impl LoftError {
                  guess its direction. Recourse: reorder the sections so they stack \
                  forward; this is the first reversed pair, and a wholly reversed list \
                  lofts the same solid once reversed",
-                SlabPair(*slab)
+                SlabPair(*slab),
+                slab = SlabPair(*slab).near()
             ),
             Self::DegenerateStacking { slab } => write!(
                 f,
@@ -670,6 +680,7 @@ impl LoftError {
                  so the loft has no direction. Recourse: move section {far} along section \
                  {slab}'s normal",
                 SlabPair(*slab),
+                slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
             ),
             Self::PinnedCorner {
@@ -685,6 +696,7 @@ impl LoftError {
                  v-degree 1",
                 SlabPair(*slab),
                 SlabPair(*moving),
+                slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
             ),
             Self::CornerEscalated {
@@ -737,6 +749,7 @@ impl LoftError {
                     1 => " off the pinned corner they share",
                     _ => " off the pinned corners they share",
                 },
+                slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
             ),
             Self::ClearanceUndecided {
@@ -751,6 +764,7 @@ impl LoftError {
                         "whether loft section {slab}'s {} and section {far}'s {} are apart",
                         segments[0],
                         segments[1],
+                        slab = SlabPair(*slab).near(),
                         far = SlabPair(*slab).far()
                     ),
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
@@ -768,6 +782,7 @@ impl LoftError {
                  the sections; moving section {far} slightly may avoid it",
                 segments[0],
                 segments[1],
+                slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
             ),
             Self::FarSectionNotForward { slab } => write!(
@@ -775,6 +790,7 @@ impl LoftError {
                 "loft section {far}'s plane does not face along the stack from section \
                  {slab}. Recourse: author section {far} on a plane facing along the stack \
                  with the others",
+                slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
             ),
             Self::FarStackingEscalated { slab, source } => write!(
@@ -784,6 +800,7 @@ impl LoftError {
                     format_args!(
                         "whether loft section {far}'s plane faces along the stack from \
                          section {slab}",
+                        slab = SlabPair(*slab).near(),
                         far = SlabPair(*slab).far()
                     ),
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
@@ -2208,9 +2225,9 @@ mod undecided_tests {
     #[test]
     fn a_stacking_escalation_ends_in_its_lengths_tolerance() {
         use crate::swept::undecided_fixtures::{SIZED, expected, readings};
-        let near = expected("whether loft sections 1 and 2 stack forward", SIZED);
+        let near = expected("whether loft sections 2 and 3 stack forward", SIZED);
         let far = expected(
-            "whether loft section 2's plane faces along the stack from section 1",
+            "whether loft section 3's plane faces along the stack from section 2",
             SIZED,
         );
         for ((source, near), far) in readings("loft_stacking").into_iter().zip(near).zip(far) {
@@ -2234,11 +2251,11 @@ mod undecided_tests {
     fn a_corner_or_clearance_escalation_ends_in_its_lengths_tolerance() {
         use crate::swept::undecided_fixtures::{SIZED, expected, readings};
         let corner = expected(
-            "whether loft sections 1 and 2 hold corner 3 of loop 0 at one point",
+            "whether loft sections 2 and 3 hold corner 3 of loop 0 at one point",
             SIZED,
         );
         let apart = expected(
-            "whether loft section 1's segment 2 of loop 0 and section 2's segment 0 of loop 1 \
+            "whether loft section 2's segment 2 of loop 0 and section 3's segment 0 of loop 1 \
              are apart",
             SIZED,
         );
