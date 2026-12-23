@@ -2439,7 +2439,7 @@ impl ViewerBehavior<'_> {
         let into = tool.target().map_or_else(String::new, |target| {
             crate::placement::said_target(doc, target)
         });
-        let read = crate::placement::said_target(doc, &PlaceTarget::space(space));
+        let read = crate::spaces::Stands::at(doc, space).name();
         let theme = &self.theme;
         let key = |part: &'static str| ("off target", key.clone(), part);
         // The sentence wraps to the pane; its button stands under it, so

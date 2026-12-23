@@ -3066,9 +3066,9 @@ pub(crate) fn said_left(
         .collect();
     (!left.is_empty()).then(|| {
         format!(
-            "leaves {} in {}",
+            "leaves {} {}",
             said_few(left, "body", "bodies"),
-            said_target(after, &PlaceTarget::space(space))
+            crate::tree::said_in(after, &crate::spaces::Stands::at(after, space).within())
         )
     })
 }

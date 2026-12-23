@@ -565,7 +565,7 @@ mod driven {
         no_button(
             &mut driver,
             "Place 2 has 1 constraint of its own reading",
-            &["into: the space of Extrude 1"],
+            &["into: the space of Extrude 1, not the world"],
         );
     }
 
@@ -582,7 +582,7 @@ mod driven {
         no_button(
             &mut driver,
             "Place 2 reads Place 1 in the space it stands in",
-            &["into: the space of Extrude 2"],
+            &["into: the space of Extrude 2, not the world"],
         );
     }
 
