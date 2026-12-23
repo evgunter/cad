@@ -2121,20 +2121,21 @@ fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
 }
 
 /// **Row: tier 3 keeps which ends a crease closes at.** On the top piece
-/// of `A ∖ B`, two equal cylinders with meeting axes, every arc of the
-/// walls' ellipses runs between the nodes `(±r, 0, 0)`, where the walls are
-/// tangent: each closes at both ends, at order one. No other edge closes at
-/// an end, those that meet no node among them. Red if an end is not kept,
-/// or is kept of an edge that does not close there.
+/// of `A ∖ B`, two equal cylinders with meeting axes, the walls are tangent
+/// at the nodes `(±r, 0, 0)`. One arc of their ellipses runs from node to
+/// node and closes at both ends, at order one; the other ellipse's is split
+/// midway, so of its two arcs one closes at its start alone and one at its
+/// end. The rim and the seam close at neither. Red if an end is not kept, is
+/// kept of an edge that does not close there, or is taken for the other.
 #[test]
 fn tier_3_keeps_the_ends_a_crease_closes_at() {
     use geom_brep::contact::{CloseOrder, CreaseCloses};
     let tol = Tol::witness();
     let r = 1.0;
-    let body = crate::node_lens::node_lens(r, 0.0, 0.0);
+    let body = crate::node_lens::node_lens(r, core::f64::consts::FRAC_PI_2, 0.0);
     let geometric = crate::geometric(&body, tol).expect("the piece passes tier 3");
     let facts = geometric.facts();
-    let mut closing = 0;
+    let mut closing = Vec::new();
     for (key, edge) in body.edges() {
         let at_node = |he| {
             let v = body.get_half_edge(he).unwrap().start;
@@ -2151,9 +2152,20 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
             end: end(edge.he_minus),
         };
         assert_eq!(facts.closes(key), want, "{key:?}");
-        closing += usize::from(want != CreaseCloses::default());
+        closing.push((want.start.is_some(), want.end.is_some()));
     }
-    assert!(closing > 0, "the piece has arcs at its nodes");
+    closing.sort_unstable();
+    assert_eq!(
+        closing,
+        [
+            (false, false),
+            (false, false),
+            (false, true),
+            (true, false),
+            (true, true)
+        ],
+        "the rim, the seam and the three arcs"
+    );
 }
 
 /// **Row: a horn whose arcs curve alike within the band refuses typed,

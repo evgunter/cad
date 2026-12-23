@@ -830,12 +830,11 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// the carrier admit ([`crate::contact::contact_over`]), chosen by the
     /// geometry and never by that class, and where neither reaches, a
     /// crease's turn bound ([`Self::covers`]). `Ok(Some(crossed))`
-    /// is a crossing the identity proved, with its sign in the faces' chart
-    /// normals and the carrier's direction and the ends it closes at, for the
-    /// caller to set against
-    /// its stations'; `Ok(None)` the stations' class proved over the walk
-    /// with nothing more to compare (a touch, or a crease the bound
-    /// carried). A crease whose sine closes at an end of the walk is read
+    /// is a crossing the identity proved: its sign in the faces' chart
+    /// normals and the carrier's direction, for the caller to set against
+    /// its stations', and the ends it closes at. `Ok(None)` is the stations'
+    /// class proved over the walk with nothing more to compare (a touch, or a
+    /// crease the bound carried). A crease whose sine closes at an end of the walk is read
     /// one order down there ([`crate::contact::decide_cover`]) and is the
     /// edge's crease: whether its faces close flat or folded at that
     /// vertex is the vertex's to read.
