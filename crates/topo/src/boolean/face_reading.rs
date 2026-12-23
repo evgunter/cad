@@ -448,6 +448,15 @@ enum OnTheTrim<T: Real> {
     Unread(TrimWhy),
 }
 
+/// A point of a crossing's span on a face's boundary: its parameter, the
+/// point, the cell it is placed on, and the member it was found on.
+struct OnMember<T: Real> {
+    t: T,
+    p: Point3<T>,
+    placed: super::reduce::Placed,
+    met: MetMember<T>,
+}
+
 /// **The boundary member of `face` the crossing `stored` is one meeting
 /// with** (`geom-core`'s README, DL5.2): one the span comes within the band
 /// of, at a point of the crossing's own stretch, which is the part of the
@@ -522,7 +531,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             .map(|on| on.map(|(at, margin)| Placed::At(at, Some(margin))))
             .map_err(|e| super::reduce::esc(e, face_is, face))
     };
-    let mut places: Vec<(T, Point3<T>, Placed, MetMember<T>)> = Vec::new();
+    let mut places: Vec<OnMember<T>> = Vec::new();
     let mut stretch = None;
     for m in located.meetings() {
         let Hit::On { t, .. } = m.on_span else {
@@ -538,7 +547,12 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         }
         let p = span.carrier().eval(t);
         match on_member(p)? {
-            Some(placed) => places.push((t, p, placed, MetMember::of(&boundary, m.on_boundary))),
+            Some(placed) => places.push(OnMember {
+                t,
+                p,
+                placed,
+                met: MetMember::of(&boundary, m.on_boundary),
+            }),
             None => return Err(super::reduce::disagree()),
         }
     }
@@ -568,14 +582,19 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
                 Between::Undecided(diag) => {
                     stretch.get_or_insert(diag);
                 }
-                Between::Stays => places.push((t, p, placed, MetMember::on(member, u))),
+                Between::Stays => places.push(OnMember {
+                    t,
+                    p,
+                    placed,
+                    met: MetMember::on(member, u),
+                }),
             }
         }
     }
-    let apart = |(i, a): (usize, &(T, Point3<T>, Placed, MetMember<T>))| {
+    let apart = |(i, a): (usize, &OnMember<T>)| {
         places[..i]
             .iter()
-            .any(|b| gap_clears((a.1 - b.1).norm(), T::zero(), band))
+            .any(|b| gap_clears((a.p - b.p).norm(), T::zero(), band))
     };
     if places.iter().enumerate().any(apart) {
         return Ok(OnTheTrim::Unread(TrimWhy::Unread(TrimUnread::TwoPlaces)));
@@ -585,7 +604,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             diag.map_or(TrimWhy::Unread(TrimUnread::Stretch), TrimWhy::InBand),
         ));
     }
-    if let Some((t, _, placed, met)) = places.into_iter().next() {
+    if let Some(OnMember { t, placed, met, .. }) = places.into_iter().next() {
         // The body stores this parameter, so it leaves with the tangent of
         // the meeting it is: a search's own iterate has none at a dual over
         // an enclosure.

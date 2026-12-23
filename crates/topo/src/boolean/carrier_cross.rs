@@ -267,7 +267,10 @@ pub(super) enum HeldBoundary<T: geom_core::Real> {
 /// meeting lies inside, else dropped, and the split reads the point on
 /// the edge's carrier itself. A meeting at a vertex holds none, and
 /// splits no boundary edge.
-fn held_on<T: geom_core::Real>(at: FaceContainment, met: MetMember<T>) -> Option<Held<T>> {
+pub(super) fn held_on<T: geom_core::Real>(
+    at: FaceContainment,
+    met: MetMember<T>,
+) -> Option<Held<T>> {
     match (at, met) {
         (FaceContainment::OnEdge(ey), MetMember::Edge(h)) if h.edge == ey => Some(h),
         _ => None,
