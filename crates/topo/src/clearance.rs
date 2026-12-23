@@ -10164,7 +10164,7 @@ fn asked_at_stall<
 fn swept_at_stall<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 >(
-    windows: &Windows<'_, T>,
+    asked: &Windows<'_, T>,
     band: Band,
     budgets: Budgets,
     at_stall: AtStall,
@@ -10175,7 +10175,7 @@ fn swept_at_stall<
         band,
         budgets,
     };
-    let report = lane.sweep_at(&sweep, at_stall, windows, windows, true, |candidate| {
+    let report = lane.sweep_at(&sweep, at_stall, asked, asked, true, |candidate| {
         let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
         let (la, lb) = lane.on_face_stations(candidate);
         let mut pairs: Vec<([(f64, f64); 2], Interval)> = la
