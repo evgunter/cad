@@ -178,7 +178,7 @@ fn the_bored_dome_equator_fillets_at_three_radii() {
             .unwrap_or_else(|e| panic!("tier 3 at r = {r}, got {e:?}"));
         assert_eq!(out.band_faces.len(), 1);
         let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
@@ -238,7 +238,7 @@ fn both_zone_rims_fillet_sequentially_and_match_the_closed_form() {
         "each annulus band adds one vertex, two edges, one face"
     );
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&second.body), tol()),
+        &second.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -287,7 +287,7 @@ fn both_zone_rims_in_one_call_match_the_sequential_composition() {
     validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
     assert_eq!(one.band_faces.len(), 2, "one band per rim");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&one.body), tol()),
+        &one.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -304,12 +304,7 @@ fn both_zone_rims_in_one_call_match_the_sequential_composition() {
             tol(),
         )
         .expect("the second sequential call");
-        topo::test_support::pinned_volume(
-            "mass properties",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&b.body), tol()),
-            tol(),
-        )
-        .volume
+        topo::test_support::pinned_volume("mass properties", &b.body, tol()).volume
     };
     let (v_lo_hi, v_hi_lo) = (seq(SPHERE_LO, SPHERE_HI), seq(SPHERE_HI, SPHERE_LO));
     assert!(

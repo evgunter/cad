@@ -113,10 +113,12 @@ fn rounding_volume() -> f64 {
 /// `V = ∫₀² (4 + 2d) dz = 8 + (3/4)·(4/3) = 9`.
 const LOFT_PRISM_VOLUME: f64 = 9.0;
 
-fn props(b: &Body<f64>) -> topo::props::MassProperties<f64> {
+fn props(
+    b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> topo::props::MassProperties<f64> {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
+        &topo::test_support::finished("the measured body", b.clone(), Tol::witness()),
         Tol::witness(),
     )
 }

@@ -118,11 +118,7 @@ fn hollow_elbow_is_valid_with_pappus_mass_properties() {
     let a_expect = theta * R * 2.0 * PI * (OUTER + INNER) + 2.0 * area;
 
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&t.body),
-            Tol::witness(),
-        ),
+        &t.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -147,11 +143,7 @@ fn hollow_elbow_is_valid_with_pappus_mass_properties() {
     )
     .expect("the solid elbow builds");
     let solid_props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&solid.body),
-            Tol::witness(),
-        ),
+        &solid.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -193,11 +185,7 @@ fn hollow_torus_carries_its_cavity() {
 
     // Torus closed forms: V = 2π²R(ro² − ri²), A = 4π²R(ro + ri).
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&t.body),
-            Tol::witness(),
-        ),
+        &t.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -416,28 +404,12 @@ fn hollow_wall_and_shared_refusal_doors() {
         "the normalized axis builds the same hollow torus"
     );
     assert_eq!(
-        topo::test_support::pinned_volume(
-            "mass properties",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&scaled.body),
-                Tol::witness()
-            ),
-            Tol::witness()
-        )
-        .volume
-        .to_bits(),
-        topo::test_support::pinned_volume(
-            "mass properties",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&unit.body),
-                Tol::witness()
-            ),
-            Tol::witness()
-        )
-        .volume
-        .to_bits(),
+        topo::test_support::pinned_volume("mass properties", &scaled.body, Tol::witness())
+            .volume
+            .to_bits(),
+        topo::test_support::pinned_volume("mass properties", &unit.body, Tol::witness())
+            .volume
+            .to_bits(),
         "the normalized axis builds it bit for bit"
     );
     assert!(matches!(

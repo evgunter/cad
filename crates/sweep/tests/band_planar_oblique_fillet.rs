@@ -312,7 +312,7 @@ fn the_oblique_fillet_carves_at_the_certified_scalar() {
         topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
             .expect("interval props"),
         topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )

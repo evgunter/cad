@@ -46,13 +46,9 @@ fn ball(r: f64, y: f64) -> AtRestBody<f64> {
 /// against `expected` through the kernel's mass properties — exact on
 /// closed-form faces, so the slack is rounding's and a wrong body (a
 /// lens counted twice, a cap dropped) misses by orders of magnitude.
-fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
-    let m = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-3,
-        Tol::witness(),
-    )
-    .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
+fn assert_body(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
+    let m = mesh::tessellate(body, 1e-3, Tol::witness())
+        .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&m),
         Ok(()),
@@ -63,7 +59,7 @@ fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
 }
 
 /// [`assert_body`] short of the mesh.
-fn assert_solid(label: &str, body: &Body<f64>, expected: f64) {
+fn assert_solid(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
     assert_eq!(topo::validate(body), Ok(()), "{label}: validate");
     assert_eq!(
         topo::validate_closed(body),
@@ -76,7 +72,7 @@ fn assert_solid(label: &str, body: &Body<f64>, expected: f64) {
         "{label}: validate_geometric"
     );
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

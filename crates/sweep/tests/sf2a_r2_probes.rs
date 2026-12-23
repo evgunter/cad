@@ -261,12 +261,8 @@ fn r2a_bevel_kite_triangle_walls_in_closed_form() {
                 )
             })
             .body;
-        let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-            tol,
-            topo::test_support::pinned_resolution(tol),
-        )
-        .expect("props");
+        let props = topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))
+            .expect("props");
         let want = shoelace(&pts) * h - shoelace(&inset(&pts, t)) * (h - 2.0 * t);
         println!("[r2a] {what}: wall {} want {want}", props.enclosure.volume);
         assert!(
@@ -451,12 +447,7 @@ fn r2a_one_curved_face_among_oblique_planes_takes_the_axial_door() {
     })
     .body;
     assert_eq!(topo::validate_geometric(&hollow, tol), Ok(()), "tier 3");
-    let got = topo::test_support::pinned_volume(
-        "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-        tol,
-    )
-    .volume;
+    let got = topo::test_support::pinned_volume("props", &hollow, tol).volume;
     println!("[r2a] one-arc hexagon hollow: {got}, closed form {want}");
     assert!((got - want).abs() <= 1e-15, "hollow {got}, want {want}");
 }
@@ -480,12 +471,9 @@ fn r2a_straight_vertex_prism_through_shell_at_head() {
     );
     match topo::shell(&finished("the operand", body.clone(), tol), 0.05, tol) {
         Ok(topo::Shelled { body: hollow, .. }) => {
-            let props = topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-                tol,
-                topo::test_support::pinned_resolution(tol),
-            )
-            .expect("props");
+            let props =
+                topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))
+                    .expect("props");
             println!(
                 "[r2a] straight-vertex prism at head: HOLLOWS, wall {} (closed form 0.157)",
                 props.enclosure.volume
