@@ -345,6 +345,10 @@ fn point_on(
 const FEET_PIECES: u32 = 1024;
 thread_local! { static LAST: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
 
+/// How far a stretch climbs off the carrier, over its length, for its stops
+/// to be left unread ([`feet_of`]).
+const STEEP: f64 = 0.125;
+
 /// How many of a run's stations [`by_feet`] places before it leaves the
 /// run unread, the longest pieces' first.
 const RUN_STATIONS: usize = 8;
@@ -423,7 +427,7 @@ fn by_feet(
                 return None;
             }
             let s = stretch_of(at, t)?;
-            if !past_the_band(floor_of(at, t, w.surface), band) {
+            if !stands_off(at, t, &s, w.surface, band) {
                 // question-mark: not-a-search — `None` hands the part to the cell reading, which
                 // reads it whole: a fallback, never a refusal ahead of a later reading that could
                 // answer
@@ -479,17 +483,19 @@ fn stretch_of<'a>(at: &PartAt<'a, Interval>, t: Option<(f64, f64)>) -> Option<St
     }
 }
 
-/// The part over `t`'s distance to the whole carrier, from below.
-fn floor_of(
+/// Whether the part over `t` stands past the band from the whole carrier:
+/// by its box ([`carrier_floor`]), and where that does not say so by every
+/// floor of the piece ([`piece_of`]).
+fn stands_off(
     at: &PartAt<'_, Interval>,
     t: Option<(f64, f64)>,
+    s: &Stretch<'_>,
     surface: &geom::Surface<Interval>,
-) -> f64 {
-    match (at, t) {
-        (PartAt::Edge(carrier, _), Some(t)) => piece_of(carrier, t, surface).floor,
-        (PartAt::Point(p), _) => carrier_floor(surface, p),
-        (PartAt::Edge(..), None) => 0.0,
-    }
+    band: Band,
+) -> bool {
+    past_the_band(carrier_floor(surface, &s.enc), band)
+        || matches!((at, t), (PartAt::Edge(carrier, _), Some(t))
+            if past_the_band(piece_of(carrier, t, surface).floor, band))
 }
 
 /// A range's two halves, the later one first; `None` at the cutter's floor
@@ -574,10 +580,26 @@ fn feet_of(
     // The part's own distance to the trim is one from a piece of it, and
     // not from its projection or its feet.
     let of_the_part = !(is_plane(w.surface) && s.straight_ends().is_some());
+    // A stretch that climbs off the carrier steeply, and far past the band,
+    // is cut whatever its stops read, until the part of it past the band
+    // stands off alone: so its stops are not read, unless the part's own
+    // distance clears them all. A choice, that costs a cut and no soundness.
+    let top = farthest_from_carrier(w.surface, s)?;
+    if of_the_part
+        && s.over.is_some()
+        && top
+            > (2.0 * band.escalate())
+                .max(STEEP * width(&s.enc))
+                .max(trim_low)
+    {
+        return None;
+    }
     let apart = if of_the_part { trim_low } else { 0.0 };
     if first.is_some_and(|(piece, from)| free(piece, &from, apart)) {
         return Some(uv);
     }
+    // A point is its own middle, and its one set has been read.
+    s.over?;
     // A cone has two forms, one a line. The box is of the feet on one of
     // them, so it is read only where that is the nearer all along: else a
     // point's nearest foot, which the next piece's set holds, is not in it.
@@ -630,10 +652,11 @@ fn on_the_face(
         if *read > FEET_PIECES {
             return None;
         }
-        if past_the_band(floor_of(at, t, w.surface), band) {
+        let s = stretch_of(at, t)?;
+        if stands_off(at, t, &s, w.surface, band) {
             continue;
         }
-        let mid = stretch_of(at, t)?.mid;
+        let mid = s.mid;
         let uv = foot_station(w.surface, mid, band)?;
         let gap = separation(&mid, &w.surface.point_jet(uv.0, uv.1).point);
         if !past_the_band(hi(gap), band) {

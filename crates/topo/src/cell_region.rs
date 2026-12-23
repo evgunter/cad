@@ -794,6 +794,14 @@ impl NearPiece {
             Self::Point(p) => geom_brep::RunFrom::Point(*p),
         }
     }
+
+    /// A point of the piece, enclosed: its middle, or the point.
+    fn middle(&self) -> Point3<Interval> {
+        match self {
+            Self::Span(arc) => arc.0.mid_point(arc.1.0, arc.1.1),
+            Self::Point(p) => *p,
+        }
+    }
 }
 
 /// **A connected set of a face's carrier, read about a piece**: every
@@ -917,12 +925,10 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// its trim** ([`near_region_lifted`]'s step 1), the set read being every
 /// carrier point within the greater of `near.within` and `holding` of the
 /// piece: it is one connected set, and clear of every stop past the stop's
-/// error. Which side is not said: a point of the set, placed, says it
+/// error ([`clears_every_stop`]). Which side is not said: a point of the set, placed, says it
 /// ([`side_of_station`]).
 ///
-/// `apart` is a distance from the piece to every stop from below that the
-/// caller already holds, zero where it holds none: a stop it clears is not
-/// read again.
+/// `apart` is [`clears_every_stop`]'s.
 ///
 /// `false` where the piece is not shown within `near.within` of the
 /// carrier, where the carrier is not shown cut in one piece at that reach
@@ -933,7 +939,6 @@ pub(crate) fn near_is_free(
     (holding, apart): (f64, f64),
     band: Band,
 ) -> bool {
-    use geom_brep::{NearRun, RunPart};
     if piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
         return false;
     }
@@ -941,13 +946,36 @@ pub(crate) fn near_is_free(
     if !cuts_in_one_piece(surface, &near.piece, within, band) {
         return false;
     }
+    clears_every_stop(&near.piece, boundary, (within, apart), band)
+}
+
+/// **Whether every stop of a face's trim is farther than `within` from a
+/// piece, past the stop's error**: then no point within `within` of the
+/// piece is a point of the trim, and a connected set of the face's carrier
+/// all within it lies on one side of the trim, so one station of the set
+/// places it ([`side_of_station`]). What makes the caller's set connected,
+/// and within that reach, is the caller's: a run of feet ([`near_is_free`])
+/// or a path of the chart.
+///
+/// `apart` is a distance from the piece to every stop from below that the
+/// caller already holds, zero where it holds none: a stop it clears is not
+/// read again. An edge with the face on both its sides (a seam, a slit's
+/// edge, a strut) changes no side and is no stop; its end vertices are
+/// stops all the same ([`lift_boundary`]).
+pub(crate) fn clears_every_stop(
+    piece: &NearPiece,
+    boundary: &[BoundaryStop],
+    (within, apart): (f64, f64),
+    band: Band,
+) -> bool {
+    use geom_brep::{NearRun, RunPart};
     let reach = Interval::from_bounds(within, within);
     let apart = Interval::from_bounds(apart, apart);
     let clear = |target: RunPart<'_, Interval>, error: StopError| {
         if stop_clear(CELL_REGION_NEAR, apart, reach, error, band) {
             return true;
         }
-        let Some(mut run) = NearRun::of(near.piece.run_from(), &[target]) else {
+        let Some(mut run) = NearRun::of(piece.run_from(), &[target]) else {
             return false;
         };
         loop {
@@ -965,6 +993,17 @@ pub(crate) fn near_is_free(
             }
         }
     };
+    // A stop's vertex within the set's reach of the piece's middle is in
+    // the set: read first, for it is what most sets that do not clear hold.
+    let middle = piece.middle();
+    let held = boundary.iter().any(|stop| {
+        matches!(stop, BoundaryStop::Vertex(p, _)
+            if geom_core::CertifiedEnclosure::certified_bracket((*p - middle).norm())
+                .is_some_and(|(_, far)| far <= within))
+    });
+    if held {
+        return false;
+    }
     boundary.iter().all(|stop| match stop {
         BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
         BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
