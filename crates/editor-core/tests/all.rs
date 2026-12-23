@@ -363,6 +363,8 @@ mod resolve_upstream_scope;
 mod revalue_corpus;
 #[path = "review_9816.rs"]
 mod review_9816;
+#[path = "review_9816_delta.rs"]
+mod review_9816_delta;
 #[path = "review_gather_taker_census.rs"]
 mod review_gather_taker_census;
 #[path = "review_replay_switch_rows.rs"]
