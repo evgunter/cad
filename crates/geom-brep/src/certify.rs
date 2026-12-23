@@ -2421,11 +2421,12 @@ impl<T: Real> EdgeCurveSpec<T> {
 }
 
 /// The certification record stored with a certified carrier: the
-/// schedule that ran, the worst distance residual it observed (meters),
-/// and check 6's locus certificate where it ran. Byte-identical across
+/// schedule that ran, the worst distance residual it observed and the
+/// worst bound its limbs left (meters), and check 6's locus certificate
+/// where it ran. Byte-identical across
 /// replays of the same construction (D9) — under test via its `Debug`
-/// form, which prints the schedule and the residual: the locus is a
-/// function of the edge's carrier, interval, surfaces and band.
+/// form, which prints the schedule, the residual and a bound that is
+/// not zero: the locus is a function of the edge's carrier, interval, surfaces and band.
 #[derive(Clone)]
 pub struct Certificate<T: Real> {
     /// The sample count of the schedule that ran ([`CERT_SAMPLES`]).
@@ -2433,12 +2434,13 @@ pub struct Certificate<T: Real> {
     /// The maximum magnitude over every value the schedule decides as
     /// coincident with zero — the endpoint, surface, mapped-source,
     /// chart and witness residuals, and the tangent lane's parallelism
-    /// defect — together with the plane × NURBS lane's
-    /// limb-1 on-locus maximum and limb-2 sup bound, and a stated chart
-    /// image's pcurve certificate's residual and envelope. Transversality
-    /// margins (clearance margins, not residuals) and the analytic
-    /// limbs (an `Intersection`'s, and a tangent witness's with the touch
-    /// they bound) are not folded. Certified ≤ ε by construction.
+    /// defect — together with the sampled residual of a pcurve
+    /// certificate the edge read (a stated chart image's, a shared row's
+    /// two). Transversality margins (clearance margins, not residuals)
+    /// and the analytic limbs (an `Intersection`'s, and a tangent
+    /// witness's with the touch they bound) are not folded, and what a
+    /// limb left is [`Self::limb_sup`], apart. Certified ≤ ε by
+    /// construction.
     ///
     /// **This number may MOVE at the conventional arms across the U2
     /// collapse** (D2): the three pre-collapse forms did not measure
@@ -2449,6 +2451,20 @@ pub struct Certificate<T: Real> {
     /// arms move in opposite directions with scale — never laundered
     /// by re-associating a meter to make a number match.
     pub max_residual: T,
+    /// The largest number C2's limbs 1 and 2 left on a spline chart's
+    /// lanes (the residual × NURBS and NURBS × NURBS limbs' on-locus
+    /// maximum and sup bound), with the envelopes of the pcurve
+    /// certificates the edge read (a stated chart image's, a shared
+    /// row's two), in meters; zero where none ran. The split from
+    /// [`Self::max_residual`] is a limb's numbers, held as `f64`s,
+    /// against what the schedule decided at `T`, and not a bound against
+    /// a measurement: limb 1's on-locus maximum is a sampled one. At
+    /// every scalar an `f64`: a sup bound is decided against and is no
+    /// operand of the scalar's arithmetic (`geom-core` README, DL5.2),
+    /// and the other two are read at their brackets' upper ends. A reader that needs how far
+    /// the carrier can be from its surfaces takes the greater of this
+    /// and [`Self::max_residual`]. Certified ≤ ε by construction.
+    pub limb_sup: f64,
     /// **The end pins, held** ([`Recorded`](crate::Recorded)): the
     /// carrier's distance from the vertex at its start and at its end,
     /// each with how its zero was decided: the certificate's endpoint
@@ -2469,13 +2485,17 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
         let Self {
             samples,
             max_residual,
+            limb_sup,
             ends: _,
             locus: _,
         } = self;
-        f.debug_struct("Certificate")
-            .field("samples", samples)
-            .field("max_residual", max_residual)
-            .finish()
+        let mut out = f.debug_struct("Certificate");
+        out.field("samples", samples)
+            .field("max_residual", max_residual);
+        if *limb_sup != 0.0 {
+            out.field("limb_sup", limb_sup);
+        }
+        out.finish()
     }
 }
 
@@ -3291,17 +3311,16 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         )
             -> Result<crate::edge_nurbs::TouchMargin<T>, crate::edge_nurbs::AnalyticRung3Refusal>,
     /// [`crate::plane_nurbs_incidence`] at `T`.
-    incidence: fn(
-        &Curve3<T>,
-        (T, T),
-        &Surface<T>,
-        &Surface<T>,
-        Option<&crate::pcurve_cache::Pcurve<T>>,
-        Band,
-    ) -> Result<
-        crate::edge_nurbs::PlaneNurbsIncidence<T>,
-        crate::edge_nurbs::PlaneNurbsRefusal,
-    >,
+    incidence:
+        fn(
+            &Curve3<T>,
+            (T, T),
+            &Surface<T>,
+            &Surface<T>,
+            Option<&crate::pcurve_cache::Pcurve<T>>,
+            Band,
+        )
+            -> Result<crate::edge_nurbs::PlaneNurbsIncidence, crate::edge_nurbs::PlaneNurbsRefusal>,
     /// [`NurbsLane::spline_face_meetings`] at `T`.
     spline_face: fn(
         &Curve3<T>,
@@ -3752,8 +3771,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         wall: &Surface<T>,
         stated: Option<&crate::pcurve_cache::Pcurve<T>>,
         band: Band,
-    ) -> Result<crate::edge_nurbs::PlaneNurbsIncidence<T>, crate::edge_nurbs::PlaneNurbsRefusal>
-    {
+    ) -> Result<crate::edge_nurbs::PlaneNurbsIncidence, crate::edge_nurbs::PlaneNurbsRefusal> {
         (self.incidence)(carrier, params, plane, wall, stated, band)
     }
 
@@ -6080,15 +6098,13 @@ fn stated_bound<T: geom_core::Certifies>(
     outer: (f64, f64),
     band: Band,
     fitted: crate::FittedLane<T>,
-) -> Result<T, CertifyError> {
+) -> Result<crate::PcurveCertificate<T>, CertifyError> {
     let span = crate::pcurve_cache::EdgeSpan {
         params: (spec.param_start, spec.param_end),
         outer,
     };
-    let c =
-        crate::PcurveCache::certify_stated_bound(door, span, &spec.carrier, surface, band, fitted)
-            .map_err(|e| stated_refusal(e, surface, &spec.carrier))?;
-    Ok(c.max_residual.max(c.envelope))
+    crate::PcurveCache::certify_stated_bound(door, span, &spec.carrier, surface, band, fitted)
+        .map_err(|e| stated_refusal(e, surface, &spec.carrier))
 }
 
 /// **A stated image's refusal, as the edge certificate's**: every refusal
@@ -6261,8 +6277,7 @@ fn stated_analytic_bound<T: geom_core::Certifies>(
         (T, T),
         &Surface<T>,
         Band,
-    )
-        -> Result<crate::pcurve_cache::projected::OffsetRead<T>, PcurveCertifyError>,
+    ) -> Result<crate::pcurve_cache::projected::OffsetRead, PcurveCertifyError>,
 ) -> Result<(), CertifyError> {
     if spec.carrier.kind() != geom::CurveKind::Nurbs {
         return stated_analytic_read(spec, surface, band);
@@ -6495,6 +6510,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let spec = minted.read();
     let (resolved, canonical) = (&minted.resolved, &minted.description);
     let mut max_residual = T::zero();
+    // The limbs' own numbers, already decided at `band` where each was
+    // read, recorded and not decided again.
+    let mut limb_sup = 0.0_f64;
+    let mut record_limb = |x: f64| limb_sup = crate::carrier_net::widest(limb_sup, x);
     let (t0, t1) = (spec.param_start, spec.param_end);
 
     // ---- Check 3: endpoint pinning. ----
@@ -6527,14 +6546,16 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     }
     if let StatedChart::Bounded { surface, door } = chart_stated {
         let outer = crate::carrier_net::outer_ends((t0, t1));
-        let bound = stated_bound(
+        let certificate = stated_bound(
             spec,
             (surface, door),
             outer,
             band,
             crate::FittedLane::certified(),
         )?;
-        max_residual = max_residual.max(bound);
+        let (residual, envelope) = certificate.limbs();
+        max_residual = max_residual.max(residual);
+        record_limb(certified_ends(envelope).1);
     }
 
     // ---- Check 4: per-sample description residuals. ----
@@ -6962,15 +6983,11 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         let Some(wall) = wall.spline_chart() else {
             return Err(CertifyError::Unimplemented);
         };
-        // The lane decided every residual folded into both limbs at
-        // `band`; they enter the certificate's worst residual and are
-        // not decided again.
         let limbs = lane
             .limbs(&spec.carrier, (t0, t1), partner, wall, extent, band)
             .map_err(from_plane_nurbs)?;
-        max_residual = max_residual
-            .max(limbs.on_locus_max.abs())
-            .max(limbs.hull_sup.abs());
+        record_limb(limbs.on_locus_max);
+        record_limb(limbs.hull_sup);
     }
 
     // ---- OnPair, plane × NURBS, over a carrier of any kind: the lane's
@@ -6993,9 +7010,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         let incidence = lane
             .incidence(&spec.carrier, (t0, t1), plane, wall, stated, band)
             .map_err(from_plane_nurbs)?;
-        max_residual = max_residual
-            .max(incidence.on_locus_max.abs())
-            .max(incidence.hull_sup.abs());
+        record_limb(incidence.on_locus_max);
+        record_limb(incidence.hull_sup);
     }
 
     // ---- Intersection, NURBS × NURBS, over a carrier of any kind:
@@ -7008,9 +7024,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         let limbs = lane
             .pair_limbs(&spec.carrier, (t0, t1), a, b, extent, band)
             .map_err(from_plane_nurbs)?;
-        max_residual = max_residual
-            .max(limbs.on_locus_max.abs())
-            .max(limbs.hull_sup.abs());
+        record_limb(limbs.on_locus_max);
+        record_limb(limbs.hull_sup);
     }
 
     // ---- Intersection under a shared row (D2's structural selector):
@@ -7041,7 +7056,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             )
             .map_err(|e| row_image_refusal(*key, e))?;
             let (on_locus, hull) = cache.certificate().limbs();
-            max_residual = max_residual.max(on_locus.abs()).max(hull.abs());
+            max_residual = max_residual.max(on_locus.abs());
+            record_limb(certified_ends(hull).1);
         }
         let [(_, a, image_a), (_, b, image_b)] = walls;
         let read = crate::row_contact::row_contact(
@@ -7271,6 +7287,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     Ok(Certificate {
         samples: CERT_SAMPLES,
         max_residual,
+        limb_sup,
         ends,
         locus,
     })

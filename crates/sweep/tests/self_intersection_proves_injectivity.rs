@@ -9338,7 +9338,7 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
         predicate,
         a,
         b,
-        separation: (lo, _),
+        separation: (lo, hi),
         near: None,
     }) = report.verdict
     else {
@@ -9349,6 +9349,11 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
     assert!(
         band.zero() < lo && lo <= band.escalate(),
         "the bracket's lower end is in the band: {lo:e}"
+    );
+    // The bricks stand `3ε` apart, to some ulps of a coordinate about one.
+    assert!(
+        lo <= 3.0 * e + 1e-15 && 3.0 * e - 1e-15 <= hi,
+        "the bracket holds the bricks' distance: {lo:e}..{hi:e}"
     );
     assert_ne!(
         first.contains(&a),
