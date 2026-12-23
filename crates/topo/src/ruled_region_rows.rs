@@ -1554,16 +1554,15 @@ fn a_meeting_read_in_band_is_none_where_it_stands_off_the_leg() {
 
 /// **A window past the leg's end is off the leg only where its reach
 /// is**: a shallow spline `0.3` clear of the axis whose span ends in the
-/// band's gap of the ruling's plane, past it (`Escalated`) or short of it
-/// (`Touch`), reaches `landings` as a window at that end, its cover
-/// microns from its middle. With the leg's end half a micron before the
+/// band's gap of the ruling's plane, past it or short of it, reaches
+/// `landings` as a window at that end, its cover microns from its middle. With the leg's end half a micron before the
 /// window's place, the middle alone is decided past it, and the window's
 /// reach is not: the path is set aside in band, never read as no
 /// meeting. With the end a millimetre before it the whole window is off
 /// the leg, and lands nothing. The span's end is scanned across each
 /// slot. Mutants: the window's `off_leg` read at its middle alone, which
-/// lands nothing at the near end; either kind of window set aside whole,
-/// in band at the far one.
+/// lands nothing at the near end; the ring composite's window set aside
+/// whole, in band at the far one.
 #[test]
 fn a_window_past_the_legs_end_is_off_it_only_where_its_reach_is() {
     for from in [0.35 + 1.0e-5, 0.35 - 4.0e-6] {
@@ -1601,6 +1600,54 @@ fn a_window_past_the_legs_end_is_off_it_only_where_its_reach_is() {
             );
         }
         assert!(windows > 0, "the slot at {from} holds windows");
+    }
+}
+
+/// **A touch read in band is no meeting where its window is off the
+/// leg**: a parabola in the plane `z = 0.8` that turns back `5e-9` short
+/// of the ruling's plane, in the band's gap (`MeetFault::Touch`). The
+/// whole ruling is set aside in band; one that starts past it, or ends a
+/// centimetre short of it, lands nothing. Mutant: a touch's window set
+/// aside wherever it stands.
+#[test]
+fn a_touch_read_in_band_is_none_where_it_stands_off_the_leg() {
+    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let y = |b: f64| 5e-9 + b;
+    let net = vec![
+        Point3::new(0.1, y(0.25), 0.8),
+        Point3::new(0.6, y(-0.25), 0.8),
+        Point3::new(1.1, y(0.25), 0.8),
+    ];
+    let net = geom::NurbsCurve3::new(kv, net, vec![1.0; 3]).unwrap();
+    let spline = edge(
+        7,
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        (0.0, 1.0),
+        true,
+    );
+    let region = cylinder(vec![spline.clone()]);
+    let lands = |z: f64, end: Option<f64>| {
+        let mut leg = region
+            .ruling(foot(&region, wall(0.0, z)), true, true)
+            .expect("the leg builds");
+        leg.end = end.map(|place| crate::region::End {
+            place,
+            row: RuledFaceRegion::<f64>::AT,
+            open: false,
+        });
+        crate::region::landings(&region, &spline, &leg, b())
+    };
+    let whole = lands(0.3, None);
+    assert!(
+        matches!(whole, Err(crate::ray_walk::RayFault::InBand(_))),
+        "{whole:?}"
+    );
+    for (z, end) in [(1.5, None), (0.3, Some(0.49))] {
+        let got = lands(z, end);
+        assert!(
+            matches!(&got, Ok(l) if l.is_empty()),
+            "from {z} to {end:?}: {got:?}"
+        );
     }
 }
 
