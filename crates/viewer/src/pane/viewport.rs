@@ -1094,7 +1094,6 @@ pub(crate) use composed::{Composed, frame_marks};
 /// gather held picks for.
 mod composed {
     use crate::display::DisplayView;
-    use crate::drafts::Drafts;
     use crate::marks::{self, EdgeOverlay, Highlight};
     use crate::pickindex::PickIndex;
     use crate::session::DocSession;
@@ -1191,7 +1190,6 @@ mod composed {
         display: &DisplayView,
         session: &DocSession,
         tools: &Tools,
-        drafts: &Drafts,
         create_drawn: bool,
         row_hovered: Option<pncad::document::RecipeNodeId>,
         candidates: &[crate::session::VertexSelection],
@@ -1219,7 +1217,15 @@ mod composed {
             .and_then(|editor| Some(editor.pairs(editor.active()?)))
             .unwrap_or_default();
         let held = marks::Held {
-            faces: [drafts.marked_face(create_drawn), a, b],
+            faces: [
+                tools
+                    .on_face()
+                    .filter(|_| create_drawn)
+                    .and_then(crate::onface::OnFaceTool::face)
+                    .map(crate::tree::HeldPick::face),
+                a,
+                b,
+            ],
             edges: tools.blend().and_then(crate::blend::BlendTool::held_edges),
             pairs: &pairs,
             candidates,
@@ -1908,7 +1914,6 @@ impl ViewerBehavior<'_> {
             &display,
             self.session,
             self.tools,
-            self.drafts,
             self.profile_was_drawn.create,
             self.row_was_hovered,
             &asked,
@@ -5447,7 +5452,6 @@ mod tests {
             &session.display_view(),
             session,
             &crate::tools::Tools::new(),
-            &crate::drafts::Drafts::default(),
             false,
             row,
             &[],
