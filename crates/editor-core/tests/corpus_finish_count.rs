@@ -97,5 +97,9 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
 /// Then a `⊔` whose arrivals all came finished carries their tier 3
 /// (`topo::Assembled::carries_its_arrivals`): 394 -> 372, one finish
 /// fewer in each document whose product's census gathers finished copies.
+/// Then the coincidence door replays what its asking rows read, and not
+/// the whole document (PR 9873): 372 -> 365, the finishes its replay ran
+/// on bodies no such row reads (die_composed_tour 73 -> 69, kiss_carry
+/// 10 -> 8, die_composed 8 -> 7).
 #[cfg(debug_assertions)]
-const PINNED: u64 = 372;
+const PINNED: u64 = 365;

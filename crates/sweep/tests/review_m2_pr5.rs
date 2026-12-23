@@ -1113,7 +1113,7 @@ fn survives_near_collinear_cone_join_is_refused_upstream() {
         Point2::new(1.0, 3.0),
     ]);
     // FINDING-check resolved as SURVIVES: profile VALIDATION refuses
-    // the near-collinear join first (chord_side escalation), so
+    // the near-collinear join first (profile::Gate::ChordSide escalation), so
     // revolve's CosurfaceEscalated defensive posture ("believed
     // unreachable from validated profiles") holds for line joins — the
     // sliver is caught one layer up, loudly, and never reaches the
@@ -1123,7 +1123,7 @@ fn survives_near_collinear_cone_join_is_refused_upstream() {
         .unwrap_err();
     let msg = format!("{err:?}");
     assert!(
-        msg.contains("Escalated") || msg.contains("chord_side"),
+        msg.contains("Escalated") || msg.contains(profile::Gate::ChordSide.key()),
         "expected an upstream validation escalation, got {msg}"
     );
 }
@@ -1195,7 +1195,7 @@ fn near_tangent_arc_join(x0: f64, turn: f64) -> Profile<f64> {
 fn survives_near_tangent_arc_join_classification() {
     // The wall–arc join turns 3ε at an arm of 1, a genuine sliver, and
     // it must escalate, never silently pick corner-or-smooth. The
-    // profile's joint pass reads that turn (`path_junction_turn`, the
+    // profile's joint pass reads that turn (`profile::Gate::PathJunctionTurn`, the
     // reading the revolve's dihedral takes of the same join) and
     // escalates at the join's segment pair before any sweep sees it.
     match near_tangent_arc_join(3.0, 3.0 * eps()).validate(Tol::witness()) {
@@ -1209,7 +1209,10 @@ fn survives_near_tangent_arc_join_classification() {
                 (0, 1),
                 "the wall-arc join"
             );
-            assert_eq!(source.predicate, Some("path_junction_turn"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::PathJunctionTurn.key())
+            );
         }
         other => panic!("the join's turn must escalate at validation, got {other:?}"),
     }
@@ -1217,7 +1220,7 @@ fn survives_near_tangent_arc_join_classification() {
 
 /// **The same join against the axis refuses at the arc's reach of
 /// the axis**: centred near (1, 1) at radius ≈ 1, the arc's carrier
-/// crosses the axis by a few ε, which `axis_arc_reach` reads
+/// crosses the axis by a few ε, which `sweep::ClearanceDecision::ArcReach` reads
 /// before the revolve reaches the dihedral. The join turns 0.8ε, so
 /// the profile reads it tangent and the revolve is reached.
 #[test]

@@ -2,12 +2,14 @@
 id: no-menu-or-hover-says-where-a-mate-is-made
 kind: issue
 title: the word "mate" is on no menu and in no hover: it is inside "edit placement" on the selected copy
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
 refs: [a-coaxial-mate-has-no-visible-path]
 branch: ux/mate-sense
+closed: 2026-12-23
+pr: 10093
 ---
 
 ## Finding
@@ -55,3 +57,7 @@ the editor on the selected copy.
 
 P2: it is met once by everybody who makes a first assembly, and is found by
 trying.
+
+## Closed (2026-12-23)
+
+PR 10093. **Place…** and **edit placement** say on hover that mates are made there.
