@@ -148,7 +148,8 @@
 //! segments are decided before any chord is minted.
 //! Surgery moves no site, but a chord dividing a face moves the
 //! face covers the loci are read against, so every locus and kind arm
-//! the join reads is read in that pre-surgery state ([`SegmentPair`]). A record left whole whose two
+//! the join reads is read in that pre-surgery state ([`SegmentPair`]). A
+//! record left whole whose two
 //! germs are one closed loop through its one site, a wrap edge or a
 //! closed edge's vertex, is one more segment
 //! ([`one_site_segments`]), read with the matched ones

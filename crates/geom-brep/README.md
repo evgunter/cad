@@ -307,8 +307,10 @@ kinds its rung, and the pose then says whether a closed form serves.
   aperture on parallel axes meet in one plane's conic, which the section
   value reads elsewhere and its door lists for the Boolean
   (`ClosedDoor::on_the_value`); *Not yet*: a parabola or a hyperbola
-  there carries nothing, as plane × cone's does, and each cone's seam,
-  parallel to a generator of the other, pierces it unsettled
+  there carries nothing, as plane × cone's does
+  (`work/sectcone/two-cones-of-one-aperture-meet-in-an-open-conic-that-carries-nothing.md`),
+  and each cone's seam, parallel to a generator of the other, pierces it
+  unsettled
   (`work/sectcone/a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled.md`).
 
 `Surface::Approx` (O2) is met through its fit. Its distance from what it
