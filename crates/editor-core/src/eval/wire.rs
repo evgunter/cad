@@ -34,7 +34,6 @@ use topo::{ClearanceLaneOf, POSE_UNIT_NORM};
 use super::anchor::{self, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
 use super::{BooleanValue, NodeErrorKind, PoseValue, SplitSide, Stand, ValuePayload};
-use crate::decision::Decision;
 use crate::mate::solve::distance_from;
 use crate::names::{self, NameTable, SplitHalf};
 use crate::node::{Axis3, Node, RecipeNodeId, SlotId};
@@ -1241,7 +1240,7 @@ where
                     *orient,
                     arm,
                     b,
-                    crate::mate::value::DATUM_SELECTION_POLE,
+                    crate::mate::MateRead::DatumSelectionPole,
                 )?;
                 if found.is_some() {
                     own = Some(crate::mate::value::DatumChart::new(
@@ -1689,19 +1688,27 @@ pub(crate) fn band(tol: Tol) -> Result<Band, NodeErrorKind> {
     Band::linear(tol).map_err(NodeErrorKind::Band)
 }
 
-/// **The funnel site name** of this layer's direction-length
-/// decision — a transform's rotation axis, a pattern's direction, and
-/// the mate solve's re-derivation of both from the recipe. A roster
-/// carrier (`docs/K-REPORT.md`, "The inventory method, restated"); one
-/// constant, so the telemetry and an escalation report the same name.
-pub(crate) const EVAL_DIRECTION_NORM: &str = "eval_direction_norm";
+geom_core::decisions! {
+    /// **What the evaluation decides of its own.**
+    pub enum EvalRead {
+        /// Whether a direction has a length: a transform's rotation
+        /// axis, a pattern's direction, and the mate solve's
+        /// re-derivation of both from the recipe.
+        DirectionNorm,
+        /// Whether a revolve makes a full turn ([`turns_off`]).
+        RevolveFullTurn,
+    }
+}
 
 /// What each of this layer's decisions decides, in words
 /// (`crate::decision::words` reads them).
 pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
-    (EVAL_DIRECTION_NORM, geom_core::DIRECTION_LENGTH_SUBJECT),
     (
-        "revolve_full_vs_partial",
+        EvalRead::DirectionNorm.key(),
+        geom_core::DIRECTION_LENGTH_SUBJECT,
+    ),
+    (
+        EvalRead::RevolveFullTurn.key(),
         "whether the revolve makes a full turn",
     ),
 ];
@@ -1712,7 +1719,7 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
 ///
 /// The decision is the kernel's one body
 /// ([`geom_core::decide_unit_direction`]); this adds the funnel name
-/// ([`EVAL_DIRECTION_NORM`]) and the ROLE word each refusal carries, so
+/// ([`EvalRead::DirectionNorm`]) and the ROLE word each refusal carries, so
 /// a user reads which vector of theirs was refused.
 ///
 /// **Two names, one body** (Ev's ruling on the direction-family home):
@@ -1729,8 +1736,7 @@ pub(crate) fn unit<T: Decide>(
     role: &'static str,
     band: Band,
 ) -> Result<UnitVec3<T>, NodeErrorKind> {
-    let decision = Decision::DirectionNorm;
-    UnitVec3::new(v, decision.name(), band).map_err(|e| {
+    UnitVec3::new(v, EvalRead::DirectionNorm, band).map_err(|e| {
         refusal(e, role, |source| {
             if role == crate::placement::PLACEMENT_AXIS_ROLE {
                 NodeErrorKind::PlacementAxisEscalated { source }
@@ -2535,7 +2541,7 @@ fn wire_revolve<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
     // Kernel contract: exactly-full must SAY Full. Anything else wires
     // Partial and the kernel's own classification rules on it.
     let angle = slot_scalar(vals, SlotId::RevolveAngle);
-    let revolution = match turns_off(Decision::RevolveFullTurn, angle, T::tau(), b)? {
+    let revolution = match turns_off(EvalRead::RevolveFullTurn, angle, T::tau(), b)? {
         Sign::Zero => Revolution::Full,
         _ => Revolution::Partial(angle),
     };
@@ -6272,13 +6278,13 @@ pub(crate) use reads::{FamilyOf, Reads, Seats, SeenRead, View, seen_reads};
 /// radial extent the angle sweeps at, is the kernel's for the revolve
 /// and not in hand for the pattern's derived offset.
 fn turns_off<T: Decide>(
-    decision: Decision,
+    decision: EvalRead,
     angle: T,
     whole: T,
     band: Band,
 ) -> Result<Sign, NodeErrorKind> {
-    geom_core::k_stats::decide_flagged(decision.name(), angle.max(-angle) - whole, band, "F14")
-        .map_err(|source| NodeErrorKind::Escalated { source })
+    geom_core::k_stats::decide_flagged(decision, angle.max(-angle) - whole, band, "F14")
+        .map_err(|e| NodeErrorKind::Escalated { source: e.erased() })
 }
 
 // ---------------------------------------------------------------------

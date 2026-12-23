@@ -2713,7 +2713,7 @@ pub struct FittedCarrier<T: Real> {
     /// How the march ended it: closed on itself, or cut by the domain.
     pub end: BranchEnd,
     /// The three-limb certificate.
-    pub certificate: SsiCertificate<T>,
+    pub certificate: SsiCertificate,
     /// A point of it (`carrier(mid)`).
     pub witness: Point3<T>,
     /// How it winds about each operand, in the order the section was
@@ -2806,7 +2806,16 @@ pub struct SsiLane<T: geom_core::Certifies> {
     whole: fn(&SplineImplicitPose<T>, Band) -> Result<PairSection<T>, SectionError>,
     /// Two spline walls' section, read whole ([`spline_pair`]).
     spline_pair: fn(SplinePairPose<T>, Band) -> Result<PairSection<T>, SectionError>,
+    /// How far a tube's boxes reach along a direction.
+    extents_along: ExtentsAlong<T>,
 }
+
+/// [`SsiLaneOf::extents_along`]'s body.
+type ExtentsAlong<T> = fn((Point3<T>, Vec3<T>), &[TubeBox]) -> Vec<(f64, f64)>;
+
+/// A box of a marched tube by its least and greatest corners
+/// ([`TubeRun`]).
+pub type TubeBox = ([f64; 3], [f64; 3]);
 
 /// What one march of a pose answers: its fitted branches.
 type Marched<T> = Result<Vec<FittedCarrier<T>>, CarryError>;
@@ -2820,8 +2829,34 @@ impl SsiLane<f64> {
             spline: spline_implicit::section,
             whole: spline_implicit::whole,
             spline_pair: spline_pair::section,
+            extents_along,
         }
     }
+}
+
+/// Each box's extent along `along` from `from`: certified bounds on
+/// `along·(q − from)` over the box's points `q`, NaN where they do not
+/// certify.
+fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> Vec<(f64, f64)> {
+    use geom_core::Interval;
+    boxes
+        .iter()
+        .map(|&(lo, hi)| {
+            let axes = [
+                (along.x, from.x, lo[0], hi[0]),
+                (along.y, from.y, lo[1], hi[1]),
+                (along.z, from.z, lo[2], hi[2]),
+            ];
+            let extent = axes.into_iter().fold(
+                Interval::from_bounds(0.0, 0.0),
+                |sum, (along, from, lo, hi)| {
+                    let side = Interval::from_bounds(lo, hi) - Interval::from_certified(from);
+                    sum + Interval::from_certified(along) * side
+                },
+            );
+            crate::certify::certified_ends(extent)
+        })
+        .collect()
 }
 
 /// **An [`SsiLane`] as a pass that runs at every scalar holds it**: the
@@ -2848,6 +2883,13 @@ impl SsiLane<f64> {
 ///         unimplemented!()
 ///     }
 ///     fn spline_pair(self, _p: SplinePairPose<f64>, _b: Band) -> Result<PairSection<f64>, SectionError> {
+///         unimplemented!()
+///     }
+///     fn extents_along(
+///         self,
+///         _along: (geom_core::Point3<f64>, geom_core::Vec3<f64>),
+///         _boxes: &[geom_brep::TubeBox],
+///     ) -> Vec<(f64, f64)> {
 ///         unimplemented!()
 ///     }
 /// }
@@ -2894,6 +2936,13 @@ pub trait SsiLaneOf<T: Real>:
         pose: SplinePairPose<T>,
         band: Band,
     ) -> Result<PairSection<T>, SectionError>;
+
+    /// **How far each box of a tube the march found reaches** along the
+    /// direction `along.1` from the point `along.0`: certified bounds on
+    /// `along.1·(q − along.0)` over the box's points `q`, to decide
+    /// against ([`geom_core::Margin::bound`]); NaN where they do not
+    /// certify.
+    fn extents_along(self, along: (Point3<T>, Vec3<T>), boxes: &[TubeBox]) -> Vec<(f64, f64)>;
 }
 
 impl<T: geom_core::Certifies> SsiLaneOf<T> for SsiLane<T> {
@@ -2928,6 +2977,10 @@ impl<T: geom_core::Certifies> SsiLaneOf<T> for SsiLane<T> {
     ) -> Result<PairSection<T>, SectionError> {
         (self.spline_pair)(pose, band)
     }
+
+    fn extents_along(self, along: (Point3<T>, Vec3<T>), boxes: &[TubeBox]) -> Vec<(f64, f64)> {
+        (self.extents_along)(along, boxes)
+    }
 }
 
 impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
@@ -2960,6 +3013,10 @@ impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
         _pose: SplinePairPose<T>,
         _band: Band,
     ) -> Result<PairSection<T>, SectionError> {
+        match self {}
+    }
+
+    fn extents_along(self, _along: (Point3<T>, Vec3<T>), _boxes: &[TubeBox]) -> Vec<(f64, f64)> {
         match self {}
     }
 }
@@ -3125,7 +3182,7 @@ fn same_node_ends(listed: ComponentShape, marched: ComponentShape) -> bool {
 fn carried_node_ends(
     (carrier, span): (&Curve3<f64>, (f64, f64)),
     pair: (&Surface<f64>, &Surface<f64>),
-    certificate: &SsiCertificate<f64>,
+    certificate: &SsiCertificate,
     (tips, nodes): ([crate::ssi::BranchTip; 2], &[SectionNode<f64>]),
     (lever, band): (geom_core::Lever<geom_core::Interval>, Band),
 ) -> Result<NodeEnds, CarryError> {
@@ -3173,13 +3230,19 @@ fn carried_node_ends(
             (span.1, -1.0)
         };
         let tangent = carrier.ders1(t).1 * sense;
-        let ray =
-            spline_implicit::named_ray(image, tangent, node, lever, band).map_err(|e| match e {
-                SectionError::Escalated(cause) => CarryError::Escalated(cause),
-                _ => CarryError::Desync(
-                    "a marched arc's end names another ray than its tube's last box's sector",
-                ),
-            })?;
+        let ray = spline_implicit::named_ray(
+            spline_implicit::along_box(image, node.point),
+            tangent,
+            node,
+            lever,
+            band,
+        )
+        .map_err(|e| match e {
+            SectionError::Escalated(cause) => CarryError::Escalated(cause),
+            _ => CarryError::Desync(
+                "a marched arc's end names another ray than its tube's last box's sector",
+            ),
+        })?;
         let (line, sense) = SectionNode::<f64>::RAYS[ray];
         ends[e] = Some(NodeEnd {
             node: n,
@@ -3215,8 +3278,8 @@ fn narrow_asked(
     (carrier, span): (&Curve3<f64>, (f64, f64)),
     pair: (&Surface<f64>, &Surface<f64>),
     (domain, band): (&SsiDomain, Band),
-    certificate: SsiCertificate<f64>,
-) -> Result<SsiCertificate<f64>, CarryError> {
+    certificate: SsiCertificate,
+) -> Result<SsiCertificate, CarryError> {
     let crate::ssi::SsiTube::Spatial { radius, nodes, .. } = certificate.tube else {
         return Err(CarryError::Desync(
             "an ℝ³ march's certificate proved no spatial tube",
@@ -3283,7 +3346,7 @@ impl Tube {
     fn of(
         (carrier, span, closed): (&Curve3<f64>, (f64, f64), bool),
         pair: (&Surface<f64>, &Surface<f64>),
-        certificate: &SsiCertificate<f64>,
+        certificate: &SsiCertificate,
         at: f64,
     ) -> Result<Self, CarryError> {
         use crate::ssi::certify::counted_chain;
@@ -3388,9 +3451,8 @@ fn pad_and_reach(
     if pieces.is_empty() {
         return Err(unread(LoopTubeRefusal::Empty));
     }
-    // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — pad_and_reach: a
-    //   parameter of an f64 carrier read at Interval to read a tube bound
-    let lift = <geom_core::Interval as Real>::from_computed;
+    // from_f64: concrete — a parameter of an f64 carrier, held exactly
+    let lift = geom_core::Interval::from_f64;
     let lifted = geom_core::scalar_map::Included::included::<geom_core::Interval>(carrier);
     let each = pieces.iter().map(|piece| {
         let (lo, hi) = piece.span;
@@ -3818,7 +3880,7 @@ pub struct CarriedComponent<T: Real> {
     /// The certificate of the fitted carrier: the general rung's, or the
     /// spline × implicit whole reading's ([`ClassCarrier::Fitted`]);
     /// `None` for a closed form.
-    pub certificate: Option<SsiCertificate<T>>,
+    pub certificate: Option<SsiCertificate>,
     /// Whether it winds about each surface's carrier, in the order the
     /// section was asked of: a closed form's as classified, a fitted
     /// loop's turns about each surface's axis and core read over its
@@ -4134,6 +4196,7 @@ impl<T: Decide> CarriedComponent<T> {
         };
         match foot.on_carrier(padded) {
             Ok(OnCarrier::On { t, reach, .. }) => {
+                let t = t.recorded();
                 Ok(self.within_span(t, reach, band)?.map(|t| (t, reach)))
             }
             Ok(OnCarrier::Off) => Ok(None),
@@ -5286,6 +5349,81 @@ mod wiring {
         );
     }
 
+    /// **A site on two arcs of one node, off it, escalates on its distance
+    /// from the node** ([`super::CarriedSection::site`]): two straight
+    /// arcs from a node at the origin, along `+x` and turned from it by
+    /// the band's zero in radians, a crossing no classified pair lists. A
+    /// site halfway along, midway between them, is a quarter of the band's
+    /// zero from each, so it reads on both, and it escalates on
+    /// `section_site_at_node`, whichever arc is listed first. The same two
+    /// arcs naming no node in common are a desync, and at the node the
+    /// site names the node. Red against the last arc read being kept (the
+    /// site then reads on it).
+    #[test]
+    fn a_site_on_two_arcs_of_one_node_off_it_escalates() {
+        use super::{
+            ComponentEnds, NodeEnd, NodeEnds, NodeLine, RaySense, SiteReading, SiteRefusal,
+        };
+        use geom_core::{Point3, Vec3};
+        let turn = band().zero();
+        let arc = |along: Vec3<f64>, node: usize| super::CarriedComponent {
+            witness: Point3::origin() + along * 0.5,
+            boxes: Vec::new(),
+            runs: Vec::new(),
+            carrier: geom::Curve3::line(Point3::origin(), geom::stated_direction(along)),
+            span: (0.0, 1.0),
+            shape: super::ComponentShape::Open {
+                ends: ComponentEnds {
+                    nodes: NodeEnds {
+                        start: Some(NodeEnd {
+                            node,
+                            line: NodeLine::First,
+                            sense: RaySense::Along,
+                        }),
+                        end: None,
+                    },
+                    ..ComponentEnds::default()
+                },
+            },
+            certificate: None,
+            winds: [false, false],
+            pad: 0.0,
+            reach: 0.0,
+        };
+        let node = |point: Point3<f64>| super::SectionNode {
+            point,
+            normal: Vec3::unit_z(),
+            lines: [Vec3::unit_x(), Vec3::unit_y()],
+            above: super::PairSide::First,
+        };
+        let rays = [Vec3::unit_x(), Vec3::new(turn.cos(), turn.sin(), 0.0)];
+        let section = |order: [usize; 2], nodes: [usize; 2]| super::CarriedSection {
+            components: order.map(|k| arc(rays[k], nodes[k])).to_vec(),
+            nodes: vec![node(Point3::origin()), node(Point3::new(0.0, 0.0, 1.0))],
+            lever: geom_core::test_support::fixture_lever(1.0),
+        };
+        let site = Point3::new(0.5, 0.25 * turn, 0.0);
+        for order in [[0, 1], [1, 0]] {
+            let shared = section(order, [0, 0]);
+            let read = shared.site(site, band());
+            assert!(
+                matches!(&read, Err(SiteRefusal::Escalated(e))
+                    if e.predicate == Some(super::SITE_AT_NODE)),
+                "{order:?}: between two arcs of one node: {read:?}"
+            );
+            let at = shared.site(Point3::origin(), band());
+            assert!(
+                matches!(at, Ok(SiteReading::AtNode(0))),
+                "{order:?}: at the node: {at:?}"
+            );
+            let apart = section(order, [0, 1]).site(site, band());
+            assert!(
+                matches!(apart, Err(SiteRefusal::Desync(_))),
+                "{order:?}: between two arcs that share no node: {apart:?}"
+            );
+        }
+    }
+
     /// **A site on a carrier past the session box is read for every
     /// candidate its foot admits**: an arc along `+x` 2 km out, carried
     /// with a pad. Its foot holds only a band, so it is posed against the
@@ -6423,7 +6561,7 @@ mod wiring {
                 );
                 let (lo, hi) = br.span;
                 let mid = 0.5 * (lo + hi);
-                let of = |certificate: &super::SsiCertificate<f64>| {
+                let of = |certificate: &super::SsiCertificate| {
                     Tube::of((&br.carrier, br.span, true), pair, certificate, mid)
                 };
                 let tube = of(&br.certificate).expect("the tube");

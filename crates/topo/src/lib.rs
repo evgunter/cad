@@ -1385,7 +1385,9 @@ pub mod test_support {
     /// constant.
     #[must_use]
     pub fn gate_sign<T: Real>() -> crate::Settle<T> {
-        crate::Settle::Sign(crate::validate::PLUS_V_SIGN)
+        crate::Settle::Sign {
+            name: crate::validate::PLUS_V_SIGN,
+        }
     }
 
     /// **The measurement door** ([`crate::props::measure_to`]) over every
@@ -1837,10 +1839,10 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
 }
 pub use props::{
     AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
-    QuadLane, QuadLaneOf, Question, RoleNames, Settle, SettleVerdict, ShellClassification,
-    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
-    SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
-    classify_shells_structural, mass_properties, mass_properties_structural,
+    QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
+    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop,
+    Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
+    mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
@@ -1873,7 +1875,8 @@ pub use query::{
 };
 pub use readback::{EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError};
 pub use replace_face::{
-    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
+    EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset,
+    replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]

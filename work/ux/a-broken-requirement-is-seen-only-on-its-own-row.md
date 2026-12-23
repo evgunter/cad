@@ -2,11 +2,13 @@
 id: a-broken-requirement-is-seen-only-on-its-own-row
 kind: issue
 title: a requirement that an edit breaks says so only on its own graph box: the badge reads "checks: clear", the picture is unmarked
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: ux/requirement-broken
+closed: 2026-12-23
+pr: 10094
 ---
 
 ## Finding
@@ -141,3 +143,7 @@ believed.
 
 It is what a requirement is for, and the part is made wrong with the screen
 saying it is right.
+
+## Closed (2026-12-23)
+
+PR 10094. The `checks:` badge counts broken and undecided requirements first, the Checks window lists them with what was asked and found, and the picture marks the faces with a callout. One value (`nodes::Requirement`) answers all of them.

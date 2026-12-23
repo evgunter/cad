@@ -38,7 +38,7 @@
 //! verdict is reachable on those edges exactly while the margin lies
 //! in `(K·ε/2, K·ε)` — a blend a few `K·ε` in radius — and the
 //! under-determined verdict (margin under ε) needs a headroom under
-//! `2ε`, which `fillet3_radius_headroom` refuses first WHEN `K ≥ 2`:
+//! `2ε`, which `sweep::blend::BlendDecision::RadiusHeadroom` refuses first WHEN `K ≥ 2`:
 //! the octave is one because the band's own width is; at any run with
 //! `K < 2` the same rod reaches the under-determined verdict through
 //! the door (`CAD_AMBIGUITY_K`, any finite `K > 1` is legal). And the
