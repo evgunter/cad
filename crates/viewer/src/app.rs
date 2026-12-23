@@ -24244,6 +24244,227 @@ mod properties_pane_tests {
                 );
             }
 
+            /// **The circle a flat face's plane is drawn as is on no edge of
+            /// the body**, on the end of a hollow tube 10 mm out and 8 mm in,
+            /// the sizes of the elbow a coaxial mate was asked for on.
+            ///
+            /// *Red if* the circle is the bore's rim, which it then reads as.
+            #[test]
+            fn a_plane_circle_is_not_a_rim_of_the_hollow_end_it_is_on() {
+                use crate::tree::PickedEntity as _;
+                let doc = Doc::empty_derived("hollow-end", witness());
+                let (doc, elbow) = tube(&doc, Some(0.002));
+                let driven = shown(doc);
+                let index = driven.on_screen();
+                let display = driven.app.display_view();
+                let eval = driven.app.session.evaluation().expect("landed");
+                let rims: Vec<Vec<Point3<f64>>> = index
+                    .edges_in(elbow, 0)
+                    .iter()
+                    .map(|&id| index.edge_polyline_for(id, &display))
+                    .collect();
+                let mut circles = 0;
+                for name in pncad::select::all_faces(eval, elbow) {
+                    let what = Referent::Entity(
+                        name.clone(),
+                        MatePick::from(FaceSelection {
+                            name,
+                            node: elbow,
+                            body: 0,
+                        })
+                        .on(),
+                    );
+                    let legs =
+                        crate::marks::given(index, &display, eval, witness(), &what, Gives::Plane);
+                    let [round @ .., _, _] = legs.as_slice() else {
+                        continue;
+                    };
+                    circles += 1;
+                    // How near a rim's drawn corner the circle's own corners come.
+                    let near = |at: Point3<f64>| {
+                        rims.iter()
+                            .flatten()
+                            .map(|&rim| (rim - at).norm())
+                            .fold(f64::INFINITY, f64::min)
+                    };
+                    let on_rim = round.iter().filter(|&&at| near(p3(at)) < 2.0e-4).count();
+                    assert!(
+                        on_rim * 10 < round.len(),
+                        "{on_rim} of {} ends of the circle are on a rim",
+                        round.len()
+                    );
+                }
+                assert_eq!(circles, 2, "an end each side");
+            }
+
+            /// **Every pick, under every row, seats what was offered of it**:
+            /// each face, edge and vertex of a block, a spool, a ball and a
+            /// hollow elbow, a split's two halves with
+            /// their elliptical cut, a row of copies, and a datum, under a focused row of each kind and
+            /// with none focused after each kind was chosen. What is offered
+            /// is lit in the row once picked, the same in every part, and
+            /// draws something; what reads nothing leaves the row lighting
+            /// nothing that would be drawn.
+            ///
+            /// *Red if* the hover and the click part company on any of them.
+            #[test]
+            fn every_pick_under_every_row_seats_what_was_offered() {
+                use crate::placement::{MATE_KINDS, Offered, PlacementChoice};
+                use crate::session::VertexSelection;
+                let (doc, _, [_, copy]) = two_blocks_apart(witness());
+                let (doc, _) = spool(&doc);
+                let (doc, _) = ball(&doc);
+                let (doc, _) = tube(&doc, Some(0.002));
+                let (doc, _) = slanted(&doc);
+                let (with, of) = spool(&doc);
+                let (doc, _) = crate::test_support::row_of_copies(
+                    &with,
+                    Operand::output(of, 0),
+                    3,
+                    (pncad::document::TargetAxis::X, 0.05),
+                    witness(),
+                );
+                let mut session = crate::session::DocSession::inline(doc, witness());
+                let datum = session
+                    .perform(SessionOp::AddDatum {
+                        space: VarId::WORLD,
+                        seat: None,
+                    })
+                    .made
+                    .expect("a datum");
+                session.pump();
+                let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+                driven.quiet();
+                driven.app.tools.open(crate::tools::ToolKind::Place);
+                driven.select(Selection::Node(copy));
+                let bare = editor(&mut driven).clone();
+                assert_eq!(bare.rows().len(), 0, "the premise");
+                let mut tools = vec![("fresh".to_owned(), bare.clone())];
+                for (kind, label) in MATE_KINDS {
+                    let choice = PlacementChoice {
+                        kind,
+                        flip: false,
+                        values: Vec::new(),
+                    };
+                    let chosen = bare.clone().chosen(choice).expect("a mate's kind");
+                    tools.push((format!("chosen {label}"), chosen));
+                    let mut row = bare.clone();
+                    row.add_mate(kind);
+                    tools.push((format!("row {label}"), row));
+                }
+                let index = driven.on_screen();
+                let display = driven.app.display_view();
+                let landed = driven.app.session.landed_pair();
+                let eval = driven.app.session.evaluation().expect("landed");
+                let doc = driven.app.session.doc();
+                let mut picks = vec![Hovered::Datum(datum)];
+                let bodies: BTreeSet<_> = index
+                    .parts()
+                    .iter()
+                    .map(|part| (part.node(), part.body()))
+                    .filter(|&(node, body)| !display.hides(node, body))
+                    .collect();
+                for &(node, body) in &bodies {
+                    let vars = eval.named_outputs(node);
+                    let var = vars[if vars.len() == 1 { 0 } else { body as usize }];
+                    for name in pncad::select::all_faces(eval, var) {
+                        picks.push(Hovered::Face(FaceSelection { name, node, body }));
+                    }
+                    for name in pncad::select::all_edges(eval, var) {
+                        picks.push(Hovered::Edge(EdgeSelection { name, node, body }));
+                    }
+                    for name in pncad::select::all_vertices(eval, var) {
+                        picks.push(Hovered::Vertex(VertexSelection { name, node, body }));
+                    }
+                }
+                // A family's names are each on one of its bodies.
+                picks.retain(|over| match over {
+                    Hovered::Face(face) => {
+                        crate::marks::drawn_patch(index, &display, face).is_some()
+                    }
+                    Hovered::Edge(edge) => index
+                        .edges_in(edge.node, edge.body)
+                        .iter()
+                        .any(|&id| index.edge_name_of(id).ok() == Some(&edge.name)),
+                    Hovered::Vertex(vertex) => {
+                        use crate::tree::PickedEntity as _;
+                        let pick = MatePick::from(vertex.clone());
+                        let what = Referent::Entity(pick.name().clone(), pick.on());
+                        !crate::marks::drawn_legs(index, &display, &what).is_empty()
+                    }
+                    Hovered::Datum(_) | Hovered::Profile(_) => true,
+                });
+                let (mut seats, mut unread, mut bad) = (0, 0, Vec::new());
+                for (said, tool) in &tools {
+                    for over in &picks {
+                        let offered = tool.offered(landed, over);
+                        let mut after = tool.clone();
+                        match over {
+                            Hovered::Face(f) => {
+                                after.pick_drawn(doc, landed, f.clone());
+                            }
+                            Hovered::Edge(e) => {
+                                after.pick_drawn(doc, landed, e.clone());
+                            }
+                            Hovered::Vertex(v) => {
+                                after.pick_drawn(doc, landed, v.clone());
+                            }
+                            Hovered::Datum(node) => after.pick_datum(doc, *node),
+                            Hovered::Profile(_) => {}
+                        }
+                        let lit = after.active().map_or_else(Vec::new, |at| after.pairs(at));
+                        let legs = |pair: &crate::marks::Paired| match pair.gives {
+                            Some(gives) => crate::marks::given(
+                                index,
+                                &display,
+                                eval,
+                                witness(),
+                                &pair.what,
+                                gives,
+                            ),
+                            None => crate::marks::drawn_legs(index, &display, &pair.what),
+                        };
+                        let mut fault =
+                            |why: &str| bad.push(format!("{said}: {over:?}: {why}: {offered:?}"));
+                        match &offered {
+                            Some(Offered::Seats(pair)) => {
+                                seats += 1;
+                                if lit != [pair.clone()] {
+                                    fault("seats another thing");
+                                }
+                                if legs(pair).is_empty() {
+                                    fault("offered and nothing drawn");
+                                }
+                            }
+                            Some(Offered::Unread(_)) => {
+                                unread += 1;
+                                if after.rows() == tool.rows() {
+                                    fault("says it reads nothing of a click that does nothing");
+                                }
+                                if lit
+                                    .iter()
+                                    .any(|pair| pair.gives.is_some() && !legs(pair).is_empty())
+                                {
+                                    fault("unread, and drawn once clicked");
+                                }
+                            }
+                            None => fault("nothing offered"),
+                        }
+                    }
+                }
+                assert!(
+                    seats > 500 && unread > 200,
+                    "{seats} seats, {unread} unread"
+                );
+                assert!(
+                    bad.is_empty(),
+                    "{} of {}: {:#?}",
+                    bad.len(),
+                    seats + unread,
+                    &bad[..bad.len().min(12)]
+                );
+            }
+
             /// **With no row yet, the pick says the kind of the one it
             /// starts**: a round wall's axis is drawn before the click and is
             /// the row the click makes; a kind chosen that reads the pick is
