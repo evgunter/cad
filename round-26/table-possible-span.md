@@ -1,5 +1,7 @@
 # Round 26: every body with the clause and the possible span
 
+**Superseded: run with a switch that named the edge past the joint. The notch refused for that reason. A new run is owed.**
+
 One lane's run, assertions only, probe `oneround/corner-readings-probe-r24` @ `9ef854d0c7`; the last column is the landing.
 
 | body | with both | landing |
