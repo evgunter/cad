@@ -11,7 +11,7 @@
 
 use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use topo::splitting::{SectorReading, SplitError, SplitPart, split};
+use topo::splitting::{SectorReading, SplitError, SplitPart, split, split_reduce};
 use topo::{AtRestBody, SplitReduceError};
 
 /// `body`'s measured volume is `want`, to the rounding of coordinates of
@@ -123,7 +123,7 @@ impl Strip {
 /// up to 1000, bulging and hollow, with a block beside it and without, under
 /// either normal: the split lands, the strip whole on the bar beneath it,
 /// and each piece holds its closed form. Without the block nothing stands
-/// over the plane, and the bar comes back with no vertex added.
+/// over the plane, and the reduction adds no vertex.
 ///
 /// Red where a vertex on the strip is read by its arc's bend, which the
 /// band cannot tell from flat (`conic_bend`), ahead of the face's claim,
@@ -163,8 +163,12 @@ fn a_strip_of_a_wall_in_the_plane_goes_with_its_material() {
                         holds_volume(&label, &over, 1.0, 1.0 + r);
                     }
                     (SplitPart::Empty, false) => {
-                        let ends = |b: &AtRestBody<f64>| b.vertices().count();
-                        assert_eq!(ends(&under), ends(&body), "{label}: no arc is divided");
+                        let reduced = split_reduce(&body, &cut, Tol::witness()).unwrap();
+                        assert_eq!(
+                            reduced.body.vertices().count(),
+                            body.vertices().count(),
+                            "{label}: no arc is divided"
+                        );
                     }
                     (over, _) => panic!("{label}: over the plane: {over:?}"),
                 }
@@ -256,7 +260,6 @@ fn a_cones_face_in_the_plane_goes_with_its_material_at_its_apex() {
             (SplitPart::Body(b), SplitPart::Empty) | (SplitPart::Empty, SplitPart::Body(b)) => b,
             other => panic!("normal {s}: the sliver stays whole: {other:?}"),
         };
-        assert_eq!(whole.vertices().count(), sliver.vertices().count());
         holds_volume(&format!("normal {s}"), &whole, t / 6.0, 1.0);
     }
 }

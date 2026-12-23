@@ -1314,7 +1314,7 @@ mod thin_ellipse_rows {
             let edges = body.edges().count();
             super::insert_crossings(
                 &mut body,
-                (&plane, &mut FaceClaims::new(&plane, band)),
+                (&plane, &mut super::FaceClaims::new(&plane, band)),
                 (&mut sides, &mut on, &on_plane),
                 tol,
             )
@@ -1367,7 +1367,7 @@ mod torn_rows {
         assert_torn_op_panics("insert_crossings", &mut body, &[&named, ROW_FOUR], |b| {
             super::insert_crossings(
                 b,
-                (&plane, &mut FaceClaims::new(&plane, band)),
+                (&plane, &mut super::FaceClaims::new(&plane, band)),
                 (&mut sides, &mut on, &on_plane),
                 tol,
             )
