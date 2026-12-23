@@ -972,9 +972,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// carrier every kind says the same: at an end, inside, or past. Of a
     /// point beside the span, off the carrier, a line and a circle say
     /// where its nearest point is, and the other kinds whether the span is
-    /// near it at all, so a reader that asks it of such a point must be
-    /// right on either (`curve_pair::pose`'s window) or hold a line or a
-    /// circle (tier 3's ring window).
+    /// near it at all, so a reader asks it of a point of the carrier
+    /// ([`Self::past_by`]) or of a line or a circle (tier 3's ring window).
+    /// It says whether the point is on the span, not which reading of a
+    /// neighbourhood will settle.
     ///
     /// # Errors
     ///

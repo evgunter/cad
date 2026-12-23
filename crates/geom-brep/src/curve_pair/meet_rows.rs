@@ -3630,3 +3630,68 @@ fn a_segment_across_both_branches_of_an_ellipse_is_never_read_as_one_meeting() {
         }
     }
 }
+
+/// The ellipse `(2, 1)`'s arc about `0.4`, and one of the ellipse
+/// `(0.7, 0.3)` about its point at `0.2`, stood `gap` zeros off the first
+/// along its outward normal there, tangent to it but for the turns
+/// `tilt` about the tangent and `10⁻⁴` about the normal, on the first's
+/// side (`same`) or across from it.
+fn beside(gap: f64, same: bool, tilt: f64) -> (Curve3<f64>, Curve3<f64>) {
+    let turn = |v: Vec3<f64>, k: Vec3<f64>, t: f64| {
+        v * t.cos() + k.cross(v) * t.sin() + k * (k.dot(v) * (1.0 - t.cos()))
+    };
+    let a = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 2.0, 1.0);
+    let along = a.deriv(0.4).normalize();
+    let out = along.cross(Vec3::unit_z());
+    let own = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 0.7, 0.3);
+    let (d, side) = (own.deriv(0.2).normalize(), if same { 1.0 } else { -1.0 });
+    let dn = d.cross(Vec3::unit_z());
+    let to = |v: Vec3<f64>| {
+        let flat = along * v.dot(d) + out * (side * v.dot(dn)) + Vec3::unit_z() * (side * v.z);
+        turn(turn(flat, along, tilt), out, 1e-4)
+    };
+    let centre = a.eval(0.4) + out * (gap * ZERO) - to(own.eval(0.2) - Point3::origin());
+    let (axis, u) = (to(Vec3::unit_z()), to(Vec3::unit_x()));
+    let b = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(centre, axis.normalize(), u.normalize()),
+        geom_core::Size::fixture(0.7),
+        geom_core::Size::fixture(0.3),
+    ));
+    (a, b)
+}
+
+/// **Two ellipse arcs that pass by each other past the band have no
+/// meeting** (`pose::window`, an arc no ring bounds): twelve and thirty
+/// zeros apart back to back, either way round. The
+/// carrier's second-order reading clears the pass; the span's walk alone
+/// needs pieces shorter than the gap and runs out of them. Red where a
+/// point beside the span has the span read in the carrier's place.
+#[test]
+fn ellipse_arcs_back_to_back_past_the_band_do_not_meet() {
+    for gap in [12.0, 30.0] {
+        let (a, b) = beside(gap, false, 0.0);
+        let (sa, sb) = ((-0.1, 1.0), (-0.4, 0.9));
+        for (x, y) in [((&a, sa), (&b, sb)), ((&b, sb), (&a, sa))] {
+            let got = meets(x, y);
+            assert!(
+                matches!(&got, Ok(m) if m.points.is_empty()),
+                "{gap} zeros apart: {got:?}"
+            );
+        }
+    }
+}
+
+/// **An arc passing just past another's end is off it**
+/// (`pose::window`, "Off there is off `b`'s span"): two ellipse arcs
+/// thirty zeros apart where they come nearest, the second starting thirty
+/// zeros of arc past there, so its carrier runs on beside the first and
+/// its span does not. Red where the span's walk is not read.
+#[test]
+fn an_ellipse_arc_ending_just_short_of_a_pass_does_not_meet() {
+    let (a, b) = beside(30.0, true, 0.05);
+    let (sa, sb) = ((-0.1, 1.0), (0.2 + 30.0 * ZERO / b.deriv(0.2).norm(), 1.0));
+    for (x, y) in [((&a, sa), (&b, sb)), ((&b, sb), (&a, sa))] {
+        let got = meets(x, y);
+        assert!(matches!(&got, Ok(m) if m.points.is_empty()), "{got:?}");
+    }
+}
