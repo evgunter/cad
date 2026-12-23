@@ -6117,8 +6117,7 @@ pub(crate) fn one_sphere_meets_on_shared(
     if ![ra.0, ra.1, rb.0, rb.1].into_iter().all(ordered) {
         return false;
     }
-    let conceded =
-        |angle: Interval| zero_at(InjectiveRead::PoleConcession, radius * angle, band);
+    let conceded = |angle: Interval| zero_at(InjectiveRead::PoleConcession, radius * angle, band);
     meets_on_shared((fa, fb), (ra, rb), &conceded, &mut off).is_some()
 }
 
