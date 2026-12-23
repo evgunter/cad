@@ -7,6 +7,7 @@ opened: 2026-11-25
 closed: 2026-12-23
 priority: P1
 cost: M
+pr: 9908
 branch: spiricarm/football-apex-turn
 ---
 
