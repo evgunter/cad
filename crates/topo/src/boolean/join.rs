@@ -369,7 +369,7 @@ impl<T: crate::props::AtRestPolicy> SegmentPair<T> {
         let [(entry, _), (cand, _)] = seg.ends;
         let site_loop = if entry == cand && carried.is_none() {
             match germ_locus(&red.sections, (&red.a, &red.b), germ, band)? {
-                GermLocus::Edge(edge) => Some(edge),
+                GermLocus::Edge(edge) => Some(*edge),
                 GermLocus::Straight => {
                     return Err(BooleanError::JoinDesync {
                         what: "a one-site section loop runs along no conic edge",
@@ -906,7 +906,7 @@ fn one_site<T: crate::props::AtRestPolicy>(
     Ok(
         match germ_locus(&red.sections, (&red.a, &red.b), &g0, band)? {
             GermLocus::Straight => None,
-            GermLocus::Edge(edge) => Some((g0, Some(edge))),
+            GermLocus::Edge(edge) => Some((g0, Some(*edge))),
         },
     )
 }
@@ -2231,6 +2231,8 @@ fn first_pair<T: Decide>(
         }
         let (same, log) = geom_core::k_stats::detached(|| nearest_sign(reach, back_reach, band));
         match same {
+            // This verdict is the answer's only record: a splice that dropped
+            // it would let two runs answer differently unseen.
             Ok(Sign::Zero) => geom_core::k_stats::splice_superseded(log),
             Err(diag) if !geom_core::ladder::in_band(&diag) => {
                 geom_core::k_stats::splice(log);
@@ -2568,7 +2570,7 @@ pub(super) enum GermLocus<T: geom_core::Real> {
     Straight,
     /// The conic of a circle or ellipse edge the germ runs along, the
     /// edge's whole carrier ([`EdgeLoop`]).
-    Edge(EdgeLoop<T>),
+    Edge(Box<EdgeLoop<T>>),
 }
 
 /// **The closed conic a germ along a conic edge runs on**: the edge's
@@ -2646,7 +2648,7 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
             }
             ref conic @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => {
                 geom_brep::CarriedComponent::closed_loop(conic, [false, false])
-                    .map(|carrier| GermLocus::Edge(EdgeLoop { carrier }))
+                    .map(|carrier| GermLocus::Edge(Box::new(EdgeLoop { carrier })))
                     .ok_or(BooleanError::JoinDesync {
                         what: "a circle or ellipse edge's carrier does not repeat",
                     })
@@ -3556,7 +3558,7 @@ pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
 /// The gap of a site off its component's carrier, read in band: on a
 /// stood-in circle, the circle's miss off the section
 /// ([`carried_site_refusal`]).
-const SITE_GAP: &str = "curve_carrier_gap";
+const SITE_GAP: &str = geom::CarrierRead::Gap.key();
 
 /// **The plane's face of a pair whose door stood a circle in for its
 /// section**: the plane read square to the cylinder's axis, its section

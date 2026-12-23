@@ -768,7 +768,8 @@ impl MoveError {
     /// **A rigid motion's refusal as findings**: its map refuses a state
     /// a finished body or a leaf never holds, or an image it cannot
     /// restate, returned typed ([`ValidationError::Unmovable`]) rather
-    /// than panicked on.
+    /// than panicked on. A mirror's own refusals, which no motion makes,
+    /// are returned the same way.
     #[must_use]
     pub fn under_a_motion(self) -> NotFinished {
         use crate::transform::TransformError as E;
@@ -776,6 +777,10 @@ impl MoveError {
             Self::NotFinished(findings) => return findings,
             Self::Map(E::NoCarrier { .. }) => "a null-scaffold edge",
             Self::Map(E::Corrupt { found } | E::Unrestated { found }) => found,
+            Self::Map(E::Band(_)) => "a tolerance with no band to place its mirror image at",
+            Self::Map(E::Unplaced { .. } | E::PlacedOffItsRow { .. }) => {
+                "a chart image that cannot be placed on its mirror image"
+            }
         };
         NotFinished::new(vec![ValidationError::Unmovable { found }])
     }
@@ -1475,7 +1480,7 @@ pub(crate) fn moved_and_asked<T: AtRestPolicy>(
     logged: bool,
     tol: Tol,
 ) -> Result<Body<T>, MoveError> {
-    let (mut body, owed) = moved_body(body, iso).map_err(MoveError::Map)?;
+    let (mut body, owed) = moved_body(body, iso, tol).map_err(MoveError::Map)?;
     let refused = match owed {
         Owed::Nothing => Vec::new(),
         // A motion keeps the source's topology and keys, so the image
@@ -1616,6 +1621,7 @@ pub(crate) enum Owed {
 pub(crate) fn moved_body<T: AtRestPolicy>(
     body: &Body<T>,
     iso: &crate::Isometry<T>,
+    tol: Tol,
 ) -> Result<(Body<T>, Owed), crate::TransformError> {
     match iso {
         crate::Isometry::Proper(_) => {
@@ -1647,7 +1653,7 @@ pub(crate) fn moved_body<T: AtRestPolicy>(
             Ok((mapped.body, owed))
         }
         crate::Isometry::Improper(r) => {
-            crate::mirror::mirror_body(body, r).map(|b| (b, Owed::Whole))
+            crate::mirror::mirror_body(body, r, tol).map(|b| (b, Owed::Whole))
         }
     }
 }
@@ -1775,7 +1781,7 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
     /// ([`Self::MOVE_LOGS_ITS_ASK`]).
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
         // The leaf's finish completes every row, the owed ones among them.
-        let (image, _owed) = moved_body(self, iso).map_err(MoveError::Map)?;
+        let (image, _owed) = moved_body(self, iso, tol).map_err(MoveError::Map)?;
         // The image's gate reads its records again; the bar is its
         // source's, which an isometry does not change.
         T::leaf(Built::of(image).recording(self.records().clone()), tol)
@@ -2614,6 +2620,29 @@ impl ValidationError {
 #[cfg(test)]
 mod tests {
     use super::FindingFamily;
+
+    /// **A mirror's own refusals read as findings too**: each is a value
+    /// a caller can hold, so [`MoveError::under_a_motion`] answers it
+    /// typed, though no motion makes one.
+    #[test]
+    fn a_mirrors_refusals_are_unmovable_findings() {
+        use crate::TransformError as E;
+        let edge = crate::EdgeKey::default();
+        let refusal = geom_brep::PcurveCertifyError::UnsupportedChart {
+            chart: geom::SurfaceKind::Sphere,
+        };
+        for refused in [E::Unplaced { edge, refusal }, E::PlacedOffItsRow { edge }] {
+            let what = format!("{refused:?}");
+            let findings = super::MoveError::Map(refused).under_a_motion();
+            assert!(
+                matches!(
+                    findings.as_slice(),
+                    [crate::ValidationError::Unmovable { .. }]
+                ),
+                "{what}: {findings:?}"
+            );
+        }
+    }
 
     /// **A refusal is the census's escalation only where every finding
     /// is a reading in band with a margin, and it carries the first,

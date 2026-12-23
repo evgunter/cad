@@ -1751,6 +1751,9 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
         TransformError::NoCarrier { .. } => "no_carrier",
         TransformError::Corrupt { .. } => "corrupt",
         TransformError::Unrestated { .. } => "unrestated",
+        TransformError::Band(_) => "band",
+        TransformError::Unplaced { .. } => "unplaced",
+        TransformError::PlacedOffItsRow { .. } => "placed_off_its_row",
     }
 }
 
@@ -2635,6 +2638,7 @@ pub fn expr_dimension_error_tag(err: &DimensionError) -> &'static str {
         DimensionError::LiteralCountIsInteger => "count_is_integer",
         DimensionError::NonFiniteLiteral => "non_finite",
         DimensionError::CountOutOfRange => "count_out_of_range",
+        DimensionError::CountNotWhole => "count_not_whole",
         DimensionError::DisplayUnitMismatch { .. } => "display_unit_mismatch",
         DimensionError::UnknownDisplayUnit { .. } => "unknown_display_unit",
         DimensionError::NestedTooDeep { .. } => "nested_too_deep",

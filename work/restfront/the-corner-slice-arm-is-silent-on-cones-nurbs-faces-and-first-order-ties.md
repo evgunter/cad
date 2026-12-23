@@ -21,8 +21,15 @@ the wedge in the tangent plane at the point, about the outward normal
 - a face that door gives no normal for: a cone (its apex has none),
   and a NURBS or `Approx` face;
 - a side on a NURBS edge, for which `side` reads no departure;
-- two sides that leave along one ray at two vertex keys of one point,
-  which it reads at first order.
+- two sides that leave along one ray at two vertex keys of ONE POINT KEY,
+  which it reads at first order (`TieReads::ray_pair` answers `Unread`
+  there). So a crossing whose two sides are tangent there passes tier 3 in
+  silence: a tip on a dome's top vertex whose far side leaves along the
+  dome's tangent on a tighter arc, under the dome
+  (`loop_crossing_rows::tangent_sides_at_two_vertices_of_one_place`, hand
+  built). At two point keys the self-meeting arm (`loop_crossing.rs`)
+  orders the same two sides one order down and tells that crossing from a
+  touch, on planar faces with line, circle and ellipse sides.
 
 Two sides that leave one vertex along one ray, a cusp corner's own two
 among them, it orders from the tie tier 3 keeps (`validate::TieReads::ray_pair`,
@@ -38,4 +45,6 @@ batteries the arm was measured on (PR body of
 
 A cone face off its apex can take the implicit gradient as
 `sector_face::resolve` does. A NURBS side wants its departure off the curve's first
-derivative at the end.
+derivative at the end. Two sides at two vertices of one point key want
+the tie read there, as `ray_pair` reads it at two places
+(`tied_vertex::read_tie`), and a typed refusal where it is not decided.

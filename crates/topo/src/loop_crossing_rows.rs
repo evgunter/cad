@@ -879,10 +879,15 @@ fn a_side_along_the_tangent_it_stands_on() {
     );
 }
 
-/// **Two sides tangent at one place are told apart one order down**, at
-/// two point keys and at one alike: the tip stands on the dome's own top
-/// vertex, its far side leaving along the dome's tangent, straight over the
-/// dome or on a tighter arc under it.
+/// **Two sides tangent at one place are told apart one order down**: the tip
+/// stands on the dome's own top vertex, its far side leaving along the
+/// dome's tangent, straight over the dome (a touch) or on a tighter arc
+/// under it (a crossing).
+///
+/// On one point key the corner arm reads both at first order and says
+/// nothing, of the crossing either
+/// (`work/restfront/the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties.md`).
+/// Red on that line is the arm reading it: assert the crossing there.
 #[test]
 fn tangent_sides_at_two_vertices_of_one_place() {
     for (name, to, under) in [
@@ -905,11 +910,15 @@ fn tangent_sides_at_two_vertices_of_one_place() {
                 arcs.push((4, tight, (FRAC_PI_2, FRAC_PI_2 + 0.6)));
             }
             let (mut body, v, _) = sheet(&outline, &arcs);
-            let label = format!("{name}, one key: {one}");
+            let [a, b] = [v[4], v[8]];
             if one {
-                one_key(&mut body, [v[4], v[8]]);
+                one_key(&mut body, [a, b]);
+                touches(&format!("{name}, on one key"), &body, &[]);
+            } else if under {
+                crosses("under", &body, &[a, b].map(Cell::Vertex));
+            } else {
+                touches("over", &body, &[CensusContact::VertexVertex { a, b }]);
             }
-            println!("{label}: {:?}", arm(&body));
         }
     }
 }

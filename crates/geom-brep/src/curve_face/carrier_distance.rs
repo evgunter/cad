@@ -315,12 +315,8 @@ fn cylinder_over<T: Decide>(circle: &geom::Circle<T>, band: Band) -> Option<geom
         band,
     )
     .ok()?;
-    let radius = geom::Radius::of_size(
-        circle.radius_size(),
-        geom::RadiusMint::Convention.site(),
-        band,
-    )
-    .ok()?;
+    let radius =
+        geom::Radius::of_size(circle.radius_size(), geom::RadiusMint::Convention, band).ok()?;
     Some(geom::Surface::Cylinder {
         frame: geom::Frame::of_motion(&motion),
         radius,
@@ -660,6 +656,14 @@ fn run_piece_within<T: Decide>(bound: T, band: Band) -> bool {
 /// A point of a run's distance from the surface, decided.
 fn run_point<T: Decide>(dist: T, band: Band) -> Result<Sign, geom_core::Indeterminate> {
     decide("curve_face_end_run_at", Margin::of(dist), band)
+}
+
+/// Whether a point is decided off the surface, as [`between`] reads one:
+/// never on a surface with no distance here.
+pub(super) fn off<T: Decide>(surface: &geom::Surface<T>, q: Point3<T>, band: Band) -> bool {
+    height(surface, q).is_some_and(|(dist, _)| {
+        matches!(run_point(dist, band), Ok(Sign::Positive | Sign::Negative))
+    })
 }
 
 /// **Whether a span stays on a surface between two of its points**

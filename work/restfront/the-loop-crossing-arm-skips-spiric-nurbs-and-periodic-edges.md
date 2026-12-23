@@ -10,11 +10,14 @@ refs: [tier3-never-checks-a-planar-loop-is-simple, a-curved-faces-loop-that-cros
 ---
 
 **A closed solid with a planar face whose outline crosses itself on a
-spline side finishes.** SECTARMS built it: `a_wall_bowed_through_the_outline_on_a_flat_cap`
-in `crates/sweep/tests/walls_of_one_solid_that_cross.rs` (branch
-`sectarms/ring-crosses-its-outer-loop`), its case "outline, spline". One
-wall of a flat plate is moved onto a quadratic sheet bowed out through the
-plate's far side, so both caps' outlines cross there. Run on PR 9830's head
+spline side finishes.** SECTARMS built it, with the helpers of
+`crates/sweep/tests/walls_of_one_solid_that_cross.rs`:
+`bowed(&extruded(outline, 0.5), Sheet::Spline, 0.0)`, where `outline` is the
+one loop (−5, 0), (−1, 0), (1, 0), (5, 0), (5, 0.6), (−5, 0.6) with bulge
+−0.3 on the side from (−1, 0). One wall of the flat plate is moved onto a
+quadratic sheet bowed out through the plate's far side, so both caps'
+outlines cross there. Commit `74dac2572d` on
+`sectarms/ring-crosses-its-outer-loop` runs it. Run on PR 9830's head
 `06ab8483787`, it passes the finish. Hence P0.
 
 Tier 3's self-meeting arm (`crates/topo/src/loop_crossing.rs`, called from

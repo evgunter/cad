@@ -2,11 +2,14 @@
 id: a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap
 kind: issue
 title: A steep ellipse's twelve-band finger (k = 60) builds at its closed form but tier 3' escalates at curve_carrier_gap
-status: open
+status: closed
 opened: 2026-12-10
 priority: P3
 cost: M
 refs: [8886]
+closed: 2026-12-23
+pr: 9830
+branch: restfront/loop-crossing
 ---
 
 
@@ -38,3 +41,15 @@ Read which pair the census asks about and why its gap meters at half
 the finger, then either decide it (the arc's true distance from a wall
 it does not lie on is about `12ε` along the flank) or name the door's
 limit. The row's `k = 60` arm then reads `SOUND` or a named refusal.
+
+## Closed
+
+The pair is two arcs of the ellipse itself, either side of the finger's
+notch: one curve, `12ε` apart. `geom_brep::curve_pair` read them as one
+curve and asked a point halfway between one arc's end and the other's,
+which lies in the notch `6ε` from both. A foot past the span is now held to
+the span (`Span::witness_params`), so no such point is asked and the two
+read apart by their ends
+(`one_curve_rows::two_spans_of_one_curve_meet_only_where_their_ends_do`).
+Every op at `k = 60` reads `SOUND`, and the sweep row asserts it. Tier 3's
+self-meeting arm asks the same pair of the finger's face.

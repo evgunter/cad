@@ -364,13 +364,15 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/offset_meters.rs",
-        22,
-        14,
+        25,
+        16,
         "the mignitude, the curvature join and `cell_distance` refuse by name: a cell whose \
          partial does not certify is read at distance `0`, the vacuous lower bound. The \
          remainder is eight ends of `Ends` in `arm_question_is_poison` (2) and `arm_outward` \
          (6): only a scalar makes an `Ends`, and only of a value that certifies, so the \
-         refusal was asked where each was made",
+         refusal was asked where each was made. NOT DISPOSITIONED: `crease_points`'s 1 \
+         (BOXFINISH's PR 9843), a crease knot's low end read as the point it is (GREEN, \
+         `work/green/main-red-the-endpoint-census-reads-injective-at-477-and-197-against-471-and-193`)",
     ),
     (
         "crates/geom-brep/src/pair_section.rs",
@@ -444,7 +446,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-brep/src/pair_section/winds.rs", 12, 12, ""),
     (
         "crates/geom-brep/src/patch_bound.rs",
-        8,
+        16,
         6,
         "six ask: the rational arm's two quotient readings, each guarded by the `is_certified()` \
          this counts (`certified_sup` reads `hi` and `certified_inf` reads `lo` only after asking \
@@ -453,7 +455,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          remainder is `centre`'s 2, safe because a centre is a translation choice and \
          no enclosure rests on it: it takes midpoints, contributes `0` for a non-finite one and \
          answers `0` for a non-finite mean, so a refused input still yields a finite centre and \
-         the reach about it reports the trouble",
+         the reach about it reports the trouble. NOT DISPOSITIONED: BOXFINISH's PR 9843's 8, \
+         `quotient_weights`' 3 (a weight read as one real where its ends meet, else NaN, \
+         which the regime refuses) and `quotient_cells_where`'s 5 (the window's frame point, \
+         its ends or their midpoint) (GREEN, \
+         `work/green/main-red-the-endpoint-census-reads-injective-at-477-and-197-against-471-and-193`)",
     ),
     ("crates/geom-brep/src/patch_carrier.rs", 2, 2, ""),
     (
@@ -604,18 +610,18 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
-        40,
+        38,
         10,
         "The 10 that ask are the chart tube's span-hull window (`span_hulls` refuses \
          either window hull by name before padding it — a refused hull is NaI, and its NaN ends \
          name no window), and `cube_ends`' 6: `far`'s 4, a box's reach of the carrier's end, \
          which only select an apex or a link to try, each cube then held to \
          `contained_in` and claimed by `apex_alone` or the crossing's own reading; and the \
-         apex's value on the partner (2), read behind its own `is_certified()`. Of the other 30, `NodeCubes::pad`'s 4 select a link's pad, the \
+         apex's value on the partner (2), read behind its own `is_certified()`. Of the other 28, `NodeCubes::pad`'s 4 select a link's pad, the \
          middle of the node's point and the gap of the link's hull from it: the limbs are read \
          over the padded box itself, so any pad is sound and a gap read wrong only narrows or \
-         widens the tube. 18 are `T: Bounds` reads on the evaluation scalar and not \
-         certification endpoints at all — blind spot 1: `nurbs_limbs`' 5 are its projection \
+         widens the tube. 16 are `T: Bounds` reads on the evaluation scalar and not \
+         certification endpoints at all — blind spot 1: `nurbs_limbs`' 3 are its projection \
          seeds, limb 1's at each sample and the image-miss tell's at a refusing break, a \
          parameter the foot search starts from (structure; the carried distance stays honest \
          whatever the seed), `probe_tube_chart`'s 3 are its reads of the pcurve's tangent, which \
@@ -632,7 +638,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          valid half-unbounded or entire bracket), and the chain's seed is `[f64::MAX, +∞]`. \
          `hull_limb`'s 1 is the upper end of the hull's sup plus the knot-rectangle reach, two \
          exact points summed and rounded outward: an upper bound on the limb, decided at the \
-         band, where a NaN reads `Indeterminate`. `chart_domain_limb`'s 3 meter an image's \
+         band, where a NaN reads `Indeterminate`. `escape_meter`'s 3 meter an image's \
          escape past its chart's rectangle: the upper ends of the chart's `stretch_sup` arms \
          (certified upper bounds at `Interval`, poison where the statement refuses), and the \
          upper end of their sum of products with the escape, exact points rounded outward, an \
@@ -820,7 +826,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (`work/inside/the-endpoint-census-has-no-line-for-spline-compose`)",
     ),
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
-    ("crates/geom-core/src/spline/compose/tensor.rs", 5, 5, ""),
+    ("crates/geom-core/src/spline/compose/tensor.rs", 18, 18, ""),
     (
         "crates/geom-core/src/sym.rs",
         2,
@@ -953,9 +959,20 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        469,
-        193,
-        "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
+        478,
+        199,
+        "Pinned at main's count after EMBEDGATE's PRs 9903, 9990, 10029 and 10064 \
+         (GREEN, \
+         `work/green/main-red-the-endpoint-census-reads-injective-at-477-and-197-against-471-and-193`). \
+         Of their reads, \
+         `past_the_ball`'s 2 (PR 9903, the reads `pencil` held) are read only where the \
+         reach and the ball certify, `tangent_at_the_node`'s 2 (PR 9903) each after its \
+         component asks, and `ImageOf::is_of`'s 2 (PR 10064) are a cache key compared bit for \
+         bit beside the certification flag. `ImageOf::derived`'s 2 are `plane_curve`'s, moved \
+         by PR 10064. NOT DISPOSITIONED: `tied_at_vertex`'s 4 (PR 9990), the chart point's \
+         ends handed to `tied_read` as the side's span, and `misses_by_a_rounding`'s 1 (PR \
+         10029), a rate's upper end compared with the chart's slack. \
+         Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
          (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
          that row's to say; the eleven are inside this count). \
@@ -1066,7 +1083,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (4) SELECTIONS, SEEDS AND CONSTANTS, which choose what is examined and decide \
          nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides, \
          `shared_line`'s 6, which choose where a split cuts), \
-         choose between two refusals (`pencil`), admit a spiric cap's form \
+         admit a spiric cap's form \
          (`CapImage::of` (2), whose `psi` names all three radii and is decided through `over`, \
          which asks, or `is_zero`'s `decide`, which refuses) or choose its height's sign \
          (`CapImage::psi` (2): `e2` names the height, and `over(spine, small)` refuses it where \
