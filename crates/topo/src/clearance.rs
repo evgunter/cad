@@ -11215,91 +11215,84 @@ mod depth_read_rows {
 
     use super::{Which, depth_read, window_of};
     use crate::live::BoundaryMember;
-    use crate::{Body, FaceKey};
 
-    /// `face`'s four stored rows certified again with their images turned
-    /// back about the axis by `turned`, which leaves the farthest of them
-    /// about half of `band`'s zero off its carrier.
-    fn turn_rows_back(body: &mut Body<f64>, face: FaceKey, turned: f64, band: Band) {
-        let eps = band.zero();
-        let rows: Vec<_> = {
-            let f = body.proven_face(face);
-            let surface = f.surface().unwrap().clone();
-            f.boundary()
-                .filter_map(|member| match member {
-                    BoundaryMember::Edge { he, edge, .. } => Some((he, edge)),
-                    BoundaryMember::Isolated { .. } => None,
-                })
-                .map(|(he, edge)| {
-                    let stored = body.pcurve(he).expect("the mint stored the row");
-                    let (t0, t1) = stored.params();
-                    let image = match *stored.pcurve() {
-                        Pcurve::Harmonic {
-                            u: Channel::Angle { phase, winding },
-                            v,
-                        } => Pcurve::Harmonic {
-                            u: Channel::Angle {
-                                phase: phase - turned,
-                                winding,
-                            },
-                            v,
-                        },
-                        ref other => panic!("a row's azimuth is an angle: {other:?}"),
-                    };
-                    let carrier = edge.certified().map(EdgeCurve::carrier).unwrap();
-                    let row = PcurveCache::certify(image, t0, t1, carrier, &surface, band)
-                        .unwrap_or_else(|e| panic!("the turned row certifies in its band: {e:?}"));
-                    (he, row)
-                })
-                .collect()
-        };
-        assert_eq!(rows.len(), 4, "the face's four rows");
-        let widest = rows
-            .iter()
-            .map(|(_, row)| row.certificate().envelope)
-            .fold(0.0, f64::max);
-        assert!(
-            0.4 * eps < widest && widest <= eps,
-            "the turned rows measured {widest}, not about half of {eps}"
-        );
-        for (he, row) in rows {
-            body.attach_pcurve(he, row);
-        }
-    }
-
-    /// **A sphere patch near a pole is held by a cover whose rows sit half
-    /// an ε off it.** The patch reaches no pole and stands within `0.1` of
-    /// the axis, so half an ε of its lower rim is `5 ε` of azimuth, which
-    /// the images fall short of the face's `u = 1.4` end by.
+    /// **A sphere patch near a pole is held where its edge stands half an
+    /// ε off its chart image.** The patch reaches no pole and stands
+    /// within `0.1` of the axis, and its meridian edge at `u = 1.4` is a
+    /// circle shifted `0.5 ε` across its own plane, inside the band it is
+    /// certified on: `5 ε` of azimuth and more past the iso image its row
+    /// stores.
     ///
-    /// *Breaks if* `u`'s slack is read at the equator's radius, where the
-    /// row's whole ε is `π·ε` of azimuth.
+    /// *Breaks if* `u`'s slack is read at the equator's radius, where a
+    /// whole ε is `π·ε` of azimuth.
     #[test]
-    fn a_high_sphere_patch_is_held_though_its_rows_sit_half_an_eps_off() {
+    fn a_high_sphere_patch_is_held_though_its_edge_stands_half_an_eps_off() {
         let ((u0, u1), (h0, h1)) = ((0.2, 1.4_f64), (0.995_f64, 0.9999));
         let tol = Tol::witness();
         let (mut body, face) =
             crate::boxes::sphere_rect_rows::sphere_zone_sheet((u0, u1), (h0, h1), tol);
         let band = Band::linear(tol).unwrap();
-        let rho = (1.0 - h0 * h0).sqrt();
-        turn_rows_back(&mut body, face, 0.5 * band.zero() / rho, band);
-        // The face's corner at that end, on the lower rim.
-        let corner = Point3::new(rho * u1.cos(), rho * u1.sin(), h0);
-        let off = |allowance| {
+        let across = Vec3::new(-u1.sin(), u1.cos(), 0.0);
+        let past = across * (0.5 * band.zero());
+        let (edge, circle, spec) = body
+            .edges()
+            .find_map(|(key, edge)| {
+                let curve = body.get_curve_geom(edge.curve)?.certified()?;
+                let &geom::Curve3::Circle(circle) = curve.carrier() else {
+                    return None;
+                };
+                let axis = circle.axis();
+                let on = axis.z.abs() < 0.5 && axis.cross(across).norm() < 1e-9;
+                on.then(|| (key, circle, curve.restated_spec()))
+            })
+            .expect("the meridian at u1");
+        let shifted = geom::Curve3::circle(
+            circle.frame().origin() + past,
+            circle.axis(),
+            circle.radius_size(),
+            circle.u_ref(),
+        );
+        // Stored past the edge's door, which asks for the plane's own face:
+        // the sheet has none. The certificate is the door's.
+        let ends = body.edge_vertices(edge).unwrap();
+        let [start, end] =
+            [ends.0, ends.1].map(|v| crate::readback::vertex_point(&body, v).unwrap());
+        let certified = EdgeCurve::certify(
+            geom_brep::EdgeCurveSpec {
+                carrier: shifted,
+                ..spec
+            },
+            start,
+            end,
+            |key| body.get_surface(key).cloned(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            band,
+            geom_brep::NurbsLane::certified(),
+        )
+        .unwrap();
+        let curve = body.edges[edge].curve;
+        body.curves[curve] = crate::null::CurveGeom::Certified(certified);
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        // Every point of the edge stands `0.5 ε` across the half plane its
+        // image lies in.
+        let reach = |allowance| {
             crate::cover::face_cover_within(&body, face, band, allowance)
                 .unwrap()
-                .distance_range(&geom::cover::Site::Point(corner))
-                .0
+                .support(across)
         };
-        let held = off(crate::cover::RowAllowance::decided_within(
+        let stands = 0.49 * band.zero();
+        let held = reach(crate::cover::RowAllowance::decided_within(
             band.zero_width(),
         ));
-        assert!(held <= 1e-15, "the corner stands {held:e} off the cover");
-        // The control: the rows' own images end short of the corner.
-        let bare = off(crate::cover::RowAllowance::none());
         assert!(
-            bare > 0.3 * band.zero(),
-            "with no allowance the corner stands {bare:e} off the cover"
+            held >= stands,
+            "the cover reaches {held:e} across the edge's plane"
+        );
+        // The control: the rows' own images stop at it.
+        let bare = reach(crate::cover::RowAllowance::none());
+        assert!(
+            bare < 1e-3 * stands,
+            "with no allowance the cover reaches {bare:e}"
         );
     }
 
@@ -11331,7 +11324,50 @@ mod depth_read_rows {
         );
         let rows_band = Band::linear(Tol::witness()).unwrap();
         let eps = rows_band.zero();
-        turn_rows_back(&mut body, face, 0.5 * eps / (major + minor), rows_band);
+        let turned = 0.5 * eps / (major + minor);
+        let rows: Vec<_> = {
+            let f = body.proven_face(face);
+            let surface = f.surface().unwrap().clone();
+            f.boundary()
+                .filter_map(|member| match member {
+                    BoundaryMember::Edge { he, edge, .. } => Some((he, edge)),
+                    BoundaryMember::Isolated { .. } => None,
+                })
+                .map(|(he, edge)| {
+                    let stored = body.pcurve(he).expect("the mint stored the row");
+                    let (t0, t1) = stored.params();
+                    let image = match *stored.pcurve() {
+                        Pcurve::Harmonic {
+                            u: Channel::Angle { phase, winding },
+                            v,
+                        } => Pcurve::Harmonic {
+                            u: Channel::Angle {
+                                phase: phase - turned,
+                                winding,
+                            },
+                            v,
+                        },
+                        ref other => panic!("a torus row's azimuth is an angle: {other:?}"),
+                    };
+                    let carrier = edge.certified().map(EdgeCurve::carrier).unwrap();
+                    let row = PcurveCache::certify(image, t0, t1, carrier, &surface, rows_band)
+                        .unwrap_or_else(|e| panic!("the turned row certifies in its band: {e:?}"));
+                    (he, row)
+                })
+                .collect()
+        };
+        assert_eq!(rows.len(), 4, "the wall's four rows");
+        let widest = rows
+            .iter()
+            .map(|(_, row)| row.certificate().envelope)
+            .fold(0.0, f64::max);
+        assert!(
+            0.4 * eps < widest && widest <= eps,
+            "the turned rows measured {widest}, not about half of {eps}"
+        );
+        for (he, row) in rows {
+            body.attach_pcurve(he, row);
+        }
         let question = Band::new(1e-3 * eps, 1e-2 * eps).unwrap();
         let w = window_of(&body, face, Which::First, None)
             .unwrap_or_else(|e| panic!("the wall windows: {e:?}"));

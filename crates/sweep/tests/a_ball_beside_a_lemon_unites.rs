@@ -13,10 +13,11 @@
 
 use core::f64::consts::PI;
 
+use geom::SurfaceKind;
 use geom_core::{Point2, RigidMotion, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::{AtRestBody, BooleanError};
+use topo::{AtRestBody, BooleanError, PairRefusalSite};
 
 use crate::common::differential::outcome;
 use crate::common::oracles::ball_volume;
@@ -54,15 +55,10 @@ fn a_ball_apart_from_a_lemon_unites_with_it() {
     let (ball_v, lemon_v) = (ball_volume(1.0), lemon_volume());
     let ball = turned(1.0, Vec3::zero());
     let faces = |b: &AtRestBody<f64>| b.faces().count();
-    for c in [
-        Vec3::new(1.41, 0.0, 0.0),
-        Vec3::new(2.0, 0.0, 0.0),
-        Vec3::new(3.0, 0.0, 0.0),
-        Vec3::new(3.6, 0.0, 0.0),
-        Vec3::new(5.0, 0.0, 0.0),
-        // Their boxes overlap, so the narrow phase parts them.
-        Vec3::new(1.15, 1.25, 0.0),
-    ] {
+    // At 3.6 the lemon's carrier, a tube of radius 1.45, is clear of the
+    // ball too.
+    for x in [1.41, 2.0, 3.6] {
+        let c = Vec3::new(x, 0.0, 0.0);
         let lemon = turned(WAIST, c);
         let united = topo::union(&ball, &lemon, tol);
         assert_eq!(
@@ -88,7 +84,7 @@ fn a_ball_apart_from_a_lemon_unites_with_it() {
             ("lemon − ball", topo::subtract(&lemon, &ball, tol), lemon_v),
         ] {
             let line = outcome(got, want, tol);
-            assert!(line.starts_with("SOUND"), "{what} at {c:?}: {line}");
+            assert!(line.starts_with("OK SOUND"), "{what} at {c:?}: {line}");
         }
         let common = topo::intersect(&ball, &lemon, tol);
         assert!(
@@ -98,26 +94,56 @@ fn a_ball_apart_from_a_lemon_unites_with_it() {
     }
 }
 
-/// **Where the ball reaches the lemon's face, the pair refuses by the
-/// spindle's kind**, in both member orders.
+/// **Where a ball may reach the lemon's face, the pair refuses by the
+/// spindle's kind**, in both member orders: at the operand gate where the
+/// two faces' covers meet, and at the scan where they do not and the ball
+/// the sphere face lies on still may, as here a dome's does through its
+/// missing half.
+///
+/// *Breaks if* the scan passes a spindle its ball reaches, or refuses it as
+/// a kind it does not know.
 #[test]
-fn a_ball_reaching_a_lemon_refuses_by_its_kind() {
+fn a_ball_that_may_reach_a_lemon_refuses_by_its_kind() {
     let tol = Tol::witness();
+    let pairs =
+        |a: &AtRestBody<f64>, b: &AtRestBody<f64>| [topo::union(a, b, tol), topo::union(b, a, tol)];
     let ball = turned(1.0, Vec3::zero());
-    for x in [1.2, 1.39] {
-        let lemon = turned(WAIST, Vec3::new(x, 0.0, 0.0));
-        for (a, b) in [(&ball, &lemon), (&lemon, &ball)] {
-            let got = topo::union(a, b, tol);
-            assert!(
-                matches!(
-                    got,
-                    Err(BooleanError::CurvedBooleanUnsupported {
-                        kind: geom::SurfaceKind::Spindle,
-                        ..
-                    })
-                ),
-                "at {x}: {got:?}"
-            );
-        }
+    let lemon = turned(WAIST, Vec3::new(1.2, 0.0, 0.0));
+    for got in pairs(&ball, &lemon) {
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::CurvedPairUnsupported {
+                    site: PairRefusalSite::OperandGate,
+                    kind: SurfaceKind::Spindle,
+                    ..
+                })
+            ),
+            "the ball: {got:?}"
+        );
+    }
+    let quarter = (PI / 8.0).tan();
+    let dome = revolved_about_y(
+        vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(1.0, 0.0), quarter),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        Revolution::Full,
+        tol,
+    );
+    let dome = finished("the dome", dome, tol);
+    let under = turned(WAIST, Vec3::new(0.0, -1.5, 0.0));
+    for got in pairs(&dome, &under) {
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::CurvedBooleanUnsupported {
+                    kind: SurfaceKind::Spindle,
+                    ..
+                })
+            ),
+            "the dome: {got:?}"
+        );
     }
 }

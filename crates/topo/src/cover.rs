@@ -1697,14 +1697,6 @@ pub(crate) struct ChartWindow<T> {
     pub(crate) poles: [bool; 2],
 }
 
-#[cfg(test)]
-impl<T: Copy> ChartWindow<T> {
-    /// Both channels' windows, on a carrier that reads both.
-    pub(crate) fn rectangle(&self) -> Option<(ParamWindow<T>, ParamWindow<T>)> {
-        Some((self.u?.turn.window(), self.v?.window()))
-    }
-}
-
 /// **The window's azimuth, and what the face may hold off it.**
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Azimuth<T> {
@@ -2846,6 +2838,14 @@ pub(crate) fn edge_end_point<T: Real>(
     )
     .start;
     body.linked_vertex_point(start, EntityId::HalfEdge(he), "start")
+}
+
+#[cfg(test)]
+impl<T: Copy> ChartWindow<T> {
+    /// Both channels' windows, on a carrier that reads both.
+    pub(crate) fn rectangle(&self) -> Option<(ParamWindow<T>, ParamWindow<T>)> {
+        Some((self.u?.turn.window(), self.v?.window()))
+    }
 }
 
 #[cfg(test)]

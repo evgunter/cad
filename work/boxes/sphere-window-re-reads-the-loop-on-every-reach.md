@@ -52,3 +52,6 @@ stored lift. Measured per read on the sweep suite's sphere faces (an
 unoptimized test build, about 97,000 reads): 123 µs against 1,267 µs where
 both read a window. The readers that read a cover per direction still read
 it again, at that cost.
+
+The remainder, a reader that reads one face's cover once per direction,
+is `a-face-cover-is-read-again-for-every-direction`.

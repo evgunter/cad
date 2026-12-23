@@ -80,3 +80,6 @@ where they read the line's start. The wall's and the sphere's charges
 are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
 `disc_bound`, `slack_at`), as on main. Read the citations above in those
 terms.
+
+**Update (2026-12-23, `boxes/one-chart-window`).** The `sphere_chart_trim`
+site is deleted.

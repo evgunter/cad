@@ -687,7 +687,7 @@ fn a_ringed_wedges_window_is_its_outer_loops() {
     let [face] = curved(&holed)[..] else {
         panic!("the holed wedge has one sphere face")
     };
-    assert_eq!(holed.face(face).unwrap().record().rings.len(), 2);
+    assert_eq!(holed.get_face(face).unwrap().rings.len(), 2);
     let cover = topo::face_cover(&holed, face, band()).unwrap();
     let past = cover.support(-mid);
     assert!(
