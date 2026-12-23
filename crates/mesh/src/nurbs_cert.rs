@@ -582,9 +582,8 @@ impl FaceBounds {
             return Ok(());
         };
         let rows = || {
-            core::iter::once(lift.outer())
-                .chain(lift.rings().iter().map(topo::pcurves::PlacedRing::lift))
-                .flat_map(|l| l.iter())
+            let rings = lift.rings().iter().map(topo::pcurves::PlacedRing::lift);
+            rings.chain([lift.outer()]).flat_map(|l| l.iter())
         };
         let mut window = [(f64::INFINITY, f64::NEG_INFINITY); 2];
         for row in rows() {
