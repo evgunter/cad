@@ -449,16 +449,17 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             windows,
         }) => {
             set_aside_unless(&windows, |w| match (read, w.why) {
-                // A root in band of the edge's end: no meeting where it is
-                // off the leg's own section of its plane, or off the leg,
-                // at every point it could stand at. The window holds them
-                // all (the ring composite's at an end is the end's run,
-                // past the band's escalation into the edge), so it is read
-                // with a reach that covers it, never at its middle alone.
+                // A reading in band, of an edge's end or of a touch: no
+                // meeting where it is off the leg's own section of its
+                // plane, or off the leg, at every point it could stand at.
+                // The window holds them all (the ring composite's at an
+                // end is the end's run, past the band's escalation into
+                // the edge), so it is read with a reach that covers it,
+                // never at its middle alone.
                 (
                     Read::EdgeOverLeg,
                     CrossWhy::Method {
-                        fault: MeetFault::Escalated(_),
+                        fault: MeetFault::Escalated(_) | MeetFault::Touch(_),
                         ..
                     },
                 ) => {

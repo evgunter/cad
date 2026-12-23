@@ -1553,58 +1553,55 @@ fn a_meeting_read_in_band_is_none_where_it_stands_off_the_leg() {
 }
 
 /// **A window past the leg's end is off the leg only where its reach
-/// is**: a shallow crossing `0.3` clear of the axis, its edge's span
-/// ending in the band's gap of the crossing, reaches `landings` as a
-/// window about the root, its cover about `10⁻⁵` from its middle. With the
-/// leg's end `5e-6` before the crossing's place, the middle alone is
-/// decided past it, and the window's reach is not: the path is set
-/// aside in band, never read as no meeting. With the end a millimetre
-/// before it the whole window is off the leg, and lands nothing. The
-/// span's end is scanned across the slot. Mutants: the window's
-/// `off_leg` read at its middle alone, which lands nothing at the near
-/// end; the ring composite's window set aside whole, in band at the far
-/// one.
+/// is**: a shallow spline `0.3` clear of the axis whose span ends in the
+/// band's gap of the ruling's plane, past it (`Escalated`) or short of it
+/// (`Touch`), reaches `landings` as a window at that end, its cover
+/// microns from its middle. With the leg's end half a micron before the
+/// window's place, the middle alone is decided past it, and the window's
+/// reach is not: the path is set aside in band, never read as no
+/// meeting. With the end a millimetre before it the whole window is off
+/// the leg, and lands nothing. The span's end is scanned across each
+/// slot. Mutants: the window's `off_leg` read at its middle alone, which
+/// lands nothing at the near end; either kind of window set aside whole,
+/// in band at the far one.
 #[test]
 fn a_window_past_the_legs_end_is_off_it_only_where_its_reach_is() {
-    let mut windows = 0;
-    for i in 0..40 {
-        let t1 = 0.35 + 1.0e-5 + f64::from(i) * 0.5e-9;
-        let mut spline = straight_spline(7, 0.0, 0.3, 1e-3);
-        spline.t1 = t1;
-        spline.turn = crate::region::fixture_turn(0.0, t1);
-        let region = cylinder(vec![spline.clone()]);
-        let mut leg = region
-            .ruling(foot(&region, wall(0.0, 0.3)), true, true)
-            .expect("the leg builds");
-        if !matches!(
-            crate::region::landings(&region, &spline, &leg, b()),
-            Err(crate::ray_walk::RayFault::InBand(_))
-        ) {
-            continue;
+    for from in [0.35 + 1.0e-5, 0.35 - 6.0e-6] {
+        let mut windows = 0;
+        for i in 0..40 {
+            let t1 = from + f64::from(i) * 0.5e-9;
+            let mut spline = straight_spline(7, 0.0, 0.3, 1e-3);
+            spline.t1 = t1;
+            spline.turn = crate::region::fixture_turn(0.0, t1);
+            let region = cylinder(vec![spline.clone()]);
+            let lands = |end: Option<f64>| {
+                let mut leg = region
+                    .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+                    .expect("the leg builds");
+                leg.end = end.map(|place| crate::region::End {
+                    place,
+                    row: RuledFaceRegion::<f64>::AT,
+                    open: false,
+                });
+                crate::region::landings(&region, &spline, &leg, b())
+            };
+            let in_band = |got: &Result<_, crate::region::Fault>| {
+                matches!(got, Err(crate::ray_walk::RayFault::InBand(_)))
+            };
+            if !in_band(&lands(None)) {
+                continue;
+            }
+            windows += 1;
+            let near = lands(Some(0.5 - 5e-7));
+            assert!(in_band(&near), "t1 {t1}, the end in the window: {near:?}");
+            let clear = lands(Some(0.5 - 1e-3));
+            assert!(
+                matches!(&clear, Ok(l) if l.is_empty()),
+                "t1 {t1}, the end clear of the window: {clear:?}"
+            );
         }
-        windows += 1;
-        leg.end = Some(crate::region::End {
-            place: 0.5 - 5e-6,
-            row: RuledFaceRegion::<f64>::AT,
-            open: false,
-        });
-        let got = crate::region::landings(&region, &spline, &leg, b());
-        assert!(
-            matches!(got, Err(crate::ray_walk::RayFault::InBand(_))),
-            "t1 {t1}: {got:?}"
-        );
-        leg.end = Some(crate::region::End {
-            place: 0.5 - 1e-3,
-            row: RuledFaceRegion::<f64>::AT,
-            open: false,
-        });
-        let clear = crate::region::landings(&region, &spline, &leg, b());
-        assert!(
-            matches!(&clear, Ok(l) if l.is_empty()),
-            "t1 {t1}, the leg's end clear of the window: {clear:?}"
-        );
+        assert!(windows > 0, "the slot at {from} holds windows");
     }
-    assert!(windows > 0, "the slot holds windows");
 }
 
 /// **Two crossings whose spans overlap on a path are in band; two that
