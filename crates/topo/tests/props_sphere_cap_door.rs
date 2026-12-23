@@ -674,23 +674,33 @@ where
 /// **A cap on one seamless rim lies in its cover, which is its latitudes'
 /// zone where it holds one pole of its chart**: caps above and below the
 /// rim, short of a hemisphere, past it and nearly the whole sphere, on
-/// charts whose axis the rim is a parallel of and is not, at `f64` and
-/// at the certified scalar.
+/// charts whose axis the rim is a parallel of and is not.
 ///
 /// *Breaks if* the pole a winding rim holds is read as the other, a
 /// tilted rim's latitudes are read off its arcs' ends, or the zone stops
 /// at the rim.
 #[test]
 fn a_seamless_cap_lies_in_the_zone_its_cover_reads() {
+    the_caps_lie_in_their_covers::<f64>();
+}
+
+/// [`a_seamless_cap_lies_in_the_zone_its_cover_reads`] at the certified
+/// scalar.
+#[test]
+fn a_seamless_cap_lies_in_the_zone_its_cover_reads_at_interval() {
+    the_caps_lie_in_their_covers::<geom_core::Interval>();
+}
+
+/// The caps the two rows above read.
+fn the_caps_lie_in_their_covers<T>()
+where
+    T: geom_core::Decide + geom_brep::ScalarLanes + topo::AtRestPolicy,
+{
     for z in [-0.6_f64, 0.5, 0.9995] {
         for tilt in [0.0_f64, 0.3, 2.8] {
             for below in [false, true] {
                 let what = format!("cap z {z}, tilt {tilt}, below {below}");
-                cap_cover_holds::<f64>(&format!("{what}, f64"), (z, tilt, below));
-                cap_cover_holds::<geom_core::Interval>(
-                    &format!("{what}, Interval"),
-                    (z, tilt, below),
-                );
+                cap_cover_holds::<T>(&what, (z, tilt, below));
             }
         }
     }

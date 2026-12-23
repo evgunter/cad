@@ -7933,11 +7933,16 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             }
                         }
                     }
+                    // The section pass's: never an escape face, so the one
+                    // question is disjointness. [`section_pass_takes`] names
+                    // every kind, so a new one is placed there or does not
+                    // compile.
+                    other if section_pass_takes(other) => {}
                     // Neither the scan nor the section pass has a section
-                    // for these: an approximated face (the pair-scoped
+                    // for the rest: an approximated face (the pair-scoped
                     // operand gate refuses it by kind before this scan
                     // runs) and a spindle.
-                    geom::Surface::Approx(_) | geom::Surface::Spindle { .. } => {
+                    _ => {
                         // REACH FIRST, kind second. This arm asks
                         // whether the ball can escape past THIS face;
                         // a face whose box cannot meet the ball's
@@ -7961,14 +7966,6 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             kind: y_row.surface.kind(),
                         });
                     }
-                    // The section pass's ([`section_pass_takes`]): never an
-                    // escape face, so the one question is disjointness.
-                    // Every kind is named here and there, so a new one is
-                    // placed in both or does not compile.
-                    geom::Surface::Cylinder { .. }
-                    | geom::Surface::Torus { .. }
-                    | geom::Surface::Cone { .. }
-                    | geom::Surface::Nurbs(_) => {}
                 }
             }
         }

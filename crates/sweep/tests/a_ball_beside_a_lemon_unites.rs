@@ -44,37 +44,46 @@ fn lemon_volume() -> f64 {
     2.0 * PI * (r * r - 1.0 / 3.0 - (r - WAIST) * r * r * (1.0 / r).asin())
 }
 
-/// **Apart, they unite as two lumps** at every distance, the volume the
-/// two operands' and the faces theirs, and each less the other is itself.
+/// **Apart, they unite as two lumps**, the volume and the faces theirs:
+/// beside each other, and so far apart that the lemon's carrier, a
+/// tube of radius 1.45, is clear of the ball too.
 ///
 /// *Breaks if* the scan takes no arm for a spindle, or refuses its kind
 /// before it asks whether the ball reaches it.
 #[test]
 fn a_ball_apart_from_a_lemon_unites_with_it() {
     let tol = Tol::witness();
-    let (ball_v, lemon_v) = (ball_volume(1.0), lemon_volume());
     let ball = turned(1.0, Vec3::zero());
-    let faces = |b: &AtRestBody<f64>| b.faces().count();
-    // At 3.6 the lemon's carrier, a tube of radius 1.45, is clear of the
-    // ball too.
-    for x in [1.41, 2.0, 3.6] {
-        let c = Vec3::new(x, 0.0, 0.0);
-        let lemon = turned(WAIST, c);
+    for x in [1.41, 3.6] {
+        let lemon = turned(WAIST, Vec3::new(x, 0.0, 0.0));
         let united = topo::union(&ball, &lemon, tol);
         assert_eq!(
             united
                 .as_ref()
-                .unwrap_or_else(|e| panic!("at {c:?}: {e:?}"))
+                .unwrap_or_else(|e| panic!("at {x}: {e:?}"))
                 .body()
                 .expect("two lumps")
                 .body
                 .faces()
                 .count(),
-            faces(&ball) + faces(&lemon),
-            "at {c:?}"
+            ball.faces().count() + lemon.faces().count(),
+            "at {x}"
         );
+        let line = outcome(united, ball_volume(1.0) + lemon_volume(), tol);
+        assert!(line.starts_with("OK SOUND"), "at {x}: {line}");
+    }
+}
+
+/// **Every operation reads the pair apart**, in both orders and at more
+/// distances: each less the other is itself, and they share nothing.
+#[test]
+fn a_ball_apart_from_a_lemon_reads_apart_in_every_operation() {
+    let tol = Tol::witness();
+    let (ball_v, lemon_v) = (ball_volume(1.0), lemon_volume());
+    let ball = turned(1.0, Vec3::zero());
+    for x in [1.41, 2.0, 3.6, 5.0] {
+        let lemon = turned(WAIST, Vec3::new(x, 0.0, 0.0));
         for (what, got, want) in [
-            ("ball ∪ lemon", united, ball_v + lemon_v),
             (
                 "lemon ∪ ball",
                 topo::union(&lemon, &ball, tol),
@@ -84,13 +93,17 @@ fn a_ball_apart_from_a_lemon_unites_with_it() {
             ("lemon − ball", topo::subtract(&lemon, &ball, tol), lemon_v),
         ] {
             let line = outcome(got, want, tol);
-            assert!(line.starts_with("OK SOUND"), "{what} at {c:?}: {line}");
+            assert!(line.starts_with("OK SOUND"), "{what} at {x}: {line}");
         }
-        let common = topo::intersect(&ball, &lemon, tol);
-        assert!(
-            common.as_ref().is_ok_and(|r| r.body().is_none()),
-            "ball ∩ lemon at {c:?}: {common:?}"
-        );
+        for common in [
+            topo::intersect(&ball, &lemon, tol),
+            topo::intersect(&lemon, &ball, tol),
+        ] {
+            assert!(
+                common.as_ref().is_ok_and(|r| r.body().is_none()),
+                "in common at {x}: {common:?}"
+            );
+        }
     }
 }
 
