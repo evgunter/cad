@@ -5282,7 +5282,9 @@ fn closed_form_of<U: Decide>(
     }
 }
 
-/// [`closed_form_of`] about `about`: the face's surface and loops
+/// [`closed_form_of`] about `about`: read there with the record as
+/// stored, where the kind's closed form reads about any point
+/// ([`geom_brep::props::curved_face_about`]); else the face's surface and loops
 /// carried by `−about`, so its flux is read about that point and its
 /// width is the face's own size's, wherever the body sits. A kind with
 /// no analytic datum to move refuses ([`quad_lane::translated_surface`];
@@ -5310,6 +5312,12 @@ fn closed_form_about<U: Decide>(
         let offset = geom_brep::props::plane_offset(&anchor, frame.origin(), frame.axis());
         let (_, loops) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
         return geom_brep::props::planar_face_at_offset(offset, frame.axis(), &loops);
+    }
+    let slices: Vec<&[LoopEdge<U>]> = loops.iter().map(Vec::as_slice).collect();
+    if let Some(read) =
+        geom_brep::props::curved_face_about(surface, &slices, held, sense, band, about)
+    {
+        return read;
     }
     let (moved, loops) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
     let held: Vec<Point3<U>> = held

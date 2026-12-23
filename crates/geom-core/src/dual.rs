@@ -974,6 +974,23 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s ([`Real::tube_stand`]); the derivative the plain
+    /// formula's chain rule.
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let v = |p: [Self; 3]| p.map(|x| x.value);
+        Self {
+            value: T::tube_stand(rho.value, v(at), v(o), v(k), major.value, minor.value),
+            ..crate::real::plain_tube_stand(rho, at, o, k, major, minor)
+        }
+    }
+
     /// The value `T`'s ([`Real::harmonic_belly`]); the derivative the
     /// plain formula's chain rule.
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {

@@ -18,7 +18,7 @@ use geom::Curve3;
 use geom_core::{Band, Decide, Point3, Tol, Vec3};
 
 use super::closure::{VERTEX_SLACK, closed_form_windings};
-use super::{TorusPiece, TorusStep, cylinder_windings, torus_chart_loop};
+use super::{TorusPiece, TorusRim, TorusStep, cylinder_windings, torus_chart_loop};
 use crate::props::{LoopEdge, PropsError};
 
 fn band() -> Band {
@@ -92,12 +92,14 @@ fn torus_band<T: Decide>(off: f64, band: Band) -> Result<Vec<[i64; 2]>, PropsErr
         let edges = [edge];
         let pieces = [TorusPiece {
             edge: &edges[0],
-            step: TorusStep::Rim {
+            step: TorusStep::Rim(TorusRim {
                 sin_v: T::from_f64(s),
                 cos_v: T::from_f64(c),
                 du: T::from_f64(turn) + T::from_f64(shift / rho),
                 rho: T::from_f64(rho),
-            },
+                arms: (v(rho, 0.0, 0.0), v(rho, 0.0, 0.0)),
+                circle: None,
+            }),
             sign: T::one(),
             apex_after: None,
             apex_before: false,

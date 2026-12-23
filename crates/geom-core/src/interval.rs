@@ -934,6 +934,47 @@ impl Real for Interval {
         }
     }
 
+    /// The exact expansions enclosed, and divided in interval arithmetic,
+    /// where every input is a stated point within `2^±100`
+    /// ([`crate::exact::tube_stand`]); the plain enclosure elsewhere,
+    /// which is sound.
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let exact = (|| {
+            let points = |v: [Self; 3]| -> Option<[f64; 3]> {
+                Some([
+                    stated_point(v[0])?,
+                    stated_point(v[1])?,
+                    stated_point(v[2])?,
+                ])
+            };
+            let [at, o, k, radii] = [
+                points(at)?,
+                points(o)?,
+                points(k)?,
+                points([rho, major, minor])?,
+            ];
+            if !crate::real::axis_foot_in_range([at, o, k, radii], 0.0) {
+                return None;
+            }
+            let [rho, big, small] = radii;
+            let (past, big_k) = crate::exact::tube_stand(rho, at, o, k, big, small)?;
+            let past = enclose_expansion(&past, 0.0) / enclose_expansion(&big_k, 0.0);
+            // The circle's distance squared from the core circle, which is
+            // no less than zero.
+            let square = minor.powi(2) + past;
+            let square = Self::from_bounds(square.lo().max(0.0), square.hi().max(0.0));
+            Some(past / (square.sqrt() + minor))
+        })();
+        exact.unwrap_or_else(|| crate::real::plain_tube_stand(rho, at, o, k, major, minor))
+    }
+
     /// The exact expansions enclosed where every coefficient is a stated
     /// point whose digits an exact expansion keeps
     /// ([`crate::exact::quartic_sign_algebra`]); the plain enclosure

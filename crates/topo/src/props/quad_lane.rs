@@ -100,7 +100,8 @@ fn chan<T: Decide + Bounds + CertifiedEnclosure>(
 /// and handed to the same closed form the face walk runs
 /// (`super::closed_form_of`), whose flux about the moved origin is the
 /// face's flux about `centre`. A plane is taken about `centre` directly
-/// ([`planar_face_about`]).
+/// ([`planar_face_about`]), and so is a torus or a spindle sheet
+/// ([`geom_brep::props::curved_face_about`]).
 ///
 /// A face already measured (`quadrature` is its flux and area
 /// enclosures and the point `from` they are about) is carried to
@@ -160,6 +161,12 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
             planar_face_about(&loops, frame.origin(), frame.axis(), centre)?,
             true,
         ));
+    }
+    let slices: Vec<&[LoopEdge<Interval>]> = loops.iter().map(Vec::as_slice).collect();
+    if let Some(read) =
+        geom_brep::props::curved_face_about(&surface, &slices, &held, sense, band, centre)
+    {
+        return Ok((read?, true));
     }
     let place = <Interval as super::AtRestPolicy>::anchor_place();
     match moved_by(&surface, &loops, centre) {

@@ -3045,6 +3045,18 @@ impl Real for Probe {
         }
     }
 
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let f = |p: [Self; 3]| p.map(|x| x.0);
+        Self(f64::tube_stand(rho.0, f(at), f(o), f(k), major.0, minor.0))
+    }
+
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
         Self(f64::harmonic_belly(
             curve.map(|x| x.0),

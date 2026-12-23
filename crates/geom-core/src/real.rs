@@ -263,12 +263,12 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
     (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2]
 }
 
-/// Whether every nonzero input to [`Real::axis_foot`] is within
-/// `2^±100` and finite: [`crate::exact::axis_foot`]'s products of six
-/// inputs then neither overflow nor lose a residual below the normal
-/// range.
+/// Whether every nonzero input to [`Real::axis_foot`] or
+/// [`Real::tube_stand`] is within `2^±100` and finite: their exact
+/// expansions' products of six inputs then neither overflow nor lose a
+/// residual below the normal range.
 #[must_use]
-pub(crate) fn axis_foot_in_range(points: [[f64; 3]; 4], r: f64) -> bool {
+pub(crate) fn axis_foot_in_range<const N: usize>(points: [[f64; 3]; N], r: f64) -> bool {
     let ok = |x: f64| x == 0.0 || (2f64.powi(-100)..=2f64.powi(100)).contains(&x.abs());
     points.iter().flatten().all(|&x| ok(x)) && ok(r)
 }
@@ -313,6 +313,23 @@ pub fn plain_axis_foot<T: Real>(at: [T; 3], by: [T; 3], o: [T; 3], k: [T; 3], r:
         radial,
         offset: radius_gap(rho, r),
     }
+}
+
+/// **The plain formula for [`Real::tube_stand`]**: `√((ρ − R)² + h²) − r`
+/// ([`radius_gap`]), `h` the height of `at` over `o` along `k`: the reading
+/// a scalar falls back to where its posed one does not apply.
+#[must_use]
+pub fn plain_tube_stand<T: Real>(
+    rho: T,
+    at: [T; 3],
+    o: [T; 3],
+    k: [T; 3],
+    major: T,
+    minor: T,
+) -> T {
+    let height = plain_difference_dot(at, o, k) / (k[0] * k[0] + k[1] * k[1] + k[2] * k[2]).sqrt();
+    let out = rho - major;
+    radius_gap((out * out + height * height).sqrt(), minor)
 }
 
 /// **A first harmonic's curve as it is stored**: the point `at` it
@@ -894,6 +911,36 @@ pub trait Real:
         k: [Self; 3],
         r: Self,
     ) -> AxisFoot<Self>;
+
+    /// **How far a circle about an axis stands off a torus about it, posed
+    /// so its digits are its own**: the circle at distance `rho` from the
+    /// line through `o` along `k`, at the height of `at`, against the
+    /// torus of radii `major` and `minor` there. It is the circle's
+    /// distance from the core circle less `minor`, positive outside the
+    /// tube. `k` need not be unit, and `major` may be negative (a
+    /// spindle's lemon: `ρ = R + r·cos v`). Formed as written it takes the
+    /// minor radius from a length of that size, so it keeps a rounding of
+    /// the radius however near the tube the circle stands.
+    ///
+    /// **At a value scalar** the difference of the two lengths' squares is
+    /// an exact expansion ([`crate::exact::tube_stand`]), rounded once and
+    /// divided by their sum, so the standing is within a few `u` of itself
+    /// where every nonzero input is within `2^±100`; outside that range,
+    /// or where an expansion is not finite, the plain formula
+    /// ([`plain_tube_stand`]). **At an enclosure** stated at points the
+    /// same expansions are enclosed and divided in interval arithmetic;
+    /// anywhere else, the plain enclosure, which is sound. A scalar that
+    /// carries `T`'s value channel computes it through `T`'s own. There
+    /// is no default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self;
 
     /// **The `f64` this value states**, where it is a plain enclosure
     /// that is a certified point (its two ends one `f64`); `None` (the
@@ -3239,6 +3286,28 @@ impl Real for f64 {
         } else {
             plain()
         }
+    }
+
+    /// The exact expansions, each rounded once, where every nonzero input
+    /// is within `2^±100`; the plain formula elsewhere (the trait's docs).
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let plain = || plain_tube_stand(rho, at, o, k, major, minor);
+        if !axis_foot_in_range([at, o, k, [rho, major, 0.0]], minor) {
+            return plain();
+        }
+        let Some((past, big_k)) = crate::exact::tube_stand(rho, at, o, k, major, minor) else {
+            return plain();
+        };
+        let past = past.estimate() / big_k.estimate();
+        let stand = past / ((minor * minor + past).max(0.0).sqrt() + minor);
+        if stand.is_finite() { stand } else { plain() }
     }
 
     /// The identity — every `f64` embeds as itself, exactly.
