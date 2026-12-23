@@ -17616,6 +17616,34 @@ mod tests {
         )
     }
 
+    /// **A corner's own turn carries no gap, and a side read against it
+    /// does**: two halves from one foot, placed together, leave one point,
+    /// so their turn is read at each bound of the placed reach alone, two
+    /// entries under its row; the side's sign past a bound is read across
+    /// its gap, a second entry at each. Red where a corner's two bounds
+    /// carry the distance of their one point from itself.
+    #[test]
+    fn a_corners_own_turn_carries_no_gap() {
+        let foot = Point3::new(0.0, 0.0, 5e-9);
+        let x = geom_core::Vec3::new(1.0, 0.0, 0.0);
+        let y = geom_core::Vec3::new(0.0, 1.0, 0.0);
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = wedge_holds(
+            geom_core::Vec3::new(0.0, 0.0, 1.0),
+            placed_side(x, foot),
+            placed_side(y, foot),
+            placed_side(x + y, Point3::origin()),
+            Band::new(1e-9, 1e-8).unwrap(),
+        );
+        assert_eq!(got, Ok(true));
+        let log = bracket.finish();
+        let under = |row| log.verdicts.iter().filter(|v| v.predicate == row).count();
+        assert_eq!(under(PINCH_CORNER.turn()), 2, "the turn, at both bounds");
+        assert_eq!(under(PINCH_CORNER.after_leaving()), 2, "the far rows");
+        assert_eq!(under(PINCH_CORNER.before_arriving()), 2, "the far rows");
+        assert_eq!(under(PINCH_CORNER.straddle()), 4, "the side's floors alone");
+    }
+
     /// **A side placed from another point carries the gap between its ray
     /// and the other side's into the sign**, the sum where the two leave
     /// either side of the point, none where they leave one point. A corner
