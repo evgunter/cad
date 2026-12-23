@@ -4,7 +4,7 @@ kind: issue
 title: A wide leaf that decides everything is refused as parted on a census candidate list, where narrower leaves over the same range certify
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
 ---
 
