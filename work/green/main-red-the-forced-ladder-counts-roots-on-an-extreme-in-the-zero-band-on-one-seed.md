@@ -27,3 +27,8 @@ the extreme is the coarser one, was not looked at.
 Replay: `CAD_FUZZ_SEED=0xbb307e163943d1c7 cargo nextest run -p geom-brep --lib -E 'test(the_forced_ladder_contradicts_no_oracle)'`.
 The seed was drawn by a run of SCALAR's PR 10086, which changes nothing in
 `curve_face`.
+
+**A second seed**, `CAD_FUZZ_SEED=0x81d7d7ad35c2664d CAD_FUZZ_EFFORT=1`, red on
+main at `f173a0cc21c`: "a certified answer that the oracle contradicts" at
+ε 1e-12 (the review of PR 10148, 2026-12-23). Whether it is the same kind of
+pose was not looked at.
