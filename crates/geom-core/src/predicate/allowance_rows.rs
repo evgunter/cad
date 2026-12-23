@@ -22,7 +22,7 @@
 //! its bound is a terminal sliver only where it is in band at every
 //! smaller bound too.
 
-#![allow(clippy::unwrap_used, clippy::float_cmp)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::float_cmp)]
 
 use super::*;
 use crate::interval::Interval;
@@ -658,5 +658,104 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
         ),
     ] {
         assert_eq!(got, refused(terminal), "{what}");
+    }
+}
+
+/// **Putting the bound back never calls final what its reading alone would
+/// not be**: a reading at each edge of the band and an ulp either side,
+/// under bounds whose difference rounds. Red where a sum that reaches an
+/// edge reads inside it.
+#[test]
+fn a_reading_at_the_bands_edge_is_final_under_no_bound() {
+    let mut finals = 0;
+    for r in margins() {
+        let alone = verdict_of(Margin::of(Interval::from_f64(r)));
+        for b in (0..200).map(|i| f64::from(i) * 4.9e-11) {
+            let under = verdict_of(Margin::of(Interval::from_f64(r)).less(b));
+            if under == "undecided(terminal true)" {
+                assert_eq!(alone, under, "{r:e} less {b:e}");
+                finals += 1;
+            }
+        }
+    }
+    assert!(finals > 100, "vacuous: {finals}");
+}
+
+/// **A reading in the band is in the band whatever a split does**
+/// ([`Indeterminate::in_band`]): a ladder keeps a margin under a bound over
+/// a box as it does at `f64`, though the refusal is not final. One that
+/// straddles the band's edge, or was poisoned, is kept by neither.
+#[test]
+fn a_ladder_keeps_a_margin_in_band_under_a_bound_at_every_scalar() {
+    fn read<T: Decide, A: MarginTerms>(m: Margin<T, A>) -> Indeterminate {
+        k_stats::decide_reported("allowance_rows", m, band()).unwrap_err()
+    }
+    let kept = |e: &Indeterminate| crate::ladder::in_band(e);
+    assert!(kept(&read(Margin::of(5e-8).less(4.5e-8))), "f64");
+    let at = Interval::from_f64;
+    let boxed = read(Margin::of(at(5e-8)).less(4.5e-8));
+    assert!(
+        kept(&boxed) && !boxed.terminal_sliver,
+        "over a box: {boxed:?}"
+    );
+    let plain = read(Margin::of(at(5e-9)));
+    assert!(kept(&plain) && plain.terminal_sliver, "no bound: {plain:?}");
+    let straddle = read(Margin::of(Interval::from_bounds(4.6e-8, 6e-8)).less(4.5e-8));
+    assert!(!kept(&straddle), "{straddle:?}");
+    assert!(!kept(&boxed.beside_unsettled()), "beside one unsettled");
+}
+
+/// **A question whose attempts end in the band ends in it**, final only
+/// where each attempt's end is ([`k_stats::read_in_turn`]); one attempt
+/// that straddles takes it out.
+#[test]
+fn a_question_is_in_band_where_each_of_its_attempts_is() {
+    let bounded = || (Interval::from_f64(5e-8), 4.5e-8);
+    let plain = || (Interval::from_f64(5e-9), 0.0);
+    let straddle = || (Interval::from_bounds(5e-9, 5e-8), 0.0);
+    for (attempts, last, inside) in [
+        (vec![plain(), plain()], true, true),
+        (vec![plain(), bounded()], false, true),
+        (vec![bounded(), plain()], false, true),
+        (vec![bounded(), straddle()], false, false),
+        (vec![plain(), straddle()], false, false),
+    ] {
+        let what = format!("{attempts:?}");
+        let read = k_stats::read_in_turn("allowance_rows", attempts, |(r, b)| {
+            Ok::<_, core::convert::Infallible>(
+                k_stats::decide("allowance_rows", Margin::of(r).less(b), band()).map_err(|e| {
+                    k_stats::Ended {
+                        ending: k_stats::AttemptEnd::Undecided(e),
+                        report: (),
+                    }
+                }),
+            )
+        });
+        let Ok(Err(k_stats::Unanswered::Escalated { escalation, .. })) = read else {
+            panic!("{what}: an attempt decided")
+        };
+        assert_eq!(
+            (escalation.terminal_sliver, escalation.in_band()),
+            (last, inside),
+            "{what}"
+        );
+    }
+}
+
+/// **The rule reads the door's enclosure at `Sym`**: a reading that is one
+/// length at every member and wide as an interval is final where it is in
+/// the band with and without its bound, on each side and for a reach added.
+#[test]
+fn the_rule_reads_the_doors_enclosure_at_sym() {
+    let read =
+        |c: f64, b: f64| with_session(budget(), || verdict_of(Margin::of(settled(c)).less(b))).0;
+    for (c, b, last, what) in [
+        (5e-9, 2e-9, true, "less"),
+        (3e-9, -2e-9, true, "a reach added"),
+        (-3e-9, 2e-9, true, "below"),
+        (5e-8, 4.5e-8, false, "past at zero"),
+        (5e-10, -4e-9, false, "zero at zero"),
+    ] {
+        assert_eq!(read(c, b), format!("undecided(terminal {last})"), "{what}");
     }
 }

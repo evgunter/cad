@@ -237,6 +237,10 @@ impl Unreached {
 /// `None` is a value with no other candidate (a closed-form root, an
 /// edge's own end), read once.
 ///
+/// *Not yet*: over a box a refusal here is called final though the reach
+/// shrinks with the box
+/// (`work/boxfinish/a-leaf-is-refused-as-final-where-a-split-could-decide-it.md`).
+///
 /// # Errors
 ///
 /// [`Unreached`], as its variants say.
@@ -281,10 +285,7 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
                 unreachable!("two decided bounds are read above")
             };
             match hull {
-                Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(Indeterminate {
-                    margin: hull,
-                    ..diag
-                })),
+                Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(diag.on(hull))),
                 _ => Err(Unreached::InBand(diag)),
             }
         }

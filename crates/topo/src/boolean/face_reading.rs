@@ -976,6 +976,8 @@ fn run_clear_of_boundary<T: Decide>(
     let pad = crate::boxes::sweep_pad(band);
     // The ball's box past the edge's on one side: its near face, less the
     // ball's own pad, beyond the edge box's far face.
+    // `past` is a position, and no bound that shrinks with the box
+    // (`geom_core::Allowance`).
     let apart = |gap: T::Value, past: f64| {
         matches!(
             geom_core::k_stats::decide(RUN_BOX_APART, Margin::of(gap).less(past + pad), band),

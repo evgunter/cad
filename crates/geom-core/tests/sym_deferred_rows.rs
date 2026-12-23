@@ -309,3 +309,25 @@ fn a_difference_of_two_symbols_names_both() {
         assert_eq!(got, want, "{case}");
     }
 }
+
+/// **A Zero under a bound keeps an opaque atom, and no place**: what keeps
+/// a margin open is asked for its recourse, a place being rebuilt at one
+/// construction and a bound being no choice of the code's. The second
+/// margin is an identity but for its bound.
+#[test]
+fn an_open_margin_under_a_bound_keeps_an_opaque_atom() {
+    let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+        let x = p("x", 1.0);
+        [p("z", 1.0) - p("w", 1.0), x - x].map(|r| {
+            let d = geom_core::k_stats::decide_reported(
+                "sym_deferred_row",
+                Margin::of(r).less(-1e-12),
+                band(),
+            )
+            .expect("decided");
+            assert_eq!(d.sign, Sign::Zero);
+            discharge_or_why(d.margin)
+        })
+    });
+    assert_eq!(got, [Err(Undischarged::KeepsAnOpaqueAtom); 2]);
+}

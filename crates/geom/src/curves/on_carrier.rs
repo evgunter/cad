@@ -324,7 +324,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             Ok(Ok(Answered { answer, value })) => {
                 return Ok(match value {
                     None => OnCarrier::Off,
-                    Some((t, margin, Handed(reach))) => OnCarrier::On {
+                    Some((t, margin, FootReach(reach))) => OnCarrier::On {
                         t: match answer {
                             At::On { restarted: true } => FootParam::Restarted(t),
                             At::On { restarted: false } | At::Off => FootParam::Own(t),
@@ -373,7 +373,7 @@ impl<'c, T: Decide> Foot<'c, T> {
                 margin,
             }) => Ok(Answered::with(
                 At::On { restarted: false },
-                (self.t, margin, Handed(self.held.reach())),
+                (self.t, margin, FootReach(self.held.reach())),
             )),
             gap => Err(Unread::Reading(gap)),
         }
@@ -456,21 +456,15 @@ impl Unread {
 /// One reading's end: the place it answers with the foot's parameter, the
 /// gap's margin and the foot's reach where it has one, or why it does not
 /// answer.
-type Attempt<T> = Result<Answered<At, (T, MarginDiag, Handed)>, Unread>;
+type Attempt<T> = Result<Answered<At, (T, MarginDiag, FootReach)>, Unread>;
 
-/// The reach handed on with an `On` ([`Held::reach`]), off the record.
-///
-/// **It is a [`Value`] though it can be absent**, which a plain `Option`
-/// may not be, since absence can hide a choice. This one hides none that a
-/// reader acts on in silence: a reader that turns on it takes a reading
-/// more, or one under a bound, and that reading is on the record where it
-/// is taken (the start of an arc's span, `section_site_in_span`). A reach
-/// of zero in its place would hide the same thing in a number, and read a
-/// foot with no other candidate under a bound.
+/// How far along the carrier a foot's other candidates could lie, `None`
+/// where it has none ([`Held::reach`]). Its absence hides no choice: every
+/// use of the reach is a decided margin, on the record where it is taken.
 #[derive(Clone, Copy)]
-struct Handed(Option<f64>);
+struct FootReach(Option<f64>);
 
-impl Value for Handed {}
+impl Value for FootReach {}
 
 impl Held {
     /// How far along another candidate's point could lie: an admitted
@@ -1201,7 +1195,7 @@ impl<T: Decide> Curve3<T> {
         q: Point3<T>,
         piece: PieceRead<T>,
         band: Band,
-    ) -> Option<(T, MarginDiag, Handed)>
+    ) -> Option<(T, MarginDiag, FootReach)>
     where
         T: StoresFoot,
     {
@@ -1215,7 +1209,7 @@ impl<T: Decide> Curve3<T> {
                 (gap.sign == Sign::Zero && self.one_way(start, mid, foot.t.max(mid))).then_some((
                     foot.t,
                     gap.margin,
-                    Handed(foot.held.reach()),
+                    FootReach(foot.held.reach()),
                 ))
             },
             Option::is_none,

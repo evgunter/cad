@@ -122,8 +122,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
     Some(match op {
         SymOp::Param
         | SymOp::Opaque
-        | SymOp::Place
-        | SymOp::Bound
+        | SymOp::Numbered(_)
         | SymOp::Free
         | SymOp::Hull
         | SymOp::Group => {
@@ -313,7 +312,7 @@ impl<T> Sym<T> {
     #[must_use]
     pub(super) fn place(value: T, x: f64) -> Self {
         let (scope, ordinal) = mint::take();
-        let node = SymNode::numbered(SymOp::Place, scope, ordinal, x);
+        let node = SymNode::numbered(super::Numbered::Place, scope, ordinal, x);
         #[cfg(feature = "sym-profile-testing")]
         super::profile::record_place(node.numbered_indet());
         Self {
@@ -330,7 +329,7 @@ impl<T> Sym<T> {
         let (scope, ordinal) = mint::take();
         Self {
             value,
-            node: intern(SymNode::numbered(SymOp::Bound, scope, ordinal, x)),
+            node: intern(SymNode::numbered(super::Numbered::Bound, scope, ordinal, x)),
         }
     }
 

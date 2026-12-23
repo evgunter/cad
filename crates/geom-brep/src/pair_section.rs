@@ -4859,17 +4859,15 @@ fn clear_of<T: Decide>(
     use crate::curve_pair::GapMeter;
     use geom_core::NonzeroSign;
     use geom_core::k_stats::{decide_nonzero, decide_nonzero_reported, straddle};
+    // A foot with no other candidate adds no length to either reading.
+    let along = along.unwrap_or(0.0);
     let gap = span.end_gap(t, end, GapMeter::Clear);
-    let inside = match along {
-        None => decide_nonzero(SITE_IN_SPAN, gap, band),
-        Some(along) => decide_nonzero(SITE_IN_SPAN, gap.less(along), band),
-    };
-    match inside {
+    match decide_nonzero(SITE_IN_SPAN, gap.less(along), band) {
         Ok(NonzeroSign::Positive) => return Ok(true),
         Ok(NonzeroSign::Negative) => {}
         Err(diag) => return Err(SiteRefusal::Escalated(diag)),
     }
-    let reach = 2.0 * band.zero() + along.unwrap_or(0.0);
+    let reach = 2.0 * band.zero() + along;
     let past = |meter| span.end_gap(t, end, meter).less(-reach);
     let far = decide_nonzero_reported(SITE_PAST_SPAN, past(GapMeter::Clear), band)
         .map_err(SiteRefusal::Escalated)?;
@@ -5546,6 +5544,24 @@ mod wiring {
         let seed = t + 1.5 * along;
         let got = component.polished(q, (seed, None), band());
         assert_eq!(got, Ok((seed, None)), "the foot at {t} (reach {along:e})");
+    }
+
+    /// **The window counts the seed's own reach too**: the same foot and
+    /// window, the seed a fifth of `a` from it, so the seed moved and the
+    /// foot's reach are well inside. A seed whose other candidates lie `a`
+    /// away may stand for a point past the window, and it stands with its
+    /// reach; one with none gives way to the foot.
+    ///
+    /// Red against: the window read without the seed's reach.
+    #[test]
+    fn a_polished_foot_is_taken_only_where_its_window_holds_its_seeds_reach() {
+        let (mut component, q, t, along) = a_shallow_foot_on_the_unit_circle(1.0, 0.5);
+        component.pad = 2.0 * along - band().escalate();
+        let seed = t + 0.2 * along;
+        let far = component.polished(q, (seed, Some(along)), band());
+        assert_eq!(far, Ok((seed, Some(along))), "the foot at {t}");
+        let taken = component.polished(q, (seed, None), band()).unwrap();
+        assert!(taken.1.is_some() && taken.0 != seed, "{taken:?}");
     }
 
     /// **A foot whose admission reaches past the band's zero is no place

@@ -1174,24 +1174,15 @@ enum SymOp {
     /// keying by bits would re-introduce the false theorem this op
     /// exists to prevent.
     Opaque,
-    /// **A place** ([`Real::from_place`]): a number the code chose to
-    /// evaluate at, minted under a name as an opaque value is and
-    /// carrying its number beside the name ([`SymNode::numbered`]). It is a
-    /// constant of the run that chose it, so a read over that run's box
-    /// takes its number as its enclosure; it is not a function of the
-    /// parameters, since a build at other values would choose another,
-    /// so the normal form keeps it an indeterminate of its own (the
-    /// node's id, which hashes its name and number together) and the
-    /// re-valuation instrument reads no value for it.
-    Place,
-    /// **A margin's bound** ([`Real::from_bound`]), formed for one
-    /// decision: laid out as a place is ([`SymNode::numbered`]), and read
-    /// as one, its number its enclosure over the box and an unknown of
-    /// its own to the normal form and to re-valuation. It is a kind of
-    /// its own because a place's reading may turn on which number the
-    /// code chose, and a bound's cannot: a Zero that keeps one was not
-    /// read at a choice ([`deferred::Undischarged`]).
-    Bound,
+    /// **One number for the whole box** ([`Numbered`]), minted under a
+    /// name as an opaque value is and carrying its number beside the name
+    /// ([`SymNode::numbered`]). A read over the run's box takes its number
+    /// as its enclosure; it is not a function of the parameters, since a
+    /// build at other values would take another, so the normal form keeps
+    /// it an indeterminate of its own (the node's id, which hashes its
+    /// name and number together) and the re-valuation instrument reads no
+    /// value for it.
+    Numbered(Numbered),
     Lit,
     Pi,
     Add,
@@ -1264,6 +1255,19 @@ enum SymOp {
     Group,
 }
 
+/// Which number a [`SymOp::Numbered`] node holds. One walk alone tells
+/// them apart: what a Zero that did not discharge kept
+/// ([`deferred::Undischarged`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Numbered {
+    /// **A place** ([`Real::from_place`]): a number the code chose to
+    /// evaluate at. A reading may turn on which number was chosen.
+    Place,
+    /// **A margin's bound** ([`Real::from_bound`]), formed for one
+    /// decision. A Zero that keeps one was not read at a choice.
+    Bound,
+}
+
 impl SymOp {
     /// The op's tag in the content hash — an explicit number per
     /// variant, so reordering the enum cannot silently re-key a DAG.
@@ -1298,8 +1302,8 @@ impl SymOp {
             Self::Quotient => 28,
             Self::Reading => 29,
             Self::Group => 30,
-            Self::Place => 31,
-            Self::Bound => 32,
+            Self::Numbered(Numbered::Place) => 31,
+            Self::Numbered(Numbered::Bound) => 32,
         }
     }
 
@@ -1308,8 +1312,7 @@ impl SymOp {
         match self {
             Self::Param
             | Self::Opaque
-            | Self::Place
-            | Self::Bound
+            | Self::Numbered(_)
             | Self::Lit
             | Self::Pi
             | Self::Free
@@ -1391,12 +1394,12 @@ impl SymNode {
         indet_opaque(self.kids[0].0, self.payload)
     }
 
-    /// A [`SymOp::Place`]'s or a [`SymOp::Bound`]'s node: its name in an
-    /// opaque node's layout, and its number's bits in the second child
-    /// slot, which holds no node.
-    fn numbered(op: SymOp, scope: u128, ordinal: u64, x: f64) -> Self {
+    /// A [`SymOp::Numbered`] node: its name in an opaque node's layout,
+    /// and its number's bits in the second child slot, which holds no
+    /// node.
+    fn numbered(of: Numbered, scope: u128, ordinal: u64, x: f64) -> Self {
         SymNode {
-            op,
+            op: SymOp::Numbered(of),
             payload: ordinal,
             kids: [
                 SymId(scope),
@@ -1406,18 +1409,17 @@ impl SymNode {
         }
     }
 
-    /// The number a [`SymOp::Lit`], [`SymOp::Place`] or [`SymOp::Bound`]
-    /// node holds; `None` for any other node.
+    /// The number a [`SymOp::Lit`] or [`SymOp::Numbered`] node holds;
+    /// `None` for any other node.
     fn held_number(&self) -> Option<f64> {
         match self.op {
             SymOp::Lit => Some(f64::from_bits(self.payload)),
-            SymOp::Place | SymOp::Bound => u64::try_from(self.kids[1].0).ok().map(f64::from_bits),
+            SymOp::Numbered(_) => u64::try_from(self.kids[1].0).ok().map(f64::from_bits),
             _ => None,
         }
     }
 
-    /// The indeterminate a [`SymOp::Place`] or a [`SymOp::Bound`] node is:
-    /// the node's own id, which hashes its name and its number together,
+    /// The indeterminate a [`SymOp::Numbered`] node is: the node's own id, which hashes its name and its number together,
     /// so it is this node's alone and a reader holding the indeterminate
     /// finds the node (and its number) in the expression table. Two of
     /// them are two unknowns whatever their numbers, and one name that
@@ -4083,10 +4085,10 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         // the node carries (`SymOp::Opaque`'s docs).
         SymOp::Opaque => Some(Form::poly(Poly::indet(node.opaque_indet()))),
         // A place: its OWN indeterminate too, so no identity is proved
-        // through the number this run chose (`SymOp::Place`'s docs). The
+        // through the number this run chose (`Numbered::Place`'s docs). The
         // indeterminate is the node's id, through which the read door's
         // form enclosure alone finds its number (`signed::enclose_form`).
-        SymOp::Place | SymOp::Bound => Some(Form::poly(Poly::indet(node.numbered_indet()))),
+        SymOp::Numbered(_) => Some(Form::poly(Poly::indet(node.numbered_indet()))),
         SymOp::Lit => {
             Rat::of_f64(f64::from_bits(node.payload)).map(|c| Form::poly(Poly::constant(c)))
         }
@@ -5133,8 +5135,8 @@ fn reaches(id: SymId, hit: impl FnMut(SymOp) -> bool) -> bool {
 
 /// **Whether the early form of `id` keeps a node of `op`**, an
 /// [`SymOp::Opaque`] value (computed apart from the parameter symbols),
-/// a [`SymOp::Place`] (a number the code chose) or a [`SymOp::Bound`]
-/// (a margin's), each of which the tier keeps as an unknown of its own.
+/// a [`Numbered::Place`] (a number the code chose) or a
+/// [`Numbered::Bound`] (a margin's), each of which the tier keeps as an unknown of its own.
 /// Read off the form's indeterminates, through every atom's arguments;
 /// where the walk froze a node on its budget, or poisoned the form, the
 /// form says nothing past that node, and the node's DAG is read for such
@@ -5150,7 +5152,7 @@ fn keeps_a(id: SymId, op: SymOp) -> Option<bool> {
             .values()
             .filter(|n| n.op == op)
             .map(|n| match op {
-                SymOp::Place | SymOp::Bound => n.numbered_indet(),
+                SymOp::Numbered(_) => n.numbered_indet(),
                 _ => n.opaque_indet(),
             })
             .collect();

@@ -293,7 +293,7 @@ fn explain_node(sess: &mut Session, id: SymId, depth: usize) -> String {
             .is_some_and(|(m, _)| m.as_slice() == [(id.bits(), 1)]);
     let payload = match node.op {
         SymOp::Lit => format!(" {}", f64::from_bits(node.payload)),
-        SymOp::Place | SymOp::Bound => node
+        SymOp::Numbered(_) => node
             .held_number()
             .map_or_else(String::new, |x| format!(" @{x}")),
         SymOp::Powi => format!(" ^{}", node.payload as u32 as i32),
@@ -864,9 +864,10 @@ pub fn explain_frozen(node: SymId, levels: usize) -> Vec<String> {
                         }
                         if let Some(atom) = sess.atoms.get(&x) {
                             stack.extend(atom.args.iter().flatten().cloned());
-                        } else if sess.node_of(SymId(x)).is_some_and(|n| {
-                            !matches!(n.op, SymOp::Param | SymOp::Place | SymOp::Bound)
-                        }) {
+                        } else if sess
+                            .node_of(SymId(x))
+                            .is_some_and(|n| !matches!(n.op, SymOp::Param | SymOp::Numbered(_)))
+                        {
                             hits.push(SymId(x));
                         }
                     }

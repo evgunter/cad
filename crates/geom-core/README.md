@@ -81,7 +81,9 @@ In the expression graph a number that the code chose is a node carrying
 that number (`Real::from_place`). A read over the box that chose it
 takes the number, since it is the same at every member. A graph valued
 at any other inputs has no value there. The identity test takes it as an
-unknown, since a build at other values would choose another. A *solved*
+unknown, since a build at other values would choose another. A margin's
+bound is formed at its decision (`Real::from_bound`) as the same kind of
+node, one number for the box. A *solved*
 value that is only evaluated at, as an iterate of a search, is a place
 too, but it stands for each member's own root, so an expression takes it
 as an unknown throughout.
@@ -249,8 +251,8 @@ and drops the second
 **EX2 — a `Sym`'s number is its node evaluated.** A run at `Sym<T>`
 takes the plain run's branches, because each operation computes `T`'s
 number and makes a node beside it. A number comes from outside only at a
-leaf: a literal, π, a parameter, an opaque value, a place, the free
-variable. Every other is made by one function from the operation and its
+leaf: a literal, π, a parameter, an opaque value, a place, a margin's
+bound, the free variable. Every other is made by one function from the operation and its
 operands' numbers, and re-valuing a node calls the same function.
 `Sym`'s fields are private to that module, so the few numbers its node
 does not compute are named exceptions there, each with its reason. The

@@ -1742,9 +1742,9 @@ fn a_restart_that_ends_at_the_carriers_end_is_taken() {
     let p = c.eval(1.0) + out;
     let got = c.restart(p, piece(&c, p, (1.0 - 2.0 * step, 1.0 - step)), band());
     assert!(
-        matches!(got, Some((t, _, super::Handed(None))) if t == 1.0),
+        matches!(got, Some((t, _, super::FootReach(None))) if t == 1.0),
         "{:?}",
-        got.map(|(t, margin, super::Handed(reach))| (t, margin, reach))
+        got.map(|(t, margin, super::FootReach(reach))| (t, margin, reach))
     );
 }
 

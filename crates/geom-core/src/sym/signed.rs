@@ -264,7 +264,7 @@ fn enclose_indet(
     }
     if let Places::Read(sess) = places
         && let Some(node) = sess.node_of(super::SymId(id))
-        && matches!(node.op, SymOp::Place | SymOp::Bound)
+        && matches!(node.op, SymOp::Numbered(_))
         && let Some(x) = node.held_number()
     {
         return Some(Interval::from_bounds(x, x));
@@ -374,7 +374,7 @@ pub(super) fn enclose_form(f: &Form, sess: &Session) -> Option<Interval> {
     enclose_form_deep(f, &sess.params, &sess.atoms, Places::Read(sess), 0)
 }
 
-/// Whether an enclosure reads a place ([`SymOp::Place`]) as its number:
+/// Whether an enclosure reads a place ([`SymOp::Numbered`]) as its number:
 /// the read door's form enclosure does, finding the node by its
 /// indeterminate (the node's id) in the session's expression table, which
 /// the drive's memo serves too; the decision read, which the identity

@@ -633,6 +633,8 @@ pub(super) fn height_against_tube<T: Decide>(
     common_side(heights, |end| {
         decide(
             "bool_sphere_cut_loop_height",
+            // A position, and no bound that shrinks with the box
+            // (`geom_core::Allowance`).
             Margin::of(height).less(end),
             band,
         )

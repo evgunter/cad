@@ -130,7 +130,7 @@ pub fn discharge(margin: MarginDiag) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Undischarged {
     /// The Zero that did not discharge keeps a place in its early form
-    /// ([`super::SymOp::Place`]): a number the code chose, so the
+    /// ([`super::Numbered::Place`]): a number the code chose, so the
     /// coincidence was read at that choice and may not hold at another.
     /// Read before an opaque value, since asserting such a coincidence
     /// would hide that.
@@ -138,7 +138,7 @@ pub enum Undischarged {
     /// The Zero that did not discharge keeps an opaque value in its
     /// early form: a value computed apart from the parameter symbols
     /// ([`super::SymOp::Opaque`]), or a margin's bound
-    /// ([`super::SymOp::Bound`]), which no rebuilding of the variables
+    /// ([`super::Numbered::Bound`]), which no rebuilding of the variables
     /// exposes.
     KeepsAnOpaqueAtom,
     /// The Zero that did not discharge is over the parameter symbols
@@ -169,14 +169,14 @@ pub fn discharge_or_why(margin: MarginDiag) -> Result<(), Undischarged> {
 /// [`discharge_or_why`], reading the failed Zero's form only when
 /// `why`.
 fn discharged(margin: MarginDiag, why: bool) -> Result<(), Undischarged> {
+    use super::{Numbered, SymOp};
+    let keeps = |node, op| super::keeps_a(node, op) == Some(true);
     let kept = |node| {
         if !why {
             Undischarged::Otherwise
-        } else if super::keeps_a(node, super::SymOp::Place) == Some(true) {
+        } else if keeps(node, SymOp::Numbered(Numbered::Place)) {
             Undischarged::KeepsAPlace
-        } else if super::keeps_a(node, super::SymOp::Opaque) == Some(true)
-            || super::keeps_a(node, super::SymOp::Bound) == Some(true)
-        {
+        } else if keeps(node, SymOp::Opaque) || keeps(node, SymOp::Numbered(Numbered::Bound)) {
             Undischarged::KeepsAnOpaqueAtom
         } else if super::froze_on_its_budget(node) == Some(true) {
             Undischarged::OverTheBudget

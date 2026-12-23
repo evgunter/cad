@@ -16,7 +16,7 @@
 //! differ.
 //!
 //! An [`Opaque`](crate::sym::SymOp::Opaque) node has no value away from its
-//! own build, nor has a [`Place`](crate::sym::SymOp::Place) (a build at
+//! own build, nor has a [`Place`](crate::sym::Numbered::Place) (a build at
 //! other values would choose another place), nor a
 //! [`Hull`](crate::sym::SymOp::Hull) (a function of enclosures, not of
 //! the reals they stand for), so a DAG reaching any of them re-values to

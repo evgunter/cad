@@ -2399,7 +2399,8 @@ pub(crate) fn input_miss<T: Decide>(
     rho: T,
     band: Band,
 ) -> Option<Result<(), geom_core::MarginDiag>> {
-    (cause.margin.kind() == geom_core::MarginKind::Value || cause.terminal_sliver)
+    cause
+        .in_band()
         .then(|| crate::validate::resolved_as(SECTION_PIN_RESOLUTION, rho, band))
 }
 

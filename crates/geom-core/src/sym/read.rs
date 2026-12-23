@@ -62,7 +62,7 @@
 //!   enclosure where the lift is one (`Bracket`, `Certified`, a dual's
 //!   value part). An opaque value (a proposal admitted within the band of
 //!   its point, an iterate) is no expression of its real: the door
-//!   declines on it. A place ([`SymOp::Place`]) is a number the build
+//!   declines on it. A place ([`Numbered::Place`](super::Numbered::Place)) is a number the build
 //!   chose and computed with at every member, so both methods read it
 //!   at that number, taken from its node; what the door then certifies
 //!   is the margin at that place. That stands for each member's own
@@ -70,10 +70,10 @@
 //!   was chosen (a quantity of the set the place represents, as a turn
 //!   about an axis is the same from any point of it): the condition a
 //!   place step's callers answer for (DL5.2's place row). A margin's
-//!   bound ([`SymOp::Bound`]) is one number for the box too, which the
+//!   bound ([`Numbered::Bound`](super::Numbered::Bound)) is one number for the box too, which the
 //!   interval beside it already takes at that number, so both methods
 //!   read it there; that it holds at every member is its caller's debt
-//!   ([`crate::Margin::less`]).
+//!   ([`crate::Allowance`]).
 //!   Where the value is invalid, there is no value enclosure to meet,
 //!   and the expression's own reading is required to stay inside every
 //!   operation's domain at every member ([`Domain::Checked`]); where the
@@ -753,7 +753,7 @@ fn node(
         // A literal is its number; a place is one number at every member
         // of the box whose build chose it, so its point is its enclosure
         // there; a margin's bound is one number for the box.
-        SymOp::Lit | SymOp::Place | SymOp::Bound => fresh(iv(n.held_number()?), np),
+        SymOp::Lit | SymOp::Numbered(_) => fresh(iv(n.held_number()?), np),
         SymOp::Pi => fresh(<Interval as Real>::pi(), np),
         // An opaque value has no expression: a proposal a check admitted
         // (within the band of its point, not enclosed by it), a value
