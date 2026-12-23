@@ -20,6 +20,7 @@ not (
     test(=gallery::tests::the_teapot_document_denotes_its_scene) |
     test(=klein::verbs_gate_r1_probes::the_bottles_two_boolean_walls_name_the_pairs_the_scene_claims) |
     test(=projectbox::tests::the_bored_box_its_halves_and_the_spring_pass_their_tiers_and_the_above_half_is_three_solids) |
+    test(=rim_tangent_loft::a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past_it) |
     test(=rim_tangent_loft::the_bulb_and_the_loft_stop_at_the_tangent_rim) |
     test(=rim_tangent_loft::volume_grid::the_lofts_volume_holds_its_own_quadrature_whatever_its_knots_degree_or_place) |
     test(=teapot::wall_probes_run_here::every_teapot_wall_is_attempted_by_the_suite) |

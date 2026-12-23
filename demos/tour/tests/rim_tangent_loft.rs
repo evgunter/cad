@@ -56,10 +56,11 @@ fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past
 
 /// Where the bulb ∪ the loft stops: it is joined and one of its edges
 /// cannot be described
-/// (`work/sectarms/a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description.md`). The edge is a quarter of the neck's rim, between
-/// the neck's cylinder and a spline wall of the loop that crosses it
-/// along the quarter and is tangent to it at one end, so the certificate's
-/// transversality tube holds zero there.
+/// (`work/sectarms/a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description.md`).
+/// The edge is a quarter of the neck's rim, between the neck's cylinder
+/// and a spline wall of the loft that crosses it along the quarter and is
+/// tangent to it at one end, so the certificate's transversality tube
+/// holds zero there.
 fn union_stop(e: &BooleanError) -> bool {
     use pncad::geom_brep::{CertCheck, CertifyError};
     use pncad::topo::EulerOpError;

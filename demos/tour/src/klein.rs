@@ -492,13 +492,13 @@ pub fn annulus<S: Scalar>(m: &Meridian, cx: f64, tol: Tol) -> Vec<ConstructedLoo
 /// where the second one lies at −x because the first turn has carried the
 /// section round.
 fn top_loop<S: Scalar>(m: &Meridian, tol: Tol) -> AtRestBody<S> {
-    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
-    //   program wrote or computed at f64, entered at the scene's scalar
     let turn = |x: f64, dir: f64, angle: f64| PathLeg::Turn {
         axis: RevolveAxis {
             origin: p2::<S>(x, 0.0),
             dir: v2::<S>(0.0, dir),
         },
+        // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+        //   demo's program wrote or computed at f64, entered at the scene's scalar
         angle: S::from_f64(angle),
     };
     let rim = RigidMotion::translation(Vec3::new(
