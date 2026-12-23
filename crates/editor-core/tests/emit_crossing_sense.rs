@@ -12,7 +12,9 @@
 use crate::blocks::{block, block_on, failure, run};
 use crate::corpus::body_of;
 use crate::fixture::{ends, insert, point, table};
-use editor_core::{EntityKey, Entry, Node, ProfileDoc, RecipeNodeId, RoleSeg, Sense, StableName};
+use editor_core::{
+    Node, ProfileDoc, RecipeNodeId, RoleSeg, Sense, StableName, names::EntityKey, names::Entry,
+};
 use geom_core::Tol;
 
 /// A closed rectangle in plan, `(x0, x1, y0, y1)`.

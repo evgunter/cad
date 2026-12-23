@@ -20,8 +20,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Tol};
-use sweep::blend::battery::{BatteryVerdict, BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
+use sweep::blend::{BatteryVerdict, BlendRequest, run_battery};
 use sweep::test_support::{Cap, cube, keyed, rod_creases, rod_with_flat};
 use topo::{Body, DecisionSite, EdgeKey, Operand, Relation, RowCell};
 

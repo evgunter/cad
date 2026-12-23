@@ -75,7 +75,15 @@ other arc crossed to the far side within the cell.
 Rows:
 - `a_plane_horn_of_two_arcs_is_read_from_its_tie_and_its_bend` and
   `a_plane_horn_whose_arcs_cross_again_is_read_only_within_eps`, the reading alone.
-- `a_horn_whose_arcs_cross_again_beside_its_vertex_refuses`, a body.
+- `a_horn_whose_arcs_cross_again_beside_its_vertex_refuses`, a body, and a
+  control rather than this reading's guard: its lean of 1e-2 is decided at
+  first order, so it refuses with the reading off too. No body found can be the
+  guard. A tie whose dip passes ε needs a lean inside the band and curvatures
+  within about 5e-8 of each other. In the cusp prism the walls meet along the
+  kiss edge at that same lean, and tier 3 refuses the edge's description
+  (`DescriptionUncertified`, tried at 9.9e-9 with curvatures 2.2e-8 and 3e-8
+  apart). With no lean the same prisms pass tier 3 and run out of cuts between
+  their walls. A body whose walls tilt apart at the horn was not tried.
 - `a_horn_whose_arcs_curve_alike_within_the_band_refuses_typed` was there
   already: tier 3 refuses the body, so no tie reaches this reading.
 - `a_cap_closing_in_a_horn_of_two_arcs_finishes_at_interval`: the module's
@@ -100,5 +108,6 @@ The eight tests, `f64`, one build with the reading switched off and on:
 The one left is `a_seam_in_a_running_walls_strip_…`, at another exit, filed
 as `a-short-shared-arc-between-a-tangent-arc-and-its-own-conic-is-read-by-no-corner`.
 
-Topo's fast set at 1e-9: 12 tests fail, and the same 12 fail with the
-reading off. All 12 are in the landing census. Topo's slow set was not run.
+All of topo's lib tests at 1e-9, slow ones included, on `embedgate/merge-main`
+at `eb80d42a81`: 12 fail, and the same 12 fail with the reading off. All 12 are
+in the landing census.

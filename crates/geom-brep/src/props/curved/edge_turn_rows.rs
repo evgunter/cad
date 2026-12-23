@@ -99,7 +99,6 @@ fn torus_band<T: Decide>(off: f64, band: Band) -> Result<Vec<[i64; 2]>, PropsErr
                 rho: T::from_f64(rho),
             },
             sign: T::one(),
-            rising: None,
             apex_after: None,
             apex_before: false,
         }];

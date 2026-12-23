@@ -45,9 +45,8 @@ use geom::Surface;
 use geom_brep::SurfaceSide::{self, Inner, Outer};
 use geom_core::{Point2, Point3, Tol};
 use sweep::Revolution;
-use sweep::blend::BlendArm;
-use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
+use sweep::blend::{BlendArm, BlendRequest, run_battery};
 use sweep::test_support::{RevolvedBody, keyed, lentil_rims};
 use topo::{Body, EdgeKey, SurfaceKey, VertexKey, validate_geometric};
 

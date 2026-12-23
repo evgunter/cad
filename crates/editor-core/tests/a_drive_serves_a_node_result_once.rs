@@ -10,11 +10,13 @@
 
 use std::sync::Arc;
 
+use crate::m10_8_r2_probes_interval::{pad_first_leg_by_angle, splitting_scale};
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::eval::testing::Store;
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, MemoDial, NodeResult, PriorRefusal, ProfileDoc, evaluate,
+    CancelToken, EvalOptions, Evaluation, MemoDial, NodeStanding, PriorRefusal, ProfileDoc,
+    evaluate,
 };
 use geom_core::sym::{DriveMemo, with_session_memo_retry};
 use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRetry, SymRules, Tol};
@@ -31,23 +33,17 @@ fn table() -> Arc<DriveMemo> {
 }
 
 /// A document whose replays close decisions on the retry ladder: R2's
-/// rounded pad with its first leg spelled as an angle, at `scale`, as
+/// rounded pad with its first leg spelled as an angle, as
 /// `a_nodes_result_at_the_symbolic_scalar_is_its_keys` spells it.
 ///
 /// Read at [`RETRY_TERMS`]: with the normal form in lowest terms
 /// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) nothing of
 /// the pad retries at the drive's default budget; at 64 terms its forms
-/// outgrow the budget. Since the tangent touch reads its fillet seams'
-/// identity over a box, the read door certifies the pad whole at its
-/// root box up to `3e6·ε`; at `1e7·ε` the three-leaf drive splits into
-/// two leaves and retries 15 decisions, and at `3e7·ε` it refuses
-/// (measured, the test profile). So the pad sits at the first scale that
-/// splits, a threshold: a change that lets the door certify it whole at
-/// `1e7·ε` turns the premise below red (`leaves > 1`), and the scale is
-/// re-cut.
-fn retrying(scale: f64, tol: Tol) -> Fixture {
+/// outgrow the budget. The pad sits at the scale a drive splits it from
+/// ([`splitting_scale`]).
+fn retrying(tol: Tol) -> Fixture {
     Fixture {
-        doc: crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0,
+        doc: pad_first_leg_by_angle(splitting_scale(tol), tol).0,
         terms: RETRY_TERMS,
     }
 }
@@ -144,7 +140,7 @@ fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
     let tol = Tol::witness();
     // The pad's leaves are the costliest here, so three of them.
     for (label, fixture, max_leaves) in [
-        ("retrying", retrying(1.0e7, tol), 3),
+        ("retrying", retrying(tol), 3),
         ("registering", at_default(registering(tol)), 8),
     ] {
         let doc = &fixture.doc;
@@ -287,9 +283,11 @@ fn a_node_result_is_held_under_the_brackets_of_what_the_node_reads() {
         )
         .0
     };
-    let record = |ev: &Evaluation<Sym<Interval>>, id| match ev.result(id) {
-        Some(NodeResult::Ok(v)) => Some(Arc::clone(&v.sym)),
-        Some(NodeResult::Failed(e)) => Some(Arc::clone(&e.sym)),
+    let record = |ev: &Evaluation<Sym<Interval>>, id| match ev.usable(id) {
+        Ok(v) => Some(Arc::clone(&v.sym)),
+        Err(NodeStanding::Failed { .. }) => {
+            crate::fixture::own_failure(ev, id).map(|e| Arc::clone(&e.sym))
+        }
         _ => None,
     };
     let shared = table();
@@ -405,10 +403,11 @@ fn a_family_served_whole_carries_its_record() {
     let served = over(Some(&first), &shared);
     let record = |ev: &Evaluation<Sym<Interval>>| {
         // A row of holes is a family that is no one value
-        // (`NodeResult::Members`): its record is the family's.
+        // (`Stand::Family`): its record is the family's.
         let family = ev
-            .result(row)
-            .and_then(NodeResult::family)
+            .stand(row)
+            .ok()
+            .and_then(editor_core::Stand::family)
             .expect("the row built, a family of its members");
         (
             family.sym.counts(),
@@ -473,20 +472,21 @@ fn a_served_refusal_is_the_refusal_a_run_records() {
     let failures = |ev: &Evaluation<Sym<Interval>>| -> Vec<String> {
         ev.order
             .iter()
-            .filter_map(|id| match ev.result(*id) {
-                Some(NodeResult::Failed(e)) => Some(format!(
-                    "{:?} {:?} {:?} {:?} {:?}",
-                    e.node, e.kind, e.escalations, e.sym, e.keys
-                )),
-                _ => None,
+            .filter_map(|id| {
+                crate::fixture::own_failure(ev, *id).map(|e| {
+                    format!(
+                        "{:?} {:?} {:?} {:?} {:?}",
+                        e.node, e.kind, e.escalations, e.sym, e.keys
+                    )
+                })
             })
             .collect()
     };
     let failed = failures(&fresh);
     assert!(
         fresh.order.iter().any(|id| matches!(
-            fresh.result(*id),
-            Some(NodeResult::Failed(e)) if e.keys.is_some() && !e.escalations.is_empty()
+            crate::fixture::own_failure(&fresh, *id),
+            Some(e) if e.keys.is_some() && !e.escalations.is_empty()
         )),
         "a node refuses past its keys with escalations: {failed:?}"
     );
@@ -601,9 +601,8 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
             let failed: Vec<String> = ev
                 .order
                 .iter()
-                .filter_map(|id| match ev.result(*id) {
-                    Some(NodeResult::Failed(e)) => Some(format!("{id:?}: {}", e.kind)),
-                    _ => None,
+                .filter_map(|id| {
+                    crate::fixture::own_failure(ev, *id).map(|e| format!("{id:?}: {}", e.kind))
                 })
                 .collect();
             panic!("the cut builds: {failed:?}")
@@ -750,9 +749,13 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
         || evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&root), tol),
     )
     .0;
-    let record = |id| match ev.result(id) {
-        Some(NodeResult::Ok(v)) => Arc::clone(&v.sym),
-        Some(NodeResult::Failed(e)) => Arc::clone(&e.sym),
+    let record = |id| match ev.usable(id) {
+        Ok(v) => Arc::clone(&v.sym),
+        Err(NodeStanding::Failed { .. }) => Arc::clone(
+            &crate::fixture::own_failure(&ev, id)
+                .expect("a failed node's own error")
+                .sym,
+        ),
         other => panic!("{id:?} reached its keys: {other:?}"),
     };
     assert!(record(a).registrations() > 0, "a feature registers its rim");
@@ -830,7 +833,7 @@ fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
         5.0e-3,
     );
     for (label, fixture) in [
-        ("retrying", retrying(1.0e7, tol)),
+        ("retrying", retrying(tol)),
         ("registering", at_default(registering(tol))),
         ("notch", at_default(refusing().0)),
         ("row", at_default(row)),

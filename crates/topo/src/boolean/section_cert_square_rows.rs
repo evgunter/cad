@@ -367,23 +367,40 @@ fn marched(f: &geom::Surface<f64>, g: &geom::Surface<f64>) -> bool {
 /// through `T₊`'s top point `(R, r)`, square to it there: the carriers
 /// cross, but the fold stands on neither half of the circle and the strip
 /// crossing beside it neither over the parallel nor beyond it, so how the
-/// folds pair is not read. Mutant: refuse the fold's half R-tan, and the
-/// row goes red.
+/// folds pair is not read. So it is in the band's zero and in its gap, on
+/// either side: the wall moved off by half the zero and by five times it
+/// refuses alike, and one moved a hundred escalations off answers.
+/// Mutants: refuse the fold's half R-tan, or read an undecided side as a
+/// tangency, and the row goes red.
 #[test]
 fn a_crossing_at_a_tubes_top_refuses_r_order() {
     let donut = ring(2.0, 0.5);
-    let w = wall((2.3, 0.5, 0.3));
-    for sec in [
-        classified(&donut, &w),
-        super::section_cert_rows::classify(&w.surface(), &donut.surface()),
-    ] {
-        assert!(
-            matches!(
-                sec,
-                Section::Unordered("section_torus_square_wall_fold_half")
-            ),
-            "{sec:?}"
-        );
+    let read = |off: f64| {
+        let w = wall((2.3 + off, 0.5, 0.3));
+        [
+            classified(&donut, &w),
+            super::section_cert_rows::classify(&w.surface(), &donut.surface()),
+        ]
+    };
+    let zero = band().zero();
+    for off in [0.0, 0.5, 5.0].into_iter().flat_map(|k| [k, -k]) {
+        for sec in read(off * zero) {
+            assert!(
+                matches!(
+                    sec,
+                    Section::Unordered("section_torus_square_wall_fold_half")
+                ),
+                "{off} zeros off the top: {sec:?}"
+            );
+        }
+    }
+    for off in [100.0, -100.0] {
+        for sec in read(off * band().escalate()) {
+            assert!(
+                matches!(sec, Section::Components { .. }),
+                "{off} escalations off the top: {sec:?}"
+            );
+        }
     }
 }
 

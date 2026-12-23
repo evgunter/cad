@@ -159,6 +159,7 @@ use geom_core::{
 use crate::body::Body;
 use crate::entity::{FaceKey, HalfEdgeKey, LoopKey};
 use crate::ray_walk::{self, ParityRows, RayFault};
+use crate::stands::Strict;
 use crate::validate::{decide, decide_nonzero, decide_positive};
 
 /// The certified overlap answer (both outcomes are *definite*; every
@@ -414,6 +415,12 @@ pub(crate) const EDGE_SCALE_RECOURSE: &str =
 /// What [`ChartRegionError::Escalated`] leaves undecided.
 pub(crate) const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
 
+impl ray_walk::AttemptRefusal for ChartRegionError {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        ray_walk::ending_of(self.refusal())
+    }
+}
+
 impl ChartRegionError {
     /// **This refusal's standing** ([`geom_core::ladder::Refusal`]), by
     /// the `[failure.taxonomy]` row each variant's doc puts it in.
@@ -643,7 +650,7 @@ impl ChartRegionError {
                 f,
                 "chart-region: face {face}: {}. {}",
                 geom_brep::PENDING_SURFACE,
-                crate::pcurves::PLACEHOLDER_RECOURSE
+                crate::pcurves::PENDING_SURFACE_RECOURSE
             ),
             Self::NoOutline(_) => write!(
                 f,
@@ -2644,7 +2651,10 @@ fn one_key<T: Decide>(
 ) -> Result<bool, ChartRegionError> {
     let fa = body_a.face(face_a).ok_or(ChartRegionError::Corrupt)?;
     let fb = body_b.face(face_b).ok_or(ChartRegionError::Corrupt)?;
-    Ok(std::ptr::eq(body_a, body_b) && fa.record().surface == fb.record().surface)
+    Ok(Body::one_surface_record(
+        (body_a, fa.record().surface),
+        (body_b, fb.record().surface),
+    ))
 }
 
 /// Exact-bit equality of two scalars through their brackets: both
@@ -2664,7 +2674,7 @@ fn exact_pair<T: Bounds>(a: T, b: T) -> bool {
 /// takes the typed divergence, which costs nothing the arm gate would
 /// not refuse anyway. Different kinds are never identical.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-pub(crate) fn surface_bits_equal<T: Decide + Bounds>(a: &Surface<T>, b: &Surface<T>) -> bool {
+fn surface_bits_equal<T: Decide + Bounds>(a: &Surface<T>, b: &Surface<T>) -> bool {
     use geom::SurfacePairing as P;
     match a.paired_with(b) {
         P::KindsDiffer => false,
@@ -2821,7 +2831,9 @@ fn loop_uv_polygon<T: Decide + Bounds>(
             .as_ref()
             .and_then(|(lift, rows)| Some((lift, rows[i]?)));
         let entry = if let Some((cache, (lift, row))) = body.pcurve(he).zip(row) {
-            let image = &lift.rows()[row].pcurve;
+            // A fit read beside its deck element is a net, which no
+            // straight-segment read takes: its form refuses as one.
+            let image = lift.rows()[row].image.stored_form();
             axes.push(held_axis(image));
             pcurve_entry(image, cache.params(), forward, Some(lift.joint_point(row)))
                 .map_err(refuse)?
@@ -3524,7 +3536,8 @@ fn point_in_polygon<T: Decide>(
     if ray_walk::on_boundary(poly, q, &ROWS, band).map_err(escalate)? {
         return Ok(PolyContainment::OnBoundary);
     }
-    let inside = ray_walk::walk(
+    let side = ray_walk::walk(
+        "chart_region_point_read",
         &SCHEDULE_2D,
         |r| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
@@ -3535,13 +3548,13 @@ fn point_in_polygon<T: Decide>(
                 ray_walk::ray_verdict(poly, q, d, side_axis, &ROWS, band),
                 escalate,
             )
+            .map(Strict::of_inside)
         },
         || ChartRegionError::RayExhausted,
     )?;
-    Ok(if inside {
-        PolyContainment::In
-    } else {
-        PolyContainment::Out
+    Ok(match side {
+        Strict::In => PolyContainment::In,
+        Strict::Out => PolyContainment::Out,
     })
 }
 

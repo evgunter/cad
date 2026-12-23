@@ -4,7 +4,7 @@ kind: issue
 title: the first loft a person tries, a rectangle to a circle, refuses: sections must have the same number of segments, said as 'section 1 has 2 segments and section 0 has 4'
 status: open
 opened: 2026-12-13
-priority: P1
+priority: P0
 cost: H
 refs: [a-wrapped-loft-needs-walls-whose-rim-is-one-point, the-loft-tool-has-no-row-for-the-match]
 ---
@@ -115,3 +115,10 @@ row is `the-loft-tool-has-no-row-for-the-match`.
 - Until PR 7454 lands (`work/profile/circle-lowers-to-one-segment.md`) a
   `circle` is two arcs. `wrap` does not care: the joints between them are
   not corners. `in_order` counts two vertices there.
+
+- 2026-12-23 — Banded P0 on request in chat, as an everyday part that does not
+  build. Measured on main `312541cf0e` from Python: a square lofted to a
+  circle refuses "a loft joins its sections vertex by vertex …" and says
+  to write the circle as a split circle of 4 arcs; written that way it
+  builds. So there is a way through today, and what this row owes is the
+  loft as a person first writes it.

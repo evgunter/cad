@@ -204,14 +204,14 @@ fn a_revolve_wire_case_cusp_is_legal_on_its_one_rim() {
     tangent_marks_at_the_cusp(&built.body, on_the_rim, 1);
 }
 
-/// **Not a validation of the cusp.** A loft's walls are NURBS, and
-/// check 4 reads a spline face's wedge at its stations: the seam at the
-/// cusp joint reads a cusp at every station, but a tangency beside a
-/// spline face is not carried across the spans between them
-/// (`geom_brep::WedgeRung::Span`,
-/// `work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`),
-/// so the seam earns no mark and no class. The body passes because nothing
-/// about that seam was certified, not because the cusp was found legal.
+/// **The cusp loft's NURBS seam is judged a cusp.** A loft's walls are
+/// NURBS. Until PR 9514 check 4 read a spline face's wedge only at its
+/// stations, and a tangency beside a spline face was not carried across
+/// the spans between them, so this seam earned no mark and no class and
+/// the row pinned that (its name is from then). Since PR 9514 one reader
+/// decides an edge's contact class over the whole edge (C7), and the
+/// seam reads a cusp end: mark `SmoothUnderdetermined`, class
+/// `End(Cusp)`, its wedge `End { Cusp, UnderDetermined }` at margin 0.25.
 /// The tier-3 facts still keep the seam's two ends as tied vertices.
 #[test]
 fn a_cusp_loft_passes_with_its_nurbs_seam_unjudged() {
@@ -225,12 +225,24 @@ fn a_cusp_loft_passes_with_its_nurbs_seam_unjudged() {
     assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
     let seam = built.seam_edges[0][2][0].unwrap();
     let marks = topo::contact_marks(&built.body, tol).expect("valid");
-    assert_eq!(marks.get(seam), Some(&ContactMark::Unmarked));
+    assert_eq!(marks.get(seam), Some(&ContactMark::SmoothUnderdetermined));
+    let band = geom_core::Band::linear(tol).expect("a band");
+    assert!(
+        matches!(
+            topo::edge_wedge(&built.body, seam, band),
+            Some(geom_brep::WedgeVerdict::End {
+                end: geom_brep::WedgeEnd::Cusp,
+                ..
+            })
+        ),
+        "the seam's wedge closes in a cusp: {:?}",
+        topo::edge_wedge(&built.body, seam, band)
+    );
     let rest = topo::geometric(&built.body, tol).expect("valid");
     assert_eq!(
-        rest.facts().class(seam),
-        None,
-        "the cusp seam earns no class"
+        format!("{:?}", rest.facts().class(seam)),
+        "Some(End(Cusp))",
+        "the cusp seam is classed a cusp end"
     );
     let (v0, v1) = built.body.edge_vertices(seam).unwrap();
     for v in [v0, v1] {
@@ -305,11 +317,15 @@ fn crescent_raw(far: Point2<f64>) -> ProfileLoop<f64> {
 /// other, same arc (so the loft's pcurve lane admits it). The seam is
 /// NURBS-adjacent, and its stations agree (it opens from the cusp
 /// section's end, a corner along it), but the crease closes toward the
-/// cusp end, and over a span there the walls' normals turn farther than
-/// the crease's margin at its stations (a negative margin at
-/// `wedge_chart_span`): it stays unjudged (`geom_brep::WedgeRung::Span`),
-/// and this row pins that the pass is that, not a verdict. The cusp
-/// section's cap corner, where the wedge closes, stays a tied vertex.
+/// cusp end. Until PR 9514 the walls' normals turned farther over a span
+/// there than the crease's margin at its stations, and the seam stayed
+/// unjudged at `geom_brep::WedgeRung::Span`; the row pinned that (its
+/// name is from then). Since PR 9514 one reader decides the edge's
+/// contact class over the whole edge, and an end that decides nothing is
+/// read one order down (C7, an edge is an open cell): the seam is a convex
+/// crease, mark `Transverse`, class `Crease(Convex)`, at margins 0.0255
+/// and 0.187 in the two orders. The cusp section's cap corner, where the
+/// wedge closes, stays a tied vertex.
 #[test]
 fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
     let tol = Tol::witness();
@@ -337,16 +353,20 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
         assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
         let seam = built.seam_edges[0][j][0].unwrap();
         let marks = topo::contact_marks(&built.body, tol).expect("valid");
-        assert_eq!(marks.get(seam), Some(&ContactMark::Unmarked));
+        assert_eq!(marks.get(seam), Some(&ContactMark::Transverse));
         let band = geom_core::Band::linear(tol).expect("a band");
         match topo::edge_wedge(&built.body, seam, band) {
-            Some(geom_brep::WedgeVerdict::InBand(stop)) => {
-                assert_eq!(stop.rung(), geom_brep::WedgeRung::Span, "{stop:?}");
+            Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => {
+                assert_eq!(format!("{convexity:?}"), "Convex");
             }
-            verdict => panic!("the seam escalates at a span: {verdict:?}"),
+            verdict => panic!("the seam is a convex crease: {verdict:?}"),
         }
         let rest = topo::geometric(&built.body, tol).expect("valid");
-        assert_eq!(rest.facts().class(seam), None, "the seam earns no class");
+        assert_eq!(
+            format!("{:?}", rest.facts().class(seam)),
+            "Some(Crease(Convex))",
+            "the seam is classed a convex crease"
+        );
         let point = |v| {
             *built
                 .body

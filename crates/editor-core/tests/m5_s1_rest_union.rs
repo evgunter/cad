@@ -46,7 +46,14 @@ fn fingerprint(doc: &ProfileDoc) -> String {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    format!("{:?}|{:?}|{:?}", ev.order, ev.nodes, ev.appearance)
+    format!(
+        "{:?}|{:?}|{:?}",
+        ev.order,
+        ev.stands()
+            .map(|(id, s)| format!("{id:?}: {s:?} {:?}", ev.node_error(id)))
+            .collect::<Vec<_>>(),
+        ev.appearance
+    )
 }
 
 /// The glued union evaluates green: one seamed body, exact volume 8,

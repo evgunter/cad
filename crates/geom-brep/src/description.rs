@@ -70,7 +70,7 @@ use crate::pcurve_cache::Pcurve;
 /// image and a stored cache's image are the same object under the
 /// same parameterization, which is what makes the two comparable at
 /// all.
-#[derive(Clone, Debug, geom_core::MapScalar)]
+#[derive(Clone, Debug)]
 pub struct ChartCurve<T: Real> {
     /// The chart the edge's locus is described IN (a body-arena key,
     /// lineage-scoped per Q1 — see [`crate::keys`]).
@@ -270,14 +270,20 @@ impl<T: Real> SharedRow<T> {
     }
 }
 
-/// A boxed pair of rows: each mapped as a row ([`Pcurve`]'s map), the
-/// box kept.
+/// A boxed pair of rows: each walked as a row ([`Pcurve::walk`]),
+/// the box kept. A shared row holds rows alone ([`SharedRow::new`] admits
+/// only what [`is_row`] reads, and its field is private), and a row is no
+/// fit, so every image crosses.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for SharedRow<T> {
     type At<U: Real> = SharedRow<U>;
     fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> SharedRow<W::To> {
-        let Self { images } = self;
+        let cross = |image: &Pcurve<T>| match image.walk(lift) {
+            Some(image) => image,
+            None => unreachable!("a shared row holds rows alone (`SharedRow::new`), and no fit"),
+        };
+        let [a, b] = &*self.images;
         SharedRow {
-            images: Box::new(geom_core::scalar_map::MapScalar::walked(&**images, lift)),
+            images: Box::new([cross(a), cross(b)]),
         }
     }
 }
@@ -492,7 +498,7 @@ pub(crate) fn domain_side<T: Real>(
 /// five variants. See [`crate::EdgeCurve::description`] for how the
 /// certified product hands it out (by reference, never by copy: an
 /// edge description is read, not moved around).
-#[derive(Clone, Debug, geom_core::MapScalar)]
+#[derive(Clone, Debug)]
 pub enum EdgeDescription<T: Real> {
     /// Intrinsic: the transverse intersection curve `selector` picks
     /// (D2, verbatim).
@@ -529,6 +535,22 @@ pub enum EdgeDescription<T: Real> {
 }
 
 impl<T: Real> EdgeDescription<T> {
+    /// **Its stored numbers, each as its `Debug`**
+    /// ([`geom_core::scalar_map::stored_numbers`]'s reading), a chart
+    /// image's by [`Pcurve::stored_numbers`]: total as no map of a fit is.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn stored_numbers(&self) -> Vec<String> {
+        use geom_core::scalar_map::stored_numbers as n;
+        match self {
+            EdgeDescription::Intersection { selector, .. } => n(selector),
+            EdgeDescription::TangentIntersection { witness, .. } => n(witness),
+            EdgeDescription::OnPair { .. } => Vec::new(),
+            EdgeDescription::Chart(chart) => chart.pcurve.stored_numbers(),
+            EdgeDescription::Scaffold(mapped) => n(mapped),
+        }
+    }
+
     /// The pair an `OnPair` edge rests on, whose spline side's stored
     /// image certification meters as it stands; `None` on every other
     /// description.
@@ -627,7 +649,7 @@ impl<T: Real> EdgeDescription<T> {
 /// [`crate::CertifyError::ChartImageUnavailable`] and its ORDERING
 /// against the interval checks, and that is a verdict change on every
 /// degenerate-span row. A second input type is the cheaper honesty.
-#[derive(Clone, Debug, geom_core::MapScalar)]
+#[derive(Clone, Debug)]
 pub enum EdgeDescriptionSpec<T: Real> {
     /// Intrinsic: the transverse intersection curve `selector` picks
     /// (D2).
@@ -682,6 +704,54 @@ pub enum EdgeDescriptionSpec<T: Real> {
     /// The fenced scaffolding door (D3): a pushforward standing in as
     /// a description while the edge is TRANSIENT.
     Scaffold(MappedCurve<T>),
+}
+
+/// **A spec at another scalar**, every number walked and every structure
+/// kept. A chart image that is a fit crosses as no image (`image: None`):
+/// what a fit's door admitted is no value at the target and nothing maps
+/// it (DL5.3), so the target derives its own image of the edge, as it
+/// does for a spec that states none. At its own scalar the description
+/// door refuses a fit typed (`CertifyError::FitStated`).
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeDescriptionSpec<T> {
+    type At<U: Real> = EdgeDescriptionSpec<U>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> EdgeDescriptionSpec<W::To> {
+        use geom_core::scalar_map::MapScalar as M;
+        match self {
+            Self::Intersection { pair, selector } => EdgeDescriptionSpec::Intersection {
+                pair: *pair,
+                selector: M::walked(selector, lift),
+            },
+            Self::TangentIntersection { pair, witness } => {
+                EdgeDescriptionSpec::TangentIntersection {
+                    pair: *pair,
+                    witness: M::walked(witness, lift),
+                }
+            }
+            Self::OnPair { pair, declared } => EdgeDescriptionSpec::OnPair {
+                pair: *pair,
+                declared: M::walked(declared, lift),
+            },
+            Self::Chart {
+                surface,
+                image,
+                wrap,
+                declared,
+            } => EdgeDescriptionSpec::Chart {
+                surface: *surface,
+                // A described fit crosses as no image, so the target's
+                // door derives one from the carrier. Its own scalar's door
+                // refuses such a description (`CertifyError::FitStated`).
+                // Where the target can derive none, its lane having no fit
+                // of a spline carrier on a spline chart, the crossed one
+                // ends `NoGeneralLane`, which names the lane and not the
+                // stated fit.
+                image: image.as_ref().and_then(|image| image.walk(lift)),
+                wrap: *wrap,
+                declared: M::walked(declared, lift),
+            },
+            Self::Scaffold(m) => EdgeDescriptionSpec::Scaffold(M::walked(m, lift)),
+        }
+    }
 }
 
 impl<T: Real> EdgeDescriptionSpec<T> {

@@ -117,9 +117,6 @@ mod verbs_gate_r1_probes {
     //!
     //! Same pins as the walls themselves — one matcher each,
     //! `wall3_pinned` and `wall4_pinned`, so the two cannot drift.
-    //!
-    //! Wall 4 is a SUBTRACT of the same pair, read through the doors
-    //! the union reads, so it pins wall 3's refusal by identity.
 
     use demo_tour::klein::*;
     use pncad::geom_core::Tol;
@@ -137,17 +134,16 @@ mod verbs_gate_r1_probes {
             .expect_err("the bottle's pieces still cannot be joined");
         println!("klein wall 3: {joined:?}");
         assert!(
-            wall3_pinned(&joined, &bulb_body, &top),
-            "wall 3 must refuse the germ frame of a cone face of the bulb against a spline wall of \
-             the loop: {joined:?}"
+            wall3_pinned(&joined),
+            "wall 3 must refuse to describe the neck's rim against the loop's wall: {joined:?}"
         );
 
         let trimmed = pncad::topo::subtract(&bulb_body, &top, tol)
             .expect_err("the self-intersection still cannot be trimmed");
         println!("klein wall 4: {trimmed:?}");
         assert!(
-            wall4_pinned(&trimmed, &joined, &bulb_body, &top),
-            "wall 4 must refuse at wall 3's meeting: {trimmed:?}"
+            wall4_pinned(&trimmed, tol),
+            "wall 4 must refuse at its pinned stop: {trimmed:?}"
         );
     }
 }

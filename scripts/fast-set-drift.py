@@ -210,7 +210,7 @@ def step_up(rs: list[tuple[str, int, float]]) -> int | None:
 def fast_set(scope: list[str]) -> set[Pair]:
     """Every test the `ci` profile runs in this scope, from `nextest list`."""
     out = subprocess.run(
-        ["cargo", "nextest", "list", "--profile", "ci", *scope, "--message-format", "json"],
+        ["cargo", "nextest", "list", "--tests", "--profile", "ci", *scope, "--message-format", "json"],
         check=True,
         capture_output=True,
         text=True,

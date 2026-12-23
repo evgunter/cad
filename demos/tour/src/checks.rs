@@ -6,14 +6,14 @@
 //! Three documents, chosen to say what the connectedness check IS:
 //!
 //! - a deliberate two-cube DISJOINT union — the finding fires
-//!   (`actual 2, expected 1`): a stray component usually means a
+//!   (`actual 2, expected 1`): a stray piece usually means a
 //!   boolean that did not reach its operand;
-//! - the same document with the disjointness ACKNOWLEDGED
-//!   (`expected_components = 2`) — clean: expected disconnection is
-//!   data, not a warning to live with;
+//! - the same document with the disjointness SAID in it, by the
+//!   assertion the finding carries (`solids(x) = 2`) — quiet: a count
+//!   that is meant is the document's to state;
 //! - a subtract whose tool is strictly interior (the void birth) —
-//!   clean: a CAVITY is boundary, not a component, so a voided body
-//!   counts 1 at the default expectation.
+//!   clean: a CAVITY is boundary, not a piece, so a voided body
+//!   counts 1.
 //!
 //! Narration-only (no render stop): the subject is a REPORT, and its
 //! `Display` is the picture. Every door used here is `pncad::…` (the
@@ -25,15 +25,13 @@
 // the default half of the units exhibit, against `ring` (millimetres
 // and half-turns) and `diefillet` (millimetres and degrees).
 
-use pncad::prelude::AuthoredNode;
-use std::collections::BTreeMap;
-
 use pncad::document::{
-    Bodies, CancelToken, ChecksConfig, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation,
-    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Severity, apply,
-    enforce_checks, evaluate, run_checks,
+    Bodies, CancelToken, CarriedAssertion, ChecksConfig, Dimension, DocEdit, DocumentId,
+    EvalOptions, Evaluation, Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
+    apply, enforce_checks, evaluate, run_checks,
 };
 use pncad::geom_core::Tol;
+use pncad::prelude::AuthoredNode;
 use pncad::topo::BooleanOp;
 
 /// Inserts a node and returns its minted id.
@@ -54,11 +52,10 @@ fn insert(doc: &mut ProfileDoc, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
 /// An extruded square: half-width `h` centered at `(cx, 0)` on its
 /// own `xy`, extruded `dz` up.
 fn slab(doc: &mut ProfileDoc, cx: f64, h: f64, dz: f64, tol: Tol) -> RecipeNodeId {
-    let corners = vec![(cx - h, -h), (cx + h, -h), (cx + h, h), (cx - h, h)];
     let profile = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(corners).expect("finite corners")],
+            loops: vec![LoopProgram::rectangle(cx, 0.0, 2.0 * h, 2.0 * h).expect("finite sides")],
             ids: Vec::new(),
             on: None,
         }),
@@ -75,16 +72,14 @@ fn slab(doc: &mut ProfileDoc, cx: f64, h: f64, dz: f64, tol: Tol) -> RecipeNodeI
 }
 
 /// Builds and evaluates a one-boolean document with the boolean placed
-/// in the world; returns the document, the placement (the subject the
-/// connectedness resident keys its expectations by), and the
-/// evaluation.
+/// in the world; returns the document and the evaluation.
 fn boolean_doc(
     label: &str,
     op: BooleanOp,
     a: (f64, f64, f64, f64),
     b: (f64, f64, f64, f64),
     tol: Tol,
-) -> (ProfileDoc, RecipeNodeId, Evaluation<f64>) {
+) -> (ProfileDoc, Evaluation<f64>) {
     let mut doc = ProfileDoc::empty(DocumentId::derive(label), tol);
     // Each slab is drawn on its own `xy`; the second is placed against
     // the first, `b.2 − a.2` up, so the boolean reads one space, and
@@ -119,15 +114,12 @@ fn boolean_doc(
         &[pncad::document::Operand::Node(placed.placement)],
         tol,
     );
-    let placement = placed.placement;
-    let ev = evaluate::<f64>(
-        &doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol,
-    );
-    (doc, placement, ev)
+    let ev = evaluated(&doc, tol);
+    (doc, ev)
+}
+
+fn evaluated(doc: &ProfileDoc, tol: Tol) -> Evaluation<f64> {
+    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
 }
 
 /// This scene's recipe, as a document the GUI can open: the two-cube
@@ -149,8 +141,8 @@ pub fn gallery_document(tol: Tol) -> ProfileDoc {
 
 pub fn narration(tol: Tol) {
     // (a) Two unit cubes three units apart, deliberately united into
-    // one body: the finding fires at the default expectation.
-    let (doc, placement, ev) = boolean_doc(
+    // one body: nothing in the document says two pieces were meant.
+    let (doc, ev) = boolean_doc(
         "pncad-demo-checks-disjoint",
         BooleanOp::Union,
         (0.0, 0.5, 0.0, 1.0),
@@ -160,46 +152,30 @@ pub fn narration(tol: Tol) {
     let cfg = ChecksConfig::default();
     let report =
         run_checks(&doc, &ev, &cfg, &pncad::document::Stop::default(), tol).expect("checks run");
-    println!("   a two-cube DISJOINT union, checked at the default expectation:");
+    println!("   a two-cube DISJOINT union, checked as it stands:");
     println!("   {}", report.spoken(&doc));
     assert_eq!(report.findings.len(), 1);
 
-    // The severity knob changes only what is ACCEPTED, and only at
-    // the enforcement door the CALLER places: the same report refuses
-    // at Error, passes at the default Warn.
-    let strict = ChecksConfig {
-        connectedness: Severity::Error,
-        ..ChecksConfig::default()
-    };
+    // The check REPORTS: its knob is an `Advisory`, so no
+    // configuration makes the enforcement door refuse the count.
     assert!(enforce_checks(&report, &cfg).is_ok());
-    match enforce_checks(&report, &strict) {
-        Ok(()) => panic!("Error severity refuses at enforce_checks"),
-        Err(refusal) => println!(
-            "   at Severity::Error, enforce_checks refuses: {}",
-            refusal.spoken(&doc)
-        ),
-    }
 
-    // (b) The same document with the disjointness stated as data.
-    let acknowledged = ChecksConfig {
-        expected_components: BTreeMap::from([((placement, 0), 2)]),
-        ..ChecksConfig::default()
+    // (b) The same document with the disjointness said in it: the
+    // finding carries the assertion, and its edits author it.
+    let Some(CarriedAssertion::Claim(claim)) = report.findings[0].carried_assertion() else {
+        panic!("a count of pieces carries the assertion that says it")
     };
-    let report = run_checks(
-        &doc,
-        &ev,
-        &acknowledged,
-        &pncad::document::Stop::default(),
-        tol,
-    )
-    .expect("checks run");
-    println!("   the same document, disjointness ACKNOWLEDGED (expected_components = 2):");
+    let doc = claim.edits(&doc, tol).expect("the assertion applies").doc;
+    let ev = evaluated(&doc, tol);
+    let report =
+        run_checks(&doc, &ev, &cfg, &pncad::document::Stop::default(), tol).expect("checks run");
+    println!("   the same document, asserting the two pieces it means:");
     println!("   {}", report.spoken(&doc));
-    assert!(report.findings.is_empty());
+    assert!(report.findings.iter().all(|f| f.quiet.is_some()));
 
     // (c) The void birth: A ∖ B with B strictly inside. Two shells,
-    // ONE component — a cavity is boundary, not a component.
-    let (doc, _placement, ev) = boolean_doc(
+    // ONE piece — a cavity is boundary, not a piece.
+    let (doc, ev) = boolean_doc(
         "pncad-demo-checks-voided",
         BooleanOp::Subtract,
         (0.0, 1.5, 0.0, 3.0),

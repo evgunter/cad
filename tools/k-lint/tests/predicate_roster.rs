@@ -141,8 +141,8 @@ const DOOR_MINTS: MintSpelling = MintSpelling {
 /// every `.rs` file is read ([`mint_files`]), so a lane file added
 /// there is under the roster without a line here.
 ///
-/// The lanes' own mints (`props_quad_face_extent`, at the one extent gate
-/// every lane asks, and `props_trim_piece_monotone`), and topo's
+/// The lanes' own mint (`props_quad_face_extent`, at the one extent gate
+/// every lane asks), and topo's
 /// measurement door, where a deciding predicate reads a volume enclosure
 /// (`props.rs`'s role read, `props/settle.rs`'s relations). The roster is
 /// empty (its one family, `props_quad_converged`, is no longer minted:
@@ -667,7 +667,7 @@ fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
 /// pin quantifies over. So the fixture puts kernel mints on every side
 /// of what it blanks — before the module, after it, and after a
 /// `#[cfg(test)]` STATEMENT inside a kernel `fn` (which is kernel code,
-/// as the test hook in `props/quad/trimmed.rs`'s `bezier_bisect` is) — and a
+/// as a test hook inside a kernel `fn` is) — and a
 /// test-only spelling inside the module that the coverage check would
 /// otherwise refuse.
 #[test]

@@ -64,7 +64,7 @@ Instrument as before: `git grep` over every tracked file for
 - Outside `sweep`: `crates/stl/tests/common/mod.rs` (~:120) and
   `crates/step-export/tests/common/mod.rs` (~:280, ~:351), which cannot
   reach `sweep`'s `tests/common` and sit with
-  `work/ciw/tests-common-body-fixtures-triplicated.md`'s trees.
+  `work/vigil/tests-common-body-fixtures-triplicated.md`'s trees.
 
 ## What a taker owes
 

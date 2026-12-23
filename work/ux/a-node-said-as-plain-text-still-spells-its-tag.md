@@ -90,3 +90,11 @@ The sites the reviews counted are all through it now:
   spellings it names in source, not a sentence bound to a name first.
 - `refactor.rs` writes a profile step's tag as words in its own
   refusals (`profile step {step}`); no viewer surface paints them yet.
+- **A sentence with no document at hand says a placement by its kind**
+  ("Place") and not by what it copies ("the copy of Extrude 1"). PR 9818
+  gave the name to every surface that speaks a node over a document
+  (`tree::called`, `tree::said_in`, `widgets::sentence`). A mention
+  spoken by `Speaker::TAG` has nothing to read the copied body from, so
+  `Refusal`'s and `EditError`'s `Display`, and what is built from them,
+  still say the kind. The viewer README's *Not yet* under "Where a body
+  stands is said one way" links here.

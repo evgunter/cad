@@ -44,6 +44,7 @@ import pncad
 from pncad import (
     Advisory,
     ArcSweep,
+    AssertionRelation,
     Center,
     CheckId,
     CheckKind,
@@ -60,6 +61,7 @@ from pncad import (
     FreeVar,
     Frame,
     MateValue,
+    MeasurePrimitive,
     Node,
     Open,
     Severity,
@@ -103,13 +105,13 @@ def slab(doc, x0, x1, y0=0.0, y1=1.0, z0=0.0, z1=1.0, on=None):
 
 def disjoint_union():
     """Two boxes three metres apart, deliberately united and placed:
-    ONE copy, one body, two components. Answers the placement — the
-    node a finding attributes its subject to — and the first box."""
+    ONE copy, one body, two pieces. Answers the union — the node a
+    finding is about — and its placement."""
     doc = Doc("checks-disjoint")
     a = slab(doc, 0.0, 1.0)
     b = slab(doc, 3.0, 4.0, on=a)
-    placed = doc.place(doc.insert(Node.union([a, b])), doc.world)
-    return doc, placed, a
+    joined = doc.insert(Node.union([a, b]))
+    return doc, joined, doc.place(joined, doc.world)
 
 
 def one_box():
@@ -128,15 +130,14 @@ def two_placed(x0):
 
 class TestTheConnectednessResident(unittest.TestCase):
     def test_a_disjoint_union_is_one_finding_naming_its_subject(self):
-        doc, placement, _ = disjoint_union()
+        doc, union, _ = disjoint_union()
         assemble_world_copies(doc)
         report = run_checks(doc, evaluate(doc))
         self.assertEqual(len(report), 1)
         (finding,) = report.findings
         self.assertEqual(finding.check, CheckId.Connectedness)
-        self.assertEqual(finding.placement, placement)
-        self.assertEqual(finding.output_ix, 0)
-        self.assertIsNone(finding.node, "a placement output's finding is about no lone node")
+        self.assertEqual(finding.node, union, "where the pieces were made, not the copy")
+        self.assertEqual((finding.body, finding.member), (doc.output(union), ()))
         self.assertEqual(finding.evidence.variant, "connectedness")
         self.assertEqual(finding.evidence.actual, 2)
         self.assertEqual(finding.evidence.expected, 1)
@@ -151,7 +152,7 @@ class TestTheConnectednessResident(unittest.TestCase):
         self.assertIsNone(finding.evidence.at_rest)
         self.assertIsNone(finding.census)
         self.assertIsNone(finding.quiet)
-        self.assertIn("component", str(finding))
+        self.assertIn("2 separate pieces", str(finding))
 
     def test_a_connected_body_is_clean(self):
         doc, _ = one_box()
@@ -170,32 +171,77 @@ class TestTheConnectednessResident(unittest.TestCase):
         assemble_world_copies(doc)
         self.assertEqual(run_checks(doc, evaluate(doc)).findings, [])
 
-    def test_a_stated_expectation_is_the_acknowledgment(self):
-        doc, placement, _ = disjoint_union()
-        cfg = ChecksConfig(expected_components=[(placement, 0, 2)])
+    def test_the_assertion_a_finding_carries_is_the_acknowledgment(self):
+        """A count that is meant is said in the document: the finding
+        carries `solids(union) = 2`, and once authored it is quiet,
+        naming the assertion."""
+        doc, union, _ = disjoint_union()
         assemble_world_copies(doc)
-        self.assertEqual(run_checks(doc, evaluate(doc), cfg).findings, [])
-        self.assertEqual(cfg.expected_components, [(placement, 0, 2)])
+        (finding,) = run_checks(doc, evaluate(doc)).findings
+        claim = finding.evidence.quieting
+        self.assertEqual((claim.measure, claim.bound), ("solids", 2))
+        (counted,) = claim.references
+        self.assertEqual(
+            (counted.read, counted.member, counted.name), (doc.output(union), (), None)
+        )
+        self.assertIsNone(finding.evidence.recount)
+        self.assertIsNone(finding.evidence.failing_count)
+        assertion = doc.assert_quieting(claim)
+        (told,) = run_checks(doc, evaluate(doc)).findings
+        self.assertEqual((told.node, told.quiet), (union, assertion))
+        nodes = len(doc)
+        self.assertEqual(doc.assert_quieting(claim), assertion, "it is said already")
+        self.assertEqual(len(doc), nodes)
 
-    def test_an_expectation_nothing_consumed_is_stale_not_ignored(self):
-        """Two-directional: the union CONSUMED `a`, so `a` is no
-        placement and its expectation binds no subject. A stale
-        acknowledgment must not read as "checked and fine"."""
-        doc, placement, consumed = disjoint_union()
-        cfg = ChecksConfig(expected_components=[(placement, 0, 2), (consumed, 0, 1)])
+    def test_a_count_written_since_is_not_said_again(self):
+        """One body has one count: a claim found before another count of
+        the body, or of a copy of it, was written is out of date."""
+        for copied in (False, True):
+            doc, union, _ = disjoint_union()
+            copy = doc.place(union, doc.world)
+            assemble_world_copies(doc)
+            claims = [f.evidence.quieting for f in run_checks(doc, evaluate(doc)).findings]
+            counted = doc.insert(Node.measure(MeasurePrimitive.solids(copy if copied else union)))
+            since = doc.insert(
+                Node.assertion(doc.output(counted), AssertionRelation.Equal, Formula.count(1))
+            )
+            nodes = len(doc)
+            with self.assertRaises(EditError) as caught:
+                doc.assert_quieting(claims[0])
+            self.assertEqual(caught.exception.variant, "count_outdated")
+            self.assertEqual(caught.exception.node, since)
+            self.assertEqual(len(doc), nodes)
+
+    def test_a_failing_count_is_changed_and_not_said_again(self):
+        """One body has one count: beside a failing `solids(union) = 1`
+        the finding carries that assertion's new number, and no second
+        assertion."""
+        doc, union, _ = disjoint_union()
         assemble_world_copies(doc)
-        report = run_checks(doc, evaluate(doc), cfg)
-        (finding,) = report.findings
-        self.assertEqual(finding.evidence.variant, "stale_expectation")
-        self.assertEqual(finding.placement, consumed)
-        self.assertEqual(finding.evidence.expected, 1)
-        self.assertIsNone(finding.evidence.actual)
+        counted = doc.insert(Node.measure(MeasurePrimitive.solids(union)))
+        said = doc.insert(
+            Node.assertion(doc.output(counted), AssertionRelation.Equal, Formula.count(1))
+        )
+        (finding,) = run_checks(doc, evaluate(doc)).findings
+        self.assertIsNone(finding.evidence.quieting)
+        self.assertEqual(finding.evidence.failing_count, said)
+        change = finding.evidence.recount
+        self.assertEqual((change.assertion, change.was, change.now), (said, 1, 2))
+        self.assertTrue(str(change).endswith(") = 1 to 2"), str(change))
+        self.assertIn(f"change {change}", str(finding))
+        self.assertEqual(change, run_checks(doc, evaluate(doc)).findings[0].evidence.recount)
 
-    def test_one_subject_cannot_be_expected_twice(self):
-        _, placement, _ = disjoint_union()
-        with self.assertRaises(ValueError) as caught:
-            ChecksConfig(expected_components=[(placement, 0, 2), (placement, 0, 1)])
-        self.assertIn("twice", str(caught.exception))
+        elsewhere = Doc("checks-elsewhere")
+        with self.assertRaises(EditError) as caught:
+            elsewhere.recount(change)
+        self.assertEqual(caught.exception.variant, "evaluation_of_another_document")
+
+        nodes = len(doc)
+        self.assertEqual(doc.recount(change), said)
+        self.assertEqual(doc.recount(change), said, "it says so already")
+        self.assertEqual(len(doc), nodes, "nothing is written beside it")
+        (told,) = run_checks(doc, evaluate(doc)).findings
+        self.assertEqual((told.node, told.quiet), (union, said))
 
 
 class TestTheAtRestResident(unittest.TestCase):
@@ -207,7 +253,8 @@ class TestTheAtRestResident(unittest.TestCase):
         self.assertEqual(finding.check, CheckId.AtRest)
         self.assertEqual(finding.evidence.variant, "interference")
         self.assertEqual(finding.census, doc.product, "the `⊔` whose census decided it")
-        self.assertIsNone(finding.placement)
+        self.assertIsNone(finding.body)
+        self.assertIsNone(finding.member)
         self.assertIsNone(finding.node)
         self.assertIsNone(finding.quiet)
         interference = finding.evidence.interference
@@ -223,23 +270,25 @@ class TestTheAtRestResident(unittest.TestCase):
         assemble_world_copies(doc)
         self.assertEqual(run_checks(doc, evaluate(doc)).findings, [])
 
-    def test_only_the_at_rest_knob_of_the_two_can_express_error(self):
+    def test_only_the_at_rest_knob_can_express_error(self):
         """DS6's waiver rule as a TYPE, not as a comment asking
         callers not to reach: the at-rest check's acknowledgment is the
         assertion that quiets an overlap, so its knob is a `Severity`;
-        the unproven-coincidence lint's is an `Advisory`, whose
-        refusing position does not exist."""
+        the unproven-coincidence lint's and the connectedness count's are
+        an `Advisory`, whose refusing position does not exist."""
         self.assertEqual(ChecksConfig(at_rest=Severity.Error).at_rest, Severity.Error)
         self.assertFalse(hasattr(Advisory, "Error"))
         with self.assertRaises(TypeError):
             ChecksConfig(unproven_coincidence=Severity.Error)
+        with self.assertRaises(TypeError):
+            ChecksConfig(connectedness=Severity.Error)
 
 
 class TestTheReportGateSplit(unittest.TestCase):
     def test_a_flagged_document_is_a_working_document(self):
         """REPORTS, NEVER GATES. The finding says the almost-right
         picture is wrong; it stops nothing."""
-        doc, placement, _ = disjoint_union()
+        doc, _, placement = disjoint_union()
         assemble_world_copies(doc)
         ev = evaluate(doc)
         self.assertEqual(len(run_checks(doc, ev)), 1)
@@ -252,10 +301,11 @@ class TestTheReportGateSplit(unittest.TestCase):
     def test_severity_moves_only_the_gate(self):
         """`Warn` and `Error` produce IDENTICAL findings; the only
         difference is whether `enforce_checks` refuses on them."""
-        doc, placement, _ = disjoint_union()
+        doc, _, _ = two_placed(0.5)
+        assemble_world_copies(doc)
         ev = evaluate(doc)
-        warn = ChecksConfig(connectedness=Severity.Warn)
-        error = ChecksConfig(connectedness=Severity.Error)
+        warn = ChecksConfig(at_rest=Severity.Warn)
+        error = ChecksConfig(at_rest=Severity.Error)
         warned = run_checks(doc, ev, warn)
         errored = run_checks(doc, ev, error)
         self.assertEqual(warned.findings, errored.findings)
@@ -265,7 +315,7 @@ class TestTheReportGateSplit(unittest.TestCase):
             enforce_checks(errored, error)
         (refusing,) = caught.exception.findings
         self.assertEqual(refusing, errored.findings[0])
-        self.assertEqual(refusing.placement, placement)
+        self.assertEqual(refusing.census, doc.product)
         self.assertIsInstance(caught.exception, pncad.PncadError)
 
     def test_the_default_configuration_can_never_refuse(self):
@@ -281,13 +331,13 @@ class TestTheReportGateSplit(unittest.TestCase):
         doc, _, _ = disjoint_union()
         assemble_world_copies(doc)
         ev = evaluate(doc)
-        off = ChecksConfig(connectedness=Severity.Off)
+        off = ChecksConfig(connectedness=Advisory.Off)
         report = run_checks(doc, ev, off)
         self.assertEqual(report.findings, [])
         self.assertEqual(
             report.skipped, [CheckId.Connectedness]
         )
-        both = ChecksConfig(connectedness=Severity.Off, at_rest=Severity.Off)
+        both = ChecksConfig(connectedness=Advisory.Off, at_rest=Severity.Off)
         self.assertEqual(
             run_checks(doc, ev, both).skipped,
             [CheckId.Connectedness, CheckId.AtRest],
@@ -303,18 +353,16 @@ class TestTheRegistryVocabulary(unittest.TestCase):
 
     def test_a_knob_not_given_is_the_kernels_default(self):
         """`ChecksConfig()` is the kernel's `ChecksConfig::default()`:
-        every resident at `Warn`, nothing expected. Each knob spelled
-        `None` is the knob not given."""
+        every resident at `Warn`. Each knob spelled `None` is the knob not
+        given."""
         default = ChecksConfig()
-        self.assertEqual(default.connectedness, Severity.Warn, "connectedness")
+        self.assertEqual(default.connectedness, Advisory.Warn, "connectedness")
         self.assertEqual(default.unproven_coincidence, Advisory.Warn, "unproven_coincidence")
         self.assertEqual(default.at_rest, Severity.Warn, "at_rest")
         self.assertEqual(default.unused, Advisory.Warn, "unused")
-        self.assertEqual(default.expected_components, [], "expected_components")
         self.assertEqual(
             ChecksConfig(
                 connectedness=None,
-                expected_components=None,
                 unproven_coincidence=None,
                 at_rest=None,
                 unused=None,
@@ -329,51 +377,56 @@ class TestTheRegistryVocabulary(unittest.TestCase):
 
     def test_the_configuration_reads_one_severity_vocabulary(self):
         cfg = ChecksConfig(
-            connectedness=Severity.Error,
-            at_rest=Severity.Off,
+            connectedness=Advisory.Off,
+            at_rest=Severity.Error,
             unproven_coincidence=Advisory.Off,
         )
-        self.assertEqual(cfg.connectedness, Severity.Error)
-        self.assertEqual(cfg.at_rest, Severity.Off)
+        self.assertEqual(cfg.connectedness, Advisory.Off)
+        self.assertEqual(cfg.at_rest, Severity.Error)
         self.assertEqual(cfg.unproven_coincidence, Advisory.Off)
         # The Advisory widening: one vocabulary at the read door.
-        self.assertEqual(cfg.severity(CheckId.Connectedness), Severity.Error)
-        self.assertEqual(cfg.severity(CheckId.AtRest), Severity.Off)
+        self.assertEqual(cfg.severity(CheckId.Connectedness), Severity.Off)
+        self.assertEqual(cfg.severity(CheckId.AtRest), Severity.Error)
         self.assertEqual(cfg.severity(CheckId.UnprovenCoincidence), Severity.Off)
         self.assertEqual(ChecksConfig().at_rest, Severity.Warn, "the default")
         self.assertEqual(
             cfg,
             ChecksConfig(
-                connectedness=Severity.Error,
-                at_rest=Severity.Off,
+                connectedness=Advisory.Off,
+                at_rest=Severity.Error,
                 unproven_coincidence=Advisory.Off,
             ),
         )
 
     def test_a_report_speaks_its_placements_from_the_evaluated_document(self):
         """`str()` of the report, of a finding and of the refusal says
-        each placement as the evaluated document holds it — kind, label and
+        each node as the evaluated document holds it — kind, label and
         tag — and `repr()` keeps the full id. A label set after
         `evaluate` is not the evaluated document's, so it is not said."""
-        doc, placement, _ = disjoint_union()
+        doc, union, _ = disjoint_union()
         assemble_world_copies(doc)
-        doc.apply(DocEdit.set_label(placement, "joined"))
+        doc.apply(DocEdit.set_label(union, "joined"))
         evaluation = evaluate(doc)
-        doc.apply(DocEdit.set_label(placement, "renamed"))
-        strict = ChecksConfig(connectedness=Severity.Error)
-        report = run_checks(doc, evaluation, strict)
+        doc.apply(DocEdit.set_label(union, "renamed"))
+        report = run_checks(doc, evaluation)
         (finding,) = report.findings
         spoken = 'check connectedness: "joined" ('
         self.assertIn(spoken, str(report))
         self.assertIn(spoken, str(finding))
         self.assertNotIn("renamed", str(report))
-        full = repr(placement).removeprefix("NodeId(").removesuffix(")")
-        self.assertNotIn(f"placement {full[:12]}", str(finding))
-        self.assertIn(f"placement {full},", repr(finding))
+        full = repr(union).removeprefix("NodeId(").removesuffix(")")
+        self.assertNotIn(f"operation {full[:12]}", str(finding))
+        body = repr(finding.body).removeprefix("Var(").removesuffix(")")
+        self.assertIn(f"body {body},", repr(finding))
+        copies, first, _ = two_placed(0.5)
+        assemble_world_copies(copies)
+        copies.apply(DocEdit.set_label(first, "joined"))
+        strict = ChecksConfig(at_rest=Severity.Error)
+        overlapping = run_checks(copies, evaluate(copies), strict)
         with self.assertRaises(CheckRefusal) as caught:
-            enforce_checks(report, strict)
-        self.assertIn(spoken, str(caught.exception))
-        self.assertIn(spoken, str(caught.exception.findings[0]))
+            enforce_checks(overlapping, strict)
+        self.assertIn('"joined" (', str(caught.exception))
+        self.assertIn('"joined" (', str(caught.exception.findings[0]))
 
     def test_equal_means_the_same_findings_over_the_same_document(self):
         """Another document holding the same ids as other nodes reports
@@ -437,33 +490,25 @@ class TestSubjectBody(unittest.TestCase):
         assemble_world_copies(doc)
         ev = evaluate(doc)
         (finding,) = run_checks(doc, ev).findings
-        body = subject_body(ev, finding.placement, finding.output_ix)
+        body = subject_body(ev, finding.body, finding.member)
         self.assertIsNotNone(body)
         # The two unit cubes the count found, as one body.
         self.assertAlmostEqual(pinned(body).volume, 2.0, places=9)
 
     def test_an_attribution_with_no_subject_answers_none(self):
-        """The `None` a `stale_expectation` finding names — an answer,
-        not a failure.
-
-        Measured rather than assumed, and it is the narrower of the
-        two readings: the `None` is about SUBJECTHOOD only where the
-        value is missing. An expectation keyed at a node the union
-        CONSUMED is stale — nothing places that node, so no subject
-        consumed the entry — and yet its body still resolves here,
-        because the node evaluated. Staleness is a fact about the
-        placements; this door is a fact about the evaluation."""
-        doc, placement, consumed = disjoint_union()
+        """`None` is an answer, not a failure: no member there, or an
+        operation with no value."""
+        doc, union, _ = disjoint_union()
         ev = evaluate(doc)
-        self.assertIsNone(subject_body(ev, placement, 7))
-        self.assertIsNotNone(subject_body(ev, consumed, 0))
+        self.assertIsNone(subject_body(ev, doc.output(union), [7]))
+        self.assertIsNotNone(subject_body(ev, doc.output(union)))
 
         sliver = Doc("checks-sliver-subject")
         a = slab(sliver, 0.0, 1.0)
         # 2 nm apart: in band, so the union refuses and has no value.
         b = slab(sliver, 1.0 + 2e-9, 2.0, on=a)
         failed = sliver.insert(Node.union([a, b]))
-        self.assertIsNone(subject_body(evaluate(sliver), failed, 0))
+        self.assertIsNone(subject_body(evaluate(sliver), sliver.output(failed)))
 
 
 class TestSubjectBodyCarriesItsDeclarations(unittest.TestCase):
@@ -507,9 +552,9 @@ class TestSubjectBodyCarriesItsDeclarations(unittest.TestCase):
         return doc, instance, evaluate(doc, resolver=store)
 
     def test_the_subject_is_the_body_its_producer_minted(self):
-        _doc, instance, ev = self.instance_of_the_stand()
+        doc, instance, ev = self.instance_of_the_stand()
         through_the_value = ev.value(instance).body()
-        through_the_attribution = subject_body(ev, instance, 0)
+        through_the_attribution = subject_body(ev, doc.output(instance))
         # It is ONE body: same geometry by every door that cannot see
         # declarations.
         self.assertEqual(
@@ -573,6 +618,7 @@ class TestTheChecksCouldNotRun(unittest.TestCase):
         self.assertAlmostEqual(
             pinned(evaluate(doc).value(union).body()).volume, 2.0, places=9
         )
+        assemble_world_copies(doc)
         doc.apply(DocEdit.set_var_value(VarName("apart"), FreeValue.length((1.0 + 2e-9) * m)))
         ev = evaluate(doc)
         with self.assertRaises(ChecksError) as caught:
@@ -622,7 +668,7 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
         self.assertTrue(all(name is not None for _, name in row.cells))
 
         cfg = ChecksConfig(
-            connectedness=Severity.Off,
+            connectedness=Advisory.Off,
             at_rest=Severity.Off,
             unproven_coincidence=Advisory.Warn,
             unused=Advisory.Off,
@@ -635,8 +681,7 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
         self.assertEqual(finding.check, CheckId.UnprovenCoincidence)
         self.assertEqual(finding.check.kind, CheckKind.Certified)
         self.assertEqual(finding.node, glued)
-        self.assertIsNone(finding.placement)
-        self.assertIsNone(finding.output_ix)
+        self.assertIsNone(finding.body)
         evidence = finding.evidence
         self.assertEqual(evidence.variant, "unproven_coincidence")
         self.assertEqual(
@@ -662,7 +707,7 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
         upper = slab(doc, 0.25, 0.75, 0.25, 0.75, 1.0, 1.5, on=lower)
         glued = doc.insert(Node.union([lower, upper]))
         cfg = ChecksConfig(
-            connectedness=Severity.Off,
+            connectedness=Advisory.Off,
             at_rest=Severity.Off,
             unproven_coincidence=Advisory.Warn,
             unused=Advisory.Off,
@@ -719,7 +764,7 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
         placed(part, glued, Frame.translation((0 * m, 0 * m, 0 * m)))
         assemble_world_copies(part)
         cfg = ChecksConfig(
-            connectedness=Severity.Off,
+            connectedness=Advisory.Off,
             at_rest=Severity.Off,
             unproven_coincidence=Advisory.Warn,
         )
@@ -753,6 +798,9 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
             self.assertEqual(carried.via, [instance])
             self.assertEqual(carried.pin, pncad.content_pin(part))
             self.assertIn("leaves a coincidence of its own unproven", str(finding))
+            self.assertIn("in its part, ", finding.headline)
+            self.assertLess(len(finding.headline.split()), len(str(finding).split()))
+            self.assertNotIn("margin", finding.headline)
 
 
 class TestAProfileJunctionTheDoorDecides(unittest.TestCase):

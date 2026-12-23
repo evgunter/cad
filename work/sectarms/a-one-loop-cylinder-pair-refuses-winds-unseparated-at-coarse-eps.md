@@ -19,8 +19,7 @@ Carrying the one-loop crossing pose (e = 0.9, r₁ = 1, r₂ = 0.2) refuses
 read this as a coarse-ε limit and moved its ball row to the two-loop pose,
 which carries at all three ε rows.
 
-That reading is unmeasured, and a refusal's text is not its cause
-(`memories/refusal-text-is-not-cause.md`).
+That reading is unmeasured, and a refusal's text is not its cause.
 
 ## Done when
 

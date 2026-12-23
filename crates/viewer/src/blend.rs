@@ -37,7 +37,7 @@
 //! and an upstream edit that strands one is a typed refusal on the
 //! node's badge rather than a silent shrink. That is a property of the
 //! COMMITTED node, so the tool's job is to say so before the commit
-//! ([`FREEZE_NOTE`], which the panel shows) and to hand the
+//! ([`FREEZE_NOTE`], in a fold of the panel) and to hand the
 //! canonicalizing constructor a set the user actually chose.
 //!
 //! # What the survival step does, and why it is not a #217 breach
@@ -76,11 +76,11 @@ use pncad::quantity::LengthUnit;
 
 use editor_core::resolve::RimNameFault;
 
+use crate::nodes::{DrawnBody, PickedName};
 use crate::pickcache::NotIndexed;
 use crate::pickindex::{EdgeNamesRefused, PickIndex};
 use crate::seats::{EdgeRole, SeatError};
 use crate::session::{EdgeSelection, SessionOp};
-use crate::tree::{DrawnBody, PickedName};
 use crate::vocab::vocabulary;
 
 /// **What the tool's panel says about the freeze**, so the ratified
@@ -135,10 +135,25 @@ vocabulary! {
 ///
 /// A size whose figure is not finite in `unit`.
 pub fn default_size(unit: LengthUnit, shortest: Option<f64>) -> Result<Formula, DimensionError> {
+    share_of_edge(crate::sketch::SCALED_SHARE, unit, shortest)
+}
+
+/// `share` of the edge `shortest` (metres), written in `unit` at one
+/// figure rounded down; a millimetre, at its nearest figure, where no
+/// edge is to hand.
+///
+/// # Errors
+///
+/// A size whose figure is not finite in `unit`.
+pub(crate) fn share_of_edge(
+    share: f64,
+    unit: LengthUnit,
+    shortest: Option<f64>,
+) -> Result<Formula, DimensionError> {
     const MILLIMETRE: f64 = 0.001;
     use crate::props::{Rounding, one_figure_length};
     match shortest
-        .map(|edge| crate::sketch::SCALED_SHARE * edge)
+        .map(|edge| share * edge)
         .filter(|size| size.is_finite() && *size > 0.0)
     {
         Some(size) => one_figure_length(size, unit, Rounding::Down),
@@ -182,7 +197,7 @@ pub enum BlendEvent {
         /// The body that was asked.
         target: DrawnBody,
         /// Its node's standing, as its row draws it
-        /// ([`crate::tree::standing_as_drawn`]).
+        /// ([`crate::nodes::standing_as_drawn`]).
         ///
         /// Its `through` may be a mate, which is not the DAG ancestor
         /// `NodeStanding` documents
@@ -330,14 +345,14 @@ impl Say for BlendEvent {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for BlendEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -397,6 +412,11 @@ impl BlendTool {
     /// The body the held edges are on, once a pick has fixed it.
     pub fn target(&self) -> Option<DrawnBody> {
         self.target.as_ref().map(|held| held.at)
+    }
+
+    /// Its node, as the document last spoke it.
+    pub(crate) fn spoken_target(&self) -> Option<&SpokenNode> {
+        self.target.as_ref().map(|held| &held.node)
     }
 
     /// How many edges are held — the panel's live count, a rim
@@ -605,7 +625,7 @@ impl BlendTool {
         if let Err(standing) = eval.built(target.node()) {
             return Some(BlendEvent::TargetHasNoValue {
                 target,
-                standing: crate::tree::standing_as_drawn(standing, eval),
+                standing: crate::nodes::standing_as_drawn(standing, eval),
             });
         }
         let drawn = index.edge_names_in(target.node(), target.body());

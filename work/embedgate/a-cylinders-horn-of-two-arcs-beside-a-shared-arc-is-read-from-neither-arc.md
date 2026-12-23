@@ -37,11 +37,13 @@ is a line's and a curve's. Three pairs meet at it, and each was refused:
 No new reading. `lens_leaves` read a curve tied to a cylinder's parallel at
 both ends (a lens), and one tied to a plane's line at one end (a horn). A
 parallel tied at one end is now handed to it too, from the parallel and from the
-curve. At `V` alone the corner is the quadrant about its ray, by `horn_axes`,
-with the parallel's chart path as a leg.
+curve. At `V` alone the corner is the quadrant about its ray, by
+`present_horn`, with the parallel's chart path as a leg.
 
-Nothing is decided that was not: the tie's side, the curve's bend and its first
-order at the tie's arm, and every copy by whole turns, all at their own sites.
+Nothing is decided that was not: the tie's side, the curve's bend, its first
+order (beside an edge at the tie's arm, at `V` alone as a dip within ε over the
+cell, by `HornRay::opens`), and every copy by whole turns, all at their own
+sites.
 
 **A copy a turn on.** Where either edge runs on round the cylinder until its
 copy ends in the cell behind the tip, the corner is read from neither edge nor

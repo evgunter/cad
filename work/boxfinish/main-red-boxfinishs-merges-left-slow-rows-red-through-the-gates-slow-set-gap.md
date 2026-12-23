@@ -74,7 +74,7 @@ it), `review_chamfer_r1_probes`, `topo` `conic_quadric::cone_rows` and
 
 **Why the gate was green on all four PRs.** Its slow-set step runs only
 slow rows whose names appear on a diff's added lines:
-`work/ciw/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`.
+`work/vigil/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`.
 
 **The repair.** Each PR's implementer session measures its rows on main
 and on main before its PR, and the whole slow set of the crates it
@@ -134,7 +134,7 @@ at those two commits; the assertion prints the line.
 
 **What the gate still does not run:** a PR's slow-set step selects only
 slow rows whose names sit on added lines
-(`work/ciw/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`).
+(`work/vigil/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`).
 Until that changes, this program runs the slow set, head against merge
 base, on every unit that moves stored data or a decision, and again
 here when a merge of main brings pins a lane never ran.

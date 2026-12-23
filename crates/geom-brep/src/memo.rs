@@ -16,11 +16,15 @@
 //! is cleared whole on reaching it. Clearing whole rather than evicting
 //! keeps the memo a map with no recency bookkeeping on the hit path; a
 //! cleared memo only costs recomputes, never a different value.
+//!
+//! **One spelling of a key made of records and lists** ([`Words`]).
 
 use core::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::thread::LocalKey;
+
+use geom_core::CertifiedBounds;
 
 /// The most entries any memo holds before it is cleared.
 pub(crate) const CAPACITY: usize = 4096;
@@ -38,6 +42,65 @@ impl<K, V> Memo<K, V> {
             map: HashMap::new(),
             counts: (0, 0),
         }
+    }
+}
+
+/// **A key in words**: a pure function's whole input written out, each
+/// list behind its length and each variant behind its tag, so the words
+/// are read back one way and two inputs that differ write two keys. A
+/// number is its bits, never a rounding or a hash of them: `0.0` and
+/// `-0.0` are two words.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Words(Vec<u64>);
+
+impl Words {
+    /// The key of nothing yet.
+    pub(crate) fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    /// A word that states itself: a tag, or a rule's own key.
+    pub(crate) fn word(&mut self, word: u64) {
+        self.0.push(word);
+    }
+
+    /// A count: a degree, a multiplicity, a list's length.
+    pub(crate) fn count(&mut self, n: usize) {
+        self.word(u64::try_from(n).unwrap_or(u64::MAX));
+    }
+
+    /// A list of counts.
+    pub(crate) fn counts(&mut self, ns: &[usize]) {
+        self.count(ns.len());
+        ns.iter().for_each(|&n| self.count(n));
+    }
+
+    /// A list of `f64`s.
+    pub(crate) fn floats(&mut self, xs: &[f64]) {
+        self.count(xs.len());
+        self.0.extend(xs.iter().map(|x| x.to_bits()));
+    }
+
+    /// A list of scalars, each its certified bracket's two ends; one
+    /// that does not certify is a NaN, which no certified bracket has for
+    /// an end, and then its raw ends. A certified scalar's decoration is
+    /// not in it (`work/pcert/limb-2s-round-memo-keys-an-uncertified-scalar-as-nan-and-drops-decoration.md`).
+    pub(crate) fn scalars<T: CertifiedBounds>(&mut self, xs: &[T]) {
+        self.count(xs.len());
+        for &x in xs {
+            if let Some((lo, hi)) = x.certified_bracket() {
+                self.0.extend([lo.to_bits(), hi.to_bits()]);
+            } else {
+                let ends = [f64::NAN, x.lo(), x.hi()];
+                self.0.extend(ends.map(f64::to_bits));
+            }
+        }
+    }
+
+    /// A variant behind its tag, with the scalars it holds.
+    pub(crate) fn variant<T: CertifiedBounds>(&mut self, tag: u64, holds: &[T]) {
+        self.word(tag);
+        self.scalars(holds);
     }
 }
 
@@ -83,4 +146,51 @@ pub(crate) fn counts<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> (u64
 #[cfg(test)]
 pub(crate) fn clear<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) {
     memo.with(|m| m.borrow_mut().map.clear());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Words;
+
+    /// **A list's end is in its key**: one run of numbers cut into two
+    /// lists at every place, an empty list among them, writes a key per
+    /// cut, for each kind of list. Red under a list written without its
+    /// length.
+    #[test]
+    fn a_number_moved_across_a_list_boundary_is_another_key() {
+        let two = |write: &dyn Fn(&mut Words, core::ops::Range<usize>)| -> Vec<Words> {
+            (0..=3)
+                .map(|cut| {
+                    let mut k = Words::new();
+                    write(&mut k, 0..cut);
+                    write(&mut k, cut..3);
+                    k
+                })
+                .collect()
+        };
+        for (list, keys) in [
+            ("floats", two(&|k, r| k.floats(&[0.5; 3][r]))),
+            ("counts", two(&|k, r| k.counts(&[2; 3][r]))),
+            ("scalars", two(&|k, r| k.scalars(&[0.5; 3][r]))),
+            ("variants", two(&|k, r| k.variant(7, &[0.5; 3][r]))),
+        ] {
+            for (i, a) in keys.iter().enumerate() {
+                for b in &keys[..i] {
+                    assert_ne!(a, b, "{list} cut at two places");
+                }
+            }
+        }
+    }
+
+    /// **A variant's tag is in its key.** Red under a variant written
+    /// without it.
+    #[test]
+    fn a_variants_tag_is_in_its_key() {
+        let of = |tag| {
+            let mut k = Words::new();
+            k.variant(tag, &[0.5]);
+            k
+        };
+        assert_ne!(of(1), of(2));
+    }
 }

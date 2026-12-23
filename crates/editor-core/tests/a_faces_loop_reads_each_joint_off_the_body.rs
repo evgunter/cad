@@ -27,10 +27,11 @@
 use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
+use editor_core::names::{EntityKey, Entry};
 use editor_core::{
-    CancelToken, CapEnd, Dimension, DocEdit, EntityKey, EntityKind, Entry, EvalOptions, Evaluation,
-    Formula, FreeVar, LoopProgram, Node, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId,
-    RoleSeg, StableName, VarDecl, VarName, evaluate,
+    CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
+    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName,
+    VarDecl, VarName, evaluate,
 };
 use geom_core::{Band, Interval, Sym, SymRules, Tol};
 use topo::{JointRead, LoopJointKind, LoopRole};
@@ -248,11 +249,10 @@ fn joints<T: geom_core::Decide + topo::AtRestPolicy>(
     ev: &Evaluation<T>,
     f: &Fixture,
 ) -> Result<Loops, Refused> {
-    let value = match ev.result(f.node) {
-        Some(NodeResult::Ok(v)) => v,
-        Some(NodeResult::Failed(e)) => return Err(Refused::Node(format!("{e:?}"))),
-        Some(NodeResult::Poisoned { through }) => {
-            return Err(Refused::Node(format!("{:?}", ev.result(*through))));
+    let value = match ev.usable(f.node) {
+        Ok(v) => v,
+        Err(NodeStanding::Failed { .. } | NodeStanding::Poisoned { .. }) => {
+            return Err(Refused::Node(format!("{:?}", ev.node_error(f.node))));
         }
         other => panic!("the node builds or refuses: {other:?}"),
     };

@@ -57,8 +57,8 @@ use editor_core::drive::{DriveConfig, VerdictVector, certifying_vector, drive};
 use editor_core::report::{MassBasis, MassBudget};
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, ClearanceBounds, Dimension, Distribution,
-    DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, NodeResult,
-    ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName, evaluate,
+    DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc,
+    ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName, evaluate,
 };
 use geom_core::Tol;
 
@@ -496,7 +496,7 @@ fn every_registered_assertion_holds_over_the_certified_leaves_within_budget() {
                     Tol::witness(),
                 );
                 for node in assertions_of(&entry.doc) {
-                    let Some(NodeResult::Ok(v)) = ev.result(node) else {
+                    let Ok(v) = ev.usable(node) else {
                         panic!("{}: assertion node {} did not evaluate", entry.name, node.0);
                     };
                     let ValuePayload::Assertion(verdict) = &v.payload else {
@@ -880,6 +880,12 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// as an opposed plane mate where it wrote a flip on its side, so the
 /// placement's mint preimage moved, and with it the ids the full
 /// vector's rows name. No verdict row moved.
+///
+/// The keys move, and not the filter, as each crate's decided names
+/// become its closed enums' keys (PR 9460's step 2): the key hashes the
+/// name each row was decided under, and no verdict moves with it. PR
+/// 9538 renamed geom-core's rows, so the neck's keys moved, its
+/// placement being checked rigid; `plain_distance` decides none of them.
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();
@@ -898,7 +904,7 @@ fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
             Tol::witness(),
         );
         let full = VerdictVector::of(&ev);
-        let certifying = certifying_vector(d, &ev);
+        let certifying = certifying_vector(d, &ev).expect("the evaluation is of the document");
         assert_ne!(
             full.key().0,
             certifying.key().0,

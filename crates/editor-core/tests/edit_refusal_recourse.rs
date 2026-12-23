@@ -13,7 +13,8 @@ use crate::blocks::{block, block_on};
 use crate::fixture;
 use editor_core::{
     Dimension, Distribution, DocEdit, DocumentId, EditError, Formula, FreeVar, Node, ProfileDoc,
-    ProfileProgram, RecipeNodeId, SplitError, UnitSym, UpstreamCause, VarKind, VarName, apply,
+    ProfileProgram, RecipeNodeId, SplitError, UnitSym, VarKind, VarName, apply,
+    resolve::UpstreamCause,
 };
 use fixture::{insert, len, run, step};
 use geom_core::{Sign, Tol};
@@ -319,9 +320,6 @@ const WORDLESS: &[(&str, &[&str])] = &[
             "bool_join_facing",
             "bool_join_nearest",
             "bool_pierce_sector_side_curved",
-            "bool_point_in_solid_advance",
-            "bool_point_in_solid_denom",
-            "bool_point_in_solid_order",
             "carrier_endpoint_end",
             "carrier_endpoint_start",
             "carrier_matches_mapped_source",
@@ -393,7 +391,7 @@ fn every_predicate_a_subtract_logs_has_words_or_a_reason() {
         // The owners outside this crate, asked directly: words there
         // that the report does not show fell through the lookup.
         for words in [
-            profile::decision_subject(predicate),
+            profile::gate::decision_subject(predicate),
             topo::decision_words(predicate),
         ]
         .into_iter()

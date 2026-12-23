@@ -8,11 +8,10 @@
 use geom::Surface;
 use geom_core::scope::Bracket;
 use geom_core::{Band, Point3, Size, Tol, UnitVec3, Vec3};
-use sweep::blend::BlendKind;
-use sweep::blend::Convexity;
 use sweep::blend::arms::{
     ArmRecord, BandRecord, Unregulated, chamfer_strip, plane_plane_blend, plane_sphere_blend,
 };
+use sweep::blend::{BlendKind, Convexity};
 
 const P3: &str = "fillet3_spine_regularity";
 /// Predicate 3 on a straight spine: the band cylinder's radius decided
@@ -301,14 +300,14 @@ fn a_regulated_arm_is_minted_from_what_was_decided_on_its_band() {
 #[test]
 fn the_battery_decides_predicate_3_once_on_each_straight_link() {
     let body: topo::Body<f64> = sweep::test_support::block(1.0, 1.0, 1.0, Tol::witness());
-    let req = sweep::blend::battery::BlendRequest {
+    let req = sweep::blend::BlendRequest {
         body: &body,
         records: &topo::ContactRecords::default(),
         meets: sweep::blend::Meet::edges(topo::query::all_edges(&body)),
         size: Size::fixture(0.2),
     };
     let frame = Bracket::open();
-    let verdict = sweep::blend::battery::run_battery(&req, band())
+    let verdict = sweep::blend::run_battery(&req, band())
         .expect("the box at r = 0.2 is a valid fillet request");
     let trail = frame.finish();
     assert_eq!(verdict.chains.len(), 12, "twelve one-link chains");
@@ -342,7 +341,7 @@ fn the_battery_decides_predicate_3_once_on_each_straight_link() {
 fn a_straight_spine_past_the_square_root_of_the_float_range_regulates_at_every_scalar() {
     fn door<T: geom_core::Decide + geom_core::Bounds>(r: T) -> bool {
         matches!(
-            sweep::blend::battery::spine_regularity(
+            sweep::blend::spine_regularity(
                 sweep::blend::arms::Spine::Straight,
                 Size::new(r).expect("a finite length"),
                 (sweep::blend::Meet::Edge(topo::EdgeKey::default()), band()),

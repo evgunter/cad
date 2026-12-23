@@ -15,9 +15,9 @@ use editor_core::AuthoredNode;
 use editor_core::{
     AssertionRelation, CancelToken, CapEnd, ContentPin, Dimension, DocEdit, DocRef, DocumentId,
     EditError, EvalOptions, ExprPath, Formula, FreeVar, InterfaceRecord, LoopProgram, Node,
-    NodeErrorKind, NodeResult, ProfileDoc, ProfileProgram, ProgramArcData, ProgramRefusal,
-    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload,
-    VarName, evaluate,
+    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramRefusal, ProgramStep,
+    ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
+    evaluate,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -237,8 +237,8 @@ fn program_breaking_slot_edit_refuses_at_evaluation() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match ev.nodes.get(&node) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, node) {
+        Some(e) => match &e.kind {
             NodeErrorKind::ProfileReplay {
                 loop_: 0,
                 member: _,
@@ -252,7 +252,7 @@ fn program_breaking_slot_edit_refuses_at_evaluation() {
             }
             other => panic!("r = 0 refuses at the circle's own step, got {other:?}"),
         },
-        other => panic!("r = 0 refuses at evaluation, got {other:?}"),
+        None => panic!("r = 0 refuses at evaluation, got {:?}", ev.stand(node)),
     }
 }
 
@@ -308,8 +308,8 @@ fn define_var_never_refuses_for_downstream_profiles() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match ev.nodes.get(&doc.ids()[0]) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, doc.ids()[0]) {
+        Some(e) => match &e.kind {
             NodeErrorKind::ProfileReplay {
                 loop_: 0, error, ..
             } => {
@@ -317,7 +317,10 @@ fn define_var_never_refuses_for_downstream_profiles() {
             }
             other => panic!("expected ProfileReplay, got {other:?}"),
         },
-        other => panic!("the broken binding must fail the node, got {other:?}"),
+        None => panic!(
+            "the broken binding must fail the node, got {:?}",
+            ev.stand(doc.ids()[0])
+        ),
     }
 }
 

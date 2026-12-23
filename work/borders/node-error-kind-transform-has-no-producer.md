@@ -22,7 +22,7 @@ constructs `NodeErrorKind::Transform`
 (`crates/editor-core/src/eval/mod.rs`) any more, although the arm is
 still matched:
 - by `eval/class.rs`;
-- by `viewer/src/tree.rs`;
+- by `viewer/src/nodes.rs`;
 - by `pncad-py/src/tags.rs` (`transform_error_tag`), with its tests;
 - by `editor-core/tests/refusal_concision_chains.rs` (`transform()`).
 

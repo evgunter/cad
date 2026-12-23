@@ -2,8 +2,9 @@
 id: main-red-the-rational-arms-reference-row-escalates-an-end-at-1e-6
 kind: issue
 title: main red: the rational arm's reference row meets an untyped end escalated at eps 1e-6
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-23
 priority: P2
 ---
 
@@ -23,3 +24,9 @@ Panic, at `crates/geom-brep/src/props/quad/trimmed.rs:4721`:
 ```
 
 At ε 1e-6, one end's reading (margin 5.4e-6, inside the ambiguity band `(1e-6, 1e-5)`) escalates, and the row meets it as an untyped end. It passed at the default ε in that PR's slow run. `work/quad/a-rational-charts-tangent-hull-refuses-monotone-pieces.md` names this row for another finding. The row takes about 240 s.
+
+## Closed (2026-12-23, PR 9889)
+
+`props_trim_piece_monotone`, the predicate that escalated, is retired, so
+no end of the row's runs escalates. The row passes at ε 1e-6, 1e-9 and
+1e-12.

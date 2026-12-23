@@ -2,11 +2,12 @@
 id: a-repick-form-opens-at-the-panes-top
 kind: issue
 title: a row's repick button opens its form at the Properties pane's top, so every row moves under the pointer that clicked
-status: open
+status: closed
 opened: 2026-12-13
 priority: P2
 cost: M
-design: true
+closed: 2026-12-23
+pr: 9782
 ---
 
 
@@ -34,3 +35,13 @@ top as now, with the rows moving; beside or under the row that opened
 it, so nothing above the pointer moves; or a window or popover of its
 own. Each changes where every other tool form is read, so it is a
 question for the program's design, not this row's implementer.
+
+## Closed (2026-12-23)
+
+Settled by PR 9782: with a tool open the pane shows only that tool, so the
+form takes the rows' place and no row is pushed down
+(`crates/viewer/README.md`, "One place edits one thing"). The second press of
+a double click on the button is not taken by what comes to stand there
+(`pane::hold::judge`). `every_open_tool_is_the_one_thing_the_pane_edits` in
+`crates/viewer/tests/one_editor.rs` holds the first for every tool, the
+re-pick among them.
