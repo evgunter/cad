@@ -2918,7 +2918,7 @@ impl<P> Doc<P> {
     /// ([`Self::read_ports`]), each once, in read order: the dependency
     /// half of what a read reaches, which [`Self::upstream_of`] and
     /// [`Self::operand_reads`] both read.
-    fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId> {
+    pub(crate) fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId> {
         let mut out: Vec<RecipeNodeId> = Vec::new();
         for (at, _) in self.read_ports(var) {
             if !out.contains(&at) {

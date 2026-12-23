@@ -1921,6 +1921,18 @@ impl HeadChoice {
         format!("Reopen {}", file_name(&self.path))
     }
 
+    /// **What keeps the session's changes**, as a question that says
+    /// they would be lost says it: the save that is refused, and the
+    /// controls it then offers.
+    pub fn keeping(&self) -> String {
+        format!(
+            "Another writer has saved {} since: Save, then “{}” or “{}”, keeps them.",
+            file_name(&self.path),
+            self.overwrite_label(),
+            self.fork_label(),
+        )
+    }
+
     /// Writing over whatever the file holds.
     pub fn overwrite(&self) -> SessionOp {
         SessionOp::Overwrite(self.path.clone())

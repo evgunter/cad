@@ -1131,7 +1131,9 @@ pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
             format!("{} {noun} not in this document", article(noun))
         }
         pncad::document::ByTag::Space(_) => "an unnamed space".to_owned(),
-        pncad::document::ByTag::Read(_) => UNNAMED_VARIABLE.to_owned(),
+        pncad::document::ByTag::Read(_) | pncad::document::ByTag::Body(_) => {
+            UNNAMED_VARIABLE.to_owned()
+        }
         pncad::document::ByTag::Carry(_) => "a read".to_owned(),
         pncad::document::ByTag::Aside(_) => String::new(),
         pncad::document::ByTag::Step(_) => "a profile step not in this document".to_owned(),

@@ -85,6 +85,7 @@ pub use crate::forms::FieldWriting;
 #[cfg(all(any(test, feature = "test-support"), not(target_family = "wasm")))]
 #[doc(hidden)]
 pub mod drive;
+mod leave;
 mod page;
 
 /// Where this build keeps preferences.
@@ -855,9 +856,13 @@ pub struct ViewerApp {
     /// What this frame's controls asked of the page, done once the
     /// frame's ops have landed ([`ViewerApp::perform_page_acts`]).
     page_acts: Vec<page::PageAct>,
-    /// **The chosen file that would lose work** ([`ViewerApp::losses`]),
-    /// read once and held until the person answers ([`Floating::OpenFile`]).
-    asked_open: Option<crate::docio::HandedDocument>,
+    /// How far what takes the open document away has come.
+    leaving: leave::Leaving,
+    /// **What the system's file dialogs answer**, the next one first,
+    /// where the app is driven with no system to put one up: with none
+    /// left, a dialog is cancelled. `None` asks the system.
+    #[cfg(any(test, feature = "test-support"))]
+    dialog_answers: Option<std::collections::VecDeque<std::path::PathBuf>>,
     /// **The refused save whose choice stands** — the event its two
     /// saves are read off ([`crate::recourse::offers`]), held here and
     /// only here: drawn on the toolbar until the person picks one of
@@ -1459,7 +1464,9 @@ impl ViewerApp {
             chooser: platform::chooser_backend(),
             page: None,
             page_acts: Vec::new(),
-            asked_open: None,
+            leaving: leave::Leaving::default(),
+            #[cfg(any(test, feature = "test-support"))]
+            dialog_answers: None,
             standing_save: None,
             standing_offer: None,
             offered: Vec::new(),
@@ -2052,6 +2059,8 @@ impl ViewerApp {
         self.graph = crate::pane::graph::GraphView::default();
         self.drafts.document_replaced();
         self.tools.document_replaced();
+        // It lists the folder of the document that went.
+        self.part_chooser = None;
     }
 
     /// **Undo takes back the placement editor's held draft first**
@@ -2258,7 +2267,12 @@ impl ViewerApp {
                     let over = self.document_key();
                     keep_refusal(&mut refusal, &mut refused_over, next, over);
                 }
-                None if replaced => self.document_replaced(),
+                None if replaced => {
+                    self.document_replaced();
+                    if matches!(accepted_op, SessionOp::NewDocument { .. }) {
+                        self.drafts.new_doc_name = None;
+                    }
+                }
                 // A modal tool closes when its edit actually
                 // COMMITS, not when its button is clicked — a refusal
                 // leaves the tool open with its picks held, to be
@@ -2502,6 +2516,10 @@ impl ViewerApp {
     /// Save As… go through the page ([`crate::page`]).
     #[cfg(not(target_family = "wasm"))]
     fn file_dialog(&mut self, kind: FileDialog) -> Option<std::path::PathBuf> {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(answers) = &mut self.dialog_answers {
+            return answers.pop_front();
+        }
         let mut dialog =
             rfd::FileDialog::new().add_filter("document", &[pncad::workspace::DOC_EXTENSION]);
         if let Some(dir) = frame::dialog_dir(
@@ -2551,7 +2569,9 @@ impl ViewerApp {
                 Floating::Checks => self.checks_shown = false,
                 Floating::Controls => self.controls_shown = false,
                 Floating::AddPart => self.part_chooser = None,
-                Floating::OpenFile => self.asked_open = None,
+                // Its Escape is taken before the frame
+                // (`escape::take_for_the_question`).
+                Floating::Leave => {}
             }
         }
     }
@@ -2961,7 +2981,9 @@ impl ViewerApp {
         {
             ops.push(SessionOp::NewDocument { name });
         }
-        if closing.commit || closing.cancel.clicked() {
+        // The commit's name stays until its document arrives
+        // (`Self::perform_batch`).
+        if closing.cancel.clicked() {
             self.drafts.new_doc_name = None;
         }
     }
@@ -3367,11 +3389,23 @@ impl ViewerApp {
 impl eframe::App for ViewerApp {
     /// Between one frame and the next: settles what egui holds that takes
     /// an Escape ([`crate::widgets::escape::between_frames`]), and takes
-    /// out of the frame's input each press aimed at what is no longer
-    /// there ([`crate::pane::hold::judge`]).
+    /// out of the frame's input a held Escape's repeats, the Escape that
+    /// answers the question on screen, and each press aimed at what is no
+    /// longer there ([`crate::pane::hold::judge`]). The last reads the
+    /// pointer's events alone and the others the Escape key's, so only the
+    /// order of those matters: the repeats go before the question looks.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::widgets::escape::between_frames(ctx);
+        crate::widgets::escape::drop_repeats(ctx, raw_input);
+        self.escape_the_question(ctx, raw_input);
         crate::pane::hold::judge(ctx, raw_input);
+    }
+
+    /// Runs before each [`Self::ui`], and alone while the window is
+    /// minimized or covered: the one place a request to close a hidden
+    /// window is answered.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.close_requested(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -3383,7 +3417,7 @@ impl eframe::App for ViewerApp {
         }
         self.sync_scene();
         let mut ops: Vec<SessionOp> = Vec::new();
-        self.take_page_answers(ui.ctx(), &mut ops);
+        self.take_page_answers(&mut ops);
         // The palette the chrome may switch to this frame. Collected
         // like `ops` and applied after the closures rather than
         // written through `self` inside one — a theme change is
@@ -3576,7 +3610,7 @@ impl eframe::App for ViewerApp {
         ops.append(&mut toolbar_ops);
         self.checks_window(ui.ctx(), below_toolbar, &mut ops);
         self.controls_window(ui.ctx(), below_toolbar);
-        self.open_file_window(ui.ctx(), below_toolbar, &mut ops);
+        self.leave_window(ui.ctx(), below_toolbar);
         if notation != self.session.notation() {
             self.session.set_notation(notation);
             self.remember_prefs();
@@ -3655,7 +3689,10 @@ impl eframe::App for ViewerApp {
                 .map(|notice| frame::tool_notice(notice, landed)),
         );
 
+        let ops = self.hold_leaving(ops);
         self.perform_batch(ops);
+        self.settle_leaving(ui.ctx());
+        self.answer_close(ui.ctx());
         self.perform_page_acts(ui.ctx());
         // Last in the frame, after every other reader of Escape has
         // drawn (`widgets::escape`).
@@ -4092,8 +4129,8 @@ crate::vocab::vocabulary! {
         Controls,
         /// The `Add part…` chooser.
         AddPart,
-        /// Whether a chosen file may replace the open document.
-        OpenFile,
+        /// Whether the open document may go.
+        Leave,
     }
 
     /// Every floating window.
@@ -4109,7 +4146,7 @@ impl Floating {
             Self::Checks => "Checks",
             Self::Controls => CONTROLS,
             Self::AddPart => "Add part",
-            Self::OpenFile => "Open a file",
+            Self::Leave => "Unsaved work",
         }
     }
 
@@ -22468,6 +22505,17 @@ mod properties_pane_tests {
             );
         }
 
+        /// The key let go of, without which the next press is a repeat.
+        fn escape_released() -> egui::Event {
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: egui::Modifiers::default(),
+            }
+        }
+
         /// A claimed Escape is claimed for its
         /// own frame only — the next Escape, with nothing left to take
         /// it, closes the windows. Guards `Claim::pass`.
@@ -22477,6 +22525,7 @@ mod properties_pane_tests {
             driven.app.checks_shown = true;
             driven.quiet();
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            driven.frame(vec![escape_released()]);
             driven.quiet();
             assert_eq!(driven.app.drafts.expr_target, None, "the premise: reverted");
             assert!(
@@ -22593,6 +22642,7 @@ mod properties_pane_tests {
             ));
             driven.quiet();
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            driven.frame(vec![escape_released()]);
             driven.quiet();
             assert_eq!(driven.app.drafts.expr_target, None, "the text was put back");
             assert!(driven.app.part_chooser.is_some(), "and Add part stays open");

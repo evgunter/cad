@@ -720,10 +720,17 @@ fn prefix(wrap: &Wrap<'_>) -> String {
 /// A member's index values as its name says them: the one value of a
 /// one-index family, a tuple of several.
 fn member_values(at: &super::role::MemberAt) -> String {
-    match at.as_slice() {
-        [(_, value)] => value.to_string(),
+    let values: Vec<u32> = at.iter().map(|&(_, value)| value).collect();
+    member_said(&values)
+}
+
+/// Which member of a family stands at the index values `at`, in words'
+/// digits: the one value of a one-index family, a tuple of several.
+pub(crate) fn member_said(at: &[u32]) -> String {
+    match at {
+        [value] => value.to_string(),
         values => {
-            let values: Vec<String> = values.iter().map(|(_, v)| v.to_string()).collect();
+            let values: Vec<String> = values.iter().map(u32::to_string).collect();
             format!("({})", values.join(", "))
         }
     }

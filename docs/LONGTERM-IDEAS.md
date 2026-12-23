@@ -39,11 +39,10 @@ eventually:
   nowhere. Unlike the rest of this lane it is *exact*: connectivity
   is combinatorial (the shell-partition components tier 1 already
   computes), no heuristic threshold anywhere — the lane's first
-  fully-certified member. "Expected" is an input: assembly structure
-  / file splits mark expected disconnection naturally, and an
-  explicit per-part expectation mark is the lint-input form (both
-  Ev's framing, #328; the split-as-signal half is a natural
-  default, not a requirement). Warn, never refuse, per the lane's
+  fully-certified member. "Expected" is read off the document: assembly
+  structure / file splits mark expected disconnection naturally (Ev's
+  framing, #328), and a count that is meant is said as an assertion,
+  `assert(solids(x) = n)`. Warn, never refuse, per the lane's
   charter. Prerequisite: the assembly design's multi-solid evaluation
   (crates/editor-core/ASSEMBLY.md A2), which is what makes "disconnected on
   purpose" a common, expressible state — the ASM program has since
