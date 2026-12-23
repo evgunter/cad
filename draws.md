@@ -9,3 +9,4 @@
 - Adjudication (unblinded), 2026-12-23T15:36Z: MINOR 1 to 3 TAKEN; NOTE 5, 6, 7 TAKEN; NOTE 4 and 8 recorded for the unit's second PR; style: all TAKEN but the circular-segment term (ARGUED DOWN, harmless), the not-enforced doc sentence (ARGUED DOWN, true by the operators called) and the item's status (moot, main has it dispatched).
 - Implementation: dispatched 05:57:31Z, reported 14:24:34Z (one session: planning, a wait for the plan's answer, and PR 1).
 - Implementer's session (Opus 5.6) at 15:36Z, before the fix pass: input 4,884, output 164,620, cache write 793,447, cache read 32,965,234. It holds PR 1's implementation and the second PR's apex question.
+- Fix pass: 15:36Z to 20:42:52Z, 16 files, +772 −171. The implementer's session at its report: input 13,572, output 246,720, cache write 1,123,469, cache read 47,094,267. Merged 2026-12-23T20:50Z as `f6b5e79ea0`.
