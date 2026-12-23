@@ -18,6 +18,7 @@ test_utils::gated_to![
     "crates/geom-brep/tests/shared/"
 ];
 
+use crate::shared::spine_gap::Truth;
 use crate::shared::tol::{band, eps};
 use core::f64::consts::TAU;
 use geom::Surface;
@@ -746,8 +747,15 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
         if rho <= 0.0 {
             continue;
         }
-        let gap = oracle_gap(&values_of(&t, &partner), [r, rho]);
-        let slack = 1e-11 + 1e-14 * (scale + far);
+        // A sphere's spine is a point, whose critical values against the
+        // core never crowd; a line's and a circle's do where the pose is
+        // laid, so those are read to double-double.
+        let (gap, slack) = if kind == 0 {
+            let gap = oracle_gap(&values_of(&t, &partner), [r, rho]);
+            (gap, 1e-11 + 1e-14 * (scale + far))
+        } else {
+            (Truth::of(&t, &partner).gap(phi), 0.0)
+        };
         let mut reads = Vec::new();
         for (x, y) in [(&t, &partner), (&partner, &t)] {
             let read = gap_of(x, y);
@@ -784,6 +792,94 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
         }
     }
     println!("[torus gap at scale] tangent, transverse, escalated: {tally:?}");
+}
+
+/// **A maximum between two near touches is a tangency of its own.** Two
+/// pipe joints whose cores pass twice within `3e-4` to `5e-4` of a radian:
+/// the least distances stand past the zero band from the level `|r₁ − r₂|`,
+/// and the greatest one between them stands in it (`0.290` and `0.708` of
+/// ε = 1e-6, worked at 50 digits), so the pair is tangent. The search at
+/// scale's own draws.
+#[test]
+fn a_maximum_between_two_near_touches_reads_tangent() {
+    let ring = |[c, a, u]: [[f64; 3]; 3], big: f64, r: f64| {
+        let [a, u] = [a, u].map(|x| Vec3::new(x[0], x[1], x[2]));
+        Surface::Torus {
+            frame: geom::Frame::new(p(c[0], c[1], c[2]), a, u),
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
+        }
+    };
+    let pairs = [
+        (
+            ring(
+                [
+                    [38.17197181967583, 10.056321593885029, -31.208949113658875],
+                    [
+                        -0.402443326271867,
+                        -0.48814565896365075,
+                        -0.7744373343106457,
+                    ],
+                    [0.1713943862751446, -0.8711868333874042, 0.4600624584616679],
+                ],
+                56.43974327398882,
+                9.432464673028122,
+            ),
+            ring(
+                [
+                    [78.03361005607567, 74.11676396521096, -42.45317815004576],
+                    [-0.2645580880218121, -0.552960909277862, 0.7900906599073574],
+                    [0.8680240122388615, -0.49349665808275, -0.054729906247921914],
+                ],
+                39.72194767215002,
+                9.432458708044427,
+            ),
+            3.74567488782511,
+            2.8984432e-7,
+        ),
+        (
+            ring(
+                [
+                    [1.2846719254203642, 2.6188008146123467, -2.4320878020829366],
+                    [-0.0823227517080517, 0.5058975726411608, -0.858656281958617],
+                    [-0.9452221695289775, 0.2334459278988549, 0.2281623303228988],
+                ],
+                10.053486378376457,
+                1.0137180887594586,
+            ),
+            ring(
+                [
+                    [9.84433330242448, -4.518560403464287, 4.590402333867419],
+                    [
+                        -0.9445538954928828,
+                        0.32093747560318014,
+                        0.06940515299801804,
+                    ],
+                    [
+                        -0.060349942220353586,
+                        0.0380897125025308,
+                        -0.9974502785981237,
+                    ],
+                ],
+                10.518143008255684,
+                1.0137201972560053,
+            ),
+            3.141592652397078,
+            7.0834759e-7,
+        ),
+    ];
+    let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-6).unwrap();
+    for (i, (a, b, near, want)) in pairs.iter().enumerate() {
+        let gap = Truth::of(a, b).gap(*near);
+        assert!((gap - want).abs() < 1e-12, "pose {i}: its gap {gap:e}");
+        for (x, y) in [(a, b), (b, a)] {
+            let pose = TorusTorusPose::decide(x, y, band).unwrap().unwrap();
+            assert!(
+                matches!(pose.gap(), TorusGap::Tangent { .. }),
+                "pose {i}: {:?}",
+                pose.gap()
+            );
+        }
+    }
 }
 
 /// **Two tori read alike in either order** (review): a general pose

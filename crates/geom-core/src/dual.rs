@@ -832,6 +832,10 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         self.value
     }
 
+    fn value_bracket(self) -> crate::Interval {
+        self.value.value_bracket()
+    }
+
     /// Projected: a dual is the one scalar that is not its own value
     /// channel, so its view is a copy.
     fn view<F: crate::value_view::OverScalar>(

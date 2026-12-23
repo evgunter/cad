@@ -353,6 +353,15 @@ pub trait Reads<T: Real>: MapScalar<T> {
         self.walked(&crate::lift::Brackets::new(&uncertified))
     }
 
+    /// **Each number's value channel's bracket, read as an `Interval`**
+    /// ([`Real::value_bracket`]): [`Reads::read_brackets`] of the record
+    /// without its tangents, at every scalar. What a selection rests on
+    /// where it needs certifying arithmetic (DL5.3, the crate README): it
+    /// is decided at `Interval`, and no number of the image comes back.
+    fn value_brackets(&self) -> Self::At<crate::Interval> {
+        self.walked(&crate::lift::ValueBrackets::new())
+    }
+
     /// **[`Reads::read_brackets`] where every bracket certifies**, and
     /// `None` otherwise.
     fn read_brackets_whole(&self) -> Option<Self::At<crate::Interval>>

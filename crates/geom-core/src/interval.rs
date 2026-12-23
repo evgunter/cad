@@ -550,6 +550,10 @@ impl Real for Interval {
         self
     }
 
+    fn value_bracket(self) -> Self {
+        self
+    }
+
     fn view<F: crate::value_view::OverScalar>(
         x: &F::At<Self>,
     ) -> crate::value_view::ValueView<'_, F::At<Self>> {
