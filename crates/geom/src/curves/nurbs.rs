@@ -386,25 +386,26 @@ macro_rules! nurbs_curve {
             /// a symbolic session. It is a function of the four fields
             /// above, which nothing mutates after construction, so it
             /// cannot go stale; every door that changes them builds a
-            /// new curve with an empty memo, and a clone carries the
-            /// memo of the same value.
-            speed: OnceLock<geom_core::InfSpeed<T>>,
+            /// new curve with an empty memo of its own. A clone is the
+            /// same value and shares the cell, so whichever of them is
+            /// read first fills it for all.
+            speed: Arc<OnceLock<geom_core::InfSpeed<T>>>,
             /// [`Self::speed_upper_bound`], filled on first read, on the
             /// same terms as `speed`.
-            speed_sup: OnceLock<geom_core::SupSpeed<T>>,
+            speed_sup: Arc<OnceLock<geom_core::SupSpeed<T>>>,
             /// [`Self::accel_upper_bound`], filled on first read, on the
             /// same terms as `speed`.
-            accel: OnceLock<T>,
+            accel: Arc<OnceLock<T>>,
             /// [`Self::accel_upper_bound_over`]'s table, filled on first
             /// read, on the same terms as `speed`.
-            accel_spans: OnceLock<Arc<AccelSpans<T>>>,
+            accel_spans: Arc<OnceLock<Arc<AccelSpans<T>>>>,
             $(
                 /// [`NurbsCurve3::held_scale`], filled on first read, on
                 /// the same terms as `speed`.
-                scale: OnceLock<f64>,
+                scale: Arc<OnceLock<f64>>,
                 /// [`NurbsCurve3::held_projection`], filled on first
                 /// read, on the same terms as `speed`.
-                projection: OnceLock<Arc<$Curve<T::Value>>>,
+                projection: Arc<OnceLock<Arc<$Curve<T::Value>>>>,
                 /// Each range's restricted enclosure and derivative, kept
                 /// where [`NurbsCurve3::with_span_memo`] asked for them;
                 /// `None` keeps nothing.
@@ -577,7 +578,7 @@ macro_rules! nurbs_curve {
                 let weight_channel = net::weight_channel(&weights)?;
                 net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
                 let weights = Weights::points(weights)?;
-                Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(scale: OnceLock::new(), projection: OnceLock::new(), $spans: None,)? })
+                Ok(Self { knots, control, weights, speed: Arc::default(), speed_sup: Arc::default(), accel: Arc::default(), accel_spans: Arc::default(), $(scale: Arc::default(), projection: Arc::default(), $spans: None,)? })
             }
 
             /// **The same curve on its parameter times `k`**: every
@@ -780,7 +781,7 @@ macro_rules! nurbs_curve {
                     knots.structure().control_count(),
                     weights.len()
                 );
-                Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(scale: OnceLock::new(), projection: OnceLock::new(), $spans: None,)? }
+                Self { knots, control, weights, speed: Arc::default(), speed_sup: Arc::default(), accel: Arc::default(), accel_spans: Arc::default(), $(scale: Arc::default(), projection: Arc::default(), $spans: None,)? }
             }
 
             /// **A test's fixture built at `U`**, every number through `f`, by
@@ -2725,6 +2726,36 @@ mod tests {
             c.speed.get().is_some(),
             "a read outside a session left the memo empty"
         );
+    }
+
+    /// **Clones share one cell for each meter**: a read of a clone taken
+    /// before any read fills the curve's own, and the other way round,
+    /// for every meter the curve holds; a curve built anew by a map or by
+    /// the knot algebra has cells of its own. Red under cells held by
+    /// value.
+    #[test]
+    fn a_clone_taken_before_the_first_read_shares_every_meter() {
+        let c = swaying();
+        let early = c.clone();
+        let _ = (early.speed_lower_bound(), early.accel_upper_bound());
+        let _ = (c.speed_upper_bound(), c.accel_spans());
+        let _ = (c.held_projection(), early.held_scale(|| 2.0));
+        for of in [&c, &early] {
+            assert!(of.speed.get().is_some(), "the speed's lower bound");
+            assert!(of.speed_sup.get().is_some(), "the speed's upper bound");
+            assert!(of.accel.get().is_some(), "the acceleration bound");
+            assert!(of.accel_spans.get().is_some(), "its spans");
+            assert!(of.projection.get().is_some(), "the projection");
+            assert_eq!(
+                of.held_scale(|| 3.0).to_bits(),
+                2.0f64.to_bits(),
+                "the scale"
+            );
+        }
+        let projected = c.held_projection();
+        assert!(projected.speed.get().is_none(), "a projection's own meter");
+        let raised = c.elevate_degree(1).unwrap();
+        assert!(raised.speed.get().is_none(), "another curve's own meter");
     }
 
     /// **The acceleration bound's memo serves the computation's bits**,

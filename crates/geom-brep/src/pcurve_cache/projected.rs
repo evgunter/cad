@@ -114,7 +114,7 @@
 //! `D₁ = |f| / (r·((ρ_min + R)² − r²))`, whose lever `(ρ_min + R)² − r²`
 //! must decide positive the same way (a spindle torus's inner sheet
 //! drives it negative). `ρ_min` and `(σz)_min` are
-//! read off each part's own controls (`piece_controls`, ratios in the
+//! read off each part's own controls (`HomogeneousSpans::controls`, ratios in the
 //! scalar; `part_floors`: the box's nearest point maxed with the
 //! chord-support bound where its divisor certifies). The composite
 //! takes no root; `ρ_min` takes one square root of a scalar bound, in
@@ -157,7 +157,7 @@
 //! overlaps; a piece wholly outside it is not the edge's. The azimuth
 //! period gate reads the image's sweep on a cover finer than its pieces
 //! (`SWEEP_CUTS` a piece, graded toward both ends by `SWEEP_GRADE`
-//! halvings), so a whole turn certifies and a sweep past one refuses.
+//! halvings, where a piece's own box does not already lie in the sweep), so a whole turn certifies and a sweep past one refuses.
 //!
 //! **The rate** (`ProjectedImage::rate_box`) is read per piece the asked
 //! span overlaps. At `f64` a break is the start of the piece after it,
@@ -1596,13 +1596,17 @@ impl<T: SpanLocate> ProjectedImage<T> {
         first: ChartWindow<T>,
         rest: impl Iterator<Item = ChartWindow<T>>,
     ) -> ChartWindow<T> {
-        let w = rest.fold(first, |o, w| ChartWindow {
+        self.place_box(rest.fold(first, Self::hull_of))
+    }
+
+    /// The hull of two windows.
+    fn hull_of(o: ChartWindow<T>, w: ChartWindow<T>) -> ChartWindow<T> {
+        ChartWindow {
             u_min: o.u_min.min(w.u_min),
             u_max: o.u_max.max(w.u_max),
             v_min: o.v_min.min(w.v_min),
             v_max: o.v_max.max(w.v_max),
-        });
-        self.place_box(w)
+        }
     }
 
     /// The window a poison read answers: [`poison_from`] of `seed` in
@@ -1719,6 +1723,12 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// sector allows, so the hull of piece boxes over-reads a long sweep
     /// by up to a sector at each end, while a short part's box is tight
     /// to the part's own sweep.
+    ///
+    /// The two end pieces are read in parts. A piece between them is read
+    /// in parts only where its own box, which holds what the span reads of
+    /// it, reaches past the hull so far; the furthest-reaching goes first,
+    /// so few do. The answer is a hull of some of the parts' boxes, never
+    /// wider than the hull of all of them, and holds every piece.
     pub(super) fn sweep_box(&self, t0: T, t1: T) -> ChartWindow<T> {
         let knots = self.breaks.knots();
         let pieces = self.pieces();
@@ -1757,21 +1767,57 @@ impl<T: SpanLocate> ProjectedImage<T> {
         };
         let first = lo.first.index().min(hi.first.index()) - 1;
         let last = lo.last.index().max(hi.last.index()) - 1;
-        let cuts = fine.knots();
-        let part = |j: usize| {
+        // The cuts without the clamped vector's first repeat: part `j` is
+        // `[cuts[j], cuts[j + 1]]`.
+        let cuts = &fine.knots()[1..];
+        let part = |k: usize, j: usize| {
             // The cuts are a knot vector's, so a part's ends are ordered
             // numbers; a pair that is not names no part, and reads as
             // poison.
-            let Some(part) = ParamRange::new(cuts[j + 1], cuts[j + 2]) else {
-                return Self::poison_window(t0 + t1);
-            };
-            // The piece holding the part is the one its start locates
-            // in: the start is inside it and the part does not cross a
-            // break.
-            let k = self.breaks.span_range(part).0.index() - 1;
-            self.window(k, &self.frame_box_on(k, part, t0, t1))
+            ParamRange::new(cuts[j], cuts[j + 1]).map_or_else(
+                || Self::poison_window(t0 + t1),
+                |part| self.window(k, &self.frame_box_on(k, part, t0, t1)),
+            )
         };
-        self.placed_hull(part(first), (first + 1..=last).map(part))
+        // The piece holding a part is the one its start locates in: the
+        // start is inside it and the part does not cross a break.
+        let piece_of = |j: usize| knots[1..=pieces].partition_point(|&b| b <= cuts[j]) - 1;
+        let in_parts = |k: usize, hull: Option<ChartWindow<T>>| {
+            let starts_before = |b: f64| cuts.partition_point(|&c| c < b);
+            let (from, to) = (starts_before(knots[k + 1]), starts_before(knots[k + 2]));
+            (from.max(first)..to.min(last + 1))
+                .map(|j| part(k, j))
+                .fold(hull, |hull, w| {
+                    Some(hull.map_or(w, |o| Self::hull_of(o, w)))
+                })
+        };
+        let (start, end) = (piece_of(first), piece_of(last));
+        let mut hull = in_parts(start, None);
+        if end > start {
+            hull = in_parts(end, hull);
+        }
+        let mut between: Vec<(usize, [f64; 4])> = Vec::new();
+        for k in start + 1..end {
+            let whole = self.window(k, &self.frame_box_clipped(k, t0, t1));
+            match outward(&whole) {
+                Some(sides) => between.push((k, sides.map(|(_, most)| most))),
+                None => hull = in_parts(k, hull),
+            }
+        }
+        for side in 0..4 {
+            let reach = |between: &[(usize, [f64; 4])], i: usize| between[i].1[side];
+            while let Some(at) = (0..between.len())
+                .max_by(|&a, &b| reach(&between, a).total_cmp(&reach(&between, b)))
+            {
+                let held = hull.as_ref().and_then(outward);
+                if held.is_some_and(|held| reach(&between, at) <= held[side].0) {
+                    break;
+                }
+                let (k, _) = between.swap_remove(at);
+                hull = in_parts(k, hull);
+            }
+        }
+        hull.map_or_else(|| Self::poison_window(t0 + t1), |hull| self.place_box(hull))
     }
 }
 
@@ -1987,6 +2033,19 @@ impl<T: SpanLocate> ProjectedImage<T> {
 /// `work/pcert/projected-check4-incidence-can-falsely-refuse-in-the-sliver-below-the-band.md`).
 /// Limb 2's rounds start at as many.
 pub(crate) const INCIDENCE_CUTS: usize = 8;
+
+/// How far a window reaches on each of its four sides, outward (`−u_min`,
+/// `u_max`, `−v_min`, `v_max`), each its least and most by the bracket
+/// the value locates by; `None` where a side has none.
+fn outward<T: SpanLocate>(w: &ChartWindow<T>) -> Option<[(f64, f64); 4]> {
+    let below = |x: T| x.structure_bracket().map(|(lo, hi)| (-hi, -lo));
+    Some([
+        below(w.u_min)?,
+        w.u_max.structure_bracket()?,
+        below(w.v_min)?,
+        w.v_max.structure_bracket()?,
+    ])
+}
 
 /// How many equal parts [`ProjectedImage::sweep_box`] cuts a piece into.
 const SWEEP_CUTS: usize = 16;
@@ -5307,3 +5366,7 @@ mod one_reading_rows;
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod old_formula_rows;
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod sweep_rows;
