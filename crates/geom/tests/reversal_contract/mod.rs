@@ -6,7 +6,7 @@
 //! Shared SOURCE, not a library item: each crate mounts this file by
 //! `#[path]` (`geom`'s `surfaces/nurbs.rs` for its unit rows, `sweep`'s
 //! helper module `tests/reversal_contract/mod.rs` for the loft's), and
-//! the mounting module names the five items below.
+//! the mounting module names the four items below.
 
 use super::{Interval, NurbsSurface, Point3, Real as _};
 use geom_core::scalar_map::Included as _;
