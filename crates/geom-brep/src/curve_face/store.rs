@@ -388,8 +388,9 @@ impl<T: Decide> Stored<T> {
     /// **No answer rests on where an end lands.** A meeting past an end is
     /// one that [`Self::until`] drops, since the end is a point off on the
     /// way to it: the part leaves out only what its reader would. The
-    /// readings are therefore a choice, off the log under ledger row F60, and
-    /// one left undecided ends nothing. Nor are they samples of the K
+    /// readings are therefore a choice, off every record of the node, the
+    /// symbolic one too (`k_stats::trial`, ledger row F60), and one left
+    /// undecided ends nothing. Nor are they samples of the K
     /// statistics: how near the band one falls is set by the doubling, not by
     /// the model.
     ///
@@ -400,27 +401,29 @@ impl<T: Decide> Stored<T> {
     /// (`bool_touch_edge_clear`). The points halve from the span's end, so
     /// that length turns on where the span ends
     /// (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F60, whose argument is in the doc): how far a crossing's part of its span reaches"
-    )]
     #[must_use]
     pub fn part_about(&self, span: &Span<'_, T>, surface: &Surface<T>, band: Band) -> (T, T) {
         let (t0, t1) = super::ascending(span.params());
-        let toward = |end: T| {
+        let asked = [t0, t1].map(|end| {
             let halves = std::iter::successors(Some(end), |&s| Some(geom::mid_param(self.t, s)));
-            let asked: Vec<T> = halves.take(PART_HALVINGS).collect();
-            asked
-                .into_iter()
-                .rev()
-                .find(|&s| super::carrier_distance::off(surface, span.carrier().eval(s), band))
-                .unwrap_or(end)
-        };
-        let (part, asked) = geom_core::k_stats::detached(|| (toward(t0), toward(t1)));
-        drop(asked);
-        part
+            halves.take(PART_HALVINGS).collect::<Vec<T>>()
+        });
+        // Only which point is the end leaves the trial, so nothing that its
+        // dropped record names does.
+        let found = geom_core::k_stats::trial(&[PART_TRIAL], || {
+            asked.each_ref().map(|points| {
+                points.iter().rposition(|&s| {
+                    super::carrier_distance::off(surface, span.carrier().eval(s), band)
+                })
+            })
+        });
+        let end = |points: &[T], found: Option<usize>, end| found.map_or(end, |i| points[i]);
+        (end(&asked[0], found[0], t0), end(&asked[1], found[1], t1))
     }
 }
+
+/// The word that names the mint scope of [`Stored::part_about`]'s trial.
+const PART_TRIAL: u64 = 0x5041_5254_4142_4f55;
 
 /// How many points [`Stored::part_about`] asks at most each way: the first
 /// of them on a span a kilometre long is two nanometres from the crossing.
