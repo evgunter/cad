@@ -112,7 +112,8 @@ fn a_joined_root_past_the_escalation_is_the_ends() {
 /// there and comes round to a gap short of it, the line meets the arc's stop
 /// too, over the gap: two meetings, and a refusal where the gap's middle is
 /// undecided. Against the short arc that lies where the gap was, the same
-/// two ends bound one stretch, and it is one meeting, however short. Either
+/// two ends bound one stretch, and it is one meeting, however short. A line
+/// that goes on into the arc meets its start and its stop alike. Either
 /// order. Red where a run on the carrier is joined without asking whether the
 /// span is there, and where that is asked of the run's middle, which on a
 /// sliver is in the gap of the sliver's ends.
@@ -129,16 +130,21 @@ fn a_run_over_the_other_spans_gap_joins_nothing() {
         Point3::new(r, 0.0, 0.0),
         UnitVec3::squared(Vec3::new(0.0, 1.0, 0.0)),
     );
-    let back = Span::new(&l, (-0.5, 0.0));
-    let count = |arc: (f64, f64)| {
+    let read = |arc: (f64, f64), past: f64| {
+        let back = Span::new(&l, (-0.5, past * eps()));
         let arc = Span::new(&c, arc);
         [meet(&arc, &back, band()), meet(&back, &arc, band())]
             .map(|met| met.ok().map(|m| m.points.len()))
     };
+    let count = |arc| read(arc, 0.0);
     let turn = core::f64::consts::TAU;
     for gap in [3.0 * k(), 9.0 * k(), 30.0 * k()] {
         let gap = gap * eps() / r;
         assert_eq!(count((0.0, turn - gap)), [Some(2); 2], "over a gap");
+        for past in [1.5 * k(), 100.0 * k()] {
+            let met = read((0.0, turn - gap), past);
+            assert_eq!(met, [Some(2); 2], "over a gap, from {past} inside the arc");
+        }
         assert_eq!(count((-gap, 0.0)), [Some(1); 2], "along an arc");
     }
     let narrow = 1.5 * k() * eps() / r;

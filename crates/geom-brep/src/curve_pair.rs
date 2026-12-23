@@ -1119,8 +1119,15 @@ fn window_off<T: geom::StoresFoot>(
 /// point halfway than the two ends are to each other. Over the gap it is
 /// across the circle. So such a run is joined only where the middle reads that
 /// near (`curve_pair_meet_over_gap`), two distances compared and no place read
-/// on a turn. Between any other two meetings the run holds no gap, since an
-/// end it passed would be a meeting nearer.
+/// on a turn.
+///
+/// It is asked of each step, from the last meeting joined to the next, and not
+/// of the whole run: a run that starts inside an arc passes the arc's end and
+/// then its gap. A step between any other two meetings holds no gap, since it
+/// would pass an end first. That end is on the list: the run is certified on
+/// the carrier there, and a meeting inside a span is decided clear of the
+/// span's ends, so no ring of one hides them. Where a step holds a gap, the
+/// meeting at its edge stands for the stretch before it.
 fn joined_to_ends<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -1132,13 +1139,13 @@ fn joined_to_ends<T: Decide>(
         let far = |m: &Meeting<T>| if first { m.on_b } else { m.on_a };
         for end in [SpanEnd::Start, SpanEnd::Stop] {
             let at_the_end = |m: &&Meeting<T>| matches!(hit(m), Hit::End(e) if e == end);
-            let Some(joint) = points.iter().find(at_the_end).map(far) else {
+            let Some(joint) = points.iter().position(|m| at_the_end(&m)) else {
                 continue;
             };
             let at = own.at(Hit::End(end));
-            let over_a_gap = |m: &Meeting<T>, t: T| match (joint, far(m)) {
+            let over_a_gap = |(from, s): (Hit<T>, T), (to, t): (Hit<T>, T)| match (from, to) {
                 (Hit::End(x), Hit::End(y)) if x != y => {
-                    let halfway = own.carrier().eval(geom::mid_param(t, at));
+                    let halfway = own.carrier().eval(geom::mid_param(s, t));
                     let (t0, t1) = other.params();
                     let middle = other.carrier().eval(geom::mid_param(t0, t1));
                     let ends = (other.carrier().eval(t0) - other.carrier().eval(t1)).norm();
@@ -1148,6 +1155,7 @@ fn joined_to_ends<T: Decide>(
                 }
                 _ => false,
             };
+            let mut last = (points[joint], at);
             loop {
                 let nearest = points
                     .iter()
@@ -1169,11 +1177,19 @@ fn joined_to_ends<T: Decide>(
                     crate::curve_face::carrier_distance::Run { root: t, end: at },
                     other.carrier(),
                     band,
-                ) || over_a_gap(&points[k], t)
-                {
+                ) {
                     break;
                 }
-                points.remove(k);
+                if over_a_gap((far(&last.0), last.1), (far(&points[k]), t)) {
+                    // The stretch ends here, at the gap, so the meeting here
+                    // stands for it: what lies over the gap is asked of from
+                    // its edge.
+                    if let Some(joint) = points.iter_mut().find(|m| at_the_end(&&**m)) {
+                        *joint = last.0;
+                    }
+                    break;
+                }
+                last = (points.remove(k), t);
             }
         }
     }
