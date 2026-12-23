@@ -2110,3 +2110,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **10097** merged as `1ec8ee40116`. On its merge with main: 9,133 of 9,133 in `topo` and `geom-brep`, and 35 of the 38 parity rows, the twelve among them. `loft_prism` is red for its own cause (BOXFINISH's row). `die_composed_tour` and `cut_cylinder` had not ended. SPLICE's row is closed.
 - **For the second red**, the lane that wrote `near_surface` says that its window decides nothing and only saves work. So the repair is first measured as a deletion: the whole span read in the window's place, at whatever that costs on the tour.
+
+## 2026-12-23 14:15Z — 10104 in review; 10086 reviewed; the volume question is agreed
+
+- **10104** (a run that folds back is known by its edges): built, no verdict moved over `topo` and `sweep` at the three ε, and all 170 runs that read Zero fold back. Frozen at `e97bbfc37bb`, reviewer drawn and dispatched. The claim I trust least is in its brief: a folded run whose points coincide under two keys is refused now, where a tie or a slit used to answer.
+- **10086** (limb bounds are `f64`): reviewed at `7fb19a65dd0`, approved with fixes. No false certificate found. Cones moved from refused to certified (66 of 1,416 poses, none back) and the PR did not say so; and `limb_sup` was held by one row. The lane has the list.
+- **A volume held against a bound**: the two designers agree after two rounds. An excess over the area is the least distance that some point has to move, so ε may judge it, and V/A it may not. A third short round checked the text and ran the worked example. The `[ev]` PR carries two questions, the second for lengths and clearances too, and opens once 10043 has landed the row that it links to.
+- **Open sessions reached a limit** at 14:15Z, and a review could not start. The designers whose questions are with Ev, and 10043's reviewer, are archived; they can be brought back.
