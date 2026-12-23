@@ -4466,7 +4466,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::ApproxLaneUnsupported { face, .. }
         | ReplaceFaceError::SharedSurfaceKey { face, .. }
         | ReplaceFaceError::GroupChartsDiffer { face, .. }
-        | ReplaceFaceError::PlaceholderSurface { face }
+        | ReplaceFaceError::PendingSurface { face }
         | ReplaceFaceError::ApexWindow { face, .. }
         | ReplaceFaceError::ApexWindowUnknown { face } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }

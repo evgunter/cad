@@ -4,7 +4,7 @@ kind: unit
 title: no run gates a cell's certificate, and tier 3 keeps no run for the embedding question
 status: dispatched
 opened: 2026-12-06
-priority: P1
+priority: P0
 cost: H
 blocked_on: [the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band]
 branch: embed/no-run-gate
@@ -108,3 +108,7 @@ The lane read every site on main, near-run and wedge-clears.
 **Cut in two (sequencing, mine).** Part one, building now on `embed/no-run-gate` stacked on `embed/near-run`: the first-order lever out of `first_order` and `apart`, with body rows that must still refuse by the asks and the mutants that show it. Part two, after a ruling: what the second-order reading and the pencil read, and then the deletion of tier 3's kept runs (about 2.5 to 3 thousand lines, 700 of source). The second-order reach, the tie's arm and the five-more widths are one fork with three designers (`analysis/design-fork/what-the-certificate-may-multiply-by-a-length-once-no-run-is-kept`). Not chosen: holding the whole unit for that ruling (the first-order removal is settled by PR 8452 and is where the must-refuse rows are owed).
 
 Review tier: dual, letter H (the certificate's proof obligation changes; a missed case certifies a crossing).
+
+## P0 since 2026-12-23: the at-rest gate waits on it
+
+EMBEDGATE measured that five of the six slow tests its landing census could not finish need this unit (`a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run`, the tables). A blocker takes the band of what waits on it, so this row and the rest ask that it waits on are P0. The order stays: without the rest ask, an edge that comes back into the band would be certified. A lane brings PRs 8537 and 8634 up to main meanwhile, so that they land soon after it.

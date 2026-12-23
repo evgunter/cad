@@ -4,7 +4,7 @@ kind: issue
 title: The link cone fuzz reads drawn cone 0 at seed 0x951e080a1758fb21 as bounding no one material (a fixture defect): the closed thin-material row's class, again
 status: open
 opened: 2026-12-16
-refs: [the-cone-fuzz-calls-a-drawn-cone-a-fixture-defect-at-seed-0x91772ce9534bf9d6]
+refs: []
 ---
 
 
