@@ -1391,23 +1391,24 @@ two whole lines of the cone in its meridian plane, signed
 constant, and its gap is the closed-form tube row read across the
 coaxial slack. A sphere's spine is a point, whose critical distances
 from the core circle are its two meridian ones, so its gap is closed
-form too, read across its rounding. Every other pose's is a certified
+form too, read across its rounding. Every other pose's is a
 sweep of the torus's core angle (`pair_section::gap`), two tori's on
 either core, the second where the first escalates, so the verdict does
-not depend on the order: a cell clears where the distance `D` stands
-past the band from both levels (it moves at most `R·w` over a cell) or
-where `D²` is smooth and monotone on it (a Taylor bound on `(D²)′` with
-a bound on `(D²)‴`); a turn of `D` whose window bound reads within the
-zero band, or the least distance and `|ρ₁ − ρ₂|` both within it (the
-tube-circle tangency), is `Zero`; anything else at the floor escalates.
-Each margin is a length, less its rounding: a slope's sign is certified
-on `(D²)′` shrunk by its own rounding before anything divides it, so a
-slope within its rounding of zero reads no sign however small `D` is,
-and what is left, over the most `D` reaches, bounds the sine of the
-crossing, levered by the core radius. Where the core crosses a torus
-or a cone partner's axis `D` has a kink, and no cell holding one clears on its
-slope: a tangency on a kink always escalates, unless it is the least
-distance at the level `|ρ₁ − ρ₂|`. Over a transverse gap
+not depend on the order. A cell clears on how far the partner must be
+moved, by a shift or by a turn levered at the core radius, for the pair
+to be tangent at a core point in it: the offset's lean along the core,
+over how much a metre of move changes it, and what is left of the
+offset against each level, read together as one length. That length
+moves by about a metre per metre the pose moves, so it is decided as
+read, and no critical value stands nearer a level than it, so a turn
+that clears past the band has a gap past it. A turn of `D` read within
+the zero band of a level, or the least distance and `|ρ₁ − ρ₂|` both
+within it (the tube-circle tangency), is `Zero`; anything else at the
+floor escalates, a pair beside a tangency that none of its own critical
+values shows (two of them merging) included. Where the core crosses a
+torus or a cone partner's axis `D` has a kink, and a cell holding one
+clears on the lean read whatever the foot's azimuth. Over a transverse
+gap
 the symmetric poses (coaxial, parallel, square) count their components
 in closed form, the coaxial ones as circles and the rest the general
 rung's, marched by `carry` over a ball that holds the whole section
