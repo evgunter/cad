@@ -61,13 +61,9 @@ another face to trace, today's gesture, is unchanged.
 
 ## First check, before building
 
-**Which loop is the outer one.** `ProfileProgram::loops` is "outer
-first, then holes". If Ev clicks the inner rim first, does validation
-pick the outer loop by containment, or refuse on order? Read
-`ProfileError::MultipleOuterLoops` and the validate path. If the order
-is the program's, the click must place `Outer` first whatever the
-click order, which is a rule the ruling does not state: **stop and
-report** rather than choose.
+**Which loop is the outer one** is decided by containment, and the
+order of `ProfileProgram::loops` says nothing (`crates/profile/README.md`,
+V3). So a click may add its loop wherever it lands in the list.
 
 ## Ground crossed, and who is told
 
