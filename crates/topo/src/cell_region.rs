@@ -873,6 +873,9 @@ pub(crate) fn cuts_in_one_piece(
     within: f64,
     band: Band,
 ) -> bool {
+    if mutant("A6") {
+        return true;
+    }
     if surface.kind() != geom::SurfaceKind::Cone {
         return one_disc_radius(surface).is_some_and(|quarter| within < quarter);
     }
@@ -912,6 +915,28 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     uv: (f64, f64),
     band: Band,
 ) -> CellRegion {
+    let got = near_region_new(body, face, (stored, surface, boundary), near, uv, band);
+    #[cfg(test)]
+    if std::env::var("CHECK").is_ok() {
+        let was = near_region_main(body, face, (stored, surface, boundary), near, uv, band);
+        static ASKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let k = ASKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if k.is_power_of_two() || k % 1000 == 0 {
+            eprintln!("NEARCHECK {k} {got:?}");
+        }
+        assert_eq!(got, was, "near_region_lifted moved");
+    }
+    got
+}
+
+fn near_region_new<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    (stored, surface, boundary): (&Surface<T>, &Surface<Interval>, &[BoundaryStop]),
+    near: &Near,
+    uv: (f64, f64),
+    band: Band,
+) -> CellRegion {
     use geom_brep::{NearRun, RunPart};
     // The station's distance to the piece, from above: the set read is
     // every carrier point within the greater of it and `within`.
@@ -924,6 +949,61 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
         return CellRegion::Undecided;
     };
     if !near_is_free((surface, boundary), near, (off.1, 0.0), band) {
+        return CellRegion::Undecided;
+    }
+    witness(body, face, (stored, boundary), uv, band)
+}
+
+#[cfg(test)]
+fn near_region_main<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    (stored, surface, boundary): (&Surface<T>, &Surface<Interval>, &[BoundaryStop]),
+    near: &Near,
+    uv: (f64, f64),
+    band: Band,
+) -> CellRegion {
+    use geom_brep::{NearRun, RunFrom, RunPart};
+    if piece_farthest_from_carrier(surface, &near.piece).is_none_or(|off| off > near.within) {
+        return CellRegion::Undecided;
+    }
+    let from = match &near.piece {
+        NearPiece::Span(arc) => RunFrom::Span(&arc.0, arc.1),
+        NearPiece::Point(p) => RunFrom::Point(*p),
+    };
+    // The station's distance to the piece, from above: the set read is
+    // every carrier point within the greater of it and `within`.
+    let Some(off) = NearRun::of(from, &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))])
+        .and_then(|run| run.high())
+        .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
+        .map(|(_, hi)| hi)
+    else {
+        return CellRegion::Undecided;
+    };
+    let within = near.within.max(off);
+    if !cuts_in_one_piece(surface, &near.piece, within, band) {
+        return CellRegion::Undecided;
+    }
+    let reach = Interval::from_bounds(within, within);
+    let clear = |target: RunPart<'_, Interval>, error: StopError| {
+        let Some(mut run) = NearRun::of(from, &[target]) else {
+            return false;
+        };
+        loop {
+            if stop_clear(CELL_REGION_NEAR, run.low(), reach, error, band) {
+                return true;
+            }
+            if run.cuts() >= NEAR_CUTS || !run.step() {
+                return false;
+            }
+        }
+    };
+    let boundary_free = boundary.iter().all(|stop| match stop {
+        BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
+        BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
+        BoundaryStop::Unreadable => false,
+    });
+    if !boundary_free {
         return CellRegion::Undecided;
     }
     witness(body, face, (stored, boundary), uv, band)
@@ -977,9 +1057,23 @@ pub(crate) fn clears_every_stop(
     band: Band,
 ) -> bool {
     use geom_brep::{NearRun, RunPart};
+    if mutant("A3") {
+        return true;
+    }
+    let within = if mutant("A4") {
+        0.0
+    } else if mutant("B1") {
+        0.5 * within
+    } else {
+        within
+    };
     let reach = Interval::from_bounds(within, within);
     let apart = Interval::from_bounds(apart, apart);
     let clear = |target: RunPart<'_, Interval>, error: StopError| {
+        let error = match error {
+            StopError::Band if mutant("A5") => StopError::Certified(0.0),
+            e => e,
+        };
         if stop_clear(CELL_REGION_NEAR, apart, reach, error, band) {
             return true;
         }
@@ -988,6 +1082,9 @@ pub(crate) fn clears_every_stop(
         };
         loop {
             if stop_clear(CELL_REGION_NEAR, run.low(), reach, error, band) {
+                if run.cuts() > 0 && std::env::var("CUTS").is_ok() {
+                    eprintln!("CLEARED AFTER {} CUTS", run.cuts());
+                }
                 return true;
             }
             // A point of the stop found within the set's reach of the piece
@@ -1012,7 +1109,13 @@ pub(crate) fn clears_every_stop(
     if held {
         return false;
     }
-    boundary.iter().all(|stop| match stop {
+    let first_arc = boundary
+        .iter()
+        .position(|s| matches!(s, BoundaryStop::Arc(..)));
+    boundary.iter().enumerate().all(|(k, stop)| match stop {
+        BoundaryStop::Vertex(..) if mutant("A3c") => true,
+        BoundaryStop::Arc(..) if mutant("A3b") => true,
+        BoundaryStop::Arc(..) if mutant("B10") && first_arc == Some(k) => true,
         BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
         BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
         BoundaryStop::Unreadable => false,
@@ -1031,6 +1134,12 @@ pub(crate) fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> CellRegion {
     witness(body, face, (stored, boundary), uv, band)
+}
+
+/// Review probe: whether the environment names mutant `m`.
+pub(crate) fn mutant(m: &str) -> bool {
+    static ON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("MUT").unwrap_or_default()) == m
 }
 
 /// **Placement's margin is the trim's certified error** ([`StopError`]):

@@ -448,9 +448,17 @@ fn by_feet(
                 continue;
             }
         }
+        if next.is_some() && crate::cell_region::mutant("A1") {
+            continue;
+        }
         // The run ends here, at a piece past the band or the part's end.
         if !run.is_empty() {
-            if side_of_run(&run, w, region)? == CellRegion::Inside {
+            let side = if crate::cell_region::mutant("A2") {
+                side_of_run(&run, w, region).unwrap_or(CellRegion::Outside)
+            } else {
+                side_of_run(&run, w, region)?
+            };
+            if side == CellRegion::Inside && !crate::cell_region::mutant("B4") {
                 for piece in &run {
                     // question-mark: not-a-search — `None` hands the part to the cell reading, which
                     // reads it whole: a fallback, never a refusal ahead of a later reading that
@@ -518,6 +526,9 @@ fn halves(t: Option<(f64, f64)>) -> Option<[Option<(f64, f64)>; 2]> {
 /// **Whether the carrier points within the band of each point of a stretch
 /// are one connected set** ([`by_feet`]).
 fn one_side_at_the_band(s: &Stretch<'_>, surface: &geom::Surface<Interval>, band: Band) -> bool {
+    if crate::cell_region::mutant("A7") {
+        return true;
+    }
     crate::cell_region::cuts_in_one_piece(surface, &near_piece(s), band.escalate(), band)
 }
 
@@ -572,7 +583,7 @@ fn feet_of(
     let middle_foot = foot(s.mid)?;
     let uv = foot_station(w.surface, s.mid, band);
     let held = |from: &Point3<Interval>| {
-        uv.map_or(0.0, |(u, v)| {
+        uv.filter(|_| !crate::cell_region::mutant("B2")).map_or(0.0, |(u, v)| {
             hi(separation(from, &w.surface.point_jet(u, v).point))
         })
     };
@@ -588,13 +599,15 @@ fn feet_of(
     };
     // The part's own distance to the trim is one from a piece of it, and
     // not from its projection or its feet.
-    let of_the_part = !(is_plane(w.surface) && s.straight_ends().is_some());
+    let of_the_part = crate::cell_region::mutant("B7")
+        || !(is_plane(w.surface) && s.straight_ends().is_some());
     // A stretch that climbs off the carrier steeply, and far past the band,
     // is cut whatever its stops read, until the part of it past the band
     // stands off alone: so its stops are not read, unless the part's own
     // distance clears them all. A choice, that costs a cut and no soundness.
     let top = farthest_from_carrier(w.surface, s)?;
     if of_the_part
+        && !crate::cell_region::mutant("B9")
         && s.over.is_some()
         && top
             > (2.0 * band.escalate())
@@ -618,10 +631,13 @@ fn feet_of(
         .iter()
         .enumerate()
         .all(|(k, g)| k == nearer || least_magnitude(*g) > own);
-    if !nearest_all_along {
+    if crate::cell_region::mutant("B13") {
         return None;
     }
-    free(NearPiece::Point(foot(s.enc)?), &middle_foot, 0.0).then_some(uv)
+    if !nearest_all_along && !crate::cell_region::mutant("A8") {
+        return None;
+    }
+    free(NearPiece::Point(foot(s.enc)?), &middle_foot, if crate::cell_region::mutant("B11") { trim_low } else { 0.0 }).then_some(uv)
 }
 
 /// **Which side of the trim a run lies on**: the first of its stations the
@@ -633,7 +649,7 @@ fn side_of_run(run: &[RunFeet], w: &FaceRead<'_>, region: &mut Regions<'_>) -> O
     order.sort_by(|a, b| length(b).total_cmp(&length(a)));
     order
         .into_iter()
-        .take(RUN_STATIONS)
+        .take(if crate::cell_region::mutant("B6") { 1 } else { RUN_STATIONS })
         .filter_map(|p| p.uv)
         .map(|uv| region.side(w, uv))
         .find(|side| *side != CellRegion::Undecided)
@@ -891,7 +907,9 @@ pub(super) fn read_to_face(
     // the band from the face's window, which holds the face: an edge that
     // runs along the carrier beside the face can stand off it by that alone.
     if past_the_band(first.floor, band)
-        || past_the_band(lo(separation(&first.enc, &w.root.enc)), band)
+        || (!crate::cell_region::mutant("B5")
+            && !OLD.get()
+            && past_the_band(lo(separation(&first.enc, &w.root.enc)), band))
     {
         return Read::Clear;
     }
@@ -925,12 +943,34 @@ pub(super) fn read_to_face(
                     && !past_the_band(lo(trim_run.low()), band)
                     && trim_run.step()
                 {}
-                lo(trim_run.low())
+                if crate::cell_region::mutant("B3") {
+                    trim_run.high().map_or(0.0, |(h, _)| hi(h))
+                } else {
+                    lo(trim_run.low())
+                }
             })
         } else {
-            Some(lo(run.low()))
+            Some(if crate::cell_region::mutant("B3") {
+                run.high().map_or(0.0, |(h, _)| hi(h))
+            } else {
+                lo(run.low())
+            })
         };
-        if let Some(trim_low) = trim_low
+        #[cfg(test)]
+        if OLD.get() {
+            if let Some(trim_low) = trim_low {
+                if let Some(read) = feet_probe::by_projection(at, w, trim_low, region, band) {
+                    return read;
+                }
+                if past_the_band(trim_low, band)
+                    && let Some(read) = feet_probe::by_placement(at, w, trim_low, region, band)
+                {
+                    return read;
+                }
+            }
+        }
+        if !OLD.get()
+            && let Some(trim_low) = trim_low
             && let Some(read) = by_feet(at, w, trim_low, region, band)
         {
             return read;
@@ -2490,6 +2530,10 @@ pub(super) fn ask(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod feet_rows;
+#[cfg(test)]
+#[allow(clippy::all, warnings)]
+mod feet_probe;
+std::thread_local! { static OLD: std::cell::Cell<bool> = std::cell::Cell::new(std::env::var("OLD").is_ok()); }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

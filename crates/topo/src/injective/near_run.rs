@@ -200,7 +200,7 @@ impl<T: SpanLocate> Keyed<T> {
         let parts = self
             .edges
             .values()
-            .filter(|part| !part.seam)
+            .filter(|part| !part.seam || crate::cell_region::mutant("B8"))
             .map(Self::run_part)
             .chain(self.vertices.values().map(|&p| RunPart::Vertex(p)))
             .collect();
