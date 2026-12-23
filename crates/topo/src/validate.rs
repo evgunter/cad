@@ -7348,9 +7348,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   - a loop crossing itself away from a shared point key off a plane,
 ///     and along a `Spiric`, NURBS or periodic edge
 ///     (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`);
-///   - check 9's CONTACT half off a plane and on an `Ellipse`, `Spiric`
-///     or NURBS edge, where a ring crossing its outer loop at a point no
-///     vertex carries is not seen;
+///   - check 9's CONTACT half off a plane, where a ring crossing its
+///     outer loop at a point no vertex carries is not seen;
 ///   - the curved arm's documented residuals: the rimless sphere band;
 ///     NURBS faces; a torus face no closed form parses; a cylinder or
 ///     sphere face whose trims no closed form parses where the
@@ -10212,8 +10211,8 @@ pub(crate) fn tier3_local_checks_marked<
     // the volume check IS gated on this one at `validate_geometric`,
     // for the reason check 8 above states in full.
     //
-    // **What the five arms match, and WHAT THEY DO NOT** (D4 honesty —
-    // an unstated blind spot is an unverified claim). Five arms,
+    // **What the six arms match, and WHAT THEY DO NOT** (D4 honesty —
+    // an unstated blind spot is an unverified claim). Six arms,
     // reporting six `RingContact` shapes (arm 2 names which loop's
     // vertex it found). Matched: vertex-on-vertex (arm 1,
     // kind-agnostic, positions only); a vertex of EITHER loop on the
@@ -10230,20 +10229,19 @@ pub(crate) fn tier3_local_checks_marked<
     // `Circle` edges (arm 5) has its carriers' meeting points computed
     // in closed form and each tested against both edges' trims
     // (`window`: a line's span; an arc's distances to its ends and
-    // apexes, never an angle, which compresses near an end). Every
+    // apexes, never an angle, which compresses near an end). On a
+    // planar face a pair of edges with an `Ellipse`, `Spiric`, NURBS or
+    // periodic carrier, which arms 2, 3 and 5 have no closed form for,
+    // is read by the reader of two spans' meetings (arm 6,
+    // `spans_meet`), which finds every one of the shapes above. Every
     // margin escalates typed rather than reading as "disjoint", and
-    // only where no gate has already cleared the pair.
+    // only where no gate has already cleared the pair; a reading of arm
+    // 6 that does not finish refuses as `RingContactUnread`.
     //
-    // NOT matched, enumerated rather than gestured at:
-    //
-    // - **`Ellipse`, `Spiric` and NURBS carriers** in arms 2, 3 and
-    //   5: `locus_gap` has no inversion for them and arm 5 no closed
-    //   meeting point, so a contact carried by one is skipped. Arm 1
-    //   still covers their endpoints.
-    // - **A face on a non-planar surface** in arms 4 and 5: there is
-    //   no plane to meet in. Arms 1-3 still run there. Both silences
-    //   are one row
-    //   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
+    // NOT matched: **a face on a non-planar surface** in arms 4 to 6.
+    // There is no plane to meet in, and arms 1-3 run there on `Line` and
+    // `Circle` edges alone
+    // (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
     //
     // The residue is a floor, not a ceiling: what it costs is that a
     // body carrying one of those shapes validates. The shapes this
@@ -10274,11 +10272,8 @@ pub(crate) fn tier3_local_checks_marked<
     // The queries are the ring's VERTICES, exact whatever curve joins
     // them, so an arc-bearing RING is decided as readily as a
     // polygonal one — on the PREMISE that the two loops do not cross,
-    // which the contact arms CHECK wherever every edge of both loops
-    // is a `Line` or a `Circle`, and which is assumed on the carriers
-    // they are silent on; `ring_side`'s doc is the premise's one
-    // home, and says which part of it is checked on an `Ellipse`-
-    // bearing loop. The queries lie in the face's plane because check
+    // which the contact arms CHECK on every carrier; `ring_side`'s doc
+    // is the premise's one home. The queries lie in the face's plane because check
     // 5 above certifies that they do (the boundary's incidence read),
     // which is the walk's stated precondition.
     //
@@ -10298,14 +10293,10 @@ pub(crate) fn tier3_local_checks_marked<
     // Every vertex of the ring is read, so a ring that crosses its
     // outer loop with a vertex on each side is `RingOutsideOuter` at the
     // outside one, and one on the outer loop at every vertex is
-    // `RingMeetsOuter` at the edge the walk placed it on. One shape
-    // inside the gate the arm still does not catch, enumerated rather
-    // than gestured at: **a ring that CROSSES its outer loop along an
-    // `Ellipse`, `Spiric` or NURBS edge with no vertex outside**, an
-    // edge bowing out between inside vertices — the premise above,
-    // failing where the contact arms cannot see it. Every crossing
-    // between `Line` and `Circle` edges is the contact half's
-    // `RingMeetsOuter` before this arm runs.
+    // `RingMeetsOuter` at the edge the walk placed it on. A ring that
+    // crosses its outer loop with no vertex outside, an edge bowing out
+    // between inside vertices, is the contact half's `RingMeetsOuter`
+    // before this arm runs.
     //
     // Order, and why it is that order: the nesting arm runs only on a
     // pair the contact arms cleared. A ring that MEETS its outer loop
@@ -10651,8 +10642,7 @@ fn ring_pair_nesting<T: geom_brep::ScalarLanes>(
                 });
             }
             // Every vertex on `other` where the contact arms cleared the
-            // pair: an edge they are silent on
-            // (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
+            // pair: their gates and the walk's differ in band.
             RingNestingVerdict::OnLoop(contact) => {
                 return Some(ValidationError::RingMeetsRing {
                     face,
@@ -11810,7 +11800,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
                 continue;
             };
             let Some((_, oseg)) = meet_segment(body, ohe) else {
-                continue; // the recorded residue: Ellipse, Spiric and Nurbs carriers
+                continue; // arm 6's: a carrier with no closed form here
             };
             // The locus and the trim are two gates, and a sample
             // definitely failing EITHER clears it: one sample
@@ -11863,8 +11853,8 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
 
 /// Check 9's arm 2 for one pair: the edge under `he` if the vertex
 /// point `p` of the OTHER loop stands on that edge's interior, `None`
-/// if it does not — or if the edge is an `Ellipse`, `Spiric` or NURBS
-/// carrier, the recorded residue. Two gates, decided together:
+/// if it does not — or if the edge is on a carrier with no closed form
+/// here, which arm 6 reads. Two gates, decided together:
 /// `p`'s gap to the edge's locus, and the trim ([`edge_trim`]:
 /// strictly between a line's ends, or inside an arc's [`window`]). An
 /// end of the edge counts as inside
@@ -11922,10 +11912,8 @@ fn edge_trim<T: geom::StoresFoot>(
     }
 }
 
-/// Check 9's arms 4 and 5: do `ring` and `outer` share a POINT that
-/// arms 1–3 of [`ring_outer_contact`] do not name — a transversal
-/// crossing, or a one-point tangency, at a point that is a vertex of
-/// neither loop?
+/// Check 9's arms 4 to 6: do `ring` and `outer` meet anywhere arms 1–3
+/// of [`ring_outer_contact`] do not name?
 ///
 /// Run only after arms 1–3 have cleared the pair, and that order is
 /// what lets both arms read a CLOSED edge: once no vertex of either
@@ -11940,17 +11928,18 @@ fn edge_trim<T: geom::StoresFoot>(
 ///   ([`segments_meet`]): the carriers' meeting points, each tested
 ///   against both edges' trims ([`window`]) — a line's by its span, an
 ///   arc's by distances to its ends and to its two apexes.
+/// - **Arm 6, every pair with another carrier in it**
+///   ([`spans_meet`]): the two edges' spans read against each other,
+///   their ends included, since arms 2 and 3 have no closed form there.
 ///
-/// Both run in the plane with `normal` (`outer`'s face's, under
-/// [`ring_outer_contact`]) and are silent without one: a non-planar
-/// face has no plane to intersect in, and an `Ellipse`,
-/// `Spiric` or `Nurbs` edge has no closed-form meeting point here.
-/// Those are check 9's recorded residue.
+/// They run in the plane with `normal` (`outer`'s face's, under
+/// [`ring_outer_contact`]) and are silent without one, check 9's
+/// recorded residue: a non-planar face has no plane to intersect in.
 ///
-/// A definite meeting anywhere wins over an escalation elsewhere —
-/// the report names the shape it can — and an escalation with no
-/// meeting found is [`RingOuterVerdict::Escalated`], never
-/// `Disjoint`.
+/// A definite meeting anywhere wins over a pair not decided elsewhere —
+/// the report names the shape it can — and a pair not decided with no
+/// meeting found is [`RingOuterVerdict::Escalated`] or
+/// [`RingOuterVerdict::Unread`], never `Disjoint`.
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -12083,8 +12072,20 @@ fn spans_meet<T: geom::StoresFoot>(
     o: &RingEdge<'_, T>,
     band: Band,
 ) -> RingOuterVerdict {
+    met_contact(
+        r,
+        o,
+        crate::census::meet_unlogged_past(&r.span, &o.span, None, band).0,
+    )
+}
+
+/// [`spans_meet`]'s answer, given the two spans' meetings `met`.
+fn met_contact<T: geom::StoresFoot>(
+    r: &RingEdge<'_, T>,
+    o: &RingEdge<'_, T>,
+    met: Result<geom_brep::curve_pair::Meetings<T>, geom_brep::curve_pair::MeetRefusal<T>>,
+) -> RingOuterVerdict {
     let (ring_edge, outer_edge) = (r.edge, o.edge);
-    let met = crate::census::meet_unlogged_past(&r.span, &o.span, None, band).0;
     let (points, shared, beside) = match &met {
         Ok(met) => (&met.points, met.shared, &met.beside),
         Err(refusal) => (&refusal.found, refusal.shared, &refusal.beside),
@@ -12206,7 +12207,7 @@ enum MeetSegment<T: Real> {
 }
 
 /// The edge under `he` as a [`MeetSegment`], or `None` for a carrier
-/// arm 5 has no meeting point for (`Ellipse`, `Spiric`, `Nurbs`) or an
+/// arm 5 has no meeting point for (arm 6 reads it) or an
 /// edge it cannot resolve.
 fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, MeetSegment<T>)> {
     let edge = body.half_edges.get(he)?.edge;
@@ -12692,18 +12693,16 @@ fn ring_nesting<T: geom_brep::ScalarLanes>(
 /// crossing that places no vertex outside (an edge bowing out between
 /// inside vertices) is the contact arms' alone.
 ///
-/// The contact arms that run first check the premise on a planar face
-/// whose two loops carry only `Line` and `Circle` edges: any point the
-/// two loops share is a `RingMeetsOuter`, at a vertex of either loop
-/// (arms 1 and 2, arm 2 in both directions, a lone-vertex ring's one
-/// vertex included), along a shared arc (arm 3), or at a point that is
-/// a vertex of neither (arm 4 for two whole circles, arm 5 for every
-/// other edge pair). Where a loop carries an `Ellipse`, `Spiric` or
-/// NURBS edge the premise is checked only in part: a vertex of one loop
-/// on a vertex of the other is still arm 1's, but arms 2, 3 and 5 have
-/// no locus or meeting point for that edge (check 9's banner lists the
-/// residue), and a ring vertex on such an edge reaches the walk, whose
-/// boundary pass reads it on that edge's own carrier and window.
+/// The contact arms that run first check the premise on a planar face:
+/// any point the two loops share is a `RingMeetsOuter`, at a vertex of
+/// either loop (arms 1 and 2, arm 2 in both directions, a lone-vertex
+/// ring's one vertex included), along a shared arc (arm 3), or at a
+/// point that is a vertex of neither (arm 4 for two whole circles, arm
+/// 5 for every other pair of `Line` and `Circle` edges), and any of
+/// those on another carrier (arm 6). A lone vertex on such a carrier's
+/// edge alone reaches the walk, having no edge for arm 6 to read, and
+/// the walk's boundary pass reads it on that edge's own carrier and
+/// window.
 ///
 /// **One instrument, every class**: [`crate::contain::loop_placement`],
 /// the face door's boundary pass and walk on the outer loop alone, which
@@ -12804,8 +12803,7 @@ fn certified_carrier<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<&geom_bre
 
 /// The distance from `p` to a carrier's INFINITE locus, in closed
 /// form and without a single comparison. `None` for a kind this
-/// inversion does not implement — check 9's recorded residue,
-/// `Ellipse` and `Nurbs`.
+/// inversion does not implement, which arm 6 reads ([`spans_meet`]).
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -19351,10 +19349,7 @@ mod tests {
     /// The plane `z = 0.4·x` cuts the unit cylinder in an ellipse; a
     /// lamina on that plane whose outer loop is three exact `Ellipse`
     /// arcs of it holds a ring. The walk reads each arc on its conic:
-    /// a ring inside certifies, a ring outside is refused by name. The
-    /// no-crossing premise is ASSUMED on such a loop — check 9's meeting
-    /// arms have no row for an ellipse edge — and these rings are far
-    /// from the ellipse, so the row does not lean on it. The role
+    /// a ring inside certifies, a ring outside is refused by name. The role
     /// inversion of the nested body, whose ring is the ellipse, is
     /// refused too.
     #[test]
@@ -19421,8 +19416,7 @@ mod tests {
     /// walk order.** The ellipse lamina of
     /// [`an_ellipse_bearing_outer_loop_is_decided_both_ways`], and a square
     /// ring straddling its rim at `x = 1`: two corners inside, two
-    /// outside. Check 9's meeting arms have no row for an ellipse edge, so
-    /// only the nesting arm sees the crossing, and it must refuse it
+    /// outside. The contact arms find two of its sides crossing the rim,
     /// whichever corner the ring's walk starts at.
     #[test]
     fn a_ring_crossing_an_ellipse_rim_is_refused_in_every_walk_order() {
@@ -19459,14 +19453,263 @@ mod tests {
             for e in edges {
                 recarry_as_ellipse_arc(&mut body, e, plane, cylinder, k, tol);
             }
-            let got = nesting_words(&body, tol);
+            let got = check_9_words(&body, tol);
             assert!(
                 got.iter().any(|e| matches!(
                     e,
-                    ValidationError::RingOutsideOuter { face: fk, ring, .. }
-                        if *fk == face && *ring == ring_loop
+                    ValidationError::RingMeetsOuter {
+                        face: fk,
+                        ring,
+                        contact: RingContact::EdgesMeet { .. },
+                    } if *fk == face && *ring == ring_loop
                 )),
                 "the walk from corner {start}: the crossing ring is refused; got {got:?}"
+            );
+        }
+    }
+
+    /// The lamina on the plane `z = 0.4·x` whose loops stand over the
+    /// triangles `outer` and `ring` of the `xy` plane, each `Some(phase)`
+    /// drawn along the ellipse the unit cylinder cuts from the plane, its
+    /// corners a third of a turn apart from `phase`, and each `None` over
+    /// the straight triangle of its circumradius and phase. The face, its
+    /// outer loop and its ring.
+    fn ellipse_lamina(outer: Rim, ring: Rim, tol: Tol) -> (Body<f64>, FaceKey, [LoopKey; 2]) {
+        let k = 0.4;
+        let corners = |rim: Rim| -> Vec<Point3<f64>> {
+            let (radius, phase, dx) = match rim {
+                Rim::Straight { radius, phase, dx } => (radius, phase, dx),
+                Rim::Ellipse { phase } => (1.0, phase, 0.0),
+            };
+            (0..3)
+                .map(|i| {
+                    let t = phase + f64::from(i) * std::f64::consts::TAU / 3.0;
+                    let (x, y) = (dx + radius * t.cos(), radius * t.sin());
+                    Point3::new(x, y, k * x)
+                })
+                .collect()
+        };
+        let (mut body, face) = lamina_with_ring(&corners(outer), &corners(ring), tol);
+        let cylinder =
+            body.add_surface(crate::test_support_fixtures::CylFrame::canonical(1.0).surface(tol));
+        let f = body.get_face(face).unwrap();
+        let (plane, loops) = (f.surface, [f.outer, f.rings[0]]);
+        for (rim, r#loop) in [outer, ring].into_iter().zip(loops) {
+            if matches!(rim, Rim::Ellipse { .. }) {
+                for he in loop_cycle_of(&body, r#loop).unwrap() {
+                    let edge = body.get_half_edge(he).unwrap().edge;
+                    recarry_as_ellipse_arc(&mut body, edge, plane, cylinder, k, tol);
+                }
+            }
+        }
+        (body, face, loops)
+    }
+
+    /// A loop of [`ellipse_lamina`].
+    #[derive(Clone, Copy, Debug)]
+    enum Rim {
+        /// Its centre at `(dx, 0)`.
+        Straight {
+            radius: f64,
+            phase: f64,
+            dx: f64,
+        },
+        Ellipse {
+            phase: f64,
+        },
+    }
+
+    /// **The contact arms read two loops on an ellipse carrier wherever
+    /// they meet**, whichever is the ring: at a crossing, at a tangency,
+    /// at a vertex of either on the other's arc, and along a shared arc.
+    /// No vertex of the ring is outside the outer loop in the first two,
+    /// so the nesting arm sees neither. Two that stand clear read
+    /// disjoint, and two within the band's gap escalate.
+    #[test]
+    fn two_loops_on_an_ellipse_carrier_are_read_wherever_they_meet() {
+        use std::f64::consts::PI;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        // A side of the triangle of circumradius `2·r` is tangent to the
+        // circle of radius `r` at the middle of the arc of the same phase.
+        let straight = |gap: f64| Rim::Straight {
+            radius: 2.0 * (1.0 + gap),
+            phase: 0.0,
+            dx: 0.0,
+        };
+        let arcs = Rim::Ellipse { phase: 0.0 };
+        // A corner of the triangle of circumradius 1 at `PI` stands on the
+        // middle of the arc from a third of a turn to two.
+        let inscribed = Rim::Straight {
+            radius: 1.0,
+            phase: PI,
+            dx: 0.0,
+        };
+        let word = |outer, ring| {
+            let (body, _, [o, r]) = ellipse_lamina(outer, ring, tol);
+            let swapped = match ring_outer_contact(&body, r, o, band) {
+                RingOuterVerdict::Contact(contact) => RingContactKind::from(contact),
+                other => return (other, None),
+            };
+            (ring_outer_contact(&body, o, r, band), Some(swapped))
+        };
+        for (name, outer, ring, want, swapped) in [
+            (
+                "crossing",
+                straight(-0.4),
+                arcs,
+                RingContactKind::EdgesMeet,
+                RingContactKind::EdgesMeet,
+            ),
+            (
+                "tangent",
+                straight(0.0),
+                arcs,
+                RingContactKind::EdgesMeet,
+                RingContactKind::EdgesMeet,
+            ),
+            (
+                "the ring's corners on the arcs",
+                arcs,
+                inscribed,
+                RingContactKind::VertexOnEdge,
+                RingContactKind::OuterVertexOnEdge,
+            ),
+            (
+                "one ellipse",
+                arcs,
+                Rim::Ellipse { phase: PI },
+                RingContactKind::Edge,
+                RingContactKind::Edge,
+            ),
+        ] {
+            let (got, back) = word(outer, ring);
+            let RingOuterVerdict::Contact(contact) = got else {
+                panic!("{name}: the loops meet")
+            };
+            assert_eq!(RingContactKind::from(contact), want, "{name}: {contact:?}");
+            assert_eq!(back, Some(swapped), "{name}, the loops swapped");
+        }
+        let clear = 4.0 * band.escalate();
+        assert!(
+            matches!(word(straight(clear), arcs).0, RingOuterVerdict::Disjoint),
+            "four escalations inside"
+        );
+        let near = (band.zero() * band.escalate()).sqrt();
+        assert!(
+            matches!(word(straight(near), arcs).0, RingOuterVerdict::Escalated(_)),
+            "in the band's gap"
+        );
+        // Moved by `dx`, the triangle's sides at a sixth of a turn either way
+        // move off by `dx/2` and its third side comes in by `dx`: two sides
+        // are in the band's gap and the third crosses.
+        let mixed = Rim::Straight {
+            radius: 2.0 * (0.9 + near),
+            phase: 0.0,
+            dx: 0.2,
+        };
+        assert!(
+            matches!(
+                word(mixed, arcs).0,
+                RingOuterVerdict::Contact(RingContact::EdgesMeet { .. })
+            ),
+            "a crossing past a pair in the band's gap"
+        );
+    }
+
+    /// **The item's own lamina, by tier 3's words**: a ring of ellipse
+    /// arcs, every corner inside the triangle, each arc bowed out through
+    /// one of its sides, refuses `RingMeetsOuter` alone; in the larger
+    /// triangle check 9 says nothing.
+    #[test]
+    fn a_ring_bowed_out_through_its_outer_loop_refuses_by_name() {
+        let tol = Tol::witness();
+        for (radius, crosses) in [(1.2, true), (3.0, false)] {
+            let outer = Rim::Straight {
+                radius,
+                phase: 0.0,
+                dx: 0.0,
+            };
+            let (body, face, [_, ring]) = ellipse_lamina(outer, Rim::Ellipse { phase: 0.0 }, tol);
+            let words = check_9_words(&body, tol);
+            if crosses {
+                assert!(
+                    matches!(
+                        words[..],
+                        [ValidationError::RingMeetsOuter { face: f, ring: r, contact: RingContact::EdgesMeet { .. } }]
+                            if f == face && r == ring
+                    ),
+                    "radius {radius}: {words:?}"
+                );
+            } else {
+                assert!(words.is_empty(), "radius {radius}: {words:?}");
+            }
+        }
+    }
+
+    /// **A meeting reading that refused is no "disjoint"**: with no
+    /// meeting decided before it, its margin or its reason is the answer,
+    /// and with one, that meeting is.
+    #[test]
+    fn a_refused_meeting_reading_answers_by_what_it_decided() {
+        use geom_brep::curve_pair::{Hit, MeetFault, MeetRefusal, Meeting, Meetings, SpanEnd};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let straight = Rim::Straight {
+            radius: 3.0,
+            phase: 0.0,
+            dx: 0.0,
+        };
+        let (body, _, loops) = ellipse_lamina(straight, Rim::Ellipse { phase: 0.0 }, tol);
+        let [o, r] =
+            loops.map(|l| RingEdge::of(&body, loop_cycle_of(&body, l).unwrap()[0], band).unwrap());
+        let refused = |fault, found| MeetRefusal {
+            fault,
+            found,
+            shared: None,
+            beside: Box::default(),
+        };
+        let unsettled = MeetFault::Unwalked(geom::PieceWalkRefusal::Exhausted);
+        assert!(matches!(
+            met_contact(&r, &o, Err(refused(unsettled, Vec::new()))),
+            RingOuterVerdict::Unread(why) if why.fault() == unsettled
+        ));
+        let on = Hit::End(SpanEnd::Stop);
+        let at = Meeting {
+            point: Point3::origin(),
+            on_a: on,
+            on_b: on,
+        };
+        // A meeting beside a shared run is one too.
+        let beside = || Box::from([at]);
+        let run = Some(geom_brep::curve_pair::Sense::Same);
+        for (name, met) in [
+            ("found", Err(refused(unsettled, vec![at]))),
+            (
+                "beside, refused",
+                Err(MeetRefusal {
+                    shared: run,
+                    beside: beside(),
+                    ..refused(unsettled, Vec::new())
+                }),
+            ),
+            (
+                "beside",
+                Ok(Meetings {
+                    shared: run,
+                    points: Vec::new(),
+                    beside: beside(),
+                }),
+            ),
+        ] {
+            let got = met_contact(&r, &o, met);
+            assert!(
+                matches!(
+                    got,
+                    RingOuterVerdict::Contact(RingContact::Vertex { ring_vertex, outer_vertex })
+                        if ring_vertex == r.ends[1] && outer_vertex == o.ends[1]
+                ),
+                "{name}"
             );
         }
     }
@@ -19474,9 +19717,9 @@ mod tests {
     /// **A lone-vertex ring on an ellipse arc of its outer loop meets
     /// it, at that arc.** The ellipse lamina of
     /// [`an_ellipse_bearing_outer_loop_is_decided_both_ways`] with a lone
-    /// vertex planted on its first arc's interior. Contact arms 2, 3 and 5
-    /// have no locus for an `Ellipse` edge and arm 1 sees no vertex there,
-    /// so the contact half clears the pair and only the nesting arm's
+    /// vertex planted on its first arc's interior. Contact arm 2 has no
+    /// locus for an `Ellipse` edge, arm 1 sees no vertex there, and a lone
+    /// vertex has no edge for arm 6 to read, so the contact half clears the pair and only the nesting arm's
     /// boundary pass sees the touch: `RingMeetsOuter { VertexOnEdge }`
     /// naming the lone vertex and the arc.
     #[test]

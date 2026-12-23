@@ -105,3 +105,15 @@ and SHELL's logs.
 
 **Dual**, difficulty **H**: the at-rest validator's acceptance moves,
 arm 2's trim changes reading, and a wrong "disjoint" blesses a body.
+
+## 2026-12-23 (from SECTARMS): one more private call to swap
+
+Check 9 has a sixth arm, `validate::spans_meet`: on a planar face, a pair
+of edges of two loops with an ellipse, spiric, spline or periodic carrier
+goes to `geom_brep::curve_pair::meet`. It closed a P0 while the plane
+instance does not exist
+(`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
+C5 hands no such pair to `meet` once the instance does, so this unit
+swaps that one call with arms 4 and 5, and the ellipse half that it was to
+close is a change of reader and not of answer. `loop_crossing.rs` reads
+through the same `meet`.

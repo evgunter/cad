@@ -1507,26 +1507,24 @@ refusal's seconds and the most a carry saves, and about 12,200 gate-seconds
 remain (the suite ×1.36). That is before the refused pairs pay for
 whatever reading certifies them.
 
-## 2026-12-23 (from SECTARMS): crossed bodies that finish today
+## 2026-12-23 (from SECTARMS): walls that cross off every cap
 
-`crates/sweep/tests/walls_of_one_solid_that_cross.rs`, main at
-`f173a0cc21`, ε 1e-6, 1e-9 and 1e-12. Each finishes at `Bar::Tier3`, and
-`clearance::embedded` reads `Crosses` on each and `Embedded` on its honest
-twin, in 10 ms to 1 s at opt 1:
+**A verb alone finishes a solid whose walls cross**: `loft_body` over two
+sections, degree 1, whose two holes change sides (square to square, and
+square to diamond), at ε 1e-6, 1e-9 and 1e-12 (main at `f173a0cc21`).
+Every ring is nested on both caps, so no check of a face can find it, and
+tier 3′ passes both, since its census reads no crossing of two spline
+walls inside one solid. `clearance::embedded` reads `Crosses` on each and
+`Embedded` on its honest twin, in 10 ms to 1 s at opt 1. The
+square-to-diamond body also comes back from a STEP file as a finished
+solid (run by hand, no row).
 
-- **On verbs alone**: `loft_body` over two sections, degree 1, whose two
-  holes change sides (square to square, and square to diamond). Every
-  ring is nested on both caps, so no check of a face can find it. Tier 3′
-  passes both, since its census reads no crossing of two spline walls
-  inside one solid. The square-to-diamond body also comes back from a STEP
-  file as a finished solid (run by hand, no row).
-- A hole re-charted out through the plate's side, its rims ellipses or
-  splines, and an outline re-charted through its own far side. Tier 3′
-  refuses these.
+On `embedgate/gate` at `4fc26d2e47` both refuse at the loft
+(`LoftError::SelfIntersecting`) and both twins finish. The rows
+(`crates/sweep/tests/walls_of_one_solid_that_cross.rs`,
+`the_embedding_question_names_lofted_holes_that_swap_sides`) take either
+answer, so the gate's merge leaves them green.
 
-On `embedgate/gate` at `4fc26d2e47`, every crossed body refuses at the
-same three ε (`LoftError::SelfIntersecting` at the loft door,
-`BoundaryMeetsItself` at the finish) and every twin above finishes. So
-the gate's merge turns the file's rows on crossed bodies red: each
-`Finish::Passes` there becomes the refusal, and the crossed lofts
-refuse at their own door.
+Where the crossing reaches a planar cap, check 9 refuses it on every
+carrier
+(`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).

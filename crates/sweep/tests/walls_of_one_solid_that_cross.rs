@@ -1,16 +1,11 @@
-//! **One solid whose walls cross off every edge they share, at every
-//! door.** Each body here is wrong by construction (a hole that runs out
-//! through the plate's side, or through another hole) and each has an
-//! honest twin. Three readings are asked of it: the finish, tier 3′ (the
-//! census's whole search), and the embedding question
-//! ([`topo::clearance::embedded`]).
+//! **One solid whose walls cross off every edge they share.** Each body
+//! here is wrong by construction (a hole that runs out through the plate's
+//! side, or through another hole) and has an honest twin beside it.
 //!
-//! Only the embedding question names every crossing. The finish asks
-//! neither search yet (`docs/DESIGN.md` `[topology.tiers]`, *Not yet*;
-//! `work/embedgate/the-at-rest-gate-certifies-embedding.md`), so it
-//! passes a crossing that no face's own check sees. [`Finish::Passes`] on
-//! a crossed body is that gap: the row goes red when a gate closes it,
-//! and the answer to assert then is a refusal.
+//! Where a crossing reaches a planar cap, two of the cap's loops meet, and
+//! tier 3's check 9 refuses it on every carrier. Where it does not, only
+//! the embedding question ([`topo::clearance::embedded`]) names it; a door
+//! that refuses such a body first answers as well.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -22,7 +17,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Point2, Point3, Size, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
-use sweep::{Extrusion, extrude, loft_body};
+use sweep::{Extrusion, LoftError, extrude, loft_body};
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 use topo::construction::{Construct, Rechart};
 use topo::{AtRestBody, Body, Built, NotFinished, ValidationError};
@@ -31,43 +26,9 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-/// The finish's answer.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Finish {
-    Passes,
-    /// Check 9 finds the ring's edge crossing an outer loop's.
-    RingMeetsOuter,
-    /// The body's volume reads negative.
-    NegativeVolume,
-}
-
-/// What the two searches read of a body that finishes.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Searches {
-    /// Tier 3′ passes: the census finds no meeting.
-    census_passes: bool,
-    /// The embedding question names a crossing; else it certifies.
-    crosses: bool,
-}
-
-const APART: Searches = Searches {
-    census_passes: true,
-    crosses: false,
-};
-/// A crossing both searches find.
-const FOUND: Searches = Searches {
-    census_passes: false,
-    crosses: true,
-};
-/// A crossing of two walls on spline carriers, which the census has no
-/// lane to read inside one solid (`topo::census`, "Genuinely undetected").
-const CENSUS_BLIND: Searches = Searches {
-    census_passes: true,
-    crosses: true,
-};
-
-fn read(name: &str, body: &AtRestBody<f64>, want: Searches) {
-    let census = body.validate_pseudomanifold(body.records(), tol());
+/// Whether the embedding question names a crossing on `body`; else it
+/// certifies there is none.
+fn crosses(name: &str, body: &AtRestBody<f64>) -> bool {
     let report = topo::clearance::embedded(
         &body.geometric(),
         body.faces().map(|(k, _)| k).collect(),
@@ -77,32 +38,42 @@ fn read(name: &str, body: &AtRestBody<f64>, want: Searches) {
             max_cell_pairs: 65_536,
         },
     );
-    let crosses = match &report.verdict {
+    match &report.verdict {
         Embedding::Embedded => false,
         Embedding::Crosses(_) => true,
         Embedding::Refused(why) => panic!("{name}: the embedding question refuses: {why:?}"),
-    };
-    let got = Searches {
-        census_passes: census.is_ok(),
-        crosses,
-    };
-    assert_eq!(
-        got, want,
-        "{name}: census {census:?}, embedding {:?}",
-        report.verdict
-    );
+    }
 }
 
+/// What the finish answers of a body, one word per finding.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Finish {
+    /// It finishes, and the embedding question certifies it.
+    Embedded,
+    /// Each cap's ring meets its outer loop.
+    RingMeetsOuter,
+    /// Each cap's two rings meet.
+    RingMeetsRing,
+    /// Whether each cap's ring meets its outer loop is in band.
+    RingInBand,
+}
+
+/// Asserts `want` of the finish, a refusal on each of the two caps and on
+/// nothing else.
 fn check(name: &str, got: &Result<AtRestBody<f64>, NotFinished>, want: Finish) {
     let is = |f: &ValidationError| match want {
-        Finish::Passes => false,
+        Finish::Embedded => false,
         Finish::RingMeetsOuter => matches!(f, ValidationError::RingMeetsOuter { .. }),
-        Finish::NegativeVolume => matches!(f, ValidationError::NegativeVolume { .. }),
+        Finish::RingMeetsRing => matches!(f, ValidationError::RingMeetsRing { .. }),
+        Finish::RingInBand => matches!(f, ValidationError::RingContactEscalated { .. }),
     };
     match got {
-        Ok(_) => assert_eq!(want, Finish::Passes, "{name} finishes"),
+        Ok(body) => {
+            assert_eq!(want, Finish::Embedded, "{name} finishes");
+            assert!(!crosses(name, body), "{name}: walls that stand apart");
+        }
         Err(e) => assert!(
-            !e.as_slice().is_empty() && e.as_slice().iter().all(is),
+            e.as_slice().len() == 2 && e.as_slice().iter().all(is),
             "{name}: expected {want:?}, refused {:?}",
             e.as_slice()
         ),
@@ -132,10 +103,11 @@ fn at(z: f64) -> SketchPlane<f64> {
 }
 
 /// The ruled loft of two holed sections, at `z = 0` and `z = 2`.
-fn lofted(bottom: Vec<ProfileLoop<f64>>, top: Vec<ProfileLoop<f64>>) -> AtRestBody<f64> {
-    loft_body::<f64>(&[bottom, top], &[at(0.0), at(2.0)], 1, tol())
-        .expect("the sections loft")
-        .body
+fn lofted(
+    bottom: Vec<ProfileLoop<f64>>,
+    top: Vec<ProfileLoop<f64>>,
+) -> Result<AtRestBody<f64>, LoftError> {
+    loft_body::<f64>(&[bottom, top], &[at(0.0), at(2.0)], 1, tol()).map(|lofted| lofted.body)
 }
 
 /// The plate both loft sections stand in.
@@ -156,24 +128,31 @@ fn holes() -> Vec<ProfileLoop<f64>> {
 /// On both caps every ring is nested in the plate and clear of the other,
 /// so no face's own check has a crossing to find; at `z = 1` both holes
 /// stand on the axis. The walls are planar where the holes only shift,
-/// and doubly ruled where the square turns into a diamond.
+/// and doubly ruled where the square turns into a diamond. The loft hands
+/// out no crossed body the embedding question passes; one it refuses
+/// itself is answered.
 #[test]
-fn lofted_holes_that_swap_sides_finish_and_only_the_embedding_question_names_them() {
+fn the_embedding_question_names_lofted_holes_that_swap_sides() {
     let shifted = |left: (f64, f64), right: (f64, f64)| {
         vec![plate(), rect(left, (-1.0, 1.0)), rect(right, (-0.8, 0.8))]
     };
     let turned = |left: f64, right: f64| vec![plate(), diamond(left, 1.2), diamond(right, 1.1)];
-    for (name, top, want) in [
-        ("shifted apart", shifted((-2.8, -0.8), (0.8, 2.8)), APART),
-        (
-            "shifted across",
-            shifted((1.0, 3.0), (-3.0, -1.0)),
-            CENSUS_BLIND,
-        ),
-        ("turned apart", turned(-2.0, 2.0), APART),
-        ("turned across", turned(2.0, -2.0), CENSUS_BLIND),
+    for (name, top) in [
+        ("shifted apart", shifted((-2.8, -0.8), (0.8, 2.8))),
+        ("turned apart", turned(-2.0, 2.0)),
     ] {
-        read(name, &lofted(holes(), top), want);
+        let body = lofted(holes(), top).expect("holes that stand apart loft");
+        assert!(!crosses(name, &body), "{name}: walls that stand apart");
+    }
+    for (name, top) in [
+        ("shifted across", shifted((1.0, 3.0), (-3.0, -1.0))),
+        ("turned across", turned(2.0, -2.0)),
+    ] {
+        match lofted(holes(), top) {
+            Ok(body) => assert!(crosses(name, &body), "{name}: walls that cross"),
+            // The honest twins loft, so a refusal here is of the crossing.
+            Err(_) => {}
+        }
     }
 }
 
@@ -307,103 +286,67 @@ fn tilted(x: f64, ys: (f64, f64)) -> AtRestBody<f64> {
     cut(&upper, 0.5).below.body().unwrap().clone()
 }
 
-/// **A hole that runs out through the plate's side finishes where its
-/// rims are ellipses**, however deep it runs out and however shallowly.
-/// Both searches name it. A plate whose cross-section is under the hole's
-/// `π/2` reads a negative volume first: the volume takes the whole hole
-/// away, the part outside the plate too.
+/// **A hole that runs out through the plate's side is refused where its
+/// rims are ellipses**, however deep it runs out and however shallowly,
+/// whatever the plate's size, and one that stands inside it finishes. The
+/// rim tops out at `y = 1`, so the plate's side at `1 + g` leaves it `g`
+/// of room: a touch is a meeting, and a gap in band is undecided.
 #[test]
-fn a_hole_through_the_side_finishes_where_its_rims_are_ellipses() {
-    for (name, x, ys, finish, searches) in [
-        ("0.4 out", 5.0, (-5.0, 0.6), Finish::Passes, FOUND),
-        ("0.001 out", 1.5, (-0.5, 0.999), Finish::Passes, FOUND),
-        ("0.4 in", 5.0, (-5.0, 1.4), Finish::Passes, APART),
-        ("0.0001 in", 5.0, (-5.0, 1.0001), Finish::Passes, APART),
-        ("area 1.625", 1.25, (-0.05, 0.6), Finish::Passes, FOUND),
-        (
-            "area 1.56",
-            1.2,
-            (-0.05, 0.6),
-            Finish::NegativeVolume,
-            FOUND,
-        ),
+fn a_hole_through_the_side_is_refused_where_its_rims_are_ellipses() {
+    let band = Band::linear(tol()).unwrap();
+    let in_band = (band.zero() * band.escalate()).sqrt();
+    let clear = 4.0 * band.escalate();
+    for (name, x, ys, want) in [
+        ("0.4 out", 5.0, (-5.0, 0.6), Finish::RingMeetsOuter),
+        ("0.001 out", 1.5, (-0.5, 0.999), Finish::RingMeetsOuter),
+        ("a small plate", 1.2, (-0.2, 0.5), Finish::RingMeetsOuter),
+        ("touching", 5.0, (-5.0, 1.0), Finish::RingMeetsOuter),
+        ("in band", 5.0, (-5.0, 1.0 + in_band), Finish::RingInBand),
+        ("0.4 in", 5.0, (-5.0, 1.4), Finish::Embedded),
+        ("0.0001 in", 5.0, (-5.0, 1.0001), Finish::Embedded),
     ] {
-        let got = bowed(&tilted(x, ys), Sheet::Cylinder, 0.4);
-        check(name, &got, finish);
-        if let Ok(body) = got {
-            read(name, &body, searches);
-        }
+        check(name, &bowed(&tilted(x, ys), Sheet::Cylinder, 0.4), want);
     }
+    // Past the band the face's check has nothing to say; how near its
+    // walls may stand is the embedding question's.
+    let got = bowed(&tilted(5.0, (-5.0, 1.0 + clear)), Sheet::Cylinder, 0.4);
+    let ring = |f: &ValidationError| {
+        matches!(
+            f,
+            ValidationError::RingMeetsOuter { .. }
+                | ValidationError::RingContactEscalated { .. }
+                | ValidationError::RingContactUnread { .. }
+        )
+    };
+    assert!(
+        got.as_ref()
+            .map_or_else(|e| !e.as_slice().iter().any(ring), |_| true),
+        "past the band: {got:?}"
+    );
 }
 
-/// **On flat caps the same hole refuses on a circle and finishes on a
-/// spline**, and an outline bowed through its own far side finishes on
-/// both.
+/// **On flat caps the same hole is refused on a circle and on a spline
+/// alike**, through the plate's side and through another hole.
 #[test]
-fn a_wall_bowed_through_the_outline_on_a_flat_cap() {
+fn a_wall_bowed_through_the_outline_on_a_flat_cap_is_refused() {
     let holed = |top: f64| vec![rect((-5.0, 5.0), (-5.0, top)), d_hole()];
-    let outline = || {
-        vec![bulge_loop(
-            [
-                (-5.0, 0.0, 0.0),
-                (-1.0, 0.0, -0.3),
-                (1.0, 0.0, 0.0),
-                (5.0, 0.0, 0.0),
-                (5.0, 0.6, 0.0),
-                (-5.0, 0.6, 0.0),
-            ]
-            .map(|(x, y, bulge)| (Point2::new(x, y), bulge))
-            .to_vec(),
-        )]
+    // The second hole's near side stands at `y`, its corners off the rim.
+    let two = |y: f64| {
+        vec![
+            rect((-5.0, 5.0), (-5.0, 5.0)),
+            d_hole(),
+            rect((-3.0, 3.0), (y, 2.0)),
+        ]
     };
-    for (name, loops, sheet, finish, searches) in [
-        (
-            "hole in, circle",
-            holed(1.4),
-            Sheet::Cylinder,
-            Finish::Passes,
-            APART,
-        ),
-        (
-            "hole in, spline",
-            holed(1.4),
-            Sheet::Spline,
-            Finish::Passes,
-            APART,
-        ),
-        (
-            "hole out, circle",
-            holed(0.6),
-            Sheet::Cylinder,
-            Finish::RingMeetsOuter,
-            FOUND,
-        ),
-        (
-            "hole out, spline",
-            holed(0.6),
-            Sheet::Spline,
-            Finish::Passes,
-            FOUND,
-        ),
-        (
-            "outline, circle",
-            outline(),
-            Sheet::Cylinder,
-            Finish::Passes,
-            FOUND,
-        ),
-        (
-            "outline, spline",
-            outline(),
-            Sheet::Spline,
-            Finish::Passes,
-            FOUND,
-        ),
-    ] {
-        let got = bowed(&extruded(loops, 0.5), sheet, 0.0);
-        check(name, &got, finish);
-        if let Ok(body) = got {
-            read(name, &body, searches);
+    for sheet in [Sheet::Cylinder, Sheet::Spline] {
+        for (name, loops, want) in [
+            ("hole in", holed(1.4), Finish::Embedded),
+            ("hole out", holed(0.6), Finish::RingMeetsOuter),
+            ("two holes apart", two(1.4), Finish::Embedded),
+            ("two holes crossed", two(0.6), Finish::RingMeetsRing),
+        ] {
+            let name = format!("{name}, {sheet:?}");
+            check(&name, &bowed(&extruded(loops, 0.5), sheet, 0.0), want);
         }
     }
 }

@@ -2,8 +2,9 @@
 id: a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3
 kind: issue
 title: "`ring_side` reads a ring's nesting at its vertices, and the crossing check skips ellipse, spiric and spline sides, so a ring that crosses its outer loop on one passes tier 3"
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P0
 cost: M
 ---
@@ -50,7 +51,7 @@ plate x ∈ [−1.5, 1.5], y ∈ [−0.5, 0.999], volume 2.926204).
 `validate_geometric` on the body as it was re-described gives one
 finding, `Pcurve { Unminted }` on the re-charted wall, which the honest
 controls give too. Some plates refuse `NegativeVolume` instead, by their
-size and not by the crossing's depth; not traced.
+size and not by the crossing's depth (traced below).
 
 **Not checked:** a spline side on a flat cap, a STEP file as the door,
 and whether a verb alone can make such a body.
@@ -60,57 +61,64 @@ crossing is assumed on such a loop. The closed item
 `work/topo/tier3-accepts-a-ring-outside-its-outer-loop.md` covers nesting
 and not this.
 
-## Traced (2026-12-23), main at `f173a0cc21`, every ε
+## Traced (2026-12-23), main at `f173a0cc21`, ε 1e-6, 1e-9 and 1e-12
 
 `crates/sweep/tests/walls_of_one_solid_that_cross.rs` holds the bodies.
+The crossing passes for two reasons, and each has its own owner.
 
-**The finish asks no census.** `AtRestBody::validate` runs
-`census::confirm_only` over the records it is handed and searches for no
-meeting. Tier 3′ on this solid does name the crossing, at the rims
-(`UnrecordedContact { EdgeEdgeCross }`, twice), and
-`clearance::embedded` reads `Crosses`. That is DESIGN
-`[topology.tiers]`'s *Not yet*, owned by
-`work/embedgate/the-at-rest-gate-certifies-embedding.md`; Ev's PR 9621
-rules that inside one solid the embedding question is the one search for
-an unstated meeting, so the census does not take this over.
+**The face's half: closed here.** Check 9's contact arms skipped every
+pair of edges with an ellipse, spiric or spline in it, so a ring whose
+vertices all stand inside its outer loop was called nested. A sixth arm
+(`validate::spans_meet`) reads those pairs through
+`geom_brep::curve_pair::meet`, against the outer loop and against every
+other ring of the face. Any meeting refuses, a touch as well as a
+crossing (`RingMeetsOuter`, `RingMeetsRing`), because a face's cycles do
+not meet (DESIGN `[topology.tiers]`), and circles already answered so. A
+pair in band refuses `RingContactEscalated` or `RingPairContactEscalated`,
+and a reading that does not finish refuses `RingContactUnread` or
+`RingPairContactUnread`. The solid above refuses at its finish, on both
+caps, at every ε.
 
-**Verbs alone make a crossed body, with no ellipse**: a two-section loft
-whose two holes change sides. Its rings are nested on both caps, so the
-face's half of this row does not reach it, and tier 3′ passes it too: the
-census reads no crossing of two spline walls inside one solid. The
-embedding question names it. It is evidence on EMBEDGATE's row.
+**The walls' half: EMBEDGATE's**
+(`work/embedgate/the-at-rest-gate-certifies-embedding.md`). The finish
+searches for no meeting: `AtRestBody::validate` runs
+`census::confirm_only` over the records it is handed. That is DESIGN
+`[topology.tiers]`'s *Not yet*, and Ev's PR 9621 rules that inside one
+solid the embedding question is the one search for an unstated meeting.
+So walls that cross away from every planar cap still finish. A verb alone
+makes such a body: a two-section loft whose two holes change sides. Its
+rings are nested on both caps, and tier 3′ passes it too, since the census
+reads no crossing of two spline walls inside one solid.
+`clearance::embedded` names it.
 
-**The face's half, on a flat cap:**
+**What stays outside both:**
 
-| | circle side | spline side |
-|---|---|---|
-| ring through its outer loop | refuses | finishes |
-| outer loop through itself | finishes | finishes |
+- An outline that crosses itself on a spline side is one loop against
+  itself, RESTFRONT's
+  `the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`.
+- Two loops of a face on a curved surface, RESTFRONT's
+  `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges`.
 
-PR 9830 at `06ab848378` refuses one of these three, the outline on a
-circle side, and still finishes the solid of this row; `embedgate/gate`
-at `4fc26d2e47` refuses all of them, the solid and the lofts.
+**A STEP file** is read by tier 3′ on import, which refused this solid and
+every crossed body but a loft whose walls are twisted: that one imports
+as a finished solid. Run by hand, with no row.
 
-A ring through another ring refuses on a circle side. A spiric side was
-read and not run: `ring_outer_meeting`'s skip names it with the other two.
+## `NegativeVolume` on some plates
 
-**A STEP file** is read by tier 3′ on import, which refuses this solid and
-every crossed body above but a loft whose walls are twisted: that one
-imports as a finished solid.
+It is raised by two readings, and both are of the crossing.
 
-## Who has which half
+- **The volume**: it takes the whole hole away, the part outside the plate
+  too, so a plate whose cross-section is under the hole's `π/2` reads
+  negative (x ±1.2, y in [−0.05, 0.6], area 1.56).
+- **The side at infinity** (`side_reader::side_at_infinity`): a ray aimed
+  at one face from beyond it. On the plate x ±1.5, y in [−0.5, 0.6], whose
+  volume reads positive, the first face aimed at is the plate's side, at
+  x = 0.18. The ray meets the hole's wall, which stands out at y = 0.98,
+  before it meets the side, and that wall faces the other way, so the
+  solid reads inside out. Which face comes first, and where on it the ray
+  is aimed, follow from the order of the two cuts and the plate's size,
+  and that is why the refusal went by size. Cut the other way round, the
+  same plate finished.
 
-The face's half: RESTFRONT's
-`check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges`
-(P3 when no closed solid was known to pass) and PLANAR's
-`check-9-reads-ring-against-outer-through-the-plane-instance` (the
-ellipse on a plane face, parked). PR 9830 reads a planar face's loop
-against itself, and a ring against its outer loop is the next pair for
-the same arm. The walls' half: EMBEDGATE's gate, above.
-
-## Done when
-
-A ring's crossing with its outer loop is decided on every carrier, or the
-face refuses, typed, where it can't be, and the solid above refuses at its
-finish. (Its row is `a_hole_through_the_side_finishes_where_its_rims_are_ellipses`,
-which goes red then.)
+A solid whose walls cross has no one side at infinity, so neither reading
+is wrong by itself. Check 9 refuses all of these first now.
