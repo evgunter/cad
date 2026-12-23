@@ -731,3 +731,26 @@ fn two_open_ends_escalate_once() {
         assert_eq!(open, ["curve_face_end_run_off"], "root {root}");
     }
 }
+
+/// **A run off at its root alone is off, decided**: a line on a plane at
+/// the run's end and `1.2·Kε` off it at its root, and the same run told
+/// the other way. Its middle stands in the band's gap, so its pieces
+/// alone leave it uncertified. Red with either end not asked.
+#[test]
+fn a_run_off_at_either_end_alone_is_off() {
+    use super::carrier_distance::RunReading;
+    use geom_core::k_stats;
+    let slope = 1.2 * k() * eps();
+    let line = Curve3::line(
+        Point3::origin(),
+        UnitVec3::squared(Vec3::new((1.0f64 - slope * slope).sqrt(), 0.0, slope)),
+    );
+    for (root, end) in [(0.0, 1.0), (1.0, 0.0)] {
+        let run = Run { root, end };
+        let (read, record) = k_stats::detached(|| {
+            super::carrier_distance::run_reading(&plane_z(), &line, run, band())
+        });
+        assert_eq!(read, RunReading::Off, "root {root}");
+        assert!(record.recorded().escalations.is_empty(), "root {root}");
+    }
+}
