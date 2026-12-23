@@ -461,3 +461,22 @@ Decided here, not asked of Ev:
   constructors together.
 - *|κ_rel| from above* may be bounded tighter than κ1 + κ2, by a proved
   bound; the README's formula does not name one.
+
+**The ellipse run is PR 9832; the meter's reds and their rulings
+(2026-12-23).** The hand arithmetic held: 4.4721e-3 by brute force where
+the run read 1.0e-5. With it in, six of the eight split poses build
+under the meter. The slow set, read in part, adds reds the first census
+never ran. Decided here:
+
+- *R at a station is the greater of two runs from below*: the face's
+  farthest station from the edge's whole locus, and the run straight
+  across the edge at that station. The first alone reads the distance to
+  an ellipse's flank at its tip (ψ = 3e-6), and zero where a face's whole
+  rim is one closed spline edge (ordinary cone and ball booleans); both
+  are real creases. The second alone reads zero at an acute corner.
+- *|κ_rel| from above* is min(κ1 + κ2, |k1 − k2| + sin²θ·max(|k1|, |k2|)),
+  kᵢ each face's normal curvature along its own transverse. κ1 + κ2 alone
+  refuses the split poses at the tip.
+- *A crescent face whose edge is truly inside the band* (sin θ 5e-6 over
+  a run of 6e-6) makes the boolean refuse typed, by the README's table of
+  endings. The boolean builds those today.
