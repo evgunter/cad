@@ -1361,3 +1361,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 21:57Z **PR 10100**: 486 of sweep's slow rows in at f7946a4886, five reds: four main's by their rows, one (`a_tool_face_grazing_the_holding_face_…`) stops in the boolean and is being checked on plain main. 294 more run now, then those that hit the 90 s cap. The merge waits for the 294 and that check, not for the capped ones.
 
 2026-12-23 21:59Z **PR 10151 has nothing left of its own**: hosted runs green, 547 of 554 slow rows pass and the seven reds are main's, the crown row passes (3,155 s). **It still waits for PR 10210, for soundness**: it takes `covered`'s word that a side lies on both edges, and main's `covered` can say so wrongly in a cell narrower than a strip, which 10210 mends. PR 10207's change loses no certified pair and frees two of the four torus pairs left at placement 3; the other two (2v7/5v1 at 2v1, 2v7/10v7 at 10v1) are being traced.
+
+2026-12-23 22:03Z PR 10175's first review is in: no wrong certificate; one new refusal that can fall on a valid pair, and four smaller points. The list waits for the second review and the blind coding.
