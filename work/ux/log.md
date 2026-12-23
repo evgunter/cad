@@ -4425,3 +4425,17 @@ review). Landed on the same local run as PR 10094. The report is
   `a-count-field-cuts-the-fraction-off-what-is-typed`,
   `a-gap-or-distance-is-offered-on-faces-that-are-not-parallel`,
   `a-gap-through-material-does-not-point-at-a-distance`.
+
+**16:15Z. The document will hold an outline that is not finished** (Ev,
+PR 10075). Fifty presses of a knob's outline were lost to one click on empty
+space, because the outline was held beside the document until it closed. Each
+step of it will be an ordinary edit: saved, undone and redone.
+
+- **Ev's one question was whether steps out of order would still type check
+  when they are loaded.** They do, since the steps as written and the finished
+  outline are two types already, and only evaluation makes the second from the
+  first. The profile page now says so.
+- **The price that Ev took**: while the outline of a finished part is reworked,
+  the part's solid is off the screen until the outline closes again.
+- The build is `ux/outline-held`: the doors and evaluation first, and the
+  profile editor once the three branches that are in `drafts.rs` have landed.
