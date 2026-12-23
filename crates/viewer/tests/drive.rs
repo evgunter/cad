@@ -2398,8 +2398,10 @@ mod one_reader {
             assert!(d.dump().contains(offered), "{text}: {}", d.dump());
             click(&mut d, "Create variable");
             assert!((bound_value(&d) - now).abs() < 1e-12, "{}", d.dump());
+            let limit = d.session().committed_doc().var_named("limit");
             let written = format!("{:?}", bound(&d).0);
-            assert!(written.contains("limit"), "{text}: {written}");
+            let read = format!("{:?}", limit.expect("declared"));
+            assert!(written.contains(&read), "{text}: {written}");
             assert_eq!(d.session().history().len(), steps + 1, "one step");
             click(&mut d, "Undo");
             assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
@@ -2421,7 +2423,7 @@ mod one_reader {
             .expect("the app starts");
         d.resize(egui::vec2(1600.0, 1200.0));
         d.settle().expect("settles");
-        click(&mut d, "Assertion 1");
+        click(&mut d, "Assertion");
         assert_eq!(selected_node(&d), node, "{}", d.dump());
         click(&mut d, "3");
         enter(&mut d, "least", false);
