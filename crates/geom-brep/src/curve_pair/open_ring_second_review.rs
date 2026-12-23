@@ -9,6 +9,8 @@
 //! The rest print a `TALLY` and are run by hand:
 //! `RW_N=60000 RW_SEED=1 RW_KIND=0 cargo test -p geom-brep --lib rw_spans -- --ignored --nocapture`
 //! (`RW_KIND`: 0 line, 1 circle, 2 ellipse, 3 cubic, 4 cubic on another net);
+//! `rw_spans` measures an overlap with its pieces joined across a gap under the
+//! zero, over a seam too ([`joined_pieces`]);
 //! `rw_box_spans` (kinds 0 to 2) and `rw_box_pairs` take `RW_N` and `RW_SEED`.
 #![allow(
     clippy::all,
@@ -148,6 +150,67 @@ fn comps(a: (f64, f64), b: (f64, f64), p: Option<f64>) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// The overlap's pieces joined where less than the zero parts them along the
+/// curve, over a seam too: each piece's length in metres, a long one `1e12`.
+/// `metres` measures a short parameter interval.
+fn joined_pieces(
+    pieces: &[(f64, f64)],
+    p: Option<f64>,
+    metres: impl Fn(f64, f64) -> f64,
+) -> Vec<f64> {
+    let long = |x: f64, y: f64| if y - x > 1e-3 { 1e12 } else { metres(x, y) };
+    let mut ps: Vec<(f64, f64)> = pieces.iter().copied().filter(|(x, y)| y > x).collect();
+    ps.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap());
+    // (first start, last end, length so far)
+    let mut out: Vec<(f64, f64, f64)> = Vec::new();
+    for (x, y) in ps {
+        match out.last_mut() {
+            Some(l) if long(l.1, x.max(l.1)) < 0.98 => {
+                l.2 += long(l.1, x.max(l.1)) + long(x, y);
+                l.1 = y;
+            }
+            _ => out.push((x, y, long(x, y))),
+        }
+    }
+    if let (Some(p), true) = (p, out.len() > 1) {
+        let (first, last) = (out[0], out[out.len() - 1]);
+        let over = first.0 + p;
+        if long(last.1.min(over), over) < 0.98 {
+            let gap = long(last.1.min(over), over);
+            out[0].2 += gap + last.2;
+            out.pop();
+        }
+    }
+    out.into_iter().map(|l| l.2).collect()
+}
+
+/// The measure itself: two pieces either side of a seam are one.
+#[test]
+fn rw_pieces_join_over_a_seam() {
+    let m = |x: f64, y: f64| (y - x) / E;
+    let near = |got: Vec<f64>, want: &[f64]| {
+        assert!(
+            got.len() == want.len() && got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-3),
+            "{got:?} for {want:?}"
+        );
+    };
+    let (seam, gap) = ([(0.0, 9.9 * E), (TAU - 0.9 * E, TAU)], 0.4 * E);
+    near(joined_pieces(&seam, Some(TAU), m), &[10.8]);
+    near(
+        joined_pieces(&[(0.0, 9.0 * E), (TAU - gap - E, TAU - gap)], Some(TAU), m),
+        &[10.4],
+    );
+    near(
+        joined_pieces(
+            &[(0.0, 9.0 * E), (TAU - 4.0 * E, TAU - 3.0 * E)],
+            Some(TAU),
+            m,
+        ),
+        &[9.0, 1.0],
+    );
+    near(joined_pieces(&seam, None, m), &[9.9, 0.9]);
+}
+
 /// Two spans of one curve, their ends about each other's ends, middles and
 /// quarters, against the overlaps they are drawn from.
 #[test]
@@ -226,6 +289,39 @@ fn rw_spans() {
                 std::mem::swap(&mut b0, &mut b1);
             }
         }
+        // One draw in eight: a closed span, or one short of it by less than
+        // the zero, and a short span over its seam.
+        let (mut a0, mut a1) = (a0, a1);
+        if closed && rng.n(8) == 0 {
+            let v = speed(a0);
+            a1 = a0 + TAU
+                - if rng.u() < 0.5 {
+                    0.0
+                } else {
+                    rng.r(0.0, 0.95) * E / v
+                };
+            let l = rng.r(8.0, 24.0);
+            let into = if rng.u() < 0.5 {
+                rng.r(0.0, 1.5)
+            } else {
+                rng.r(0.0, l)
+            };
+            let (x, y) = if rng.u() < 0.5 {
+                (into, l - into)
+            } else {
+                (l - into, into)
+            };
+            (b0, b1) = (a0 - x * E / v, a0 + y * E / v);
+            if rng.u() < 0.3 {
+                // The closed one second in the pair, too.
+                std::mem::swap(&mut a0, &mut b0);
+                std::mem::swap(&mut a1, &mut b1);
+            }
+        }
+        // No span is longer than a turn.
+        if closed && (a1 - a0).max(b1 - b0) > TAU + 1e-15 {
+            continue;
+        }
         if (b1 - b0) * speed(b0) < 0.5 * E {
             continue;
         }
@@ -240,11 +336,12 @@ fn rw_spans() {
                 c
             }
         };
-        let mut ls: Vec<f64> = comps((a0, a1), (b0, b1), p)
-            .into_iter()
-            .map(len)
-            .filter(|l| *l > -30.0)
-            .collect();
+        let pieces = comps((a0, a1), (b0, b1), p);
+        let mut ls = joined_pieces(&pieces, p, |x, y| (q(clip(x)) - q(clip(y))).norm() / E);
+        if ls.is_empty() {
+            // Apart or touching: the least gap, negative.
+            ls.extend(pieces.into_iter().map(len).filter(|l| *l > -30.0));
+        }
         ls.sort_by(|x, y| y.partial_cmp(x).unwrap());
         // The same component twice where the spans' namings meet at a seam.
         let big = ls.first().copied().unwrap_or(-1e12);
