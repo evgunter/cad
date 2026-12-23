@@ -6,13 +6,15 @@
 //! ```text
 //! a point held on its face's carrier (constructed as a vertex of an edge
 //! whose carrier the curve × face pose read lying in the face's plane)
-//! reads Err(Indeterminate { margin: MarginDiag(Value(1.0000000000071754e-9,
+//! reads Err(Indeterminate { margin: MarginDiag(Value(1.0000002359360498e-9,
 //! None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9,
 //! escalate: 1e-8 }, predicate: Some("held_on_carrier") }) against it
 //! ```
 //!
-//! That margin is the search's first panic; each case's differs in its
-//! last digits. The panics hang on the last bits, so keep the spellings.
+//! That is case `102 10`'s text, the first row's. The seven margins run
+//! from `1.0000000000071754e-9` to `1.0000006563812286e-9`. The panics hang
+//! on the last bits, so keep the spellings. Both rows are red on main
+//! `ab88b5d90f` too, with the same seven cases and margins.
 
 #![allow(
     clippy::unwrap_used,
