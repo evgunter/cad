@@ -4,12 +4,16 @@ kind: issue
 title: check 9's meeting arms (a ring crossing or touching its outer loop at a point) are silent on a non-planar face and on a Spiric, NURBS or periodic edge, so the nesting arm's no-crossing premise is still assumed there
 status: open
 opened: 2026-09-24
-priority: P3
+priority: P1
 cost: H
 ---
 
 
-The residue ATREST-11 left, filed at the moment it was disclosed.
+The residue ATREST-11 left, filed at the moment it was disclosed. P1,
+since `docs/DESIGN.md` marks it *Not yet* (`[topology.tiers]`, "Its
+cycles do not meet") and nothing has measured its effect. The kinds left
+on a plane have a P0 of their own:
+`a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`.
 
 Check 9's contact half (`validate::ring_outer_contact`) gained two
 arms that see a ring crossing or touching its outer loop at a point no

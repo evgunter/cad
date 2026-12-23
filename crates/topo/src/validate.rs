@@ -7271,8 +7271,11 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   - on a plane, the loops that walk cannot read at a point — a NURBS
 ///     edge on the loop read against, or a `Spiric` edge every ray from
 ///     the point was abandoned on;
-///   - check 9's CONTACT half off a plane, and on a `Spiric`, NURBS or
-///     periodic edge, where a ring crossing its outer loop at a point no
+///   - check 9's CONTACT half off a plane
+///     (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
+///     and on a `Spiric`, NURBS or periodic edge
+///     (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`):
+///     a ring that meets its outer loop, or another ring, at a point no
 ///     vertex carries is not seen;
 ///   - the curved arm's documented residuals: the rimless sphere band;
 ///     NURBS faces; a torus face no closed form parses; a cylinder or
@@ -18774,18 +18777,83 @@ mod tests {
         k: f64,
         tol: Tol,
     ) {
+        let m = (1.0 + k * k).sqrt();
+        let conic = Conic {
+            centre: Point3::origin(),
+            normal: geom_core::Vec3::new(-k, 0.0, 1.0) / m,
+            major: geom_core::Vec3::new(1.0, 0.0, k) / m,
+            semi: [m, 1.0],
+        };
+        recarry_on(body, edge, [plane, cylinder], conic, tol);
+    }
+
+    /// An ellipse of a row's body: its centre, its plane's normal, the
+    /// direction of its major axis and its semi-axes, the major first.
+    #[derive(Clone, Copy)]
+    struct Conic {
+        centre: Point3<f64>,
+        normal: geom_core::Vec3<f64>,
+        major: geom_core::Vec3<f64>,
+        semi: [f64; 2],
+    }
+
+    impl Conic {
+        /// In the plane `z = 0`, its major axis along `x`.
+        fn flat(centre: (f64, f64), semi: [f64; 2]) -> Self {
+            Self {
+                centre: Point3::new(centre.0, centre.1, 0.0),
+                normal: geom_core::Vec3::unit_z(),
+                major: geom_core::Vec3::unit_x(),
+                semi,
+            }
+        }
+
+        /// The point at `degrees` of a flat one.
+        fn at(&self, degrees: f64) -> Point3<f64> {
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            Point3::new(
+                self.centre.x + self.semi[0] * cos,
+                self.centre.y + self.semi[1] * sin,
+                0.0,
+            )
+        }
+
+        /// The cylinder of radius the minor semi-axis that cuts a flat one
+        /// from the plane `z = 0`.
+        fn cylinder(&self) -> crate::test_support_fixtures::CylFrame {
+            let [a, b] = self.semi;
+            crate::test_support_fixtures::CylFrame {
+                origin: self.centre,
+                ..crate::test_support_fixtures::CylFrame::tilted(b, (b / a).acos())
+            }
+        }
+    }
+
+    /// Re-carries `edge` as the arc of `conic` between its ends that turns
+    /// by less than a half, `conic` being the meeting of `surfaces`.
+    fn recarry_on(
+        body: &mut Body<f64>,
+        edge: EdgeKey,
+        surfaces: [crate::geometry::SurfaceKey; 2],
+        conic: Conic,
+        tol: Tol,
+    ) {
+        let Conic {
+            centre,
+            normal,
+            major,
+            semi: [a, b],
+        } = conic;
         let stored = body.get_edge(edge).unwrap().clone();
         let (start, end) = edge_endpoints(body, stored.he_plus).unwrap();
-        let m = (1.0 + k * k).sqrt();
-        let u_ref = geom_core::Vec3::new(1.0, 0.0, k) / m;
         let (axis, t0, t1) = [1.0, -1.0]
             .into_iter()
             .find_map(|z| {
-                let axis = geom_core::Vec3::new(-k, 0.0, 1.0) * (z / m);
-                let v = axis.cross(u_ref);
+                let axis = normal * z;
+                let minor = axis.cross(major);
                 let angle = |q: Point3<f64>| {
-                    let w = q - Point3::origin();
-                    w.dot(v).atan2(w.dot(u_ref) / m)
+                    let w = q - centre;
+                    (w.dot(minor) / b).atan2(w.dot(major) / a)
                 };
                 let t0 = angle(start);
                 let t1 = t0 + (angle(end) - t0).rem_euclid(std::f64::consts::TAU);
@@ -18793,10 +18861,11 @@ mod tests {
             })
             .expect("one sense of the ellipse is the short arc");
         let carrier = geom::Curve3::Ellipse(geom::Ellipse::new(
-            geom::Frame::new(Point3::origin(), axis, u_ref),
-            geom_core::Size::fixture(m),
-            geom_core::Size::fixture(1.0),
+            geom::Frame::new(centre, axis, major),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
         ));
+        let [plane, cylinder] = surfaces;
         let spec = geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::Intersection {
                 pair: geom_brep::SurfacePair::new(plane, cylinder),
@@ -18818,6 +18887,52 @@ mod tests {
         )
         .expect("the ellipse arc certifies");
         *body.curves.get_mut(stored.curve).unwrap() = CurveGeom::Certified(curve);
+    }
+
+    /// The lamina on `z = 0` over `loops`, the outer first, each a list of
+    /// corners with the conic its side to the next corner runs along, if
+    /// any. The face and its loops, in `loops`' order.
+    fn conic_lamina(
+        loops: &[Vec<(Point3<f64>, Option<Conic>)>],
+        tol: Tol,
+    ) -> (Body<f64>, FaceKey, Vec<LoopKey>) {
+        let corners: Vec<Vec<Point3<f64>>> = loops
+            .iter()
+            .map(|l| l.iter().map(|&(p, _)| p).collect())
+            .collect();
+        let (mut body, at) = lamina(&corners[0], tol);
+        for ring in &corners[1..] {
+            plant_ring_face(&mut body, at, ring, tol);
+        }
+        plane_every_face(&mut body, tol);
+        let (face, plane, keys) = body
+            .faces
+            .iter()
+            .find(|(_, f)| f.rings.len() + 1 == loops.len())
+            .map(|(k, f)| {
+                let keys: Vec<LoopKey> = [f.outer].into_iter().chain(f.rings.clone()).collect();
+                (k, f.surface, keys)
+            })
+            .unwrap();
+        for &key in &keys {
+            for he in loop_cycle_of(&body, key).unwrap() {
+                let (from, to) = edge_endpoints(&body, he).unwrap();
+                let same = |p: Point3<f64>, q: Point3<f64>| (p - q).norm() == 0.0;
+                let conic = loops.iter().find_map(|l| {
+                    (0..l.len()).find_map(|i| {
+                        let (p, q) = (l[i].0, l[(i + 1) % l.len()].0);
+                        let side = (same(p, from) && same(q, to)) || (same(p, to) && same(q, from));
+                        l[i].1.filter(|_| side)
+                    })
+                });
+                if let Some(conic) = conic {
+                    let cylinder = body.add_surface(conic.cylinder().surface(tol));
+                    let edge = body.get_half_edge(he).unwrap().edge;
+                    recarry_on(&mut body, edge, [plane, cylinder], conic, tol);
+                }
+            }
+        }
+        (body, face, keys)
     }
 
     /// **An outer loop of ellipse arcs is decided, in both directions.**
@@ -19120,6 +19235,71 @@ mod tests {
                 assert!(words.is_empty(), "radius {radius}: {words:?}");
             }
         }
+    }
+
+    /// **A pair of edges the reader gives out on refuses its face, in tier
+    /// 3's own words**, for a ring against its outer loop and against
+    /// another ring. Each pair is two ellipse arcs that run close beside
+    /// each other, a few tens of the band's zero apart at their nearest:
+    /// one ellipse just inside a wider one, and two that cross by a hair.
+    /// The first body is honest
+    /// (`work/restfront/two-ellipse-arcs-side-by-side-refuse-far-outside-the-band.md`),
+    /// so a closer reader passes it and this row needs another pair.
+    #[test]
+    fn an_edge_pair_the_reader_gives_out_on_refuses_by_name() {
+        let tol = Tol::witness();
+        let g = 20.0 * Band::linear(tol).unwrap().zero();
+        let corner = |x: f64, y: f64| (Point3::new(x, y, 0.0), None);
+        let wide = Conic::flat((0.0, 0.0), [4.0, 2.0]);
+        let inside = Conic::flat((0.0, 0.0), [4.0 - g, 2.0 - g]);
+        let outer = vec![
+            (wide.at(20.0), Some(wide)),
+            (wide.at(160.0), None),
+            corner(-5.0, -3.0),
+            corner(5.0, -3.0),
+        ];
+        let ring = vec![
+            corner(-1.0, -1.0),
+            corner(1.0, -1.0),
+            (inside.at(60.0), Some(inside)),
+            (inside.at(120.0), None),
+        ];
+        let (body, face, loops) = conic_lamina(&[outer, ring], tol);
+        let words = check_9_words(&body, tol);
+        assert!(
+            matches!(
+                words[..],
+                [ValidationError::RingContactUnread { face: f, ring: r, .. }]
+                    if f == face && r == loops[1]
+            ),
+            "a ring beside its outer loop: {words:?}"
+        );
+
+        // Each a whole ellipse in three arcs, the nearest points inside one
+        // arc of each.
+        let whole = |c: Conic, from: f64| {
+            [0.0, 120.0, 240.0]
+                .map(|t| (c.at(from + t), Some(c)))
+                .to_vec()
+        };
+        let square = vec![
+            corner(-5.0, -5.0),
+            corner(5.0, -5.0),
+            corner(5.0, 5.0),
+            corner(-5.0, 5.0),
+        ];
+        let left = whole(Conic::flat((0.0, 0.0), [1.0, 0.6]), 60.0);
+        let right = whole(Conic::flat((1.7 - g, 0.0), [0.7, 0.5]), 0.0);
+        let (body, face, loops) = conic_lamina(&[square, left, right], tol);
+        let words = check_9_words(&body, tol);
+        assert!(
+            matches!(
+                words[..],
+                [ValidationError::RingPairContactUnread { face: f, ring, other, .. }]
+                    if f == face && ring != other && loops[1..].contains(&ring) && loops[1..].contains(&other)
+            ),
+            "two rings: {words:?}"
+        );
     }
 
     /// **A meeting reading that refused is no "disjoint"**: with no
