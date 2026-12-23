@@ -14,8 +14,9 @@
 //! A FAILURE are a downstream row's pointer ([`downstream_wording`])
 //! and a failed row's link to the node to repair ([`link_wording`]),
 //! and both say only WHERE to go. What it writes about an assertion's
-//! verdict is the comparison it decided ([`Asserted::comparison`]),
-//! out of the kernel's own relation and two computed values.
+//! verdict is what was asked and what was measured
+//! ([`Asserted::asked`], [`Asserted::found`]), out of the kernel's own
+//! relation and two computed values.
 //!
 //! A failure that CARRIES another node's refusal — a part whose product
 //! failed or was poisoned, a mate whose pose did not evaluate — points at the
