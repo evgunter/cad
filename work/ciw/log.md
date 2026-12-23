@@ -3306,3 +3306,7 @@ right in a copy, and the selftest runs with the variable set.
 `an-intermediate-ci-mode-if-busy-mode-oscillates` (P4), as asked for in that
 session's chat. `ci-busy.py on` and `off` now point at it. It is wanted only if
 busy mode keeps being turned on and off.
+
+**2026-12-23, from PCERT.** Since PR 9852 the slow set named 13 tests of topo and
+geom-brep twice, which `check-slow-set-names.py` refuses, so the kernel shard was red on
+every PR. The second copies are gone, and the set is the same 4,594 tests. (PCERT orchestrator)

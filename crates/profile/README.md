@@ -164,7 +164,7 @@ The form is redundant, and its consistency is never trusted (below).
 
 **Profile tangency.** Each junction's tangency is a margined verdict:
 its turn, levered by the shorter of its legs' arms, in one reading that
-the path door and validation share (`path_junction_turn`,
+the path door and validation share (`Gate::PathJunctionTurn`,
 `seg::junction_turn`).
 
 - **Every joint decided to have no turn is a tangent joint**, whether a
@@ -241,9 +241,9 @@ joints with it, while the arc barely moves. Rounding decides where. So
 no verdict reads a joint's place along its leg, nor the centre's place
 along the curves at a small sweep. Instead:
 
-- **Reach** (`fillet_leg_reach`) is which side of the corner the centre
+- **Reach** (`Gate::FilletLegReach`) is which side of the corner the centre
   is on. A centre past the corner on either leg rounds nothing.
-- **Fit** (`fillet_leg_fit`) is how far the fillet's *arc* would move if
+- **Fit** (`Gate::FilletLegFit`) is how far the fillet's *arc* would move if
   it ended exactly at the leg's end (`Leg::fit`). Under a quarter turn
   that is read as a clearance from the other leg's offset curve, which
   needs no crossing, and from a quarter turn up as the distance between

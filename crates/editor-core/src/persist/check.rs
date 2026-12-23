@@ -414,7 +414,7 @@ enum ReadAddress {
     /// A SLOT expression, at the slot that addresses it
     /// ([`Walk::SlotRead`]).
     Slot(SlotId),
-    /// An expression no slot addresses ([`crate::node::payload_exprs`],
+    /// An expression no slot addresses ([`crate::node::payload_expr`],
     /// [`Walk::PayloadRead`]): the node is the whole address.
     Payload,
 }
@@ -1106,7 +1106,7 @@ fn first_operand_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 /// The first PAYLOAD expression with a reader this door refuses, as
 /// `(node, fault)`, by the same predicate.
 ///
-/// The expression no slot addresses ([`crate::node::payload_exprs`]): a
+/// The expression no slot addresses ([`crate::node::payload_expr`]): a
 /// [`crate::Node::Assertion`]'s value. The address reported is the
 /// NODE, because that is the address the expression has. Runs after the
 /// slot read walk, so a document broken in a slot AND in a payload is
@@ -1607,7 +1607,7 @@ pub enum SnapshotError {
     },
     /// A node whose PAYLOAD expression — an assertion's value, the one
     /// expression no slot addresses
-    /// ([`crate::node::payload_exprs`]) — reads a live variable at
+    /// ([`crate::node::payload_expr`]) — reads a live variable at
     /// another dimension than its kind. The address is the NODE: there
     /// is no slot to name.
     PayloadVarKind {
