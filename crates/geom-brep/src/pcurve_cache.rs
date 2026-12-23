@@ -12832,8 +12832,9 @@ fn general_lane_refusal<T: Real>(
     }
 }
 
-/// The largest exact distance from `surface` ([`chart_distance`]) of
-/// `at(t)` at the parameters `ts`: an evenly spaced schedule
+/// The largest exact distance from `surface` of `at(t)` at the parameters
+/// `ts`, each read by `distance` ([`chart_distance`], a line's by its
+/// parameter, [`incidence::line_incidence`]): an evenly spaced schedule
 /// ([`sample_schedule`]) or a line's ends and critical points
 /// (`line_incidence`). A poisoned distance is carried to the decision rather than dropped by
 /// `max`. Returned with the samples' reach: their largest offset from
@@ -12843,6 +12844,7 @@ fn farthest_at<T: Real>(
     surface: &Surface<T>,
     ts: impl IntoIterator<Item = T>,
     at: impl Fn(T) -> Point3<T>,
+    distance: impl Fn(T, Point3<T>) -> T,
 ) -> (T, T) {
     let (anchor, size) = match *surface {
         Surface::Plane { frame, .. } => {
@@ -12872,7 +12874,7 @@ fn farthest_at<T: Real>(
     };
     ts.into_iter().fold((T::zero(), size), |(far, reach), t| {
         let p = at(t);
-        let d = chart_distance(surface, p);
+        let d = distance(t, p);
         let far = if far.is_poison() || d.is_poison() {
             d + far
         } else {
@@ -15487,7 +15489,14 @@ fn incidence_at<T: Decide>(
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
     Ok(
-        match incidence_read_at(name, surface, ts, at, slack, band)? {
+        match incidence_read_at(
+            name,
+            surface,
+            ts,
+            (at, |_, p| chart_distance(surface, p)),
+            slack,
+            band,
+        )? {
             Ok(_) => Incidence::On,
             Err(margin) => Incidence::Off(margin),
         },
@@ -15506,11 +15515,11 @@ fn incidence_read_at<T: Decide>(
     name: &'static str,
     surface: &Surface<T>,
     ts: impl IntoIterator<Item = T>,
-    at: impl Fn(T) -> Point3<T>,
+    read: (impl Fn(T) -> Point3<T>, impl Fn(T, Point3<T>) -> T),
     slack: T,
     band: Band,
 ) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
-    let charged = charged_distance(surface, ts, at, slack, band);
+    let charged = charged_distance(surface, ts, read, slack, band);
     match geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
         .map_err(incidence_escalated)?
     {
@@ -15529,11 +15538,11 @@ fn incidence_read_at<T: Decide>(
 fn charged_distance<T: Decide>(
     surface: &Surface<T>,
     ts: impl IntoIterator<Item = T>,
-    at: impl Fn(T) -> Point3<T>,
+    (at, distance): (impl Fn(T) -> Point3<T>, impl Fn(T, Point3<T>) -> T),
     slack: T,
     band: Band,
 ) -> T {
-    let (farthest, reach) = farthest_at(surface, ts, at);
+    let (farthest, reach) = farthest_at(surface, ts, at, distance);
     // The distance is computed from coordinates rounded at the samples'
     // reach, after a move into the carrier's frame that rounded by
     // `slack` (`incidence::anchored`): together the rounding `c`. It is
@@ -15818,7 +15827,10 @@ mod incidence {
             "pcurve_point_chart_incident",
             &moved,
             super::sample_schedule((T::zero(), T::zero())),
-            |_| geom_core::Point3::origin(),
+            (
+                |_| geom_core::Point3::origin(),
+                |_, p| super::chart_distance(&moved, p),
+            ),
             slack,
             band,
         )?
@@ -15957,7 +15969,15 @@ mod incidence {
             "pcurve_line_chart_incident",
             surface,
             line_params(line, surface, span),
-            |t| carrier.eval(t),
+            (
+                |t| carrier.eval(t),
+                |t, p| match surface {
+                    Surface::Plane { .. } => {
+                        crate::implicit::residual_along(surface, carrier, t).abs()
+                    }
+                    _ => super::chart_distance(surface, p),
+                },
+            ),
             slack,
             band,
         )?

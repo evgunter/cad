@@ -947,6 +947,20 @@ impl<T: Real> Line<T> {
         self.height_and_distance(p).1
     }
 
+    /// **How far the line's point at `t` stands from `p`, by its two parts**:
+    /// `|(w × d) + d·(t − w·d)|` with `w = p − origin`, across the line and
+    /// along it, square to each other. Where `t` is `p`'s own projection the
+    /// part along the line cancels whatever width `d` has over a box, which
+    /// `|at(t) − p|` shows only where the box is narrow.
+    ///
+    /// The two are one length for a unit `d`, and `d` is unit to rounding
+    /// only.
+    #[must_use]
+    pub fn gap_by_parts(&self, t: T, p: Point3<T>) -> T {
+        let (w, d) = (p - self.origin, self.dir.get());
+        (w.cross(d) + d * (t - w.dot(d))).norm()
+    }
+
     /// **`p`'s height along the line**: `(p − origin)·dir / |dir|`,
     /// metres from `origin`, correct for any nonzero `dir`. Where `dir`
     /// is unit it is [`Self::param`]; it divides by `|dir|` where `param`
@@ -2045,24 +2059,6 @@ impl<T: SpanLocate> Curve3<T> {
     /// whatever its kind, where a curved span's chord midpoint is not.
     pub fn mid_point(&self, t0: T, t1: T) -> Point3<T> {
         self.eval(crate::mid_param(t0, t1))
-    }
-
-    /// **How far the curve's point at `t` stands from `p`**: what pins an
-    /// edge's end to its vertex.
-    ///
-    /// On a line it is read by its two parts, `(w × d) + d·(t − w·d)` with
-    /// `w = p − origin`: across the line, and along it. They are square to
-    /// each other, so the norm of their sum is the distance. A `t` taken from
-    /// `p`'s own projection has nothing along the line, and over a box this
-    /// form shows it, where the point and `p` differ by the direction's
-    /// width times `t`.
-    #[must_use]
-    pub fn gap_at(&self, t: T, p: Point3<T>) -> T {
-        let Some(line) = self.as_line() else {
-            return self.eval(t).distance(p);
-        };
-        let (w, d) = (p - line.origin, line.dir.get());
-        (w.cross(d) + d * (t - w.dot(d))).norm()
     }
 
     /// The first derivative `dP/dt` at parameter `t`.

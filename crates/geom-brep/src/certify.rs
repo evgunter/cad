@@ -4944,7 +4944,7 @@ pub struct EdgeLine<T: Real> {
 /// [`HELD_SHARE`] of the band's zero of the line, and the line over the edge
 /// within as much of each surface, at every parameter where the edge's
 /// certificate reads it (on a plane, at its two ends). The certificate reads
-/// the ends alike ([`geom::Curve3::gap_at`]): the interval runs between the
+/// the ends alike ([`read_end`]): the interval runs between the
 /// ends' own projections, so an end's gap is its distance across the line. A
 /// surface with no height in closed form (a spline, a spindle's sheet) can
 /// show no line to hold.
@@ -5288,24 +5288,66 @@ fn mapped_source<T: Decide>(
     )
 }
 
-/// **The pin of one end**, [`check_residual`]'s read with the residual
-/// held ([`Recorded`](crate::Recorded)): the carrier's distance from the
-/// vertex at that end, with how its zero was decided.
+/// **How far `carrier`'s point at `t` stands from the vertex it ends at**,
+/// decided under `name`, with the distance the decision was taken on: the
+/// one reading of an edge's end, which the certificate and `topo`'s row
+/// check both take.
+///
+/// A line's is asked in turn. The point at `t` against the vertex is first:
+/// a chord's end is its vertex as written, `p0 + (p1 − p0)`, and no other
+/// form shows that. Where it is not decided the distance is read by its two
+/// parts ([`geom::Line::gap_by_parts`]): the end of a line that the edge kept
+/// is its vertex's own projection, which only the parts show. The two are not
+/// met, since they are one length only for a direction exactly unit. The
+/// record holds one reading: what the second answers does not rest on the
+/// first.
+///
+/// # Errors
+///
+/// The first reading's escalation, where neither decides.
+pub fn read_end<T: Decide>(
+    name: &'static str,
+    (carrier, t): (&Curve3<T>, T),
+    vertex: Point3<T>,
+    band: Band,
+) -> Result<(T, Decided), Indeterminate> {
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
+    let line = carrier.as_line();
+    // any-climb: pin — a_kept_lines_end_is_read_by_its_parts_where_its_point_is_open
+    let read = climb(Answering::Any, 0..1 + usize::from(line.is_some()), |i| {
+        let gap = match line.filter(|_| i == 1) {
+            Some(line) => line.gap_by_parts(t, vertex),
+            None => carrier.eval(t).distance(vertex),
+        };
+        match decide_reported(name, Margin::of(gap), band) {
+            Ok(decided) => Rung::Answers((gap, decided)),
+            Err(cause) => Rung::kept(cause),
+        }
+    });
+    match read {
+        Climb::Answered { answer, .. } => Ok(answer),
+        Climb::Undecided(cause) => Err(cause),
+        Climb::Passed => unreachable!("each reading decides or is kept"),
+    }
+}
+
+/// **The pin of one end** ([`read_end`]), its residual held
+/// ([`Recorded`](crate::Recorded)) with how its zero was decided.
 fn end_residual<T: geom_core::Certifies>(
     name: &'static str,
-    check: CertCheck,
-    sample: u32,
-    residual: T,
+    (check, sample): (CertCheck, u32),
+    end: (&Curve3<T>, T),
+    vertex: Point3<T>,
     band: Band,
     max_residual: &mut T,
 ) -> Result<crate::Recorded<T>, CertifyError> {
-    *max_residual = max_residual.max(residual.abs());
-    let decided = residual_verdict(
-        check,
-        sample,
-        decide_reported(name, Margin::of(residual), band),
-    )?;
-    Ok(crate::Recorded::of(residual, &decided))
+    let read = read_end(name, end, vertex, band);
+    if let Ok((gap, _)) = read {
+        *max_residual = max_residual.max(gap);
+    }
+    let decided = residual_verdict(check, sample, read.map(|(_, decided)| decided))?;
+    let (gap, _) = read.unwrap_or_else(|_| unreachable!("a verdict of zero was read"));
+    Ok(crate::Recorded::of(gap, &decided))
 }
 
 fn check_residual<T: Decide>(
@@ -6454,17 +6496,17 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let ends = [
         end_residual(
             "carrier_endpoint_start",
-            CertCheck::EndpointStart,
-            0,
-            spec.carrier.gap_at(t0, start),
+            (CertCheck::EndpointStart, 0),
+            (&spec.carrier, t0),
+            start,
             band,
             &mut max_residual,
         )?,
         end_residual(
             "carrier_endpoint_end",
-            CertCheck::EndpointEnd,
-            CERT_SAMPLES - 1,
-            spec.carrier.gap_at(t1, end),
+            (CertCheck::EndpointEnd, CERT_SAMPLES - 1),
+            (&spec.carrier, t1),
+            end,
             band,
             &mut max_residual,
         )?,
@@ -7143,11 +7185,17 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         witness,
     } = &resolved
     {
+        let mid_at = geom::mid_param(t0, t1);
         check_residual(
             "witness_on_surface_1",
             CertCheck::WitnessSurfaceResidual { surface: *k1 },
             NOT_A_SAMPLE,
-            Margin::of(implicit_residual(surf1, *witness)),
+            Margin::of(crate::implicit::residual_beside(
+                surf1,
+                &spec.carrier,
+                mid_at,
+                *witness,
+            )),
             band,
             &mut max_residual,
         )?;
@@ -7155,7 +7203,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             "witness_on_surface_2",
             CertCheck::WitnessSurfaceResidual { surface: *k2 },
             NOT_A_SAMPLE,
-            Margin::of(implicit_residual(surf2, *witness)),
+            Margin::of(crate::implicit::residual_beside(
+                surf2,
+                &spec.carrier,
+                mid_at,
+                *witness,
+            )),
             band,
             &mut max_residual,
         )?;
@@ -7203,7 +7256,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 surface: *partner_key,
             },
             NOT_A_SAMPLE,
-            Margin::of(implicit_residual(partner, *witness)),
+            Margin::of(crate::implicit::residual_beside(
+                partner,
+                &spec.carrier,
+                geom::mid_param(t0, t1),
+                *witness,
+            )),
             band,
             &mut max_residual,
         )?;
@@ -8599,8 +8657,8 @@ mod tests {
         end: Point3<f64>,
     ) -> f64 {
         let (t0, t1) = (spec.param_start, spec.param_end);
-        let mut m = spec.carrier.gap_at(t0, start);
-        m = m.max(spec.carrier.gap_at(t1, end));
+        let mut m = spec.carrier.eval(t0).distance(start);
+        m = m.max(spec.carrier.eval(t1).distance(end));
         for i in 0..CERT_SAMPLES {
             let p = spec.carrier.eval(sample_param(t0, t1, i));
             m = m.max(implicit_residual(surface, p).abs());
@@ -8629,8 +8687,8 @@ mod tests {
         end: Point3<f64>,
     ) -> f64 {
         let (t0, t1) = (spec.param_start, spec.param_end);
-        let mut m = spec.carrier.gap_at(t0, start);
-        m = m.max(spec.carrier.gap_at(t1, end));
+        let mut m = spec.carrier.eval(t0).distance(start);
+        m = m.max(spec.carrier.eval(t1).distance(end));
         for i in 0..CERT_SAMPLES {
             let p = spec.carrier.eval(sample_param(t0, t1, i));
             let frac = schedule_fraction(i, CERT_SAMPLES).get();
@@ -8834,8 +8892,8 @@ mod tests {
         )
         .expect("the mapped line certifies")
         .certificate;
-        let mut mapped_legacy = mapped.carrier.gap_at(mapped.param_start, a);
-        mapped_legacy = mapped_legacy.max(mapped.carrier.gap_at(mapped.param_end, b));
+        let mut mapped_legacy = mapped.carrier.eval(mapped.param_start).distance(a);
+        mapped_legacy = mapped_legacy.max(mapped.carrier.eval(mapped.param_end).distance(b));
         let EdgeDescriptionSpec::Scaffold(mc) = mapped.description else {
             panic!("line_between describes a MappedCurve");
         };
