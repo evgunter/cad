@@ -31,4 +31,4 @@ They share both edges.
 A pair near two shared edges that nothing parts is asked near each edge alone
 (`injective::parted_at_one_edge`), where the edges share an end as well. A
 certificate near one edge says the cells meet on it alone, which is more than
-was asked. A pair at a lens is left to the pencil.
+was asked.

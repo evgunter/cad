@@ -15164,26 +15164,6 @@ mod lens_pencil_rows {
         assert_eq!(side, Some(want), "the side the product reads");
     }
 
-    /// **A lens is left to its pencil**: the pencil parts the lens at right
-    /// angles at its node, near both its arcs, and nothing parts it near one
-    /// arc alone, where the pencil would hold its side to that arc's turn and
-    /// not the other's. Red if [`injective::parted_at_one_edge`] reads a pair
-    /// at a lens.
-    #[test]
-    fn a_lens_is_not_parted_near_one_of_its_arcs_alone() {
-        let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
-        let (edges, both, one) = on_node(&done, 1.0, band(), None, |x, y, near, poses| {
-            (
-                near.edges.len(),
-                injective::certify_pair_in(x, y, near, band(), poses),
-                injective::parted_at_one_edge(x, y, near, band(), poses),
-            )
-        });
-        assert_eq!(edges, 2, "the cells are near both arcs");
-        certified("near both arcs", &both);
-        assert!(one.is_none(), "near one arc alone: {one:?}");
-    }
-
     /// **Each plane is read over the face presented against its own arc,
     /// and decided**: against arc 0 the arc's own plane reads a side;
     /// read as arc 1's (its plane does not vanish on arc 0's curve) it

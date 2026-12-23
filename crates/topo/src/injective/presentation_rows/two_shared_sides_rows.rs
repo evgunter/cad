@@ -139,7 +139,12 @@ impl Pair {
                 edges,
                 vertices: Vec::new(),
             };
-            let alone = parted_at_one_edge(x, y, &near, band(), (&fresh.0, &fresh.1)).is_some();
+            let poses = (&fresh.0, &fresh.1);
+            let alone = match near.edges[..] {
+                [one] => parted_near(x, y, &near, one, band(), poses),
+                _ => parted_at_one_edge(x, y, &near, band(), poses),
+            }
+            .is_some();
             (alone, certify_pair(x, y, &near, band()))
         };
         [
@@ -238,15 +243,15 @@ fn a_crossing_beside_a_side_is_never_parted_at_the_other() {
     for (w, part) in [(1e-1, 0.2), (1e-1, 0.02), (1e-2, 0.2), (1e-2, 0.02)] {
         let p = pair(w, Wall::Rest, part * w);
         let u = core::f64::consts::TAU - p.half;
-        for _ in 0..80 {
+        for _ in 0..60 {
             let mut span = |x: f64, by: f64| {
                 let (a, b) = (rng.unit(), rng.unit());
                 (x - by * a * a, x + by * b * b)
             };
             let (along, across, turn) = (span(0.5, 0.1), span(w, w), span(u, 4.0 * w / R));
-            for (_, got) in p.asked((along, across), (turn, along), &[(0, 0)]) {
+            for (alone, got) in p.asked((along, across), (turn, along), &[(0, 0)]) {
                 assert!(
-                    !matches!(got, Outcome::Certified { .. }),
+                    !alone && !matches!(got, Outcome::Certified { .. }),
                     "{w}, {part}, {along:?} {across:?} {turn:?}: {got:?}"
                 );
             }

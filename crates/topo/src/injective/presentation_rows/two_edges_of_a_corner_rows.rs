@@ -150,7 +150,12 @@ fn asked(
             vertices: vec![vertex(V)],
         };
         let fresh = (FacePoses::default(), FacePoses::default());
-        let alone = parted_at_one_edge(x, y, &near, band(), (&fresh.0, &fresh.1)).is_some();
+        let poses = (&fresh.0, &fresh.1);
+        let alone = match near.edges[..] {
+            [one] => parted_near(x, y, &near, one, band(), poses),
+            _ => parted_at_one_edge(x, y, &near, band(), poses),
+        }
+        .is_some();
         (alone, certify_pair(x, y, &near, band()))
     };
     [ask(&x, &y), ask(&y, &x)]
@@ -233,8 +238,11 @@ fn a_patch_run_past_its_shared_arc_is_never_parted_at_the_ruling() {
                 (r(at.0), r(at.1))
             };
             let (mine, theirs) = (about(over), about(over));
-            for (_, got) in asked((&past, mine), (&round, theirs), &[RULING]) {
-                assert!(!certified(&got), "{over}, {mine:?}, {theirs:?}: {got:?}");
+            for (alone, got) in asked((&past, mine), (&round, theirs), &[RULING]) {
+                assert!(
+                    !alone && !certified(&got),
+                    "{over}, {mine:?}, {theirs:?}: {got:?}"
+                );
             }
         }
     }
