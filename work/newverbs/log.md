@@ -122,3 +122,11 @@ Nothing dispatched.
   a wall of a letter is named by the piece of the string that the shaper
   reports for it; the lettering in lines and arcs is dropped for a font
   file of straight lines, so that there is one kind of font.
+- 2026-12-23 — **Threads: Ev's first answer (PR 10203).** Agreed: "M6" is
+  stored as a reference and never as a copy. Open again: whether real
+  threads can be afforded in an assembly with many screws, on which
+  whether a thread is a placed solid also waits; whether a screw is a
+  tool of its own or one way to state a path with a roll; and whether
+  fonts and thread tables share one mechanism for standard data. Both
+  designers are weighing it with the comment verbatim. The title drops
+  `[ev]` until the body is rewritten.
