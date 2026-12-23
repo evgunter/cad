@@ -47,14 +47,24 @@ It is the one place where the review found a box and its member to disagree.
 
 ## Closed
 
-`joined_to_ends` asks it of each step of a run, from one meeting to the next,
-where the two sit at the other span's two different ends: the one place where a
-run on the carrier can cross a gap. Along
-the span, the span's own middle is nearer the run's middle than the span's ends
-are to each other; over a gap it is across the circle.
+`run_joins` asks two things of each step of a run, from one meeting to the
+next: that the run lies on the other span's carrier, and that the other span
+goes from the one meeting to the other along it. Along it, the point of the
+other span halfway between the two is nearer the run's halfway point than they
+are to each other; where the span goes round the other way it is across the
+curve. An arc whose two ends the band cannot tell apart leaves no gap.
+
+`joined_to_ends` reads each end's run over all the meetings found and combines
+the joins after, so no pass reads a list that another has taken from.
+`stretches` then asks between the stretches' own edges.
 
 Asking instead whether the run's middle reads on the other span, as this row
 first had it, loses the short arcs that lie along the line: on one 10 to 20 ε
 long the middle is in the gap of both its ends.
 
-Row: `end_rule_rows::a_run_over_the_other_spans_gap_joins_nothing`.
+Rows, in `end_rule_rows`: `a_run_over_the_other_spans_gap_joins_nothing`,
+`a_run_from_the_runners_start_over_a_gap_joins_nothing`,
+`two_arcs_over_each_others_gaps_meet_three_times`,
+`a_run_over_a_gap_short_of_the_escalation_is_one_meeting`,
+`a_gap_is_read_over_a_box_and_an_open_one_joins_nothing` and, against a
+distance oracle, `each_stretch_about_a_gap_has_its_meeting`.

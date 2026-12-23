@@ -2,8 +2,10 @@
 id: a-short-segment-over-an-arcs-gap-refuses-in-one-order
 kind: issue
 title: A segment that spans an arc's narrow gap with an end on the arc either side refuses in one order: the far end takes the arc's stop into its own meeting
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+branch: boxfinish/a-joined-run-lies-on-the-other-span
 priority: P3
 cost: E
 ---
@@ -38,10 +40,9 @@ the segment's other end, and the walk steps only to meetings inside.
 Of 60,000 random draws near a tangent, 456 are of this kind. Each refuses in
 the same order on main, which answers one meeting in the other order.
 
-## Owed
+## Closed
 
-The walk's last step, from the last meeting joined to the span's other end, is
-asked for a gap as the others are. Where it holds one, the meeting at its edge
-stands for the stretch.
-
-**Closes when** the segment above reads two meetings in both orders.
+`stretches` asks for the halfway point between the stretches' own edges, the
+last meeting joined to one and the first joined to the next, and no longer
+between the two that stand for them. Row:
+`end_rule_rows::a_segment_with_an_end_either_side_of_a_gap_meets_twice`.
