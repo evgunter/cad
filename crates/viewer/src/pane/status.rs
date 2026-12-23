@@ -429,6 +429,12 @@ impl ViewerBehavior<'_> {
             *self.notation,
             &|lead| self.leaving_loses(lead.way()),
         );
+        // Under the status that shows the number it is about.
+        super::hold::block(ui, ("through a wall", node), |ui| {
+            if let Some(note) = self.session.through_a_wall(node) {
+                crate::widgets::message_toned(ui, note, &self.theme, frame::Tone::Advisory);
+            }
+        });
         if let Some(followed) = clicks.followed {
             self.ops.push(SessionOp::Follow(followed));
         }

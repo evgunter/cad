@@ -127,10 +127,13 @@ impl core::fmt::Display for MeasureUnsupported {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "`{}` has no closed form for {} against {} — the v1 vocabulary is the pair table \
-             in `eval::measure`, and the general pair belongs to the clearance machinery, \
-             not to a degraded version of one of these arms",
-            self.verb, self.a, self.b
+            "`{}` cannot be measured between {} and {}. {}",
+            self.verb,
+            self.a,
+            self.b,
+            crate::sentence::Recourse(
+                "measure another pair, or require a clearance between two faces"
+            )
         )
     }
 }

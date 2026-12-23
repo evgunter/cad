@@ -253,6 +253,9 @@ impl SlotValue {
     /// `Count` dimension that no `i64` holds, which the same cast would
     /// otherwise saturate to `i64::MAX` or `i64::MIN`.
     ///
+    /// [`DimensionError::CountNotWhole`] for one with a fraction, which
+    /// the cast would cut off.
+    ///
     /// The continuous arm refuses nothing here: its value reaches
     /// `Formula::literal` intact and is refused there, which is the
     /// arrangement this arm is being brought into line with rather
@@ -262,10 +265,13 @@ impl SlotValue {
             if !value.is_finite() {
                 return Err(DimensionError::NonFiniteLiteral);
             }
-            // `as` truncates toward zero, and saturates only outside
+            // `as` is exact for a whole number inside
             // `[i64::MIN, -i64::MIN)`, whose ends are both exact doubles.
             if !(-COUNT_BOUND..COUNT_BOUND).contains(&value) {
                 return Err(DimensionError::CountOutOfRange);
+            }
+            if value.fract() != 0.0 {
+                return Err(DimensionError::CountNotWhole);
             }
             Ok(Self::Count(value as i64))
         } else {
@@ -1929,6 +1935,20 @@ pub fn field_edit(text: &str) -> FieldEdit {
     match trimmed.parse::<f64>() {
         Ok(number) => FieldEdit::Number(number),
         Err(_) => FieldEdit::Expression(trimmed.to_owned()),
+    }
+}
+
+/// **What refuses `text`, where it is a number alone, as a value of
+/// `dimension`**: a count is whole, finite and in range
+/// ([`SlotValue::of`]). `None` for a number it takes, and for any other
+/// text, which is the expression door's to answer.
+pub(crate) fn number_fault(
+    dimension: Dimension,
+    text: &str,
+) -> Option<pncad::document::DimensionError> {
+    match field_edit(text) {
+        FieldEdit::Number(number) => SlotValue::of(dimension, number).err(),
+        FieldEdit::Expression(_) | FieldEdit::Empty => None,
     }
 }
 

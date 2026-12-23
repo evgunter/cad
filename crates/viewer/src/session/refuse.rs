@@ -1073,10 +1073,11 @@ impl Refusal {
 
     /// **Whether what was refused is the typed text itself**, so that
     /// its field keeps it and says why under it: text that did not parse
-    /// ([`Self::parse_error`]), or that reads as another kind of value
-    /// than its slot's.
+    /// ([`Self::parse_error`]), that reads as another kind of value than
+    /// its slot's, or that is a number no count is.
     pub fn keeps_text(&self) -> bool {
         self.parse_error().is_some()
+            || matches!(self, Self::Dimension(_))
             || matches!(
                 self,
                 Self::Edit(error)

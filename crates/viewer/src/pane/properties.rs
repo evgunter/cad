@@ -577,7 +577,6 @@ impl ViewerBehavior<'_> {
                 value_gesture(ValueGestureName::Variable(var)),
                 variable_doors(var),
                 self.ops,
-                self.notices,
             );
             if let Some(dimension) = pickers.dimension {
                 self.dimension_picker_ui(ui, var, dimension);
@@ -1472,7 +1471,6 @@ impl ViewerBehavior<'_> {
             }),
             slot_doors(node, row.slot),
             self.ops,
-            self.notices,
         );
         // Escape at a field holding refused text gives it back the
         // value the document holds: in the field, or with nothing
@@ -1697,6 +1695,9 @@ impl ViewerBehavior<'_> {
     pub(crate) fn slot_notes_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
         let refused = (self.drafts.expr_target == Some((node, row.slot)))
             .then(|| {
+                if let Some(fault) = props::number_fault(row.dimension, &self.drafts.expr_text) {
+                    return Some(format!("{fault}. Escape puts back the value held"));
+                }
                 match crate::session::parse_text(
                     self.session.committed_doc(),
                     &self.drafts.expr_text,
@@ -3711,7 +3712,6 @@ mod layout_tests {
         };
         let draw = |ui: &mut egui::Ui| {
             let mut ops = Vec::new();
-            let mut notices = Vec::new();
             ui.horizontal(|ui| {
                 super::value_field_ops(
                     ui,
@@ -3723,7 +3723,6 @@ mod layout_tests {
                     }),
                     super::slot_doors(pncad::document::RecipeNodeId::new(0, 1), SlotId::Distance),
                     &mut ops,
-                    &mut notices,
                 );
             });
         };

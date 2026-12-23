@@ -156,6 +156,8 @@ mod leaving_review;
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
 mod mate_kinds;
+#[path = "measure_faces.rs"]
+mod measure_faces;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
 #[path = "named_press.rs"]

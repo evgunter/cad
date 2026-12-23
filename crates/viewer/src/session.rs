@@ -640,6 +640,9 @@ pub struct DocSession {
         (VarId, Option<RecipeNodeId>),
         Option<crate::frame::RepointButton>,
     >,
+    /// **What the assertion tool's two faces read** ([`DocSession::pair_reads`]),
+    /// kept per moment and pair: the panel asks every frame.
+    pairs: crate::generation::RunMemo<combine::FacePair, Option<combine::PairRead>>,
     /// **The door's judgement of the placement editor's last bundle**
     /// ([`DocSession::bundle_judgement`]), kept per generation and op:
     /// the panel, the picture and the op's own landing ask it of one
@@ -1444,6 +1447,7 @@ impl DocSession {
             moved: crate::generation::GenerationMemo::default(),
             priced: std::sync::Mutex::new(None),
             repoints: crate::generation::RunMemo::default(),
+            pairs: crate::generation::RunMemo::default(),
             bundles: crate::generation::GenerationMemo::default(),
             combines: crate::generation::GenerationMemo::default(),
             proposals: crate::generation::GenerationMemo::default(),
@@ -2188,6 +2192,63 @@ impl DocSession {
         self.repoints.get_or(self.moment(), &(source, onto), || {
             crate::frame::repoint_button(self.committed_doc(), source, onto, self.tol)
         })
+    }
+
+    /// **What a gap and a distance read over the two faces `tool`
+    /// holds**, off the run landed ([`combine::PairRead`]): what greys the
+    /// assertion form's choices and withholds its commit
+    /// ([`combine::AssertionTool::unmeasured`]).
+    pub fn pair_reads(&self, tool: &combine::AssertionTool) -> combine::PairReads {
+        let doc = self.committed_doc();
+        let Some(pair) = tool.faces(doc) else {
+            return combine::PairReads::Unasked;
+        };
+        let Some(eval) = self.current().and(self.evaluation()) else {
+            return combine::PairReads::Waits(Waits::Run);
+        };
+        self.pairs
+            .get_or(self.moment(), &pair, || {
+                combine::PairRead::of(doc, eval, &pair, self.tol)
+            })
+            .map_or(combine::PairReads::Unasked, combine::PairReads::Read)
+    }
+
+    /// **What a requirement or a measure is told where its negative gap is
+    /// read** ([`combine::THROUGH_A_WALL`]): `node` a gap's measure, or a
+    /// broken requirement of one, over the two sides of a wall. `None` for
+    /// any other node, and while the run landed is of an earlier document.
+    pub fn through_a_wall(&self, node: RecipeNodeId) -> Option<&'static str> {
+        let doc = self.committed_doc();
+        let eval = self.current().and(self.evaluation())?;
+        let measure = match doc.node(node)? {
+            Node::Measure { .. } => node,
+            Node::Assertion(pncad::document::Claim::Value { value, .. }) => {
+                let ValuePayload::Assertion(verdict) = &eval.value(node)?.payload else {
+                    return None;
+                };
+                if verdict.holds() != Some(false) {
+                    return None;
+                }
+                doc.defined_by(*value)?.0
+            }
+            _ => return None,
+        };
+        let Some(Node::Measure {
+            primitive: pncad::document::MeasurePrimitive::Gap { outer, inner },
+        }) = doc.node(measure)
+        else {
+            return None;
+        };
+        let face = |var: VarId| {
+            let select = doc.selection(var)?;
+            let body = doc.selected_body(select);
+            let [name] = &select.names[..] else {
+                return None;
+            };
+            (!body.is_indexed()).then(|| (body.read, name.clone()))
+        };
+        let pair = [face(*outer)?, face(*inner)?];
+        combine::through_a_wall(eval, &pair, self.tol).then_some(combine::THROUGH_A_WALL)
     }
 
     /// The generation of the result currently on screen — what a
@@ -3649,6 +3710,10 @@ impl DocSession {
     }
 
     fn set_slot_expression(&mut self, node: RecipeNodeId, slot: SlotId, text: &str) -> OpOutcome {
+        let dimension = props::slot_dimension(self.committed_doc(), node, slot);
+        if let Some(fault) = props::number_fault(dimension, text) {
+            return OpOutcome::refused(Refusal::Dimension(fault));
+        }
         let expr = match parse_text(self.committed_doc(), text) {
             Ok(expr) => expr,
             Err(refusal) => return OpOutcome::refused(refusal.into()),
@@ -3749,6 +3814,13 @@ impl DocSession {
     /// cannot have got past the field's guard as anything but a
     /// deliberate re-type.
     fn set_variable_text(&mut self, var: VarId, text: &str) -> OpOutcome {
+        let held = self.committed_doc().var(var).map(|held| held.kind());
+        if let Some(fault) = held
+            .and_then(|kind| kind.dimension())
+            .and_then(|dimension| props::number_fault(dimension, text))
+        {
+            return OpOutcome::refused(Refusal::Dimension(fault));
+        }
         let expr = match parse_text(self.committed_doc(), text) {
             Ok(expr) => expr,
             Err(refusal) => return OpOutcome::refused(refusal.into()),
@@ -9066,6 +9138,7 @@ impl core::fmt::Debug for DocSession {
             moved: _,
             priced: _,
             repoints: _,
+            pairs: _,
             bundles: _,
             combines: _,
             proposals: _,

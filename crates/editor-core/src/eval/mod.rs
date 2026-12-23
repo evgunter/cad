@@ -48,7 +48,7 @@ pub(crate) use wire::projected_table;
 pub(crate) use wire::{DECISION_WORDS, EVAL_DIRECTION_NORM};
 
 pub(crate) use wire::unit as unit_direction;
-pub(crate) use wire::{View, reference_body_in, resolve_name};
+pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
 
 pub use anchor::{CanonicalSegment, LoopAnchor, ProfileNaming, ProfilePieces, ProfileValue};
 pub(crate) use anchor::{derive_naming, validated_naming};
@@ -3689,15 +3689,16 @@ impl crate::spoken::Say for NodeErrorKind {
                 )
             }
             Self::MeasureUnsupported(refusal) => write!(f, "{refusal}"),
+            // The predicate is routing, and rides `Debug`.
             Self::MeasureNotParallel {
                 verb,
                 a,
                 b,
-                predicate,
+                predicate: _,
             } => write!(
                 f,
-                "`{verb}` of {a} against {b} needs them parallel, and {predicate} decided they \
-                 are not — this pair IS in the v1 table, so the tilt is what to fix"
+                "`{verb}` of {a} against {b} needs them parallel, and they are not. {}",
+                crate::sentence::Recourse("take the tilt out, or measure two that are parallel")
             ),
             Self::MeasureNonFinite { source } => say!(
                 f,

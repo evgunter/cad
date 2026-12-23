@@ -110,7 +110,7 @@ fn measures(half: f64, theta: f64) -> Result<f64, String> {
         },
         _ => Err(ev
             .node_error(measure)
-            .map_or_else(|| "not evaluated".to_owned(), |e| e.kind.to_string())),
+            .map_or_else(|| "not evaluated".to_owned(), |e| format!("{:?}", e.kind))),
     }
 }
 
