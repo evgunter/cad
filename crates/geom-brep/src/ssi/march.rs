@@ -146,12 +146,11 @@
 //!   The slab is the caller's box, not geometry
 //!   (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
 
-use geom_core::k_stats::Magnitude;
 use geom_core::linalg::svd::Svd;
 use geom_core::{Band, Margin, Point3, Real, Sign, Vec3};
 
-use crate::dihedral::{decide, decide_magnitude_reported, decide_positive};
-use crate::recourse::{Classified, Refused, RefusedArm};
+use crate::dihedral::{decide, decide_positive};
+use crate::recourse::{Refused, RefusedArm};
 
 use super::exhaust::UvRect;
 use super::section::{BandVerdict, band_verdict};
@@ -358,8 +357,9 @@ impl MarchTol {
     }
 
     /// The residual `residual` a settle stopped at with `stop`, read on
-    /// the band (`ssi_settle_residual`): within ε it is a Zero that does
-    /// not pass (a tolerance decoupled below the band's), within K·ε
+    /// the band as the margin `−residual`, how far the state falls short
+    /// of the locus (`ssi_settle_residual`): within ε it is a Zero that
+    /// does not pass (a tolerance decoupled below the band's), within K·ε
     /// undecided, past it sign-certain. A residual that is not a number
     /// is undecided, poisoned.
     pub(crate) fn unsettled(self, residual: f64, stop: SettleStop) -> Unsettled {
@@ -368,17 +368,10 @@ impl MarchTol {
         } else {
             residual
         };
-        let verdict =
-            match decide_magnitude_reported("ssi_settle_residual", Margin::of(read), self.band) {
-                Ok((Magnitude::Zero, margin)) => BandVerdict::Refused(Refused::Zero(Classified {
-                    margin,
-                    band: self.band,
-                })),
-                Ok((Magnitude::Positive, margin)) => {
-                    BandVerdict::Refused(Refused::Negative { margin })
-                }
-                Err(cause) => BandVerdict::Undecided(cause),
-            };
+        let verdict = band_verdict("ssi_settle_residual", Margin::of(-read), self.band).expect(
+            "a residual is never below zero, and one that is not a number is undecided, so its \
+             negation never passes positive",
+        );
         Unsettled {
             residual,
             stop,
@@ -3102,6 +3095,48 @@ pub(crate) mod tests {
             message.contains("its settle stalled at a residual of 3"),
             "the refusal names its stop and value: {message}"
         );
+    }
+
+    /// **A residual is read on the band as how far it falls short.** At
+    /// a tolerance decoupled below the band's, a residual of 0.5ε is not
+    /// kept and reads Zero; 3ε, within K·ε, reads undecided; 20ε, past
+    /// it, reads sign-certain with the margin −20ε; a residual that is
+    /// not a number reads undecided, poisoned. Red under
+    /// `settle-certain-in-band` (3ε read sign-certain).
+    #[test]
+    fn a_residual_reads_on_the_band_as_its_shortfall() {
+        use crate::recourse::Refused;
+        use geom_core::MarginDiag;
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let e = band.zero();
+        let tol = MarchTol::decoupled(0.1 * e, band).unwrap();
+        let read = |r: f64| *tol.unsettled(r, SettleStop::Stall).verdict;
+        assert!(
+            matches!(read(0.5 * e), BandVerdict::Refused(Refused::Zero(_))),
+            "within eps: Zero, {:?}",
+            read(0.5 * e)
+        );
+        assert!(
+            matches!(read(3.0 * e), BandVerdict::Undecided(_)),
+            "within K eps: undecided, {:?}",
+            read(3.0 * e)
+        );
+        match read(20.0 * e) {
+            BandVerdict::Refused(Refused::Negative { margin }) => {
+                assert_eq!(
+                    margin,
+                    MarginDiag::value(-20.0 * e),
+                    "the margin is −20 eps"
+                );
+            }
+            other => panic!("past K eps: sign-certain, {other:?}"),
+        }
+        match read(f64::NAN) {
+            BandVerdict::Undecided(cause) => {
+                assert!(cause.margin.is_invalid(), "poisoned: {cause:?}");
+            }
+            other => panic!("not a number: undecided, {other:?}"),
+        }
     }
 
     /// **The keep stands at ε, not past it.** Iterates read 3ε, 1.05ε,
