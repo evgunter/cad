@@ -2651,14 +2651,13 @@ fn one_key<T: Decide>(
 /// Exact-bit equality of two scalars' own numbers: both
 /// points, equal, finite (the C6 comparator, so NaN never equals and a non-point enclosure never
 /// verifies; both are the conservative direction, a typed divergence).
-/// Read by [`geom_core::SpanLocate::point_value`], the number the build
-/// computed with: over a box, the ends of a moving value enclose its
+/// Read by [`geom_core::SpanLocate::same_structure`], the numbers the
+/// build computed with: over a box, the ends of a moving value enclose its
 /// real, and two reals' equal ends are no one number.
 // sole-bounds: selection — two descriptions' bit-identity: an exact-f64 structure read, which
 // is locally constant by construction
 fn exact_pair<T: Bounds>(a: T, b: T) -> bool {
-    a.point_value()
-        .is_some_and(|x| x.is_finite() && b.point_value() == Some(x))
+    a.same_structure(b) && a.point_value().is_some_and(f64::is_finite)
 }
 
 /// Bit-identity of two surface DESCRIPTIONS, read structurally: the

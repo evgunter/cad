@@ -638,8 +638,15 @@ pub trait Real:
     /// enclosure. It is [`Real::told_reading`]'s comparison at a scalar
     /// whose reading is its own number; [`crate::Sym`] reads its own
     /// number here and not its ends, since two values computed two ways
-    /// can have one pair of ends. [`Real::same_value`] asks more: the
-    /// same bits, or the same decoration, for a certificate to be read.
+    /// can have one pair of ends.
+    ///
+    /// Three neighbours ask other questions.
+    /// [`crate::SpanLocate::same_structure`] asks for one real, so two
+    /// equal enclosures wider than a point are not one there, and here a
+    /// wide one is itself. [`crate::bit_identity::eq_bits`] asks for one
+    /// description, which at `Sym` is one node, and has no answer at a
+    /// dual. [`Real::same_value`] asks whether a certificate may be read
+    /// in place of its derivation, and is always `false` at `Sym`.
     fn same_number(self, other: Self) -> bool {
         self.told_reading() == other.told_reading()
     }

@@ -2496,8 +2496,8 @@ fn rederive_polygons<T: geom_core::Certifies>(
 /// A planar face bounded by lines, as its loops' closure polygons
 /// (`[geom-brep.face-anchored.closed]`): each edge's vertex point, then
 /// its carrier's traversal ends, in traversal order, a point equal to the
-/// one before it kept once, lifted through `lane`; `None` for any other
-/// face. Its polygons are the segments and carriers the fan route sums,
+/// one before it (its number as computed, and lifted) kept once, lifted
+/// through `lane`; `None` for any other face. Its polygons are the segments and carriers the fan route sums,
 /// so the two routes read one boundary.
 fn vertex_rings<T: geom_core::Certifies>(
     surface: &Surface<T>,
@@ -2517,15 +2517,20 @@ fn vertex_rings<T: geom_core::Certifies>(
         let x = x.ends()?;
         Some((x.lo().to_bits(), x.hi().to_bits()))
     };
-    let same = |a: Point3<Interval>, b: Point3<Interval>| {
+    // The lift reads a value's ends, which two values computed two ways
+    // may share, so a point is another's copy only where both agree.
+    let same = |a: Point3<T>, b: Point3<T>| {
         [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
             .into_iter()
-            .all(|(a, b)| bits(a).is_some() && bits(a) == bits(b))
+            .all(|(a, b)| {
+                let at = bits(lane.lift(a));
+                a.same_number(b) && at.is_some() && at == bits(lane.lift(b))
+            })
     };
     loops
         .iter()
         .map(|(edges, _)| {
-            let mut ring: Vec<Point3<Interval>> = Vec::with_capacity(3 * edges.len());
+            let mut ring: Vec<Point3<T>> = Vec::with_capacity(3 * edges.len());
             for e in edges {
                 // The closure path's first three points: the start
                 // vertex, then the carrier's traversal ends; its end
@@ -2534,7 +2539,7 @@ fn vertex_rings<T: geom_core::Certifies>(
                     e.closure_path().ok_or(MassPropsError::Corrupt {
                         what: "a loop's edges state no vertex points",
                     })?;
-                for p in [vertex, c_start, c_end].map(lift) {
+                for p in [vertex, c_start, c_end] {
                     if ring.last().is_none_or(|&q| !same(p, q)) {
                         ring.push(p);
                     }
@@ -2548,7 +2553,7 @@ fn vertex_rings<T: geom_core::Certifies>(
             {
                 ring.pop();
             }
-            Ok(ring)
+            Ok(ring.into_iter().map(lift).collect())
         })
         .collect::<Result<_, _>>()
         .map(Some)

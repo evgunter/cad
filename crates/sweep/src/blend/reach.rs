@@ -3602,17 +3602,21 @@ fn same_sheet<T: Bounds>(a: &Stretch<T>, b: &Stretch<T>) -> bool {
     matches!((a.sheet, b.sheet), (Some(x), Some(y)) if same_frame(x, y))
 }
 
-/// Whether two sheet frames are one and the same, bit for bit.
+/// Whether two sheet frames are one and the same, bit for bit: the ends
+/// of each coordinate and the number it was computed as
+/// ([`geom_core::Real::same_number`]).
 // sole-bounds: selection — bit-equality of two sheet frames, which selects whether one band's sheet
 // bounds may be read on the other's sheet rectangles. Unequal bits only drop a clearing term — the
 // cell is then read in space — so the selection moves cost, never what a margin encloses
 fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
-    let bits = |geom::Line { origin: o, dir: a }: geom::Line<T>| {
+    let data = |geom::Line { origin: o, dir: a }: geom::Line<T>| {
         [o.x, o.y, o.z, a.get().x, a.get().y, a.get().z]
-            .map(|v| v.ends().map(|v| (v.lo().to_bits(), v.hi().to_bits())))
     };
-    let own = bits(x);
-    own.iter().all(Option::is_some) && own == bits(y)
+    let bits = |v: T| v.ends().map(|v| (v.lo().to_bits(), v.hi().to_bits()));
+    data(x)
+        .into_iter()
+        .zip(data(y))
+        .all(|(a, b)| a.same_number(b) && bits(a).is_some_and(|a| bits(b) == Some(a)))
 }
 
 /// **One surface against one reach**, in the meridian sheet and in
@@ -4861,5 +4865,35 @@ mod tests {
             sections, junctions,
             "the sections are the two-pair junctions"
         );
+    }
+}
+
+#[cfg(test)]
+mod same_frame_rows {
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Interval, Point3, Real as _, Sym, UnitVec3};
+
+    use super::same_frame;
+
+    /// **Two sheets through points computed two ways are two frames**,
+    /// though their ends agree over a box, so neither band's sheet bounds
+    /// are read in the other's sheet; a frame is itself. Red where the
+    /// ends alone are compared.
+    #[test]
+    fn frames_that_share_their_ends_are_told_apart() {
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let (same, _) = with_session(budget, || {
+            let over = Interval::from_bounds(1.0, 2.0);
+            let x = Sym::param_over(ParamSymbol::new(0x5a_e0), over, 1.0, 2.0);
+            let frame = |u| geom::Line {
+                origin: Point3::new(u, Sym::zero(), Sym::zero()),
+                dir: UnitVec3::exact_z(),
+            };
+            [x, (x + x) - x].map(|u| same_frame(frame(x), frame(u)))
+        });
+        assert_eq!(same, [true, false]);
     }
 }

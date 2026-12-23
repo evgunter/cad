@@ -155,6 +155,23 @@ fn a_value_with_an_undefined_member_refuses_every_certified_read() {
     });
 }
 
+/// **Two values computed two ways are two numbers, whatever their ends.**
+/// `x` and `(x + x) − x` over `[1, 2]` have one pair of ends, their
+/// expression's, and different intervals: each is itself and neither is
+/// the other. Red where the identity is read off the ends.
+#[test]
+fn values_with_one_pair_of_ends_are_told_apart_by_their_numbers() {
+    session(|| {
+        let x = bound("ends_n", 1.0, 2.0);
+        let again = (x + x) - x;
+        assert_eq!(certified_reads(x), certified_reads(again));
+        assert!(x.same_number(x) && again.same_number(again));
+        assert!(!x.same_number(again) && !again.same_number(x));
+        // One real is asked of a point alone, so neither is itself there.
+        assert!(!x.same_structure(x));
+    });
+}
+
 /// **Poison and boundedness agree with the ends.** Over `x` in `[0, 1]`:
 /// `1/(x − x/2 + ¼)` divides by an interval that holds zero, where its
 /// expression's does not, so its number is not bounded and its ends are;
