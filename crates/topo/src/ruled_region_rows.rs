@@ -2452,7 +2452,10 @@ fn a_point_near_a_cones_splined_edge_is_read_by_its_distance_from_it() {
                                 region.contains(p, band),
                                 Err(RegionRefusal::Escalated(diag)) if diag
                                     .predicate
-                                    .is_some_and(|row| row.starts_with("bool_ruled_region_spline_"))
+                                    .is_some_and(|row| [
+                                        RuledRegionRead::SplineEnd, RuledRegionRead::SplineClear, RuledRegionRead::SplineOn,
+                                        RuledRegionRead::SplineLeaf, RuledRegionRead::SplineNappe,
+                                    ].iter().any(|r| r.key() == row))
                             ),
                             "{band:?}: in band at {p:?}: {:?}",
                             region.contains(p, band)
