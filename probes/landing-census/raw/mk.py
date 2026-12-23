@@ -145,8 +145,8 @@ for t,c,rf,why in [('a_finished_revolved_body_moved_rigidly_stays_finished::a_fi
     rows.append(['b',c,'slow set','sweep::all '+t,'default',H1,rf,'','never reached by the tip probes; '+why])
 rows.append(['a','','slow set','sweep::all a_sheath_grafted_on_its_blade::a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim','default',H1,'text only','','red on main nightly 206ab86912'])
 _h={r[3] for r in rows}
-for m in re.finditer(r'^\s+TIMEOUT \[\s*[\d.]+s\] \([ \d/]+\) (\S+ \S+)$',open('logs/p_h1.txt',errors='replace').read(),re.M):
-    if m[1] not in _h: _h.add(m[1]); rows.append(['t','UNTRACED','slow set',m[1],'default',H1,'no verdict in 900 s','','green on main' if f.main.get(m[1]+'|default') else 'not among the times read from main nightlies'])
+for _z in re.finditer(r'^\s+TIMEOUT \[\s*[\d.]+s\] \([ \d/]+\) (\S+ \S+)$',open('logs/hosted_h1.txt',errors='replace').read(),re.M):
+    if _z[1] not in _h: _h.add(_z[1]); rows.append(['t','UNTRACED','slow set',_z[1],'default',H1,'no verdict in 900 s','','green on main' if f.main.get(_z[1]+'|default') else 'not among the times read from main nightlies'])
 K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
 for r in rows:
     if 'a_thin_lemons_lune_and_half' in r[3]: r[4]='default/1e-6'; r[5]+='; '+K94
