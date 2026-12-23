@@ -504,6 +504,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // Tier 3's tied vertex, which every door's finish reads.
         "tied_vertex_ray" => "whether two edges leave a vertex along one direction",
         "tied_vertex_sense" => "whether two edges along one line leave a vertex the same way",
+        crate::solid_contain::POINT_READ => {
+            "which side of a solid's boundary a point clear of it lies on"
+        }
         crate::side_reader::SIDE => "which side of a selection of faces lies outside every face",
         "bool_overlap_cut_order" => "where along an edge its meetings with a face's boundary lie",
         "bool_overlap_senses" => "whether two faces on one carrier face one way",
@@ -717,6 +720,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_sphere_trim_period"
         | "bool_sphere_trim_pole_end"
         | "bool_sphere_trim_pole_interior"
+        | "bool_sphere_region_read"
+        | "bool_torus_region_read"
+        | "bool_ruled_region_read"
         | "bool_sphere_region_arm"
         | "bool_sphere_region_component"
         | "bool_sphere_region_at"
@@ -762,6 +768,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_ruled_region_edge"
         | "bool_ray_cone_nappe"
         | "bool_cone_partial_reach"
+        | "point_in_loop_read"
+        | "point_in_arc_loop_read"
         | "point_in_loop_segment"
         | "point_in_loop_boundary"
         | "point_in_loop_side"

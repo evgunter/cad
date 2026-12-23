@@ -1971,6 +1971,7 @@ fn one_stretch<T: Decide>(_every: &Every<'_, T>, k: &dyn Conic<T>, den: T, band:
     let room = den.powi(2) / (two * k.curvature_hi()) - (e + two * e / den.abs());
     first_road(Sign::Positive, || {
         geom_core::k_stats::prove(EdgePairPose::FoundOne, Margin::of(room))
+            .map_err(geom_core::Escalation::erased)
     })
 }
 
@@ -2041,6 +2042,7 @@ impl<T: Decide> Slant<T> {
                 Margin::of(self.gap(j.tb) + run),
                 band,
             )
+            .map_err(geom_core::Escalation::erased)
         })
     }
 
