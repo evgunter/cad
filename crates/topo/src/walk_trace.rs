@@ -348,3 +348,37 @@ pub(crate) fn count(name: &'static str) {
         }
     });
 }
+
+/// Probe: whether each cell pair's shape is written.
+pub(crate) fn shapes() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("RW_SHAPE").is_some())
+}
+
+/// Probe: one cell pair's shape.
+pub(crate) fn shape(line: &str) {
+    let id = OPEN.with(|o| o.borrow().last().map_or(0, |a| a.id));
+    put(&format!("SHAPE\t{id}\t{line}"));
+}
+
+/// Probe: the bend past which the axis is chosen by it.
+pub(crate) fn axis_rule() -> Option<f64> {
+    static BY: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    *BY.get_or_init(|| std::env::var("RW_AXIS").ok()?.parse().ok())
+}
+
+thread_local! {
+    static WHY: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// Probe: how the last certificate ended.
+pub(crate) fn say_why(why: impl FnOnce() -> String) {
+    if shapes() {
+        WHY.with(|w| *w.borrow_mut() = why());
+    }
+}
+
+/// Probe: that, once.
+pub(crate) fn why() -> String {
+    WHY.with(|w| core::mem::take(&mut *w.borrow_mut()))
+}

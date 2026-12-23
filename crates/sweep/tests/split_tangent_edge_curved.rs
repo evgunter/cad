@@ -494,6 +494,9 @@ fn a_near_graze_of_a_cylinder_never_answers_wrongly() {
             };
             for s in [1.0, -1.0] {
                 let label = format!("δ = {d:e}, inside = {inside}, s = {s}");
+                if std::env::var("NG").is_ok_and(|only| !label.contains(&only)) {
+                    continue;
+                }
                 let at = std::time::Instant::now();
                 let res = split(&disc, &plane((0.0, off), (0.0, s)), Tol::witness());
                 eprintln!(
