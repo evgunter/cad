@@ -3937,3 +3937,4 @@ Times in this entry are clock readings where given. The first three items happen
   - Taken: m1, m2, m3, m5, m6 and seven style items. No change: m4 (that wall's clean spans are the filed issue), s4, the NOTEs. My adjudication is not blind.
   - The fix list is `briefs/spline-tube-fix-list.md` on `oneround/briefs`. It is tests and text, so I read the delta myself; then the row, then the merge into PR 7948's branch.
   - The review's red fuzz seed is main's window-oracle class; added to that row.
+- 2026-12-23 03:08Z — PR 7948's gate at `1b154ccd05` has finished: every job is green, the tour's walk at 1e-12 included, but the slow set's one roster row, which is main's, explained on the PR, and declared on main since. `gate ok` is red for that row alone and clears with the next merge of main, taken once PRs 9767 and 9842 and the gathered tie are in.
