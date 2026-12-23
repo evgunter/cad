@@ -1003,6 +1003,35 @@ impl<'a> Resolver<'a> {
             })
     }
 
+    /// The 3-D curve an `EDGE_CURVE`'s curve reference states: the
+    /// `curve_3d` of a `SURFACE_CURVE` or one of its two subtypes (Open
+    /// CASCADE's default dialect), and any other reference itself.
+    ///
+    /// The record's associated geometry (the curve again, as a pcurve
+    /// on each surface) and its `master_representation` are not read.
+    /// The importer mints its own pcurves and certifies the 3-D curve on
+    /// the edge's two faces, so a file whose 3-D curve is off its
+    /// surfaces refuses there, whatever its pcurves say.
+    fn edge_curve_3d(&self, from: u64, id: u64) -> Result<u64, StepImportError> {
+        let instance = self.instance(from, id)?;
+        let [(kw, args)] = instance.records.as_slice() else {
+            return Ok(id);
+        };
+        if !matches!(
+            kw.as_str(),
+            "SURFACE_CURVE" | "SEAM_CURVE" | "INTERSECTION_CURVE"
+        ) {
+            return Ok(id);
+        }
+        let expected = "SURFACE_CURVE(name, #curve_3d, (associated_geometry), \
+                        master_representation), or its SEAM_CURVE or \
+                        INTERSECTION_CURVE subtype";
+        let [_, curve_3d, _, _] = args.as_slice() else {
+            return Err(StepImportError::MalformedRecord { id, expected });
+        };
+        as_ref(id, curve_3d, expected)
+    }
+
     /// An `EDGE_CURVE`'s (or curve set's) curve reference → the kernel
     /// carrier, exact. Covers the writer's four printers — `LINE`,
     /// `CIRCLE`, `ELLIPSE`, `B_SPLINE_CURVE_WITH_KNOTS` (simple
@@ -2047,7 +2076,7 @@ impl<'a> Resolver<'a> {
         };
         let p_start = resolve_point(start)?;
         let p_end = resolve_point(end)?;
-        let curve_id = as_ref(id, curve_ref, expected)?;
+        let curve_id = self.edge_curve_3d(id, as_ref(id, curve_ref, expected)?)?;
         let carrier = self.curve(id, curve_id)?;
         let (t0, t1) = geometry::endpoint_params(id, &carrier, p_start, p_end, start == end)?;
         // A carrier promoted from a spline that covers part of its
