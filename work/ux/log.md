@@ -3986,3 +3986,141 @@ closes `a-callout-never-drawn-is-placed-at-a-guess` and
 failures cost 9 to 14 ms a frame where main takes up to 41. A hundred that all
 have a point on the model, seconds a frame on main at 1600 by 1000, are being
 measured on its head; a row follows if they are still slow.
+
+- 2026-12-23 — (survey session, on request in chat) `extrude-on-a-face-makes-a-separate-body` went P1 and lost its design question: separate bodies are the design, and the row is now about making the join seamless.
+**05:33Z. 9837 is in; two reviews adjudicated.** A hundred failures
+that all have a point on the model, seconds a frame on main at 1600 by 1000 in
+the review's scene, take 16 ms with 9837, so no row is owed.
+**9783's neighbours:** no MAJOR, three should-fixes, all taken. A version of a
+body clicked takes the place of the version the group lists; the door asks
+"which one" only where the answers differ; a mate says nothing only where one
+side has nothing left outside the body that took both (my own wording had made
+a cut of the originals take two mated fillets apart).
+**9818:** a body over a caption's end alone does not make the caption its own;
+and a MAJOR, dense bodies over a caption cost 34 to 238 ms a frame at 100
+copies against a bar of 2, because every other face is read before the
+caption's own. The lane reads its own first, then only what can decide it, and
+looks at what one projection costs; the reviewer times it again.
+**9782's merge of 9153 read** (195db0706a): one rule says what each way out of
+a tool loses (`tools::Way`), the waiting boolean tool among it. Nothing to
+change; its rows are running.
+**05:17Z. PR 9837 lands: every callout's size is read before
+anything is placed.** The same failures, window and view draw the same
+picture; the callouts take at most a third of it, those with a point on the
+model first; the line for the rest has one row in the top right corner. It
+closes `a-callout-never-drawn-is-placed-at-a-guess` and
+`which-failures-get-a-callout-depends-on-the-window-you-came-from`. A hundred
+failures cost 9 to 14 ms a frame where main takes up to 41. A hundred that all
+have a point on the model, seconds a frame on main at 1600 by 1000, are being
+measured on its head; a row follows if they are still slow.
+
+**06:00Z. 9810 is in; three more stand on it, landing in order.**
+9782 (two rows' words corrected by its lane), 9873 and 9816 are each merged
+onto the one before, with no conflict beyond 9782's one, so that the lanes of
+9783, 9818 and 9887 merge main once and now rather than wait for it. The fast
+suite of viewer, editor-core and pncad runs once over 9782 and 9873 together.
+**Read, nothing to change:** 9887's rulings built (831b5fe1ec), 9818's two
+fixes (030a594e84), 9783's three (e701d64bdd). 9783 keeps 56 lines where I had
+allowed 40 for one version of a body in a group: the alternative was a refusal
+that sends a person to take the old version out by hand.
+
+**05:34Z. 9810's landing.** Main with 9153, 9901 and 9837 merged in.
+One conflict, the binding census: both it and 9901 listed main's two missing
+names, so main's family stays, beside its own for `entity_pose`, and its
+duplicate row in `work/pydoor/` goes. Closes
+`a-coaxial-mate-has-no-visible-path`; the kind buttons say their joints in
+words, with no picture.
+
+**06:21Z. 9782 lands: the Properties pane edits one thing.** The open
+tool, or, with none open, what is selected; what a tool holds is dropped only
+after its way out has said so. Two merges after its own gate: 9153's waiting
+boolean tool, and 9837's measured callouts. Checked with 9873 on top as one
+tree: 5925 of 5927 rows of viewer, editor-core and pncad, slow ones of its own
+ground included. The two reds are main's, the coaxial walls that do not glue
+(`a_bushing_stacked_on_its_own_axis_glues_its_walls`,
+`two_copies_on_one_axis_glue_their_walls_on_one_axis`).
+
+**06:22Z. 9782 is merged (44734cfc2a) and 9873 lands behind it.** The
+coincidence door replays only the operations its rows read: a landing that
+asked it took 6 to 7 s on a mirrored block with a fillet, a chamfer and a
+shell beside it, and takes 0.3 to 0.5 s. Its own whole gate was green on
+c7117714b6 and the tree of both on the run above.
+
+**07:05Z. 9816 lands: the connectedness check counts what the document
+says is separate.** A plate less a fused row of pins lights nothing; a body
+that comes out in more pieces than its inputs state is a caution at the
+operation that did it, beside a button that asserts the count. It closes
+`a-row-of-holes-lights-the-checks` (Ev's P1).
+
+- Its lane's whole gate was green on 3dec8ce9fd but for main's reds and one
+  Python row's old words, fixed. On the tree with 9782 and 9873 I ran the fast
+  suite of viewer, editor-core and pncad and the slow rows of what it edits.
+  One red: its own row pressed "Commit boolean", and since 9153 that button
+  names where the pattern goes. The row presses the button by its name now.
+- main's rewrites of CHECKS.md and LONGTERM-IDEAS.md were merged by taking
+  main's page and writing this PR's rule in its style. No rule changed.
+- **Friction:** four slow editor-core rows took 8 to 21 minutes each in that
+  run, because my build folder compiles the libraries at opt level 0. The
+  hosted settings (1) are two to five times faster on them.
+
+**07:22Z. 9887 lands: unsaved work is not lost without asking.** Every
+door that takes the document away asks first where something would be lost.
+Closes `an-open-or-a-new-document-replaces-unsaved-work-without-asking` (P1).
+Quit from the macOS menu stays open, since nobody here has a Mac. Checked as
+one tree with 9818 and 9783 on top.
+
+- Main's viewer README was rewritten by PR 9954 an hour before. All three
+  PRs take main's page and carry their rules in its style; no rule changed.
+
+**07:23Z. 9818 lands: a body says which space it stands in.** In the
+Properties, in the picture's captions, and in the name of a copy ("the copy
+of HollowTube 2", where it was "Place"). Closes
+`nothing-says-which-space-a-body-stands-in` (P1). The captions' cost at a
+hundred dense bodies in one place is over the bar I set, 25 ms against 2; it
+is a contrived scene, so I filed it
+(`a-caption-reads-every-triangle-of-dense-bodies-near-it`) and did not hold
+the PR for it.
+
+**07:42Z. 9783 lands, the last P0: two bodies mated together go into the
+world together.** One press, one undo, and every mate keeps its partner. A
+button beside a fault is drawn only where one press clears it. With 9818 it
+closes `where-a-copy-stands-and-how-to-reach-the-world-is-unseen`, Ev's
+session of 2026-12-18.
+
+- **How the three were checked**, on one tree with 9816 under them: 6055 rows
+  of viewer, editor-core and pncad, the slow rows of every viewer test file
+  that they edit among them. Three were red, all the same seam: this PR's rows
+  looked for "Place" where 9818 now says "the copy of Extrude". Fixed, and the
+  428 rows round them pass on the final tree.
+- A second PR of the day whose rows read a button by its old words (9816's was
+  the first). A row that needs a name should ask `tree::name_of` for it.
+- **Next:** `extrude-on-a-face-makes-a-separate-body` came to P1 from a survey
+  session: seed the tools from the selection, and select what a commit makes.
+
+**07:56Z. Five lanes out.** The P1, `extrude-on-a-face-makes-a-separate-body`,
+with two small rows beside it (`ux/open-on-the-selection`), and four batches
+of small rows whose ground this sitting knows: `ux/number-fields`,
+`ux/foot-captions`, `ux/said-at-the-button` and `ux/mate-implies-tight`. The
+last also takes GREEN's display budget row, which has been red in every
+viewer run since 12-17. Briefs are on `ux/briefs`.
+
+- **The nightly on d35fffba5b** (run 51255719130, before today's landings):
+  this program's reds in it are the display budget row and rustdoc over the
+  viewer's app half, now seven links and one dead method. Both are with the
+  lanes above. Its other reds are the kernel's.
+
+**09:10Z. 9987 lands: the display budget table reads what the mesher answers
+now.** GREEN's row, taken by `ux/mate-implies-tight`. The nightly and every
+viewer PR had been red on it since 12-16. The cause is PR 9335, whose rule Ev
+approved, and the new answers are right. What it costs a die (up to 1.27
+times the triangles) is filed on TESSLANE. The lane ran the file's 12 tests;
+after that only comments changed, so I did not wait for the queued gate.
+
+- **Merged since the last entry**: 9991, which puts 21 of 9816's tests in the
+  slow set. One read over 1 s and could have turned any PR's gate red. Its
+  lane timed them after the merge, since its first timing read a wrong path.
+- **In review**: 9981, 9989, 9994 (the P1) and 9997. 9989's reviewer found a
+  fault on main that deletes a body: a second press on the product door that
+  lands on the frame which first draws the line above it is heard by
+  **Delete**. It is with 9997, which had found the cause: egui names a widget
+  by how many came before it.

@@ -20,6 +20,7 @@ use crate::marks;
 use crate::narrowing::Narrow;
 use crate::pickcache;
 use crate::pickindex::{Aim, PickIndex, PictureKey};
+use crate::placement::Offered;
 use crate::screen::{self, view_of};
 use crate::session::SessionOp;
 use crate::sketch::{self, PreviewLoop, TIP_MARK_PX, heading};
@@ -655,12 +656,14 @@ struct CalloutClicked {
     close: bool,
 }
 
-/// A callout's contents, wrapped to `width` in `frame`.
+/// A callout's contents, wrapped to `width` in `frame`; `loses` answers
+/// a lead's hover ([`crate::widgets::offer_control`]).
 fn callout_contents(
     ui: &mut egui::Ui,
     frame: egui::Frame,
     width: f32,
     words: &CalloutWords<'_>,
+    loses: crate::widgets::Loses<'_>,
 ) -> CalloutClicked {
     frame
         .show(ui, |ui| {
@@ -706,9 +709,12 @@ fn callout_contents(
             let mut taken = None;
             for offer in words.offers {
                 ui.horizontal_wrapped(|ui| {
-                    taken = taken
-                        .take()
-                        .or(crate::widgets::offer_control(ui, offer, words.theme));
+                    taken = taken.take().or(crate::widgets::offer_control(
+                        ui,
+                        offer,
+                        words.theme,
+                        loses,
+                    ));
                     if let Some(bound) = offer.bound(words.notation) {
                         ui.label(crate::app::voiced(
                             egui::RichText::new(bound).strong(),
@@ -1070,6 +1076,18 @@ fn place_each(
     placed
 }
 
+/// The type the picture's own labels are written in: the bearings' and
+/// the spaces' captions'.
+pub(super) fn label_font() -> egui::FontId {
+    egui::FontId::proportional(12.0)
+}
+
+/// The corner the bearings' triad is drawn in, from the view's lower
+/// left, and the height of the strip along its foot the scale bar and
+/// its figure stand in.
+const TRIAD_CORNER: egui::Vec2 = egui::vec2(88.0, 88.0);
+const SCALE_STRIP: f32 = 46.0;
+
 /// **The viewport's bearings**, painted over the picture: an
 /// orientation triad in the lower-left corner — each world axis drawn
 /// from one centre the way it points on screen, labelled, the ones
@@ -1088,7 +1106,7 @@ fn paint_bearings(
     let painter = ui.painter_at(rect);
     let ink = ui.visuals().text_color();
     let dim = ui.visuals().weak_text_color();
-    let font = egui::FontId::proportional(12.0);
+    let font = label_font();
     let reach = 26.0_f32;
     let centre = rect.left_bottom() + egui::vec2(reach + 18.0, -(reach + 18.0));
     let mut axes = triad(camera);
@@ -1383,6 +1401,7 @@ mod composed {
     use crate::display::DisplayView;
     use crate::marks::{self, EdgeOverlay, Highlight};
     use crate::pickindex::PickIndex;
+    use crate::placement::Offered;
     use crate::session::DocSession;
     use crate::tools::Tools;
 
@@ -1501,7 +1520,7 @@ mod composed {
         };
         let editor = tools.placement();
         let pairs = editor
-            .and_then(|editor| Some(editor.pairs(editor.active()?)))
+            .and_then(|editor| Some(editor.pairs(editor.lit_row()?)))
             .unwrap_or_default();
         let held = marks::Held {
             faces: [
@@ -1541,15 +1560,40 @@ mod composed {
                 );
             }
         }
+        if let (Some(editor), Some(landed)) = (editor, session.landed_pair()) {
+            let legs = |pair: &marks::Paired, gives| {
+                marks::given(index, display, landed.1, session.tol(), &pair.what, gives)
+            };
+            for pair in &pairs {
+                if let Some(gives) = pair.gives {
+                    edges.given[pair.role as usize].extend(legs(pair, gives));
+                }
+            }
+            // One held already is drawn as held.
+            if let Some(Offered::Seats(pair)) = session
+                .hover()
+                .and_then(|over| editor.offered(Some(landed), over))
+                && !pairs.contains(&pair)
+            {
+                edges.offered[pair.role as usize] = match pair.gives {
+                    Some(gives) => legs(&pair, gives),
+                    None => marks::drawn_legs(index, display, &pair.what),
+                };
+            }
+        }
         Composed { highlight, edges }
     }
 }
 
-/// **The corners the focused mate's empty point seats ask for**
-/// ([`PlacementEditor::point_candidates`]), gathered once a frame: the
-/// pick reaches further for them, and the marks draw them.
+/// **The vertices the focused mate's empty point seats ask for**, gathered
+/// once a frame: the pick reaches further for them, and the marks draw
+/// them. Each corner on a side with such a seat
+/// ([`PlacementEditor::point_candidates`]), and, where the side has its
+/// rim and no corner is on that, the rim's joints
+/// ([`PlacementEditor::rims_without_a_point`], [`PickIndex::rim_joints`]).
 ///
 /// [`PlacementEditor::point_candidates`]: crate::placement::PlacementEditor::point_candidates
+/// [`PlacementEditor::rims_without_a_point`]: crate::placement::PlacementEditor::rims_without_a_point
 pub(crate) fn asked_corners(
     on_screen: Option<&PickIndex>,
     display: &DisplayView,
@@ -1558,7 +1602,13 @@ pub(crate) fn asked_corners(
 ) -> Vec<crate::session::VertexSelection> {
     match (on_screen, tools.placement()) {
         (Some(index), Some(editor)) => {
-            editor.point_candidates(session.doc(), index.drawn_corners(display))
+            let mut asked = editor.point_candidates(session.doc(), index.drawn_corners(display));
+            if let Some(eval) = session.evaluation() {
+                for rim in editor.rims_without_a_point() {
+                    asked.extend(index.rim_joints(eval, &rim));
+                }
+            }
+            asked
         }
         _ => Vec::new(),
     }
@@ -2219,10 +2269,20 @@ impl ViewerBehavior<'_> {
         {
             let site =
                 landed.and_then(|doc| marks::site_said(self.site, doc, self.session.hover()));
-            response.clone().on_hover_text(match site {
+            response.clone().on_hover_text_at_pointer(match site {
                 Some(site) => format!("{said}; {site}"),
                 None => said,
             });
+        }
+        // A click that would seat what the row's kind reads nothing off
+        // draws nothing, so the hover says what to pick instead.
+        if let Some(Offered::Unread(said)) = self
+            .tools
+            .placement()
+            .zip(self.session.hover())
+            .and_then(|(editor, over)| editor.offered(self.session.landed_pair(), over))
+        {
+            response.clone().on_hover_text_at_pointer(said);
         }
         // Held names are mapped onto the drawn picture; while they are
         // judged by a newer run (`DocSession::name_run`), one that
@@ -2233,6 +2293,24 @@ impl ViewerBehavior<'_> {
             .clone()
             .filter(|_| !self.session.names_ahead_of_the_picture())
             .map(|refused| frame::Spelled::in_landed(refused, landed));
+        // What a caption stands clear of, read only where one is drawn;
+        // not what a hover marks, which comes and goes with the pointer.
+        let captioned = self.index.is_some_and(|index| index.mixes_spaces(&display));
+        let outlines = if captioned {
+            [
+                &framed.profiles,
+                &framed.stand_ins,
+                &framed.lit,
+                &framed.preview,
+                &framed.construction,
+            ]
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect()
+        } else {
+            Vec::new()
+        };
         let mut construction = framed.construction;
         construction.extend(self.revolve_axes_lane(&display));
         let marks = composed
@@ -2375,9 +2453,47 @@ impl ViewerBehavior<'_> {
             pixels_per_point,
             *self.notation,
         );
-        self.step_overlay(ui, rect, viewport, pixels_per_point);
-        self.stand_in_captions(ui, rect);
+        let steps = self.step_overlay(ui, rect, viewport, pixels_per_point);
+        let stand_ins = self.stand_in_captions(ui, rect);
         self.failure_callouts(ui, rect, viewport, pixels_per_point);
+        if captioned
+            && let Some(eye) =
+                super::captions::Eye::new(self.camera, rect, viewport, pixels_per_point)
+        {
+            let overlays = [self.overlays(ui, rect), stand_ins, steps].concat();
+            self.space_captions(ui, eye, &display, &outlines, &overlays);
+        }
+    }
+
+    /// **What is written over the picture as it was last drawn**: the
+    /// bearings' corner and strip and the failures' callouts, which a
+    /// space's caption stands clear of.
+    fn overlays(&self, ui: &egui::Ui, rect: egui::Rect) -> Vec<egui::Rect> {
+        let foot = |size: egui::Vec2| {
+            egui::Rect::from_min_size(egui::pos2(rect.left(), rect.bottom() - size.y), size)
+        };
+        let areas = self
+            .failed_rows
+            .iter()
+            .map(|(node, _)| callout_area(*node))
+            .chain([overflow_area()]);
+        ui.ctx().memory(|memory| {
+            [
+                foot(TRIAD_CORNER),
+                foot(egui::vec2(rect.width(), SCALE_STRIP)),
+            ]
+            .into_iter()
+            .chain(
+                areas
+                    .filter(|&id| {
+                        memory
+                            .areas()
+                            .is_visible(&egui::LayerId::new(egui::Order::Foreground, id))
+                    })
+                    .filter_map(|id| memory.area_rect(id)),
+            )
+            .collect()
+        })
     }
 
     /// **The edited profile's drawing, and the loops it draws**, where
@@ -2422,15 +2538,16 @@ impl ViewerBehavior<'_> {
         rect: egui::Rect,
         viewport: ViewportSize,
         pixels_per_point: f64,
-    ) {
+    ) -> Vec<egui::Rect> {
+        let mut written = Vec::new();
         let Some(node) = self.drafts.profile_edit.as_ref().map(|edit| edit.node) else {
-            return;
+            return written;
         };
         let Some((drawn, loops)) = self.edited_drawing(node) else {
-            return;
+            return written;
         };
         let Some(aspect) = viewport.aspect() else {
-            return;
+            return written;
         };
         #[allow(clippy::cast_possible_truncation)]
         let scale = pixels_per_point as f32;
@@ -2480,6 +2597,7 @@ impl ViewerBehavior<'_> {
                     at - egui::vec2(2.0, galley.size().y),
                     galley.size() + egui::vec2(4.0, 0.0),
                 );
+                written.push(frame);
                 painter.rect_filled(
                     frame,
                     2.0,
@@ -2510,15 +2628,18 @@ impl ViewerBehavior<'_> {
                 ));
             }
         }
+        written
     }
 
     /// **What each stand-in is standing in for, said on the picture**:
     /// "showing Extrude 1 in place of Fillet 1" along the viewport's
     /// foot, one line per pair, so the tint a stand-in wears is
     /// explained where it is seen ([`PickIndex::stand_in_pairs`]).
-    fn stand_in_captions(&self, ui: &mut egui::Ui, rect: egui::Rect) {
+    /// Answers where they stand.
+    fn stand_in_captions(&self, ui: &mut egui::Ui, rect: egui::Rect) -> Vec<egui::Rect> {
+        let mut places = Vec::new();
         let Some(index) = self.index else {
-            return;
+            return places;
         };
         let doc = self.session.doc();
         let pairs = index.stand_in_pairs();
@@ -2526,8 +2647,8 @@ impl ViewerBehavior<'_> {
         for (row, (stand_in, reader)) in pairs.into_iter().enumerate() {
             let said = format!(
                 "showing {} in place of {}",
-                crate::tree::spelled(&doc.spoken(stand_in)),
-                crate::tree::spelled(&doc.spoken(reader))
+                crate::tree::name_of(doc, stand_in),
+                crate::tree::name_of(doc, reader)
             );
             let frame = egui::Frame::popup(ui.style());
             let width = rect.width() - 2.0 * CALLOUT_GAP - frame.total_margin().sum().x;
@@ -2553,7 +2674,9 @@ impl ViewerBehavior<'_> {
             on.set_clip_rect(on.clip_rect().intersect(rect));
             caption(&mut on);
             foot = place.top() - CALLOUT_GAP / 2.0;
+            places.push(place);
         }
+        places
     }
 
     /// **Each failure drawn at its site** (GUI-DESIGN G6): a callout
@@ -2661,7 +2784,7 @@ impl ViewerBehavior<'_> {
             };
             wanted.push(CalloutWanted {
                 size: laid_out_size(&ctx, id, |ui| {
-                    callout_contents(ui, frame, width, &words);
+                    callout_contents(ui, frame, width, &words, &|_| None);
                 }),
                 stands: anchor.map_or(Stands::Docked, Stands::Over),
                 sited: self.site.anchors.contains_key(node),
@@ -2673,7 +2796,7 @@ impl ViewerBehavior<'_> {
         }
         let names: Vec<String> = shown
             .iter()
-            .map(|(node, ..)| crate::tree::spelled(&doc.spoken(*node)))
+            .map(|(node, ..)| crate::tree::name_of(doc, *node))
             .collect();
         let places = place_callouts(rect, &wanted, line_place);
         let said: Vec<usize> = (0..places.len()).filter(|&i| places[i].is_none()).collect();
@@ -2691,7 +2814,9 @@ impl ViewerBehavior<'_> {
                 continue;
             };
             let clicked = draw_placed(&ctx, id, place, rect, |ui| {
-                callout_contents(ui, frame, width, &words)
+                callout_contents(ui, frame, width, &words, &|lead| {
+                    self.leaving_loses(lead.way())
+                })
             });
             if let Some(on) = want.stands.anchor() {
                 painter.line_segment([on, place.clamp(on)], egui::Stroke::new(1.5, ink));
@@ -3754,7 +3879,8 @@ mod tests {
             .iter()
             .map(|face| {
                 let by = pncad::document::Speaker::of(landed).within(eval);
-                crate::tree::said(
+                crate::tree::said_in(
+                    landed,
                     &pncad::document::Said(&crate::tree::PickedName::face(face), by).sentence(),
                 )
             })

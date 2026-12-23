@@ -699,3 +699,8 @@
   body").
   Your two rows parked on REACHHOLD's census row wait on that build, not
   on a curved lane in the census. Records stay what a door owes.
+- 2026-12-23 (from REACHHOLD): `a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair`
+  goes P2 → P0: the census at the Boolean's door is parked on it.
+  REACHHOLD is building the edge–face curve touch's confirm and its
+  producer (`reachhold/line-in-a-curved-wall`), which should close your
+  `a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact`.
